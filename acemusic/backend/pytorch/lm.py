@@ -70,8 +70,16 @@ MUSA_CAPTURE_LIMIT = 512
 
 
 def _is_musa(platform):
-    """Whether the loaded vLLM reports Moore Threads' MUSA platform."""
-    return bool(getattr(platform, "is_musa", lambda: False)())
+    """Whether the loaded vLLM reports Moore Threads' MUSA platform.
+
+    ``Platform.__getattr__`` returns ``None`` for a method the platform does not implement
+    instead of raising ``AttributeError``, so ``getattr(platform, "is_musa", default)``
+    returns that ``None`` and never falls back to the default. The attribute has to be
+    checked for callability, or calling it raises
+    ``TypeError: 'NoneType' object is not callable`` on CUDA and ROCm.
+    """
+    fn = getattr(platform, "is_musa", None)
+    return bool(fn()) if callable(fn) else False
 
 
 def musa_capture_sizes(max_num_seqs):

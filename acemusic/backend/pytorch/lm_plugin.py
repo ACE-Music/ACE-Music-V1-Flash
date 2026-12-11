@@ -60,7 +60,10 @@ def allow_musa_quantization():
     """
     from vllm.platforms import current_platform
 
-    if not current_platform.is_musa():
+    # A platform without MUSA support has no callable ``is_musa``: vLLM returns ``None``
+    # for the attribute rather than raising ``AttributeError``, so a bare call fails.
+    is_musa = getattr(current_platform, "is_musa", None)
+    if not (callable(is_musa) and is_musa()):
         return False
     capability = current_platform.get_device_capability()
     if capability is None:
