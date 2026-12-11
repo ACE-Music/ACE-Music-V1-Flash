@@ -11,7 +11,7 @@
 
 [English](../../../README.md) · [简体中文](../zh/README.md) · [日本語](../ja/README.md) · 한국어
 
-**ACE Music v1 Flash**는 로컬 추론에 특화해 학습한 ACE Music v1 버전입니다. ACE Music v1은 [AA](https://artificialanalysis.ai/music/leaderboard/vocals)에서 1위를 기록하고 있습니다. Flash는 빠른 추론 속도와 함께, [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench)와 [ASB](docs/RESULTS.md#ace-song-bench-asb)에서 비교한 가중치 공개 모델 중 곡 품질과 프롬프트 일치도 모두 최고 점수를 기록했습니다. [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base)를 [**루프형 트랜스포머**](https://arxiv.org/abs/2610.23036)로 바꾼 구조를 기반으로 하며, 개인 컴퓨터에서 곡 전체를 재생 속도보다 빠르게 스트리밍 생성합니다. 오픈 소스이며 무료로 사용할 수 있고, 로컬 실행을 우선합니다. 설치 없이 사용하려면 [acemusic.ai](https://acemusic.ai)에서 온라인으로 체험할 수 있습니다.
+**ACE Music v1 Flash**는 로컬 추론에 특화해 학습한 ACE Music v1 버전입니다. ACE Music v1은 [AA](https://artificialanalysis.ai/music/leaderboard/vocals)에서 1위를 기록하고 있습니다. Flash는 빠른 추론 속도와 함께, [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench)와 [ASB](docs/RESULTS.md#ace-song-bench-asb)에서 비교한 가중치 공개 모델 중 곡 품질과 프롬프트 일치도 모두 최고 점수를 기록했습니다. [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base)를 [**루프형 트랜스포머**](https://arxiv.org/abs/2610.23036)로 바꾼 구조를 기반으로 하며, 개인 컴퓨터에서 곡 전체를 재생 속도보다 빠르게 스트리밍 생성합니다. 오픈 소스이며 무료로 사용할 수 있고, 로컬 실행을 우선합니다. 설치 없이 사용하려면 [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/)에서 온라인으로 체험할 수 있습니다.
 
 <p align="center">
   <a href="#install"><b>설치</b></a> ·

@@ -11,7 +11,7 @@
 
 [English](../../../README.md) · [简体中文](../zh/README.md) · 日本語 · [한국어](../ko/README.md)
 
-**ACE Music v1 Flash** は、ACE Music v1 をローカル推論専用に学習したモデルです。ACE Music v1 は [AA](https://artificialanalysis.ai/music/leaderboard/vocals) で 1 位にランクされています。Flash は高速な推論に加え、[WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) と [ASB](docs/RESULTS.md#ace-song-bench-asb) で比較した重み公開モデルの中で、曲の品質とプロンプトへの忠実度の両方で最高点を記録しています。[Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) を [**ループ型 Transformer**](https://arxiv.org/abs/2610.23036) に改変したモデルを基盤とし、手元のコンピューターで、再生にかかる時間より短い時間で曲全体をストリーミング生成します。オープンソースで無料、ローカル実行を第一に考えています。インストールせずに試すには、オンラインの [acemusic.ai](https://acemusic.ai) をご利用ください。
+**ACE Music v1 Flash** は、ACE Music v1 をローカル推論専用に学習したモデルです。ACE Music v1 は [AA](https://artificialanalysis.ai/music/leaderboard/vocals) で 1 位にランクされています。Flash は高速な推論に加え、[WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) と [ASB](docs/RESULTS.md#ace-song-bench-asb) で比較した重み公開モデルの中で、曲の品質とプロンプトへの忠実度の両方で最高点を記録しています。[Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) を [**ループ型 Transformer**](https://arxiv.org/abs/2610.23036) に改変したモデルを基盤とし、手元のコンピューターで、再生にかかる時間より短い時間で曲全体をストリーミング生成します。オープンソースで無料、ローカル実行を第一に考えています。インストールせずに試すには、オンラインの [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/) をご利用ください。
 
 <p align="center">
   <a href="#install"><b>インストール</b></a> ·
