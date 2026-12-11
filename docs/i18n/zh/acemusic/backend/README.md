@@ -66,6 +66,10 @@ MLX 和 C++ 运行时检查使用已安装的发布版 LM 作为短生成测试�
 
 在 Apple 芯片上，LM 和音频后端默认均为 MLX。要在 Metal 上运行 PyTorch 音频模型，请传入 `--backend pytorch --audio-device mps --lm-backend mlx`；也可在模型目录中放置兼容的 `drafter/`。每个工作进程可以使用各自的 Python 环境。在 Linux 上，无论使用 CUDA 还是 ROCm，PyTorch 的设备名均为 `cuda`。
 
+在摩尔线程 GPU 上，安装对应的 PyTorch MUSA 构建、配套的 `torch_musa`、`torchada` 以及 vLLM 的 MUSA 构建（`vllm_musa`）后，可直接使用同样的命令。`acemusic/host/accelerator.py` 会在每个工作进程中于第一次 `import torch` 之前导入 `torch_musa` 和 `torchada`，从而把 `torch.cuda` 重定向到 MUSA 设备，因此现有的 CUDA 代码路径、`cuda` 设备名和显存预算全部照常生效。为此会设置 `TORCHADA_FORCE_CUDA_AVAILABLE=1`，因为 torchada 默认让 `torch.cuda.is_available()` 在 MUSA 上保持 False，以便程序识别平台。DiT 通过 Transformers 的 SDPA 使用 MUSA 原生注意力内核；音频解码器默认的 TorchInductor 编译在 MUSA 上保持关闭，只有设置 `ACEMUSIC_COMPILE=1` 时才启用。量化检查点在该平台上按量化内核加载，而不会被反量化：vLLM 的 compressed-tensors 门槛拿 CUDA 的能力号（Turing 及以后为 75，FP8 为 89）与该卡为自己架构报告的数字（MTT S5000 上是 31）比较，永远达不到，因此 `lm_plugin.py` 中的 `allow_musa_quantization` 把该门槛降到这个数字——对 `supports_fp8()` 为真的卡降低 FP8 与 INT8 方案，对带有 Triton W4A16 内核的构建降低仅权重 4 位方案，该内核实现的正是 `lm-int4` 所存的内容（带零点的分组 int4）。不改的话门槛会在选定方案之前就拒绝该检查点，而其仅权重的回退方案会把它反量化成 BF16——正是量化检查点要省下的那部分显存。服务在这张卡上默认使用 `drafter/` 中发布的 DSpark 草稿模型，`--drafter DIR` 可指定其他草稿模型。
+
+在一张 MTT S5000 上实测（vLLM 0.32，PyTorch 音频跑在同一张卡上），同一首 12 秒歌曲、种子 42、原生架构：`lm` 解码 100.9 token/s、加载 3.95 GiB 权重，`lm-fp8` 为 97.0 token/s、2.49 GiB，`lm-int4` 为 55.8 token/s、1.96 GiB。八位检查点运行在平台的 `MUSARowWiseTorchFP8ScaledMMLinearKernel` 上；四位检查点运行在 `TritonW4A16LinearKernel` 上，逐个解包半字节并以 BF16 相乘，使它成为三者中最慢的一个。因此 4 位是按其占用而非速度选择的方案，而 `lm-int4` 现在不需要任何环境改动。
+
 <a id="several-songs-at-once"></a>
 
 ### 同时生成多首歌曲

@@ -79,7 +79,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../images/speed-dark.svg">
-  <img src="../../images/speed-light.svg" alt="10 台のマシンでの最初のオーディオが出るまでの時間と RTF（実時間係数）。すべてのマシンで再生時間より短い時間で生成できます" width="100%">
+  <img src="../../images/speed-light.svg" alt="11 台のマシンでの最初のオーディオが出るまでの時間と RTF（実時間係数）。すべてのマシンで再生時間より短い時間で生成できます" width="100%">
 </picture>
 
 - **品質。** YuE2 論文で使われているベンチマーク WildSongBench で、Flash は重み公開モデルの中で最高の SongBench スコア 6.582 を記録し、YuE2 の 6.494 を上回っています。
@@ -154,6 +154,7 @@ Claude Code では、`/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`、�
 | ドキュメント | 内容 |
 | --- | --- |
 | [インストールとモデル](docs/INSTALL.md) | 各種マシンと精度、8 GB モード、ソースからのインストール、モデルの保存先 |
+| [Moore Threads GPU](docs/MUSA.md) | MUSA 環境を手動で準備する方法：PyTorch、vLLM、MATE、およびこのカードで使える精度 |
 | [コマンドライン](docs/CLI.md) と [コマンドリファレンス](skills/acemusic/references/cli.md) | タスク別の全コマンドと、すべてのオプション |
 | [アプリガイド](docs/APP.md) と [デスクトップクライアント](docs/desktop.md) | Web ページとデスクトップアプリでの曲の作成、編集、カバー、ライブラリ、設定 |
 | [HTTP API](docs/API.md) | サービスが受け付けるすべてのリクエストと使用例 |
