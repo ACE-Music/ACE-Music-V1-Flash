@@ -96,6 +96,49 @@ pub fn decide(
         staged: flags.staged,
         report: Value::Null,
     };
+    // A Moore Threads card has no measured row to plan with, but its workers are known: the
+    // MUSA build of vLLM, PyTorch audio, and the released drafter when `drafter/` is
+    // installed. That is the configuration the MUSA measurements were taken with, so the
+    // drafter is on by default here, unlike the NVIDIA rows whose plan decides. The
+    // environment itself is prepared by hand; docs/MUSA.md has the steps.
+    if recommended.is_none()
+        && hardware.musa().is_some()
+        && mode == "auto"
+        && !flags.other_runtime
+        && environment("ACEMUSIC_AUTO_CONFIG").as_deref() != Some("0")
+    {
+        let mut applied = serde_json::Map::new();
+        let mut notes: Vec<String> = Vec::new();
+        launch.arguments.extend([
+            "--backend".into(),
+            "pytorch".into(),
+            "--lm-backend".into(),
+            "vllm".into(),
+        ]);
+        applied.insert("language_model".into(), json!("vllm"));
+        applied.insert("audio".into(), json!("pytorch"));
+        let drafter = models.join("drafter");
+        if flags.explicit_drafter {
+            // The caller named one; the executor already has the flag.
+        } else if drafter.join("model.safetensors").is_file()
+            && drafter.join("config.json").is_file()
+        {
+            launch
+                .arguments
+                .extend(["--drafter".into(), drafter.to_string_lossy().into_owned()]);
+            applied.insert("drafter".into(), json!(drafter));
+        } else {
+            notes.push(
+                "No draft model in MODELS/drafter; the language model decodes alone.".into(),
+            );
+        }
+        launch.staged = flags.staged;
+        applied.insert("staged".into(), json!(launch.staged));
+        report["applied"] = Value::Object(applied);
+        report["notes"] = json!(notes);
+        launch.report = report;
+        return launch;
+    }
     let off = mode == "off"
         || flags.other_runtime
         || environment("ACEMUSIC_AUTO_CONFIG").as_deref() == Some("0")
@@ -369,8 +412,12 @@ pub fn summary(report: &Value) -> String {
             Some(precision) => format!(" at {precision}"),
             None => String::new(),
         };
+        let drafter = applied["drafter"]
+            .as_str()
+            .map(|path| format!(", drafter {path}"))
+            .unwrap_or_default();
         return format!(
-            "Launch configuration ({}): {device}; language model on {language}{precision}, audio on {}",
+            "Launch configuration ({}): {device}; language model on {language}{precision}{drafter}, audio on {}",
             report["mode"].as_str().unwrap_or("auto"),
             applied["audio"].as_str().unwrap_or("default"),
         );
@@ -441,6 +488,81 @@ mod tests {
     fn argument<'a>(launch: &'a Launch, name: &str) -> Option<&'a str> {
         let at = launch.arguments.iter().position(|item| item == name)?;
         launch.arguments.get(at + 1).map(String::as_str)
+    }
+
+    fn moore_threads() -> Hardware {
+        Hardware {
+            os: "linux",
+            arch: "x86_64",
+            ram_bytes: Some(2 << 40),
+            unified_memory: false,
+            gpus: vec![Gpu {
+                index: 0,
+                vendor: "musa",
+                name: "MTT S5000".into(),
+                family: Family::Unknown,
+                total_bytes: 80 << 30,
+                free_bytes: None,
+                driver: None,
+            }],
+            simulated: false,
+        }
+    }
+
+    #[test]
+    fn a_moore_threads_card_runs_vllm_and_the_released_drafter() {
+        let root = models(&["lm", "drafter"]);
+        std::fs::write(root.join("drafter/model.safetensors"), b"weights").unwrap();
+        let launch = decide(
+            &moore_threads(),
+            &Flags::default(),
+            &json!({}),
+            &root,
+            &|_| None,
+        );
+        assert_eq!(argument(&launch, "--backend"), Some("pytorch"));
+        assert_eq!(argument(&launch, "--lm-backend"), Some("vllm"));
+        assert_eq!(
+            argument(&launch, "--drafter"),
+            Some(root.join("drafter").to_str().unwrap())
+        );
+        assert_eq!(launch.report["applied"]["drafter"], json!(root.join("drafter")));
+
+        // Without the drafter's weights the language model runs alone, and the note says so.
+        let bare = models(&["lm", "drafter"]);
+        let alone = decide(
+            &moore_threads(),
+            &Flags::default(),
+            &json!({}),
+            &bare,
+            &|_| None,
+        );
+        assert_eq!(argument(&alone, "--drafter"), None);
+        assert!(
+            alone.report["notes"][0]
+                .as_str()
+                .unwrap_or_default()
+                .contains("draft"),
+            "{}",
+            alone.report["notes"]
+        );
+
+        // A caller's own drafter is left in place, and the automatic choice can be turned off.
+        let explicit = decide(
+            &moore_threads(),
+            &Flags {
+                explicit_drafter: true,
+                ..Flags::default()
+            },
+            &json!({}),
+            &root,
+            &|_| None,
+        );
+        assert_eq!(argument(&explicit, "--drafter"), None);
+        let off = decide(&moore_threads(), &Flags::default(), &json!({}), &root, &|name| {
+            (name == "ACEMUSIC_AUTO_CONFIG").then(|| "0".to_string())
+        });
+        assert_eq!(argument(&off, "--backend"), None);
     }
 
     fn variable<'a>(launch: &'a Launch, name: &str) -> Option<&'a str> {

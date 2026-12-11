@@ -333,10 +333,29 @@ fn refuse_cuda_for_amd(os: &str, vendor: Option<&str>) -> Result<()> {
     );
 }
 
+/// What a Moore Threads GPU means for automatic setup.
+///
+/// Automatic setup installs the locked NVIDIA CUDA environment, which no MUSA card can use.
+/// The MUSA build of PyTorch, vLLM and MATE is published on Moore Threads' own wheel index and
+/// does not follow this project's lock, so setup stops before downloading several GB and names
+/// the document that has the manual steps.
+fn refuse_musa(name: Option<&str>) -> Result<()> {
+    let Some(name) = name else {
+        return Ok(());
+    };
+    bail!(
+        "Automatic setup installs the NVIDIA CUDA environment, but this computer's GPU is a \
+         Moore Threads card ({name}). Its PyTorch, vLLM and MATE packages come from Moore \
+         Threads' own wheel index, which this installer does not use. Prepare that environment \
+         with pip, then point ACEMUSIC_PYTHON at its interpreter; the steps are in docs/MUSA.md."
+    );
+}
+
 pub fn ensure(mut progress: impl FnMut(&str)) -> Result<PathBuf> {
     let root = root();
     let extras = extras(env::consts::OS, env::consts::ARCH)?;
     let hardware = crate::hardware::detect();
+    refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
     refuse_cuda_for_amd(env::consts::OS, hardware.gpu().map(|gpu| gpu.vendor))?;
     // The Windows and Linux environment is the CUDA one: several GB that only an NVIDIA
     // GPU can use. Check before downloading it on an AMD or GPU-less machine.
@@ -510,6 +529,19 @@ mod tests {
             assert!(refuse_cuda_for_amd("windows", vendor).is_ok());
             assert!(refuse_cuda_for_amd("linux", vendor).is_ok());
         }
+    }
+
+    #[test]
+    fn a_musa_gpu_refuses_the_cuda_environment() {
+        // The MUSA wheels come from Moore Threads' own index and do not follow this project's
+        // lock, so setup must stop before downloading the CUDA environment and name the
+        // document with the manual steps.
+        let message = refuse_musa(Some("MTT S5000")).unwrap_err().to_string();
+        assert!(message.contains("MTT S5000"), "{message}");
+        assert!(message.contains("ACEMUSIC_PYTHON"), "{message}");
+        assert!(message.contains("docs/MUSA.md"), "{message}");
+        // Every other machine keeps the automatic setup.
+        assert!(refuse_musa(None).is_ok());
     }
 
     #[test]
