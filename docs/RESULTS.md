@@ -6,7 +6,11 @@ Quality and speed, in full. We measured every number in our own tables, and each
 
 ## Quality and speed overview
 
-The overview figure in the README places eleven systems by their WildSongBench overall index and their time to first audio. The quality and alignment indices are computed exactly as in YuE2 Appendix A.4: each metric is standardized by the mean and population standard deviation of the 15 systems in the YuE2 paper's Tables 1–2; quality is 2/3 z(SongBench mean) + 1/3 z(SongEval mean), alignment is the mean of z(MuQ-MuLan), z(AllMusicCaps) and z(Q3O), and both are mapped to 10–90 over those 15 systems together with Flash and YuE2. The overall index is the mean of the two. Flash takes the best of its eight measured recipes for each metric; YuE2 is our run with its released default VAE. Times are for one request of a song of about 180 s, excluding model loading; a system that returns the whole song at once plays its first audio when it finishes.
+<p align="center">
+  <img src="images/overview.png" alt="WildSongBench overall index against time to first audio for eleven systems: Flash is the fastest, and every system except Mureka 9 is both slower and lower" width="80%">
+</p>
+
+The figure places eleven systems by their WildSongBench overall index and their time to first audio. The quality and alignment indices are computed exactly as in YuE2 Appendix A.4: each metric is standardized by the mean and population standard deviation of the 15 systems in the YuE2 paper's Tables 1–2; quality is 2/3 z(SongBench mean) + 1/3 z(SongEval mean), alignment is the mean of z(MuQ-MuLan), z(AllMusicCaps) and z(Q3O), and both are mapped to 10–90 over those 15 systems together with Flash and YuE2. The overall index is the mean of the two. Flash takes the best of its eight measured recipes for each metric; YuE2 is our run with its released default VAE. Times are for one request of a song of about 180 s, excluding model loading; a system that returns the whole song at once plays its first audio when it finishes.
 
 | System | Quality | Alignment | Overall | First audio (s) | Source of the time |
 |---|---:|---:|---:|---:|---|

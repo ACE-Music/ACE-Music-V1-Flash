@@ -63,10 +63,6 @@ The first run starts a background service. Open http://127.0.0.1:23765 for the p
 ## Evaluation
 
 <p align="center">
-  <img src="docs/images/overview.png" alt="WildSongBench overall index against time to first audio for eleven systems: Flash is the fastest, and every system except Mureka 9 is both slower and lower" width="80%">
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/quality-dark.svg">
     <img src="docs/images/quality-light.svg" alt="SongBench mean on WildSongBench for ten open-weight models: Flash is highest at 6.582, then YuE2 at 6.494" width="49%">
