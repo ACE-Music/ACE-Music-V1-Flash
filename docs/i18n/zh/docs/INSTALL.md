@@ -16,6 +16,7 @@
 | NVIDIA GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程均常驻 GPU。vLLM 的缓存大小和显存占用比例根据显卡容量设置（`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）。 |
 | AMD GPU，Windows | 语言模型使用图捕获运行时，DiT 和音频解码器使用 PyTorch | 4 位语言模型占用 2.5 GiB，在 RX 9060 XT 上使用 ROCm 版 PyTorch 测得；无需编译 C++，也无需转换 GGUF。 |
 | AMD GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡。服务根据显卡容量设置 vLLM 的 KV 缓存大小和显存占用比例（16 GiB 显卡上分别为 2 GiB 和 0.5）；`--lm-backend nanovllm` 无需安装 ROCm 版 vLLM wheel 包即可运行。 |
+| 摩尔线程 GPU，Linux | 语言模型使用 vLLM 的 MUSA 构建，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡，并默认使用发布的 DSpark 草稿模型。在 MTT S5000 上语言模型权重 bfloat16 占用 3.95 GiB，FP8 占用 2.49 GiB，另有 2.9 GB 的草稿模型；无需编译 C++，也无需转换 GGUF。[步骤与精度](MUSA.md)。 |
 | 显存为 10 GB 的 NVIDIA GPU，Windows 或 Linux | 后端同上，启用 `ACEMUSIC_LOW_VRAM=1` 并使用 INT8 语言模型 | 在 RTX 3080 上同时占用 4.2 GiB + 4.2 GiB |
 | 显存为 8 GB 的 GPU | 后端同上，启用 `--staged` | 4.2 GiB，每次只运行一个工作进程（在 RTX 3080 上模拟测试） |
 | 其他配置：通过 Vulkan 使用其他 GPU，或使用 CPU | `--backend cpp`（需手动指定） | 在 M5 Max 上启用草稿模型时：语言模型使用 F16 占用 6.6 GB，8 位占用 4.9 GB，4 位占用 4.3 GB；DiT 和音频解码器自身合计占用 5.2 GB，另有最多 4.5 GB 的权重文件内存页，系统可按需回收。其他设备尚未测量。 |
@@ -23,6 +24,8 @@
 使用 NVIDIA GPU 时，服务会根据显存容量自动选择精度和内存相关开关；在 Apple 芯片上，服务会自动选择流式生成，或先写完整首歌再渲染。`acemusic hardware` 可查看所选配置，[服务指南](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu)介绍了如何修改。
 
 服务根据平台选择后端：Apple 芯片使用 MLX，其他平台使用 PyTorch，环境中有 vLLM 时会使用 vLLM。`--backend` 和 `--lm-backend` 可覆盖自动选择。C++ 打包流程会构建 Metal、Vulkan 和 CPU 工作进程可执行文件。`--lm-backend transformers` 使用原版 Transformers 运行语言模型，可在 Transformers 支持的任何设备上运行（通过 `--lm-device` 指定，默认依次选择 `cuda`、`mps`、`cpu`），替代 vLLM 或 MLX；这是一个速度较慢、适用范围广的基线，保留了 Transformers 自身的注意力后端选择机制。`--lm-backend nanovllm` 使用手写的 Qwen3.5 主干实现，解码步骤由单个捕获的 HIP 图执行（预填充使用 AOTriton，解码使用读取当前缓存长度的 Triton 内核），加载时将线性层权重打包为 4 位（`--bits 8` 使舍入结果更接近 bfloat16，`--bits 16` 则保留 bfloat16）；在 ROCm 下的 AMD GPU 上，这是最快的选项，在相同权重位宽下速度为 llama.cpp 的 1.2×，并保持相同的采样方案。Windows 上没有适用于 AMD GPU 的 vLLM 构建，因此服务会固定使用 `--lm-backend nanovllm`，无需编译 C++ 或转换 GGUF；Linux 上则固定使用 `--lm-backend vllm`，即下文安装的 ROCm wheel 包。设置 `ACEMUSIC_AUTO_CONFIG=0` 后，所有配置都由你决定；你也仍可按需选择 `--lm-backend nanovllm` 或 `cpp`。自动配置命令 `acemusic setup` 安装的是 CUDA 环境，因此遇到 AMD GPU 时会停止，并提示需要准备的环境（见[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)）；该安装方式已使用 CPython 3.14 x64、`torch 2.14.0+rocm10.1.0` 和 `rocm-sdk-*` 10.1.0 wheel 包验证。测量结果见后端 README。
+
+摩尔线程 GPU 没有自动配置方案，也没有 `acemusic setup` 路径：服务只识别 NVIDIA、Apple 和 AMD 显卡，因此遇到摩尔线程显卡会停止并指向[摩尔线程 GPU（MUSA）](MUSA.md)。该页说明如何在你自己的环境中用 pip 安装 PyTorch 的 MUSA 构建、vLLM 的 MUSA 构建和 MATE 算子库；本页不提供对应的 uv 或 requirements 步骤。请在该环境中设置 `ACEMUSIC_PYTHON`：服务会自行启动 vLLM 和 PyTorch，并默认使用 `drafter/` 中发布的草稿模型。该平台上 bfloat16 支持最好；FP8 也能运行，MTT S5000 不支持 INT4。
 
 原生客户端使用 uv 准备 Python 环境。开发者需要 Python 3.12 或更高版本（Windows vLLM 需要 3.13，Linux 或 Windows 上的 ROCm 需要 3.14）；构建 CLI 需要 Rust 1.89 或更高版本（桌面应用需要 1.90）。磁盘空间：四个模型目录约占 13 GB，此外还需为推理环境预留空间。
 
@@ -60,6 +63,7 @@ cd ACE-Music-V1-Flash
 | 配有 NVIDIA GPU 的 Windows | `uv sync --extra vllm`（Python 3.13） |
 | 配有 AMD GPU 的 Linux | 下方三条命令（Python 3.14） |
 | 配有 AMD GPU 的 Windows | 见下文[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)（Python 3.14） |
+| 配有摩尔线程 GPU 的 Linux | 无 uv 额外项：先用 pip 准备 MUSA 环境，见[摩尔线程 GPU（MUSA）](MUSA.md) |
 | C++ 后端 | 运行 `uv sync`，然后安装匹配的[预编译 C++ 程序](../acemusic/backend/README.md#run-the-c-backend)，并准备 GGUF 权重。 |
 
 使用 pip 时也可选择相同的可选依赖组：`pip install -e ".[mlx]"`。

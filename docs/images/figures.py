@@ -276,9 +276,9 @@ def processes(theme):
 # One row per machine from the README speed table: (machine, setup, first audio s, its deviation,
 # real-time factor, its deviation, and the same four numbers with a score when both were measured).
 # Streaming, one song at a time.
-# The H20, the A800, the M5 Max and the RX 9070 XT were run with a score; their plain numbers are that
-# run with the time of the score stage taken out (1.44 s, 2.71 s, 4.57 s and 14.95 s), so they have no
-# deviation.
+# The H20, the A800, the M5 Max, the RX 9070 XT and the S5000 were run with a score; their plain
+# numbers are that run with the time of the score stage taken out (1.44 s, 2.71 s, 4.57 s,
+# 14.95 s and 5.68 s), so they have no deviation.
 SPEED = (
     ("NVIDIA H20", "vLLM, INT4", 4.4, None, 0.116, None, (5.9, 0.123)),
     ("RTX 5090, 32 GB", "vLLM, INT4", 4.4, 0.3, 0.127, 0.010, (7.0, 0.150)),
@@ -286,6 +286,7 @@ SPEED = (
     ("RTX 4090, 24 GB", "vLLM, INT4", 5.9, 0.5, 0.177, 0.012, (9.2, 0.201)),
     ("NVIDIA A100, 40 GB", "vLLM, INT4", 6.9, 0.5, 0.198, 0.009, (17.3, 0.251)),
     ("Apple M5 Max, 48 GB", "MLX, 4-bit", 6.1, None, 0.232, None, (10.7, 0.252)),
+    ("MTT S5000, 80 GB", "vLLM, BF16, MUSA", 8.5, None, 0.270, None, (14.2, 0.301)),
     ("RTX 3080 Ti, 12 GB", "vLLM, INT4", 6.9, 0.7, 0.280, 0.020, (18.6, 0.335)),
     ("RTX 2080 Ti, 11 GB", "C++ with CUDA, INT4", 9.4, 1.0, 0.469, 0.038, (22.7, 0.535)),
     ("RTX 5060 Laptop, 8 GB", "vLLM, INT4, low memory", 12.0, 1.5, 0.564, 0.060, (31.5, 0.668)),
@@ -296,7 +297,7 @@ SPEED = (
 def speed(theme):
     """First audio and real-time factor per machine, fastest first."""
     f = Figure(
-        1000, 448, "Time to first audio and real-time factor on ten machines; all are faster than real time", theme
+        1000, 484, "Time to first audio and real-time factor on eleven machines; all are faster than real time", theme
     )
     top, step = 52, 36
     panels = (

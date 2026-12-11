@@ -79,7 +79,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../images/speed-dark.svg">
-  <img src="../../images/speed-light.svg" alt="十台电脑的首段音频耗时和实时因子；所有电脑的生成速度均快于播放速度" width="100%">
+  <img src="../../images/speed-light.svg" alt="十一台电脑的首段音频耗时和实时因子；所有电脑的生成速度均快于播放速度" width="100%">
 </picture>
 
 - **质量。** 在 YuE2 论文采用的 WildSongBench 基准上，Flash 的 SongBench 得分在开放权重模型中最高，为 6.582，高于 YuE2 的 6.494。
@@ -154,6 +154,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 | 文档 | 内容 |
 | --- | --- |
 | [安装与模型](docs/INSTALL.md) | 各类电脑与精度选项、8 GB 模式、从源码安装、模型存放位置 |
+| [摩尔线程 GPU](docs/MUSA.md) | 手动准备 MUSA 环境：PyTorch、vLLM 与 MATE，以及这张卡支持的精度 |
 | [命令行](docs/CLI.md)与[命令参考](skills/acemusic/references/cli.md) | 按任务介绍所有命令，并列出全部选项 |
 | [应用指南](docs/APP.md)与[桌面客户端](docs/desktop.md) | 网页和桌面应用：生成、编辑和翻唱歌曲，以及曲库和设置 |
 | [HTTP API](docs/API.md) | 服务接受的所有请求及示例 |
