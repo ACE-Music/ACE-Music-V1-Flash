@@ -10,6 +10,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.nn.utils.parametrize import remove_parametrizations
 
+from ...host.accelerator import is_gpu_type
 from . import compiled
 from .compiled import Compiled
 from .audio_decoder_model import SnakeBeta1d, SnakeBeta2d, SpecDecoder, istft_center_true
@@ -72,10 +73,11 @@ class AceMusicFlashAudioDecoder:
         _load_folded(self.model, assets / "weights.safetensors")
         self.window = torch.hann_window(config.get("fft_size", 4096)).to(self.device)
         self.model.requires_grad_(False).eval().to(self.device)
-        # The network runs in float16 on CUDA by default: about 2.5 times faster with half
-        # the weights and activations, 54 dB from the float32 output on a test window.
-        # ACEMUSIC_DECODER_HALF=0 keeps it in float32. The inverse STFT stays float32.
-        self.half = self.device.type == "cuda" and os.environ.get("ACEMUSIC_DECODER_HALF", "1") == "1"
+        # The network runs in float16 on CUDA (and Moore Threads' MUSA) by default: about
+        # 2.5 times faster with half the weights and activations, 54 dB from the float32
+        # output on a test window. ACEMUSIC_DECODER_HALF=0 keeps it in float32. The
+        # inverse STFT stays float32.
+        self.half = is_gpu_type(self.device.type) and os.environ.get("ACEMUSIC_DECODER_HALF", "1") == "1"
         if self.half:
             self.model.half()
         self.chunk = config.get("chunk_frames", 128)

@@ -20,14 +20,19 @@ import sys
 
 import torch
 
+from ...host.accelerator import is_gpu_type
+
 
 def enabled(device, *, default=False):
     """Read ``ACEMUSIC_COMPILE``; ``default`` is the answer when it is unset."""
-    if torch.device(device).type != "cuda":
+    kind = torch.device(device).type
+    if not is_gpu_type(kind):
         return False
     setting = os.environ.get("ACEMUSIC_COMPILE")
     if setting is None:
-        return default
+        # TorchInductor's MUSA backend is newer than its CUDA one, so a Moore Threads
+        # card keeps the uncompiled network unless ACEMUSIC_COMPILE=1 asks for it.
+        return default and kind == "cuda"
     return setting == "1"
 
 

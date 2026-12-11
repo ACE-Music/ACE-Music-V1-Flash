@@ -5,10 +5,15 @@ import os
 from pathlib import Path
 import sys
 
+from ...host.accelerator import enable_gpu_compatibility, is_gpu_type
 from ...host.loading import model_load, report_model_loads
 from ...host.encoding import utf8_streams
 from ...host.logging_setup import configure, get_logger
 from ..audio import audio_handler, serve_requests
+
+# Moore Threads: load the compatibility layer before ``serve`` imports torch, so the audio
+# models land on the MUSA device. This process never imports vLLM, so nothing else would.
+enable_gpu_compatibility()
 
 log = get_logger("audio/pytorch")
 
@@ -99,9 +104,9 @@ def serve(args):
     log.info(
         "PyTorch audio worker on {}{}",
         device,
-        f" ({torch.cuda.get_device_name(device)})" if device.type == "cuda" else "",
+        f" ({torch.cuda.get_device_name(device)})" if is_gpu_type(device.type) else "",
     )
-    low_vram = device.type == "cuda" and os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
+    low_vram = is_gpu_type(device.type) and os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
     if low_vram:
         log.info("low-VRAM mode: the DiT and decoder take turns on {}", device)
         # One decoder chunk needs about 1.2 GiB of activations in float16, but the caching
@@ -113,7 +118,7 @@ def serve(args):
 
     def synchronize():
         # Include device uploads in loader timing, even on asynchronous backends.
-        if device.type == "cuda":
+        if is_gpu_type(device.type):
             torch.cuda.synchronize(device)
         elif device.type == "mps":
             torch.mps.synchronize()

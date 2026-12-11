@@ -31,6 +31,26 @@ def device_name(torch):
     return "cpu"
 
 
+def enable_musa():
+    """Load Moore Threads' compatibility layer before torch, when it is installed.
+
+    SheetSage2 runs in its own environment, so this file cannot import this repository's
+    helper. The two imports must precede ``import torch``: importing the layer afterwards
+    no longer redirects ``torch.cuda``. Without torch_musa nothing changes.
+    """
+    from importlib.util import find_spec
+    import os
+
+    if find_spec("torch_musa") is None:
+        return
+    try:
+        import torch_musa  # noqa: F401
+        os.environ.setdefault("TORCHADA_FORCE_CUDA_AVAILABLE", "1")
+        import torchada  # noqa: F401
+    except Exception:
+        return
+
+
 def audio_seconds(path):
     """Length of the song, read the way SheetSage2 reads audio: FFmpeg through torchaudio."""
     try:
@@ -59,6 +79,7 @@ def main():
     model_dir = args.root / "SheetSage2"
     encoder_dir = args.root / "MERT-v2-FullSong"
 
+    enable_musa()
     import torch
     import transformers
     from transformers import AutoModel

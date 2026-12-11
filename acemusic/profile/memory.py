@@ -1,5 +1,6 @@
 """Low-frequency, out-of-process memory sampling. Device totals include other applications."""
 
+import json
 import os
 import re
 import sys
@@ -77,11 +78,17 @@ class MemoryProbe:
         self.runtime = device["gpu"].get("runtime")
         self.read_footprint = footprint_reader()
         self.card = None
-        self.gpu_id = device["gpu"].get("uuid") or os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",")[0]
+        visible = {
+            "musa": "MUSA_VISIBLE_DEVICES",
+            "rocm": "HIP_VISIBLE_DEVICES",
+        }.get(self.runtime, "CUDA_VISIBLE_DEVICES")
+        self.gpu_id = device["gpu"].get("uuid") or os.environ.get(visible, "0").split(",")[0]
         if self.runtime == "metal":
             self.source = "IORegistry AGX In use system memory (device-wide unified memory)"
         elif self.runtime == "cuda":
             self.source = f"nvidia-smi memory.used (whole device {self.gpu_id})"
+        elif self.runtime == "musa":
+            self.source = f"mthreads-gmi FB Memory Usage.Used (whole device {self.gpu_id})"
         elif self.runtime == "rocm" and len(cards := amd_cards()) == 1:
             self.card = cards[0] / "mem_info_vram_used"
             self.source = f"amdgpu device VRAM ({self.card.parent.parent.name})"
@@ -104,6 +111,14 @@ class MemoryProbe:
                 ]
             )
             return int(used) if used.isdigit() else None
+        if self.runtime == "musa":
+            # The JSON report follows the tool's banner; parse from the first brace.
+            report = output(["mthreads-gmi", "-q", "-i", self.gpu_id, "--json"])
+            try:
+                usage = json.loads(report[report.index("{") :])["GPU"][0]["FB Memory Usage"]
+                return round(int(str(usage["Used"]).removesuffix("MiB")), 1)
+            except (ValueError, KeyError, IndexError):
+                return None
         if self.card:
             try:
                 return round(int(self.card.read_text()) / 2**20, 1)
