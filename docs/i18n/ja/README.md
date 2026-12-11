@@ -4,6 +4,7 @@
 <p align="center">
     <a href="https://acemusic.ai"><img src="https://img.shields.io/badge/ACE%20Music-acemusic.ai-111111" alt="ACE Music"></a>
     <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-model-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face"></a>
+    <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="プロジェクトページ"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
@@ -34,6 +35,10 @@
 - 💻 **手元のハードウェアで動かせます。** Apple silicon、NVIDIA、AMD、Vulkan、CPU に対応し、メモリ 8 GB のノート PC 用 GPU でも動作します。
 - 🎼 **楽譜を自由に編集できます。** Flash は最初にメロディーとコードを ABC 記譜法で書き出し、編集した内容に沿って曲を生成できます。用意した曲のカバーも作れます。
 - 🧰 **1 つのプログラムであらゆる用途に対応します。** `acemusic` は、デスクトップアプリ、Web ページ、コマンドライン、HTTP API 付きのバックグラウンドサービス、エージェントスキルを兼ねています。
+
+## ニュース
+
+- [2026/12/11] 🤗 デモを作成してくださった [AK](https://huggingface.co/akhaliq) と [Hugging Face](https://huggingface.co) に感謝します。[Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash) でブラウザからすぐに ACE Music V1 Flash を試せます。
 
 <a id="install"></a>
 

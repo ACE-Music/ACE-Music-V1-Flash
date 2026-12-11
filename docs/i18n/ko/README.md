@@ -4,6 +4,7 @@
 <p align="center">
     <a href="https://acemusic.ai"><img src="https://img.shields.io/badge/ACE%20Music-acemusic.ai-111111" alt="ACE Music"></a>
     <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-model-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face"></a>
+    <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="프로젝트 페이지"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
@@ -34,6 +35,10 @@
 - 💻 **지금 쓰는 하드웨어로도 충분합니다.** Apple silicon, NVIDIA, AMD, Vulkan 또는 CPU를 지원하며, 8 GB 노트북 GPU에서도 실행할 수 있습니다.
 - 🎼 **악보를 직접 편집할 수 있습니다.** Flash는 먼저 ABC 표기법으로 멜로디와 코드를 작성하고, 수정한 내용을 반영하며, 제공한 곡의 커버도 만들 수 있습니다.
 - 🧰 **하나의 프로그램을 다양한 방식으로 사용합니다.** `acemusic`은 데스크톱 앱, 웹 페이지, 명령줄, HTTP API를 제공하는 백그라운드 서비스, 에이전트 스킬로 사용할 수 있습니다.
+
+## 소식
+
+- [2026/12/11] 🤗 데모를 만들어 준 [AK](https://huggingface.co/akhaliq)와 [Hugging Face](https://huggingface.co)에 감사드립니다. 이제 [Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash)에서 브라우저로 바로 ACE Music V1 Flash를 사용해 볼 수 있습니다.
 
 <a id="install"></a>
 

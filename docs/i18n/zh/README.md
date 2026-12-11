@@ -4,6 +4,7 @@
 <p align="center">
     <a href="https://acemusic.ai"><img src="https://img.shields.io/badge/ACE%20Music-acemusic.ai-111111" alt="ACE Music"></a>
     <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-model-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face"></a>
+    <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="项目页面"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
@@ -34,6 +35,10 @@
 - 💻 **你的电脑就够用。** 支持 Apple 芯片（Apple silicon）、NVIDIA、AMD、Vulkan 或 CPU，最低可在配备 8 GB 显存的笔记本 GPU 上运行。
 - 🎼 **乐谱由你修改。** Flash 可以先用 ABC 记谱法写出旋律和和弦，再按你的修改生成音乐，也能翻唱你提供的歌曲。
 - 🧰 **一个程序，多种用法。** `acemusic` 既是桌面应用、网页和命令行工具，也提供带 HTTP API 的后台服务和智能体技能。
+
+## 最新动态
+
+- [2026/12/11] 🤗 感谢 [AK](https://huggingface.co/akhaliq) 和 [Hugging Face](https://huggingface.co) 为我们搭建演示。现在可以在 [Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash) 上直接用浏览器试用 ACE Music V1 Flash。
 
 <a id="install"></a>
 
