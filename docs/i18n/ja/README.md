@@ -36,10 +36,6 @@
 - 🎼 **楽譜を自由に編集できます。** Flash は最初にメロディーとコードを ABC 記譜法で書き出し、編集した内容に沿って曲を生成できます。用意した曲のカバーも作れます。
 - 🧰 **1 つのプログラムであらゆる用途に対応します。** `acemusic` は、デスクトップアプリ、Web ページ、コマンドライン、HTTP API 付きのバックグラウンドサービス、エージェントスキルを兼ねています。
 
-## ニュース
-
-- [2026/12/11] 🤗 デモを作成してくださった [AK](https://huggingface.co/akhaliq) と [Hugging Face](https://huggingface.co) に感謝します。[Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash) でブラウザからすぐに ACE Music V1 Flash を試せます。
-
 <a id="install"></a>
 
 ## インストール

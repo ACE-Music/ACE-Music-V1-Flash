@@ -36,10 +36,6 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 - 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 
-## News
-
-- [2026/12/11] 🤗 Thanks to [AK](https://huggingface.co/akhaliq) and [Hugging Face](https://huggingface.co) for building a demo for us. Try ACE Music V1 Flash in your browser on [Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash).
-
 ## Install
 
 **Download the app.** The [latest release](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest) has installers: `.dmg` for macOS, setup `.exe` or `.msi` for Windows, `.deb`, `.rpm` or `.AppImage` for Linux. The first launch picks the configuration for your GPU and downloads the models.

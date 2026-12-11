@@ -36,10 +36,6 @@
 - 🎼 **乐谱由你修改。** Flash 可以先用 ABC 记谱法写出旋律和和弦，再按你的修改生成音乐，也能翻唱你提供的歌曲。
 - 🧰 **一个程序，多种用法。** `acemusic` 既是桌面应用、网页和命令行工具，也提供带 HTTP API 的后台服务和智能体技能。
 
-## 最新动态
-
-- [2026/12/11] 🤗 感谢 [AK](https://huggingface.co/akhaliq) 和 [Hugging Face](https://huggingface.co) 为我们搭建演示。现在可以在 [Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash) 上直接用浏览器试用 ACE Music V1 Flash。
-
 <a id="install"></a>
 
 ## 安装

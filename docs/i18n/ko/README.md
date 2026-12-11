@@ -36,10 +36,6 @@
 - 🎼 **악보를 직접 편집할 수 있습니다.** Flash는 먼저 ABC 표기법으로 멜로디와 코드를 작성하고, 수정한 내용을 반영하며, 제공한 곡의 커버도 만들 수 있습니다.
 - 🧰 **하나의 프로그램을 다양한 방식으로 사용합니다.** `acemusic`은 데스크톱 앱, 웹 페이지, 명령줄, HTTP API를 제공하는 백그라운드 서비스, 에이전트 스킬로 사용할 수 있습니다.
 
-## 소식
-
-- [2026/12/11] 🤗 데모를 만들어 준 [AK](https://huggingface.co/akhaliq)와 [Hugging Face](https://huggingface.co)에 감사드립니다. 이제 [Hugging Face Spaces](https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash)에서 브라우저로 바로 ACE Music V1 Flash를 사용해 볼 수 있습니다.
-
 <a id="install"></a>
 
 ## 설치
