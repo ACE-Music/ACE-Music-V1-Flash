@@ -498,6 +498,11 @@ pub fn recommend(hardware: &Hardware) -> Option<Plan> {
         "nvidia" => Some(for_gpu(gpu.total_bytes, gpu.free_bytes, gpu.family)),
         "apple" => Some(for_apple(&gpu.name)),
         "amd" => Some(for_rocm(hardware.os, gpu.total_bytes, gpu.free_bytes)),
+        // A Moore Threads card runs a MUSA environment the user prepares with pip, not the
+        // locked CUDA one. No row is measured for it, so this returns nothing; the launcher
+        // names its workers and the released drafter itself (daemon/launch.rs), and
+        // docs/MUSA.md has the manual steps.
+        "musa" => None,
         _ => None,
     }
 }

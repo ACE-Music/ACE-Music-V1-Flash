@@ -50,7 +50,7 @@ impl Hardware {
     /// first of all when none has one. Windows lists an integrated and a discrete adapter in
     /// registry order, which is not an order of preference.
     pub fn primary(&self) -> Option<usize> {
-        let known = |gpu: &Gpu| matches!(gpu.vendor, "nvidia" | "apple" | "amd");
+        let known = |gpu: &Gpu| matches!(gpu.vendor, "nvidia" | "apple" | "amd" | "musa");
         self.gpus
             .iter()
             .position(known)
@@ -60,6 +60,12 @@ impl Hardware {
     /// The GPU the models run on, as the workers use device 0.
     pub fn gpu(&self) -> Option<&Gpu> {
         self.primary().map(|index| &self.gpus[index])
+    }
+
+    /// The Moore Threads card, when one is installed. Its environment is prepared by hand,
+    /// so `acemusic hardware` and `acemusic setup` name the manual steps instead of a plan.
+    pub fn musa(&self) -> Option<&Gpu> {
+        self.gpus.iter().find(|gpu| gpu.vendor == "musa")
     }
 }
 
@@ -178,6 +184,42 @@ pub fn parse_display_adapters(rows: &[(String, String, Option<u64>)]) -> Vec<Gpu
 /// A card without a readable VRAM size (an integrated GPU, or a kernel that predates the
 /// attribute) still counts as found, with no memory reported.
 pub fn amd_gpus_in(drm: &Path) -> Vec<Gpu> {
+    drm_gpus_in(drm, "0x1002")
+}
+
+/// The Moore Threads cards the kernel's DRM tree lists under `drm`.
+///
+/// The MUSA driver publishes its cards beside the AMD ones, under vendor id
+/// `0x1ed5`. It does not write `mem_info_vram_total`; each card's own `gpu-info`
+/// file carries `VRAM total size:0x1400000000` instead. The published attributes
+/// are only the vendor and device ids, so a known device id gets its product name
+/// and everything else is described as a Moore Threads GPU.
+pub fn musa_gpus_in(drm: &Path) -> Vec<Gpu> {
+    drm_gpus_in(drm, MUSA_VENDOR_ID)
+}
+
+/// The vendor id the MUSA driver reports for a Moore Threads card.
+const MUSA_VENDOR_ID: &str = "0x1ed5";
+
+/// A Moore Threads product name from its PCI device id, as `mthreads-gmi` prints
+/// it. Unknown ids keep the name the rest of the tooling uses.
+fn musa_name(device_id: &str) -> String {
+    match device_id.trim().to_ascii_lowercase().as_str() {
+        "0x0400" => "MTT S5000".into(),
+        _ => "Moore Threads GPU".into(),
+    }
+}
+
+/// The VRAM size a MUSA card publishes as `VRAM total size:0x...`.
+fn musa_vram(text: &str) -> Option<u64> {
+    let value = text.rsplit_once(':').map(|(_, value)| value.trim())?;
+    u64::from_str_radix(value.trim_start_matches("0x"), 16).ok()
+}
+
+/// The cards of one vendor the kernel's DRM tree lists. Each driver publishes
+/// the attributes it has, so the shared scan only decides which ones to read; a
+/// card whose memory cannot be read is still reported, with zero bytes.
+fn drm_gpus_in(drm: &Path, vendor_id: &str) -> Vec<Gpu> {
     let Ok(entries) = std::fs::read_dir(drm) else {
         return Vec::new();
     };
@@ -186,6 +228,7 @@ pub fn amd_gpus_in(drm: &Path) -> Vec<Gpu> {
         .map(|entry| entry.path())
         .collect();
     cards.sort();
+    let musa = vendor_id == MUSA_VENDOR_ID;
     let mut gpus: Vec<Gpu> = Vec::new();
     for card in cards {
         // `card0` is a GPU; `card0-DP-1` is one of its connectors and shares the prefix.
@@ -198,21 +241,37 @@ pub fn amd_gpus_in(drm: &Path) -> Vec<Gpu> {
         }
         let device = card.join("device");
         let vendor = std::fs::read_to_string(device.join("vendor")).unwrap_or_default();
-        // The driver writes the id in hexadecimal, `0x1002` for AMD.
-        if !vendor.trim().eq_ignore_ascii_case("0x1002") {
+        // The driver writes the id in hexadecimal, `0x1002` for AMD and `0x1ed5` for MUSA.
+        if !vendor.trim().eq_ignore_ascii_case(vendor_id) {
             continue;
         }
         let read = |file: &str| std::fs::read_to_string(device.join(file)).ok();
         let number = |file: &str| read(file).and_then(|text| text.trim().parse::<u64>().ok());
-        let total_bytes = number("mem_info_vram_total").unwrap_or(0);
-        let used = number("mem_info_vram_used");
+        // MUSA publishes the size in `gpu-info`; an AMD card in `mem_info_vram_total`.
+        let total_bytes = if musa {
+            read("gpu-info")
+                .and_then(|text| musa_vram(&text))
+                .or_else(|| number("mem_info_vram_total"))
+                .unwrap_or(0)
+        } else {
+            number("mem_info_vram_total").unwrap_or(0)
+        };
+        // Only the AMD driver publishes current usage; MUSA reports it per process instead.
+        let used = if musa { None } else { number("mem_info_vram_used") };
+        let device_id = read("device").unwrap_or_default();
         gpus.push(Gpu {
             index: gpus.len() as u32,
-            vendor: "amd",
+            vendor: if musa { "musa" } else { "amd" },
             name: read("product_name")
                 .map(|text| text.trim().to_string())
                 .filter(|text| !text.is_empty())
-                .unwrap_or_else(|| "AMD GPU".into()),
+                .unwrap_or_else(|| {
+                    if musa {
+                        musa_name(&device_id)
+                    } else {
+                        "AMD GPU".into()
+                    }
+                }),
             family: Family::Unknown,
             total_bytes,
             // Only meaningful when both files answered; the driver reports reserved VRAM too.
@@ -441,7 +500,14 @@ pub fn detect() -> Hardware {
             }
             #[cfg(target_os = "linux")]
             {
-                amd_gpus_in(Path::new("/sys/class/drm"))
+                // AMD cards come first, so a machine with both keeps the order it had.
+                let drm = Path::new("/sys/class/drm");
+                let mut found = amd_gpus_in(drm);
+                found.extend(musa_gpus_in(drm));
+                for (index, gpu) in found.iter_mut().enumerate() {
+                    gpu.index = index as u32;
+                }
+                found
             }
             #[cfg(not(any(windows, target_os = "linux")))]
             {
@@ -459,7 +525,7 @@ pub fn detect() -> Hardware {
         .filter(|gib| gib.is_finite() && *gib > 0.0)
         .zip(
             gpus.iter()
-                .position(|gpu| matches!(gpu.vendor, "nvidia" | "apple" | "amd"))
+                .position(|gpu| matches!(gpu.vendor, "nvidia" | "apple" | "amd" | "musa"))
                 .or(if gpus.is_empty() { None } else { Some(0) })
                 .map(|index| &mut gpus[index]),
         )
@@ -625,6 +691,41 @@ mod tests {
     }
 
     #[test]
+    fn sysfs_describes_the_moore_threads_cards() {
+        // The MUSA driver publishes the vendor and device ids, the size in `gpu-info`, and no
+        // current usage. A card whose size is missing still counts as found.
+        let root = drm_tree(&[
+            (
+                "card0",
+                &[
+                    ("vendor", "0x1ed5\n"),
+                    ("device", "0x0400\n"),
+                    ("gpu-info", "VRAM total size:0x1400000000\n"),
+                ],
+            ),
+            ("card1", &[("vendor", "0x1ed5\n"), ("device", "0x0999\n")]),
+            // The AMD and NVIDIA ids beside it are not Moore Threads cards.
+            ("card2", &[("vendor", "0x1002\n")]),
+            ("card3", &[("vendor", "0x10de\n")]),
+            // A connector repeats the card's name and must not become a second GPU.
+            ("card0-DP-1", &[("vendor", "0x1ed5\n")]),
+        ]);
+        let gpus = musa_gpus_in(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(gpus.len(), 2, "{gpus:?}");
+        assert_eq!(gpus[0].vendor, "musa");
+        assert_eq!(gpus[0].name, "MTT S5000");
+        assert_eq!(gpus[0].total_bytes, 0x0014_0000_0000);
+        assert_eq!(gpus[0].free_bytes, None);
+        assert_eq!(gpus[0].index, 0);
+        // An unknown device id keeps the generic name, and a card without `gpu-info` has no
+        // memory reported.
+        assert_eq!(gpus[1].name, "Moore Threads GPU");
+        assert_eq!(gpus[1].total_bytes, 0);
+        assert_eq!(gpus[1].index, 1);
+    }
+
+    #[test]
     fn the_discrete_adapter_is_the_primary_one() {
         let gpu = |vendor: &'static str, name: &str| Gpu {
             index: 0,
@@ -649,5 +750,31 @@ mod tests {
         };
         assert_eq!(hardware.primary(), Some(1));
         assert_eq!(hardware.gpu().map(|gpu| gpu.vendor), Some("amd"));
+    }
+
+    #[test]
+    fn a_moore_threads_card_is_found_but_has_no_plan() {
+        let gpu = Gpu {
+            index: 0,
+            vendor: "musa",
+            name: "MTT S5000".into(),
+            family: Family::Unknown,
+            total_bytes: 80 << 30,
+            free_bytes: None,
+            driver: None,
+        };
+        let hardware = Hardware {
+            os: "linux",
+            arch: "x86_64",
+            ram_bytes: None,
+            unified_memory: false,
+            gpus: vec![gpu],
+            simulated: false,
+        };
+        // It is a card the workers can use, so it is the primary one...
+        assert_eq!(hardware.primary(), Some(0));
+        assert_eq!(hardware.musa().map(|gpu| gpu.name.as_str()), Some("MTT S5000"));
+        // ...but its environment is prepared by hand, so no row is recommended for it.
+        assert!(crate::plan::recommend(&hardware).is_none());
     }
 }

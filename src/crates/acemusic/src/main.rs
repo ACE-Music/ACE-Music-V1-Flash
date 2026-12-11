@@ -390,10 +390,21 @@ fn run() -> anyhow::Result<i32> {
             );
         }
         match plan {
-            None => println!(
-                "
+            None => match hardware.musa() {
+                // The MUSA stack is prepared by hand with pip, so there is no plan to apply.
+                // Name the card and the document rather than the generic sentence.
+                Some(gpu) => println!(
+                    "No plan is measured for {name}: its MUSA PyTorch and vLLM builds are \
+                     prepared by hand. The service still starts vLLM and PyTorch and uses \
+                     the released drafter when drafter/ is installed. Steps and supported \
+                     precisions: docs/MUSA.md.",
+                    name = gpu.name
+                ),
+                None => println!(
+                    "
 No configuration is chosen automatically for this computer; the service uses its defaults."
-            ),
+                ),
+            },
             Some(plan) => {
                 use acemusic::plan::Runtime;
                 let on = |value: bool| if value { "on" } else { "off" };
