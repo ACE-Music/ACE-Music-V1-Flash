@@ -11,7 +11,7 @@
 
 [English](../../../README.md) · 简体中文 · [日本語](../ja/README.md) · [한국어](../ko/README.md)
 
-**ACE Music v1 Flash** 是 ACE Music v1 专为本地推理训练的版本；ACE Music v1 在 [AA](https://artificialanalysis.ai/music/leaderboard/vocals) 榜单上排名第一。Flash 推理速度快，在我们通过 [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) 和 [ASB](docs/RESULTS.md#ace-song-bench-asb) 对比的开放权重模型中，歌曲质量和提示词遵循度得分均为最高。它以 [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) 为基础，将其改造成[**循环 Transformer**](https://arxiv.org/abs/2610.23036)，能在你自己的电脑上以快于播放的速度流式生成整首歌曲。开源、免费、本地优先。如果你不想安装，也可以在 [acemusic.ai](https://acemusic.ai) 在线体验。
+**ACE Music v1 Flash** 是 ACE Music v1 专为本地推理训练的版本；ACE Music v1 在 [AA](https://artificialanalysis.ai/music/leaderboard/vocals) 榜单上排名第一。Flash 推理速度快，在我们通过 [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) 和 [ASB](docs/RESULTS.md#ace-song-bench-asb) 对比的开放权重模型中，歌曲质量和提示词遵循度得分均为最高。它以 [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) 为基础，将其改造成[**循环 Transformer**](https://arxiv.org/abs/2610.23036)，能在你自己的电脑上以快于播放的速度流式生成整首歌曲。开源、免费、本地优先。如果你不想安装，也可以在 [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/) 在线体验。
 
 <p align="center">
   <a href="#install"><b>安装</b></a> ·
