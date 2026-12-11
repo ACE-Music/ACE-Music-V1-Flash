@@ -30,7 +30,25 @@ def _prefer_wheel_rocm():
     import torch  # noqa: F401
 
 
+def _musa_environment():
+    """Set the variables Moore Threads' vLLM build expects, before vLLM reads them.
+
+    These are the settings the reference ``vllm serve`` command for these cards exports.
+    ``VLLM_PLUGINS`` is deliberately left alone: ``lm_plugin.enable_plugin`` appends this
+    project's plugin to whatever allowlist is set, so an allowlist written here would
+    either drop this project's architecture or the platform's own plugins.
+    """
+    if importlib.util.find_spec("torch_musa") is None:
+        return False
+    os.environ.setdefault("PYTHONUNBUFFERED", "1")
+    os.environ.setdefault("SAFETENSORS_FAST_GPU", "1")
+    # The MUSA runtime does not survive a fork of a process that has initialized it.
+    os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+    return True
+
+
 _prefer_wheel_rocm()
+_musa_environment()
 
 # These import torch, so they come after the library path is set above.
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
@@ -44,6 +62,57 @@ PAUSE_LIMIT_SECONDS = 15.0
 # Sequences one engine decodes together: songs of a group (``run_group``) run as separate
 # requests of the same AsyncLLM, which batches their decode steps.
 MAX_NUM_SEQS = 4
+
+# Moore Threads tuning, from the reference ``vllm serve`` command for these cards: the
+# platform runs best with eager model code, a full decode graph, and FlashAttention.
+MUSA_ATTENTION_BACKEND = "FLASH_ATTN"
+MUSA_CAPTURE_LIMIT = 512
+
+
+def _is_musa(platform):
+    """Whether the loaded vLLM reports Moore Threads' MUSA platform."""
+    return bool(getattr(platform, "is_musa", lambda: False)())
+
+
+def musa_capture_sizes(max_num_seqs):
+    """Decode-graph batch sizes: the reference's step of four, capped by the batch size.
+
+    The reference list starts at four because it serves 128 sequences; one song here decodes
+    alone, and a graph that starts at four would pad every step to four rows. Sizes 1 and 2
+    keep the single-song path at its own width.
+    """
+    limit = max(1, min(int(max_num_seqs), MUSA_CAPTURE_LIMIT))
+    sizes = {1} if limit == 1 else {1, 2}
+    sizes.update(range(4, limit + 1, 4))
+    return sorted(sizes)
+
+
+def musa_options(*, max_num_seqs, context, speculative=False):
+    """Engine options for the platform's own vLLM build, each overridable from the environment.
+
+    ``ACEMUSIC_MUSA_COMPILE=1`` returns to vLLM's TorchInductor path instead of eager model
+    code, ``ACEMUSIC_MUSA_ATTENTION`` names another attention backend, and
+    ``ACEMUSIC_MUSA_CHUNKED_PREFILL=1`` splits a prefill into chunks again. With chunking off,
+    ``max_num_batched_tokens`` covers the whole context so one prefill is scheduled as a
+    single batch; a smaller number would reject a long plan or lyric sheet.
+
+    A speculative drafter verifies a block that is rounded to ``num_speculative_tokens + 1``,
+    so it keeps its own capture sizes and only takes the graph mode from here.
+    """
+    compile_mode = "VLLM_COMPILE" if os.environ.get("ACEMUSIC_MUSA_COMPILE") == "1" else "NONE"
+    options = {
+        "attention_config": {"backend": os.environ.get("ACEMUSIC_MUSA_ATTENTION", MUSA_ATTENTION_BACKEND)},
+        "compilation_config": {
+            "mode": compile_mode,
+            "cudagraph_mode": "FULL_DECODE_ONLY",
+            "cudagraph_capture_sizes": [1, 2, 4, 8, 16, 24, 32] if speculative else musa_capture_sizes(max_num_seqs),
+        },
+        # One prefill batch: the platform pays for chunking twice (schedule and graph).
+        "enable_chunked_prefill": os.environ.get("ACEMUSIC_MUSA_CHUNKED_PREFILL") == "1",
+        "max_num_batched_tokens": context,
+    }
+    return options
+
 
 
 def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
@@ -115,18 +184,24 @@ class AceMusicFlashLoopLM(LMStages):
             scheme, "mixed"
         )
         architecture = NATIVE_ARCHITECTURE
+        self.musa = _is_musa(current_platform)
         options = {}
         if current_platform.is_rocm():
             architecture = AMD_ARCHITECTURE
             os.environ.setdefault("VLLM_USE_BREAKABLE_CUDAGRAPH", "1")
             options["attention_backend"] = "ROCM_AITER_UNIFIED_ATTN"
-        elif not current_platform.is_cuda():
-            raise RuntimeError("The native Flash vLLM worker requires a CUDA or ROCm GPU")
-        elif importlib.util.find_spec("flashinfer") is None:
-            # On Hopper and Blackwell (an RTX 50 series card too) vLLM picks FlashInfer's gated
-            # delta rule for prefill and fails without it, as in the Windows build. Its Triton
-            # kernel is what every other CUDA GPU uses.
-            options["additional_config"] = {"gdn_prefill_backend": "triton"}
+        elif current_platform.is_cuda():
+            if importlib.util.find_spec("flashinfer") is None:
+                # On Hopper and Blackwell (an RTX 50 series card too) vLLM picks FlashInfer's gated
+                # delta rule for prefill and fails without it, as in the Windows build. Its Triton
+                # kernel is what every other CUDA GPU uses.
+                options["additional_config"] = {"gdn_prefill_backend": "triton"}
+        elif not self.musa:
+            # Moore Threads GPUs reach this worker through vLLM's MUSA build, which reports
+            # neither CUDA nor ROCm. It provides the same GPU runner and logits-processor
+            # interface, so the native architecture stays selected and the platform keeps
+            # its own attention and GDN kernels.
+            raise RuntimeError("The native Flash vLLM worker requires a CUDA, ROCm or MUSA GPU")
 
         if apc:
             options["mamba_cache_mode"] = "align"
@@ -160,7 +235,7 @@ class AceMusicFlashLoopLM(LMStages):
                 draft_sample_method="probabilistic",
                 enable_adaptive_verification=False,
             )
-            options["compilation_config"] = {"cudagraph_capture_sizes": [1, 2, 4, 8, 16, 24, 32]}
+            options.setdefault("compilation_config", {})["cudagraph_capture_sizes"] = [1, 2, 4, 8, 16, 24, 32]
         # The linear-attention layers carry a recurrent state from token to token. vLLM keeps
         # it in the model's dtype by default; in BF16 it drifts over the thousands of music
         # tokens of a song, and the model then no longer ends the song by itself.
@@ -186,6 +261,14 @@ class AceMusicFlashLoopLM(LMStages):
                 f"{__package__}.lm_window_penalty:StageWindowPenalty",
             ],
         )
+        if self.musa:
+            # Applied last: eager model code, a full decode graph, FlashAttention and one
+            # prefill batch. Each value is overridable, see ``musa_options``.
+            options.update(
+                musa_options(
+                    max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None
+                )
+            )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
             # The split embedding follows the stage of the request admitted last, so its

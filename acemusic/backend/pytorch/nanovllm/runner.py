@@ -19,6 +19,7 @@ import os
 import torch
 import torch.nn.functional as F
 
+from ....host.accelerator import is_gpu_type
 from ....host.logging_setup import get_logger
 from .attention import decode_mode, probe_flash
 from .gdn import kernel_names
@@ -235,7 +236,7 @@ class NanoVLLMRunner:
     @torch.inference_mode()
     def capture(self, warmups=2):
         """Capture one decode step of the backbone and restore what the warmups advanced."""
-        if self._graph is not None or self.disabled or self.device.type != "cuda":
+        if self._graph is not None or self.disabled or not is_gpu_type(self.device.type):
             return self._graph is not None
         if self.position + warmups + 2 > self.context:
             log.debug(

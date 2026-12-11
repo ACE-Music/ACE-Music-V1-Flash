@@ -28,7 +28,12 @@ import re
 from time import perf_counter
 
 from ...lm.loop_config import loop_depth, ortho_epsilon
+from ...host.accelerator import enable_gpu_compatibility
 from .loop_boundary import inject
+
+# Moore Threads: the compatibility layer must precede the first ``import torch`` below, or
+# ``torch.cuda`` never points at the MUSA device.
+enable_gpu_compatibility()
 
 import torch
 import torch.nn as nn

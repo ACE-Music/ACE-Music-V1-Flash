@@ -16,6 +16,7 @@ from torch import nn
 from transformers import AutoTokenizer
 
 from ...lm.conditions import Condition, format_condition
+from ...host.accelerator import is_gpu_type
 from ...host.logging_setup import get_logger
 from ...timeline import WINDOW_FRAMES
 from . import compiled
@@ -66,7 +67,7 @@ class AceMusicFlashDiT:
         self.tokenizer = AutoTokenizer.from_pretrained(assets / "tokenizer", local_files_only=True)
         # ACEMUSIC_LOW_VRAM=1: the two text encoders (2.8 GiB) run once per song, so they
         # wait in host memory and visit the GPU only while a new condition is encoded.
-        self.low_vram = self.device.type == "cuda" and os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
+        self.low_vram = is_gpu_type(self.device.type) and os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
         kernels = load_kernels(self.device)
         self.gdn_backend = kernel_name(kernels[1])
         self.conv_backend = kernel_name(kernels[0]) if kernels[0] is not None else None
@@ -204,7 +205,7 @@ class AceMusicFlashDiT:
         return {"prefetch": True, "bytes": sum(size for _, size in ranges)}
 
     def _sync(self):
-        if self.device.type == "cuda":
+        if is_gpu_type(self.device.type):
             torch.cuda.synchronize(self.device)
         elif self.device.type == "mps":
             torch.mps.synchronize()

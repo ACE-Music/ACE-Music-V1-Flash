@@ -20,6 +20,8 @@ import torch
 import triton
 import triton.language as tl
 
+from ....host.accelerator import is_gpu_type
+
 BLOCK = 128
 
 
@@ -164,7 +166,7 @@ def probe_flash(device, dtype):
     prefill makes, so a missing image (or a build without AOTriton) is reported once at
     start-up instead of silently falling back to the math kernel mid-song.
     """
-    if device.type != "cuda":
+    if not is_gpu_type(device.type):
         return None
     enabled = os.environ.get("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "").lower()
     if enabled not in ("1", "true", "yes", "on"):

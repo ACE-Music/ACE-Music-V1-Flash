@@ -18,6 +18,51 @@ from ..host.encoding import child_environment
 
 log = get_logger("profile")
 
+#: ``gpu.runtime`` values whose torch device can render the audio natively. MUSA is Moore
+#: Threads' spelling; ``torchada`` redirects it onto ``torch.cuda``, so the same workers run.
+GPU_RUNTIMES = ("cuda", "rocm", "musa")
+
+#: Runtimes whose vLLM build has FP8 kernels, so a released ``lm-fp8`` checkpoint runs there.
+#: The profile offers FP8 for an 8-bit row when no INT8 export is installed; the CLI keeps
+#: ``--bits 8`` meaning INT8 and takes FP8 through ``--target``.
+FP8_RUNTIMES = ("cuda", "musa")
+
+#: The compressed-tensors schemes a profile row may load, in order of preference. ``bits 8``
+#: lists the 8-bit formats separately because they are not interchangeable: a row reports the
+#: scheme it found, so an FP8 run is never recorded as INT8.
+VLLM_ROW_SCHEMES = {4: ("int4",), 8: ("int8", "fp8", "mxfp8"), 16: ("bf16",)}
+
+#: The model directories a row looks in, in the same order. ``--target`` is tried before these.
+VLLM_ROW_DIRECTORIES = {4: ("lm-int4",), 8: ("lm-int8", "lm-fp8", "lm-mxfp8"), 16: ("lm",)}
+
+#: How a scheme is written in a row's label and in its recorded metadata.
+SCHEME_LABEL = {"int4": "INT4", "int8": "INT8", "fp8": "FP8", "mxfp8": "MXFP8", "bf16": "BF16"}
+
+
+def vllm_row_weights(models, target, bits, runtime):
+    """The checkpoint and scheme a vLLM profile row measures, or ``None`` when none is installed.
+
+    ``target`` is used when its scheme matches the row, as the executor uses it. Otherwise the
+    row looks for the width's own directory (``lm-int4``, ``lm-int8``, ``lm``) and, for 8 bits
+    on a platform with FP8 kernels, the released ``lm-fp8``/``lm-mxfp8`` exports - the ones a
+    MUSA card runs, and the only 8-bit checkpoint a machine may have.
+    """
+    schemes = VLLM_ROW_SCHEMES[bits]
+    if bits == 8 and runtime not in FP8_RUNTIMES:
+        schemes = tuple(scheme for scheme in schemes if scheme == "int8")
+    candidates = [Path(target)] if target is not None else []
+    candidates.extend(models / name for name in VLLM_ROW_DIRECTORIES[bits])
+    for path in dict.fromkeys(candidates):
+        if not (path / "config.json").is_file():
+            continue
+        try:
+            scheme = checkpoint_scheme(path)
+        except (OSError, ValueError):
+            continue
+        if scheme in schemes:
+            return path, scheme
+    return None
+
 
 def cpp_program(name):
     """The installed C++ program, or the place a package would put it when none is installed.
@@ -61,14 +106,24 @@ for name in ('mlx', 'mlx-lm', 'mlx-dspark', 'torch', 'vllm', 'numpy'):
 gpu = {}
 if 'torch' in packages and sys.argv[1] == 'gpu':
     try:
+        # Moore Threads GPUs: load the compatibility layer before torch, exactly as the
+        # inference workers do, so torch.cuda reports the MUSA device.
+        try:
+            import torch_musa
+            os.environ.setdefault('TORCHADA_FORCE_CUDA_AVAILABLE', '1')
+            import torchada
+        except ImportError:
+            pass
         import torch
         if torch.cuda.is_available():
             p = torch.cuda.get_device_properties(0)
+            musa = torch.version.cuda is None and torch.version.hip is None and hasattr(torch, 'musa')
             gpu = dict(name=p.name, total_mib=p.total_memory // 2**20,
-                       runtime='rocm' if torch.version.hip else 'cuda',
-                       runtime_version=torch.version.hip or torch.version.cuda,
+                       runtime='musa' if musa else ('rocm' if torch.version.hip else 'cuda'),
+                       runtime_version=torch.version.hip or torch.version.cuda or torch.__version__,
                        uuid=str(getattr(p, 'uuid', '') or ''))
-            mask = os.environ.get('HIP_VISIBLE_DEVICES' if torch.version.hip else 'CUDA_VISIBLE_DEVICES')
+            mask = os.environ.get('MUSA_VISIBLE_DEVICES' if musa else
+                                  'HIP_VISIBLE_DEVICES' if torch.version.hip else 'CUDA_VISIBLE_DEVICES')
             if torch.version.hip and not mask:
                 mask = os.environ.get('ROCR_VISIBLE_DEVICES')
             visible = mask.split(',') if mask else []
@@ -128,6 +183,10 @@ def detect(args):
             gpu.update(name=name or None)
     if gpu.get("runtime") == "cuda":
         gpu["driver"] = output(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"]).splitlines()[:1]
+    elif gpu.get("runtime") == "musa":
+        # mthreads-gmi prints its banner before the JSON, so the driver line is read directly.
+        banner = output(["mthreads-gmi"])
+        gpu["driver"] = [line.strip() for line in banner.splitlines() if "Driver Version" in line][:1]
     try:
         ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**20
     except (AttributeError, OSError, ValueError):
@@ -182,17 +241,17 @@ def amd_cards():
 def routes(args, device):
     """The audio backend the benchmark measures: the native one, else the C++ programs.
 
-    PyTorch renders the DiT and the decoder where torch sees a CUDA or ROCm device, and MLX
-    does on Apple silicon. The C++ audio programs are several times slower on the same card,
-    so a run only measures them when the native route cannot start, and says why.
+    PyTorch renders the DiT and the decoder where torch sees a CUDA, ROCm or MUSA device,
+    and MLX does on Apple silicon. The C++ audio programs are several times slower on the
+    same card, so a run only measures them when the native route cannot start, and says why.
     """
     if args.commands:
         return ["configured"]
     if args.backend:
         return [args.backend]
     preferred = "mlx" if device["unified_memory"] else "pytorch"
-    if not device["unified_memory"] and device["gpu"].get("runtime") not in ("cuda", "rocm"):
-        log.info("No CUDA or ROCm device: the benchmark measures the C++ audio programs")
+    if not device["unified_memory"] and device["gpu"].get("runtime") not in GPU_RUNTIMES:
+        log.info("No CUDA, ROCm or MUSA device: the benchmark measures the C++ audio programs")
         return ["cpp"]
     # Probe installed weights and runtimes without loading a model. A second
     # set of GGUF files never adds a benchmark to a usable native route.
@@ -280,15 +339,13 @@ def configuration(args, device, backend, bits):
             label = f"affine INT{bits}, group 64" if bits < 16 else "BF16"
         elif "vllm" in ar and device["audio_environment"]["gpu"]:
             config.lm_backend = "vllm"
-            targets = list(dict.fromkeys([config.target, args.models / (f"lm-int{bits}" if bits < 16 else "lm")]))
-            config.target = next(
-                (p for p in targets if (p / "config.json").is_file() and checkpoint_scheme(p) == BITS_SCHEME[bits]),
-                None,
-            )
-            if config.target is None:
-                raise Unavailable(f"No installed {label} LM checkpoint in {', '.join(map(str, targets))}")
+            found = vllm_row_weights(args.models, config.target, bits, device["gpu"].get("runtime"))
+            if found is None:
+                directories = ", ".join(str(args.models / name) for name in VLLM_ROW_DIRECTORIES[bits])
+                raise Unavailable(f"No installed {label} LM checkpoint in {directories}")
+            config.target, scheme = found
             config.bits = None  # vLLM reads packed tensors from --target.
-            label = f"compressed-tensors INT{bits}" if bits < 16 else "BF16"
+            label = f"compressed-tensors {SCHEME_LABEL[scheme]}"
             total = device["gpu"].get("total_mib")
             if total:
                 # The audio models share the card: the plan's budget for its size, whatever the
@@ -352,7 +409,7 @@ def configuration(args, device, backend, bits):
             )
             metadata_extra = {"executables": {program.name: hashlib.sha256(program.read_bytes()).hexdigest()}}
         else:
-            raise Unavailable("CUDA/ROCm torch is required for the PyTorch audio models")
+            raise Unavailable("A CUDA, ROCm or MUSA torch is required for the PyTorch audio models")
         if config.lm_backend != "cpp":
             weights = config.target / "model.safetensors"
             drafter = config.drafter
@@ -398,6 +455,7 @@ def configuration(args, device, backend, bits):
         "CUDA_VISIBLE_DEVICES",
         "HIP_VISIBLE_DEVICES",
         "ROCR_VISIBLE_DEVICES",
+        "MUSA_VISIBLE_DEVICES",
     )
     metadata["environment"] = {k: settings[k] for k in names if k in settings}
     return config, env, metadata

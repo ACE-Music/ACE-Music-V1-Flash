@@ -26,6 +26,11 @@ import os
 from pathlib import Path
 from time import perf_counter
 
+from ...host.accelerator import enable_gpu_compatibility
+
+# Moore Threads: the compatibility layer must precede the first ``import torch`` below.
+enable_gpu_compatibility()
+
 import torch
 
 from ...lm import contract
