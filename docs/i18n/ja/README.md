@@ -42,6 +42,12 @@
 
 **アプリをダウンロードします。** [最新リリース](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest) にインストーラーがあります。macOS 用は `.dmg`、Windows 用はセットアップ用の `.exe` または `.msi`、Linux 用は `.deb`、`.rpm`、`.AppImage` です。初回起動時に、GPU に合った構成を自動で選択し、モデルをダウンロードします。
 
+**macOS で「ACE Music」は壊れているため開けません、と表示される場合：** アプリはまだ Apple の署名を受けていません。アプリケーションフォルダに移動し、ターミナルで次のコマンドを実行してから、もう一度開いてください。
+
+```sh
+xattr -cr "/Applications/ACE Music.app"
+```
+
 **ターミナルからもインストールできます。** 1 行のコマンドで、プログラム、Python 環境、GPU に合ったモデルをインストールします。
 
 ```sh
