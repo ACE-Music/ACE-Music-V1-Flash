@@ -289,6 +289,7 @@ def worker_commands(args):
         # The converted draft model is optional, and unused when no stage asks for proposals.
         # It follows the same choice, so a 4-bit language model starts with the 4-bit drafter.
         drafter = converted_drafter(gguf, args.bits)
+        device = os.environ.get("ACEMUSIC_CPP_LM_DEVICE")
         lm_worker = [
             args.ar_python,
             "-m",
@@ -298,7 +299,7 @@ def worker_commands(args):
             "--checkpoint",
             str(args.target),
             *(["--drafter", str(drafter)] if drafter is not None and (text or music) else []),
-            *(["--device", args.lm_device] if args.lm_device else []),
+            *(["--device", device] if device else []),
             "--draft-text",
             str(text),
             "--draft-music",

@@ -12,14 +12,17 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $previousProfile = $env:GGML_HEXAGON_PROFILE
+$previousDevice = $env:ACEMUSIC_CPP_LM_DEVICE
 $env:GGML_HEXAGON_PROFILE = '1'
+$env:ACEMUSIC_CPP_LM_DEVICE = $Device
 try {
-    $result = & $Python -m acemusic.generate --backend cpp --lm-backend cpp --lm-device $Device --audio-device $AudioDevice --draft-text 0 --draft-music 0 --staged --models $Models --duration 12 --seed 42 --caption 'Quiet instrumental piano, no vocals' --quiet --out $OutputDirectory
+    $result = & $Python -m acemusic.generate --backend cpp --lm-backend cpp --audio-device $AudioDevice --draft-text 0 --draft-music 0 --staged --models $Models --duration 12 --seed 42 --caption 'Quiet instrumental piano, no vocals' --quiet --out $OutputDirectory
     if ($LASTEXITCODE -ne 0) {
         throw "Generation failed. See the session logs under $OutputDirectory."
     }
 } finally {
     $env:GGML_HEXAGON_PROFILE = $previousProfile
+    $env:ACEMUSIC_CPP_LM_DEVICE = $previousDevice
 }
 
 $summary = ($result -join [Environment]::NewLine) | ConvertFrom-Json

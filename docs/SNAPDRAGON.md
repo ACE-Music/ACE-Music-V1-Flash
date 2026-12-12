@@ -20,7 +20,7 @@ The package contains the worker executables and the signed Hexagon catalog and l
 
 ## Prepare the models
 
-Install the base Python package with `python -m pip install -e .`. A Windows x64 CPython 3.13 environment can host the Python coordinator under emulation while it launches the native ARM64 workers. The project's managed Windows dependency lock is for x64. Python is used for coordination and orchestration here.
+Install the base Python package with `python -m pip install -e .`. A Windows x64 CPython 3.13 environment can host the Python coordinator under emulation while it launches the native ARM64 workers. The project's managed Windows dependency lock is for x64. Create a separate conversion environment because the pinned llama.cpp converter uses a different Transformers version.
 
 Download `lm/`, `dit/` and `decoder/` from the [Flash checkpoint](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) and convert the three model files. Use an existing matching GGUF set if you already have one. The base LM GGUF also supplies the audio tokenizer and needs to stay alongside the quantized one.
 
@@ -28,11 +28,13 @@ Download `lm/`, `dit/` and `decoder/` from the [Flash checkpoint](https://huggin
 $models = (Resolve-Path models).Path
 $gguf = Join-Path $models gguf
 New-Item -ItemType Directory -Force $gguf | Out-Null
-python -m pip install -r "$llama/requirements/requirements-convert_hf_to_gguf.txt"
-python "$llama/convert_hf_to_gguf.py" "$models/lm" --outfile "$gguf/lm-24.gguf" --outtype f16
-python src/cpp/convert/convert_lm.py --gguf "$gguf/lm-24.gguf" --lm "$models/lm" --out "$gguf/lm.gguf"
-python src/cpp/convert/convert_dit.py --dit "$models/dit" --out "$gguf/dit.gguf"
-python src/cpp/convert/convert_audio_decoder.py --decoder "$models/decoder" --out "$gguf/decoder.gguf" --f16
+python -m venv .venv-convert
+$convertPython = "$PWD/.venv-convert/Scripts/python.exe"
+& $convertPython -m pip install -r "$llama/requirements/requirements-convert_hf_to_gguf.txt"
+& $convertPython "$llama/convert_hf_to_gguf.py" "$models/lm" --outfile "$gguf/lm-24.gguf" --outtype f16
+& $convertPython src/cpp/convert/convert_lm.py --gguf "$gguf/lm-24.gguf" --lm "$models/lm" --out "$gguf/lm.gguf"
+& $convertPython src/cpp/convert/convert_dit.py --dit "$models/dit" --out "$gguf/dit.gguf"
+& $convertPython src/cpp/convert/convert_audio_decoder.py --decoder "$models/decoder" --out "$gguf/decoder.gguf" --f16
 & "$env:ACEMUSIC_CPP_DIR/llama-quantize.exe" "$gguf/lm.gguf" "$gguf/lm-Q4_K_M.gguf" Q4_K_M
 ```
 
@@ -44,10 +46,11 @@ python src/cpp/convert/convert_audio_decoder.py --decoder "$models/decoder" --ou
 
 The check renders a 12-second piano clip and requires a positive Hexagon hardware cycle count in `logs/lm.log`. Device enumeration, successful model loading and a WAV by themselves are insufficient. It disables DSpark and runs the models in sequence to reduce memory pressure. For an additional experiment, pass `-AudioDevice HTP0`. That also requires evidence of offload in `logs/audio.log`.
 
-For normal generation, leave `GGML_HEXAGON_PROFILE` unset and use the same device choices. `--lm-device none` selects CPU for a reference run. This source build has no measured Snapdragon song latency or audio parity result yet.
+For normal generation, leave `GGML_HEXAGON_PROFILE` unset and use the same device choices. Set `ACEMUSIC_CPP_LM_DEVICE=none` for a CPU reference run. An unset variable preserves ACE’s default C++ device selection. This source build has no measured Snapdragon song latency or audio parity result yet.
 
 ```powershell
-python -m acemusic.generate --backend cpp --lm-backend cpp --lm-device HTP0 --audio-device CPU `
+$env:ACEMUSIC_CPP_LM_DEVICE = 'HTP0'
+python -m acemusic.generate --backend cpp --lm-backend cpp --audio-device CPU `
     --draft-text 0 --draft-music 0 --staged --models $models --duration 12 --seed 42 `
     --caption 'Quiet instrumental piano, no vocals' --out runs/snapdragon
 ```
