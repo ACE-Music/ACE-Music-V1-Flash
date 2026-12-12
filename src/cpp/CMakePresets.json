@@ -21,7 +21,7 @@
         "CMAKE_CXX_COMPILER_TARGET": "arm64-pc-windows-msvc",
         "CMAKE_C_FLAGS_INIT": "-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE",
         "CMAKE_CXX_FLAGS_INIT": "-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE",
-        "BUILD_SHARED_LIBS": "OFF",
+        "BUILD_SHARED_LIBS": "ON",
         "GGML_BACKEND_DL": "OFF",
         "GGML_NATIVE": "OFF",
         "GGML_OPENMP": "OFF",

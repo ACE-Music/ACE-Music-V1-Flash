@@ -151,7 +151,16 @@ if(WIN32 AND GGML_HEXAGON)
         message(FATAL_ERROR "Windows Hexagon workers require a trusted signing PFX. Set HEXAGON_HTP_CERT before configuring.")
     endif()
     get_target_property(ACEMUSIC_HTP_DIR ggml-hexagon BINARY_DIR)
-    # Match the pinned runtime's search path: lib/ beside the statically linked workers.
+    # The Hexagon Windows backend uses DLL imports and exports for its FastRPC stubs.
+    # Keep those runtime dependencies beside the executables so the package is relocatable.
+    if(BUILD_SHARED_LIBS)
+        install(FILES $<TARGET_RUNTIME_DLLS:acemusic-lm> $<TARGET_RUNTIME_DLLS:acemusic-audio>
+                DESTINATION . COMPONENT cpp-runtime)
+        if(TARGET llama-quantize)
+            install(FILES $<TARGET_RUNTIME_DLLS:llama-quantize> DESTINATION . COMPONENT cpp-runtime)
+        endif()
+    endif()
+    # Match the pinned Hexagon runtime's library search path.
     install(DIRECTORY "${ACEMUSIC_HTP_DIR}/" DESTINATION lib COMPONENT cpp-runtime
             FILES_MATCHING PATTERN "libggml-htp-v*.so" PATTERN "libggml-htp.cat" PATTERN "libggml-htp.inf"
             PATTERN "CMakeFiles" EXCLUDE PATTERN "htp-*-prefix" EXCLUDE)
