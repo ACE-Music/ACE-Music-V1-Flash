@@ -89,7 +89,7 @@ set GGML_VK_DISABLE_INTEGER_DOT_PRODUCT=1
 
 | Stage | Backend | Measured |
 |---|---|---|
-| LM music decode (750 tok, depth 1) | clang CPU ggml Q4_K_M | 11.6 s (61 tok/s) |
+| LM music decode (750 tok, depth 1) | clang CPU ggml Q4_K_M | 11.6 s (65 tok/s) |
 | LM music decode | Vulkan ggml Q4_K_M, int-dot off | 39.6 s / 875 tok (22 tok/s) |
 | LM plan decode (161 tok) | clang CPU | ~4 s |
 | DiT eval (876 frames) | ORT CPU EP, fp32 ONNX (compact GDN) | 6.1–9.6 s |
@@ -103,7 +103,8 @@ LM on CPU-clang ggml, DiT on ONNX Runtime CPU EP (compact-GDN export), decoder
 on the Hexagon NPU via the QNN EP. Foundation pieces live in the fork's
 `snapdragon/` folder (demo scripts, fixed-shape graphs — see its README for
 caveats). Warm end-to-end for a 30 s song projects to ~100 s; cold (all loads
-and shader/graph compiles) ~225 s for 35 s.
+and shader/graph compiles) the measured 30 s chain was ~225 s as run (LM
+generation, encoder dump and integrated DiT+decoder in separate processes).
 
 ## Known limits on this hardware
 
