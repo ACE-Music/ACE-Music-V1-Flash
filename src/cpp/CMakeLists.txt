@@ -146,6 +146,16 @@ endforeach()
 # Release packages link llama and ggml statically. Install just the worker programs
 # and their notices so the archive can be unpacked outside the build tree.
 install(TARGETS acemusic-lm acemusic-audio RUNTIME DESTINATION . COMPONENT cpp-runtime)
+if(WIN32 AND GGML_HEXAGON)
+    if(NOT GGML_HEXAGON_HTP_CERT OR NOT EXISTS "${GGML_HEXAGON_HTP_CERT}")
+        message(FATAL_ERROR "Windows Hexagon workers require a trusted signing PFX. Set HEXAGON_HTP_CERT before configuring.")
+    endif()
+    get_target_property(ACEMUSIC_HTP_DIR ggml-hexagon BINARY_DIR)
+    # Match the pinned runtime's search path: lib/ beside the statically linked workers.
+    install(DIRECTORY "${ACEMUSIC_HTP_DIR}/" DESTINATION lib COMPONENT cpp-runtime
+            FILES_MATCHING PATTERN "libggml-htp-v*.so" PATTERN "libggml-htp.cat" PATTERN "libggml-htp.inf"
+            PATTERN "CMakeFiles" EXCLUDE PATTERN "htp-*-prefix" EXCLUDE)
+endif()
 if(TARGET llama-quantize)
     install(TARGETS llama-quantize RUNTIME DESTINATION . COMPONENT cpp-runtime)
 endif()

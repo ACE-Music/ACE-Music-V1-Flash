@@ -1,0 +1,50 @@
+{
+  "version": 4,
+  "configurePresets": [
+    {
+      "name": "windows-arm64-hexagon",
+      "displayName": "Windows ARM64 Qualcomm Hexagon",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_SYSTEM_NAME": "Windows",
+        "CMAKE_SYSTEM_PROCESSOR": "ARM64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_C_COMPILER_TARGET": "arm64-pc-windows-msvc",
+        "CMAKE_CXX_COMPILER_TARGET": "arm64-pc-windows-msvc",
+        "CMAKE_C_FLAGS_INIT": "-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE",
+        "CMAKE_CXX_FLAGS_INIT": "-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE",
+        "BUILD_SHARED_LIBS": "OFF",
+        "GGML_BACKEND_DL": "OFF",
+        "GGML_NATIVE": "OFF",
+        "GGML_OPENMP": "OFF",
+        "GGML_LLAMAFILE": "OFF",
+        "GGML_HEXAGON": "ON",
+        "HEXAGON_SDK_ROOT": "$env{HEXAGON_SDK_ROOT}",
+        "HEXAGON_TOOLS_ROOT": "$env{HEXAGON_TOOLS_ROOT}",
+        "GGML_HEXAGON_HTP_CERT": "$env{HEXAGON_HTP_CERT}",
+        "PREBUILT_LIB_DIR": "windows_aarch64",
+        "LLAMA_OPENSSL": "OFF",
+        "LLAMA_BUILD_TOOLS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-arm64-hexagon",
+      "configurePreset": "windows-arm64-hexagon",
+      "targets": [
+        "acemusic-lm",
+        "acemusic-audio",
+        "llama-quantize"
+      ]
+    }
+  ]
+}

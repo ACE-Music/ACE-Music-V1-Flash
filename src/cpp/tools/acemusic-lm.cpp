@@ -1,7 +1,7 @@
 // acemusic-lm: the Flash language model as a resident process on llama.cpp
 //
 //   acemusic-lm --model lm.gguf [--drafter drafter.gguf] [--vocab-only] [--context N] [--gpu-layers N]
-//                 [--threads N]
+//                 [--threads N] [--device NAME|none]
 //
 // The ggml CPU threadpool stays attached to the context even when every layer is offloaded, so
 // with a GPU present --threads defaults to one: its threads then only carry the few host-side
@@ -631,6 +631,7 @@ static void sample_speculative(Engine & e, const Recipe & r, const std::vector<l
 // instead (report_dropped); without the common logger the other debug lines are dropped as well,
 // which is the INFO threshold of the common logger.
 static bool               g_common_log      = false;  // llama.cpp's own log formatting is in use
+static bool               g_hexagon_profile = false;
 static unsigned long long g_dropped_notices = 0;
 
 static void filtered_log(enum ggml_log_level level, const char * text, void * user_data) {
@@ -642,6 +643,12 @@ static void filtered_log(enum ggml_log_level level, const char * text, void * us
         if (would_print) {
             g_dropped_notices++;
         }
+        return;
+    }
+    // Hexagon emits completed DSP operations at debug level. Retain those when profiling.
+    if (g_hexagon_profile && strncmp(text, "ggml-hex: ", 10) == 0 && strstr(text, " profile-op ")) {
+        fputs(text, stderr);
+        fflush(stderr);
         return;
     }
     if (g_common_log) {
@@ -677,7 +684,7 @@ int main(int argc, char ** argv) {
     dup2(2, 1);
 #endif
 
-    std::string model_path, drafter_path;
+    std::string model_path, drafter_path, device_name;
     bool        vocab_only = false;
     float       expected_epsilon = -1.0f;
     int         context = 24576, gpu_layers = 999, threads = -1;
@@ -697,6 +704,12 @@ int main(int argc, char ** argv) {
             gpu_layers = atoi(argv[++i]);
         } else if (word == "--threads") {
             threads = atoi(argv[++i]);
+        } else if (word == "--device") {
+            if (i + 1 == argc || !argv[i + 1][0] || argv[i + 1][0] == '-') {
+                fprintf(stderr, "[LM] --device needs a ggml device name or 'none'\n");
+                return 1;
+            }
+            device_name = argv[++i];
         }
     }
     // A drafter must match the target depth and injection declared in its metadata.
@@ -735,10 +748,29 @@ int main(int argc, char ** argv) {
             fprintf(stderr, "[LM] using target-only sampling for this loop configuration\n");
         }
     }
+    const char * profile = std::getenv("GGML_HEXAGON_PROFILE");
+    g_hexagon_profile = profile && *profile && strcmp(profile, "0") != 0;
     llama_backend_init();
     llama_log_set(filtered_log, nullptr);
-    // See the note at the top of the file: a GPU-resident context does not need a threadpool.
-    if (threads < 0 && gpu_layers != 0 && ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU)) {
+
+    // llama.cpp expects an explicit device list to end with a null pointer.
+    std::vector<ggml_backend_dev_t> devices;
+    if (device_name == "none") {
+        devices = { nullptr };
+        gpu_layers = 0;
+    } else if (!device_name.empty()) {
+        ggml_backend_dev_t device = ggml_backend_dev_by_name(device_name.c_str());
+        if (!device || ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_CPU || gpu_layers == 0) {
+            fprintf(stderr, "[LM] Cannot offload to ggml device '%s'. Use 'none' for CPU.\n", device_name.c_str());
+            report_devices();
+            return 1;
+        }
+        devices = { device, nullptr };
+    }
+
+    // Preserve the automatic GPU default. Explicit devices can have substantial CPU fallback.
+    if (device_name.empty() && threads < 0 && gpu_layers != 0 &&
+        ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU)) {
         threads = 1;
     }
     Engine                             e;
@@ -776,6 +808,10 @@ int main(int argc, char ** argv) {
         }
         if (!common_params_parse((int) words.size(), words.data(), params, LLAMA_EXAMPLE_SPECULATIVE)) {
             return 1;
+        }
+        if (!devices.empty()) {
+            params.devices = devices;
+            params.speculative.draft.devices = devices;
         }
         if (threads > 0) {
             params.cpuparams.n_threads                         = threads;
@@ -821,6 +857,7 @@ int main(int argc, char ** argv) {
         llama_model_params mparams = llama_model_default_params();
         mparams.vocab_only         = vocab_only;
         mparams.n_gpu_layers       = gpu_layers;
+        mparams.devices            = devices.empty() ? nullptr : devices.data();
         // A vocabulary-only load builds no context, so no thread count is used.
         report_direct(model_path, drafter_path, context, gpu_layers, vocab_only, e.n_batch, vocab_only ? -1 : threads);
         report_devices();
@@ -858,8 +895,9 @@ int main(int argc, char ** argv) {
     char description[128];
     llama_model_desc(e.model, description, sizeof(description));
     const char * type = strrchr(description, ' ');
-    say("ready %d %s%s\n", e.n_vocab, type ? type + 1 : description,
-        expected_epsilon >= 0 ? " loop-checked" : "");
+    const std::string device_report = device_name.empty() ? "" : " device=" + device_name;
+    say("ready %d %s%s%s\n", e.n_vocab, type ? type + 1 : description,
+        expected_epsilon >= 0 ? " loop-checked" : "", device_report.c_str());
     fflush(g_out);
 
     std::string line;

@@ -298,6 +298,7 @@ def worker_commands(args):
             "--checkpoint",
             str(args.target),
             *(["--drafter", str(drafter)] if drafter is not None and (text or music) else []),
+            *(["--device", args.lm_device] if args.lm_device else []),
             "--draft-text",
             str(text),
             "--draft-music",
