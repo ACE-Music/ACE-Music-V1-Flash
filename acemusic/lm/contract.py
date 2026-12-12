@@ -26,6 +26,12 @@ MAX_DURATION_SECONDS = 600
 MAX_CODE_NEW_TOKENS = MAX_DURATION_SECONDS * MUSIC_TOKEN_RATE_HZ
 DEFAULT_MAX_CODE_NEW_TOKENS = MAX_CODE_NEW_TOKENS
 COT_RETRY_SEED_STRIDE = 1_000_003
+MUSIC_TOKEN_PATTERN = re.compile(r"<\|\d{5}\|>")
+
+
+def strip_music_tokens(text: str) -> str:
+    """Music tokens sampled into a text stage must not reach the plan's YAML or text fields."""
+    return MUSIC_TOKEN_PATTERN.sub("", text)
 
 
 class TokenizerLike(Protocol):
@@ -123,7 +129,7 @@ def extract_cot(text: str) -> tuple[str, bool]:
 
 
 def parse_cot_metadata(cot_text: str) -> dict[str, Any]:
-    body = cot_text.replace("<think>", "").replace("</think>", "").strip()
+    body = strip_music_tokens(cot_text.replace("<think>", "").replace("</think>", "").strip())
     try:
         parsed = yaml.safe_load(body)
     except Exception as error:
@@ -199,6 +205,7 @@ def replace_cot_field(cot_text: str, key: str, value: str) -> str:
 
     start = cot_text.index("<think>") + len("<think>")
     end = cot_text.index("</think>", start)
+    cot_text = cot_text[:start] + strip_music_tokens(cot_text[start:end]) + cot_text[end:]
     body = cot_text[start:end]
     node = yaml.compose(body)
     if not isinstance(node, yaml.MappingNode):
