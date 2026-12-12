@@ -18,6 +18,16 @@ Pop-Location
 
 The package contains the worker executables and the signed Hexagon catalog and libraries under `lib/`. Keep that directory beside the workers. If the build succeeds but the driver rejects the catalog, check the signing and driver setup in the upstream guide.
 
+## Download the CI build
+
+The [Snapdragon Windows ARM64 workflow](https://github.com/richgo/ACE-Music-V1-Flash/actions/workflows/snapdragon-windows-arm64.yml) builds the Windows workers, Hexagon libraries, INF and unsigned catalog. Extract `flash-snapdragon-windows-arm64-unsigned` to a folder and point `ACEMUSIC_CPP_DIR` at it. Sign the packaged catalog with your device's signing certificate before testing Hexagon. Keep the catalog and the matching `.so` files together in `lib/`.
+
+```powershell
+signtool sign /fd sha256 /f $env:HEXAGON_HTP_CERT "$env:ACEMUSIC_CPP_DIR/lib/libggml-htp.cat"
+```
+
+The hosted workflow checks the packaged worker with a vocabulary-only model. Run the NPU check below on a Snapdragon device for hardware verification.
+
 ## Prepare the models
 
 Install the base Python package with `python -m pip install -e .`. A Windows x64 CPython 3.13 environment can host the Python coordinator under emulation while it launches the native ARM64 workers. The project's managed Windows dependency lock is for x64. Create a separate conversion environment because the pinned llama.cpp converter uses a different Transformers version.
