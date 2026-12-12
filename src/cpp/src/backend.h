@@ -26,7 +26,15 @@ static int         g_backend_refs  = 0;
 // Used for GGML CPU thread count: GEMM shares SIMD units across hyperthreads,
 // so one thread per physical core is optimal.
 static int backend_cpu_n_threads(void) {
-    int n = (int) std::thread::hardware_concurrency() / 2;
+    if (const char * env = std::getenv("ACEMUSIC_CPU_THREADS")) {
+        int threads = atoi(env);
+        if (threads > 0) {
+            return threads;
+        }
+    }
+    // Snapdragon X (Oryon) has no SMT: logical cores are physical cores, so the /2 heuristic
+    // for SMT machines would use only half the chip here.
+    int n = (int) std::thread::hardware_concurrency();
     return n > 0 ? n : 1;
 }
 

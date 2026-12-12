@@ -738,8 +738,19 @@ int main(int argc, char ** argv) {
     llama_backend_init();
     llama_log_set(filtered_log, nullptr);
     // See the note at the top of the file: a GPU-resident context does not need a threadpool.
+    if (const char * env_threads = std::getenv("ACEMUSIC_CPU_THREADS")) {
+        threads = atoi(env_threads);
+    }
     if (threads < 0 && gpu_layers != 0 && ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU)) {
         threads = 1;
+    }
+    if (threads < 0) {
+        // llama.cpp otherwise resolves -1 to GGML_DEFAULT_N_THREADS (4); this machine has
+        // 8 physical Oryon cores and no SMT, so use them all.
+        threads = (int) std::thread::hardware_concurrency();
+        if (threads <= 0) {
+            threads = 4;
+        }
     }
     Engine                             e;
     // With a draft model, llama.cpp's own helpers create both models and contexts with the
