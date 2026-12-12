@@ -445,6 +445,13 @@ class NativeService(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(engine_pid, 0)
 
+    def test_background_service_names_its_log_for_the_page(self):
+        # A foreground service writes wherever its caller sent stderr; it names no file.
+        self.assertNotIn("log", self.call("/api/launch"))
+        result = self.cli(*self.background_setup())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.call("/api/launch")["log"], str(self.root / "config/acemusic/service.log"))
+
     def test_start_creates_output_under_symlinked_parent(self):
         arguments = self.background_setup()
         alias = self.root / "alias"
