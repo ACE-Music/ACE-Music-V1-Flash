@@ -449,7 +449,12 @@ function neighbour(step) {
 function showSong() {
   const song=active?.song;
   $("song-head").hidden=$("song-place").hidden=!song;
-  if(!song) return;
+  if(!song) {
+    $("bar-cover-play").hidden=true;
+    $("bar-like").disabled=$("bar-dislike").disabled=true;
+    $("bar-title").textContent="";
+    return;
+  }
   $("song-cover").src=$("bar-cover").src=song.cover;
   $("bar-cover-play").hidden=false;
   $("bar-like").disabled=$("bar-dislike").disabled=false;
@@ -489,6 +494,37 @@ $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().cat
 $("song-title").onchange=()=>updateSong(active.id,{title:$("song-title").value.trim()}).catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
+// In a desktop webview window.confirm can return without displaying a prompt.
+// Only the explicit confirmation button may send a deletion request.
+const deleteDialog=$("delete-song-dialog");
+$("delete-song").onclick=()=>{
+  if(!active) return;
+  deleteDialog.dataset.session=active.id;
+  $("delete-song-message").textContent=t("song.delete_confirm",{name:$("song-title").value||active.song.title});
+  deleteDialog.showModal();
+};
+$("delete-song-cancel").onclick=()=>deleteDialog.close();
+$("delete-song-confirm").onclick=async()=>{
+  const version=active;
+  if(!deleteDialog.open) return;
+  deleteDialog.close();
+  if(!version || version.id!==deleteDialog.dataset.session || $("delete-song").disabled) return;
+  $("delete-song").disabled=true;
+  try {
+    error("");
+    await changeLibrary("delete_song",{id:version.id});
+    versions.delete(version.id);
+    if(reference?.id===version.id) { reference=null; showReference(); }
+    if(active===version) {
+      autoplay=false;
+      showSongFull(false);
+      displayVersion(null);
+    }
+  } catch(e) {
+    if(active===version) $("delete-song").disabled=false;
+    error(e.message);
+  }
+};
 $("change-cover").onclick=()=>$("cover-file").click();
 $("cover-file").onchange=async(event)=>{
   const file=event.target.files[0];
@@ -662,6 +698,7 @@ function changeState(state) {
   $("status").textContent=statusText(state);
   const busy=["queued","running","pausing"].includes(state);
   showGenerate();
+  $("delete-song").disabled=!active||busy;
   $("initialize-model").disabled=busy||!modelReady;
   $("weight-bits").disabled=busy||!modelReady;
   $("pause").disabled=!modelReady||(state!=="paused"&&state!=="running");
@@ -813,6 +850,7 @@ async function watch(version, token, cursor=0) {
         cursor=event.seq;
         version.cursor=cursor;
       }
+      if(token!==epoch) return;
       if (data.events.length<256 && ["complete","paused","stopped","failed"].includes(data.status)) {
         changeState(data.status);
         loadHistory();
@@ -832,24 +870,33 @@ function openVersion(version, fresh=false) {
   if (!versions.has(version.id)) versions.set(version.id,version);
   else Object.assign(versions.get(version.id),version);
   version=versions.get(version.id);
-  active=version;
   version.trackLoad=null;
   version.mix=["complete","stopped"].includes(version.status) ? "track" : "preview";
+  displayVersion(version,fresh);
+  watch(version,epoch);
+}
+
+// Opening a song and clearing a deleted song both retire the old player and event stream.
+function displayVersion(version, fresh=false) {
+  ++epoch;
+  active=version;
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
-    button.setAttribute("aria-current",String(button.dataset.session===version.id));
+    button.setAttribute("aria-current",String(button.dataset.session===version?.id));
   });
   const location=new URL(window.location.href);
-  location.searchParams.set("session",version.id);
+  if(version) location.searchParams.set("session",version.id);
+  else location.searchParams.delete("session");
   window.history.replaceState(null,"",location);
-  $("download").dataset.session=version.id;
-  setDownloadFormat($("download-format").value);
-  $("download-box").hidden=false;
-  $("seed").textContent=t("now.seed",{seed:version.options.seed});
+  $("download").dataset.session=version?.id||"";
+  if(version) setDownloadFormat($("download-format").value);
+  else $("download").removeAttribute("href");
+  $("download-box").hidden=!version;
+  $("seed").textContent=version?t("now.seed",{seed:version.options.seed}):"";
   $("trace").replaceChildren();
   timeline=[]; firstAudio=undefined; windowDecoded=false;
   drawTimeline();
   setMetadata({});
-  $("song-caption").textContent=version.options.caption||"";
+  $("song-caption").textContent=version?.options.caption||"";
   showSong();
   showCollections();
   showLyrics();
@@ -865,14 +912,13 @@ function openVersion(version, fresh=false) {
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
   player.reset(); score.reset();
-  score.batch=version.options.score_batch||4;
-  score.cap=version.options.max_duration;
+  score.batch=version?.options.score_batch||4;
+  score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
   marks=new Set(); waits.audio=waits.abc=0;
   submitted=fresh?performance.now():0;
-  changeState(version.status);
-  $("reuse-inputs").disabled=false;
-  watch(version,++epoch);
+  changeState(version?.status||"idle");
+  $("reuse-inputs").disabled=!version;
 }
 
 async function control(action, payload={}) {

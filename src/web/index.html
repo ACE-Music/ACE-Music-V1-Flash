@@ -187,6 +187,7 @@
         <div class="song-place" id="song-place" hidden>
           <label><span data-i18n="library.workspace">工作区</span><select id="song-workspace"></select></label>
           <details class="menu" id="song-playlists"><summary data-i18n="song.playlists">歌单</summary><div class="menu-items" id="song-playlist-items"></div></details>
+          <button type="button" id="delete-song" class="quiet glyph" data-i18n-attr="title:song.delete;aria-label:song.delete" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></svg></button>
         </div>
         <dl id="metadata" class="facts"></dl>
         <div class="song-text">
@@ -288,6 +289,14 @@
     <div class="settings-foot">
       <p id="directories-note" class="hint" role="status" data-i18n="settings.hint">模型目录下应有 lm、drafter、dit、decoder 四个文件夹</p>
       <button type="button" id="save-directories" class="primary" data-i18n="settings.save">保存并重启服务</button>
+    </div>
+  </dialog>
+  <dialog id="delete-song-dialog" aria-labelledby="delete-song-title" aria-describedby="delete-song-message">
+    <h2 id="delete-song-title" data-i18n="song.delete">删除歌曲</h2>
+    <p id="delete-song-message"></p>
+    <div>
+      <button type="button" id="delete-song-cancel" autofocus data-i18n="song.cancel">取消</button>
+      <button type="button" id="delete-song-confirm" data-i18n="song.delete">删除歌曲</button>
     </div>
   </dialog>
   <dialog id="stopped-dialog" aria-labelledby="stopped-title">
