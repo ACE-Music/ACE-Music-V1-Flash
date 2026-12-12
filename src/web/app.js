@@ -1575,6 +1575,61 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   };
 }
 $("settings-close").onclick=()=>$("settings-dialog").close();
+
+// Whether a newer ACE Music is published (/api/update, which asks GitHub only when told to).
+// In a browser the page asks once per service start and offers the release page. The desktop
+// client checks at its own start and installs from a native dialog: there "Check now" opens
+// /__desktop/update, which the client intercepts instead of loading.
+const DESKTOP_CLIENT=new URLSearchParams(location.search).get("client")==="desktop";
+const UPDATE_LATER_MS=24*3600*1000;
+function showUpdateStatus(state) {
+  $("update-auto").checked=Boolean(state.auto);
+  const status=$("update-status");
+  if (!state.checked) status.textContent="";
+  else if (state.error) status.textContent=t("settings.updates.failed",{error:state.error});
+  else if (state.available) status.textContent=t("update.available",{version:state.latest,current:state.current});
+  else status.textContent=t("settings.updates.latest",{current:state.current});
+}
+function offerUpdate(state, asked=false) {
+  const notice=$("app-update");
+  if (DESKTOP_CLIENT || !state.available) { notice.hidden=true; return; }
+  if (!asked && (state.latest===state.skipped || Date.now()-Number(stored("update-later")||0)<UPDATE_LATER_MS)) return;
+  $("app-update-text").textContent=t("update.available",{version:state.latest,current:state.current});
+  $("app-update-go").href=state.url;
+  $("app-update-skip").onclick=async()=>{
+    notice.hidden=true;
+    await api("/api/update",{skip:state.latest}).catch(()=>{});
+  };
+  notice.hidden=false;
+}
+$("app-update-later").onclick=()=>{ store("update-later",String(Date.now())); $("app-update").hidden=true; };
+$("app-update-go").addEventListener("click",()=>{ $("app-update").hidden=true; });
+api("/api/update").then((response)=>response.json()).then(async(state)=>{
+  $("update-settings").hidden=false;
+  showUpdateStatus(state);
+  if (!DESKTOP_CLIENT && state.auto && !state.checked) {
+    state=await (await api("/api/update",{check:true})).json();
+    showUpdateStatus(state);
+  }
+  offerUpdate(state);
+}).catch(()=>{ /* a tunnel to another service has no update route */ });
+$("update-auto").onchange=async(event)=>{
+  try { showUpdateStatus(await (await api("/api/update",{auto:event.target.checked})).json()); }
+  catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
+};
+$("update-check").onclick=async()=>{
+  if (DESKTOP_CLIENT) { location.assign("/__desktop/update"); return; }
+  const button=$("update-check");
+  button.disabled=true;
+  $("update-status").textContent=t("settings.updates.checking");
+  try {
+    const state=await (await api("/api/update",{check:true})).json();
+    showUpdateStatus(state);
+    offerUpdate(state,true);
+  } catch (failure) {
+    $("update-status").textContent=serverText(failure.message);
+  } finally { button.disabled=false; }
+};
 api("/api/settings").then((response)=>response.json()).then((directories)=>{
   $("models-directory").value=directories.models;
   $("audio-directory").value=directories.audio;

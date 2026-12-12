@@ -320,7 +320,7 @@ fn system_proxy() -> Option<ureq::Proxy> {
 }
 
 /// The proxy to download through: the usual variables, else the system's setting.
-fn proxy() -> Option<ureq::Proxy> {
+pub fn proxy() -> Option<ureq::Proxy> {
     static FOUND: std::sync::OnceLock<Option<ureq::Proxy>> = std::sync::OnceLock::new();
     FOUND
         .get_or_init(|| ureq::Proxy::try_from_env().or_else(system_proxy))
