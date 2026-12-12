@@ -362,6 +362,10 @@ fn main() {
                 .title("ACE Music")
                 .inner_size(1280.0, 850.0)
                 .min_inner_size(800.0, 600.0)
+                // Tauri's native drop handler claims every drag over the window, so the
+                // page never sees dragover/drop (a library song into the reference slot).
+                // The shell does not use native file drops.
+                .disable_drag_drop_handler()
                 .on_navigation(move |url| {
                     // Local launcher origins differ between Tauri platforms. Only
                     // the configured music service may replace the launcher page.
