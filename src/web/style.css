@@ -83,9 +83,13 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 @media (max-width:1000px) { .online span[aria-hidden] { display:none } }
 @media (max-width:700px) { .brand img,.online { display:none } }
 /* A request to star the repository or to try the hosted model: a card above the player bar. */
-#nudge { position:fixed; right:18px; bottom:96px; z-index:60; width:min(360px,calc(100vw - 36px)); padding:16px 18px;
+#nudge, #app-update { position:fixed; right:18px; bottom:96px; z-index:60; width:min(360px,calc(100vw - 36px)); padding:16px 18px;
   border:1px solid var(--line); border-radius:var(--r-card); background:var(--raised); box-shadow:0 18px 40px rgb(0 0 0 / .55) }
-#nudge p { margin:0 0 12px; font-size:14px }
+#nudge p, #app-update p { margin:0 0 12px; font-size:14px }
+#app-update { top:72px; bottom:auto }
+#app-update-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
+  font-size:13px; text-decoration:none; margin-right:auto }
+.update-check { display:flex; align-items:center; gap:10px; margin:6px 0 0 }
 .nudge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 #nudge-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
   font-size:13px; text-decoration:none; margin-right:auto }

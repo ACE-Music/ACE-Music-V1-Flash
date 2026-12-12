@@ -421,6 +421,17 @@ fn dispatch(
             acemusic::settings::merge(&json!({ "close_to_tray": close_to_tray }))?;
             json!({ "close_to_tray": close_to_tray })
         }
+        // Whether a newer release is published (acemusic::update). GET does not ask the
+        // network; POST saves `auto` and `skip`, and with `check: true` asks now.
+        ("GET", "/api/update") => acemusic::update::status(),
+        ("POST", "/api/update") => {
+            acemusic::update::save_choices(&data)?;
+            if data["check"] == true {
+                acemusic::update::check()
+            } else {
+                acemusic::update::status()
+            }
+        }
         ("POST", "/api/settings") => {
             let _admission = app.admission.lock().unwrap();
             if app.profiles.lock().unwrap().active() {

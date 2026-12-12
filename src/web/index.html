@@ -41,6 +41,14 @@
       <button type="button" id="nudge-never" class="quiet" data-i18n="nudge.never">不再提示</button>
     </div>
   </aside>
+  <aside id="app-update" role="status" hidden>
+    <p id="app-update-text"></p>
+    <div class="nudge-actions">
+      <a id="app-update-go" class="primary" target="_blank" rel="noopener" data-i18n="update.view">查看新版本</a>
+      <button type="button" id="app-update-later" class="quiet" data-i18n="nudge.later">以后再说</button>
+      <button type="button" id="app-update-skip" class="quiet" data-i18n="update.skip">跳过这个版本</button>
+    </div>
+  </aside>
   <header class="top">
     <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/logo.jpg" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition">v1 Flash</span></a>
     <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><span data-i18n="links.online">体验线上版</span><span aria-hidden="true">↗</span></a>
@@ -276,6 +284,11 @@
       <section id="desktop-settings" hidden>
         <h3 data-i18n="settings.desktop">桌面端</h3>
         <label class="choice"><input type="checkbox" id="close-to-tray"><span><span data-i18n="settings.close_to_tray">关闭时最小化到托盘</span><small data-i18n="settings.close_to_tray.hint">关闭窗口后程序和服务继续在后台运行，点托盘图标重新打开。</small></span></label>
+      </section>
+      <section id="update-settings" hidden>
+        <h3 data-i18n="settings.updates">更新</h3>
+        <label class="choice"><input type="checkbox" id="update-auto"><span><span data-i18n="settings.updates.auto">启动时检查新版本</span><small data-i18n="settings.updates.auto.hint">只向 GitHub 询问最新的版本号，不发送这台电脑的任何信息。</small></span></label>
+        <p class="update-check"><button type="button" id="update-check" data-i18n="settings.updates.check">立即检查</button> <span id="update-status" class="hint" role="status"></span></p>
       </section>
       <section id="directories" hidden>
         <h3 data-i18n="settings.directories">文件夹</h3>
