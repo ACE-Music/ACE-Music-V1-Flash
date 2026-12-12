@@ -471,8 +471,13 @@ body.score-expanded { overflow:hidden }
 #directories input { width:100%; font-size:12.5px }
 #service-settings button { justify-self:start; height:34px; padding:0 14px; border:1px solid var(--line); border-radius:var(--r-field); background:transparent }
 #service-settings button:not(:disabled):hover { background:var(--hover) }
-#stopped-dialog { max-width:28rem; padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
-#stopped-dialog h2 { margin:0 0 8px; font-size:18px }
+#stopped-dialog,#delete-song-dialog { max-width:28rem; padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+#stopped-dialog h2,#delete-song-dialog h2 { margin:0 0 8px; font-size:18px }
+#delete-song-dialog { width:min(28rem,92vw); overflow-wrap:anywhere }
+#delete-song-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#delete-song-dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:22px }
+#delete-song-confirm { background:var(--alarm); color:var(--base); font-weight:600 }
+#delete-song-confirm:hover { filter:brightness(1.12) }
 #stopped-dialog p { margin:0; color:var(--dim) }
 .settings-foot { display:flex; align-items:center; gap:16px; padding:14px 20px; border-top:1px solid var(--line) }
 .settings-foot .hint { flex:1; min-width:0 }

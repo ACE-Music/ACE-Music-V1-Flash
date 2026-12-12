@@ -291,6 +291,14 @@
       <button type="button" id="save-directories" class="primary" data-i18n="settings.save">保存并重启服务</button>
     </div>
   </dialog>
+  <dialog id="delete-song-dialog" aria-labelledby="delete-song-title" aria-describedby="delete-song-message">
+    <h2 id="delete-song-title" data-i18n="song.delete">删除歌曲</h2>
+    <p id="delete-song-message"></p>
+    <div>
+      <button type="button" id="delete-song-cancel" autofocus data-i18n="song.cancel">取消</button>
+      <button type="button" id="delete-song-confirm" data-i18n="song.delete">删除歌曲</button>
+    </div>
+  </dialog>
   <dialog id="stopped-dialog" aria-labelledby="stopped-title">
     <h2 id="stopped-title" tabindex="-1" autofocus data-i18n="stopped.title">服务已停止</h2>
     <p data-i18n="stopped.body">模型已经卸载，可以关闭这个页面。要再用时重新打开 ACE Music，或在终端运行 acemusic service start，然后刷新页面。</p>

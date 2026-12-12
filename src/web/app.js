@@ -494,9 +494,21 @@ $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().cat
 $("song-title").onchange=()=>updateSong(active.id,{title:$("song-title").value.trim()}).catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
-$("delete-song").onclick=async()=>{
+// In a desktop webview window.confirm can return without displaying a prompt.
+// Only the explicit confirmation button may send a deletion request.
+const deleteDialog=$("delete-song-dialog");
+$("delete-song").onclick=()=>{
+  if(!active) return;
+  deleteDialog.dataset.session=active.id;
+  $("delete-song-message").textContent=t("song.delete_confirm",{name:$("song-title").value||active.song.title});
+  deleteDialog.showModal();
+};
+$("delete-song-cancel").onclick=()=>deleteDialog.close();
+$("delete-song-confirm").onclick=async()=>{
   const version=active;
-  if(!version || !confirm(t("song.delete_confirm",{name:$("song-title").value||version.song.title}))) return;
+  if(!deleteDialog.open) return;
+  deleteDialog.close();
+  if(!version || version.id!==deleteDialog.dataset.session || $("delete-song").disabled) return;
   $("delete-song").disabled=true;
   try {
     error("");
