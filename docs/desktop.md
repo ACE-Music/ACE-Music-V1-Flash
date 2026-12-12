@@ -295,7 +295,10 @@ Set the same version in `src/crates/acemusic/Cargo.toml`, `src/desktop/src-tauri
 and `src/desktop/src-tauri/tauri.conf.json` (a desktop test checks they agree; the release
 job refuses a tag that differs from `tauri.conf.json`), then push a version tag such as
 `v0.1.0` on the commit to release. With the update signing key the release also holds
-`latest.json` and the files it lists, and every client from 0.2 on offers the release. The tag workflow
+`latest.json` and the files it lists, and every client from 0.1.1 on offers the release. The
+release job also adds each installer under a name without the version
+(`ACE-Music-macOS-arm64.dmg`, `ACE-Music-Windows-x64-setup.exe`,
+`ACE-Music-Linux-x86_64.AppImage`, ...), so `releases/latest/download/<name>` is always the newest. The tag workflow
 builds the desktop installers, CLI archives and C++ backend archives, then creates
 one GitHub Release containing those files, their checksums and both install scripts.
 It works in the repository where the tag is pushed. Check the Release assets before
