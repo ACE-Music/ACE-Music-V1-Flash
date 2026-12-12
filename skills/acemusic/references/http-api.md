@@ -107,6 +107,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/library/upload` (body: the audio file; headers `X-Filename`, `X-Workspace`, URL-encoded) | A new song with only audio; title, description and lyrics come from the file's tags |
 | `GET /api/library` | Workspaces and playlists |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`, `rename_…` `{id, name}`, `delete_…` `{id}`, `add_song` / `remove_song` `{id, song}` |
+| `POST /api/library` `{"action":"delete_song","id":…}` | Permanently deletes the song, its library files and all playlist entries. Wait until generation has finished or paused. |
 | `GET /examples.json` | The 200 example prompts: `id`, `language`, `family`, `style`, `caption`, `lyrics` |
 | `GET /api/prompts` | `{"prompts": [...]}`: saved prompts, newest first; each has `id` (`m…`), `name`, `caption`, `lyrics`, `language`, `style`, `created` |
 | `POST /api/prompts` `{"action": …}` | `save` `{caption, lyrics, name, language, style}` (the same description and lyrics return the prompt already saved), `update` `{id, …fields}`, `delete` `{id}` |

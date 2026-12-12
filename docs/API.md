@@ -396,6 +396,7 @@ Workspaces separate projects; playlists collect songs.
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id` (the playlist), `song` |
+| `delete_song` | `id` — Permanently deletes the song, its library files and all playlist entries. Wait until generation has finished or paused. |
 
 ## Prompts
 
