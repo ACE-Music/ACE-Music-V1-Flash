@@ -55,5 +55,10 @@ class CppPrograms(unittest.TestCase):
 
                 os.environ["ACEMUSIC_CPP_LM_DEVICE"] = "HTP0"
                 explicit_workers = worker_commands(parser.parse_args(flags))
-                self.assertEqual(explicit_workers["lm"], default_workers["lm"] + ["--device", "HTP0"])
+                device_index = explicit_workers["lm"].index("--device")
+                self.assertEqual(explicit_workers["lm"][device_index + 1], "HTP0")
+                self.assertEqual(
+                    explicit_workers["lm"][:device_index] + explicit_workers["lm"][device_index + 2 :],
+                    default_workers["lm"],
+                )
                 self.assertEqual(explicit_workers["audio"], default_workers["audio"])
