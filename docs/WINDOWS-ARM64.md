@@ -11,7 +11,10 @@ and ~225 s cold (first run, all compiles and loads paid).
   `cl.exe` the ggml NEON branch is dead (`__ARM_NEON`, `__aarch64__`,
   `__ARM_FP16_FORMAT_IEEE` and the `__fp16` type are all undefined), so every
   kernel compiles to its scalar body while CMake still reports the ARM feature
-  probes as success. Measured LM decode: 2.9 tok/s (MSVC) vs 61 tok/s (clang).
+  probes as success. Measured LM music decode on this machine: 875 tokens in
+  304 s (MSVC build, 4 threads, loop depth 2) vs 750 tokens in 11.6 s (clang
+  build, 8 threads, loop depth 1). Toolchain, threads and loop depth all
+  changed between those runs, so do not read the whole gap as one cause.
 - Use a **native ARM64 CMake**. The x86_64 CMake from w64devkit, running under
   ARM64 emulation, mis-detects `CMAKE_SYSTEM_PROCESSOR=AMD64` because Windows
   rewrites its environment block to AMD64. Kitware's `windows-arm64` zip works:
@@ -30,7 +33,7 @@ and ~225 s cold (first run, all compiles and loads paid).
   `GGML_VK_VISIBLE_DEVICES=0` selects the Adreno over the Dozen D3D12 device.
   No cooperative matrix on this driver, so large-matmul throughput is poor:
   DiT eval ~33 s on Vulkan vs ~9 s on CPU (ONNX Runtime CPU EP, see below).
-  Vulkan LM decode measured 22 tok/s; CPU-clang LM decode is faster (61 tok/s).
+  Vulkan LM decode measured 22 tok/s; CPU-clang LM decode is faster (750 tokens in 11.6 s).
 
 ## CPU build (clang, recommended)
 
