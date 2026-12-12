@@ -7,8 +7,8 @@
 // with a GPU present --threads defaults to one: its threads then only carry the few host-side
 // operations, and each extra one costs about 0.7 cores of CPU time with no measured speed gain
 // (F16 lm.gguf + drafter.gguf, RX 9060 XT: 73 ms/token and 0.8 cores at one thread against 3.5
-// cores at sixteen). --threads 0 keeps llama.cpp's own count (the physical cores), the default for
-// a CPU-only run (`--gpu-layers 0` or no GPU).
+// cores at sixteen). Without a GPU, and without --threads or
+// ACEMUSIC_CPU_THREADS, the thread count is all logical cores.
 //
 // The stage protocol (prompts, plan / score / music-token stages, retries) stays in Python
 // (acemusic/lm.py); this process tokenizes and samples one stage at a time. Commands
@@ -739,7 +739,10 @@ int main(int argc, char ** argv) {
     llama_log_set(filtered_log, nullptr);
     // See the note at the top of the file: a GPU-resident context does not need a threadpool.
     if (const char * env_threads = std::getenv("ACEMUSIC_CPU_THREADS")) {
-        threads = atoi(env_threads);
+        int env_value = atoi(env_threads);
+        if (env_value > 0) {
+            threads = env_value;
+        }
     }
     if (threads < 0 && gpu_layers != 0 && ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU)) {
         threads = 1;

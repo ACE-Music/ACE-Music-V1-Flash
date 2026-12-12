@@ -22,9 +22,10 @@ struct BackendPair {
 static BackendPair g_backend_cache = {};
 static int         g_backend_refs  = 0;
 
-// Physical core count heuristic (logical / 2 for HT/SMT).
-// Used for GGML CPU thread count: GEMM shares SIMD units across hyperthreads,
-// so one thread per physical core is optimal.
+// CPU thread count: ACEMUSIC_CPU_THREADS if set, else all logical cores.
+// The old heuristic halved the count for HT/SMT; no-SMT chips (Snapdragon X
+// Oryon) lost half their cores to it. Set the env var to half the logical
+// count to reproduce the old behaviour on SMT machines.
 static int backend_cpu_n_threads(void) {
     if (const char * env = std::getenv("ACEMUSIC_CPU_THREADS")) {
         int threads = atoi(env);

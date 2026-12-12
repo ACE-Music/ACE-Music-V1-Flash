@@ -94,9 +94,9 @@ set GGML_VK_DISABLE_INTEGER_DOT_PRODUCT=1
 | LM plan decode (161 tok) | clang CPU | ~4 s |
 | DiT eval (876 frames) | ORT CPU EP, fp32 ONNX (compact GDN) | 6.1–9.6 s |
 | DiT eval (768 frames) | ggml Vulkan | ~33 s |
-| DiT eval (768 frames) | ggml CPU clang | ~11.7 s |
+| DiT eval (768 frames) | ggml CPU clang, standalone `acemusic-dit`, 1 evaluation | 11.7 s |
 | Audio decoder chunk (128 frames) | QNN EP on Hexagon NPU, fp16 | 2.15 s |
-| Audio decoder chunk | ggml CPU | ~71 s |
+| Audio decoder chunk | ggml CPU, pipeline whole-song decode (641 s over 9 chunks) | ~71 s |
 
 The fastest measured chain is a hybrid that the stock CLI cannot select today:
 LM on CPU-clang ggml, DiT on ONNX Runtime CPU EP (compact-GDN export), decoder
@@ -109,9 +109,10 @@ and shader/graph compiles) ~225 s for 35 s.
 
 - Whole-graph QNN/DirectML execution of the DiT does not work yet: QNN GPU
   finalize fails (6022) on large graphs, HTP execution fails on multi-partition
-  graphs (1003), and DirectML fails on the ~20k-node export. Per-layer graphs
-  do run on the QNN GPU backend (correct, ~240 ms/layer), but holding many
-  sessions resident exhausts GPU context memory around the 15th session.
+  graphs (1003), and DirectML session creation fails on the ~70k-node v1
+  export. Per-layer graphs do run on the QNN GPU backend (layer 0: correct,
+  239-247 ms at 1070 tokens), but holding many sessions resident exhausts GPU
+  context memory around the 15th single-layer session.
 - HTP `exp()` returns garbage (−131008) for inputs ≲ −87. The compact GDN
   clamps its exp arguments at −30, which is mathematically negligible and
   fixes correctness on CPU; HTP whole-layer execution is still wrong for
