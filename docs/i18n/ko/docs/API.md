@@ -420,6 +420,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id`(플레이리스트), `song` |
+| `delete_song` | `id` — 곡과 라이브러리 내의 관련 파일을 영구 삭제하고 모든 플레이리스트에서 제거합니다. 생성이 끝나거나 일시 중지된 후에 실행하세요. |
 
 <a id="prompts"></a>
 

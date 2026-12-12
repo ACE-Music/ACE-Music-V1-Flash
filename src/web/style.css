@@ -297,6 +297,8 @@ form { display:grid; gap:18px }
 button svg { pointer-events:none }
 .song-place { display:flex; flex-wrap:wrap; align-items:end; gap:12px }
 .song-place label { flex:1; min-width:140px }
+#delete-song { height:var(--h-field) }
+#delete-song:not(:disabled):hover { color:var(--alarm) }
 .menu { position:relative }
 .menu > summary { display:flex; align-items:center; height:var(--h-field); cursor:pointer; padding:0 16px; border-radius:999px; background:var(--raised); color:var(--text); font-size:13px }
 .menu > summary:hover { background:var(--hover) }
