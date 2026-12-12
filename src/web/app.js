@@ -1050,6 +1050,15 @@ $("apply-abc").onclick=()=>{
   catch(e) { error(e.message); }
 };
 
+// The file a background service writes to; a service run in a terminal writes there instead.
+// Declared before the first readiness is shown, which names it after a failed warmup.
+let serviceLog=null;
+const showServiceLog=()=>{
+  const line=$("service-log");
+  line.hidden=!serviceLog;
+  line.textContent=serviceLog ? t("model.failed.log",{path:serviceLog}) : "";
+};
+
 // Icons for what the model chip reports: the language model's precision, its core passes,
 // and the DiT's audio window.
 const MODEL_ICONS={
@@ -1098,7 +1107,8 @@ function showModelReadiness(info) {
   guidance.closest("label").hidden=guidance.disabled;
   $("wake-models").hidden=readiness!=="cold";
   $("model-readiness").textContent=modelReady?parts.join(t("list.separator")):
-    t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note");
+    t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note")+
+    (readiness==="failed" && serviceLog ? " "+t("model.failed.log",{path:serviceLog}) : "");
   changeState(active?.status||"idle");
   if(info.busy) $("initialize-model").disabled=$("weight-bits").disabled=true;
   $("retake").disabled=!modelReady||!player.frontier;
@@ -1221,6 +1231,7 @@ function renderText() {
   drawTimeline();
   showLyrics();
   showCollections();
+  showServiceLog();
   if(mode==="live") loadHistory();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
@@ -1437,6 +1448,10 @@ $("upload-file").onchange=async(e)=>{
 // kept. Saving restarts the service with them; the page reloads once it answers again.
 const LAUNCH_SWITCHES=["low_vram","split_vocab","decoder_half"];
 let launchPlan=null;
+// The cap only applies while the audio models take turns.
+const showAudioBudget=()=>{
+  $("launch-audio_vram_gib").disabled=!$("launch-low_vram").checked;
+};
 const launchMode=()=>document.querySelector('input[name="launch-mode"]:checked')?.value;
 // On Apple silicon only streamed or staged is chosen; the precision has its own switch.
 const launchMlx=()=>launchPlan?.recommended?.runtime==="mlx";
@@ -1444,6 +1459,8 @@ const fillLaunch=(choices)=>{
   if (choices.precision) $("launch-precision").value=choices.precision;
   $("launch-staged").value=String(Boolean(choices.staged));
   LAUNCH_SWITCHES.forEach((name)=>{ $(`launch-${name}`).checked=Boolean(choices[name]); });
+  $("launch-audio_vram_gib").value=choices.audio_vram_gib ?? "";
+  showAudioBudget();
 };
 const showLaunchMode=()=>{
   const manual=launchMode()==="manual";
@@ -1453,6 +1470,10 @@ const showLaunchMode=()=>{
 };
 const showLaunch=(found)=>{
   launchPlan=found;
+  serviceLog=found.log||null;
+  showServiceLog();
+  // A failed warmup was shown before its log was known.
+  if(lastInfo?.readiness==="failed") showModelReadiness(lastInfo);
   const depth=$("launch-loop-depth");
   depth.value=String(found.loop_depth ?? 2);
   depth.disabled=["cli","env"].includes(found.loop_depth_source);
@@ -1471,6 +1492,7 @@ const showLaunch=(found)=>{
     ...LAUNCH_SWITCHES.filter((name)=>plan[name]).map((name)=>t(`settings.${name}.short`))];
   $("launch-precision").closest("label").hidden=mlx;
   LAUNCH_SWITCHES.forEach((name)=>{ $(`launch-${name}`).closest("label").hidden=mlx; });
+  $("launch-audio_vram_gib").closest("label").hidden=mlx;
   $("launch-recommended").textContent=parts.join(" · ");
   const manual=found.mode==="manual";
   document.querySelector(`input[name="launch-mode"][value="${manual?"manual":"auto"}"]`).checked=true;
@@ -1486,10 +1508,13 @@ const launchChoices=()=>{
   }
   if (launchMode()!=="manual") return {mode:"auto",loop_depth:depth};
   if (launchMlx()) return {mode:"manual",loop_depth:depth,staged:$("launch-staged").value==="true"};
+  const budget=Number($("launch-audio_vram_gib").value);
   return {mode:"manual",loop_depth:depth,precision:$("launch-precision").value,staged:$("launch-staged").value==="true",
-    ...Object.fromEntries(LAUNCH_SWITCHES.map((name)=>[name,$(`launch-${name}`).checked]))};
+    ...Object.fromEntries(LAUNCH_SWITCHES.map((name)=>[name,$(`launch-${name}`).checked])),
+    ...($("launch-low_vram").checked && budget>0 ? {audio_vram_gib:budget} : {})};
 };
 document.querySelectorAll('input[name="launch-mode"]').forEach((input)=>{ input.onchange=showLaunchMode; });
+$("launch-low_vram").addEventListener("change",showAudioBudget);
 $("settings-open").onclick=()=>$("settings-dialog").showModal();
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") {

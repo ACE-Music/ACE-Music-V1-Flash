@@ -102,7 +102,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 .model-part:hover { color:var(--text) }
 .model-menu { position:absolute; z-index:5; top:calc(100% + 8px); left:0; width:300px; display:grid; gap:12px; padding:18px; background:var(--raised); border-radius:var(--r-card); box-shadow:0 18px 40px rgba(0,0,0,.6) }
 #model-controls { display:grid; gap:10px }
-#model-readiness { color:var(--dim); font-size:12.5px }
+#model-readiness { color:var(--dim); font-size:12.5px; overflow-wrap:anywhere }
 .model[data-state=failed] #model-readiness { color:var(--alarm) }
 .top-right { margin-left:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
 /* Below 1500px the bar hides the run state while it is only "idle" and tightens its gaps; below
@@ -466,6 +466,10 @@ body.score-expanded { overflow:hidden }
 #launch-manual { display:grid; gap:12px; margin:0 0 0 26px; padding:0; border:0; min-width:0 }
 #launch-manual:disabled { opacity:.5 }
 #launch-manual .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+#launch-manual .launch-number { margin-left:26px }
+#launch-manual .launch-number input { width:8em }
+#launch-manual .launch-number input:disabled { opacity:.5 }
+#service-log { margin:0; overflow-wrap:anywhere; user-select:text }
 #directories input { width:100%; font-size:12.5px }
 #service-settings button { justify-self:start; height:34px; padding:0 14px; border:1px solid var(--line); border-radius:var(--r-field); background:transparent }
 #service-settings button:not(:disabled):hover { background:var(--hover) }
