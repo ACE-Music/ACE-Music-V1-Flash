@@ -146,6 +146,41 @@ endforeach()
 # Release packages link llama and ggml statically. Install just the worker programs
 # and their notices so the archive can be unpacked outside the build tree.
 install(TARGETS acemusic-lm acemusic-audio RUNTIME DESTINATION . COMPONENT cpp-runtime)
+if(WIN32 AND GGML_HEXAGON)
+    option(ACEMUSIC_HEXAGON_UNSIGNED_CATALOG "Build a Windows Hexagon catalog for separate signing" OFF)
+    get_target_property(ACEMUSIC_HTP_DIR ggml-hexagon BINARY_DIR)
+    if(ACEMUSIC_HEXAGON_UNSIGNED_CATALOG)
+        if(GGML_HEXAGON_HTP_CERT)
+            message(FATAL_ERROR "Unset HEXAGON_HTP_CERT to build a catalog for separate signing.")
+        endif()
+        find_program(ACEMUSIC_INF2CAT NAMES inf2cat.exe REQUIRED)
+        get_target_property(ACEMUSIC_HTP_SOURCE ggml-hexagon SOURCE_DIR)
+        add_custom_target(acemusic-hexagon-unsigned-catalog
+            BYPRODUCTS "${ACEMUSIC_HTP_DIR}/libggml-htp.cat" "${ACEMUSIC_HTP_DIR}/libggml-htp.inf"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ACEMUSIC_HTP_SOURCE}/libggml-htp.inf" "${ACEMUSIC_HTP_DIR}/libggml-htp.inf"
+            COMMAND "${ACEMUSIC_INF2CAT}" "/driver:${ACEMUSIC_HTP_DIR}" /os:10_25H2_ARM64
+            COMMENT "Generating the Hexagon catalog for separate signing"
+            VERBATIM)
+        add_dependencies(acemusic-hexagon-unsigned-catalog htp-v73 htp-v75 htp-v79 htp-v81 htp-v85)
+        add_dependencies(ggml-hexagon acemusic-hexagon-unsigned-catalog)
+    elseif(NOT GGML_HEXAGON_HTP_CERT OR NOT EXISTS "${GGML_HEXAGON_HTP_CERT}")
+        message(FATAL_ERROR "Windows Hexagon workers require a signing PFX. Set HEXAGON_HTP_CERT before configuring.")
+    endif()
+    # The Hexagon Windows backend uses DLL imports and exports for its FastRPC stubs.
+    # Keep those runtime dependencies beside the executables so the package is relocatable.
+    if(BUILD_SHARED_LIBS)
+        install(FILES $<TARGET_RUNTIME_DLLS:acemusic-lm> $<TARGET_RUNTIME_DLLS:acemusic-audio>
+                DESTINATION . COMPONENT cpp-runtime)
+        if(TARGET llama-quantize)
+            install(FILES $<TARGET_RUNTIME_DLLS:llama-quantize> DESTINATION . COMPONENT cpp-runtime)
+        endif()
+    endif()
+    # Match the pinned Hexagon runtime's library search path.
+    install(DIRECTORY "${ACEMUSIC_HTP_DIR}/" DESTINATION lib COMPONENT cpp-runtime
+            FILES_MATCHING PATTERN "libggml-htp-v*.so" PATTERN "libggml-htp.cat" PATTERN "libggml-htp.inf"
+            PATTERN "CMakeFiles" EXCLUDE PATTERN "htp-*-prefix" EXCLUDE)
+endif()
 if(TARGET llama-quantize)
     install(TARGETS llama-quantize RUNTIME DESTINATION . COMPONENT cpp-runtime)
 endif()
