@@ -35,13 +35,15 @@ class AceMusicFlashLoopLM(LMStages):
     # length of 0 decodes without the draft model, which is then not even loaded.
     draft = {"plan": DRAFT_TEXT, "abc": DRAFT_TEXT, "music": DRAFT_MUSIC}
 
-    def __init__(self, model, drafter=None, draft_text=DRAFT_TEXT, draft_music=DRAFT_MUSIC, *, checkpoint=None):
+    def __init__(self, model, drafter=None, draft_text=DRAFT_TEXT, draft_music=DRAFT_MUSIC, *, checkpoint=None, device=None):
         # Plan and the score are text stages; the music stage is the music-token range.
         self.loop_depth = loop_depth()
         self.draft = {"plan": draft_text, "abc": draft_text, "music": draft_music}
         # Without proposals the program never reads the draft model, so it is not loaded either.
         drafting = drafter is not None and any(self.draft.values())
         command = [LM_PROGRAM, "--model", model, "--context", CONTEXT]
+        if device:
+            command.extend(["--device", device])
         if drafting:
             command.extend(["--drafter", drafter])
         expected_epsilon = None
@@ -50,11 +52,17 @@ class AceMusicFlashLoopLM(LMStages):
             command.extend(["--expect-ortho-eps", expected_epsilon or 0.0])
         self.program = Program(command)
         # Older packaged binaries ignore unknown options and cannot execute the new projection.
-        metadata_checked = self.program.ready[-1] == "loop-checked"
+        ready = self.program.ready
+        if device:
+            if ready[-1] != f"device={device}":
+                self.program.close()
+                raise RuntimeError("Update the acemusic-cpp worker to support explicit LM device selection.")
+            ready = ready[:-1]
+        metadata_checked = ready[-1] == "loop-checked"
         if expected_epsilon is not None and not metadata_checked:
             self.program.close()
             raise RuntimeError("Update the acemusic-cpp package to load this checkpoint.")
-        precision = self.program.ready[2:-1] if metadata_checked else self.program.ready[2:]
+        precision = ready[2:-1] if metadata_checked else ready[2:]
         self.weight_precision = " ".join(precision)
         self.tokenizer = Tokenizer(self.program)
         self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
@@ -140,6 +148,7 @@ def main():
     parser.add_argument("--model", type=Path, required=True, help="looped language-model GGUF")
     parser.add_argument("--checkpoint", type=Path, required=True, help="language model directory, for its step marker")
     parser.add_argument("--drafter", type=Path, help="DSpark draft model GGUF")
+    parser.add_argument("--device", help="ggml offload device, for example HTP0, or none for CPU")
     parser.add_argument(
         "--draft-text",
         type=draft_length,
@@ -154,7 +163,14 @@ def main():
     )
     args = parser.parse_args()
     serve(
-        lambda: AceMusicFlashLoopLM(args.model, args.drafter, args.draft_text, args.draft_music, checkpoint=args.checkpoint),
+        lambda: AceMusicFlashLoopLM(
+            args.model,
+            args.drafter,
+            args.draft_text,
+            args.draft_music,
+            checkpoint=args.checkpoint,
+            device=args.device,
+        ),
         args.checkpoint,
         backend="cpp",
     )

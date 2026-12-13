@@ -67,6 +67,8 @@ The first run starts a background service. Open http://127.0.0.1:23765 for the p
 
 📖 **[Install guide](docs/INSTALL.md)**: what each machine needs (about 13 GB of disk, from 8 GB of GPU memory), every backend and precision, and installing from source.
 
+**Snapdragon Windows ARM64** has an experimental [Hexagon source build](docs/SNAPDRAGON.md) with explicit NPU selection.
+
 ## Evaluation
 
 <p align="center">

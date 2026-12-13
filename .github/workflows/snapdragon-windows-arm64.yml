@@ -1,0 +1,102 @@
+name: Snapdragon Windows ARM64
+
+on:
+  push:
+    branches: [snapdragon-npu]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-11-vs2026-arm
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: arm64
+
+      - name: Prepare LLVM, Hexagon SDK and Microsoft WDK
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $tools = @(
+            @{ name = 'llvm'; extension = 'tar.xz'; url = 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-aarch64-pc-windows-msvc.tar.xz'; sha = '68C706884A3F12F1946AFFCB70F1B35563324A35C0A1C4B8DAF1D50F2CB8FD9C' },
+            @{ name = 'hexagon'; extension = 'tar.xz'; url = 'https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.7.0.0/hexagon-sdk-v6.7.0.0-arm64-wos.tar.xz'; sha = '9EB256CC7B102F721365151A470A33980069A18B9209E1D56A6D2FA430369759' },
+            @{ name = 'wdk'; extension = 'nupkg'; url = 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.arm64/10.0.28000.3231/microsoft.windows.wdk.arm64.10.0.28000.3231.nupkg'; sha = 'C91F748D805909294C6D83E3CE921BBD86E090CBCFE2673695B10B4E7CB3EB14' }
+          )
+          foreach ($tool in $tools) {
+            $archive = Join-Path $env:RUNNER_TEMP "$($tool.name).$($tool.extension)"
+            $directory = Join-Path $env:RUNNER_TEMP $tool.name
+            Invoke-WebRequest -Uri $tool.url -OutFile $archive
+            if ((Get-FileHash -LiteralPath $archive).Hash -ne $tool.sha) {
+              throw "Hash mismatch for $($tool.name)"
+            }
+            New-Item -ItemType Directory -Force $directory | Out-Null
+            tar.exe -xf $archive -C $directory
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "$env:RUNNER_TEMP/llvm/clang+llvm-23.1.7-aarch64-pc-windows-msvc/bin" >> $env:GITHUB_PATH
+          "$env:RUNNER_TEMP/wdk/c/bin/10.0.28000.0/x86" >> $env:GITHUB_PATH
+          "HEXAGON_SDK_ROOT=$env:RUNNER_TEMP/hexagon/6.7.0.0" >> $env:GITHUB_ENV
+          "HEXAGON_TOOLS_ROOT=$env:RUNNER_TEMP/hexagon/6.7.0.0/tools/HEXAGON_Tools/21.0.04" >> $env:GITHUB_ENV
+
+      - name: Build the workers and package the unsigned Hexagon catalog
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vs) { throw 'Visual Studio build tools are missing' }
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvarsarm64.bat'
+          $batch = Join-Path $env:RUNNER_TEMP 'build-ace-hexagon.cmd'
+          @(
+            '@echo off',
+            "call `"$vcvars`" || exit /b 1",
+            'cmake -S src\cpp --preset windows-arm64-hexagon -DACEMUSIC_HEXAGON_UNSIGNED_CATALOG=ON || exit /b 1',
+            'cmake --build src\cpp\build-windows-arm64-hexagon --target acemusic-lm acemusic-audio llama-quantize || exit /b 1',
+            'cmake --install src\cpp\build-windows-arm64-hexagon --component cpp-runtime --prefix package || exit /b 1'
+          ) | Set-Content -LiteralPath $batch -Encoding ascii
+          & $batch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify the packaged runtime
+        shell: pwsh
+        run: |
+          $package = Resolve-Path package
+          $required = @(
+            'acemusic-lm.exe', 'acemusic-audio.exe', 'llama-quantize.exe', 'ggml-hexagon.dll',
+            'lib/libggml-htp.cat', 'lib/libggml-htp.inf', 'lib/libggml-htp-v73.so',
+            'lib/libggml-htp-v75.so', 'lib/libggml-htp-v79.so', 'lib/libggml-htp-v81.so', 'lib/libggml-htp-v85.so'
+          )
+          foreach ($file in $required) {
+            if ((Get-Item -LiteralPath (Join-Path $package $file)).Length -le 0) { throw "Empty file: $file" }
+          }
+          $vocab = Resolve-Path 'src/cpp/build-windows-arm64-hexagon/_deps/llama-src/models/ggml-vocab-gpt-2.gguf'
+          @'
+          import subprocess
+          import sys
+
+          worker, vocab = sys.argv[1:]
+          result = subprocess.run(
+              [worker, '--model', vocab, '--vocab-only', '--device', 'none'],
+              input=b'tokenize 5\nHello\n', capture_output=True,
+          )
+          sys.stderr.buffer.write(result.stderr)
+          result.check_returncode()
+          lines = result.stdout.splitlines()
+          if len(lines) != 2 or not lines[0].startswith(b'ready ') or not lines[1].startswith(b'ids '):
+              raise RuntimeError(f'Unexpected worker response: {result.stdout!r}')
+          print('Packaged ARM64 worker loaded the vocabulary and tokenized a prompt.')
+          '@ | python - (Join-Path $package 'acemusic-lm.exe') $vocab.Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flash-snapdragon-windows-arm64-unsigned
+          path: package
+          if-no-files-found: error
