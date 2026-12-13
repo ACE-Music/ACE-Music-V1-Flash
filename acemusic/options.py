@@ -149,4 +149,5 @@ def validate_options(values: dict) -> dict:
     out["score_batch"] = int(values.get("score_batch", 4))
     if out["score_batch"] not in (4, 8):
         raise ValueError("ABC render batch must be 4 or 8 bars")
+    out["lock_caption"] = bool(values.get("lock_caption"))
     return out

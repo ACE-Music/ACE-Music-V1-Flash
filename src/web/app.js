@@ -1013,6 +1013,7 @@ async function startSong(extra={}) {
     delete values.output;
     values.workspace=workspace;
     values.streaming=form.elements.streaming.checked;
+    values.lock_caption=form.elements.lock_caption.checked;
     Object.assign(values,extra);
     $("generate").disabled=true;
     // A streamed song starts playing by itself when its first audio arrives; the audio

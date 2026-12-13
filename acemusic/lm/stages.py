@@ -359,6 +359,8 @@ class LMStages:
                 given[key] = str(int(value) if isinstance(value, float) and value.is_integer() else value)
         if o.get("duration"):
             given["duration"] = format(min(o["duration"], maximum), ".15g")
+        if o.get("lock_caption"):
+            given["caption"] = o["caption"]
         preview = {}
         preview_lines = 0
         generated_tokens = 0
@@ -495,8 +497,10 @@ class LMStages:
                         # A plan longer than the song may be is shortened to the maximum.
                         plan = contract.replace_cot_duration(plan, duration, units_per_second=1)
                         meta = contract.parse_cot_metadata(plan)
+                    if o.get("lock_caption"):
+                        meta["caption"] = o["caption"]
                     condition = {
-                        "caption": meta.get("caption") or o["caption"],
+                        "caption": o["caption"] if o.get("lock_caption") else (meta.get("caption") or o["caption"]),
                         "lyrics": o["lyrics"],
                         "duration_seconds": duration,
                         "bpm": meta.get("bpm"),
