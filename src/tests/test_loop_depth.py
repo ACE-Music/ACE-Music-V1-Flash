@@ -52,6 +52,10 @@ class LoopConfiguration(unittest.TestCase):
                 self.assertEqual(loaded["num_target_layers"], 16 + 8 * depth)
                 self.assertTrue((view.path / weights.name).samefile(weights))
             self.assertEqual(draft_config.read_text(), saved)
+            # Re-opening the same depth reuses the exact same path so vLLM's AOT cache hits.
+            again = DraftCheckpoint(checkpoint, drafter, 3)
+            self.addCleanup(again.close)
+            self.assertEqual(again.path, views[2].path)
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "torch is not installed")
     def test_joint_boundary_removes_only_parallel_component(self):

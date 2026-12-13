@@ -60,25 +60,52 @@ class DraftCheckpoint:
             self.path = source
             return
 
-        # vLLM opens the draft in child processes. Its HF model loader needs a
-        # filesystem path. Give each worker a private config and link the original
-        # weight files. Engines at other depths can load from the same release.
+        # vLLM hashes speculative_config.model into its torch_compile / AOT cache key.
+        # A random TemporaryDirectory misses that cache on every launch (~2 min recompile).
+        # Keep a deterministic per-depth view inside the drafter folder (ignored by the
+        # dotfile skip below), falling back to a temporary directory only if read-only.
+        config.update(target_layer_ids=taps, num_target_layers=logical_layers)
+        rendered = json.dumps(config)
+        persistent = source / f".loop-depth-{depth}"
+        try:
+            persistent.mkdir(exist_ok=True)
+            self._populate_view(source, persistent, rendered)
+            self.path = persistent
+            return
+        except OSError:
+            pass
+
         self._directory = TemporaryDirectory(prefix="acemusic-draft-")
         view = Path(self._directory.name)
+        self._populate_view(source, view, rendered)
+        self.path = view
+
+    @staticmethod
+    def _populate_view(source: Path, view: Path, rendered_config: str):
         for item in source.iterdir():
             if item.name == "config.json" or item.name.startswith("."):
                 continue
             link = view / item.name
+            target = item.resolve()
+            if link.exists() or link.is_symlink():
+                try:
+                    if link.samefile(target):
+                        continue
+                except OSError:
+                    pass
+                link.unlink()
             try:
-                link.symlink_to(item.resolve(), target_is_directory=item.is_dir())
+                link.symlink_to(target, target_is_directory=item.is_dir())
             except OSError:
                 # On Windows a file hardlink needs no symlink privilege.
                 if not item.is_file():
                     raise
-                link.hardlink_to(item.resolve())
-        config.update(target_layer_ids=taps, num_target_layers=logical_layers)
-        (view / "config.json").write_text(json.dumps(config), encoding="utf-8")
-        self.path = view
+                link.hardlink_to(target)
+        cfg_file = view / "config.json"
+        if not cfg_file.is_file() or cfg_file.read_text(encoding="utf-8") != rendered_config:
+            tmp_cfg = view / f".config.{os.getpid()}.tmp"
+            tmp_cfg.write_text(rendered_config, encoding="utf-8")
+            tmp_cfg.replace(cfg_file)
 
 
     def close(self):

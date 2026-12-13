@@ -58,6 +58,11 @@ def _musa_environment():
 _prefer_wheel_rocm()
 _musa_environment()
 
+# Keep third-party inference libraries local-only by default (no background usage beacons).
+os.environ.setdefault("VLLM_NO_USAGE_STATS", "1")
+os.environ.setdefault("DO_NOT_TRACK", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
 # These import torch, so they come after the library path is set above.
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
