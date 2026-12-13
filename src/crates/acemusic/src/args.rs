@@ -51,6 +51,35 @@ fn audio(command: Command) -> Command {
         )
 }
 
+/// What a song is made from; shared by `run` and `plan`, in `run`'s help order.
+fn song_inputs(command: Command, abc: bool) -> Command {
+    let command = command
+        .arg(Arg::new("description").help("Style, instruments, mood, voice and tempo"))
+        .arg(text("example", "Built-in example number or saved prompt ID"))
+        .arg(
+            text("duration", "Seconds, capped at 600 (model decides when omitted)")
+                .allow_negative_numbers(true)
+                .value_parser(value_parser!(f64)),
+        )
+        .arg(
+            text("seed", "Sampling seed; replay also depends on backend and concurrency")
+                .allow_negative_numbers(true)
+                .value_parser(value_parser!(i64)),
+        );
+    let command = if abc {
+        command.arg(flag("abc", "Write an ABC score before the music"))
+    } else {
+        command
+    };
+    command
+        .arg(text("score", "ABC file to follow"))
+        .arg(text("plan-caption", "Replace the plan's description"))
+        .arg(text("plan-caption-file", "UTF-8 file for --plan-caption").value_name("file"))
+        .arg(text("plan", "Plan file from `acemusic plan`; fixes its fields").value_name("file"))
+        .group(ArgGroup::new("given-plan").args(["plan-caption", "plan-caption-file", "plan"]))
+        .arg(text("cover", "Library song or audio file to cover"))
+}
+
 fn service_options(command: Command) -> Command {
     let mut serve = command
         .after_help("Native Rust HTTP service, queue and library. Set ACEMUSIC_PYTHON to the existing model environment. Inference and hyperparameters remain in Python.")
@@ -193,32 +222,12 @@ pub fn parser() -> Command {
         .subcommand(start)
         .subcommand(client("stop", "Stop the service and release model memory"));
 
-    let run = audio(lyrics(client("run", "Make a song and save its audio")))
-        .arg(Arg::new("description").help("Style, instruments, mood, voice and tempo"))
-        .arg(text(
-            "example",
-            "Built-in example number or saved prompt ID",
-        ))
-        .arg(
-            text(
-                "duration",
-                "Seconds, capped at 600 (model decides when omitted)",
-            )
-            .allow_negative_numbers(true)
-            .value_parser(value_parser!(f64)),
-        )
-        .arg(
-            text(
-                "seed",
-                "Sampling seed; replay also depends on backend and concurrency",
-            )
-            .allow_negative_numbers(true)
-            .value_parser(value_parser!(i64)),
-        )
-        .arg(flag("abc", "Write an ABC score before the music"))
-        .arg(text("score", "ABC file to follow"))
-        .arg(text("cover", "Library song or audio file to cover"))
+    let run = song_inputs(audio(lyrics(client("run", "Make a song and save its audio"))), true)
         .arg(flag("whole-song", "Render once after all music tokens"))
+        .arg(
+            flag("plan-caption-prompt", "After the plan, use its given description in place of the prompt's")
+                .requires("given-plan"),
+        )
         .arg(
             text(
                 "concurrency",
@@ -226,6 +235,13 @@ pub fn parser() -> Command {
             )
             .value_parser(value_parser!(u8).range(1..=4)),
         );
+    let plan = song_inputs(lyrics(client("plan", "Write only the plan, as a file to edit for run --plan")), false)
+        .arg(text("from", "Write the plan of this library song instead; makes nothing").conflicts_with_all([
+            "description", "example", "lyrics", "lyrics-file", "duration", "seed", "score", "plan-caption",
+            "plan-caption-file", "plan", "cover",
+        ]))
+        .arg(text("output", "Plan file; defaults to stdout").short('o'))
+        .after_help("Fields: bpm, caption, duration, keyscale, language, timesignature. Lines starting with # are ignored.");
 
     Command::new("acemusic")
         .about("ACE Music V1 Flash: songs on this computer")
@@ -239,7 +255,7 @@ pub fn parser() -> Command {
         .subcommand(client("update", "Check whether a newer release of ACE Music is published"))
         .subcommand(model_source(client("download", "Download the model files this computer's configuration loads"))
             .arg(flag("dry-run", "Show what would be downloaded and stop")))
-        .subcommand(serve).subcommand(service).subcommand(run)
+        .subcommand(serve).subcommand(service).subcommand(run).subcommand(plan)
         .subcommand(client("profile", "Benchmark four fixed songs on the selected backend")
             .arg(flag("yes", "Start without the interactive Run prompt").conflicts_with_all(["list","show"]))
             .arg(text("samples", "Comma-separated sample IDs, e.g. 01,03,07,10").conflicts_with_all(["list","show","full"]))

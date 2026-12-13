@@ -23,6 +23,7 @@ Commands:
   serve       Run the resident service in the foreground
   service     Start or stop the resident model service
   run         Make a song and save its audio
+  plan        Write only the plan, as a file to edit for run --plan
   profile     Benchmark four fixed songs on the selected backend
   examples    List built-in or saved example prompts
   prompt      Save or delete a reusable prompt
@@ -302,10 +303,46 @@ Options:
       --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
       --abc                          Write an ABC score before the music
       --score <score>                ABC file to follow
+      --plan-caption <plan-caption>  Replace the plan's description
+      --plan-caption-file <file>     UTF-8 file for --plan-caption
+      --plan <file>                  Plan file from `acemusic plan`; fixes its fields
       --cover <cover>                Library song or audio file to cover
       --whole-song                   Render once after all music tokens
+      --plan-caption-prompt          After the plan, use its given description in place of the prompt's
       --concurrency <concurrency>    Allow grouping with other requests; does not create N songs
   -h, --help                         Print help
+```
+
+<a id="plan"></a>
+
+## plan
+
+```text
+Write only the plan, as a file to edit for run --plan
+
+Usage: acemusic plan [OPTIONS] [description]
+
+Arguments:
+  [description]  Style, instruments, mood, voice and tempo
+
+Options:
+      --json                         Print one JSON result
+  -q, --quiet                        Suppress progress on stderr
+      --lyrics <lyrics>              Lyrics text
+      --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
+      --example <example>            Built-in example number or saved prompt ID
+      --duration <duration>          Seconds, capped at 600 (model decides when omitted)
+      --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
+      --score <score>                ABC file to follow
+      --plan-caption <plan-caption>  Replace the plan's description
+      --plan-caption-file <file>     UTF-8 file for --plan-caption
+      --plan <file>                  Plan file from `acemusic plan`; fixes its fields
+      --cover <cover>                Library song or audio file to cover
+      --from <from>                  Write the plan of this library song instead; makes nothing
+  -o, --output <output>              Plan file; defaults to stdout
+  -h, --help                         Print help
+
+Fields: bpm, caption, duration, keyscale, language, timesignature. Lines starting with # are ignored.
 ```
 
 <a id="profile"></a>
