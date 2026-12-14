@@ -100,6 +100,51 @@ class NativeService(unittest.TestCase):
             time.sleep(0.03)
         self.fail((self.root / "service.log").read_text())
 
+    def test_installed_models_rescans_only_the_active_directory(self):
+        self.stop()
+        models = self.root / "models"
+        for folder in ("lm", "dit", "decoder", "drafter"):
+            (models / folder).mkdir(parents=True)
+            (models / folder / "config.json").write_text("{}")
+        self.start("--models", str(models))
+        initial = self.call("/api/models/installed")
+        self.assertTrue(initial["flash"])
+        self.assertFalse(initial["yue2"])
+        self.assertEqual(initial["step15"], [])
+        (models / "decoder" / "config.json").unlink()
+        self.assertFalse(self.call("/api/models/installed")["flash"])
+
+    def test_failed_model_switch_restores_the_previous_executor(self):
+        # Sparse placeholders satisfy the size-only preflight. The fake peer
+        # accepts import probes but deliberately fails to warm up native YuE2.
+        models = self.root / "models"
+        inventory = json.loads((ROOT / "acemusic/data/addons.json").read_text())
+        for component in inventory:
+            if component["id"] == "yue2":
+                for item in component["files"]:
+                    path = models / component["directory"] / item["path"]
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with path.open("wb") as stream:
+                        stream.truncate(item["size"])
+        fake = self.root / "python"
+        fake.write_text(
+            f"#!{sys.executable}\nimport runpy,sys\n"
+            "if '-c' in sys.argv: sys.exit(0)\n"
+            "sys.argv = sys.argv[2:]\n"
+            f"runpy.run_path({str(FAKE)!r},run_name='__main__')\n"
+        )
+        (self.root / "fail-yue2").touch()
+        audio = self.root / "audio"
+        response = self.call("/api/settings", dict(models=str(models), audio=str(audio), launch={"model": "yue2"}))
+        self.assertTrue(response["restarting"])
+        starts = audio / "engine-starts.jsonl"
+        self.wait(lambda: len(starts.read_text().splitlines()) >= 3, timeout=20)
+        self.wait(lambda: self.call("/api/info")["readiness"] == "ready")
+        self.assertEqual(self.call("/api/launch").get("model", "flash"), "flash")
+        saved = json.loads((self.root / "config/acemusic/settings.json").read_text())
+        self.assertNotIn("pending_model", saved)
+        self.assertNotIn("--yue2", json.loads((audio / "engine-args.json").read_text()))
+
     def test_loop_depth_reaches_worker_on_restart_and_explicit_overrides_win(self):
         """Exercise the settings API, saved choices, CLI and worker environment together."""
         def applied(depth, source):
@@ -308,6 +353,19 @@ class NativeService(unittest.TestCase):
                 self.assertEqual(response.code, 400)
         self.assertCountEqual([s["id"] for s in self.call("/api/sessions")["sessions"]], keys)
 
+    def test_live_progress_is_opt_in_and_not_replayed(self):
+        key = self.call("/api/sessions", dict(caption="progress", duration=1))["id"]
+        path = f"/api/sessions/{key}/events"
+        self.wait(lambda: self.call(path + "?since=0&progress=1")["progress"])
+        plain = self.call(path)
+        self.assertNotIn("progress", plain)
+        self.assertEqual([event["event"] for event in plain["events"]], ["status"])
+        snapshot = self.call(path + "?since=1&progress=1")
+        self.assertEqual(snapshot["events"], [])
+        self.assertEqual(snapshot["progress"]["current"], 128)
+        self.wait(lambda: self.call(path)["status"] == "complete")
+        self.assertIsNone(self.call(path + "?progress=1")["progress"])
+
     def test_persistence_collections_prompts_and_restart(self):
         song = self.call("/api/sessions", dict(caption="Morning", duration=0.1))
         key = song["id"]
@@ -327,7 +385,12 @@ class NativeService(unittest.TestCase):
         self.stop()
         self.start()
         self.assertEqual(self.call(f"/api/sessions/{key}/events"), before)
-        self.assertEqual(self.call("/api/sessions?q=%E6%B5%B7")["sessions"][0]["title"], "海边")
+        history = self.call("/api/sessions?q=%E6%B5%B7")["sessions"][0]
+        self.assertEqual(history["title"], "海边")
+        self.assertNotIn("source", history)
+        sourced = self.call("/api/sessions?q=%E6%B5%B7&source=1")["sessions"][0]
+        self.assertEqual(sourced.pop("source"), {"model": "flash"})
+        self.assertEqual(sourced, history)
         self.assertEqual(len(self.call("/api/prompts")["prompts"]), 1)
         self.call("/api/library", dict(action="delete_workspace", id=workspace))
         self.assertEqual(self.call(f"/api/sessions/{key}")["song"]["workspace"], "default")

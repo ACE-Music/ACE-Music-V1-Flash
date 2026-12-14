@@ -71,6 +71,14 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 <a id="evaluation"></a>
 
+### 生成モデルの切り替え
+
+デスクトップのセットアップで **ACE-Step 1.5**、**ACE-Step 1.0**、**YuE2** を選べます。設定からセットアップを開き直して、モデルや SheetSage2 を追加できます。既定は Flash です。YuE2 は曲全体の生成後に再生できます。
+
+作曲欄の横のモデル名をクリックすると、利用できる構成が表示されます。選択してサービスの再起動を承認すると、説明、歌詞、シードはそのまま引き継がれます。コマンドラインで指定したモデルは画面から変更できません。
+
+Apple シリコンでは全モデルの元の重みを MLX で直接読み込みます。ストリーミングや端末別の設定、CLI の使い方は[モデルの導入](docs/INSTALL.md#モデル)をご覧ください。
+
 ## 評価
 
 <p align="center">
@@ -165,7 +173,7 @@ Claude Code では、`/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`、�
 | [コマンドライン](docs/CLI.md) と [コマンドリファレンス](skills/acemusic/references/cli.md) | タスク別の全コマンドと、すべてのオプション |
 | [アプリガイド](docs/APP.md) と [デスクトップクライアント](docs/desktop.md) | Web ページとデスクトップアプリでの曲の作成、編集、カバー、ライブラリ、設定 |
 | [HTTP API](docs/API.md) | サービスが受け付けるすべてのリクエストと使用例 |
-| [カバー](docs/COVER.md) | 採譜した楽譜に基づく曲のカバー |
+| [カバー](docs/COVER.md) | 原曲の音声または ABC 楽譜を使ったカバー |
 | [プロンプトの書き方（英語）](../../PROMPTING.md) | 説明文と歌詞の書き方、およびそれより優先される設定 |
 | [仕組み](docs/HOW_IT_WORKS.md) | 3 つのモデル、ループ型 Transformer、ストリーミング |
 | [評価結果](docs/RESULTS.md) と [再現方法](docs/REPRODUCE.md) | 品質と速度に関するすべての表、YuE2 論文の各行、プロンプト、シード、評価器 |
@@ -196,3 +204,13 @@ Claude Code では、`/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`、�
 ```
 
 Flash は、ループ型 Transformer、Qwen3.5、DSpark、YuE2、εar-VAE2、SheetSage2、ACE-Step 1.5 などを基盤としています。[謝辞とサードパーティコード](docs/ACKNOWLEDGEMENTS.md) をご覧ください。
+
+## スター数の推移
+
+<a href="https://www.star-history.com/?repos=ace-music%2Face-music-v1-flash&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+   <img alt="スター数の推移" src="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+ </picture>
+</a>

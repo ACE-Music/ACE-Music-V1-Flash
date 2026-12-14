@@ -59,7 +59,7 @@ class SessionTests(unittest.TestCase):
 
     def test_dit_sampling_controls(self):
         options = validate_options({"caption": "piano"})
-        self.assertEqual((options["sampler"], options["steps"], options["cfg_scale"]), ("ab3", 15, 1.0))
+        self.assertEqual((options["sampler"], options["steps"], options["cfg_scale"]), ("midpoint", 16, 1.0))
         options = validate_options({"caption": "piano", "sampler": "euler", "steps": "23", "cfg_scale": "2.5"})
         self.assertEqual((options["steps"], options["cfg_scale"]), (23, 2.5))
         with self.assertRaises(ValueError):
