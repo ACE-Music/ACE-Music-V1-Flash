@@ -123,14 +123,8 @@ export class AudioPlayer {
           ? new AudioWorkletNode(this.context, "ace-stream-player", {outputChannelCount: [2]})
           : new BufferedOutput(this.context, this.output);
         this.output.gain.value = this.playbackGain * this.volume;
-        // What is heard also goes to an analyser, for the visual pulse of the play bar.
-        this.analyser = this.context.createAnalyser();
-        this.analyser.fftSize = 1024;
-        this.analyser.smoothingTimeConstant = 0.55;
-        this.spectrum = new Uint8Array(this.analyser.frequencyBinCount);
         this.node.connect(this.output);
         this.output.connect(this.context.destination);
-        this.output.connect(this.analyser);
         this.node.port.onmessage = ({data}) => {
           this.state = data.state;
           this.position = data.position / 48000;
@@ -145,12 +139,6 @@ export class AudioPlayer {
     }
     // Resume synchronously from the click, before waiting for module loading.
     await Promise.all([this.context.resume(), this.setup]);
-  }
-  // Level of the lowest bands being played (about 45 to 190 Hz), 0..1.
-  bass() {
-    if (!this.analyser) return 0;
-    this.analyser.getByteFrequencyData(this.spectrum);
-    return (this.spectrum[1] + this.spectrum[2] + this.spectrum[3] + this.spectrum[4]) / (4 * 255);
   }
   async toggle() {
     await this.initialize();
@@ -172,7 +160,7 @@ export class AudioPlayer {
   }
   reset() {
     this.position = 0; this.frontier = 0; this.cut = 0; this.state = "paused"; this.requested = false;
-    this.finished = false; this.data = []; this.peaks = [];
+    this.finished = false; this.data = []; this.peaks = []; this.shown = null;
     this.node?.port.postMessage({kind:"reset"});
     this.draw();
   }
@@ -196,6 +184,7 @@ export class AudioPlayer {
   replaceRecording(chunks) {
     // Replace the buffered source atomically while retaining the playback and edit positions.
     this.peaks = [];
+    this.shown = null;
     for (const chunk of chunks) this.addPeaks(chunk.samples);
     if (this.node) {
       this.node.port.postMessage({kind:"recording", chunks}, chunks.map(chunk => chunk.samples.buffer));
@@ -209,11 +198,17 @@ export class AudioPlayer {
     const canvas = this.canvas;
     const width = Math.round(canvas.clientWidth * devicePixelRatio);
     const height = Math.round(canvas.clientHeight * devicePixelRatio);
+    const bars = Math.max(1, Math.floor(width / (3 * devicePixelRatio)));
+    const duration = this.finished ? Math.max(1,this.frontier) : Math.max(10,this.frontier);
+    // The position moves on every report, but a 3-pixel bar changes colour only every few
+    // hundred milliseconds: draw only when something visible has changed.
+    const played = Math.floor(this.position * bars / duration);
+    const view = [width, height, bars, duration, played, this.peaks.length, this.cut].join();
+    if (view === this.shown) return;
+    this.shown = view;
     if (width !== canvas.width || height !== canvas.height) { canvas.width = width; canvas.height = height; }
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0,0,width,height);
-    const bars = Math.max(1, Math.floor(width / (3 * devicePixelRatio)));
-    const duration = this.finished ? Math.max(1,this.frontier) : Math.max(10,this.frontier);
     for (let i = 0; i < bars; i++) {
       const a = Math.floor(i * duration * 100 / bars);
       const b = Math.max(a + 1, Math.floor((i + 1) * duration * 100 / bars));

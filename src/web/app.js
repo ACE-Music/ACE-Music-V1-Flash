@@ -91,20 +91,11 @@ const ICON={
   restart:'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M4.6 9A8 8 0 1 1 4 13"/></svg>',
   next:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.500 5H19v14h-2.500zM4 5l11 7-11 7z"/></svg>',
 };
-// While a song plays, the play bar glows with its low frequencies.
-let pulsing=false, glow=0;
-function pulse() {
-  if(pulsing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  pulsing=true;
-  const frame=()=>{
-    const level=player.requested ? Math.min(1,Math.max(0,(player.bass()-0.45)/0.5)) : 0;
-    // Rise at once with a hit, fall back slowly.
-    glow=level>glow ? level : glow*0.9;
-    document.querySelector(".playbar").style.setProperty("--pulse",glow.toFixed(3));
-    if(player.requested || glow>0.01) requestAnimationFrame(frame); else pulsing=false;
-  };
-  requestAnimationFrame(frame);
-}
+// Write to the page only what changed: the player reports its position ten times a second,
+// and each needless write makes the browser lay out and paint the play bar again.
+function setText(element, text) { if (element.textContent!==text) element.textContent=text; }
+function setFlag(element, name, value) { if (element[name]!==value) element[name]=value; }
+// While a song plays, the play bar glows (style.css).
 // The glow takes the colour of the brightest, most saturated part of the cover.
 $("bar-cover").onload=()=>{
   const canvas=document.createElement("canvas"), context=canvas.getContext("2d");
@@ -152,29 +143,40 @@ function showGenerate() {
 }
 // Set when a cover was clicked: play as soon as the song's first audio is here.
 let autoplay=false;
+// The song and play state the play bar and the covers show.
+let shownPlaying="";
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
-  $("play").disabled = !isReady;
-  $("replay").disabled = !isReady;
-  $("back-audio").disabled = !isReady;
-  $("seek").disabled = !isReady;
+  setFlag($("play"),"disabled",!isReady);
+  setFlag($("replay"),"disabled",!isReady);
+  setFlag($("back-audio"),"disabled",!isReady);
+  setFlag($("seek"),"disabled",!isReady);
   // Replacing the icon under the pointer between press and release would swallow the click.
   const icon = player.requested ? "pause" : "play";
   if ($("play").dataset.icon !== icon) { $("play").dataset.icon = icon; $("play").innerHTML = ICON[icon]; }
-  if (player.requested) pulse();
-  // The cover of the song that is playing shows a pause mark.
-  document.querySelectorAll(".cover-play").forEach((button)=>{
-    button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
-  });
-  $("audio-state").textContent = isReady ? t("player."+state) : t(active ? "now.waiting" : "now.empty");
-  $("clock").textContent = clock(position);
-  $("clock-total").textContent = clock(frontier);
-  $("seek").style.setProperty("--played",`${frontier ? 100*position/frontier : 0}%`);
-  $("frontier").textContent = isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "";
-  if (!seeking) { $("seek").max=frontier; $("seek").value=position; }
-  $("cut").max=frontier;
-  $("retake").disabled=wholeSongModel()||!modelReady||!isReady;
+  // The cover of the song that is playing shows a pause mark. Library rows built later
+  // set their own mark.
+  const now=`${active?.id}:${player.requested}`;
+  if (now!==shownPlaying) {
+    shownPlaying=now;
+    document.querySelector(".playbar").dataset.playing=String(player.requested);
+    document.querySelectorAll(".cover-play").forEach((button)=>{
+      button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
+    });
+  }
+  setText($("audio-state"), isReady ? t("player."+state) : t(active ? "now.waiting" : "now.empty"));
+  setText($("clock"), clock(position));
+  setText($("clock-total"), clock(frontier));
+  const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
+  if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
+  setText($("frontier"), isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "");
+  if (!seeking) {
+    if (Number($("seek").max)!==frontier) $("seek").max=frontier;
+    if (Math.abs(Number($("seek").value)-position)>=0.05) $("seek").value=position;
+  }
+  if (Number($("cut").max)!==frontier) $("cut").max=frontier;
+  setFlag($("retake"),"disabled",wholeSongModel()||!modelReady||!isReady);
   buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);

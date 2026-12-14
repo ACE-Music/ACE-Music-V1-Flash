@@ -410,11 +410,14 @@ button svg { pointer-events:none }
 .history-actions button { height:auto; min-height:var(--h-tool); padding:7px 14px; white-space:normal; text-align:start }
 
 /* Player bar: the song on the left, transport over the waveform in the middle, actions on the right */
-.playbar { position:relative; --pulse:0; --glow:255 255 255;
+.playbar { position:relative; --glow:255 255 255;
   display:grid; grid-template-columns:minmax(224px,1fr) minmax(0,880px) minmax(224px,1fr); align-items:center; gap:28px; padding:14px 28px 16px }
-/* A soft light behind the transport that swells with the bass of what is playing. */
-.playbar::before { content:""; position:absolute; left:50%; top:50%; width:min(1100px,62%); height:70%; transform:translate(-50%,-50%) scaleX(calc(.9 + .15 * var(--pulse)));
-  background:radial-gradient(closest-side,rgb(var(--glow) / calc(.04 + .24 * var(--pulse))),transparent); pointer-events:none }
+/* A soft light behind the transport while a song plays. It is painted once and only fades:
+   following the music frame by frame repainted the whole bar at the display's refresh rate,
+   which kept the browser busy on the GPU for as long as anything played. */
+.playbar::before { content:""; position:absolute; left:50%; top:50%; width:min(1100px,62%); height:70%; transform:translate(-50%,-50%);
+  background:radial-gradient(closest-side,rgb(var(--glow) / .16),transparent); pointer-events:none; opacity:.25; transition:opacity .6s }
+.playbar[data-playing=true]::before { opacity:1 }
 .playbar > * { position:relative }
 .bar-song { display:flex; align-items:center; gap:16px; min-width:0 }
 #bar-cover { width:64px; height:64px; border-radius:14px; object-fit:cover }
