@@ -110,6 +110,7 @@ fn download_optional(
 /// Face or ModelScope, into the models folder, which is then saved as the one to use.
 fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> anyhow::Result<i32> {
     use acemusic::fetch::{self, Hub, Source};
+    use acemusic::models::{flash_mlx_width, mlx_precision, saved_mlx_width};
     use acemusic::plan::{Precision, Runtime};
     let saved = acemusic::settings::read();
     let selection = args::provision_selection(options, &saved["launch"])?;
@@ -121,19 +122,27 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
     let quiet = options.get_flag("quiet") || json;
     let plan = acemusic::plan::recommend(&acemusic::hardware::detect());
     let runtime = plan.as_ref().map_or(Runtime::Vllm, |plan| plan.runtime);
-    // As the service decides: a flag, the saved manual choice, the recommendation.
-    let precision = options
+    let root = model_directory(options, &saved)?;
+    let explicit = options
         .get_one::<String>("precision")
-        .map(String::as_str)
+        .and_then(|value| Precision::parse(value));
+    let automatic = saved["launch"]["mode"] != "off"
+        && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0");
+    let precision = explicit
         .or_else(|| {
-            saved["launch"]["precision"]
-                .as_str()
-                .filter(|_| saved["launch"]["mode"] == "manual")
+            if runtime == Runtime::Mlx {
+                flash_mlx_width(&root, saved_mlx_width(&saved), automatic, false)
+                    .and_then(mlx_precision)
+            } else if automatic && saved["launch"]["mode"] == "manual" {
+                saved["launch"]["precision"]
+                    .as_str()
+                    .and_then(Precision::parse)
+            } else {
+                None
+            }
         })
-        .and_then(Precision::parse)
         .or(plan.as_ref().map(|plan| plan.precision))
         .unwrap_or(Precision::Bf16);
-    let root = model_directory(options, &saved)?;
     let preparing = python.is_some();
     // Concurrent setup processes must not share a partial download or conversion.
     let _setup_lock = if preparing {
@@ -229,8 +238,17 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
         precision,
         &remote,
     );
-    // Keep a working local LM, including its precision, when only the drafter is missing.
-    let kept = installed.filter(|_| preparing);
+    // An explicit width still asks for that published checkpoint. Otherwise,
+    // keep a compatible local MLX target, including BF16 that quantizes on load.
+    let reuse_mlx = runtime == Runtime::Mlx && explicit.is_none();
+    let kept = installed.filter(|_| preparing || reuse_mlx);
+    if reuse_mlx
+        && let Some(folder) = kept
+            .as_deref()
+            .and_then(|path| fetch::published_mlx_target(path, &remote))
+    {
+        folders[0] = folder;
+    }
     let target = kept.clone().unwrap_or_else(|| root.join(folders[0]));
     let drafter = drafter_for(&target, &|folder| fetch::published(&remote, folder));
     if preparing {
@@ -239,7 +257,7 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
         } else {
             vec![folders[0], drafter]
         };
-    } else {
+    } else if !reuse_mlx {
         fetch::include_installed(&mut folders, &remote, &root);
     }
     let extra = acemusic::addons::Addons {
@@ -249,7 +267,8 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
     let files = fetch::select(&remote, &folders);
     let (extra_total, extra_remaining) = extra.offer(&root, &mut folders);
     let total: u64 = files.iter().map(|file| file.size).sum::<u64>() + extra_total;
-    let needed = fetch::remaining(&root, &files) + extra_remaining;
+    let missing = fetch::missing_files(&root, &files);
+    let needed = missing.iter().map(|file| file.bytes).sum::<u64>() + extra_remaining;
     if !quiet {
         eprintln!("Source   {} ({})", hub.endpoint, hub.repository);
         eprintln!("Folder   {}", root.display());
@@ -259,11 +278,23 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
             gib(total),
             gib(needed)
         );
+        for file in missing.iter().take(6) {
+            eprintln!("  {}: {} ({} bytes)", file.path, file.reason, file.bytes);
+        }
+        if missing.len() > 6 {
+            eprintln!("  … and {} other files", missing.len() - 6);
+        }
+        if extra_remaining != 0 {
+            eprintln!("  SheetSage2: {extra_remaining} bytes still to download");
+        }
     }
     let report = |downloaded: bool| {
         serde_json::json!({
             "models": root, "source": hub.source, "repository": hub.repository, "folders": folders,
             "bytes": total, "remaining_bytes": if downloaded { 0 } else { needed }, "downloaded": downloaded,
+            "precision": precision.name(),
+            "missing": if downloaded { serde_json::json!([]) } else { serde_json::json!(missing) },
+            "optional_remaining_bytes": if downloaded { 0 } else { extra_remaining },
         })
     };
     if !preparing && options.get_flag("dry-run") {
