@@ -50,6 +50,27 @@ pub fn music_mlx_bits(step_lm: Option<&str>, staged: bool, ram: Option<u64>) -> 
     }
 }
 
+/// Keep the managed CUDA workers on the same physical GPU the launch plan describes.
+/// CUDA's ordinal zero need not be NVML's index zero; a UUID is independent of that order.
+pub fn managed_cuda_visibility(
+    hardware: &Hardware,
+    explicit_device: bool,
+    environment: &dyn Fn(&str) -> Option<String>,
+    uuid: &dyn Fn(u32) -> Option<String>,
+) -> Option<String> {
+    if explicit_device
+        || environment("CUDA_VISIBLE_DEVICES").is_some()
+        || hardware.gpus.iter().filter(|gpu| gpu.vendor == "nvidia").count() < 2
+    {
+        return None;
+    }
+    let gpu = hardware.gpu()?;
+    if gpu.vendor != "nvidia" || gpu.driver.is_none() {
+        return None;
+    }
+    uuid(gpu.index)
+}
+
 /// Each depth uses its own cache layout. Resolve the choice before starting workers.
 pub fn core_depth(
     flag: Option<u8>,
@@ -781,6 +802,43 @@ mod tests {
         );
         assert!(launch.staged);
         assert_eq!(launch.report["applied"]["precision"], "int4");
+    }
+
+    #[test]
+    fn managed_cuda_workers_follow_the_planned_gpu_by_uuid() {
+        let mut hardware = computer(16, Family::Blackwell);
+        hardware.gpus[0].index = 3;
+        hardware.gpus[0].driver = Some("610.47".into());
+        let mut second = hardware.gpus[0].clone();
+        second.index = 0;
+        second.total_bytes = 8 << 30;
+        hardware.gpus.push(second);
+        let uuid = |index| {
+            assert_eq!(index, 3);
+            Some("GPU-selected".into())
+        };
+        assert_eq!(
+            managed_cuda_visibility(&hardware, false, &|_| None, &uuid).as_deref(),
+            Some("GPU-selected")
+        );
+        let never = |_| panic!("must not probe when selection is explicit or unnecessary");
+        assert!(
+            managed_cuda_visibility(&hardware, true, &|_| None, &never).is_none()
+        );
+        for mask in ["", "0", "GPU-user"] {
+            assert!(
+                managed_cuda_visibility(
+                    &hardware,
+                    false,
+                    &|name| (name == "CUDA_VISIBLE_DEVICES").then(|| mask.into()),
+                    &never,
+                )
+                .is_none()
+            );
+        }
+        assert!(managed_cuda_visibility(&hardware, false, &|_| None, &|_| None).is_none());
+        hardware.gpus.pop();
+        assert!(managed_cuda_visibility(&hardware, false, &|_| None, &never).is_none());
     }
 
     #[test]

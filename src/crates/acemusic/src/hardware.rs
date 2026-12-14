@@ -135,6 +135,22 @@ fn run(program: &str, arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Resolve an NVML (nvidia-smi) index to a stable CUDA device identifier.
+pub fn nvidia_uuid(index: u32) -> Option<String> {
+    let id = format!("--id={index}");
+    let value = run(
+        "nvidia-smi",
+        &[&id, "--query-gpu=uuid", "--format=csv,noheader,nounits"],
+    )?;
+    let uuid = value.trim();
+    let suffix = uuid.strip_prefix("GPU-")?;
+    (suffix.len() == 36
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-'))
+    .then(|| uuid.to_owned())
+}
+
 /// The vendor a Windows device id names: ``PCI\VEN_1002&...`` is AMD, ``VEN_10DE`` NVIDIA.
 pub fn vendor_of(device_id: &str) -> &'static str {
     let upper = device_id.to_ascii_uppercase();

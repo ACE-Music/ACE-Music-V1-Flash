@@ -979,6 +979,21 @@ fn serve_once(
     {
         chosen.report["model_source"] = json!("cli");
     }
+    // Keep the automatically planned Flash workers on the GPU whose memory budget
+    // we just selected. Do not replace user-supplied device mappings or custom runtimes.
+    if !selection.any()
+        && !chosen.report["applied"].is_null()
+        && chosen.report["mode"] != "off"
+        && let Some(uuid) = launch::managed_cuda_visibility(
+            &hardware,
+            given("commands") || given("audio-device") || given("lm-device"),
+            &|name| std::env::var(name).ok(),
+            &acemusic::hardware::nvidia_uuid,
+        )
+    {
+        chosen.report["cuda_visible_devices"] = json!(&uuid);
+        chosen.environment.push(("CUDA_VISIBLE_DEVICES".into(), uuid));
+    }
     chosen.report["step10_ready"] = json!(acemusic::addons::check_step10(&models).is_ok());
     chosen.report["yue2_ready"] = json!(yue2_ready);
     chosen.report["loop_depth"] = json!(loop_depth);
