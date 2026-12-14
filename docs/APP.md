@@ -146,7 +146,7 @@ The play button under the score plays the notes alone, without the song.
 
 A cover keeps a song's melody and chords and gives it a new arrangement.
 
-1. Select the song in the library and press **Make a cover**, or drag it from the library onto **Reference song** in **Compose**.
+1. Select the song in the library and press **Make a cover**, or drag it from the library onto **Reference song** in **Compose**. To cover a score you already have, press **Paste ABC** on **Reference song** and paste ABC notation with a `K:` line and complete bars, or drop an `.abc` file there; the cover lasts as long as the score plays. The reference stays when the page is reloaded.
 2. Write a description of the new arrangement. When the lyrics box is empty, the original's lyrics are filled in; change them if you want.
 3. Press **Generate**.
 
