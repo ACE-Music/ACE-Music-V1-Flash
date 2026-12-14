@@ -71,6 +71,14 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 <a id="evaluation"></a>
 
+### 생성 모델 전환
+
+데스크톱 설치 화면에서 **ACE-Step 1.5**, **ACE-Step 1.0**, **YuE2**를 선택할 수 있습니다. 설정에서 설치 화면을 다시 열어 모델이나 SheetSage2를 추가할 수 있습니다. 기본 모델은 Flash입니다. YuE2는 곡 전체가 생성된 후 재생할 수 있습니다.
+
+작곡 영역 옆의 모델 이름을 누르면 사용 가능한 구성이 표시됩니다. 구성을 선택하고 서비스 재시작을 확인하면 설명, 가사, 시드가 유지됩니다. 명령줄에서 지정한 모델은 화면에서 바꿀 수 없습니다.
+
+Apple Silicon에서는 모든 모델의 원본 가중치를 MLX로 직접 읽습니다. 스트리밍과 기기별 설정, CLI 사용법은 [모델 설치 안내](docs/INSTALL.md#모델)를 참고하세요.
+
 ## 평가
 
 <p align="center">
@@ -165,7 +173,7 @@ Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 �
 | [명령줄](docs/CLI.md)과 [명령 참조](skills/acemusic/references/cli.md) | 작업별 전체 명령과 모든 옵션 |
 | [앱 가이드](docs/APP.md)와 [데스크톱 클라이언트](docs/desktop.md) | 웹 페이지와 데스크톱 앱: 곡 생성, 편집, 커버 만들기, 라이브러리, 설정 |
 | [HTTP API](docs/API.md) | 서비스가 받는 모든 요청과 예시 |
-| [커버](docs/COVER.md) | 채보한 악보를 바탕으로 곡의 커버를 만드는 방법 |
+| [커버](docs/COVER.md) | 원곡 오디오 또는 ABC 악보를 사용한 커버 |
 | [프롬프트 작성법(영어)](../../PROMPTING.md) | 설명과 가사를 쓰는 방법, 그리고 텍스트보다 우선하는 설정 |
 | [작동 방식](docs/HOW_IT_WORKS.md) | 세 모델, 루프형 트랜스포머, 스트리밍 |
 | [결과](docs/RESULTS.md)와 [결과 재현](docs/REPRODUCE.md) | 모든 품질·속도 표, YuE2 논문의 행, 프롬프트, 시드, 평가 도구 |
@@ -196,3 +204,13 @@ Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 �
 ```
 
 Flash는 루프형 트랜스포머, Qwen3.5, DSpark, YuE2, εar-VAE2, SheetSage2, ACE-Step 1.5 등을 기반으로 합니다. [감사의 글과 서드파티 코드](docs/ACKNOWLEDGEMENTS.md)를 참고하세요.
+
+## 스타 수 추이
+
+<a href="https://www.star-history.com/?repos=ace-music%2Face-music-v1-flash&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+   <img alt="스타 수 추이" src="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+ </picture>
+</a>

@@ -67,6 +67,16 @@ The first run starts a background service. Open http://127.0.0.1:23765 for the p
 
 📖 **[Install guide](docs/INSTALL.md)**: what each machine needs (about 13 GB of disk, from 8 GB of GPU memory), every backend and precision, and installing from source.
 
+### More generation models
+
+Choose **ACE-Step 1.5**, **ACE-Step 1.0** or **YuE2** in desktop Setup. Open Setup again from Settings to add missing weights or SheetSage2. YuE2 renders the full song before playback.
+
+Click the model name next to **Compose** to see installed configurations. Pick one and confirm the service restart. The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
+
+In **Prompts**, filter examples by source, language or style. Selecting an example changes the description and lyrics only. The volume control in the play bar adjusts playback without changing exported audio.
+
+Apple silicon runs all four families on MLX with the original weights. See [models and backends](docs/INSTALL.md#models) for streaming, hardware and CLI options.
+
 ## Evaluation
 
 <p align="center">
@@ -156,7 +166,7 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 | [Command line](docs/CLI.md) and the [command reference](skills/acemusic/references/cli.md) | every command by task, and every option |
 | [App guide](docs/APP.md) and [desktop client](docs/desktop.md) | the page and the desktop app: making, editing and covering songs, the library, settings |
 | [HTTP API](docs/API.md) | every request the service accepts, with examples |
-| [Covers](docs/COVER.md) | covering a song from its transcribed score |
+| [Covers](docs/COVER.md) | following a recording or an ABC score |
 | [Writing prompts](docs/PROMPTING.md) | how to write the description and lyrics, and the settings that override them |
 | [How it works](docs/HOW_IT_WORKS.md) | the three models, the looped transformer, streaming |
 | [Results](docs/RESULTS.md) and [reproducing them](docs/REPRODUCE.md) | every quality and speed table, the YuE2 paper's rows, prompts, seeds and scorers |

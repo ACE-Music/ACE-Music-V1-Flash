@@ -5,6 +5,7 @@
 //! user set, the saved manual choice, the recommendation. A setting nobody chose and no
 //! plan covers stays at the executor's own default.
 use acemusic::hardware::Hardware;
+use acemusic::models::mlx_precision;
 use acemusic::plan::{self, Plan, Precision, Runtime};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -38,6 +39,17 @@ pub struct Launch {
     pub report: Value,
 }
 
+/// The staged 4B LM is unloaded before DiT, so its peak is independent of XL.
+/// YuE2 shares the AR prefix with NAR and benefits from the same 8-bit floor.
+pub fn music_mlx_bits(step_lm: Option<&str>, staged: bool, ram: Option<u64>) -> &'static str {
+    let minimum = if step_lm.is_none() || staged { 16 } else { 24 };
+    if step_lm == Some("0.6B") || ram.is_some_and(|bytes| bytes >= (minimum << 30)) {
+        "8"
+    } else {
+        "4"
+    }
+}
+
 /// Each depth uses its own cache layout. Resolve the choice before starting workers.
 pub fn core_depth(
     flag: Option<u8>,
@@ -63,16 +75,6 @@ pub fn core_depth(
         return Ok((depth as u8, "settings"));
     }
     Ok((2, "default"))
-}
-
-/// The precision an MLX width loads; MLX has no other widths.
-pub fn mlx_precision(bits: u8) -> Option<Precision> {
-    match bits {
-        4 => Some(Precision::Int4),
-        8 => Some(Precision::Int8),
-        16 => Some(Precision::Bf16),
-        _ => None,
-    }
 }
 
 const SWITCHES: [(&str, &str); 3] = [
@@ -143,9 +145,8 @@ pub fn decide(
                 .extend(["--drafter".into(), drafter.to_string_lossy().into_owned()]);
             applied.insert("drafter".into(), json!(drafter));
         } else {
-            notes.push(
-                "No draft model in MODELS/drafter; the language model decodes alone.".into(),
-            );
+            notes
+                .push("No draft model in MODELS/drafter; the language model decodes alone.".into());
         }
         launch.staged = flags.staged;
         applied.insert("staged".into(), json!(launch.staged));
@@ -159,6 +160,19 @@ pub fn decide(
         || environment("ACEMUSIC_AUTO_CONFIG").as_deref() == Some("0")
         || (recommended.is_none() && mode != "manual");
     if off {
+        // Do not apply saved tuning when automatic configuration is disabled.
+        // An 8-bit-only folder still needs its width to locate the checkpoint.
+        if !flags.other_runtime
+            && !flags.bits
+            && flags.target.is_none()
+            && recommended
+                .as_ref()
+                .is_some_and(|plan| plan.runtime == Runtime::Mlx)
+            && acemusic::models::mlx_width(models, None) == Some(8)
+        {
+            launch.arguments.extend(["--bits".into(), "8".into()]);
+            report["applied"]["precision"] = json!("int8");
+        }
         launch.report = report;
         return launch;
     }
@@ -193,12 +207,26 @@ pub fn decide(
         .as_ref()
         .is_some_and(|plan| plan.runtime == Runtime::Mlx)
     {
-        // MLX takes its precision from --bits and the page's switch, not from the plan; the
-        // width last applied there is loaded again unless this launch gives --bits.
+        // An explicit target or --bits always wins. If a different folder
+        // only has another width, use it for this launch and keep the preference.
+        let saved = flags.mlx_bits.filter(|bits| mlx_precision(*bits).is_some());
+        let resolved = if flags.target.is_some() {
+            saved
+        } else {
+            acemusic::models::mlx_width(models, saved).or(saved)
+        };
         if !flags.bits
-            && let Some(bits) = flags.mlx_bits
+            && let Some(bits) = resolved
+            && (saved.is_some() || bits != 4)
             && let Some(precision) = mlx_precision(bits)
         {
+            if let Some(wanted) = saved
+                && wanted != bits
+            {
+                notes.push(format!(
+                    "No {wanted}-bit MLX weights in this folder. Loading {bits}-bit."
+                ));
+            }
             launch.arguments.extend(["--bits".into(), bits.to_string()]);
             applied.insert("precision".into(), json!(precision.name()));
         }
@@ -595,7 +623,10 @@ mod tests {
             argument(&launch, "--drafter"),
             Some(root.join("drafter").to_str().unwrap())
         );
-        assert_eq!(launch.report["applied"]["drafter"], json!(root.join("drafter")));
+        assert_eq!(
+            launch.report["applied"]["drafter"],
+            json!(root.join("drafter"))
+        );
 
         // Without the drafter's weights the language model runs alone, and the note says so.
         let bare = models(&["lm", "drafter"]);
@@ -628,9 +659,13 @@ mod tests {
             &|_| None,
         );
         assert_eq!(argument(&explicit, "--drafter"), None);
-        let off = decide(&moore_threads(), &Flags::default(), &json!({}), &root, &|name| {
-            (name == "ACEMUSIC_AUTO_CONFIG").then(|| "0".to_string())
-        });
+        let off = decide(
+            &moore_threads(),
+            &Flags::default(),
+            &json!({}),
+            &root,
+            &|name| (name == "ACEMUSIC_AUTO_CONFIG").then(|| "0".to_string()),
+        );
         assert_eq!(argument(&off, "--backend"), None);
     }
 
@@ -846,6 +881,17 @@ mod tests {
     }
 
     #[test]
+    fn step_precision_accounts_for_language_model_size_and_unified_memory() {
+        assert_eq!(music_mlx_bits(Some("4B"), false, None), "4");
+        assert_eq!(music_mlx_bits(Some("4B"), false, Some(16 << 30)), "4");
+        assert_eq!(music_mlx_bits(Some("4B"), true, Some(16 << 30)), "8");
+        assert_eq!(music_mlx_bits(Some("4B"), false, Some(24 << 30)), "8");
+        assert_eq!(music_mlx_bits(Some("0.6B"), false, Some(8 << 30)), "8");
+        assert_eq!(music_mlx_bits(None, false, Some(16 << 30)), "8");
+        assert_eq!(music_mlx_bits(None, false, Some(8 << 30)), "4");
+    }
+
+    #[test]
     fn apple_silicon_gets_only_the_order_of_the_stages() {
         let root = models(&["lm", "drafter"]);
         let mac = |chip: &str| Hardware {
@@ -914,6 +960,40 @@ mod tests {
                 .arguments
                 .is_empty()
         );
+
+        // The page remembers a width across folder changes. Only fall back if
+        // the new folder cannot supply it, and never change a CLI override.
+        for (names, preferred, expected) in [
+            (vec!["lm-mlx-4bit"], Some(8), "4"),
+            (vec!["lm-mlx-8bit"], Some(8), "8"),
+            (vec!["lm-mlx-8bit"], None, "8"),
+            (vec!["lm-mlx-8bit", "lm-mlx-4bit"], Some(16), "4"),
+            (vec!["lm", "lm-mlx-4bit"], Some(8), "8"),
+            (vec!["lm", "lm-mlx-8bit"], Some(16), "16"),
+        ] {
+            let directory = models(&names);
+            let mut flags = Flags {
+                mlx_bits: preferred,
+                ..Flags::default()
+            };
+            let choose =
+                |flags: &Flags| decide(&mac("Apple M2"), flags, &json!({}), &directory, &|_| None);
+            assert_eq!(argument(&choose(&flags), "--bits"), Some(expected));
+            let off = decide(
+                &mac("Apple M2"),
+                &flags,
+                &json!({"mode":"off"}),
+                &directory,
+                &|_| None,
+            );
+            assert_eq!(
+                argument(&off, "--bits"),
+                (names == ["lm-mlx-8bit"]).then_some("8")
+            );
+            flags.bits = true;
+            assert_eq!(argument(&choose(&flags), "--bits"), None);
+            std::fs::remove_dir_all(directory).unwrap();
+        }
     }
 
     #[test]

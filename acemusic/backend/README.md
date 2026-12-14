@@ -10,6 +10,10 @@ The command line and web service use the same session coordinator. It owns the m
 | `pytorch/` | The looped language model in a Linux vLLM worker, on plain Transformers (`--lm-backend transformers`), or on the captured-graph runtime (`--lm-backend nanovllm`) | PyTorch DiT and audio decoder |
 | `src/cpp/` | The looped language model on llama.cpp, with the DSpark drafter when converted | DiT and audio decoder on llama.cpp's ggml |
 
+Apple silicon uses the same MLX environment for Flash, both ACE-Step versions and YuE2. Install the `mlx` extra from source. The model-specific Torch extras below apply to PyTorch installations. The original model files work directly. Switching backends needs no converted weights. SheetSage2 stays separate.
+
+On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM or Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On Linux with NVIDIA, ACE-Step 1.5 can automatically use an installed vLLM profile with at least 24 GiB of available GPU memory and no explicit device or staging override. Otherwise it uses Transformers. C++ and GGUF remain Flash-specific.
+
 ## Check the PyTorch audio models independently
 
 The resident worker loads `pytorch/dit.py` and `pytorch/audio_decoder.py`. The DiT uses the release weight directory and the native flow sampler. The decoder accepts a float32 latent with 128 channels and returns 48 kHz stereo. Each command loads only the selected audio model. Local MPS replay used PyTorch 2.15.0 and Transformers 5.12.1.
@@ -38,7 +42,7 @@ Run from the repository root. All backends read the same models directory, `mode
 
 `--target`, `--drafter`, `--dit` and `--decoder` each replace one of the four.
 
-The audio environment needs a platform build of PyTorch, plus NumPy, Transformers and safetensors. The released PyTorch DiT uses conditional predictions only. Its default AB3 sampler takes 15 integration steps and evaluates the model 16 times. On CUDA and ROCm the DiT can use the installed causal-conv1d and flash-linear-attention kernels. The `pytorch` extra installs flash-linear-attention; without it Transformers runs the gated delta rule in PyTorch, and a 768-frame window takes 2.1 s instead of 1.35 s on an RTX 3080. The DiT's `generate` metrics name the kernels in use as `gdn_backend` and `conv_backend`. The LM environment needs vLLM with the Model Runner V2 logits processor API. The reference ROCm build is `0.34.0rc1.dev1108+gf8b29fab4`. DSpark requires a build that supports its speculative decoding method. Pass `--drafter` to use the draft model with vLLM.
+The audio environment needs a platform build of PyTorch, plus NumPy, Transformers and safetensors. The released PyTorch DiT uses conditional predictions only. Its default midpoint solver takes 16 steps. On CUDA and ROCm the DiT can use the installed causal-conv1d and flash-linear-attention kernels. The `pytorch` extra installs flash-linear-attention; without it Transformers runs the gated delta rule in PyTorch, and a 768-frame window takes 2.1 s instead of 1.35 s on an RTX 3080. The DiT's `generate` metrics name the kernels in use as `gdn_backend` and `conv_backend`. The LM environment needs vLLM with the Model Runner V2 logits processor API. The reference ROCm build is `0.34.0rc1.dev1108+gf8b29fab4`. DSpark requires a build that supports its speculative decoding method. Pass `--drafter` to use the draft model with vLLM.
 
 ```sh
 python -m acemusic.generate \

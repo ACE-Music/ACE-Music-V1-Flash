@@ -63,13 +63,13 @@ test('a finished song stays deletable across pages while its PCM is still loadin
   let release;
   const delayed = new Promise(resolve => { release = resolve; });
   const ctx = page(async url => {
-    if (url.endsWith('/events?since=0')) {
+    if (url.endsWith('/events?since=0&progress=1')) {
       const events = Array.from({ length: 256 }, (_, i) => ({ event: 'plan', seq: i + 1 }));
       events[0] = status(1, 'running');
       events[255] = status(256, 'paused');
       return json({ status: 'complete', events });
     }
-    if (url.endsWith('/events?since=256')) {
+    if (url.endsWith('/events?since=256&progress=1')) {
       const audio = { event: 'audio', seq: 258, start: 0, end: 1 };
       return json({
         status: 'complete',
@@ -111,11 +111,11 @@ test('Stop during PCM replay keeps the stopped state and loads each chunk once',
   const audio = { event: 'audio', seq: 2, start: 0, end: 1 };
   const reads = [];
   const ctx = page(async url => {
-    if (url.endsWith('/events?since=0')) {
+    if (url.endsWith('/events?since=0&progress=1')) {
       return json({ status: 'paused', events: [status(1, 'running'), audio, status(3, 'paused')] });
     }
     if (url.endsWith('/stop')) return json({ status: 'stopped' });
-    if (url.endsWith('/events?since=1')) {
+    if (url.endsWith('/events?since=1&progress=1')) {
       return json({ status: 'stopped', events: [audio, status(3, 'paused'), status(4, 'stopped')] });
     }
     if (url.includes('/pcm?')) {
@@ -170,6 +170,61 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   await ctx.$('delete-song-confirm').onclick();
   assert.deepEqual(deleted, [['delete_song', 'B']]);
   assert.equal(ctx.active.id, 'A');
+});
+
+test('song attribution follows saved options, including legacy Flash and uploaded references', () => {
+  const ctx = page(() => assert.fail('source should not require a per-song request'));
+  Object.assign(ctx, {
+    document: {createElement: element},
+    lastInfo: {model: 'yue2'},
+    t: (key, values) => values ? 'Seed ' + values.seed : key,
+  });
+  vm.runInContext([
+    section('function generationModel(', 'const BACKEND_NAMES='),
+    section('function songSource(', '// Days the user folded away'),
+  ].join('\n'), ctx);
+  for (const [options, label] of [
+    [{seed: 18}, 'Flash'],
+    [{model: 'yue2'}, 'YuE2'],
+    [{model: 'ace-step-1.0'}, 'ACE-Step 1.0'],
+    [{model: 'ace-step-1.5', step_dit: 'turbo'}, 'ACE-Step 1.5'],
+    [{upload: true}, 'library.uploaded'],
+  ]) {
+    assert.equal(ctx.songSource(options, true).textContent, label);
+  }
+  ctx.showSongSource({model: 'ace-step-1.5', step_dit: 'xl-sft', step_lm: '4B',
+                      step_vae: 'scragvae', reference_id: 'upload', seed: 0});
+  const tag = ctx.$('song-source').children[0];
+  assert.equal(tag.textContent, 'ACE-Step 1.5 XL · SFT');
+  assert.equal(tag.title, 'ACE-Step 1.5 XL · SFT · 4B LM · ScragVAE');
+  assert.equal(ctx.$('seed').textContent, 'Seed 0');
+  ctx.showSongSource({upload: 'private.wav', seed: 123});
+  assert.equal(ctx.$('song-source').children[0].textContent, 'library.uploaded');
+  assert.equal(ctx.$('seed').textContent, '');
+  ctx.showSongSource(null);
+  assert.equal(ctx.$('song-source').children.length, 0);
+});
+
+test('stage counters follow the active song and never invent a percentage for automatic length', async () => {
+  const ctx = page(async () => json({
+    status: 'paused', events: [], progress: { stage: 'first_window', current: 128, total: 384 },
+  }));
+  await ctx.watch(ctx.active, ctx.epoch);
+  assert.equal(ctx.$('progress-label').textContent, 'progress.first');
+  assert.equal(ctx.$('progress-percent').textContent, '33%');
+  ctx.active.progress = { stage: 'dit', current: 4, total: 8 };
+  ctx.changeState('running');
+  assert.equal(ctx.$('progress-label').textContent, 'DiT');
+  assert.equal(ctx.$('progress-percent').textContent, '50%');
+  ctx.active.progress = { stage: 'music', current: 750, total: null };
+  ctx.showGenerationProgress();
+  assert.equal(ctx.$('progress-count').textContent, '750');
+  assert.equal(ctx.$('progress-percent').hidden, true);
+  ctx.changeState('complete');
+  assert.equal(ctx.$('generation-progress').hidden, true);
+  ctx.active = { id: 'B' };
+  ctx.changeState('running');
+  assert.equal(ctx.$('generation-progress').hidden, true);
 });
 
 test('Generate audio from a transcribed score makes a cover, not an ABC Retake', () => {

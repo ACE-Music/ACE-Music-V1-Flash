@@ -13,9 +13,19 @@ import numpy as np
 from .host.logging_setup import get_logger
 from .process import Worker
 from .session import Session
-from .timeline import CODEC_TAIL, SAMPLE_RATE, SAMPLES_PER_FRAME
+from .timeline import CODEC_TAIL, CONTEXT, FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
 
 log = get_logger("pipeline")
+
+
+def report_music(session, *, finished=False):
+    state = session.state or {}
+    count = len(state.get("music_tokens") or ())
+    if count and not session.timeline.committed:
+        seconds = (state.get("condition") or {}).get("duration_seconds") or session.options.get("duration")
+        target = int(seconds * FRAME_RATE) if seconds else None
+        first = WINDOW_FRAMES if session.timeline.fixed_window else CONTEXT
+        session.music_progress(count, target, first, finished=finished)
 
 
 def rate(tokens: int, seconds: float) -> str:
@@ -290,7 +300,7 @@ class Pipeline:
             collect_condition()
         state, work, seed = session.state, session.directory, session.options["seed"]
         ref, latent, pcm = (str(work / name) for name in ("overlap.npy", "window.npy", "decoded.npy"))
-        np.save(ref, np.empty((0, 128), np.float32), allow_pickle=False)
+        np.save(ref, np.empty((0, session.timeline.latent_dim), np.float32), allow_pickle=False)
         frames = len(state["music_tokens"])
         log.info("whole-song DiT pass over {} frames starts", frames)
         dit = self.call_audio(
@@ -327,6 +337,7 @@ class Pipeline:
         with session.lock:
             audio = np.load(pcm)
             session.timeline.latent = np.load(latent).astype(np.float32, copy=False)
+            session.timeline.validate_latent()
             session.append(0, audio)
             session.timeline.committed = len(audio)
 
@@ -478,6 +489,7 @@ class Pipeline:
                         if stage == "music":
                             session.state["music_tokens"].extend(reply["music_tokens"])
                     if stage == "music":
+                        report_music(session)
                         if not session.cancelled.is_set() and not self.staged:
                             error_stage = "audio"
                             self.render_ready(session, closed=False, collect_condition=collect_condition)
@@ -494,6 +506,7 @@ class Pipeline:
                         session.on_cancel = None
                     status = reply["status"]
                     if status == "complete":
+                        report_music(session, finished=True)
                         error_stage = "audio"
                         if self.staged and session.options["music"] and not session.cancelled.is_set():
                             session.emit("stage_handoff", stage="audio")

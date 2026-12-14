@@ -15,7 +15,7 @@ from mlx_lm.models import gated_delta
 from mlx_lm.models.qwen3_5 import DecoderLayer, TextModelArgs
 
 from ...dit_refiner import MISSING_REFINER
-from ...solver import ab3
+from ...solver import DEFAULT_SAMPLER, ab3, evaluations, midpoint
 from ...timeline import WINDOW_FRAMES
 
 
@@ -303,7 +303,7 @@ class AceMusicFlashDiT:
         return self._linear(expanded.reshape(latent.shape[0], -1), "flow_head")
 
     def generate(
-        self, ids, condition, reference, *, seed, redo, steps, scale, sampler="ab3", noise=None, full_context=False
+        self, ids, condition, reference, *, seed, redo, steps, scale, sampler=DEFAULT_SAMPLER, noise=None, full_context=False
     ):
         frames = len(ids)
         # The live streaming path keeps its original padded 768-frame shape; the rows past the
@@ -398,7 +398,9 @@ class AceMusicFlashDiT:
         grid = mx.linspace(1, 0, steps + 1)
         shift = opts["shift"]
         grid = (shift * grid / (1 + (shift - 1) * grid)).tolist()
-        if sampler == "ab3":
+        if sampler == "midpoint":
+            result = midpoint(noise, grid, velocity, update)
+        elif sampler == "ab3":
             result = ab3(noise, grid, velocity, update)
         else:
             result = noise
@@ -423,7 +425,7 @@ class AceMusicFlashDiT:
             "condition_seconds": condition_done - started,
             "seconds": perf_counter() - started,
             "steps": steps,
-            "nfe": steps + int(sampler == "ab3"),
+            "nfe": evaluations(sampler, steps),
             "sampler": sampler,
             "gdn_backend": "mlx",
             "shift": shift,
