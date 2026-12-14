@@ -6,7 +6,7 @@ use fs2::FileExt;
 use serde_json::{Value, json};
 use std::{
     env, fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -478,15 +478,7 @@ impl Service {
             // (e.g. /tmp on macOS). Compare its resolved path after startup too.
             let same_path = matches!(
                 name.as_str(),
-                "models"
-                    | "out"
-                    | "target"
-                    | "drafter"
-                    | "dit"
-                    | "decoder"
-                    | "commands"
-                    | "ar-python"
-                    | "audio-python"
+                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands"
             ) && value
                 .as_str()
                 .and_then(|path| fs::canonicalize(path).ok())
@@ -496,7 +488,15 @@ impl Service {
                         .and_then(|path| fs::canonicalize(path).ok()),
                 )
                 .is_some_and(|(requested, actual)| requested == actual);
-            if config[name] != *value && !same_path {
+            // Different venvs often symlink bin/python to the same base executable.
+            let same_interpreter = matches!(name.as_str(), "ar-python" | "audio-python")
+                && value
+                    .as_str()
+                    .zip(config[name].as_str())
+                    .is_some_and(|(a, b)| {
+                        acemusic::runtime::same_interpreter(Path::new(a), Path::new(b))
+                    });
+            if config[name] != *value && !same_path && !same_interpreter {
                 bail!(
                     "The running service does not confirm --{name} {}; use `acemusic service stop`, then start with the requested options",
                     value.as_str().unwrap_or_default()
@@ -509,7 +509,8 @@ impl Service {
     fn start_background(&self, port: u16, options: &Value, profile: bool) -> Result<Child> {
         // Complete dependency setup before the model-readiness timer starts. Both
         // launchers share this runtime, including its cross-process install lock.
-        let python = acemusic::runtime::prepare_for_launch(|line| eprintln!("{line}"))?;
+        acemusic::runtime::Launch::resolve(options, &acemusic::settings::read()["launch"])
+            .prepare(|line| eprintln!("{line}"))?;
         let log = log_path();
         fs::create_dir_all(log.parent().context("Invalid log path")?)?;
         let output = fs::OpenOptions::new()
@@ -518,10 +519,6 @@ impl Service {
             .open(&log)?;
         let mut command = Command::new(env::current_exe()?);
         acemusic::runtime::host_environment(&mut command);
-        if let Some(python) = python {
-            acemusic::runtime::isolate(&mut command);
-            command.env("ACEMUSIC_PYTHON", python);
-        }
         if profile {
             command.env("ACEMUSIC_DEFER_MODELS", "1");
         }
@@ -647,39 +644,18 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-pub fn python_engine() -> Command {
-    let mut command = python_command();
+pub fn python_engine(profile: acemusic::runtime::Profile) -> Command {
+    let mut command = profile.command();
     command.args(["-m", "acemusic.engine"]);
-    command
+    utf8(command)
 }
 
 /// Locate the package's Python environment without starting model processes.
 pub fn python_command() -> Command {
-    // A source checkout's own environment runs its code, before a managed
-    // runtime's installed snapshot; an inherited activated environment ranks
-    // below the managed runtime, which is known to hold the package.
-    let interpreter = env::var_os("ACEMUSIC_PYTHON")
-        .map(PathBuf::from)
-        .or_else(acemusic::runtime::preferred_python)
-        .unwrap_or_else(|| {
-            // Wheels install the native binary beside their Python interpreter. Preserve
-            // that environment even when the user invokes its absolute path without activation.
-            if let Ok(executable) = env::current_exe().and_then(fs::canonicalize)
-                && let Some(directory) = executable.parent()
-                && let Some(python) = acemusic::runtime::environment_python(directory)
-            {
-                return python;
-            }
-            PathBuf::from(if cfg!(windows) { "python" } else { "python3" })
-        });
-    let mut command = Command::new(&interpreter);
-    // The background service has no console. Without this, Windows opens a console window
-    // for the executor, and the commands its workers run bring it to the front.
-    acemusic::runtime::quiet_console(&mut command);
-    if acemusic::runtime::ready_python().as_ref() == Some(&interpreter) {
-        acemusic::runtime::isolate(&mut command);
-        command.arg("-I");
-    }
+    utf8(acemusic::runtime::Profile::Flash.command())
+}
+
+fn utf8(mut command: Command) -> Command {
     // The engine protocol and every model worker are UTF-8. Without UTF-8 mode Windows gives
     // a pipe the ANSI code page (gbk, cp1252, cp1251...), and a caption or plan holding a
     // character outside it fails while a JSON line is written.

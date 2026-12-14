@@ -24,6 +24,7 @@ from . import encoder_quant
 from .compiled import Compiled
 from .dit_model import FlowText2Music
 from .dit_noise import seeded_noise
+from ...solver import DEFAULT_SAMPLER, evaluations
 from .dit_sampling import flow_sample
 from .dit_tower import Tower, kernel_name, load_kernels
 from .residency import Resident
@@ -352,9 +353,9 @@ class AceMusicFlashDiT:
         *,
         seed=None,
         redo=0,
-        steps=15,
+        steps=16,
         scale=1.0,
-        sampler="ab3",
+        sampler=DEFAULT_SAMPLER,
         full_context=False,
         noise=None,
     ):
@@ -406,7 +407,7 @@ class AceMusicFlashDiT:
             time = torch.tensor([raw_t], device=device)
             return self.forward(value, source, chunk_mask, codes, time, prompt, lyric).float()
 
-        nfe = steps + int(sampler == "ab3")
+        nfe = evaluations(sampler, steps)
         native_sampler = "euler" if sampler in ("euler16", "euler50") else sampler
         shift = self.settings["shift"]
         result = flow_sample(native_sampler, velocity, initial, nfe, shift)[:frames]

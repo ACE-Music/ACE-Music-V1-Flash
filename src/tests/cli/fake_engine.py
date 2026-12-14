@@ -23,6 +23,9 @@ info = dict(
     sampling_defaults={},
     warmup_seconds=0,
 )
+# Model-switch tests opt in by preparing a fake YuE2 checkpoint.
+if "--yue2" in sys.argv and (out.parent / "fail-yue2").exists():
+    info["readiness"] = "failed"
 lock = threading.Lock()
 active = {}
 threads = []
@@ -52,6 +55,8 @@ def run(spec):
     fact("started")
     if spec["options"]["caption"] == "crash":
         os._exit(9)
+    if spec["options"]["caption"] == "progress":
+        fact("progress", data=dict(event="generation_progress", stage="first_window", current=128, total=384))
     event = active[spec["id"]]
     event.wait(spec["options"].get("duration", 0.3))
     checkpoint = f"compute-{spec['attempt']}.npz"

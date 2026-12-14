@@ -7,15 +7,17 @@ export const clock = (value) => {
 // Whether a song that should start by itself starts now, after one stretch of an audio
 // event has been appended.
 //
-// Stored audio starts at once. A song being generated first sends a short packet (about
+// Stored audio starts at once. Flash first sends a short packet (about
 // 4.5 s) cut from its first window, and the rest of that window when the decoder has
 // finished it. Starting on the short packet lets the playback reach the end of the first
 // window before a slow machine has rendered the second one; starting when the first
 // window is complete gives the second window that much more time. `windowDecoded` says
 // that a decoder event has been seen for this song, `last` that the stretch just
 // appended ends the event.
-export const startsPlayback = (event, windowDecoded, last) =>
-  Boolean(event.retained) || (windowDecoded && last);
+// ACE-Step 1.5 publishes complete window packets without a separate
+// Flash decoder event. Use the song's model even when replaying on another service.
+export const startsPlayback = (event, windowDecoded, last, model) =>
+  Boolean(event.retained) || (last && (windowDecoded || model==="ace-step-1.5"));
 
 // Browsers offer the AudioWorklet only to secure pages (https, localhost or 127.0.0.1).
 // A page opened over plain http on another address plays through this stand-in instead.
@@ -98,7 +100,15 @@ export class AudioPlayer {
     this.finished = false;
     this.requested = false;
     this.playbackGain = 1;
+    this.volume = 1;
     new ResizeObserver(() => this.draw()).observe(canvas);
+  }
+  // Keep the server's playback level separate from the listener's preference.
+  // Smooth live changes to avoid clicks without altering the buffered PCM.
+  setVolume(volume, playbackGain = this.playbackGain) {
+    this.volume = volume;
+    this.playbackGain = playbackGain;
+    this.output?.gain.setTargetAtTime(volume * playbackGain, this.context.currentTime, 0.01);
   }
   async initialize() {
     if (!this.context) {
@@ -108,19 +118,19 @@ export class AudioPlayer {
       }
       const worklet = this.context.audioWorklet?.addModule("/worklet.js") ?? Promise.resolve();
       this.setup = worklet.then(() => {
-        const gain = this.context.createGain();
+        this.output = this.context.createGain();
         this.node = this.context.audioWorklet
           ? new AudioWorkletNode(this.context, "ace-stream-player", {outputChannelCount: [2]})
-          : new BufferedOutput(this.context, gain);
-        gain.gain.value = this.playbackGain;
+          : new BufferedOutput(this.context, this.output);
+        this.output.gain.value = this.playbackGain * this.volume;
         // What is heard also goes to an analyser, for the visual pulse of the play bar.
         this.analyser = this.context.createAnalyser();
         this.analyser.fftSize = 1024;
         this.analyser.smoothingTimeConstant = 0.55;
         this.spectrum = new Uint8Array(this.analyser.frequencyBinCount);
-        this.node.connect(gain);
-        gain.connect(this.context.destination);
-        gain.connect(this.analyser);
+        this.node.connect(this.output);
+        this.output.connect(this.context.destination);
+        this.output.connect(this.analyser);
         this.node.port.onmessage = ({data}) => {
           this.state = data.state;
           this.position = data.position / 48000;

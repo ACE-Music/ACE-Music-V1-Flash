@@ -71,6 +71,16 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 <a id="evaluation"></a>
 
+### 切换生成模型
+
+桌面端首次设置可选 **ACE-Step 1.5**、**ACE-Step 1.0** 和 **YuE2**。以后也可以从设置重新进入下载页，补装模型或 SheetSage2。YuE2 整曲生成后即可播放。
+
+点击「创作」旁的模型名，查看本机可用的配置。选好后确认重启服务，页面会保留描述、歌词和种子。通过命令行指定的模型无法在页面切换。
+
+在「提示词」中可以按来源、语言和风格筛选示例。点击「使用」只会填入描述和歌词。底部播放栏的音量按钮控制试听音量，不影响导出的音频。
+
+Apple 芯片的 Mac 可以用 MLX 直接加载这四个系列的原版权重。流式生成、设备适配和命令行用法见[模型安装指南](docs/INSTALL.md#模型)。
+
 ## 评估
 
 <p align="center">
@@ -165,7 +175,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 | [命令行](docs/CLI.md)与[命令参考](skills/acemusic/references/cli.md) | 按任务介绍所有命令，并列出全部选项 |
 | [应用指南](docs/APP.md)与[桌面客户端](docs/desktop.md) | 网页和桌面应用：生成、编辑和翻唱歌曲，以及曲库和设置 |
 | [HTTP API](docs/API.md) | 服务接受的所有请求及示例 |
-| [翻唱](docs/COVER.md) | 根据转出的乐谱翻唱歌曲 |
+| [翻唱](docs/COVER.md) | 跟随原曲音频或 ABC 乐谱翻唱 |
 | [提示词写法](docs/PROMPTING.md) | 描述和歌词怎么写，以及可以直接指定、优先于文字的参数 |
 | [工作原理](docs/HOW_IT_WORKS.md) | 三个模型、循环 Transformer、流式生成 |
 | [评测结果](docs/RESULTS.md)与[结果复现](docs/REPRODUCE.md) | 全部质量与速度表格、YuE2 论文中的数据行、提示词、随机种子和评分工具 |
@@ -196,3 +206,13 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 ```
 
 Flash 基于循环 Transformer、Qwen3.5、DSpark、YuE2、εar-VAE2、SheetSage2、ACE-Step 1.5 等工作构建，详见[致谢与第三方代码](docs/ACKNOWLEDGEMENTS.md)。
+
+## Star 趋势
+
+<a href="https://www.star-history.com/?repos=ace-music%2Face-music-v1-flash&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+   <img alt="Star 趋势" src="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+ </picture>
+</a>

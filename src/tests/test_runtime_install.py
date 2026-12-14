@@ -6,6 +6,7 @@ process invocation, environment isolation, retries and concurrent installation.
 
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -34,7 +35,13 @@ if os.environ.get("FIXTURE_FAIL"):
     sys.exit(2)
 python = pathlib.Path(os.environ["UV_PROJECT_ENVIRONMENT"]) / "bin/python"
 python.parent.mkdir(parents=True, exist_ok=True)
-python.write_text("#!/bin/sh\necho 'fixture environment verified'\n")
+# Parse setup's actual probe so invalid Python cannot silently pass as ready.
+python.write_text(
+    f"#!{sys.executable}\n"
+    "import sys\n"
+    "compile(sys.argv[sys.argv.index('-c') + 1], '<setup>', 'exec')\n"
+    "print('fixture environment verified')\n"
+)
 python.chmod(0o755)
 """
 
@@ -58,7 +65,12 @@ class RuntimeInstallTest(unittest.TestCase):
             ACEMUSIC_RUNTIME_DIR=str(self.root / "runtime"),
             ACEMUSIC_UV=str(self.uv),
             FIXTURE_ROOT=str(self.root),
+            XDG_CONFIG_HOME=str(self.root / "config"),
+            XDG_DATA_HOME=str(self.root / "data"),
         )
+
+        # Exercise native selection even when the test runner has its own override.
+        self.env.pop("ACEMUSIC_PYTHON", None)
 
     def command(self, *args, **environment):
         return subprocess.Popen(
@@ -92,6 +104,140 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(keep.read_bytes(), b"existing song")
 
+    def test_model_directories_do_not_change_the_flash_installation(self):
+        models = self.root / "models"
+        (models / "yue2").mkdir(parents=True)
+        (models / "step15").mkdir()
+        (models / "yue2/model.safetensors").touch()
+        settings = self.root / "config/acemusic/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"models": str(models)}))
+        for _ in range(2):
+            self.complete(self.command())
+        (initial,) = self.calls()
+        self.assertNotIn("yue2", initial["args"])
+        self.assertNotIn("step15", initial["args"])
+
+    def test_step_default_download_plan_is_offline_and_excludes_flash(self):
+        result = subprocess.run(
+            [str(BINARY), "download", "--model", "ace-step-1.5", "--models", str(self.root), "--dry-run", "--json"],
+            cwd=self.root,
+            env=dict(self.env, HF_ENDPOINT="http://127.0.0.1:1"),
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        report = json.loads(result.stdout)
+        self.assertEqual((report["step_lm"], report["step_dit"]), ("4B", ["xl-sft"]))
+        self.assertEqual(report["remaining_bytes"], 19_947_675_968)
+        self.assertEqual(report["step_vae"], "official")
+        self.assertNotIn("step15/scragvae", report["folders"])
+        community = subprocess.run(
+            [*result.args, "--step-vae", "scragvae"], cwd=self.root, env=self.env,
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+        report = json.loads(community.stdout)
+        self.assertEqual(report["step_vae"], "scragvae")
+        self.assertEqual(report["remaining_bytes"], 20_285_066_436)
+        self.assertEqual(report["folders"].count("step15/scragvae"), 1)
+        self.assertTrue(all(name.startswith("step15") for name in report["folders"]))
+        self.assertFalse((self.root / "step15").exists())
+
+    def launch_until_preflight(self, *args, **environment):
+        # No weights: the native launcher must stop at preflight, before any model loads.
+        process = subprocess.Popen(
+            [
+                str(BINARY),
+                "serve",
+                "--port",
+                "0",
+                "--out",
+                str(self.root / "songs"),
+                "--models",
+                str(self.root / "models"),
+                *args,
+            ],
+            cwd=self.root,
+            env=dict(self.env, **environment),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return self.complete(process, success=False)[1]
+
+    @unittest.skipUnless(sys.platform == "darwin" and platform.machine() == "arm64", "Apple silicon")
+    def test_mlx_reuse_requires_the_lm_cache_package(self):
+        # The probe must find dependencies without importing or initializing Metal.
+        for name in ("mlx", "mlx_dspark", "tiktoken", "pypinyin", "mlx_lm"):
+            (self.root / f"{name}.py").write_text("raise AssertionError('unexpected import')", encoding="utf-8")
+        env = dict(ACEMUSIC_PYTHON=sys.executable, PYTHONPATH=str(self.root))
+        args = ("--model", "yue2", "--backend", "mlx")
+        self.assertIn("Install YuE2", self.launch_until_preflight(*args, **env))
+        # Mask even a globally installed copy in this subprocess only.
+        (self.root / "sitecustomize.py").write_text('import sys\nsys.modules["mlx_lm"] = None\n', encoding="utf-8")
+        self.assertIn("MLX needs", self.launch_until_preflight(*args, **env))
+
+    @unittest.skipUnless(sys.platform == "darwin" and platform.machine() == "arm64", "Apple silicon")
+    def test_native_music_shares_one_flash_environment(self):
+        for model in ("ace-step-1.5", "yue2", "ace-step-1.0"):
+            self.launch_until_preflight("--model", model)
+        self.complete(self.command())
+        (call,) = self.calls()
+        self.assertEqual(call["args"][-2:], ["--extra", "mlx"])
+        self.assertEqual(call["args"].count("--extra"), 1)
+        self.assertNotIn("profiles", Path(call["env"]["UV_PROJECT_ENVIRONMENT"]).parts)
+
+    def test_step10_uses_the_shared_libraries_in_its_own_environment(self):
+        self.assertIn(
+            "Prepare ACE-Step 1.0", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.0")
+        )
+        (call,) = self.calls()
+        self.assertEqual(call["args"][-4:], ["--extra", "step15", "--extra", "step10"])
+        self.assertIn("step10", call["env"]["UV_PROJECT_ENVIRONMENT"])
+
+    def test_standalone_step_and_yue2_share_only_the_cache(self):
+        for _ in range(2):
+            self.assertIn(
+                "Prepare ACE-Step", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5")
+            )
+            self.assertIn("Install YuE2", self.launch_until_preflight("--backend", "pytorch", "--model", "yue2"))
+        step, yue = self.calls()
+        for call, name in ((step, "step15"), (yue, "yue2")):
+            self.assertEqual(call["args"][-2:], ["--extra", name])
+            self.assertEqual(call["args"].count("--extra"), 1)
+            self.assertNotIn("--inexact", call["args"])
+            self.assertNotIn("--no-install-project", call["args"])
+        self.assertNotEqual(step["env"]["UV_PROJECT_ENVIRONMENT"], yue["env"]["UV_PROJECT_ENVIRONMENT"])
+        self.assertEqual(step["env"]["UV_PYTHON_INSTALL_DIR"], yue["env"]["UV_PYTHON_INSTALL_DIR"])
+    def test_failed_addon_install_preserves_flash_and_can_retry(self):
+        flash, _ = self.complete(self.command())
+        python = Path(json.loads(flash)["python"])
+        original = python.stat().st_mtime_ns
+        error = self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5", FIXTURE_FAIL="yes")
+        self.assertIn("fixture download failed", error)
+        self.assertEqual(list((self.root / "runtime/profiles").rglob("ready")), [])
+        self.assertEqual(self.complete(self.command())[0], flash)
+        self.assertIn(
+            "Prepare ACE-Step", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5")
+        )
+        self.assertEqual(python.stat().st_mtime_ns, original)
+        self.assertEqual(len(self.calls()), 3)
+
+    def test_repair_publishes_a_new_environment_only_after_success(self):
+        self.launch_until_preflight("--model", "yue2")
+        venv = Path(self.calls()[0]["env"]["UV_PROJECT_ENVIRONMENT"])
+        python = venv / "bin/python"
+        python.write_text("#!/bin/sh\nexit 1\n")
+        self.launch_until_preflight("--model", "yue2", FIXTURE_FAIL="yes")
+        self.assertFalse((venv.parent / "active").exists())
+        for _ in range(2):
+            self.assertIn("Install YuE2", self.launch_until_preflight("--model", "yue2"))
+        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(python.read_text(), "#!/bin/sh\nexit 1\n")
+        active = (venv.parent / "active").read_text()
+        self.assertEqual(venv.parent / active / "venv", Path(self.calls()[-1]["env"]["UV_PROJECT_ENVIRONMENT"]))
+
     def test_setup_with_existing_drafter_needs_no_hub(self):
         models = self.root / "models"
         for name in ("lm", "drafter"):
@@ -107,6 +253,7 @@ class RuntimeInstallTest(unittest.TestCase):
                 "--precision",
                 "bf16",
                 XDG_CONFIG_HOME=str(self.root / "config"),
+                XDG_DATA_HOME=str(self.root / "data"),
                 HF_ENDPOINT="http://127.0.0.1:1",
                 MODELSCOPE_ENDPOINT="http://127.0.0.1:1",
             )
