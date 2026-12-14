@@ -295,7 +295,8 @@ impl App {
                     &job.options["seed"],
                     &json!(job.id),
                 ]
-                .iter()
+                .into_iter()
+                .chain(job.song.get("comment"))
                 .any(|v| {
                     let raw = v
                         .as_str()
@@ -547,6 +548,23 @@ impl App {
         for key in ["title", "rating", "workspace"] {
             if data.get(key).is_some() {
                 job.song[key] = data[key].clone();
+            }
+        }
+        // The listener's own note on a song; an empty one removes it.
+        if let Some(comment) = data.get("comment") {
+            let comment = match comment {
+                Value::Null => String::new(),
+                value => text(value).trim().to_string(),
+            };
+            if comment.chars().count() > 4000 {
+                bail!("A comment must fit 4000 characters");
+            }
+            if let Some(song) = job.song.as_object_mut() {
+                if comment.is_empty() {
+                    song.remove("comment");
+                } else {
+                    song.insert("comment".into(), json!(comment));
+                }
             }
         }
         store.save(&job, vec![])?;
