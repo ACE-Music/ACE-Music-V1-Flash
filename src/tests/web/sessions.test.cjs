@@ -172,6 +172,34 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   assert.equal(ctx.active.id, 'A');
 });
 
+test('a finished song is deleted from its library row; one being made has no delete button', async () => {
+  const deleted = [];
+  const ctx = page(async url => {
+    assert.ok(url.startsWith('/api/sessions?'));
+    return json({ sessions: [
+      { id: 'D', title: 'Done', status: 'complete', rating: 0, updated: 1 },
+      { id: 'R', title: 'Running', status: 'running', rating: 0, updated: 1 },
+    ] });
+  });
+  Object.assign(ctx, {
+    document: { createElement: element }, URLSearchParams, language: 'en',
+    workspace: '', playlist: '', sort: 'liked', ICON: {}, THUMB: '',
+    clock: () => '0:00', neighbour() {},
+    changeLibrary(action, { id }) { deleted.push([action, id]); },
+  });
+  vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
+  await ctx.loadHistory();
+  const [done, running] = ctx.$('history-list').children;
+  assert.equal(done.children.at(-1).className, 'song-rate');
+  const remove = done.children.at(-1).children.at(-1);
+  assert.match(remove.className, /row-delete/);
+  assert.equal(running.children.at(-1).children.some(button => /row-delete/.test(button.className || '')), false);
+  remove.onclick();
+  assert.equal(ctx.$('delete-song-message').textContent, 'Done');
+  await ctx.$('delete-song-confirm').onclick();
+  assert.deepEqual(deleted, [['delete_song', 'D']]);
+});
+
 test('song attribution follows saved options, including legacy Flash and uploaded references', () => {
   const ctx = page(() => assert.fail('source should not require a per-song request'));
   Object.assign(ctx, {
