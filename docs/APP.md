@@ -201,7 +201,7 @@ The play button under the score plays the notes alone, without the song.
 
 A cover keeps a song's melody and chords and gives it a new arrangement.
 
-1. With Flash selected, drag a song from the library onto **Reference song**. To inspect or edit its score first, click **Make a cover** in **Current song**.
+1. With Flash selected, drag a song from the library onto **Reference song**. To inspect or edit its score first, click **Make a cover** in **Current song**. To cover a score you already have, press **Paste ABC** on **Reference song** and paste ABC notation with a `K:` line and complete bars, or drop an `.abc` file there; the cover lasts as long as the score plays. The reference stays when the page is reloaded.
 2. Describe the new arrangement and check the lyrics. Flash fills an empty lyrics box if the song has lyrics. Adjust the vocal register if needed.
 3. Press **Generate**.
 

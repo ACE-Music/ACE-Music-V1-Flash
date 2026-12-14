@@ -261,6 +261,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   Object.assign(page, {
     reference: null, lastInfo: { model: 'ace-step-1.5' },
     t: key => key, showGenerate() {}, wholeSongModel: () => true,
+    store() {}, localStorage: { removeItem() {} },
     async songScore() {
       lookups++;
       return { abc: 'K:C\nCDEF|', seconds: 32 };

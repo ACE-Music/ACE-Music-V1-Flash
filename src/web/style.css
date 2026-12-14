@@ -624,6 +624,13 @@ body.score-expanded { overflow:hidden }
 #delete-song-dialog,#switch-dialog { width:min(28rem,92vw); overflow-wrap:anywhere }
 #delete-song-dialog::backdrop,#switch-dialog::backdrop { background:rgb(0 0 0 / .72) }
 #delete-song-dialog > div,#switch-dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:22px }
+/* Paste a score to cover. */
+#abc-dialog { width:min(46rem,94vw); padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+#abc-dialog h2 { margin:0 0 6px; font-size:18px }
+#abc-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#abc-dialog textarea { width:100%; min-height:16em; resize:vertical; font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace }
+#abc-paste-error { color:var(--alarm); min-height:1.2em; margin:6px 0 0 }
+#abc-dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:14px }
 #delete-song-confirm { background:var(--alarm); color:var(--base); font-weight:600 }
 #delete-song-confirm:hover { filter:brightness(1.12) }
 #stopped-dialog p { margin:0; color:var(--dim) }
@@ -641,7 +648,7 @@ body.score-expanded { overflow:hidden }
 
 /* Covers: the reference song in Create, and the SheetSage2 install guide. */
 /* Reference song: one short line; a song dragged in fills it. */
-.reference { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:2px 12px; min-height:var(--h-field);
+.reference { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:2px 12px; min-height:var(--h-field);
   border:1px dashed var(--line); border-radius:var(--r-field); padding:4px 6px 4px 14px; transition:border-color .15s,background .15s }
 .reference-head { display:contents; color:var(--dim); font-size:12.5px }
 .reference-head > span { order:0; color:var(--dim); font-size:12.5px; white-space:nowrap }
