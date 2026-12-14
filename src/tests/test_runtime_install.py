@@ -35,12 +35,23 @@ if os.environ.get("FIXTURE_FAIL"):
     sys.exit(2)
 python = pathlib.Path(os.environ["UV_PROJECT_ENVIRONMENT"]) / "bin/python"
 python.parent.mkdir(parents=True, exist_ok=True)
-# Parse setup's actual probe so invalid Python cannot silently pass as ready.
+# Setup runs a dependency probe and, for vLLM, a separate drafter conversion.
 python.write_text(
     f"#!{sys.executable}\n"
-    "import sys\n"
-    "compile(sys.argv[sys.argv.index('-c') + 1], '<setup>', 'exec')\n"
-    "print('fixture environment verified')\n"
+    '''
+import json
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+if "-c" in args:
+    compile(args[args.index("-c") + 1], "<setup>", "exec")
+    print("fixture environment verified")
+elif args[:4] == ["-I", "-u", "-m", "acemusic.backend.pytorch.lm_reduce_drafter"]:
+    Path("conversion.json").write_text(json.dumps(args[4:]))
+else:
+    sys.exit(f"Unexpected interpreter arguments: {args}")
+'''
 )
 python.chmod(0o755)
 """
@@ -261,6 +272,10 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(json.loads(stdout)["models"], str(models))
         saved = json.loads((self.root / "config/acemusic/settings.json").read_text())
         self.assertEqual(saved["models"], str(models))
+        if sys.platform == "linux":
+            conversion = json.loads((self.root / "conversion.json").read_text())
+            self.assertEqual(conversion, [str(models / "drafter"), str(models / "lm")])
+            self.assertEqual(saved["music_drafter_target"], str(models / "lm"))
 
     def test_failed_install_can_retry_and_does_not_publish_ready_marker(self):
         _, stderr = self.complete(self.command(FIXTURE_FAIL="1"), success=False)
