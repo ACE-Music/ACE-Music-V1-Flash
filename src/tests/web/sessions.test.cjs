@@ -148,6 +148,7 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
     return json({ sessions: [
       { id: 'B', title: 'Stranded', status: 'queued', orphaned: true, updated: 1 },
       { id: 'C', title: 'Waiting', status: 'queued', updated: 1 },
+      { id: 'D', title: 'Finished', status: 'complete', updated: 1 },
     ] });
   });
   Object.assign(ctx, {
@@ -158,8 +159,14 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   });
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
   await ctx.loadHistory();
-  const [orphan, waiting] = ctx.$('history-list').children;
+  const [orphan, waiting, finished] = ctx.$('history-list').children;
   assert.equal(waiting.children.at(-1).className, 'song-rate');
+  const busyRemove = waiting.children.at(-1).children.at(-1);
+  assert.equal(busyRemove.disabled, true);
+  busyRemove.onclick();
+  assert.equal(ctx.$('delete-song-dialog').open, undefined);
+  const finishedRemove = finished.children.at(-1).children.at(-1);
+  assert.equal(finishedRemove.disabled, false);
   const remove = orphan.children.at(-1);
   remove.onclick();
   assert.equal(ctx.$('delete-song-message').textContent, 'Stranded');
@@ -169,6 +176,10 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   remove.onclick();
   await ctx.$('delete-song-confirm').onclick();
   assert.deepEqual(deleted, [['delete_song', 'B']]);
+  finishedRemove.onclick();
+  assert.equal(ctx.$('delete-song-message').textContent, 'Finished');
+  await ctx.$('delete-song-confirm').onclick();
+  assert.deepEqual(deleted, [['delete_song', 'B'], ['delete_song', 'D']]);
   assert.equal(ctx.active.id, 'A');
 });
 

@@ -509,7 +509,7 @@ button svg { pointer-events:none }
   .count .step { width:26px }
   #generation-progress { gap:6px }
   .segment span { padding:6px 10px }
-  .song-rate { display:none }
+  .song-rate .rate { display:none }
   .bar-buttons #previous { display:none }
 }
 @media (max-width:370px) {

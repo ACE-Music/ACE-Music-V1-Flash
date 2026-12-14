@@ -732,15 +732,16 @@ async function loadHistory(append=false) {
       };
       li.append(play,open);
       list.append(li);
+      // Delete from the library without opening the song or interrupting playback.
+      // Orphaned rows may look queued, but have no running checkpoint.
+      const remove=$("delete-song").cloneNode(true);
+      remove.removeAttribute("id");
+      remove.removeAttribute("data-i18n-attr");
+      remove.disabled=!item.orphaned&&["queued","running","pausing"].includes(item.status);
+      remove.title=t("song.delete");
+      remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
+      remove.onclick=()=>{ if(!remove.disabled) askDeleteSong(item.id,item.title,true); };
       if(item.orphaned) {
-        // This song may have no checkpoint. Offer deletion without opening it.
-        const remove=$("delete-song").cloneNode(true);
-        remove.removeAttribute("id");
-        remove.removeAttribute("data-i18n-attr");
-        remove.disabled=false;
-        remove.title=t("song.delete");
-        remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
-        remove.onclick=()=>askDeleteSong(item.id,item.title,true);
         li.append(remove);
         continue;
       }
@@ -757,6 +758,7 @@ async function loadHistory(append=false) {
         button.onclick=()=>rate(item.id,item.rating,value);
         rating.append(button);
       }
+      rating.append(remove);
       li.append(rating);
     }
     historyOffset+=page.sessions.length;
