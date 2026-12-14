@@ -86,6 +86,14 @@ impl Job {
             "draft".into()
         };
         song["cover"] = json!(format!("/api/sessions/{}/cover?v={version}", self.id));
+        // Only songs that have one carry a comment, so every other reply stays as it was.
+        if let Some(comment) = self
+            .song
+            .get("comment")
+            .filter(|value| super::library::truthy(value))
+        {
+            song["comment"] = comment.clone();
+        }
         if let Some(map) = song.as_object_mut() {
             map.remove("cover_upload");
             map.remove("cover_version");
@@ -620,6 +628,27 @@ mod tests {
         assert_eq!(fs::read(source.join("song.flac"))?, b"audio");
         assert!(store.get(&job.id).is_ok());
         assert!(Store::open(&root)?.get(&job.id).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn a_comment_is_public_only_when_the_song_has_one() -> Result<()> {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0)?;
+        let mut song = job();
+        song.song = json!({"title": "Song"});
+        assert!(song.public()["song"].get("comment").is_none());
+        song.song["comment"] = json!("");
+        assert!(song.public()["song"].get("comment").is_none());
+        song.song["comment"] = json!("Keep the second chorus");
+        assert_eq!(song.public()["song"]["comment"], "Keep the second chorus");
+        store.save(&song, vec![])?;
+        drop(store);
+        let reopened = Store::open(&directory.0)?;
+        assert_eq!(
+            reopened.get(&song.id)?.public()["song"]["comment"],
+            "Keep the second chorus"
+        );
         Ok(())
     }
 

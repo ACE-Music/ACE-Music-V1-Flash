@@ -257,6 +257,8 @@ form { display:grid; gap:18px }
 .song-text p { max-width:72ch; line-height:1.7; overflow-wrap:anywhere }
 #song-lyrics { white-space:pre-wrap; font-size:15px }
 .song-text p:empty::before { content:"—"; color:var(--dim) }
+.song-comment textarea { width:100%; max-width:72ch; min-height:4.5em; resize:vertical; line-height:1.6 }
+#song-comment-state { font-size:12px }
 .retake { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:end; margin-top:12px }
 .retake button { grid-column:1/-1 }
 
@@ -393,6 +395,8 @@ button svg { pointer-events:none }
 .song-source[data-model=upload]::before {
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23bdbdbd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 10V2m-3.5 3.5L8 2l3.5 3.5M2 10v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3'/%3E%3C/svg%3E");
 }
+/* The listener's comment on a song. */
+.song-note { color:var(--text); opacity:.72; font-size:12px; font-style:italic; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .song-rate { display:flex; gap:2px; padding-right:8px }
 .song-rate .rate { width:30px; height:30px; background:transparent }
 .song-rate .rate:not(:disabled):hover { background:var(--hover) }
