@@ -60,7 +60,12 @@ pub fn managed_cuda_visibility(
 ) -> Option<String> {
     if explicit_device
         || environment("CUDA_VISIBLE_DEVICES").is_some()
-        || hardware.gpus.iter().filter(|gpu| gpu.vendor == "nvidia").count() < 2
+        || hardware
+            .gpus
+            .iter()
+            .filter(|gpu| gpu.vendor == "nvidia")
+            .count()
+            < 2
     {
         return None;
     }
@@ -822,9 +827,7 @@ mod tests {
             Some("GPU-selected")
         );
         let never = |_| panic!("must not probe when selection is explicit or unnecessary");
-        assert!(
-            managed_cuda_visibility(&hardware, true, &|_| None, &never).is_none()
-        );
+        assert!(managed_cuda_visibility(&hardware, true, &|_| None, &never).is_none());
         for mask in ["", "0", "GPU-user"] {
             assert!(
                 managed_cuda_visibility(

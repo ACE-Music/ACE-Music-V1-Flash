@@ -992,7 +992,9 @@ fn serve_once(
         )
     {
         chosen.report["cuda_visible_devices"] = json!(&uuid);
-        chosen.environment.push(("CUDA_VISIBLE_DEVICES".into(), uuid));
+        chosen
+            .environment
+            .push(("CUDA_VISIBLE_DEVICES".into(), uuid));
     }
     chosen.report["step10_ready"] = json!(acemusic::addons::check_step10(&models).is_ok());
     chosen.report["yue2_ready"] = json!(yue2_ready);
