@@ -804,22 +804,124 @@ setupPrompts();
 $("song-prompt-save").onclick=()=>{
   if(active) savePrompt({caption:active.options.caption,lyrics:active.options.lyrics,name:$("song-title").value},$("song-prompt-save"));
 };
-$("reuse-inputs").onclick=()=>{
-  if(!active) return;
-  for(const [key,value] of Object.entries(active.options)) {
+// A portable input file is deliberately separate from session checkpoints and
+// local references. Import fills Create; it never starts a model or submits a job.
+const INPUT_FILE_FORMAT="acemusic-generation-inputs";
+function portableInputs(source) {
+  if(!source||typeof source!=="object"||Array.isArray(source)||
+     (source.model&&source.model!=="flash")||source.upload||source.score||source.reference_id) {
+    throw new Error(t("inputs.direct_only"));
+  }
+  const invalid=()=>{ throw new Error(t("inputs.invalid")); };
+  const out={};
+  for(const key of ["caption","lyrics","keyscale","timesignature","sampler"]) {
+    if(!Object.hasOwn(source,key)) continue;
+    const value=source[key];
+    if(value!==null&&typeof value!=="string") invalid();
+    out[key]=value;
+  }
+  if(typeof out.caption!=="string"||!out.caption.trim()||
+     typeof out.lyrics!=="string"||out.caption.length+out.lyrics.length>4096) invalid();
+  for(const key of ["abc","music","streaming"]) {
+    if(!Object.hasOwn(source,key)||typeof source[key]!=="boolean") invalid();
+    out[key]=source[key];
+  }
+  if(!out.abc&&!out.music) invalid();
+  const ranges={seed:[0,Number.MAX_SAFE_INTEGER],concurrency:[1,4],duration:[.08,600],
+    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],
+    redo:[12,32],score_batch:[4,8]};
+  for(const [key,[min,max]] of Object.entries(ranges)) {
+    if(!Object.hasOwn(source,key)) continue;
+    const value=source[key];
+    if(value===null&&["duration","max_duration","bpm"].includes(key)) { out[key]=null; continue; }
+    if(!Number.isFinite(value)||value<min||value>max||
+       (["seed","concurrency","steps","redo","score_batch"].includes(key)&&!Number.isInteger(value))) invalid();
+    out[key]=value;
+  }
+  if(!Number.isSafeInteger(out.seed)||
+     (out.redo!==undefined&&![12,16,32].includes(out.redo))||
+     (out.score_batch!==undefined&&![4,8].includes(out.score_batch))||
+     (out.sampler!==undefined&&!["midpoint","ab3","euler","euler50","euler16"].includes(out.sampler))) invalid();
+  if(Object.hasOwn(source,"sampling")) {
+    const ranges={temperature:[.05,2],top_k:[1,1000],top_p:[.01,1],penalty:[1,2],window:[0,100]};
+    out.sampling={};
+    for(const stage of ["plan","abc","music"]) {
+      const given=source.sampling?.[stage];
+      if(!given||typeof given!=="object"||Array.isArray(given)) invalid();
+      out.sampling[stage]={};
+      for(const [key,[min,max]] of Object.entries(ranges)) {
+        const value=given[key];
+        if(!Number.isFinite(value)||value<min||value>max||
+           (["top_k","window"].includes(key)&&!Number.isInteger(value))) invalid();
+        out.sampling[stage][key]=value;
+      }
+    }
+  }
+  return out;
+}
+function generationInputFile(source) {
+  const runtime={model:"flash"};
+  if(["4-bit","8-bit","BF16","FP8","MXFP8"].includes(source?.flash_precision)) runtime.flash_precision=source.flash_precision;
+  if([1,2,3].includes(source?.loop_depth)) runtime.loop_depth=source.loop_depth;
+  if(typeof source?.fixed_window==="boolean") runtime.fixed_window=source.fixed_window;
+  return {format:INPUT_FILE_FORMAT,version:1,options:portableInputs(source),runtime};
+}
+function readGenerationInputFile(text) {
+  let file;
+  try { file=JSON.parse(text); } catch { throw new Error(t("inputs.invalid")); }
+  if(file?.format!==INPUT_FILE_FORMAT||file.version!==1||file.runtime?.model!=="flash") throw new Error(t("inputs.invalid"));
+  return portableInputs(file.options);
+}
+function applyGenerationInputs(options) {
+  for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
-    if(["ace-step-1.5","ace-step-1.0"].includes(active.options.model) && ["sampler","steps","cfg_scale"].includes(key)) continue;
+    if(["ace-step-1.5","ace-step-1.0"].includes(options.model) && ["sampler","steps","cfg_scale"].includes(key)) continue;
     // A cover always needs a score, even when reusing a direct generation.
     if(key==="yue2_cot" && value==="off" && $("yue2-direct").disabled) continue;
     if(field.type==="checkbox") field.checked=Boolean(value);
     else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
-  if(active.options.sampling && !active.options.model) fillSampling(active.options.sampling);
-  $("form").elements.output.value=wholeSongModel()||!active.options.abc?"audio":active.options.music?"both":"score";
+  if(options.sampling && !options.model) fillSampling(options.sampling);
+  $("form").elements.output.value=wholeSongModel()||!options.abc?"audio":options.music?"both":"score";
   showOutput();
+}
+$("reuse-inputs").onclick=()=>{
+  if(!active) return;
+  applyGenerationInputs(active.options);
   flash($("reuse-inputs"),"history.reused");
+};
+
+$("export-inputs").onclick=()=>{
+  if(!active) return;
+  try {
+    const data=generationInputFile(active.options);
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+    const link=document.createElement("a");
+    link.href=url;
+    link.download=(active.song.title||active.id).replace(/[\\/:*?"<>|]/g,"_")+".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch(e) { error(e.message); }
+};
+$("import-inputs").onclick=()=>$("inputs-file").click();
+$("inputs-file").onchange=async(event)=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if(!file) return;
+  try {
+    if(file.size>65536) throw new Error(t("inputs.invalid"));
+    const options=readGenerationInputFile(await file.text());
+    if(wholeSongModel()) throw new Error(t("inputs.direct_only"));
+    reference=null;
+    showReference();
+    if(samplingDefaults&&!options.sampling) fillSampling(samplingDefaults);
+    applyGenerationInputs(options);
+    error(t("inputs.imported"));
+  } catch(e) { error(e.message); }
 };
 
 function changeState(state) {
@@ -1096,6 +1198,7 @@ function displayVersion(version, fresh=false) {
   submitted=fresh?performance.now():0;
   changeState(version?.status||"idle");
   $("reuse-inputs").disabled=!version;
+  $("export-inputs").disabled=!version;
 }
 
 async function control(action, payload={}) {

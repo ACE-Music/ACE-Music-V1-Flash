@@ -1036,6 +1036,78 @@ export function serverText(message) {
 }
 
 Object.assign(TEXT, translations);
+for (const [locale, labels] of Object.entries({
+  "zh": {
+    "inputs.import": "导入生成参数 JSON",
+    "inputs.export": "导出生成参数 JSON",
+    "inputs.invalid": "无效或不受支持的生成参数文件。",
+    "inputs.direct_only": "目前仅支持不含参考音频或指定乐谱的 Flash 原创歌曲。",
+    "inputs.imported": "已填入创作栏。模型精度等运行设置仍以本机为准。"
+  },
+  "en": {
+    "inputs.import": "Import inputs JSON",
+    "inputs.export": "Export inputs JSON",
+    "inputs.invalid": "Invalid or unsupported generation inputs file.",
+    "inputs.direct_only": "Only original Flash songs without reference audio or a supplied score are supported.",
+    "inputs.imported": "Inputs loaded into Create. Runtime settings such as precision remain unchanged."
+  },
+  "ja": {
+    "inputs.import": "生成設定 JSON を読み込む",
+    "inputs.export": "生成設定 JSON を書き出す",
+    "inputs.invalid": "無効または未対応の生成設定ファイルです。",
+    "inputs.direct_only": "参照音源や指定楽譜のない Flash のオリジナル曲のみ対応しています。",
+    "inputs.imported": "生成設定を入力しました。精度などの実行設定は変更されません。"
+  },
+  "ko": {
+    "inputs.import": "생성 설정 JSON 가져오기",
+    "inputs.export": "생성 설정 JSON 내보내기",
+    "inputs.invalid": "잘못되었거나 지원되지 않는 생성 설정 파일입니다.",
+    "inputs.direct_only": "참조 오디오 또는 지정 악보가 없는 Flash 원곡만 지원합니다.",
+    "inputs.imported": "생성 설정을 불러왔습니다. 정밀도 등 실행 설정은 변경되지 않습니다."
+  },
+  "es": {
+    "inputs.import": "Importar parámetros JSON",
+    "inputs.export": "Exportar parámetros JSON",
+    "inputs.invalid": "Archivo de parámetros de generación inválido o no compatible.",
+    "inputs.direct_only": "Solo se admiten canciones originales de Flash sin audio de referencia ni partitura proporcionada.",
+    "inputs.imported": "Parámetros cargados en Crear. Los ajustes de ejecución, como la precisión, no cambian."
+  },
+  "fr": {
+    "inputs.import": "Importer les paramètres JSON",
+    "inputs.export": "Exporter les paramètres JSON",
+    "inputs.invalid": "Fichier de paramètres de génération invalide ou non pris en charge.",
+    "inputs.direct_only": "Seules les chansons originales de Flash sans audio de référence ni partition fournie sont prises en charge.",
+    "inputs.imported": "Paramètres chargés dans Créer. Les réglages d’exécution, comme la précision, restent inchangés."
+  },
+  "pt-BR": {
+    "inputs.import": "Importar parâmetros JSON",
+    "inputs.export": "Exportar parâmetros JSON",
+    "inputs.invalid": "Arquivo de parâmetros de geração inválido ou incompatível.",
+    "inputs.direct_only": "Apenas músicas originais do Flash sem áudio de referência ou partitura fornecida são aceitas.",
+    "inputs.imported": "Parâmetros carregados em Criar. Configurações de execução, como a precisão, não mudam."
+  },
+  "ru": {
+    "inputs.import": "Импорт параметров JSON",
+    "inputs.export": "Экспорт параметров JSON",
+    "inputs.invalid": "Недопустимый или неподдерживаемый файл параметров генерации.",
+    "inputs.direct_only": "Поддерживаются только оригинальные песни Flash без образца аудио или заданной партитуры.",
+    "inputs.imported": "Параметры загружены. Настройки исполнения, включая точность, не изменены."
+  },
+  "ar": {
+    "inputs.import": "استيراد إعدادات JSON",
+    "inputs.export": "تصدير إعدادات JSON",
+    "inputs.invalid": "ملف إعدادات التوليد غير صالح أو غير مدعوم.",
+    "inputs.direct_only": "يتم دعم أغاني Flash الأصلية فقط دون صوت مرجعي أو نوتة موسيقية محددة.",
+    "inputs.imported": "تم تحميل الإعدادات في قسم الإنشاء. تظل إعدادات التشغيل مثل الدقة دون تغيير."
+  },
+  "hi": {
+    "inputs.import": "जनरेशन सेटिंग्स JSON आयात करें",
+    "inputs.export": "जनरेशन सेटिंग्स JSON निर्यात करें",
+    "inputs.invalid": "अमान्य या असमर्थित जनरेशन सेटिंग्स फ़ाइल।",
+    "inputs.direct_only": "केवल बिना संदर्भ ऑडियो या दिए गए स्कोर वाले मूल Flash गीत समर्थित हैं।",
+    "inputs.imported": "सेटिंग्स क्रिएट में लोड हुईं। प्रिसिजन जैसी रनटाइम सेटिंग्स अपरिवर्तित हैं।"
+  }
+})) Object.assign(TEXT[locale], labels);
 Object.assign(SERVER_TEXT, serverTranslations);
 
 // The names are shared with the desktop setup page through locale.js.
