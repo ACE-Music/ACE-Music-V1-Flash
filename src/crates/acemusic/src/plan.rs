@@ -496,7 +496,24 @@ pub fn for_rocm(os: &str, total_bytes: u64, free_bytes: Option<u64>) -> Plan {
 pub fn recommend(hardware: &Hardware) -> Option<Plan> {
     let gpu = hardware.gpu()?;
     match gpu.vendor {
-        "nvidia" => Some(for_gpu(gpu.total_bytes, gpu.free_bytes, gpu.family)),
+        "nvidia" => {
+            let mut plan = for_gpu(gpu.total_bytes, gpu.free_bytes, gpu.family);
+            // On Windows, Turing's 8 GB streamed low-memory plan has been reported
+            // to hang or fail in the vLLM pause handshake. Staged mode worked on
+            // that same RTX 2080 (issue #92); keep other GPU/OS plans unchanged.
+            if hardware.os == "windows" && gpu.family == Family::Turing && plan.tier == "8 GB" {
+                plan.staged = true;
+                plan.basis = Basis::Estimate;
+                plan.notes.retain(|note| {
+                    note != "This configuration was run on a larger GPU with part of its memory occupied."
+                });
+                plan.notes.push(
+                    "Staged generation is recommended on Windows Turing 8 GB cards after streamed low-memory warm-up failures were reported (issue #92)."
+                        .into(),
+                );
+            }
+            Some(plan)
+        }
         "apple" => Some(for_apple(&gpu.name)),
         "amd" => Some(for_rocm(hardware.os, gpu.total_bytes, gpu.free_bytes)),
         // A Moore Threads card runs a MUSA environment the user prepares with pip, not the
@@ -608,6 +625,39 @@ mod tests {
         assert_eq!(plan(8.0, Family::Unknown).precision, Precision::Int4);
         // Other rows keep their precision whatever the generation.
         assert_eq!(plan(10.0, Family::Blackwell).precision, Precision::Int8);
+    }
+
+    #[test]
+    fn windows_turing_eight_gib_recommends_staged_generation() {
+        let mut hardware = Hardware {
+            os: "windows",
+            arch: "x86_64",
+            ram_bytes: Some(32 << 30),
+            unified_memory: false,
+            gpus: vec![crate::hardware::Gpu {
+                index: 0,
+                vendor: "nvidia",
+                name: "RTX 2080".into(),
+                family: Family::Turing,
+                total_bytes: 8 * GIB,
+                free_bytes: None,
+                driver: None,
+            }],
+            simulated: false,
+        };
+        let staged = recommend(&hardware).unwrap();
+        assert!(staged.staged);
+        assert_eq!(staged.precision, Precision::Int4);
+        assert_eq!(staged.basis, Basis::Estimate);
+        assert!(staged.notes.iter().any(|note| note.contains("issue #92")));
+        hardware.os = "linux";
+        assert!(!recommend(&hardware).unwrap().staged);
+        hardware.os = "windows";
+        hardware.gpus[0].family = Family::Ampere;
+        assert!(!recommend(&hardware).unwrap().staged);
+        hardware.gpus[0].family = Family::Turing;
+        hardware.gpus[0].total_bytes = 10 * GIB;
+        assert!(!recommend(&hardware).unwrap().staged);
     }
 
     #[test]
