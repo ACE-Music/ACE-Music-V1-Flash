@@ -152,6 +152,9 @@ function showGenerate() {
 }
 // Set when a cover was clicked: play as soon as the song's first audio is here.
 let autoplay=false;
+// Play was pressed on a finished song whose listening mix is still loading: the button
+// already shows pause, and the song starts when the mix is here.
+let playPending=false;
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
@@ -160,14 +163,14 @@ function showAudio(state, position, frontier) {
   $("back-audio").disabled = !isReady;
   $("seek").disabled = !isReady;
   // Replacing the icon under the pointer between press and release would swallow the click.
-  const icon = player.requested ? "pause" : "play";
+  const icon = player.requested || playPending ? "pause" : "play";
   if ($("play").dataset.icon !== icon) { $("play").dataset.icon = icon; $("play").innerHTML = ICON[icon]; }
   if (player.requested) pulse();
   // The cover of the song that is playing shows a pause mark.
   document.querySelectorAll(".cover-play").forEach((button)=>{
-    button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
+    button.dataset.playing=String(button.dataset.session===active?.id && (player.requested || playPending));
   });
-  $("audio-state").textContent = isReady ? t("player."+state) : t(active ? "now.waiting" : "now.empty");
+  $("audio-state").textContent = playPending ? t("player.loading") : isReady ? t("player."+state) : t(active ? "now.waiting" : "now.empty");
   $("clock").textContent = clock(position);
   $("clock-total").textContent = clock(frontier);
   $("seek").style.setProperty("--played",`${frontier ? 100*position/frontier : 0}%`);
@@ -506,7 +509,7 @@ showView(stored("view-mode")||"list");
 async function playSong(id) {
   secureAudioNotice();
   try {
-    if(active?.id===id) { await player.toggle(); return; }
+    if(active?.id===id) { if(player.frontier>0) pressPlay(); return; }
     player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
     autoplay=true;
     openVersion(await (await api(`/api/sessions/${id}`)).json());
@@ -563,7 +566,7 @@ $("previous").innerHTML=ICON.previous;
 $("next").innerHTML=ICON.next;
 $("previous").onclick=()=>{ const id=neighbour(-1); if(id) playSong(id); };
 $("next").onclick=()=>{ const id=neighbour(1); if(id) playSong(id); };
-$("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
+$("song-cover-play").onclick=$("bar-cover-play").onclick=(event)=>{ if(player.frontier>0) pressPlay(event); };
 $("song-title").onchange=()=>updateSong(active.id,{title:$("song-title").value.trim()}).catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
@@ -912,6 +915,8 @@ for(const [id,key] of [["song-caption","caption"],["song-lyrics","lyrics"]]) {
 
 // The states a song stays in until someone acts on it.
 const SETTLED=["complete","paused","stopped","failed"];
+// Audio is read 30 s at a time (the service sends at most 32 s per request).
+const RANGE=1440000;
 
 // While catching up, the page follows the server's current status. Old status
 // events still finish the audio stream, but must not change the controls.
@@ -925,6 +930,12 @@ async function consume(event, version, token, replay=false) {
     if (autoplay&&event.status!=="running"&&player.frontier>0) { autoplay=false; player.toggle(); }
     if (event.status==="complete"||event.status==="stopped") {
       player.finish();
+      // The song was made while this page followed it: fetch its listening mix now, so
+      // Play does not wait for it. It replaces the live mix at once unless the song is
+      // playing; then the next play, seek or replay swaps it in.
+      if (!replay && version.mix==="preview" && player.frontier>0) {
+        loadTrack(version, token).then(()=>{ if (!player.requested && !playPending) useTrack(version, token); }).catch(()=>{});
+      }
       // The finished song gets its final cover, drawn from its audio.
       api(`/api/sessions/${version.id}`).then((response)=>response.json()).then((saved)=>{
         version.song=saved.song;
@@ -991,8 +1002,8 @@ async function consume(event, version, token, replay=false) {
     }
   }
   if (event.event==="audio") {
-    for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=480000) {
-      const end=Math.min(start+480000,event.end);
+    for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=RANGE) {
+      const end=Math.min(start+RANGE,event.end);
       const response=await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=${version.mix}`);
       const values=new Float32Array(await response.arrayBuffer());
       if (token!==epoch) return;
@@ -1088,6 +1099,7 @@ function displayVersion(version, fresh=false) {
   scoreTranscribed=false;
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
+  playPending=false;
   player.reset(); score.reset();
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
@@ -1168,43 +1180,69 @@ for(const step of document.querySelectorAll(".count .step")) step.onclick=()=>{
 };
 $("pause").onclick=()=>control(active?.status==="paused"?"resume":"pause");
 $("stop").onclick=()=>control("stop");
+// A finished song plays its listening mix (the loudness of a download). It is read several
+// ranges at a time; reading one 10 s range after another made the first Play of a
+// five-minute song wait about 20 s.
+function loadTrack(version, token) {
+  if (!version.trackLoad) {
+    const frames = Math.round(player.frontier * 48000);
+    const ranges = [];
+    for (let start = 0; start < frames; start += RANGE) ranges.push([start, Math.min(start + RANGE, frames)]);
+    version.trackLoad = (async () => {
+      const chunks = new Array(ranges.length);
+      let next = 0;
+      const read = async () => {
+        while (next < ranges.length && token === epoch) {
+          const index = next++, [start, end] = ranges[index];
+          const response = await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=track`);
+          chunks[index] = {kind:"chunk", start, end, samples: new Float32Array(await response.arrayBuffer())};
+        }
+      };
+      await Promise.all(Array.from({length: Math.min(4, ranges.length)}, read));
+      return token === epoch ? chunks : null;
+    })();
+    version.trackLoad.catch(() => { if (epoch === token) version.trackLoad = null; });
+  }
+  return version.trackLoad;
+}
+// Swap in the listening mix; the playback and edit positions stay.
+async function useTrack(version, token) {
+  if (version?.mix !== "preview" || !player.finished) return;
+  const chunks = await loadTrack(version, token);
+  if (!chunks || token !== epoch || version.mix !== "preview") return;
+  player.replaceRecording(chunks);
+  version.mix = "track";
+  version.trackLoad = null;
+}
 // Keep the live stream playing until the listener starts, seeks or replays the finished song.
 async function withReplayMix(action) {
   const version = active, token = epoch;
   try {
-    if (version?.mix === "preview" && player.finished) {
-      if (!version.trackLoad) {
-        const frames = Math.round(player.frontier * 48000);
-        version.trackLoad = (async () => {
-          const chunks = [];
-          for (let start = 0; start < frames; start += 480000) {
-            const end = Math.min(start + 480000, frames);
-            const response = await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=track`);
-            const samples = new Float32Array(await response.arrayBuffer());
-            if (token !== epoch) return;
-            chunks.push({kind:"chunk", start, end, samples});
-          }
-          player.replaceRecording(chunks);
-          version.mix = "track";
-        })().finally(() => { if (epoch === token) version.trackLoad = null; });
-      }
-      await version.trackLoad;
-    }
+    await useTrack(version, token);
     if (epoch === token) await action();
   } catch (e) {
     if (epoch === token) error(e.message);
   }
 }
 
-$("play").onclick=(event)=>{
-  if (event.isTrusted && !player.requested) mark("audio_play_requested");
+// Play and pause. Pressed again while the finished song's mix is loading, it cancels the
+// start instead of starting the song and pausing it at once.
+function pressPlay(event) {
   secureAudioNotice();
-  if (player.requested) player.toggle().catch((e)=>error(e.message));
-  else {
-    const ready = player.initialize();
-    withReplayMix(async () => { await ready; await player.toggle(); });
-  }
-};
+  if (player.requested) { player.toggle().catch((e)=>error(e.message)); return; }
+  if (playPending) { playPending=false; showAudio(...audioView); return; }
+  if (event?.isTrusted) mark("audio_play_requested");
+  const ready = player.initialize();
+  playPending = true;
+  showAudio(...audioView);
+  withReplayMix(async () => {
+    await ready;
+    if (!playPending) return;
+    playPending = false;
+    await player.toggle();
+  }).finally(() => { playPending=false; showAudio(...audioView); });
+}
+$("play").onclick=pressPlay;
 $("replay").onclick=()=>{
   const ready = player.initialize();
   withReplayMix(async () => { await ready; await player.replay(); });

@@ -141,6 +141,41 @@ test('Stop during PCM replay keeps the stopped state and loads each chunk once',
   assert.equal(ctx.player.finished, true);
 });
 
+test('Play on a finished song reads its mix once, and a second press cancels the start', async () => {
+  const releases = [];
+  const reads = [];
+  const ctx = vm.createContext({
+    epoch: 1, RANGE: 1440000, playPending: false, audioView: ['paused', 0, 70],
+    active: { id: 'A', mix: 'preview' },
+    api: url => { reads.push(url); return new Promise(resolve => releases.push(resolve)); },
+    error(message) { assert.fail(message); }, mark() {}, secureAudioNotice() {}, showAudio() {},
+    player: {
+      frontier: 70, finished: true, requested: false, toggles: 0, replaced: null,
+      initialize: async () => {}, async toggle() { this.toggles++; this.requested = !this.requested; },
+      replaceRecording(chunks) { this.replaced = chunks; },
+    },
+  });
+  vm.runInContext(section('function loadTrack(', '$("play").onclick=pressPlay;'), ctx);
+  ctx.pressPlay();
+  assert.equal(ctx.playPending, true);
+  await nextTurn();
+  // 70 s is three ranges of 30 s, requested together.
+  assert.equal(reads.length, 3);
+  ctx.pressPlay();
+  assert.equal(ctx.playPending, false);
+  for (const release of releases) release({ arrayBuffer: async () => new ArrayBuffer(8) });
+  for (let turn = 0; turn < 4; turn++) await nextTurn();
+  assert.equal(ctx.active.mix, 'track');
+  assert.equal(JSON.stringify(ctx.player.replaced.map(chunk => [chunk.start, chunk.end])),
+    JSON.stringify([[0, 1440000], [1440000, 2880000], [2880000, 3360000]]));
+  assert.equal(ctx.player.toggles, 0);
+  // With the mix here, Play starts at once and reads nothing again.
+  ctx.pressPlay();
+  for (let turn = 0; turn < 2; turn++) await nextTurn();
+  assert.equal(ctx.player.toggles, 1);
+  assert.equal(reads.length, 3);
+});
+
 test('history confirms deletion by ID without opening the orphan or clearing playback', async () => {
   const deleted = [];
   const ctx = page(async url => {
