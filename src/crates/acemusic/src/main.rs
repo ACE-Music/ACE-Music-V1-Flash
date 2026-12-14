@@ -111,14 +111,14 @@ fn download_optional(
 fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> anyhow::Result<i32> {
     use acemusic::fetch::{self, Hub, Source};
     use acemusic::plan::{Precision, Runtime};
-    let selection = args::model_selection(options, &serde_json::Value::Null)?;
+    let saved = acemusic::settings::read();
+    let selection = args::provision_selection(options, &saved["launch"])?;
     if selection.any() {
         return download_optional(options, selection);
     }
     let gib = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
     let json = options.get_flag("json");
     let quiet = options.get_flag("quiet") || json;
-    let saved = acemusic::settings::read();
     let plan = acemusic::plan::recommend(&acemusic::hardware::detect());
     let runtime = plan.as_ref().map_or(Runtime::Vllm, |plan| plan.runtime);
     // As the service decides: a flag, the saved manual choice, the recommendation.
@@ -434,10 +434,20 @@ fn run() -> anyhow::Result<i32> {
         return Ok(0);
     };
     if name == "setup" {
-        let selection = args::model_selection(options, &serde_json::Value::Null)?;
+        let saved = acemusic::settings::read();
+        let selection = args::provision_selection(options, &saved["launch"])?;
+        let install_model = ["model", "step-lm", "step-dit", "step-vae"]
+            .iter()
+            .any(|name| options.value_source(name) == Some(clap::parser::ValueSource::CommandLine));
+        // An inherited recipe selects the environment but does not request new weights.
+        let explicit = if install_model {
+            selection
+        } else {
+            Default::default()
+        };
         let extra = acemusic::addons::Addons {
             sheetsage2: options.get_flag("sheetsage2"),
-            ..selection
+            ..explicit
         };
         if selection.any() && options.get_flag("with-drafter") {
             anyhow::bail!("A drafter requires Flash");
@@ -453,7 +463,6 @@ fn run() -> anyhow::Result<i32> {
         };
         let mut report = serde_json::json!({"ready":true});
         if extra.any() {
-            let saved = acemusic::settings::read();
             let root = model_directory(options, &saved)?;
             let mut last = String::new();
             extra.setup(
@@ -472,7 +481,7 @@ fn run() -> anyhow::Result<i32> {
             if extra.sheetsage2 {
                 values["sheetsage2"] = serde_json::json!(root.join("sheetsage2"));
             }
-            if selection.any() {
+            if install_model && selection.any() {
                 let mut recipe = serde_json::json!({"model":"yue2"});
                 if selection.step10 {
                     recipe["model"] = acemusic::addons::STEP10_MODEL.into();
@@ -511,7 +520,11 @@ fn run() -> anyhow::Result<i32> {
             report["yue2"] = extra.yue2.into();
             report["sheetsage2"] = extra.sheetsage2.into();
         }
-        let python = if selection.step10 {
+        let python = if selection.any() && !install_model {
+            let runtime =
+                acemusic::runtime::Launch::resolve(&serde_json::Value::Null, &saved["launch"]);
+            Some(runtime.executor.prepare(progress)?)
+        } else if selection.step10 {
             acemusic::runtime::Profile::Step10.preferred().python()
         } else if selection.step.is_some() {
             acemusic::runtime::Profile::Step15.preferred().python()
