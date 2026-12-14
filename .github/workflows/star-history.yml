@@ -1,0 +1,39 @@
+name: Star history
+
+# Redraws the README's star-history chart every hour from the GitHub API and
+# force-pushes it as a single commit to the `star-history` branch, so main's
+# history stays clean. The README loads the SVGs from that branch through
+# github.com, which GitHub's image proxy does not cache for a day.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: star-history
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Draw the chart
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/star_history.py "$GITHUB_REPOSITORY" out
+      - name: Push to the star-history branch
+        run: |
+          cd out
+          git init -q -b star-history
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add star-history-light.svg star-history-dark.svg
+          git commit -q -m "Star history chart"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" star-history

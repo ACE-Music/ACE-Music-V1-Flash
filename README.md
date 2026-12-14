@@ -188,8 +188,8 @@ Flash builds on looped transformers, Qwen3.5, DSpark, YuE2, εar-VAE2, SheetSage
 
 <a href="https://www.star-history.com/?repos=ace-music%2Face-music-v1-flash&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=ace-music/ace-music-v1-flash&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/ACE-Music/ACE-Music-V1-Flash/raw/star-history/star-history-dark.svg" />
+   <source media="(prefers-color-scheme: light)" srcset="https://github.com/ACE-Music/ACE-Music-V1-Flash/raw/star-history/star-history-light.svg" />
+   <img alt="Star History Chart" src="https://github.com/ACE-Music/ACE-Music-V1-Flash/raw/star-history/star-history-light.svg" width="100%" />
  </picture>
 </a>
