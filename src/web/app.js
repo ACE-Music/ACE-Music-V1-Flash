@@ -1046,7 +1046,6 @@ function openVersion(version, fresh=false) {
   else Object.assign(versions.get(version.id),version);
   version=versions.get(version.id);
   version.cursor=0;
-  version.trackLoad=null;
   version.mix=["complete","stopped"].includes(version.status) ? "track" : "preview";
   displayVersion(version,fresh);
   watch(version,epoch,0,SETTLED.includes(version.status));
@@ -1168,53 +1167,21 @@ for(const step of document.querySelectorAll(".count .step")) step.onclick=()=>{
 };
 $("pause").onclick=()=>control(active?.status==="paused"?"resume":"pause");
 $("stop").onclick=()=>control("stop");
-// Keep the live stream playing until the listener starts, seeks or replays the finished song.
-async function withReplayMix(action) {
-  const version = active, token = epoch;
-  try {
-    if (version?.mix === "preview" && player.finished) {
-      if (!version.trackLoad) {
-        const frames = Math.round(player.frontier * 48000);
-        version.trackLoad = (async () => {
-          const chunks = [];
-          for (let start = 0; start < frames; start += 480000) {
-            const end = Math.min(start + 480000, frames);
-            const response = await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=track`);
-            const samples = new Float32Array(await response.arrayBuffer());
-            if (token !== epoch) return;
-            chunks.push({kind:"chunk", start, end, samples});
-          }
-          player.replaceRecording(chunks);
-          version.mix = "track";
-        })().finally(() => { if (epoch === token) version.trackLoad = null; });
-      }
-      await version.trackLoad;
-    }
-    if (epoch === token) await action();
-  } catch (e) {
-    if (epoch === token) error(e.message);
-  }
-}
-
+// Keep the PCM mix chosen when the song was opened. A live preview stays a
+// preview for this visit; opening a finished song uses its final track mix.
+// Seeking must not download and replace the entire recording or change its level.
 $("play").onclick=(event)=>{
   if (event.isTrusted && !player.requested) mark("audio_play_requested");
   secureAudioNotice();
-  if (player.requested) player.toggle().catch((e)=>error(e.message));
-  else {
-    const ready = player.initialize();
-    withReplayMix(async () => { await ready; await player.toggle(); });
-  }
+  player.toggle().catch((e)=>error(e.message));
 };
-$("replay").onclick=()=>{
-  const ready = player.initialize();
-  withReplayMix(async () => { await ready; await player.replay(); });
-};
-$("back-audio").onclick=()=>withReplayMix(()=>player.seek(player.position-10));
+$("replay").onclick=()=>player.replay().catch((e)=>error(e.message));
+$("back-audio").onclick=()=>player.seek(player.position-10);
 $("waveform").onclick=(event)=>{
   const bounds=$("waveform").getBoundingClientRect();
   const duration=player.finished?Math.max(1,player.frontier):Math.max(10,player.frontier);
   const position=(event.clientX-bounds.left)*duration/bounds.width;
-  withReplayMix(()=>player.seek(position));
+  player.seek(position);
 };
 $("play-score").onclick=(event)=>{
   if (event.isTrusted && !score.wanted) mark("abc_play_requested");
@@ -1225,7 +1192,7 @@ $("seek").onpointerup=()=>{ seeking=false; };
 $("seek").onpointercancel=()=>{ seeking=false; };
 $("seek").oninput=(e)=>{
   const position=Number(e.target.value);
-  withReplayMix(()=>player.seek(position));
+  player.seek(position);
   $("cut").value=(Math.floor(Number(e.target.value)*25/2)*2/25).toFixed(2);
   player.cut=Number($("cut").value);
   player.draw();

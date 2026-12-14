@@ -109,3 +109,33 @@ test('prompt source filters compose with search, language and genre, and leave s
   page.filters.source = 'mine';
   assert.deepEqual(page.pool(), page.mine);
 });
+
+test('finished preview seeks and replays its buffered recording without a mix reload', async () => {
+  const source = read('app.js');
+  const fields = new Map(), calls = [];
+  const get = id => {
+    if (!fields.has(id)) fields.set(id, { getBoundingClientRect: () => ({ left: 0, width: 100 }) });
+    return fields.get(id);
+  };
+  const active = { id: 'song', mix: 'preview' };
+  const player = {
+    finished: true, frontier: 180, position: 50, requested: false,
+    seek(position) { calls.push(['seek', position]); },
+    async toggle() { calls.push(['toggle']); },
+    async replay() { calls.push(['replay']); },
+    draw() {},
+  };
+  vm.runInNewContext(
+    source.slice(source.indexOf('// Keep the PCM mix chosen'), source.indexOf('$("play-score").onclick')) +
+    source.slice(source.indexOf('$("seek").onpointerdown'), source.indexOf('$("cut").oninput')),
+    { $: get, player, active, mark() {}, secureAudioNotice() {}, error: assert.fail,
+      api() { assert.fail('replay must not fetch PCM again'); } }
+  );
+  get('seek').oninput({ target: { value: '80' } });
+  get('waveform').onclick({ clientX: 50 });
+  get('back-audio').onclick();
+  await get('play').onclick({ isTrusted: true });
+  await get('replay').onclick();
+  assert.deepEqual(calls, [['seek', 80], ['seek', 90], ['seek', 40], ['toggle'], ['replay']]);
+  assert.equal(active.mix, 'preview');
+});
