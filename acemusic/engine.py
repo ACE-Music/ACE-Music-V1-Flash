@@ -195,6 +195,9 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # Listening gains of finished songs, measured once per recording (track_gain).
+        self.gain_lock = Lock()
+        self.gains = {}
         self.warmup_started = perf_counter()
         self.warmup_finished = None
         self.info = {
@@ -526,8 +529,31 @@ class Executor:
                 self.thread = Thread(target=self.bootstrap)
                 self.thread.start()
             return {"accepted": True}
+        if op == "pcm":
+            # Playback reads saved audio and writes its own range file. It must not wait
+            # behind a transcription or an export, which hold the media lock for minutes.
+            return self.media(op, data)
         with self.media_lock:
             return self.media(op, data)
+
+    def track_gain(self, song_id, recording, samples, audio):
+        """The listening gain of a song's first ``samples``, measured once per recording.
+
+        The page reads a finished song in ranges; measuring the whole song's loudness for
+        every range made the first Play of a five-minute song wait about 20 s."""
+        from .audio_output import track_gain
+
+        stat = recording.stat()
+        key = (song_id, samples, stat.st_size, stat.st_mtime_ns)
+        with self.gain_lock:
+            gain = self.gains.get(key)
+        if gain is None:
+            gain = track_gain(audio)
+            with self.gain_lock:
+                if len(self.gains) >= 64:
+                    self.gains.pop(next(iter(self.gains)))
+                self.gains[key] = gain
+        return gain
 
     def start_assignment(self, data):
         """Run only the group assigned by Rust; this adapter has no pending queue."""
@@ -729,7 +755,6 @@ class Executor:
         from .audio_output import (
             committed_pcm,
             processed_range,
-            track_gain,
             write_audio,
         )
         from .cover.library import SheetSage2, decode_audio, read_tags, environment_python
@@ -773,7 +798,11 @@ class Executor:
             return {"file": path.name}
         if op == "pcm":
             start, end = data["start"], data["end"]
-            samples = processed_range(audio, start, end, track_gain(audio)) if data["track"] else audio[start:end]
+            if data["track"]:
+                gain = self.track_gain(data["id"], recording, data.get("samples", 0), audio)
+                samples = processed_range(audio, start, end, gain)
+            else:
+                samples = audio[start:end]
             path = directory / data["file"]
             samples.astype("<f4").tofile(path)
             return {"file": path.name}
@@ -904,7 +933,9 @@ def main():
         executor.thread = Thread(target=executor.bootstrap)
         executor.thread.start()
     # Bound slow media work separately, leaving cancellation input responsive during transcription.
-    slow = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media")
+    # Playback ranges skip the media lock, so they get workers of their own beside a
+    # transcription or an export.
+    slow = ThreadPoolExecutor(max_workers=4, thread_name_prefix="media")
 
     def respond(message):
         try:

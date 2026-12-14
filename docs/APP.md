@@ -98,7 +98,7 @@ Saved prompts can be renamed, edited and deleted under **Mine**. The command sha
 
 ## Listen and download
 
-The player at the bottom plays the current song: play and pause, previous and next song, back 10 seconds, from the start, and like or dislike. While a song is being generated, the page shows how many seconds are ready to play.
+The player at the bottom plays the current song: play and pause, previous and next song, back 10 seconds, from the start, and like or dislike. While a song is being generated, the page shows how many seconds are ready to play. When it is done, the page fetches the song at the loudness of a download in the background, so **Play** starts at once; pressed while that is still loading, **Play** shows **Loading the song…** and starts when it is ready, and pressing it again cancels.
 
 In **Current song**:
 
