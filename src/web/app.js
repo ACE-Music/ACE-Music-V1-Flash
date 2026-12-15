@@ -426,7 +426,14 @@ $("nudge-go").onclick=settleNudge;        // the link opens in its own tab
 $("nudge-never").onclick=settleNudge;
 $("nudge-later").onclick=hideNudge;
 // Saving a song to a file is a good moment as well.
-$("download").addEventListener("click",()=>nudge("star","song"));
+$("download").addEventListener("click",event=>{
+  nudge("star","song");
+  // Give the native Save As dialog a title before the first HTTP request.
+  const link=event.currentTarget;
+  if (DESKTOP_CLIENT && link.href) {
+    link.hash=new URLSearchParams({title:active?.song?.title||""}).toString();
+  }
+});
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};

@@ -407,6 +407,7 @@ fn main() {
             app.manage(Current(Mutex::new(labels)));
             let handle = app.handle().clone();
             let downloads = app.handle().clone();
+            let audio = downloads.clone();
             let download_origin = origin.clone();
             let links = app.handle().clone();
             let setup = app.handle().clone();
@@ -420,6 +421,12 @@ fn main() {
                 // The shell does not use native file drops.
                 .disable_drag_drop_handler()
                 .on_navigation(move |url| {
+                    // The service encodes audio before returning any headers. Stop the
+                    // navigation here so a cancelled Save As never starts an export.
+                    if let Some((source, name)) = download::audio_export(url, &origin) {
+                        download::save(audio.clone(), source, name);
+                        return false;
+                    }
                     // The HTTP page can navigate back to setup. Only the bundled
                     // launcher may call native download or installation commands.
                     if url.origin() == origin && url.path() == "/__desktop/setup" {

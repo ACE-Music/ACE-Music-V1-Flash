@@ -436,3 +436,18 @@ test('compact layouts keep the library row delete action visible', () => {
   assert.ok(!css.includes('.song-rate { display:none }'));
   assert.match(css, /\.song-rate \.rate:not\(\.row-delete\) \{ display:none \}\s*\.song-rate \.row-delete \{ opacity:1 \}/);
 });
+
+test('only desktop audio links carry a Save As suggestion', () => {
+  for (const desktop of [false, true]) {
+    let click;
+    const link = new URL('http://localhost/api/sessions/id/flac');
+    vm.runInNewContext(section('$("download").addEventListener("click"', "// The header's own star"), {
+      $: () => ({ addEventListener: (_, fn) => { click = fn; } }),
+      nudge() {}, DESKTOP_CLIENT: desktop, URLSearchParams,
+      active: { song: { title: '音楽 #1 & 2' } },
+    });
+    click({ currentTarget: link });
+    assert.equal(link.pathname, '/api/sessions/id/flac');
+    assert.equal(new URLSearchParams(link.hash.slice(1)).get('title'), desktop ? '音楽 #1 & 2' : null);
+  }
+});
