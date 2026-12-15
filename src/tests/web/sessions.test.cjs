@@ -359,3 +359,28 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
   vm.runInContext('scoreTranscribed=true', ctx);
   assert.equal(ctx.modelScore(), false);
 });
+
+test('portable generation inputs round-trip without local paths or automatic generation', () => {
+  const ctx = vm.createContext({t: key => key});
+  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const source = {caption:'Folk',lyrics:'[Verse] Hello',abc:false,music:true,streaming:false,
+    seed:123,duration:280,max_duration:600,bpm:96,sampler:'ab3',steps:15,redo:16,
+    concurrency:3,score_batch:4,cfg_scale:1,keyscale:'Eb major',timesignature:'4',
+    flash_precision:'8-bit',loop_depth:3,fixed_window:true,folder:'/private/path'};
+  const saved=ctx.generationInputFile(source);
+  assert.equal(saved.version,1);
+  assert.equal(saved.runtime.flash_precision,'8-bit');
+  assert.equal(saved.runtime.loop_depth,3);
+  assert.equal(saved.options.folder,undefined);
+  assert.equal(saved.options.flash_precision,undefined);
+  assert.equal(saved.options.streaming,false);
+  assert.equal(saved.options.abc,false);
+  const loaded=ctx.readGenerationInputFile(JSON.stringify(saved));
+  assert.deepEqual(JSON.parse(JSON.stringify(loaded)),JSON.parse(JSON.stringify(saved.options)));
+  assert.throws(()=>ctx.generationInputFile({...source,reference_id:'other'}),/inputs.direct_only/);
+  assert.throws(()=>ctx.generationInputFile({...source,model:'yue2'}),/inputs.direct_only/);
+  assert.throws(()=>ctx.readGenerationInputFile('not JSON'),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,version:2})),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,streaming:'false'}})),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,duration:601}})),/inputs.invalid/);
+});
