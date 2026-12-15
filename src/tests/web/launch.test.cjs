@@ -149,6 +149,46 @@ test('the composer identifies the running model independently of pending setting
   }
 });
 
+test('LoRA uses the running model for discovery and retains tuning on load and unload', async () => {
+  const page = context();
+  const saved = { mode: 'manual', model: 'yue2', precision: 'int8', lora: '/private/a.safetensors', lora_scale: 0.75 };
+  const requests = [];
+  let restarts = 0;
+  Object.assign(page, {
+    lastInfo: {model: 'yue2'}, t: key => key, serverText: String,
+    reloadAfterRestart() { restarts++; },
+    async api(route, data) {
+      if (route === '/api/launch') return { json: () => ({saved}) };
+      assert.equal(route, '/api/settings');
+      if (data) requests.push(data.launch);
+      return { json: () => ({ models: '/models', audio: '/audio' }) };
+    },
+  });
+  page.$('lora-dialog').showModal = () => {};
+  page.$('lora-path').focus = () => {};
+  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  await page.$('lora-open').onclick();
+  const link = new URL(page.$('lora-community').href);
+  assert.equal(link.searchParams.get('search'), 'YuE2 LoRA');
+  assert.equal(page.$('lora-path').value, saved.lora);
+  assert.equal(page.$('lora-scale').value, 0.75);
+  page.$('lora-path').value = ' /new/style.safetensors ';
+  page.$('lora-scale').value = '0.5';
+  await page.$('lora-form').onsubmit({ preventDefault() {} });
+  assert.deepEqual({...requests[0]}, {...saved, lora: '/new/style.safetensors', lora_scale: 0.5});
+  await page.$('lora-open').onclick();
+  await page.$('lora-remove').onclick();
+  assert.equal(requests[1].lora, null);
+  assert.equal('lora_scale' in requests[1], false);
+  assert.equal(requests[1].precision, 'int8');
+  assert.equal(restarts, 2);
+
+  page.lastInfo = { model: 'ace-step-1.5', step_dit: 'xl-sft' };
+  await page.$('lora-open').onclick();
+  const xl = new URL(page.$('lora-community').href);
+  assert.equal(xl.searchParams.get('search'), 'acestep-1.5-xl-sft LoRA');
+});
+
 test('only ACE-Step 1.5 offers a streaming choice among additional models', () => {
   const page = context();
   const elements = {

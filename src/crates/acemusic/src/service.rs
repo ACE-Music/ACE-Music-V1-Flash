@@ -478,7 +478,7 @@ impl Service {
             // (e.g. /tmp on macOS). Compare its resolved path after startup too.
             let same_path = matches!(
                 name.as_str(),
-                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands"
+                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands" | "lora"
             ) && value
                 .as_str()
                 .and_then(|path| fs::canonicalize(path).ok())

@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -14,6 +16,30 @@ from acemusic.options import validate_options
 
 
 class EngineBoundary(unittest.TestCase):
+    def test_child_diagnostics_cannot_corrupt_the_supervisor_pipe(self):
+        # Exercise the real descriptors in a subprocess, leaving the test runner alone.
+        script = """
+import os
+import subprocess
+import sys
+from acemusic.engine import protocol_output
+
+with protocol_output() as output:
+    os.write(1, b'native log\\n')
+    subprocess.run([sys.executable, '-c', 'print("worker log")'], check=True)
+    print('{"version":1}', file=output)
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.splitlines(), ['{"version":1}'])
+        self.assertIn("native log", result.stderr)
+        self.assertIn("worker log", result.stderr)
+
     def test_pcm_ranges_reuse_gain_only_for_the_same_recording(self):
         from acemusic import audio_output
 

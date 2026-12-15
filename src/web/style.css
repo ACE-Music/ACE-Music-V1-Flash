@@ -161,6 +161,18 @@ summary::-webkit-details-marker { display:none }
 #generation-model::after { content:""; width:5px; height:5px; flex:none; border:solid var(--dim);
   border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
 #generation-model[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg) }
+#lora-open { max-width:150px; padding:0 10px; height:28px; font-size:12px; overflow:hidden; text-overflow:ellipsis }
+#lora-open.active,.song-source[data-lora]::after { color:#bad0ff; background:#1b2847 }
+.song-source[data-lora]::after { content:"LoRA"; padding:1px 6px; border-radius:6px; font-size:11px }
+#lora-dialog { width:min(28rem,92vw); padding:22px; border:1px solid var(--line); border-radius:var(--r-panel);
+  background:var(--surface); color:var(--text); overflow-wrap:anywhere }
+#lora-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#lora-form { display:grid; gap:15px; grid-template-columns:minmax(0,1fr) }
+#lora-form .section-head { margin:0; flex-wrap:wrap }
+#lora-form label:last-of-type { display:flex; align-items:center; justify-content:space-between }
+#lora-form #lora-scale { width:90px }
+.lora-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px }
+#lora-remove { margin-inline-end:auto }
 #model-switcher { margin:-6px 0 18px }
 #installed-models { display:grid; gap:4px; max-height:224px; overflow:auto; border-radius:14px }
 #installed-models button { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 8px;

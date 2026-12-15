@@ -82,6 +82,7 @@
           <h1 id="compose-title" data-i18n="compose.title">创作</h1>
           <button type="button" id="generation-model" dir="ltr" hidden
             aria-expanded="false" aria-controls="model-switcher" data-i18n-attr="title:settings.generation_model"></button>
+          <button type="button" id="lora-open" aria-haspopup="dialog" hidden>LoRA ＋</button>
         </div>
         <div class="head-tools">
         <button type="button" id="random" class="quiet glyph" data-i18n-attr="title:compose.random;aria-label:compose.random"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.6"/><circle class="pip" cx="5.6" cy="5.6" r=".95"/><circle class="pip" cx="10.4" cy="5.6" r=".95"/><circle class="pip" cx="8" cy="8" r=".95"/><circle class="pip" cx="5.6" cy="10.4" r=".95"/><circle class="pip" cx="10.4" cy="10.4" r=".95"/></svg></button>
@@ -404,6 +405,26 @@
       <p id="directories-note" class="hint" role="status" data-i18n="settings.hint">Flash · lm + dit + decoder</p>
       <button type="button" id="save-directories" class="primary" data-i18n="settings.save">保存并重启服务</button>
     </div>
+  </dialog>
+  <dialog id="lora-dialog" aria-labelledby="lora-title">
+    <form id="lora-form">
+      <div class="section-head">
+        <h2 id="lora-title" dir="ltr">LoRA</h2>
+        <a class="link" id="lora-community" target="_blank" rel="noopener noreferrer" data-i18n="lora.community">浏览社区 ↗</a>
+      </div>
+      <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
+        <input id="lora-path" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="…/my-style.safetensors">
+      </label>
+      <label><span data-i18n="lora.strength">强度</span>
+        <input id="lora-scale" type="number" required min="0" max="2" step="any" value="1">
+      </label>
+      <p id="lora-notice" class="hint" role="status"></p>
+      <div class="lora-actions">
+        <button type="button" id="lora-remove" data-i18n="lora.remove">卸载</button>
+        <button type="button" id="lora-cancel" data-i18n="song.cancel">取消</button>
+        <button type="submit" class="primary" id="lora-load" data-i18n="lora.load">加载 LoRA</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="switch-dialog" aria-labelledby="switch-title" aria-describedby="switch-target switch-notice">
     <h2 id="switch-title" data-i18n="model.switch">重启服务并切换模型？</h2>

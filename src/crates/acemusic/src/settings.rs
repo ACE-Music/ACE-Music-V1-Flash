@@ -24,7 +24,14 @@ pub fn read() -> Value {
 fn is_launch_field(name: &str) -> bool {
     matches!(
         name,
-        "mode" | "loop_depth" | "model" | "step_lm" | "step_dit" | "step_vae"
+        "mode"
+            | "loop_depth"
+            | "model"
+            | "step_lm"
+            | "step_dit"
+            | "step_vae"
+            | "lora"
+            | "lora_scale"
     )
 }
 
@@ -195,6 +202,22 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             }
             checked.insert(key.into(), value.clone());
         }
+    }
+    if let Some(path) = fields.get("lora").filter(|v| !v.is_null()) {
+        let path = path
+            .as_str()
+            .filter(|p| !p.trim().is_empty())
+            .context("Invalid LoRA path")?;
+        let scale = fields
+            .get("lora_scale")
+            .unwrap_or(&Value::from(1))
+            .as_f64()
+            .filter(|n| *n > 0.0 && *n <= 2.0)
+            .context("LoRA strength must be above 0 and at most 2")?;
+        checked.insert("lora".into(), path.into());
+        checked.insert("lora_scale".into(), scale.into());
+    } else if fields.contains_key("lora_scale") {
+        bail!("LoRA strength requires a path");
     }
     if mode != "manual" {
         return Ok(Value::Object(checked));

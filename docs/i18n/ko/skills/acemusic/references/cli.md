@@ -148,6 +148,10 @@ Options:
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>
           Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU [possible values: mlx, vllm, transformers, cpp, nanovllm]
+      --lora <lora>
+          Local LoRA .safetensors file or adapter folder
+      --lora-scale <lora-scale>
+          LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
@@ -241,6 +245,10 @@ Options:
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>
           Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU [possible values: mlx, vllm, transformers, cpp, nanovllm]
+      --lora <lora>
+          Local LoRA .safetensors file or adapter folder
+      --lora-scale <lora-scale>
+          LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>

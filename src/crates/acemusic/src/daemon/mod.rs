@@ -187,6 +187,11 @@ impl App {
         if self.profiles.lock().unwrap().active() {
             info["readiness"] = json!("profiling");
         }
+        // The listener can still answer while the old executor shuts down.
+        // Its intentional disconnect says nothing about the incoming model.
+        if self.restart.load(Ordering::Acquire) {
+            info["readiness"] = json!("warming");
+        }
         // Model capacity belongs to the internal executor contract, not the public HTTP schema.
         if let Some(fields) = info.as_object_mut() {
             fields.remove("max_batch");
@@ -491,6 +496,15 @@ impl App {
         if self.launch["model"].as_str().unwrap_or("flash") != model {
             bail!("Select the original generation model before resuming this song");
         }
+        let info = self.info.lock().unwrap();
+        let original = &job.options["lora"];
+        if ["sha256", "scale"]
+            .iter()
+            .any(|key| original[*key] != info["lora"][*key])
+        {
+            bail!("Select the original LoRA and strength before resuming this song");
+        }
+        drop(info);
         if matches!(model, "yue2" | acemusic::addons::STEP10_MODEL) {
             return Ok(());
         }
@@ -651,9 +665,10 @@ fn write_settings(values: &Value) -> Result<()> {
 
 pub fn serve(options: &ArgMatches) -> Result<i32> {
     let mut options = options.clone();
+    let mut lora_error = None;
     loop {
         let mut pending = None;
-        let code = match serve_once(&options, &mut pending) {
+        let code = match serve_once(&options, &mut pending, &mut lora_error) {
             Ok(code) => code,
             Err(error) => {
                 let Some(change) = pending else {
@@ -677,6 +692,7 @@ pub fn serve(options: &ArgMatches) -> Result<i32> {
 fn serve_once(
     options: &ArgMatches,
     pending: &mut Option<acemusic::settings::ModelSwitch>,
+    lora_error: &mut Option<String>,
 ) -> Result<i32> {
     // Bind before starting any model process: a duplicate listener must allocate no GPU memory.
     use acemusic::address;
@@ -796,7 +812,7 @@ fn serve_once(
     // Do this after acquiring the listener and library locks, so a second
     // invocation cannot undo a change while the first is warming up.
     if ![
-        "model", "commands", "step-lm", "step-dit", "step-vae", "models", "out",
+        "model", "commands", "step-lm", "step-dit", "step-vae", "models", "out", "lora",
     ]
     .iter()
     .any(|name| given(name))
@@ -976,15 +992,43 @@ fn serve_once(
         || given("step-lm")
         || given("step-dit")
         || given("step-vae")
+        || given("lora")
         || flash_override
     {
         chosen.report["model_source"] = json!("cli");
+    }
+    // Explicit model launches are independent of the desktop's saved adapter.
+    if !given("lora")
+        && chosen.report["model_source"] != "cli"
+        && let Some(path) = saved["launch"]["lora"].as_str()
+    {
+        launch_options["lora"] = json!(path);
+        launch_options["lora-scale"] = json!(
+            saved["launch"]["lora_scale"]
+                .as_f64()
+                .unwrap_or(1.0)
+                .to_string()
+        );
+    }
+    if let Some(path) = launch_options["lora"].as_str() {
+        chosen.arguments.extend([
+            "--lora".into(),
+            path.to_owned(),
+            "--lora-scale".into(),
+            launch_options["lora-scale"]
+                .as_str()
+                .context("Missing LoRA strength")?
+                .to_owned(),
+        ]);
     }
     chosen.report["step10_ready"] = json!(acemusic::addons::check_step10(&models).is_ok());
     chosen.report["yue2_ready"] = json!(yue2_ready);
     chosen.report["loop_depth"] = json!(loop_depth);
     chosen.report["loop_depth_source"] = json!(depth_source);
     chosen.report["saved"] = saved["launch"].clone();
+    if let Some(error) = lora_error.take() {
+        chosen.report["lora_error"] = json!(error);
+    }
     if let Some(log) = std::env::var_os("ACEMUSIC_SERVICE_LOG") {
         chosen.report["log"] = json!(PathBuf::from(log));
     }
@@ -1120,6 +1164,11 @@ fn serve_once(
     let result = api::serve(listener, app.clone());
     app.closing.store(true, Ordering::Release);
     let _ = scheduler.join();
+    if app.restart.load(Ordering::Acquire) {
+        *lora_error = app.info.lock().unwrap()["lora_error"]
+            .as_str()
+            .map(str::to_owned);
+    }
     app.engine().shutdown();
     if let Some(handle) = app.profile_thread.lock().unwrap().take() {
         let _ = handle.join();
