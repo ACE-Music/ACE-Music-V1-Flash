@@ -791,6 +791,19 @@ async function loadHistory(append=false) {
         button.onclick=()=>rate(item.id,item.rating,value);
         rating.append(button);
       }
+      // A finished song can be deleted from its row, without opening it first. The service
+      // refuses a song that is still being made, so its row offers no button.
+      if(SETTLED.includes(item.status)) {
+        const remove=$("delete-song").cloneNode(true);
+        remove.removeAttribute("id");
+        remove.removeAttribute("data-i18n-attr");
+        remove.className="glyph rate row-delete";
+        remove.disabled=false;
+        remove.title=t("song.delete");
+        remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
+        remove.onclick=()=>askDeleteSong(item.id,item.title,true);
+        rating.append(remove);
+      }
       li.append(rating);
     }
     historyOffset+=page.sessions.length;

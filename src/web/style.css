@@ -396,6 +396,12 @@ button svg { pointer-events:none }
 .song-rate { display:flex; gap:2px; padding-right:8px }
 .song-rate .rate { width:30px; height:30px; background:transparent }
 .song-rate .rate:not(:disabled):hover { background:var(--hover) }
+/* Delete sits with the ratings. It shows on the row under the pointer, the focused row and
+   the current song; touch screens always show it. */
+.song-rate .row-delete { opacity:0 }
+.song:hover .row-delete,.song:focus-within .row-delete,.song:has([aria-current=true]) .row-delete { opacity:1 }
+.song-rate .row-delete:not(:disabled):hover { color:var(--alarm) }
+@media (hover:none) { .song-rate .row-delete { opacity:1 } }
 /* Covers: a grid of large covers with the title under each. */
 #history-list[data-view=grid] { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px 12px }
 #history-list[data-view=grid] .day { grid-column:1/-1; padding-bottom:0 }
