@@ -1,36 +1,49 @@
-name: Mac desktop upgrade and bundled service
+name: Flash 0.2.1 Fedora RPM verification
 on:
   push:
     branches: [codex/flash-021-rc-checks]
+
 permissions:
-  contents: read
   actions: read
+  contents: read
+
 jobs:
-  upgrade:
-    runs-on: macos-latest
-    timeout-minutes: 12
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+        package: [rpm]
+    env:
+      PACKAGE: ${{ matrix.package }}
+      CASE: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Get signed updater archive and the corresponding disk images
+      - name: Fetch installer and CLI from the full build
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: '49483919513'
         run: |
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = 5ea44b700136fdbc12cf75cfc3f2048c5efa942f
-          gh release download v0.2.0 -D baseline -p ACE.Music_0.2.0_aarch64.dmg -p 'acemusic-darwin-arm64.tar.gz*'
-          gh run download "$RUN" -n cli-aarch64-apple-darwin -D candidate
-          gh run download "$RUN" -n desktop-aarch64-apple-darwin -D candidate
-          gh run download "$RUN" -n desktop-updater-aarch64-apple-darwin -D updater
-      - name: Launch both installed versions and check saved state
-        run: python -u .github/check_install.py upgrade
-      - name: Check the app embedded in the updater against the DMG
+          gh run download "$RUN" -n cli-x86_64-unknown-linux-gnu -D candidate
+          gh run download "$RUN" -n "desktop-$PACKAGE-x86_64-unknown-linux-gnu" -D candidate
+          if [[ "$CASE" == upgrade ]]; then
+            previous=ACE.Music_0.2.0_amd64.AppImage
+            if [[ "$PACKAGE" == rpm ]]; then previous=ACE.Music-0.2.0-1.x86_64.rpm; fi
+            gh release download v0.2.0 -D baseline -p "$previous" -p 'acemusic-linux-x86_64.tar.gz*'
+          fi
+      - name: Install RPM on a clean Fedora filesystem
+        if: matrix.package == 'rpm'
         run: |
-          tar -xzf 'updater/ACE Music.app.tar.gz' -C updater
-          for name in acemusic acemusic-desktop; do
-            cmp "updater/ACE Music.app/Contents/MacOS/$name" "$RUNNER_TEMP/flash-case/Desktop/ACE Music.app/Contents/MacOS/$name"
-          done
+          docker run --rm --volume "$PWD:/work:ro" --workdir /work --env CASE --env PACKAGE \
+            --env RUNNER_TEMP=/tmp fedora:44 bash -ec '
+              # Fetch only required dependencies. Keep Fedora package and repository checks.
+              dnf -y install python3 xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon tar gzip which
+              Xvfb :99 -screen 0 1440x900x24 &
+              export DISPLAY=:99
+              dbus-run-session -- python3 -u .github/check_install.py "$CASE"
+            '

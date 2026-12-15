@@ -98,7 +98,9 @@ def install_desktop(folder, dest, expected):
             print("Using AppImage extract-and-run mode")
     elif os.environ.get("PACKAGE") == "rpm":
         rpm, = folder.glob("*.rpm")
-        subprocess.run(["dnf", "-y", "install", rpm], check=True, timeout=360)
+        # Some hosted runners download the large WebKit dependency slowly.
+        subprocess.run(["dnf", "-y", "--setopt=install_weak_deps=False",
+                        "--setopt=max_parallel_downloads=15", "install", rpm], check=True, timeout=1020)
         package = subprocess.check_output(["rpm", "-qp", "--qf", "%{NAME}", rpm], text=True).strip()
         installed = subprocess.check_output(["rpm", "-q", "--qf", "%{VERSION}", package], text=True)
         assert installed == expected, installed
