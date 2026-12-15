@@ -131,8 +131,7 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
     let precision = explicit
         .or_else(|| {
             if runtime == Runtime::Mlx {
-                flash_mlx_width(&root, saved_mlx_width(&saved), automatic, false)
-                    .and_then(mlx_precision)
+                flash_mlx_width(&root, saved_mlx_width(&saved), false).and_then(mlx_precision)
             } else if automatic && saved["launch"]["mode"] == "manual" {
                 saved["launch"]["precision"]
                     .as_str()
