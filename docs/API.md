@@ -225,6 +225,23 @@ A song's `status` is one of:
 | `complete` | Finished |
 | `failed` | An error ended it; the last `error` event says why |
 
+### Preview and edit a Flash plan
+
+Send a description with `"abc": false` and `"music": false`, without a score.
+This creates a library entry with no audio. Read the final `metadata` event.
+For the song, send a new request with the original `caption`, lyrics and resolved seed.
+Copy the plan's description to `plan_caption` and set any of `language`, `bpm`,
+`duration`, `keyscale` and `timesignature`. Omit a field to let Flash choose it.
+Set `music` to true and select `abc` independently.
+
+The web page exports a UTF-8 JSON file with `format` set to
+`acemusic-generation-inputs`, `version` set to 1, and two objects.
+
+- `options` holds the direct Flash inputs for one song, including edited plan fields and a numeric seed. Exporting a draft resolves a random seed and displays it in the form.
+- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A missing or null `lora` means no adapter.
+
+Import checks the file (up to 64 KiB) and the current adapter's digest and strength before replacing the form. The adapter can have a different local filename. Import never starts generation or switches adapters. Uploads, covers and requests with a supplied score cannot be exported in this format.
+
 ### `GET /api/sessions/{id}`
 
 The same object without `batch`: `id`, `status`, `options` and `song` (`title`, `rating`, `workspace`, `cover`).

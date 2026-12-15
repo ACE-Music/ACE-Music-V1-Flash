@@ -103,6 +103,9 @@ def validate_options(values: dict) -> dict:
         raise ValueError("bpm must be finite and between 0.08 and 300")
     for name in ("keyscale", "timesignature"):
         out[name] = str(values.get(name) or "").strip() or None
+        # Each override is placed on one line of the model's plan.
+        if out[name] and re.search(r"[\r\n]|</?think>|<\|[^|]*\|>", out[name]):
+            raise ValueError(f"{name} must be a single value without model markers")
     # The plan's vocal language, a code such as "en". Only kept when given, like plan_caption.
     language = str(values.get("language") or "").strip().lower()
     if language:

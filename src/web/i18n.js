@@ -1052,6 +1052,14 @@ export function serverText(message) {
 Object.assign(TEXT, translations);
 for (const [locale, labels] of Object.entries({
   "zh": {
+    "plan.required": "请填写 Plan 描述，或关闭替换提示词。",
+    "plan.edit": "编辑 Plan",
+    "plan.preview": "预览 Plan",
+    "plan.clear": "清空 Plan",
+    "plan.hint": "预览只在曲库保存方案。编辑后点击生成，才会制作歌曲。",
+    "plan.prompt": "用此描述替换后续生成的提示词描述",
+    "inputs.lora": "请先加载匹配的 LoRA「{name}」，强度设为 {scale}。",
+    "inputs.remove_lora": "文件未指定 LoRA，请先卸载当前 LoRA。",
     "inputs.import": "导入生成参数 JSON",
     "inputs.export": "导出生成参数 JSON",
     "inputs.invalid": "无效或不受支持的生成参数文件。",
@@ -1059,6 +1067,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "已填入创作栏。模型精度等运行设置仍以本机为准。"
   },
   "en": {
+    "plan.required": "Enter a plan description or turn off prompt replacement.",
+    "plan.edit": "Edit plan",
+    "plan.preview": "Preview plan",
+    "plan.clear": "Clear plan",
+    "plan.hint": "Preview saves the plan to your library without audio. Edit it, then click Generate to make the song.",
+    "plan.prompt": "Use this description instead of the original in later stages",
+    "inputs.lora": "Load the matching LoRA “{name}” at strength {scale} first.",
+    "inputs.remove_lora": "This file specifies no LoRA. Remove the active LoRA first.",
     "inputs.import": "Import inputs JSON",
     "inputs.export": "Export inputs JSON",
     "inputs.invalid": "Invalid or unsupported generation inputs file.",
@@ -1066,6 +1082,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "Inputs loaded into Create. Runtime settings such as precision remain unchanged."
   },
   "ja": {
+    "plan.required": "プランの説明を入力するか、説明の置き換えをオフにしてください。",
+    "plan.edit": "プランを編集",
+    "plan.preview": "プランをプレビュー",
+    "plan.clear": "プランをクリア",
+    "plan.hint": "プレビューでは音声なしのプランをライブラリに保存します。編集後に「生成」で曲を作成します。",
+    "plan.prompt": "以降の生成でも元の説明をこの説明に置き換える",
+    "inputs.lora": "一致する LoRA「{name}」を強度 {scale} で読み込んでください。",
+    "inputs.remove_lora": "ファイルに LoRA の指定がありません。現在の LoRA を解除してください。",
     "inputs.import": "生成設定 JSON を読み込む",
     "inputs.export": "生成設定 JSON を書き出す",
     "inputs.invalid": "無効または未対応の生成設定ファイルです。",
@@ -1073,6 +1097,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "生成設定を入力しました。精度などの実行設定は変更されません。"
   },
   "ko": {
+    "plan.required": "플랜 설명을 입력하거나 설명 교체를 끄세요.",
+    "plan.edit": "플랜 편집",
+    "plan.preview": "플랜 미리보기",
+    "plan.clear": "플랜 지우기",
+    "plan.hint": "미리보기는 오디오 없이 플랜만 보관함에 저장합니다. 편집 후 생성을 눌러 곡을 만드세요.",
+    "plan.prompt": "이후 단계에서도 원래 설명을 이 설명으로 대체",
+    "inputs.lora": "먼저 일치하는 LoRA “{name}”을 강도 {scale}로 로드하세요.",
+    "inputs.remove_lora": "파일에 LoRA가 없습니다. 현재 LoRA를 먼저 해제하세요.",
     "inputs.import": "생성 설정 JSON 가져오기",
     "inputs.export": "생성 설정 JSON 내보내기",
     "inputs.invalid": "잘못되었거나 지원되지 않는 생성 설정 파일입니다.",
@@ -1080,6 +1112,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "생성 설정을 불러왔습니다. 정밀도 등 실행 설정은 변경되지 않습니다."
   },
   "es": {
+    "plan.required": "Escribe una descripción del plan o desactiva la sustitución.",
+    "plan.edit": "Editar plan",
+    "plan.preview": "Vista previa del plan",
+    "plan.clear": "Borrar plan",
+    "plan.hint": "La vista previa guarda el plan sin audio en tu biblioteca. Edítalo y pulsa Generar para crear la canción.",
+    "plan.prompt": "Usar esta descripción en lugar de la original en las etapas siguientes",
+    "inputs.lora": "Carga primero la LoRA «{name}» con intensidad {scale}.",
+    "inputs.remove_lora": "El archivo no indica una LoRA. Quita primero la LoRA activa.",
     "inputs.import": "Importar parámetros JSON",
     "inputs.export": "Exportar parámetros JSON",
     "inputs.invalid": "Archivo de parámetros de generación inválido o no compatible.",
@@ -1087,6 +1127,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "Parámetros cargados en Crear. Los ajustes de ejecución, como la precisión, no cambian."
   },
   "fr": {
+    "plan.required": "Décrivez le plan ou désactivez le remplacement de la description.",
+    "plan.edit": "Modifier le plan",
+    "plan.preview": "Prévisualiser le plan",
+    "plan.clear": "Effacer le plan",
+    "plan.hint": "L’aperçu enregistre le plan sans audio dans la bibliothèque. Modifiez-le puis cliquez sur Générer pour créer le morceau.",
+    "plan.prompt": "Remplacer la description initiale par celle-ci pour la suite",
+    "inputs.lora": "Chargez d’abord le LoRA « {name} » avec une intensité de {scale}.",
+    "inputs.remove_lora": "Ce fichier ne précise aucun LoRA. Retirez d’abord le LoRA actif.",
     "inputs.import": "Importer les paramètres JSON",
     "inputs.export": "Exporter les paramètres JSON",
     "inputs.invalid": "Fichier de paramètres de génération invalide ou non pris en charge.",
@@ -1094,6 +1142,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "Paramètres chargés dans Créer. Les réglages d’exécution, comme la précision, restent inchangés."
   },
   "pt-BR": {
+    "plan.required": "Descreva o plano ou desative a substituição.",
+    "plan.edit": "Editar plano",
+    "plan.preview": "Prévia do plano",
+    "plan.clear": "Limpar plano",
+    "plan.hint": "A prévia salva o plano sem áudio na biblioteca. Edite e clique em Gerar para criar a música.",
+    "plan.prompt": "Substituir a descrição original por esta nas próximas etapas",
+    "inputs.lora": "Carregue a LoRA correspondente “{name}” com intensidade {scale}.",
+    "inputs.remove_lora": "O arquivo não indica uma LoRA. Remova a LoRA ativa primeiro.",
     "inputs.import": "Importar parâmetros JSON",
     "inputs.export": "Exportar parâmetros JSON",
     "inputs.invalid": "Arquivo de parâmetros de geração inválido ou incompatível.",
@@ -1101,6 +1157,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "Parâmetros carregados em Criar. Configurações de execução, como a precisão, não mudam."
   },
   "ru": {
+    "plan.required": "Введите описание плана или отключите замену описания.",
+    "plan.edit": "Изменить план",
+    "plan.preview": "Предпросмотр плана",
+    "plan.clear": "Очистить план",
+    "plan.hint": "В библиотеке сохранится план без аудио. Измените его и нажмите «Создать», чтобы создать песню.",
+    "plan.prompt": "Заменить исходное описание этим на следующих этапах",
+    "inputs.lora": "Сначала загрузите соответствующую LoRA «{name}» с силой {scale}.",
+    "inputs.remove_lora": "В файле не указана LoRA. Сначала отключите активную LoRA.",
     "inputs.import": "Импорт параметров JSON",
     "inputs.export": "Экспорт параметров JSON",
     "inputs.invalid": "Недопустимый или неподдерживаемый файл параметров генерации.",
@@ -1108,6 +1172,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "Параметры загружены. Настройки исполнения, включая точность, не изменены."
   },
   "ar": {
+    "plan.required": "أدخل وصف الخطة أو أوقف استبدال الوصف.",
+    "plan.edit": "تعديل الخطة",
+    "plan.preview": "معاينة الخطة",
+    "plan.clear": "مسح الخطة",
+    "plan.hint": "تحفظ المعاينة الخطة في المكتبة دون صوت. عدّلها ثم اضغط على توليد لإنشاء الأغنية.",
+    "plan.prompt": "استخدم هذا الوصف بدلًا من الأصلي في المراحل التالية",
+    "inputs.lora": "حمّل أولًا LoRA المطابق «{name}» بقوة {scale}.",
+    "inputs.remove_lora": "لم يحدد الملف LoRA. أزل LoRA النشط أولًا.",
     "inputs.import": "استيراد إعدادات JSON",
     "inputs.export": "تصدير إعدادات JSON",
     "inputs.invalid": "ملف إعدادات التوليد غير صالح أو غير مدعوم.",
@@ -1115,6 +1187,14 @@ for (const [locale, labels] of Object.entries({
     "inputs.imported": "تم تحميل الإعدادات في قسم الإنشاء. تظل إعدادات التشغيل مثل الدقة دون تغيير."
   },
   "hi": {
+    "plan.required": "प्लान का विवरण दें या विवरण बदलने का विकल्प बंद करें।",
+    "plan.edit": "प्लान बदलें",
+    "plan.preview": "प्लान देखें",
+    "plan.clear": "प्लान साफ़ करें",
+    "plan.hint": "प्रीव्यू से लाइब्रेरी में सिर्फ़ प्लान सेव होगा। गाना बनाने के लिए प्लान बदलें और जनरेट दबाएँ।",
+    "plan.prompt": "अगले चरणों में मूल विवरण की जगह यह विवरण इस्तेमाल करें",
+    "inputs.lora": "पहले मिलती हुई LoRA “{name}” को {scale} की तीव्रता पर लोड करें।",
+    "inputs.remove_lora": "फ़ाइल में LoRA नहीं है। पहले सक्रिय LoRA हटाएँ।",
     "inputs.import": "जनरेशन सेटिंग्स JSON आयात करें",
     "inputs.export": "जनरेशन सेटिंग्स JSON निर्यात करें",
     "inputs.invalid": "अमान्य या असमर्थित जनरेशन सेटिंग्स फ़ाइल।",

@@ -128,6 +128,10 @@ let scoreTranscribed=false;
 // options carry the default abc=true, and a retake has no model state to start from. A
 // generated song whose model wrote no complete bar is transcribed too, and that score is not
 // a prefix of the model's own either.
+function planOnly(version) {
+  const options=version?.options;
+  return options?.abc===false && options.music===false && !options.upload;
+}
 function modelScore() {
   return Boolean(active?.options?.abc&&!active.options.upload&&!scoreTranscribed);
 }
@@ -135,10 +139,10 @@ function showScoreActions() {
   const whole=wholeSongModel();
   const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0"].includes(active?.options?.model);
   // A Flash retake needs a Flash latent even after changing the active service.
-  $("retake-panel").hidden=whole||recordedWhole;
-  $("song-score").hidden=lastInfo?.model==="ace-step-1.0";
+  $("retake-panel").hidden=whole||recordedWhole||planOnly(active);
+  $("song-score").hidden=planOnly(active)||lastInfo?.model==="ace-step-1.0";
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
-  $("score-panel").hidden=whole&&!modelScore();
+  $("score-panel").hidden=planOnly(active)||(whole&&!modelScore());
   const own=active&&active.status==="complete"&&rawABC&&!score.edited;
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
@@ -148,6 +152,8 @@ function showScoreActions() {
 // Only score-based covers wait for transcription.
 function showGenerate() {
   const busy=["queued","running","pausing"].includes(currentState);
+  $("plan-preview").disabled=busy||!modelReady||Boolean(reference)||$("plan-fields").disabled;
+  $("export-form").disabled=Boolean(reference);
   $("generate").disabled=busy||!modelReady||Boolean(reference&&!reference.direct&&!reference.abc);
 }
 // Set when a cover was clicked: play as soon as the song's first audio is here.
@@ -167,7 +173,7 @@ function showAudio(state, position, frontier) {
   document.querySelectorAll(".cover-play").forEach((button)=>{
     button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
   });
-  $("audio-state").textContent = isReady ? t("player."+state) : t(active ? "now.waiting" : "now.empty");
+  $("audio-state").textContent = isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty");
   $("clock").textContent = clock(position);
   $("clock-total").textContent = clock(frontier);
   $("seek").style.setProperty("--played",`${frontier ? 100*position/frontier : 0}%`);
@@ -873,7 +879,25 @@ function portableInputs(source) {
     out[key]=value;
   }
   if(typeof out.caption!=="string"||!out.caption.trim()||
-     typeof out.lyrics!=="string"||out.caption.length+out.lyrics.length>4096) invalid();
+     typeof out.lyrics!=="string"||[...out.caption,...out.lyrics].length>4096) invalid();
+  for(const key of ["timesignature","keyscale"]) {
+    if(out[key] && /[\r\n]|<\/?think>|<\|[^|]*\|>/.test(out[key])) invalid();
+  }
+  if(Object.hasOwn(source,"language")) {
+    if(typeof source.language!=="string"||!/^[a-z]{2,3}$/i.test(source.language)) invalid();
+    out.language=source.language.toLowerCase();
+  }
+  if(Object.hasOwn(source,"plan_caption")) {
+    if(typeof source.plan_caption!=="string") invalid();
+    const caption=source.plan_caption.trim().replace(/\s+/g," ");
+    if(!caption||[...caption].length>2048||/^(n\/a|none|null)$/i.test(caption)||
+       /<\/?think>|<\|[^|]*\|>/.test(caption)) invalid();
+    out.plan_caption=caption;
+  }
+  if(Object.hasOwn(source,"plan_caption_prompt")) {
+    if(typeof source.plan_caption_prompt!=="boolean"||(source.plan_caption_prompt&&!out.plan_caption)) invalid();
+    out.plan_caption_prompt=source.plan_caption_prompt;
+  }
   for(const key of ["abc","music","streaming"]) {
     if(!Object.hasOwn(source,key)||typeof source[key]!=="boolean") invalid();
     out[key]=source[key];
@@ -889,6 +913,12 @@ function portableInputs(source) {
     if(!Number.isFinite(value)||value<min||value>max||
        (["seed","concurrency","steps","redo","score_batch"].includes(key)&&!Number.isInteger(value))) invalid();
     out[key]=value;
+  }
+  if(out.plan_caption_prompt) {
+    // The model's prompt limit includes both headings. Trim lyric lines as the service does.
+    const lyrics=out.lyrics.split(/\r?\n/).map(line=>line.trim()).join("\n");
+    const prompt="# Caption\n"+out.plan_caption+"\n\n# Lyric\n"+lyrics+"\n";
+    if([...prompt].length>4096) invalid();
   }
   if(!Number.isSafeInteger(out.seed)||
      (out.redo!==undefined&&![12,16,32].includes(out.redo))||
@@ -911,20 +941,40 @@ function portableInputs(source) {
   }
   return out;
 }
+// Only portable identity goes in JSON. Never load an adapter from an imported path.
+function adapterIdentity(adapter) {
+  if(adapter==null) return null;
+  const {name,scale,sha256}=adapter;
+  if(typeof name!=="string"||!name.trim()||/[\\/\x00-\x1f]/.test(name)||
+     typeof sha256!=="string"||!/^[a-f0-9]{64}$/i.test(sha256)||
+     !Number.isFinite(scale)||scale<=0||scale>2) throw new Error(t("inputs.invalid"));
+  return {name,scale,sha256:sha256.toLowerCase()};
+}
 function generationInputFile(source) {
-  const runtime={model:"flash"};
+  const runtime={model:"flash",lora:adapterIdentity(source?.lora)};
   if(["4-bit","8-bit","BF16","FP8","MXFP8"].includes(source?.flash_precision)) runtime.flash_precision=source.flash_precision;
   if([1,2,3].includes(source?.loop_depth)) runtime.loop_depth=source.loop_depth;
   if(typeof source?.fixed_window==="boolean") runtime.fixed_window=source.fixed_window;
   return {format:INPUT_FILE_FORMAT,version:1,options:portableInputs(source),runtime};
 }
-function readGenerationInputFile(text) {
+function readGenerationInputFile(text,currentLora=null) {
   let file;
   try { file=JSON.parse(text); } catch { throw new Error(t("inputs.invalid")); }
   if(file?.format!==INPUT_FILE_FORMAT||file.version!==1||file.runtime?.model!=="flash") throw new Error(t("inputs.invalid"));
-  return portableInputs(file.options);
+  const options=portableInputs(file.options);
+  const adapter=adapterIdentity(file.runtime.lora);
+  if(adapter?.sha256!==currentLora?.sha256||adapter?.scale!==currentLora?.scale) {
+    throw new Error(adapter?t("inputs.lora",adapter):t("inputs.remove_lora"));
+  }
+  return options;
 }
 function applyGenerationInputs(options) {
+  const form=$("form");
+  // A file from before Plan editing must clear any overrides left in the form.
+  for(const name of ["plan_caption","language","bpm","keyscale","timesignature","duration","max_duration"]) {
+    form.elements[name].value="";
+  }
+  form.elements.plan_caption_prompt.checked=false;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
@@ -935,28 +985,82 @@ function applyGenerationInputs(options) {
     else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
-  if(options.sampling && !options.model) fillSampling(options.sampling);
+  if(options.sampling && (!options.model||options.model==="flash")) fillSampling(options.sampling);
+  if(options.plan_caption||options.language) $("plan-editor").open=true;
   $("form").elements.output.value=wholeSongModel()||!options.abc?"audio":options.music?"both":"score";
   showOutput();
 }
 $("reuse-inputs").onclick=()=>{
   if(!active) return;
-  applyGenerationInputs(active.options);
+  if(planOnly(active) && !wholeSongModel()) {
+    reference=null;
+    showReference();
+    $("plan-editor").open=true;
+  }
+  applyGenerationInputs(versionInputs(active));
   flash($("reuse-inputs"),"history.reused");
 };
 
+// A saved preview contains no audio. Reuse it as an editable request for a song.
+function versionInputs(version) {
+  const {options,plan}=version;
+  if(!planOnly(version)||!plan) return options;
+  return {...options,...planFields(plan),music:true};
+}
+
+function planFields(plan) {
+  const language=typeof plan.language==="string"?plan.language.split(",")[0].trim().toLowerCase():"";
+  const fields={};
+  if(/^[a-z]{2,3}$/.test(language)) fields.language=language;
+  if(plan.caption) fields.plan_caption=plan.caption;
+  for(const key of ["bpm","duration","keyscale","timesignature"]) {
+    if(plan[key]!=null) fields[key]=plan[key];
+  }
+  return fields;
+}
+
+function saveGenerationInputs(options,title) {
+  const data=generationInputFile(options);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 $("export-inputs").onclick=()=>{
   if(!active) return;
+  try { saveGenerationInputs(versionInputs(active),active.song.title||active.id); }
+  catch(e) { error(e.message); }
+};
+
+// Exporting a draft fixes a random seed once, so generating here and importing
+// elsewhere use the same value. A failed export leaves the form untouched.
+$("export-form").onclick=()=>{
+  const form=$("form");
+  if(reference||wholeSongModel()||!form.reportValidity()) return;
   try {
-    const data=generationInputFile(active.options);
-    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
-    const link=document.createElement("a");
-    link.href=url;
-    link.download=(active.song.title||active.id).replace(/[\\/:*?"<>|]/g,"_")+".json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const options=formRequest(form);
+    for(const [name,value] of Object.entries(options)) {
+      if(!value && typeof value==="string" && name!=="lyrics") delete options[name];
+      else if(name.startsWith("sampling.")) {
+        const [,stage,key]=name.split(".");
+        options.sampling??={};
+        options.sampling[stage]??={};
+        options.sampling[stage][key]=Number(value);
+        delete options[name];
+      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch") {
+        options[name]=Number(value);
+      }
+    }
+    if(options.seed==null||options.seed<0) options.seed=crypto.getRandomValues(new Uint32Array(1))[0];
+    saveGenerationInputs({...options,lora:lastInfo?.lora,flash_precision:lastInfo?.flash_precision,
+      loop_depth:lastInfo?.loop_depth,fixed_window:lastInfo?.fixed_window},"acemusic");
+    form.elements.seed.value=options.seed;
+    error("");
   } catch(e) { error(e.message); }
 };
 $("import-inputs").onclick=()=>$("inputs-file").click();
@@ -966,10 +1070,12 @@ $("inputs-file").onchange=async(event)=>{
   if(!file) return;
   try {
     if(file.size>65536) throw new Error(t("inputs.invalid"));
-    const options=readGenerationInputFile(await file.text());
+    const options=readGenerationInputFile(await file.text(),lastInfo?.lora);
     if(wholeSongModel()) throw new Error(t("inputs.direct_only"));
     reference=null;
     showReference();
+    // Missing optional values in old files use the initial controls, never stale settings.
+    $("form").reset();
     if(samplingDefaults&&!options.sampling) fillSampling(samplingDefaults);
     applyGenerationInputs(options);
     error(t("inputs.imported"));
@@ -1088,6 +1194,23 @@ async function consume(event, version, token, replay=false) {
     drawTimeline();
   }
   if (event.event==="metadata"||event.event==="metadata_preview") setMetadata(event.metadata);
+  if (event.event==="metadata") {
+    version.plan=event.metadata;
+    if(planOnly(version)) {
+      $("export-inputs").disabled=false;
+      $("reuse-inputs").disabled=false;
+    }
+    const preview=version.planPreview;
+    delete version.planPreview;
+    // A history replay or a late response must never overwrite edits made while waiting.
+    if(!replay && preview && preview.epoch===token && !reference && !wholeSongModel() &&
+       preview.form===JSON.stringify([...new FormData($("form"))])) {
+      const fields=$("form").elements;
+      for(const [key,value] of Object.entries(planFields(event.metadata))) fields[key].value=value;
+      fields.seed.value=version.options.seed;
+      $("plan-editor").open=true;
+    }
+  }
   if (event.event==="abc") {
     // A score that is being written now comes into view by itself.
     if(submitted && !scoreShown) {
@@ -1218,7 +1341,7 @@ function displayVersion(version, fresh=false) {
   $("download").dataset.session=version?.id||"";
   if(version) setDownloadFormat($("download-format").value);
   else $("download").removeAttribute("href");
-  $("download-box").hidden=!version;
+  $("download-box").hidden=!version||planOnly(version);
   showSongSource(version?.options);
   $("trace").replaceChildren();
   timeline=[]; firstAudio=undefined; windowDecoded=false;
@@ -1248,7 +1371,8 @@ function displayVersion(version, fresh=false) {
   submitted=fresh?performance.now():0;
   changeState(version?.status||"idle");
   $("reuse-inputs").disabled=!version;
-  $("export-inputs").disabled=!version;
+  $("export-inputs").disabled=!version||planOnly(version);
+  if(planOnly(version)) $("reuse-inputs").disabled=true;
 }
 
 async function control(action, payload={}) {
@@ -1284,8 +1408,39 @@ $("form").addEventListener("submit",(e)=>{
   }
   startSong(extra);
 });
-// Start a new song from the form; `extra` replaces form values (a cover passes its score).
-async function startSong(extra={}) {
+// Use the same inputs for preview, generation and draft export.
+function formRequest(form) {
+  const values=Object.fromEntries(new FormData(form));
+  values.abc=values.output!=="audio";
+  values.music=values.output!=="score";
+  delete values.output;
+  if(!values.plan_caption?.trim()) {
+    if(values.plan_caption_prompt) {
+      $("plan-editor").open=true;
+      form.elements.plan_caption.focus();
+      throw new Error(t("plan.required"));
+    }
+    delete values.plan_caption;
+  }
+  if(!values.language) delete values.language;
+  if(values.plan_caption_prompt) values.plan_caption_prompt=true;
+  values.streaming=!form.elements.streaming.disabled&&form.elements.streaming.checked;
+  return values;
+}
+
+$("plan-clear").onclick=()=>{
+  const fields=$("form").elements;
+  for(const key of ["plan_caption","language","duration","bpm","keyscale","timesignature"]) {
+    fields[key].value="";
+  }
+  fields.plan_caption_prompt.checked=false;
+};
+$("plan-preview").onclick=()=>{
+  if(!reference&&!wholeSongModel()) startSong({abc:false,music:false,batch:1,streaming:false},true);
+};
+
+// A preview overrides the output mode for this request only.
+async function startSong(extra={},preview=false) {
   if(!modelReady) return;
   const form=$("form");
   // Cap long requests before the browser checks the rest of the form.
@@ -1295,13 +1450,9 @@ async function startSong(extra={}) {
   if(!form.reportValidity()) return;
   try {
     error("");
-    const values=Object.fromEntries(new FormData(form));
-    values.abc=values.output!=="audio";
-    values.music=values.output!=="score";
-    delete values.output;
-    values.workspace=workspace;
-    values.streaming=!form.elements.streaming.disabled&&form.elements.streaming.checked;
-    Object.assign(values,extra);
+    const values={...formRequest(form),workspace,...extra};
+    const snapshot=preview?JSON.stringify([...new FormData(form)]):null;
+    $("plan-preview").disabled=true;
     $("generate").disabled=true;
     // A streamed song starts playing by itself when its first audio arrives; the audio
     // output has to be started here, inside the click.
@@ -1309,6 +1460,7 @@ async function startSong(extra={}) {
     if(autoplay) player.initialize().catch((e)=>console.error(e));
     const before=performance.now();
     const version=await (await api("/api/sessions",values)).json();
+    if(preview) version.planPreview={form:snapshot,epoch:epoch+1};
     openVersion(version,true);
     submitted=before;
     loadHistory();       // a batch queues further songs; they are listed in the history
@@ -1649,6 +1801,11 @@ function showGenerationControls(info) {
   $("reference").hidden=step10;
   for (const id of ["output-choice","flash-sampling","profile-open"]) $(id).hidden=whole;
   $("flash-sampling").disabled=whole;
+  $("plan-fields").disabled=whole;
+  $("plan-fields").hidden=whole;
+  $("plan-title").hidden=whole;
+  $("timing-title").hidden=!whole;
+  $("input-files").hidden=whole;
   for(const name of ["concurrency","bpm","keyscale","timesignature"]) {
     const field=form.elements.namedItem(name);
     field.disabled=name==="concurrency"?whole:native||step10;

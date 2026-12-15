@@ -60,10 +60,18 @@ impl Client<'_> {
         .filter(|text| !text.is_empty());
         let plan = self.option("plan").map(read_plan).transpose()?;
         // `plan` shares these inputs but has no --plan-caption-prompt.
-        let caption_prompt = self.args.try_get_one::<bool>("plan-caption-prompt").ok().flatten() == Some(&true);
-        let has_caption = plan_caption.is_some() || plan.iter().flatten().any(|(k, _)| k == "caption");
+        let caption_prompt = self
+            .args
+            .try_get_one::<bool>("plan-caption-prompt")
+            .ok()
+            .flatten()
+            == Some(&true);
+        let has_caption =
+            plan_caption.is_some() || plan.iter().flatten().any(|(k, _)| k == "caption");
         if caption_prompt && !has_caption {
-            bail!("--plan-caption-prompt needs a description from --plan-caption, --plan-caption-file or the plan file");
+            bail!(
+                "--plan-caption-prompt needs a description from --plan-caption, --plan-caption-file or the plan file"
+            );
         }
         self.ensure()?;
         let mut request = json!({
@@ -88,13 +96,25 @@ impl Client<'_> {
         }
         // A plan file fixes each field it has; --duration wins over its duration.
         for (key, value) in plan.into_iter().flatten() {
-            let key = if key == "caption" { "plan_caption" } else { key.as_str() };
+            let key = if key == "caption" {
+                "plan_caption"
+            } else {
+                key.as_str()
+            };
             if key != "duration" || request.get("duration").is_none() {
                 request[key] = value;
             }
         }
         if caption_prompt {
             request["plan_caption_prompt"] = json!(true);
+        }
+        // Reject unsupported requests before uploading a cover or starting a song.
+        if (!music || self.option("plan").is_some() || has_caption)
+            && self.get("/api/info")?["model"]
+                .as_str()
+                .is_some_and(|model| model != "flash")
+        {
+            bail!("Plan editing requires Flash");
         }
         if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;
@@ -173,14 +193,18 @@ impl Client<'_> {
             key
         };
         let song = self.details(&key)?;
-        if !song["plan"].as_object().is_some_and(|m| !m.is_empty()) {
+        if song["plan"].as_object().is_none_or(|m| m.is_empty()) {
             bail!("Song {} has no plan", short(&key));
         }
         let text = plan_text(&song);
         let file = match self.option("output").filter(|path| *path != "-") {
             Some(path) => {
                 fs::write(path, &text).with_context(|| format!("Cannot write {path}"))?;
-                Some(crate::service::canonical(path)?.to_string_lossy().into_owned())
+                Some(
+                    crate::service::canonical(path)?
+                        .to_string_lossy()
+                        .into_owned(),
+                )
             }
             None => None,
         };
@@ -417,7 +441,14 @@ impl Client<'_> {
 }
 
 /// Plan fields in the order the model writes them.
-const PLAN_FIELDS: [&str; 6] = ["bpm", "caption", "duration", "keyscale", "language", "timesignature"];
+const PLAN_FIELDS: [&str; 6] = [
+    "bpm",
+    "caption",
+    "duration",
+    "keyscale",
+    "language",
+    "timesignature",
+];
 
 /// A song's plan as a file to edit: one `field: value` line each, the description unwrapped.
 fn plan_text(song: &Value) -> String {
@@ -433,10 +464,18 @@ fn plan_text(song: &Value) -> String {
                 // The model's unquoted `language: no` reaches here as false: no code to keep.
                 continue;
             }
-            let mut value = value.as_str().map(str::to_string).unwrap_or_else(|| value.to_string());
+            let mut value = value
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| value.to_string());
             if key == "language" {
                 // The DiT reads only the first code of a list such as "en, ko"; the file holds one.
-                value = value.split(',').next().unwrap_or_default().trim().to_string();
+                value = value
+                    .split(',')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
                 if value.is_empty() {
                     continue;
                 }
@@ -477,7 +516,10 @@ fn read_plan(path: &str) -> Result<Vec<(String, Value)>> {
             .with_context(|| format!("{path}: expected `field: value`, found {line:?}"))?;
         let key = key.trim();
         if !PLAN_FIELDS.contains(&key) {
-            bail!("{path}: unknown plan field {key:?}; fields are {}", PLAN_FIELDS.join(", "));
+            bail!(
+                "{path}: unknown plan field {key:?}; fields are {}",
+                PLAN_FIELDS.join(", ")
+            );
         }
         if fields.iter().any(|(k, _)| k == key) {
             bail!("{path}: {key} is given twice");
@@ -496,7 +538,11 @@ fn read_plan(path: &str) -> Result<Vec<(String, Value)>> {
                 .ok()
                 .filter(|n: &f64| n.is_finite() && (low..=high).contains(n))
                 .with_context(|| format!("{path}: {key} must be a number from {low} to {high}"))?;
-            Ok(if n.fract() == 0.0 { json!(n as i64) } else { json!(n) })
+            Ok(if n.fract() == 0.0 {
+                json!(n as i64)
+            } else {
+                json!(n)
+            })
         };
         let value = match key.as_str() {
             // The service's limits: anything it accepts, and so any plan it writes, reads back.
@@ -522,7 +568,9 @@ fn read_plan(path: &str) -> Result<Vec<(String, Value)>> {
                 json!(code)
             }
             "keyscale" => json!(keyscale(&value).with_context(|| {
-                format!("{path}: keyscale must read like \"B♭ minor\" or \"F# major\", found {value:?}")
+                format!(
+                    "{path}: keyscale must read like \"B♭ minor\" or \"F# major\", found {value:?}"
+                )
             })?),
             _ => json!(value.split_whitespace().collect::<Vec<_>>().join(" ")),
         };
@@ -557,7 +605,9 @@ fn keyscale(value: &str) -> Option<String> {
         "b" | "♭" => "♭",
         _ => return None,
     };
-    ('A'..='G').contains(&letter).then(|| format!("{letter}{accidental} {mode}"))
+    ('A'..='G')
+        .contains(&letter)
+        .then(|| format!("{letter}{accidental} {mode}"))
 }
 
 #[cfg(test)]
@@ -579,7 +629,10 @@ mod tests {
             plan,
             vec![
                 ("bpm".into(), json!(100)),
-                ("caption".into(), json!("A funk track: horns, then a quiet bridge.")),
+                (
+                    "caption".into(),
+                    json!("A funk track: horns, then a quiet bridge.")
+                ),
                 ("duration".into(), json!(240)),
                 ("keyscale".into(), json!("B♭ minor")),
                 ("timesignature".into(), json!("4")),
@@ -590,7 +643,10 @@ mod tests {
         fs::write(&path, "keyscale: H minor\n").unwrap();
         assert!(read_plan(path.to_str().unwrap()).is_err());
         fs::write(&path, "language: EN\n").unwrap();
-        assert_eq!(read_plan(path.to_str().unwrap()).unwrap(), vec![("language".into(), json!("en"))]);
+        assert_eq!(
+            read_plan(path.to_str().unwrap()).unwrap(),
+            vec![("language".into(), json!("en"))]
+        );
         fs::write(&path, "language: unknown\n").unwrap();
         assert!(read_plan(path.to_str().unwrap()).unwrap().is_empty());
         fs::write(&path, "language: en, ko\n").unwrap();

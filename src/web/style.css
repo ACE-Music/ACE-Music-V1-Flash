@@ -244,6 +244,12 @@ form { display:grid; gap:18px }
 .advanced summary,.fold > summary { cursor:pointer; color:var(--dim); font-size:13px }
 .advanced > summary:hover { color:var(--text) }
 .advanced .fields { margin-top:12px }
+#plan-fields:not([hidden]) { display:grid; gap:12px; margin-top:12px }
+#plan-fields .hint { margin:0 }
+#plan-fields .switch { white-space:normal; justify-content:space-between }
+#input-files { gap:4px }
+#input-files .quiet { height:auto; padding:4px 0; font-size:12px; white-space:normal }
+#plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
 /* Groups in the advanced settings: a quiet heading under a hairline. */
 .advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
 .advanced .group .quiet { margin-left:auto; height:26px }
@@ -835,7 +841,7 @@ body.score-expanded { overflow:hidden }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 #launch-flash, #launch-step { display:grid; gap:12px; min-width:0 }
 #step-install { white-space:normal; overflow-wrap:anywhere; user-select:text }
-#flash-sampling { min-width:0; margin:0; padding:0; border:0 }
+#plan-fields, #flash-sampling { min-width:0; margin:0; padding:0; border:0 }
 
 /* Pair the four ACE-Step recipe fields below the selected model. */
 #launch-step {
