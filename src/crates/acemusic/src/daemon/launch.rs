@@ -1139,6 +1139,26 @@ mod tests {
             assert_eq!(argument(&explicit, "--bits"), None);
             std::fs::remove_dir_all(directory).unwrap();
         }
+        let off = json!({"mode":"off"});
+        let other = Flags {
+            other_runtime: true,
+            mlx_bits: Some(8),
+            ..Flags::default()
+        };
+        assert!(
+            decide(&mac("Apple M2"), &other, &off, &root, &|_| None)
+                .arguments
+                .is_empty()
+        );
+        let invalid = Flags {
+            mlx_bits: Some(3),
+            ..Flags::default()
+        };
+        assert!(
+            decide(&mac("Apple M2"), &invalid, &off, &root, &|_| None)
+                .arguments
+                .is_empty()
+        );
     }
 
     #[test]
