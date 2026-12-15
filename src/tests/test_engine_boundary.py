@@ -3,15 +3,66 @@
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from acemusic.engine import Computation
+from acemusic.engine import Computation, Executor
 from acemusic.options import validate_options
 
 
 class EngineBoundary(unittest.TestCase):
+    def test_pcm_ranges_reuse_gain_only_for_the_same_recording(self):
+        from acemusic import audio_output
+
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(out=Path(directory), fixed_window=False)
+            executor = Executor(args, lambda _: None)
+            song = executor.root / "song"
+            song.mkdir()
+            recording = song / "audio.f32"
+            audio = np.random.default_rng(0).normal(0, 0.1, (96000, 2)).astype("<f4")
+            audio.tofile(recording)
+
+            def read(start, samples, track=True):
+                request = {
+                    "id": "song",
+                    "samples": samples,
+                    "track": track,
+                    "start": start,
+                    "end": start + 48000,
+                    "file": "range.f32",
+                }
+                executor.handle("pcm", request)
+                return np.fromfile(song / "range.f32", dtype="<f4").reshape(-1, 2)
+
+            gain = audio_output.track_gain
+            measured = []
+
+            def measure(samples):
+                # Holding the memmap in a mock's call history would prevent replacement on Windows.
+                measured.append(len(samples))
+                return gain(samples)
+
+            with patch.object(audio_output, "track_gain", measure):
+                np.testing.assert_array_equal(read(0, len(audio), track=False), audio[:48000])
+                self.assertEqual(measured, [])
+                read(0, len(audio))
+                expected = audio_output.processed_range(audio, 48000, 96000, gain(audio))
+                np.testing.assert_array_equal(read(48000, len(audio)), expected)
+                self.assertEqual(measured, [96000])
+
+                # A different committed prefix or a replacement recording needs a new gain.
+                read(0, 48000)
+                self.assertEqual(measured, [96000, 48000])
+                replacement = song / "replacement.f32"
+                (audio * 2).tofile(replacement)
+                replacement.replace(recording)
+                read(0, len(audio))
+                self.assertEqual(measured, [96000, 48000, 96000])
+
     def test_measurements_are_forwarded_without_changing_computation(self):
         with tempfile.TemporaryDirectory() as directory:
             facts = []

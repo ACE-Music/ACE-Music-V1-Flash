@@ -195,6 +195,8 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # PCM requests share media_lock. Cache only the scalar gain, never a mapped file.
+        self.playback_gains = {}
         self.warmup_started = perf_counter()
         self.warmup_finished = None
         self.info = {
@@ -724,12 +726,25 @@ class Executor:
             result["restore_error"] = "Could not restore the resident models; check the service log"
         return result
 
+    def _playback_gain(self, recording: Path, audio: np.ndarray) -> float:
+        """Measure a finished song once across the player's range requests."""
+        from .audio_output import track_gain
+
+        stat = recording.stat()
+        key = (recording, stat.st_ino, stat.st_size, stat.st_mtime_ns, len(audio))
+        if key not in self.playback_gains:
+            gain = track_gain(audio)
+            # Bound the cache even when a service stays up across many library visits.
+            if len(self.playback_gains) >= 64:
+                self.playback_gains.pop(next(iter(self.playback_gains)))
+            self.playback_gains[key] = gain
+        return self.playback_gains[key]
+
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
             committed_pcm,
             processed_range,
-            track_gain,
             write_audio,
         )
         from .cover.library import SheetSage2, decode_audio, read_tags, environment_python
@@ -773,7 +788,11 @@ class Executor:
             return {"file": path.name}
         if op == "pcm":
             start, end = data["start"], data["end"]
-            samples = processed_range(audio, start, end, track_gain(audio)) if data["track"] else audio[start:end]
+            if data["track"] and len(audio):
+                gain = self._playback_gain(recording, audio)
+                samples = processed_range(audio, start, end, gain)
+            else:
+                samples = audio[start:end]
             path = directory / data["file"]
             samples.astype("<f4").tofile(path)
             return {"file": path.name}

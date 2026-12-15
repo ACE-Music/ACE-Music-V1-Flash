@@ -36,7 +36,6 @@ class BufferedOutput {
   connect() {}  // already connected to `output`
   receive(data) {
     if (data.kind === "chunk") { this.chunks.push(data); if (this.play && !this.source) this.start(); }
-    if (data.kind === "recording") { this.chunks = data.chunks; if (this.source) this.start(); }
     if (data.kind === "play") { this.play = data.value; if (this.play) this.start(); else { this.stop(); this.report("paused"); } }
     if (data.kind === "seek") { this.stop(); this.position = data.position; if (this.play) this.start(); }
     if (data.kind === "end") { this.finished = true; if (this.play && !this.source) this.start(); }
@@ -192,17 +191,6 @@ export class AudioPlayer {
       for (let j = i; j < Math.min(i + 960, samples.length); j++) peak = Math.max(peak, Math.abs(samples[j]));
       this.peaks.push(peak);
     }
-  }
-  replaceRecording(chunks) {
-    // Replace the buffered source atomically while retaining the playback and edit positions.
-    this.peaks = [];
-    for (const chunk of chunks) this.addPeaks(chunk.samples);
-    if (this.node) {
-      this.node.port.postMessage({kind:"recording", chunks}, chunks.map(chunk => chunk.samples.buffer));
-    } else {
-      this.data = chunks;
-    }
-    this.draw();
   }
   finish() { this.finished = true; this.node?.port.postMessage({kind:"end"}); }
   draw() {

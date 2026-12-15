@@ -7,6 +7,48 @@ const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.resolve(__dirname, '../../web', file), 'utf8');
 
+test('seeking and replaying a finished preview reuse the buffered audio', async () => {
+  const source = read('app.js');
+  const fields = new Map();
+  const get = id => {
+    if (!fields.has(id)) fields.set(id, { getBoundingClientRect: () => ({ left: 0, width: 100 }) });
+    return fields.get(id);
+  };
+  const actions = [];
+  const requests = [];
+  const active = { id: 'song', status: 'running' };
+  const player = {
+    finished: true, frontier: 180, position: 50,
+    seek(seconds) { actions.push(seconds); },
+    async toggle() { actions.push('toggle'); },
+    async replay() { actions.push('replay'); },
+    async initialize() {},
+    draw() {},
+  };
+  // Include both the transport buttons and the waveform/slider handlers.
+  const handlers = source.slice(source.indexOf('$("stop").onclick='), source.indexOf('$("cut").oninput='));
+  const open = source.slice(source.indexOf('function openVersion('), source.indexOf('function displayVersion('));
+  const ctx = vm.createContext({
+    $: get, player, active, epoch: 1, mark() {}, secureAudioNotice() {},
+    versions: new Map(), SETTLED: ['complete', 'stopped'], displayVersion() {}, watch() {},
+    api(url) { requests.push(url); }, error: assert.fail,
+  });
+  vm.runInContext(open + handlers, ctx);
+  ctx.openVersion(active);
+  active.status = 'complete';
+  get('seek').oninput({ target: { value: '80' } });
+  get('waveform').onclick({ clientX: 50 });
+  get('back-audio').onclick();
+  await get('play').onclick({ isTrusted: true });
+  await get('replay').onclick();
+  assert.deepEqual(requests, []);
+  assert.deepEqual(actions, [80, 90, 40, 'toggle', 'replay']);
+  assert.equal(active.mix, 'preview');
+  // Opening the same ID from the library must still select the mastered recording.
+  ctx.openVersion({ id: active.id, status: 'complete' });
+  assert.equal(active.mix, 'track');
+});
+
 test('muting before playback preserves the last level for both players across reloads', () => {
   const saved = new Map();
   function reload() {

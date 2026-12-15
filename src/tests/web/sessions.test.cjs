@@ -51,7 +51,6 @@ function page(api) {
     section('const SETTLED=', 'function openVersion('),
     section('async function control(', '$("form").addEventListener("submit"'),
     section('const deleteDialog=', '$("change-cover").onclick'),
-    section('async function withReplayMix(', '$("play").onclick='),
   ].join('\n'), ctx);
   ctx.versions.set(ctx.active.id, ctx.active);
   ctx.changeState('paused');
@@ -148,7 +147,7 @@ function confirmDelete(ctx) {
   return ctx.$('delete-song-confirm').onclick();
 }
 
-for (const mode of ['history', 'replay']) {
+for (const mode of ['track', 'preview']) {
   test('deletion waits for the current ' + mode + ' range and prevents the next one', async () => {
     let finishRead, finishDelete;
     const bytes = new Promise(resolve => { finishRead = resolve; });
@@ -156,6 +155,8 @@ for (const mode of ['history', 'replay']) {
     const requests = [];
     const ctx = page(async url => {
       assert.match(url, /\/A\/pcm\?/);
+      // Both mixes must use the same pending-read guard during deletion.
+      assert.ok(url.includes('mix=' + mode));
       requests.push('read');
       return { arrayBuffer: () => bytes };
     });
@@ -166,12 +167,8 @@ for (const mode of ['history', 'replay']) {
     };
     ctx.showSongFull = () => {};
     ctx.displayVersion = version => { ctx.active = version; ctx.epoch++; };
-    ctx.active.mix = 'preview';
-    ctx.player.finished = true;
-    ctx.player.frontier = mode === 'replay' ? 20 : 0;
-    const loading = mode === 'replay'
-      ? ctx.withReplayMix(() => assert.fail('deleted song started playback'))
-      : ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
+    ctx.active.mix = mode;
+    const loading = ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
     await nextTurn();
     const deleting = confirmDelete(ctx);
     await nextTurn();
