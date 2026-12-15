@@ -6,6 +6,21 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.2.1
+
+- Load a local LoRA adapter for Flash, YuE2 or ACE-Step 1.0 / 1.5. Adjust its strength or remove it from Compose.
+- Preview a Flash plan without generating audio. Edit its six fields in Compose, or use `acemusic plan` and `acemusic run --plan`.
+- Save and import JSON inputs for original Flash songs. Import checks the active LoRA and fills the form without starting a song.
+- Retry stalled Flash music generation from the last good tokens. Split the final PyTorch decoder convolution into smaller blocks on ROCm to limit its temporary memory.
+- Improve Windows song deletion, multi-GPU selection, startup on 8 GB Turing GPUs, decoder precision selection and seeking during playback. Retakes keep the original loop depth.
+
+## 0.2.0
+
+- Install YuE2, ACE-Step 1.5 and ACE-Step 1.0 alongside Flash. Switch installed models from Compose and configure them in Settings.
+- Filter prompts by source, check generation progress and see which model made each song. Uploaded tracks have their own label. Adjust playback volume independently of exports.
+- Reduce memory use on Apple silicon and Intel GPUs and reuse work during PyTorch audio generation.
+- Improve service recovery, FFmpeg discovery on macOS and startup from Linux AppImages. The local API now rejects requests from other sites.
+
 ## 0.1.2
 
 - Settings shows the active backend, hardware and memory limits. You can adjust the audio budget and vLLM cache, and see when launch arguments override saved limits. Editing the form preserves manual drafter and audio compilation choices.

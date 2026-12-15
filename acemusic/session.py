@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 
-from .lm.contract import code_generation_budget, MAX_DURATION_SECONDS
+from .lm.contract import MAX_DURATION_SECONDS, code_generation_budget
 from .options import validate_options
 from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, Timeline
 
@@ -33,6 +33,7 @@ class Session:
         self.status = "created"
         self.started = perf_counter()
         self.first_pcm = False
+        self._last_progress = None
         # The language model's cancel key; only the C++ runtime's native program creates and
         # watches this file. The request itself is kept in memory: ``cancelled``.
         self.cancel = self.directory / "cancel"
@@ -50,6 +51,33 @@ class Session:
             self.cancelled.set()
             if self.on_cancel is not None:
                 self.on_cancel()
+
+    def music_progress(self, count, total, first_window=None, *, finished=False):
+        """Only count audio codes. A duration cap alone does not predict an ending."""
+        if first_window and self.options.get("streaming", True):
+            if self.timeline.committed:
+                return
+            total = min(first_window, total) if total else first_window
+            count = min(count, total)
+            stage = "first_window"
+        else:
+            stage = "music"
+        self._report_progress(stage, count, count if finished else total)
+
+    def dit_progress(self, step, total):
+        """The scheduler may shorten a cover or start another streaming window."""
+        self._report_progress("dit", step, total)
+
+    def _report_progress(self, stage, current, total):
+        now = perf_counter()
+        last = self._last_progress
+        # Match UI polling without sending a message per token. Never skip
+        # a change of stage, a new window or the last update.
+        if last and last[0] == stage and last[2] == total:
+            if current == last[1] or (current > last[1] and current != total and now - last[3] < 0.2):
+                return
+        self._last_progress = (stage, current, total, now)
+        self.emit("generation_progress", stage=stage, current=current, total=total)
 
     def emit(self, event: str, **fields):
         """Publish contiguous sequence numbers and the time relative to this version."""
@@ -101,6 +129,7 @@ class Session:
             version = cls(root, saved["options"], key)
             version.state = saved["state"]
             version.timeline.latent = checkpoint["latent"]
+            version.timeline.validate_latent()
             version.timeline.pending = checkpoint["pending"]
             # An uploaded song is audio only: no DiT latent stands behind it.
             if saved["committed"] and not len(version.timeline.latent) and not saved["options"].get("upload"):
@@ -110,7 +139,7 @@ class Session:
                 else:
                     prefix = np.load(directory / "window.npy", allow_pickle=False)
                 frames = saved["committed"] // SAMPLES_PER_FRAME
-                if prefix.ndim != 2 or prefix.shape[1] != 128 or len(prefix) < frames:
+                if prefix.ndim != 2 or prefix.shape[1] != version.timeline.latent_dim or len(prefix) < frames:
                     raise ValueError("stored first-packet latent does not cover the published audio")
                 version.timeline.first_packet_latent = prefix[:frames].copy()
         if version.pcm.stat().st_size != saved["committed"] * 8:
@@ -140,6 +169,15 @@ class Session:
             self.first_pcm = True
             self.emit("first_pcm", samples=len(values))
 
+    def _retake_options(self, seed: int, overrides=None) -> dict:
+        """Keep the model settings that produced the saved cursor, including for score edits."""
+        options = validate_options({**self.options, **(overrides or {}), "seed": seed})
+        # The executor owns these fields. Older recordings can omit them.
+        for key in ("loop_depth", "lora"):
+            if key in self.options:
+                options[key] = deepcopy(self.options[key])
+        return options
+
     def fork(self, root: Path, seed: int, seconds: float, *, overrides=None):
         """Start a version at an even music-token frame and copy only the immutable prefix."""
         with self.lock:
@@ -153,9 +191,7 @@ class Session:
                 raise ValueError("Only duration and max_duration may be overridden in audio Retake")
             if overrides and self.options["abc"]:
                 raise ValueError("Duration overrides currently require audio-only Retake")
-            options = validate_options({**self.options, **overrides, "seed": seed})
-            if "loop_depth" in self.options:
-                options["loop_depth"] = self.options["loop_depth"]
+            options = self._retake_options(seed, overrides)
             if overrides:
                 limit = options["duration"] or options["max_duration"] or MAX_DURATION_SECONDS
                 if code_generation_budget(limit) <= frame:
@@ -212,10 +248,7 @@ class Session:
             state.pop("abc", None)
             state.pop("lm_complete", None)
             state.update(stage="abc", music_tokens=[], abc_cut=prefix)
-            options = validate_options({**self.options, "seed": seed})
-            if "loop_depth" in self.options:
-                options["loop_depth"] = self.options["loop_depth"]
-            branch = self.new_branch(root, options)
+            branch = self.new_branch(root, self._retake_options(seed))
             branch.state = state
             branch.emit("plan", text=state.get("plan", ""))
             branch.emit("metadata", metadata=state["metadata"])

@@ -84,6 +84,27 @@ fn string(value: &Value) -> &str {
     value.as_str().unwrap_or("")
 }
 
+/// Only expose the saved model choices. An upload stores a filename in its
+/// options, but the library needs only the fact that it was uploaded.
+fn song_source(options: &Value) -> Value {
+    if options.get("upload").is_some() {
+        return json!({"upload": true});
+    }
+    let mut source = json!({});
+    for key in ["model", "step_lm", "step_dit", "step_vae"] {
+        if let Some(value) = options[key].as_str() {
+            source[key] = json!(value);
+        }
+    }
+    if let Some(name) = options["lora"]["name"].as_str() {
+        source["lora"] = json!({"name":name,"scale":options["lora"]["scale"]});
+    }
+    if source["model"].is_null() {
+        source["model"] = json!("flash");
+    }
+    source
+}
+
 /// Empty values ("", 0, false, null, [], {}) count as absent and fall back to the default.
 pub(super) fn truthy(value: &Value) -> bool {
     match value {
@@ -301,6 +322,9 @@ impl App {
             row["updated"] = json!(job.updated);
             row["seconds"] = json!(job.saved_samples as f64 / 48000.0);
             row["seed"] = job.options["seed"].clone();
+            if get("source") == "1" {
+                row["source"] = song_source(&job.options);
+            }
             rows.push(row);
         }
         let sort = get("sort");
@@ -577,6 +601,30 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn history_source_keeps_only_saved_model_choices() {
+        let upload = json!({"upload": "private.wav", "seed": 42, "model": "flash"});
+        assert_eq!(song_source(&upload), json!({"upload": true}));
+        assert_eq!(song_source(&json!({"seed": 42})), json!({"model": "flash"}));
+        for model in ["yue2", "ace-step-1.0"] {
+            assert_eq!(
+                song_source(&json!({"model": model, "lyrics": "private"})),
+                json!({"model": model})
+            );
+        }
+        let recipe = json!({
+            "model": "ace-step-1.5", "step_lm": "4B", "step_dit": "xl-sft", "step_vae": "official"
+        });
+        let mut cover = recipe.clone();
+        cover["reference_id"] = json!("uploaded-song");
+        assert_eq!(song_source(&cover), recipe);
+    }
+}
+
+#[cfg(test)]
+mod unicode_tests {
     use super::*;
 
     #[test]

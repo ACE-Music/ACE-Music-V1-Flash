@@ -59,7 +59,7 @@ class SessionTests(unittest.TestCase):
 
     def test_dit_sampling_controls(self):
         options = validate_options({"caption": "piano"})
-        self.assertEqual((options["sampler"], options["steps"], options["cfg_scale"]), ("ab3", 15, 1.0))
+        self.assertEqual((options["sampler"], options["steps"], options["cfg_scale"]), ("midpoint", 16, 1.0))
         options = validate_options({"caption": "piano", "sampler": "euler", "steps": "23", "cfg_scale": "2.5"})
         self.assertEqual((options["steps"], options["cfg_scale"]), (23, 2.5))
         with self.assertRaises(ValueError):
@@ -69,6 +69,9 @@ class SessionTests(unittest.TestCase):
         with TemporaryDirectory() as path:
             root = Path(path)
             parent = Session(root, validate_options({"caption": "drums", "seed": 1}))
+            # The executor records the actual model depth after request validation.
+            parent.options["loop_depth"] = 3
+            parent.options["lora"] = {"name": "Jazz", "scale": 0.8, "sha256": "abc"}
             parent.started -= 60
             frames = 300
             pcm = np.arange(frames * SAMPLES_PER_FRAME * 2, dtype=np.float32).reshape(-1, 2)
@@ -90,6 +93,8 @@ class SessionTests(unittest.TestCase):
             saved.emit("status", status="running")
             self.assertGreaterEqual(saved.events[-1]["elapsed"], parent.events[-1]["elapsed"])
             branch = saved.fork(root, 7, 8)
+            self.assertEqual(Session.restore(root, branch.id).options["loop_depth"], 3)
+            self.assertEqual(branch.options["lora"], parent.options["lora"])
             self.assertEqual(branch.timeline.committed, 200 * SAMPLES_PER_FRAME)
             self.assertEqual(branch.options["seed"], 7)
             self.assertEqual(branch.state["ids"], [3, *range(2000, 2200)])
@@ -102,6 +107,7 @@ class SessionTests(unittest.TestCase):
             root = Path(path)
             options = validate_options({"caption": "piano", "abc": False, "duration": 12, "seed": 1})
             options["loop_depth"] = 3
+            options["lora"] = {"name": "Jazz", "scale": 0.8, "sha256": "abc"}
             parent = Session(root, options)
             frames = 100
             pcm = np.ones((frames * SAMPLES_PER_FRAME, 2), dtype=np.float32)
@@ -120,6 +126,7 @@ class SessionTests(unittest.TestCase):
             branch = parent.fork(root, 7, 2, overrides={"duration": 24, "max_duration": 30})
             self.assertEqual((branch.options["duration"], branch.options["max_duration"]), (24, 30))
             self.assertEqual(branch.options["loop_depth"], 3)
+            self.assertEqual(branch.options["lora"], parent.options["lora"])
             self.assertEqual(branch.state["retake_plan_duration"], 24)
             self.assertEqual(branch.state["ids"], [3, *range(2000, 2050)])
             self.assertEqual(branch.state["music_tokens"], list(range(50)))
@@ -137,6 +144,8 @@ class SessionTests(unittest.TestCase):
         with TemporaryDirectory() as path:
             root = Path(path)
             parent = Session(root, validate_options({"caption": "piano", "seed": 1}))
+            parent.options["loop_depth"] = 1
+            parent.options["lora"] = {"name": "Jazz", "scale": 0.8, "sha256": "abc"}
             parent.state = {
                 "stage": "music",
                 "condition": {"caption": "piano"},
@@ -149,6 +158,8 @@ class SessionTests(unittest.TestCase):
                 "lm_complete": True,
             }
             branch = parent.fork_score(root, 2, "X:1\nK:C\nC|")
+            self.assertEqual(branch.options["loop_depth"], 1)
+            self.assertEqual(branch.options["lora"], parent.options["lora"])
             self.assertEqual(branch.state["stage"], "abc")
             self.assertEqual(branch.state["prefix"], [1, 2])
             self.assertEqual(branch.state["abc_cut"], "X:1\nK:C\nC|")
