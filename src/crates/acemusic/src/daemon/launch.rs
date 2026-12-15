@@ -430,8 +430,9 @@ pub fn decide(
         let effective = match environment(variable) {
             Some(value) => value == "1",
             None => {
-                if wanted {
-                    set(variable, "1".into(), &mut launch);
+                // CUDA decodes in FP16 by default. An explicit opt-out needs a zero.
+                if wanted || (field == "decoder_half" && chosen[field] == false) {
+                    set(variable, if wanted { "1" } else { "0" }.into(), &mut launch);
                 }
                 wanted
             }
@@ -744,6 +745,32 @@ mod tests {
         flags.explicit_drafter = true;
         assert_eq!(argument(&launch(&flags, json!({})), "--drafter"), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn nvidia_decoder_precision_matches_the_launch_report() {
+        let root = models(&["lm", "lm-int8"]);
+        let key = "ACEMUSIC_DECODER_HALF";
+        for gib in [16, 24] {
+            let decide_for = |saved: Value, override_value: Option<&str>| {
+                decide(
+                    &computer(gib, Family::Ada),
+                    &Flags::default(),
+                    &saved,
+                    &root,
+                    &|name| override_value.filter(|_| name == key).map(str::to_owned),
+                )
+            };
+            let auto = decide_for(json!({}), None);
+            assert_eq!(auto.report["applied"]["decoder_half"], true);
+            let saved = json!({"mode": "manual", "decoder_half": false});
+            let manual = decide_for(saved.clone(), None);
+            assert_eq!(variable(&manual, key), Some("0"));
+            assert_eq!(manual.report["applied"]["decoder_half"], false);
+            let overridden = decide_for(saved, Some("1"));
+            assert_eq!(variable(&overridden, key), None);
+            assert_eq!(overridden.report["applied"]["decoder_half"], true);
+        }
     }
 
     #[test]
