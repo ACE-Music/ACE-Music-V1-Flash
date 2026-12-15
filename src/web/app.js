@@ -570,6 +570,26 @@ $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspa
 // In a desktop webview window.confirm can return without displaying a prompt.
 // Only the explicit confirmation button may send a deletion request.
 const deleteDialog=$("delete-song-dialog");
+const pendingDeletes = new Map();
+
+// Windows can keep the song folder locked until the range response has
+// finished. Pausing playback alone doesn't stop the page loading more audio.
+async function readPcm(version, token, start, end, mix) {
+  const { id } = version;
+  if (pendingDeletes.has(id)) await pendingDeletes.get(id);
+  if (token !== epoch) return;
+
+  const reads = version.pcmReads ??= new Set();
+  const request = api(`/api/sessions/${id}/pcm?start=${start}&end=${end}&mix=${mix}`)
+    .then(response => response.arrayBuffer());
+  reads.add(request);
+  try {
+    return new Float32Array(await request);
+  } finally {
+    reads.delete(request);
+  }
+}
+
 function askDeleteSong(id, name, fromHistory=false) {
   deleteDialog.dataset.session=id;
   deleteDialog.dataset.source=fromHistory ? "history" : "player";
@@ -587,9 +607,23 @@ $("delete-song-confirm").onclick=async()=>{
   // A history row can refer to a song with no loadable session. The service
   // rechecks queue membership when it receives the confirmed ID.
   if(source==="player" && (active?.id!==id || $("delete-song").disabled)) return;
+  if (pendingDeletes.has(id)) return;
   if(active?.id===id) $("delete-song").disabled=true;
+  const pending = deleteSong(id);
+  pendingDeletes.set(id, pending);
+  try {
+    await pending;
+  } finally {
+    pendingDeletes.delete(id);
+  }
+};
+
+async function deleteSong(id) {
   try {
     error("");
+    // Drain only this song's current requests. Later ranges wait for the
+    // deletion result and continue on the same player if deletion fails.
+    await Promise.allSettled(versions.get(id)?.pcmReads ?? []);
     await changeLibrary("delete_song",{id});
     versions.delete(id);
     if(reference?.id===id) { reference=null; showReference(); }
@@ -602,7 +636,7 @@ $("delete-song-confirm").onclick=async()=>{
     if(active?.id===id) changeState(active.status);
     error(e.message);
   }
-};
+}
 $("change-cover").onclick=()=>$("cover-file").click();
 $("cover-file").onchange=async(event)=>{
   const file=event.target.files[0];
@@ -993,8 +1027,7 @@ async function consume(event, version, token, replay=false) {
   if (event.event==="audio") {
     for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=480000) {
       const end=Math.min(start+480000,event.end);
-      const response=await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=${version.mix}`);
-      const values=new Float32Array(await response.arrayBuffer());
+      const values = await readPcm(version, token, start, end, version.mix);
       if (token!==epoch) return;
       player.append(start,end,values);
       showAudio(player.state,player.position,player.frontier);
@@ -1179,8 +1212,7 @@ async function withReplayMix(action) {
           const chunks = [];
           for (let start = 0; start < frames; start += 480000) {
             const end = Math.min(start + 480000, frames);
-            const response = await api(`/api/sessions/${version.id}/pcm?start=${start}&end=${end}&mix=track`);
-            const samples = new Float32Array(await response.arrayBuffer());
+            const samples = await readPcm(version, token, start, end, "track");
             if (token !== epoch) return;
             chunks.push({kind:"chunk", start, end, samples});
           }
