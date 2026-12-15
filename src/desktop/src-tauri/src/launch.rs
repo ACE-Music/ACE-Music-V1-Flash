@@ -208,6 +208,17 @@ impl Launcher {
         *self.started.lock().unwrap() = acemusic::address::announced_pid();
     }
 
+    /// Whether the service has a song being generated or waiting in its queue. An update
+    /// stops the service, so it is installed only when this is false or the user agrees.
+    pub fn activity(&self) -> Result<bool> {
+        Ok(self.running()?.is_some_and(|info| {
+            info["busy"] == true
+                || info["queued"]
+                    .as_array()
+                    .is_some_and(|queue| !queue.is_empty())
+        }))
+    }
+
     /// Whether closing the window should stop the service: this client started it, and the
     /// service announced now is still that one, not one started since by another client.
     pub fn owns_service(&self) -> bool {

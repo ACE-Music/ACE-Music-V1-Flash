@@ -2573,6 +2573,9 @@ const DESKTOP_CLIENT=new URLSearchParams(location.search).get("client")==="deskt
 const UPDATE_LATER_MS=24*3600*1000;
 function showUpdateStatus(state) {
   $("update-auto").checked=Boolean(state.auto);
+  // Only the desktop client can install by itself; a browser is offered the release page.
+  $("update-download-row").hidden=!DESKTOP_CLIENT;
+  $("update-download").checked=Boolean(state.auto_download);
   const status=$("update-status");
   if (!state.checked) status.textContent="";
   else if (state.error) status.textContent=t("settings.updates.failed",{error:state.error});
@@ -2604,6 +2607,10 @@ api("/api/update").then((response)=>response.json()).then(async(state)=>{
 }).catch(()=>{ /* a tunnel to another service has no update route */ });
 $("update-auto").onchange=async(event)=>{
   try { showUpdateStatus(await (await api("/api/update",{auto:event.target.checked})).json()); }
+  catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
+};
+$("update-download").onchange=async(event)=>{
+  try { showUpdateStatus(await (await api("/api/update",{auto_download:event.target.checked})).json()); }
   catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
 };
 $("update-check").onclick=async()=>{
