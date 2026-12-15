@@ -811,6 +811,24 @@ mod tests {
     }
 
     #[test]
+    fn windows_turing_8gb_defaults_to_staged_but_respects_manual_streaming() {
+        let root = models(&["lm-int4"]);
+        let mut hardware = computer(8, Family::Turing);
+        let launch = |machine: &Hardware, saved: Value| {
+            decide(machine, &Flags::default(), &saved, &root, &|_| None)
+        };
+        let auto = launch(&hardware, json!({}));
+        assert!(auto.staged);
+        assert_eq!(auto.report["applied"]["precision"], "int4");
+        assert_eq!(variable(&auto, "ACEMUSIC_LOW_VRAM"), Some("1"));
+        assert!(!launch(&hardware, json!({"mode":"manual", "staged":false})).staged);
+        hardware.os = "linux";
+        assert!(!launch(&hardware, json!({})).staged);
+        assert!(!launch(&computer(8, Family::Ampere), json!({})).staged);
+        assert!(!launch(&computer(10, Family::Turing), json!({})).staged);
+    }
+
+    #[test]
     fn flags_and_the_users_environment_win() {
         let root = models(&["lm", "lm-int8", "lm-int4"]);
         let flags = Flags {
