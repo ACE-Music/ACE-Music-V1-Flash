@@ -47,6 +47,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = 5ea44b700136fdbc12cf75cfc3f2048c5efa942f
+          # Windows also bundles the offline WebView runtime, so it can finish later.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            for attempt in {1..24}; do
+              if [[ "$(gh run view "$RUN" --json status --jq .status)" == completed ]]; then
+                break
+              fi
+              sleep 15
+            done
+          fi
           gh run download "$RUN" -n "cli-$TARGET" -D candidate
           gh run download "$RUN" -n "desktop-$TARGET$SUFFIX" -D candidate
           if [[ "${{ matrix.scenario }}" == upgrade ]]; then
