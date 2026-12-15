@@ -1402,6 +1402,11 @@ $("form").addEventListener("submit",(e)=>{
   if(reference.direct) { startSong({reference_id:reference.id,abc:false,music:true}); return; }
   if(!reference.abc) return;
   const extra={score:reference.abc,abc:true,music:true};
+  // Another voice can sing it: a man's song an octave or a fourth higher for a woman, a
+  // woman's lower for a man. "o" moves the vocal line by octaves, "s" the whole score by semitones.
+  const shift=$("reference-voice").value, amount=Number(shift.slice(1))||0;
+  if(shift[0]==="o"&&amount) extra.score_octaves=amount;
+  if(shift[0]==="s"&&amount) extra.score_semitones=amount;
   if(!$("form").elements.duration.value) {
     extra.duration=lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(reference.seconds))) :
       Math.round(reference.seconds*100)/100;
@@ -2159,6 +2164,9 @@ function showReference() {
   slot.dataset.filled=String(Boolean(reference));
   $("reference-clear").hidden=!reference;
   $("output-choice").hidden=wholeSongModel()||Boolean(reference);
+  // Only a cover that follows a score can move it to another voice's register.
+  $("reference-voice-row").hidden=!reference?.abc;
+  if(!reference) $("reference-voice").value="0";
   if(reference) $("reference-name").textContent=reference.title;
   else applyStatic(slot);
   const note=$("reference-note");
