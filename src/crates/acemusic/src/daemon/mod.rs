@@ -883,6 +883,7 @@ fn serve_once(
             staged: options.get_flag("staged"),
             kv_cache: given("kv-cache-memory-bytes"),
             gpu_memory_utilization: given("gpu-memory-utilization"),
+            explicit_device: given("audio-device") || given("lm-device"),
             // The plan describes MLX on Apple silicon, and elsewhere vLLM with the PyTorch
             // audio models.
             other_runtime: given("commands")

@@ -644,6 +644,7 @@ mod tests {
                 family: Family::Turing,
                 total_bytes: 8 * GIB,
                 free_bytes: None,
+                cuda_uuid: None,
                 driver: None,
             }],
             simulated: false,
