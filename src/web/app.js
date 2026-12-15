@@ -1028,7 +1028,17 @@ function planFields(plan) {
 
 function saveGenerationInputs(options,title) {
   const data=generationInputFile(options);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const json=JSON.stringify(data,null,2)+"\n";
+  const file=new Blob([json],{type:"application/json"});
+  // A blob URL belongs to this WebView. A compatible desktop shell saves the
+  // JSON directly, without an HTTP request or native IPC access for the page.
+  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_inputs")==="1") {
+    if (file.size>65536) throw new Error(t("inputs.invalid"));
+    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),json});
+    location.assign("/__desktop/inputs#"+fragment);
+    return;
+  }
+  const url=URL.createObjectURL(file);
   const link=document.createElement("a");
   link.href=url;
   link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";
