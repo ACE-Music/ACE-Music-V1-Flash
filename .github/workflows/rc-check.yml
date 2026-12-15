@@ -1,0 +1,67 @@
+name: Flash 0.2.1 isolated installer checks
+on:
+  push:
+    branches: [codex/flash-021-rc-checks]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+        os: [macos-15, ubuntu-22.04, windows-latest]
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            archive: acemusic-darwin-arm64.tar.gz
+            installer: ACE.Music_0.2.0_aarch64.dmg
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            archive: acemusic-linux-x86_64.tar.gz
+            installer: ACE.Music_0.2.0_amd64.deb
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: acemusic-windows-amd64.zip
+            installer: ACE.Music_0.2.0_x64-setup.exe
+            suffix: -offline-webview
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Get the exact candidate and published baseline
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: '49483919513'
+          TARGET: ${{ matrix.target }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$RUN" --json headSha --jq .headSha)" = 5ea44b700136fdbc12cf75cfc3f2048c5efa942f
+          gh run download "$RUN" -n "cli-$TARGET" -D candidate
+          gh run download "$RUN" -n "desktop-$TARGET$SUFFIX" -D candidate
+          if [[ "${{ matrix.scenario }}" == upgrade ]]; then
+            gh release download v0.2.0 -D baseline -p "${{ matrix.installer }}" -p "${{ matrix.archive }}*"
+          fi
+      - name: Prepare a graphical session
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth dbus-x11
+      - name: Install the packages and test desktop and CLI storage
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- python -u .github/check_install.py "${{ matrix.scenario }}"
+          else
+            python -u .github/check_install.py "${{ matrix.scenario }}"
+          fi
