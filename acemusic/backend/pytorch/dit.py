@@ -24,6 +24,7 @@ from . import encoder_quant
 from .compiled import Compiled
 from .dit_model import FlowText2Music
 from .dit_noise import seeded_noise
+from ...solver import DEFAULT_SAMPLER, evaluations
 from .dit_sampling import flow_sample
 from .dit_tower import Tower, kernel_name, load_kernels
 from .residency import Resident
@@ -110,12 +111,17 @@ class AceMusicFlashDiT:
         self.patch = 1
         self.tokenizer = AutoTokenizer.from_pretrained(assets / "tokenizer", local_files_only=True)
         # ACEMUSIC_LOW_VRAM=1: the two text encoders (2.8 GiB) run once per song, so they
-        # wait in host memory and visit the GPU only while a new condition is encoded.
+        # wait in host memory and visit the GPU only while a new condition is encoded, and
+        # the DiT and decoder take turns on the card.
+        # ACEMUSIC_PARK_ENCODERS=1 parks only the two one-shot BF16 text encoders in their
+        # file mapping while keeping the DiT backbone and audio decoder resident on the GPU
+        # (freeing 1.89 GiB of VRAM without quantizing the encoders).
         # An integrated GPU always parks the encoders that way, in their file mapping, and
         # never moves the DiT out of device memory (shared_memory).
         self.shared = shared_memory(self.device)
         gpu = is_gpu_type(self.device.type) or self.device.type == "xpu"
         self.low_vram = self.shared or (gpu and os.environ.get("ACEMUSIC_LOW_VRAM") == "1")
+        self.park_encoders = self.low_vram or (gpu and os.environ.get("ACEMUSIC_PARK_ENCODERS") == "1")
         kernels = load_kernels(self.device)
         self.gdn_backend = kernel_name(kernels[1])
         self.conv_backend = kernel_name(kernels[0]) if kernels[0] is not None else None
@@ -159,15 +165,15 @@ class AceMusicFlashDiT:
                 f"{prefix}.norm.weight",
                 config["text_tower"],
                 bidirectional=False,
-                host=self.low_vram,
+                host=self.park_encoders,
             )
             # The table stays on the host in every mode: it costs 485 MiB per encoder and a
             # song looks up a few hundred rows, so a lookup uploads those rows instead.
             embedding = nn.Embedding.from_pretrained(tensors.pop(f"{prefix}.embed_tokens.weight"))
             self.encoders[name] = (embedding, tower)
-            if self.low_vram:
+            if self.park_encoders:
                 self._residents[name] = Resident(tower, self.device, pin=False)
-            if encoder_bits and not self.low_vram:
+            if encoder_bits and not self.park_encoders:
                 # Parking already frees the whole tower, and bitsandbytes modules do not move
                 # between devices cleanly, so the two are never combined.
                 replaced = encoder_quant.quantize(tower, encoder_bits)
@@ -203,7 +209,8 @@ class AceMusicFlashDiT:
             for module in self.encoders[name]:
                 module.to(device)
         if device == "cpu":
-            gpu_api(self.device.type).empty_cache()
+            if is_gpu_type(self.device.type) or self.device.type == "xpu":
+                gpu_api(self.device.type).empty_cache()
             if self.shared:
                 hosts = [host for _, _, host, _ in resident.slots] if resident is not None else []
                 release_pages(hosts + [self.encoders[name][0].weight])
@@ -304,7 +311,7 @@ class AceMusicFlashDiT:
                         flat = host.view(-1)
                         flat[:: max(1, 4096 // flat.element_size())].float().sum()
                     began = mark(f"{name}_pagein", began)
-                if self.low_vram:
+                if self.park_encoders:
                     self._park(name, self.device)
                 began = mark(f"{name}_upload", began)
                 tokens = embed(ids).to(self.device)
@@ -319,7 +326,7 @@ class AceMusicFlashDiT:
                     )
                 cache[text] = encoded
                 began = mark(f"{name}_encode", began)
-                if self.low_vram:
+                if self.park_encoders:
                     del tokens
                     self._park(name, "cpu")
                 mark(f"{name}_park", began)
@@ -352,9 +359,9 @@ class AceMusicFlashDiT:
         *,
         seed=None,
         redo=0,
-        steps=15,
+        steps=16,
         scale=1.0,
-        sampler="ab3",
+        sampler=DEFAULT_SAMPLER,
         full_context=False,
         noise=None,
     ):
@@ -396,6 +403,7 @@ class AceMusicFlashDiT:
         mask = torch.arange(padded, device=device) < frames
         chunk_mask = mask.long()
         locked = len(reference) - redo
+        window = self.model.prepare_window(source, chunk_mask, codes, prompt, lyric)
 
         def velocity(x0, eps, raw_t):
             """State-pair callback, with the released overlap convention for continuation."""
@@ -404,9 +412,9 @@ class AceMusicFlashDiT:
                 state[:locked] = (1 - raw_t) * reference[:locked] + raw_t * noise[:locked]
             value = torch.where(mask[:, None], state, source)
             time = torch.tensor([raw_t], device=device)
-            return self.forward(value, source, chunk_mask, codes, time, prompt, lyric).float()
+            return self.forward(value, source, chunk_mask, codes, time, prompt, lyric, prepared=window).float()
 
-        nfe = steps + int(sampler == "ab3")
+        nfe = evaluations(sampler, steps)
         native_sampler = "euler" if sampler in ("euler16", "euler50") else sampler
         shift = self.settings["shift"]
         result = flow_sample(native_sampler, velocity, initial, nfe, shift)[:frames]

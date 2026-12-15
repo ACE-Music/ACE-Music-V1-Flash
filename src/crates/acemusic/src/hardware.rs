@@ -30,6 +30,10 @@ pub struct Gpu {
     pub family: Family,
     pub total_bytes: u64,
     pub free_bytes: Option<u64>,
+    /// CUDA and nvidia-smi can enumerate the same devices in different orders.
+    /// Keep the physical identifier local to the launcher.
+    #[serde(skip)]
+    pub cuda_uuid: Option<String>,
     pub driver: Option<String>,
 }
 
@@ -96,15 +100,24 @@ pub fn family(name: &str) -> Family {
     }
 }
 
-/// Rows of `nvidia-smi --query-gpu=index,name,memory.total,memory.free,driver_version
+/// Rows of `nvidia-smi --query-gpu=index,name,memory.total,memory.free,driver_version,uuid
 /// --format=csv,noheader,nounits`; memory is in MiB. Rows that do not parse are skipped.
 pub fn parse_nvidia_smi(output: &str) -> Vec<Gpu> {
     output
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split(',').map(str::trim).collect();
-            let [index, name, total, free, driver] = fields.as_slice() else {
+            let [index, name, total, free, driver, rest @ ..] = fields.as_slice() else {
                 return None;
+            };
+            // Missing or unsupported UUIDs must not hide the card from the planner.
+            let cuda_uuid = match rest {
+                [value] => value
+                    .strip_prefix("GPU-")
+                    .and_then(|id| uuid::Uuid::try_parse(id).ok())
+                    .map(|id| format!("GPU-{id}")),
+                [] => None,
+                _ => return None,
             };
             let mib = |text: &str| text.parse::<u64>().ok().map(|value| value << 20);
             Some(Gpu {
@@ -114,6 +127,7 @@ pub fn parse_nvidia_smi(output: &str) -> Vec<Gpu> {
                 family: family(name),
                 total_bytes: mib(total)?,
                 free_bytes: mib(free),
+                cuda_uuid,
                 driver: Some((*driver).to_string()).filter(|text| !text.is_empty()),
             })
         })
@@ -168,6 +182,7 @@ pub fn parse_display_adapters(rows: &[(String, String, Option<u64>)]) -> Vec<Gpu
             family: family(name),
             total_bytes: memory.unwrap_or(0),
             free_bytes: None,
+            cuda_uuid: None,
             driver: None,
         })
         .collect()
@@ -257,7 +272,11 @@ fn drm_gpus_in(drm: &Path, vendor_id: &str) -> Vec<Gpu> {
             number("mem_info_vram_total").unwrap_or(0)
         };
         // Only the AMD driver publishes current usage; MUSA reports it per process instead.
-        let used = if musa { None } else { number("mem_info_vram_used") };
+        let used = if musa {
+            None
+        } else {
+            number("mem_info_vram_used")
+        };
         let device_id = read("device").unwrap_or_default();
         gpus.push(Gpu {
             index: gpus.len() as u32,
@@ -278,6 +297,7 @@ fn drm_gpus_in(drm: &Path, vendor_id: &str) -> Vec<Gpu> {
             free_bytes: used
                 .filter(|_| total_bytes > 0)
                 .map(|used| total_bytes.saturating_sub(used)),
+            cuda_uuid: None,
             driver: read("driver/module/version")
                 .map(|text| text.trim().to_string())
                 .filter(|text| !text.is_empty()),
@@ -478,18 +498,17 @@ pub fn detect() -> Hardware {
             family: Family::Unknown,
             total_bytes: ram.unwrap_or(0),
             free_bytes: None,
+            cuda_uuid: None,
             driver: None,
         }]
     } else {
-        let nvidia = run(
-            "nvidia-smi",
-            &[
-                "--query-gpu=index,name,memory.total,memory.free,driver_version",
-                "--format=csv,noheader,nounits",
-            ],
-        )
-        .map(|text| parse_nvidia_smi(&text))
-        .unwrap_or_default();
+        // Older drivers may reject the UUID query. Keep their original plan
+        // and let CUDA use its default device ordering in that case.
+        let query = |fields: &str| run("nvidia-smi", &[fields, "--format=csv,noheader,nounits"]);
+        let nvidia = query("--query-gpu=index,name,memory.total,memory.free,driver_version,uuid")
+            .or_else(|| query("--query-gpu=index,name,memory.total,memory.free,driver_version"))
+            .map(|text| parse_nvidia_smi(&text))
+            .unwrap_or_default();
         if nvidia.is_empty() {
             // No NVIDIA GPU answered. Windows lists its adapters in the registry and Linux
             // publishes a Radeon in the DRM tree, which is also where the benchmark reads
@@ -585,6 +604,9 @@ mod tests {
         // Free memory may be unavailable while the total is known.
         let gpus = parse_nvidia_smi("0, NVIDIA GeForce RTX 3080, 10240, [N/A], 591.86\n");
         assert_eq!(gpus[0].free_bytes, None);
+        assert_eq!(gpus[0].cuda_uuid, None);
+        let gpus = parse_nvidia_smi("0, RTX 3080, 10240, 9000, 591.86, [N/A]\n");
+        assert_eq!(gpus[0].cuda_uuid, None);
     }
 
     #[test]
@@ -734,6 +756,7 @@ mod tests {
             family: Family::Unknown,
             total_bytes: 1 << 30,
             free_bytes: None,
+            cuda_uuid: None,
             driver: None,
         };
         let hardware = Hardware {
@@ -761,6 +784,7 @@ mod tests {
             family: Family::Unknown,
             total_bytes: 80 << 30,
             free_bytes: None,
+            cuda_uuid: None,
             driver: None,
         };
         let hardware = Hardware {
@@ -773,7 +797,10 @@ mod tests {
         };
         // It is a card the workers can use, so it is the primary one...
         assert_eq!(hardware.primary(), Some(0));
-        assert_eq!(hardware.musa().map(|gpu| gpu.name.as_str()), Some("MTT S5000"));
+        assert_eq!(
+            hardware.musa().map(|gpu| gpu.name.as_str()),
+            Some("MTT S5000")
+        );
         // ...but its environment is prepared by hand, so no row is recommended for it.
         assert!(crate::plan::recommend(&hardware).is_none());
     }

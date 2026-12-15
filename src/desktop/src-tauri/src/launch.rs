@@ -168,13 +168,10 @@ impl Launcher {
             self.line("The running service cannot load its models; restarting it…");
             self.stop()?;
         }
-        let python = acemusic::runtime::prepare_for_launch(|line| self.line(line))?;
+        // The CLI resolves the saved model and reports setup progress. Pinning
+        // ACEMUSIC_PYTHON here would defeat later model changes in Settings.
         self.line("Starting the resident service…");
         let mut command = self.command();
-        if let Some(python) = python {
-            acemusic::runtime::isolate(&mut command);
-            command.env("ACEMUSIC_PYTHON", python);
-        }
         command.args(["service", "start"]);
         // Keep streaming the existing CLI diagnostics. As soon as HTTP is ready,
         // open the music page; its existing UI displays warmup or model-path errors.
@@ -263,8 +260,7 @@ pub fn onboarding(running: bool) -> Value {
     let recommended = acemusic::plan::recommend(&hardware);
     let settings = acemusic::settings::read();
     let models = settings["models"].as_str().map(|folder| {
-        // MLX takes its width from the page, not from a saved precision: the inspection
-        // reports its folders (`lm`, `lm-mlx-4bit`, ...) without a wanted one.
+        // MLX uses the saved page width independently of the manual CUDA precision.
         let mlx = recommended
             .as_ref()
             .is_some_and(|plan| plan.runtime == acemusic::plan::Runtime::Mlx);
@@ -281,6 +277,9 @@ pub fn onboarding(running: bool) -> Value {
         "recommended": recommended,
         "settings": {
             "models": settings["models"],
+            "mlx_bits": acemusic::models::saved_mlx_width(&settings),
+            "managed_sheet": settings["models"].as_str().is_some_and(|folder|
+                settings["sheetsage2"] == serde_json::json!(std::path::Path::new(folder).join("sheetsage2"))),
             "launch": settings["launch"],
             "onboarded": settings["onboarded"] == true,
             "language": settings[crate::menu_text::SETTING],
@@ -292,16 +291,40 @@ pub fn onboarding(running: bool) -> Value {
 pub use acemusic::settings::checked_launch;
 
 /// Save what the setup page chose and mark setup as done.
-pub fn save_setup(models: Option<&str>, launch: &Value) -> Result<()> {
+pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Result<()> {
     let mut values = serde_json::json!({"launch": checked_launch(launch)?, "onboarded": true});
     if let Some(folder) = models.filter(|text| !text.trim().is_empty()) {
         let folder = std::path::absolute(folder.trim())?;
         if !folder.is_dir() {
             bail!("No folder at {}", folder.display());
         }
+        let selected = acemusic::addons::Addons {
+            step: acemusic::addons::Step15::from_launch(launch)?,
+            step10: launch["model"] == acemusic::addons::STEP10_MODEL,
+            yue2: launch["model"] == "yue2",
+            ..Default::default()
+        };
+        if selected.any() && selected.needs_install(&folder) {
+            bail!("Complete setup for the selected music model first");
+        }
+        if sheetsage2 {
+            if !acemusic::addons::sheet_ready(&folder) {
+                bail!("Complete the SheetSage2 download and setup first");
+            }
+            values["sheetsage2"] = serde_json::json!(folder.join("sheetsage2"));
+        }
         values["models"] = folder.to_string_lossy().into_owned().into();
     }
-    Ok(acemusic::settings::merge(&values)?)
+    let previous = acemusic::settings::read();
+    let changed = ["model", "step_lm", "step_dit", "step_vae"]
+        .iter()
+        .any(|key| previous["launch"][key] != values["launch"][key]);
+    if changed && previous["onboarded"] == true && previous["models"].is_string() {
+        acemusic::settings::ModelSwitch::save(&values, &previous)?;
+    } else {
+        acemusic::settings::merge(&values)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
