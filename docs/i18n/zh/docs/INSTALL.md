@@ -223,3 +223,11 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 | `gguf/` | 转换后供 C++ 后端使用的文件 |
 
 在 Apple 芯片上，MLX 使用完整的 `drafter/`。在 NVIDIA 上，默认 vLLM 配置只使用语言模型生成歌曲。若要启用可选的草稿模型加速，请运行 `acemusic setup --with-drafter`。配置过程会在本地基于完整草稿模型准备音乐词表，并在下次自动启动服务时，为匹配的语言模型启用它。经审查的发布版本在 `drafter/` 中提供了 BF16 草稿模型，供这些精度的目标语言模型使用。
+
+## LoRA
+
+点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash、YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。
+
+一次启用一个标准线性 LoRA。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
+
+命令行可用 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 启动。命令行指定的配置需通过命令行重启修改。Flash 的 C++ 后端还需安装 Python 包 `gguf`。

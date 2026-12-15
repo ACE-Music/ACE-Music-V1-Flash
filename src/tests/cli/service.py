@@ -145,6 +145,67 @@ class NativeService(unittest.TestCase):
         self.assertNotIn("pending_model", saved)
         self.assertNotIn("--yue2", json.loads((audio / "engine-args.json").read_text()))
 
+    def test_lora_load_rollback_history_and_unload(self):
+        models = self.root / "models"
+        for folder in ("lm", "dit", "decoder"):
+            (models / folder).mkdir(parents=True)
+        settings = dict(models=str(models), audio=str(self.root / "audio"))
+        adapter = self.root / "蓝 调.safetensors"
+        broken = self.root / "broken.safetensors"
+        for path in (adapter, broken):
+            path.touch()
+
+        def switch(path):
+            launch = {"lora": str(path), "lora_scale": 0.75} if path else {"lora": None}
+            self.assertTrue(self.call("/api/settings", dict(settings, launch=launch))["restarting"])
+
+        def adapter_ready():
+            # A poll can still reach the old listener during intentional shutdown.
+            info = self.call("/api/info")
+            self.assertIn(info["readiness"], ("warming", "ready"))
+            if info["readiness"] == "ready":
+                self.assertEqual(info["lora"]["scale"], 0.75)
+                return True
+            return False
+
+        switch(adapter)
+        self.wait(adapter_ready)
+        self.assertEqual(self.call("/api/info")["lora"]["name"], adapter.stem)
+        song = self.call("/api/sessions", {"caption": "Jazz", "duration": 0.1})
+        self.assertNotIn(str(adapter), json.dumps(song, ensure_ascii=False))
+        self.wait(lambda: self.call("/api/sessions")["sessions"][0]["status"] == "complete")
+        switch(broken)
+        self.wait(lambda: self.call("/api/launch").get("lora_error") == "Incompatible test adapter", timeout=20)
+        self.assertEqual(self.call("/api/info")["lora"]["name"], adapter.stem)
+        adapter.unlink()
+        switch(None)
+        self.wait(lambda: "lora" not in self.call("/api/info"))
+        self.assertEqual(
+            self.call("/api/sessions?source=1")["sessions"][0]["source"]["lora"], {"name": adapter.stem, "scale": 0.75}
+        )
+
+    def test_cli_lora_strength_must_match_to_resume(self):
+        adapter = self.root / "style.safetensors"
+        adapter.touch()
+        self.stop()
+        self.start("--lora", str(adapter))
+        self.assertEqual(self.call("/api/info")["lora"]["scale"], 1)
+        job = self.call("/api/sessions", dict(caption="Jazz", duration=10))
+        path = "/api/sessions/" + job["id"]
+        self.wait(lambda: self.call(path)["status"] == "running")
+        self.call(path + "/pause", {})
+        self.wait(lambda: self.call(path)["status"] == "paused" and not self.call("/api/info")["busy"])
+
+        self.stop()
+        self.start("--lora", str(adapter), "--lora-scale", "0.5")
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.call(path + "/resume", {})
+        self.assertIn("original LoRA", error.exception.read().decode())
+        self.stop()
+        self.start("--lora", str(adapter), "--lora-scale", "1.0")
+        self.call(path + "/resume", {})
+        self.wait(lambda: self.call(path)["status"] == "running")
+
     def test_loop_depth_reaches_worker_on_restart_and_explicit_overrides_win(self):
         """Exercise the settings API, saved choices, CLI and worker environment together."""
         def applied(depth, source):

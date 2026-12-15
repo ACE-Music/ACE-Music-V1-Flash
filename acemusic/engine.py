@@ -195,6 +195,8 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # PCM requests share media_lock. Cache only the scalar gain, never a mapped file.
+        self.playback_gains = {}
         self.warmup_started = perf_counter()
         self.warmup_finished = None
         self.info = {
@@ -223,11 +225,22 @@ class Executor:
         self.publish(dict(version=PROTOCOL, kind=event["event"], data=event))
 
     def bootstrap(self):
-        warm = None
+        warm = adapter_info = None
         # Detect hardware alongside loading; slow system tools must not delay inference.
         Thread(target=self.report_hardware, daemon=True).start()
         log.info("loading the models for the service")
         try:
+            from .lora import configure as configure_lora
+
+            if self.step10:
+                model = "ace-step-1.0"
+            elif self.yue2:
+                model = "yue2"
+            else:
+                model = "ace-step-1.5" if self.step_dit else "flash"
+            adapter_info = configure_lora(
+                getattr(self.args, "lora", None), getattr(self.args, "lora_scale", 1.0), model, self.step_dit
+            )
             if self.whole_song:
                 mlx = getattr(self.args, "backend", None) == "mlx"
                 from .backend.whole_song import MetalOwner
@@ -305,7 +318,11 @@ class Executor:
         except Exception as error:
             log.opt(exception=error).error("model warm-up failed: {}", error)
             self.info["readiness"] = "failed"
+            if getattr(self.args, "lora", None):
+                self.info["lora_error"] = str(error)[:500]
         finally:
+            if self.info["readiness"] == "ready" and adapter_info:
+                self.info["lora"] = adapter_info
             if self.pipeline is not None:
                 self.pipeline.warmup = False
             self.executions = {}
@@ -398,6 +415,22 @@ class Executor:
             self.info.update(dit_patch_size=dit["patch_size"])
 
     def normalize(self, values):
+        result = self._normalize(values)
+        # The executor owns this snapshot. Never trust adapter metadata sent by a client.
+        result["options"].pop("lora", None)
+        if adapter := getattr(self, "info", {}).get("lora"):
+            result["options"]["lora"] = result["model_revision"]["lora"] = adapter
+            key = result["group_key"] + json.dumps(adapter, sort_keys=True)
+            result["group_key"] = hashlib.sha256(key.encode()).hexdigest()
+        return result
+
+    def _normalize(self, values):
+        # A plan-only request must never start an expensive whole-song generation.
+        plan_only = values.get("music") is False and values.get("abc") is False
+        if (self.step10 or self.yue2 or self.step_dit) and (
+            plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
+        ):
+            raise ValueError("Plan editing requires Flash")
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
         if self.step10:
@@ -724,12 +757,25 @@ class Executor:
             result["restore_error"] = "Could not restore the resident models; check the service log"
         return result
 
+    def _playback_gain(self, recording: Path, audio: np.ndarray) -> float:
+        """Measure a finished song once across the player's range requests."""
+        from .audio_output import track_gain
+
+        stat = recording.stat()
+        key = (recording, stat.st_ino, stat.st_size, stat.st_mtime_ns, len(audio))
+        if key not in self.playback_gains:
+            gain = track_gain(audio)
+            # Bound the cache even when a service stays up across many library visits.
+            if len(self.playback_gains) >= 64:
+                self.playback_gains.pop(next(iter(self.playback_gains)))
+            self.playback_gains[key] = gain
+        return self.playback_gains[key]
+
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
             committed_pcm,
             processed_range,
-            track_gain,
             write_audio,
         )
         from .cover.library import SheetSage2, decode_audio, read_tags, environment_python
@@ -773,7 +819,11 @@ class Executor:
             return {"file": path.name}
         if op == "pcm":
             start, end = data["start"], data["end"]
-            samples = processed_range(audio, start, end, track_gain(audio)) if data["track"] else audio[start:end]
+            if data["track"] and len(audio):
+                gain = self._playback_gain(recording, audio)
+                samples = processed_range(audio, start, end, gain)
+            else:
+                samples = audio[start:end]
             path = directory / data["file"]
             samples.astype("<f4").tofile(path)
             return {"file": path.name}
@@ -822,6 +872,17 @@ class Executor:
             self.pipeline.close()
 
 
+def protocol_output():
+    """Reserve the supervisor pipe before any inference worker starts."""
+    # A spawned vLLM engine inherits descriptor 1 even if sys.stdout is
+    # reassigned. Keep its native diagnostics out of the JSON Lines protocol.
+    sys.stdout.flush()
+    output = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", errors="backslashreplace")
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    sys.stdout = sys.stderr
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
@@ -833,6 +894,8 @@ def main():
     model.add_argument("--step-dit", choices=("turbo", "sft", "xl-turbo", "xl-sft"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--commands", type=Path)
+    parser.add_argument("--lora", type=Path)
+    parser.add_argument("--lora-scale", type=float, default=1.0)
     parser.add_argument("--fixed-window", action="store_true")
     args = parser.parse_args()
     # The service reads this protocol as UTF-8 on every platform, and its log keeps the
@@ -840,7 +903,7 @@ def main():
     utf8_streams()
     # Diagnostics go to stderr, which the service keeps in its log; stdout is the protocol.
     configure("engine")
-    output, sys.stdout = sys.stdout, sys.stderr
+    output = protocol_output()
     requests = sys.stdin.buffer
     if os.name == "nt":
         # Read the supervisor's requests from a private handle and leave the null device as

@@ -161,6 +161,18 @@ summary::-webkit-details-marker { display:none }
 #generation-model::after { content:""; width:5px; height:5px; flex:none; border:solid var(--dim);
   border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
 #generation-model[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg) }
+#lora-open { max-width:150px; padding:0 10px; height:28px; font-size:12px; overflow:hidden; text-overflow:ellipsis }
+#lora-open.active,.song-source[data-lora]::after { color:#bad0ff; background:#1b2847 }
+.song-source[data-lora]::after { content:"LoRA"; padding:1px 6px; border-radius:6px; font-size:11px }
+#lora-dialog { width:min(28rem,92vw); padding:22px; border:1px solid var(--line); border-radius:var(--r-panel);
+  background:var(--surface); color:var(--text); overflow-wrap:anywhere }
+#lora-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#lora-form { display:grid; gap:15px; grid-template-columns:minmax(0,1fr) }
+#lora-form .section-head { margin:0; flex-wrap:wrap }
+#lora-form label:last-of-type { display:flex; align-items:center; justify-content:space-between }
+#lora-form #lora-scale { width:90px }
+.lora-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px }
+#lora-remove { margin-inline-end:auto }
 #model-switcher { margin:-6px 0 18px }
 #installed-models { display:grid; gap:4px; max-height:224px; overflow:auto; border-radius:14px }
 #installed-models button { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 8px;
@@ -232,6 +244,12 @@ form { display:grid; gap:18px }
 .advanced summary,.fold > summary { cursor:pointer; color:var(--dim); font-size:13px }
 .advanced > summary:hover { color:var(--text) }
 .advanced .fields { margin-top:12px }
+#plan-fields:not([hidden]) { display:grid; gap:12px; margin-top:12px }
+#plan-fields .hint { margin:0 }
+#plan-fields .switch { white-space:normal; justify-content:space-between }
+#input-files { gap:4px }
+#input-files .quiet { height:auto; padding:4px 0; font-size:12px; white-space:normal }
+#plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
 /* Groups in the advanced settings: a quiet heading under a hairline. */
 .advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
 .advanced .group .quiet { margin-left:auto; height:26px }
@@ -396,6 +414,12 @@ button svg { pointer-events:none }
 .song-rate { display:flex; gap:2px; padding-right:8px }
 .song-rate .rate { width:30px; height:30px; background:transparent }
 .song-rate .rate:not(:disabled):hover { background:var(--hover) }
+/* Delete sits with the ratings. It shows on the row under the pointer, the focused row and
+   the current song; touch screens always show it. */
+.song-rate .row-delete { opacity:0 }
+.song:hover .row-delete,.song:focus-within .row-delete,.song:has([aria-current=true]) .row-delete { opacity:1 }
+.song-rate .row-delete:not(:disabled):hover { color:var(--alarm) }
+@media (hover:none) { .song-rate .row-delete { opacity:1 } }
 /* Covers: a grid of large covers with the title under each. */
 #history-list[data-view=grid] { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px 12px }
 #history-list[data-view=grid] .day { grid-column:1/-1; padding-bottom:0 }
@@ -509,7 +533,7 @@ button svg { pointer-events:none }
   .count .step { width:26px }
   #generation-progress { gap:6px }
   .segment span { padding:6px 10px }
-  .song-rate .rate { display:none }
+  .song-rate .rate:not(.row-delete) { display:none }
   .bar-buttons #previous { display:none }
 }
 @media (max-width:370px) {
@@ -817,7 +841,7 @@ body.score-expanded { overflow:hidden }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 #launch-flash, #launch-step { display:grid; gap:12px; min-width:0 }
 #step-install { white-space:normal; overflow-wrap:anywhere; user-select:text }
-#flash-sampling { min-width:0; margin:0; padding:0; border:0 }
+#plan-fields, #flash-sampling { min-width:0; margin:0; padding:0; border:0 }
 
 /* Pair the four ACE-Step recipe fields below the selected model. */
 #launch-step {

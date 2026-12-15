@@ -15,6 +15,7 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 **ACE Music v1 Flash** is the edition of ACE Music v1 trained specifically for local inference; ACE Music v1 is ranked first on [AA](https://artificialanalysis.ai/music/leaderboard/vocals). Flash combines fast inference with the highest scores for song quality and prompt adherence among the open-weight models we compared on [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) and [ASB](docs/RESULTS.md#ace-song-bench-asb). It is built on [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) modified into a [**looped transformer**](https://arxiv.org/abs/2610.23036), and it streams whole songs on your own machine faster than they play. Open source, free, local first. If you would rather not install anything, try it online at [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/).
 
 <p align="center">
+  <a href="#models"><b>Models</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#evaluation"><b>Evaluation</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
@@ -27,13 +28,29 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="The acemusic page running locally: Compose on the left, the song library in the middle, the current song on the right, and a song playing in the player along the bottom" width="100%">
+  <img src="docs/images/app-page.gif" alt="Switch between installed models in Compose, configure ACE-Step 1.5 in Settings and see which model made each song." width="100%">
 </p>
+
+<a id="models"></a>
+
+### Choose a model
+
+| Model | When to use it |
+| --- | --- |
+| **Flash** | The default for a wide range of genres, detailed prompts and experimental sounds. Listen as Flash generates. |
+| **YuE2** | Try Mandarin pop with melody and chords, melody alone or no ABC score. |
+| **ACE-Step 1.5** | For covers or new arrangements. Start with the 4B LM and XL SFT, or choose Turbo for fewer steps. |
+| **ACE-Step 1.0** | Generate directly from tags and lyrics, without a music language model. |
+
+Select one or more models in **Setup**. Use **Settings** to add models or SheetSage2 later. To switch, click the model next to **Compose** and confirm the service restart. Your description, lyrics and seed stay in place. A model pinned on the command line stays locked.
+
+### What Flash can do
 
 - 🎤 **A whole song from one prompt.** Up to 10 minutes of 48 kHz stereo, sung in 30 languages or instrumental, from a description and optional lyrics.
 - ⚡ **You hear it while it is written.** First audio after 4.4 s on an RTX 5090 and 10.7 s on an M5 Max; a 3 min 40 s song is finished in 55 s.
 - 💻 **Your hardware is enough.** Apple silicon, NVIDIA, AMD, Vulkan or CPU, down to an 8 GB laptop GPU.
 - 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it.
+- 🎛️ **Plan · JSON** Preview a Flash plan before making audio. Edit the description, language, tempo, key, meter and duration. Save the inputs as JSON to reuse them later.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 
 ## Install
@@ -66,12 +83,6 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 The first run starts a background service. Open http://127.0.0.1:23765 for the page: it plays the song as it arrives, shows its score and keeps every version.
 
 📖 **[Install guide](docs/INSTALL.md)**: what each machine needs (about 13 GB of disk, from 8 GB of GPU memory), every backend and precision, and installing from source.
-
-### More generation models
-
-Choose **ACE-Step 1.5**, **ACE-Step 1.0** or **YuE2** in desktop Setup. Open Setup again from Settings to add missing weights or SheetSage2. YuE2 renders the full song before playback.
-
-Click the model name next to **Compose** to see installed configurations. Pick one and confirm the service restart. The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
 
 In **Prompts**, filter examples by source, language or style. Selecting an example changes the description and lyrics only. The volume control in the play bar adjusts playback without changing exported audio.
 

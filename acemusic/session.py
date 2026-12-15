@@ -168,6 +168,15 @@ class Session:
             self.first_pcm = True
             self.emit("first_pcm", samples=len(values))
 
+    def _retake_options(self, seed: int) -> dict:
+        """Keep the model settings that produced the saved cursor, including for score edits."""
+        options = validate_options({**self.options, "seed": seed})
+        # The executor owns these fields. Older recordings can omit them.
+        for key in ("loop_depth", "lora"):
+            if key in self.options:
+                options[key] = deepcopy(self.options[key])
+        return options
+
     def fork(self, root: Path, seed: int, seconds: float):
         """Start a version at an even music-token frame and copy only the immutable prefix."""
         with self.lock:
@@ -176,7 +185,7 @@ class Session:
             if not 0 <= seconds <= self.timeline.committed / SAMPLE_RATE:
                 raise ValueError("cut is outside the committed audio")
             frame = int(seconds * FRAME_RATE) // 2 * 2
-            branch = self.new_branch(root, validate_options({**self.options, "seed": seed}))
+            branch = self.new_branch(root, self._retake_options(seed))
             pcm = np.fromfile(self.pcm, dtype="<f4").reshape(-1, 2)
             branch.timeline = self.timeline.fork(frame, pcm)
             branch.append(0, pcm[: branch.timeline.committed], retained=True)
@@ -226,7 +235,7 @@ class Session:
             state.pop("abc", None)
             state.pop("lm_complete", None)
             state.update(stage="abc", music_tokens=[], abc_cut=prefix)
-            branch = self.new_branch(root, validate_options({**self.options, "seed": seed}))
+            branch = self.new_branch(root, self._retake_options(seed))
             branch.state = state
             branch.emit("plan", text=state.get("plan", ""))
             branch.emit("metadata", metadata=state["metadata"])
