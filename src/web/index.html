@@ -409,6 +409,7 @@
       <section id="update-settings" hidden>
         <h3 data-i18n="settings.updates">更新</h3>
         <label class="choice"><input type="checkbox" id="update-auto"><span><span data-i18n="settings.updates.auto">启动时检查新版本</span><small data-i18n="settings.updates.auto.hint">只向 GitHub 询问最新的版本号，不发送这台电脑的任何信息。</small></span></label>
+        <label class="choice" id="update-download-row" hidden><input type="checkbox" id="update-download"><span><span data-i18n="settings.updates.download">自动下载更新</span><small data-i18n="settings.updates.download.hint">在后台下载新版本并校验签名，下载好后问你是否重启安装；有歌曲正在生成时，可以等退出时再装。</small></span></label>
         <p class="update-check"><button type="button" id="update-check" data-i18n="settings.updates.check">立即检查</button> <span id="update-status" class="hint" role="status"></span></p>
       </section>
       <section id="directories" hidden>

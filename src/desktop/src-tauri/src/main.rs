@@ -379,6 +379,7 @@ fn main() {
             let origin = launcher.url.origin();
             app.manage(launcher);
             app.manage(download::LastDownload::default());
+            app.manage(update::Pending::default());
             app.manage(Arc::new(models::Downloads::default()));
             // The language chosen on the setup page, else the system's.
             let saved = acemusic::settings::read()[menu_text::SETTING]
@@ -495,7 +496,7 @@ fn main() {
                     _ => true,
                 })
                 .build()?;
-            update::check(app.handle(), update::Trigger::Start);
+            update::watch(app.handle());
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -539,6 +540,12 @@ fn main() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
-        .expect("Could not start ACE Music desktop");
+        .build(tauri::generate_context!())
+        .expect("Could not start ACE Music desktop")
+        .run(|app, event| {
+            // A release downloaded and left for later is installed as the client quits.
+            if let tauri::RunEvent::Exit = event {
+                update::install_on_exit(app);
+            }
+        });
 }
