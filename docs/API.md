@@ -203,6 +203,8 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `abc` | boolean | `true`: write a score before the music |
 | `music` | boolean | `false`: write the score only, no audio |
 | `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
+| `score_octaves` | -2 to 2 | Move the vocal line of `score` by whole octaves before following it, for a cover sung by another voice: `1` lets a woman sing a man's song, `-1` the reverse. The moved score is what the song keeps. |
+| `score_semitones` | -12 to 12 | Move the whole of `score` to another key by semitones before following it: the key, every note and the chord names. A man's song is often sung by a woman a fourth or fifth higher (5 or 7). |
 | `bpm`, `keyscale`, `timesignature` | number, text, number | Replace the plan's tempo, key (`"B♭ major"`) and beats per bar |
 | `language` | text | The vocal language as one code such as `en` or `ko`, written into the plan |
 | `plan_caption` | text | A description that replaces the one the model writes in its plan, up to 2048 characters. The music tokens and the DiT follow it; `metadata.condition.caption_source` is then `given`. Placeholders such as `N/A` and model markers such as `</think>` are refused. |
