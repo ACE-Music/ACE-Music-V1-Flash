@@ -229,7 +229,8 @@ fn offer_restart(app: &AppHandle, version: &str) {
 
 /// Whether the service has a song being generated or waiting: installing would stop it.
 fn generating(app: &AppHandle) -> bool {
-    app.state::<Arc<Launcher>>().activity().unwrap_or(false)
+    // If the service cannot report its state, ask before interrupting it.
+    app.state::<Arc<Launcher>>().activity().unwrap_or(true)
 }
 
 /// Download a release and check its signature; with `shown`, the window title follows the
@@ -262,6 +263,24 @@ fn download(app: &AppHandle, update: &Update, shown: bool) -> Result<Vec<u8>, St
     downloaded.map_err(|error| error.to_string())
 }
 
+/// Normal quit already stops the owned service. If it is still alive at
+/// Exit, the user chose to keep it running or shutdown failed. In either case
+/// defer the installer. Only an explicit restart may initiate a stop here.
+fn prepare_service(
+    owns_service: bool,
+    restart: bool,
+    stop: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<bool> {
+    if !owns_service {
+        return Ok(true);
+    }
+    if !restart {
+        return Ok(false);
+    }
+    stop()?;
+    Ok(true)
+}
+
 /// Install the waiting release: stop the service this client started (the installer replaces
 /// its program and the new client starts the new one), install, and restart when asked. A
 /// service someone else started keeps running.
@@ -270,8 +289,10 @@ fn install_pending(app: &AppHandle, restart: bool) -> Result<(), String> {
         return Ok(());
     };
     let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
-    if launcher.owns_service() {
-        launcher.stop().map_err(|error| format!("{error:#}"))?;
+    if !prepare_service(launcher.owns_service(), restart, || launcher.stop())
+        .map_err(|error| format!("{error:#}"))?
+    {
+        return Ok(());
     }
     // On Windows the installer takes over here and the client exits.
     update.install(bytes).map_err(|error| error.to_string())?;
@@ -290,6 +311,25 @@ pub fn install_on_exit(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exit_never_stops_a_service_to_apply_a_pending_update() {
+        use super::prepare_service;
+        let unexpected = || panic!("unexpected service stop");
+        // Keep running, ordinary quit after shutdown, and an external service.
+        assert!(!prepare_service(true, false, unexpected).unwrap());
+        assert!(prepare_service(false, false, unexpected).unwrap());
+        assert!(prepare_service(false, true, unexpected).unwrap());
+
+        let mut stopped = false;
+        let ready = prepare_service(true, true, || {
+            stopped = true;
+            Ok(())
+        })
+        .unwrap();
+        assert!(ready && stopped);
+        assert!(prepare_service(true, true, || anyhow::bail!("stop failed")).is_err());
+    }
+
     /// The updater compares the published version with tauri.conf.json's, the service and
     /// the command line with their crate's: a release bumps all three together.
     #[test]

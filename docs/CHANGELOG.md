@@ -13,6 +13,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Upgrading the CLI preserves models and settings. Native startup checks that a nearby Python installation actually contains ACE Music.
 - Downloads use the saved model and folder, reuse compatible local MLX weights and report missing files. Manual MLX precision works with automatic tuning turned off.
 - On Windows, the Flash worker tests long vLLM cache paths before warmup. If only the long rename fails, it uses regular compilation without vLLM AOT.
+- Desktop updates can download automatically after you opt in. Quitting with the service still running defers installation.
 
 ## 0.2.1
 

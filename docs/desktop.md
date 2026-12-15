@@ -146,7 +146,7 @@ opens the new version, which prepares its Python environment as for any upgrade.
   finds and verifies its signature in the background, then offers **Restart and Install
   Now** or **Install When I Quit**. While a song is being generated or waits in the queue
   the dialog says so, since installing stops the service; a release left for later is
-  installed when the client quits.
+  installed when the client quits. If you quit and keep the app’s own service running, installation waits for a later check.
 - A skipped version (`skipped_update`) is not offered at start again; asking from the menu
   offers it.
 - The request is an anonymous GET of the manifest; nothing about the computer is sent.
