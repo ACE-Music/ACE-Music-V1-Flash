@@ -1,4 +1,4 @@
-name: Flash 0.2.1 isolated installer checks
+name: Flash 0.2.1 Linux alternative packages
 on:
   push:
     branches: [codex/flash-021-rc-checks]
@@ -8,48 +8,47 @@ permissions:
   contents: read
 
 jobs:
-  install:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
         scenario: [fresh, upgrade]
-        os: [windows-latest]
-        package: [nsis, msi]
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            archive: acemusic-windows-amd64.zip
-            suffix: -offline-webview
-          - package: nsis
-            installer: ACE.Music_0.2.0_x64-setup.exe
-          - package: msi
-            installer: ACE.Music_0.2.0_x64_en-US.msi
-            msi: msi-
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
+        package: [appimage, rpm]
+    env:
+      PACKAGE: ${{ matrix.package }}
+      CASE: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Get the exact candidate and published baseline
-        shell: bash
+      - name: Fetch installer and CLI from the full build
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: '49483919513'
-          TARGET: ${{ matrix.target }}
-          SUFFIX: ${{ matrix.suffix }}
         run: |
-          set -euo pipefail
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = 5ea44b700136fdbc12cf75cfc3f2048c5efa942f
-          gh run download "$RUN" -n "cli-$TARGET" -D candidate
-          gh run download "$RUN" -n "desktop-${{ matrix.msi }}$TARGET$SUFFIX" -D candidate
-          if [[ "${{ matrix.scenario }}" == upgrade ]]; then
-            gh release download v0.2.0 -D baseline -p "${{ matrix.installer }}" -p "${{ matrix.archive }}*"
+          gh run download "$RUN" -n cli-x86_64-unknown-linux-gnu -D candidate
+          gh run download "$RUN" -n "desktop-$PACKAGE-x86_64-unknown-linux-gnu" -D candidate
+          if [[ "$CASE" == upgrade ]]; then
+            previous=ACE.Music_0.2.0_amd64.AppImage
+            if [[ "$PACKAGE" == rpm ]]; then previous=ACE.Music-0.2.0-1.x86_64.rpm; fi
+            gh release download v0.2.0 -D baseline -p "$previous" -p 'acemusic-linux-x86_64.tar.gz*'
           fi
-      - name: Install the packages and test desktop and CLI storage
-        env:
-          MSI: ${{ matrix.msi }}
-        run: python -u .github/check_install.py "${{ matrix.scenario }}"
+      - name: Launch AppImage on Ubuntu
+        if: matrix.package == 'appimage'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2 xvfb xauth dbus-x11 libwebkit2gtk-4.1-0 libayatana-appindicator3-1
+          xvfb-run -a dbus-run-session -- python3 -u .github/check_install.py "$CASE"
+      - name: Install RPM on a clean Fedora filesystem
+        if: matrix.package == 'rpm'
+        run: |
+          docker run --rm --volume "$PWD:/work:ro" --workdir /work --env CASE --env PACKAGE \
+            --env RUNNER_TEMP=/tmp fedora:44 bash -ec '
+              dnf -y install python3 xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon tar gzip which
+              Xvfb :99 -screen 0 1440x900x24 &
+              export DISPLAY=:99
+              dbus-run-session -- python3 -u .github/check_install.py "$CASE"
+            '

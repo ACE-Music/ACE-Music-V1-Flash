@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import socket
 import subprocess
 import sys
@@ -80,6 +81,29 @@ def install_desktop(folder, dest, expected):
         desktop = dest / "acemusic-desktop.exe"
         if not desktop.exists():
             desktop, = [p for p in dest.glob("*.exe") if p.name.lower() not in (EXE, "uninstall.exe")]
+    elif os.environ.get("PACKAGE") == "appimage":
+        image, = folder.glob("*.AppImage")
+        dest.mkdir(exist_ok=True)
+        desktop = dest / "ACE-Music.AppImage"
+        shutil.copyfile(image, desktop)
+        desktop.chmod(0o755)
+        extracted = dest / expected
+        extracted.mkdir()
+        # Inspect the embedded CLI separately from launching the original image.
+        subprocess.run([desktop, "--appimage-extract"], cwd=extracted,
+                       check=True, stdout=subprocess.DEVNULL)
+        sidecar = extracted / "squashfs-root/usr/bin/acemusic"
+        if not Path("/dev/fuse").exists():
+            os.environ["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+            print("Using AppImage extract-and-run mode")
+    elif os.environ.get("PACKAGE") == "rpm":
+        rpm, = folder.glob("*.rpm")
+        subprocess.run(["dnf", "-y", "install", rpm], check=True, timeout=360)
+        package = subprocess.check_output(["rpm", "-qp", "--qf", "%{NAME}", rpm], text=True).strip()
+        installed = subprocess.check_output(["rpm", "-q", "--qf", "%{VERSION}", package], text=True)
+        assert installed == expected, installed
+        sidecar = Path("/usr/bin/acemusic")
+        desktop = Path("/usr/bin/acemusic-desktop")
     else:
         deb, = folder.glob("*.deb")
         subprocess.run(["sudo", "apt-get", "install", "-y", deb], check=True, timeout=300)
@@ -158,6 +182,8 @@ def exercise(binary, root, env, snapshot):
 
 def smoke_desktop(desktop, root, env):
     """Detect packaging/startup failures. No claim about interaction or model readiness."""
+    if "APPIMAGE_EXTRACT_AND_RUN" in os.environ:
+        env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
     process = subprocess.Popen([desktop], cwd=root, env=env)
     try:
         time.sleep(8)
