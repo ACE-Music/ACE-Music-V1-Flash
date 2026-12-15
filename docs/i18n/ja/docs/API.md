@@ -485,12 +485,12 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 新しい ACE Music が公開されているかどうか。`GET` はネットワークにアクセスせず、わかっていることを返します。
 
 ```json
-{"current": "0.1.0", "auto": true, "skipped": null, "checked": true,
+{"current": "0.1.0", "auto": true, "auto_download": false, "skipped": null, "checked": true,
  "latest": "0.2.0", "available": true, "notes": null,
  "url": "https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.2.0", "error": null}
 ```
 
-このサービスがまだ問い合わせていないとき `checked` は false です。`latest`、`available`、`notes`、`url`、`error` は問い合わせの結果とともに返ります。`POST` は `auto`（起動時の確認。`settings.json` の `check_updates`）と `skip`（再表示しないバージョン、または `null`。`skipped_update`）を保存し、`"check": true` を付けるとすぐに問い合わせます。Release の `latest.json`、それがない Release では GitHub の latest-release API を読みます。リクエストにはコンピューターの情報は含まれません。`ACEMUSIC_UPDATE_URL` でテストやミラー用の別のマニフェストを指定できます。
+このサービスがまだ問い合わせていないとき `checked` は false です。`latest`、`available`、`notes`、`url`、`error` は問い合わせの結果とともに返ります。`POST` は `auto`（起動時の確認。`settings.json` の `check_updates`）、`auto_download`（デスクトップクライアントが見つけたリリースを自分でダウンロードする。`auto_download_updates`、既定はオフ）と `skip`（再表示しないバージョン、または `null`。`skipped_update`）を保存し、`"check": true` を付けるとすぐに問い合わせます。Release の `latest.json`、それがない Release では GitHub の latest-release API を読みます。リクエストにはコンピューターの情報は含まれません。`ACEMUSIC_UPDATE_URL` でテストやミラー用の別のマニフェストを指定できます。
 
 <a id="performance-profile"></a>
 

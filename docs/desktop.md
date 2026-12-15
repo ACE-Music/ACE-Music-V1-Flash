@@ -129,7 +129,8 @@ between requests; each song does not reinstall dependencies or reload ready mode
 
 ## Updates
 
-The client checks for a newer release a few seconds after it starts, and when asked:
+The client checks for a newer release a few seconds after it starts, once a day while it
+stays open, and when asked:
 **Check for Updates…** in the application and tray menus, or **Check now** under
 Settings → Updates on the music page. It reads `latest.json` from the latest GitHub
 Release. When a newer version is published a dialog offers **Install and Restart**,
@@ -140,6 +141,12 @@ opens the new version, which prepares its Python environment as for any upgrade.
 
 - **Check for a new version at start** (Settings → Updates, `check_updates` in
   `settings.json`) turns the check at start off; the menu item still works.
+- **Download updates automatically** (Settings → Updates in the desktop client,
+  `auto_download_updates`; off unless turned on) downloads a release an automatic check
+  finds and verifies its signature in the background, then offers **Restart and Install
+  Now** or **Install When I Quit**. While a song is being generated or waits in the queue
+  the dialog says so, since installing stops the service; a release left for later is
+  installed when the client quits.
 - A skipped version (`skipped_update`) is not offered at start again; asking from the menu
   offers it.
 - The request is an anonymous GET of the manifest; nothing about the computer is sent.
