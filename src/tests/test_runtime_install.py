@@ -13,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from acemusic.host.windows_cache import _long_rename_fails, configure_vllm_cache
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "target/debug/acemusic"
@@ -56,6 +59,53 @@ else:
 )
 python.chmod(0o755)
 """
+
+
+class WindowsCompileCacheTest(unittest.TestCase):
+    def test_probe_cleans_up_on_this_filesystem(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "vllm-cache-for-a-long-user-name"
+            limited = _long_rename_fails(root)
+            self.assertFalse(list(root.iterdir()))
+            if sys.platform != "win32":
+                self.assertFalse(limited)
+
+    def test_only_a_length_failure_selects_the_non_aot_path(self):
+        original = Path.replace
+        attempts = []
+
+        def limited(source, target):
+            attempts.append(target)
+            if len(str(target)) >= 260:
+                error = OSError("path too long")
+                error.winerror = 3
+                raise error
+            return original(source, target)
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            root = Path(directory) / "long-user-name" / ".cache" / "vllm"
+            os.environ["VLLM_CACHE_ROOT"] = str(root)
+            for name in ("VLLM_USE_AOT_COMPILE", "VLLM_DISABLE_COMPILE_CACHE", "VLLM_FORCE_AOT_LOAD"):
+                os.environ.pop(name, None)
+            with patch.object(sys, "platform", "win32"):
+                with patch.object(Path, "replace", side_effect=PermissionError):
+                    configure_vllm_cache()
+                    self.assertNotIn("VLLM_USE_AOT_COMPILE", os.environ)
+                with patch.object(Path, "replace", limited):
+                    configure_vllm_cache()
+                    self.assertEqual(os.environ["VLLM_USE_AOT_COMPILE"], "0")
+                    self.assertEqual(len(attempts), 2)
+                    self.assertEqual(attempts[-1].name, "short")
+                    os.environ["VLLM_USE_AOT_COMPILE"] = "1"
+                    configure_vllm_cache()
+                    self.assertEqual(os.environ["VLLM_USE_AOT_COMPILE"], "1")
+                    self.assertEqual(len(attempts), 2)
+            self.assertFalse(list(root.iterdir()))
+
+    def test_non_windows_does_not_touch_the_cache(self):
+        with patch.object(sys, "platform", "linux"), patch("acemusic.host.windows_cache._long_rename_fails") as probe:
+            configure_vllm_cache()
+            probe.assert_not_called()
 
 
 @unittest.skipUnless(os.name == "posix", "the fake interpreter uses a POSIX executable script")
