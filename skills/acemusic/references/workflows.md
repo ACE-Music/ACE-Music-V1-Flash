@@ -27,6 +27,19 @@ acemusic export SONG_ID -o folk.mp3 --json
 
 Avoid mixing binary stdout and JSON in the same command. Save audio with `-o` when consuming JSON. `serve` is a long-running foreground process and has no `--json` result contract.
 
+## Experimental timed lyrics (Flash on MLX)
+
+For a completed song with its original checkpoint, choose **LRC β** (lines) or **ELRC β** (Chinese characters) in the download menu, or run:
+
+```sh
+acemusic export SONG_ID --lyrics-timed -o song.lrc --json
+acemusic export SONG_ID --lyrics-timed -o song.elrc --json
+```
+
+This exports lyrics only. It temporarily loads another copy of the Flash language model and estimates starts from attention over the saved music tokens. It does not transcribe audio. Check timing against playback, especially around long gaps and repeated sections. Chinese LRC and ELRC use the same line starts. Other languages use experimental line timing only.
+
+For Chinese lyrics, export stops if some lines lack reliable peaks. Use `--allow-partial` to skip those lines. JSON reports `omitted` line numbers and `estimated` [line, character] positions interpolated between neighbors. Numbers start at 1 and exclude section labels. Uploaded recordings are unsupported.
+
 ## Interactive progress and listening
 
 On an interactive terminal, `run`, `resume` and `retake` display the plan as labeled fields:

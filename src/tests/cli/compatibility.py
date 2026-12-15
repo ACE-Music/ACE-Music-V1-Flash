@@ -157,6 +157,8 @@ class Fixture:
                 }
             if action in ("flac", "wav", "mp3"):
                 return 200, AUDIO * (800000 if self.large_audio else 1)
+            if action == "timed-lyrics":
+                return 200, {"text": "[00:01.00]<00:01.00>春\n", "omitted": [2], "estimated": []}
             if action == "score":
                 return 200, {
                     "abc": "X:1\nM:4/4\nK:C\nCDEF|",
@@ -419,6 +421,23 @@ class Compatibility(unittest.TestCase):
         self.compare(["score", FIRST, "-o", "score.abc", "--json"])
         self.compare(["score", FIRST])
         self.compare(["run", "Folk"])
+
+        # Timed exports must not fetch audio or overwrite a file on partial failure.
+        target = self.folder / "song.elrc"
+        target.write_text("original")
+        args = ["export", FIRST, "--lyrics-timed", "-o", "song.elrc", "--json"]
+        result, writes = self.invoke(args)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"--allow-partial", result.stderr)
+        self.assertEqual(target.read_text(), "original")
+        result, writes = self.invoke(args + ["--allow-partial"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(writes, [(f"/api/sessions/{FIRST}/timed-lyrics", {"format": "elrc"})])
+        self.assertEqual(json.loads(result.stdout)["omitted"], [2])
+        self.assertEqual(target.read_text(encoding="utf-8"), "[00:01.00]<00:01.00>春\n")
+        result, writes = self.invoke(["export", FIRST, "--lyrics-timed", "-o", "song.wav"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(writes, [])
 
     def test_controls(self):
         self.compare(["ps", "--json"], setup=lambda f: setattr(f, "active", True))

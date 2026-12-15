@@ -35,6 +35,19 @@ acemusic export SONG_ID -o folk.mp3 --json
 
 <a id="interactive-progress-and-listening"></a>
 
+## 实验性同步歌词（Flash MLX）
+
+在已完成歌曲的下载菜单中选择 **LRC β**（逐行）或 **ELRC β**（中文逐字），也可以使用以下命令。
+
+```sh
+acemusic export SONG_ID --lyrics-timed -o song.lrc --json
+acemusic export SONG_ID --lyrics-timed -o song.elrc --json
+```
+
+导出只生成歌词文件。它会临时加载另一份 Flash 语言模型，利用原始检查点中的音乐 Token 估算每行或每字的起唱时间。请对照音频检查重复段落和长间奏。上传的录音不支持此功能。
+
+中文歌词无法完整定位时默认停止导出。添加 `--allow-partial` 可跳过无法定位的行。JSON 的 `omitted` 列出跳过的行号，`estimated` 列出按相邻字插值的 [行号, 字序]。编号从 1 开始，不计段落标签。
+
 ## 交互式进度与试听
 
 在交互式终端中，`run`、`resume` 和 `retake` 会按带标签的字段显示构思：完整描述（按终端宽度换行）、速度、调性、拍号、时长和语言。构思就绪后，进度条会显示已生成音频的秒数、构思中的秒数及两者的比例，例如 `41.0 / 149.0 s 28%`。每当收到新音频时，进度条就会更新。构思就绪前，CLI 会显示等待或构思阶段。已等待的时间会始终显示。歌曲可能在达到构思时长前完成，此时进度条会保留实际比例。也可以通过 `acemusic show SONG_ID --json` 查看完整构思。

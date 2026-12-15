@@ -157,6 +157,8 @@ Apple silicon runs all four families on MLX with the original weights. See [mode
 | `acemusic list` / `show SONG` | the library, and one song's plan, lyrics and score |
 | `acemusic retake SONG --at 30` | keep the first 30 s and write the rest again |
 | `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3 or WAV |
+| `acemusic export SONG --lyrics-timed -o song.lrc` | experimental line timings for a completed Flash song on MLX |
+| `acemusic export SONG --lyrics-timed -o song.elrc` | experimental per-character timings for Chinese lyrics on Flash MLX |
 | `acemusic service start` / `stop` | load the models in the background, or release them |
 | `acemusic profile` | benchmark this computer |
 

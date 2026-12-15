@@ -75,6 +75,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
 | `GET /api/sessions/{id}/flac`, `/mp3`, `/wav` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo |
+| `POST /api/sessions/{id}/timed-lyrics` with `{"format":"lrc"}` or `{"format":"elrc"}` | Experimental Flash MLX export for completed songs. Returns UTF-8 lyric `text`, `omitted` line numbers and `estimated` pairs of line and character numbers. Both are one-based, excluding section tags. ELRC requires Chinese lyrics. |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | Raw samples S to E (at most 32 s), float32 little-endian, stereo interleaved |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | A new song that keeps the first S seconds |

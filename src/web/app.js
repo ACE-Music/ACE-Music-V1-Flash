@@ -1021,10 +1021,14 @@ function planFields(plan) {
 
 function saveGenerationInputs(options,title) {
   const data=generationInputFile(options);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  saveTextFile(JSON.stringify(data,null,2)+"\n",title,"json","application/json");
+}
+
+function saveTextFile(text,title,extension,type) {
+  const url=URL.createObjectURL(new Blob([text],{type}));
   const link=document.createElement("a");
   link.href=url;
-  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";
+  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+"."+extension;
   document.body.append(link);
   link.click();
   link.remove();
@@ -1097,6 +1101,7 @@ function changeState(state) {
   $("pause").dataset.icon=state==="paused"?"play":"pause";
   $("pause").title=pauseName; $("pause").setAttribute("aria-label",pauseName);
   if(active) active.status=state;
+  showLyricFormats();
   showGenerationProgress();
   showScoreActions();
   $("stop").disabled=state==="pausing"||(!busy&&state!=="paused");
@@ -1339,6 +1344,7 @@ function displayVersion(version, fresh=false) {
   else location.searchParams.delete("session");
   window.history.replaceState(null,"",location);
   $("download").dataset.session=version?.id||"";
+  showLyricFormats();
   if(version) setDownloadFormat($("download-format").value);
   else $("download").removeAttribute("href");
   $("download-box").hidden=!version||planOnly(version);
@@ -1823,6 +1829,7 @@ function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
   if(lastInfo?.model!==info.model) reference=null;
   lastInfo=info;
+  showLyricFormats();
   showGenerationControls(info);
   showReference();
   showRunningModel(info);
@@ -2037,13 +2044,55 @@ try {
   error(e.message);
 }
 
+// Timed lyrics are an explicit, one-off export. Keep the saved audio preference.
+function lyricFormat(format) { return format==="lrc"||format==="elrc"; }
+function showLyricFormats() {
+  const options=active?.options;
+  const available=active?.status==="complete" && lastInfo?.lm_backend==="mlx"
+    && (lastInfo.model||"flash")==="flash" && (options?.model||"flash")==="flash"
+    && !options?.upload && !!options?.lyrics?.trim();
+  for(const item of $("download-format").options) {
+    if(!lyricFormat(item.value)) continue;
+    const enabled=available && (item.value==="lrc" || /[\u3400-\u9fff]/u.test(options.lyrics));
+    item.hidden=item.disabled=!enabled;
+  }
+  if($("download-format").selectedOptions[0]?.disabled) setDownloadFormat("flac");
+}
+
+let aligning=false;
+$("download").addEventListener("click",async event=>{
+  const format=$("download-format").value;
+  if(!lyricFormat(format)) return;
+  event.preventDefault();
+  if(aligning||!active) return;
+  const song=active;
+  aligning=true;
+  $("download").textContent=t("now.aligning");
+  $("download-format").disabled=true;
+  try {
+    const response=await api(`/api/sessions/${song.id}/timed-lyrics`,{format});
+    const result=await response.json();
+    if(result.omitted.length && !confirm(t("now.partial",{lines:result.omitted.join(", ")}))) return;
+    saveTextFile(result.text,song.song?.title||song.id,format,"text/plain;charset=utf-8");
+    if(result.estimated.length) error(t("now.estimated",{count:result.estimated.length}));
+  } catch(e) { error(e.message); }
+  finally {
+    aligning=false;
+    $("download").textContent=t("now.download");
+    $("download-format").disabled=false;
+  }
+});
+
 // Download format: FLAC unless the listener picked another one before.
 function setDownloadFormat(format){
   $("download-format").value=format;
-  if ($("download").dataset.session) $("download").href=`/api/sessions/${$("download").dataset.session}/${format}`;
+  if(lyricFormat(format)) $("download").href="#";
+  else if ($("download").dataset.session) $("download").href=`/api/sessions/${$("download").dataset.session}/${format}`;
 }
 $("download-format").addEventListener("change",(event)=>{
-  try { localStorage.setItem("download-format",event.target.value); } catch (error) {}
+  if(!lyricFormat(event.target.value)) {
+    try { localStorage.setItem("download-format",event.target.value); } catch (error) {}
+  }
   setDownloadFormat(event.target.value);
 });
 {

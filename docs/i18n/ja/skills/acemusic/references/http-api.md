@@ -80,6 +80,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
 | `GET /api/sessions/{id}/flac`, `/mp3`, `/wav` | ラウドネスを −16 LUFS にそろえた、48 kHz ステレオのオーディオファイルです。 |
+| `POST /api/sessions/{id}/timed-lyrics` `{"format":"lrc"}` / `{"format":"elrc"}` | 完成した Flash MLX の曲の歌詞 `text`、省略行 `omitted`、補間位置 `estimated` を返します。ELRC は中国語のみ。 |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | S から E までの生サンプルです（最大 32 s）。float32 のリトルエンディアンで、ステレオのインターリーブ形式です。 |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | 曲の新しい状態です。 |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | 冒頭 S 秒を保持した新しい曲です。 |

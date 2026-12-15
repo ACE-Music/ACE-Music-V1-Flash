@@ -921,6 +921,34 @@ fn session_route(
                 true,
             ));
         }
+        ("POST", "timed-lyrics") => {
+            let format = match data["format"].as_str() {
+                Some(kind @ ("lrc" | "elrc")) => kind,
+                _ => bail!("Choose lrc or elrc for timed lyrics"),
+            };
+            if job.status != "complete" || job.samples == 0 {
+                bail!("Timed lyrics require a completed song");
+            }
+            if job.options["upload"].is_string()
+                || job.options["model"]
+                    .as_str()
+                    .is_some_and(|model| model != "flash")
+                || job.options["lyrics"]
+                    .as_str()
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                || job.checkpoint.is_none()
+            {
+                bail!("Timed lyrics require a Flash song with lyrics and a saved checkpoint");
+            }
+            app.engine().call(
+                "timed_lyrics",
+                json!({
+                    "id": id, "format": format, "checkpoint": job.checkpoint,
+                }),
+            )?
+        }
         ("POST", "score") => {
             let saved = saved_settings();
             let folder = saved["sheetsage2"].as_str().unwrap_or("");
@@ -1005,6 +1033,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "song"
                     | "cover"
                     | "score"
+                    | "timed-lyrics"
             ) =>
         {
             (id, action)

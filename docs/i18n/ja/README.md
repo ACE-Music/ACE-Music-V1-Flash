@@ -162,6 +162,8 @@ Apple シリコンでは全モデルの元の重みを MLX で直接読み込み
 | `acemusic list` / `show SONG` | ライブラリの一覧と、1 曲の計画、歌詞、楽譜を表示します |
 | `acemusic retake SONG --at 30` | 最初の 30 秒を残して、残りを生成し直します |
 | `acemusic export SONG -o song.mp3` | 曲を FLAC、MP3、WAV 形式で保存します |
+| `acemusic export SONG --lyrics-timed -o song.lrc` | 行単位の同期歌詞（Flash MLX 試験機能） |
+| `acemusic export SONG --lyrics-timed -o song.elrc` | 中国語の文字単位の同期歌詞（Flash MLX 試験機能） |
 | `acemusic service start` / `stop` | バックグラウンドでモデルを読み込むか、解放します |
 | `acemusic profile` | このコンピューターのベンチマークを実行します |
 
