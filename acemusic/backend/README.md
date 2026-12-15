@@ -29,6 +29,8 @@ PYTHONPATH=. python src/tools/dev/check_pytorch_audio.py decoder \
   --reference reference-pcm.npy --out replay/pcm.npy
 ```
 
+For decoder comparisons, `peak_error` gives the zero-based stereo sample index, time in seconds and channel of the first largest absolute difference, or `null` for an exact match. Use it to find a section to inspect, not as a measure of audible quality.
+
 ## Run the PyTorch worker
 
 Run from the repository root. All backends read the same models directory, `models/` in this repository unless `--models` names another:
