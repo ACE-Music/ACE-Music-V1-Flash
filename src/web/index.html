@@ -96,7 +96,7 @@
       </div>
       <form id="form" novalidate>
         <div id="reference" class="reference">
-          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
+          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><button type="button" id="reference-paste" class="quiet" data-i18n="reference.paste">粘贴 ABC</button><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
           <p id="reference-name" data-i18n="reference.empty">拖入曲库中的歌即可翻唱</p>
           <p id="reference-note" class="hint" role="status"></p>
         </div>
@@ -441,6 +441,16 @@
     <div>
       <button type="button" id="delete-song-cancel" autofocus data-i18n="song.cancel">取消</button>
       <button type="button" id="delete-song-confirm" data-i18n="song.delete">删除歌曲</button>
+    </div>
+  </dialog>
+  <dialog id="abc-dialog" aria-labelledby="abc-dialog-title" aria-describedby="abc-dialog-hint">
+    <h2 id="abc-dialog-title" data-i18n="reference.paste_title">粘贴乐谱</h2>
+    <p id="abc-dialog-hint" class="hint" data-i18n="reference.paste_hint">ABC 记谱，要有 K: 行和完整的小节。翻唱会按这份乐谱演奏，长度与乐谱相同。</p>
+    <textarea id="abc-paste" dir="ltr" rows="14" spellcheck="false" autocomplete="off" aria-labelledby="abc-dialog-title"></textarea>
+    <p id="abc-paste-error" class="hint" role="alert"></p>
+    <div>
+      <button type="button" id="abc-paste-cancel" data-i18n="song.cancel">取消</button>
+      <button type="button" id="abc-paste-use" class="primary" data-i18n="reference.use">使用这份乐谱</button>
     </div>
   </dialog>
   <dialog id="stopped-dialog" aria-labelledby="stopped-title">
