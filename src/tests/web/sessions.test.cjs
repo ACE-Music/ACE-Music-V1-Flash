@@ -42,7 +42,7 @@ function page(api) {
     },
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
-    showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
+    showGenerate() {}, showLyricFormats() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
     showAudio() {}, mark() {}, loadHistory() {},
   });
   // Use the actual handlers without running the page's model setup.
@@ -428,4 +428,29 @@ test('a saved preview can be reused without changing the original session', () =
   assert.equal(session.options.music,false);
   session.options.music=true;
   assert.equal(ctx.versionInputs(session),session.options);
+});
+
+test('timed download formats require completed Flash MLX songs with lyrics', () => {
+  const options = ['flac', 'lrc', 'elrc'].map(value => ({value}));
+  const select = {options, selectedOptions: [options[2]]};
+  const ctx = vm.createContext({
+    active: {status: 'complete', options: {lyrics: '春天'}},
+    lastInfo: {model: 'flash', lm_backend: 'mlx'},
+    $: () => select, setDownloadFormat(value) { select.value = value; },
+  });
+  vm.runInContext(section('function lyricFormat(', 'let aligning='), ctx);
+  ctx.showLyricFormats();
+  assert.equal(options[2].disabled, false);
+  ctx.active.options.lyrics = 'Hello';
+  ctx.showLyricFormats();
+  assert.equal(options[1].disabled, false);
+  assert.equal(options[2].hidden, true);
+  assert.equal(select.value, 'flac');
+  ctx.active.status = 'running';
+  ctx.showLyricFormats();
+  assert.equal(options[1].disabled, true);
+  ctx.active.status = 'complete';
+  ctx.lastInfo.lm_backend = 'vllm';
+  ctx.showLyricFormats();
+  assert.equal(options[1].hidden, true);
 });

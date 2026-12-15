@@ -37,7 +37,7 @@ Commands:
   stop        Stop a song; keep models loaded (use service stop to exit the service)
   resume      Resume a paused song
   retake      Keep a prefix and regenerate the rest
-  export      Save a song's audio
+  export      Save a song's audio or timed lyrics
   upload      Add an audio file to the library
   edit        Change song title or uploaded lyrics/description
   sheetsage2  Check or configure SheetSage2
@@ -565,7 +565,7 @@ Options:
 ## export
 
 ```text
-Save a song's audio
+Save a song's audio or timed lyrics
 
 Usage: acemusic export [OPTIONS] <song>
 
@@ -579,6 +579,8 @@ Options:
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
       --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav]
+      --lyrics-timed                 Export experimental Flash MLX lyrics only (-o FILE.lrc or Chinese FILE.elrc)
+      --allow-partial                Omit unaligned lines from Chinese timed lyrics
   -h, --help                         Print help
 ```
 

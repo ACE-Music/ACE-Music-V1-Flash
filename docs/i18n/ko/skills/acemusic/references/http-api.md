@@ -80,6 +80,7 @@
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
 | `GET /api/sessions/{id}/flac`, `/mp3`, `/wav` | 라우드니스를 −16 LUFS로 맞춘 48 kHz 스테레오 오디오 파일 |
+| `POST /api/sessions/{id}/timed-lyrics` `{"format":"lrc"}` / `{"format":"elrc"}` | 완성된 Flash MLX 곡의 가사 `text`, 생략한 행 `omitted`, 보간 위치 `estimated`를 반환합니다. ELRC는 중국어만 지원합니다. |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | S부터 E까지의 원시 샘플(최대 32초)입니다. float32 리틀 엔디언 형식이며, 스테레오 샘플이 인터리브되어 있습니다. |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | 곡의 새 상태 |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | 처음 S초를 유지한 새 곡 |

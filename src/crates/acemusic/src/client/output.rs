@@ -183,7 +183,48 @@ impl Client<'_> {
         }
     }
 
+    fn export_lyrics(&self) -> Result<()> {
+        let output = Path::new(self.required("output"));
+        let kind = output
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !matches!(kind.as_str(), "lrc" | "elrc") {
+            bail!("--lyrics-timed requires -o FILE.lrc or -o FILE.elrc");
+        }
+        self.ensure()?;
+        let key = self.song_id(self.required("song"))?;
+        let result = self.post(
+            &format!("/api/sessions/{key}/timed-lyrics"),
+            json!({"format":kind}),
+        )?;
+        let omitted = &result["omitted"];
+        let estimated = &result["estimated"];
+        if omitted.as_array().is_some_and(|lines| !lines.is_empty()) {
+            if !self.flag("allow-partial") {
+                bail!("Could not time lines {omitted}. Use --allow-partial to omit these lines");
+            }
+            self.say(format!("Omitted lyric lines: {omitted}"));
+        }
+        if estimated.as_array().is_some_and(|items| !items.is_empty()) {
+            self.say(format!("Estimated times (line, character): {estimated}"));
+        }
+        let text = result["text"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .context("No timed lyrics returned")?;
+        let path = score::save(output, text.as_bytes())?;
+        self.emit(
+            &json!({"id":key,"file":path,"format":kind,"omitted":omitted,"estimated":estimated}),
+            &path,
+        )
+    }
+
     pub(super) fn export(&self) -> Result<()> {
+        if self.flag("lyrics-timed") {
+            return self.export_lyrics();
+        }
         self.ensure()?;
         let key = self.song_id(self.required("song"))?;
         let song = self.details(&key)?;

@@ -162,6 +162,8 @@ Apple Silicon에서는 모든 모델의 원본 가중치를 MLX로 직접 읽습
 | `acemusic list` / `show SONG` | 라이브러리와 개별 곡의 계획, 가사, 악보 확인 |
 | `acemusic retake SONG --at 30` | 처음 30초를 유지하고 나머지를 다시 생성 |
 | `acemusic export SONG -o song.mp3` | 곡을 FLAC, MP3 또는 WAV로 저장 |
+| `acemusic export SONG --lyrics-timed -o song.lrc` | 행별 동기화 가사 저장(Flash MLX 실험 기능) |
+| `acemusic export SONG --lyrics-timed -o song.elrc` | 중국어 글자별 가사 저장(Flash MLX 실험 기능) |
 | `acemusic service start` / `stop` | 백그라운드에서 모델을 로드하거나 메모리에서 해제 |
 | `acemusic profile` | 이 컴퓨터의 성능 측정 |
 

@@ -195,6 +195,7 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        self.lyrics_lock = Lock()
         # PCM requests share media_lock. Cache only the scalar gain, never a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
@@ -559,6 +560,9 @@ class Executor:
                 self.thread = Thread(target=self.bootstrap)
                 self.thread.start()
             return {"accepted": True}
+        if op == "timed_lyrics":
+            with self.lyrics_lock:
+                return self.timed_lyrics(data)
         with self.media_lock:
             return self.media(op, data)
 
@@ -770,6 +774,30 @@ class Executor:
                 self.playback_gains.pop(next(iter(self.playback_gains)))
             self.playback_gains[key] = gain
         return self.playback_gains[key]
+
+    def timed_lyrics(self, data):
+        # Keep the temporary MLX attention hook and model out of the live workers.
+        if self.whole_song or self.info.get("lm_backend") != "mlx" or not self.args.target:
+            raise ValueError("Timed lyrics require the Flash MLX language model")
+        name = data["checkpoint"]
+        if not name or Path(name).name != name:
+            raise ValueError("Missing Flash checkpoint")
+        checkpoint = self.root / data["id"] / name
+        child = subprocess.run(
+            [sys.executable, "-m", "acemusic.lyrics_attention", str(self.args.target), str(checkpoint), data["format"]],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env=child_environment(),
+            creationflags=NO_WINDOW,
+        )
+        if child.returncode:
+            raise RuntimeError("MLX lyric alignment failed. Check the service log")
+        result = json.loads(child.stdout)
+        if "error" in result:
+            raise ValueError(result["error"])
+        return result
 
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
@@ -999,6 +1027,7 @@ def main():
                 "pcm",
                 "cover",
                 "score",
+                "timed_lyrics",
                 "initialize",
                 "profile",
             }:

@@ -164,6 +164,8 @@ Apple 芯片的 Mac 可以用 MLX 直接加载这四个系列的原版权重。�
 | `acemusic list` / `show SONG` | 查看曲库，以及一首歌的构思、歌词和乐谱 |
 | `acemusic retake SONG --at 30` | 保留前 30 秒，重新生成后续部分 |
 | `acemusic export SONG -o song.mp3` | 将歌曲保存为 FLAC、MP3 或 WAV |
+| `acemusic export SONG --lyrics-timed -o song.lrc` | 逐行导出同步歌词（Flash MLX 实验功能） |
+| `acemusic export SONG --lyrics-timed -o song.elrc` | 逐字导出中文歌词（Flash MLX 实验功能） |
 | `acemusic service start` / `stop` | 在后台加载模型，或释放模型 |
 | `acemusic profile` | 为这台电脑测速 |
 
