@@ -134,8 +134,16 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(parent.options["duration"], 12)
             self.assertNotIn("retake_plan_duration", parent.state)
             self.assertEqual(len(parent.state["music_tokens"]), frames)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "extend beyond"):
                 parent.fork(root, 7, 2, overrides={"duration": 1})
+            with self.assertRaisesRegex(ValueError, "extend beyond"):
+                parent.fork(root, 7, 2, overrides={"max_duration": 1})
+            with self.assertRaisesRegex(ValueError, "Only duration and max_duration"):
+                parent.fork(root, 7, 2, overrides={"caption": "another song"})
+            parent.options["abc"] = True
+            with self.assertRaisesRegex(ValueError, "audio-only"):
+                parent.fork(root, 7, 2, overrides={"duration": 24})
+            parent.options["abc"] = False
             ordinary = parent.fork(root, 7, 2)
             self.assertNotIn("retake_plan_duration", ordinary.state)
             self.assertEqual(ordinary.options["loop_depth"], 3)
