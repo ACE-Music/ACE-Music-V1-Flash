@@ -8,6 +8,14 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 
 <a id="unreleased"></a>
 
+## 0.2.1
+
+- Flash、YuE2 和 ACE-Step 1.0 / 1.5 支持加载本地 LoRA，可在创作页调节强度或卸载。
+- Flash 可以只预览 Plan，编辑六个字段后再生成歌曲。命令行支持 `acemusic plan` 和 `acemusic run --plan`。
+- Flash 原创歌曲支持导入和导出 JSON 参数。导入会核对当前 LoRA，只填入创作栏，生成仍需手动确认。
+- Flash 遇到连续重复的音乐 token 时，从重复片段之前重试。ROCm 下分块执行 PyTorch 解码器最后一层卷积，限制单次计算所需的临时内存。
+- 改进 Windows 歌曲删除、多显卡选择、8 GB Turing 显卡启动、解码精度选择和播放跳转。局部重新生成时保留原曲的循环深度。
+
 ## 0.2.0
 
 - 在桌面端和命令行中新增 YuE2、ACE-Step 1.5 和 ACE-Step 1.0。可在创作区切换已安装的模型，在设置中调整配置。

@@ -359,3 +359,73 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
   vm.runInContext('scoreTranscribed=true', ctx);
   assert.equal(ctx.modelScore(), false);
 });
+
+test('portable generation inputs round-trip without local paths or automatic generation', () => {
+  const ctx = vm.createContext({t: key => key});
+  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const source = {caption:'Folk',lyrics:'[Verse] Hello',abc:false,music:true,streaming:false,
+    seed:123,duration:280,max_duration:600,bpm:96,sampler:'ab3',steps:15,redo:16,
+    concurrency:3,score_batch:4,cfg_scale:1,keyscale:'Eb major',timesignature:'4',
+    flash_precision:'8-bit',loop_depth:3,fixed_window:true,folder:'/private/path'};
+  const saved=ctx.generationInputFile(source);
+  assert.equal(saved.version,1);
+  assert.equal(saved.runtime.flash_precision,'8-bit');
+  assert.equal(saved.runtime.loop_depth,3);
+  assert.equal(saved.options.folder,undefined);
+  assert.equal(saved.options.flash_precision,undefined);
+  assert.equal(saved.options.streaming,false);
+  assert.equal(saved.options.abc,false);
+  const loaded=ctx.readGenerationInputFile(JSON.stringify(saved));
+  assert.deepEqual(JSON.parse(JSON.stringify(loaded)),JSON.parse(JSON.stringify(saved.options)));
+  assert.throws(()=>ctx.generationInputFile({...source,reference_id:'other'}),/inputs.direct_only/);
+  assert.throws(()=>ctx.generationInputFile({...source,model:'yue2'}),/inputs.direct_only/);
+  assert.throws(()=>ctx.readGenerationInputFile('not JSON'),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,version:2})),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,streaming:'false'}})),/inputs.invalid/);
+  assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,duration:601}})),/inputs.invalid/);
+});
+
+test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
+  const ctx = vm.createContext({t: key => key});
+  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const lora = {name:'Folk', sha256:'ab'.repeat(32), scale:0.75};
+  const options = {caption:'Folk', lyrics:'', abc:false, music:true, streaming:true, seed:9,
+    plan_caption:'Soft guitar', language:'zh', plan_caption_prompt:true,
+    bpm:99.5, keyscale:'A minor', timesignature:'4', duration:90};
+  const file = ctx.generationInputFile({...options, lora:{...lora, path:'/private/local'}});
+  const text = JSON.stringify(file);
+  assert.ok(!text.includes('/private'));
+  const read = (source, adapter) => ctx.readGenerationInputFile(JSON.stringify(source), adapter);
+  const result = read(file, {...lora, name:'Renamed'});
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), options);
+  assert.throws(() => read(file), /inputs.lora/);
+  assert.throws(() => read(file, {...lora, scale:1}), /inputs.lora/);
+  assert.throws(() => read(file, {...lora, sha256:'00'.repeat(32)}), /inputs.lora/);
+  for (const bad of [{scale:0}, {scale:2.1}, {name:'../unsafe'}, {sha256:'abc'}]) {
+    assert.throws(() => read({...file, runtime:{model:'flash', lora:{...lora,...bad}}}), /inputs.invalid/);
+  }
+  const legacy = {...file, runtime:{model:'flash'}};
+  assert.equal(read(legacy).seed,9);
+  assert.throws(() => read(legacy,lora), /inputs.remove_lora/);
+  for (const bad of [{language:'English'}, {plan_caption:'N/A'}, {plan_caption:'</think>'},
+    {plan_caption_prompt:'false'}, {plan_caption:undefined}, {keyscale:'C\nbpm: 90'}]) {
+    assert.throws(() => read({...legacy,options:{...options,...bad}}), /inputs.invalid/);
+  }
+});
+
+test('a saved preview can be reused without changing the original session', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(section('function planOnly(', 'function modelScore(') +
+    section('function versionInputs(', 'function saveGenerationInputs('), ctx);
+  const session = {options:{caption:'Brief', abc:false, music:false, seed:7},
+    plan:{caption:'Strings', language:'en, ko', bpm:100, duration:30, keyscale:'F major', timesignature:'3'}};
+  const next = ctx.versionInputs(session);
+  assert.equal(next.music,true);
+  assert.equal(next.caption,'Brief');
+  assert.equal(next.plan_caption,'Strings');
+  assert.equal(next.language,'en');
+  assert.equal(next.bpm,100);
+  assert.equal(session.options.music,false);
+  session.options.music=true;
+  assert.equal(ctx.versionInputs(session),session.options);
+});

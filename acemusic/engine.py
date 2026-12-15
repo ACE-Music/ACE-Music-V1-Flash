@@ -425,6 +425,12 @@ class Executor:
         return result
 
     def _normalize(self, values):
+        # A plan-only request must never start an expensive whole-song generation.
+        plan_only = values.get("music") is False and values.get("abc") is False
+        if (self.step10 or self.yue2 or self.step_dit) and (
+            plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
+        ):
+            raise ValueError("Plan editing requires Flash")
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
         if self.step10:
