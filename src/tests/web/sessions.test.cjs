@@ -51,7 +51,9 @@ function page(api) {
     section('const SETTLED=', 'function openVersion('),
     section('async function control(', '$("form").addEventListener("submit"'),
     section('const deleteDialog=', '$("change-cover").onclick'),
+    section('async function withReplayMix(', '$("play").onclick='),
   ].join('\n'), ctx);
+  ctx.versions.set(ctx.active.id, ctx.active);
   ctx.changeState('paused');
   return ctx;
 }
@@ -139,6 +141,91 @@ test('Stop during PCM replay keeps the stopped state and loads each chunk once',
   assert.equal(ctx.active.cursor, 4);
   assert.deepEqual(ctx.player.chunks, [[0, 1]]);
   assert.equal(ctx.player.finished, true);
+});
+
+function confirmDelete(ctx) {
+  ctx.askDeleteSong(ctx.active.id, 'Current song');
+  return ctx.$('delete-song-confirm').onclick();
+}
+
+for (const mode of ['history', 'replay']) {
+  test('deletion waits for the current ' + mode + ' range and prevents the next one', async () => {
+    let finishRead, finishDelete;
+    const bytes = new Promise(resolve => { finishRead = resolve; });
+    const removed = new Promise(resolve => { finishDelete = resolve; });
+    const requests = [];
+    const ctx = page(async url => {
+      assert.match(url, /\/A\/pcm\?/);
+      requests.push('read');
+      return { arrayBuffer: () => bytes };
+    });
+    ctx.changeState('complete');
+    ctx.changeLibrary = async (action, { id }) => {
+      requests.push([action, id]);
+      await removed;
+    };
+    ctx.showSongFull = () => {};
+    ctx.displayVersion = version => { ctx.active = version; ctx.epoch++; };
+    ctx.active.mix = 'preview';
+    ctx.player.finished = true;
+    ctx.player.frontier = mode === 'replay' ? 20 : 0;
+    const loading = mode === 'replay'
+      ? ctx.withReplayMix(() => assert.fail('deleted song started playback'))
+      : ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
+    await nextTurn();
+    const deleting = confirmDelete(ctx);
+    await nextTurn();
+    assert.deepEqual(requests, ['read']);
+    finishRead(new ArrayBuffer(8));
+    await nextTurn();
+    assert.deepEqual(requests, ['read', ['delete_song', 'A']]);
+    finishDelete();
+    await Promise.all([loading, deleting]);
+    assert.equal(ctx.active, null);
+    assert.equal(requests.length, 2);
+  });
+}
+
+test('a failed delete releases waiting reads and keeps the song playable', async () => {
+  let rejectDelete;
+  const removal = new Promise((_, reject) => { rejectDelete = reject; });
+  const requests = [];
+  const ctx = page(async url => {
+    requests.push(url);
+    return { arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  ctx.changeLibrary = () => removal;
+  const errors = [];
+  ctx.error = message => { if (message) errors.push(message); };
+  const deleting = confirmDelete(ctx);
+  const loading = ctx.consume({ event: 'audio', start: 0, end: 1 }, ctx.active, ctx.epoch);
+  await nextTurn();
+  assert.equal(requests.length, 0);
+  rejectDelete(new Error('Access denied'));
+  await Promise.all([deleting, loading]);
+  assert.deepEqual(errors, ['Access denied']);
+  assert.equal(ctx.$('delete-song').disabled, false);
+  assert.equal(ctx.active.id, 'A');
+  assert.deepEqual(ctx.player.chunks, [[0, 1]]);
+});
+
+test('switching songs during deletion allows the new song to load immediately', async () => {
+  let finishDelete;
+  const removal = new Promise(resolve => { finishDelete = resolve; });
+  const ctx = page(async url => {
+    assert.match(url, /\/B\/pcm\?/);
+    return { arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  ctx.changeLibrary = () => removal;
+  const deleting = confirmDelete(ctx);
+  ctx.active = { id: 'B' };
+  ctx.epoch++;
+  await ctx.consume({ event: 'audio', start: 0, end: 1 }, ctx.active, ctx.epoch);
+  assert.deepEqual(ctx.player.chunks, [[0, 1]]);
+  finishDelete();
+  await deleting;
+  assert.equal(ctx.active.id, 'B');
+  assert.equal(ctx.versions.has('A'), false);
 });
 
 test('history confirms deletion by ID without opening the orphan or clearing playback', async () => {
