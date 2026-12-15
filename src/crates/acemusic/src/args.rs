@@ -159,6 +159,14 @@ fn service_options(command: Command) -> Command {
         .arg(text("backend", "Audio backend; cpp renders audio in C++").value_parser(["mlx", "pytorch", "cpp"]))
         .arg(text("lm-backend", "Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU")
             .value_parser(["mlx", "vllm", "transformers", "cpp", "nanovllm"]))
+        .arg(text("lora", "Local LoRA .safetensors file or adapter folder")
+            .conflicts_with("commands"))
+        .arg(text("lora-scale", "LoRA strength above 0 and up to 2 (default 1)")
+            .requires("lora")
+            .value_parser(|value: &str| {
+                value.parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 2.0)
+                    .map(|v| v.to_string()).ok_or("Expected LoRA strength in (0, 2]")
+            }))
         .arg(text("loop-depth", "Recurrent-block passes per token: 1, 2 (default), or 3")
             .value_parser(value_parser!(u8).range(1..=3)))
         .arg(text("bits", "LM precision. ACE-Step 1.5 and YuE2 on MLX automatically select 4 or 8 bits. Flash on MLX, C++ and the captured-graph runtime default to 4; the captured-graph runtime follows a compressed-tensors checkpoint instead, when the model directory holds one; vLLM loads the compressed-tensors checkpoint of that width (--target, or MODELS/lm-int4 / lm-int8)").value_parser(["4", "8", "16"]))
@@ -229,7 +237,7 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             let mut value = raw.to_string_lossy().into_owned();
             if matches!(
                 name,
-                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands"
+                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands" | "lora"
             ) || (matches!(name, "ar-python" | "audio-python")
                 && std::path::Path::new(&value).components().count() > 1)
             {
@@ -245,6 +253,9 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             }
             values.insert(name.into(), serde_json::Value::String(value));
         }
+    }
+    if values.contains_key("lora") {
+        values.entry("lora-scale").or_insert_with(|| "1".into());
     }
     Ok(serde_json::Value::Object(values))
 }
@@ -282,7 +293,14 @@ pub fn parser() -> Command {
             .arg(
                 text("upstream-port", "Proxy an existing loopback tunnel")
                     .value_parser(value_parser!(u16))
-                    .conflicts_with_all(["loop-depth", "model", "step-lm", "step-dit", "step-vae"]),
+                    .conflicts_with_all([
+                        "loop-depth",
+                        "model",
+                        "step-lm",
+                        "step-dit",
+                        "step-vae",
+                        "lora",
+                    ]),
             )
             .group(ArgGroup::new("service-mode").args(["commands", "upstream-port"]));
     let start = service_options(client(

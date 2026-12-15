@@ -114,6 +114,11 @@ class NativePipeline(WholeSong):
             progress=False,
         )
         self.device = str(self.pipe.device)
+        if getattr(args, "lora", None):
+            from ...lora import merge_torch
+
+            # The pinned YuE2 wheel lazily creates one shared AR/NAR model.
+            merge_torch(MODEL, self.pipe._load_model())
 
     def close(self):
         self.pipe.close()

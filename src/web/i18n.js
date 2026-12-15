@@ -3,6 +3,13 @@ import { translations, serverTranslations } from "/translations.js";
 // Interface text. Add a language by adding one table with the same keys.
 const TEXT = {
   zh: {
+    "lora.community": "浏览社区 ↗",
+    "lora.path": "本地文件或文件夹路径",
+    "lora.strength": "强度",
+    "lora.remove": "卸载",
+    "lora.load": "加载 LoRA",
+    "lora.restart": "加载或卸载会重启服务，保留当前歌词和描述。",
+    "lora.failed": "LoRA 加载失败，已恢复之前的配置。",
     "profile.songTimes": "逐首耗时",
     "profile.arRates": "AR 速度",
     "profile.memory": "内存",
@@ -462,6 +469,13 @@ const TEXT = {
     "profile.genre.regional": "地区音乐",
   },
   en: {
+    "lora.community": "Browse community ↗",
+    "lora.path": "Local file or folder path",
+    "lora.strength": "Strength",
+    "lora.remove": "Unload",
+    "lora.load": "Load LoRA",
+    "lora.restart": "Changing LoRA restarts the service and keeps your lyrics and description.",
+    "lora.failed": "LoRA could not load. Previous settings restored.",
     "profile.songTimes": "Song timing",
     "profile.arRates": "AR speed",
     "profile.memory": "Memory",

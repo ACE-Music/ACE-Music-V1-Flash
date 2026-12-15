@@ -310,6 +310,13 @@ test('song attribution follows saved options, including legacy Flash and uploade
   assert.equal(tag.textContent, 'ACE-Step 1.5 XL · SFT');
   assert.equal(tag.title, 'ACE-Step 1.5 XL · SFT · 4B LM · ScragVAE');
   assert.equal(ctx.$('seed').textContent, 'Seed 0');
+  const styled = {model: 'flash', lora: {name: 'Studio', scale: 0.75}};
+  const compact = ctx.songSource(styled, true);
+  assert.equal(compact.dataset.lora, 'true');
+  assert.equal(compact.textContent, 'Flash');
+  assert.match(compact.title, /LoRA · Studio × 0.75/);
+  assert.equal(ctx.songSource(styled).textContent, 'Flash · Studio × 0.75');
+  assert.equal(ctx.songSource({model: 'flash'}).dataset.lora, undefined);
   ctx.showSongSource({upload: 'private.wav', seed: 123});
   assert.equal(ctx.$('song-source').children[0].textContent, 'library.uploaded');
   assert.equal(ctx.$('seed').textContent, '');

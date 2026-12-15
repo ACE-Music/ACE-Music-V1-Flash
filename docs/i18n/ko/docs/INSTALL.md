@@ -219,3 +219,11 @@ MLX와 PyTorch/vLLM에서는 `--target`, `--drafter`, `--dit`, `--decoder`로 �
 | `gguf/` | C++ 백엔드용으로 변환된 파일 |
 
 Apple silicon에서 MLX는 전체 `drafter/`를 사용합니다. NVIDIA의 기본 vLLM 구성은 언어 모델만으로 곡을 생성합니다. 선택 사항인 드래프트 모델 사용을 활성화하려면 `acemusic setup --with-drafter`를 실행합니다. 설정 과정에서 전체 드래프트 모델을 바탕으로 음악 어휘를 로컬에서 준비하며, 다음에 서비스를 자동으로 시작할 때 해당 언어 모델에서 사용할 수 있도록 활성화합니다. 검증된 릴리스는 이러한 대상 모델 정밀도에 사용할 BF16 드래프트 모델을 `drafter/`에 제공합니다.
+
+## LoRA
+
+실행 중인 모델 옆의 **LoRA ＋** 를 눌러 Hugging Face 커뮤니티로 이동합니다. 호환되는 가중치를 내려받고 서비스가 실행되는 컴퓨터의 `.safetensors` 파일 또는 PEFT 폴더 절대 경로를 붙여 넣습니다. Flash와 YuE2에는 LM용, ACE-Step 1.0과 1.5에는 DiT용을 사용합니다. 1.5는 크기와 버전도 일치해야 합니다.
+
+표준 선형 LoRA를 한 번에 하나씩 사용합니다. 강도는 0 초과 2 이하이며 기본값은 1입니다. 불러오거나 해제하면 서비스가 다시 시작되고 모델을 바꾸면 해제됩니다. 곡에는 LoRA 이름과 강도가 남습니다. 이어서 생성하려면 같은 가중치와 강도를 복원하세요.
+
+명령줄에서는 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 로 시작합니다. 이 설정을 바꾸려면 명령줄에서 다시 시작하세요. Flash C++ 백엔드에는 Python 패키지 `gguf` 도 필요합니다.

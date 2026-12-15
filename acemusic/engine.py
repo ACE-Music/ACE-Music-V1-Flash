@@ -225,11 +225,22 @@ class Executor:
         self.publish(dict(version=PROTOCOL, kind=event["event"], data=event))
 
     def bootstrap(self):
-        warm = None
+        warm = adapter_info = None
         # Detect hardware alongside loading; slow system tools must not delay inference.
         Thread(target=self.report_hardware, daemon=True).start()
         log.info("loading the models for the service")
         try:
+            from .lora import configure as configure_lora
+
+            if self.step10:
+                model = "ace-step-1.0"
+            elif self.yue2:
+                model = "yue2"
+            else:
+                model = "ace-step-1.5" if self.step_dit else "flash"
+            adapter_info = configure_lora(
+                getattr(self.args, "lora", None), getattr(self.args, "lora_scale", 1.0), model, self.step_dit
+            )
             if self.whole_song:
                 mlx = getattr(self.args, "backend", None) == "mlx"
                 from .backend.whole_song import MetalOwner
@@ -307,7 +318,11 @@ class Executor:
         except Exception as error:
             log.opt(exception=error).error("model warm-up failed: {}", error)
             self.info["readiness"] = "failed"
+            if getattr(self.args, "lora", None):
+                self.info["lora_error"] = str(error)[:500]
         finally:
+            if self.info["readiness"] == "ready" and adapter_info:
+                self.info["lora"] = adapter_info
             if self.pipeline is not None:
                 self.pipeline.warmup = False
             self.executions = {}
@@ -400,6 +415,16 @@ class Executor:
             self.info.update(dit_patch_size=dit["patch_size"])
 
     def normalize(self, values):
+        result = self._normalize(values)
+        # The executor owns this snapshot. Never trust adapter metadata sent by a client.
+        result["options"].pop("lora", None)
+        if adapter := getattr(self, "info", {}).get("lora"):
+            result["options"]["lora"] = result["model_revision"]["lora"] = adapter
+            key = result["group_key"] + json.dumps(adapter, sort_keys=True)
+            result["group_key"] = hashlib.sha256(key.encode()).hexdigest()
+        return result
+
+    def _normalize(self, values):
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
         if self.step10:
@@ -841,6 +866,17 @@ class Executor:
             self.pipeline.close()
 
 
+def protocol_output():
+    """Reserve the supervisor pipe before any inference worker starts."""
+    # A spawned vLLM engine inherits descriptor 1 even if sys.stdout is
+    # reassigned. Keep its native diagnostics out of the JSON Lines protocol.
+    sys.stdout.flush()
+    output = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", errors="backslashreplace")
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    sys.stdout = sys.stderr
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
@@ -852,6 +888,8 @@ def main():
     model.add_argument("--step-dit", choices=("turbo", "sft", "xl-turbo", "xl-sft"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--commands", type=Path)
+    parser.add_argument("--lora", type=Path)
+    parser.add_argument("--lora-scale", type=float, default=1.0)
     parser.add_argument("--fixed-window", action="store_true")
     args = parser.parse_args()
     # The service reads this protocol as UTF-8 on every platform, and its log keeps the
@@ -859,7 +897,7 @@ def main():
     utf8_streams()
     # Diagnostics go to stderr, which the service keeps in its log; stdout is the protocol.
     configure("engine")
-    output, sys.stdout = sys.stdout, sys.stderr
+    output = protocol_output()
     requests = sys.stdin.buffer
     if os.name == "nt":
         # Read the supervisor's requests from a private handle and leave the null device as

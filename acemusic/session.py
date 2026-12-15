@@ -169,12 +169,12 @@ class Session:
             self.emit("first_pcm", samples=len(values))
 
     def _retake_options(self, seed: int) -> dict:
-        """Keep the depth that produced the saved cursor, including for score edits."""
+        """Keep the model settings that produced the saved cursor, including for score edits."""
         options = validate_options({**self.options, "seed": seed})
-        # Depth comes from the loaded model, so request validation does not accept it.
-        # Older sessions omit it and the service applies their original default.
-        if "loop_depth" in self.options:
-            options["loop_depth"] = self.options["loop_depth"]
+        # The executor owns these fields. Older recordings can omit them.
+        for key in ("loop_depth", "lora"):
+            if key in self.options:
+                options[key] = deepcopy(self.options[key])
         return options
 
     def fork(self, root: Path, seed: int, seconds: float):

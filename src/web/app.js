@@ -673,6 +673,11 @@ function songSource(options, compact=false) {
     if(options.step_vae==="official") details.push(t("settings.official")+" VAE");
     if(options.step_vae==="scragvae") details.push("ScragVAE");
   }
+  if (options.lora?.name) {
+    tag.dataset.lora="true";
+    details.push("LoRA · "+options.lora.name+" × "+options.lora.scale);
+    if (!compact) tag.textContent+=" · "+options.lora.name+" × "+options.lora.scale;
+  }
   tag.title=details.join(" · ");
   return tag;
 }
@@ -1343,6 +1348,11 @@ function showRunningModel(info) {
   const model=generationModel(info);
   const button=$("generation-model");
   const details=$("model-details");
+  const lora=$("lora-open");
+  lora.hidden=!model && info.readiness!=="failed";
+  lora.textContent=info.lora ? "LoRA · "+info.lora.name : "LoRA ＋";
+  lora.title=info.lora ? lora.textContent+" × "+info.lora.scale : "LoRA";
+  lora.className=info.lora ? "active" : "";
   button.hidden=!model;
   if(!model) {
     button.setAttribute("aria-expanded","false");
@@ -1390,7 +1400,10 @@ function confirmSwitch(choice, launch) {
       // Keep saved tuning and live directories. Pending Settings edits do not
       // belong to a quick switch, even if the dialog was opened earlier.
       const {models,audio}=await (await api("/api/settings")).json();
-      await api("/api/settings",{models,audio,launch:{mode:"auto",...launch.saved,...choice}});
+      const next={mode:"auto",...launch.saved,...choice};
+      delete next.lora;
+      delete next.lora_scale;
+      await api("/api/settings",{models,audio,launch:next});
       notice.textContent=t("settings.restarting");
       reloadAfterRestart();
     } catch (failure) {
@@ -1439,6 +1452,70 @@ $("generation-model").onclick=async()=>{
     }
   } catch (failure) {
     if (scan===modelScan) status.textContent=failure.status===404 ? t("settings.upstream") : serverText(failure.message);
+  }
+};
+
+// The community opens externally. A local path is never part of the search.
+const loraSearch={
+  flash:"ACE-Music-V1-Flash LoRA", yue2:"YuE2 LoRA",
+  "ace-step-1.5":"ACE-Step-v1.5 LoRA", "ace-step-1.0":"ACE-Step-v1 LoRA",
+};
+$("lora-open").onclick=async()=>{
+  const dialog=$("lora-dialog");
+  const notice=$("lora-notice");
+  const path=$("lora-path");
+  const scale=$("lora-scale");
+  const load=$("lora-load");
+  const remove=$("lora-remove");
+  const cancel=$("lora-cancel");
+  const model=lastInfo?.model||"flash";
+  $("lora-title").textContent=(generationModel({...lastInfo,model})?.label||model)+" · LoRA";
+  // XL adapters are published separately and cannot load on the smaller DiT.
+  const query=model==="ace-step-1.5" && lastInfo.step_dit?.startsWith("xl-")
+    ? "acestep-1.5-"+lastInfo.step_dit+" LoRA" : loraSearch[model];
+  $("lora-community").href="https://huggingface.co/models?search="+encodeURIComponent(query);
+  path.value="";
+  scale.value=lastInfo?.lora?.scale??1;
+  notice.textContent="";
+  remove.hidden=true;
+  load.disabled=path.disabled=scale.disabled=true;
+  cancel.disabled=false;
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=event=>{ if (cancel.disabled) event.preventDefault(); };
+  dialog.showModal();
+  try {
+    const launch=await (await api("/api/launch")).json();
+    if (launch.model_source==="cli") {
+      notice.textContent=t("settings.launch.restart");
+      return;
+    }
+    const saved=launch.saved||{};
+    path.value=saved.lora||"";
+    scale.value=saved.lora_scale??1;
+    remove.hidden=!saved.lora;
+    load.disabled=path.disabled=scale.disabled=remove.disabled=false;
+    notice.textContent=lastInfo?.lora_error || t("lora.restart");
+    path.focus();
+    const apply=async(unload)=>{
+      if (load.disabled) return;
+      const next={mode:"auto",...saved,lora:unload ? null : path.value.trim()};
+      if (unload) delete next.lora_scale;
+      else next.lora_scale=Number(scale.value);
+      load.disabled=remove.disabled=cancel.disabled=true;
+      try {
+        const {models,audio}=await (await api("/api/settings")).json();
+        await api("/api/settings",{models,audio,launch:next});
+        notice.textContent=t("settings.restarting");
+        reloadAfterRestart({waitForLoRA:true});
+      } catch (failure) {
+        notice.textContent=serverText(failure.message);
+        load.disabled=remove.disabled=cancel.disabled=false;
+      }
+    };
+    $("lora-form").onsubmit=event=>{ event.preventDefault(); return apply(false); };
+    remove.onclick=()=>apply(true);
+  } catch (failure) {
+    notice.textContent=failure.status===404 ? t("settings.upstream") : serverText(failure.message);
   }
 };
 
@@ -1992,6 +2069,7 @@ function showGenerationModel(found) {
 }
 const showLaunch=(found)=>{
   launchPlan=found;
+  if (found.lora_error) error(t("lora.failed")+" "+found.lora_error);
   showGenerationModel(found);
   serviceLog=found.log||null;
   showServiceLog();
@@ -2293,6 +2371,12 @@ $("save-directories").onclick=async()=>{
     for (const field of [$("launch-gpu_memory_utilization"),$("launch-kv_cache_mib")]) if (!field.reportValidity()) return;
   }
   const launch=launchChoices();
+  if (launch) {
+    // Adapter changes are explicit in the LoRA dialog. The service preserves
+    // the active adapter for this model and clears it when switching models.
+    delete launch.lora;
+    delete launch.lora_scale;
+  }
   try {
     await api("/api/settings",{models:$("models-directory").value.trim(),audio:$("audio-directory").value.trim(),launch});
   } catch (failure) {
@@ -2316,10 +2400,21 @@ try {
   }
 } catch { /* Storage can be disabled in a private window. */ }
 
-function reloadAfterRestart() {
+function reloadAfterRestart({waitForLoRA=false}={}) {
+  let failedOnce=false;
   const wait=setInterval(async()=>{
     const answer=await fetch("/api/settings").catch(()=>null);
     if (!answer?.ok || !(await answer.json()).models) return;
+    // The listener returns before the weights are ready. A failed switch can
+    // restart it a second time to restore the previous adapter.
+    if (waitForLoRA) {
+      const info=await fetch("/api/info").then(response=>response.json()).catch(()=>null);
+      if (!info || info.readiness==="warming") return;
+      if (info.readiness==="failed" && !failedOnce) {
+        failedOnce=true;
+        return;
+      }
+    }
     clearInterval(wait);
     const {caption,lyrics,seed}=$("form").elements;
     try {
