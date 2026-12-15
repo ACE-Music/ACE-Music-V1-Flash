@@ -11,10 +11,6 @@ class StreamPlayer extends AudioWorkletProcessor {
     this.report = 0;
     this.port.onmessage = ({data}) => {
       if (data.kind === "chunk") this.chunks.push(data);
-      if (data.kind === "recording") {
-        this.chunks = data.chunks;
-        this.cursor = 0;
-      }
       if (data.kind === "play") this.play = data.value;
       if (data.kind === "seek") { this.position = data.position; this.cursor = 0; }
       if (data.kind === "end") this.finished = true;

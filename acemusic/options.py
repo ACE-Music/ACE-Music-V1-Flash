@@ -4,8 +4,8 @@ import math
 import re
 import secrets
 
-from .lm.contract import MAX_DURATION_SECONDS
-from .solver import default_steps
+from .lm.contract import MAX_DURATION_SECONDS, prepare_user_prompt, usable_caption
+from .solver import DEFAULT_SAMPLER, default_steps
 
 
 # Default language-model sampling per stage. The window
@@ -70,6 +70,11 @@ def score_metas(abc: str) -> dict:
     return metas
 
 
+def resolve_seed(seed):
+    """Draw a missing or negative seed once so the saved inputs are reproducible."""
+    return secrets.randbits(32) if seed is None or seed == "" or int(seed) < 0 else int(seed)
+
+
 def validate_options(values: dict) -> dict:
     """Validate request controls before starting any model."""
     out = {
@@ -98,17 +103,50 @@ def validate_options(values: dict) -> dict:
         raise ValueError("bpm must be finite and between 0.08 and 300")
     for name in ("keyscale", "timesignature"):
         out[name] = str(values.get(name) or "").strip() or None
-    seed = values.get("seed")
-    # No seed, or a negative one (the page's default is -1), draws one here. The drawn value
-    # is stored with the session, so the song can be reproduced from its saved inputs.
-    out["seed"] = secrets.randbits(32) if seed is None or seed == "" or int(seed) < 0 else int(seed)
+        # Each override is placed on one line of the model's plan.
+        if out[name] and re.search(r"[\r\n]|</?think>|<\|[^|]*\|>", out[name]):
+            raise ValueError(f"{name} must be a single value without model markers")
+    # The plan's vocal language, a code such as "en". Only kept when given, like plan_caption.
+    language = str(values.get("language") or "").strip().lower()
+    if language:
+        if not re.fullmatch(r"[a-z]{2,3}", language):
+            raise ValueError("language must be a code such as en or ko")
+        out["language"] = language
+    # A description that replaces the one the model writes in its plan. The DiT is conditioned
+    # on the plan's description, and the music tokens follow the plan. Only kept when given, so
+    # requests without it keep their stored options unchanged.
+    # A boolean only: a string such as "false" must not switch on a change to generation.
+    caption_prompt = values.get("plan_caption_prompt", False)
+    if caption_prompt is None:
+        caption_prompt = False
+    if not isinstance(caption_prompt, bool):
+        raise ValueError("plan_caption_prompt must be true or false")
+    plan_caption = " ".join(str(values.get("plan_caption") or "").split())
+    if plan_caption:
+        if len(plan_caption) > 2048:
+            raise ValueError("plan_caption must fit 2048 characters")
+        # The model drops a placeholder caption, and the DiT would fall back to the original.
+        if usable_caption(plan_caption) is None:
+            raise ValueError("plan_caption must be a description, not a placeholder such as N/A")
+        # Model markers would end the plan early or break its YAML.
+        if re.search(r"</?think>|<\|[^|]*\|>", plan_caption):
+            raise ValueError("plan_caption cannot contain model markers such as </think>")
+        out["plan_caption"] = plan_caption
+        # Also put it in the model's prompt in place of the caption once the plan is written,
+        # so the score and music tokens see only the given description. The whole prompt
+        # must fit: past 4096 characters it would lose lyrics without a word.
+        if caption_prompt:
+            prepare_user_prompt(plan_caption, out["lyrics"], strict=True)
+            out["plan_caption_prompt"] = True
+    elif caption_prompt:
+        raise ValueError("plan_caption_prompt needs plan_caption")
+    out["seed"] = resolve_seed(values.get("seed"))
     out["redo"] = int(values.get("redo", 16))
     if out["redo"] not in (12, 16, 32):
         raise ValueError("redo must be 12, 16 or 32")
-    out["sampler"] = values.get("sampler", "ab3")
-    if out["sampler"] not in ("euler", "euler50", "euler16", "ab3"):
+    out["sampler"] = values.get("sampler", DEFAULT_SAMPLER)
+    if out["sampler"] not in ("euler", "euler50", "euler16", "ab3", "midpoint"):
         raise ValueError("unknown sampler")
-    # AB3 with 15 steps is 16 DiT forward passes, the evaluated recipe.
     raw_steps = float(values.get("steps") or default_steps(out["sampler"]))
     if not 1 <= raw_steps <= 100 or not raw_steps.is_integer():
         raise ValueError("DiT steps must be an integer from 1 to 100")
