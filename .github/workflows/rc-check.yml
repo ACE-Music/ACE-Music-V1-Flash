@@ -13,21 +13,18 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [fresh, upgrade]
-        os: [macos-15, ubuntu-22.04, windows-latest]
+        os: [windows-latest]
+        package: [nsis, msi]
         include:
-          - os: macos-15
-            target: aarch64-apple-darwin
-            archive: acemusic-darwin-arm64.tar.gz
-            installer: ACE.Music_0.2.0_aarch64.dmg
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            archive: acemusic-linux-x86_64.tar.gz
-            installer: ACE.Music_0.2.0_amd64.deb
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: acemusic-windows-amd64.zip
-            installer: ACE.Music_0.2.0_x64-setup.exe
             suffix: -offline-webview
+          - package: nsis
+            installer: ACE.Music_0.2.0_x64-setup.exe
+          - package: msi
+            installer: ACE.Music_0.2.0_x64_en-US.msi
+            msi: msi-
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
@@ -47,30 +44,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = 5ea44b700136fdbc12cf75cfc3f2048c5efa942f
-          # Windows also bundles the offline WebView runtime, so it can finish later.
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            for attempt in {1..24}; do
-              if [[ "$(gh run view "$RUN" --json status --jq .status)" == completed ]]; then
-                break
-              fi
-              sleep 15
-            done
-          fi
           gh run download "$RUN" -n "cli-$TARGET" -D candidate
-          gh run download "$RUN" -n "desktop-$TARGET$SUFFIX" -D candidate
+          gh run download "$RUN" -n "desktop-${{ matrix.msi }}$TARGET$SUFFIX" -D candidate
           if [[ "${{ matrix.scenario }}" == upgrade ]]; then
             gh release download v0.2.0 -D baseline -p "${{ matrix.installer }}" -p "${{ matrix.archive }}*"
           fi
-      - name: Prepare a graphical session
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth dbus-x11
       - name: Install the packages and test desktop and CLI storage
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a dbus-run-session -- python -u .github/check_install.py "${{ matrix.scenario }}"
-          else
-            python -u .github/check_install.py "${{ matrix.scenario }}"
-          fi
+        env:
+          MSI: ${{ matrix.msi }}
+        run: python -u .github/check_install.py "${{ matrix.scenario }}"

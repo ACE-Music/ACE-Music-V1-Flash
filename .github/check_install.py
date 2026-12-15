@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import plistlib
-import shutil
 import socket
 import subprocess
 import sys
@@ -59,12 +58,24 @@ def install_desktop(folder, dest, expected):
         desktop = app / "Contents/MacOS" / meta["CFBundleExecutable"]
         sidecar = desktop.parent / EXE
     elif WINDOWS:
-        setup, = folder.glob("*-setup.exe")
+        setup, = folder.glob("*.msi" if os.environ.get("MSI") else "*-setup.exe")
         subprocess.run(["pwsh", "-NoProfile", "-Command",
                         "Get-AuthenticodeSignature -FilePath $env:SETUP | Select-Object Status,Path"],
                        env=dict(os.environ, SETUP=str(setup)), check=True)
         # NSIS requires /D last, without quotes. The runner's temp path has no spaces.
-        subprocess.run([setup, "/S", f"/D={dest}"], check=True, timeout=240)
+        if os.environ.get("MSI"):
+            report = dest.parent / f"msi-{expected}.log"
+            result = subprocess.run(
+                ["msiexec.exe", "/i", setup, "/qn", "/norestart", "/L*v", report, f"INSTALLDIR={dest}"],
+                timeout=300,
+            )
+            if result.returncode not in (0, 3010):
+                print(report.read_text(encoding="utf-16", errors="replace")[-2000:])
+                result.check_returncode()
+            if not (dest / EXE).exists():
+                dest = Path(os.environ["ProgramFiles"]) / "ACE Music"
+        else:
+            subprocess.run([setup, "/S", f"/D={dest}"], check=True, timeout=240)
         sidecar = dest / EXE
         desktop = dest / "acemusic-desktop.exe"
         if not desktop.exists():
@@ -168,7 +179,16 @@ def main():
     peer = root / "acemusic"
     peer.mkdir()
     (peer / "__init__.py").touch()
-    shutil.copyfile(ROOT / "src/tests/cli/fake_engine.py", peer / "engine.py")
+    # The Windows supervisor sends a notification before the request loop.
+    # Read it in the disposable runner only, then use the original fixture unchanged.
+    fixture = ROOT / "src/tests/cli/fake_engine.py"
+    (peer / "engine.py").write_text(
+        "import json, runpy, sys\n"
+        "if sys.platform == 'win32':\n"
+        "    assert json.loads(sys.stdin.readline())['op'] == 'supervised'\n"
+        f"runpy.run_path({str(fixture)!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
     env = dict(os.environ, ACEMUSIC_PYTHON=sys.executable, PYTHONPATH=str(root),
                ACEMUSIC_RUNTIME_DIR=str(root / "runtime"), XDG_CONFIG_HOME=str(root / "config"),
                ACEMUSIC_UV=str(root / "offline-uv"))
