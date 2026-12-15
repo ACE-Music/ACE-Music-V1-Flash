@@ -426,7 +426,14 @@ $("nudge-go").onclick=settleNudge;        // the link opens in its own tab
 $("nudge-never").onclick=settleNudge;
 $("nudge-later").onclick=hideNudge;
 // Saving a song to a file is a good moment as well.
-$("download").addEventListener("click",()=>nudge("star","song"));
+$("download").addEventListener("click",event=>{
+  nudge("star","song");
+  // Give the native Save As dialog a title before the first HTTP request.
+  const link=event.currentTarget;
+  if (DESKTOP_CLIENT && link.href) {
+    link.hash=new URLSearchParams({title:active?.song?.title||""}).toString();
+  }
+});
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
@@ -1021,7 +1028,17 @@ function planFields(plan) {
 
 function saveGenerationInputs(options,title) {
   const data=generationInputFile(options);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const json=JSON.stringify(data,null,2)+"\n";
+  const file=new Blob([json],{type:"application/json"});
+  // A blob URL belongs to this WebView. A compatible desktop shell saves the
+  // JSON directly, without an HTTP request or native IPC access for the page.
+  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_inputs")==="1") {
+    if (file.size>65536) throw new Error(t("inputs.invalid"));
+    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),json});
+    location.assign("/__desktop/inputs#"+fragment);
+    return;
+  }
+  const url=URL.createObjectURL(file);
   const link=document.createElement("a");
   link.href=url;
   link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";

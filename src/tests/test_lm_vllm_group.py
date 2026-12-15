@@ -31,7 +31,7 @@ class FakeAsyncLLM:
         self.tokens, self.step = tokens, step
         self.active, self.peak, self.aborted, self.params = set(), 0, [], {}
         self.pauses = self.resumes = 0
-        self.paused = asyncio.Event()
+        self.paused = Event()
 
     async def generate(self, prompt, sampling, request_id):
         self.params[request_id] = sampling
@@ -52,6 +52,7 @@ class FakeAsyncLLM:
 
     async def pause_generation(self, mode, clear_cache):
         self.pauses += 1
+        self.paused.set()
 
     async def resume_generation(self):
         self.resumes += 1
@@ -166,14 +167,16 @@ class VLLMGroupTest(unittest.TestCase):
         self.engine.tokens = 20
         self.model.paused_seconds = 0.0
         self.model.controls.hold.set()
-        threads = [Thread(target=self.sample, args=(music_state(), seed)) for seed in (1, 2, 3)]
+        threads = [Thread(target=self.sample, args=(music_state(), seed), daemon=True) for seed in (1, 2, 3)]
         for thread in threads:
             thread.start()
-        while self.engine.pauses == 0:
-            pass
-        self.model.controls.hold.clear()
-        for thread in threads:
-            thread.join()
+        try:
+            self.assertTrue(self.engine.paused.wait(timeout=5), "Engine did not pause within 5 seconds")
+        finally:
+            self.model.controls.hold.clear()
+            for thread in threads:
+                thread.join(timeout=5)
+        self.assertFalse(any(thread.is_alive() for thread in threads), "Sampling threads did not finish")
         self.assertEqual((self.engine.pauses, self.engine.resumes), (1, 1))
 
 

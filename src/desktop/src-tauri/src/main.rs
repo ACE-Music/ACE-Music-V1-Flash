@@ -51,7 +51,9 @@ fn open_studio(
     }
     // The page shows the desktop's own settings when it knows it is in the desktop.
     let mut url = state.url.clone();
-    url.query_pairs_mut().append_pair("client", "desktop");
+    url.query_pairs_mut()
+        .append_pair("client", "desktop")
+        .append_pair("save_inputs", "1");
     if let Some(language) = language.filter(|code| menu_text::supported(code)) {
         url.query_pairs_mut().append_pair("lang", &language);
     }
@@ -408,6 +410,7 @@ fn main() {
             app.manage(Current(Mutex::new(labels)));
             let handle = app.handle().clone();
             let downloads = app.handle().clone();
+            let exports = downloads.clone();
             let download_origin = origin.clone();
             let links = app.handle().clone();
             let setup = app.handle().clone();
@@ -421,6 +424,18 @@ fn main() {
                 // The shell does not use native file drops.
                 .disable_drag_drop_handler()
                 .on_navigation(move |url| {
+                    // The service encodes audio before returning any headers. Stop the
+                    // navigation here so a cancelled Save As never starts an export.
+                    if let Some((source, name)) = download::audio_export(url, &origin) {
+                        download::save(exports.clone(), download::Source::Service(source), name);
+                        return false;
+                    }
+                    if url.origin() == origin && url.path() == download::INPUTS_PATH {
+                        if let Some((source, name)) = download::inputs_export(url, &origin) {
+                            download::save(exports.clone(), source, name);
+                        }
+                        return false;
+                    }
                     // The HTTP page can navigate back to setup. Only the bundled
                     // launcher may call native download or installation commands.
                     if url.origin() == origin && url.path() == "/__desktop/setup" {
@@ -459,13 +474,22 @@ fn main() {
                         if url.origin() != download_origin {
                             return false;
                         }
+                        // A page from an older service may still create blob links.
+                        // Only the originating WebView can read their contents.
+                        if url.scheme() == "blob" {
+                            return true;
+                        }
                         let name = destination
                             .file_name()
                             .and_then(|s| s.to_str())
                             .unwrap_or("download");
                         // The WebView callback may run on the UI thread. Cancel
                         // its download and save through a worker after Save As.
-                        download::save(downloads.clone(), url, name.to_owned());
+                        download::save(
+                            downloads.clone(),
+                            download::Source::Service(url),
+                            name.to_owned(),
+                        );
                         false
                     }
                     tauri::webview::DownloadEvent::Finished { .. } => true,

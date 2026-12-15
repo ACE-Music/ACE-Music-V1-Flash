@@ -6,6 +6,15 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.2.2
+
+- Change the vocal octave of a cover while keeping the accompaniment in place, or transpose the whole score. SheetSage2 releases unused Metal buffers during long transcriptions on Apple silicon.
+- Choose where to save desktop audio before encoding begins. Cancelling skips the export. The desktop app saves JSON inputs directly, fixing an invalid HTTP address error on Windows. The delete button stays visible in compact libraries.
+- Upgrading the CLI preserves models and settings. Native startup checks that a nearby Python installation actually contains ACE Music.
+- Downloads use the saved model and folder, reuse compatible local MLX weights and report missing files. Manual MLX precision works with automatic tuning turned off.
+- On Windows, the Flash worker tests long vLLM cache paths before warmup. If only the long rename fails, it uses regular compilation without vLLM AOT.
+- Desktop updates can download automatically after you opt in. Quitting with the service still running defers installation.
+
 ## 0.2.1
 
 - Load a local LoRA adapter for Flash, YuE2 or ACE-Step 1.0 / 1.5. Adjust its strength or remove it from Compose.

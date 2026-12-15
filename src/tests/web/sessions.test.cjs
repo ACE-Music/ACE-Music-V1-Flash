@@ -429,3 +429,56 @@ test('a saved preview can be reused without changing the original session', () =
   session.options.music=true;
   assert.equal(ctx.versionInputs(session),session.options);
 });
+
+test('compact layouts keep the library row delete action visible', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
+  assert.ok(css.includes('.song-rate .rate:not(.row-delete) { display:none }'));
+  assert.ok(!css.includes('.song-rate { display:none }'));
+  assert.match(css, /\.song-rate \.rate:not\(\.row-delete\) \{ display:none \}\s*\.song-rate \.row-delete \{ opacity:1 \}/);
+});
+
+test('only desktop audio links carry a Save As suggestion', () => {
+  for (const desktop of [false, true]) {
+    let click;
+    const link = new URL('http://localhost/api/sessions/id/flac');
+    vm.runInNewContext(section('$("download").addEventListener("click"', "// The header's own star"), {
+      $: () => ({ addEventListener: (_, fn) => { click = fn; } }),
+      nudge() {}, DESKTOP_CLIENT: desktop, URLSearchParams,
+      active: { song: { title: '音楽 #1 & 2' } },
+    });
+    click({ currentTarget: link });
+    assert.equal(link.pathname, '/api/sessions/id/flac');
+    assert.equal(new URLSearchParams(link.hash.slice(1)).get('title'), desktop ? '音楽 #1 & 2' : null);
+  }
+});
+
+test('desktop inputs travel in the fragment and browsers keep blob downloads', () => {
+  const data = { options: { lyrics: '第一行\nTwo + # & %' } };
+  const title = 'Song #1 + 中文';
+  for (const desktop of [true, false]) {
+    let navigation, clicked;
+    const ctx = vm.createContext({
+      generationInputFile: () => data, DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      location: { search: '?client=desktop&save_inputs=1', assign: url => { navigation = url; } },
+      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
+      document: { body: { append() {} }, createElement: () => ({
+        click() { clicked = this.href; }, remove() {},
+      }) },
+    });
+    vm.runInContext(section('function saveGenerationInputs(', '$("export-inputs").onclick'), ctx);
+    ctx.saveGenerationInputs({}, title);
+    if (desktop) {
+      assert.equal(clicked, undefined);
+      const [path, fragment] = navigation.split('#');
+      assert.equal(path, '/__desktop/inputs');
+      const fields = new URLSearchParams(fragment);
+      assert.deepEqual(JSON.parse(fields.get('json')), data);
+      assert.equal(fields.get('title'), title);
+      ctx.generationInputFile = () => ({ lyrics: '长'.repeat(23000) });
+      assert.throws(() => ctx.saveGenerationInputs({}, title), /inputs.invalid/);
+    } else {
+      assert.equal(navigation, undefined);
+      assert.equal(clicked, 'blob:local');
+    }
+  }
+});

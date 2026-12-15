@@ -13,9 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 import urllib.error
 import urllib.request
+import venv
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = ROOT / "target/debug/acemusic"
@@ -324,10 +326,25 @@ class NativeService(unittest.TestCase):
 
     def test_symlinked_installed_cli_finds_its_own_python(self):
         self.stop()
-        installed = self.root / "environment/bin"
-        installed.mkdir(parents=True)
+        # Use a real isolated interpreter. A script that always starts the fake
+        # engine cannot answer the CLI's wheel version and module probes.
+        environment = self.root / "environment"
+        venv.create(environment, symlinks=True, with_pip=False)
+        installed = environment / "bin"
         shutil.copy2(BINARY, installed / "acemusic")
-        shutil.copy2(self.root / "python", installed / "python")
+        packages = Path(subprocess.check_output(
+            [installed / "python", "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+            text=True,
+        ).strip())
+        self.assertTrue(packages.resolve().is_relative_to(environment.resolve()))
+        package = packages / "acemusic"
+        package.mkdir()
+        (package / "__init__.py").touch()
+        shutil.copy2(FAKE, package / "engine.py")
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        metadata = packages / f"acemusic-{version}.dist-info"
+        metadata.mkdir()
+        (metadata / "METADATA").write_text(f"Metadata-Version: 2.1\nName: acemusic\nVersion: {version}\n")
         entry = self.root / "acemusic"
         entry.symlink_to(installed / "acemusic")
         env = dict(self.env)
