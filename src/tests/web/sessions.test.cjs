@@ -434,4 +434,5 @@ test('compact layouts keep the library row delete action visible', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
   assert.ok(css.includes('.song-rate .rate:not(.row-delete) { display:none }'));
   assert.ok(!css.includes('.song-rate { display:none }'));
+  assert.match(css, /\.song-rate \.rate:not\(\.row-delete\) \{ display:none \}\s*\.song-rate \.row-delete \{ opacity:1 \}/);
 });

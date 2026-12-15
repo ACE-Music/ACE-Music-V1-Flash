@@ -534,6 +534,7 @@ button svg { pointer-events:none }
   #generation-progress { gap:6px }
   .segment span { padding:6px 10px }
   .song-rate .rate:not(.row-delete) { display:none }
+  .song-rate .row-delete { opacity:1 }
   .bar-buttons #previous { display:none }
 }
 @media (max-width:370px) {
