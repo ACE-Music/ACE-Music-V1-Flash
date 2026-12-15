@@ -204,6 +204,9 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `music` | boolean | `false`: write the score only, no audio |
 | `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
 | `bpm`, `keyscale`, `timesignature` | number, text, number | Replace the plan's tempo, key (`"B♭ major"`) and beats per bar |
+| `language` | text | The vocal language as one code such as `en` or `ko`, written into the plan |
+| `plan_caption` | text | A description that replaces the one the model writes in its plan, up to 2048 characters. The music tokens and the DiT follow it; `metadata.condition.caption_source` is then `given`. Placeholders such as `N/A` and model markers such as `</think>` are refused. |
+| `plan_caption_prompt` | boolean | `true`: after the plan, the score and music stages also read `plan_caption` in place of `caption`. Needs `plan_caption`; the description, lyrics and their headings must fit 4096 characters. Default `false`. |
 | `streaming` | boolean | Flash defaults to `true`. For ACE-Step 1.5, set `true` to stream. YuE2 and ACE-Step 1.0 always render the whole song. |
 | `batch` | integer | Number of songs to start, with seeds `seed`, `seed + 1`, … |
 | `concurrency` | 1 to 4 | How many queued new songs may be generated together. Default 1. |

@@ -322,6 +322,13 @@ class LMStages:
         user = contract.prepare_user_prompt(o["caption"], o["lyrics"])
         chat = contract.build_chat_prompt(user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
         state = job.get("state") or {"stage": "plan", "prefix": self.encode(chat), "ids": [], "music_tokens": []}
+        # The prompt for every stage after the plan. With plan_caption_prompt the given
+        # description stands in for the caption there, so the score and music tokens see
+        # only it; the plan itself is still written from the user's caption.
+        later_user = user
+        if o.get("plan_caption_prompt") and o.get("plan_caption"):
+            later_user = contract.prepare_user_prompt(o["plan_caption"], o["lyrics"])
+        later_chat = contract.build_chat_prompt(later_user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
         # Recompute on resume as well: older sessions stored the planner's estimate as a limit.
         maximum = o.get("max_duration") or contract.MAX_DURATION_SECONDS
         state["music_limit"] = contract.code_generation_budget(o.get("duration") or maximum)
@@ -353,9 +360,12 @@ class LMStages:
         # into the plan as the model writes it, in the plan's field order, so all it writes
         # after a field follows the given value.
         given = {}
-        for key in ("bpm", "keyscale", "timesignature"):
+        for key in ("bpm", "keyscale", "timesignature", "language"):
             if o.get(key) is not None:
                 value = o[key]
+                if key == "language":
+                    given[key] = contract.plan_language_text(value)
+                    continue
                 given[key] = str(int(value) if isinstance(value, float) and value.is_integer() else value)
         if o.get("duration"):
             given["duration"] = format(min(o["duration"], maximum), ".15g")
@@ -471,6 +481,10 @@ class LMStages:
                             state["ids"] = self.encode(forced)
                             emit("checkpoint", state=state)
                             continue
+                        if o.get("plan_caption"):
+                            # The given description stands in the plan; the music tokens and
+                            # the DiT follow it in place of the model's own.
+                            plan = contract.replace_cot_caption(plan, o["plan_caption"])
                         meta = contract.parse_cot_metadata(plan)
                         if "duration" in given:
                             # The plan holds the requested length as written; the 30-second floor of
@@ -503,7 +517,9 @@ class LMStages:
                         "timesignature": meta.get("timesignature"),
                         "keyscale": meta.get("keyscale"),
                         "vocal_language": meta.get("language"),
-                        "caption_source": "cot" if meta.get("caption") else "user_input",
+                        "caption_source": (
+                            "given" if o.get("plan_caption") else "cot" if meta.get("caption") else "user_input"
+                        ),
                     }
                     state.update(
                         plan=plan,
@@ -517,7 +533,7 @@ class LMStages:
                         # A cover: the given score stands where the model would write its own, in
                         # the training layout "\n<abc>\n" + score + "\n</abc>".
                         score = o["score"] + "\n</abc>"
-                        state["abc_prompt_ids"] = self.encode(chat + plan + "\n<abc>\n")
+                        state["abc_prompt_ids"] = self.encode(later_chat + plan + "\n<abc>\n")
                         state["abc_tokens"] = self.encode(score)
                         state["abc"] = o["score"] + "\n"
                         emit("abc_prefix", text=o["score"])
@@ -525,13 +541,13 @@ class LMStages:
                         if not o["music"]:
                             break
                         state.update(
-                            stage="music", prefix=self.encode(chat + plan + "\n<abc>\n" + score + "\n\n"), ids=[]
+                            stage="music", prefix=self.encode(later_chat + plan + "\n<abc>\n" + score + "\n\n"), ids=[]
                         )
                         emit("checkpoint", state=state)
                         continue
                     next_stage = "abc" if o["abc"] else "music"
                     suffix = "\n<abc>\n" if o["abc"] else "\n\n"
-                    state.update(stage=next_stage, prefix=self.encode(chat + plan + suffix), ids=[])
+                    state.update(stage=next_stage, prefix=self.encode(later_chat + plan + suffix), ids=[])
                 elif stage == "abc":
                     score = self.decode(state["ids"])
                     if stop == "</abc>" and "</abc>" in score and not score.endswith("</abc>"):
@@ -548,7 +564,7 @@ class LMStages:
                         if not complete:
                             if not o["music"]:
                                 raise ValueError("The score has no playable bar")
-                            without_abc = contract.build_chat_prompt(user + "\n\n# Reference\nnone\nuse_abc: false")
+                            without_abc = contract.build_chat_prompt(later_user + "\n\n# Reference\nnone\nuse_abc: false")
                             state.update(
                                 stage="music", prefix=self.encode(without_abc + state["plan"] + "\n\n"), ids=[]
                             )
@@ -563,7 +579,7 @@ class LMStages:
                     if not o["music"]:
                         break
                     state.update(
-                        stage="music", prefix=self.encode(chat + state["plan"] + "\n<abc>\n" + score + "\n\n"), ids=[]
+                        stage="music", prefix=self.encode(later_chat + state["plan"] + "\n<abc>\n" + score + "\n\n"), ids=[]
                     )
                 else:
                     if not state["music_tokens"]:
