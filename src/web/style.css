@@ -870,3 +870,46 @@ body.score-expanded { overflow:hidden }
 #installed-models h4 { margin:8px 0 2px; font-size:12px; color:var(--dim) }
 #audio-task-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 #audio-task-fields label { min-width:0 }
+
+/* The library and player stay in place while the writer changes tasks. */
+#create-tasks {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin:-8px 0 16px;
+  border-bottom:1px solid var(--line);
+}
+#create-tasks button {
+  min-height:44px;
+  padding:0 6px 5px;
+  background:none;
+  border-radius:0;
+  color:#aaaab1;
+  font-size:15px;
+  font-weight:500;
+  border-bottom:2px solid transparent;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#create-tasks button:is(:hover,[aria-pressed=true]) { color:var(--text) }
+#create-tasks button[aria-pressed=true] { border-color:currentColor }
+#compose-title { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+#engine-source { font-size:13px; color:#b6b6bb; font-weight:600 }
+#compose-tools { flex-wrap:wrap; row-gap:6px }
+#compose-tools .compose-heading { gap:8px }
+#compose-tools #generation-model { max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:start; padding-block:5px }
+#task-preview { display:grid; gap:16px }
+#installed-models button { overflow-wrap:anywhere }
+#add-task-model { color:#b5c6ff; margin-top:8px; padding:0 4px; font-weight:500 }
+#add-task-model::before { content:"＋"; margin-inline-end:6px }
+#task-preview > label, #form:not([data-task=music]) > label:has(textarea) {
+  display:flex; flex-direction:column; gap:10px;
+  padding:16px 18px; border:1px solid #29292d; border-radius:var(--r-card);
+  background:#1b1b1e;
+}
+#task-preview > label:focus-within, #form:not([data-task=music]) > label:has(textarea:focus) { border-color:#6485ff }
+#task-preview label > span, #form:not([data-task=music]) > label:has(textarea) > span { color:var(--text); font-size:15px; font-weight:600 }
+#task-preview textarea, #form:not([data-task=music]) > label textarea {
+  border:none; border-radius:0; outline:none; padding:0; box-shadow:none; background:transparent; min-height:140px;
+}
+#form[data-task=tts] textarea[name=caption] { min-height:190px }
+#audio-task-fields label:has(input[type=text]) { grid-column:1/-1 }

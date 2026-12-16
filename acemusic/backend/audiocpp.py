@@ -74,7 +74,7 @@ def controls(params, streaming):
             field.update(min=max(low, item.get("min", low)), max=min(high, item.get("max", high)))
         elif key in CHOICES and kind == "enum" and item.get("values"):
             field["values"] = item["values"]
-        elif key == "negative_prompt" and kind == "string":
+        elif key in {"negative_prompt", "instruct"} and kind == "string":
             field["max_length"] = 512
         elif key not in CHOICES or kind != "bool":
             continue
@@ -175,7 +175,9 @@ class Server:
             self.host = "unix:" + str(folder / "s")
         entry = {k: self.config[k] for k in ("family", "mode", "path", "session_options") if k in self.config}
         kind = self.config.get("kind", "music")
-        entry.update(id="output", task="tts" if kind == "tts" else "gen")
+        # MiniMax-H3 uses the generation API even for spoken prompts.
+        speech = kind == "tts" and entry["family"] != "minimax_h3"
+        entry.update(id="output", task="tts" if speech else "gen")
         config = dict(
             host=self.host, port=self.port, backend=self.config["backend"], threads=4, lazy_load=False, models=[entry]
         )
@@ -286,6 +288,14 @@ class Pipeline(WholeSong):
         self.params = self.server.start()
         try:
             self.fields = controls(self.params, self.streaming)
+            # Pocket TTS embeds different speakers in each language package.
+            if self.family in {"pocket_tts", "pocket_tts_small"} and config.get("voices"):
+                voices = config["voices"]
+                if not isinstance(voices, list) or not all(
+                    isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices
+                ):
+                    raise ValueError("Invalid Pocket TTS voice list")
+                self.fields["voice_id"] = dict(type="enum", values=voices, default=voices[0])
         except Exception:
             self.server.close()
             raise
@@ -359,10 +369,16 @@ class Pipeline(WholeSong):
             fields["natural_duration"] = True
         if self.family == "stable_audio":
             fields["prompt"] = caption
+        if self.family == "minimax_h3":
+            fields.update(height=32, width=32, return_video=False)
         if self.family in ("heartmula", "yue2"):
             fields["tags" if self.family == "heartmula" else "style"] = caption
             caption = lyrics
-        return {"text": caption, "options": fields}
+        request = {"text": caption, "options": fields}
+        if self.family in {"pocket_tts", "pocket_tts_small"} and "voice_id" in self.fields:
+            # The generic task endpoint reads this before preparing the session.
+            request["voice_id"] = fields.pop("voice_id", self.fields["voice_id"]["default"])
+        return request
 
     def render(self, session):
         options = session.options

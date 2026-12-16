@@ -41,6 +41,7 @@ struct Wanted {
     files: Vec<fetch::RemoteFile>,
     extra: Addons,
     audio: Vec<audio::Model>,
+    packages: Vec<crate::audio_catalog::Selection>,
 }
 
 fn wanted(request: &Request) -> Result<Wanted> {
@@ -67,6 +68,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         "" => fetch::default_directory(),
         path => PathBuf::from(path),
     };
+    let packages = crate::audio_catalog::select(&root, &request.audiocpp)?;
     let audio = audio::select(&root, &request.audiocpp)?;
     // Returning from Settings to add a component must not change a working
     // Flash installation or depend on the main model registry being online.
@@ -83,6 +85,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             files: Vec::new(),
             extra,
             audio,
+            packages,
         });
     }
     let hub = match Source::parse(&request.source) {
@@ -116,6 +119,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         files,
         extra,
         audio,
+        packages,
     })
 }
 
@@ -166,8 +170,19 @@ pub fn offer(request: &Request) -> Result<Value> {
     }
     let mut audio_bytes = 0;
     let mut configure = false;
-    for model in &wanted.audio {
-        let (id, total, left, pending) = model.preview()?;
+    let previews =
+        wanted
+            .audio
+            .iter()
+            .map(audio::Model::preview)
+            .chain(wanted.packages.iter().map(|package| {
+                let token = (wanted.hub.source == Source::HuggingFace)
+                    .then(|| wanted.hub.token.clone())
+                    .flatten();
+                package.preview(token)
+            }));
+    for preview in previews {
+        let (id, total, left, pending) = preview?;
         if left > 0 {
             missing.push(id);
         }
@@ -241,6 +256,9 @@ impl Downloads {
                 };
                 for model in &wanted.audio {
                     model.install(token.clone(), &downloads.cancel, &mut progress)?;
+                }
+                for package in &wanted.packages {
+                    package.install(token.clone(), &downloads.cancel, &mut progress)?;
                 }
                 wanted.extra.setup(
                     &wanted.root,

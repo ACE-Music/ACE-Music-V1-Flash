@@ -133,6 +133,17 @@ test('a late model inspection cannot replace the latest folder or its download p
   assert.equal(page.inspection.path,'/new');
 });
 
+test('a download-only package is fetched without becoming a startup choice', () => {
+  const page = setup();
+  page.onboarding.audio_models = { 'cpp-other-demo': { kind: 'other', download_only: true } };
+  page.$('cpp-other-demo').checked = true;
+  const request = vm.runInContext('downloadRequest()', page);
+  assert.deepEqual([...request.audiocpp], ['cpp-other-demo']);
+  assert.deepEqual([...page.playableModels()], ['flash']);
+  page.$('flash').checked = false;
+  assert.deepEqual([...page.playableModels()], []);
+});
+
 test('speech and effects share a download but only the chosen model starts', () => {
   const page = setup();
   page.onboarding.settings = { launch: { model: 'flash', mode: 'manual', lora: '/old' } };

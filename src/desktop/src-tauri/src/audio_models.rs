@@ -65,6 +65,7 @@ pub fn cards() -> Value {
         cards[id] =
             json!({"size":item.size, "kind":item.recipe["kind"], "backend":item.recipe["backend"]});
     }
+    crate::audio_catalog::extend(&mut cards);
     cards
 }
 
@@ -170,6 +171,7 @@ pub(super) fn select(root: &Path, ids: &[String]) -> Result<Vec<Model>> {
     }
     let mut available = catalog();
     ids.iter()
+        .filter(|id| !id.starts_with("cpp-"))
         .map(|id| {
             let (key, item) = available
                 .remove_entry(id.as_str())
@@ -183,6 +185,7 @@ pub fn installed(root: &Path) -> Vec<&'static str> {
     catalog()
         .into_iter()
         .filter_map(|(id, item)| Model::new(root, id, item).ready().then_some(id))
+        .chain(crate::audio_catalog::installed(root))
         .collect()
 }
 

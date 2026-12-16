@@ -1,9 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A small native shell around the same page served to browser users.
+mod audio_catalog;
+mod audio_models;
 mod download;
 mod launch;
 mod menu_text;
-mod audio_models;
 mod models;
 mod update;
 
@@ -145,6 +146,11 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
 /// Carry only known selections to Setup. The user still reviews the plan and starts the download.
 fn setup_target(url: &tauri::Url) -> String {
     let choices: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    if let Some(task) = choices.get("task")
+        && matches!(task.as_str(), "music" | "tts" | "sfx")
+    {
+        return format!("?task={task}#models");
+    }
     if let (Some(lm), Some(dit)) = (choices.get("step_lm"), choices.get("step_dit"))
         && acemusic::addons::Step15::new(lm, &[dit]).is_ok()
     {

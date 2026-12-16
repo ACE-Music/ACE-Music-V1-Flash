@@ -317,6 +317,7 @@ pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Res
         }
         if launch["model"] == "audiocpp"
             && (launch["audiocpp_version"] != acemusic::audio_install::PIN
+                || !crate::audio_catalog::launchable(launch["audiocpp"].as_str().unwrap_or(""))
                 || !crate::audio_models::installed(&folder)
                     .iter()
                     .any(|id| launch["audiocpp"] == *id))

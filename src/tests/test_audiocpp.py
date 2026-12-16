@@ -34,8 +34,8 @@ class AudioCppTest(unittest.TestCase):
         self.folder.mkdir()
         (self.folder / "voice.gguf").touch()
 
-    def pipeline(self, family, params, kind="music", mode="offline"):
-        config = dict(family=family, kind=kind, path="voice.gguf", backend="cpu", mode=mode)
+    def pipeline(self, family, params, kind="music", mode="offline", **extra):
+        config = dict(family=family, kind=kind, path="voice.gguf", backend="cpu", mode=mode, **extra)
         (self.folder / "test.json").write_text(json.dumps(config))
         server = Mock()
         server.start.return_value = params
@@ -65,6 +65,16 @@ class AudioCppTest(unittest.TestCase):
         fixed = pipe.normalize(dict(request, duration=210))["options"]
         self.assertEqual(pipe.request(fixed)["options"]["duration_sec"], 210)
         self.assertNotIn("natural_duration", pipe.request(fixed)["options"])
+
+    def test_pocket_voice_is_a_task_field_and_must_ship_with_the_package(self):
+        pipe = self.pipeline("pocket_tts", {}, kind="tts", voices=["alba", "lola"])
+        request = dict(caption="Read this")
+        options = pipe.normalize(request)["options"]
+        self.assertEqual(pipe.request(options), {"text": "Read this", "voice_id": "alba", "options": {}})
+        request["audiocpp_options"] = {"voice_id": "lola"}
+        self.assertEqual(pipe.request(pipe.normalize(request)["options"])["voice_id"], "lola")
+        with self.assertRaises(ValueError):
+            pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
     def test_voice_choices_are_claimed_by_the_server(self):
         pipe = self.pipeline(

@@ -52,7 +52,7 @@
     </div>
   </aside>
   <header class="top">
-    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/ace.png" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition">v1 Flash</span></a>
+    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/ace.png" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition" id="flash-edition">v1 Flash</span></a>
     <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><span data-i18n="links.online">体验线上版</span><span aria-hidden="true">↗</span></a>
     <details class="model" id="model-chip" data-state="connecting">
       <summary><span class="lamp" aria-hidden="true"></span><span id="model-state" data-i18n="model.connecting">连接中</span><span id="backend" class="model-parts"></span></summary>
@@ -78,9 +78,15 @@
   </header>
   <main class="shell">
     <section class="compose" aria-labelledby="compose-title">
-      <div class="section-head">
+      <nav id="create-tasks" data-i18n-attr="aria-label:compose.title">
+        <button type="button" data-task="music" aria-pressed="true" data-i18n="create.music">歌曲</button>
+        <button type="button" data-task="tts" aria-pressed="false" data-i18n="create.tts">语音</button>
+        <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
+      </nav>
+      <div class="section-head" id="compose-tools">
         <div class="compose-heading">
           <h1 id="compose-title" data-i18n="compose.title">创作</h1>
+          <span id="engine-source" dir="ltr">ACE Music</span>
           <button type="button" id="generation-model" dir="ltr" hidden
             aria-expanded="false" aria-controls="model-switcher" data-i18n-attr="title:settings.generation_model"></button>
           <button type="button" id="lora-open" aria-haspopup="dialog" hidden>LoRA ＋</button>
@@ -93,7 +99,12 @@
       <div id="model-switcher" hidden>
         <p id="model-details" dir="ltr"></p>
         <div id="installed-models" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
+        <button id="add-task-model" type="button" class="quiet" data-i18n="settings.setup" hidden>下载安装模型</button>
         <p id="switch-status" class="hint" role="status"></p>
+      </div>
+      <div id="task-preview" hidden>
+        <label><span id="draft-label"></span><textarea id="draft-caption" dir="auto" rows="8"></textarea></label>
+        <label id="draft-words"><span data-i18n="compose.lyrics">歌词</span><textarea id="draft-lyrics" dir="auto" rows="6" placeholder="[Verse]"></textarea></label>
       </div>
       <form id="form" novalidate>
         <div id="reference" class="reference">

@@ -29,8 +29,9 @@ fn bundled() -> Option<PathBuf> {
 
 pub fn executable(version: &str) -> PathBuf {
     let installed = directory().join(version).join(SERVER);
+    // Keep Setup and the service on the same full build even when an older
+    // minimal build of this revision remains in the user's engine directory.
     if version == PIN
-        && !installed.is_file()
         && let Some(file) = bundled()
     {
         return file;

@@ -114,6 +114,7 @@ test('ACE-Step has one selector and keeps both Flash tuning and CLI overrides', 
 
 test('the composer identifies the running model independently of pending settings', () => {
   const page = context();
+  page.lastInfo = { model: 'flash' };
   const button = page.$('generation-model');
   const details = page.$('model-details');
   button.setAttribute = (key, value) => { button[key] = value; };
@@ -354,6 +355,44 @@ test('audio.cpp respects the pin, saved build, compiled families and CLI ownersh
   assert.deepEqual(choices({model_source:'cli'}), []);
   found.audiocpp.versions=['other'];
   assert.deepEqual(choices({}), ['flash']);
+});
+
+test('task previews only offer matching models and do not restart the service', async () => {
+  const page = context();
+  const rows = [];
+  const calls = [];
+  const inventory = {
+    flash: true, step15: [],
+    audiocpp: {
+      recommended: 'stable', versions: ['stable'],
+      models: {supertonic: 'tts', 'moss-sfx': 'sfx'},
+    },
+  };
+  Object.assign(page, {
+    DESKTOP_CLIENT: true, t: key => key, serverText: String,
+    async api(path, data) {
+      calls.push([path, data]);
+      return {json: () => path === '/api/launch' ? {model: 'flash'} : inventory};
+    },
+  });
+  page.document.querySelector = () => null;
+  page.document.createElement = tag => ({
+    tag, append(value) { this.textContent = value; },
+  });
+  page.$('generation-model').setAttribute = () => {};
+  Object.assign(page.$('installed-models'), {
+    replaceChildren() { rows.length = 0; },
+    append(row) { rows.push(row); },
+  });
+  vm.runInContext(source.slice(source.indexOf('function generationModel('),
+    source.indexOf('const wholeSongModel=')), page);
+  for (const [task, name] of [['tts', 'Supertonic 3'], ['sfx', 'MOSS SoundEffect v2']]) {
+    await page.openTaskModels(task, true);
+    assert.deepEqual(rows.map(row => row.textContent), ['audio.cpp', name]);
+    assert.equal(page.$('add-task-model').hidden, false);
+  }
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(([path, data]) => !data && ['/api/launch', '/api/models/installed'].includes(path)));
 });
 
 test('speech and effects use the model fields and keep their drafts apart', () => {

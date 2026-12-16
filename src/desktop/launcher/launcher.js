@@ -145,6 +145,7 @@ function applyLanguage() {
   $('sheetsage2').title = t('models.sheet');
   $('models').placeholder = t('models.placeholder');
   if (onboarding) {
+    for (const tile of document.querySelectorAll('.package-tile')) tile.refresh();
     showHardware();
     showPlan();
     showModels();
@@ -333,8 +334,16 @@ const modelNames = {
   'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
   supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
 };
-const tasks = ['music', 'tts', 'sfx'];
+const tasks = ['music', 'tts', 'sfx', 'other'];
+const featured = {
+  music: ['ace_music', 'ace_step', 'yue2', 'heartmula'],
+  tts: ['supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts'],
+  sfx: ['moss_soundeffect', 'stable_audio', 'controlfoley', 'minimax_h3'],
+  other: [],
+};
 let implicitFlash = false;
+let currentTask = 'music';
+let expanded = false;
 
 function audioSelections() {
   return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
@@ -344,57 +353,129 @@ function playableModels() {
   return [
     $('flash').checked && 'flash', $('yue2').checked && 'yue2',
     $('step15').checked && 'ace-step-1.5', $('step10').checked && 'ace-step-1.0',
-    ...audioSelections(),
+    ...audioSelections().filter(id => !onboarding.audio_models[id].download_only),
   ].filter(Boolean);
 }
 
+const grid = kind => $(kind === 'music' ? 'music-grid' : 'panel-' + kind);
+
+function filterCatalog() {
+  const cards = [...grid(currentTask).children];
+  const query = $('catalog-search').value.trim().toLowerCase();
+  const more = $('catalog-more');
+  const limit = currentTask === 'other' ? 0 : 4;
+  const all = expanded || !limit || cards.length <= limit;
+  $('cpp-library').hidden = !cards.length;
+  $('catalog-count').textContent = String(cards.length);
+  more.hidden = cards.length <= limit || !limit;
+  more.setAttribute('aria-expanded', String(all));
+  more.textContent = t(expanded ? 'models.less' : 'models.more');
+  $('catalog-search-row').hidden = !all || cards.length <= 4;
+  $('catalog-search').placeholder = t('models.search');
+  $('catalog-search').setAttribute('aria-label', t('models.search'));
+  let visible = 0;
+  cards.forEach((card, index) => {
+    const chosen = card.querySelector('input').checked;
+    card.hidden = all ? !card.dataset.search.includes(query) : index >= limit && !chosen;
+    if (!card.hidden) visible++;
+  });
+  $('catalog-empty').hidden = visible > 0;
+}
+
 function selectTask(task) {
+  currentTask = task;
+  expanded = false;
+  $('catalog-search').value = '';
   $('music-options').hidden = task !== 'music';
+  $('music-grid').hidden = task !== 'music';
   for (const kind of tasks) {
     const tab = $('tab-' + kind);
     tab.setAttribute('aria-selected', String(kind === task));
     tab.tabIndex = kind === task ? 0 : -1;
     $('panel-' + kind).hidden = kind !== task;
   }
+  filterCatalog();
+}
+
+// One family per tile. Changing the package of a checked tile updates the
+// download and the startup choice together, without selecting another task.
+function familyCard(variants, active) {
+  const tile = element('div', 'package-tile');
+  const label = element('label');
+  const check = element('input');
+  check.type = 'checkbox';
+  const title = element('strong');
+  const meta = element('span', 'package-info');
+  const menu = element('select');
+  const link = element('a', 'package-link', '↗');
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const rank = ([id, card]) => {
+    if (id === active) return 0;
+    if (['flash-q4','supertonic','moss-sfx'].includes(id)) return 1;
+    if (card.download_only) return 5;
+    if (card.recommended) return 2;
+    return id.includes('q8_0') ? 3 : 4;
+  };
+  variants.sort((a, b) => rank(a) - rank(b));
+  const first = variants[0][1];
+  title.textContent = first.title;
+  menu.setAttribute('aria-label', first.title + ' · ' + t('step.models'));
+  tile.dataset.search = variants.flatMap(([id, c]) => [id, c.title, c.label, c.repo]).join(' ').toLowerCase();
+  for (const [id, card] of variants) {
+    const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
+    menu.append(new Option(variant, id));
+    modelNames[id] = card.label + ' · audio.cpp';
+  }
+  function updatePackage() {
+    const card = onboarding.audio_models[menu.value];
+    check.id = menu.value;
+    menu.title = card.label;
+    link.href = 'https://huggingface.co/' + card.repo;
+    link.title = card.repo;
+    link.setAttribute('aria-label', card.title + ' · Hugging Face');
+    meta.textContent = [card.download_only ? t('models.files_only') : card.backend.toUpperCase(),
+      card.size ? amount(card.size) : card.format.toUpperCase(),
+      card.gated ? t('models.access') : ''].filter(Boolean).join(' · ');
+  }
+  check.checked = menu.value === active;
+  menu.onchange = event => {
+    event.stopPropagation();
+    updatePackage();
+    if (check.checked) check.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  tile.refresh = updatePackage;
+  updatePackage();
+  label.append(check, title, meta);
+  tile.append(label, menu, link);
+  return tile;
 }
 
 function setupAudioCards(saved, explicit) {
   const catalog = onboarding.audio_models || {};
+  const requested = new URLSearchParams(location.search).get('task');
   const active = !explicit && saved.model === 'audiocpp' && catalog[saved.audiocpp] ? saved.audiocpp : null;
-  implicitFlash = !explicit && !onboarding.settings.onboarded && $('flash').checked;
+  implicitFlash = !explicit && (!onboarding.settings.onboarded || Boolean(requested)) && $('flash').checked;
   if (active) $('flash').checked = false;
   $('startup-model').replaceChildren();
-  for (const box of ['gguf-picker', 'panel-tts', 'panel-sfx']) $(box).replaceChildren();
-  for (const id of Object.keys(modelNames)) {
-    const card = catalog[id];
-    if (!card) continue;
-    const music = card.kind === 'music';
-    const tile = element('label', 'model-tile audio-tile');
-    const check = element('input');
-    check.type = 'checkbox';
-    check.id = id;
-    check.checked = id === active;
-    const face = element('span', 'model-face');
-    const icon = element('img');
-    icon.src = music ? 'logo.jpg' : card.kind + '.svg';
-    icon.alt = '';
-    const copy = element('span', 'audio-copy');
-    copy.append(element('bdi', '', modelNames[id]));
-    if (!music) {
-      const hint = element('span', 'audio-hint', t('models.' + card.kind + '_hint'));
-      hint.dataset.text = 'models.' + card.kind + '_hint';
-      copy.append(hint);
+  for (const kind of tasks) {
+    const groups = new Map();
+    for (const [id, card] of Object.entries(catalog)) {
+      if (card.kind !== kind || !card.family) continue;
+      if (!groups.has(card.family)) groups.set(card.family, []);
+      groups.get(card.family).push([id, card]);
     }
-    const info = music ? amount(card.size) : 'audio.cpp · ' + card.backend.toUpperCase() + ' · ' + amount(card.size);
-    copy.append(element('bdi', 'audio-meta', info));
-    face.append(icon, copy);
-    tile.append(check, face);
-    $(music ? 'gguf-picker' : 'panel-' + card.kind).append(tile);
+    const order = family => {
+      const index = featured[kind].indexOf(family);
+      return index < 0 ? 100 : index;
+    };
+    const families = [...groups].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b));
+    grid(kind).replaceChildren(...families.map(([, variants]) => familyCard(variants, active)));
+    $('tab-' + kind).hidden = kind !== 'music' && !families.length;
   }
-  $('gguf-picker').hidden = !$('gguf-picker').childElementCount;
-  for (const kind of tasks.slice(1)) $('tab-' + kind).hidden = !$('panel-' + kind).childElementCount;
-  $('model-tabs').hidden = $('tab-tts').hidden && $('tab-sfx').hidden;
-  selectTask(active ? catalog[active].kind : 'music');
+  $('model-tabs').hidden = tasks.slice(1).every(kind => $('tab-' + kind).hidden);
+  const task = tasks.includes(requested) && !$('tab-' + requested).hidden ? requested : catalog[active]?.kind;
+  selectTask(task || 'music');
 }
 
 function refreshStartup(preferred) {
@@ -404,11 +485,23 @@ function refreshStartup(preferred) {
   const current = preferred || list.value;
   list.replaceChildren(...selected.map(id => new Option(modelNames[id], id)));
   if (selected.includes(current)) list.value = current;
-  $('startup-row').hidden = selected.length < 2 && !audioSelections().length;
+  $('startup-row').hidden = selected.length < 2;
+  const audio = audioSelections();
+  const summary = $('selected-models');
+  summary.replaceChildren();
+  summary.hidden = !audio.length && currentTask === 'music';
+  for (const id of [...selected.filter(id => !audio.includes(id)), ...audio]) {
+    const item = element('button', '', modelNames[id] + '  ×');
+    item.type = 'button';
+    item.onclick = () => $({ 'ace-step-1.5': 'step15', 'ace-step-1.0': 'step10' }[id] || id).click();
+    summary.append(item);
+  }
   for (const kind of tasks) {
-    const count = $('panel-' + kind).querySelectorAll('input[type=checkbox]:checked').length;
+    const count = grid(kind).querySelectorAll('input:checked').length +
+      (kind === 'music' ? $('panel-music').querySelectorAll('input:checked').length : 0);
     $('tab-' + kind).querySelector('.tab-count').textContent = count || '';
   }
+  filterCatalog();
 }
 
 // The scan accounts for an existing checkpoint of a different width.
@@ -448,10 +541,10 @@ function showModels(preferred) {
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
-  const ready = filesFound && extras.every(([, , usable]) => usable);
+  const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
   $('third-party').hidden = !audio.length && !sheet && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
-  $('weight-licenses').hidden = !audio.length && !flash && !sheet && !step.step_lm && !step10 && !native;
+  $('weight-licenses').hidden = currentTask !== 'music' || !flash && !sheet && !step.step_lm && !step10 && !native;
   $('flash-license').hidden = !flash && !audio.some(id => id.startsWith('flash-'));
   $('supertonic-license').hidden = !audio.includes('supertonic');
   $('moss-license').hidden = !audio.includes('moss-sfx');
@@ -496,6 +589,10 @@ function showModels(preferred) {
     }
   }
   $('begin').disabled = downloading || !ready;
+  if (!playableModels().length) {
+    $('begin-hint').textContent = t('models.pick_start');
+    return;
+  }
   $('begin-hint').textContent = t(ready ? 'begin.hint.ready'
     : filesFound ? 'begin.hint.runtime' : 'begin.hint.models');
 }
@@ -585,6 +682,10 @@ function showOffer(error = failure) {
 
 async function askOffer() {
   if (downloading) return;
+  if (!playableModels().length && !audioSelections().length) {
+    $('download-card').hidden = true;
+    return;
+  }
   const question = ++asked;
   $('download-card').hidden = false;
   offer = null;
@@ -664,9 +765,16 @@ $('download-stop').addEventListener('click', () => invoke('stop_download'));
 const changed = () => { failure = null; askOffer(); };
 document.querySelectorAll('input[name="source"]').forEach((input) => input.addEventListener('change', changed));
 $('token').addEventListener('change', changed);
+$('catalog-search').addEventListener('input', filterCatalog);
+$('catalog-more').onclick = () => {
+  expanded = !expanded;
+  $('catalog-search').value = '';
+  filterCatalog();
+  if (expanded) $('catalog-search').focus({ preventScroll: true });
+};
 for (const kind of tasks) {
   const tab = $('tab-' + kind);
-  tab.addEventListener('click', () => selectTask(kind));
+  tab.addEventListener('click', () => { selectTask(kind); showModels(); });
   tab.addEventListener('keydown', (event) => {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
@@ -675,15 +783,22 @@ for (const kind of tasks) {
     const next = visible[(visible.indexOf(kind) + (forward ? 1 : -1) + visible.length) % visible.length];
     const target = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible.at(-1) : next;
     selectTask(target);
+    showModels();
     $('tab-' + target).focus();
   });
 }
 $('components').addEventListener('change', ({ target }) => {
-  if (target.id === 'startup-model') return;
+  if (target.id === 'startup-model' || target.id === 'catalog-search') return;
   // On first install, picking speech alone should not download Flash as well.
   if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
   implicitFlash = false;
-  if (!playableModels().length) target.checked = true;
+  if (!playableModels().length && !audioSelections().length) {
+    showModels();
+    ++asked;
+    offer = null;
+    $('download-card').hidden = true;
+    return;
+  }
   const id = { step15: 'ace-step-1.5', step10: 'ace-step-1.0' }[target.id] || target.id;
   showModels(target.checked && modelNames[id] ? id : undefined);
   changed();

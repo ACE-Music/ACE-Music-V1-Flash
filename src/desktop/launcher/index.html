@@ -112,8 +112,15 @@
               <button type="button" id="tab-sfx" role="tab" aria-controls="panel-sfx">
                 <span data-text="models.sfx"></span><span class="tab-count"></span>
               </button>
+              <button type="button" id="tab-other" role="tab" aria-controls="panel-other">
+                <span data-text="models.other"></span><span class="tab-count"></span>
+              </button>
             </div>
             <div id="panel-music" role="tabpanel" aria-labelledby="tab-music">
+              <div class="source-head">
+                <img src="ace.png" width="22" height="22" alt="">
+                <strong>ACE Music</strong><span data-text="models.native"></span>
+              </div>
               <div class="model-picker">
                 <label class="model-tile">
                   <input type="checkbox" id="flash" aria-label="ACE Music V1 Flash" checked aria-controls="flash-options">
@@ -136,14 +143,7 @@
                   <span class="model-face"><img src="sheetsage.svg" alt=""><bdi>SheetSage2</bdi></span>
                 </label>
               </div>
-              <div class="gguf-picker" id="gguf-picker"></div>
             </div>
-            <div id="panel-tts" role="tabpanel" aria-labelledby="tab-tts" hidden></div>
-            <div id="panel-sfx" role="tabpanel" aria-labelledby="tab-sfx" hidden></div>
-            <label id="startup-row" hidden>
-              <span data-text="models.start"></span>
-              <select id="startup-model"></select>
-            </label>
             <div class="weight-licenses" id="weight-licenses" hidden>
               <span data-text="models.licenses"></span>
               <a id="flash-license" href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE"
@@ -188,6 +188,26 @@
               </div>
               <p id="sheet-info" class="hint" data-text="models.sheet" hidden></p>
             </div>
+            <section id="cpp-library" hidden>
+              <div class="source-head">
+                <strong dir="ltr">audio.cpp</strong>
+                <span id="catalog-count"></span>
+                <button type="button" id="catalog-more" aria-expanded="false" data-text="models.more"></button>
+              </div>
+              <div id="catalog-search-row" hidden>
+                <input id="catalog-search" type="search" autocomplete="off" spellcheck="false">
+              </div>
+              <div id="music-grid" class="package-grid"></div>
+              <div id="panel-tts" role="tabpanel" aria-labelledby="tab-tts" class="package-grid" hidden></div>
+              <div id="panel-sfx" role="tabpanel" aria-labelledby="tab-sfx" class="package-grid" hidden></div>
+              <div id="panel-other" role="tabpanel" aria-labelledby="tab-other" class="package-grid" hidden></div>
+              <p id="catalog-empty" class="hint" data-text="models.empty" hidden></p>
+            </section>
+            <div id="selected-models" hidden></div>
+            <label id="startup-row" hidden>
+              <span data-text="models.start"></span>
+              <select id="startup-model"></select>
+            </label>
             <p id="third-party" class="hint" data-text="models.third" hidden></p>
           </fieldset>
           <dl id="models-status" class="rows"></dl>

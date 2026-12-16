@@ -22,7 +22,11 @@ The first time, the desktop shows its setup steps before starting anything:
 
 Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B LM, 4B XL SFT DiT and official VAE. ScragVAE is optional. SheetSage2 + MERT transcribes reference songs. Each card links to its weight license.
 
-When the pinned audio.cpp engine is available, **Model files** also offers **Music**, **Speech** and **Sound effects** tabs. Select Flash GGUF (Q4, Q8 or F16), Supertonic 3 or MOSS SoundEffect v2. On a fresh installation, selecting one of these replaces the initial Flash selection. Select Flash again to install both. Choices stay checked across tabs. Use **Start with** to choose which model loads first. Setup verifies each download before writing its recipe under `audio.cpp/` in your model folder.
+Choose **Songs**, **Speech** or **Sounds** in **Model files**. The Songs tab separates the recommended native models from audio.cpp. With the bundled audio.cpp engine, open **More models** to search its catalog by model or package. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. **More** also lists tools for other tasks. Cards marked **Download only** can save files locally but cannot start a session in the composer.
+
+On a fresh installation, choosing an audio.cpp generator replaces the initial Flash selection. Select Flash again to install both. Choices stay checked across tabs. Use **Start with** to choose which model loads first. Setup stores packages and generation recipes under `audio.cpp/` in your model folder.
+
+In the composer, switch between **Songs**, **Speech** and **Sounds** above the editor. You can write a draft before choosing a model. Select an installed model and confirm the service restart, or open Setup to add one. The library and player stay shared. Voice, speed, tone and duration controls depend on the selected model.
 
 Click the model name next to **Compose** to see installed configurations. Pick one and confirm the service restart. The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
 

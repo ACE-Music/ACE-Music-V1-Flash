@@ -18,10 +18,7 @@ HERE = Path(__file__).resolve().parent
 CATALOG = json.loads((HERE / "catalog.json").read_text(encoding="utf-8"))
 UPSTREAM = "https://github.com/0xShug0/audio.cpp.git"
 PIN = "97ec89001d49c9b51e4f15d659e5175195c04af7"
-FAMILIES = (
-    "ace_music,ace_step,heartmula,yue2,minimax_music3,magenta_realtime_2,"
-    "foundation_1,midashenglm_gen,stable_audio,supertonic,kokoro_tts,moss_soundeffect"
-)
+FAMILIES = "full"
 DEVICES = ("cpu", "cuda", "metal", "hip", "vulkan")
 SERVER = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
 
@@ -32,7 +29,10 @@ def build(args, target):
     if target.exists():
         manifest = target / "build.json"
         if (target / SERVER).is_file() and manifest.exists():
-            if json.loads(manifest.read_text(encoding="utf-8")) == settings:
+            existing = json.loads(manifest.read_text(encoding="utf-8"))
+            if existing.pop("model_set", None) == "full":
+                existing["families"] = "full"
+            if existing == settings:
                 print(f"Reusing {target}")
                 return
         raise SystemExit(f"Different or incomplete build at {target}. Choose another --build-id.")
@@ -48,7 +48,7 @@ def build(args, target):
         run("git", "init", "-q")
         run("git", "fetch", "--depth=1", args.source or UPSTREAM, args.revision)
         run("git", "checkout", "--detach", args.revision)
-        if "ace_music" in args.families.split(","):
+        if args.families == "full" or "ace_music" in args.families.split(","):
             patch = HERE / "natural-duration.patch"
             if not subprocess.call(["git", "apply", "--check", patch], cwd=source):
                 run("git", "apply", patch)
@@ -73,7 +73,7 @@ def build(args, target):
             "-G",
             "Ninja",
             "-DCMAKE_BUILD_TYPE=Release",
-            "-DAUDIOCPP_MODEL_SET=custom",
+            "-DAUDIOCPP_MODEL_SET=" + ("full" if args.families == "full" else "custom"),
             f"-DAUDIOCPP_MODELS={args.families}",
             *flags,
         )
@@ -83,6 +83,9 @@ def build(args, target):
             raise SystemExit("Build did not produce audiocpp_server")
         shutil.copytree(source / "model_specs", binaries / "model_specs", dirs_exist_ok=True)
         shutil.copy2(source / "LICENSE", binaries / "LICENSE.audio.cpp")
+        if args.families == "full":
+            settings["model_set"] = "full"
+            settings["families"] = ",".join(sorted(p.stem for p in (source / "model_specs").glob("*.json")))
         (binaries / "build.json").write_text(json.dumps(settings), encoding="utf-8")
         binaries.rename(target)
 
@@ -127,7 +130,7 @@ def main():
     parser.add_argument("--build-id", help="Optional private build name for another device or model set")
     parser.add_argument("--source", type=Path, help="Trusted local Git checkout for an offline build")
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--families", default=FAMILIES, help="Comma-separated audio.cpp family IDs")
+    parser.add_argument("--families", default=FAMILIES, help="full (default) or comma-separated audio.cpp family IDs")
     parser.add_argument("--models", type=Path, help="Same model directory as the app")
     parser.add_argument("--add", choices=sorted(CATALOG), action="append", default=[])
     args = parser.parse_args()
@@ -145,7 +148,7 @@ def main():
     if args.add and args.models is None:
         parser.error("--add requires --models")
     for model in args.add:
-        if CATALOG[model]["recipe"]["family"] not in args.families.split(","):
+        if args.families != "full" and CATALOG[model]["recipe"]["family"] not in args.families.split(","):
             parser.error(f"Build does not include {model}")
     build(args, Path.home() / ".local/share/acemusic/audiocpp" / name)
     print(f"Installed audio.cpp build {name}")
