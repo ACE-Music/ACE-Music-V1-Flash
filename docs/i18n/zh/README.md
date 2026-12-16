@@ -28,8 +28,10 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="用示例曲库演示从歌曲 Flash 切到语音 Kokoro 82M，再切到音效 MOSS，输入项随模型变化。" width="100%">
+  <img src="../../images/app-page.gif" alt="用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3" width="100%">
 </p>
+
+<p align="center"><a href="docs/APP.md#make-a-song">Flash 创作教程</a> · <a href="docs/APP.md#the-score">编辑乐谱</a> · <a href="docs/APP.md#cover-a-song">翻唱歌曲</a></p>
 
 <a id="models"></a>
 

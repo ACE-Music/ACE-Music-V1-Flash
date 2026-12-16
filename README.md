@@ -28,8 +28,10 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="Flash in Songs, Kokoro 82M in Speech and MOSS in Sounds. The demo uses a sample library." width="100%">
+  <img src="docs/images/app-page.gif" alt="Make a song with Flash, adjust the tempo, view the score and save an MP3" width="100%">
 </p>
+
+<p align="center"><a href="docs/APP.md#make-a-song">Flash walkthrough</a> · <a href="docs/APP.md#the-score">Edit the score</a> · <a href="docs/APP.md#cover-a-song">Cover a song</a></p>
 
 <a id="models"></a>
 
