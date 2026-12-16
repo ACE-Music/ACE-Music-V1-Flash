@@ -16,6 +16,7 @@
 | NVIDIA GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程均常驻 GPU。vLLM 的缓存大小和显存占用比例根据显卡容量设置（`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）。 |
 | AMD GPU，Windows | 语言模型使用图捕获运行时，DiT 和音频解码器使用 PyTorch | 4 位语言模型占用 2.5 GiB，在 RX 9060 XT 上使用 ROCm 版 PyTorch 测得；无需编译 C++，也无需转换 GGUF。 |
 | AMD GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡。服务根据显卡容量设置 vLLM 的 KV 缓存大小和显存占用比例（16 GiB 显卡上分别为 2 GiB 和 0.5）；`--lm-backend nanovllm` 无需安装 ROCm 版 vLLM wheel 包即可运行。 |
+| 海光 DCU，Linux | 语言模型使用 vLLM 的 DTK 构建，DiT 和音频解码器使用 PyTorch；拿不到 vLLM 轮子时用图捕获运行时（`--lm-backend nanovllm`） | 64 GB 卡上权重 9.9 GB；这个平台采不到设备显存。最优精度随后端而变：vLLM 上是 bfloat16，图捕获运行时上是 INT4。[海光 DCU](HYGON_DCU.md) 有环境、参数与速度表。 |
 | 摩尔线程 GPU，Linux | 语言模型使用 vLLM 的 MUSA 构建，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡，并默认使用发布的 DSpark 草稿模型。在 MTT S5000 上语言模型权重 bfloat16 占用 3.95 GiB，FP8 占用 2.49 GiB，另有 2.9 GB 的草稿模型；无需编译 C++，也无需转换 GGUF。[步骤与精度](MUSA.md)。 |
 | 显存为 10 GB 的 NVIDIA GPU，Windows 或 Linux | 后端同上，启用 `ACEMUSIC_LOW_VRAM=1` 并使用 INT8 语言模型 | 在 RTX 3080 上同时占用 4.2 GiB + 4.2 GiB |
 | 显存为 8 GB 的 GPU | 后端同上，启用 `--staged` | 4.2 GiB，每次只运行一个工作进程（在 RTX 3080 上模拟测试） |

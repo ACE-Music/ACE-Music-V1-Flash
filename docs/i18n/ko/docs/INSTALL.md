@@ -16,6 +16,7 @@
 | NVIDIA GPU, Linux | 언어 모델은 vLLM, DiT와 오디오 디코더는 PyTorch | 두 워커가 모두 GPU에 상주합니다. vLLM의 캐시 크기와 메모리 할당 비율은 그래픽 카드에 맞춰 설정됩니다(`--kv-cache-memory-bytes`, `--gpu-memory-utilization`). |
 | AMD GPU, Windows | 언어 모델은 캡처된 그래프를 사용하는 런타임, DiT와 오디오 디코더는 PyTorch | 4비트 언어 모델은 2.5 GiB입니다. RX 9060 XT에서 PyTorch의 ROCm 빌드로 측정했으며, C++ 빌드와 GGUF 변환이 필요하지 않습니다. |
 | AMD GPU, Linux | 언어 모델은 vLLM, DiT와 오디오 디코더는 PyTorch | 두 워커가 그래픽 카드 하나를 공유합니다. 서비스가 그래픽 카드에 맞춰 vLLM의 KV 캐시 크기와 메모리 할당 비율을 설정합니다(16 GiB 그래픽 카드에서는 2 GiB와 0.5). `--lm-backend nanovllm`은 ROCm 휠 없이 실행됩니다. |
+| Hygon DCU, Linux | 언어 모델은 vLLM의 DTK 빌드, DiT와 오디오 디코더는 PyTorch. vLLM 휠을 구할 수 없으면 캡처 그래프 런타임(`--lm-backend nanovllm`) | 64 GB 카드에서 가중치 9.9 GB. 이 플랫폼에서는 벤치마크가 장치 메모리를 읽지 못합니다. 최적 정밀도는 백엔드를 따릅니다. vLLM에서는 bfloat16, 캡처 그래프 런타임에서는 INT4입니다. 환경과 설정과 속도 표는 [Hygon DCU](HYGON_DCU.md)에 있습니다. |
 | Moore Threads GPU, Linux | 언어 모델은 vLLM의 MUSA 빌드, DiT와 오디오 디코더는 PyTorch | 두 워커가 그래픽 카드 하나를 공유하며 공개된 DSpark 드래프트 모델을 기본으로 사용합니다. MTT S5000에서 언어 모델 가중치는 bfloat16 3.95 GiB, FP8 2.49 GiB이고 2.9 GB의 드래프트 모델이 추가됩니다. C++ 빌드와 GGUF 변환이 필요 없습니다. [단계와 정밀도](MUSA.md). |
 | 10 GB NVIDIA GPU, Windows 또는 Linux | 위와 같으며, `ACEMUSIC_LOW_VRAM=1`과 INT8 언어 모델 사용 | RTX 3080에서 4.2 GiB + 4.2 GiB를 동시에 사용합니다. |
 | 8 GB GPU | 위와 같으며, `--staged` 사용 | 한 번에 워커 하나가 4.2 GiB를 사용합니다(RTX 3080에서 에뮬레이션). |

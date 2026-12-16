@@ -16,6 +16,7 @@
 | NVIDIA GPU、Linux | 言語モデルに vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーを GPU 上に常駐させます。vLLM のキャッシュ容量とメモリ割り当て率は GPU に合わせて設定されます（`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）。 |
 | AMD GPU、Windows | 言語モデルにキャプチャしたグラフを使うランタイム、DiT とオーディオデコーダーに PyTorch | 4 ビット言語モデルは 2.5 GiB。RX 9060 XT と ROCm 版 PyTorch で測定した値です。C++ のビルドも GGUF への変換も不要です。 |
 | AMD GPU、Linux | 言語モデルに vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーが同じ GPU を共有します。サービスが GPU に合わせて vLLM の KV キャッシュ容量とメモリ割り当て率を設定します（16 GiB の GPU では 2 GiB と 0.5）。`--lm-backend nanovllm` は ROCm 版の wheel なしで動作します。 |
+| Hygon DCU、Linux | 言語モデルに vLLM の DTK ビルド、DiT とオーディオデコーダーに PyTorch。vLLM のホイールが手に入らない場合はキャプチャグラフランタイム（`--lm-backend nanovllm`） | 64 GB のカードで重みは 9.9 GB。このプラットフォームではベンチマークがデバイスメモリを取得できません。最適な精度はバックエンドに従います。vLLM では bfloat16、キャプチャグラフランタイムでは INT4 です。環境、設定、速度表は [Hygon DCU](HYGON_DCU.md) にあります。 |
 | Moore Threads GPU、Linux | 言語モデルに MUSA 版の vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーが同じ GPU を共有し、公開されている DSpark ドラフトモデルを既定で使用します。MTT S5000 で言語モデルの重みは bfloat16 で 3.95 GiB、FP8 で 2.49 GiB、さらに 2.9 GB のドラフトモデル。C++ のビルドも GGUF への変換も不要です。[手順と精度](MUSA.md)。 |
 | メモリ 10 GB の NVIDIA GPU、Windows または Linux | 上と同じ構成で、`ACEMUSIC_LOW_VRAM=1` と INT8 言語モデルを使用 | RTX 3080 で 4.2 GiB + 4.2 GiB を同時に使用 |
 | メモリ 8 GB の GPU | 上と同じ構成で、`--staged` を使用 | ワーカーを 1 つずつ実行し、4.2 GiB を使用（RTX 3080 上でエミュレーション） |
