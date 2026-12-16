@@ -183,6 +183,33 @@ impl Service {
     }
 
     pub fn shutdown_complete(&self) -> Result<bool> {
+        // After a shutdown acknowledgement the executor can stop answering
+        // /api/info before the listener closes. For a literal local address,
+        // probe that same socket without asking the model for another status.
+        // Only refusal proves exit. Keep the HTTP policy for remote hosts,
+        // DNS names and proxies, which may resolve to multiple destinations.
+        if let Some(address) = self
+            .host
+            .strip_prefix("http://")
+            .and_then(|host| host.parse::<std::net::SocketAddr>().ok())
+            .filter(|address| address.ip().is_loopback())
+        {
+            return match std::net::TcpStream::connect_timeout(&address, Duration::from_secs(3)) {
+                Ok(_) => Ok(false),
+                Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => Ok(true),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::TimedOut
+                            | io::ErrorKind::ConnectionAborted
+                            | io::ErrorKind::ConnectionReset
+                    ) =>
+                {
+                    Ok(false)
+                }
+                Err(error) => Err(error).context("Could not confirm local service shutdown"),
+            };
+        }
         match self.response("GET", "/api/info", None, Some(Duration::from_secs(3))) {
             Ok(_) => Ok(false),
             Err(error) if connection_refused(&error) => Ok(true),

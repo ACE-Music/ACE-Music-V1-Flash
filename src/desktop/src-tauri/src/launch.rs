@@ -258,10 +258,39 @@ impl Launcher {
     pub fn stop(&self) -> Result<()> {
         // The CLI owns graceful shutdown, its timeout and worker cleanup.
         // Do not kill a process by PID or stop a song instead of the service.
-        acemusic::runtime::run(self.command().args(["service", "stop"]), &mut |line| {
-            self.line(line)
-        })
+        // Stop has bounded output. Capture it separately from the setup log
+        // so an updater dialog can show the actual error from this command.
+        let output = self
+            .command()
+            .args(["service", "stop"])
+            .output()
+            .context("acemusic service stop")?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for line in String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .chain(stderr.lines())
+        {
+            self.line(line);
+        }
+        if !output.status.success() {
+            bail!(
+                "acemusic service stop ({}) — {}",
+                output.status,
+                stop_detail(&stderr)
+            );
+        }
+        Ok(())
     }
+}
+
+fn stop_detail(stderr: &str) -> String {
+    // Prefer the CLI's error over progress messages. Bound native dialog size.
+    let reason = stderr
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("Error: "))
+        .unwrap_or_else(|| stderr.trim());
+    reason.chars().take(1024).collect()
 }
 
 /// What the setup page shows first: the computer, the configuration recommended for it,
@@ -372,6 +401,15 @@ pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stop_dialog_uses_the_current_command_error_without_terminal_instructions() {
+        let stderr =
+            "Waiting for model processes…\r\nError: Could not confirm service shutdown\r\n";
+        assert_eq!(stop_detail(stderr), "Could not confirm service shutdown");
+        assert_eq!(stop_detail("Access denied\n"), "Access denied");
+        assert_eq!(stop_detail(&"错".repeat(2000)).chars().count(), 1024);
+    }
 
     #[test]
     fn launch_choices_are_checked_before_saving() {

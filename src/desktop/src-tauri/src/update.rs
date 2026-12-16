@@ -289,9 +289,10 @@ fn install_pending(app: &AppHandle, restart: bool) -> Result<(), String> {
         return Ok(());
     };
     let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
-    if !prepare_service(launcher.owns_service(), restart, || launcher.stop())
-        .map_err(|error| format!("{error:#}"))?
-    {
+    if !prepare_service(launcher.owns_service(), restart, || launcher.stop()).map_err(|error| {
+        app.state::<Current>()
+            .fill("stop_failed", &[("error", &format!("{error:#}"))])
+    })? {
         return Ok(());
     }
     // On Windows the installer takes over here and the client exits.

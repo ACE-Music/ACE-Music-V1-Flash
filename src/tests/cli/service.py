@@ -3,6 +3,7 @@
 Run after cargo build: python src/tests/cli/service.py
 """
 
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,37 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+class ShutdownTest(unittest.TestCase):
+    def test_stop_waits_for_a_draining_listener_without_requiring_model_info(self):
+        # Acknowledgement can arrive before the executor has finished shutting
+        # down. The listener can still be bound while HTTP is no longer served.
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200 if self.path == "/api/shutdown" else 404)
+                self.end_headers()
+                self.wfile.write(b'{"shutting_down":true}')
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            host = f"http://127.0.0.1:{server.server_port}"
+            server.timeout = 5
+            child = subprocess.Popen(
+                [str(BINARY), "service", "stop", "--json"],
+                env=dict(os.environ, ACEMUSIC_HOST=host),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            self.addCleanup(child.kill)
+            server.handle_request()
+            # Exceed the old /api/info timeout. Do not accept any further requests.
+            time.sleep(3.6)
+            premature = child.poll()
+        output, error = child.communicate(timeout=10)
+        self.assertIsNone(premature, error.decode())
+        self.assertEqual(child.returncode, 0, error.decode())
+        self.assertFalse(json.loads(output)["running"])
 
 
 class NativeService(unittest.TestCase):
