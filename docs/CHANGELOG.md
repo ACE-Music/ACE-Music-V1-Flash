@@ -6,13 +6,15 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
-## 0.3.0 · Unreleased
+## 0.3.0
 
 - Create songs, speech and sound effects in one workspace. Browse the optional audio.cpp catalog by family, language and size. Review licenses before downloading and in the model menu.
 - Resolve common downloads offline and use the macOS system proxy. Keep compatible custom builds when reopening Setup. Switching interface language preserves drafts and voice choices.
 - Reduce motion in Settings. Cancelling Flash or ACE-Step 1.5 now sends the complete request ID to vLLM.
 - When updating, wait for the local service port to close even if the model stops answering during shutdown. If shutdown fails, the dialog shows the command error.
 - Windows waits for the service process to exit before replacing its executable. If installation fails, choose **Check for Updates** before quitting to retry without downloading again.
+
+**Upgrading on Windows** — If an older version stops at 100%, quit ACE Music and run the [0.3.0 installer](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/download/v0.3.0/ACE-Music-Windows-x64-setup.exe) over your existing installation. The new updater takes effect after you install 0.3.0.
 
 ## 0.2.2
 
