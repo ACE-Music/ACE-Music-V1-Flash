@@ -251,7 +251,11 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 #catalog-more { color:#abbcff; background:none; border:0; cursor:pointer; margin-inline-start:auto; font-size:13px }
 #catalog-more::after { content:"⌄"; margin-inline-start:6px }
 #catalog-more[aria-expanded=true]::after { content:"⌃" }
-#catalog-search { width:100%; margin-bottom:12px; padding:9px 14px; border-radius:9px; color:var(--text); background:#080809; border:1px solid #39393e }
+#catalog-search-row:not([hidden]) {
+  display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;
+}
+#catalog-search-row select { min-width:0; max-width:48%; flex:1 1 105px; border-radius:9px }
+#catalog-search { flex:2 1 180px; min-width:0; padding:9px 14px; border-radius:9px; color:var(--text); background:#080809; border:1px solid #39393e }
 .package-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-bottom:10px }
 #catalog-search-row:not([hidden]) ~ .package-grid { max-height:min(48vh,480px); overflow:auto; scrollbar-width:thin; padding-inline-end:5px }
 .package-tile { position:relative; border:1px solid #303035; border-radius:13px; background:#18181b; min-width:0 }
@@ -260,7 +264,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 .package-tile label { display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 10px; align-items:center; cursor:pointer; padding:12px 36px 6px 14px }
 .package-tile strong { font-size:14px; font-weight:600; overflow-wrap:anywhere }
 .package-tile input { width:16px; height:16px; margin:0; accent-color:#4264ff; cursor:pointer }
-.package-info { grid-column:2; font-size:12px; color:var(--dim) }
+.package-info { overflow-wrap:anywhere; grid-column:2; font-size:12px; color:var(--dim) }
 .package-link { position:absolute; inset-inline-end:12px; top:9px; color:var(--dim); text-decoration:none }
 .package-link:hover { color:white }
 .package-tile select { display:block; font:inherit; font-size:13px; border:1px solid #36363d; color:#e2e2e8; background:#121214; border-radius:7px; padding:5px 8px; cursor:pointer; margin:1px 12px 12px; width:calc(100% - 24px); text-overflow:ellipsis }
@@ -273,3 +277,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
   #components .model-picker label { grid-column:span 2 }
   .package-grid { grid-template-columns:1fr }
 }
+
+#package-licenses { margin-top:8px; color:var(--dim); font-size:12px }
+#package-licenses summary { width:fit-content; cursor:pointer }
+#package-licenses summary:hover { color:var(--text) }

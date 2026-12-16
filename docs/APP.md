@@ -37,6 +37,8 @@ The first time, the app goes through four steps before anything is installed:
 3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads.
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
+Choose **Songs**, **Speech** or **Sounds** before picking a model. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
+
 The first start downloads Python packages and the models, so it takes a while. Later starts go straight to the page. **Setup…** in the application menu opens the steps again.
 
 ## The screen

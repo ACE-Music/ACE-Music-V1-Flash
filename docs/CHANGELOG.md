@@ -6,6 +6,12 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.3.0 · Unreleased
+
+- Create songs, speech and sound effects in one workspace. Browse the optional audio.cpp catalog by family, language and size. Review licenses before downloading and in the model menu.
+- Resolve common downloads offline and use the macOS system proxy. Keep compatible custom builds when reopening Setup. Switching interface language preserves drafts and voice choices.
+- Reduce motion in Settings. Cancelling Flash or ACE-Step 1.5 now sends the complete request ID to vLLM.
+
 ## 0.2.2
 
 - Change the vocal octave of a cover while keeping the accompaniment in place, or transpose the whole score. SheetSage2 releases unused Metal buffers during long transcriptions on Apple silicon.

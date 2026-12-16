@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -21,6 +22,22 @@ PIN = "97ec89001d49c9b51e4f15d659e5175195c04af7"
 FAMILIES = "full"
 DEVICES = ("cpu", "cuda", "metal", "hip", "vulkan")
 SERVER = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
+
+
+def write_notices(source, output, patches):
+    """Preserve attribution for the server and vendored libraries in one file."""
+    paths = sorted(
+        path for folder in ("external", "assets", "src")
+        for path in (source / folder).rglob("*")
+        if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "THIRD_PARTY_NOTICES"))
+    )
+    with output.open("wb") as notices:
+        notices.write(b"audio.cpp, Copyright 2026 ShugoAI LLC\n")
+        for patch in patches:
+            notices.write(f"ACE Music modification: {patch}\n".encode())
+        for path in paths:
+            notices.write(f"\n--- {path.relative_to(source).as_posix()} ---\n".encode())
+            notices.write(path.read_bytes())
 
 
 def build(args, target):
@@ -48,10 +65,17 @@ def build(args, target):
         run("git", "init", "-q")
         run("git", "fetch", "--depth=1", args.source or UPSTREAM, args.revision)
         run("git", "checkout", "--detach", args.revision)
+        patches = []
+        # GCC 11 finds the empty braced initializer ambiguous with the copy constructor.
+        # The upstream constructor already defaults its config to the same empty value.
+        if args.revision == PIN and sys.platform != "darwin":
+            run("git", "apply", HERE / "euler-constructor.patch")
+            patches.append("YingMusic default sampler constructor (euler-constructor.patch)")
         if args.families == "full" or "ace_music" in args.families.split(","):
             patch = HERE / "natural-duration.patch"
             if not subprocess.call(["git", "apply", "--check", patch], cwd=source):
                 run("git", "apply", patch)
+                patches.append("Flash duration selection (natural-duration.patch)")
             elif args.revision == PIN:
                 raise SystemExit("Could not apply the Flash natural-duration patch")
             else:
@@ -88,6 +112,7 @@ def build(args, target):
             raise SystemExit("Build did not produce audiocpp_server")
         shutil.copytree(source / "model_specs", binaries / "model_specs", dirs_exist_ok=True)
         shutil.copy2(source / "LICENSE", binaries / "LICENSE.audio.cpp")
+        write_notices(source, binaries / "NOTICES.audio.cpp", patches)
         if args.families == "full":
             settings["model_set"] = "full"
             settings["families"] = ",".join(sorted(p.stem for p in (source / "model_specs").glob("*.json")))

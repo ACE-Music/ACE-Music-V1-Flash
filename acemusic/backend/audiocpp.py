@@ -39,7 +39,7 @@ NUMBERS = {
     "guidance_scale": (0, 30),
     "stream_frames_per_event": (32, 768),
 }
-CHOICES = {"voice_id", "sampler_mode", "stream_chunk_policy", "generate_score", "enable_thinking"}
+CHOICES = {"language", "voice_id", "sampler_mode", "stream_chunk_policy", "generate_score", "enable_thinking"}
 MAX_REPLY = 256 * 1024 * 1024
 
 
@@ -75,7 +75,7 @@ def controls(params, streaming):
             field.update(min=max(low, item.get("min", low)), max=min(high, item.get("max", high)))
         elif key in CHOICES and kind == "enum" and item.get("values"):
             field["values"] = item["values"]
-        elif key in {"negative_prompt", "instruct"} and kind == "string":
+        elif key in {"negative_prompt", "instruct", "language"} and kind == "string":
             field["max_length"] = 512
         elif key not in CHOICES or kind != "bool":
             continue

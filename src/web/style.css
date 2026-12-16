@@ -913,3 +913,8 @@ body.score-expanded { overflow:hidden }
 }
 #form[data-task=tts] textarea[name=caption] { min-height:190px }
 #audio-task-fields label:has(input[type=text]) { grid-column:1/-1 }
+
+#model-terms { font-size:12px; margin-block:4px 8px }
+#model-license-links a { margin-inline-start:8px; color:inherit; text-decoration:underline; text-underline-offset:3px }
+#model-license-links a:hover { color:var(--text) }
+html.reduce-motion * { scroll-behavior:auto !important; animation:none !important; transition:none !important }

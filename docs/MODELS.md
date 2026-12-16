@@ -26,7 +26,9 @@ The built-in C++ backend runs Flash. **audio.cpp** uses its own engine and weigh
 
 ## Install and switch
 
-1. In the Apple silicon preview, open **Setup → Model files**. Choose **Songs**, **Speech** or **Sounds**. The **ACE Music** group contains native models. Expand **More models** under **audio.cpp** to search its catalog. Cards marked **Download only** save files without enabling generation.
+Open **More models** to search by package ID or filter by language and known download size. Language tags describe a family. Check the selected variant for exact voice support. Open **Licenses** below your selection or in the running model menu to review terms. The index distinguishes generation recipes from downloads and flags unclear terms. [Model packages and licenses](catalog/models.md)
+
+1. Open **Setup → Model files**. Choose **Songs**, **Speech** or **Sounds**. The **ACE Music** group contains native models. Expand **More models** under **audio.cpp** to search its catalog. Cards marked **Download only** save files without enabling generation.
 2. For narration, select **Speech → Kokoro 82M → Q8_0 GGUF** and click **Download and install**. The first install includes the shared engine. If you selected several models, choose **Kokoro 82M** under **Start with** and click **Start**.
 3. In the editor, choose **Speech**, enter text, select a voice and click **Generate**. To switch, choose an installed model when the queue is empty and confirm the restart. Each tab keeps its draft. All three share the library.
 4. If a model is missing, check the model folder, installed build and device support. A model selected by a command-line launch flag stays locked until you restart the service without that flag.

@@ -401,7 +401,8 @@ class AceMusicFlashLoopLM(LMStages):
                     yield from self.engine.step()
             finally:
                 if self.engine.has_unfinished_requests():
-                    self.engine.abort_request(request_id)
+                    # vLLM iterates request IDs. A bare string would cancel one character at a time.
+                    self.engine.abort_request([request_id])
 
     def sample(self, state: dict, *, seed: int, limit: int, cancel, emit):
         """Emit new IDs as soon as vLLM reports them and abort only this request."""

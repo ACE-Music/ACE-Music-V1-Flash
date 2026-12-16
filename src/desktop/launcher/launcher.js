@@ -146,6 +146,7 @@ function applyLanguage() {
   $('models').placeholder = t('models.placeholder');
   if (onboarding) {
     for (const tile of document.querySelectorAll('.package-tile')) tile.refresh();
+    languageFilter();
     showHardware();
     showPlan();
     showModels();
@@ -359,6 +360,44 @@ function playableModels() {
 
 const grid = kind => $(kind === 'music' ? 'music-grid' : 'panel-' + kind);
 
+// Show only declared family languages. Keep unlabelled packages in the unfiltered list.
+function languageCodes(card) {
+  if (!Array.isArray(card.languages)) return [];
+  // Family specs mix locale tags, dialect names (ar-MSA) and free text.
+  // Pass only the primary language to Intl, even for non-standard dialects.
+  return card.languages.flatMap(value => {
+    const match = /^([a-z]{2,3})(?:[-_][a-z]+)?$/i.exec(value);
+    return match ? [match[1].toLowerCase()] : [];
+  });
+}
+
+function languageFilter() {
+  const menu = $('catalog-language');
+  const current = menu.value;
+  const codes = new Set();
+  for (const card of Object.values(onboarding.audio_models || {})) {
+    if (card.kind === currentTask) {
+      for (const code of languageCodes(card)) codes.add(code);
+    }
+  }
+  const names = new Intl.DisplayNames([language], { type: 'language' });
+  menu.replaceChildren(new Option(t('models.any_language'), ''));
+  for (const code of [...codes].sort()) menu.append(new Option(names.of(code) || code, code));
+  if (codes.has(current)) menu.value = current;
+  menu.hidden = !codes.size;
+  menu.setAttribute('aria-label', t('models.any_language'));
+  $('catalog-size').setAttribute('aria-label', t('models.any_size'));
+}
+
+function matchingPackages(variants, query, lang, limit) {
+  return variants.filter(([id, card]) => {
+    if (lang && !languageCodes(card).includes(lang)) return false;
+    if (limit && (!card.size || card.size > limit * 2 ** 30)) return false;
+    const text = [id, card.package, card.title, card.label, card.repo].join(' ').toLowerCase();
+    return query.split(/\s+/).every(word => text.includes(word));
+  });
+}
+
 function filterCatalog() {
   const cards = [...grid(currentTask).children];
   const query = $('catalog-search').value.trim().toLowerCase();
@@ -376,7 +415,8 @@ function filterCatalog() {
   let visible = 0;
   cards.forEach((card, index) => {
     const chosen = card.querySelector('input').checked;
-    card.hidden = all ? !card.dataset.search.includes(query) : index >= limit && !chosen;
+    const matches = card.filterPackages(query, $('catalog-language').value, Number($('catalog-size').value));
+    card.hidden = all ? !matches : index >= limit && !chosen;
     if (!card.hidden) visible++;
   });
   $('catalog-empty').hidden = visible > 0;
@@ -384,6 +424,9 @@ function filterCatalog() {
 
 function selectTask(task) {
   currentTask = task;
+  $('catalog-language').value = '';
+  $('catalog-size').value = '';
+  languageFilter();
   expanded = false;
   $('catalog-search').value = '';
   $('music-options').hidden = task !== 'music';
@@ -420,8 +463,6 @@ function familyCard(variants, active) {
   variants.sort((a, b) => rank(a) - rank(b));
   const first = variants[0][1];
   title.textContent = first.title;
-  menu.setAttribute('aria-label', first.title + ' · ' + t('step.models'));
-  tile.dataset.search = variants.flatMap(([id, c]) => [id, c.title, c.label, c.repo]).join(' ').toLowerCase();
   for (const [id, card] of variants) {
     const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
     menu.append(new Option(variant, id));
@@ -430,12 +471,14 @@ function familyCard(variants, active) {
   function updatePackage() {
     const card = onboarding.audio_models[menu.value];
     check.id = menu.value;
+    menu.setAttribute('aria-label', first.title + ' · ' + t('step.models'));
     menu.title = card.label;
     link.href = 'https://huggingface.co/' + card.repo;
     link.title = card.repo;
     link.setAttribute('aria-label', card.title + ' · Hugging Face');
     meta.textContent = [card.download_only ? t('models.files_only') : card.backend.toUpperCase(),
       card.size ? amount(card.size) : card.format.toUpperCase(),
+      ['experimental', 'community', 'testing'].includes(card.status) ? t('models.' + card.status) : '',
       card.gated ? t('models.access') : ''].filter(Boolean).join(' · ');
   }
   check.checked = menu.value === active;
@@ -443,6 +486,20 @@ function familyCard(variants, active) {
     event.stopPropagation();
     updatePackage();
     if (check.checked) check.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  tile.filterPackages = (query, lang, limit) => {
+    const matches = matchingPackages(variants, query, lang, limit);
+    const ids = new Set(matches.map(([id]) => id));
+    // Filtering must never change an existing download. Keep its option visible
+    // until the user deliberately chooses a replacement in the same family.
+    for (const option of menu.options) {
+      option.hidden = !ids.has(option.value) && !(check.checked && option.selected);
+    }
+    if (!check.checked && matches.length && !ids.has(menu.value)) {
+      menu.value = matches[0][0];
+      updatePackage();
+    }
+    return matches.length > 0;
   };
   tile.refresh = updatePackage;
   updatePackage();
@@ -487,6 +544,11 @@ function refreshStartup(preferred) {
   if (selected.includes(current)) list.value = current;
   $('startup-row').hidden = selected.length < 2;
   const audio = audioSelections();
+  const licenses = $('package-licenses');
+  licenses.hidden = !audio.length;
+  if (audio.length) {
+    $('package-links').replaceChildren(...modelLicenses.audio(audio.map(id => onboarding.audio_models[id])));
+  }
   const summary = $('selected-models');
   summary.replaceChildren();
   summary.hidden = !audio.length && currentTask === 'music';
@@ -534,7 +596,10 @@ function showModels(preferred) {
   if (step10) extras.push(['ACE-Step 1.0', inspection?.weights.step10, inspection?.step10]);
   if (sheet) extras.push(['SheetSage2 + MERT', inspection?.weights.sheetsage2, inspection?.sheetsage2]);
   const audio = audioSelections();
-  if (audio.some(id => !onboarding.audio_models[id].download_only)) {
+  if (onboarding.saved_engine && audio.includes(onboarding.saved_engine[0])) {
+    extras.push(['audio.cpp · ' + onboarding.saved_engine[1], true, true]);
+  }
+  if (audio.some(id => id !== onboarding.saved_engine?.[0] && !onboarding.audio_models[id].download_only)) {
     const ready = inspection?.audio_engine_ready;
     extras.push([`audio.cpp · ${onboarding.audio_pin}`, ready, ready, 'models.pending_engine']);
   }
@@ -548,14 +613,16 @@ function showModels(preferred) {
   const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
   $('third-party').hidden = !audio.length && !sheet && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
-  $('weight-licenses').hidden = currentTask !== 'music' || !flash && !sheet && !step.step_lm && !step10 && !native;
+  $('weight-licenses').hidden = !flash && !sheet && !step.step_lm && !step10 && !native
+    && !audio.some(id => id.startsWith('flash-') || id === 'supertonic' || id === 'moss-sfx');
   $('flash-license').hidden = !flash && !audio.some(id => id.startsWith('flash-'));
   $('supertonic-license').hidden = !audio.includes('supertonic');
   $('moss-license').hidden = !audio.includes('moss-sfx');
   $('step15-license').hidden = !step.step_lm;
   $('step10-license').hidden = !step10;
   $('scrag-license').hidden = step.step_vae !== 'scragvae';
-  $('sheet-license').hidden = !sheet;
+  $('sheet-license').hidden = $('mert-license').hidden = !sheet;
+  $('vae-license').hidden = !native;
   $('sheet-info').hidden = !sheet;
   $('yue2-license').hidden = !native;
   if (!inspection) {
@@ -756,7 +823,8 @@ async function followDownload() {
   const { progress } = status;
   if (status.running) {
     $('download-bar').style.width = `${progress.bytes ? (100 * progress.bytes_done) / progress.bytes : 0}%`;
-    $('download-message').textContent = status.installing || downloadMessage(progress);
+    const phase = progress.file?.startsWith('audio.cpp · ') ? 'audio.cpp' : t('step.models');
+    $('download-message').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
     setTimeout(() => followDownload().catch((error) => { showDownloading(false); showOffer(error); }), 500);
     return;
   }
@@ -794,9 +862,14 @@ const changed = () => { failure = null; askOffer(); };
 document.querySelectorAll('input[name="source"]').forEach((input) => input.addEventListener('change', changed));
 $('token').addEventListener('change', changed);
 $('catalog-search').addEventListener('input', filterCatalog);
+for (const id of ['catalog-language', 'catalog-size']) {
+  $(id).addEventListener('change', filterCatalog);
+}
 $('catalog-more').onclick = () => {
   expanded = !expanded;
   $('catalog-search').value = '';
+  $('catalog-language').value = '';
+  $('catalog-size').value = '';
   filterCatalog();
   if (expanded) $('catalog-search').focus({ preventScroll: true });
 };
@@ -816,7 +889,7 @@ for (const kind of tasks) {
   });
 }
 $('components').addEventListener('change', ({ target }) => {
-  if (target.id === 'startup-model' || target.id === 'catalog-search') return;
+  if (target.id === 'startup-model' || target.id.startsWith('catalog-')) return;
   // On first install, picking speech alone should not download Flash as well.
   if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
   implicitFlash = false;
@@ -881,7 +954,8 @@ function launchChoices() {
   const selected = playableModels();
   const model = selected.includes($('startup-model').value) ? $('startup-model').value : selected[0];
   if (onboarding.audio_models?.[model]) {
-    return { mode: 'auto', model: 'audiocpp', audiocpp: model, audiocpp_version: onboarding.audio_pin };
+    const version = onboarding.saved_engine?.[0] === model ? onboarding.saved_engine[1] : onboarding.audio_pin;
+    return { mode: 'auto', model: 'audiocpp', audiocpp: model, audiocpp_version: version };
   }
   delete saved.audiocpp;
   delete saved.audiocpp_version;

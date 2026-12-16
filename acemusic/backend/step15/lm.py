@@ -181,7 +181,8 @@ def stream_vllm(engine, prompt, params, streamer, cancelled=None):
         return tokens
     finally:
         if engine.has_unfinished_requests():
-            engine.abort_request(request_id)
+            # vLLM iterates request IDs. A bare string would cancel one character at a time.
+            engine.abort_request([request_id])
 
 
 def sample(args, prompt, allowed, count, *, model=None, streamer=None, cancelled=None):

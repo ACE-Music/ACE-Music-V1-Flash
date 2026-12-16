@@ -109,7 +109,7 @@ test('weight links track each selection and its third-party dependencies', () =>
   assert.ok(html.indexOf('id="weight-licenses"') > html.indexOf('src="sheetsage.svg"'));
   assert.ok(html.indexOf('id="weight-licenses"') < html.indexOf('id="step-options"'));
   const links = [...html.matchAll(/<a id="\w+-license" href="https:\/\/[^"]+"([^>]+)>/g)];
-  assert.equal(links.length,8);
+  assert.equal(links.length,10);
   for (const link of links) assert.match(link[1],/target="_blank" rel="noopener noreferrer"/);
 });
 
@@ -165,6 +165,10 @@ test('speech and effects share a download but only the chosen model starts', () 
   });
   page.$('moss-sfx').checked = false;
   assert.equal(page.launchChoices().audiocpp, 'supertonic');
+  page.onboarding.saved_engine = ['supertonic', 'custom1'];
+  assert.equal(page.launchChoices().audiocpp_version, 'custom1');
+  page.onboarding.saved_engine = ['moss-sfx', 'custom1'];
+  assert.equal(page.launchChoices().audiocpp_version, 'test-pin');
 });
 
 test('a stalled plan offers retry, then an unpriced package can start a download', async () => {
@@ -194,4 +198,19 @@ test('a stalled plan offers retry, then an unpriced package can start a download
   assert.equal(page.$('download').textContent, 'download.install');
   assert.equal(page.$('download-size').textContent, '');
   assert.equal(page.$('download-text').textContent, 'download.offer');
+});
+
+test('Catalog search matches one package, including its language and known download size', () => {
+  const page = setup();
+  const family = { title:'Qwen3-TTS', languages:['zh-CN','en','ar-MSA','auto','50+ languages'] };
+  const variants = [
+    ['custom', { ...family, package:'custom_voice_q8' }],
+    ['base', { ...family, package:'qwen3_tts_0_6b_base_bf16', size:2 ** 31 }],
+  ];
+  const ids = (...args) => page.matchingPackages(variants, ...args).map(([id]) => id);
+  assert.deepEqual(ids('qwen3_tts_0_6b_base_bf16', '', 0), ['base']);
+  assert.deepEqual(ids('qwen3 bf16', 'zh', 4), ['base']);
+  assert.deepEqual(ids('', 'ar', 4), ['base']);
+  assert.deepEqual(ids('', 'fr', 0), []);
+  assert.deepEqual(ids('', 'zh', 1), []);
 });

@@ -58,6 +58,38 @@ fn catalog() -> BTreeMap<&'static str, Entry> {
     entries
 }
 
+// Reopening Setup must not replace an explicitly chosen private engine with
+// the default. Only reuse the saved pair when the build still covers the recipe.
+pub fn saved_engine(settings: &Value) -> Option<(String, String)> {
+    use acemusic::audio_install::{PIN, executable, manifest_path};
+    let launch = &settings["launch"];
+    let version = launch["audiocpp_version"].as_str()?;
+    let id = launch["audiocpp"].as_str()?;
+    if launch["model"] != "audiocpp"
+        || matches!(version, PIN | "external")
+        || !acemusic::settings::valid_audiocpp_id(version)
+        || !executable(version).is_file()
+    {
+        return None;
+    }
+    let path = manifest_path(version);
+    if path.metadata().ok()?.len() > 65536 {
+        return None;
+    }
+    let build: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let cards = cards();
+    let card = &cards[id];
+    let family = card["family"].as_str()?;
+    let backend = card["backend"].as_str()?;
+    (card["download_only"] == false
+        && (backend == "cpu" || build["backend"] == backend)
+        && build["families"]
+            .as_str()?
+            .split(',')
+            .any(|name| name == family))
+    .then(|| (id.to_owned(), version.to_owned()))
+}
+
 pub fn cards() -> Value {
     let mut cards = json!({});
     for (id, item) in catalog() {

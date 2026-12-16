@@ -33,7 +33,7 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 
 <a id="models"></a>
 
-The desktop preview supports [audio models for songs, speech and sound effects](docs/MODELS.md) in one workspace.
+The desktop app supports [audio models for songs, speech and sound effects](docs/MODELS.md) in one workspace.
 
 ### What Flash can do
 
@@ -177,7 +177,7 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 
 ## License
 
-The source code in this repository is licensed under the [Apache License 2.0](LICENSE). The model weights are released under the [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). Third-party components retain their respective licenses, listed in [Acknowledgements and third-party code](docs/ACKNOWLEDGEMENTS.md).
+The source code in this repository is licensed under the [Apache License 2.0](LICENSE). Flash weights are released under the [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). Third-party components retain their respective licenses, listed in [Acknowledgements and third-party code](docs/ACKNOWLEDGEMENTS.md). [Model packages and licenses](docs/catalog/models.md)
 
 ## Citation
 

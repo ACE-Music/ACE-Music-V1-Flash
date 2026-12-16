@@ -42,6 +42,7 @@ struct Wanted {
     extra: Addons,
     audio: Vec<audio::Model>,
     packages: Vec<crate::audio_catalog::Selection>,
+    reuse_engine: bool,
 }
 
 fn wanted(request: &Request) -> Result<Wanted> {
@@ -70,6 +71,13 @@ fn wanted(request: &Request) -> Result<Wanted> {
     };
     let packages = crate::audio_catalog::select(&root, &request.audiocpp)?;
     let audio = audio::select(&root, &request.audiocpp)?;
+    let reuse_engine = !request.audiocpp.is_empty()
+        && audio::saved_engine(&acemusic::settings::read()).is_some_and(|(id, _)| {
+            request
+                .audiocpp
+                .iter()
+                .all(|model| *model == id || !crate::audio_catalog::launchable(model))
+        });
     // Returning from Settings to add a component must not change a working
     // Flash installation or depend on the main model registry being online.
     if request.addons_only {
@@ -86,6 +94,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             extra,
             audio,
             packages,
+            reuse_engine,
         });
     }
     let hub = match Source::parse(&request.source) {
@@ -120,6 +129,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         extra,
         audio,
         packages,
+        reuse_engine,
     })
 }
 
@@ -153,7 +163,9 @@ impl Wanted {
     // Download-only tools do not need a generation engine. A mixed selection
     // shares one engine, even when its weights live in different repositories.
     fn engine(&self) -> Result<Option<acemusic::audio_install::Asset>> {
-        if self.audio.is_empty() && !self.packages.iter().any(|p| p.launchable()) {
+        if self.reuse_engine
+            || (self.audio.is_empty() && !self.packages.iter().any(|p| p.launchable()))
+        {
             return Ok(None);
         }
         crate::audio_engine::pending()

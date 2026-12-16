@@ -254,7 +254,7 @@ fn add_package(
             recipe
         });
         let card = json!({"kind":kind,"family":family,"title":spec["display_name"],"status":spec["status"],
-            "package":id,"size":size,"label":p["display_name"],"format":p["format"],"backend":device,
+            "languages":spec["languages"],"package":id,"size":size,"label":p["display_name"],"format":p["format"],"backend":device,
             "repo":repository,"recommended":spec["ui"]["recommended_package"]==id || p["default"]==true,
             "download_only":recipe.is_none(),"gated":p["download"]["gated"].as_bool().unwrap_or(spec["package_defaults"]["download"]["gated"]==true)});
         items.insert(
@@ -574,6 +574,14 @@ mod tests {
             .values()
             .map(|r| r["package"].as_str().unwrap())
             .collect();
+        // Every visible package must have a destination for its license link.
+        let guide = include_str!("../../../../docs/catalog/models.md");
+        for card in cards.as_object().unwrap().values() {
+            let family = card["family"].as_str().unwrap();
+            let package = card["package"].as_str().unwrap();
+            assert!(guide.contains(&format!("\n### {family}\n")), "{family}");
+            assert!(guide.contains(&format!("| `{package}` |")), "{package}");
+        }
         assert_eq!(actual.difference(&expected).count(), 0);
         assert_eq!(
             expected.difference(&actual).collect::<Vec<_>>(),

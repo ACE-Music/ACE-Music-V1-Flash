@@ -116,7 +116,7 @@ def main():
             digest = json.loads(descriptor.read_text())["sha256"]
             archive = output / f"audio-{ENGINES[target][1]}-{digest}.gz"
             resources[str(archive)] = "audiocpp/engine.gz"
-        for item in ["build.json", "LICENSE.audio.cpp", *(f"model_specs/{f}.json" for f in sorted(families))]:
+        for item in ["build.json", "LICENSE.audio.cpp", "NOTICES.audio.cpp", *(f"model_specs/{f}.json" for f in sorted(families))]:
             if not (package / item).is_file():
                 parser.error(f"Missing audio.cpp resource {item}")
             resources[str(package / item)] = f"audiocpp/{item}"

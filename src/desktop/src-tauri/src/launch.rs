@@ -286,6 +286,7 @@ pub fn onboarding(running: bool) -> Value {
         "running": running,
         "audio_models": crate::audio_models::cards(),
         "audio_pin": acemusic::audio_install::PIN,
+        "saved_engine": crate::audio_models::saved_engine(&settings),
         "hardware": hardware,
         "recommended": recommended,
         "settings": {
@@ -315,9 +316,16 @@ pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Res
         if !folder.is_dir() {
             bail!("No folder at {}", folder.display());
         }
+        let engine_ready = || {
+            if launch["audiocpp_version"] == acemusic::audio_install::PIN {
+                return crate::audio_engine::ready();
+            }
+            crate::audio_models::saved_engine(&acemusic::settings::read()).is_some_and(
+                |(id, version)| launch["audiocpp"] == id && launch["audiocpp_version"] == version,
+            )
+        };
         if launch["model"] == "audiocpp"
-            && (!crate::audio_engine::ready()
-                || launch["audiocpp_version"] != acemusic::audio_install::PIN
+            && (!engine_ready()
                 || !crate::audio_catalog::launchable(launch["audiocpp"].as_str().unwrap_or(""))
                 || !crate::audio_models::installed(&folder)
                     .iter()

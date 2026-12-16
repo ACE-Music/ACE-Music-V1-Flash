@@ -98,6 +98,10 @@
       </div></div>
       <div id="model-switcher" hidden>
         <p id="model-details" dir="ltr"></p>
+        <div id="model-terms" class="hint" hidden>
+          <span data-i18n="models.terms">许可</span>
+          <span id="model-license-links"></span>
+        </div>
         <div id="installed-models" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
         <button id="add-task-model" type="button" class="quiet" data-i18n="settings.setup" hidden>下载安装模型</button>
         <p id="switch-status" class="hint" role="status"></p>
@@ -435,6 +439,11 @@
         </div>
         <p id="launch-restart" class="hint" data-i18n="settings.launch.restart">运行方式在服务启动时生效；“保存并重启服务”会立即重启。启动时给出的选项（命令行参数、ACEMUSIC_ 环境变量）仍然优先：要去掉它们，请运行 acemusic service stop &amp;&amp; acemusic service start。</p>
       </section>
+      <section>
+        <label class="choice"><input type="checkbox" id="reduce-motion">
+          <span data-i18n="settings.reduce_motion">减少动画并关闭平滑滚动</span>
+        </label>
+      </section>
       <section id="desktop-settings" hidden>
         <h3 data-i18n="settings.desktop">桌面端</h3>
         <button type="button" id="model-setup" data-i18n="settings.setup">下载和安装模型</button>
@@ -667,6 +676,7 @@
     </div>
   </footer>
   <script src="/abcjs.js" defer></script>
+  <script src="/licenses.js"></script>
   <script src="/locale.js"></script>
   <script type="module" src="/app.js"></script>
 </body>

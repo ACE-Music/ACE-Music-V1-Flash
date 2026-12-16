@@ -117,6 +117,11 @@ test('the composer identifies the running model independently of pending setting
   page.lastInfo = { model: 'flash' };
   const button = page.$('generation-model');
   const details = page.$('model-details');
+  const licenses = page.$('model-license-links');
+  licenses.dataset = {};
+  licenses.replaceChildren = (...items) => { licenses.items = items; };
+  page.document.createElement = () => ({});
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../desktop/launcher/licenses.js'), 'utf8'), page);
   button.setAttribute = (key, value) => { button[key] = value; };
   const panel = page.$('model-switcher');
   panel.hidden = true;
@@ -129,6 +134,7 @@ test('the composer identifies the running model independently of pending setting
   assert.equal(button.hidden, true);
   page.showRunningModel({readiness:'ready', lm_backend:'mlx', audio_backend:'mlx', flash_precision:'4-bit'});
   assert.equal(button.textContent, 'Flash');
+  assert.match(licenses.items[0].href, /Flash\/blob\/main\/LICENSE$/);
   button.onclick();
   assert.equal(details.textContent, 'Flash LM → DiT → Decoder · MLX · 4-bit');
   assert.equal(button['aria-expanded'], 'true');
@@ -148,6 +154,10 @@ test('the composer identifies the running model independently of pending setting
     assert.equal(button.textContent, 'ACE-Step 1.5' + (xl ? ' XL' : '') + ' · ' + variant);
     assert.ok(details.textContent.startsWith('0.6B LM → ' + (xl ? '4B' : '2B')));
   }
+  page.showRunningModel({ model:'audiocpp', family:'kokoro_tts', audiocpp:'kokoro', audio_kind:'tts' });
+  assert.match(licenses.items[0].href, /audio\.cpp\/blob\/[a-f0-9]{40}\/LICENSE$/);
+  assert.match(licenses.items[1].href, /#kokoro_tts$/);
+  assert.match(licenses.items[2].href, /espeak-ng/);
 });
 
 test('LoRA uses the running model for discovery and retains tuning on load and unload', async () => {

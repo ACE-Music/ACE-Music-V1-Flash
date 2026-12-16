@@ -154,13 +154,17 @@
                 target="_blank" rel="noopener noreferrer" hidden>MOSS SoundEffect v2</a>
               <a id="yue2-license" href="https://huggingface.co/m-a-p/YuE2-3B/blob/main/LICENSE"
                 title="YuE2-3B + YuE2-Vae · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">YuE2</a>
-              <a id="step15-license" href="https://opensource.org/license/mit"
+              <a id="step15-license" href="https://huggingface.co/ACE-Music/Ace-Step1.5"
                 title="ACE-Step 1.5 · MIT" target="_blank" rel="noopener noreferrer">ACE-Step 1.5</a>
-              <a id="step10-license" href="https://www.apache.org/licenses/LICENSE-2.0"
+              <a id="step10-license" href="https://huggingface.co/ACE-Music/ACE-Step-v1-3.5B"
                 title="ACE-Step 1.0 · Apache 2.0" target="_blank" rel="noopener noreferrer">ACE-Step 1.0</a>
-              <a id="sheet-license" href="https://creativecommons.org/licenses/by-nc/4.0/"
-                title="SheetSage2 + MERT · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">SheetSage2 + MERT</a>
-              <a id="scrag-license" href="https://opensource.org/license/mit"
+              <a id="sheet-license" href="https://huggingface.co/m-a-p/SheetSage2"
+                title="SheetSage2 + MERT · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">SheetSage2</a>
+              <a id="mert-license" href="https://huggingface.co/m-a-p/MERT-v2-FullSong"
+                title="MERT · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">MERT</a>
+              <a id="vae-license" href="https://huggingface.co/m-a-p/YuE2-Vae"
+                title="YuE2 VAE · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">YuE2 VAE</a>
+              <a id="scrag-license" href="https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE"
                 title="ScragVAE · MIT" target="_blank" rel="noopener noreferrer">ScragVAE</a>
             </div>
             <div id="music-options">
@@ -196,6 +200,13 @@
               </div>
               <div id="catalog-search-row" hidden>
                 <input id="catalog-search" type="search" autocomplete="off" spellcheck="false">
+                <select id="catalog-language"></select>
+                <select id="catalog-size">
+                  <option value="" data-text="models.any_size"></option>
+                  <option value="1">≤ 1 GiB</option>
+                  <option value="4">≤ 4 GiB</option>
+                  <option value="8">≤ 8 GiB</option>
+                </select>
               </div>
               <div id="music-grid" class="package-grid"></div>
               <div id="panel-tts" role="tabpanel" aria-labelledby="tab-tts" class="package-grid" hidden></div>
@@ -204,6 +215,10 @@
               <p id="catalog-empty" class="hint" data-text="models.empty" hidden></p>
             </section>
             <div id="selected-models" hidden></div>
+            <details id="package-licenses" hidden>
+              <summary data-text="models.terms"></summary>
+              <div id="package-links" class="weight-licenses"></div>
+            </details>
             <label id="startup-row" hidden>
               <span data-text="models.start"></span>
               <select id="startup-model"></select>
@@ -277,6 +292,7 @@
       </div>
     </section>
   </main>
+  <script src="licenses.js"></script>
   <script src="locale.js"></script>
   <script src="translations.js"></script>
   <script src="strings.js"></script>

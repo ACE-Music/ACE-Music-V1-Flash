@@ -33,7 +33,7 @@
 
 <a id="models"></a>
 
-데스크톱 체험판에서는 한 화면에서 [노래, 음성, 효과음 모델](docs/MODELS.md)을 사용할 수 있습니다.
+데스크톱 앱에서는 한 화면에서 [노래, 음성, 효과음 모델](docs/MODELS.md)을 사용할 수 있습니다.
 
 ### Flash의 주요 기능
 
@@ -186,7 +186,7 @@ Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 �
 
 ## 라이선스
 
-이 저장소의 소스 코드는 [Apache License 2.0](../../../LICENSE)에 따라 라이선스됩니다. 모델 가중치는 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)에 따라 공개됩니다. 서드파티 구성 요소에는 각각의 라이선스가 적용되며, 목록은 [감사의 글과 서드파티 코드](docs/ACKNOWLEDGEMENTS.md)에서 확인할 수 있습니다.
+이 저장소의 소스 코드는 [Apache License 2.0](../../../LICENSE)에 따라 라이선스됩니다. Flash 가중치는 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)에 따라 공개됩니다. 서드파티 구성 요소에는 각각의 라이선스가 적용되며, 목록은 [감사의 글과 서드파티 코드](docs/ACKNOWLEDGEMENTS.md)에서 확인할 수 있습니다. [모델 패키지와 라이선스](../../catalog/models.md)
 
 <a id="citation"></a>
 

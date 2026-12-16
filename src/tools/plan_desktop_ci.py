@@ -18,6 +18,7 @@ FULL = CHECKS | PACKAGES | {"test-installer"}
 # The CLI serves these launcher assets through daemon/web_files.rs too.
 SHARED_LAUNCHER = {
     "src/desktop/launcher/locale.js",
+    "src/desktop/launcher/licenses.js",
     "src/desktop/launcher/model-picker.css",
     "src/desktop/launcher/ace-step.png",
     "src/desktop/launcher/ace.png",

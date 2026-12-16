@@ -91,6 +91,15 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
+    def test_language_control_follows_the_model_schema(self):
+        for spec in ({"type": "string"}, {"type": "enum", "values": ["zh", "en"]}):
+            pipe = self.pipeline("qwen3_tts", {"language": spec}, kind="tts")
+            request = dict(caption="你好", audiocpp_options={"language": "zh"})
+            options = pipe.normalize(request)["options"]
+            self.assertEqual(pipe.request(options)["options"]["language"], "zh")
+        with self.assertRaises(ValueError):
+            pipe.normalize(dict(request, audiocpp_options={"language": "unknown"}))
+
     def test_voice_choices_are_claimed_by_the_server(self):
         pipe = self.pipeline(
             "supertonic",

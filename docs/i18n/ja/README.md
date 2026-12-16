@@ -33,7 +33,7 @@
 
 <a id="models"></a>
 
-デスクトップ試用版では、同じ画面で[楽曲・音声・効果音のモデル](docs/MODELS.md)を使えます。
+デスクトップアプリでは、同じ画面で[楽曲・音声・効果音のモデル](docs/MODELS.md)を使えます。
 
 ### Flash の主な機能
 
@@ -186,7 +186,7 @@ Claude Code では、`/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`、�
 
 ## ライセンス
 
-このリポジトリのソースコードは [Apache License 2.0](../../../LICENSE) でライセンスされています。モデルの重みは [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) に基づいて公開されています。サードパーティのコンポーネントにはそれぞれのライセンスが適用され、[謝辞とサードパーティコード](docs/ACKNOWLEDGEMENTS.md) に一覧を掲載しています。
+このリポジトリのソースコードは [Apache License 2.0](../../../LICENSE) でライセンスされています。Flash の重みは [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) に基づいて公開されています。サードパーティのコンポーネントにはそれぞれのライセンスが適用され、[謝辞とサードパーティコード](docs/ACKNOWLEDGEMENTS.md) に一覧を掲載しています。 [モデルパッケージとライセンス](../../catalog/models.md)
 
 <a id="citation"></a>
 

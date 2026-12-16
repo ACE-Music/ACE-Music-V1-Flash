@@ -21,6 +21,8 @@ fn installed(asset: &Asset, directory: &Path) -> bool {
     !directory.is_symlink()
         && !binary.is_symlink()
         && directory.join("build.json").is_file()
+        && directory.join("LICENSE.audio.cpp").is_file()
+        && directory.join("NOTICES.audio.cpp").is_file()
         && directory.join("model_specs").is_dir()
         && asset.verify(&binary).is_ok()
 }
@@ -166,7 +168,7 @@ fn stage(
         .prefix(".install-")
         .tempdir_in(parent)?;
     unpack(asset, stage.path(), cancel, progress)?;
-    for name in ["build.json", "LICENSE.audio.cpp"] {
+    for name in ["build.json", "LICENSE.audio.cpp", "NOTICES.audio.cpp"] {
         fs::copy(catalog.join(name), stage.path().join(name))?;
     }
     let specs = stage.path().join("model_specs");
@@ -209,7 +211,12 @@ mod tests {
 
     fn fixture(root: &Path) -> Asset {
         fs::create_dir(root.join("model_specs")).unwrap();
-        for name in ["build.json", "LICENSE.audio.cpp", "model_specs/test.json"] {
+        for name in [
+            "build.json",
+            "LICENSE.audio.cpp",
+            "NOTICES.audio.cpp",
+            "model_specs/test.json",
+        ] {
             fs::write(root.join(name), b"{}").unwrap();
         }
         let path = root.join("engine.gz");
@@ -233,6 +240,12 @@ mod tests {
         let cancel = AtomicBool::new(false);
         stage(&asset, &root, catalog, &cancel, &mut |_| {}).unwrap();
         assert!(installed(&asset, &root.join(PIN)));
+        for name in ["LICENSE.audio.cpp", "NOTICES.audio.cpp"] {
+            assert_eq!(
+                fs::read(root.join(PIN).join(name)).unwrap(),
+                fs::read(catalog.join(name)).unwrap()
+            );
+        }
         assert!(root.join(PIN).join("model_specs/test.json").is_file());
         fs::rename(catalog.join("engine.gz"), catalog.join("offline")).unwrap();
         stage(&asset, &root, catalog, &cancel, &mut |_| {
