@@ -25,6 +25,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Kokoro needs the eSpeak NG library and dictionaries in the audio.cpp process.
+audiocpp = ["espeakng-loader==0.2.4"]
 # Apple silicon only; the markers leave this extra empty on Linux and Windows. mlx-dspark
 # is pinned exactly: backend/mlx/sampled_round.py replaces functions inside its sampled
 # decoding round, which a newer release may rearrange.

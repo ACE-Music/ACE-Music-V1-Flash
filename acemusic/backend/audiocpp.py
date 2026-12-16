@@ -14,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 from tempfile import TemporaryDirectory
@@ -136,6 +137,31 @@ class LocalConnection(HTTPConnection):
         self.sock.connect(self.host[5:])
 
 
+def server_environment(family, folder):
+    """Pass the managed phonemizer only to the server, preserving explicit overrides."""
+    env = os.environ.copy()
+    if family == "kokoro_tts":
+        try:
+            import espeakng_loader
+        except ImportError:
+            # External Python installations may already provide eSpeak NG.
+            return env
+        env.setdefault("AUDIOCPP_ESPEAK_LIBRARY", espeakng_loader.get_library_path())
+        if not env.get("AUDIOCPP_ESPEAK_DATA"):
+            # eSpeak silently falls back to the build machine's path when
+            # the managed venv path is too long. Use the server's private
+            # short-lived directory, keeping the required basename intact.
+            data = Path(espeakng_loader.get_data_path())
+            alias = folder / "espeak-ng-data"
+            try:
+                alias.symlink_to(data, target_is_directory=True)
+            except OSError:
+                # Windows installations can lack permission to create links.
+                shutil.copytree(data, alias)
+            env["AUDIOCPP_ESPEAK_DATA"] = str(alias)
+    return env
+
+
 class Server:
     def __init__(self, config):
         # Rust resolves the selected build. Never search cwd or PATH for executables.
@@ -193,6 +219,7 @@ class Server:
             self.child = subprocess.Popen(
                 [str(self.binary), "--config", str(path), "--no-ui"],
                 cwd=folder,
+                env=server_environment(entry["family"], folder),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 creationflags=NO_WINDOW,

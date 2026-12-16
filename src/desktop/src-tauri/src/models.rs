@@ -186,24 +186,29 @@ pub fn offer(request: &Request) -> Result<Value> {
         audio_bytes += engine.size;
         remaining += engine.size;
     }
-    let previews =
-        wanted
-            .audio
-            .iter()
-            .map(audio::Model::preview)
-            .chain(wanted.packages.iter().map(|package| {
-                let token = (wanted.hub.source == Source::HuggingFace)
-                    .then(|| wanted.hub.token.clone())
-                    .flatten();
-                package.preview(token)
-            }));
+    let mut unknown_size = false;
+    let previews = wanted
+        .audio
+        .iter()
+        .map(|model| {
+            model
+                .preview()
+                .map(|(id, total, left, pending)| (id, Some(total), left, pending))
+        })
+        .chain(
+            wanted
+                .packages
+                .iter()
+                .map(crate::audio_catalog::Selection::preview),
+        );
     for preview in previews {
         let (id, total, left, pending) = preview?;
-        if left > 0 {
+        if left > 0 || total.is_none() {
             missing.push(id);
         }
+        unknown_size |= total.is_none();
         remaining += left;
-        audio_bytes += total;
+        audio_bytes += total.unwrap_or_default();
         configure |= pending;
     }
     Ok(json!({
@@ -211,6 +216,7 @@ pub fn offer(request: &Request) -> Result<Value> {
         "repository": wanted.hub.repository,
         "path": wanted.root,
         "folders": missing,
+        "unknown_size": unknown_size,
         "needs_install": configure || wanted.extra.needs_install(&wanted.root),
         "bytes": audio_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
         "remaining_bytes": remaining,
@@ -351,6 +357,47 @@ mod tests {
             asset.size
         );
         assert!(crate::audio_engine::pending().unwrap().is_none());
+    }
+
+    #[test]
+    #[ignore = "requires the packaged catalog, a temporary HOME and a real Kokoro download"]
+    fn setup_downloads_kokoro_from_a_clean_install() {
+        let home = PathBuf::from(std::env::var_os("ACEMUSIC_TRIAL_ROOT").unwrap());
+        assert_eq!(std::env::var_os("HOME").unwrap(), home.as_os_str());
+        let id = "cpp-tts-kokoro_82m_q8_0";
+        let request: Request = serde_json::from_value(json!({
+            "path": home.join("models"), "source":"auto", "audiocpp":[id],
+            "sheetsage2":false, "addons_only":true,
+        }))
+        .unwrap();
+        let start = std::time::Instant::now();
+        let plan = offer(&request).unwrap();
+        eprintln!("Offer in {:?}: {plan}", start.elapsed());
+        assert!(
+            plan["folders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|name| name == id)
+        );
+        let downloads = Arc::new(Downloads::default());
+        downloads.start(request.clone());
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let status = downloads.status.lock().unwrap().clone();
+            if !status.running {
+                assert!(status.done, "{:?}", status.error);
+                break;
+            }
+            if start.elapsed().as_secs() > 300 {
+                downloads.stop();
+                panic!("Download timed out at {:?}", status.progress);
+            }
+        }
+        assert!(crate::audio_engine::ready());
+        assert!(audio::installed(&home.join("models")).contains(&id));
+        assert_eq!(offer(&request).unwrap()["remaining_bytes"], 0);
+        eprintln!("Installed and ready in {:?}", start.elapsed());
     }
 
     #[test]

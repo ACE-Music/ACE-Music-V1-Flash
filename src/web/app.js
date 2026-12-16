@@ -1622,6 +1622,8 @@ function generationModel(info) {
     const id=info.audiocpp||"audio.cpp";
     const names={supertonic:"Supertonic 3","moss-sfx":"MOSS SoundEffect v2",
       "flash-q4":"Flash · Q4","flash-q8":"Flash · Q8","flash-f16":"Flash · F16"};
+    const kokoro=id.match(/^cpp-tts-kokoro_82m_(q8_0|bf16)$/);
+    if(kokoro) return {label:"Kokoro 82M · "+kokoro[1].toUpperCase(),path:"audio.cpp"};
     const label=names[id]||id.replace(/^cpp-(tts|sfx|music)-/,"").replaceAll("_"," ")
       .replace(/\b[a-z]/g,char=>char.toUpperCase()).replace(/\bTts\b/g,"TTS");
     return {label,path:info.family||"audio.cpp"};

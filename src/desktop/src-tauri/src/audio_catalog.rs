@@ -10,6 +10,41 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{OnceLock, atomic::AtomicBool};
 
+// Resolve the common GGUF repository entirely offline. Never apply its
+// checksums to packages that explicitly pinned another revision.
+#[derive(serde::Deserialize)]
+struct Index {
+    repository: String,
+    revision: String,
+    files: BTreeMap<String, (u64, String)>,
+}
+
+fn indexed(
+    repository: &str,
+    revision: &str,
+    files: &[(String, String)],
+) -> Option<(&'static str, Vec<RemoteFile>)> {
+    static INDEX: OnceLock<Index> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../tools/audiocpp/gguf-index.json"))
+            .expect("embedded GGUF index")
+    });
+    if repository != index.repository || !(revision == "main" || revision == index.revision) {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for (remote, local) in files {
+        let (size, digest) = index.files.get(remote)?;
+        entries.push(RemoteFile {
+            path: local.clone(),
+            size: *size,
+            sha256: (digest.len() == 64).then(|| digest.clone()),
+            git_oid: (digest.len() == 40).then(|| digest.clone()),
+        });
+    }
+    Some((&index.revision, entries))
+}
+
 struct Package {
     card: Value,
     repository: String,
@@ -18,6 +53,7 @@ struct Package {
     root: PathBuf,
     // Upstream path and its location after the package's strip_prefix.
     files: Vec<(String, String)>,
+    indexed: Option<Vec<RemoteFile>>,
     recipe: Option<Value>,
 }
 
@@ -123,6 +159,11 @@ fn add_package(
     if files.is_empty() {
         return None;
     }
+    let metadata = indexed(repository, revision, &files);
+    let revision = metadata.as_ref().map_or(revision, |(pinned, _)| *pinned);
+    let size = metadata
+        .as_ref()
+        .map(|(_, entries)| entries.iter().map(|f| f.size).sum::<u64>());
     let root = Path::new("packages").join(target);
     let gguf: Vec<_> = files
         .iter()
@@ -213,7 +254,7 @@ fn add_package(
             recipe
         });
         let card = json!({"kind":kind,"family":family,"title":spec["display_name"],"status":spec["status"],
-            "package":id,"label":p["display_name"],"format":p["format"],"backend":device,
+            "package":id,"size":size,"label":p["display_name"],"format":p["format"],"backend":device,
             "repo":repository,"recommended":spec["ui"]["recommended_package"]==id || p["default"]==true,
             "download_only":recipe.is_none(),"gated":p["download"]["gated"].as_bool().unwrap_or(spec["package_defaults"]["download"]["gated"]==true)});
         items.insert(
@@ -227,6 +268,7 @@ fn add_package(
                     .replace(' ', "%20"),
                 root: root.clone(),
                 files: files.clone(),
+                indexed: metadata.as_ref().map(|(_, entries)| entries.clone()),
                 recipe,
             },
         );
@@ -362,6 +404,15 @@ impl Selection {
 
     fn present(&self) -> bool {
         let folder = self.directory.join(&self.package.root);
+        if let Some(files) = &self.package.indexed {
+            return files.iter().all(|file| {
+                let path = folder.join(&file.path);
+                !path.is_symlink()
+                    && path
+                        .metadata()
+                        .is_ok_and(|m| m.is_file() && m.len() == file.size)
+            });
+        }
         self.package.files.iter().all(|(_, name)| {
             folder
                 .join(name)
@@ -389,6 +440,10 @@ impl Selection {
         }
         let mut hub = Hub::new(Source::HuggingFace, token);
         hub.repository = package.repository.clone();
+        if let Some(files) = &package.indexed {
+            hub.revision = &package.download_revision;
+            return Ok((hub, files.clone(), folder));
+        }
         hub.revision = &package.revision;
         let listing = hub.list()?;
         let mut files = Vec::new();
@@ -409,17 +464,22 @@ impl Selection {
         Ok((hub, files, folder))
     }
 
-    pub fn preview(&self, token: Option<String>) -> Result<(&'static str, u64, u64, bool)> {
+    pub fn preview(&self) -> Result<(&'static str, Option<u64>, u64, bool)> {
         let configured = self.configured()?;
         if configured && self.present() {
-            return Ok((self.id, 0, 0, false));
+            return Ok((self.id, Some(0), 0, false));
         }
-        let (_, files, folder) = self.plan(token)?;
+        // Other repositories expose metadata only after authentication or
+        // network access. Resolve those when the user actually starts.
+        let Some(files) = &self.package.indexed else {
+            return Ok((self.id, None, 0, true));
+        };
+        let folder = self.directory.join(&self.package.root);
         let total = files.iter().map(|file| file.size).sum();
         Ok((
             self.id,
-            total,
-            fetch::preview_bytes(&folder, &files),
+            Some(total),
+            fetch::preview_bytes(&folder, files),
             !configured,
         ))
     }
@@ -469,6 +529,21 @@ mod tests {
             tasks(&json!({"family":"ditto","tasks":["sfx"]}), "portrait"),
             ["other"]
         );
+    }
+
+    #[test]
+    fn kokoro_plan_uses_pinned_metadata_without_contacting_the_hub() {
+        let files = vec![(
+            "Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf".to_owned(),
+            "kokoro-82m-q8_0.gguf".to_owned(),
+        )];
+        let (revision, entries) = indexed("audio-cpp/audio.cpp-gguf", "main", &files).unwrap();
+        assert_eq!(revision.len(), 40);
+        assert_eq!(entries[0].size, 189_550_976);
+        assert_eq!(entries[0].sha256.as_deref().unwrap().len(), 64);
+        assert_eq!(entries[0].path, files[0].1);
+        assert!(indexed("other/repo", "main", &files).is_none());
+        assert!(indexed("audio-cpp/audio.cpp-gguf", "another", &files).is_none());
     }
 
     #[test]
@@ -523,13 +598,13 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("ACEMUSIC_TEST_AUDIO_ROOT").unwrap());
         let id = "cpp-tts-pocket_tts_english_q8_0";
         let model = select(&root, &[id.into()]).unwrap();
-        let estimate = model[0].preview(None).unwrap();
+        let estimate = model[0].preview().unwrap();
         println!("Preview {estimate:?}");
-        assert!(estimate.1 < 500_000_000);
+        assert!(estimate.1.unwrap() < 500_000_000);
         model[0]
             .install(None, &AtomicBool::new(false), &mut |_| {})
             .unwrap();
         assert!(installed(&root).contains(&id));
-        assert_eq!(model[0].preview(None).unwrap().2, 0);
+        assert_eq!(model[0].preview().unwrap().2, 0);
     }
 }

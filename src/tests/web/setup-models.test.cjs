@@ -166,3 +166,32 @@ test('speech and effects share a download but only the chosen model starts', () 
   page.$('moss-sfx').checked = false;
   assert.equal(page.launchChoices().audiocpp, 'supertonic');
 });
+
+test('a stalled plan offers retry, then an unpriced package can start a download', async () => {
+  const page = setup();
+  page.onboarding.audio_models = { kokoro: { kind: 'tts', label: 'Kokoro 82M' } };
+  page.$('flash').checked = false;
+  page.$('kokoro').checked = true;
+  let expire;
+  Object.assign(page, {
+    setTimeout: callback => { expire = callback; },
+    clearTimeout() {},
+    invoke: () => new Promise(() => {}),
+  });
+  vm.runInContext(source.slice(source.indexOf('async function askOffer()'),
+    source.indexOf('function showDownloading(')), page);
+  const pending = page.askOffer();
+  expire();
+  await pending;
+  assert.equal(page.$('download').textContent, 'retry');
+  assert.equal(page.$('download').disabled, false);
+  page.invoke = async () => ({
+    folders: ['kokoro'], unknown_size: true, needs_install: true, remaining_bytes: 0, bytes: 0,
+  });
+  vm.runInContext('failure=null', page);
+  await page.askOffer();
+  assert.equal(page.$('download').disabled, false);
+  assert.equal(page.$('download').textContent, 'download.install');
+  assert.equal(page.$('download-size').textContent, '');
+  assert.equal(page.$('download-text').textContent, 'download.offer');
+});

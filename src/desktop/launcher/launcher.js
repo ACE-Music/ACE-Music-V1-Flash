@@ -536,11 +536,11 @@ function showModels(preferred) {
   const audio = audioSelections();
   if (audio.some(id => !onboarding.audio_models[id].download_only)) {
     const ready = inspection?.audio_engine_ready;
-    extras.push([`audio.cpp · ${onboarding.audio_pin}`, ready, ready]);
+    extras.push([`audio.cpp · ${onboarding.audio_pin}`, ready, ready, 'models.pending_engine']);
   }
   for (const id of audio) {
     const installed = inspection?.audiocpp?.includes(id);
-    extras.push([modelNames[id], installed, installed]);
+    extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
   }
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
@@ -561,7 +561,7 @@ function showModels(preferred) {
   if (!inspection) {
     note(notes, t('models.none'));
   } else if (!inspection.exists) {
-    note(notes, t('models.absent'), 'warning');
+    note(notes, t('models.create_folder'));
   } else {
     // File detection is independent of the managed runtime on a new computer.
     const found = (present, usable = present) => {
@@ -588,8 +588,9 @@ function showModels(preferred) {
           : t('models.substitute', { wanted: wanted.toUpperCase(), loads: inspection.loads.toUpperCase() }), 'warning');
       }
     }
-    for (const [name, present, usable] of extras) {
-      fact(list, name, ...found(present, usable));
+    for (const [name, present, usable, pending] of extras) {
+      if (!present && pending) fact(list, name, t(pending));
+      else fact(list, name, ...found(present, usable));
     }
   }
   $('begin').disabled = downloading || !ready;
@@ -654,7 +655,7 @@ const amount = (bytes) => (bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB
 
 // A failure is {kind, message} from the native side, or anything else as text.
 function showOffer(error = failure) {
-  const runtimeOnly = offer?.needs_install && !offer.remaining_bytes;
+  const runtimeOnly = offer?.needs_install && !offer.remaining_bytes && !offer.unknown_size;
   $('download-title').textContent = t(runtimeOnly ? 'download.runtime' : 'download.title');
   const kind = error?.kind || (error ? 'other' : null);
   const hubName = (error?.source || radio('source')) === 'modelscope' ? t('download.modelscope') : 'Hugging Face';
@@ -668,8 +669,10 @@ function showOffer(error = failure) {
     $('token-row').hidden = false;
     if (kind === 'private') $('token').focus();
   }
-  $('download').disabled = !offer || (!offer.remaining_bytes && !offer.needs_install);
-  $('download').textContent = t(runtimeOnly ? 'download.runtime' : offer?.needs_install ? 'download.install' : 'download.begin');
+  const retry = !offer && Boolean(error);
+  $('download').disabled = !retry && (!offer || (!offer.remaining_bytes && !offer.needs_install));
+  $('download').textContent = t(retry ? 'retry' : runtimeOnly ? 'download.runtime'
+    : offer?.needs_install ? 'download.install' : 'download.begin');
   if (!offer) {
     $('download-size').textContent = '';
     $('download-text').textContent = error ? t('download.unavailable') : t('download.asking');
@@ -677,30 +680,47 @@ function showOffer(error = failure) {
   }
   setRadio('source', offer.source);
   $('source-choices').hidden = addonsOnly();
-  $('download-size').textContent = offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
-  $('download-text').textContent = offer.remaining_bytes === 0
-    ? t('download.complete', { path: offer.path })
-    : t(offer.remaining_bytes < offer.bytes ? 'download.partly' : 'download.offer',
-      { folders: offer.folders.join(t('separator')), path: offer.path, remaining: amount(offer.remaining_bytes) });
+  // A partial size (e.g. just the engine) would understate the download.
+  $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
+  const folders = (offer.folders || []).map(id => onboarding.audio_models?.[id]?.label || modelNames[id] || id).join(t('separator'));
+  if (offer.folders?.includes('audio.cpp')) {
+    // The engine is installed separately from the user's weights folder.
+    $('download-text').textContent = t('download.selection') + ' · ' + folders;
+    return;
+  }
+  const message = offer.unknown_size ? 'download.offer' : !offer.remaining_bytes ? 'download.complete'
+    : offer.remaining_bytes < offer.bytes ? 'download.partly' : 'download.offer';
+  $('download-text').textContent = t(message, { folders, path: offer.path, remaining: amount(offer.remaining_bytes) });
 }
 
 async function askOffer() {
   if (downloading) return;
+  const question = ++asked;
   if (!playableModels().length && !audioSelections().length) {
     $('download-card').hidden = true;
     return;
   }
-  const question = ++asked;
   $('download-card').hidden = false;
   offer = null;
   showOffer();
+  let timer;
   try {
-    const answer = await invoke('models_offer', { request: downloadRequest() });
+    // Mixed native installs can still need a remote listing. A stalled hub
+    // must leave a working Retry action, never a permanently disabled button.
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject({ kind: 'unreachable', message: t('download.unavailable') }), 30000);
+    });
+    const answer = await Promise.race([invoke('models_offer', { request: downloadRequest() }), timeout]);
     if (question !== asked) return;
     offer = answer;
     showOffer();
   } catch (error) {
-    if (question === asked) showOffer(error);
+    if (question === asked) {
+      failure = error;
+      showOffer(error);
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -742,12 +762,16 @@ async function followDownload() {
   }
   showDownloading(false);
   if (status.path && !$('models').value.trim()) $('models').value = status.path;
-  await inspect();
   failure = status.error || null;
-  showOffer();
+  await inspect();
 }
 
 $('download').addEventListener('click', async () => {
+  if (!offer) {
+    failure = null;
+    await askOffer();
+    return;
+  }
   // Downloading into the default folder makes it the chosen one.
   if (!$('models').value.trim() && offer) $('models').value = offer.path;
   const request = downloadRequest();

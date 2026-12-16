@@ -66,6 +66,21 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(pipe.request(fixed)["options"]["duration_sec"], 210)
         self.assertNotIn("natural_duration", pipe.request(fixed)["options"])
 
+    def test_kokoro_uses_short_lived_dictionary_path_and_preserves_overrides(self):
+        data = self.root / ("long-" * 32) / "espeak-ng-data"
+        data.mkdir(parents=True)
+        (data / "phontab").write_bytes(b"dictionary")
+        loader = SimpleNamespace(get_library_path=lambda: "libespeak", get_data_path=lambda: str(data))
+        with patch.dict("sys.modules", espeakng_loader=loader), patch.dict("os.environ", {}, clear=True):
+            env = cpp.server_environment("kokoro_tts", self.folder)
+            self.assertEqual(env["AUDIOCPP_ESPEAK_LIBRARY"], "libespeak")
+            alias = Path(env["AUDIOCPP_ESPEAK_DATA"])
+            self.assertEqual(alias, self.folder / "espeak-ng-data")
+            self.assertEqual((alias / "phontab").read_bytes(), b"dictionary")
+            self.assertNotIn("AUDIOCPP_ESPEAK_DATA", cpp.server_environment("supertonic", self.folder))
+            with patch.dict("os.environ", AUDIOCPP_ESPEAK_DATA="custom"):
+                self.assertEqual(cpp.server_environment("kokoro_tts", self.folder)["AUDIOCPP_ESPEAK_DATA"], "custom")
+
     def test_pocket_voice_is_a_task_field_and_must_ship_with_the_package(self):
         pipe = self.pipeline("pocket_tts", {}, kind="tts", voices=["alba", "lola"])
         request = dict(caption="Read this")

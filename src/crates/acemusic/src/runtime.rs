@@ -311,7 +311,8 @@ impl Profile {
             Self::Step15 => &["step15"],
             Self::Step15Vllm => &["step15", "vllm"],
             // Flash uses the platform defaults resolved during installation.
-            Self::Flash | Self::AudioCpp => &[],
+            Self::Flash => &[],
+            Self::AudioCpp => &["audiocpp"],
         }
     }
 
@@ -830,7 +831,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let platform = extras(env::consts::OS, env::consts::ARCH)?;
     let hardware = crate::hardware::detect();
     let vendor = hardware.gpu().map(|gpu| gpu.vendor);
-    // audio.cpp owns GPU dependencies. The Python coordinator needs only base packages.
+    // audio.cpp owns GPU dependencies. Its Python extra supplies speech dictionaries.
     if profile != Profile::AudioCpp {
         refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
         refuse_cuda_for_amd(env::consts::OS, vendor)?;
