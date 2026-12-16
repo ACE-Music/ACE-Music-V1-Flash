@@ -141,7 +141,15 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String
         if !compatible(build.as_ref(), &selected) {
             bail!("Choose a build with support for this audio.cpp model and device");
         }
-        (version, executable(version))
+        let server = executable(version);
+        if version == PIN
+            && let Some(asset) = acemusic::audio_install::asset()?
+        {
+            asset
+                .verify(&server)
+                .context("Install the pinned audio.cpp engine in Setup")?;
+        }
+        (version, server)
     };
     if !path.is_absolute() || !path.is_file() {
         bail!(

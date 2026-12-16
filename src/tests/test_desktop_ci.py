@@ -1,8 +1,36 @@
 """Regressions for the native build matrix, including mixed and embedded changes."""
 
+import gzip
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
+from tools.build_desktop import engine_package
 from tools.plan_desktop_ci import build_matrix, FULL
+
+
+class EnginePackageTest(unittest.TestCase):
+    def test_local_and_release_catalog_reference_the_same_independent_engine(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            binary = b"standalone test engine"
+            (root / "audiocpp_server").write_bytes(binary)
+            digest = hashlib.sha256(binary).hexdigest()
+            output = root / "out"
+            archive = output / f"audio-metal-arm64-{digest}.gz"
+            local = json.loads(engine_package(root, output, None).read_text())
+            data = archive.read_bytes()
+            self.assertEqual(local["url"], archive.as_uri())
+            self.assertEqual(gzip.decompress(data), binary)
+            self.assertEqual(local["size"], len(data))
+            self.assertEqual(local["binary_size"], len(binary))
+            self.assertEqual(local["sha256"], digest)
+            remote = "https://example.org/engines/"
+            release = json.loads(engine_package(root, output, remote).read_text())
+            self.assertEqual(release, {**local, "url": remote + archive.name})
+            self.assertEqual(archive.read_bytes(), data)
 
 
 def pull_request(*paths):

@@ -5,13 +5,39 @@ Developer prerequisites: Rust, the platform's Tauri build dependencies, and
 """
 
 import argparse
+import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def engine_package(package, output, base_url):
+    """Keep discovery offline. Only the signed app chooses the engine URL and digest."""
+    server = package / "audiocpp_server"
+    with server.open("rb") as src:
+        digest = hashlib.file_digest(src, "sha256").hexdigest()
+    output.mkdir(parents=True, exist_ok=True)
+    archive = output / f"audio-metal-arm64-{digest}.gz"
+    with server.open("rb") as src, archive.open("wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=6, mtime=0) as dst:
+            shutil.copyfileobj(src, dst)
+    url = f"{base_url.rstrip('/')}/{archive.name}" if base_url else archive.as_uri()
+    info = {
+        "url": url,
+        "size": archive.stat().st_size,
+        "binary_size": server.stat().st_size,
+        "sha256": digest,
+    }
+    descriptor = output / "download.json"
+    descriptor.write_text(json.dumps(info), encoding="utf-8")
+    print(f"Separate audio.cpp engine: {archive}")
+    return descriptor
 
 
 def main():
@@ -24,7 +50,10 @@ def main():
     parser.add_argument("--bundles", help="Comma-separated Tauri formats, e.g. dmg or deb,rpm")
     parser.add_argument("--online-webview", action="store_true", help="Download missing WebView2 on Windows")
     parser.add_argument("--windows-sign-command", help="Command that signs the file given as %%1 (Windows)")
-    parser.add_argument("--audiocpp-dir", type=Path, help="Bundle a verified pinned Apple silicon audio.cpp build")
+    parser.add_argument("--audiocpp-dir", type=Path, help="Stage the pinned Metal catalog and a separate engine")
+    engine = parser.add_mutually_exclusive_group()
+    engine.add_argument("--audiocpp-url", help="HTTPS release directory for this build's engine asset")
+    engine.add_argument("--audiocpp-local", action="store_true", help="Local trials only. Read the separate engine on this Mac")
     args = parser.parse_args()
     target = args.target or subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
     suffix = ".exe" if "windows" in target else ""
@@ -59,17 +88,26 @@ def main():
         families = set(metadata["families"].split(","))
         if not {"ace_music", "supertonic", "moss_soundeffect"} <= families:
             parser.error("Missing an audio.cpp Setup model family")
-        # Tauri signs each executable inside the app before sealing its resources.
-        shutil.copy2(package / "audiocpp_server", sidecar.with_name(f"audiocpp_server-{target}"))
+        if args.audiocpp_url:
+            url = urlsplit(args.audiocpp_url)
+            if url.scheme != "https" or not url.hostname or url.query or url.fragment or url.username:
+                parser.error("Use an HTTPS release directory without query, credentials or fragment")
+        elif not args.audiocpp_local or os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
+            parser.error("Specify --audiocpp-url for distribution or --audiocpp-local for local trials")
+        server = package / "audiocpp_server"
+        subprocess.run(["lipo", str(server), "-verify_arch", "arm64"], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", str(server)], check=True)
+        output = sidecar.parent.parent / "target" / target / "engine"
+        descriptor = engine_package(package, output, args.audiocpp_url)
         resources = {}
         for item in ["build.json", "LICENSE.audio.cpp", *(f"model_specs/{f}.json" for f in sorted(families))]:
             if not (package / item).is_file():
                 parser.error(f"Missing audio.cpp resource {item}")
             resources[str(package / item)] = f"audiocpp/{item}"
-        config["bundle"] = {
-            "externalBin": ["binaries/acemusic", "binaries/audiocpp_server"],
-            "resources": resources,
-        }
+        resources[str(descriptor)] = "audiocpp/download.json"
+        config["bundle"] = {"resources": resources}
+    elif args.audiocpp_url or args.audiocpp_local:
+        parser.error("Specify --audiocpp-dir to prepare the catalog")
     bundles = args.bundles
     if os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
         # With the updater's signing key, each installer gets a .sig file and macOS an

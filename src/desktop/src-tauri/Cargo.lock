@@ -37,6 +37,7 @@ version = "0.2.2"
 dependencies = [
  "acemusic",
  "anyhow",
+ "flate2",
  "serde",
  "serde_json",
  "sys-locale",

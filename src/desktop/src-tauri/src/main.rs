@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A small native shell around the same page served to browser users.
 mod audio_catalog;
+mod audio_engine;
 mod audio_models;
 mod download;
 mod launch;
@@ -250,6 +251,7 @@ fn inspect_models(
             .and_then(acemusic::plan::Precision::parse),
     ));
     result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
     Ok(result)
 }
 

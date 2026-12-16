@@ -534,6 +534,10 @@ function showModels(preferred) {
   if (step10) extras.push(['ACE-Step 1.0', inspection?.weights.step10, inspection?.step10]);
   if (sheet) extras.push(['SheetSage2 + MERT', inspection?.weights.sheetsage2, inspection?.sheetsage2]);
   const audio = audioSelections();
+  if (audio.some(id => !onboarding.audio_models[id].download_only)) {
+    const ready = inspection?.audio_engine_ready;
+    extras.push([`audio.cpp · ${onboarding.audio_pin}`, ready, ready]);
+  }
   for (const id of audio) {
     const installed = inspection?.audiocpp?.includes(id);
     extras.push([modelNames[id], installed, installed]);

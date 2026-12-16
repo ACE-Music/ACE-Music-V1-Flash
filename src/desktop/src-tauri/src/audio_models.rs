@@ -1,6 +1,6 @@
 //! Setup and the standalone installer share pinned weights and recipe names.
 //! Only IDs cross the webview boundary. URLs and digests come from the package.
-use acemusic::audio_install::{PIN, executable, manifest_path};
+use acemusic::audio_install::catalog_path;
 use acemusic::fetch::{self, Hub, Progress, RemoteFile, Source};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -29,14 +29,13 @@ pub(super) struct Model {
 }
 
 fn catalog() -> BTreeMap<&'static str, Entry> {
-    let Ok(bytes) = fs::read(manifest_path(PIN)) else {
+    let Some(bytes) = catalog_path().and_then(|path| fs::read(path).ok()) else {
         return BTreeMap::new();
     };
     let build: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    if !executable(PIN).is_file()
-        || !build["revision"]
-            .as_str()
-            .is_some_and(|r| r.starts_with(PIN))
+    if !build["revision"]
+        .as_str()
+        .is_some_and(|r| r.starts_with(acemusic::audio_install::PIN))
         || !matches!(
             build["backend"].as_str(),
             Some("metal" | "cuda" | "vulkan" | "cpu" | "hip")

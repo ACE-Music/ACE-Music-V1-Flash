@@ -22,7 +22,9 @@ The first time, the desktop shows its setup steps before starting anything:
 
 Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B LM, 4B XL SFT DiT and official VAE. ScragVAE is optional. SheetSage2 + MERT transcribes reference songs. Each card links to its weight license.
 
-Choose **Songs**, **Speech** or **Sounds** in **Model files**. The Songs tab separates the recommended native models from audio.cpp. With the bundled audio.cpp engine, open **More models** to search its catalog by model or package. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. **More** also lists tools for other tasks. Cards marked **Download only** can save files locally but cannot start a session in the composer.
+Choose **Songs**, **Speech** or **Sounds** in **Model files**. The Songs tab separates the recommended native models from audio.cpp. Open **More models** to search its catalog by model or package. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. **More** also lists tools for other tasks. Cards marked **Download only** can save files locally but cannot start a session in the composer.
+
+The Apple silicon trial includes the model catalog so you can browse it offline. Setup adds the pinned audio.cpp engine to the download plan once, when you select a model that uses it. Native models and download-only packages skip it. Setup verifies the engine checksum before installation and reuses the installed build across app updates with the same engine. You can switch between compatible installed builds in advanced settings.
 
 On a fresh installation, choosing an audio.cpp generator replaces the initial Flash selection. Select Flash again to install both. Choices stay checked across tabs. Use **Start with** to choose which model loads first. Setup stores packages and generation recipes under `audio.cpp/` in your model folder.
 
@@ -226,10 +228,14 @@ is required: the music page and small installation screen are plain HTML/CSS/Jav
 cargo install tauri-cli --version '^2' --locked
 python src/tools/build_desktop.py --debug --no-bundle   # compile a local development build
 python src/tools/build_desktop.py                     # build native installers
-# Optional Apple silicon trial with the pinned server, its license and model specs.
-python src/tools/build_desktop.py --bundles app,dmg \
+# Local Apple silicon trial with an offline catalog and a separate engine.
+python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
   --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
 ```
+
+Keep the generated `audio-metal-arm64-*.gz` in `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` until the first install. The local trial references that file on the build machine. For a smaller local image, run `hdiutil convert -format ULMO -tasks 2 -o trial.dmg "$DMG"` on the ad hoc DMG. Verify the resulting image before use.
+
+For distribution, replace `--audiocpp-local` with `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"`. Publish the exact generated gzip file at that URL under its original filename before distributing the app. The signed app carries the URL, size and SHA-256 of the unpacked executable. The engine download uses no model hub tokens. Build and sign the engine separately, and keep old assets available for previous app versions.
 
 The script builds `acemusic`, stages the target-specific Tauri sidecar, and builds the
 desktop app from the same checkout. `--target` selects a Rust target. Build installers

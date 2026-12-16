@@ -149,6 +149,17 @@ pub fn failure(error: &anyhow::Error) -> Value {
     json!({"kind": kind, "source": source, "message": format!("{error:#}")})
 }
 
+impl Wanted {
+    // Download-only tools do not need a generation engine. A mixed selection
+    // shares one engine, even when its weights live in different repositories.
+    fn engine(&self) -> Result<Option<acemusic::audio_install::Asset>> {
+        if self.audio.is_empty() && !self.packages.iter().any(|p| p.launchable()) {
+            return Ok(None);
+        }
+        crate::audio_engine::pending()
+    }
+}
+
 /// What a download would fetch, without fetching it.
 pub fn offer(request: &Request) -> Result<Value> {
     let wanted = wanted(request)?;
@@ -170,6 +181,11 @@ pub fn offer(request: &Request) -> Result<Value> {
     }
     let mut audio_bytes = 0;
     let mut configure = false;
+    if let Some(engine) = wanted.engine()? {
+        missing.push("audio.cpp");
+        audio_bytes += engine.size;
+        remaining += engine.size;
+    }
     let previews =
         wanted
             .audio
@@ -239,6 +255,9 @@ impl Downloads {
                 downloads.status.lock().unwrap().path = Some(wanted.root.clone());
                 let mut progress =
                     |state: &Progress| downloads.status.lock().unwrap().progress = state.clone();
+                if let Some(engine) = wanted.engine()? {
+                    crate::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
+                }
                 if !wanted.files.is_empty() {
                     fetch::download(
                         &wanted.hub,
@@ -289,6 +308,50 @@ impl Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Run the test binary under Contents/MacOS with a disposable HOME and
+    // the built app's Resources. No model weights or live service required.
+    #[test]
+    #[ignore = "requires a thin macOS bundle and an empty temporary HOME"]
+    fn thin_bundle_installs_only_for_generation() {
+        let home = PathBuf::from(std::env::var_os("ACEMUSIC_TRIAL_ROOT").unwrap());
+        assert_eq!(std::env::var_os("HOME").unwrap(), home.as_os_str());
+        let engine_root = acemusic::audio_install::directory();
+        assert!(!engine_root.exists());
+        let mut request: Request = serde_json::from_value(json!({
+            "path": home.join("models"), "source":"huggingface",
+            "sheetsage2":false, "addons_only":true,
+        }))
+        .unwrap();
+        let catalog = audio::cards();
+        let cards = catalog.as_object().unwrap();
+        assert!(cards.contains_key("supertonic"));
+        let asset = crate::audio_engine::pending().unwrap().unwrap();
+        assert!(wanted(&request).unwrap().engine().unwrap().is_none());
+        let other = cards.iter().find(|(_, c)| c["kind"] == "other").unwrap().0;
+        request.audiocpp = vec![other.clone()];
+        assert!(wanted(&request).unwrap().engine().unwrap().is_none());
+        request.audiocpp = vec!["supertonic".into(), "moss-sfx".into()];
+        let plan = offer(&request).unwrap();
+        assert_eq!(
+            plan["folders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| **s == "audio.cpp")
+                .count(),
+            1
+        );
+        assert!(!engine_root.exists());
+        crate::audio_engine::install(&asset, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        assert!(crate::audio_engine::ready());
+        let second = offer(&request).unwrap();
+        assert_eq!(
+            plan["remaining_bytes"].as_u64().unwrap() - second["remaining_bytes"].as_u64().unwrap(),
+            asset.size
+        );
+        assert!(crate::audio_engine::pending().unwrap().is_none());
+    }
 
     #[test]
     fn returning_to_setup_can_install_both_addons_without_listing_flash() {

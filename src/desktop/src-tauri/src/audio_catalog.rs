@@ -1,6 +1,6 @@
 //! Same package source as audio.cpp's model manager. Read only the trusted
 //! engine's specs. The GUI sends IDs, never repository names or local paths.
-use acemusic::audio_install::{PIN, executable, manifest_path};
+use acemusic::audio_install::{PIN, catalog_path};
 use acemusic::fetch::{self, Hub, Progress, RemoteFile, Source};
 use acemusic::settings::valid_audiocpp_id;
 use anyhow::{Context, Result, ensure};
@@ -272,10 +272,9 @@ fn load(manifest: &Path) -> Result<BTreeMap<String, Package>> {
 fn catalog() -> &'static BTreeMap<String, Package> {
     static INDEX: OnceLock<BTreeMap<String, Package>> = OnceLock::new();
     INDEX.get_or_init(|| {
-        if !executable(PIN).is_file() {
-            return BTreeMap::new();
-        }
-        load(&manifest_path(PIN)).unwrap_or_default()
+        catalog_path()
+            .and_then(|path| load(&path).ok())
+            .unwrap_or_default()
     })
 }
 
@@ -334,6 +333,10 @@ pub fn launchable(id: &str) -> bool {
 }
 
 impl Selection {
+    pub fn launchable(&self) -> bool {
+        self.package.recipe.is_some()
+    }
+
     fn path(&self) -> PathBuf {
         self.directory.join(format!("{}.json", self.id))
     }
