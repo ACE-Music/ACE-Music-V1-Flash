@@ -12,6 +12,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Resolve common downloads offline and use the macOS system proxy. Keep compatible custom builds when reopening Setup. Switching interface language preserves drafts and voice choices.
 - Reduce motion in Settings. Cancelling Flash or ACE-Step 1.5 now sends the complete request ID to vLLM.
 - When updating, wait for the local service port to close even if the model stops answering during shutdown. If shutdown fails, the dialog shows the command error.
+- Windows waits for the service process to exit before replacing its executable. If installation fails, choose **Check for Updates** before quitting to retry without downloading again.
 
 ## 0.2.2
 
