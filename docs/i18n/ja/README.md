@@ -50,11 +50,12 @@
 
 **アプリをダウンロードします。** [最新リリース](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest) にインストーラーがあります。macOS 用は `.dmg`、Windows 用はセットアップ用の `.exe` または `.msi`、Linux 用は `.deb`、`.rpm`、`.AppImage` です。初回起動時に、GPU に合った構成を自動で選択し、モデルをダウンロードします。最新版を直接ダウンロード：[macOS（Apple シリコン）](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg) · [Windows](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Windows-x64-setup.exe) · [Linux AppImage](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Linux-x86_64.AppImage)。以降はアプリが自動でアップデートします。
 
-**macOS で「ACE Music」は壊れているため開けません、と表示される場合：** アプリはまだ Apple の署名を受けていません。アプリケーションフォルダに移動し、ターミナルで次のコマンドを実行してから、もう一度開いてください。
+**macOS で初めて開くとき**
 
-```sh
-xattr -cr "/Applications/ACE Music.app"
-```
+1. `.dmg` を開き、**ACE Music** を「アプリケーション」フォルダにドラッグして、そこから開きます。
+2. macOS がアプリを検証できないと表示されたら、入手元が信頼できることを確認してください。「システム設定」→「プライバシーとセキュリティ」で下にスクロールし、「このまま開く」をクリックします。macOS 14 では、Finder で **ACE Music** を右クリックして「開く」を選ぶこともできます。
+
+アプリが「壊れている」と表示された場合は、そのアプリを削除し、上記の公式リリースページから再度ダウンロードしてください。[Apple の説明](https://support.apple.com/ja-jp/102445)
 
 **ターミナルからもインストールできます。** 1 行のコマンドで、プログラム、Python 環境、GPU に合ったモデルをインストールします。
 

@@ -48,11 +48,12 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 
 **Download the app.** The [latest release](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest) has installers: `.dmg` for macOS, setup `.exe` or `.msi` for Windows, `.deb`, `.rpm` or `.AppImage` for Linux. The first launch picks the configuration for your GPU and downloads the models. Direct downloads of the newest version: [macOS (Apple silicon)](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg) · [Windows](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Windows-x64-setup.exe) · [Linux AppImage](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Linux-x86_64.AppImage). The app then updates itself.
 
-**macOS says "ACE Music" is damaged and can't be opened?** The app is not signed by Apple yet. Move it to Applications, run this in Terminal, then open it again:
+**First launch on macOS**
 
-```sh
-xattr -cr "/Applications/ACE Music.app"
-```
+1. Open the `.dmg`, drag **ACE Music** to **Applications**, then open it from there.
+2. If macOS can’t verify the app and you trust the download, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14, you can also right-click **ACE Music** in Finder and choose **Open**.
+
+If macOS says the app is **damaged**, delete that copy and download it again from the official release above. [Apple’s guide](https://support.apple.com/en-us/102445)
 
 **Or install from a terminal.** One line installs the program, its Python environment and the models for your GPU:
 
