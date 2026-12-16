@@ -1,4 +1,4 @@
-<p align="center"><img src="src/desktop/launcher/ace.png" alt="ACE Music" width="160"></p>
+<p align="center"><img src="docs/images/flash-logo.jpg" alt="ACE Music v1 Flash" width="160"></p>
 <h1 align="center">ACE Music V1 Flash</h1>
 <h3 align="center">Loop Is All You Need for SOTA Music Generation</h3>
 <p align="center">

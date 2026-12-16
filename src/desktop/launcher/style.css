@@ -27,7 +27,7 @@ fieldset { border:0; min-width:0 }
 /* Top: the name, and where in the four steps this is. */
 .top { display:flex; align-items:center; gap:32px; height:64px; padding:0 32px; border-bottom:1px solid var(--line) }
 /* The name and the language menu keep one line; in a narrow window a long step name wraps instead. */
-.brand { display:flex; align-items:center; gap:8px; flex:none; white-space:nowrap; font-weight:700; font-size:17px; letter-spacing:-.01em; margin-inline-end:auto }
+.brand { flex:none; white-space:nowrap; font-weight:700; font-size:17px; letter-spacing:-.01em; margin-inline-end:auto }
 .steps { display:flex; gap:28px }
 .steps button { position:relative; height:64px; padding:0; border:0; background:none; color:var(--faint); font:inherit; font-size:13px; line-height:1.25; cursor:pointer }
 .steps button:disabled { cursor:default; opacity:1 }
