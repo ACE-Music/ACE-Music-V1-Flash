@@ -22,6 +22,8 @@ The first time, the desktop shows its setup steps before starting anything:
 
 Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B LM, 4B XL SFT DiT and official VAE. ScragVAE is optional. SheetSage2 + MERT transcribes reference songs. Each card links to its weight license.
 
+If a download stays at 0% on macOS, check the active network’s **Proxies** settings. A Finder launch normally has no shell proxy variables. In that case, model downloads use the enabled system proxy for the destination protocol. For Hugging Face, check **Secure Web Proxy (HTTPS)** and retry. Local service connections stay direct.
+
 Choose **Songs**, **Speech** or **Sounds** in **Model files**. The Songs tab separates the recommended native models from audio.cpp. Open **More models** to search its catalog by model or package. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. **More** also lists tools for other tasks. Cards marked **Download only** can save files locally but cannot start a session in the composer.
 
 The Apple silicon trial includes the model catalog so you can browse it offline. Setup adds the pinned audio.cpp engine to the download plan once, when you select a model that uses it. Native models and download-only packages skip it. Setup verifies the engine checksum before installation and reuses the installed build across app updates with the same engine. You can switch between compatible installed builds in advanced settings.

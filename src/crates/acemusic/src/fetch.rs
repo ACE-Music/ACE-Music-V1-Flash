@@ -128,12 +128,20 @@ impl Hub {
         }
     }
 
+    fn download_proxy(&self) -> Option<ureq::Proxy> {
+        #[cfg(target_os = "macos")]
+        if self.endpoint.starts_with("http://") {
+            return mac_proxy::proxy("HTTP");
+        }
+        proxy()
+    }
+
     fn agent(&self) -> ureq::Agent {
         ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .http_status_as_error(false)
-            .proxy(proxy())
+            .proxy(self.download_proxy())
             .build()
             .into()
     }
@@ -168,7 +176,7 @@ impl Hub {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(5)))
             .http_status_as_error(false)
-            .proxy(proxy())
+            .proxy(self.download_proxy())
             .build()
             .into();
         agent.head(&self.endpoint).call().is_ok()
@@ -317,12 +325,21 @@ fn system_proxy() -> Option<ureq::Proxy> {
     ureq::Proxy::new(&proxy_server(&value("ProxyServer")?)?).ok()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) mod mac_proxy;
+
+#[cfg(target_os = "macos")]
+pub fn proxy() -> Option<ureq::Proxy> {
+    mac_proxy::proxy("HTTPS")
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn system_proxy() -> Option<ureq::Proxy> {
     None
 }
 
 /// The proxy to download through: the usual variables, else the system's setting.
+#[cfg(not(target_os = "macos"))]
 pub fn proxy() -> Option<ureq::Proxy> {
     static FOUND: std::sync::OnceLock<Option<ureq::Proxy>> = std::sync::OnceLock::new();
     FOUND
