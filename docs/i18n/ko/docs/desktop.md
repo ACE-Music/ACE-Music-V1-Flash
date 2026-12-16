@@ -18,11 +18,15 @@ ACE Music은 데스크톱 클라이언트, CLI, 서비스, 추론 코드를 하�
 
 1. **이 컴퓨터**: Python을 사용하지 않고 확인한 그래픽 카드, 그래픽 카드 메모리, 시스템 메모리를 보여줍니다.
 2. **모델 실행 방식**: 그래픽 카드에 맞춰 선택한 구성(언어 모델 정밀도, 스트리밍 또는 단계별 생성, 메모리 관련 옵션)을 보여줍니다. 해당 메모리 용량의 카드에서 실행해 본 적이 없는 구성에는 안내가 표시됩니다. Apple silicon에서는 스트리밍과 단계별 생성 중에서만 선택할 수 있습니다. "직접 선택"을 누르면 선택 항목이 열립니다. 변경한 설정은 사용자 지정 구성으로 저장되며, "권장 구성으로 돌아가기"를 누르면 사용자 지정 구성이 해제됩니다.
-3. **모델 파일**: `lm`(또는 `lm-int8`, `lm-int4`, `lm-fp8`, `lm-mxfp8`), `dit`, `decoder`가 들어 있는 폴더입니다. Apple silicon에서는 `lm`, `drafter`, `dit`, `decoder`가 들어 있어야 합니다. 이 화면은 폴더에서 찾은 파일을 보여주며, 선택한 정밀도의 모델이 설치되어 있지 않으면 대신 로드할 모델을 알려줍니다. 같은 단계의 **모델 다운로드**는 선택한 구성에서 로드할 모델을 Hugging Face 또는 ModelScope에서 해당 폴더로 다운로드합니다. 폴더를 선택하지 않았다면 기본 폴더를 사용합니다. 먼저 다운로드 크기를 보여주며, 중지하거나 중지한 지점부터 이어받을 수 있습니다. 비공개 저장소의 경우 액세스 토큰을 요청합니다. 토큰은 다운로드에만 사용하고 저장하지 않습니다.
+3. **모델 파일**: `lm`(또는 `lm-int8`, `lm-int4`, `lm-fp8`, `lm-mxfp8`), `dit`, `decoder`가 들어 있는 폴더입니다. Apple silicon에서는 `lm`, `drafter`, `dit`, `decoder`가 들어 있어야 합니다. 이 화면은 폴더에서 찾은 파일을 보여주며, 선택한 정밀도의 모델이 설치되어 있지 않으면 대신 로드할 모델을 알려줍니다. 같은 단계의 **모델 다운로드**는 선택한 구성에서 로드할 모델을 Hugging Face 또는 ModelScope에서 해당 폴더로 다운로드합니다. 폴더를 선택하지 않았다면 기본 폴더를 사용합니다. 크기를 알면 미리 보여주며, 중지하거나 중지한 지점부터 이어받을 수 있습니다. 비공개 저장소의 경우 액세스 토큰을 요청합니다. 토큰은 다운로드에만 사용하고 저장하지 않습니다.
 
 여러 모델을 한 번에 설치할 수 있습니다. ACE-Step 1.5의 기본 구성은 4B LM, 4B XL SFT DiT와 공식 VAE입니다. ScragVAE도 선택할 수 있습니다. SheetSage2 + MERT는 참조곡을 악보로 변환합니다. 각 카드 아래에서 가중치 라이선스를 확인할 수 있습니다.
 
-작곡 영역 옆의 모델 이름을 누르면 사용 가능한 구성이 표시됩니다. 구성을 선택하고 서비스 재시작을 확인하면 설명, 가사, 시드가 유지됩니다. 명령줄에서 지정한 모델은 화면에서 바꿀 수 없습니다.
+Apple Silicon 체험판은 [모델 목록](MODELS.md)을 오프라인으로 표시합니다. **노래**, **음성**, **효과음**에서 카드를 고르고 **더 많은 모델**에서 검색하세요. audio.cpp 생성 모델을 처음 설치할 때 공용 엔진을 받아 검증합니다. 기본 모델과 다운로드 전용 파일에는 엔진이 필요 없습니다.
+
+처음 설정할 때 audio.cpp 생성 모델을 고르면 기본 선택인 Flash가 해제됩니다. 둘 다 필요하면 Flash를 다시 선택하세요. 탭을 바꿔도 선택은 유지되며 시작할 모델을 고를 수 있습니다. 모델 폴더의 `audio.cpp/`에 패키지와 설정을 저장합니다. 편집기는 작업별 초안을 유지하고 라이브러리와 플레이어를 공유합니다.
+
+모델을 전환해도 설명, 가사, 시드가 유지됩니다. 명령줄에서 지정한 모델은 화면에서 바꿀 수 없습니다.
 
 "시작"을 누르면 선택한 설정을 `settings.json`의 `models`, `launch`, `onboarded`에 저장하고 그 설정으로 서비스를 시작합니다. 서비스가 설정을 적용하는 방식은 [서비스 가이드](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu)에 설명되어 있습니다. 이후 실행부터는 서비스로 바로 연결합니다. 네 번째 단계인 **시작**에서는 환경 설정과 서비스 시작 과정, 소요 시간, 로그를 보여줍니다.
 
@@ -150,7 +154,12 @@ ACEMUSIC_PYTHON="$PWD/.venv/bin/python" ./target/debug/acemusic serve
 cargo install tauri-cli --version '^2' --locked
 python src/tools/build_desktop.py --debug --no-bundle   # compile a local development build
 python src/tools/build_desktop.py                     # build native installers
+# Local Apple silicon trial with an offline catalog and a separate engine.
+python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
 ```
+
+로컬 체험판은 빌드한 Mac의 파일을 사용합니다. 처음 설치할 때까지 `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/`의 `audio-metal-arm64-*.gz`를 유지하세요. 배포 시 `--audiocpp-local` 대신 `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"`를 사용하세요. 엔진에 별도로 서명하고 생성한 압축 파일을 원래 이름으로 먼저 게시하세요. 이전 버전 파일도 유지하세요. 엔진을 받을 때 모델 토큰을 보내지 않으며 압축 해제 후 SHA-256을 검증합니다.
 
 이 스크립트는 `acemusic`을 빌드하고, 대상 플랫폼에 맞는 Tauri 사이드카를 배치한 다음, 같은 체크아웃에서 데스크톱 앱을 빌드합니다. `--target`으로 Rust 빌드 대상을 선택합니다. 설치 프로그램은 대상 OS에서 빌드해야 합니다. macOS 빌드에 성공해도 Windows나 Linux에서의 동작이 검증되지는 않습니다. 데스크톱은 별도의 Cargo 워크스페이스, 잠금 파일, 빌드 대상 디렉터리를 사용합니다. 따라서 Tauri 사이드카를 배치할 때 독립형 CLI 빌드 결과물을 덮어쓰지 않습니다. 저장소 루트에서 `cargo build --locked`를 실행하면 CLI만 빌드하며, 데스크톱이나 WebView 의존성은 필요하지 않습니다.
 

@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash에서 음성 합성용 Supertonic과 효과음용 MOSS로 전환하면 입력 항목도 바뀝니다." width="100%">
+  <img src="../../images/app-page.gif" alt="예시 라이브러리에서 노래의 Flash, 음성의 Kokoro 82M, 효과음의 MOSS로 바꾸면 입력 항목이 달라집니다." width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music은 음악 생성, 음성 합성, 효과음 제작을 위한 [다양한 오디오 모델](docs/MODELS.md)을 지원합니다.
+데스크톱 체험판에서는 한 화면에서 [노래, 음성, 효과음 모델](docs/MODELS.md)을 사용할 수 있습니다.
 
 ### Flash의 주요 기능
 

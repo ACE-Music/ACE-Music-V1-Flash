@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash から読み上げ用の Supertonic、効果音用の MOSS へ切り替えると、入力欄も変わります。" width="100%">
+  <img src="../../images/app-page.gif" alt="サンプルのライブラリで、楽曲の Flash、音声の Kokoro 82M、効果音の MOSS を順に選び、入力欄の変化を示します。" width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music は音楽生成、読み上げ、効果音制作に使える[さまざまな音声モデル](docs/MODELS.md)に対応しています。
+デスクトップ試用版では、同じ画面で[楽曲・音声・効果音のモデル](docs/MODELS.md)を使えます。
 
 ### Flash の主な機能
 

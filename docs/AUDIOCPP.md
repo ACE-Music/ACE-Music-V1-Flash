@@ -10,6 +10,10 @@ The recommended automatic backend stays selected until you change it. Use [audio
 
 The app keeps drafts separate by task. The library and export formats are shared. The adapter converts audio to 48 kHz stereo. For covers, LoRA, editable scores and retakes, switch back to the appropriate native model. Transcription, separation and voice cloning need different inputs and are outside this adapter.
 
+## Desktop preview
+
+Follow the [model guide](MODELS.md#install-and-switch) to install a model from its card. Setup shows the combined size when known. For other repositories it checks the files when you start the download. If a lookup fails, check access to Hugging Face and click **Retry**. The source build below is optional.
+
 ## Install from the project checkout
 
 Use Python 3.11 or newer, Git, CMake 3.20 or newer, Ninja and a C++ toolchain for your GPU. Point `--models` at the folder in Settings. For NVIDIA, change `metal` to `cuda` and install the CUDA development tools. Each `--add` is optional. Review the model licenses and [download sizes](../src/tools/audiocpp/catalog.json) first.

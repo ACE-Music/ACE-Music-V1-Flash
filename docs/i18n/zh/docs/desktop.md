@@ -18,11 +18,15 @@ ACE Music 的桌面客户端、CLI、服务和推理代码都在同一个仓库�
 
 1. **这台电脑**：显示显卡、显存和系统内存，检测过程无需 Python。
 2. **运行方式**：显示为这块显卡选择的配置，包括语言模型精度、流式或分阶段生成，以及节省显存的开关。如果配置尚未在相同显存容量的显卡上运行过，会显示提示。在 Apple 芯片上，只需选择流式或分阶段。点击“自己选择”可展开选项；修改后的选项会保存为自定义配置，点击“恢复推荐配置”可取消自定义。
-3. **模型文件**：选择存放 `lm`（或 `lm-int8`、`lm-int4`、`lm-fp8`、`lm-mxfp8`）、`dit` 和 `decoder` 的文件夹；Apple 芯片上则是 `lm`、`drafter`、`dit` 和 `decoder`。页面会显示找到的模型；如果所选精度的模型未安装，还会说明将改为加载哪个版本。同一步骤中的**下载模型**会从 Hugging Face 或 ModelScope 下载所选配置需要加载的模型，存入该文件夹；未选择文件夹时会使用默认文件夹。下载前会显示文件大小，下载可停止，并能从停止处继续。私有仓库需要访问令牌，令牌仅用于本次下载，不会保存。
+3. **模型文件**：选择存放 `lm`（或 `lm-int8`、`lm-int4`、`lm-fp8`、`lm-mxfp8`）、`dit` 和 `decoder` 的文件夹；Apple 芯片上则是 `lm`、`drafter`、`dit` 和 `decoder`。页面会显示找到的模型；如果所选精度的模型未安装，还会说明将改为加载哪个版本。同一步骤中的**下载模型**会从 Hugging Face 或 ModelScope 下载所选配置需要加载的模型，存入该文件夹；未选择文件夹时会使用默认文件夹。已知大小时会显示下载量，下载可停止，并能从停止处继续。私有仓库需要访问令牌，令牌仅用于本次下载，不会保存。
 
 首次设置可以同时安装多个模型。ACE-Step 1.5 默认使用 4B 语言模型、4B XL SFT DiT 和官方 VAE，可选社区版 ScragVAE。SheetSage2 + MERT 用于将参考歌曲转成乐谱。每张卡片下方都有权重许可链接。
 
-点击「创作」旁的模型名，查看本机可用的配置。选好后确认重启服务，页面会保留描述、歌词和种子。通过命令行指定的模型无法在页面切换。
+Apple 芯片 Mac 试用版可以离线浏览[模型目录](MODELS.md)。按「歌曲」「语音」「音效」选卡片，展开「更多模型」搜索。原生模型和仅下载的文件无需引擎。首次选择 audio.cpp 生成模型时，设置会添加并校验共享引擎，后续可复用。
+
+首次选择 audio.cpp 生成模型会取消默认勾选的 Flash。需要两者时可以重新勾选 Flash。跨标签保留选择，在「启动模型」里指定先加载哪个。模型包和配置存放在模型目录的 `audio.cpp/` 下。创作页按任务保留草稿，共用曲库和播放器。
+
+切换模型时，页面会保留描述、歌词和种子。通过命令行指定的模型无法在页面切换。
 
 点击“开始”会将选项保存到 `settings.json`（`models`、`launch`、`onboarded`），并按这些选项启动服务；服务应用选项的方式见[服务指南](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu)。以后启动时会直接进入服务。第四步**启动**会显示环境准备和服务启动的耗时与日志。
 
@@ -150,7 +154,12 @@ ACEMUSIC_PYTHON="$PWD/.venv/bin/python" ./target/debug/acemusic serve
 cargo install tauri-cli --version '^2' --locked
 python src/tools/build_desktop.py --debug --no-bundle   # compile a local development build
 python src/tools/build_desktop.py                     # build native installers
+# Local Apple silicon trial with an offline catalog and a separate engine.
+python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
 ```
+
+本机试用包会读取构建机上的引擎。首次安装前请保留 `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` 下的 `audio-metal-arm64-*.gz`。对外分发时，把 `--audiocpp-local` 换成 `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"`，并先按原文件名上传对应引擎压缩包。请单独签名引擎，为旧版本保留文件。应用会校验解压后的 SHA-256，下载引擎时不会发送模型仓库令牌。
 
 脚本会构建 `acemusic`，将对应目标平台的 Tauri sidecar 辅助程序放入待打包位置，再从同一份源码工作副本构建桌面应用。`--target` 用于选择 Rust 目标平台。安装包应在其目标操作系统上构建；macOS 构建成功不能验证 Windows 或 Linux 构建。桌面端有独立的 Cargo 工作区、锁定文件和目标目录，可防止 Tauri sidecar 的准备过程覆盖独立 CLI 的构建产物。在仓库根目录运行 `cargo build --locked` 只会构建 CLI，无需桌面端或 WebView 依赖。
 

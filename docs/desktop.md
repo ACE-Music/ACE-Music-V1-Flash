@@ -18,7 +18,7 @@ The first time, the desktop shows its setup steps before starting anything:
 
 1. **This computer**: the graphics card, its memory and the system memory, found without Python.
 2. **How the models will run**: the configuration chosen for the card (language-model precision, streamed or staged, the memory switches), with a note when it has not been run on a card of that size. On Apple silicon the only choice is streamed or staged. "Choose my own" opens the choices; a changed choice is saved as your own and "Back to the recommendation" drops it.
-3. **Model files**: the folder that holds `lm` (or `lm-int8`, `lm-int4`, `lm-fp8`, `lm-mxfp8`), `dit` and `decoder`; on Apple silicon `lm-mlx-4bit` (or `lm`), `drafter`, `dit` and `decoder`. The page says what it found there and, when the chosen precision is not installed, which one will be loaded instead. **Download the models** on the same step fetches what the chosen configuration loads, from Hugging Face or ModelScope, into that folder (or a default one when none is chosen); it shows the size first, can be stopped, and continues where it stopped. A private repository asks for an access token, which is used for the download and not saved.
+3. **Model files**: the folder that holds `lm` (or `lm-int8`, `lm-int4`, `lm-fp8`, `lm-mxfp8`), `dit` and `decoder`; on Apple silicon `lm-mlx-4bit` (or `lm`), `drafter`, `dit` and `decoder`. The page says what it found there and, when the chosen precision is not installed, which one will be loaded instead. **Download the models** on the same step fetches what the chosen configuration loads, from Hugging Face or ModelScope, into that folder (or a default one when none is chosen); it shows the size when known and lets you stop and resume. A private repository asks for an access token, which is used for the download and not saved.
 
 Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B LM, 4B XL SFT DiT and official VAE. ScragVAE is optional. SheetSage2 + MERT transcribes reference songs. Each card links to its weight license.
 
@@ -30,7 +30,7 @@ On a fresh installation, choosing an audio.cpp generator replaces the initial Fl
 
 In the composer, switch between **Songs**, **Speech** and **Sounds** above the editor. You can write a draft before choosing a model. Select an installed model and confirm the service restart, or open Setup to add one. The library and player stay shared. Voice, speed, tone and duration controls depend on the selected model.
 
-Click the model name next to **Compose** to see installed configurations. Pick one and confirm the service restart. The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
+The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
 
 "Start" saves the choices to `settings.json` (`models`, `launch`, `onboarded`) and starts the service with them; the service applies them as described in [the service guide](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu). Later launches go straight to the service. The fourth step, **Start**, shows the environment setup and the service start with the time taken and the log.
 

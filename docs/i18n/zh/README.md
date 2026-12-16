@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="从 Flash 切换到 Supertonic 朗读文本，再切换到 MOSS 生成音效，输入项随模型变化。" width="100%">
+  <img src="../../images/app-page.gif" alt="用示例曲库演示从歌曲 Flash 切到语音 Kokoro 82M，再切到音效 MOSS，输入项随模型变化。" width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music 支持多种用于音乐生成、语音合成和音效制作的[音频模型](docs/MODELS.md)。
+桌面试用版在同一创作页支持[歌曲、语音和音效等多种音频模型](docs/MODELS.md)。
 
 ### Flash 的主要功能
 

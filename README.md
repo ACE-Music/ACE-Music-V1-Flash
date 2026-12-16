@@ -28,12 +28,12 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="Switch from Flash to Supertonic for narration, then to MOSS for sound effects. The controls change with the model." width="100%">
+  <img src="docs/images/app-page.gif" alt="Flash in Songs, Kokoro 82M in Speech and MOSS in Sounds. The demo uses a sample library." width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music supports [a range of audio models](docs/MODELS.md) for music, text to speech and sound effects.
+The desktop preview supports [audio models for songs, speech and sound effects](docs/MODELS.md) in one workspace.
 
 ### What Flash can do
 
