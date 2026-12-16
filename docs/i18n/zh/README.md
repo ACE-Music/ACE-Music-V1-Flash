@@ -1,4 +1,4 @@
-<p align="center"><img src="../../images/flash-logo.jpg" alt="ACE Music v1 Flash" width="160"></p>
+<p align="center"><img src="../../../src/desktop/launcher/ace.png" alt="ACE Music" width="160"></p>
 <h1 align="center">ACE Music V1 Flash</h1>
 <h3 align="center">Loop Is All You Need for SOTA Music Generation</h3>
 <p align="center">
@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="从 Flash 切换到 Supertonic 朗读文本，再切换到 MOSS 生成音效，输入项随模型变化。" width="100%">
+  <img src="../../images/app-page.gif" alt="用示例曲库演示从歌曲 Flash 切到语音 Kokoro 82M，再切到音效 MOSS，输入项随模型变化。" width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music 支持多种用于音乐生成、语音合成和音效制作的[音频模型](docs/MODELS.md)。
+桌面应用在同一创作页支持[歌曲、语音和音效等多种音频模型](docs/MODELS.md)。
 
 ### Flash 的主要功能
 
@@ -188,7 +188,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 ## 许可证
 
-本仓库的源码采用 [Apache License 2.0](../../../LICENSE)。模型权重采用 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) 发布。第三方组件保留各自的许可证，详见[致谢与第三方代码](docs/ACKNOWLEDGEMENTS.md)。
+本仓库的源码采用 [Apache License 2.0](../../../LICENSE)。Flash 权重采用 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) 发布。第三方组件保留各自的许可证，详见[致谢与第三方代码](docs/ACKNOWLEDGEMENTS.md)。 [模型包与许可](../../catalog/models.md)
 
 <a id="citation"></a>
 

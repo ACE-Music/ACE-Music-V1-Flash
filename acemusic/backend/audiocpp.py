@@ -14,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 from tempfile import TemporaryDirectory
@@ -38,7 +39,7 @@ NUMBERS = {
     "guidance_scale": (0, 30),
     "stream_frames_per_event": (32, 768),
 }
-CHOICES = {"voice_id", "sampler_mode", "stream_chunk_policy", "generate_score", "enable_thinking"}
+CHOICES = {"language", "voice_id", "sampler_mode", "stream_chunk_policy", "generate_score", "enable_thinking"}
 MAX_REPLY = 256 * 1024 * 1024
 
 
@@ -74,7 +75,7 @@ def controls(params, streaming):
             field.update(min=max(low, item.get("min", low)), max=min(high, item.get("max", high)))
         elif key in CHOICES and kind == "enum" and item.get("values"):
             field["values"] = item["values"]
-        elif key == "negative_prompt" and kind == "string":
+        elif key in {"negative_prompt", "instruct", "language"} and kind == "string":
             field["max_length"] = 512
         elif key not in CHOICES or kind != "bool":
             continue
@@ -136,6 +137,31 @@ class LocalConnection(HTTPConnection):
         self.sock.connect(self.host[5:])
 
 
+def server_environment(family, folder):
+    """Pass the managed phonemizer only to the server, preserving explicit overrides."""
+    env = os.environ.copy()
+    if family == "kokoro_tts":
+        try:
+            import espeakng_loader
+        except ImportError:
+            # External Python installations may already provide eSpeak NG.
+            return env
+        env.setdefault("AUDIOCPP_ESPEAK_LIBRARY", espeakng_loader.get_library_path())
+        if not env.get("AUDIOCPP_ESPEAK_DATA"):
+            # eSpeak silently falls back to the build machine's path when
+            # the managed venv path is too long. Use the server's private
+            # short-lived directory, keeping the required basename intact.
+            data = Path(espeakng_loader.get_data_path())
+            alias = folder / "espeak-ng-data"
+            try:
+                alias.symlink_to(data, target_is_directory=True)
+            except OSError:
+                # Windows installations can lack permission to create links.
+                shutil.copytree(data, alias)
+            env["AUDIOCPP_ESPEAK_DATA"] = str(alias)
+    return env
+
+
 class Server:
     def __init__(self, config):
         # Rust resolves the selected build. Never search cwd or PATH for executables.
@@ -175,11 +201,16 @@ class Server:
             self.host = "unix:" + str(folder / "s")
         entry = {k: self.config[k] for k in ("family", "mode", "path", "session_options") if k in self.config}
         kind = self.config.get("kind", "music")
-        entry.update(id="output", task="tts" if kind == "tts" else "gen")
+        # MiniMax-H3 uses the generation API even for spoken prompts.
+        speech = kind == "tts" and entry["family"] != "minimax_h3"
+        entry.update(id="output", task="tts" if speech else "gen")
         config = dict(
             host=self.host, port=self.port, backend=self.config["backend"], threads=4, lazy_load=False, models=[entry]
         )
         spec = self.binary.parent / "model_specs" / (entry["family"] + ".json")
+        # Tauri seals the model specifications under Contents/Resources.
+        if not spec.is_file() and self.binary.parent.name == "MacOS":
+            spec = self.binary.parent.parent / "Resources" / "audiocpp" / "model_specs" / spec.name
         if spec.is_file():
             entry["model_spec_override"] = str(spec)
         path = folder / "server.json"
@@ -188,6 +219,7 @@ class Server:
             self.child = subprocess.Popen(
                 [str(self.binary), "--config", str(path), "--no-ui"],
                 cwd=folder,
+                env=server_environment(entry["family"], folder),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 creationflags=NO_WINDOW,
@@ -283,6 +315,14 @@ class Pipeline(WholeSong):
         self.params = self.server.start()
         try:
             self.fields = controls(self.params, self.streaming)
+            # Pocket TTS embeds different speakers in each language package.
+            if self.family in {"pocket_tts", "pocket_tts_small"} and config.get("voices"):
+                voices = config["voices"]
+                if not isinstance(voices, list) or not all(
+                    isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices
+                ):
+                    raise ValueError("Invalid Pocket TTS voice list")
+                self.fields["voice_id"] = dict(type="enum", values=voices, default=voices[0])
         except Exception:
             self.server.close()
             raise
@@ -356,10 +396,16 @@ class Pipeline(WholeSong):
             fields["natural_duration"] = True
         if self.family == "stable_audio":
             fields["prompt"] = caption
+        if self.family == "minimax_h3":
+            fields.update(height=32, width=32, return_video=False)
         if self.family in ("heartmula", "yue2"):
             fields["tags" if self.family == "heartmula" else "style"] = caption
             caption = lyrics
-        return {"text": caption, "options": fields}
+        request = {"text": caption, "options": fields}
+        if self.family in {"pocket_tts", "pocket_tts_small"} and "voice_id" in self.fields:
+            # The generic task endpoint reads this before preparing the session.
+            request["voice_id"] = fields.pop("voice_id", self.fields["voice_id"]["default"])
+        return request
 
     def render(self, session):
         options = session.options

@@ -114,8 +114,14 @@ test('ACE-Step has one selector and keeps both Flash tuning and CLI overrides', 
 
 test('the composer identifies the running model independently of pending settings', () => {
   const page = context();
+  page.lastInfo = { model: 'flash' };
   const button = page.$('generation-model');
   const details = page.$('model-details');
+  const licenses = page.$('model-license-links');
+  licenses.dataset = {};
+  licenses.replaceChildren = (...items) => { licenses.items = items; };
+  page.document.createElement = () => ({});
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../desktop/launcher/licenses.js'), 'utf8'), page);
   button.setAttribute = (key, value) => { button[key] = value; };
   const panel = page.$('model-switcher');
   panel.hidden = true;
@@ -128,6 +134,7 @@ test('the composer identifies the running model independently of pending setting
   assert.equal(button.hidden, true);
   page.showRunningModel({readiness:'ready', lm_backend:'mlx', audio_backend:'mlx', flash_precision:'4-bit'});
   assert.equal(button.textContent, 'Flash');
+  assert.match(licenses.items[0].href, /Flash\/blob\/main\/LICENSE$/);
   button.onclick();
   assert.equal(details.textContent, 'Flash LM → DiT → Decoder · MLX · 4-bit');
   assert.equal(button['aria-expanded'], 'true');
@@ -147,6 +154,10 @@ test('the composer identifies the running model independently of pending setting
     assert.equal(button.textContent, 'ACE-Step 1.5' + (xl ? ' XL' : '') + ' · ' + variant);
     assert.ok(details.textContent.startsWith('0.6B LM → ' + (xl ? '4B' : '2B')));
   }
+  page.showRunningModel({ model:'audiocpp', family:'kokoro_tts', audiocpp:'kokoro', audio_kind:'tts' });
+  assert.match(licenses.items[0].href, /audio\.cpp\/blob\/[a-f0-9]{40}\/LICENSE$/);
+  assert.match(licenses.items[1].href, /#kokoro_tts$/);
+  assert.match(licenses.items[2].href, /espeak-ng/);
 });
 
 test('LoRA uses the running model for discovery and retains tuning on load and unload', async () => {
@@ -354,6 +365,44 @@ test('audio.cpp respects the pin, saved build, compiled families and CLI ownersh
   assert.deepEqual(choices({model_source:'cli'}), []);
   found.audiocpp.versions=['other'];
   assert.deepEqual(choices({}), ['flash']);
+});
+
+test('task previews only offer matching models and do not restart the service', async () => {
+  const page = context();
+  const rows = [];
+  const calls = [];
+  const inventory = {
+    flash: true, step15: [],
+    audiocpp: {
+      recommended: 'stable', versions: ['stable'],
+      models: {supertonic: 'tts', 'moss-sfx': 'sfx'},
+    },
+  };
+  Object.assign(page, {
+    DESKTOP_CLIENT: true, t: key => key, serverText: String,
+    async api(path, data) {
+      calls.push([path, data]);
+      return {json: () => path === '/api/launch' ? {model: 'flash'} : inventory};
+    },
+  });
+  page.document.querySelector = () => null;
+  page.document.createElement = tag => ({
+    tag, append(value) { this.textContent = value; },
+  });
+  page.$('generation-model').setAttribute = () => {};
+  Object.assign(page.$('installed-models'), {
+    replaceChildren() { rows.length = 0; },
+    append(row) { rows.push(row); },
+  });
+  vm.runInContext(source.slice(source.indexOf('function generationModel('),
+    source.indexOf('const wholeSongModel=')), page);
+  for (const [task, name] of [['tts', 'Supertonic 3'], ['sfx', 'MOSS SoundEffect v2']]) {
+    await page.openTaskModels(task, true);
+    assert.deepEqual(rows.map(row => row.textContent), ['audio.cpp', name]);
+    assert.equal(page.$('add-task-model').hidden, false);
+  }
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(([path, data]) => !data && ['/api/launch', '/api/models/installed'].includes(path)));
 });
 
 test('speech and effects use the model fields and keep their drafts apart', () => {

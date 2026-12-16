@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A small native shell around the same page served to browser users.
+mod audio_catalog;
+mod audio_engine;
+mod audio_models;
 mod download;
 mod launch;
 mod menu_text;
@@ -144,6 +147,11 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
 /// Carry only known selections to Setup. The user still reviews the plan and starts the download.
 fn setup_target(url: &tauri::Url) -> String {
     let choices: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    if let Some(task) = choices.get("task")
+        && matches!(task.as_str(), "music" | "tts" | "sfx")
+    {
+        return format!("?task={task}#models");
+    }
     if let (Some(lm), Some(dit)) = (choices.get("step_lm"), choices.get("step_dit"))
         && acemusic::addons::Step15::new(lm, &[dit]).is_ok()
     {
@@ -233,14 +241,18 @@ fn inspect_models(
     window: tauri::WebviewWindow,
     path: String,
     precision: Option<String>,
-) -> Result<acemusic::models::Inspection, String> {
+) -> Result<serde_json::Value, String> {
     require_launcher(&window)?;
-    Ok(acemusic::models::inspect(
-        std::path::Path::new(path.trim()),
+    let root = std::path::Path::new(path.trim());
+    let mut result = serde_json::json!(acemusic::models::inspect(
+        root,
         precision
             .as_deref()
             .and_then(acemusic::plan::Precision::parse),
-    ))
+    ));
+    result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
+    Ok(result)
 }
 
 /// The native folder dialog. Async: the dialog must not block the window's thread.

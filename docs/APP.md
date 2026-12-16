@@ -34,16 +34,18 @@ The first time, the app goes through four steps before anything is installed:
 
 1. **This computer.** The graphics card, its memory and the system memory.
 2. **How the models will run.** The configuration chosen for that card. **Choose my own** opens the choices; **Back to the recommendation** drops yours.
-3. **Model files.** The folder that holds the models. **Download the models** fetches what the chosen configuration needs into that folder. It shows the size first, can be stopped, and continues where it stopped.
+3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads.
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
-The first start downloads Python packages and the models (12.8 GiB on a Mac), so it takes a while. Later starts go straight to the page. **Setup…** in the application menu opens the steps again.
+Choose **Songs**, **Speech** or **Sounds** before picking a model. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
+
+The first start downloads Python packages and the models, so it takes a while. Later starts go straight to the page. **Setup…** in the application menu opens the steps again.
 
 ## The screen
 
-<p align="center"><img src="images/app-page.png" width="900" alt="The page: Compose on the left, Library in the middle, Current song on the right, the player along the bottom"></p>
+<p align="center"><img src="images/app-page.png" width="900" alt="The page: Songs, Speech and Sounds on the left, Library in the middle, Current song on the right, the player along the bottom"></p>
 
-<p align="center"><b>The page after choosing an example.</b> <b>Compose</b> (left) takes the description and the lyrics, <b>Library</b> (middle) lists every song, <b>Current song</b> (right) shows the plan, the score and the timings of the song you selected, and the player runs along the bottom.</p>
+<p align="center">Choose <b>Songs</b>, <b>Speech</b> or <b>Sounds</b> on the left. The active model determines the inputs. The library, details and player are shared.</p>
 
 The top bar shows the state of the models and of the current song:
 
@@ -86,7 +88,7 @@ The song appears in the library and becomes the current song. The model first wr
 
 <p align="center"><b>The prompt library.</b> 200 examples in 30 languages, filtered by text, language and style. <b>Use</b> fills the description and the lyrics; a click on the text shows the lyrics first.</p>
 
-Three buttons at the top of **Compose**:
+Three buttons at the top of **Songs**:
 
 | Button | What it does |
 | --- | --- |
@@ -107,7 +109,7 @@ In **Current song**:
 | The title | Edit it to rename the song |
 | **Download** | Saves the song as FLAC (lossless), MP3 (320 kbps) or WAV (24-bit); choose the format beside it |
 | **Copy** | Copies the description or the lyrics |
-| **Reuse inputs** | Puts this song's description, lyrics and settings back into **Compose** |
+| **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
 | Bookmark | Saves this song's description and lyrics as a prompt |
 | **Change artwork** | Replaces the cover image with a PNG, JPEG or WebP of yours |
 | **Stage timings** | How long the language model, the DiT and the decoder took, and the log |
@@ -146,7 +148,7 @@ The play button under the score plays the notes alone, without the song.
 
 A cover keeps a song's melody and chords and gives it a new arrangement.
 
-1. Select the song in the library and press **Make a cover**, or drag it from the library onto **Reference song** in **Compose**.
+1. Select the song in the library and press **Make a cover**, or drag it from the library onto **Reference song** in **Songs**.
 2. Write a description of the new arrangement. When the lyrics box is empty, the original's lyrics are filled in; change them if you want.
 3. Press **Generate**.
 

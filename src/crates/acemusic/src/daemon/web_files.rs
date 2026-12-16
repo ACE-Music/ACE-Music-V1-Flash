@@ -1,13 +1,14 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 22] = [
+const STATIC_PATHS: [&str; 24] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
     "/profile.js",
     "/i18n.js",
     "/locale.js",
+    "/licenses.js",
     "/translations.js",
     "/score.js",
     "/score-worker.js",
@@ -24,6 +25,7 @@ const STATIC_PATHS: [&str; 22] = [
     "/ace-step.png",
     "/yue-mark.svg",
     "/logo.jpg",
+    "/ace.png",
 ];
 
 /// A name for the page files this program serves, sent with every reply. A page that was
@@ -64,6 +66,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/profile.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/profile.js"),
+        ),
+        "/licenses.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../desktop/launcher/licenses.js"),
         ),
         "/locale.js" => (
             "text/javascript; charset=utf-8",
@@ -132,6 +138,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/yue-mark.svg" => (
             "image/svg+xml",
             include_bytes!("../../../../desktop/launcher/yue-mark.svg"),
+        ),
+        "/ace.png" => (
+            "image/png",
+            include_bytes!("../../../../desktop/launcher/ace.png"),
         ),
         "/logo.jpg" => ("image/jpeg", include_bytes!("../../../../web/logo.jpg")),
         _ => return None,

@@ -1,4 +1,4 @@
-<p align="center"><img src="../../images/flash-logo.jpg" alt="ACE Music v1 Flash" width="160"></p>
+<p align="center"><img src="../../../src/desktop/launcher/ace.png" alt="ACE Music" width="160"></p>
 <h1 align="center">ACE Music V1 Flash</h1>
 <h3 align="center">Loop Is All You Need for SOTA Music Generation</h3>
 <p align="center">
@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash から読み上げ用の Supertonic、効果音用の MOSS へ切り替えると、入力欄も変わります。" width="100%">
+  <img src="../../images/app-page.gif" alt="サンプルのライブラリで、楽曲の Flash、音声の Kokoro 82M、効果音の MOSS を順に選び、入力欄の変化を示します。" width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music は音楽生成、読み上げ、効果音制作に使える[さまざまな音声モデル](docs/MODELS.md)に対応しています。
+デスクトップアプリでは、同じ画面で[楽曲・音声・効果音のモデル](docs/MODELS.md)を使えます。
 
 ### Flash の主な機能
 
@@ -186,7 +186,7 @@ Claude Code では、`/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`、�
 
 ## ライセンス
 
-このリポジトリのソースコードは [Apache License 2.0](../../../LICENSE) でライセンスされています。モデルの重みは [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) に基づいて公開されています。サードパーティのコンポーネントにはそれぞれのライセンスが適用され、[謝辞とサードパーティコード](docs/ACKNOWLEDGEMENTS.md) に一覧を掲載しています。
+このリポジトリのソースコードは [Apache License 2.0](../../../LICENSE) でライセンスされています。Flash の重みは [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) に基づいて公開されています。サードパーティのコンポーネントにはそれぞれのライセンスが適用され、[謝辞とサードパーティコード](docs/ACKNOWLEDGEMENTS.md) に一覧を掲載しています。 [モデルパッケージとライセンス](../../catalog/models.md)
 
 <a id="citation"></a>
 

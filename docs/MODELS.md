@@ -18,6 +18,7 @@ For a [cover](COVER.md), choose **ACE-Step 1.5** to work directly from a recordi
 | Task | Model and install ID | What to enter |
 | --- | --- | --- |
 | Music | Flash GGUF · `flash-q4`, `flash-q8`, `flash-f16` | Describe the song and add lyrics for vocals. Leave length blank on the recommended build for a full song. Q4 has the smallest download. |
+| Text to speech | Kokoro 82M · Q8_0 GGUF | For English narration, try `af_heart` at speed 1. The model is 181 MiB and offers 54 voices. |
 | Text to speech | Supertonic 3 · `supertonic` | Enter the exact words to read. Choose a voice and speed. The default recipe uses the CPU. |
 | Sound effects | MOSS-SoundEffect v2 · `moss-sfx` | Try “Rain on a train window, distant thunder”. Exclude voices with the negative prompt and set the length in seconds. |
 
@@ -25,7 +26,15 @@ The built-in C++ backend runs Flash. **audio.cpp** uses its own engine and weigh
 
 ## Install and switch
 
-1. Select one or more native models in **Setup**. You can add more later in **Settings**. On Apple silicon the four native families share MLX and read the original weights. See [installation and hardware](INSTALL.md).
-2. For the optional models, follow the [audio.cpp installation guide](AUDIOCPP.md). Use the same models folder as the app. Keep the recommended build unless you need a different version under **Settings → Advanced → Inference backend**.
-3. When the queue is empty, click the model name beside the composer heading, choose an installed model and confirm the service restart. Each task keeps a separate draft. The library is shared.
+Open **More models** to search by package ID or filter by language and known download size. Language tags describe a family. Check the selected variant for exact voice support. Open **Licenses** below your selection or in the running model menu to review terms. The index distinguishes generation recipes from downloads and flags unclear terms. [Model packages and licenses](catalog/models.md)
+
+1. Open **Setup → Model files**. Choose **Songs**, **Speech** or **Sounds**. The **ACE Music** group contains native models. Expand **More models** under **audio.cpp** to search its catalog. Cards marked **Download only** save files without enabling generation.
+2. For narration, select **Speech → Kokoro 82M → Q8_0 GGUF** and click **Download and install**. The first install includes the shared engine. If you selected several models, choose **Kokoro 82M** under **Start with** and click **Start**.
+3. In the editor, choose **Speech**, enter text, select a voice and click **Generate**. To switch, choose an installed model when the queue is empty and confirm the restart. Each tab keeps its draft. All three share the library.
 4. If a model is missing, check the model folder, installed build and device support. A model selected by a command-line launch flag stays locked until you restart the service without that flag.
+
+![Kokoro selected in Setup, with the engine and model ready to download](images/setup-kokoro.png)
+
+![Kokoro on the Speech tab with a completed 49.2-second narration ready to download as FLAC](images/kokoro-speech.png)
+
+[audio.cpp](AUDIOCPP.md) · [Installation](INSTALL.md)

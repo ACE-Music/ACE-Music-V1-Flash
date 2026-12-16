@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <link rel="icon" type="image/png" href="/ace.png">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
@@ -51,7 +52,7 @@
     </div>
   </aside>
   <header class="top">
-    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/logo.jpg" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition">v1 Flash</span></a>
+    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/ace.png" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition" id="flash-edition">v1 Flash</span></a>
     <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><span data-i18n="links.online">体验线上版</span><span aria-hidden="true">↗</span></a>
     <details class="model" id="model-chip" data-state="connecting">
       <summary><span class="lamp" aria-hidden="true"></span><span id="model-state" data-i18n="model.connecting">连接中</span><span id="backend" class="model-parts"></span></summary>
@@ -77,9 +78,15 @@
   </header>
   <main class="shell">
     <section class="compose" aria-labelledby="compose-title">
-      <div class="section-head">
+      <nav id="create-tasks" data-i18n-attr="aria-label:compose.title">
+        <button type="button" data-task="music" aria-pressed="true" data-i18n="create.music">歌曲</button>
+        <button type="button" data-task="tts" aria-pressed="false" data-i18n="create.tts">语音</button>
+        <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
+      </nav>
+      <div class="section-head" id="compose-tools">
         <div class="compose-heading">
           <h1 id="compose-title" data-i18n="compose.title">创作</h1>
+          <span id="engine-source" dir="ltr">ACE Music</span>
           <button type="button" id="generation-model" dir="ltr" hidden
             aria-expanded="false" aria-controls="model-switcher" data-i18n-attr="title:settings.generation_model"></button>
           <button type="button" id="lora-open" aria-haspopup="dialog" hidden>LoRA ＋</button>
@@ -91,8 +98,17 @@
       </div></div>
       <div id="model-switcher" hidden>
         <p id="model-details" dir="ltr"></p>
+        <div id="model-terms" class="hint" hidden>
+          <span data-i18n="models.terms">许可</span>
+          <span id="model-license-links"></span>
+        </div>
         <div id="installed-models" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
+        <button id="add-task-model" type="button" class="quiet" data-i18n="settings.setup" hidden>下载安装模型</button>
         <p id="switch-status" class="hint" role="status"></p>
+      </div>
+      <div id="task-preview" hidden>
+        <label><span id="draft-label"></span><textarea id="draft-caption" dir="auto" rows="8"></textarea></label>
+        <label id="draft-words"><span data-i18n="compose.lyrics">歌词</span><textarea id="draft-lyrics" dir="auto" rows="6" placeholder="[Verse]"></textarea></label>
       </div>
       <form id="form" novalidate>
         <div id="reference" class="reference">
@@ -423,6 +439,11 @@
         </div>
         <p id="launch-restart" class="hint" data-i18n="settings.launch.restart">运行方式在服务启动时生效；“保存并重启服务”会立即重启。启动时给出的选项（命令行参数、ACEMUSIC_ 环境变量）仍然优先：要去掉它们，请运行 acemusic service stop &amp;&amp; acemusic service start。</p>
       </section>
+      <section>
+        <label class="choice"><input type="checkbox" id="reduce-motion">
+          <span data-i18n="settings.reduce_motion">减少动画并关闭平滑滚动</span>
+        </label>
+      </section>
       <section id="desktop-settings" hidden>
         <h3 data-i18n="settings.desktop">桌面端</h3>
         <button type="button" id="model-setup" data-i18n="settings.setup">下载和安装模型</button>
@@ -655,6 +676,7 @@
     </div>
   </footer>
   <script src="/abcjs.js" defer></script>
+  <script src="/licenses.js"></script>
   <script src="/locale.js"></script>
   <script type="module" src="/app.js"></script>
 </body>

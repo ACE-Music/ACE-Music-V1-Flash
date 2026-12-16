@@ -1,4 +1,4 @@
-<p align="center"><img src="../../images/flash-logo.jpg" alt="ACE Music v1 Flash" width="160"></p>
+<p align="center"><img src="../../../src/desktop/launcher/ace.png" alt="ACE Music" width="160"></p>
 <h1 align="center">ACE Music V1 Flash</h1>
 <h3 align="center">Loop Is All You Need for SOTA Music Generation</h3>
 <p align="center">
@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash에서 음성 합성용 Supertonic과 효과음용 MOSS로 전환하면 입력 항목도 바뀝니다." width="100%">
+  <img src="../../images/app-page.gif" alt="예시 라이브러리에서 노래의 Flash, 음성의 Kokoro 82M, 효과음의 MOSS로 바꾸면 입력 항목이 달라집니다." width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music은 음악 생성, 음성 합성, 효과음 제작을 위한 [다양한 오디오 모델](docs/MODELS.md)을 지원합니다.
+데스크톱 앱에서는 한 화면에서 [노래, 음성, 효과음 모델](docs/MODELS.md)을 사용할 수 있습니다.
 
 ### Flash의 주요 기능
 
@@ -186,7 +186,7 @@ Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 �
 
 ## 라이선스
 
-이 저장소의 소스 코드는 [Apache License 2.0](../../../LICENSE)에 따라 라이선스됩니다. 모델 가중치는 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)에 따라 공개됩니다. 서드파티 구성 요소에는 각각의 라이선스가 적용되며, 목록은 [감사의 글과 서드파티 코드](docs/ACKNOWLEDGEMENTS.md)에서 확인할 수 있습니다.
+이 저장소의 소스 코드는 [Apache License 2.0](../../../LICENSE)에 따라 라이선스됩니다. Flash 가중치는 [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)에 따라 공개됩니다. 서드파티 구성 요소에는 각각의 라이선스가 적용되며, 목록은 [감사의 글과 서드파티 코드](docs/ACKNOWLEDGEMENTS.md)에서 확인할 수 있습니다. [모델 패키지와 라이선스](../../catalog/models.md)
 
 <a id="citation"></a>
 

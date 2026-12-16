@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/flash-logo.jpg" alt="ACE Music v1 Flash" width="160"></p>
+<p align="center"><img src="src/desktop/launcher/ace.png" alt="ACE Music" width="160"></p>
 <h1 align="center">ACE Music V1 Flash</h1>
 <h3 align="center">Loop Is All You Need for SOTA Music Generation</h3>
 <p align="center">
@@ -28,12 +28,12 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="Switch from Flash to Supertonic for narration, then to MOSS for sound effects. The controls change with the model." width="100%">
+  <img src="docs/images/app-page.gif" alt="Flash in Songs, Kokoro 82M in Speech and MOSS in Sounds. The demo uses a sample library." width="100%">
 </p>
 
 <a id="models"></a>
 
-ACE Music supports [a range of audio models](docs/MODELS.md) for music, text to speech and sound effects.
+The desktop app supports [audio models for songs, speech and sound effects](docs/MODELS.md) in one workspace.
 
 ### What Flash can do
 
@@ -177,7 +177,7 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 
 ## License
 
-The source code in this repository is licensed under the [Apache License 2.0](LICENSE). The model weights are released under the [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). Third-party components retain their respective licenses, listed in [Acknowledgements and third-party code](docs/ACKNOWLEDGEMENTS.md).
+The source code in this repository is licensed under the [Apache License 2.0](LICENSE). Flash weights are released under the [ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). Third-party components retain their respective licenses, listed in [Acknowledgements and third-party code](docs/ACKNOWLEDGEMENTS.md). [Model packages and licenses](docs/catalog/models.md)
 
 ## Citation
 

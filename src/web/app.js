@@ -92,11 +92,52 @@ const ICON={
   next:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.500 5H19v14h-2.500zM4 5l11 7-11 7z"/></svg>',
 };
 // While a song plays, the play bar glows with its low frequencies.
+const motion=$("reduce-motion");
+motion.checked=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+try {
+  const saved=localStorage.getItem("reduce-motion");
+  if(saved!==null) motion.checked=saved==="true";
+} catch { /* Use the system preference if storage is unavailable. */ }
+
+// Only opt in to instant vertical wheel steps. Leave pinch zoom, horizontal
+// gestures, native input controls and scrolling at the boundary to the browser.
+function instantWheel(event) {
+  if(event.defaultPrevented || !event.cancelable || event.ctrlKey || event.shiftKey ||
+     event.deltaX || !event.deltaY || event.target.closest("select,input")) return;
+  for(let node=event.target;node;node=node.parentElement) {
+    const max=node.scrollHeight-node.clientHeight;
+    if(max<=0 || !/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) continue;
+    const scale=event.deltaMode===1?18:event.deltaMode===2?node.clientHeight:1;
+    const next=Math.min(max,Math.max(0,node.scrollTop+event.deltaY*scale));
+    if(next===node.scrollTop) continue;
+    event.preventDefault();
+    node.scrollTo({top:next,behavior:"instant"});
+    break;
+  }
+}
+
+function motionPreference() {
+  document.documentElement.classList.toggle("reduce-motion",motion.checked);
+  if(motion.checked) document.addEventListener("wheel",instantWheel,{passive:false});
+  else document.removeEventListener("wheel",instantWheel);
+}
+motion.onchange=()=>{
+  motionPreference();
+  try { localStorage.setItem("reduce-motion",String(motion.checked)); } catch { /* session only */ }
+};
+motionPreference();
+
 let pulsing=false, glow=0;
 function pulse() {
-  if(pulsing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if(pulsing || motion.checked || $("settings-dialog").open) return;
   pulsing=true;
   const frame=()=>{
+    if(motion.checked || $("settings-dialog").open) {
+      pulsing=false;
+      glow=0;
+      document.querySelector(".playbar").style.removeProperty("--pulse");
+      return;
+    }
     const level=player.requested ? Math.min(1,Math.max(0,(player.bass()-0.45)/0.5)) : 0;
     // Rise at once with a hit, fall back slowly.
     glow=level>glow ? level : glow*0.9;
@@ -1250,7 +1291,7 @@ async function consume(event, version, token, replay=false) {
     if(submitted && !scoreShown) {
       scoreShown=true;
       $("score-panel").open=true;
-      $("score-panel").scrollIntoView({behavior:"smooth",block:"start"});
+      $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
     }
     rawABC=event.text.replace(/<\/?a?b?c?$/,"");
     requestScore(rawABC,false,token);
@@ -1618,7 +1659,16 @@ const MODEL_ICONS={
 // Use the running service only. A pending Settings edit or a song from the
 // library can refer to a different generator.
 function generationModel(info) {
-  if(info.model==="audiocpp") return {label:info.audiocpp||"audio.cpp",path:info.family||"audio.cpp"};
+  if(info.model==="audiocpp") {
+    const id=info.audiocpp||"audio.cpp";
+    const names={supertonic:"Supertonic 3","moss-sfx":"MOSS SoundEffect v2",
+      "flash-q4":"Flash · Q4","flash-q8":"Flash · Q8","flash-f16":"Flash · F16"};
+    const kokoro=id.match(/^cpp-tts-kokoro_82m_(q8_0|bf16)$/);
+    if(kokoro) return {label:"Kokoro 82M · "+kokoro[1].toUpperCase(),path:"audio.cpp"};
+    const label=names[id]||id.replace(/^cpp-(tts|sfx|music)-/,"").replaceAll("_"," ")
+      .replace(/\b[a-z]/g,char=>char.toUpperCase()).replace(/\bTts\b/g,"TTS");
+    return {label,path:info.family||"audio.cpp"};
+  }
   if(info.model==="ace-step-1.0") {
     return {label:"ACE-Step 1.0", path:"UMT5 → DiT → MusicDCAE + Vocoder"};
   }
@@ -1652,14 +1702,21 @@ function showRunningModel(info) {
   lora.className=info.lora ? "active" : "";
   button.hidden=!model;
   if(!model) {
+    if(previewTask) return;
     button.setAttribute("aria-expanded","false");
     $("model-switcher").hidden=true;
     return;
   }
   button.textContent=model.label;
+  const licenses=$("model-license-links");
+  const key=[info.model,info.family,info.step_vae,model.label].join("/");
+  if(licenses.dataset.model!==key) {
+    licenses.replaceChildren(...modelLicenses.running(info,model.label));
+    licenses.dataset.model=key;
+  }
   const backends=[...new Set([info.lm_backend,info.audio_backend].filter(Boolean))];
   const runtime=backends.map(name=>BACKEND_NAMES[name]||name).join(" / ");
-  details.textContent=[model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean).join(" · ");
+  details.textContent=[...new Set([model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean))].join(" · ");
 }
 // Offer complete local recipes only. In particular, never pair an installed
 // 1.5 LM with a DiT or VAE that would require a download.
@@ -1725,9 +1782,70 @@ function confirmSwitch(choice, launch) {
 }
 
 let modelScan=0;
-$("generation-model").onclick=async()=>{
+let previewTask=null;
+const taskDrafts=new Map();
+
+function storeDraft(kind,caption,lyrics,seed) {
+  try {
+    sessionStorage.setItem(draftKey+"-"+kind,JSON.stringify({caption,lyrics,seed}));
+  } catch { /* In-memory drafts still work without session storage. */ }
+}
+
+// A tab can be explored before its model is installed. During preview the
+// current engine stays loaded and its Generate button cannot submit the draft.
+function translateDraft(kind) {
+  const label=kind==="tts"?"task.text":kind==="sfx"?"task.effect":"compose.caption";
+  $("draft-label").textContent=t(label);
+  $("draft-caption").placeholder=t("create."+kind+"_hint");
+}
+
+function showTask(kind) {
+  const running=lastInfo?.audio_kind||"music";
+  const preview=kind!==running;
+  previewTask=preview ? kind : null;
+  $("flash-edition").hidden=kind!=="music" || lastInfo?.model!=="flash";
+  for(const tab of document.querySelectorAll("#create-tasks button")) {
+    tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
+  }
+  $("compose-tools").hidden=$("form").hidden=preview;
+  $("task-preview").hidden=!preview;
+  if(!preview) {
+    ++modelScan;
+    $("model-switcher").hidden=true;
+    $("generation-model").setAttribute("aria-expanded","false");
+    return;
+  }
+  let saved=taskDrafts.get(kind);
+  if(!saved) {
+    try {
+      saved=JSON.parse(sessionStorage.getItem(draftKey+"-"+kind));
+    } catch { /* Storage can be disabled in private windows. */ }
+  }
+  saved ||= {};
+  translateDraft(kind);
+  $("draft-caption").value=saved.caption||"";
+  $("draft-lyrics").value=saved.lyrics||"";
+  $("draft-words").hidden=kind!=="music";
+  openTaskModels(kind,true);
+}
+
+for(const tab of document.querySelectorAll("#create-tasks button")) {
+  tab.onclick=()=>showTask(tab.dataset.task);
+}
+$("task-preview").oninput=()=>{
+  if(!previewTask) return;
+  const draft={caption:$("draft-caption").value,lyrics:$("draft-lyrics").value};
+  taskDrafts.set(previewTask,draft);
+  storeDraft(previewTask,draft.caption,draft.lyrics,"-1");
+};
+$("generation-model").onclick=()=>openTaskModels(lastInfo?.audio_kind||"music",false);
+async function openTaskModels(requested,preview) {
   const panel=$("model-switcher");
-  panel.hidden=!panel.hidden;
+  panel.hidden=!preview && !panel.hidden;
+  $("model-terms").hidden=preview;
+  $("model-details").hidden=preview;
+  const add=$("add-task-model");
+  add.hidden=true;
   $("generation-model").setAttribute("aria-expanded",String(!panel.hidden));
   const scan=++modelScan;
   if (panel.hidden) return;
@@ -1744,27 +1862,33 @@ $("generation-model").onclick=async()=>{
     }
     const found=await (await api("/api/models/installed")).json();
     if (scan!==modelScan) return;
+    add.hidden=!DESKTOP_CLIENT;
+    add.onclick=()=>{
+      const {caption,lyrics,seed}=$("form").elements;
+      storeDraft(lastInfo?.audio_kind||"music",caption.value,lyrics.value,seed.value);
+      location.assign("/__desktop/setup?task="+requested);
+    };
     status.textContent="";
     const current={model:"flash",step_vae:"official",...launch};
     const choices=installedChoices(found,launch);
     const task=choice=>choice.model==="audiocpp"?found.audiocpp.models[choice.audiocpp]:"music";
-    const order=["music","tts","sfx"];
+    const matching=choices.filter(choice=>task(choice)===requested);
+    if(!matching.length) status.textContent=t("create.missing");
     let previous;
-    choices.sort((a,b)=>order.indexOf(task(a))-order.indexOf(task(b)));
-    for (const choice of choices) {
-      const kind=task(choice);
-      if(found.audiocpp && previous!==kind) {
+    for (const choice of matching) {
+      const source=choice.model==="audiocpp"?"audio.cpp":"ACE Music";
+      if(previous!==source) {
         const heading=document.createElement("h4");
-        heading.textContent=t("task."+kind);
+        heading.textContent=source;
         list.append(heading);
       }
-      previous=kind;
+      previous=source;
       const row=document.createElement("button");
       row.type="button";
       row.dir="ltr";
       const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
       if(logo) row.append(logo.cloneNode());
-      row.append(switchLabel(choice));
+      row.append(choice.model==="audiocpp"?generationModel(choice).label:switchLabel(choice));
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
         row.setAttribute("aria-current","true");
         row.disabled=true;
@@ -1916,7 +2040,7 @@ function audioTaskFields(info) {
   const label=caption.closest("label").querySelector("span");
   label.dataset.i18n=title;
   label.textContent=t(title);
-  caption.placeholder=music?t("compose.caption.placeholder"):t(title);
+  caption.placeholder=music?t("compose.caption.placeholder"):t("create."+kind+"_hint");
   lyrics.closest("label").hidden=lyrics.disabled=!info.supports_lyrics;
   for(const id of ["random","prompts-open","prompt-save"]) $(id).hidden=!music;
   $("plan-editor").hidden=!info.supports_duration;
@@ -1933,7 +2057,8 @@ function audioTaskFields(info) {
   box.dataset.signature=signature;
   box.dataset.recipe=info.audiocpp;
   box.replaceChildren();
-  const names={voice_id:"task.voice",speed:"task.speed",negative_prompt:"task.negative",
+  const names={instruct:"create.tone",voice_id:"task.voice",speed:"task.speed",negative_prompt:"task.negative",
+    language:"meta.language",temperature:"sampling.temperature",top_k:"sampling.top_k",
     num_inference_steps:"task.steps",num_steps:"task.steps",loop_depth:"settings.loop_depth",
     guidance_scale:"compose.cfg",sampler_mode:"compose.sampler",generate_score:"task.score",
     stream_chunk_policy:"task.window",stream_frames_per_event:"task.frames",enable_thinking:"task.thinking"};
@@ -1987,6 +2112,16 @@ function showModelReadiness(info) {
   showGenerationControls(info);
   showReference();
   showRunningModel(info);
+  const kind=info.audio_kind||"music";
+  $("engine-source").textContent=info.model==="audiocpp"?"audio.cpp":"ACE Music";
+  $("form").dataset.task=kind;
+  $("flash-edition").hidden=Boolean(previewTask) || info.model!=="flash";
+  if(!previewTask || previewTask===kind) {
+    if(previewTask) showTask(kind);
+    for(const tab of document.querySelectorAll("#create-tasks button")) {
+      tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
+    }
+  }
   const readiness=info.readiness??"ready";
   modelReady=mode==="live"&&readiness==="ready";
   // What is loaded, as the service reports it: in the bar an icon and a short value each,
@@ -2152,6 +2287,11 @@ function renderText() {
   showGenerationProgress();
   // Text that depends on state is set by the code that owns the state.
   if(lastInfo) showModelReadiness(lastInfo); else changeState(currentState);
+  if(previewTask) {
+    // Keep unsent input, focus and selection intact across a language change.
+    translateDraft(previewTask);
+    openTaskModels(previewTask,true);
+  }
   showAudio(...audioView);
   showScore(score.wanted?"playing":"paused",score.position,score.model?.limit||0);
   drawTimeline();
@@ -2291,7 +2431,7 @@ async function showSongScore() {
     if(result.source!=="song") scoreTranscribed=true;
     score.update(result.abc,true,false);
     $("score-panel").open=true;
-    $("score-panel").scrollIntoView({behavior:"smooth",block:"start"});
+    $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
     error(t(result.source==="song"?"cover.own":"cover.ready",{took:result.transcribe_seconds}));
   } catch(e) { error(e.message); }
   finally { showScoreActions(); }
@@ -2742,8 +2882,7 @@ async function showAudioEngines(launch) {
     $("audio-guide").hidden=!custom;
     $("audio-recipe-row").hidden=!custom||!recipe.value;
     $("audio-builds").hidden=!custom||!versions.length;
-    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide,#model-setup")) {
-      if(element.id==="model-setup" && !DESKTOP_CLIENT) continue;
+    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide")) {
       element.hidden=custom;
     }
     if(custom) model.value="audiocpp";
@@ -2773,6 +2912,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-setup").onclick=()=>location.assign("/__desktop/setup?add=sheet");
   $("model-setup").onclick=()=>{
     const family=$("launch-model").value;
+    if(family==="audiocpp") return location.assign("/__desktop/setup");
     const choice=family==="ace-step-1.0" ? {add:"step10"} : family==="yue2" ? {add:"yue2"} : family==="ace-step-1.5" ? stepRecipe() : {add:"flash"};
     location.assign("/__desktop/setup?"+new URLSearchParams(choice));
   };

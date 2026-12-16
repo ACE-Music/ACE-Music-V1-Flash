@@ -311,7 +311,8 @@ impl Profile {
             Self::Step15 => &["step15"],
             Self::Step15Vllm => &["step15", "vllm"],
             // Flash uses the platform defaults resolved during installation.
-            Self::Flash | Self::AudioCpp => &[],
+            Self::Flash => &[],
+            Self::AudioCpp => &["audiocpp"],
         }
     }
 
@@ -645,7 +646,12 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
     progress("Installing uv for ACE Music (shell configuration stays unchanged)…");
     let extension = if cfg!(windows) { "ps1" } else { "sh" };
     let url = format!("https://astral.sh/uv/{UV_VERSION}/install.{extension}");
-    let script = ureq::get(&url)
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(crate::fetch::proxy())
+        .build()
+        .into();
+    let script = agent
+        .get(&url)
         .call()
         .context("Could not download the official uv installer")?
         .body_mut()
@@ -668,6 +674,8 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
     command
         .arg(&installer)
         .env("UV_UNMANAGED_INSTALL", root.join("tools"));
+    #[cfg(target_os = "macos")]
+    crate::fetch::mac_proxy::installer(&mut command);
     run(&mut command, progress)?;
     fs::remove_file(installer)?;
     if !uv_compatible(&private) {
@@ -830,7 +838,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let platform = extras(env::consts::OS, env::consts::ARCH)?;
     let hardware = crate::hardware::detect();
     let vendor = hardware.gpu().map(|gpu| gpu.vendor);
-    // audio.cpp owns GPU dependencies. The Python coordinator needs only base packages.
+    // audio.cpp owns GPU dependencies. Its Python extra supplies speech dictionaries.
     if profile != Profile::AudioCpp {
         refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
         refuse_cuda_for_amd(env::consts::OS, vendor)?;
@@ -954,6 +962,8 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let mut sync = Command::new(uv);
     isolate(&mut sync);
     managed_python(&mut sync);
+    #[cfg(target_os = "macos")]
+    crate::fetch::mac_proxy::installer(&mut sync);
     sync.current_dir(&project)
         .args([
             "sync",
