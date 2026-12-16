@@ -32,7 +32,57 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 
 /// A release downloaded and verified, waiting to be installed (now, or when the client quits).
 #[derive(Default)]
-pub struct Pending(Mutex<Option<(Update, Vec<u8>)>>);
+pub struct Pending(Mutex<Download<(Update, Vec<u8>)>>);
+
+/// After a failed install, keep the verified bytes in this process. Quitting
+/// must not retry a failed installation behind the user's back.
+#[derive(Default)]
+enum Download<T> {
+    #[default]
+    Empty,
+    Ready(T),
+    Retry(T),
+}
+
+impl<T> Download<T> {
+    fn package(&self) -> Option<&T> {
+        match self {
+            Self::Empty => None,
+            Self::Ready(package) | Self::Retry(package) => Some(package),
+        }
+    }
+
+    fn defer(&mut self) {
+        *self = match std::mem::take(self) {
+            Self::Retry(package) => Self::Ready(package),
+            other => other,
+        };
+    }
+}
+
+/// Take exclusive ownership before stopping the service. The exit callback
+/// can run during installation, so never hold the lock across either call.
+fn try_install<T>(
+    pending: &Mutex<Download<T>>,
+    restart: bool,
+    install: impl FnOnce(&T) -> Result<(), String>,
+) -> Result<(), String> {
+    let package = {
+        let mut slot = pending.lock().unwrap();
+        if !restart && matches!(*slot, Download::Retry(_)) {
+            return Ok(());
+        }
+        match std::mem::take(&mut *slot) {
+            Download::Empty => return Ok(()),
+            Download::Ready(package) | Download::Retry(package) => package,
+        }
+    };
+    if let Err(error) = install(&package) {
+        *pending.lock().unwrap() = Download::Retry(package);
+        return Err(error);
+    }
+    Ok(())
+}
 
 /// What started a check. At start, finding nothing and failing are not reported, and a
 /// version the user skipped is not offered again.
@@ -93,21 +143,6 @@ fn message(app: &AppHandle, text: String, kind: MessageDialogKind) {
         .blocking_show();
 }
 
-/// Two buttons; whether the first was chosen.
-fn ask(app: &AppHandle, text: String, yes: String, no: String) -> bool {
-    let answer = app
-        .dialog()
-        .message(text)
-        .title("ACE Music")
-        .buttons(MessageDialogButtons::OkCancelCustom(yes.clone(), no))
-        .blocking_show_with_result();
-    match answer {
-        MessageDialogResult::Custom(choice) => choice == yes,
-        MessageDialogResult::Ok => true,
-        _ => false,
-    }
-}
-
 fn run(app: &AppHandle, trigger: Trigger) {
     let current = app.package_info().version.to_string();
     let labels = app.state::<Current>();
@@ -117,7 +152,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
         .0
         .lock()
         .unwrap()
-        .as_ref()
+        .package()
         .map(|(update, _)| update.version.clone());
     if let Some(version) = waiting {
         if trigger == Trigger::Asked {
@@ -156,7 +191,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
         match download(app, &update, false) {
             Ok(bytes) => {
                 let version = update.version.clone();
-                *app.state::<Pending>().0.lock().unwrap() = Some((update, bytes));
+                *app.state::<Pending>().0.lock().unwrap() = Download::Ready((update, bytes));
                 offer_restart(app, &version);
             }
             Err(error) => eprintln!("Update download failed: {error}"),
@@ -184,7 +219,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
         MessageDialogResult::Custom(choice) if choice == install => {
             let result = download(app, &update, true).and_then(|bytes| {
                 let version = update.version.clone();
-                *app.state::<Pending>().0.lock().unwrap() = Some((update, bytes));
+                *app.state::<Pending>().0.lock().unwrap() = Download::Ready((update, bytes));
                 if generating(app) {
                     // Asked to install, but a song is in progress: let the user decide.
                     offer_restart(app, &version);
@@ -219,7 +254,19 @@ fn offer_restart(app: &AppHandle, version: &str) {
     );
     let now = labels.fill("update_restart_now", &[]);
     let on_quit = labels.fill("update_on_quit", &[]);
-    if ask(app, text, now, on_quit)
+    let answer = app
+        .dialog()
+        .message(text)
+        .title("ACE Music")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            now.clone(),
+            on_quit.clone(),
+        ))
+        .blocking_show_with_result();
+    if matches!(&answer, MessageDialogResult::Custom(choice) if choice == &on_quit) {
+        app.state::<Pending>().0.lock().unwrap().defer();
+    } else if (matches!(answer, MessageDialogResult::Ok)
+        || matches!(answer, MessageDialogResult::Custom(choice) if choice == now))
         && let Err(error) = install_pending(app, true)
     {
         let text = labels.fill("update_failed", &[("error", &error)]);
@@ -285,22 +332,35 @@ fn prepare_service(
 /// its program and the new client starts the new one), install, and restart when asked. A
 /// service someone else started keeps running.
 fn install_pending(app: &AppHandle, restart: bool) -> Result<(), String> {
-    let Some((update, bytes)) = app.state::<Pending>().0.lock().unwrap().take() else {
-        return Ok(());
-    };
-    let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
-    if !prepare_service(launcher.owns_service(), restart, || launcher.stop()).map_err(|error| {
-        app.state::<Current>()
-            .fill("stop_failed", &[("error", &format!("{error:#}"))])
-    })? {
-        return Ok(());
-    }
-    // On Windows the installer takes over here and the client exits.
-    update.install(bytes).map_err(|error| error.to_string())?;
-    if restart {
-        app.restart();
-    }
-    Ok(())
+    let pending = app.state::<Pending>();
+    let launcher = app.state::<Arc<Launcher>>();
+    let labels = app.state::<Current>();
+    try_install(&pending.0, restart, |(update, bytes)| {
+        let ready = prepare_service(launcher.owns_service(), restart, || {
+            launcher.stop_for_update()
+        })
+        .map_err(|error| labels.text("stop_failed", &format!("{error:#}")))?;
+        if !ready {
+            return Ok(());
+        }
+        // On Windows the installer takes over here and the client exits.
+        update.install(bytes).map_err(|error| error.to_string())?;
+        if restart {
+            app.restart();
+        }
+        Ok(())
+    })
+    .map_err(|error| {
+        if restart {
+            let hint = labels.fill(
+                "update_retry",
+                &[("check", &labels.fill("check_updates", &[]))],
+            );
+            format!("{error}\n\n{hint}")
+        } else {
+            error
+        }
+    })
 }
 
 /// When the client quits with a release downloaded and not yet installed, install it.
@@ -312,6 +372,39 @@ pub fn install_on_exit(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use super::{Download, try_install};
+    use std::sync::Mutex;
+
+    #[test]
+    fn failed_stop_keeps_verified_bytes_for_an_explicit_retry() {
+        let signed = vec![1_u8, 2, 3];
+        let original = signed.as_ptr();
+        let pending = Mutex::new(Download::Ready(signed));
+        let result = try_install(&pending, true, |_| Err("stop failed".to_string()));
+        assert_eq!(result.unwrap_err(), "stop failed");
+        try_install(&pending, false, |_| panic!("unexpected exit install")).unwrap();
+        try_install(&pending, true, |bytes| {
+            // No second download or copy. Reentrant exit cannot install twice.
+            assert_eq!(bytes.as_ptr(), original);
+            try_install(&pending, false, |_| panic!("duplicate install"))
+        })
+        .unwrap();
+        assert!(pending.lock().unwrap().package().is_none());
+    }
+
+    #[test]
+    fn user_can_explicitly_defer_a_failed_update_again() {
+        let pending = Mutex::new(Download::Retry(42));
+        pending.lock().unwrap().defer();
+        pending.lock().unwrap().defer();
+        try_install(&pending, false, |value| {
+            assert_eq!(*value, 42);
+            Ok(())
+        })
+        .unwrap();
+        assert!(pending.lock().unwrap().package().is_none());
+    }
+
     #[test]
     fn exit_never_stops_a_service_to_apply_a_pending_update() {
         use super::prepare_service;
@@ -360,6 +453,7 @@ mod tests {
                 "update_later",
                 "update_latest",
                 "update_failed",
+                "update_retry",
                 "update_downloading",
                 "update_ready",
                 "update_ready_busy",
@@ -371,6 +465,7 @@ mod tests {
                     "{language} {key}"
                 );
             }
+            assert!(text["update_retry"].as_str().unwrap().contains("{check}"));
             assert!(text["update_ready"].as_str().unwrap().contains("{version}"));
             assert!(
                 text["update_ready_busy"]

@@ -255,6 +255,26 @@ impl Launcher {
         });
     }
 
+    /// Only the updater needs to replace the running Windows executable.
+    pub fn stop_for_update(&self) -> Result<()> {
+        #[cfg(windows)]
+        {
+            let pid = (*self.started.lock().unwrap()).context("Missing service process")?;
+            acemusic::address::stop_and_wait(pid, Duration::from_secs(10), || {
+                if acemusic::address::announced_pid() != Some(pid) {
+                    bail!("The running service changed before the update");
+                }
+                self.stop()
+            })?;
+            if acemusic::address::announced_pid().is_some() {
+                bail!("Another ACE Music service started during the update");
+            }
+            Ok(())
+        }
+        #[cfg(not(windows))]
+        self.stop()
+    }
+
     pub fn stop(&self) -> Result<()> {
         // The CLI owns graceful shutdown, its timeout and worker cleanup.
         // Do not kill a process by PID or stop a song instead of the service.
@@ -462,6 +482,67 @@ mod tests {
             cli: PathBuf::from("/missing-fixture-cli"),
             started: Mutex::new(None),
         })
+    }
+
+    #[test]
+    fn bundled_stop_reports_the_server_error_and_waits_for_a_draining_listener() {
+        use std::io::{BufRead, BufReader};
+        use std::time::Instant;
+
+        // Run the same staged CLI as the desktop, including its hidden Windows
+        // console, against an isolated HTTP fixture. Never discover a user port.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let cli = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(format!("acemusic{}", std::env::consts::EXE_SUFFIX));
+        let launcher = Launcher {
+            progress: Mutex::new(Progress::default()),
+            url: format!("http://{address}/").parse().unwrap(),
+            cli,
+            started: Mutex::new(None),
+        };
+        let drain = Duration::from_millis(3600);
+        let server = thread::spawn(move || {
+            for (status, body) in [
+                ("503 Busy", r#"{"error":"fixture refused shutdown"}"#),
+                ("202 Accepted", r#"{"shutting_down":true}"#),
+            ] {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&socket);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(line.starts_with("POST /api/shutdown "));
+                loop {
+                    line.clear();
+                    assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut request = [0; 2];
+                reader.read_exact(&mut request).unwrap();
+                assert_eq!(&request, b"{}");
+                write!(
+                    socket,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            // The old updater timed out asking /api/info after three seconds.
+            thread::sleep(drain);
+        });
+        let error = launcher.stop().unwrap_err().to_string();
+        assert!(error.contains("fixture refused shutdown"), "{error}");
+        let started = Instant::now();
+        launcher.stop().unwrap();
+        assert!(started.elapsed() >= drain);
+        server.join().unwrap();
     }
 
     #[test]
