@@ -15,7 +15,7 @@
 **ACE Music v1 Flash** 是 ACE Music v1 专为本地推理训练的版本；ACE Music v1 在 [AA](https://artificialanalysis.ai/music/leaderboard/vocals) 榜单上排名第一。Flash 推理速度快，在我们通过 [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) 和 [ASB](docs/RESULTS.md#ace-song-bench-asb) 对比的开放权重模型中，歌曲质量和提示词遵循度得分均为最高。它以 [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) 为基础，将其改造成[**循环 Transformer**](https://arxiv.org/abs/2610.23036)，能在你自己的电脑上以快于播放的速度流式生成整首歌曲。开源、免费、本地优先。如果你不想安装，也可以在 [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/) 在线体验。
 
 <p align="center">
-  <a href="#models"><b>模型</b></a> ·
+  <a href="docs/MODELS.md"><b>模型</b></a> ·
   <a href="#install"><b>安装</b></a> ·
   <a href="#evaluation"><b>评估</b></a> ·
   <a href="#architecture"><b>架构</b></a> ·
@@ -28,21 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="在创作区切换已安装的模型，在设置里配置 ACE-Step 1.5，在曲库中查看每首歌的来源。" width="100%">
+  <img src="../../images/app-page.gif" alt="从 Flash 切换到 Supertonic 朗读文本，再切换到 MOSS 生成音效，输入项随模型变化。" width="100%">
 </p>
 
 <a id="models"></a>
 
-### 选择生成模型
-
-| 模型 | 适合的场景 |
-| --- | --- |
-| **Flash** | 默认首选。风格均衡，适合细致的指令和实验性音乐，可边生成边听。 |
-| **YuE2** | 推荐中文流行。可选旋律与和弦、仅旋律或不使用 ABC 乐谱。 |
-| **ACE-Step 1.5** | 适合翻唱和重新编曲。默认采用 4B 语言模型和 XL SFT，也可选步数更少的 Turbo。 |
-| **ACE-Step 1.0** | 直接根据风格标签和歌词生成，无需音乐语言模型。 |
-
-首次设置时可多选模型，以后也能从「设置」补装模型或 SheetSage2。点击「创作」旁的模型名，选择配置并确认重启服务，描述、歌词和种子都会保留。命令行指定的模型无法在页面切换。
+ACE Music 支持多种用于音乐生成、语音合成和音效制作的[音频模型](docs/MODELS.md)。
 
 ### Flash 的主要功能
 
@@ -87,8 +78,6 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 📖 **[安装指南](docs/INSTALL.md)**：各类电脑的配置要求（约 13 GB 磁盘空间，最低 8 GB 显存）、所有后端与精度选项，以及从源码安装的方法。
 
 在「提示词」中可以按来源、语言和风格筛选示例。点击「使用」只会填入描述和歌词。底部播放栏的音量按钮控制试听音量，不影响导出的音频。
-
-Apple 芯片的 Mac 可以用 MLX 直接加载这四个系列的原版权重。流式生成、设备适配和命令行用法见[模型安装指南](docs/INSTALL.md#模型)。
 
 <a id="evaluation"></a>
 

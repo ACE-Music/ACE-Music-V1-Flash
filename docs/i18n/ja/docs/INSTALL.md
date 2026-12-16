@@ -148,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 Apple シリコンでは Flash、ACE-Step 1.0、1.5、YuE2 が同じ MLX 環境を使います。ソースからは `--extra mlx` で導入できます。以下のモデル別 Torch 依存関係は PyTorch 用です。元の重みをそのまま使えるので変換や再取得は不要です。SheetSage2 は専用環境で動作します。
 
-MLX の自動設定では ACE-Step 1.5 の 0.6B LM は 8 ビット、24 GiB 未満では 1.5 を段階的に実行します。4B LM と YuE2 はメモリが 16 GiB 以上なら 8 ビット、それ未満では 4 ビットを使います。メモリの基準は目安です。起動時に `--bits 4`、`--bits 8`、`--bits 16` で指定できます。音声モデルとファイルは変更しません。ACE-Step 1.0 は音楽 LM を使いません。`--backend pytorch` で PyTorch を指定できます。Linux の NVIDIA 環境では空き VRAM が 24 GiB 以上でデバイスや段階読み込みを指定しない場合、1.5 は導入済みの vLLM 環境を自動選択できます。それ以外の PyTorch 環境では Transformers が既定です。C++ と GGUF は Flash 専用です。
+MLX の自動設定では ACE-Step 1.5 の 0.6B LM は 8 ビット、24 GiB 未満では 1.5 を段階的に実行します。4B LM と YuE2 はメモリが 16 GiB 以上なら 8 ビット、それ未満では 4 ビットを使います。メモリの基準は目安です。起動時に `--bits 4`、`--bits 8`、`--bits 16` で指定できます。音声モデルとファイルは変更しません。ACE-Step 1.0 は音楽 LM を使いません。`--backend pytorch` で PyTorch を指定できます。Linux の NVIDIA 環境では空き VRAM が 24 GiB 以上でデバイスや段階読み込みを指定しない場合、1.5 は導入済みの vLLM 環境を自動選択できます。それ以外の PyTorch 環境では Transformers が既定です。内蔵 C++ バックエンドは Flash 専用です。[audio.cpp](AUDIOCPP.md) では他の互換 GGUF モデルも使えます。[モデルの選び方](MODELS.md)をご覧ください。
 
 すべてのバックエンドは、共通のモデルディレクトリを読み込みます。保存済みの設定があればその場所を使い、なければソースのチェックアウトでは `models/`、パッケージ版では `~/.local/share/acemusic/models/` を使います。`--models` で上書きできます。Web ページのフォルダー設定からも変更できます。
 

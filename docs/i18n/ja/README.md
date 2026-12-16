@@ -15,7 +15,7 @@
 **ACE Music v1 Flash** は、ACE Music v1 をローカル推論専用に学習したモデルです。ACE Music v1 は [AA](https://artificialanalysis.ai/music/leaderboard/vocals) で 1 位にランクされています。Flash は高速な推論に加え、[WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) と [ASB](docs/RESULTS.md#ace-song-bench-asb) で比較した重み公開モデルの中で、曲の品質とプロンプトへの忠実度の両方で最高点を記録しています。[Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) を [**ループ型 Transformer**](https://arxiv.org/abs/2610.23036) に改変したモデルを基盤とし、手元のコンピューターで、再生にかかる時間より短い時間で曲全体をストリーミング生成します。オープンソースで無料、ローカル実行を第一に考えています。インストールせずに試すには、オンラインの [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/) をご利用ください。
 
 <p align="center">
-  <a href="#models"><b>モデル</b></a> ·
+  <a href="docs/MODELS.md"><b>モデル</b></a> ·
   <a href="#install"><b>インストール</b></a> ·
   <a href="#evaluation"><b>評価</b></a> ·
   <a href="#architecture"><b>アーキテクチャ</b></a> ·
@@ -28,21 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="作曲画面でモデルを切り替え、設定で ACE-Step 1.5 を調整し、ライブラリで各曲の生成元を確認する様子。" width="100%">
+  <img src="../../images/app-page.gif" alt="Flash から読み上げ用の Supertonic、効果音用の MOSS へ切り替えると、入力欄も変わります。" width="100%">
 </p>
 
 <a id="models"></a>
 
-### 生成モデルを選ぶ
-
-| モデル | おすすめの用途 |
-| --- | --- |
-| **Flash** | 既定のモデル。幅広いジャンルや細かな指示、実験的な音作りに向いています。生成中に再生できます。 |
-| **YuE2** | 中国語のポップスに。メロディーとコード、メロディーのみ、ABC 譜なしから選べます。 |
-| **ACE-Step 1.5** | カバーやアレンジに。既定は 4B 言語モデルと XL SFT です。ステップ数が少ない Turbo も選べます。 |
-| **ACE-Step 1.0** | 音楽言語モデルを使わず、タグと歌詞から直接生成します。 |
-
-初回セットアップで複数のモデルを選べます。後から設定でモデルや SheetSage2 を追加できます。作曲欄の横のモデル名をクリックし、切り替え先を選んでサービスを再起動しても、説明、歌詞、シードは保持されます。コマンドラインで指定したモデルは画面から変更できません。
+ACE Music は音楽生成、読み上げ、効果音制作に使える[さまざまな音声モデル](docs/MODELS.md)に対応しています。
 
 ### Flash の主な機能
 
@@ -85,8 +76,6 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 初回の実行でバックグラウンドサービスが起動します。http://127.0.0.1:23765 を開くと Web ページを利用できます。生成された部分から順に曲を再生し、楽譜を表示して、すべてのバージョンを保存します。
 
 📖 **[インストールガイド](docs/INSTALL.md)**：マシンごとの要件（ディスク容量は約 13 GB、GPU メモリは 8 GB 以上）、すべてのバックエンドと精度、ソースからのインストールを説明しています。
-
-Apple シリコンでは全モデルの元の重みを MLX で直接読み込みます。ストリーミングや端末別の設定、CLI の使い方は[モデルの導入](docs/INSTALL.md#モデル)をご覧ください。
 
 <a id="evaluation"></a>
 
