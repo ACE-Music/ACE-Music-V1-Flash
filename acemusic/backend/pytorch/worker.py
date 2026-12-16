@@ -36,7 +36,7 @@ def take_turns(dit, decoder, device):
 
     The two models alternate for every window, so each waits in host memory while the
     other runs. PCM leaves the GPU chunk by chunk and the allocator's cache is returned
-    after each chunk: one chunk's activations are about 3 GiB.
+    after each decode request, including a first-piece-only request.
     """
     import torch
 
@@ -75,10 +75,13 @@ def take_turns(dit, decoder, device):
             dit_weights.leave()
             gpu_api(device.type).empty_cache()
             decoder_weights.enter()
-            for piece in decoder.iter_pcm(latent, start_sample=start_sample):
-                piece = piece.float().cpu()
+            try:
+                for piece in decoder.iter_pcm(latent, start_sample=start_sample):
+                    piece = piece.float().cpu()
+                    yield piece
+            finally:
+                # Reuse scratch blocks across chunks, but release them before the LM resumes.
                 gpu_api(device.type).empty_cache()
-                yield piece
 
         @classmethod
         def decode(cls, latent, *, start_sample=0):
