@@ -141,7 +141,7 @@ class Computation(Session):
             return
         with np.load(self.directory / filename, allow_pickle=False) as saved:
             metadata = json.loads(saved["metadata"].item())
-            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0")
+            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0", "audiocpp")
             self.state = metadata["state"]
             if "cover_latent" in saved:
                 self.cover_latent = saved["cover_latent"]
@@ -182,7 +182,8 @@ class Executor:
         self.step_vae = getattr(args, "step_vae", "official")
         self.yue2 = getattr(args, "yue2", False)
         self.step10 = getattr(args, "step10", False)
-        self.whole_song = bool(self.step_dit or self.yue2 or self.step10)
+        self.audiocpp = getattr(args, "audiocpp", None)
+        self.whole_song = bool(self.step_dit or self.yue2 or self.step10 or self.audiocpp)
         # worker_commands resolves defaults in-place. Preserve the explicit launch options
         # when probing another backend, whose default drafter and device may differ.
         self.launch_args = copy(args)
@@ -232,6 +233,18 @@ class Executor:
         try:
             from .lora import configure as configure_lora
 
+            if self.audiocpp:
+                from .backend.audiocpp import MODEL, Pipeline as AudioCppPipeline
+
+                if getattr(self.args, "lora", None):
+                    raise ValueError("audio.cpp does not support local LoRA adapters")
+                self.pipeline = AudioCppPipeline(self.args)
+                self.info.update(
+                    readiness="ready", model=MODEL, audio_backend=MODEL,
+                    audio_device=self.pipeline.device, dit_window_frames=None,
+                    **self.pipeline.describe(),
+                )
+                return
             if self.step10:
                 model = "ace-step-1.0"
             elif self.yue2:
@@ -427,12 +440,14 @@ class Executor:
     def _normalize(self, values):
         # A plan-only request must never start an expensive whole-song generation.
         plan_only = values.get("music") is False and values.get("abc") is False
-        if (self.step10 or self.yue2 or self.step_dit) and (
+        if (self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None)) and (
             plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
         ):
             raise ValueError("Plan editing requires Flash")
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
+        if getattr(self, "audiocpp", None):
+            return self.pipeline.normalize(values)
         if self.step10:
             from .backend.step10.pipeline import normalize
 
@@ -887,6 +902,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
     model = parser.add_mutually_exclusive_group()
+    model.add_argument("--audiocpp")
     model.add_argument("--step10", action="store_true")
     model.add_argument("--yue2", action="store_true")
     parser.add_argument("--step-lm", choices=("4B", "0.6B"), default="4B")

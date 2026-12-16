@@ -335,3 +335,81 @@ test('YuE2 uses the same segmented radio controls as Flash and sends the backend
   assert.deepEqual(radios.filter(match=>match[2].includes('checked')).map(match=>match[1]),['full']);
   assert.match(radios[2][2], /id="yue2-direct"/);
 });
+
+test('audio.cpp respects the pin, saved build, compiled families and CLI ownership', () => {
+  const page = context();
+  const controls = source.slice(source.indexOf('function installedChoices('), source.indexOf('function switchLabel('));
+  vm.runInContext(controls, page);
+  const found = {
+    flash:true, step15:[],
+    audiocpp:{
+      recommended:'stable', versions:['stable','other'],
+      models:{voice:'tts', rain:'sfx', pop:'music'},
+      supported:{stable:['pop','voice'], other:['rain']},
+    },
+  };
+  const choices = launch => Array.from(page.installedChoices(found,launch), c=>c.audiocpp||c.model);
+  assert.deepEqual(choices({}), ['flash','pop','voice']);
+  assert.deepEqual(choices({saved:{audiocpp_version:'other'}}), ['flash','rain']);
+  assert.deepEqual(choices({model_source:'cli'}), []);
+  found.audiocpp.versions=['other'];
+  assert.deepEqual(choices({}), ['flash']);
+});
+
+test('speech and effects use the model fields and keep their drafts apart', () => {
+  const page = context();
+  const controls = source.slice(source.indexOf('const draftKey='), source.indexOf('function showModelReadiness('));
+  const label = {dataset:{}};
+  function element() {
+    const row={querySelector:()=>label};
+    return {dataset:{},value:'',closest:()=>row, append(){},add(){}};
+  }
+  const form=page.$('form');
+  form.elements={caption:element(),lyrics:element(),duration:element(),max_duration:element(),seed:element()};
+  const entries = new Map([['acemusic-restart-draft-tts', JSON.stringify({caption:'hello',lyrics:'',seed:'7'})]]);
+  Object.assign(page, {
+    t:key=>key,language:'en',
+    sessionStorage:{getItem:key=>entries.get(key)||null,removeItem:key=>entries.delete(key)},
+  });
+  page.document.createElement=element;
+  page.$('compose-title').dataset={};
+  const fields=page.$('audio-task-fields');
+  let inputs=[];
+  Object.assign(fields,{
+    dataset:{},replaceChildren(){inputs=[];},append(){},
+    querySelectorAll:()=>inputs,
+  });
+  page.document.createElement=tag=>{
+    const control=element();
+    if(tag==='input') inputs.push(control);
+    return control;
+  };
+  vm.runInContext(controls,page);
+  page.restoreTaskDraft('sfx');
+  assert.equal(form.elements.caption.value,'');
+  const effect={
+    audiocpp:'rain',audio_kind:'sfx',supports_duration:true,duration_max:30,
+    audiocpp_fields:{negative_prompt:{type:'string',max_length:512}},
+  };
+  page.audioTaskFields(effect);
+  assert.equal(label.textContent,'task.effect');
+  assert.equal(form.elements.lyrics.disabled,true);
+  assert.equal(page.$('plan-editor').hidden,false);
+  assert.equal(form.elements.duration.max,'30');
+  inputs[0].value='speech';
+  page.audioTaskFields(effect);
+  assert.equal(page.audioTaskOptions().negative_prompt,'speech');
+  page.restoreTaskDraft('tts');
+  assert.equal(form.elements.caption.value,'hello');
+  page.audioTaskFields({
+    audiocpp:'voice',audio_kind:'tts',
+    audiocpp_fields:{speed:{type:'float',min:0.5,max:2,default:1.05}},
+  });
+  assert.equal(label.textContent,'task.text');
+  assert.equal(page.$('plan-editor').hidden,true);
+  assert.equal(page.audioTaskOptions().speed,1.05);
+  assert.equal(page.audioTaskOptions().negative_prompt,undefined);
+  page.audioTaskFields({audiocpp:'song',audio_kind:'music',supports_lyrics:true});
+  assert.equal(form.elements.lyrics.disabled,false);
+  assert.equal(page.$('random').hidden,false);
+});
