@@ -223,6 +223,14 @@ jobs:
           SIGN_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           SIGN_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          # Git Bash puts /usr/bin/link.exe ahead of MSVC after msvc-dev-cmd.
+          # Use the linker next to cl.exe for both Rust build scripts and the app.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            compiler=$(command -v cl.exe)
+            msvc_bin=$(dirname "$compiler")
+            test -x "$msvc_bin/link.exe"
+            export PATH="$msvc_bin:$PATH"
+          fi
           # Only tags have public asset URLs. Trial installers work without the CI workspace.
           options=(--audiocpp-dir engine-stage)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
