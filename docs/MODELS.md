@@ -1,0 +1,31 @@
+# Choose an audio model
+
+For a first song, start with **Flash**. For narration or a sound effect, choose a model in the corresponding group. The model determines which inputs you see.
+
+## Music
+
+| Model | When to use it |
+| --- | --- |
+| **Flash** | The default for a wide range of genres, detailed prompts and experimental sounds. Listen as Flash generates. |
+| **YuE2** | Try Mandarin pop with melody and chords, melody alone or no ABC score. |
+| **ACE-Step 1.5** | For covers or new arrangements. Start with the 4B LM and XL SFT, or choose Turbo for fewer steps. |
+| **ACE-Step 1.0** | Generate directly from tags and lyrics, without a music language model. |
+
+For a [cover](COVER.md), choose **ACE-Step 1.5** to work directly from a recording. Choose **Flash** to edit the melody or chords before generating, or **YuE2** to follow the melody and let the model choose new chords. Flash and YuE2 can use SheetSage2 to transcribe a recording if you have no ABC score. SheetSage2 is a transcription tool. ACE-Step 1.0 generates new music only.
+
+## Optional audio.cpp models
+
+| Task | Model and install ID | What to enter |
+| --- | --- | --- |
+| Music | Flash GGUF · `flash-q4`, `flash-q8`, `flash-f16` | Describe the song and add lyrics for vocals. Leave length blank on the recommended build for a full song. Q4 has the smallest download. |
+| Text to speech | Supertonic 3 · `supertonic` | Enter the exact words to read. Choose a voice and speed. The default recipe uses the CPU. |
+| Sound effects | MOSS-SoundEffect v2 · `moss-sfx` | Try “Rain on a train window, distant thunder”. Exclude voices with the negative prompt and set the length in seconds. |
+
+The built-in C++ backend runs Flash. **audio.cpp** uses its own engine and weights. For LoRA, editable scores, retakes or covers, use a native model that supports the feature. Other text-to-audio families may need a new recipe or input mapping.
+
+## Install and switch
+
+1. Select one or more native models in **Setup**. You can add more later in **Settings**. On Apple silicon the four native families share MLX and read the original weights. See [installation and hardware](INSTALL.md).
+2. For the optional models, follow the [audio.cpp installation guide](AUDIOCPP.md). Use the same models folder as the app. Keep the recommended build unless you need a different version under **Settings → Advanced → Inference backend**.
+3. When the queue is empty, click the model name beside the composer heading, choose an installed model and confirm the service restart. Each task keeps a separate draft. The library is shared.
+4. If a model is missing, check the model folder, installed build and device support. A model selected by a command-line launch flag stays locked until you restart the service without that flag.

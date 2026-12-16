@@ -15,7 +15,7 @@
 **ACE Music v1 Flash**는 로컬 추론에 특화해 학습한 ACE Music v1 버전입니다. ACE Music v1은 [AA](https://artificialanalysis.ai/music/leaderboard/vocals)에서 1위를 기록하고 있습니다. Flash는 빠른 추론 속도와 함께, [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench)와 [ASB](docs/RESULTS.md#ace-song-bench-asb)에서 비교한 가중치 공개 모델 중 곡 품질과 프롬프트 일치도 모두 최고 점수를 기록했습니다. [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base)를 [**루프형 트랜스포머**](https://arxiv.org/abs/2610.23036)로 바꾼 구조를 기반으로 하며, 개인 컴퓨터에서 곡 전체를 재생 속도보다 빠르게 스트리밍 생성합니다. 오픈 소스이며 무료로 사용할 수 있고, 로컬 실행을 우선합니다. 설치 없이 사용하려면 [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/)에서 온라인으로 체험할 수 있습니다.
 
 <p align="center">
-  <a href="#models"><b>모델</b></a> ·
+  <a href="docs/MODELS.md"><b>모델</b></a> ·
   <a href="#install"><b>설치</b></a> ·
   <a href="#evaluation"><b>평가</b></a> ·
   <a href="#architecture"><b>아키텍처</b></a> ·
@@ -28,21 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="작곡 화면에서 모델을 전환하고 설정에서 ACE-Step 1.5를 구성한 뒤 라이브러리에서 곡의 출처를 확인하는 모습입니다." width="100%">
+  <img src="../../images/app-page.gif" alt="Flash에서 음성 합성용 Supertonic과 효과음용 MOSS로 전환하면 입력 항목도 바뀝니다." width="100%">
 </p>
 
 <a id="models"></a>
 
-### 생성 모델 선택
-
-| 모델 | 추천 용도 |
-| --- | --- |
-| **Flash** | 기본 모델입니다. 다양한 장르와 세밀한 지시, 실험적인 사운드에 잘 맞으며 생성 중에 들을 수 있습니다. |
-| **YuE2** | 중국어 팝에 추천합니다. 멜로디와 코드, 멜로디만, ABC 악보 없이 생성 중에서 선택할 수 있습니다. |
-| **ACE-Step 1.5** | 커버와 편곡에 적합합니다. 기본값은 4B 언어 모델과 XL SFT이며 단계 수가 적은 Turbo도 선택할 수 있습니다. |
-| **ACE-Step 1.0** | 음악 언어 모델 없이 태그와 가사로 바로 생성합니다. |
-
-처음 설치할 때 여러 모델을 선택할 수 있습니다. 설정에서 모델이나 SheetSage2를 추가할 수 있습니다. 작곡 옆의 모델 이름을 누르고 다른 모델을 선택해 서비스를 재시작해도 설명, 가사, 시드는 유지됩니다. 명령줄에서 지정한 모델은 화면에서 바꿀 수 없습니다.
+ACE Music은 음악 생성, 음성 합성, 효과음 제작을 위한 [다양한 오디오 모델](docs/MODELS.md)을 지원합니다.
 
 ### Flash의 주요 기능
 
@@ -85,8 +76,6 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 처음 실행하면 백그라운드 서비스가 시작됩니다. http://127.0.0.1:23765 에 접속하면 웹 페이지가 열립니다. 이 페이지에서는 생성되는 곡을 바로 재생하고, 악보를 확인하며, 모든 버전을 보관할 수 있습니다.
 
 📖 **[설치 가이드](docs/INSTALL.md)**: 기기별 요구 사항(디스크 공간 약 13 GB, GPU 메모리 최소 8 GB), 모든 백엔드와 정밀도 옵션, 소스에서 설치하는 방법을 안내합니다.
-
-Apple Silicon에서는 모든 모델의 원본 가중치를 MLX로 직접 읽습니다. 스트리밍과 기기별 설정, CLI 사용법은 [모델 설치 안내](docs/INSTALL.md#모델)를 참고하세요.
 
 <a id="evaluation"></a>
 

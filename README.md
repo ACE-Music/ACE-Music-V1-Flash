@@ -15,7 +15,7 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 **ACE Music v1 Flash** is the edition of ACE Music v1 trained specifically for local inference; ACE Music v1 is ranked first on [AA](https://artificialanalysis.ai/music/leaderboard/vocals). Flash combines fast inference with the highest scores for song quality and prompt adherence among the open-weight models we compared on [WSB](https://huggingface.co/datasets/m-a-p/WildSongBench) and [ASB](docs/RESULTS.md#ace-song-bench-asb). It is built on [Qwen3.5 2B](https://huggingface.co/Qwen/Qwen3.5-2B-Base) modified into a [**looped transformer**](https://arxiv.org/abs/2610.23036), and it streams whole songs on your own machine faster than they play. Open source, free, local first. If you would rather not install anything, try it online at [acemusic.ai](https://acemusic.ai/acemusic-v1-flash/).
 
 <p align="center">
-  <a href="#models"><b>Models</b></a> ·
+  <a href="docs/MODELS.md"><b>Models</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#evaluation"><b>Evaluation</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
@@ -28,21 +28,12 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="Switch between installed models in Compose, configure ACE-Step 1.5 in Settings and see which model made each song." width="100%">
+  <img src="docs/images/app-page.gif" alt="Switch from Flash to Supertonic for narration, then to MOSS for sound effects. The controls change with the model." width="100%">
 </p>
 
 <a id="models"></a>
 
-### Choose a model
-
-| Model | When to use it |
-| --- | --- |
-| **Flash** | The default for a wide range of genres, detailed prompts and experimental sounds. Listen as Flash generates. |
-| **YuE2** | Try Mandarin pop with melody and chords, melody alone or no ABC score. |
-| **ACE-Step 1.5** | For covers or new arrangements. Start with the 4B LM and XL SFT, or choose Turbo for fewer steps. |
-| **ACE-Step 1.0** | Generate directly from tags and lyrics, without a music language model. |
-
-Select one or more models in **Setup**. Use **Settings** to add models or SheetSage2 later. To switch, click the model next to **Compose** and confirm the service restart. Your description, lyrics and seed stay in place. A model pinned on the command line stays locked.
+ACE Music supports [a range of audio models](docs/MODELS.md) for music, text to speech and sound effects.
 
 ### What Flash can do
 
@@ -85,8 +76,6 @@ The first run starts a background service. Open http://127.0.0.1:23765 for the p
 📖 **[Install guide](docs/INSTALL.md)**: what each machine needs (about 13 GB of disk, from 8 GB of GPU memory), every backend and precision, and installing from source.
 
 In **Prompts**, filter examples by source, language or style. Selecting an example changes the description and lyrics only. The volume control in the play bar adjusts playback without changing exported audio.
-
-Apple silicon runs all four families on MLX with the original weights. See [models and backends](docs/INSTALL.md#models) for streaming, hardware and CLI options.
 
 ## Evaluation
 
