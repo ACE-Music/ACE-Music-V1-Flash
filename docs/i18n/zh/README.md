@@ -50,11 +50,12 @@
 
 **下载应用。** [最新版本](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest) 提供各平台的安装包：macOS 使用 `.dmg`，Windows 使用 `.exe` 或 `.msi` 安装程序，Linux 使用 `.deb`、`.rpm` 或 `.AppImage`。首次启动时，应用会选择适合你 GPU 的配置并下载模型。直接下载最新版本：[macOS（Apple 芯片）](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg) · [Windows](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Windows-x64-setup.exe) · [Linux AppImage](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-Linux-x86_64.AppImage)。之后应用会自动更新。
 
-**macOS 提示“ACE Music”已损坏、无法打开？** 应用暂未经过 Apple 签名。先把它拖到“应用程序”，在终端运行下面的命令，再重新打开：
+**在 macOS 上首次打开**
 
-```sh
-xattr -cr "/Applications/ACE Music.app"
-```
+1. 打开 `.dmg`，将 **ACE Music** 拖到“应用程序”文件夹，再从该文件夹打开它。
+2. 如果 macOS 提示无法验证此应用，确认下载来源可信后，前往“系统设置”→“隐私与安全性”，向下滚动并点按“仍要打开”。在 macOS 14 上，也可以在访达中右键点按 **ACE Music**，选择“打开”。
+
+如果 macOS 提示应用“已损坏”，请删除该副本，从上方的官方发布页重新下载。[查看 Apple 说明](https://support.apple.com/zh-cn/102445)
 
 **也可以从终端安装。** 一条命令即可安装程序、Python 环境和适合你 GPU 的模型：
 
