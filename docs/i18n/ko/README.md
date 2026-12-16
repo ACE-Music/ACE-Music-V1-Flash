@@ -28,8 +28,10 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="예시 라이브러리에서 노래의 Flash, 음성의 Kokoro 82M, 효과음의 MOSS로 바꾸면 입력 항목이 달라집니다." width="100%">
+  <img src="../../images/app-page.gif" alt="Flash로 설명과 가사에서 시작해 템포를 바꾸고 악보를 확인한 뒤 MP3로 저장하기" width="100%">
 </p>
+
+<p align="center"><a href="docs/APP.md#make-a-song">Flash로 곡 만들기</a> · <a href="docs/APP.md#the-score">악보 편집</a> · <a href="docs/APP.md#cover-a-song">커버 만들기</a></p>
 
 <a id="models"></a>
 

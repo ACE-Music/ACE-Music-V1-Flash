@@ -28,8 +28,10 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="サンプルのライブラリで、楽曲の Flash、音声の Kokoro 82M、効果音の MOSS を順に選び、入力欄の変化を示します。" width="100%">
+  <img src="../../images/app-page.gif" alt="Flash で説明と歌詞から曲を作り、テンポを変えて楽譜を確認し、MP3 で保存する" width="100%">
 </p>
+
+<p align="center"><a href="docs/APP.md#make-a-song">Flash で曲を作る</a> · <a href="docs/APP.md#the-score">楽譜を編集する</a> · <a href="docs/APP.md#cover-a-song">曲をカバーする</a></p>
 
 <a id="models"></a>
 
