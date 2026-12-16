@@ -326,13 +326,99 @@ function stepChoices() {
   return { step_lm: radio('step-lm'), step_dit: prefix + radio('step-variant'), step_vae: radio('step-vae') };
 }
 
+// Cards reflect only recipes supported by the installed engine. Keep all
+// panels mounted so that changing tabs never drops an explicit selection.
+const modelNames = {
+  flash: 'V1 Flash', yue2: 'YuE2', 'ace-step-1.5': 'ACE-Step 1.5', 'ace-step-1.0': 'ACE-Step 1.0',
+  'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
+  supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
+};
+const tasks = ['music', 'tts', 'sfx'];
+let implicitFlash = false;
+
+function audioSelections() {
+  return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
+}
+
+function playableModels() {
+  return [
+    $('flash').checked && 'flash', $('yue2').checked && 'yue2',
+    $('step15').checked && 'ace-step-1.5', $('step10').checked && 'ace-step-1.0',
+    ...audioSelections(),
+  ].filter(Boolean);
+}
+
+function selectTask(task) {
+  $('music-options').hidden = task !== 'music';
+  for (const kind of tasks) {
+    const tab = $('tab-' + kind);
+    tab.setAttribute('aria-selected', String(kind === task));
+    tab.tabIndex = kind === task ? 0 : -1;
+    $('panel-' + kind).hidden = kind !== task;
+  }
+}
+
+function setupAudioCards(saved, explicit) {
+  const catalog = onboarding.audio_models || {};
+  const active = !explicit && saved.model === 'audiocpp' && catalog[saved.audiocpp] ? saved.audiocpp : null;
+  implicitFlash = !explicit && !onboarding.settings.onboarded && $('flash').checked;
+  if (active) $('flash').checked = false;
+  $('startup-model').replaceChildren();
+  for (const box of ['gguf-picker', 'panel-tts', 'panel-sfx']) $(box).replaceChildren();
+  for (const id of Object.keys(modelNames)) {
+    const card = catalog[id];
+    if (!card) continue;
+    const music = card.kind === 'music';
+    const tile = element('label', 'model-tile audio-tile');
+    const check = element('input');
+    check.type = 'checkbox';
+    check.id = id;
+    check.checked = id === active;
+    const face = element('span', 'model-face');
+    const icon = element('img');
+    icon.src = music ? 'logo.jpg' : card.kind + '.svg';
+    icon.alt = '';
+    const copy = element('span', 'audio-copy');
+    copy.append(element('bdi', '', modelNames[id]));
+    if (!music) {
+      const hint = element('span', 'audio-hint', t('models.' + card.kind + '_hint'));
+      hint.dataset.text = 'models.' + card.kind + '_hint';
+      copy.append(hint);
+    }
+    const info = music ? amount(card.size) : 'audio.cpp · ' + card.backend.toUpperCase() + ' · ' + amount(card.size);
+    copy.append(element('bdi', 'audio-meta', info));
+    face.append(icon, copy);
+    tile.append(check, face);
+    $(music ? 'gguf-picker' : 'panel-' + card.kind).append(tile);
+  }
+  $('gguf-picker').hidden = !$('gguf-picker').childElementCount;
+  for (const kind of tasks.slice(1)) $('tab-' + kind).hidden = !$('panel-' + kind).childElementCount;
+  $('model-tabs').hidden = $('tab-tts').hidden && $('tab-sfx').hidden;
+  selectTask(active ? catalog[active].kind : 'music');
+}
+
+function refreshStartup(preferred) {
+  if (!onboarding.audio_models) return;
+  const selected = playableModels();
+  const list = $('startup-model');
+  const current = preferred || list.value;
+  list.replaceChildren(...selected.map(id => new Option(modelNames[id], id)));
+  if (selected.includes(current)) list.value = current;
+  $('startup-row').hidden = selected.length < 2 && !audioSelections().length;
+  for (const kind of tasks) {
+    const count = $('panel-' + kind).querySelectorAll('input[type=checkbox]:checked').length;
+    $('tab-' + kind).querySelector('.tab-count').textContent = count || '';
+  }
+}
+
 // The scan accounts for an existing checkpoint of a different width.
 // With an empty folder, download the last selected width or the default.
 function mlxBits() {
   return inspection?.mlx_bits ?? onboarding.settings?.mlx_bits ?? 4;
 }
 
-function showModels() {
+function showModels(preferred) {
+  refreshStartup(preferred);
   const list = $('models-status');
   const notes = $('models-notes');
   list.replaceChildren();
@@ -354,14 +440,21 @@ function showModels() {
   if (step.step_lm) extras.push(['ACE-Step 1.5', inspection?.weights.step15.some(matchesStep), stepReady]);
   if (step10) extras.push(['ACE-Step 1.0', inspection?.weights.step10, inspection?.step10]);
   if (sheet) extras.push(['SheetSage2 + MERT', inspection?.weights.sheetsage2, inspection?.sheetsage2]);
+  const audio = audioSelections();
+  for (const id of audio) {
+    const installed = inspection?.audiocpp?.includes(id);
+    extras.push([modelNames[id], installed, installed]);
+  }
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
   const ready = filesFound && extras.every(([, , usable]) => usable);
-  $('third-party').hidden = !sheet && !step.step_lm && !step10 && !native;
+  $('third-party').hidden = !audio.length && !sheet && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
-  $('weight-licenses').hidden = !flash && !sheet && !step.step_lm && !step10 && !native;
-  $('flash-license').hidden = !flash;
+  $('weight-licenses').hidden = !audio.length && !flash && !sheet && !step.step_lm && !step10 && !native;
+  $('flash-license').hidden = !flash && !audio.some(id => id.startsWith('flash-'));
+  $('supertonic-license').hidden = !audio.includes('supertonic');
+  $('moss-license').hidden = !audio.includes('moss-sfx');
   $('step15-license').hidden = !step.step_lm;
   $('step10-license').hidden = !step10;
   $('scrag-license').hidden = step.step_vae !== 'scragvae';
@@ -436,7 +529,7 @@ let failure = null;         // why the last download ended, shown until somethin
 function addonsOnly() {
   if (!$('flash').checked) return true;
   if (!inspection || inspection.path !== $('models').value.trim()) return false;
-  if (!$('sheetsage2').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
+  if (!audioSelections().length && !$('sheetsage2').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
   if (!(inspection.dit && inspection.decoder)) return false;
   if (mlx()) return inspection.drafter && Boolean(inspection.mlx_bits);
   return onboarding.recommended ? inspection.precisions.includes(formChoices().precision) : inspection.precisions.length > 0;
@@ -444,6 +537,7 @@ function addonsOnly() {
 
 const downloadRequest = () => ({
   addons_only: addonsOnly(),
+  audiocpp: audioSelections(),
   path: $('models').value.trim(),
   precision: mlx() ? (mlxBits() === 16 ? 'bf16' : `int${mlxBits()}`) : onboarding.recommended ? formChoices().precision : null,
   yue2: $('yue2').checked,
@@ -570,12 +664,28 @@ $('download-stop').addEventListener('click', () => invoke('stop_download'));
 const changed = () => { failure = null; askOffer(); };
 document.querySelectorAll('input[name="source"]').forEach((input) => input.addEventListener('change', changed));
 $('token').addEventListener('change', changed);
-$('components').addEventListener('change', (event) => {
-  // Keep one playable family selected, including on a fresh installation.
-  if (!$('flash').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) {
-    $(event.target.id === 'flash' ? 'step15' : 'flash').checked = true;
-  }
-  showModels();
+for (const kind of tasks) {
+  const tab = $('tab-' + kind);
+  tab.addEventListener('click', () => selectTask(kind));
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const visible = tasks.filter(name => !$('tab-' + name).hidden);
+    const forward = (event.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
+    const next = visible[(visible.indexOf(kind) + (forward ? 1 : -1) + visible.length) % visible.length];
+    const target = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible.at(-1) : next;
+    selectTask(target);
+    $('tab-' + target).focus();
+  });
+}
+$('components').addEventListener('change', ({ target }) => {
+  if (target.id === 'startup-model') return;
+  // On first install, picking speech alone should not download Flash as well.
+  if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
+  implicitFlash = false;
+  if (!playableModels().length) target.checked = true;
+  const id = { step15: 'ace-step-1.5', step10: 'ace-step-1.0' }[target.id] || target.id;
+  showModels(target.checked && modelNames[id] ? id : undefined);
   changed();
 });
 
@@ -593,6 +703,7 @@ async function showWizard() {
   $('step15').checked = request.has('step_lm') || (!explicit && launch.model === 'ace-step-1.5');
   $('yue2').checked = request.get('add') === 'yue2' || (!explicit && launch.model === 'yue2');
   $('flash').checked = !$('step15').checked && !$('step10').checked && !$('yue2').checked;
+  setupAudioCards(launch, explicit);
   setRadio('step-lm', request.get('step_lm') || launch.step_lm || '4B');
   setRadio('step-vae', request.get('step_vae') || launch.step_vae || 'official');
   setRadio('step-size', dit.startsWith('xl-') ? '4B' : '2B');
@@ -622,16 +733,17 @@ async function showWizard() {
 }
 
 function launchChoices() {
-  const saved = onboarding.settings.launch || {};
+  const saved = { ...onboarding.settings.launch };
   const step = stepChoices();
-  const selectedModels = [
-    $('flash').checked && 'flash',
-    $('yue2').checked && 'yue2',
-    step.step_lm && 'ace-step-1.5',
-    $('step10').checked && 'ace-step-1.0',
-  ].filter(Boolean);
+  const selected = playableModels();
+  const model = selected.includes($('startup-model').value) ? $('startup-model').value : selected[0];
+  if (onboarding.audio_models?.[model]) {
+    return { mode: 'auto', model: 'audiocpp', audiocpp: model, audiocpp_version: onboarding.audio_pin };
+  }
+  delete saved.audiocpp;
+  delete saved.audiocpp_version;
   const shared = {
-    model: selectedModels.includes(saved.model) ? saved.model : selectedModels[0],
+    model,
     step_lm: step.step_lm || saved.step_lm,
     step_dit: step.step_dit || saved.step_dit,
     step_vae: step.step_vae || saved.step_vae,

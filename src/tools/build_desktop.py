@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--bundles", help="Comma-separated Tauri formats, e.g. dmg or deb,rpm")
     parser.add_argument("--online-webview", action="store_true", help="Download missing WebView2 on Windows")
     parser.add_argument("--windows-sign-command", help="Command that signs the file given as %%1 (Windows)")
+    parser.add_argument("--audiocpp-dir", type=Path, help="Bundle a verified pinned Apple silicon audio.cpp build")
     args = parser.parse_args()
     target = args.target or subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
     suffix = ".exe" if "windows" in target else ""
@@ -49,12 +50,32 @@ def main():
     if args.no_bundle:
         command.append("--no-bundle")
     config = {}
+    if args.audiocpp_dir:
+        package = args.audiocpp_dir.resolve()
+        metadata = json.loads((package / "build.json").read_text())
+        if (target != "aarch64-apple-darwin" or metadata["backend"] != "metal"
+                or metadata["revision"] != "97ec89001d49c9b51e4f15d659e5175195c04af7"):
+            parser.error("Expected the pinned Metal build for Apple silicon")
+        families = set(metadata["families"].split(","))
+        if not {"ace_music", "supertonic", "moss_soundeffect"} <= families:
+            parser.error("Missing an audio.cpp Setup model family")
+        # Tauri signs each executable inside the app before sealing its resources.
+        shutil.copy2(package / "audiocpp_server", sidecar.with_name(f"audiocpp_server-{target}"))
+        resources = {}
+        for item in ["build.json", "LICENSE.audio.cpp", *(f"model_specs/{f}.json" for f in sorted(families))]:
+            if not (package / item).is_file():
+                parser.error(f"Missing audio.cpp resource {item}")
+            resources[str(package / item)] = f"audiocpp/{item}"
+        config["bundle"] = {
+            "externalBin": ["binaries/acemusic", "binaries/audiocpp_server"],
+            "resources": resources,
+        }
     bundles = args.bundles
     if os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
         # With the updater's signing key, each installer gets a .sig file and macOS an
         # .app.tar.gz, which write_update_manifest.py lists in the release's latest.json.
         # Without it (forks, pull requests) the installers are built as before.
-        config["bundle"] = {"createUpdaterArtifacts": True}
+        config.setdefault("bundle", {})["createUpdaterArtifacts"] = True
         if "apple-darwin" in target and bundles and "app" not in bundles.split(","):
             # macOS updates replace the .app, so it is archived beside the .dmg.
             bundles = "app," + bundles

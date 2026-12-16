@@ -284,6 +284,8 @@ pub fn onboarding(running: bool) -> Value {
     });
     serde_json::json!({
         "running": running,
+        "audio_models": crate::audio_models::cards(),
+        "audio_pin": acemusic::audio_install::PIN,
         "hardware": hardware,
         "recommended": recommended,
         "settings": {
@@ -304,10 +306,22 @@ pub use acemusic::settings::checked_launch;
 /// Save what the setup page chose and mark setup as done.
 pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Result<()> {
     let mut values = serde_json::json!({"launch": checked_launch(launch)?, "onboarded": true});
-    if let Some(folder) = models.filter(|text| !text.trim().is_empty()) {
+    let folder = models.filter(|text| !text.trim().is_empty());
+    if launch["model"] == "audiocpp" && folder.is_none() {
+        bail!("Choose an audio.cpp model directory first");
+    }
+    if let Some(folder) = folder {
         let folder = std::path::absolute(folder.trim())?;
         if !folder.is_dir() {
             bail!("No folder at {}", folder.display());
+        }
+        if launch["model"] == "audiocpp"
+            && (launch["audiocpp_version"] != acemusic::audio_install::PIN
+                || !crate::audio_models::installed(&folder)
+                    .iter()
+                    .any(|id| launch["audiocpp"] == *id))
+        {
+            bail!("Complete setup for the selected audio.cpp model first");
         }
         let selected = acemusic::addons::Addons {
             step: acemusic::addons::Step15::from_launch(launch)?,
@@ -327,9 +341,16 @@ pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Res
         values["models"] = folder.to_string_lossy().into_owned().into();
     }
     let previous = acemusic::settings::read();
-    let changed = ["model", "step_lm", "step_dit", "step_vae"]
-        .iter()
-        .any(|key| previous["launch"][key] != values["launch"][key]);
+    let changed = [
+        "model",
+        "audiocpp",
+        "audiocpp_version",
+        "step_lm",
+        "step_dit",
+        "step_vae",
+    ]
+    .iter()
+    .any(|key| previous["launch"][key] != values["launch"][key]);
     if changed && previous["onboarded"] == true && previous["models"].is_string() {
         acemusic::settings::ModelSwitch::save(&values, &previous)?;
     } else {

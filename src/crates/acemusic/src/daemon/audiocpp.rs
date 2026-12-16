@@ -9,7 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const PIN: &str = "97ec89001d49";
+pub use acemusic::audio_install::PIN;
+use acemusic::audio_install::{directory, executable, manifest_path};
 
 struct Recipe {
     family: String,
@@ -71,18 +72,6 @@ fn compatible(build: Option<&Value>, recipe: &Recipe) -> bool {
             .is_some_and(|names| names.split(',').any(|s| s == recipe.family))
 }
 
-fn directory() -> PathBuf {
-    crate::service::home().join(".local/share/acemusic/audiocpp")
-}
-
-fn executable(version: &str) -> PathBuf {
-    directory().join(version).join(if cfg!(windows) {
-        "audiocpp_server.exe"
-    } else {
-        "audiocpp_server"
-    })
-}
-
 fn versions() -> Vec<String> {
     if env::var_os("ACEMUSIC_AUDIOCPP_SERVER").is_some() {
         return vec!["external".into()];
@@ -98,6 +87,9 @@ fn versions() -> Vec<String> {
                 builds.push(id.to_owned());
             }
         }
+    }
+    if !builds.iter().any(|id| id == PIN) && executable(PIN).is_file() {
+        builds.push(PIN.to_owned());
     }
     builds.sort_by_key(|v| (v != PIN, v.clone()));
     builds
@@ -119,7 +111,7 @@ pub fn inventory(value: &mut Value, models: &Path) {
         let build = if id == "external" {
             None
         } else {
-            manifest(&directory().join(id).join("build.json"))
+            manifest(&manifest_path(id))
         };
         let names: Vec<_> = recipes
             .iter()
@@ -145,7 +137,7 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String
         if !valid_audiocpp_id(version) || version == "external" {
             bail!("Invalid audio.cpp build ID");
         }
-        let build = manifest(&directory().join(version).join("build.json"));
+        let build = manifest(&manifest_path(version));
         if !compatible(build.as_ref(), &selected) {
             bail!("Choose a build with support for this audio.cpp model and device");
         }

@@ -2742,8 +2742,7 @@ async function showAudioEngines(launch) {
     $("audio-guide").hidden=!custom;
     $("audio-recipe-row").hidden=!custom||!recipe.value;
     $("audio-builds").hidden=!custom||!versions.length;
-    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide,#model-setup")) {
-      if(element.id==="model-setup" && !DESKTOP_CLIENT) continue;
+    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide")) {
       element.hidden=custom;
     }
     if(custom) model.value="audiocpp";
@@ -2773,6 +2772,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-setup").onclick=()=>location.assign("/__desktop/setup?add=sheet");
   $("model-setup").onclick=()=>{
     const family=$("launch-model").value;
+    if(family==="audiocpp") return location.assign("/__desktop/setup");
     const choice=family==="ace-step-1.0" ? {add:"step10"} : family==="yue2" ? {add:"yue2"} : family==="ace-step-1.5" ? stepRecipe() : {add:"flash"};
     location.assign("/__desktop/setup?"+new URLSearchParams(choice));
   };

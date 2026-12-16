@@ -22,6 +22,8 @@ The first time, the desktop shows its setup steps before starting anything:
 
 Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B LM, 4B XL SFT DiT and official VAE. ScragVAE is optional. SheetSage2 + MERT transcribes reference songs. Each card links to its weight license.
 
+When the pinned audio.cpp engine is available, **Model files** also offers **Music**, **Speech** and **Sound effects** tabs. Select Flash GGUF (Q4, Q8 or F16), Supertonic 3 or MOSS SoundEffect v2. On a fresh installation, selecting one of these replaces the initial Flash selection. Select Flash again to install both. Choices stay checked across tabs. Use **Start with** to choose which model loads first. Setup verifies each download before writing its recipe under `audio.cpp/` in your model folder.
+
 Click the model name next to **Compose** to see installed configurations. Pick one and confirm the service restart. The page keeps your description, lyrics and seed. A model pinned on the command line stays locked.
 
 "Start" saves the choices to `settings.json` (`models`, `launch`, `onboarded`) and starts the service with them; the service applies them as described in [the service guide](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu). Later launches go straight to the service. The fourth step, **Start**, shows the environment setup and the service start with the time taken and the log.
@@ -220,6 +222,9 @@ is required: the music page and small installation screen are plain HTML/CSS/Jav
 cargo install tauri-cli --version '^2' --locked
 python src/tools/build_desktop.py --debug --no-bundle   # compile a local development build
 python src/tools/build_desktop.py                     # build native installers
+# Optional Apple silicon trial with the pinned server, its license and model specs.
+python src/tools/build_desktop.py --bundles app,dmg \
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
 ```
 
 The script builds `acemusic`, stages the target-specific Tauri sidecar, and builds the

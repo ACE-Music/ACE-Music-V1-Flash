@@ -1,5 +1,7 @@
 //! Model downloads for the setup page: what this computer's configuration needs from the
 //! hub, and one download at a time that the page follows and can stop.
+use crate::audio_models as audio;
+
 use acemusic::addons::{Addons, Step15};
 use acemusic::fetch::{self, Hub, Progress, Source};
 use acemusic::plan::{Precision, Runtime};
@@ -24,6 +26,8 @@ pub struct Request {
     #[serde(default)]
     pub yue2: bool,
     #[serde(default)]
+    pub audiocpp: Vec<String>,
+    #[serde(default)]
     pub step10: bool,
     pub step_lm: Option<String>,
     pub step_dit: Option<String>,
@@ -36,6 +40,7 @@ struct Wanted {
     folders: Vec<&'static str>,
     files: Vec<fetch::RemoteFile>,
     extra: Addons,
+    audio: Vec<audio::Model>,
 }
 
 fn wanted(request: &Request) -> Result<Wanted> {
@@ -62,6 +67,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         "" => fetch::default_directory(),
         path => PathBuf::from(path),
     };
+    let audio = audio::select(&root, &request.audiocpp)?;
     // Returning from Settings to add a component must not change a working
     // Flash installation or depend on the main model registry being online.
     if request.addons_only {
@@ -76,6 +82,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             folders: Vec::new(),
             files: Vec::new(),
             extra,
+            audio,
         });
     }
     let hub = match Source::parse(&request.source) {
@@ -108,6 +115,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         folders,
         files,
         extra,
+        audio,
     })
 }
 
@@ -156,13 +164,24 @@ pub fn offer(request: &Request) -> Result<Value> {
             remaining += size;
         }
     }
+    let mut audio_bytes = 0;
+    let mut configure = false;
+    for model in &wanted.audio {
+        let (id, total, left, pending) = model.preview()?;
+        if left > 0 {
+            missing.push(id);
+        }
+        remaining += left;
+        audio_bytes += total;
+        configure |= pending;
+    }
     Ok(json!({
         "source": wanted.hub.source,
         "repository": wanted.hub.repository,
         "path": wanted.root,
         "folders": missing,
-        "needs_install": wanted.extra.needs_install(&wanted.root),
-        "bytes": wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
+        "needs_install": configure || wanted.extra.needs_install(&wanted.root),
+        "bytes": audio_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
         "remaining_bytes": remaining,
     }))
 }
@@ -220,6 +239,9 @@ impl Downloads {
                 } else {
                     None
                 };
+                for model in &wanted.audio {
+                    model.install(token.clone(), &downloads.cancel, &mut progress)?;
+                }
                 wanted.extra.setup(
                     &wanted.root,
                     token,
@@ -261,6 +283,7 @@ mod tests {
             sheetsage2: true,
             addons_only: true,
             yue2: true,
+            audiocpp: vec![],
             step10: false,
             step_lm: None,
             step_dit: None,

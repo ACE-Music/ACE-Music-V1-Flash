@@ -3,6 +3,7 @@
 mod download;
 mod launch;
 mod menu_text;
+mod audio_models;
 mod models;
 mod update;
 
@@ -233,14 +234,17 @@ fn inspect_models(
     window: tauri::WebviewWindow,
     path: String,
     precision: Option<String>,
-) -> Result<acemusic::models::Inspection, String> {
+) -> Result<serde_json::Value, String> {
     require_launcher(&window)?;
-    Ok(acemusic::models::inspect(
-        std::path::Path::new(path.trim()),
+    let root = std::path::Path::new(path.trim());
+    let mut result = serde_json::json!(acemusic::models::inspect(
+        root,
         precision
             .as_deref()
             .and_then(acemusic::plan::Precision::parse),
-    ))
+    ));
+    result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    Ok(result)
 }
 
 /// The native folder dialog. Async: the dialog must not block the window's thread.

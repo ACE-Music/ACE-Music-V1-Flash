@@ -109,7 +109,7 @@ test('weight links track each selection and its third-party dependencies', () =>
   assert.ok(html.indexOf('id="weight-licenses"') > html.indexOf('src="sheetsage.svg"'));
   assert.ok(html.indexOf('id="weight-licenses"') < html.indexOf('id="step-options"'));
   const links = [...html.matchAll(/<a id="\w+-license" href="https:\/\/[^"]+"([^>]+)>/g)];
-  assert.equal(links.length,6);
+  assert.equal(links.length,8);
   for (const link of links) assert.match(link[1],/target="_blank" rel="noopener noreferrer"/);
 });
 
@@ -131,4 +131,27 @@ test('a late model inspection cannot replace the latest folder or its download p
   await old;
   assert.equal(plans,1);
   assert.equal(page.inspection.path,'/new');
+});
+
+test('speech and effects share a download but only the chosen model starts', () => {
+  const page = setup();
+  page.onboarding.settings = { launch: { model: 'flash', mode: 'manual', lora: '/old' } };
+  page.onboarding.audio_pin = 'test-pin';
+  page.onboarding.audio_models = { supertonic: { kind: 'tts' }, 'moss-sfx': { kind: 'sfx' } };
+  page.$('flash').checked = false;
+  page.$('supertonic').checked = true;
+  page.$('moss-sfx').checked = true;
+  page.$('sheetsage2').checked = true;
+  const request = vm.runInContext('downloadRequest()', page);
+  assert.equal(request.addons_only, true);
+  assert.deepEqual([...request.audiocpp], ['supertonic', 'moss-sfx']);
+  assert.deepEqual([...page.playableModels()], ['supertonic', 'moss-sfx']);
+  vm.runInContext(source.slice(source.indexOf('function launchChoices()'),
+    source.indexOf("document.querySelectorAll('[data-go]")), page);
+  page.$('startup-model').value = 'moss-sfx';
+  assert.deepEqual({ ...page.launchChoices() }, {
+    mode: 'auto', model: 'audiocpp', audiocpp: 'moss-sfx', audiocpp_version: 'test-pin',
+  });
+  page.$('moss-sfx').checked = false;
+  assert.equal(page.launchChoices().audiocpp, 'supertonic');
 });

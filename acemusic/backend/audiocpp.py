@@ -180,6 +180,9 @@ class Server:
             host=self.host, port=self.port, backend=self.config["backend"], threads=4, lazy_load=False, models=[entry]
         )
         spec = self.binary.parent / "model_specs" / (entry["family"] + ".json")
+        # Tauri seals the model specifications under Contents/Resources.
+        if not spec.is_file() and self.binary.parent.name == "MacOS":
+            spec = self.binary.parent.parent / "Resources" / "audiocpp" / "model_specs" / spec.name
         if spec.is_file():
             entry["model_spec_override"] = str(spec)
         path = folder / "server.json"
