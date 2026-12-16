@@ -108,6 +108,7 @@
         </div>
         <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
         <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <div class="fields" id="audio-task-fields" hidden></div>
         <div class="switches" id="flash-output">
           <fieldset class="segment" id="yue2-plan" hidden disabled role="radiogroup" aria-label="YuE2 · ABC">
             <label><input type="radio" name="yue2_cot" value="full" checked><span data-i18n="compose.yue2_full">旋律 + 和弦</span></label>
@@ -324,6 +325,27 @@
       </section>
       <section id="launch-settings" hidden>
         <h3 data-i18n="settings.launch">模型运行方式</h3>
+        <details id="audio-engine" class="advanced">
+          <summary data-i18n="engine.advanced">高级 · 推理后端</summary>
+          <div class="fields">
+            <label><span data-i18n="engine.backend">推理后端</span>
+              <select id="audio-backend">
+                <option value="auto" data-i18n="engine.auto">自动选择（推荐）</option>
+                <option value="audiocpp">audio.cpp</option>
+              </select>
+            </label>
+            <label id="audio-recipe-row" hidden><span data-i18n="settings.generation_model">生成模型</span>
+              <select id="audio-recipe"></select>
+            </label>
+          </div>
+          <details id="audio-builds" class="advanced" hidden>
+            <summary data-i18n="engine.version">audio.cpp 版本</summary>
+            <label><select id="audio-build" aria-label="audio.cpp"></select></label>
+            <p class="hint" data-i18n="engine.help">可独立安装和切换版本。选用其他版本时，部分功能可能不可用。</p>
+          </details>
+          <p id="audio-missing" class="hint" hidden data-i18n="engine.missing">请先安装 audio.cpp 和本地模型，再重新打开设置。</p>
+          <a class="hint" id="audio-guide" href="https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/AUDIOCPP.md" target="_blank" rel="noopener" hidden data-i18n="engine.guide">安装、更新与回退</a>
+        </details>
         <span id="model-picker-label" class="hint" data-i18n="settings.generation_model">生成模型</span>
         <input type="hidden" id="launch-model">
         <div class="model-picker" role="radiogroup" aria-labelledby="model-picker-label">

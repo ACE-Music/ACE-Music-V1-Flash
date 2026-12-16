@@ -173,6 +173,7 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 | Document | What it covers |
 | --- | --- |
 | [Install and models](docs/INSTALL.md) | every machine and precision, the 8 GB mode, installing from source, where the models go |
+| [Optional audio.cpp backend](docs/AUDIOCPP.md) | local GGUF models for music, speech and sound effects, build selection and rollback |
 | [Moore Threads GPUs](docs/MUSA.md) | preparing a MUSA environment by hand: PyTorch, vLLM and MATE, and the precisions the card runs |
 | [Command line](docs/CLI.md) and the [command reference](skills/acemusic/references/cli.md) | every command by task, and every option |
 | [App guide](docs/APP.md) and [desktop client](docs/desktop.md) | the page and the desktop app: making, editing and covering songs, the library, settings |

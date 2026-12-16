@@ -145,6 +145,10 @@ Options:
           ACE-Step 1.5 DiT (default xl-sft) [possible values: turbo, sft, xl-turbo, xl-sft]
       --port <port>
           Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765
+      --audiocpp <audiocpp>
+          Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend
+      --audiocpp-version <audiocpp-version>
+          Installed audio.cpp build ID (default: recommended)
       --backend <backend>
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>
@@ -242,6 +246,10 @@ Options:
           ACE-Step 1.5 DiT (default xl-sft) [possible values: turbo, sft, xl-turbo, xl-sft]
       --port <port>
           Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765
+      --audiocpp <audiocpp>
+          Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend
+      --audiocpp-version <audiocpp-version>
+          Installed audio.cpp build ID (default: recommended)
       --backend <backend>
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>

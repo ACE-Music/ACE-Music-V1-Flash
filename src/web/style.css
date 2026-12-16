@@ -860,3 +860,13 @@ body.score-expanded { overflow:hidden }
   #launch-step { grid-template-columns: 1fr }
 }
 .song-title, .song-caption, #song-caption, #song-lyrics { unicode-bidi:plaintext }
+
+/* Keep optional backends in Settings. The composer groups installed tasks. */
+#audio-engine { margin-block:10px 16px }
+#audio-engine summary { padding-block:5px }
+#audio-engine select, #audio-task-fields :is(input,select) { max-width:100% }
+#audio-builds label { margin-block:8px }
+#audio-guide { color:var(--dim); text-decoration:underline }
+#installed-models h4 { margin:8px 0 2px; font-size:12px; color:var(--dim) }
+#audio-task-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+#audio-task-fields label { min-width:0 }

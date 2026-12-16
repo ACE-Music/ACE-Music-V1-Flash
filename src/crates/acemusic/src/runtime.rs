@@ -165,6 +165,7 @@ pub enum Profile {
     /// Same installation as Flash on Apple silicon, with explicit package checks.
     Mlx,
     Flash,
+    AudioCpp,
     Yue2,
     Step10,
     Step15,
@@ -238,6 +239,7 @@ impl Profile {
         match self {
             Self::Mlx => "mlx",
             Self::Flash => "flash",
+            Self::AudioCpp => "audiocpp",
             Self::Yue2 => "yue2",
             Self::Step10 => "step10",
             Self::Step15 => "step15",
@@ -309,7 +311,7 @@ impl Profile {
             Self::Step15 => &["step15"],
             Self::Step15Vllm => &["step15", "vllm"],
             // Flash uses the platform defaults resolved during installation.
-            Self::Flash => &[],
+            Self::Flash | Self::AudioCpp => &[],
         }
     }
 
@@ -373,8 +375,30 @@ pub struct Launch {
     pub executor: Profile,
 }
 
+/// Explicit native selections override a remembered audio.cpp recipe.
+pub fn uses_audiocpp(options: &serde_json::Value, saved: &serde_json::Value) -> bool {
+    options["audiocpp"].is_string()
+        || (saved["model"] == "audiocpp"
+            && [
+                "model",
+                "commands",
+                "step-lm",
+                "step-dit",
+                "step-vae",
+                "backend",
+                "lm-backend",
+            ]
+            .iter()
+            .all(|name| options[*name].is_null()))
+}
+
 impl Launch {
     pub fn resolve(options: &serde_json::Value, saved: &serde_json::Value) -> Self {
+        if uses_audiocpp(options, saved) {
+            return Self {
+                executor: Profile::AudioCpp,
+            };
+        }
         let flash = options["commands"].is_string();
         let step = options["step-lm"].is_string()
             || options["step-dit"].is_string()
@@ -805,10 +829,13 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let base = profile.base(&root);
     let platform = extras(env::consts::OS, env::consts::ARCH)?;
     let hardware = crate::hardware::detect();
-    refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
     let vendor = hardware.gpu().map(|gpu| gpu.vendor);
-    refuse_cuda_for_amd(env::consts::OS, vendor)?;
-    let rocm = rocm_setup(env::consts::OS, vendor);
+    // audio.cpp owns GPU dependencies. The Python coordinator needs only base packages.
+    if profile != Profile::AudioCpp {
+        refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
+        refuse_cuda_for_amd(env::consts::OS, vendor)?;
+    }
+    let rocm = profile != Profile::AudioCpp && rocm_setup(env::consts::OS, vendor);
     if profile == Profile::Step15Vllm && cfg!(target_os = "macos") {
         bail!("ACE-Step vLLM requires a supported GPU. Use Transformers on Apple silicon.");
     }
@@ -819,7 +846,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     };
     // The Windows and Linux environment is the CUDA one: several GB that only an NVIDIA
     // GPU can use. Check before downloading it on an AMD or GPU-less machine.
-    if !cfg!(target_os = "macos") && hardware.gpus.is_empty() {
+    if profile != Profile::AudioCpp && !cfg!(target_os = "macos") && hardware.gpus.is_empty() {
         let looked = if cfg!(windows) {
             "nvidia-smi did not answer and no AMD adapter is among the display adapters"
         } else {

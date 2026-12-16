@@ -91,7 +91,7 @@ fn song_source(options: &Value) -> Value {
         return json!({"upload": true});
     }
     let mut source = json!({});
-    for key in ["model", "step_lm", "step_dit", "step_vae"] {
+    for key in ["model", "step_lm", "step_dit", "step_vae", "audiocpp", "audio_kind"] {
         if let Some(value) = options[key].as_str() {
             source[key] = json!(value);
         }

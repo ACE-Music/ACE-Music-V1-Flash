@@ -119,6 +119,9 @@ impl Client<'_> {
         if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;
             let model = info["model"].as_str().unwrap_or("flash");
+            if model == "audiocpp" {
+                bail!("Switch to the recommended backend to use Cover");
+            }
             if model == "ace-step-1.0" {
                 bail!("ACE-Step 1.0 does not support covers");
             }
