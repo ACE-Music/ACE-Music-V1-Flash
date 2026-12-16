@@ -493,13 +493,16 @@ mod tests {
         // console, against an isolated HTTP fixture. Never discover a user port.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        let cli = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(format!("acemusic{}", std::env::consts::EXE_SUFFIX));
+        // Cargo's test executable layout varies across toolchains. Use the
+        // input staged by build_desktop.py for this exact Tauri target.
+        let cli = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(format!(
+                "acemusic-{}{}",
+                env!("TAURI_ENV_TARGET_TRIPLE"),
+                std::env::consts::EXE_SUFFIX
+            ));
+        assert!(cli.is_file(), "Missing staged CLI at {}", cli.display());
         let launcher = Launcher {
             progress: Mutex::new(Progress::default()),
             url: format!("http://{address}/").parse().unwrap(),
@@ -537,7 +540,7 @@ mod tests {
             // The old updater timed out asking /api/info after three seconds.
             thread::sleep(drain);
         });
-        let error = launcher.stop().unwrap_err().to_string();
+        let error = format!("{:#}", launcher.stop().unwrap_err());
         assert!(error.contains("fixture refused shutdown"), "{error}");
         let started = Instant::now();
         launcher.stop().unwrap();
