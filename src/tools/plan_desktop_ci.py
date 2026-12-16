@@ -21,7 +21,6 @@ SHARED_LAUNCHER = {
     "src/desktop/launcher/licenses.js",
     "src/desktop/launcher/model-picker.css",
     "src/desktop/launcher/ace-step.png",
-    "src/desktop/launcher/ace.png",
     "src/desktop/launcher/yue-mark.svg",
 }
 
