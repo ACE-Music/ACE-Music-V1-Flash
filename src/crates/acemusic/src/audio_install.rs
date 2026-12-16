@@ -28,6 +28,13 @@ fn resources() -> Option<PathBuf> {
     if cfg!(target_os = "macos") && parent.ends_with("Contents/MacOS") {
         return Some(parent.join("../Resources/audiocpp"));
     }
+    if cfg!(windows) {
+        return Some(parent.join("audiocpp"));
+    }
+    // Tauri stages resources by product name under usr/lib, also inside AppImages.
+    if cfg!(target_os = "linux") && parent.ends_with("usr/bin") {
+        return Some(parent.join("../lib/ACE Music/audiocpp"));
+    }
     None
 }
 
@@ -81,7 +88,13 @@ pub fn asset() -> Result<Option<Asset>> {
     if !path.try_exists()? {
         return Ok(None);
     }
-    Ok(Some(Asset::read(&path)?))
+    let mut asset = Asset::read(&path)?;
+    if asset.url == "bundled:engine.gz" {
+        asset.url = url::Url::from_file_path(folder.join("engine.gz"))
+            .map_err(|_| anyhow::anyhow!("Invalid bundled engine path"))?
+            .to_string();
+    }
+    Ok(Some(asset))
 }
 
 pub fn executable(version: &str) -> PathBuf {
@@ -93,7 +106,9 @@ pub fn executable(version: &str) -> PathBuf {
                 return alternate;
             }
         } else if let Ok(exe) = env::current_exe()
-            && resources().is_some()
+            && exe
+                .parent()
+                .is_some_and(|dir| dir.ends_with("Contents/MacOS"))
             && exe.with_file_name(SERVER).is_file()
         {
             return exe.with_file_name(SERVER);

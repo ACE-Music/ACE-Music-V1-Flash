@@ -12,6 +12,20 @@ from tools.plan_desktop_ci import build_matrix, FULL
 
 
 class EnginePackageTest(unittest.TestCase):
+    def test_trial_engines_are_portable_and_target_specific(self):
+        for target, platform, suffix in (
+            ("x86_64-unknown-linux-gnu", "linux", ""),
+            ("x86_64-pc-windows-msvc", "windows", ".exe"),
+        ):
+            with self.subTest(target=target), TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                (root / ("audiocpp_server" + suffix)).write_bytes(b"engine")
+                path = engine_package(root, root / "out", "bundled", target)
+                manifest = json.loads(path.read_text())
+                self.assertEqual(manifest["url"], "bundled:engine.gz")
+                archive = path.parent / f"audio-cpu-{platform}-x64-{manifest['sha256']}.gz"
+                self.assertEqual(gzip.decompress(archive.read_bytes()), b"engine")
+
     def test_local_and_release_catalog_reference_the_same_independent_engine(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -70,6 +84,7 @@ class DesktopCI(unittest.TestCase):
         self.assertTrue(
             all("package-desktop" in tasks for tasks in pull_request("src/tools/build_desktop.py").values())
         )
+        self.assertTrue(all("package-desktop" in tasks for tasks in pull_request("src/tools/audiocpp/install.py").values()))
         self.assertTrue(all(tasks == FULL for tasks in pull_request(".github/workflows/desktop.yml").values()))
 
     def test_platform_specific_changes(self):

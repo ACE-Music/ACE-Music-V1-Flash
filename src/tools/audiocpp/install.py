@@ -62,7 +62,12 @@ def build(args, target):
             for device in DEVICES
             if device != "cpu"
         ]
-        if args.backend == "metal":
+        if args.portable:
+            # Distribute one executable, independent of the runner CPU and OpenMP DLLs.
+            flags.extend(("-DENGINE_ENABLE_NATIVE_CPU=OFF", "-DENGINE_ENABLE_CPU_ALL_VARIANTS=OFF"))
+            if os.name == "nt":
+                flags.append("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
+        if args.backend == "metal" or args.portable:
             flags.extend(("-DENGINE_ENABLE_OPENMP=OFF", "-DGGML_OPENMP=OFF"))
         run(
             "cmake",
@@ -125,6 +130,8 @@ def add_model(root, name, backend):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--portable", action="store_true", help="Build a standalone desktop engine")
+    parser.add_argument("--output", type=Path, help="Stage a desktop build in this directory")
     parser.add_argument("--backend", required=True, choices=DEVICES)
     parser.add_argument("--revision", default=PIN, help="Full 40-character upstream Git commit")
     parser.add_argument("--build-id", help="Optional private build name for another device or model set")
@@ -150,7 +157,8 @@ def main():
     for model in args.add:
         if args.families != "full" and CATALOG[model]["recipe"]["family"] not in args.families.split(","):
             parser.error(f"Build does not include {model}")
-    build(args, Path.home() / ".local/share/acemusic/audiocpp" / name)
+    target = args.output.resolve() if args.output else Path.home() / ".local/share/acemusic/audiocpp" / name
+    build(args, target)
     print(f"Installed audio.cpp build {name}")
     for model in args.add:
         add_model(args.models, model, args.backend)
