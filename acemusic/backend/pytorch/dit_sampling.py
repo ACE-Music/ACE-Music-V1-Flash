@@ -24,13 +24,7 @@ def euler_times(steps: int, shift: float) -> Tensor:
     return (shift * u / (1 + (shift - 1) * u)).to(torch.float32)
 
 
-def euler_sample(
-    predict: Callable[[Tensor, Tensor, float], Tensor],
-    noise: Tensor,
-    times: Tensor,
-    *,
-    on_step: Callable[[int, int], None] | None = None,
-) -> Tensor:
+def euler_sample(predict: Callable[[Tensor, Tensor, float], Tensor], noise: Tensor, times: Tensor) -> Tensor:
     """Integrate the flow ODE from ``times[0]`` (= 1) to ``times[-1]`` (= 0).
 
     The state is the pair ``(x0, eps)`` whose model input is
@@ -41,15 +35,12 @@ def euler_sample(
     """
     x0 = torch.zeros_like(noise)
     eps = noise
-    total = len(times) - 1
-    for index in range(total):
+    for index in range(len(times) - 1):
         time = float(times[index])
         velocity = predict(x0, eps, time)
         state = (1 - time) * x0 + time * eps
         x0 = state - time * velocity
         eps = state + (1 - time) * velocity
-        if on_step is not None:
-            on_step(index + 1, total)
     return x0
 
 
@@ -83,13 +74,7 @@ def _check_flow_sampler(sampler: str, steps: int) -> None:
         raise ValueError(f"the {sampler} sampler needs steps >= 2, got {steps}")
 
 
-def ab3_sample(
-    predict: Callable[[Tensor, Tensor, float], Tensor],
-    noise: Tensor,
-    times: Tensor,
-    *,
-    on_step: Callable[[int, int], None] | None = None,
-) -> Tensor:
+def ab3_sample(predict: Callable[[Tensor, Tensor, float], Tensor], noise: Tensor, times: Tensor) -> Tensor:
     """Integrate the flow ODE from ``times[0]`` to ``times[-1]`` with AB3.
 
     Third-order Adams-Bashforth with an explicit-midpoint start, on the grid
@@ -108,28 +93,21 @@ def ab3_sample(
     x0 = torch.zeros_like(noise)
     eps = noise
     history: list[tuple[float, Tensor]] = []
-    intervals = len(times) - 1
-    total_nfe = intervals + 1
-    nfe = 0
-    for index in range(intervals):
+    for index in range(len(times) - 1):
         time = float(times[index])
         step = time - float(times[index + 1])
         state = (1 - time) * x0 + time * eps
         velocity = predict(x0, eps, time).to(torch.float32)
-        nfe += 1
         history = [(time, velocity), *history[:2]]
         if index == 0:
             # The midpoint pair evaluates to ``state - (step / 2) * velocity``.
             half = (state - time * velocity, state + (1 - time) * velocity)
             increment = predict(*half, time - step / 2).to(torch.float32)
-            nfe += 1
         else:
             weights = adams_bashforth_weights([node for node, _ in history], time, time - step)
             increment = sum(weight * value for weight, (_, value) in zip(weights, history, strict=True))
         x0 = state - time * increment
         eps = state + (1 - time) * increment
-        if on_step is not None:
-            on_step(nfe, total_nfe)
     return x0
 
 
@@ -139,8 +117,6 @@ def flow_sample(
     noise: Tensor,
     steps: int,
     shift: float,
-    *,
-    on_step: Callable[[int, int], None] | None = None,
 ) -> Tensor:
     """Sample one chunk's flow ODE with exactly ``steps`` network forwards.
 
@@ -156,15 +132,13 @@ def flow_sample(
             raise ValueError("midpoint requires an even number of forward passes")
         times = euler_times(steps // 2, shift).tolist()
         x0, eps = torch.zeros_like(noise), noise
-        for index, (start, end) in enumerate(zip(times, times[1:])):
+        for start, end in zip(times, times[1:]):
             state = (1 - start) * x0 + start * eps
             first = predict(x0, eps, start).float()
             # Reconstruct the half step from the same state pair as AB3 startup.
             middle = predict(state - start * first, state + (1 - start) * first, (start + end) / 2).float()
             x0, eps = state - start * middle, state + (1 - start) * middle
-            if on_step is not None:
-                on_step(2 * (index + 1), steps)
         return x0
     if sampler == "euler":
-        return euler_sample(predict, noise, euler_times(steps, shift), on_step=on_step)
-    return ab3_sample(predict, noise, euler_times(steps - 1, shift), on_step=on_step)
+        return euler_sample(predict, noise, euler_times(steps, shift))
+    return ab3_sample(predict, noise, euler_times(steps - 1, shift))

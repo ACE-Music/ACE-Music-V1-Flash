@@ -1,11 +1,14 @@
 """Keep a host copy of a module's weights so that leaving the GPU costs no download."""
 
 import ctypes
+import math
 import os
 from threading import Lock
+import weakref
 
 import torch
 
+from ...host.accelerator import gpu_api, is_gpu_type
 from ...host.logging_setup import get_logger
 
 log = get_logger("residency")
@@ -13,6 +16,21 @@ log = get_logger("residency")
 GIB = 1024**3
 MIB = 1024**2
 _ALIGN_BYTES = 64
+
+
+def _cgroup_available_bytes() -> int | None:
+    """Return remaining cgroup v2 memory headroom on Linux when a finite limit is set."""
+    try:
+        with open("/sys/fs/cgroup/memory.max", encoding="utf-8") as handle:
+            raw_max = handle.read().strip()
+        if raw_max == "max":
+            return None
+        limit = int(raw_max)
+        with open("/sys/fs/cgroup/memory.current", encoding="utf-8") as handle:
+            current = int(handle.read().strip())
+        return max(0, limit - current)
+    except (OSError, ValueError):
+        return None
 
 
 def available_host_memory_bytes() -> int | None:
@@ -29,7 +47,7 @@ def available_host_memory_bytes() -> int | None:
                 ("ullAvailPageFile", ctypes.c_ulonglong),
                 ("ullTotalVirtual", ctypes.c_ulonglong),
                 ("ullAvailVirtual", ctypes.c_ulonglong),
-                ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
             ]
 
         status = _MemoryStatusEx()
@@ -37,20 +55,31 @@ def available_host_memory_bytes() -> int | None:
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
             return int(status.ullAvailPhys)
         return None
+    avail = None
     try:
         with open("/proc/meminfo", encoding="utf-8") as handle:
             for line in handle:
                 if line.startswith("MemAvailable:"):
                     parts = line.split()
                     if len(parts) >= 2:
-                        return int(parts[1]) * 1024
+                        avail = int(parts[1]) * 1024
+                        break
     except OSError:
         return None
-    return None
+    cg_avail = _cgroup_available_bytes()
+    if avail is not None and cg_avail is not None:
+        return min(avail, cg_avail)
+    return avail
 
 
 class PinnedBudget:
-    """Process-local cap on page-locked host RAM so pinning never starves the OS."""
+    """Process-local cap on logical page-locked host RAM reservations.
+
+    Reservations track exact 64-byte-aligned logical slab (or unslabbable tensor) byte
+    counts. PyTorch's caching pinned-host allocator rounds allocations up to power-of-two
+    blocks and retains freed blocks in its cache, so physical pinned footprint can exceed
+    the logical reservation limit.
+    """
 
     def __init__(self, limit_bytes: int | None = None):
         if limit_bytes is None:
@@ -64,14 +93,18 @@ class PinnedBudget:
         raw = (os.environ.get("ACEMUSIC_PINNED_RAM_GIB") or "auto").strip().lower()
         if raw not in ("", "auto"):
             try:
-                return max(0, int(float(raw) * GIB))
-            except ValueError:
+                gib = float(raw)
+                scaled = gib * GIB
+                if not (math.isfinite(gib) and gib >= 0 and math.isfinite(scaled)):
+                    raise ValueError("non-finite or negative pinned RAM budget")
+                return int(scaled)
+            except (ValueError, OverflowError):
                 log.warning("Invalid ACEMUSIC_PINNED_RAM_GIB={!r}; using auto pinned-RAM budget", raw)
         avail = available_host_memory_bytes()
         if avail is None:
             return 4 * GIB
         avail_gib = avail / GIB
-        # Always reserve at least 4 GiB unpinned for Windows/OS and limit to 8 GiB by default.
+        # Leave at least 4 GiB unpinned for OS headroom and cap the default at 8 GiB.
         budget_gib = min(max(0.0, avail_gib - 4.0) * 0.6, 8.0)
         return int(budget_gib * GIB)
 
@@ -80,8 +113,12 @@ class PinnedBudget:
         with self._lock:
             return self._claimed
 
+    def set_limit(self, limit_bytes: int) -> None:
+        with self._lock:
+            self.limit_bytes = max(0, int(limit_bytes))
+
     def try_claim(self, nbytes: int) -> bool:
-        """Reserve ``nbytes`` of pinned RAM if within the configured budget."""
+        """Reserve ``nbytes`` of logical pinned RAM if within the configured budget."""
         if nbytes <= 0:
             return True
         with self._lock:
@@ -103,12 +140,15 @@ _DEFAULT_BUDGET_ENV: str | None = None
 
 
 def default_budget() -> PinnedBudget:
-    """Shared process-level pinned RAM budget, refreshed if ACEMUSIC_PINNED_RAM_GIB changes."""
+    """Shared process-level pinned RAM budget, updating its limit if ACEMUSIC_PINNED_RAM_GIB changes."""
     global _DEFAULT_BUDGET, _DEFAULT_BUDGET_ENV
     env_val = os.environ.get("ACEMUSIC_PINNED_RAM_GIB")
     with _DEFAULT_BUDGET_LOCK:
-        if _DEFAULT_BUDGET is None or env_val != _DEFAULT_BUDGET_ENV:
+        if _DEFAULT_BUDGET is None:
             _DEFAULT_BUDGET = PinnedBudget()
+            _DEFAULT_BUDGET_ENV = env_val
+        elif env_val != _DEFAULT_BUDGET_ENV:
+            _DEFAULT_BUDGET.set_limit(PinnedBudget._resolve_limit())
             _DEFAULT_BUDGET_ENV = env_val
         return _DEFAULT_BUDGET
 
@@ -119,28 +159,75 @@ def _align_elements(offset: int, element_size: int) -> int:
     return offset if rem == 0 else offset + (step - rem)
 
 
-class Resident:
-    """A module that visits the GPU from a contiguous, dtype-grouped host copy of its weights.
+def _normalize_device(device) -> torch.device:
+    dev = torch.device(device)
+    if dev.index is None:
+        if is_gpu_type(dev.type):
+            api = gpu_api(dev.type)
+            if api.is_available():
+                return torch.device(dev.type, api.current_device())
+        elif dev.type == "xpu" and hasattr(torch, "xpu") and torch.xpu.is_available():
+            return torch.device("xpu", torch.xpu.current_device())
+    return dev
 
-    Leaving the GPU only drops the device tensors, and returning copies from the host
-    copy in 1–3 bulk DMA transfers, so a visit costs one upload instead of a download and
-    hundreds of individual tensor copies. With ``pin=True`` the host slabs are page-locked
-    within ``PinnedBudget``; when the OS RAM budget is tight it falls back cleanly to
-    ordinary pageable memory.
+
+def _same_device(a: torch.device, b: torch.device) -> bool:
+    if a.type != b.type:
+        return False
+    if a.type == "mps":
+        return True
+    return a.index == b.index
+
+
+def _is_shared_memory(device: torch.device) -> bool:
+    if device.type == "xpu" and hasattr(torch, "xpu") and torch.xpu.is_available():
+        return bool(getattr(torch.xpu.get_device_properties(device), "is_integrated_gpu", False))
+    return False
+
+
+def _can_use_pinned_host(device: torch.device) -> bool:
+    if is_gpu_type(device.type):
+        return bool(gpu_api(device.type).is_available())
+    if device.type == "xpu":
+        return bool(hasattr(torch, "xpu") and torch.xpu.is_available() and not _is_shared_memory(device))
+    return False
+
+
+class Resident:
+    """A module that visits a discrete accelerator from a host copy of its weights.
+
+    Leaving the device drops the device tensors, and returning uploads from the host copy
+    instead of downloading on leave. When ``pin=True`` on a supported discrete GPU and
+    ``PinnedBudget`` admits the aligned total, ``slab=True`` groups dense weights and
+    buffers by dtype into one 64-byte-aligned pinned host slab per eligible dtype (plus
+    individual fallbacks for empty/sparse/quantized tensors), reducing hundreds of small
+    copies to one bulk DMA transfer per dtype. Whenever pinning is disabled, unsupported
+    (CPU, MPS, integrated/shared memory), denied by the budget, or fails at allocation,
+    original module tensors (such as read-only file mappings) are preserved directly
+    without allocating anonymous host slabs.
     """
 
     def __init__(self, module, device, *, pin=True, budget: PinnedBudget | None = None, slab: bool = True):
-        self.device = torch.device(device)
+        self.device = _normalize_device(device)
+        self._module_ref = weakref.ref(module)
+        module._acemusic_resident = weakref.ref(self)
+
         self.slots = []
+        self._raw_slots = []
+        self._host_views = {}
         self._slab_entries = []
         self._host_slabs = {}
         self._gpu_slabs = {}
+        self._gpu_views = {}
         self._fallback_slots = []
         self._fallback_device_tensors = []
-        self._ready_event = None
+        self._pending_event = None
         self._budget = budget or default_budget()
+        self._claimed_bytes = 0
         self.pinned_bytes = 0
         self.pinned = False
+        self._slab_backed = False
+        self._closed = False
 
         unique = {}
         order = []
@@ -160,188 +247,323 @@ class Resident:
                         total_bytes += tensor.numel() * tensor.element_size()
                     raw_slots.append((store, name, tid, is_param))
 
+        self._raw_slots = raw_slots
         self.total_bytes = total_bytes
-        self.on_device = bool(unique) and all(t.device.type == self.device.type for t in unique.values())
+        self.on_device = bool(unique) and all(_same_device(t.device, self.device) for t in unique.values())
 
-        can_pin = bool(pin and self.device.type == "cuda" and torch.cuda.is_available() and total_bytes > 0)
-        if can_pin:
-            if self._budget.try_claim(total_bytes):
-                self.pinned = True
-                self.pinned_bytes = total_bytes
-            else:
-                log.info(
-                    "Pinned RAM budget full ({:.1f} / {:.1f} MiB used); keeping {:.1f} MiB unpinned",
-                    self._budget.claimed_bytes / MIB,
-                    self._budget.limit_bytes / MIB,
-                    total_bytes / MIB,
-                )
+        can_pin = bool(order and pin and _can_use_pinned_host(self.device) and total_bytes > 0)
+        if slab and can_pin:
+            grouped, offsets, fallback_tids, slab_bytes = self._plan_slabs(unique, order)
+            if slab_bytes > 0 and self._try_claim_budget(slab_bytes):
+                if self._try_init_pinned_slabs(unique, order, raw_slots, grouped, offsets, fallback_tids):
+                    if not self.on_device:
+                        self._apply_slots(self._host_views)
+                    return
+        elif can_pin:
+            pin_bytes = sum(t.numel() * t.element_size() for t in unique.values() if t.numel() > 0)
+            if pin_bytes > 0 and self._try_claim_budget(pin_bytes):
+                if self._try_init_pinned_tensors(unique, order, raw_slots):
+                    if not self.on_device:
+                        self._apply_slots(self._host_views)
+                    return
 
-        if slab and order:
-            self._init_slabs(unique, order, raw_slots)
-        else:
-            self._init_per_tensor(unique, order, raw_slots)
+        self._init_unpinned_passthrough(unique, order, raw_slots)
         if not self.on_device and order:
-            for store, name, tid, is_param in self._raw_slots:
-                target = self._host_views[tid]
-                if is_param:
-                    store[name].data = target
-                else:
-                    store[name] = target
+            self._apply_slots(self._host_views)
 
-    def _init_slabs(self, unique, order, raw_slots):
+    @property
+    def slab_backed(self) -> bool:
+        return self._slab_backed
+
+    def _try_claim_budget(self, nbytes: int) -> bool:
+        if self._budget.try_claim(nbytes):
+            self._claimed_bytes = nbytes
+            self.pinned_bytes = nbytes
+            return True
+        log.info(
+            "Pinned RAM budget full ({:.1f} / {:.1f} MiB used); keeping {:.1f} MiB unpinned",
+            self._budget.claimed_bytes / MIB,
+            self._budget.limit_bytes / MIB,
+            nbytes / MIB,
+        )
+        return False
+
+    def _release_budget(self) -> None:
+        if self._claimed_bytes:
+            self._budget.release(self._claimed_bytes)
+            self._claimed_bytes = 0
+            self.pinned_bytes = 0
+
+    @staticmethod
+    def _to_cpu_host(tensor: torch.Tensor) -> torch.Tensor:
+        if tensor.device.type == "cpu":
+            return tensor if not tensor.requires_grad else tensor.detach()
+        return tensor.detach().to("cpu")
+
+    @staticmethod
+    def _plan_slabs(unique, order):
         grouped = {}
+        elem_sizes = {}
         offsets = {}
-        unslabbable = []
+        fallback_tids = []
         for tid in order:
             tensor = unique[tid]
             if tensor.numel() == 0 or tensor.is_sparse or tensor.is_quantized:
-                unslabbable.append(tid)
+                fallback_tids.append(tid)
                 continue
             dtype = tensor.dtype
-            offset = _align_elements(grouped.get(dtype, 0), tensor.element_size())
+            elem_size = tensor.element_size()
+            offset = _align_elements(grouped.get(dtype, 0), elem_size)
             offsets[tid] = (dtype, offset, tensor.numel(), tensor.shape)
             grouped[dtype] = offset + tensor.numel()
+            elem_sizes[dtype] = elem_size
+        slab_bytes = sum(count * elem_sizes[dtype] for dtype, count in grouped.items())
+        return grouped, offsets, fallback_tids, slab_bytes
 
-        for dtype, count in grouped.items():
-            if self.pinned:
-                try:
-                    self._host_slabs[dtype] = torch.empty(count, dtype=dtype, device="cpu", pin_memory=True)
-                except RuntimeError as exc:
-                    log.warning("pin_memory failed ({}); falling back to unpinned host slab", exc)
-                    self._budget.release(self.pinned_bytes)
-                    self.pinned_bytes = 0
-                    self.pinned = False
-                    self._host_slabs[dtype] = torch.empty(count, dtype=dtype, device="cpu")
-            else:
-                self._host_slabs[dtype] = torch.empty(count, dtype=dtype, device="cpu")
+    def _try_init_pinned_slabs(self, unique, order, raw_slots, grouped, offsets, fallback_tids) -> bool:
+        temp_slabs = {}
+        temp_views = {}
+        temp_entries = []
+        temp_fallback = []
+        fallback_set = set(fallback_tids)
+        try:
+            for dtype, count in grouped.items():
+                temp_slabs[dtype] = torch.empty(count, dtype=dtype, device="cpu", pin_memory=True)
+            for tid in order:
+                tensor = unique[tid]
+                if tid in offsets and tid not in fallback_set:
+                    dtype, offset, numel, shape = offsets[tid]
+                    view = temp_slabs[dtype][offset : offset + numel].view(shape)
+                    src = tensor.detach().contiguous() if tensor.device.type == "cpu" else tensor.detach()
+                    view.copy_(src)
+                    temp_views[tid] = view
+                    temp_entries.append((tid, dtype, offset, numel, shape))
+                else:
+                    host = self._to_cpu_host(tensor)
+                    temp_views[tid] = host
+                    temp_fallback.append((tid, host))
+        except (RuntimeError, MemoryError) as exc:
+            log.warning("pin_memory failed ({}); keeping original unpinned host tensors", exc)
+            temp_views.clear()
+            temp_entries.clear()
+            temp_fallback.clear()
+            temp_slabs.clear()
+            self._release_budget()
+            return False
 
-        host_views = {}
-        for tid in order:
-            tensor = unique[tid]
-            if tid in offsets:
-                dtype, offset, numel, shape = offsets[tid]
-                view = self._host_slabs[dtype][offset : offset + numel].view(shape)
-                view.copy_(tensor.detach().contiguous() if tensor.device.type == "cpu" else tensor.detach())
-                host_views[tid] = view
-                self._slab_entries.append((tid, dtype, offset, numel, shape))
-            else:
-                host = tensor.detach().to("cpu")
-                host_views[tid] = host
-                self._fallback_slots.append((tid, host))
+        self._host_slabs = temp_slabs
+        self._host_views = temp_views
+        self._slab_entries = temp_entries
+        self._fallback_slots = temp_fallback
+        self.slots = [(store, name, temp_views[tid], is_param) for store, name, tid, is_param in raw_slots]
+        self.pinned = True
+        self._slab_backed = True
+        return True
 
-        for store, name, tid, is_param in raw_slots:
-            self.slots.append((store, name, host_views[tid], is_param))
-        self._raw_slots = raw_slots
-        self._host_views = host_views
-
-    def _init_per_tensor(self, unique, order, raw_slots):
-        host_views = {}
-        for tid in order:
-            host = unique[tid].detach().to("cpu")
-            if self.pinned:
-                try:
+    def _try_init_pinned_tensors(self, unique, order, raw_slots) -> bool:
+        temp_views = {}
+        temp_fallback = []
+        try:
+            for tid in order:
+                host = unique[tid].detach().to("cpu")
+                if host.numel() > 0:
                     host = host.pin_memory()
-                except RuntimeError:
-                    self._budget.release(self.pinned_bytes)
-                    self.pinned_bytes = 0
-                    self.pinned = False
+                temp_views[tid] = host
+                temp_fallback.append((tid, host))
+        except (RuntimeError, MemoryError) as exc:
+            log.warning("pin_memory failed ({}); keeping original unpinned host tensors", exc)
+            temp_views.clear()
+            temp_fallback.clear()
+            self._release_budget()
+            return False
+
+        self._host_views = temp_views
+        self._fallback_slots = temp_fallback
+        self.slots = [(store, name, temp_views[tid], is_param) for store, name, tid, is_param in raw_slots]
+        self.pinned = True
+        self._slab_backed = False
+        return True
+
+    def _init_unpinned_passthrough(self, unique, order, raw_slots) -> None:
+        host_views = {}
+        fallback_slots = []
+        for tid in order:
+            host = self._to_cpu_host(unique[tid])
             host_views[tid] = host
-        for store, name, tid, is_param in raw_slots:
-            self.slots.append((store, name, host_views[tid], is_param))
-        self._raw_slots = raw_slots
+            fallback_slots.append((tid, host))
         self._host_views = host_views
+        self._fallback_slots = fallback_slots
+        self.slots = [(store, name, host_views[tid], is_param) for store, name, tid, is_param in raw_slots]
+        self.pinned = False
+        self._slab_backed = False
+
+    def _apply_slots(self, targets) -> None:
+        for store, name, tid, is_param in self._raw_slots:
+            target = targets[tid]
+            if is_param:
+                store[name].data = target.detach() if target.requires_grad else target
+            else:
+                store[name] = target
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("Resident has been closed")
+
+    def _validate_stream(self, stream):
+        if stream is None:
+            return None
+        if not is_gpu_type(self.device.type):
+            raise ValueError(f"async streams are only supported on GPU devices, not {self.device}")
+        stream_device = getattr(stream, "device", None)
+        if stream_device is not None and not _same_device(_normalize_device(stream_device), self.device):
+            raise ValueError(f"stream device {stream_device} does not match resident device {self.device}")
+        return stream
 
     def _place(self, on_device, stream=None):
-        if on_device == self.on_device:
+        self._ensure_open()
+        if not on_device:
+            if not self.on_device and not self._gpu_slabs and not self._gpu_views and not self._fallback_device_tensors:
+                return
+            self._pending_event = None
+            self._apply_slots(self._host_views)
+            self._gpu_slabs.clear()
+            self._gpu_views.clear()
+            self._fallback_device_tensors.clear()
+            self.on_device = False
             return
-        if on_device and self.device.type == "cpu":
+
+        if self.on_device:
+            return
+        if self.device.type == "cpu":
             self.on_device = True
             return
 
+        use_stream = stream is not None and is_gpu_type(self.device.type)
+        api = gpu_api(self.device.type) if is_gpu_type(self.device.type) else None
+        ctx = api.stream(stream) if use_stream else None
+
+        temp_gpu_slabs = {}
+        temp_gpu_views = {}
+        temp_fallback_device_tensors = []
         placed = {}
-        if self._slab_entries or self._fallback_slots:
-            if on_device:
-                use_stream = stream is not None and self.device.type == "cuda"
-                ctx = torch.cuda.stream(stream) if use_stream else None
-                if ctx is not None:
-                    ctx.__enter__()
-                try:
-                    for dtype, host_slab in self._host_slabs.items():
-                        gpu_slab = torch.empty(host_slab.numel(), dtype=dtype, device=self.device)
-                        gpu_slab.copy_(host_slab, non_blocking=self.pinned or use_stream)
-                        self._gpu_slabs[dtype] = gpu_slab
-                    for tid, dtype, offset, numel, shape in self._slab_entries:
-                        placed[tid] = self._gpu_slabs[dtype][offset : offset + numel].view(shape)
-                    for tid, host in self._fallback_slots:
-                        dev_tensor = host.to(self.device, non_blocking=self.pinned or use_stream)
-                        placed[tid] = dev_tensor
-                        self._fallback_device_tensors.append(dev_tensor)
-                    if use_stream:
-                        event = torch.cuda.Event()
-                        event.record(stream)
-                        self._ready_event = event
-                finally:
-                    if ctx is not None:
-                        ctx.__exit__(None, None, None)
-            else:
-                self._ready_event = None
-                placed = self._host_views
-                self._gpu_slabs.clear()
-                self._fallback_device_tensors.clear()
+        event = None
 
-            for store, name, tid, is_param in self._raw_slots:
-                target = placed[tid]
-                if is_param:
-                    store[name].data = target
-                else:
-                    store[name] = target
-        else:
-            for store, name, host, is_param in self.slots:
-                key = id(host)
-                if key not in placed:
-                    placed[key] = host.to(self.device, non_blocking=self.pinned) if on_device else host
-                if is_param:
-                    store[name].data = placed[key]
-                else:
-                    store[name] = placed[key]
-            if not on_device:
-                self._ready_event = None
+        if ctx is not None:
+            ctx.__enter__()
+        try:
+            for dtype, host_slab in self._host_slabs.items():
+                gpu_slab = torch.empty(host_slab.numel(), dtype=dtype, device=self.device)
+                gpu_slab.copy_(host_slab, non_blocking=self.pinned or use_stream)
+                temp_gpu_slabs[dtype] = gpu_slab
+            for tid, dtype, offset, numel, shape in self._slab_entries:
+                view = temp_gpu_slabs[dtype][offset : offset + numel].view(shape)
+                temp_gpu_views[tid] = view
+                placed[tid] = view
+            for tid, host in self._fallback_slots:
+                dev_tensor = host.to(self.device, non_blocking=self.pinned or use_stream)
+                temp_fallback_device_tensors.append(dev_tensor)
+                placed[tid] = dev_tensor
+            if use_stream:
+                event = api.Event()
+                event.record(stream)
+        except BaseException:
+            placed.clear()
+            temp_gpu_views.clear()
+            temp_fallback_device_tensors.clear()
+            temp_gpu_slabs.clear()
+            raise
+        finally:
+            if ctx is not None:
+                ctx.__exit__(None, None, None)
 
-        self.on_device = on_device
+        self._gpu_slabs = temp_gpu_slabs
+        self._gpu_views = temp_gpu_views
+        self._fallback_device_tensors = temp_fallback_device_tensors
+        self._pending_event = event
+        self._apply_slots(placed)
+        self.on_device = True
 
     def enter(self, stream=None):
-        self._place(True, stream=stream)
+        """Place the module on the target device and ensure it is ready on ``stream``."""
+        self._ensure_open()
+        stream = self._validate_stream(stream)
+        if not self.on_device:
+            self._place(True, stream=stream)
+        if self._pending_event is not None:
+            self.wait(stream=stream)
 
     def prefetch(self, stream):
-        """Asynchronously upload host slabs onto ``stream`` if not already on device."""
+        """Asynchronously upload host weights onto ``stream`` if not already on device."""
+        self._ensure_open()
+        stream = self._validate_stream(stream)
         if not self.on_device:
             self._place(True, stream=stream)
 
     def wait(self, stream=None):
         """Make ``stream`` (or the current device stream) wait for any pending async upload."""
-        event = self._ready_event
+        self._ensure_open()
+        stream = self._validate_stream(stream)
+        event = self._pending_event
         if event is None:
             return
-        if self.device.type == "cuda":
-            target_stream = stream if stream is not None else torch.cuda.current_stream(self.device)
+        if is_gpu_type(self.device.type):
+            api = gpu_api(self.device.type)
+            target_stream = stream if stream is not None else api.current_stream(self.device)
             target_stream.wait_event(event)
             for gpu_slab in self._gpu_slabs.values():
                 gpu_slab.record_stream(target_stream)
             for dev_tensor in self._fallback_device_tensors:
-                if dev_tensor.device.type == "cuda":
+                if dev_tensor.device.type == self.device.type:
                     dev_tensor.record_stream(target_stream)
-        self._ready_event = None
+        try:
+            if event.query():
+                self._pending_event = None
+        except Exception:
+            pass
 
     def leave(self):
-        if self._ready_event is not None:
+        self._ensure_open()
+        if self._pending_event is not None:
             self.wait()
         self._place(False)
 
     def close(self):
-        if self.pinned_bytes:
-            self._budget.release(self.pinned_bytes)
-            self.pinned_bytes = 0
-            self.pinned = False
+        if self._closed:
+            return
+        self._closed = True
+        module = self._module_ref() if self._module_ref is not None else None
+        if module is not None:
+            cur = getattr(module, "_acemusic_resident", None)
+            if isinstance(cur, weakref.ref) and cur() is self:
+                try:
+                    delattr(module, "_acemusic_resident")
+                except AttributeError:
+                    pass
+        if not self.on_device and (self.pinned or self._slab_backed):
+            empty_cache = {}
+            for store, name, tid, is_param in self._raw_slots:
+                host = self._host_views.get(tid)
+                if host is None:
+                    continue
+                if tid not in empty_cache:
+                    empty_cache[tid] = torch.empty(0, dtype=host.dtype, device="cpu")
+                if is_param:
+                    store[name].data = empty_cache[tid]
+                else:
+                    store[name] = empty_cache[tid]
+        self._pending_event = None
+        self._gpu_slabs.clear()
+        self._gpu_views.clear()
+        self._fallback_device_tensors.clear()
+        self._host_slabs.clear()
+        self._host_views.clear()
+        self._slab_entries.clear()
+        self._fallback_slots.clear()
+        self._raw_slots.clear()
+        self.slots.clear()
+        self._release_budget()
+        self.pinned = False
+        self._slab_backed = False
 
     def __del__(self):
         try:
