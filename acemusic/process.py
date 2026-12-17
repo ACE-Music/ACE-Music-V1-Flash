@@ -49,6 +49,7 @@ class Worker:
             self.log.close()
             raise
         self.ready = None
+        self.ready_info = None
         self.tee = None
         if not quiet:
             self.tee = Thread(target=self.copy_stderr, daemon=True)
@@ -135,6 +136,7 @@ class Worker:
                     raise RuntimeError(f"worker startup failed: {reply}")
                 reply = self.read()
             self.ready = reply
+            self.ready_info = reply
             details = {
                 key: value
                 for key, value in reply.items()

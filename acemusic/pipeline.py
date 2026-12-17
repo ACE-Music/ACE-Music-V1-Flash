@@ -5,16 +5,19 @@ import os
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 from queue import Queue
+import shutil
+import sys
 from threading import Lock, Thread
 from time import perf_counter
 from uuid import uuid4
 
 import numpy as np
 
+from .backend.audio import _SHM_ERROR_PREFIX, _SHM_SUPPORTED, _read_shm_buffer, _write_shm_buffer
 from .host.logging_setup import get_logger
 from .process import Worker
 from .session import Session
-from .timeline import CODEC_TAIL, CONTEXT, FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
+from .timeline import CODEC_TAIL, CONTEXT, FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES, Timeline
 
 log = get_logger("pipeline")
 
@@ -52,41 +55,139 @@ def forward_cancel(lm: Worker, session: Session, job_id: str):
             notify()
 
 
+_BYTES_PER_FLOAT32 = np.dtype(np.float32).itemsize
+_OVERLAP_SLOT_BYTES = max(512 * 1024, CONTEXT * Timeline.latent_dim * _BYTES_PER_FLOAT32)
+_LATENT_SLOT_BYTES = max(1024 * 1024, WINDOW_FRAMES * Timeline.latent_dim * _BYTES_PER_FLOAT32)
+_PCM_SLOT_BYTES = (
+    ((WINDOW_FRAMES * SAMPLES_PER_FRAME * 2 * _BYTES_PER_FLOAT32 + (1024 * 1024 - 1)) // (1024 * 1024)) * 1024 * 1024
+)
+_LINUX_SHM_HEADROOM_BYTES = 16 * 1024 * 1024
+_SHM_RESERVE_LOCK = Lock()
+_ACTIVE_SHM_BYTES = 0
+
+
+def _reserve_shm_bytes(total_bytes: int) -> None:
+    global _ACTIVE_SHM_BYTES
+    with _SHM_RESERVE_LOCK:
+        if sys.platform.startswith("linux"):
+            free = shutil.disk_usage("/dev/shm").free
+            if free - _ACTIVE_SHM_BYTES < total_bytes + _LINUX_SHM_HEADROOM_BYTES:
+                raise OSError(
+                    f"insufficient /dev/shm space: free={free}, reserved={_ACTIVE_SHM_BYTES}, need={total_bytes}"
+                )
+        _ACTIVE_SHM_BYTES += total_bytes
+
+
+def _release_shm_bytes(total_bytes: int) -> None:
+    global _ACTIVE_SHM_BYTES
+    with _SHM_RESERVE_LOCK:
+        _ACTIVE_SHM_BYTES = max(0, _ACTIVE_SHM_BYTES - total_bytes)
+
+
+def _worker_supports_shm(worker) -> bool:
+    if worker is None:
+        return False
+    wait_ready = getattr(worker, "wait_ready", None)
+    if callable(wait_ready) and getattr(worker, "ready_info", None) is None:
+        wait_ready()
+    info = getattr(worker, "ready_info", None)
+    if not isinstance(info, dict):
+        return False
+    shm_ipc = info.get("shm_ipc", 0)
+    return isinstance(shm_ipc, int) and not isinstance(shm_ipc, bool) and shm_ipc >= 1
+
+
+def _pop_shm_reply(reply: dict) -> dict | None:
+    shape = reply.pop("out_shape", None)
+    dtype = reply.pop("out_dtype", None)
+    if shape is None or dtype is None:
+        return None
+    return {"out_shape": shape, "out_dtype": dtype}
+
+
+def _is_shm_transport_error(error: Exception) -> bool:
+    return isinstance(error, (OSError, BufferError)) or (
+        isinstance(error, RuntimeError) and str(error).startswith(_SHM_ERROR_PREFIX)
+    )
+
+
 class _ShmSlots:
     """Per-session shared-memory buffers for zero-disk-IPC window transfers."""
 
-    def __init__(self, *, overlap_bytes=4 * 1024 * 1024, latent_bytes=4 * 1024 * 1024, pcm_bytes=16 * 1024 * 1024):
-        self.overlap = SharedMemory(create=True, size=overlap_bytes)
-        self.latent = SharedMemory(create=True, size=latent_bytes)
-        self.pcm = SharedMemory(create=True, size=pcm_bytes)
+    def __init__(
+        self,
+        *,
+        overlap_bytes: int = _OVERLAP_SLOT_BYTES,
+        latent_bytes: int = _LATENT_SLOT_BYTES,
+        pcm_bytes: int = _PCM_SLOT_BYTES,
+    ):
+        self.overlap: SharedMemory | None = None
+        self.latent: SharedMemory | None = None
+        self.pcm: SharedMemory | None = None
+        self._closed = False
+        self._reserved_bytes = 0
+        total_bytes = int(overlap_bytes) + int(latent_bytes) + int(pcm_bytes)
+        _reserve_shm_bytes(total_bytes)
+        self._reserved_bytes = total_bytes
+        try:
+            self.overlap = SharedMemory(create=True, size=overlap_bytes)
+            self.latent = SharedMemory(create=True, size=latent_bytes)
+            self.pcm = SharedMemory(create=True, size=pcm_bytes)
+        except Exception:
+            self.close()
+            raise
 
     def write(self, shm: SharedMemory, array: np.ndarray) -> dict | None:
-        arr = np.ascontiguousarray(array)
-        if arr.nbytes > shm.size:
+        written = _write_shm_buffer(shm, array)
+        if written is None:
             return None
-        dst = np.ndarray(arr.shape, dtype=arr.dtype, buffer=shm.buf[: arr.nbytes])
-        np.copyto(dst, arr)
-        return {"name": shm.name, "shape": list(arr.shape), "dtype": str(arr.dtype)}
+        shape, dtype = written
+        return {"name": shm.name, "shape": shape, "dtype": dtype}
 
-    def read(self, shm: SharedMemory, reply: dict) -> np.ndarray | None:
+    def read(
+        self,
+        shm: SharedMemory,
+        reply: dict,
+        *,
+        expected_ndim: int | None = None,
+        expected_channels: int | None = None,
+    ) -> np.ndarray | None:
         if "out_shape" not in reply or "out_dtype" not in reply:
             return None
-        dtype = np.dtype(reply["out_dtype"])
-        shape = tuple(reply["out_shape"])
-        nbytes = int(np.prod(shape)) * dtype.itemsize
-        view = np.ndarray(shape, dtype=dtype, buffer=shm.buf[:nbytes])
-        return np.array(view, copy=True)
+        return _read_shm_buffer(
+            shm,
+            reply["out_shape"],
+            reply["out_dtype"],
+            expected_ndim=expected_ndim,
+            expected_channels=expected_channels,
+        )
 
     def close(self):
-        for shm in (self.overlap, self.latent, self.pcm):
-            try:
-                shm.close()
-            except Exception:
-                pass
-            try:
-                shm.unlink()
-            except Exception:
-                pass
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            for attr in ("overlap", "latent", "pcm"):
+                shm = getattr(self, attr)
+                if shm is None:
+                    continue
+                setattr(self, attr, None)
+                try:
+                    shm.close()
+                except FileNotFoundError:
+                    pass
+                except Exception as error:
+                    log.warning("failed to close shared memory {}: {}", getattr(shm, "name", "?"), error)
+                try:
+                    shm.unlink()
+                except FileNotFoundError:
+                    pass
+                except Exception as error:
+                    log.warning("failed to unlink shared memory {}: {}", getattr(shm, "name", "?"), error)
+        finally:
+            if self._reserved_bytes:
+                _release_shm_bytes(self._reserved_bytes)
+                self._reserved_bytes = 0
 
 
 class Pipeline:
@@ -114,8 +215,10 @@ class Pipeline:
         # Low-VRAM mode (chosen for small GPUs): hold the language model while a window renders,
         # so the two workers do not time-slice the GPU. A large GPU runs both at once.
         self.pause_lm = os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
-        self.shm_ipc = os.environ.get("ACEMUSIC_SHM_IPC") == "1" and "acemusic.backend.cpp.worker" not in commands.get(
-            "audio", []
+        self.shm_ipc = (
+            _SHM_SUPPORTED
+            and os.environ.get("ACEMUSIC_SHM_IPC") == "1"
+            and "acemusic.backend.cpp.worker" not in commands.get("audio", [])
         )
         self.workers = {}
         # One audio call at a time: sessions of a group render in their own threads.
@@ -247,6 +350,60 @@ class Pipeline:
                 if hold:
                     lm.send({"control": "resume"})
 
+    def _can_use_shm(self, session: Session) -> bool:
+        if not self.shm_ipc or getattr(session, "_shm_disabled", False):
+            return False
+        return _worker_supports_shm(self.workers.get("dit")) and _worker_supports_shm(self.workers.get("decoder"))
+
+    def _disable_shm(self, session: Session, reason: Exception | str) -> None:
+        log.warning("disabling SHM IPC for session {}: {}", session.id[:8], reason)
+        session._shm_disabled = True
+        slots = getattr(session, "_shm_slots", None)
+        if slots is not None:
+            slots.close()
+            session._shm_slots = None
+
+    def _ensure_shm_slots(self, session: Session) -> _ShmSlots | None:
+        if not self._can_use_shm(session):
+            return None
+        slots = getattr(session, "_shm_slots", None)
+        if slots is None:
+            try:
+                slots = _ShmSlots()
+            except (OSError, BufferError, MemoryError) as error:
+                self._disable_shm(session, error)
+                return None
+            session._shm_slots = slots
+        return slots
+
+    def _decode_with_fallback(
+        self,
+        session: Session,
+        shm_slots: _ShmSlots | None,
+        build_request,
+        materialize_latent,
+        pcm_path: str,
+    ) -> tuple[dict, np.ndarray, _ShmSlots | None]:
+        """Run one decoder request, falling back cleanly to disk on SHM transport errors."""
+        if shm_slots is not None:
+            try:
+                reply = self.call_audio("decoder", build_request(shm_slots))
+                pcm_shm = _pop_shm_reply(reply)
+                if pcm_shm is not None:
+                    pcm_arr = shm_slots.read(shm_slots.pcm, pcm_shm, expected_ndim=2, expected_channels=2)
+                else:
+                    pcm_arr = np.load(pcm_path, allow_pickle=False)
+                return reply, pcm_arr, shm_slots
+            except (OSError, BufferError, ValueError, RuntimeError) as error:
+                if isinstance(error, RuntimeError) and not _is_shm_transport_error(error):
+                    raise
+                self._disable_shm(session, error)
+                shm_slots = None
+                materialize_latent()
+        reply = self.call_audio("decoder", build_request(None))
+        _pop_shm_reply(reply)
+        return reply, np.load(pcm_path, allow_pickle=False), None
+
     def render_window(self, session: Session, window):
         """Denoise and decode one window, then accept it into the timeline."""
         state = session.state
@@ -254,36 +411,66 @@ class Pipeline:
         ref = str(work / "overlap.npy")
         latent = str(work / "window.npy")
         pcm = str(work / "decoded.npy")
-        shm_slots = None
-        if self.shm_ipc:
-            shm_slots = getattr(session, "_shm_slots", None)
-            if shm_slots is None:
-                shm_slots = _ShmSlots()
-                session._shm_slots = shm_slots
-        reference_arr = session.timeline.reference(window)
-        ref_shm = shm_slots.write(shm_slots.overlap, reference_arr) if shm_slots is not None else None
-        if ref_shm is None:
-            np.save(ref, reference_arr, allow_pickle=False)
-        # Every window of a song uses the song's seed, as the reference implementation does.
         seed = session.options["seed"]
+        cache_id = uuid4().hex if self.workers.get("dit") is self.workers.get("decoder") else None
+        reference_arr = session.timeline.reference(window)
+        shm_slots = self._ensure_shm_slots(session)
+
+        def call_dit(slots: _ShmSlots | None):
+            ref_shm = None
+            if slots is not None:
+                try:
+                    ref_shm = slots.write(slots.overlap, reference_arr)
+                except (OSError, BufferError, ValueError) as error:
+                    self._disable_shm(session, error)
+                    slots = None
+            if ref_shm is None:
+                np.save(ref, reference_arr, allow_pickle=False)
+            dit_req = dict(
+                music_tokens=state["music_tokens"][window.start : window.end],
+                condition=state["condition"],
+                seed=seed,
+                reference=ref,
+                redo=window.redo,
+                out=latent,
+                sampler=session.options["sampler"],
+                steps=session.options.get("steps"),
+                cfg_scale=session.options.get("cfg_scale"),
+            )
+            if cache_id is not None:
+                dit_req["cache_id"] = cache_id
+            if ref_shm is not None:
+                dit_req["reference_shm"] = ref_shm
+            if slots is not None:
+                dit_req["out_shm"] = {"name": slots.latent.name, "max_bytes": slots.latent.size}
+                dit_req["persist_out"] = False
+            return self.call_audio("dit", dit_req), slots
+
         log.debug("DiT window {}-{} ({} frames) starts", window.start, window.end, window.end - window.start)
-        dit_req = dict(
-            music_tokens=state["music_tokens"][window.start : window.end],
-            condition=state["condition"],
-            seed=seed,
-            reference=ref,
-            redo=window.redo,
-            out=latent,
-            sampler=session.options["sampler"],
-            steps=session.options.get("steps"),
-            cfg_scale=session.options.get("cfg_scale"),
-        )
-        if ref_shm is not None:
-            dit_req["reference_shm"] = ref_shm
-        if shm_slots is not None:
-            dit_req["out_shm"] = {"name": shm_slots.latent.name, "max_bytes": shm_slots.latent.size}
-            dit_req["persist_out"] = False
-        dit = self.call_audio("dit", dit_req)
+        latent_arr = None
+        try:
+            dit, shm_slots = call_dit(shm_slots)
+        except (OSError, BufferError, RuntimeError) as error:
+            if shm_slots is None or not _is_shm_transport_error(error):
+                raise
+            self._disable_shm(session, error)
+            dit, shm_slots = call_dit(None)
+        dit_shm = _pop_shm_reply(dit)
+        if dit_shm is not None and shm_slots is not None:
+            try:
+                latent_arr = shm_slots.read(
+                    shm_slots.latent,
+                    dit_shm,
+                    expected_ndim=2,
+                    expected_channels=session.timeline.latent_dim,
+                )
+            except (OSError, BufferError, ValueError) as error:
+                self._disable_shm(session, error)
+                Path(latent).unlink(missing_ok=True)
+                dit, shm_slots = call_dit(None)
+                dit_shm = _pop_shm_reply(dit)
+                latent_arr = None
+
         session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
         log.info(
             "DiT window {}-{}: {} frames, {} steps in {:.2f} s ({})",
@@ -298,16 +485,32 @@ class Pipeline:
             return
         worker = self.workers["decoder"]
         worker.wait_ready()
-        request = dict(latent=latent, seed=seed, out=pcm)
-        if shm_slots is not None:
-            if "out_shape" in dit and "out_dtype" in dit:
-                request["latent_shm"] = {
-                    "name": shm_slots.latent.name,
-                    "shape": dit["out_shape"],
-                    "dtype": dit["out_dtype"],
-                }
-            request["out_shm"] = {"name": shm_slots.pcm.name, "max_bytes": shm_slots.pcm.size}
-            request["persist_out"] = False
+
+        def materialize_latent():
+            if latent_arr is not None:
+                np.save(latent, latent_arr, allow_pickle=False)
+            elif not Path(latent).exists():
+                raise FileNotFoundError(f"missing latent for disk fallback: {latent}")
+
+        def build_decode_req(slots: _ShmSlots | None, *, first_piece: bool = False, pcm_start: int | None = None):
+            req = dict(latent=latent, seed=seed, out=pcm)
+            if cache_id is not None:
+                req["cache_id"] = cache_id
+            if first_piece:
+                req["first_piece"] = True
+            if pcm_start is not None:
+                req["pcm_start"] = pcm_start
+            if slots is not None:
+                if dit_shm is not None:
+                    req["latent_shm"] = {
+                        "name": slots.latent.name,
+                        "shape": dit_shm["out_shape"],
+                        "dtype": dit_shm["out_dtype"],
+                    }
+                req["out_shm"] = {"name": slots.pcm.name, "max_bytes": slots.pcm.size}
+                req["persist_out"] = False
+            return req
+
         first_seconds = 0.0
         # A retake at zero can have old audio to blend even with no latent overlap.
         if (
@@ -318,25 +521,34 @@ class Pipeline:
             and not len(session.timeline.pending)
         ):
             # Publish the first packet and its edit data together under the session lock.
-            first = self.call_audio("decoder", dict(request, first_piece=True))
+            first, prefix, shm_slots = self._decode_with_fallback(
+                session,
+                shm_slots,
+                lambda slots: build_decode_req(slots, first_piece=True),
+                materialize_latent,
+                pcm,
+            )
             first_seconds = first["seconds"]
-            prefix = shm_slots.read(shm_slots.pcm, first) if shm_slots is not None else None
-            if prefix is None:
-                prefix = np.load(pcm, allow_pickle=False)
             prefix = prefix[: window.stable_pcm_end]
             with session.lock:
                 if session.cancelled.is_set():
                     return
                 frames = len(prefix) // SAMPLES_PER_FRAME
-                latent_arr = shm_slots.read(shm_slots.latent, dit) if shm_slots is not None else None
                 if latent_arr is None:
                     latent_arr = np.load(latent, allow_pickle=False)
                 packet_latent = latent_arr[:frames].copy()
                 session.append(0, prefix)
                 session.timeline.first_packet_latent = packet_latent
                 session.timeline.committed = len(prefix)
-        request["pcm_start"] = session.timeline.committed - window.start * SAMPLES_PER_FRAME
-        decoded = self.call_audio("decoder", request)
+
+        pcm_start = session.timeline.committed - window.start * SAMPLES_PER_FRAME
+        decoded, pcm_arr, shm_slots = self._decode_with_fallback(
+            session,
+            shm_slots,
+            lambda slots: build_decode_req(slots, pcm_start=pcm_start),
+            materialize_latent,
+            pcm,
+        )
         decoded["seconds"] += first_seconds
         decoded["first_piece_seconds"] = first_seconds
         # The event keeps its original name: saved songs and the page's timeline read it.
@@ -350,12 +562,8 @@ class Pipeline:
         )
         if session.cancelled.is_set():
             return
-        latent_arr = shm_slots.read(shm_slots.latent, dit) if shm_slots is not None else None
         if latent_arr is None:
-            latent_arr = np.load(latent)
-        pcm_arr = shm_slots.read(shm_slots.pcm, decoded) if shm_slots is not None else None
-        if pcm_arr is None:
-            pcm_arr = np.load(pcm)
+            latent_arr = np.load(latent, allow_pickle=False)
         with session.lock:
             session.append(
                 *session.timeline.accept(
