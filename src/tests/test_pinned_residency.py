@@ -113,6 +113,57 @@ class SlabResidentTests(unittest.TestCase):
         self.assertIs(mod.other.weight, mod.proj.weight)
         self.assertTrue(torch.equal(mod.proj.weight, expected_w))
 
+    def test_frozen_module_unpinned_preserves_host_snapshots_and_storage_cpu(self):
+        mod = _MultiDtypeModule().requires_grad_(False)
+        orig_ptrs = {
+            "w": mod.proj.weight.untyped_storage().data_ptr(),
+            "b": mod.proj.bias.untyped_storage().data_ptr(),
+            "odd": mod.odd_bf16.untyped_storage().data_ptr(),
+            "s": mod.scale_f32.untyped_storage().data_ptr(),
+            "i": mod.indices_i64.untyped_storage().data_ptr(),
+        }
+        expected_w = mod.proj.weight.detach().clone()
+        expected_b = mod.proj.bias.detach().clone()
+        expected_s = mod.scale_f32.detach().clone()
+
+        res = Resident(mod, torch.device("cpu"), pin=False, slab=False)
+        self.assertTrue(res.on_device)
+        for snap in res._host_views.values():
+            self.assertEqual(snap.device.type, "cpu")
+            self.assertNotIsInstance(snap, nn.Parameter)
+        for _ in range(2):
+            res.leave()
+            self.assertFalse(res.on_device)
+            self.assertIs(mod.other.weight, mod.proj.weight)
+            self.assertEqual(mod.proj.weight.untyped_storage().data_ptr(), orig_ptrs["w"])
+            self.assertEqual(mod.proj.bias.untyped_storage().data_ptr(), orig_ptrs["b"])
+            self.assertEqual(mod.odd_bf16.untyped_storage().data_ptr(), orig_ptrs["odd"])
+            self.assertEqual(mod.scale_f32.untyped_storage().data_ptr(), orig_ptrs["s"])
+            self.assertEqual(mod.indices_i64.untyped_storage().data_ptr(), orig_ptrs["i"])
+            self.assertTrue(torch.equal(mod.proj.weight, expected_w))
+            self.assertTrue(torch.equal(mod.proj.bias, expected_b))
+            self.assertTrue(torch.equal(mod.scale_f32, expected_s))
+            res.enter()
+            self.assertTrue(res.on_device)
+        res.close()
+
+    def test_non_strided_sparse_csr_excluded_from_slab_planning(self):
+        class _SparseModule(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = nn.Linear(4, 4, bias=False).to(torch.bfloat16)
+                self.register_buffer("csr", torch.eye(4, dtype=torch.float32).to_sparse_csr())
+
+        mod = _SparseModule().requires_grad_(False)
+        unique = {id(mod.linear.weight): mod.linear.weight, id(mod.csr): mod.csr}
+        order = list(unique.keys())
+        grouped, offsets, fallback_tids, slab_bytes = Resident._plan_slabs(unique, order)
+        self.assertIn(id(mod.linear.weight), offsets)
+        self.assertIn(id(mod.csr), fallback_tids)
+        self.assertNotIn(id(mod.csr), offsets)
+        self.assertEqual(list(grouped.keys()), [torch.bfloat16])
+        self.assertGreater(slab_bytes, 0)
+
     def test_budget_denied_pin_error_and_shared_xpu_preserve_original_storage(self):
         for label, patch_ctx, kwargs in (
             (
@@ -271,15 +322,44 @@ class SlabResidentTests(unittest.TestCase):
         self.assertTrue(torch.equal(mod.proj.weight.detach().cpu(), expected_w))
         self.assertTrue(torch.equal(mod.scale_f32.detach().cpu(), expected_s))
 
-        # Leave so module params point into pinned host slabs, then close() must detach & free them.
+        # Leave so module params point into pinned host slabs, then close() must materialize
+        # independent pageable CPU copies while freeing pinned slabs and keeping module usable.
         res.leave()
         res.close()
         gc.collect()
         self.assertEqual(budget.claimed_bytes, 0)
         self.assertIsNone(bf16_storage_ref())
         self.assertFalse(hasattr(mod, "_acemusic_resident"))
+        self.assertEqual(mod.proj.weight.device.type, "cpu")
+        self.assertFalse(mod.proj.weight.is_pinned())
+        self.assertEqual(mod.proj.weight.shape, expected_w.shape)
+        self.assertTrue(torch.equal(mod.proj.weight, expected_w))
+        self.assertTrue(torch.equal(mod.scale_f32, expected_s))
+        self.assertIs(mod.other.weight, mod.proj.weight)
+        self.assertEqual(mod.empty_buf.shape, (0,))
+        out = mod.proj(torch.ones(2, 8, dtype=torch.bfloat16))
+        self.assertEqual(out.shape, (2, 8))
+        self.assertTrue(torch.isfinite(out).all())
         with self.assertRaises(RuntimeError):
             res.enter()
+
+        # GC of a parked pinned resident must release budget without corrupting module weights.
+        mod_gc = _MultiDtypeModule().requires_grad_(False)
+        expected_gc_w = mod_gc.proj.weight.detach().clone()
+        expected_gc_s = mod_gc.scale_f32.detach().clone()
+        res_gc = Resident(mod_gc, device, pin=True, budget=budget, slab=True)
+        res_gc.enter()
+        res_gc.leave()
+        del res_gc
+        gc.collect()
+        self.assertEqual(budget.claimed_bytes, 0)
+        self.assertEqual(mod_gc.proj.weight.shape, expected_gc_w.shape)
+        self.assertTrue(torch.equal(mod_gc.proj.weight, expected_gc_w))
+        self.assertTrue(torch.equal(mod_gc.scale_f32, expected_gc_s))
+        self.assertIs(mod_gc.other.weight, mod_gc.proj.weight)
+        out_gc = mod_gc.proj(torch.ones(2, 8, dtype=torch.bfloat16))
+        self.assertEqual(out_gc.shape, (2, 8))
+        self.assertTrue(torch.isfinite(out_gc).all())
 
         # Tiny budget triggers graceful unpinned fallback preserving original storage on CPU.
         mod_cpu = _MultiDtypeModule()
@@ -304,17 +384,62 @@ class SlabResidentTests(unittest.TestCase):
         copy_stream = torch.cuda.Stream(device=device)
         consumer1 = torch.cuda.Stream(device=device)
         consumer2 = torch.cuda.Stream(device=device)
+        consumer3 = torch.cuda.Stream(device=device)
         res.leave()
         res.prefetch(copy_stream)
         event = res._pending_event
         self.assertIsNotNone(event)
+        self.assertEqual(res._upload_stream, copy_stream)
 
-        with patch.object(event, "query", side_effect=[False, True]):
-            res.wait(consumer1)
-            self.assertIs(res._pending_event, event)
-            res.wait(consumer2)
-            self.assertIsNone(res._pending_event)
+        bf16_gpu_slab = res._gpu_slabs[torch.bfloat16]
+        recorded_streams = []
+        orig_record_stream = bf16_gpu_slab.record_stream
+
+        def spy_record_stream(s):
+            recorded_streams.append(s)
+            return orig_record_stream(s)
+
+        with patch.object(bf16_gpu_slab, "record_stream", side_effect=spy_record_stream):
+            with patch.object(event, "query", side_effect=[False, True]):
+                res.wait(consumer1)
+                self.assertIs(res._pending_event, event)
+                res.wait(consumer2)
+                self.assertIsNone(res._pending_event)
+            # Even after _pending_event has finished, new consumer streams must still be recorded.
+            res.enter(stream=consumer3)
+        self.assertEqual(recorded_streams, [consumer1, consumer2, consumer3])
         res.close()
+
+        # Implicit current-stream upload via `with torch.cuda.stream(...)` also records pending event
+        # and synchronizes when a distinct stream calls enter(stream=...).
+        mod_implicit = _MultiDtypeModule().requires_grad_(False)
+        res_implicit = Resident(mod_implicit, device, pin=True, budget=budget, slab=True)
+        with torch.cuda.stream(copy_stream):
+            torch.cuda._sleep(50_000_000)
+            res_implicit.enter()
+        self.assertEqual(res_implicit._upload_stream, copy_stream)
+        self.assertIsNotNone(res_implicit._pending_event)
+        with patch.object(consumer1, "wait_event", wraps=consumer1.wait_event) as mock_wait_event:
+            res_implicit.enter(stream=consumer1)
+            mock_wait_event.assert_called_once()
+        torch.cuda.synchronize(device)
+        res_implicit.close()
+
+        # Pageable fallback preserves non_blocking=True during enter().
+        mod_pageable = _MultiDtypeModule().requires_grad_(False)
+        res_pageable = Resident(mod_pageable, device, pin=False, slab=False)
+        to_calls = []
+        orig_to = torch.Tensor.to
+
+        def spy_to(tensor_self, *args, **kwargs):
+            to_calls.append((args, kwargs))
+            return orig_to(tensor_self, *args, **kwargs)
+
+        with patch.object(torch.Tensor, "to", spy_to):
+            res_pageable.enter()
+        self.assertTrue(to_calls)
+        self.assertTrue(all(kw.get("non_blocking") is True for _, kw in to_calls))
+        res_pageable.close()
 
         # slab=False honors stream and creates pending event.
         mod2 = _MultiDtypeModule().to(device)
@@ -385,6 +510,60 @@ class SlabResidentTests(unittest.TestCase):
         self.assertFalse(res.on_device)
         self.assertEqual(mod.proj.weight.device.type, "cpu")
         self.assertEqual(mod.scale_f32.device.type, "cpu")
+
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA required for frozen CUDA residency test")
+    def test_frozen_module_unpinned_two_cycle_upload_leave_cuda(self):
+        device = torch.device("cuda:0")
+        for label, res_kwargs in (
+            ("unpinned", {"pin": False, "slab": False}),
+            ("budget_denied_fallback", {"pin": True, "budget": PinnedBudget(limit_bytes=0), "slab": True}),
+        ):
+            mod = _MultiDtypeModule().requires_grad_(False)
+            orig_ptrs = {
+                "w": mod.proj.weight.untyped_storage().data_ptr(),
+                "b": mod.proj.bias.untyped_storage().data_ptr(),
+                "odd": mod.odd_bf16.untyped_storage().data_ptr(),
+                "s": mod.scale_f32.untyped_storage().data_ptr(),
+                "i": mod.indices_i64.untyped_storage().data_ptr(),
+            }
+            expected = {
+                "w": mod.proj.weight.detach().clone(),
+                "b": mod.proj.bias.detach().clone(),
+                "odd": mod.odd_bf16.detach().clone(),
+                "s": mod.scale_f32.detach().clone(),
+                "i": mod.indices_i64.detach().clone(),
+            }
+            res = Resident(mod, device, **res_kwargs)
+            self.assertFalse(res.pinned, label)
+            self.assertFalse(res.on_device, label)
+
+            for cycle in range(2):
+                res.enter()
+                self.assertTrue(res.on_device, (label, cycle))
+                self.assertEqual(mod.proj.weight.device.type, "cuda", (label, cycle))
+                self.assertTrue(torch.equal(mod.proj.weight.detach().cpu(), expected["w"]), (label, cycle))
+                for snap in res._host_views.values():
+                    self.assertEqual(snap.device.type, "cpu", (label, cycle))
+                host_ptrs = {snap.untyped_storage().data_ptr() for snap in res._host_views.values()}
+                for ptr in orig_ptrs.values():
+                    self.assertIn(ptr, host_ptrs, (label, cycle))
+
+                res.leave()
+                self.assertFalse(res.on_device, (label, cycle))
+                self.assertIs(mod.other.weight, mod.proj.weight, (label, cycle))
+                self.assertEqual(mod.proj.weight.device.type, "cpu", (label, cycle))
+                self.assertEqual(mod.proj.weight.untyped_storage().data_ptr(), orig_ptrs["w"], (label, cycle))
+                self.assertEqual(mod.proj.bias.untyped_storage().data_ptr(), orig_ptrs["b"], (label, cycle))
+                self.assertEqual(mod.odd_bf16.untyped_storage().data_ptr(), orig_ptrs["odd"], (label, cycle))
+                self.assertEqual(mod.scale_f32.untyped_storage().data_ptr(), orig_ptrs["s"], (label, cycle))
+                self.assertEqual(mod.indices_i64.untyped_storage().data_ptr(), orig_ptrs["i"], (label, cycle))
+                self.assertTrue(torch.equal(mod.proj.weight, expected["w"]), (label, cycle))
+                self.assertTrue(torch.equal(mod.proj.bias, expected["b"]), (label, cycle))
+                self.assertTrue(torch.equal(mod.odd_bf16, expected["odd"]), (label, cycle))
+                self.assertTrue(torch.equal(mod.scale_f32, expected["s"]), (label, cycle))
+                self.assertTrue(torch.equal(mod.indices_i64, expected["i"]), (label, cycle))
+
+            res.close()
 
 
 class DitResidencyHookTests(unittest.TestCase):

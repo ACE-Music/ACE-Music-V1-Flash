@@ -222,6 +222,7 @@ class Resident:
         self._fallback_slots = []
         self._fallback_device_tensors = []
         self._pending_event = None
+        self._upload_stream = None
         self._budget = budget or default_budget()
         self._claimed_bytes = 0
         self.pinned_bytes = 0
@@ -296,8 +297,6 @@ class Resident:
 
     @staticmethod
     def _to_cpu_host(tensor: torch.Tensor) -> torch.Tensor:
-        if tensor.device.type == "cpu":
-            return tensor if not tensor.requires_grad else tensor.detach()
         return tensor.detach().to("cpu")
 
     @staticmethod
@@ -308,7 +307,7 @@ class Resident:
         fallback_tids = []
         for tid in order:
             tensor = unique[tid]
-            if tensor.numel() == 0 or tensor.is_sparse or tensor.is_quantized:
+            if tensor.numel() == 0 or tensor.layout != torch.strided or tensor.is_sparse or tensor.is_quantized:
                 fallback_tids.append(tid)
                 continue
             dtype = tensor.dtype
@@ -425,6 +424,7 @@ class Resident:
             if not self.on_device and not self._gpu_slabs and not self._gpu_views and not self._fallback_device_tensors:
                 return
             self._pending_event = None
+            self._upload_stream = None
             self._apply_slots(self._host_views)
             self._gpu_slabs.clear()
             self._gpu_views.clear()
@@ -438,8 +438,10 @@ class Resident:
             self.on_device = True
             return
 
-        use_stream = stream is not None and is_gpu_type(self.device.type)
-        api = gpu_api(self.device.type) if is_gpu_type(self.device.type) else None
+        is_gpu = is_gpu_type(self.device.type)
+        use_stream = stream is not None and is_gpu
+        api = gpu_api(self.device.type) if is_gpu else None
+        upload_stream = stream if use_stream else (api.current_stream(self.device) if is_gpu else None)
         ctx = api.stream(stream) if use_stream else None
 
         temp_gpu_slabs = {}
@@ -460,12 +462,12 @@ class Resident:
                 temp_gpu_views[tid] = view
                 placed[tid] = view
             for tid, host in self._fallback_slots:
-                dev_tensor = host.to(self.device, non_blocking=self.pinned or use_stream)
+                dev_tensor = host.to(self.device, non_blocking=True)
                 temp_fallback_device_tensors.append(dev_tensor)
                 placed[tid] = dev_tensor
-            if use_stream:
+            if is_gpu and (self.pinned or use_stream or bool(temp_fallback_device_tensors)):
                 event = api.Event()
-                event.record(stream)
+                event.record(upload_stream)
         except BaseException:
             placed.clear()
             temp_gpu_views.clear()
@@ -479,6 +481,7 @@ class Resident:
         self._gpu_slabs = temp_gpu_slabs
         self._gpu_views = temp_gpu_views
         self._fallback_device_tensors = temp_fallback_device_tensors
+        self._upload_stream = upload_stream
         self._pending_event = event
         self._apply_slots(placed)
         self.on_device = True
@@ -489,8 +492,7 @@ class Resident:
         stream = self._validate_stream(stream)
         if not self.on_device:
             self._place(True, stream=stream)
-        if self._pending_event is not None:
-            self.wait(stream=stream)
+        self.wait(stream=stream)
 
     def prefetch(self, stream):
         """Asynchronously upload host weights onto ``stream`` if not already on device."""
@@ -503,23 +505,25 @@ class Resident:
         """Make ``stream`` (or the current device stream) wait for any pending async upload."""
         self._ensure_open()
         stream = self._validate_stream(stream)
-        event = self._pending_event
-        if event is None:
+        if not is_gpu_type(self.device.type):
             return
-        if is_gpu_type(self.device.type):
-            api = gpu_api(self.device.type)
-            target_stream = stream if stream is not None else api.current_stream(self.device)
-            target_stream.wait_event(event)
+        api = gpu_api(self.device.type)
+        target_stream = stream if stream is not None else api.current_stream(self.device)
+        distinct_stream = self._upload_stream is None or target_stream != self._upload_stream
+
+        event = self._pending_event
+        if event is not None:
+            if distinct_stream:
+                target_stream.wait_event(event)
+            if event.query():
+                self._pending_event = None
+
+        if distinct_stream:
             for gpu_slab in self._gpu_slabs.values():
                 gpu_slab.record_stream(target_stream)
             for dev_tensor in self._fallback_device_tensors:
                 if dev_tensor.device.type == self.device.type:
                     dev_tensor.record_stream(target_stream)
-        try:
-            if event.query():
-                self._pending_event = None
-        except Exception:
-            pass
 
     def leave(self):
         self._ensure_open()
@@ -527,31 +531,9 @@ class Resident:
             self.wait()
         self._place(False)
 
-    def close(self):
-        if self._closed:
-            return
-        self._closed = True
-        module = self._module_ref() if self._module_ref is not None else None
-        if module is not None:
-            cur = getattr(module, "_acemusic_resident", None)
-            if isinstance(cur, weakref.ref) and cur() is self:
-                try:
-                    delattr(module, "_acemusic_resident")
-                except AttributeError:
-                    pass
-        if not self.on_device and (self.pinned or self._slab_backed):
-            empty_cache = {}
-            for store, name, tid, is_param in self._raw_slots:
-                host = self._host_views.get(tid)
-                if host is None:
-                    continue
-                if tid not in empty_cache:
-                    empty_cache[tid] = torch.empty(0, dtype=host.dtype, device="cpu")
-                if is_param:
-                    store[name].data = empty_cache[tid]
-                else:
-                    store[name] = empty_cache[tid]
+    def _drop_references(self) -> None:
         self._pending_event = None
+        self._upload_stream = None
         self._gpu_slabs.clear()
         self._gpu_views.clear()
         self._fallback_device_tensors.clear()
@@ -565,8 +547,49 @@ class Resident:
         self.pinned = False
         self._slab_backed = False
 
+    def close(self):
+        if self._closed:
+            return
+        if self._pending_event is not None and is_gpu_type(self.device.type):
+            self._pending_event.synchronize()
+        if not self.on_device and self.pinned:
+            slab_ptrs = {s.untyped_storage().data_ptr() for s in self._host_slabs.values()}
+            slab_tids = {tid for tid, *_ in self._slab_entries}
+            copied_cache = {}
+            for store, name, tid, is_param in self._raw_slots:
+                if name not in store:
+                    continue
+                current = store[name]
+                host = self._host_views.get(tid)
+                if current is None or host is None or current.device.type != "cpu" or host.numel() == 0:
+                    continue
+                owned = tid in slab_tids if self._slab_backed else True
+                if not owned:
+                    continue
+                if current.data_ptr() != host.data_ptr() and current.untyped_storage().data_ptr() not in slab_ptrs:
+                    continue
+                if tid not in copied_cache:
+                    copied_cache[tid] = torch.empty_like(host, device="cpu").copy_(host)
+                if is_param:
+                    store[name].data = copied_cache[tid]
+                else:
+                    store[name] = copied_cache[tid]
+        module = self._module_ref() if self._module_ref is not None else None
+        if module is not None:
+            cur = getattr(module, "_acemusic_resident", None)
+            if isinstance(cur, weakref.ref) and cur() is self:
+                try:
+                    delattr(module, "_acemusic_resident")
+                except AttributeError:
+                    pass
+        self._drop_references()
+        self._closed = True
+
     def __del__(self):
+        if self._closed:
+            return
         try:
-            self.close()
+            self._drop_references()
+            self._closed = True
         except Exception:
             pass
