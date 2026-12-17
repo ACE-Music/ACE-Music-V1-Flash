@@ -77,10 +77,18 @@ class Pipeline:
         # hold the language model while a window renders so the two workers do not time-slice
         # the GPU. Setting ACEMUSIC_PAUSE_LM_ON_AUDIO=0 overrides the low-VRAM default.
         pause_env = os.environ.get("ACEMUSIC_PAUSE_LM_ON_AUDIO")
-        if pause_env is not None:
+        if pause_env in ("0", "1"):
             self.pause_lm = pause_env == "1"
         else:
+            if pause_env:
+                log.warning(
+                    "Ignoring invalid ACEMUSIC_PAUSE_LM_ON_AUDIO={!r}; expected '0' or '1', "
+                    "falling back to ACEMUSIC_LOW_VRAM",
+                    pause_env,
+                )
             self.pause_lm = os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
+        self._lm_pause_lock = Lock()
+        self._lm_pause_count = 0
         self.workers = {}
         # One audio call at a time: sessions of a group render in their own threads.
         self.audio = Lock()
@@ -176,6 +184,24 @@ class Pipeline:
         dit.send({"prepare_condition": condition, **({"_warmup": True} if self.warmup else {})})
         return dit
 
+    def _hold_lm(self, lm):
+        with self._lm_pause_lock:
+            if self._lm_pause_count == 0:
+                lm.send({"control": "pause"})
+            self._lm_pause_count += 1
+
+    def _release_lm(self, lm):
+        with self._lm_pause_lock:
+            if self._lm_pause_count == 0:
+                return
+            self._lm_pause_count -= 1
+            if self._lm_pause_count == 0:
+                try:
+                    lm.send({"control": "resume"})
+                except OSError:
+                    # The worker has exited, so nothing remains to resume.
+                    pass
+
     def render_ready(self, session: Session, closed: bool, *, collect_condition=None):
         """Render windows as soon as their music tokens are available."""
         state = session.state
@@ -204,12 +230,12 @@ class Pipeline:
             # the request and its KV cache, so its tokens are unchanged) and catches up in between.
             hold = not closed and self.pause_lm and lm is not None
             if hold:
-                lm.send({"control": "pause"})
+                self._hold_lm(lm)
             try:
                 self.render_window(session, window)
             finally:
                 if hold:
-                    lm.send({"control": "resume"})
+                    self._release_lm(lm)
 
     def render_window(self, session: Session, window):
         """Denoise and decode one window, then accept it into the timeline."""

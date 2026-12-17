@@ -5,9 +5,9 @@ import asyncio
 from contextlib import closing
 import importlib.util
 from functools import partial
+import math
 import os
 from pathlib import Path
-import sys
 from threading import Lock, Thread
 from time import perf_counter, sleep
 from uuid import uuid4
@@ -176,6 +176,33 @@ def configure_architecture(config, *, architecture, injection_path, vocab_split_
     return config
 
 
+def _apply_cpu_kv_offload(options, engine_fields, *, apc):
+    """Enable host-side CPU KV-cache offloading when configured and supported."""
+    raw = os.environ.get("ACEMUSIC_CPU_KV_CACHE_GIB")
+    if not raw:
+        return False
+    try:
+        gib = float(raw)
+    except ValueError:
+        log.warning("Ignoring invalid ACEMUSIC_CPU_KV_CACHE_GIB={!r}: expected a positive number", raw)
+        return False
+    if not math.isfinite(gib) or gib < 0:
+        log.warning("Ignoring invalid ACEMUSIC_CPU_KV_CACHE_GIB={!r}: expected a finite positive number", raw)
+        return False
+    if gib == 0:
+        return False
+    if not apc:
+        log.warning("Ignoring ACEMUSIC_CPU_KV_CACHE_GIB={!r}: requires --apc / ACEMUSIC_APC=1", raw)
+        return False
+    if "kv_offloading_size" not in engine_fields:
+        log.warning("Ignoring ACEMUSIC_CPU_KV_CACHE_GIB={!r}: this vLLM build lacks kv_offloading_size support", raw)
+        return False
+    options["kv_offloading_size"] = gib
+    if "kv_offloading_backend" in engine_fields:
+        options.setdefault("kv_offloading_backend", "native")
+    return True
+
+
 class AceMusicFlashLoopLM(LMStages):
     """Use the release's shared plan → ABC → music-token session protocol with a native vLLM engine.
 
@@ -329,56 +356,53 @@ class AceMusicFlashLoopLM(LMStages):
             self.max_batch = 1
         self.loop = None
         self.holding = Lock()
-        self.sleep_on_audio = False
-        if async_stream:
-            from vllm.engine.arg_utils import AsyncEngineArgs
-            from vllm.v1.engine.async_llm import AsyncLLM
+        try:
+            if async_stream:
+                from vllm.engine.arg_utils import AsyncEngineArgs
+                from vllm.v1.engine.async_llm import AsyncLLM
 
-            engine_fields = getattr(AsyncEngineArgs, "__dataclass_fields__", {})
-            want_sleep = os.environ.get("ACEMUSIC_LM_SLEEP_ON_AUDIO") == "1"
-            if want_sleep:
-                if sys.platform != "win32" and "enable_sleep_mode" in engine_fields and hasattr(AsyncLLM, "sleep"):
-                    options["enable_sleep_mode"] = True
-                    self.sleep_on_audio = True
-                else:
-                    log.info("vLLM sleep mode is unavailable on this platform; using pause_generation(mode='keep')")
-
-            cpu_kv_raw = os.environ.get("ACEMUSIC_CPU_KV_CACHE_GIB")
-            cpu_kv_enabled = False
-            if apc and cpu_kv_raw and "kv_offloading_size" in engine_fields:
+                engine_fields = getattr(AsyncEngineArgs, "__dataclass_fields__", {})
+                cpu_kv_enabled = _apply_cpu_kv_offload(options, engine_fields, apc=apc)
                 try:
-                    cpu_kv_gib = float(cpu_kv_raw)
-                except ValueError:
-                    cpu_kv_gib = 0.0
-                if cpu_kv_gib > 0:
-                    options["kv_offloading_size"] = cpu_kv_gib
-                    if "kv_offloading_backend" in engine_fields:
-                        options.setdefault("kv_offloading_backend", "native")
-                    cpu_kv_enabled = True
+                    engine_args = AsyncEngineArgs(**options)
+                except (TypeError, ValueError, NotImplementedError) as exc:
+                    if not cpu_kv_enabled:
+                        raise
+                    log.warning("CPU KV-cache offload arguments rejected ({}); continuing without it", exc)
+                    options.pop("kv_offloading_size", None)
+                    options.pop("kv_offloading_backend", None)
+                    engine_args = AsyncEngineArgs(**options)
 
-            async def start(opts):
-                return AsyncLLM.from_engine_args(AsyncEngineArgs(**opts))
+                async def start():
+                    return AsyncLLM.from_engine_args(engine_args)
 
-            self.start_loop()
-            try:
-                self.engine = self.call(start(options))
-            except Exception as exc:
-                if not cpu_kv_enabled:
+                self.start_loop()
+                try:
+                    self.engine = self.call(start())
+                except Exception:
+                    self._stop_loop()
                     raise
-                log.warning("CPU KV-cache offload unsupported by this model/vLLM ({}); retrying without it", exc)
-                options.pop("kv_offloading_size", None)
-                options.pop("kv_offloading_backend", None)
-                self.engine = self.call(start(options))
-        else:
-            self.llm = LLM(**options)
-            self.engine = self.llm.llm_engine
-            self.max_batch = 1
+            else:
+                self.llm = LLM(**options)
+                self.engine = self.llm.llm_engine
+                self.max_batch = 1
+        except Exception:
+            self._draft_checkpoint.close()
+            raise
 
     def start_loop(self):
         """Run the engine's event loop on a thread of its own, shared by every job's thread."""
         self.loop = asyncio.new_event_loop()
         self.loop_thread = Thread(target=self.loop.run_forever, name="vllm-loop", daemon=True)
         self.loop_thread.start()
+
+    def _stop_loop(self):
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.loop_thread.join(timeout=5)
+            if not self.loop.is_running():
+                self.loop.close()
+            self.loop = None
 
     def call(self, awaitable):
         """Await on the engine's loop from a job's thread and return the result."""
@@ -400,20 +424,10 @@ class AceMusicFlashLoopLM(LMStages):
         with self.holding:
             if self.controls.hold.is_set():
                 self.call(self.engine.pause_generation(mode="keep", clear_cache=False))
-                slept = False
-                if self.sleep_on_audio:
-                    try:
-                        self.call(self.engine.sleep(level=1))
-                        slept = True
-                    except Exception as exc:
-                        log.warning("vLLM sleep(level=1) failed ({}); continuing with keep pause", exc)
-                        self.sleep_on_audio = False
                 try:
                     while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
                         sleep(0.005)
                 finally:
-                    if slept:
-                        self.call(self.engine.wake_up())
                     self.call(self.engine.resume_generation())
         self.paused_seconds += perf_counter() - now
 
@@ -505,10 +519,7 @@ class AceMusicFlashLoopLM(LMStages):
                 self.engine.shutdown()
 
             self.call(shutdown())
-            self.loop.call_soon_threadsafe(self.loop.stop)
-            self.loop_thread.join(timeout=5)
-            if not self.loop.is_running():
-                self.loop.close()
+            self._stop_loop()
         self._draft_checkpoint.close()
 
     def sampling_params(self, stage, seed, remaining, *, history=0):

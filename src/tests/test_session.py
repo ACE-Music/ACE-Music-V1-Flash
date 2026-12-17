@@ -231,9 +231,11 @@ class SessionTests(unittest.TestCase):
 
     def test_language_model_pauses_while_any_window_renders_in_low_vram_mode(self):
         for low_vram, closed in ((True, False), (True, True), (False, False)):
+            env = {k: v for k, v in os.environ.items() if k != "ACEMUSIC_PAUSE_LM_ON_AUDIO"}
+            env["ACEMUSIC_LOW_VRAM"] = "1" if low_vram else "0"
             with (
                 TemporaryDirectory() as folder,
-                patch.dict(os.environ, {"ACEMUSIC_LOW_VRAM": "1" if low_vram else "0"}),
+                patch.dict(os.environ, env, clear=True),
             ):
                 root = Path(folder)
                 session = Session(root, validate_options({"caption": "piano", "fixed_window": True}))
