@@ -482,3 +482,16 @@ test('desktop inputs travel in the fragment and browsers keep blob downloads', (
     }
   }
 });
+
+test('autoplay waiting for permission does not block the next PCM range', async () => {
+  const ctx = page(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }));
+  ctx.autoplay = true;
+  ctx.windowDecoded = true;
+  ctx.active.options = {};
+  ctx.startsPlayback = () => true;
+  let attempts = 0;
+  ctx.player.setPlaying = () => { attempts++; return new Promise(() => {}); };
+  await ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
+  assert.equal(attempts, 1);
+  assert.deepEqual(ctx.player.chunks, [[0, 480000], [480000, 960000]]);
+});

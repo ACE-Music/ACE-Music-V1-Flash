@@ -151,3 +151,142 @@ test('prompt source filters compose with search, language and genre, and leave s
   page.filters.source = 'mine';
   assert.deepEqual(page.pool(), page.mine);
 });
+
+function playbackFixture() {
+  const allocations = [], starts = [], states = [];
+  class AudioContext {
+    constructor(options) {
+      if (options) throw Object.assign(new Error('unsupported rate'), { name: 'NotSupportedError' });
+      this.currentTime = 0;
+      this.audioWorklet = { async addModule() { throw new Error('module blocked'); } };
+    }
+    resume() {}
+    createGain() { return { gain: {}, connect() {} }; }
+    createBuffer(channels, size, rate) {
+      assert.equal(rate, 48000);
+      const samples = Array.from({ length: channels }, () => new Float32Array(size));
+      allocations.push(samples);
+      return { getChannelData: channel => samples[channel] };
+    }
+    createBufferSource() {
+      return {
+        connect() {},
+        start(time, offset) { starts.push({ time, offset, source: this }); },
+        stop() { this.stopped = true; },
+      };
+    }
+  }
+  const source = read('player.js').replace(/^export /gm, '');
+  const player = vm.runInNewContext(source + '\nnew AudioPlayer({}, report);', {
+    AudioContext, report: state => states.push(state),
+    ResizeObserver: class { observe() {} },
+    setInterval() { return 1; }, clearInterval() {},
+    console: { warn() {} }, devicePixelRatio: 1,
+  });
+  player.draw = () => {};
+  return { player, allocations, starts, states };
+}
+
+test('unsupported sample rate and blocked worklet fall back to reusable, continuous stereo buffers', async () => {
+  const { player, allocations, starts, states } = playbackFixture();
+  const samples = new Float32Array(96000);
+  samples.set([1, -1, 0.5, -0.5]);
+  player.append(0, 48000, samples);
+  player.seek(0.25);
+  await player.toggle();
+  player.append(48000, 96000, samples);
+  assert.deepEqual(starts.map(s => [s.time, s.offset]), [[0, 0.25], [0.75, 0]]);
+  assert.deepEqual([...allocations[0][0].slice(0, 2)], [1, 0.5]);
+  assert.deepEqual([...allocations[0][1].slice(0, 2)], [-1, -0.5]);
+  player.context.currentTime = 1;
+  await player.toggle();
+  assert.equal(player.position, 1.25);
+  assert.ok(starts.every(s => s.source.stopped && !s.source.onended));
+  await player.toggle();
+  assert.equal(starts.at(-1).offset, 0.25);
+  player.seek(1.5);
+  assert.equal(starts.at(-1).offset, 0.5);
+  starts.at(-1).source.onended();
+  assert.equal(states.at(-1), 'buffering');
+  player.append(96000, 144000, samples);
+  assert.equal(states.at(-1), 'playing');
+  player.finish();
+  starts.at(-1).source.onended();
+  assert.equal(states.at(-1), 'ended');
+  await player.replay();
+  assert.equal(starts.at(-3).offset, 0);
+  assert.equal(allocations.length, 3);
+  player.reset();
+  assert.equal(player.node.chunks.length, 0);
+  assert.equal(player.node.sources.size, 0);
+});
+
+test('a pending resume cannot play a different song after reset', async () => {
+  const { player, starts } = playbackFixture();
+  await player.initialize();
+  let release;
+  player.context.resume = () => new Promise(resolve => { release = resolve; });
+  const first = player.toggle();
+  player.reset();
+  player.append(0, 1, new Float32Array(2));
+  release();
+  await first;
+  assert.equal(player.requested, false);
+  assert.equal(starts.length, 0);
+});
+
+test('waveform repaints on a new bar, cut, or recording and skips identical frames', () => {
+  const { player } = playbackFixture();
+  delete player.draw;
+  let draws = 0;
+  const ctx = { clearRect() { draws++; }, fillRect() {} };
+  player.canvas = { clientWidth: 30, clientHeight: 10, getContext: () => ctx };
+  player.append(0, 1, new Float32Array(2));
+  player.position = 0.2;
+  player.draw();
+  assert.equal(draws, 1);
+  player.position = 1.1;
+  player.draw();
+  player.cut = 0.00001;
+  player.draw();
+  assert.equal(draws, 3);
+  player.reset();
+  player.append(0, 1, new Float32Array(2));
+  assert.equal(draws, 5);
+});
+
+test('idle worklet skips unchanged reports and still announces playback and starvation immediately', () => {
+  const messages = [];
+  let Processor;
+  vm.runInNewContext(read('worklet.js'), {
+    AudioWorkletProcessor: class { port = { postMessage: data => messages.push(data) }; },
+    registerProcessor(name, type) { Processor = type; }, sampleRate: 48000,
+  });
+  const node = new Processor();
+  const tick = () => node.process([], [[new Float32Array(128), new Float32Array(128)]]);
+  for (let i = 0; i < 100; i++) tick();
+  assert.equal(messages.length, 0);
+  const send = data => node.port.onmessage({ data });
+  send({ kind: 'chunk', start: 0, end: 128, samples: new Float32Array(256) });
+  send({ kind: 'play', value: true });
+  tick();
+  tick();
+  send({ kind: 'end' });
+  tick();
+  assert.deepEqual(messages.map(m => m.state), ['playing', 'buffering', 'ended']);
+});
+
+test('the first manual play click can unblock delayed autoplay', async () => {
+  const { player, starts } = playbackFixture();
+  await player.initialize();
+  player.append(0, 1, new Float32Array(2));
+  let grant;
+  const permission = new Promise(resolve => { grant = resolve; });
+  player.context.resume = () => permission;
+  const autoplay = player.setPlaying(true);
+  const click = player.toggle();
+  grant();
+  await Promise.all([autoplay, click]);
+  assert.equal(starts.length, 1);
+  assert.equal(player.requested, true);
+});
