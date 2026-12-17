@@ -33,8 +33,7 @@ from vllm.v1.worker.gpu.sample.logits_processor.interface import LogitsProcessor
 
 KEY = "ace_stage"
 TEXT_STAGES = ("plan", "abc")
-# The stage of the most recently admitted request. The worker runs one request at a time.
-_current = {"stage": None}
+_current = {"stage": None, "needs_text": None}
 
 
 def current_stage():
@@ -42,16 +41,54 @@ def current_stage():
 
 
 class StageMarker(LogitsProcessor):
-    """Tell the model which stage the admitted request belongs to. Changes no logits."""
+    """Track per-slot stage state so split-vocab residency stays batch-safe across concurrency."""
 
     def __init__(self, vllm_config, req_states):
-        pass
+        hf_cfg = getattr(getattr(vllm_config, "model_config", None), "hf_config", None)
+        self.text_limit = getattr(hf_cfg, "ace_vocab_split_limit", None)
+        self.slot_stage: dict[int, str | None] = {}
+        self.text_slots: set[int] = set()
+        self.pending_slots: set[int] = set()
+
+    def _sync_global(self, latest_stage=None):
+        _current["needs_text"] = bool(self.text_slots)
+        if not self.text_slots:
+            _current["stage"] = "music"
+        elif latest_stage is not None:
+            _current["stage"] = latest_stage
+        else:
+            _current["stage"] = "plan"
 
     def add_request(self, req_idx: int, sampling_params) -> bool:
-        _current["stage"] = (sampling_params.extra_args or {}).get(KEY)
-        return False
+        stage = (sampling_params.extra_args or {}).get(KEY)
+        self.slot_stage[req_idx] = stage
+        self.pending_slots.add(req_idx)
+        if stage != "music":
+            self.text_slots.add(req_idx)
+        else:
+            self.text_slots.discard(req_idx)
+        self._sync_global(stage)
+        return True
 
     def apply(self, logits, ctx):
+        import torch
+
+        active = {int(slot) for slot in ctx.idx_mapping_np}
+        self.pending_slots.difference_update(active)
+        stale = set(self.slot_stage) - active - self.pending_slots
+        if stale:
+            self.text_slots.difference_update(stale)
+            for slot in stale:
+                self.slot_stage.pop(slot, None)
+        self._sync_global()
+
+        if self.text_limit and self.text_slots:
+            music_slots = [slot for slot in active if self.slot_stage.get(slot) == "music"]
+            if music_slots:
+                mask_slots = torch.tensor(music_slots, device=logits.device, dtype=ctx.expanded_idx_mapping.dtype)
+                row_mask = torch.isin(ctx.expanded_idx_mapping, mask_slots)
+                if bool(row_mask.any()):
+                    logits[row_mask, : self.text_limit] = float("-inf")
         return logits
 
 
@@ -83,15 +120,39 @@ class VocabSplit:
         self.tail = weight[limit:vocab_size].clone()
         self.tail.requires_grad_(False)
         self.text_host = weight[:limit].to("cpu").clone()
+        self.pinned = False
+        self._claimed_bytes = 0
+        self._budget = None
+        if self.device.type == "cuda":
+            from .residency import default_budget
+
+            budget = default_budget()
+            text_bytes = self.text_host.numel() * self.text_host.element_size()
+            if budget.try_claim(text_bytes):
+                try:
+                    self.text_host = self.text_host.pin_memory()
+                    self.pinned = True
+                    self._claimed_bytes = text_bytes
+                    self._budget = budget
+                except RuntimeError:
+                    budget.release(text_bytes)
         self.text_gpu = None
         self.moves = 0
         self.settled = False
+
+    def close(self):
+        self.text_gpu = None
+        self.text_host = self.text_host.new_empty(0) if self.pinned else self.text_host
+        self.pinned = False
+        if self._budget is not None and self._claimed_bytes:
+            self._budget.release(self._claimed_bytes)
+            self._claimed_bytes = 0
 
     def _text_on_gpu(self, wanted):
         import torch
 
         if wanted and self.text_gpu is None:
-            self.text_gpu = self.text_host.to(self.device)
+            self.text_gpu = self.text_host.to(self.device, non_blocking=self.pinned)
             self.moves += 1
         elif not wanted and self.text_gpu is not None:
             self.text_gpu = None
@@ -109,7 +170,7 @@ class VocabSplit:
         if bool(in_tail.all()):
             return tail_rows
         text = (~in_tail).nonzero().squeeze(1)
-        tail_rows[text] = self.text_host[input_ids[text].cpu()].to(self.device)
+        tail_rows[text] = self.text_host[input_ids[text].cpu()].to(self.device, non_blocking=self.pinned)
         return tail_rows
 
     def logits(self, hidden):
@@ -126,7 +187,9 @@ class VocabSplit:
             gc.collect()
             torch.cuda.empty_cache()
         tail = F.linear(hidden, self.tail)
-        if current_stage() == "music":
+        needs_text = _current.get("needs_text")
+        music_only = (not needs_text) if needs_text is not None else (current_stage() == "music")
+        if music_only:
             # The music stage's prompt has been embedded by now; its text rows can leave.
             self._text_on_gpu(False)
             logits = hidden.new_full((*hidden.shape[:-1], self.vocab_size), float("-inf"))
