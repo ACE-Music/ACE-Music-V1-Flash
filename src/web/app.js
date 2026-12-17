@@ -1220,6 +1220,38 @@ function setMetadata(metadata) {
   // The language model may rewrite the description; show what the song was made from.
   if(metadata.caption) $("song-caption").textContent=metadata.caption;
 }
+// Uploads have no generated plan. Use the saved ABC and audio length both
+// after transcription and on replay, without turning them into model inputs.
+function showUploadMetadata(version, abc, seconds) {
+  if (!version.options?.upload || active!==version) return;
+  if (Number.isFinite(seconds) && seconds>0) version.uploadSeconds=seconds;
+  const values={duration:version.uploadSeconds};
+  for (const line of abc.split(/\r?\n/)) {
+    const field=line.split("%",1)[0].trim();
+    if (!field) continue;
+    if (!/^[A-Za-z]:/.test(field)) break;
+    const meter=field.match(/^M:\s*([1-9]\d*\/[1-9]\d*)$/);
+    if (meter) values.timesignature=meter[1];
+    const tempo=field.match(/^Q:\s*(?:(\d+)\/(\d+)\s*=\s*)?(\d+(?:\.\d+)?)$/);
+    if (tempo) {
+      const bpm=Number(tempo[3])*(tempo[1] ? 4*tempo[1]/tempo[2] : 1);
+      if (Number.isFinite(bpm) && bpm>0) values.bpm=Number(bpm.toFixed(1));
+    }
+    if (field.startsWith("K:")) {
+      const key=field.match(/^K:\s*([A-G])([#b]?)\s*(m|min|minor|maj|major)?$/);
+      if (key) {
+        const mode=["m","min","minor"].includes(key[3])?"minor":"major";
+        values.keyscale=key[1]+key[2].replace("b","♭")+" "+mode;
+      }
+      break;
+    }
+  }
+  for (const key of metadataCells.keys()) {
+    const given=version.options[key] ?? version.plan?.[key];
+    if (given!=null && given!=="") values[key]=given;
+  }
+  setMetadata(values);
+}
 function showLyrics() {
   // An uploaded song's description and lyrics are written by the user, in place.
   const editable=Boolean(active?.options?.upload);
@@ -1259,6 +1291,7 @@ async function consume(event, version, token, replay=false) {
     // A song that ended or paused before its first window was complete plays what it has.
     if (autoplay&&event.status!=="running"&&player.frontier>0) { autoplay=false; player.toggle(); }
     if (event.status==="complete"||event.status==="stopped") {
+      if(version.options?.upload) showUploadMetadata(version,rawABC,event.samples/48000);
       player.finish();
       // The finished song gets its final cover, drawn from its audio.
       api(`/api/sessions/${version.id}`).then((response)=>response.json()).then((saved)=>{
@@ -1294,10 +1327,12 @@ async function consume(event, version, token, replay=false) {
       $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
     }
     rawABC=event.text.replace(/<\/?a?b?c?$/,"");
+    if(version.options?.upload) showUploadMetadata(version,rawABC);
     requestScore(rawABC,false,token);
   }
   if (event.event==="abc_final") {
     rawABC=event.text;
+    if(version.options?.upload) showUploadMetadata(version,rawABC);
     requestScore(rawABC,true,token);
   }
   if (event.event==="stage_end") {
@@ -2416,6 +2451,7 @@ async function songScore(id, retry) {
   const body=await response.json().catch(()=>({}));
   if(response.status===409&&body.install) { error(""); askInstall(retry); return null; }
   if(!response.ok) throw new Error(body.error||t("error.request",{status:response.status}));
+  if(active?.id===id && active.options?.upload) showUploadMetadata(active,body.abc,body.seconds);
   return body;
 }
 // "Cover" on the current song: show its score, transcribing it first when it has none.
