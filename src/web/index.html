@@ -15,6 +15,8 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="modulepreload" href="/i18n.js">
+  <link rel="modulepreload" href="/translations.js">
 </head>
 <body>
   <section id="file-launch">
@@ -675,9 +677,13 @@
       <button id="replay" class="rate" disabled data-i18n-attr="aria-label:now.replay;title:now.replay"></button>
     </div>
   </footer>
+  <script src="/locale.js"></script>
+  <script type="module">
+    import {applyStatic} from "/i18n.js";
+    applyStatic();
+  </script>
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
-  <script src="/locale.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
