@@ -186,7 +186,9 @@ class Pipeline:
             window = session.timeline.next_window(len(state["music_tokens"]), closed)
             if not window:
                 if closed:
-                    session.append(*session.timeline.finish())
+                    # A live Retake snapshots both the committed cursor and the PCM under this lock.
+                    with session.lock:
+                        session.append(*session.timeline.finish())
                 return
             if collect_condition is not None:
                 collect_condition()
