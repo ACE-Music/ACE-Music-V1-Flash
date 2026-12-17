@@ -2,12 +2,14 @@
 
 from argparse import ArgumentParser
 from contextlib import contextmanager
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Barrier, Event, Thread
 from types import ModuleType
+from typing import Any
 import unittest
 from unittest.mock import Mock, patch
 
@@ -183,6 +185,7 @@ class CpuKvOffloadTests(unittest.TestCase):
         platform = Mock()
         platform.is_rocm.return_value = False
         platform.is_cuda.return_value = True
+        platform.is_musa.return_value = False
         platform.get_device_capability.return_value = (8, 9)
         draft = Mock()
         draft.path = None
@@ -290,6 +293,53 @@ class CpuKvOffloadTests(unittest.TestCase):
         failed_instance = stop_loop.call_args.args[0]
         self.assertIsNone(failed_instance.loop)
         failed_instance._draft_checkpoint.close.assert_called_once()
+
+    def test_apc_omits_mamba_cache_mode_when_engine_args_lacks_field(self):
+        @dataclass
+        class _StrictV035AsyncEngineArgs:
+            kv_cache_memory_bytes: int
+            gpu_memory_utilization: float
+            mamba_ssm_cache_dtype: str
+            model: str
+            dtype: str
+            tensor_parallel_size: int
+            language_model_only: bool
+            max_model_len: int
+            max_num_seqs: int
+            max_num_batched_tokens: int
+            enable_prefix_caching: bool
+            enforce_eager: bool
+            hf_overrides: Any
+            logits_processors: list
+            additional_config: dict | None = None
+
+        @dataclass
+        class _StrictV034AsyncEngineArgs(_StrictV035AsyncEngineArgs):
+            mamba_cache_mode: str | None = None
+
+        class _FakeAsyncLLM:
+            built_args = []
+
+            @classmethod
+            def from_engine_args(cls, args):
+                cls.built_args.append(args)
+                return Mock()
+
+        with TemporaryDirectory() as tmp:
+            model_v035, _ = self._init_lm(Path(tmp), _StrictV035AsyncEngineArgs, _FakeAsyncLLM, env={})
+            self.addCleanup(model_v035.close)
+            self.assertFalse(model_v035.musa)
+
+            model_v034, _ = self._init_lm(Path(tmp), _StrictV034AsyncEngineArgs, _FakeAsyncLLM, env={})
+            self.addCleanup(model_v034.close)
+            self.assertFalse(model_v034.musa)
+
+        self.assertEqual(len(_FakeAsyncLLM.built_args), 2)
+        v035_args, v034_args = _FakeAsyncLLM.built_args
+        self.assertTrue(v035_args.enable_prefix_caching)
+        self.assertFalse(hasattr(v035_args, "mamba_cache_mode"))
+        self.assertTrue(v034_args.enable_prefix_caching)
+        self.assertEqual(v034_args.mamba_cache_mode, "align")
 
 
 class PipelinePauseOverrideTests(unittest.TestCase):

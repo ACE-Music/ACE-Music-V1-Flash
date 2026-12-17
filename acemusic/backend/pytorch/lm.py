@@ -285,8 +285,6 @@ class AceMusicFlashLoopLM(LMStages):
             # its own attention and GDN kernels.
             raise RuntimeError("The native Flash vLLM worker requires a CUDA, ROCm or MUSA GPU")
 
-        if apc:
-            options["mamba_cache_mode"] = "align"
         if kv_cache_memory_bytes is None or gpu_memory_utilization is None:
             # vLLM's defaults (a 0.92 share, the cache from what is left) assume it owns the
             # card; the DiT and the decoder share it, so what was not given is sized to it.
@@ -362,6 +360,8 @@ class AceMusicFlashLoopLM(LMStages):
                 from vllm.v1.engine.async_llm import AsyncLLM
 
                 engine_fields = getattr(AsyncEngineArgs, "__dataclass_fields__", {})
+                if apc and "mamba_cache_mode" in engine_fields:
+                    options["mamba_cache_mode"] = "align"
                 cpu_kv_enabled = _apply_cpu_kv_offload(options, engine_fields, apc=apc)
                 try:
                     engine_args = AsyncEngineArgs(**options)
@@ -383,6 +383,14 @@ class AceMusicFlashLoopLM(LMStages):
                     self._stop_loop()
                     raise
             else:
+                try:
+                    from vllm.engine.arg_utils import EngineArgs
+
+                    engine_fields = getattr(EngineArgs, "__dataclass_fields__", {})
+                except ImportError:
+                    engine_fields = getattr(LLM, "__dataclass_fields__", {})
+                if apc and "mamba_cache_mode" in engine_fields:
+                    options["mamba_cache_mode"] = "align"
                 self.llm = LLM(**options)
                 self.engine = self.llm.llm_engine
                 self.max_batch = 1
