@@ -348,6 +348,10 @@ form { display:grid; gap:18px }
 .cover-button { height:auto; padding:0; background:transparent; border-radius:var(--r-card); line-height:0 }
 #song-cover { width:112px; height:112px; border-radius:var(--r-card); object-fit:cover; background:#000 }
 #frontier { font-size:12px }
+.listening-tools { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px }
+#native-player { font-size:12px; color:var(--dim); min-width:0; max-width:100% }
+#native-player summary { cursor:pointer }
+#native-audio { display:block; margin-top:8px; width: min(300px, 100%) }
 .song-name { display:grid; gap:6px; min-width:0 }
 #song-title { height:auto; background:transparent; border-color:transparent; padding:2px 8px; margin-left:-8px; font-size:20px; font-weight:700; border-radius:10px }
 #song-title:hover,#song-title:focus { background:#000; border-color:var(--line) }

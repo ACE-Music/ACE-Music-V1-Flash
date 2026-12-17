@@ -198,6 +198,15 @@ export class AudioPlayer {
   toggle() { return this.setPlaying(!this.requested); }
   replay() { return this.setPlaying(true, true); }
 
+  // A native player can take over even while the browser is blocking resume().
+  pause() {
+    this.pending = null;
+    this.requested = false;
+    this.node?.port.postMessage({kind:"play", value:false});
+    this.state = "paused";
+    this.onPosition(this.state, this.position, this.frontier);
+  }
+
   async setPlaying(play, restart = false) {
     // A browser can hold resume() until the next gesture. A later click or
     // song switch must win even if the older promise settles last.
@@ -206,6 +215,7 @@ export class AudioPlayer {
     try {
       await this.initialize();
       if (this.pending !== intent) return;
+      if (play) this.beforePlay?.();
       this.requested = play;
       if (restart || (play && this.finished && this.position >= this.frontier)) this.seek(0);
       this.node.port.postMessage({kind:"play", value:play});

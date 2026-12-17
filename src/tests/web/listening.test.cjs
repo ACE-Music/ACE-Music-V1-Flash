@@ -290,3 +290,73 @@ test('the first manual play click can unblock delayed autoplay', async () => {
   assert.equal(starts.length, 1);
   assert.equal(player.requested, true);
 });
+
+function nativePlayback(fetch) {
+  const panel = { open: false };
+  const audio = {
+    paused: true, hidden: true,
+    pause() { this.paused = true; },
+    removeAttribute(name) { delete this[name]; },
+    load() {},
+  };
+  const fields = { 'native-player': panel, 'native-audio': audio, 'native-status': {} };
+  const revoked = [];
+  const { player } = playbackFixture();
+  const source = read('app.js');
+  const setup = source.slice(source.indexOf('function setupNativePlayback('), source.indexOf('const resetNativePlayback'));
+  const reset = vm.runInNewContext(setup + '\nsetupNativePlayback()', {
+    $: id => fields[id], active: { id: 'A' }, autoplay: false, fetch, player,
+    t: key => key, AbortController,
+    URL: { createObjectURL: () => 'blob:track', revokeObjectURL: url => revoked.push(url) },
+  });
+  return { panel, audio, player, revoked, reset, status: fields['native-status'] };
+}
+
+test('native audio loads on demand, yields to the main player and releases its MP3 on close', async () => {
+  const requests = [];
+  const { panel, audio, player, revoked } = nativePlayback(async path => {
+    requests.push(path);
+    return { ok: true, blob: async () => ({}) };
+  });
+  assert.deepEqual(requests, []);
+  panel.open = true;
+  await panel.ontoggle();
+  assert.deepEqual(requests, ['/api/sessions/A/mp3']);
+  assert.equal(audio.src, 'blob:track');
+  assert.equal(audio.paused, true);
+  player.append(0, 48000, new Float32Array(96000));
+  await player.toggle();
+  audio.paused = false;
+  audio.onplay();
+  assert.equal(player.requested, false);
+  await player.toggle();
+  assert.equal(audio.paused, true);
+  panel.open = false;
+  await panel.ontoggle();
+  assert.equal(audio.src, undefined);
+  assert.deepEqual(revoked, ['blob:track']);
+});
+
+test('switching songs during MP3 preparation discards a late reply', async () => {
+  let finish, signal;
+  const { panel, audio, reset } = nativePlayback((path, options) => {
+    signal = options.signal;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  panel.open = true;
+  const loading = panel.ontoggle();
+  reset();
+  assert.ok(signal.aborted);
+  finish({ ok: true, blob: async () => ({}) });
+  await loading;
+  assert.equal(audio.hidden, true);
+  assert.equal(audio.src, undefined);
+});
+
+test('a failed MP3 export leaves native playback closed and reports the error', async () => {
+  const { panel, audio, status } = nativePlayback(async () => ({ ok: false, status: 500 }));
+  panel.open = true;
+  await panel.ontoggle();
+  assert.equal(status.textContent, 'error.request');
+  assert.equal(audio.hidden, true);
+});

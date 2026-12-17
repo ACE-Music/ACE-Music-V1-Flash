@@ -294,6 +294,65 @@ const player = new AudioPlayer($("waveform"), showAudio);
 const score = new Score($("roll"),showScore,onScore,error);
 const scoreWorker = new Worker("/score-worker.js");
 
+// Some mobile browsers report a running AudioContext even when its output is silent.
+// Only export an MP3 on request. A blob lets the system player seek without making
+// byte-range requests against the service's one-shot download endpoint.
+function setupNativePlayback() {
+  const panel = $("native-player");
+  const audio = $("native-audio");
+  const status = $("native-status");
+  let request, url;
+
+  function clear() {
+    request?.abort();
+    request = null;
+    status.textContent = "";
+    audio.hidden = true;
+    if (url) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      URL.revokeObjectURL(url);
+      url = null;
+    }
+  }
+
+  // The native controls require a deliberate tap. Never start both outputs.
+  audio.onplay = () => {
+    if (url && !audio.paused) {
+      autoplay = false;
+      player.pause();
+    }
+  };
+  player.beforePlay = () => {
+    if (!audio.paused) audio.pause();
+  };
+  panel.ontoggle = async () => {
+    clear();
+    if (!panel.open || panel.hidden || !active) return;
+    const current = new AbortController();
+    request = current;
+    status.textContent = t("player.preparing");
+    try {
+      const response = await fetch(`/api/sessions/${active.id}/mp3`, {signal:current.signal});
+      if (!response.ok) throw new Error(t("error.request", {status:response.status}));
+      const blob = await response.blob();
+      if (current.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      audio.src = url;
+      audio.hidden = false;
+      status.textContent = "";
+    } catch (e) {
+      if (!current.signal.aborted) status.textContent = e.message;
+    }
+  };
+  return () => {
+    panel.open = false;
+    clear();
+  };
+}
+const resetNativePlayback = setupNativePlayback();
+
 function requestScore(source, closed, token) {
   if (!source || score.edited || (score.finished && score.source===source)) return;
   scorePending={source,closed,epoch:token};
@@ -379,6 +438,8 @@ function setupVolume() {
     button.dataset.level = !level ? "off" : level <= 50 ? "low" : "high";
     mute.setAttribute("aria-pressed", String(level === 0));
     player.setVolume(level / 100);
+    $("native-audio").muted = level === 0;
+    $("native-audio").volume = level / 100;
     score.setVolume(level / 100);
   }
   function change(level) {
@@ -1163,6 +1224,8 @@ function changeState(state) {
   const busy=["queued","running","pausing"].includes(state);
   showGenerate();
   $("delete-song").disabled=!active||busy;
+  $("native-player").hidden = !active || $("download-box").hidden ||
+    !["complete","stopped"].includes(state) || !(player.frontier > 0 || active.samples > 0);
   $("initialize-model").disabled=busy||!modelReady;
   $("weight-bits").disabled=busy||!modelReady;
   $("pause").disabled=!modelReady||(state!=="paused"&&state!=="running");
@@ -1480,6 +1543,7 @@ function displayVersion(version, fresh=false) {
   scoreTranscribed=false;
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
+  resetNativePlayback();
   player.reset(); score.reset();
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
