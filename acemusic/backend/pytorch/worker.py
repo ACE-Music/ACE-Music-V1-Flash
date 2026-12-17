@@ -1,6 +1,7 @@
 """Run the PyTorch DiT and spectral decoder for the music session coordinator."""
 
 import argparse
+import math
 import os
 from pathlib import Path
 import sys
@@ -31,28 +32,83 @@ def select_device(name):
     return torch.device("cpu")
 
 
-def take_turns(dit, decoder, device):
-    """Low-VRAM mode: only one of the DiT and the audio decoder is on the GPU at a time.
+def take_turns(dit, decoder, device, *, staging=None, budget=None):
+    """Low-VRAM mode: alternate DiT and audio decoder on the GPU via host residency.
 
-    The two models alternate for every window, so each waits in host memory while the
-    other runs. PCM leaves the GPU chunk by chunk and the allocator's cache is returned
-    after each chunk: one chunk's activations are about 3 GiB.
+    Both models are parked in host memory initially and before ``prepare_condition()``
+    so text encoders and initial allocations have full VRAM headroom. ``Resident``
+    pins weights within ``PinnedBudget``, prioritizing the decoder before the DiT.
+    When ``ACEMUSIC_ASYNC_PREFETCH=1`` on CUDA, weights upload on a dedicated transfer
+    stream synchronized onto the active compute stream, and the decoder may prefetch
+    speculatively during the final DiT evaluations if global and per-process VRAM
+    headroom allow (temporarily holding both on device). Direct callers that do not
+    supply ``staging`` can call ``Dit._close()`` (or ``Decoder._close()``) to restore
+    encode hooks and release pinned host reservations deterministically.
     """
     import torch
 
     from .audio_decoder import PinnedStaging
     from .residency import Resident
 
-    transfer_stream = torch.cuda.Stream(device=device) if device.type == "cuda" else None
-    staging = PinnedStaging(device) if device.type == "cuda" else None
-    # Pin decoder first (highest PCIe DMA ROI per byte), then DiT within host budget.
-    decoder_weights = Resident(decoder.model, device, pin=True, slab=True)
-    dit_weights = Resident(dit.model, device, pin=True, slab=True)
-    # Until the first DiT window runs, keep both large audio models in host memory so text
-    # encoders or initial KV allocations have full VRAM headroom.
-    dit_weights.leave()
-    decoder_weights.leave()
-    gpu_api(device.type).empty_cache()
+    async_enabled = device.type == "cuda" and os.environ.get("ACEMUSIC_ASYNC_PREFETCH", "0") == "1"
+    transfer_stream = None
+    if async_enabled:
+        try:
+            transfer_stream = torch.cuda.Stream(device=device)
+        except RuntimeError:
+            transfer_stream = None
+    owns_staging = staging is None and device.type == "cuda" and os.environ.get("ACEMUSIC_PINNED_STAGING", "1") != "0"
+    if owns_staging:
+        staging = PinnedStaging(device, budget=budget)
+
+    decoder_weights = None
+    dit_weights = None
+    prev_before = getattr(dit, "_on_before_encode", None)
+    prev_after = getattr(dit, "_on_after_encode", None)
+    closed = False
+
+    def close():
+        nonlocal closed, transfer_stream
+        if closed:
+            return
+        closed = True
+        if prev_before is None:
+            if hasattr(dit, "_on_before_encode"):
+                delattr(dit, "_on_before_encode")
+        else:
+            dit._on_before_encode = prev_before
+        if prev_after is None:
+            if hasattr(dit, "_on_after_encode"):
+                delattr(dit, "_on_after_encode")
+        else:
+            dit._on_after_encode = prev_after
+        if dit_weights is not None:
+            dit_weights.close()
+        if decoder_weights is not None:
+            decoder_weights.close()
+        if owns_staging and staging is not None:
+            staging.close()
+        transfer_stream = None
+
+    try:
+        # Pin decoder first (highest PCIe DMA ROI per byte), then DiT within remaining host budget.
+        decoder_weights = Resident(decoder.model, device, pin=True, budget=budget, slab=True)
+        dit_weights = Resident(dit.model, device, pin=True, budget=budget, slab=True)
+        # Until the first DiT window runs, keep both large audio models in host memory so text
+        # encoders or initial KV allocations have full VRAM headroom.
+        dit_weights.leave()
+        decoder_weights.leave()
+        gpu_api(device.type).empty_cache()
+    except BaseException:
+        close()
+        raise
+
+    def _enter_for_compute(weights):
+        if transfer_stream is None:
+            weights.enter()
+        else:
+            weights.prefetch(transfer_stream)
+            weights.wait()
 
     def _before_encode():
         was_on = dit_weights.on_device
@@ -63,21 +119,31 @@ def take_turns(dit, decoder, device):
 
     def _after_encode(was_on):
         if was_on:
-            dit_weights.enter(stream=transfer_stream)
+            _enter_for_compute(dit_weights)
 
     dit._on_before_encode = _before_encode
     dit._on_after_encode = _after_encode
 
     def _can_prefetch_decoder():
-        if transfer_stream is None or os.environ.get("ACEMUSIC_ASYNC_PREFETCH", "1") != "1":
+        if transfer_stream is None or os.environ.get("ACEMUSIC_ASYNC_PREFETCH", "0") != "1":
             return False
+        if not getattr(decoder_weights, "pinned", False):
+            return False
+        needed = max(decoder_weights.total_bytes, getattr(decoder_weights, "pinned_bytes", 0)) + (512 * 1024 * 1024)
         try:
             free_bytes, _ = torch.cuda.mem_get_info(device)
+            budget_gib = float(os.environ.get("ACEMUSIC_AUDIO_VRAM_GIB", "4"))
+            reserved_bytes = torch.cuda.memory_reserved(device)
         except Exception:
             return False
-        return free_bytes > decoder_weights.total_bytes + (512 * 1024 * 1024)
+        if not math.isfinite(budget_gib) or budget_gib <= 0:
+            return False
+        budget_free = budget_gib * 2**30 - reserved_bytes
+        return min(free_bytes, budget_free) > needed
 
     class Dit:
+        _close = staticmethod(close)
+
         @staticmethod
         def prefetch_condition():
             return dit.prefetch_condition()
@@ -87,26 +153,32 @@ def take_turns(dit, decoder, device):
             # The text encoders visit next; both DiT and decoder stay in host memory.
             dit_weights.leave()
             decoder_weights.leave()
+            gpu_api(device.type).empty_cache()
             return dit.prepare_condition(condition)
 
         @staticmethod
         def generate(*args, **kwargs):
             decoder_weights.leave()
             gpu_api(device.type).empty_cache()
-            dit_weights.enter(stream=transfer_stream)
+            _enter_for_compute(dit_weights)
+            prefetch_attempted = False
             prefetched = False
-            if "on_step" not in kwargs and transfer_stream is not None:
+            user_on_step = kwargs.get("on_step")
+            if transfer_stream is not None:
 
                 def on_step(done, total):
-                    nonlocal prefetched
-                    if not prefetched and done >= max(1, total - 2) and _can_prefetch_decoder():
-                        prefetched = True
-                        try:
-                            decoder_weights.prefetch(transfer_stream)
-                        except torch.cuda.OutOfMemoryError:
-                            prefetched = False
-                            decoder_weights.leave()
-                            gpu_api(device.type).empty_cache()
+                    nonlocal prefetch_attempted, prefetched
+                    if not prefetch_attempted and done < total and done >= max(1, total - 2):
+                        prefetch_attempted = True
+                        if _can_prefetch_decoder():
+                            try:
+                                decoder_weights.prefetch(transfer_stream)
+                                prefetched = True
+                            except torch.cuda.OutOfMemoryError:
+                                decoder_weights.leave()
+                                gpu_api(device.type).empty_cache()
+                    if user_on_step is not None:
+                        user_on_step(done, total)
 
                 kwargs["on_step"] = on_step
             try:
@@ -119,11 +191,13 @@ def take_turns(dit, decoder, device):
                 gpu_api(device.type).empty_cache()
 
     class Decoder:
+        _close = staticmethod(close)
+
         @staticmethod
         def iter_pcm(latent, *, start_sample=0):
             dit_weights.leave()
             gpu_api(device.type).empty_cache()
-            decoder_weights.enter(stream=transfer_stream)
+            _enter_for_compute(decoder_weights)
             for piece in decoder.iter_pcm(latent, start_sample=start_sample):
                 piece = staging.copy_to_cpu(piece) if staging is not None else piece.float().cpu()
                 gpu_api(device.type).empty_cache()
@@ -243,7 +317,6 @@ def serve(args):
     from .dit import AceMusicFlashDiT, shared_memory
 
     device = select_device(args.device)
-    staging = PinnedStaging(device) if device.type == "cuda" else None
     gpu = is_gpu_type(device.type) or device.type == "xpu"
     log.info(
         "PyTorch audio worker on {}{}",
@@ -257,6 +330,12 @@ def serve(args):
     # same RAM the GPU allocates from: one copy of each stays on the device instead.
     shared = shared_memory(device)
     low_vram = gpu and os.environ.get("ACEMUSIC_LOW_VRAM") == "1" and not shared
+    use_staging = device.type == "cuda" and (
+        (low_vram and os.environ.get("ACEMUSIC_PINNED_STAGING", "1") != "0")
+        or os.environ.get("ACEMUSIC_PINNED_STAGING") == "1"
+    )
+    staging = PinnedStaging(device) if use_staging else None
+    close_turns = None
     if shared:
         log.info(
             "integrated GPU: its memory is system RAM, so the weights stay on {} with no host copy, "
@@ -281,44 +360,47 @@ def serve(args):
         elif device.type == "mps":
             torch.mps.synchronize()
 
-    with report_model_loads(output, "pytorch"):
-        with model_load("DiT", args.dit):
-            dit = AceMusicFlashDiT(args.dit, device=device)
-            synchronize()
-        with model_load("Audio decoder", args.decoder):
-            decoder = AceMusicFlashAudioDecoder(args.decoder, device=device)
-            synchronize()
-    if low_vram:
-        dit, decoder = take_turns(dit, decoder, device)
-    elif shared:
-        accelerator = gpu_api(device.type)
-        log.info(
-            "models loaded: {:.2f} GiB on {} ({:.2f} GiB held by the allocator)",
-            accelerator.memory_allocated(device) / 2**30,
-            device,
-            accelerator.memory_reserved(device) / 2**30,
-        )
-        dit, decoder = return_cache(dit, decoder, device)
-
-    def _to_numpy(values):
-        tensor = torch.as_tensor(values)
-        if staging is not None and tensor.device.type == "cuda":
-            return staging.copy_to_cpu(tensor).numpy()
-        return tensor.float().cpu().numpy()
-
-    handle = torch.inference_mode()(
-        audio_handler(
-            dit,
-            decoder,
-            backend="pytorch",
-            to_array=lambda values: torch.from_numpy(values).to(device),
-            to_numpy=_to_numpy,
-        )
-    )
-    ready = {"ready": "audio", "backend": "pytorch", "device": str(device)}
     try:
+        with report_model_loads(output, "pytorch"):
+            with model_load("DiT", args.dit):
+                dit = AceMusicFlashDiT(args.dit, device=device)
+                synchronize()
+            with model_load("Audio decoder", args.decoder):
+                decoder = AceMusicFlashAudioDecoder(args.decoder, device=device)
+                synchronize()
+        if low_vram:
+            dit, decoder = take_turns(dit, decoder, device, staging=staging)
+            close_turns = getattr(dit, "_close", None)
+        elif shared:
+            accelerator = gpu_api(device.type)
+            log.info(
+                "models loaded: {:.2f} GiB on {} ({:.2f} GiB held by the allocator)",
+                accelerator.memory_allocated(device) / 2**30,
+                device,
+                accelerator.memory_reserved(device) / 2**30,
+            )
+            dit, decoder = return_cache(dit, decoder, device)
+
+        def _to_numpy(values):
+            tensor = torch.as_tensor(values)
+            if staging is not None and tensor.device.type == "cuda":
+                return staging.copy_to_cpu(tensor).numpy()
+            return tensor.float().cpu().numpy()
+
+        handle = torch.inference_mode()(
+            audio_handler(
+                dit,
+                decoder,
+                backend="pytorch",
+                to_array=lambda values: torch.from_numpy(values).to(device),
+                to_numpy=_to_numpy,
+            )
+        )
+        ready = {"ready": "audio", "backend": "pytorch", "device": str(device)}
         serve_requests(output, ready, handle)
     finally:
+        if close_turns is not None:
+            close_turns()
         if staging is not None:
             staging.close()
 

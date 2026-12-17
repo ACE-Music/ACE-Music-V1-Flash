@@ -57,43 +57,67 @@ def _load_folded(model, path):
 
 
 class PinnedStaging:
-    """Reusable page-locked host buffer for fast async GPU->CPU PCM transfers."""
+    """Reusable page-locked host buffer for single-consumer GPU->CPU FP32 PCM staging.
 
-    def __init__(self, device, max_bytes: int = 16 * 1024 * 1024):
-        self.device = torch.device(device)
+    Not safe for concurrent overlapping calls: ``copy_to_cpu`` reuses one staging buffer
+    and returns a fresh CPU clone before returning control.
+    """
+
+    def __init__(self, device, max_bytes: int = 16 * 1024 * 1024, *, budget=None):
+        from .residency import _normalize_device
+
+        self.device = _normalize_device(device)
         self._buffer = None
-        self._max_bytes = max_bytes
+        self._max_bytes = max(0, int(max_bytes))
+        self._capacity = self._max_bytes // 4
         self._claimed_bytes = 0
-        self._budget = None
+        self._budget = budget
+        self._pin_failed = False
+
+    @staticmethod
+    def _cpu_fp32(tensor: torch.Tensor) -> torch.Tensor:
+        return tensor.detach().to(device="cpu", dtype=torch.float32)
 
     def copy_to_cpu(self, tensor: torch.Tensor) -> torch.Tensor:
-        if tensor.device.type != "cuda" or not tensor.numel():
-            return tensor.detach().cpu()
-        nbytes = tensor.numel() * tensor.element_size()
-        if nbytes > self._max_bytes:
-            return tensor.detach().cpu()
-        if self._buffer is None or self._buffer.numel() * self._buffer.element_size() < nbytes:
+        if (
+            self._pin_failed
+            or self._capacity <= 0
+            or tensor.device.type != "cuda"
+            or tensor.numel() == 0
+            or tensor.numel() > self._capacity
+        ):
+            return self._cpu_fp32(tensor)
+        if self._buffer is None:
             from .residency import default_budget
 
-            budget = default_budget()
-            if budget.try_claim(self._max_bytes):
+            budget = self._budget if self._budget is not None else default_budget()
+            claim_bytes = self._capacity * 4
+            if budget.try_claim(claim_bytes):
                 try:
-                    self._buffer = torch.empty(self._max_bytes // 4, dtype=torch.float32, pin_memory=True)
-                    self._claimed_bytes = self._max_bytes
+                    self._buffer = torch.empty(
+                        self._capacity,
+                        dtype=torch.float32,
+                        device="cpu",
+                        pin_memory=True,
+                    )
+                    self._claimed_bytes = claim_bytes
                     self._budget = budget
-                except RuntimeError:
-                    budget.release(self._max_bytes)
-                    self._buffer = torch.empty(0, dtype=torch.float32)
+                except (RuntimeError, MemoryError):
+                    budget.release(claim_bytes)
+                    self._buffer = None
+                    self._pin_failed = True
+                    return self._cpu_fp32(tensor)
             else:
-                self._buffer = torch.empty(0, dtype=torch.float32)
+                return self._cpu_fp32(tensor)
         if not self._buffer.is_pinned():
-            return tensor.detach().cpu()
-        src = tensor.detach().contiguous()
+            return self._cpu_fp32(tensor)
+        src = tensor.detach()
         if src.dtype != torch.float32:
             src = src.float()
+        src = src.contiguous()
         staged = self._buffer[: src.numel()].view(src.shape)
         staged.copy_(src, non_blocking=True)
-        torch.cuda.current_stream(self.device).synchronize()
+        torch.cuda.current_stream(src.device).synchronize()
         return staged.clone()
 
     def close(self) -> None:
@@ -101,6 +125,7 @@ class PinnedStaging:
         if self._budget is not None and self._claimed_bytes:
             self._budget.release(self._claimed_bytes)
             self._claimed_bytes = 0
+        self._pin_failed = False
 
 
 class AceMusicFlashAudioDecoder:

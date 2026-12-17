@@ -145,7 +145,8 @@ def flow_sample(
     """Sample one chunk's flow ODE with exactly ``steps`` network forwards.
 
     ``sampler`` is one of :data:`FLOW_SAMPLERS`; ``predict`` is called once per
-    network forward, in order of decreasing time.
+    network forward, in order of decreasing time. If ``on_step`` is provided, it is
+    invoked at solver interval boundaries as ``on_step(completed_nfe, total_nfe)``.
     ``noise`` is fp32 ``[S, D]`` and is the state at t = 1. Returns the state at
     t = 0, ``[S, D]``; it does not modify ``noise``.
     """
