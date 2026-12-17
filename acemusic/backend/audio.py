@@ -11,7 +11,9 @@ tensors. The requests, the files they read and write and the replies are the sam
 - ``{"latent": path, "out": path, ...}`` runs the audio decoder and saves stereo PCM.
 """
 
+from collections import OrderedDict
 import json
+from multiprocessing.shared_memory import SharedMemory
 import sys
 from time import perf_counter
 import traceback
@@ -27,20 +29,62 @@ from ..timeline import SAMPLE_RATE
 log = get_logger("audio")
 
 
+def _read_shm(spec: dict) -> np.ndarray:
+    shm = SharedMemory(name=spec["name"], create=False)
+    try:
+        dtype = np.dtype(spec["dtype"])
+        shape = tuple(spec["shape"])
+        nbytes = int(np.prod(shape)) * dtype.itemsize
+        view = np.ndarray(shape, dtype=dtype, buffer=shm.buf[:nbytes])
+        return np.array(view, copy=True)
+    finally:
+        shm.close()
+
+
+def _write_shm(spec: dict, array: np.ndarray) -> tuple[list[int], str] | None:
+    arr = np.ascontiguousarray(array)
+    if arr.nbytes > int(spec["max_bytes"]):
+        return None
+    shm = SharedMemory(name=spec["name"], create=False)
+    try:
+        dst = np.ndarray(arr.shape, dtype=arr.dtype, buffer=shm.buf[: arr.nbytes])
+        np.copyto(dst, arr)
+    finally:
+        shm.close()
+    return list(arr.shape), str(arr.dtype)
+
+
 def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
     """Answer the coordinator's requests with ``dit`` and ``decoder``.
 
     ``to_array`` moves a NumPy array to the backend's device and ``to_numpy`` brings a result
     back. ``measure`` returns extra fields for every reply, such as the device's memory use.
     """
+    latent_cache: OrderedDict[str, object] = OrderedDict()
+
+    def _cache_latent(key: str | None, latent) -> None:
+        if not key:
+            return
+        latent_cache[key] = latent
+        latent_cache.move_to_end(key)
+        while len(latent_cache) > 2:
+            latent_cache.popitem(last=False)
 
     def denoise(request):
         sampler = request.get("sampler", DEFAULT_SAMPLER)
         scale = request.get("cfg_scale")
+        out_path = request.get("out")
+        if out_path:
+            latent_cache.pop(out_path, None)
+        ref_array = (
+            _read_shm(request["reference_shm"])
+            if "reference_shm" in request
+            else np.load(request["reference"], allow_pickle=False)
+        )
         latent, metrics = dit.generate(
             request["music_tokens"],
             request["condition"],
-            to_array(np.load(request["reference"], allow_pickle=False)),
+            to_array(ref_array),
             seed=request["seed"],
             redo=request["redo"],
             steps=request.get("steps") or default_steps(sampler),
@@ -48,7 +92,13 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
             sampler=sampler,
             full_context=bool(request.get("full_context")),
         )
-        np.save(request["out"], to_numpy(latent), allow_pickle=False)
+        _cache_latent(out_path, latent)
+        latent_np = to_numpy(latent)
+        shm_meta = _write_shm(request["out_shm"], latent_np) if "out_shm" in request else None
+        if shm_meta is not None:
+            metrics["out_shape"], metrics["out_dtype"] = shm_meta
+        if shm_meta is None or request.get("persist_out", True):
+            np.save(out_path, latent_np, allow_pickle=False)
         # The coordinator reports each window; this detail stays in the audio log.
         log.debug(
             "DiT: {} frames ({} padded), {} steps, {} in {:.2f} s",
@@ -62,7 +112,14 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
 
     def decode(request):
         started = perf_counter()
-        latent = to_array(np.load(request["latent"], allow_pickle=False))
+        latent_path = request.get("latent")
+        cached = latent_cache.get(latent_path) if latent_path else None
+        if cached is not None:
+            latent = cached
+        elif "latent_shm" in request:
+            latent = to_array(_read_shm(request["latent_shm"]))
+        else:
+            latent = to_array(np.load(latent_path, allow_pickle=False))
         start = request.get("pcm_start", 0)
         if request.get("first_piece"):
             # The first stable piece of a window, published while the rest is still decoding.
@@ -70,7 +127,9 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
         else:
             audio = decoder.decode(latent, start_sample=start)
         pcm = to_numpy(audio)
-        np.save(request["out"], pcm, allow_pickle=False)
+        shm_meta = _write_shm(request["out_shm"], pcm) if "out_shm" in request else None
+        if shm_meta is None or request.get("persist_out", True):
+            np.save(request["out"], pcm, allow_pickle=False)
         seconds = perf_counter() - started
         log.debug(
             "decoder: {} samples from sample {} in {:.2f} s ({:.1f}x realtime)",
@@ -79,7 +138,10 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
             seconds,
             len(pcm) / SAMPLE_RATE / seconds if seconds > 0 else 0.0,
         )
-        return {"samples": len(pcm), "seconds": seconds, "pcm_start": start, "codec_tail": 0, "backend": backend}
+        reply = {"samples": len(pcm), "seconds": seconds, "pcm_start": start, "codec_tail": 0, "backend": backend}
+        if shm_meta is not None:
+            reply["out_shape"], reply["out_dtype"] = shm_meta
+        return reply
 
     def handle(request):
         if "prefetch_condition" in request:

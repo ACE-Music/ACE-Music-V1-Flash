@@ -2,6 +2,7 @@
 language-model stages are decoded together, and publish each session's ordered events."""
 
 import os
+from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 from queue import Queue
 from threading import Lock, Thread
@@ -51,6 +52,43 @@ def forward_cancel(lm: Worker, session: Session, job_id: str):
             notify()
 
 
+class _ShmSlots:
+    """Per-session shared-memory buffers for zero-disk-IPC window transfers."""
+
+    def __init__(self, *, overlap_bytes=4 * 1024 * 1024, latent_bytes=4 * 1024 * 1024, pcm_bytes=16 * 1024 * 1024):
+        self.overlap = SharedMemory(create=True, size=overlap_bytes)
+        self.latent = SharedMemory(create=True, size=latent_bytes)
+        self.pcm = SharedMemory(create=True, size=pcm_bytes)
+
+    def write(self, shm: SharedMemory, array: np.ndarray) -> dict | None:
+        arr = np.ascontiguousarray(array)
+        if arr.nbytes > shm.size:
+            return None
+        dst = np.ndarray(arr.shape, dtype=arr.dtype, buffer=shm.buf[: arr.nbytes])
+        np.copyto(dst, arr)
+        return {"name": shm.name, "shape": list(arr.shape), "dtype": str(arr.dtype)}
+
+    def read(self, shm: SharedMemory, reply: dict) -> np.ndarray | None:
+        if "out_shape" not in reply or "out_dtype" not in reply:
+            return None
+        dtype = np.dtype(reply["out_dtype"])
+        shape = tuple(reply["out_shape"])
+        nbytes = int(np.prod(shape)) * dtype.itemsize
+        view = np.ndarray(shape, dtype=dtype, buffer=shm.buf[:nbytes])
+        return np.array(view, copy=True)
+
+    def close(self):
+        for shm in (self.overlap, self.latent, self.pcm):
+            try:
+                shm.close()
+            except Exception:
+                pass
+            try:
+                shm.unlink()
+            except Exception:
+                pass
+
+
 class Pipeline:
     """Run one generation, or a group whose language-model stages decode together, letting the
     language model stream ahead during audio inference."""
@@ -76,6 +114,9 @@ class Pipeline:
         # Low-VRAM mode (chosen for small GPUs): hold the language model while a window renders,
         # so the two workers do not time-slice the GPU. A large GPU runs both at once.
         self.pause_lm = os.environ.get("ACEMUSIC_LOW_VRAM") == "1"
+        self.shm_ipc = os.environ.get("ACEMUSIC_SHM_IPC") == "1" and "acemusic.backend.cpp.worker" not in commands.get(
+            "audio", []
+        )
         self.workers = {}
         # One audio call at a time: sessions of a group render in their own threads.
         self.audio = Lock()
@@ -213,24 +254,36 @@ class Pipeline:
         ref = str(work / "overlap.npy")
         latent = str(work / "window.npy")
         pcm = str(work / "decoded.npy")
-        np.save(ref, session.timeline.reference(window), allow_pickle=False)
+        shm_slots = None
+        if self.shm_ipc:
+            shm_slots = getattr(session, "_shm_slots", None)
+            if shm_slots is None:
+                shm_slots = _ShmSlots()
+                session._shm_slots = shm_slots
+        reference_arr = session.timeline.reference(window)
+        ref_shm = shm_slots.write(shm_slots.overlap, reference_arr) if shm_slots is not None else None
+        if ref_shm is None:
+            np.save(ref, reference_arr, allow_pickle=False)
         # Every window of a song uses the song's seed, as the reference implementation does.
         seed = session.options["seed"]
         log.debug("DiT window {}-{} ({} frames) starts", window.start, window.end, window.end - window.start)
-        dit = self.call_audio(
-            "dit",
-            dict(
-                music_tokens=state["music_tokens"][window.start : window.end],
-                condition=state["condition"],
-                seed=seed,
-                reference=ref,
-                redo=window.redo,
-                out=latent,
-                sampler=session.options["sampler"],
-                steps=session.options.get("steps"),
-                cfg_scale=session.options.get("cfg_scale"),
-            ),
+        dit_req = dict(
+            music_tokens=state["music_tokens"][window.start : window.end],
+            condition=state["condition"],
+            seed=seed,
+            reference=ref,
+            redo=window.redo,
+            out=latent,
+            sampler=session.options["sampler"],
+            steps=session.options.get("steps"),
+            cfg_scale=session.options.get("cfg_scale"),
         )
+        if ref_shm is not None:
+            dit_req["reference_shm"] = ref_shm
+        if shm_slots is not None:
+            dit_req["out_shm"] = {"name": shm_slots.latent.name, "max_bytes": shm_slots.latent.size}
+            dit_req["persist_out"] = False
+        dit = self.call_audio("dit", dit_req)
         session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
         log.info(
             "DiT window {}-{}: {} frames, {} steps in {:.2f} s ({})",
@@ -246,6 +299,15 @@ class Pipeline:
         worker = self.workers["decoder"]
         worker.wait_ready()
         request = dict(latent=latent, seed=seed, out=pcm)
+        if shm_slots is not None:
+            if "out_shape" in dit and "out_dtype" in dit:
+                request["latent_shm"] = {
+                    "name": shm_slots.latent.name,
+                    "shape": dit["out_shape"],
+                    "dtype": dit["out_dtype"],
+                }
+            request["out_shm"] = {"name": shm_slots.pcm.name, "max_bytes": shm_slots.pcm.size}
+            request["persist_out"] = False
         first_seconds = 0.0
         # A retake at zero can have old audio to blend even with no latent overlap.
         if (
@@ -258,13 +320,18 @@ class Pipeline:
             # Publish the first packet and its edit data together under the session lock.
             first = self.call_audio("decoder", dict(request, first_piece=True))
             first_seconds = first["seconds"]
-            prefix = np.load(pcm, allow_pickle=False)
+            prefix = shm_slots.read(shm_slots.pcm, first) if shm_slots is not None else None
+            if prefix is None:
+                prefix = np.load(pcm, allow_pickle=False)
             prefix = prefix[: window.stable_pcm_end]
             with session.lock:
                 if session.cancelled.is_set():
                     return
                 frames = len(prefix) // SAMPLES_PER_FRAME
-                packet_latent = np.load(latent, allow_pickle=False)[:frames].copy()
+                latent_arr = shm_slots.read(shm_slots.latent, dit) if shm_slots is not None else None
+                if latent_arr is None:
+                    latent_arr = np.load(latent, allow_pickle=False)
+                packet_latent = latent_arr[:frames].copy()
                 session.append(0, prefix)
                 session.timeline.first_packet_latent = packet_latent
                 session.timeline.committed = len(prefix)
@@ -283,12 +350,18 @@ class Pipeline:
         )
         if session.cancelled.is_set():
             return
+        latent_arr = shm_slots.read(shm_slots.latent, dit) if shm_slots is not None else None
+        if latent_arr is None:
+            latent_arr = np.load(latent)
+        pcm_arr = shm_slots.read(shm_slots.pcm, decoded) if shm_slots is not None else None
+        if pcm_arr is None:
+            pcm_arr = np.load(pcm)
         with session.lock:
             session.append(
                 *session.timeline.accept(
                     window,
-                    np.load(latent),
-                    np.load(pcm),
+                    latent_arr,
+                    pcm_arr,
                     pcm_start=decoded.get("pcm_start", 0),
                     codec_tail=decoded.get("codec_tail", CODEC_TAIL),
                 )
@@ -568,6 +641,10 @@ class Pipeline:
                     if isinstance(reply, Exception) or reply.get("event") in ("error", "result"):
                         break
         finally:
+            shm_slots = getattr(session, "_shm_slots", None)
+            if shm_slots is not None:
+                shm_slots.close()
+                session._shm_slots = None
             if reader is not None:
                 reader.join()
                 session.on_cancel = None
