@@ -5,6 +5,7 @@ import asyncio
 from contextlib import closing
 import importlib.util
 from functools import partial
+import math
 import os
 from pathlib import Path
 from threading import Lock, Thread
@@ -59,11 +60,14 @@ _prefer_wheel_rocm()
 _musa_environment()
 
 # These import torch, so they come after the library path is set above.
+from ...host.logging_setup import get_logger  # noqa: E402
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
 from .. import checkpoint_scheme  # noqa: E402
 from ...lm.stages import LMStages, Paused, serve  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
+
+log = get_logger("lm/vllm")
 
 # The coordinator holds the decode while it renders a window; never longer than this.
 PAUSE_LIMIT_SECONDS = 15.0
@@ -161,7 +165,6 @@ def musa_options(*, max_num_seqs, context, speculative=False):
     return options
 
 
-
 def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
     """Give each core visit a native cache slot before vLLM allocates its caches."""
     from .lm_loop import configure_loop
@@ -171,6 +174,33 @@ def configure_architecture(config, *, architecture, injection_path, vocab_split_
         config.architectures = [architecture]
         config.ace_vocab_split_limit = vocab_split_limit
     return config
+
+
+def _apply_cpu_kv_offload(options, engine_fields, *, apc):
+    """Enable host-side CPU KV-cache offloading when configured and supported."""
+    raw = os.environ.get("ACEMUSIC_CPU_KV_CACHE_GIB")
+    if not raw:
+        return False
+    try:
+        gib = float(raw)
+    except ValueError:
+        log.warning("Ignoring invalid ACEMUSIC_CPU_KV_CACHE_GIB={!r}: expected a positive number", raw)
+        return False
+    if not math.isfinite(gib) or gib < 0:
+        log.warning("Ignoring invalid ACEMUSIC_CPU_KV_CACHE_GIB={!r}: expected a finite positive number", raw)
+        return False
+    if gib == 0:
+        return False
+    if not apc:
+        log.warning("Ignoring ACEMUSIC_CPU_KV_CACHE_GIB={!r}: requires --apc / ACEMUSIC_APC=1", raw)
+        return False
+    if "kv_offloading_size" not in engine_fields:
+        log.warning("Ignoring ACEMUSIC_CPU_KV_CACHE_GIB={!r}: this vLLM build lacks kv_offloading_size support", raw)
+        return False
+    options["kv_offloading_size"] = gib
+    if "kv_offloading_backend" in engine_fields:
+        options.setdefault("kv_offloading_backend", "native")
+    return True
 
 
 class AceMusicFlashLoopLM(LMStages):
@@ -255,8 +285,6 @@ class AceMusicFlashLoopLM(LMStages):
             # its own attention and GDN kernels.
             raise RuntimeError("The native Flash vLLM worker requires a CUDA, ROCm or MUSA GPU")
 
-        if apc:
-            options["mamba_cache_mode"] = "align"
         if kv_cache_memory_bytes is None or gpu_memory_utilization is None:
             # vLLM's defaults (a 0.92 share, the cache from what is left) assume it owns the
             # card; the DiT and the decoder share it, so what was not given is sized to it.
@@ -317,9 +345,7 @@ class AceMusicFlashLoopLM(LMStages):
             # Applied last: eager model code, a full decode graph, FlashAttention and one
             # prefill batch. Each value is overridable, see ``musa_options``.
             options.update(
-                musa_options(
-                    max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None
-                )
+                musa_options(max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None)
             )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
@@ -328,25 +354,63 @@ class AceMusicFlashLoopLM(LMStages):
             self.max_batch = 1
         self.loop = None
         self.holding = Lock()
-        if async_stream:
-            from vllm.engine.arg_utils import AsyncEngineArgs
-            from vllm.v1.engine.async_llm import AsyncLLM
+        try:
+            if async_stream:
+                from vllm.engine.arg_utils import AsyncEngineArgs
+                from vllm.v1.engine.async_llm import AsyncLLM
 
-            async def start():
-                return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+                engine_fields = getattr(AsyncEngineArgs, "__dataclass_fields__", {})
+                if apc and "mamba_cache_mode" in engine_fields:
+                    options["mamba_cache_mode"] = "align"
+                cpu_kv_enabled = _apply_cpu_kv_offload(options, engine_fields, apc=apc)
+                try:
+                    engine_args = AsyncEngineArgs(**options)
+                except (TypeError, ValueError, NotImplementedError) as exc:
+                    if not cpu_kv_enabled:
+                        raise
+                    log.warning("CPU KV-cache offload arguments rejected ({}); continuing without it", exc)
+                    options.pop("kv_offloading_size", None)
+                    options.pop("kv_offloading_backend", None)
+                    engine_args = AsyncEngineArgs(**options)
 
-            self.start_loop()
-            self.engine = self.call(start())
-        else:
-            self.llm = LLM(**options)
-            self.engine = self.llm.llm_engine
-            self.max_batch = 1
+                async def start():
+                    return AsyncLLM.from_engine_args(engine_args)
+
+                self.start_loop()
+                try:
+                    self.engine = self.call(start())
+                except Exception:
+                    self._stop_loop()
+                    raise
+            else:
+                try:
+                    from vllm.engine.arg_utils import EngineArgs
+
+                    engine_fields = getattr(EngineArgs, "__dataclass_fields__", {})
+                except ImportError:
+                    engine_fields = getattr(LLM, "__dataclass_fields__", {})
+                if apc and "mamba_cache_mode" in engine_fields:
+                    options["mamba_cache_mode"] = "align"
+                self.llm = LLM(**options)
+                self.engine = self.llm.llm_engine
+                self.max_batch = 1
+        except Exception:
+            self._draft_checkpoint.close()
+            raise
 
     def start_loop(self):
         """Run the engine's event loop on a thread of its own, shared by every job's thread."""
         self.loop = asyncio.new_event_loop()
         self.loop_thread = Thread(target=self.loop.run_forever, name="vllm-loop", daemon=True)
         self.loop_thread.start()
+
+    def _stop_loop(self):
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.loop_thread.join(timeout=5)
+            if not self.loop.is_running():
+                self.loop.close()
+            self.loop = None
 
     def call(self, awaitable):
         """Await on the engine's loop from a job's thread and return the result."""
@@ -463,10 +527,7 @@ class AceMusicFlashLoopLM(LMStages):
                 self.engine.shutdown()
 
             self.call(shutdown())
-            self.loop.call_soon_threadsafe(self.loop.stop)
-            self.loop_thread.join(timeout=5)
-            if not self.loop.is_running():
-                self.loop.close()
+            self._stop_loop()
         self._draft_checkpoint.close()
 
     def sampling_params(self, stage, seed, remaining, *, history=0):
@@ -482,9 +543,7 @@ class AceMusicFlashLoopLM(LMStages):
         # The window penalty and the text stages' vocabulary limits are the two logits processors.
         extra = {}
         if chosen["window"]:
-            extra.update(
-                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history
-            )
+            extra.update(ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history)
         if stage == "plan":
             # As on MLX and C++: the plan may write any token but a music token.
             extra.update(ace_vocab_block=[self.first, self.last])
