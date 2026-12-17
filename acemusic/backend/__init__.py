@@ -429,6 +429,8 @@ def worker_commands(args):
             lm_worker.extend(["--gpu-memory-utilization", str(args.gpu_memory_utilization)])
         if args.drafter:
             lm_worker.extend(["--drafter", str(args.drafter)])
+        if os.environ.get("ACEMUSIC_APC") == "1":
+            lm_worker.append("--apc")
     if audio == "cpp":
         # The audio program tokenizes with the language model's vocabulary, nothing more.
         audio_worker = [

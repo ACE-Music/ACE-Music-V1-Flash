@@ -7,6 +7,7 @@ import importlib.util
 from functools import partial
 import os
 from pathlib import Path
+import sys
 from threading import Lock, Thread
 from time import perf_counter, sleep
 from uuid import uuid4
@@ -59,11 +60,14 @@ _prefer_wheel_rocm()
 _musa_environment()
 
 # These import torch, so they come after the library path is set above.
+from ...host.logging_setup import get_logger  # noqa: E402
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
 from .. import checkpoint_scheme  # noqa: E402
 from ...lm.stages import LMStages, Paused, serve  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
+
+log = get_logger("lm/vllm")
 
 # The coordinator holds the decode while it renders a window; never longer than this.
 PAUSE_LIMIT_SECONDS = 15.0
@@ -159,7 +163,6 @@ def musa_options(*, max_num_seqs, context, speculative=False):
         "max_num_batched_tokens": context,
     }
     return options
-
 
 
 def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
@@ -317,9 +320,7 @@ class AceMusicFlashLoopLM(LMStages):
             # Applied last: eager model code, a full decode graph, FlashAttention and one
             # prefill batch. Each value is overridable, see ``musa_options``.
             options.update(
-                musa_options(
-                    max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None
-                )
+                musa_options(max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None)
             )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
@@ -328,15 +329,46 @@ class AceMusicFlashLoopLM(LMStages):
             self.max_batch = 1
         self.loop = None
         self.holding = Lock()
+        self.sleep_on_audio = False
         if async_stream:
             from vllm.engine.arg_utils import AsyncEngineArgs
             from vllm.v1.engine.async_llm import AsyncLLM
 
-            async def start():
-                return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+            engine_fields = getattr(AsyncEngineArgs, "__dataclass_fields__", {})
+            want_sleep = os.environ.get("ACEMUSIC_LM_SLEEP_ON_AUDIO") == "1"
+            if want_sleep:
+                if sys.platform != "win32" and "enable_sleep_mode" in engine_fields and hasattr(AsyncLLM, "sleep"):
+                    options["enable_sleep_mode"] = True
+                    self.sleep_on_audio = True
+                else:
+                    log.info("vLLM sleep mode is unavailable on this platform; using pause_generation(mode='keep')")
+
+            cpu_kv_raw = os.environ.get("ACEMUSIC_CPU_KV_CACHE_GIB")
+            cpu_kv_enabled = False
+            if apc and cpu_kv_raw and "kv_offloading_size" in engine_fields:
+                try:
+                    cpu_kv_gib = float(cpu_kv_raw)
+                except ValueError:
+                    cpu_kv_gib = 0.0
+                if cpu_kv_gib > 0:
+                    options["kv_offloading_size"] = cpu_kv_gib
+                    if "kv_offloading_backend" in engine_fields:
+                        options.setdefault("kv_offloading_backend", "native")
+                    cpu_kv_enabled = True
+
+            async def start(opts):
+                return AsyncLLM.from_engine_args(AsyncEngineArgs(**opts))
 
             self.start_loop()
-            self.engine = self.call(start())
+            try:
+                self.engine = self.call(start(options))
+            except Exception as exc:
+                if not cpu_kv_enabled:
+                    raise
+                log.warning("CPU KV-cache offload unsupported by this model/vLLM ({}); retrying without it", exc)
+                options.pop("kv_offloading_size", None)
+                options.pop("kv_offloading_backend", None)
+                self.engine = self.call(start(options))
         else:
             self.llm = LLM(**options)
             self.engine = self.llm.llm_engine
@@ -368,10 +400,20 @@ class AceMusicFlashLoopLM(LMStages):
         with self.holding:
             if self.controls.hold.is_set():
                 self.call(self.engine.pause_generation(mode="keep", clear_cache=False))
+                slept = False
+                if self.sleep_on_audio:
+                    try:
+                        self.call(self.engine.sleep(level=1))
+                        slept = True
+                    except Exception as exc:
+                        log.warning("vLLM sleep(level=1) failed ({}); continuing with keep pause", exc)
+                        self.sleep_on_audio = False
                 try:
                     while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
                         sleep(0.005)
                 finally:
+                    if slept:
+                        self.call(self.engine.wake_up())
                     self.call(self.engine.resume_generation())
         self.paused_seconds += perf_counter() - now
 
@@ -482,9 +524,7 @@ class AceMusicFlashLoopLM(LMStages):
         # The window penalty and the text stages' vocabulary limits are the two logits processors.
         extra = {}
         if chosen["window"]:
-            extra.update(
-                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history
-            )
+            extra.update(ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history)
         if stage == "plan":
             # As on MLX and C++: the plan may write any token but a music token.
             extra.update(ace_vocab_block=[self.first, self.last])
