@@ -56,6 +56,53 @@ def _load_folded(model, path):
     model.load_state_dict(state, assign=True)
 
 
+class PinnedStaging:
+    """Reusable page-locked host buffer for fast async GPU->CPU PCM transfers."""
+
+    def __init__(self, device, max_bytes: int = 16 * 1024 * 1024):
+        self.device = torch.device(device)
+        self._buffer = None
+        self._max_bytes = max_bytes
+        self._claimed_bytes = 0
+        self._budget = None
+
+    def copy_to_cpu(self, tensor: torch.Tensor) -> torch.Tensor:
+        if tensor.device.type != "cuda" or not tensor.numel():
+            return tensor.detach().cpu()
+        nbytes = tensor.numel() * tensor.element_size()
+        if nbytes > self._max_bytes:
+            return tensor.detach().cpu()
+        if self._buffer is None or self._buffer.numel() * self._buffer.element_size() < nbytes:
+            from .residency import default_budget
+
+            budget = default_budget()
+            if budget.try_claim(self._max_bytes):
+                try:
+                    self._buffer = torch.empty(self._max_bytes // 4, dtype=torch.float32, pin_memory=True)
+                    self._claimed_bytes = self._max_bytes
+                    self._budget = budget
+                except RuntimeError:
+                    budget.release(self._max_bytes)
+                    self._buffer = torch.empty(0, dtype=torch.float32)
+            else:
+                self._buffer = torch.empty(0, dtype=torch.float32)
+        if not self._buffer.is_pinned():
+            return tensor.detach().cpu()
+        src = tensor.detach().contiguous()
+        if src.dtype != torch.float32:
+            src = src.float()
+        staged = self._buffer[: src.numel()].view(src.shape)
+        staged.copy_(src, non_blocking=True)
+        torch.cuda.current_stream(self.device).synchronize()
+        return staged.clone()
+
+    def close(self) -> None:
+        self._buffer = None
+        if self._budget is not None and self._claimed_bytes:
+            self._budget.release(self._claimed_bytes)
+            self._claimed_bytes = 0
+
+
 class AceMusicFlashAudioDecoder:
     """Native stereo decoder with the streaming player's chunk ownership convention.
 

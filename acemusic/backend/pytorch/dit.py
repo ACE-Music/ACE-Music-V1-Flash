@@ -411,6 +411,7 @@ class AceMusicFlashDiT:
         sampler=DEFAULT_SAMPLER,
         full_context=False,
         noise=None,
+        on_step=None,
     ):
         """Denoise a single music-token sequence. Session steps count solver intervals."""
         started = perf_counter()
@@ -464,7 +465,7 @@ class AceMusicFlashDiT:
         nfe = evaluations(sampler, steps)
         native_sampler = "euler" if sampler in ("euler16", "euler50") else sampler
         shift = self.settings["shift"]
-        result = flow_sample(native_sampler, velocity, initial, nfe, shift)[:frames]
+        result = flow_sample(native_sampler, velocity, initial, nfe, shift, on_step=on_step)[:frames]
         result[:locked] = reference[:locked]
         if redo:
             blend = torch.linspace(0, 1, redo, device=device)[:, None]
