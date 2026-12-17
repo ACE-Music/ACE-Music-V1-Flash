@@ -1,5 +1,6 @@
 """Unit and cross-process tests for audio worker latent caching and shared-memory IPC."""
 
+import errno
 from io import StringIO
 import json
 from multiprocessing.shared_memory import SharedMemory
@@ -7,6 +8,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from threading import Barrier, Thread
 import unittest
 from unittest.mock import Mock, patch
 
@@ -62,6 +64,24 @@ handle = audio_handler(
     to_numpy=lambda arr: np.asarray(arr),
 )
 serve_requests(output, {"ready": "audio", "backend": "pytorch", "device": "cpu"}, handle)
+"""
+
+_UNSUPPORTED_SHM_WORKER_SCRIPT = (
+    "import acemusic.backend.audio as audio_mod; audio_mod._SHM_SUPPORTED = False\n" + _SUBPROCESS_WORKER_SCRIPT
+)
+
+_DELAYED_READY_WORKER_SCRIPT = """
+import json, sys, time
+
+output = sys.stdout
+sys.stdout = sys.stderr
+time.sleep(0.15)
+print(json.dumps({"ready": "audio", "backend": "pytorch", "device": "cpu", "shm_ipc": 1}), file=output, flush=True)
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    req = json.loads(line)
+    print(json.dumps({"result": {"echo": req.get("ping")}}), file=output, flush=True)
 """
 
 _LEGACY_WORKER_SCRIPT = """
@@ -406,6 +426,39 @@ class AudioCacheAndShmTests(unittest.TestCase):
                 slots1.close()  # idempotent
             self.assertEqual(pipeline_mod._ACTIVE_SHM_BYTES, before)
 
+        # Linux posix_fallocate reserves backing pages up front and rolls back cleanly on OSError.
+        falloc_calls = []
+
+        def fake_fallocate(fd, offset, length):
+            falloc_calls.append((fd, offset, length))
+            if len(falloc_calls) == 2:
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+        tracked_segs = []
+
+        def tracking_shm(*args, **kwargs):
+            seg = real_shm(*args, **kwargs)
+            tracked_segs.append(seg)
+            return seg
+
+        with (
+            patch.object(pipeline_mod.sys, "platform", "linux"),
+            patch.object(pipeline_mod.shutil, "disk_usage", return_value=Mock(free=128 * 1024 * 1024)),
+            patch.object(pipeline_mod.os, "posix_fallocate", side_effect=fake_fallocate, create=True),
+            patch.object(pipeline_mod, "SharedMemory", side_effect=tracking_shm),
+        ):
+            with self.assertRaises(OSError):
+                _ShmSlots(overlap_bytes=4096, latent_bytes=4096, pcm_bytes=4096)
+
+        self.assertEqual(len(falloc_calls), 2)
+        self.assertEqual(len(tracked_segs), 2)
+        self.assertEqual(pipeline_mod._ACTIVE_SHM_BYTES, before)
+        for seg in tracked_segs:
+            with self.assertRaises((FileNotFoundError, OSError)):
+                reopened = SharedMemory(name=seg.name, create=False)
+                reopened.close()
+
+    @unittest.skipUnless(audio_mod._SHM_SUPPORTED, "requires supported SHM IPC")
     def test_cross_process_subprocess_shm_pipeline_and_cleanup(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -511,6 +564,7 @@ class AudioCacheAndShmTests(unittest.TestCase):
             finally:
                 pipe.close()
 
+    @unittest.skipUnless(audio_mod._SHM_SUPPORTED, "requires supported SHM IPC")
     def test_shm_transport_error_disables_shm_and_falls_back_without_stale_npy(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"ACEMUSIC_SHM_IPC": "1"}):
             root = Path(tmp)
@@ -594,8 +648,9 @@ class AudioCacheAndShmTests(unittest.TestCase):
                     session._shm_slots.close()
                     session._shm_slots = None
 
-    def test_latent_shm_read_failure_and_whole_song_preserves_disk_mode(self):
-        # 1) Latent SHM read failure right after DiT unlinks stale window.npy and re-runs DiT over disk.
+    @unittest.skipUnless(audio_mod._SHM_SUPPORTED, "requires supported SHM IPC")
+    def test_latent_shm_read_failure_falls_back_without_stale_npy(self):
+        # Latent SHM read failure right after DiT unlinks stale window.npy and re-runs DiT over disk.
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"ACEMUSIC_SHM_IPC": "1"}):
             root = Path(tmp)
             session = _make_session(root / "latent_fail", length=200)
@@ -630,7 +685,8 @@ class AudioCacheAndShmTests(unittest.TestCase):
                     session._shm_slots.close()
                     session._shm_slots = None
 
-        # 2) Whole-song mode stays disk-based and never allocates SHM slots.
+    def test_whole_song_preserves_disk_mode(self):
+        # Whole-song mode stays disk-based and never allocates SHM slots.
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"ACEMUSIC_SHM_IPC": "1"}):
             root = Path(tmp)
             root.mkdir(parents=True, exist_ok=True)
@@ -657,6 +713,85 @@ class AudioCacheAndShmTests(unittest.TestCase):
                 self.assertEqual(session.timeline.committed, 100 * SAMPLES_PER_FRAME)
             finally:
                 pipe.close()
+
+    def test_unsupported_shm_runtime_uses_disk_mode(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict(os.environ, {"ACEMUSIC_SHM_IPC": "1"}),
+            patch.object(pipeline_mod, "_SHM_SUPPORTED", False),
+        ):
+            root = Path(tmp)
+            session = _make_session(root / "unsupported", length=200)
+            pipe = Pipeline({}, root / "logs")
+            self.assertFalse(pipe.shm_ipc)
+            worker = Worker(
+                [sys.executable, "-c", _UNSUPPORTED_SHM_WORKER_SCRIPT, "both"],
+                root / "logs" / "audio.log",
+                name="audio",
+            )
+            pipe.workers = {"dit": worker, "decoder": worker}
+            try:
+                worker.wait_ready()
+                self.assertNotIn("shm_ipc", worker.ready_info)
+                pipe.render_ready(session, closed=True)
+                self.assertIsNone(getattr(session, "_shm_slots", None))
+                self.assertTrue((session.directory / "overlap.npy").exists())
+                self.assertTrue((session.directory / "window.npy").exists())
+                self.assertTrue((session.directory / "decoded.npy").exists())
+                self.assertEqual(session.timeline.committed, 200 * SAMPLES_PER_FRAME)
+            finally:
+                pipe.close()
+
+    def test_worker_wait_ready_concurrent_threads_single_handshake(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            worker = Worker(
+                [sys.executable, "-c", _DELAYED_READY_WORKER_SCRIPT],
+                root / "delayed_audio.log",
+                name="audio",
+                quiet=True,
+            )
+            try:
+                read_calls = 0
+                orig_read = worker.read
+
+                def counted_read():
+                    nonlocal read_calls
+                    read_calls += 1
+                    return orig_read()
+
+                barrier = Barrier(2)
+                results = [None, None]
+                errors = []
+
+                def run_wait(idx):
+                    try:
+                        barrier.wait(timeout=5)
+                        results[idx] = worker.wait_ready()
+                    except Exception as exc:
+                        errors.append(exc)
+
+                with patch.object(worker, "read", side_effect=counted_read):
+                    t1 = Thread(target=run_wait, args=(0,))
+                    t2 = Thread(target=run_wait, args=(1,))
+                    t1.start()
+                    t2.start()
+                    t1.join(timeout=5)
+                    t2.join(timeout=5)
+
+                self.assertFalse(t1.is_alive())
+                self.assertFalse(t2.is_alive())
+                self.assertEqual(errors, [])
+                self.assertEqual(read_calls, 1)
+                self.assertIsNotNone(worker.ready)
+                self.assertIs(results[0], worker.ready)
+                self.assertIs(results[1], worker.ready)
+                self.assertIs(worker.ready_info, worker.ready)
+                with self.assertRaises(AttributeError):
+                    worker.ready_info = {}
+                self.assertEqual(worker.call({"ping": 42}), {"echo": 42})
+            finally:
+                worker.close()
 
 
 if __name__ == "__main__":

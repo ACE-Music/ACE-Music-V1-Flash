@@ -87,10 +87,18 @@ def _release_shm_bytes(total_bytes: int) -> None:
 def _worker_supports_shm(worker) -> bool:
     if worker is None:
         return False
-    wait_ready = getattr(worker, "wait_ready", None)
-    if callable(wait_ready) and getattr(worker, "ready_info", None) is None:
-        wait_ready()
-    info = getattr(worker, "ready_info", None)
+    info = getattr(worker, "ready", None)
+    if info is None:
+        info = getattr(worker, "ready_info", None)
+    if info is None:
+        wait_ready = getattr(worker, "wait_ready", None)
+        if callable(wait_ready):
+            returned = wait_ready()
+            info = getattr(worker, "ready", None)
+            if info is None:
+                info = getattr(worker, "ready_info", None)
+            if info is None:
+                info = returned
     if not isinstance(info, dict):
         return False
     shm_ipc = info.get("shm_ipc", 0)
@@ -130,9 +138,15 @@ class _ShmSlots:
         _reserve_shm_bytes(total_bytes)
         self._reserved_bytes = total_bytes
         try:
-            self.overlap = SharedMemory(create=True, size=overlap_bytes)
-            self.latent = SharedMemory(create=True, size=latent_bytes)
-            self.pcm = SharedMemory(create=True, size=pcm_bytes)
+            for attr, size in (
+                ("overlap", int(overlap_bytes)),
+                ("latent", int(latent_bytes)),
+                ("pcm", int(pcm_bytes)),
+            ):
+                shm = SharedMemory(create=True, size=size)
+                setattr(self, attr, shm)
+                if sys.platform.startswith("linux") and hasattr(os, "posix_fallocate"):
+                    os.posix_fallocate(shm._fd, 0, size)
         except Exception:
             self.close()
             raise

@@ -49,7 +49,7 @@ class Worker:
             self.log.close()
             raise
         self.ready = None
-        self.ready_info = None
+        self._ready_lock = Lock()
         self.tee = None
         if not quiet:
             self.tee = Thread(target=self.copy_stderr, daemon=True)
@@ -128,21 +128,27 @@ class Worker:
         elif event.get("status") == "failed":
             log.error("{}: {} failed to load: {}", self.name, event.get("name"), event.get("error"))
 
+    @property
+    def ready_info(self):
+        return self.ready
+
     def wait_ready(self):
-        if self.ready is None:
+        with self._ready_lock:
+            if self.ready is not None:
+                return self.ready
             reply = self.read()
             while reply.get("event") != "ready" and "ready" not in reply:
                 if "error" in reply or reply.get("event") == "error":
                     raise RuntimeError(f"worker startup failed: {reply}")
                 reply = self.read()
             self.ready = reply
-            self.ready_info = reply
             details = {
                 key: value
                 for key, value in reply.items()
                 if key in ("backend", "device", "weight_precision", "checkpoint", "max_batch")
             }
             log.success("{} worker ready{}", self.name, f": {details}" if details else "")
+            return self.ready
 
     def send(self, request: dict):
         self.wait_ready()
