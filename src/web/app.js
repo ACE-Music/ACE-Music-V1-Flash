@@ -2301,7 +2301,6 @@ function renderText() {
   if(mode==="live") loadHistory();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
-applyStatic();
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
