@@ -57,3 +57,17 @@ test('a note is not moved onto a grace note, which has no place in the source', 
   score.edit(note, 'move', 1);
   assert.equal(score.source, header('C') + 'D C {d}E F|\n');
 });
+
+test('an accidental does not change a later grace note', async () => {
+  const score = await open(header('C') + 'C D {C}E C|\n');
+  score.edit(score.model.notes[0], 'pitch', 61);
+  assert.deepEqual(score.model.notes.map(note => note.pitch), [61, 62, 60, 64, 60]);
+  assert.equal(score.source, header('C') + '^C D {=C}E C|\n');
+});
+
+test('a partial tie keeps the new accidental on the sounding chord member', async () => {
+  const score = await open(header('C') + '^C D E [F-G]|[FC] C D E|\n');
+  score.edit(score.model.notes[0], 'move', 2);
+  assert.deepEqual(heard(score), [62, 64, 65, 67, 61, 60, 60, 62, 64]);
+  assert.equal(score.source, header('C') + 'D E [F-G]|^C [F=C] C D E|\n');
+});

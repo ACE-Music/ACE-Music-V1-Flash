@@ -18,6 +18,20 @@ function units(value) {
   return (numerator / divisor === 1 ? "" : numerator / divisor) + "/" + denominator / divisor;
 }
 
+// ABCJS plays grace notes before the main note and omits sustained chord
+// members from midiPitches. Keep one slot per letter in the ABC source.
+function writtenPitches(element) {
+  const grace = (element.midiGraceNotePitches || []).map(note => note.pitch);
+  const played = (element.midiPitches || []).map(note => note.pitch);
+  const written = element.pitches || [];
+  if (played.length === written.length) return grace.concat(played);
+  const attacks = written.filter(note => !note.endTie);
+  // An ambiguous tie should never put an accidental on the wrong letter.
+  if (attacks.length !== played.length) return grace;
+  let next = 0;
+  return grace.concat(written.map(note => note.endTie ? undefined : played[next++]));
+}
+
 export function inspectABC(source, closed) {
   if (!globalThis.ABCJS) throw new Error("The staff notation component is not installed");
   if (!/^K:/m.test(source)) return null;
@@ -32,7 +46,7 @@ export function inspectABC(source, closed) {
       const voice = voices.get(key) || {time:0,bars:[],notes:[]};
       for (const element of elements) {
         if (element.el_type === "note") {
-          const pitches = (element.midiPitches || []).map((note) => note.pitch);
+          const pitches = writtenPitches(element);
           voice.notes.push({at: voice.time, char: element.startChar, end:element.endChar, pitches});
           voice.time += element.duration || 0;
         }
@@ -68,10 +82,11 @@ function keepPitches(source, pitches) {
   const notes = model ? writtenNotes(model) : [];
   if (notes.length !== pitches.length) return model;
   for (const [i, note] of notes.entries()) {
-    const k = note.pitches.findIndex((pitch,n) => pitches[i]?.[n] !== undefined && pitch !== pitches[i][n]);
+    const k = note.pitches.findIndex((pitch,n) =>
+      pitch !== undefined && pitches[i]?.[n] !== undefined && pitch !== pitches[i][n]);
     if (k < 0) continue;
-    // A chord's pitches are in the order written. Skip chord names, decorations and grace notes.
-    const letters = [...source.slice(note.char,note.end).matchAll(/"[^"\n]*"|![^!\n]*!|\{[^}\n]*\}|([_^=]*)([A-Ga-g])/g)]
+    // Count grace notes, but skip chord names and decorations.
+    const letters = [...source.slice(note.char,note.end).matchAll(/"[^"\n]*"|![^!\n]*!|([_^=]*)([A-Ga-g])/g)]
       .filter((match) => match[2]);
     if (!letters[k] || letters[k][1]) continue;
     const natural = {C:0,D:2,E:4,F:5,G:7,A:9,B:11}[letters[k][2].toUpperCase()];
