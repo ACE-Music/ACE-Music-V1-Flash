@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/studio.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -114,7 +115,7 @@
       </div>
       <form id="form" novalidate>
         <div id="reference" class="reference">
-          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
+          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><span class="field-tools"><button type="button" id="record-open" class="quiet copy" data-i18n="studio.record_btn">录音</button><button type="button" id="keyboard-open" class="quiet copy" data-i18n="studio.keyboard_btn">键盘 / MIDI</button><button type="button" id="reference-clear" class="quiet copy" hidden data-i18n="reference.clear">移除</button></span></div>
           <p id="reference-name" data-i18n="reference.empty">拖入曲库中的歌即可翻唱</p>
           <p id="reference-note" class="hint" role="status"></p>
           <label id="reference-voice-row" class="reference-voice" hidden><span data-i18n="reference.voice">人声音区</span><select id="reference-voice"><option value="0" data-i18n="reference.voiceKeep">保持原唱音区</option><option value="o1" data-i18n="reference.voiceUp">升八度（男声 → 女声）</option><option value="s5" data-i18n="reference.voiceUpFourth">升四度（男声 → 女声）</option><option value="o-1" data-i18n="reference.voiceDown">降八度（女声 → 男声）</option><option value="s-5" data-i18n="reference.voiceDownFourth">降四度（女声 → 男声）</option></select></label>
@@ -311,7 +312,8 @@
         <button id="score-audio" type="button" class="wide accent" disabled data-i18n="score.audio">用这份乐谱生成音频</button>
         <div class="score-foot">
           <button id="score-retake" disabled data-i18n="score.retake">从当前小节重新生成</button>
-          <button id="import" class="quiet" data-i18n="score.import">导入乐谱</button><input id="file" type="file" accept=".abc,.txt,text/plain" hidden>
+          <button id="import" class="quiet" data-i18n="score.import">导入乐谱</button><input id="file" type="file" accept=".abc,.txt,.mid,.midi,.xml,.musicxml,.mxl,text/plain" hidden>
+          <button id="mashup-open" type="button" class="quiet" data-i18n="studio.mashup">双曲混搭</button>
         </div>
         <p id="edit-note" class="hint" data-i18n="score.edit">点击选中，拖动移调或移动，Delete 删除，双击新增</p>
       </details>
@@ -639,6 +641,102 @@
           </div>
   </dialog>
 
+  <dialog id="record-dialog" class="studio-native-dialog studio-rec-card" data-i18n-attr="aria-label:studio.mic_aria">
+    <div class="studio-rec-stage">
+      <button type="button" class="quiet studio-dlg-close studio-rec-close" data-i18n-attr="aria-label:prompts.close">✕</button>
+      <div class="studio-rec-prompt" id="record-status" data-i18n="studio.mic_press_r" data-i18n-values='{"key":"R"}'>按 R 开始</div>
+      <div class="record-timer" id="record-timer" hidden>00:00</div>
+      <audio id="record-preview" controls hidden style="width:min(100%,380px);height:34px;margin-top:8px;"></audio>
+    </div>
+    <div class="studio-rec-dock">
+      <div class="led-meter" id="rec-meter-l" aria-hidden="true"></div>
+      <div class="studio-rec-controls">
+        <select id="rec-device-select" class="studio-pill-select" data-i18n-attr="title:studio.mic_select_dev">
+          <option value="" data-i18n="studio.mic_default_dev">默认麦克风</option>
+        </select>
+        <button type="button" class="rec-orb-btn" id="btn-rec-toggle" data-i18n-attr="title:studio.mic_toggle_title">
+          <span class="rec-orb-core"></span>
+        </button>
+        <div class="studio-rec-right-tools">
+          <button type="button" class="studio-circle-btn" id="btn-rec-monitor" data-i18n-attr="title:studio.mic_monitor_title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3ZM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/></svg>
+          </button>
+          <button type="button" class="studio-circle-btn" id="btn-rec-reset" data-i18n-attr="title:studio.mic_reset_title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button type="button" class="primary copy" id="btn-rec-use" data-i18n="studio.mic_upload" hidden>上传至曲库</button>
+        </div>
+      </div>
+      <div class="led-meter" id="rec-meter-r" aria-hidden="true"></div>
+    </div>
+  </dialog>
+  <dialog id="keyboard-dialog" class="studio-native-dialog studio-rec-card studio-kb-card" data-i18n-attr="aria-label:studio.kbd_aria">
+    <div class="studio-rec-stage">
+      <button type="button" class="quiet studio-dlg-close studio-rec-close" data-i18n-attr="aria-label:prompts.close">✕</button>
+      <div class="studio-rec-prompt" id="kb-rec-status" data-i18n="studio.mic_press_r" data-i18n-values='{"key":"R"}'>按 R 开始</div>
+      <div class="record-timer" id="kb-rec-timer" hidden>00:00</div>
+      <div class="hint" id="kb-rec-notes-info" style="font-size:12px;margin-top:6px;" data-i18n="studio.kbd_hint">支持电脑键盘弹奏或连接 MIDI 键盘</div>
+    </div>
+    <div class="studio-kb-dock">
+      <div class="led-meter" id="kb-meter-l" aria-hidden="true"></div>
+      <div class="studio-kb-center">
+        <div class="kb-piano-wrap" id="kb-piano-wrap" dir="ltr">
+          <div class="kb-whites">
+            <button type="button" class="kb-wkey kb-oct-key" data-kb-shift="-1" data-i18n-attr="title:studio.kbd_oct_down"><span>-OCT</span><span>Z</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="a" data-semi="0"><span>A</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="s" data-semi="2"><span>S</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="d" data-semi="4"><span>D</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="f" data-semi="5"><span>F</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="g" data-semi="7"><span>G</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="h" data-semi="9"><span>H</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="j" data-semi="11"><span>J</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="k" data-semi="12"><span>K</span></button>
+            <button type="button" class="kb-wkey" data-kb-key="l" data-semi="14"><span>L</span></button>
+            <button type="button" class="kb-wkey" data-kb-key=";" data-semi="16"><span>;</span></button>
+            <button type="button" class="kb-wkey kb-oct-key" data-kb-shift="1" data-i18n-attr="title:studio.kbd_oct_up"><span>+OCT</span><span>X</span></button>
+          </div>
+          <div class="kb-blacks">
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 1.55)" data-kb-key="w" data-semi="1"><span>W</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 2.55)" data-kb-key="e" data-semi="3"><span>E</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 4.55)" data-kb-key="t" data-semi="6"><span>T</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 5.55)" data-kb-key="y" data-semi="8"><span>Y</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 6.55)" data-kb-key="u" data-semi="10"><span>U</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 8.55)" data-kb-key="o" data-semi="13"><span>O</span></button>
+            <button type="button" class="kb-bkey" style="left:calc(100%/12 * 9.55)" data-kb-key="p" data-semi="15"><span>P</span></button>
+          </div>
+        </div>
+        <div class="kb-toolbar">
+          <div class="kb-oct-pill">
+            <button type="button" id="kb-oct-down" data-i18n-attr="aria-label:studio.kbd_oct_down_aria">−</button>
+            <span id="kb-oct-val">4</span>
+            <button type="button" id="kb-oct-up" data-i18n-attr="aria-label:studio.kbd_oct_up_aria">+</button>
+          </div>
+          <div class="kb-midi-pill" id="kb-midi-status" data-i18n="studio.kbd_no_midi">未找到 MIDI 设备</div>
+          <button type="button" class="rec-orb-btn sm" id="btn-kb-rec" data-i18n-attr="title:studio.kbd_rec_title"><span class="rec-orb-core"></span></button>
+          <div class="kb-toolbar-right">
+            <button type="button" class="studio-circle-btn" id="btn-kb-play" data-i18n-attr="title:studio.kbd_play_title" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86a1 1 0 0 0-1.52.85Z"/></svg></button>
+            <button type="button" class="studio-circle-btn" id="btn-kb-reset" data-i18n-attr="title:studio.mic_reset_title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+            <button type="button" class="primary copy" id="btn-kb-use" data-i18n="studio.kbd_apply" hidden>填入乐谱</button>
+          </div>
+        </div>
+      </div>
+      <div class="led-meter" id="kb-meter-r" aria-hidden="true"></div>
+    </div>
+  </dialog>
+  <dialog id="mashup-dialog" class="studio-native-dialog" aria-labelledby="mashup-title">
+    <div class="section-head">
+      <h2 id="mashup-title" data-i18n="studio.mashup">双曲混搭</h2>
+      <button type="button" class="quiet studio-dlg-close" data-i18n-attr="aria-label:prompts.close">✕</button>
+    </div>
+    <div class="studio-dlg-body">
+      <textarea id="mashup-abc-a" dir="ltr" rows="4" data-i18n-attr="placeholder:studio.mashup_a"></textarea>
+      <textarea id="mashup-abc-b" dir="ltr" rows="4" data-i18n-attr="placeholder:studio.mashup_b"></textarea>
+      <div class="studio-row">
+        <button type="button" id="mashup-merge" class="primary" data-i18n="studio.mashup_merge">按每 4 小节交替合并并应用</button>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="playbar">
     <div class="bar-song">
       <button id="bar-cover-play" type="button" class="cover-button" hidden data-i18n-attr="aria-label:now.play"><img id="bar-cover" alt=""></button>
@@ -692,5 +790,6 @@
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio-bridge.js"></script>
 </body>
 </html>
