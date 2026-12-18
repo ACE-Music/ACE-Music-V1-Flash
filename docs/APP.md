@@ -205,7 +205,7 @@ A cover keeps a song's melody and chords and gives it a new arrangement.
 2. Describe the new arrangement and check the lyrics. Flash fills an empty lyrics box if the song has lyrics. Adjust the vocal register if needed.
 3. Press **Generate**.
 
-To cover a recording of your own, add it first with **Upload audio**.
+The **Reference song** drop area accepts songs already in the library, not files from your computer. To use a local WAV or other audio file, choose **Library → Upload audio** first, then drag the uploaded song onto **Reference song**.
 
 A song that was generated with a score is covered directly. Any other song has to be turned into a score first, which needs SheetSage2, a separate download. The first time, the page shows the steps to install it; [COVER.md](COVER.md) has them too.
 
