@@ -2761,6 +2761,10 @@ function showGenerationModel(found) {
 const showLaunch=(found)=>{
   launchPlan=found;
   if (found.lora_error) error(t("lora.failed")+" "+found.lora_error);
+  if (found.model_restored) {
+    const log = found.log ? " " + t("model.failed.log", {path: found.log}) : "";
+    error(t("model.restored") + log);
+  }
   showGenerationModel(found);
   serviceLog=found.log||null;
   showServiceLog();
