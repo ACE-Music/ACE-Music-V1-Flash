@@ -226,3 +226,10 @@ Choose **LoRA ＋** beside the running model. Browse the community on Hugging Fa
 One standard linear LoRA is active at a time. Strength defaults to 1 and must be above 0 and at most 2. Loading and unloading restart the service. Changing models clears the adapter. Songs keep their LoRA label and strength. To resume, restore the same weights and strength.
 
 For a command-line launch, use `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75`. Restart from the command line to change that choice. Flash on C++ also needs the Python `gguf` package.
+
+## If Flash fails to warm up
+
+When a model switch fails, the app restores the previous selection. Look for the service log path in the notice or in Settings. For a foreground service, check the terminal.
+
+- **Linux, NVIDIA.** For `nvcc fatal: Unknown option '--compress-mode=size'` while building FlashInfer sampling, check the compiler path in the log and run that compiler with `--version`. Flash checks `FLASHINFER_NVCC`, then `CUDA_HOME`, `CUDA_PATH` and `PATH`. If the compiler probe is inconclusive, set `VLLM_USE_FLASHINFER_SAMPLER=0` before starting a new service to try native sampling. An explicit setting takes precedence.
+- **Windows.** If the error mentions `libtorchcodec_core5.dll` and `av_channel_layout`, run `where.exe ffmpeg` and `where.exe avutil-57.dll` in the same terminal you launch from. Record the paths and `ffmpeg -version` output. If multiple installations appear, retry from a fresh terminal with only one compatible FFmpeg installation on that terminal’s PATH. Keep the original DLLs in place.
