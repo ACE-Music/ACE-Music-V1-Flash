@@ -2583,6 +2583,8 @@ function showReference() {
   $("yue2-direct").disabled=cover;
   slot.dataset.filled=String(Boolean(reference));
   $("reference-clear").hidden=!reference;
+  // Touch browsers have no drag & drop: the button is the only way in there.
+  $("reference-upload").hidden=Boolean(reference);
   $("output-choice").hidden=wholeSongModel()||Boolean(reference);
   // Only a cover that follows a score can move it to another voice's register.
   $("reference-voice-row").hidden=!reference?.abc;
@@ -2625,6 +2627,25 @@ async function setReference(song) {
   }
 }
 $("reference-clear").onclick=()=>{ reference=null; showReference(); };
+// Choose a file instead of dragging one in: iOS Safari and other touch browsers have no drag & drop.
+$("reference-upload").onclick=()=>$("reference-file").click();
+$("reference-file").onchange=async(e)=>{
+  const file=e.target.files[0];
+  e.target.value="";
+  if(!file) return;
+  $("reference-upload").disabled=true;
+  $("reference-note").textContent=t("library.uploading",{name:file.name});
+  try {
+    const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
+      "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
+      "X-Workspace":encodeURIComponent(workspace||"default")}});
+    if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
+    const version=await response.json();
+    loadHistory();
+    await setReference({id:version.id,title:version.song?.title||file.name});
+  } catch(err) { $("reference-note").textContent=serverText(err.message); }
+  finally { $("reference-upload").disabled=false; }
+};
 $("reference").addEventListener("dragover",(e)=>{
   if(!e.dataTransfer.types.includes(SONG_TYPE)) return;
   e.preventDefault();
