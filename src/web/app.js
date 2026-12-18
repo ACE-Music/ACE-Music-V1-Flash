@@ -1573,6 +1573,7 @@ function displayVersion(version, fresh=false) {
   $("reuse-inputs").disabled=!version;
   $("export-inputs").disabled=!version||planOnly(version);
   if(planOnly(version)) $("reuse-inputs").disabled=true;
+  window.dispatchEvent(new CustomEvent("studio:session",{detail:version||null}));
 }
 
 async function control(action, payload={}) {
@@ -2475,6 +2476,7 @@ $("download-format").addEventListener("change",(event)=>{
   try { saved=localStorage.getItem("download-format"); } catch (error) {}
   setDownloadFormat(["flac","mp3","wav"].includes(saved) ? saved : "flac");
 }
+window.studioPauseAudio=()=>player.pause();
 
 // The musical score panel can fill the window; the piano roll redraws itself when its size changes.
 // The panel is enlarged with a class, so it works where the browser refuses native full screen
