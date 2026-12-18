@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/studio.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -276,7 +277,34 @@
         <dl id="metadata" class="facts"></dl>
         <div class="song-text">
           <section><div class="text-head"><h3 data-i18n="meta.caption">描述</h3><button type="button" class="quiet copy" data-copy="song-caption" data-i18n="song.copy">复制</button></div><p id="song-caption" dir="auto"></p></section>
-          <section><div class="text-head"><h3 data-i18n="compose.lyrics">歌词</h3><button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button></div><p id="song-lyrics" dir="auto"></p></section>
+          <section id="song-lyrics-section">
+            <div class="text-head">
+              <div class="lrc-head-left">
+                <h3 data-i18n="compose.lyrics">歌词</h3>
+                <span id="lrc-badge" class="lrc-badge" hidden></span>
+              </div>
+              <div class="text-tools">
+                <button type="button" id="lyrics-expand" class="quiet copy" hidden data-i18n="studio.lrc_expand">放大</button>
+                <button type="button" id="lyrics-lrc-toggle" class="quiet copy" hidden data-i18n="studio.lrc_raw">原文</button>
+                <button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button>
+              </div>
+            </div>
+            <div class="lrc-toolbar" id="lrc-toolbar">
+              <div class="lrc-toolbar-group">
+                <button type="button" id="lyrics-align" class="quiet" disabled data-i18n="studio.align_btn">自动对齐</button>
+                <button type="button" id="lyrics-minus" class="quiet" hidden>-0.5s</button>
+                <button type="button" id="lyrics-plus" class="quiet" hidden>+0.5s</button>
+                <button type="button" id="lyrics-reset" class="quiet" hidden data-i18n="studio.lrc_reset">重置</button>
+              </div>
+              <div class="lrc-toolbar-group">
+                <button type="button" id="lyrics-edit-toggle" class="quiet" hidden data-i18n="studio.lrc_edit">编辑</button>
+                <button type="button" id="lyrics-import-btn" class="quiet" hidden data-i18n="studio.lrc_import">导入 LRC</button><input id="lyrics-import-file" type="file" accept=".lrc,.txt" hidden>
+              </div>
+            </div>
+            <p id="song-lyrics" dir="auto"></p>
+            <div id="lrc-sync-view" class="lrc-sync-view" hidden></div>
+            <div id="lrc-editor-box" class="lrc-editor-box" hidden><textarea id="lrc-editor" dir="ltr" rows="6"></textarea><button type="button" id="lrc-save" class="primary" data-i18n="studio.lrc_save">保存 LRC</button></div>
+          </section>
         </div>
         <details class="fold" id="retake-panel"><summary data-i18n="retake.title">从某处重新生成</summary>
           <div class="retake">
@@ -692,5 +720,6 @@
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio-bridge.js"></script>
 </body>
 </html>
