@@ -6,6 +6,11 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.3.2
+
+- On ROCm, Flash falls back to the native Qwen3.5 adapter when vLLM lacks the AMD implementation. This lets Flash start on builds such as vLLM 0.33 for Hygon DCUs.
+- The new [Hygon DCU guide](HYGON_DCU.md) covers manual setup and song generation on Linux with DTK 26.10 or 26.04.
+
 ## 0.3.1
 
 - Playback processes finished audio in four-second blocks to keep temporary memory use down. On NVIDIA GPUs, low-VRAM mode reuses decoder buffers within each request and releases unused blocks when the request ends.
