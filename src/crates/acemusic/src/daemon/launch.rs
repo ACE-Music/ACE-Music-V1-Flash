@@ -161,19 +161,24 @@ pub fn decide(
         || flags.other_runtime
         || environment("ACEMUSIC_AUTO_CONFIG").as_deref() == Some("0")
         || (recommended.is_none() && mode != "manual");
+    // The page's precision switch remains a user choice when hardware tuning is off.
+    // Keep explicit CLI settings and unrelated backends out of this selection.
+    let mlx = recommended
+        .as_ref()
+        .is_some_and(|plan| plan.runtime == Runtime::Mlx);
+    let saved_bits = flags.mlx_bits.filter(|bits| mlx_precision(*bits).is_some());
+    let width = if mlx && !flags.other_runtime && !flags.bits {
+        acemusic::models::flash_mlx_width(models, saved_bits, flags.target.is_some())
+            .filter(|bits| saved_bits.is_some() || *bits != 4)
+    } else {
+        None
+    };
+    if let Some(bits) = width {
+        launch.arguments.extend(["--bits".into(), bits.to_string()]);
+    }
     if off {
-        // Do not apply saved tuning when automatic configuration is disabled.
-        // An 8-bit-only folder still needs its width to locate the checkpoint.
-        if !flags.other_runtime
-            && !flags.bits
-            && flags.target.is_none()
-            && recommended
-                .as_ref()
-                .is_some_and(|plan| plan.runtime == Runtime::Mlx)
-            && acemusic::models::mlx_width(models, None) == Some(8)
-        {
-            launch.arguments.extend(["--bits".into(), "8".into()]);
-            report["applied"]["precision"] = json!("int8");
+        if let Some(precision) = width.and_then(mlx_precision) {
+            report["applied"]["precision"] = json!(precision.name());
         }
         launch.report = report;
         return launch;
@@ -205,31 +210,17 @@ pub fn decide(
     let with_drafter = chosen["with_drafter"].as_bool();
     let mut applied = serde_json::Map::new();
 
-    if recommended
-        .as_ref()
-        .is_some_and(|plan| plan.runtime == Runtime::Mlx)
-    {
-        // An explicit target or --bits always wins. If a different folder
-        // only has another width, use it for this launch and keep the preference.
-        let saved = flags.mlx_bits.filter(|bits| mlx_precision(*bits).is_some());
-        let resolved = if flags.target.is_some() {
-            saved
-        } else {
-            acemusic::models::mlx_width(models, saved).or(saved)
-        };
-        if !flags.bits
-            && let Some(bits) = resolved
-            && (saved.is_some() || bits != 4)
+    if mlx {
+        if let Some(bits) = width
             && let Some(precision) = mlx_precision(bits)
         {
-            if let Some(wanted) = saved
+            if let Some(wanted) = saved_bits
                 && wanted != bits
             {
                 notes.push(format!(
                     "No {wanted}-bit MLX weights in this folder. Loading {bits}-bit."
                 ));
             }
-            launch.arguments.extend(["--bits".into(), bits.to_string()]);
             applied.insert("precision".into(), json!(precision.name()));
         }
         launch.staged = flags.staged || chosen["staged"].as_bool().unwrap_or(false);
@@ -1110,14 +1101,43 @@ mod tests {
                 &directory,
                 &|_| None,
             );
-            assert_eq!(
-                argument(&off, "--bits"),
-                (names == ["lm-mlx-8bit"]).then_some("8")
-            );
+            assert_eq!(argument(&off, "--bits"), Some(expected));
+            let env_off = decide(&mac("Apple M2"), &flags, &json!({}), &directory, &|name| {
+                (name == "ACEMUSIC_AUTO_CONFIG").then(|| "0".into())
+            });
+            assert_eq!(argument(&env_off, "--bits"), Some(expected));
             flags.bits = true;
             assert_eq!(argument(&choose(&flags), "--bits"), None);
+            let explicit = decide(
+                &mac("Apple M2"),
+                &flags,
+                &json!({"mode":"off"}),
+                &directory,
+                &|_| None,
+            );
+            assert_eq!(argument(&explicit, "--bits"), None);
             std::fs::remove_dir_all(directory).unwrap();
         }
+        let off = json!({"mode":"off"});
+        let other = Flags {
+            other_runtime: true,
+            mlx_bits: Some(8),
+            ..Flags::default()
+        };
+        assert!(
+            decide(&mac("Apple M2"), &other, &off, &root, &|_| None)
+                .arguments
+                .is_empty()
+        );
+        let invalid = Flags {
+            mlx_bits: Some(3),
+            ..Flags::default()
+        };
+        assert!(
+            decide(&mac("Apple M2"), &invalid, &off, &root, &|_| None)
+                .arguments
+                .is_empty()
+        );
     }
 
     #[test]

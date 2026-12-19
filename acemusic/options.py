@@ -169,6 +169,18 @@ def validate_options(values: dict) -> dict:
     if score:
         from .lm.stages import completed_abc_prefix
 
+        # A cover for another voice: the whole score can move to another key by semitones, and
+        # the vocal line by whole octaves (up one to have a man's song sung by a woman). The
+        # moved score is what is kept with the song, so the shifts themselves are not stored
+        # and a retake does not move it again.
+        from .cover.transpose import shift_vocal, transpose
+
+        for name, limit in (("score_semitones", 12), ("score_octaves", 2)):
+            amount = values.get(name) or 0
+            if not float(amount).is_integer() or not -limit <= int(amount) <= limit:
+                raise ValueError(f"{name} must be a whole number from -{limit} to {limit}")
+        score = transpose(score, int(values.get("score_semitones") or 0))
+        score = shift_vocal(score, int(values.get("score_octaves") or 0))
         complete = completed_abc_prefix(score + "\n")
         if not complete:
             raise ValueError("The musical score needs a K: header and at least one complete bar")

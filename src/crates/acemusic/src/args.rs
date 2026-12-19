@@ -83,6 +83,20 @@ fn model_options(command: Command, multiple: bool) -> Command {
         })
 }
 
+/// Provision the saved recipe unless a Flash-only precision was requested.
+pub fn provision_selection(
+    options: &ArgMatches,
+    saved: &serde_json::Value,
+) -> anyhow::Result<acemusic::addons::Addons> {
+    let flash = options.get_one::<String>("precision").is_some();
+    let saved = if flash {
+        &serde_json::Value::Null
+    } else {
+        saved
+    };
+    model_selection(options, saved)
+}
+
 pub fn model_selection(
     options: &ArgMatches,
     saved: &serde_json::Value,
@@ -101,6 +115,9 @@ pub fn model_selection(
             saved["model"].as_str()
         })
         .unwrap_or("flash");
+    if model == "audiocpp" {
+        anyhow::bail!("Use the audio.cpp installer for GGUF weights, or choose a native --model");
+    }
     if model == "flash" && !explicit {
         return Ok(Default::default());
     }
@@ -185,6 +202,9 @@ fn service_options(command: Command) -> Command {
     let mut serve = command
         .after_help("Native Rust HTTP service, queue and library. Set ACEMUSIC_PYTHON to the existing model environment. Inference and hyperparameters remain in Python.")
         .arg(text("port", "Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765").value_parser(value_parser!(u16)))
+        .arg(text("audiocpp", "Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend")
+            .conflicts_with_all(["model","lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
+        .arg(text("audiocpp-version", "Installed audio.cpp build ID (default: recommended)").requires("audiocpp"))
         .arg(text("backend", "Audio backend; cpp renders audio in C++").value_parser(["mlx", "pytorch", "cpp"]))
         .arg(text("lm-backend", "Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU")
             .value_parser(["mlx", "vllm", "transformers", "cpp", "nanovllm"]))
@@ -457,6 +477,15 @@ mod tests {
                 .yue2
         );
         for cmd in ["download", "setup", "serve"] {
+            let inherited = select(&["acemusic", cmd]).unwrap().step.unwrap();
+            assert_eq!((inherited.lm, inherited.dits()), ("0.6B", vec!["turbo"]));
+            if cmd != "serve" {
+                let matches = parser()
+                    .try_get_matches_from(["acemusic", cmd, "--precision", "int8"])
+                    .unwrap();
+                let (_, options) = matches.subcommand().unwrap();
+                assert!(!super::provision_selection(options, &saved).unwrap().any());
+            }
             for args in [
                 ["--model", "flash", "--step-dit", "sft"],
                 ["--model", "flash", "--step-vae", "scragvae"],

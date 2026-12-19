@@ -16,6 +16,7 @@
 | NVIDIA GPU、Linux | 言語モデルに vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーを GPU 上に常駐させます。vLLM のキャッシュ容量とメモリ割り当て率は GPU に合わせて設定されます（`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）。 |
 | AMD GPU、Windows | 言語モデルにキャプチャしたグラフを使うランタイム、DiT とオーディオデコーダーに PyTorch | 4 ビット言語モデルは 2.5 GiB。RX 9060 XT と ROCm 版 PyTorch で測定した値です。C++ のビルドも GGUF への変換も不要です。 |
 | AMD GPU、Linux | 言語モデルに vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーが同じ GPU を共有します。サービスが GPU に合わせて vLLM の KV キャッシュ容量とメモリ割り当て率を設定します（16 GiB の GPU では 2 GiB と 0.5）。`--lm-backend nanovllm` は ROCm 版の wheel なしで動作します。 |
+| Hygon DCU、Linux | 言語モデルに vLLM の DTK ビルド、DiT とオーディオデコーダーに PyTorch | 64 GB のカードで重みは 9.9 GB。`--lm-backend nanovllm` は DTK 版の vLLM wheel なしで動作します。[手順と精度](HYGON_DCU.md)。 |
 | Moore Threads GPU、Linux | 言語モデルに MUSA 版の vLLM、DiT とオーディオデコーダーに PyTorch | 両方のワーカーが同じ GPU を共有し、公開されている DSpark ドラフトモデルを既定で使用します。MTT S5000 で言語モデルの重みは bfloat16 で 3.95 GiB、FP8 で 2.49 GiB、さらに 2.9 GB のドラフトモデル。C++ のビルドも GGUF への変換も不要です。[手順と精度](MUSA.md)。 |
 | メモリ 10 GB の NVIDIA GPU、Windows または Linux | 上と同じ構成で、`ACEMUSIC_LOW_VRAM=1` と INT8 言語モデルを使用 | RTX 3080 で 4.2 GiB + 4.2 GiB を同時に使用 |
 | メモリ 8 GB の GPU | 上と同じ構成で、`--staged` を使用 | ワーカーを 1 つずつ実行し、4.2 GiB を使用（RTX 3080 上でエミュレーション） |
@@ -33,7 +34,7 @@ Moore Threads の GPU には自動構成も `acemusic setup` の経路もあり�
 
 ## インストール
 
-次の 1 行で、`acemusic` プログラム、Python 環境、GPU に合ったモデルをインストールできます。デスクトップクライアントの初回起動時と同じ手順を実行します。
+初回は次の 1 行で、`acemusic` プログラム、Python 環境、GPU に合ったモデルをインストールできます。インストール先に CLI がすでにある場合はプログラムだけを置き換え、実行中のサービス、設定、モデルには手を加えません。
 
 ```sh
 curl -fsSL https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/install.sh | sh    # macOS (Apple silicon), Linux (x86-64)
@@ -62,7 +63,10 @@ cd ACE-Music-V1-Flash
 | NVIDIA GPU 搭載 Linux | `uv sync --extra pytorch --extra vllm` |
 | NVIDIA GPU 搭載 Windows | `uv sync --extra vllm`（Python 3.13） |
 | AMD GPU 搭載 Linux | 以下の 3 つのコマンド（Python 3.14） |
-| AMD GPU 搭載 Windows | 後述の [Windows での AMD GPU](#amd-gpu-on-windows) を参照（Python 3.14） || Moore Threads GPU 搭載 Linux | uv の extra はありません。pip で MUSA 環境を先に準備します。[Moore Threads GPU（MUSA）](MUSA.md) を参照してください || C++ バックエンド | `uv sync` を実行し、対応する [ビルド済み C++ プログラム](../acemusic/backend/README.md#run-the-c-backend) をインストールして、GGUF の重みを準備します。 |
+| AMD GPU 搭載 Windows | 後述の [Windows での AMD GPU](#amd-gpu-on-windows) を参照（Python 3.14） |
+| Hygon DCU 搭載 Linux | uv の extra はありません。pip で DTK 環境を先に準備します。[Hygon DCU](HYGON_DCU.md) を参照してください（Python 3.12、DTK 26.04 では 3.11） |
+| Moore Threads GPU 搭載 Linux | uv の extra はありません。pip で MUSA 環境を先に準備します。[Moore Threads GPU（MUSA）](MUSA.md) を参照してください |
+| C++ バックエンド | `uv sync` を実行し、対応する [ビルド済み C++ プログラム](../acemusic/backend/README.md#run-the-c-backend) をインストールして、GGUF の重みを準備します。 |
 
 pip でも同じ extras を指定できます。例：`pip install -e ".[mlx]"`。
 
@@ -148,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 Apple シリコンでは Flash、ACE-Step 1.0、1.5、YuE2 が同じ MLX 環境を使います。ソースからは `--extra mlx` で導入できます。以下のモデル別 Torch 依存関係は PyTorch 用です。元の重みをそのまま使えるので変換や再取得は不要です。SheetSage2 は専用環境で動作します。
 
-MLX の自動設定では ACE-Step 1.5 の 0.6B LM は 8 ビット、24 GiB 未満では 1.5 を段階的に実行します。4B LM と YuE2 はメモリが 16 GiB 以上なら 8 ビット、それ未満では 4 ビットを使います。メモリの基準は目安です。起動時に `--bits 4`、`--bits 8`、`--bits 16` で指定できます。音声モデルとファイルは変更しません。ACE-Step 1.0 は音楽 LM を使いません。`--backend pytorch` で PyTorch を指定できます。Linux の NVIDIA 環境では空き VRAM が 24 GiB 以上でデバイスや段階読み込みを指定しない場合、1.5 は導入済みの vLLM 環境を自動選択できます。それ以外の PyTorch 環境では Transformers が既定です。C++ と GGUF は Flash 専用です。
+MLX の自動設定では ACE-Step 1.5 の 0.6B LM は 8 ビット、24 GiB 未満では 1.5 を段階的に実行します。4B LM と YuE2 はメモリが 16 GiB 以上なら 8 ビット、それ未満では 4 ビットを使います。メモリの基準は目安です。起動時に `--bits 4`、`--bits 8`、`--bits 16` で指定できます。音声モデルとファイルは変更しません。ACE-Step 1.0 は音楽 LM を使いません。`--backend pytorch` で PyTorch を指定できます。Linux の NVIDIA 環境では空き VRAM が 24 GiB 以上でデバイスや段階読み込みを指定しない場合、1.5 は導入済みの vLLM 環境を自動選択できます。それ以外の PyTorch 環境では Transformers が既定です。内蔵 C++ バックエンドは Flash 専用です。[audio.cpp](AUDIOCPP.md) では他の互換 GGUF モデルも使えます。[モデルの選び方](MODELS.md)をご覧ください。
 
 すべてのバックエンドは、共通のモデルディレクトリを読み込みます。保存済みの設定があればその場所を使い、なければソースのチェックアウトでは `models/`、パッケージ版では `~/.local/share/acemusic/models/` を使います。`--models` で上書きできます。Web ページのフォルダー設定からも変更できます。
 
@@ -227,3 +231,10 @@ Apple siliconでは、MLX が `drafter/` の完全なモデルを使います。
 標準の線形 LoRA を一度に 1 つ使えます。強度は 0 より大きく 2 以下で、初期値は 1 です。読み込みと解除でサービスが再起動し、モデルを切り替えると解除されます。曲には LoRA 名と強度が残ります。再開時は同じ重みと強度に戻してください。
 
 コマンドラインでは `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` で起動できます。変更するときもコマンドラインから再起動してください。Flash の C++ バックエンドには Python パッケージ `gguf` も必要です。
+
+## Flash のウォームアップに失敗した場合
+
+モデルの切り替えに失敗すると、前の選択に戻ります。通知または設定でサービスログの場所を確認してください。フォアグラウンドで実行中の場合は端末の出力を確認します。
+
+- **Linux、NVIDIA。** FlashInfer のサンプリング処理をビルドするときに `nvcc fatal: Unknown option '--compress-mode=size'` が出たら、ログのコンパイラのパスを使って `--version` を実行してください。Flash は `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH`、`PATH` の順で調べます。判定できない場合は、新しいサービスを起動する前に `VLLM_USE_FLASHINFER_SAMPLER=0` を設定して標準のサンプリングを試せます。明示した設定が優先されます。
+- **Windows。** エラーに `libtorchcodec_core5.dll` と `av_channel_layout` が含まれる場合、起動に使った端末で `where.exe ffmpeg` と `where.exe avutil-57.dll` を実行し、パスと `ffmpeg -version` の結果を記録します。複数ある場合は、新しい端末の PATH に互換性のある FFmpeg を一つだけ残して再試行します。元の DLL はそのままにしてください。

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <link rel="icon" type="image/jpeg" href="/logo.jpg">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
@@ -14,6 +15,8 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="modulepreload" href="/i18n.js">
+  <link rel="modulepreload" href="/translations.js">
 </head>
 <body>
   <section id="file-launch">
@@ -51,7 +54,7 @@
     </div>
   </aside>
   <header class="top">
-    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/logo.jpg" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition">v1 Flash</span></a>
+    <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener"><img src="/logo.jpg" alt="" width="30" height="30"><strong>ACE Music</strong><span class="edition" id="flash-edition">v1 Flash</span></a>
     <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><span data-i18n="links.online">体验线上版</span><span aria-hidden="true">↗</span></a>
     <details class="model" id="model-chip" data-state="connecting">
       <summary><span class="lamp" aria-hidden="true"></span><span id="model-state" data-i18n="model.connecting">连接中</span><span id="backend" class="model-parts"></span></summary>
@@ -77,9 +80,15 @@
   </header>
   <main class="shell">
     <section class="compose" aria-labelledby="compose-title">
-      <div class="section-head">
+      <nav id="create-tasks" data-i18n-attr="aria-label:compose.title">
+        <button type="button" data-task="music" aria-pressed="true" data-i18n="create.music">歌曲</button>
+        <button type="button" data-task="tts" aria-pressed="false" data-i18n="create.tts">语音</button>
+        <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
+      </nav>
+      <div class="section-head" id="compose-tools">
         <div class="compose-heading">
           <h1 id="compose-title" data-i18n="compose.title">创作</h1>
+          <span id="engine-source" dir="ltr">ACE Music</span>
           <button type="button" id="generation-model" dir="ltr" hidden
             aria-expanded="false" aria-controls="model-switcher" data-i18n-attr="title:settings.generation_model"></button>
           <button type="button" id="lora-open" aria-haspopup="dialog" hidden>LoRA ＋</button>
@@ -91,14 +100,25 @@
       </div></div>
       <div id="model-switcher" hidden>
         <p id="model-details" dir="ltr"></p>
+        <div id="model-terms" class="hint" hidden>
+          <span data-i18n="models.terms">许可</span>
+          <span id="model-license-links"></span>
+        </div>
         <div id="installed-models" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
+        <button id="add-task-model" type="button" class="quiet" data-i18n="settings.setup" hidden>下载安装模型</button>
         <p id="switch-status" class="hint" role="status"></p>
+      </div>
+      <div id="task-preview" hidden>
+        <label><span id="draft-label"></span><textarea id="draft-caption" dir="auto" rows="8"></textarea></label>
+        <label id="draft-words"><span data-i18n="compose.lyrics">歌词</span><textarea id="draft-lyrics" dir="auto" rows="6" placeholder="[Verse]"></textarea></label>
       </div>
       <form id="form" novalidate>
         <div id="reference" class="reference">
-          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
+          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><button type="button" id="reference-upload" class="quiet" data-i18n="reference.upload">选择音频文件</button><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
+          <input id="reference-file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aac" hidden>
           <p id="reference-name" data-i18n="reference.empty">拖入曲库中的歌即可翻唱</p>
           <p id="reference-note" class="hint" role="status"></p>
+          <label id="reference-voice-row" class="reference-voice" hidden><span data-i18n="reference.voice">人声音区</span><select id="reference-voice"><option value="0" data-i18n="reference.voiceKeep">保持原唱音区</option><option value="o1" data-i18n="reference.voiceUp">升八度（男声 → 女声）</option><option value="s5" data-i18n="reference.voiceUpFourth">升四度（男声 → 女声）</option><option value="o-1" data-i18n="reference.voiceDown">降八度（女声 → 男声）</option><option value="s-5" data-i18n="reference.voiceDownFourth">降四度（女声 → 男声）</option></select></label>
         </div>
         <div class="switches" id="input-files">
           <button id="import-inputs" type="button" class="quiet" data-i18n="inputs.import">导入生成参数 JSON</button>
@@ -107,6 +127,7 @@
         </div>
         <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
         <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <div class="fields" id="audio-task-fields" hidden></div>
         <div class="switches" id="flash-output">
           <fieldset class="segment" id="yue2-plan" hidden disabled role="radiogroup" aria-label="YuE2 · ABC">
             <label><input type="radio" name="yue2_cot" value="full" checked><span data-i18n="compose.yue2_full">旋律 + 和弦</span></label>
@@ -240,7 +261,14 @@
             </div>
           </div>
         </div>
-        <span id="frontier" class="figures"></span>
+        <div class="listening-tools">
+          <span id="frontier" class="figures"></span>
+          <details id="native-player" hidden>
+            <summary data-i18n="player.native">没有声音？试试系统播放器</summary>
+            <span id="native-status" role="status"></span>
+            <audio id="native-audio" controls hidden data-i18n-attr="aria-label:now.play"></audio>
+          </details>
+        </div>
         <div class="song-place" id="song-place" hidden>
           <label><span data-i18n="library.workspace">工作区</span><select id="song-workspace"></select></label>
           <details class="menu" id="song-playlists"><summary data-i18n="song.playlists">歌单</summary><div class="menu-items" id="song-playlist-items"></div></details>
@@ -324,6 +352,27 @@
       </section>
       <section id="launch-settings" hidden>
         <h3 data-i18n="settings.launch">模型运行方式</h3>
+        <details id="audio-engine" class="advanced">
+          <summary data-i18n="engine.advanced">高级 · 推理后端</summary>
+          <div class="fields">
+            <label><span data-i18n="engine.backend">推理后端</span>
+              <select id="audio-backend">
+                <option value="auto" data-i18n="engine.auto">自动选择（推荐）</option>
+                <option value="audiocpp">audio.cpp</option>
+              </select>
+            </label>
+            <label id="audio-recipe-row" hidden><span data-i18n="settings.generation_model">生成模型</span>
+              <select id="audio-recipe"></select>
+            </label>
+          </div>
+          <details id="audio-builds" class="advanced" hidden>
+            <summary data-i18n="engine.version">audio.cpp 版本</summary>
+            <label><select id="audio-build" aria-label="audio.cpp"></select></label>
+            <p class="hint" data-i18n="engine.help">可独立安装和切换版本。选用其他版本时，部分功能可能不可用。</p>
+          </details>
+          <p id="audio-missing" class="hint" hidden data-i18n="engine.missing">请先安装 audio.cpp 和本地模型，再重新打开设置。</p>
+          <a class="hint" id="audio-guide" href="https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/AUDIOCPP.md" target="_blank" rel="noopener" hidden data-i18n="engine.guide">安装、更新与回退</a>
+        </details>
         <span id="model-picker-label" class="hint" data-i18n="settings.generation_model">生成模型</span>
         <input type="hidden" id="launch-model">
         <div class="model-picker" role="radiogroup" aria-labelledby="model-picker-label">
@@ -401,6 +450,11 @@
         </div>
         <p id="launch-restart" class="hint" data-i18n="settings.launch.restart">运行方式在服务启动时生效；“保存并重启服务”会立即重启。启动时给出的选项（命令行参数、ACEMUSIC_ 环境变量）仍然优先：要去掉它们，请运行 acemusic service stop &amp;&amp; acemusic service start。</p>
       </section>
+      <section>
+        <label class="choice"><input type="checkbox" id="reduce-motion">
+          <span data-i18n="settings.reduce_motion">减少动画并关闭平滑滚动</span>
+        </label>
+      </section>
       <section id="desktop-settings" hidden>
         <h3 data-i18n="settings.desktop">桌面端</h3>
         <button type="button" id="model-setup" data-i18n="settings.setup">下载和安装模型</button>
@@ -409,6 +463,7 @@
       <section id="update-settings" hidden>
         <h3 data-i18n="settings.updates">更新</h3>
         <label class="choice"><input type="checkbox" id="update-auto"><span><span data-i18n="settings.updates.auto">启动时检查新版本</span><small data-i18n="settings.updates.auto.hint">只向 GitHub 询问最新的版本号，不发送这台电脑的任何信息。</small></span></label>
+        <label class="choice" id="update-download-row" hidden><input type="checkbox" id="update-download"><span><span data-i18n="settings.updates.download">自动下载更新</span><small data-i18n="settings.updates.download.hint">在后台下载新版本并校验签名，下载好后问你是否重启安装；有歌曲正在生成时，可以等退出时再装。</small></span></label>
         <p class="update-check"><button type="button" id="update-check" data-i18n="settings.updates.check">立即检查</button> <span id="update-status" class="hint" role="status"></span></p>
       </section>
       <section id="directories" hidden>
@@ -631,8 +686,13 @@
       <button id="replay" class="rate" disabled data-i18n-attr="aria-label:now.replay;title:now.replay"></button>
     </div>
   </footer>
-  <script src="/abcjs.js" defer></script>
   <script src="/locale.js"></script>
+  <script type="module">
+    import {applyStatic} from "/i18n.js";
+    applyStatic();
+  </script>
+  <script src="/abcjs.js" defer></script>
+  <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

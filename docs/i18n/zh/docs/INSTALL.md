@@ -16,6 +16,7 @@
 | NVIDIA GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程均常驻 GPU。vLLM 的缓存大小和显存占用比例根据显卡容量设置（`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）。 |
 | AMD GPU，Windows | 语言模型使用图捕获运行时，DiT 和音频解码器使用 PyTorch | 4 位语言模型占用 2.5 GiB，在 RX 9060 XT 上使用 ROCm 版 PyTorch 测得；无需编译 C++，也无需转换 GGUF。 |
 | AMD GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡。服务根据显卡容量设置 vLLM 的 KV 缓存大小和显存占用比例（16 GiB 显卡上分别为 2 GiB 和 0.5）；`--lm-backend nanovllm` 无需安装 ROCm 版 vLLM wheel 包即可运行。 |
+| 海光 DCU，Linux | 语言模型使用 vLLM 的 DTK 构建，DiT 和音频解码器使用 PyTorch | 64 GB 卡上权重 9.9 GB；`--lm-backend nanovllm` 无需安装 DTK 版 vLLM wheel 包即可运行。[步骤与精度](HYGON_DCU.md)。 |
 | 摩尔线程 GPU，Linux | 语言模型使用 vLLM 的 MUSA 构建，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡，并默认使用发布的 DSpark 草稿模型。在 MTT S5000 上语言模型权重 bfloat16 占用 3.95 GiB，FP8 占用 2.49 GiB，另有 2.9 GB 的草稿模型；无需编译 C++，也无需转换 GGUF。[步骤与精度](MUSA.md)。 |
 | 显存为 10 GB 的 NVIDIA GPU，Windows 或 Linux | 后端同上，启用 `ACEMUSIC_LOW_VRAM=1` 并使用 INT8 语言模型 | 在 RTX 3080 上同时占用 4.2 GiB + 4.2 GiB |
 | 显存为 8 GB 的 GPU | 后端同上，启用 `--staged` | 4.2 GiB，每次只运行一个工作进程（在 RTX 3080 上模拟测试） |
@@ -33,7 +34,7 @@
 
 ## 安装
 
-一行命令即可安装 `acemusic` 程序、Python 环境，以及适合你所用 GPU 的模型，执行的步骤与桌面客户端首次启动时相同：
+首次安装时，一行命令即可安装 `acemusic` 程序、Python 环境和适合你所用 GPU 的模型。安装路径下已有 CLI 时，脚本仅替换程序，不改动正在运行的服务、设置或模型：
 
 ```sh
 curl -fsSL https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/install.sh | sh    # macOS (Apple silicon), Linux (x86-64)
@@ -63,6 +64,7 @@ cd ACE-Music-V1-Flash
 | 配有 NVIDIA GPU 的 Windows | `uv sync --extra vllm`（Python 3.13） |
 | 配有 AMD GPU 的 Linux | 下方三条命令（Python 3.14） |
 | 配有 AMD GPU 的 Windows | 见下文[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)（Python 3.14） |
+| 配有海光 DCU 的 Linux | 无 uv 额外项：先用 pip 准备 DTK 环境，见[海光 DCU](HYGON_DCU.md)（Python 3.12，DTK 26.04 上是 3.11） |
 | 配有摩尔线程 GPU 的 Linux | 无 uv 额外项：先用 pip 准备 MUSA 环境，见[摩尔线程 GPU（MUSA）](MUSA.md) |
 | C++ 后端 | 运行 `uv sync`，然后安装匹配的[预编译 C++ 程序](../acemusic/backend/README.md#run-the-c-backend)，并准备 GGUF 权重。 |
 
@@ -150,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 在 Apple 芯片的 Mac 上，Flash、ACE-Step 1.0、1.5 和 YuE2 共用 MLX 环境。源码安装只需 `--extra mlx`，下文各模型的 Torch 依赖仅用于 PyTorch 路径。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
 
-在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层。统一内存低于 24 GiB 时，1.5 分阶段运行。4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 Linux NVIDIA 上，如果已安装 vLLM 环境、可用显存至少 24 GiB，且未手动指定设备或分阶段加载，1.5 可自动使用 vLLM。其余 PyTorch 配置默认使用 Transformers。C++ 和 GGUF 仍限 Flash 使用。
+在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层。统一内存低于 24 GiB 时，1.5 分阶段运行。4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 Linux NVIDIA 上，如果已安装 vLLM 环境、可用显存至少 24 GiB，且未手动指定设备或分阶段加载，1.5 可自动使用 vLLM。其余 PyTorch 配置默认使用 Transformers。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
 
 所有后端共用一个模型目录：优先使用已保存的设置；未设置时，源码目录中使用 `models/`，软件包安装使用 `~/.local/share/acemusic/models/`。`--models` 可覆盖该设置。你也可以在页面的“文件夹”设置中指定该目录。
 
@@ -231,3 +233,10 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 一次启用一个标准线性 LoRA。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
 
 命令行可用 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 启动。命令行指定的配置需通过命令行重启修改。Flash 的 C++ 后端还需安装 Python 包 `gguf`。
+
+## Flash 预热失败时
+
+切换模型失败后，应用会恢复上次选择。可在提示或设置中查看服务日志路径。前台运行服务时，请查看终端输出。
+
+- **Linux、NVIDIA。** 如果 FlashInfer 编译采样模块时报 `nvcc fatal: Unknown option '--compress-mode=size'`，先从日志确认编译器路径，用该路径运行 `--version`。Flash 依次检查 `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH` 和 `PATH`。若无法自动判断，可在启动新服务前设置 `VLLM_USE_FLASHINFER_SAMPLER=0`，尝试原生采样。手动设置优先。
+- **Windows。** 报错提到 `libtorchcodec_core5.dll` 和 `av_channel_layout` 时，在启动程序的终端执行 `where.exe ffmpeg` 和 `where.exe avutil-57.dll`，记录返回路径及 `ffmpeg -version` 的输出。若有多个安装目录，另开终端，仅在该终端的 PATH 中保留一套兼容的 FFmpeg，再启动测试。保留原有 DLL 文件。

@@ -3,6 +3,7 @@
 Run after cargo build: python src/tests/cli/service.py
 """
 
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
@@ -13,9 +14,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 import urllib.error
 import urllib.request
+import venv
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = ROOT / "target/debug/acemusic"
@@ -26,6 +29,37 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+class ShutdownTest(unittest.TestCase):
+    def test_stop_waits_for_a_draining_listener_without_requiring_model_info(self):
+        # Acknowledgement can arrive before the executor has finished shutting
+        # down. The listener can still be bound while HTTP is no longer served.
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200 if self.path == "/api/shutdown" else 404)
+                self.end_headers()
+                self.wfile.write(b'{"shutting_down":true}')
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            host = f"http://127.0.0.1:{server.server_port}"
+            server.timeout = 5
+            child = subprocess.Popen(
+                [str(BINARY), "service", "stop", "--json"],
+                env=dict(os.environ, ACEMUSIC_HOST=host),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            self.addCleanup(child.kill)
+            server.handle_request()
+            # Exceed the old /api/info timeout. Do not accept any further requests.
+            time.sleep(3.6)
+            premature = child.poll()
+        output, error = child.communicate(timeout=10)
+        self.assertIsNone(premature, error.decode())
+        self.assertEqual(child.returncode, 0, error.decode())
+        self.assertFalse(json.loads(output)["running"])
 
 
 class NativeService(unittest.TestCase):
@@ -140,7 +174,9 @@ class NativeService(unittest.TestCase):
         starts = audio / "engine-starts.jsonl"
         self.wait(lambda: len(starts.read_text().splitlines()) >= 3, timeout=20)
         self.wait(lambda: self.call("/api/info")["readiness"] == "ready")
-        self.assertEqual(self.call("/api/launch").get("model", "flash"), "flash")
+        restored = self.call("/api/launch")
+        self.assertEqual(restored.get("model", "flash"), "flash")
+        self.assertTrue(restored["model_restored"])
         saved = json.loads((self.root / "config/acemusic/settings.json").read_text())
         self.assertNotIn("pending_model", saved)
         self.assertNotIn("--yue2", json.loads((audio / "engine-args.json").read_text()))
@@ -176,6 +212,7 @@ class NativeService(unittest.TestCase):
         self.wait(lambda: self.call("/api/sessions")["sessions"][0]["status"] == "complete")
         switch(broken)
         self.wait(lambda: self.call("/api/launch").get("lora_error") == "Incompatible test adapter", timeout=20)
+        self.assertNotIn("model_restored", self.call("/api/launch"))
         self.assertEqual(self.call("/api/info")["lora"]["name"], adapter.stem)
         adapter.unlink()
         switch(None)
@@ -324,10 +361,25 @@ class NativeService(unittest.TestCase):
 
     def test_symlinked_installed_cli_finds_its_own_python(self):
         self.stop()
-        installed = self.root / "environment/bin"
-        installed.mkdir(parents=True)
+        # Use a real isolated interpreter. A script that always starts the fake
+        # engine cannot answer the CLI's wheel version and module probes.
+        environment = self.root / "environment"
+        venv.create(environment, symlinks=True, with_pip=False)
+        installed = environment / "bin"
         shutil.copy2(BINARY, installed / "acemusic")
-        shutil.copy2(self.root / "python", installed / "python")
+        packages = Path(subprocess.check_output(
+            [installed / "python", "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+            text=True,
+        ).strip())
+        self.assertTrue(packages.resolve().is_relative_to(environment.resolve()))
+        package = packages / "acemusic"
+        package.mkdir()
+        (package / "__init__.py").touch()
+        shutil.copy2(FAKE, package / "engine.py")
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        metadata = packages / f"acemusic-{version}.dist-info"
+        metadata.mkdir()
+        (metadata / "METADATA").write_text(f"Metadata-Version: 2.1\nName: acemusic\nVersion: {version}\n")
         entry = self.root / "acemusic"
         entry.symlink_to(installed / "acemusic")
         env = dict(self.env)

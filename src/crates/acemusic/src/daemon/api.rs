@@ -396,12 +396,14 @@ fn dispatch(
             } else {
                 Vec::new()
             };
-            json!({
+            let mut inventory = json!({
                 "flash": flash && found.dit && found.decoder,
                 "yue2": yue2,
                 "step10": step10,
                 "step15": step15,
-            })
+            });
+            super::audiocpp::inventory(&mut inventory, &root);
+            inventory
         }
         // Lets a client tell this service from another program on the same port.
         ("GET", "/api/identity") => {
@@ -500,7 +502,14 @@ fn dispatch(
                 .transpose()?;
             // Older clients may only edit the directories or Flash tuning.
             if let Some(next) = &mut launch {
-                for key in ["model", "step_lm", "step_dit", "step_vae"] {
+                for key in [
+                    "model",
+                    "step_lm",
+                    "step_dit",
+                    "step_vae",
+                    "audiocpp",
+                    "audiocpp_version",
+                ] {
                     if next.get(key).is_none()
                         && let Some(saved) = app.launch["saved"].get(key)
                     {
@@ -513,10 +522,21 @@ fn dispatch(
             } else {
                 launch.as_ref().unwrap_or(&app.launch)
             };
+            let selection = requested.clone();
+            let requested = &selection;
             let step = acemusic::addons::Step15::from_launch(requested)?;
             let native = requested["model"] == "yue2";
             let step10 = requested["model"] == acemusic::addons::STEP10_MODEL;
-            let changing_model = step10 != (app.launch["model"] == acemusic::addons::STEP10_MODEL)
+            let audio_cpp = requested["model"] == "audiocpp";
+            let changed_backend = audio_cpp != (app.launch["model"] == "audiocpp")
+                || (audio_cpp
+                    && (requested["audiocpp"] != app.launch["audiocpp"]
+                        || requested["audiocpp_version"]
+                            .as_str()
+                            .unwrap_or(super::audiocpp::PIN)
+                            != app.launch["audiocpp_version"].as_str().unwrap_or_default()));
+            let changing_model = changed_backend
+                || step10 != (app.launch["model"] == acemusic::addons::STEP10_MODEL)
                 || native != (app.launch["model"] == "yue2")
                 || step != acemusic::addons::Step15::from_launch(&app.launch)?;
             // An omitted adapter keeps the current one during unrelated settings edits.
@@ -547,7 +567,17 @@ fn dispatch(
                     next["lora"] = json!(crate::service::canonical(path)?);
                 }
             }
-            if let Some(recipe) = step {
+            if audio_cpp {
+                super::audiocpp::resolve(
+                    &models,
+                    requested["audiocpp"]
+                        .as_str()
+                        .context("Choose an audio.cpp model")?,
+                    requested["audiocpp_version"]
+                        .as_str()
+                        .unwrap_or(super::audiocpp::PIN),
+                )?;
+            } else if let Some(recipe) = step {
                 recipe.check(&models)?;
             } else if step10 {
                 acemusic::addons::check_step10(&models)?;

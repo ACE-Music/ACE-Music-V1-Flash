@@ -25,6 +25,7 @@ import numpy as np
 from .backend import add_model_arguments, worker_commands
 from .host.encoding import child_environment, utf8_streams
 from .host.logging_setup import configure, get_logger
+from .host.worker_startup import noninteractive_dll_errors
 from .options import SAMPLING_DEFAULTS, resolve_seed, validate_options
 from .pipeline import Pipeline
 from .process import NO_WINDOW
@@ -141,7 +142,7 @@ class Computation(Session):
             return
         with np.load(self.directory / filename, allow_pickle=False) as saved:
             metadata = json.loads(saved["metadata"].item())
-            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0")
+            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0", "audiocpp")
             self.state = metadata["state"]
             if "cover_latent" in saved:
                 self.cover_latent = saved["cover_latent"]
@@ -182,7 +183,8 @@ class Executor:
         self.step_vae = getattr(args, "step_vae", "official")
         self.yue2 = getattr(args, "yue2", False)
         self.step10 = getattr(args, "step10", False)
-        self.whole_song = bool(self.step_dit or self.yue2 or self.step10)
+        self.audiocpp = getattr(args, "audiocpp", None)
+        self.whole_song = bool(self.step_dit or self.yue2 or self.step10 or self.audiocpp)
         # worker_commands resolves defaults in-place. Preserve the explicit launch options
         # when probing another backend, whose default drafter and device may differ.
         self.launch_args = copy(args)
@@ -195,7 +197,7 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
-        # PCM requests share media_lock. Cache only the scalar gain, never a mapped file.
+        # One playback worker owns the scalar gains. Never cache a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
         self.warmup_finished = None
@@ -232,6 +234,18 @@ class Executor:
         try:
             from .lora import configure as configure_lora
 
+            if self.audiocpp:
+                from .backend.audiocpp import MODEL, Pipeline as AudioCppPipeline
+
+                if getattr(self.args, "lora", None):
+                    raise ValueError("audio.cpp does not support local LoRA adapters")
+                self.pipeline = AudioCppPipeline(self.args)
+                self.info.update(
+                    readiness="ready", model=MODEL, audio_backend=MODEL,
+                    audio_device=self.pipeline.device, dit_window_frames=None,
+                    **self.pipeline.describe(),
+                )
+                return
             if self.step10:
                 model = "ace-step-1.0"
             elif self.yue2:
@@ -427,12 +441,14 @@ class Executor:
     def _normalize(self, values):
         # A plan-only request must never start an expensive whole-song generation.
         plan_only = values.get("music") is False and values.get("abc") is False
-        if (self.step10 or self.yue2 or self.step_dit) and (
+        if (self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None)) and (
             plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
         ):
             raise ValueError("Plan editing requires Flash")
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
+        if getattr(self, "audiocpp", None):
+            return self.pipeline.normalize(values)
         if self.step10:
             from .backend.step10.pipeline import normalize
 
@@ -559,6 +575,10 @@ class Executor:
                 self.thread = Thread(target=self.bootstrap)
                 self.thread.start()
             return {"accepted": True}
+        if op == "pcm":
+            # Each range reads committed samples and has its own destination file.
+            # An export or transcription can hold media_lock for minutes.
+            return self.media(op, data)
         with self.media_lock:
             return self.media(op, data)
 
@@ -780,8 +800,8 @@ class Executor:
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
             committed_pcm,
-            processed_range,
             write_audio,
+            write_pcm_range,
         )
         from .cover.library import SheetSage2, decode_audio, read_tags, environment_python
         from .artwork import cover_pixels, png
@@ -823,14 +843,9 @@ class Executor:
             write_audio(audio, path, data["format"])
             return {"file": path.name}
         if op == "pcm":
-            start, end = data["start"], data["end"]
-            if data["track"] and len(audio):
-                gain = self._playback_gain(recording, audio)
-                samples = processed_range(audio, start, end, gain)
-            else:
-                samples = audio[start:end]
+            gain = self._playback_gain(recording, audio) if data["track"] and len(audio) else None
             path = directory / data["file"]
-            samples.astype("<f4").tofile(path)
+            write_pcm_range(audio, path, data["start"], data["end"], gain)
             return {"file": path.name}
         if op == "cover":
             path = directory / data["file"]
@@ -889,9 +904,12 @@ def protocol_output():
 
 
 def main():
+    # Model workers inherit this process's error mode on Windows.
+    noninteractive_dll_errors()
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
     model = parser.add_mutually_exclusive_group()
+    model.add_argument("--audiocpp")
     model.add_argument("--step10", action="store_true")
     model.add_argument("--yue2", action="store_true")
     parser.add_argument("--step-lm", choices=("4B", "0.6B"), default="4B")
@@ -973,6 +991,9 @@ def main():
         executor.thread.start()
     # Bound slow media work separately, leaving cancellation input responsive during transcription.
     slow = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media")
+    # Keep playback available even when both media workers are occupied. Serialize
+    # ranges so a cold song computes its gain once and only one PCM block is mixed at a time.
+    playback = ThreadPoolExecutor(max_workers=1, thread_name_prefix="playback")
 
     def respond(message):
         try:
@@ -997,11 +1018,12 @@ def main():
                 raise ValueError("Incompatible engine protocol")
             if message["op"] == "shutdown":
                 break
-            if message["op"] in {
+            if message["op"] == "pcm":
+                playback.submit(respond, message)
+            elif message["op"] in {
                 "cover_check",
                 "upload",
                 "export",
-                "pcm",
                 "cover",
                 "score",
                 "initialize",
@@ -1020,6 +1042,7 @@ def main():
         with executor.lock:
             for computation in executor.executions.values():
                 computation.request_cancel()
+        playback.shutdown(wait=True)
         slow.shutdown(wait=True)
         executor.close()
 

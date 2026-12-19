@@ -1,6 +1,7 @@
 //! The service core: admission, the queue and task control.
 //! Model parameter validation and Session's computation operations stay in Python.
 mod api;
+mod audiocpp;
 mod engine;
 mod guard;
 mod launch;
@@ -505,6 +506,13 @@ impl App {
             bail!("Select the original LoRA and strength before resuming this song");
         }
         drop(info);
+        if model == "audiocpp" {
+            if self.launch["audiocpp"] != job.options["audiocpp"]
+                || self.launch["audiocpp_version"] != job.options["audiocpp_version"] {
+                bail!("Select the original audio.cpp model before resuming this song");
+            }
+            return Ok(());
+        }
         if matches!(model, "yue2" | acemusic::addons::STEP10_MODEL) {
             return Ok(());
         }
@@ -663,12 +671,19 @@ fn write_settings(values: &Value) -> Result<()> {
     Ok(acemusic::settings::merge(values)?)
 }
 
+// Carry the reason across the restart that restores the previous model.
+// A normal restart must not display a stale failure.
+enum SwitchFailure {
+    Model,
+    Lora(String),
+}
+
 pub fn serve(options: &ArgMatches) -> Result<i32> {
     let mut options = options.clone();
-    let mut lora_error = None;
+    let mut switch_failure = None;
     loop {
         let mut pending = None;
-        let code = match serve_once(&options, &mut pending, &mut lora_error) {
+        let code = match serve_once(&options, &mut pending, &mut switch_failure) {
             Ok(code) => code,
             Err(error) => {
                 let Some(change) = pending else {
@@ -678,6 +693,7 @@ pub fn serve(options: &ArgMatches) -> Result<i32> {
                     return Err(error);
                 }
                 eprintln!("Model switch failed, restoring previous selection: {error:#}");
+                switch_failure = Some(SwitchFailure::Model);
                 75
             }
         };
@@ -692,7 +708,7 @@ pub fn serve(options: &ArgMatches) -> Result<i32> {
 fn serve_once(
     options: &ArgMatches,
     pending: &mut Option<acemusic::settings::ModelSwitch>,
-    lora_error: &mut Option<String>,
+    switch_failure: &mut Option<SwitchFailure>,
 ) -> Result<i32> {
     // Bind before starting any model process: a duplicate listener must allocate no GPU memory.
     use acemusic::address;
@@ -798,9 +814,33 @@ fn serve_once(
         &saved["launch"],
     )?;
     let flash_override = given("commands");
+    let audio_cpp = acemusic::runtime::uses_audiocpp(&launch_options, &saved["launch"]);
+    let recipe = if audio_cpp {
+        let id = launch_options["audiocpp"]
+            .as_str()
+            .or_else(|| saved["launch"]["audiocpp"].as_str())
+            .context("Choose a local audio.cpp recipe")?;
+        let version = if given("audiocpp") {
+            launch_options["audiocpp-version"].as_str()
+        } else {
+            saved["launch"]["audiocpp_version"].as_str()
+        }
+        .unwrap_or(audiocpp::PIN);
+        if launch_options.as_object().unwrap().keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "models" | "out" | "audiocpp" | "audiocpp-version" | "fixed-window"
+            )
+        }) {
+            bail!("Use --model flash to override a saved audio.cpp backend with native options");
+        }
+        Some(audiocpp::resolve(&models, id, version)?)
+    } else {
+        None
+    };
     let selection = crate::args::model_selection(
         options,
-        if flash_override {
+        if flash_override || audio_cpp || saved["launch"]["model"] == "audiocpp" {
             &Value::Null
         } else {
             &saved["launch"]
@@ -812,7 +852,7 @@ fn serve_once(
     // Do this after acquiring the listener and library locks, so a second
     // invocation cannot undo a change while the first is warming up.
     if ![
-        "model", "commands", "step-lm", "step-dit", "step-vae", "models", "out", "lora",
+        "model", "audiocpp", "commands", "step-lm", "step-dit", "step-vae", "models", "out", "lora",
     ]
     .iter()
     .any(|name| given(name))
@@ -902,7 +942,8 @@ fn serve_once(
             explicit_device: given("audio-device") || given("lm-device"),
             // The plan describes MLX on Apple silicon, and elsewhere vLLM with the PyTorch
             // audio models.
-            other_runtime: given("commands")
+            other_runtime: audio_cpp
+                || given("commands")
                 || if hardware.unified_memory {
                     other("backend", "mlx") || other("lm-backend", "mlx")
                 } else {
@@ -988,7 +1029,24 @@ fn serve_once(
         }
         chosen.report["notes"] = json!([]);
     }
+    if let Some((id, version, server)) = recipe {
+        chosen.arguments = vec!["--audiocpp".into(), id.clone()];
+        chosen.environment = vec![
+            ("ACEMUSIC_AUDIOCPP_SERVER".into(), server),
+            ("ACEMUSIC_AUDIOCPP_VERSION".into(), version.clone()),
+        ];
+        chosen.staged = false;
+        chosen.report["applied"] = json!({"backend":"audiocpp"});
+        chosen.report["model"] = json!("audiocpp");
+        chosen.report["audiocpp"] = json!(id);
+        chosen.report["audiocpp_version"] = json!(version);
+        chosen.report["notes"] = json!([]);
+        launch_options["model"] = json!("audiocpp");
+        launch_options["audiocpp"] = json!(id);
+        launch_options["audiocpp-version"] = json!(version);
+    }
     if given("model")
+        || given("audiocpp")
         || given("step-lm")
         || given("step-dit")
         || given("step-vae")
@@ -1026,14 +1084,21 @@ fn serve_once(
     chosen.report["loop_depth"] = json!(loop_depth);
     chosen.report["loop_depth_source"] = json!(depth_source);
     chosen.report["saved"] = saved["launch"].clone();
-    if let Some(error) = lora_error.take() {
-        chosen.report["lora_error"] = json!(error);
+    match switch_failure.take() {
+        Some(SwitchFailure::Model) => chosen.report["model_restored"] = json!(true),
+        Some(SwitchFailure::Lora(error)) => chosen.report["lora_error"] = json!(error),
+        None => {}
     }
     if let Some(log) = std::env::var_os("ACEMUSIC_SERVICE_LOG") {
         chosen.report["log"] = json!(PathBuf::from(log));
     }
     launch_options["loop-depth"] = json!(loop_depth.to_string());
-    if selection.step10 {
+    if audio_cpp {
+        eprintln!(
+            "audio.cpp · {} · {}",
+            chosen.report["audiocpp"], chosen.report["audiocpp_version"]
+        );
+    } else if selection.step10 {
         eprintln!("ACE-Step 1.0 · UMT5 + DiT + MusicDCAE");
     } else if selection.yue2 {
         eprintln!("YuE2 · AR + NAR + VAE");
@@ -1146,7 +1211,7 @@ fn serve_once(
                             eprintln!("Model warmup failed, restoring the previous selection.");
                             scheduler_app.restart.store(true, Ordering::Release);
                             scheduler_app.closing.store(true, Ordering::Release);
-                            break;
+                            return true;
                         }
                         Err(error) => eprintln!("Saving model selection: {error}"),
                         _ => {}
@@ -1159,15 +1224,18 @@ fn serve_once(
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+        false
     });
     eprintln!("acemusic Rust service at {}", address::url(port));
     let result = api::serve(listener, app.clone());
     app.closing.store(true, Ordering::Release);
-    let _ = scheduler.join();
-    if app.restart.load(Ordering::Acquire) {
-        *lora_error = app.info.lock().unwrap()["lora_error"]
-            .as_str()
-            .map(str::to_owned);
+    if matches!(scheduler.join(), Ok(true)) {
+        *switch_failure = Some(
+            app.info.lock().unwrap()["lora_error"]
+                .as_str()
+                .map(|error| SwitchFailure::Lora(error.to_owned()))
+                .unwrap_or(SwitchFailure::Model),
+        );
     }
     app.engine().shutdown();
     if let Some(handle) = app.profile_thread.lock().unwrap().take() {

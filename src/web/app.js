@@ -91,20 +91,49 @@ const ICON={
   restart:'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M4.6 9A8 8 0 1 1 4 13"/></svg>',
   next:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.500 5H19v14h-2.500zM4 5l11 7-11 7z"/></svg>',
 };
-// While a song plays, the play bar glows with its low frequencies.
-let pulsing=false, glow=0;
-function pulse() {
-  if(pulsing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  pulsing=true;
-  const frame=()=>{
-    const level=player.requested ? Math.min(1,Math.max(0,(player.bass()-0.45)/0.5)) : 0;
-    // Rise at once with a hit, fall back slowly.
-    glow=level>glow ? level : glow*0.9;
-    document.querySelector(".playbar").style.setProperty("--pulse",glow.toFixed(3));
-    if(player.requested || glow>0.01) requestAnimationFrame(frame); else pulsing=false;
-  };
-  requestAnimationFrame(frame);
+const motion=$("reduce-motion");
+motion.checked=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+try {
+  const saved=localStorage.getItem("reduce-motion");
+  if(saved!==null) motion.checked=saved==="true";
+} catch { /* Use the system preference if storage is unavailable. */ }
+
+// Only opt in to instant vertical wheel steps. Leave pinch zoom, horizontal
+// gestures, native input controls and scrolling at the boundary to the browser.
+function instantWheel(event) {
+  if(event.defaultPrevented || !event.cancelable || event.ctrlKey || event.shiftKey ||
+     event.deltaX || !event.deltaY || event.target.closest("select,input")) return;
+  for(let node=event.target;node;node=node.parentElement) {
+    const max=node.scrollHeight-node.clientHeight;
+    if(max<=0 || !/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) continue;
+    const scale=event.deltaMode===1?18:event.deltaMode===2?node.clientHeight:1;
+    const next=Math.min(max,Math.max(0,node.scrollTop+event.deltaY*scale));
+    if(next===node.scrollTop) continue;
+    event.preventDefault();
+    node.scrollTo({top:next,behavior:"instant"});
+    break;
+  }
 }
+
+function motionPreference() {
+  document.documentElement.classList.toggle("reduce-motion",motion.checked);
+  if(motion.checked) document.addEventListener("wheel",instantWheel,{passive:false});
+  else document.removeEventListener("wheel",instantWheel);
+}
+motion.onchange=()=>{
+  motionPreference();
+  try { localStorage.setItem("reduce-motion",String(motion.checked)); } catch { /* session only */ }
+};
+motionPreference();
+
+// Position reports are frequent. Leave unchanged controls and labels alone.
+function setText(element, text) {
+  if (element.textContent!==text) element.textContent=text;
+}
+function setFlag(element, name, value) {
+  if (element[name]!==value) element[name]=value;
+}
+
 // The glow takes the colour of the brightest, most saturated part of the cover.
 $("bar-cover").onload=()=>{
   const canvas=document.createElement("canvas"), context=canvas.getContext("2d");
@@ -137,12 +166,13 @@ function modelScore() {
 }
 function showScoreActions() {
   const whole=wholeSongModel();
-  const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0"].includes(active?.options?.model);
+  const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0","audiocpp"].includes(active?.options?.model);
   // A Flash retake needs a Flash latent even after changing the active service.
   $("retake-panel").hidden=whole||recordedWhole||planOnly(active);
-  $("song-score").hidden=planOnly(active)||lastInfo?.model==="ace-step-1.0";
+  const nonMusic=["tts","sfx"].includes(active?.options?.audio_kind);
+  $("song-score").hidden=nonMusic||planOnly(active)||["audiocpp","ace-step-1.0"].includes(lastInfo?.model);
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
-  $("score-panel").hidden=planOnly(active)||(whole&&!modelScore());
+  $("score-panel").hidden=nonMusic||planOnly(active)||(whole&&!modelScore());
   const own=active&&active.status==="complete"&&rawABC&&!score.edited;
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
@@ -158,29 +188,40 @@ function showGenerate() {
 }
 // Set when a cover was clicked: play as soon as the song's first audio is here.
 let autoplay=false;
+// The song and play state the play bar and the covers show.
+let shownPlaying="";
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
-  $("play").disabled = !isReady;
-  $("replay").disabled = !isReady;
-  $("back-audio").disabled = !isReady;
-  $("seek").disabled = !isReady;
+  setFlag($("play"),"disabled",!isReady);
+  setFlag($("replay"),"disabled",!isReady);
+  setFlag($("back-audio"),"disabled",!isReady);
+  setFlag($("seek"),"disabled",!isReady);
   // Replacing the icon under the pointer between press and release would swallow the click.
   const icon = player.requested ? "pause" : "play";
   if ($("play").dataset.icon !== icon) { $("play").dataset.icon = icon; $("play").innerHTML = ICON[icon]; }
-  if (player.requested) pulse();
-  // The cover of the song that is playing shows a pause mark.
-  document.querySelectorAll(".cover-play").forEach((button)=>{
-    button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
-  });
-  $("audio-state").textContent = isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty");
-  $("clock").textContent = clock(position);
-  $("clock-total").textContent = clock(frontier);
-  $("seek").style.setProperty("--played",`${frontier ? 100*position/frontier : 0}%`);
-  $("frontier").textContent = isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "";
-  if (!seeking) { $("seek").max=frontier; $("seek").value=position; }
-  $("cut").max=frontier;
-  $("retake").disabled=wholeSongModel()||!modelReady||!isReady;
+  // The cover of the song that is playing shows a pause mark. Library rows built later
+  // set their own mark.
+  const now=`${active?.id}:${player.requested}`;
+  if (now!==shownPlaying) {
+    shownPlaying=now;
+    document.querySelector(".playbar").dataset.playing=String(player.requested);
+    document.querySelectorAll(".cover-play").forEach((button)=>{
+      button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
+    });
+  }
+  setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
+  setText($("clock"), clock(position));
+  setText($("clock-total"), clock(frontier));
+  const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
+  if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
+  setText($("frontier"), isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "");
+  if (!seeking) {
+    if (Number($("seek").max)!==frontier) $("seek").max=frontier;
+    if (Number($("seek").value)!==position) $("seek").value=position;
+  }
+  if (Number($("cut").max)!==frontier) $("cut").max=frontier;
+  setFlag($("retake"),"disabled",wholeSongModel()||!modelReady||!isReady);
   buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);
@@ -252,6 +293,65 @@ function onScore(model, edited) {
 const player = new AudioPlayer($("waveform"), showAudio);
 const score = new Score($("roll"),showScore,onScore,error);
 const scoreWorker = new Worker("/score-worker.js");
+
+// Some mobile browsers report a running AudioContext even when its output is silent.
+// Only export an MP3 on request. A blob lets the system player seek without making
+// byte-range requests against the service's one-shot download endpoint.
+function setupNativePlayback() {
+  const panel = $("native-player");
+  const audio = $("native-audio");
+  const status = $("native-status");
+  let request, url;
+
+  function clear() {
+    request?.abort();
+    request = null;
+    status.textContent = "";
+    audio.hidden = true;
+    if (url) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      URL.revokeObjectURL(url);
+      url = null;
+    }
+  }
+
+  // The native controls require a deliberate tap. Never start both outputs.
+  audio.onplay = () => {
+    if (url && !audio.paused) {
+      autoplay = false;
+      player.pause();
+    }
+  };
+  player.beforePlay = () => {
+    if (!audio.paused) audio.pause();
+  };
+  panel.ontoggle = async () => {
+    clear();
+    if (!panel.open || panel.hidden || !active) return;
+    const current = new AbortController();
+    request = current;
+    status.textContent = t("player.preparing");
+    try {
+      const response = await fetch(`/api/sessions/${active.id}/mp3`, {signal:current.signal});
+      if (!response.ok) throw new Error(t("error.request", {status:response.status}));
+      const blob = await response.blob();
+      if (current.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      audio.src = url;
+      audio.hidden = false;
+      status.textContent = "";
+    } catch (e) {
+      if (!current.signal.aborted) status.textContent = e.message;
+    }
+  };
+  return () => {
+    panel.open = false;
+    clear();
+  };
+}
+const resetNativePlayback = setupNativePlayback();
 
 function requestScore(source, closed, token) {
   if (!source || score.edited || (score.finished && score.source===source)) return;
@@ -338,6 +438,8 @@ function setupVolume() {
     button.dataset.level = !level ? "off" : level <= 50 ? "low" : "high";
     mute.setAttribute("aria-pressed", String(level === 0));
     player.setVolume(level / 100);
+    $("native-audio").muted = level === 0;
+    $("native-audio").volume = level / 100;
     score.setVolume(level / 100);
   }
   function change(level) {
@@ -426,7 +528,14 @@ $("nudge-go").onclick=settleNudge;        // the link opens in its own tab
 $("nudge-never").onclick=settleNudge;
 $("nudge-later").onclick=hideNudge;
 // Saving a song to a file is a good moment as well.
-$("download").addEventListener("click",()=>nudge("star","song"));
+$("download").addEventListener("click",event=>{
+  nudge("star","song");
+  // Give the native Save As dialog a title before the first HTTP request.
+  const link=event.currentTarget;
+  if (DESKTOP_CLIENT && link.href) {
+    link.hash=new URLSearchParams({title:active?.song?.title||""}).toString();
+  }
+});
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
@@ -694,6 +803,22 @@ function showSongSource(options) {
   if(options) source.append(songSource(options));
   // Uploaded audio has an internal placeholder seed, not a generation seed.
   $("seed").textContent=options?.seed!=null && options.upload==null ? t("now.seed",{seed:options.seed}) : "";
+}
+
+// The library can show speech while a music model is loaded, and vice versa.
+function showTaskDetails(options, info) {
+  const current=info?.audio_kind||"music";
+  const kind=options ? options.audio_kind||"music" : current;
+  const music=kind==="music";
+  const heading=$("now-title");
+  heading.dataset.i18n=music?"now.title":"task."+kind;
+  heading.textContent=t(heading.dataset.i18n);
+  const label=$("song-caption").closest("section").querySelector("h3");
+  label.dataset.i18n=kind==="tts"?"task.text":kind==="sfx"?"task.effect":"meta.caption";
+  label.textContent=t(label.dataset.i18n);
+  $("song-lyrics").closest("section").hidden=!music;
+  for(const id of ["metadata","export-inputs","song-prompt-save"]) $(id).hidden=!music;
+  $("reuse-inputs").hidden=kind!==current;
 }
 
 // Days the user folded away, by their heading text.
@@ -1021,7 +1146,17 @@ function planFields(plan) {
 
 function saveGenerationInputs(options,title) {
   const data=generationInputFile(options);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const json=JSON.stringify(data,null,2)+"\n";
+  const file=new Blob([json],{type:"application/json"});
+  // A blob URL belongs to this WebView. A compatible desktop shell saves the
+  // JSON directly, without an HTTP request or native IPC access for the page.
+  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_inputs")==="1") {
+    if (file.size>65536) throw new Error(t("inputs.invalid"));
+    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),json});
+    location.assign("/__desktop/inputs#"+fragment);
+    return;
+  }
+  const url=URL.createObjectURL(file);
   const link=document.createElement("a");
   link.href=url;
   link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";
@@ -1063,14 +1198,10 @@ $("export-form").onclick=()=>{
     error("");
   } catch(e) { error(e.message); }
 };
-$("import-inputs").onclick=()=>$("inputs-file").click();
-$("inputs-file").onchange=async(event)=>{
-  const file=event.target.files[0];
-  event.target.value="";
-  if(!file) return;
+async function importGenerationInputs(file) {
   try {
     if(file.size>65536) throw new Error(t("inputs.invalid"));
-    const options=readGenerationInputFile(await file.text(),lastInfo?.lora);
+    const options=readGenerationInputFile(await file.text().catch(()=>""),lastInfo?.lora);
     if(wholeSongModel()) throw new Error(t("inputs.direct_only"));
     reference=null;
     showReference();
@@ -1080,7 +1211,30 @@ $("inputs-file").onchange=async(event)=>{
     applyGenerationInputs(options);
     error(t("inputs.imported"));
   } catch(e) { error(e.message); }
+}
+$("import-inputs").onclick=()=>$("inputs-file").click();
+$("inputs-file").onchange=(event)=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if(file) importGenerationInputs(file);
 };
+// A file dropped on the page is imported as if chosen with the button, instead of
+// the browser opening it. A drop target that takes files of its own calls
+// preventDefault first and keeps the drop. A library song dragged by its cover
+// can carry the image as a file, so its drag is left alone.
+window.addEventListener("dragover",(e)=>{
+  const {types}=e.dataTransfer;
+  if(!types.includes("Files")||types.includes(SONG_TYPE)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect="copy";
+});
+window.addEventListener("drop",(e)=>{
+  const {types}=e.dataTransfer;
+  if(e.defaultPrevented||!types.includes("Files")||types.includes(SONG_TYPE)) return;
+  e.preventDefault();
+  const file=e.dataTransfer.files[0];
+  if(file) importGenerationInputs(file);
+});
 
 function changeState(state) {
   currentState=state;
@@ -1089,6 +1243,8 @@ function changeState(state) {
   const busy=["queued","running","pausing"].includes(state);
   showGenerate();
   $("delete-song").disabled=!active||busy;
+  $("native-player").hidden = !active || $("download-box").hidden ||
+    !["complete","stopped"].includes(state) || !(player.frontier > 0 || active.samples > 0);
   $("initialize-model").disabled=busy||!modelReady;
   $("weight-bits").disabled=busy||!modelReady;
   $("pause").disabled=!modelReady||(state!=="paused"&&state!=="running");
@@ -1145,6 +1301,38 @@ function setMetadata(metadata) {
   // The language model may rewrite the description; show what the song was made from.
   if(metadata.caption) $("song-caption").textContent=metadata.caption;
 }
+// Uploads have no generated plan. Use the saved ABC and audio length both
+// after transcription and on replay, without turning them into model inputs.
+function showUploadMetadata(version, abc, seconds) {
+  if (!version.options?.upload || active!==version) return;
+  if (Number.isFinite(seconds) && seconds>0) version.uploadSeconds=seconds;
+  const values={duration:version.uploadSeconds};
+  for (const line of abc.split(/\r?\n/)) {
+    const field=line.split("%",1)[0].trim();
+    if (!field) continue;
+    if (!/^[A-Za-z]:/.test(field)) break;
+    const meter=field.match(/^M:\s*([1-9]\d*\/[1-9]\d*)$/);
+    if (meter) values.timesignature=meter[1];
+    const tempo=field.match(/^Q:\s*(?:(\d+)\/(\d+)\s*=\s*)?(\d+(?:\.\d+)?)$/);
+    if (tempo) {
+      const bpm=Number(tempo[3])*(tempo[1] ? 4*tempo[1]/tempo[2] : 1);
+      if (Number.isFinite(bpm) && bpm>0) values.bpm=Number(bpm.toFixed(1));
+    }
+    if (field.startsWith("K:")) {
+      const key=field.match(/^K:\s*([A-G])([#b]?)\s*(m|min|minor|maj|major)?$/);
+      if (key) {
+        const mode=["m","min","minor"].includes(key[3])?"minor":"major";
+        values.keyscale=key[1]+key[2].replace("b","♭")+" "+mode;
+      }
+      break;
+    }
+  }
+  for (const key of metadataCells.keys()) {
+    const given=version.options[key] ?? version.plan?.[key];
+    if (given!=null && given!=="") values[key]=given;
+  }
+  setMetadata(values);
+}
 function showLyrics() {
   // An uploaded song's description and lyrics are written by the user, in place.
   const editable=Boolean(active?.options?.upload);
@@ -1173,6 +1361,14 @@ for(const [id,key] of [["song-caption","caption"],["song-lyrics","lyrics"]]) {
 // The states a song stays in until someone acts on it.
 const SETTLED=["complete","paused","stopped","failed"];
 
+// Audio permissions may be delayed or denied. Keep receiving the song either way.
+function startPlayback(token) {
+  autoplay=false;
+  player.setPlaying(true).catch((e)=>{
+    if (token===epoch) error(e.message);
+  });
+}
+
 // While catching up, the page follows the server's current status. Old status
 // events still finish the audio stream, but must not change the controls.
 async function consume(event, version, token, replay=false) {
@@ -1182,8 +1378,9 @@ async function consume(event, version, token, replay=false) {
       changeState(event.status);
     }
     // A song that ended or paused before its first window was complete plays what it has.
-    if (autoplay&&event.status!=="running"&&player.frontier>0) { autoplay=false; player.toggle(); }
+    if (autoplay&&event.status!=="running"&&player.frontier>0) startPlayback(token);
     if (event.status==="complete"||event.status==="stopped") {
+      if(version.options?.upload) showUploadMetadata(version,rawABC,event.samples/48000);
       player.finish();
       // The finished song gets its final cover, drawn from its audio.
       api(`/api/sessions/${version.id}`).then((response)=>response.json()).then((saved)=>{
@@ -1216,13 +1413,15 @@ async function consume(event, version, token, replay=false) {
     if(submitted && !scoreShown) {
       scoreShown=true;
       $("score-panel").open=true;
-      $("score-panel").scrollIntoView({behavior:"smooth",block:"start"});
+      $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
     }
     rawABC=event.text.replace(/<\/?a?b?c?$/,"");
+    if(version.options?.upload) showUploadMetadata(version,rawABC);
     requestScore(rawABC,false,token);
   }
   if (event.event==="abc_final") {
     rawABC=event.text;
+    if(version.options?.upload) showUploadMetadata(version,rawABC);
     requestScore(rawABC,true,token);
   }
   if (event.event==="stage_end") {
@@ -1275,8 +1474,7 @@ async function consume(event, version, token, replay=false) {
       player.append(start,end,values);
       showAudio(player.state,player.position,player.frontier);
       if(autoplay && startsPlayback(event,windowDecoded,end===event.end,version.options.model)) {
-        autoplay=false;
-        await player.toggle();
+        startPlayback(token);
       }
     }
     if (!event.retained) mark("audio_playable");
@@ -1343,6 +1541,7 @@ function displayVersion(version, fresh=false) {
   else $("download").removeAttribute("href");
   $("download-box").hidden=!version||planOnly(version);
   showSongSource(version?.options);
+  showTaskDetails(version?.options,lastInfo);
   $("trace").replaceChildren();
   timeline=[]; firstAudio=undefined; windowDecoded=false;
   drawTimeline();
@@ -1363,6 +1562,7 @@ function displayVersion(version, fresh=false) {
   scoreTranscribed=false;
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
+  resetNativePlayback();
   player.reset(); score.reset();
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
@@ -1402,6 +1602,11 @@ $("form").addEventListener("submit",(e)=>{
   if(reference.direct) { startSong({reference_id:reference.id,abc:false,music:true}); return; }
   if(!reference.abc) return;
   const extra={score:reference.abc,abc:true,music:true};
+  // Another voice can sing it: a man's song an octave or a fourth higher for a woman, a
+  // woman's lower for a man. "o" moves the vocal line by octaves, "s" the whole score by semitones.
+  const shift=$("reference-voice").value, amount=Number(shift.slice(1))||0;
+  if(shift[0]==="o"&&amount) extra.score_octaves=amount;
+  if(shift[0]==="s"&&amount) extra.score_semitones=amount;
   if(!$("form").elements.duration.value) {
     extra.duration=lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(reference.seconds))) :
       Math.round(reference.seconds*100)/100;
@@ -1411,6 +1616,7 @@ $("form").addEventListener("submit",(e)=>{
 // Use the same inputs for preview, generation and draft export.
 function formRequest(form) {
   const values=Object.fromEntries(new FormData(form));
+  if(lastInfo?.model==="audiocpp") values.audiocpp_options=audioTaskOptions();
   values.abc=values.output!=="audio";
   values.music=values.output!=="score";
   delete values.output;
@@ -1588,6 +1794,16 @@ const MODEL_ICONS={
 // Use the running service only. A pending Settings edit or a song from the
 // library can refer to a different generator.
 function generationModel(info) {
+  if(info.model==="audiocpp") {
+    const id=info.audiocpp||"audio.cpp";
+    const names={supertonic:"Supertonic 3","moss-sfx":"MOSS SoundEffect v2",
+      "flash-q4":"Flash · Q4","flash-q8":"Flash · Q8","flash-f16":"Flash · F16"};
+    const kokoro=id.match(/^cpp-tts-kokoro_82m_(q8_0|bf16)$/);
+    if(kokoro) return {label:"Kokoro 82M · "+kokoro[1].toUpperCase(),path:"audio.cpp"};
+    const label=names[id]||id.replace(/^cpp-(tts|sfx|music)-/,"").replaceAll("_"," ")
+      .replace(/\b[a-z]/g,char=>char.toUpperCase()).replace(/\bTts\b/g,"TTS");
+    return {label,path:info.family||"audio.cpp"};
+  }
   if(info.model==="ace-step-1.0") {
     return {label:"ACE-Step 1.0", path:"UMT5 → DiT → MusicDCAE + Vocoder"};
   }
@@ -1609,26 +1825,33 @@ function generationModel(info) {
   return null;
 }
 
-const BACKEND_NAMES={vllm:"vLLM",mlx:"MLX",pytorch:"PyTorch",cpp:"C++",nanovllm:"nano-vLLM",transformers:"Transformers"};
+const BACKEND_NAMES={audiocpp:"audio.cpp",vllm:"vLLM",mlx:"MLX",pytorch:"PyTorch",cpp:"C++",nanovllm:"nano-vLLM",transformers:"Transformers"};
 function showRunningModel(info) {
   const model=generationModel(info);
   const button=$("generation-model");
   const details=$("model-details");
   const lora=$("lora-open");
-  lora.hidden=!model && info.readiness!=="failed";
+  lora.hidden=info.model==="audiocpp"||(!model && info.readiness!=="failed");
   lora.textContent=info.lora ? "LoRA · "+info.lora.name : "LoRA ＋";
   lora.title=info.lora ? lora.textContent+" × "+info.lora.scale : "LoRA";
   lora.className=info.lora ? "active" : "";
   button.hidden=!model;
   if(!model) {
+    if(previewTask) return;
     button.setAttribute("aria-expanded","false");
     $("model-switcher").hidden=true;
     return;
   }
   button.textContent=model.label;
+  const licenses=$("model-license-links");
+  const key=[info.model,info.family,info.step_vae,model.label].join("/");
+  if(licenses.dataset.model!==key) {
+    licenses.replaceChildren(...modelLicenses.running(info,model.label));
+    licenses.dataset.model=key;
+  }
   const backends=[...new Set([info.lm_backend,info.audio_backend].filter(Boolean))];
   const runtime=backends.map(name=>BACKEND_NAMES[name]||name).join(" / ");
-  details.textContent=[model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean).join(" · ");
+  details.textContent=[...new Set([model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean))].join(" · ");
 }
 // Offer complete local recipes only. In particular, never pair an installed
 // 1.5 LM with a DiT or VAE that would require a download.
@@ -1641,11 +1864,24 @@ function installedChoices(found, launch) {
     choices.push({model:"ace-step-1.5",step_lm,step_dit,step_vae});
   }
   if (found.step10) choices.push({model:"ace-step-1.0"});
+  const catalog=found.audiocpp;
+  if(catalog?.versions.length) {
+    // Keep the user's explicit build when switching tasks. Without a pin,
+    // a custom build needs one deliberate choice in Advanced settings first.
+    const version=catalog.versions.includes("external")?"external":
+      launch.audiocpp_version||launch.saved?.audiocpp_version||catalog.recommended;
+    if(catalog.versions.includes(version)) {
+      for(const id of catalog.supported?.[version]||Object.keys(catalog.models)) {
+        choices.push({model:"audiocpp",audiocpp:id});
+      }
+    }
+  }
   return choices;
 }
 
 function switchLabel(choice) {
   const {label}=generationModel(choice);
+  if (choice.model==="audiocpp") return label+" · audio.cpp";
   if (choice.model!=="ace-step-1.5") return label;
   const vae=choice.step_vae==="scragvae" ? "ScragVAE" : t("settings.official")+" VAE";
   return [label, choice.step_lm+" LM", vae].join(" · ");
@@ -1681,9 +1917,70 @@ function confirmSwitch(choice, launch) {
 }
 
 let modelScan=0;
-$("generation-model").onclick=async()=>{
+let previewTask=null;
+const taskDrafts=new Map();
+
+function storeDraft(kind,caption,lyrics,seed) {
+  try {
+    sessionStorage.setItem(draftKey+"-"+kind,JSON.stringify({caption,lyrics,seed}));
+  } catch { /* In-memory drafts still work without session storage. */ }
+}
+
+// A tab can be explored before its model is installed. During preview the
+// current engine stays loaded and its Generate button cannot submit the draft.
+function translateDraft(kind) {
+  const label=kind==="tts"?"task.text":kind==="sfx"?"task.effect":"compose.caption";
+  $("draft-label").textContent=t(label);
+  $("draft-caption").placeholder=t("create."+kind+"_hint");
+}
+
+function showTask(kind) {
+  const running=lastInfo?.audio_kind||"music";
+  const preview=kind!==running;
+  previewTask=preview ? kind : null;
+  $("flash-edition").hidden=kind!=="music" || lastInfo?.model!=="flash";
+  for(const tab of document.querySelectorAll("#create-tasks button")) {
+    tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
+  }
+  $("compose-tools").hidden=$("form").hidden=preview;
+  $("task-preview").hidden=!preview;
+  if(!preview) {
+    ++modelScan;
+    $("model-switcher").hidden=true;
+    $("generation-model").setAttribute("aria-expanded","false");
+    return;
+  }
+  let saved=taskDrafts.get(kind);
+  if(!saved) {
+    try {
+      saved=JSON.parse(sessionStorage.getItem(draftKey+"-"+kind));
+    } catch { /* Storage can be disabled in private windows. */ }
+  }
+  saved ||= {};
+  translateDraft(kind);
+  $("draft-caption").value=saved.caption||"";
+  $("draft-lyrics").value=saved.lyrics||"";
+  $("draft-words").hidden=kind!=="music";
+  openTaskModels(kind,true);
+}
+
+for(const tab of document.querySelectorAll("#create-tasks button")) {
+  tab.onclick=()=>showTask(tab.dataset.task);
+}
+$("task-preview").oninput=()=>{
+  if(!previewTask) return;
+  const draft={caption:$("draft-caption").value,lyrics:$("draft-lyrics").value};
+  taskDrafts.set(previewTask,draft);
+  storeDraft(previewTask,draft.caption,draft.lyrics,"-1");
+};
+$("generation-model").onclick=()=>openTaskModels(lastInfo?.audio_kind||"music",false);
+async function openTaskModels(requested,preview) {
   const panel=$("model-switcher");
-  panel.hidden=!panel.hidden;
+  panel.hidden=!preview && !panel.hidden;
+  $("model-terms").hidden=preview;
+  $("model-details").hidden=preview;
+  const add=$("add-task-model");
+  add.hidden=true;
   $("generation-model").setAttribute("aria-expanded",String(!panel.hidden));
   const scan=++modelScan;
   if (panel.hidden) return;
@@ -1700,14 +1997,33 @@ $("generation-model").onclick=async()=>{
     }
     const found=await (await api("/api/models/installed")).json();
     if (scan!==modelScan) return;
+    add.hidden=!DESKTOP_CLIENT;
+    add.onclick=()=>{
+      const {caption,lyrics,seed}=$("form").elements;
+      storeDraft(lastInfo?.audio_kind||"music",caption.value,lyrics.value,seed.value);
+      location.assign("/__desktop/setup?task="+requested);
+    };
     status.textContent="";
     const current={model:"flash",step_vae:"official",...launch};
-    for (const choice of installedChoices(found,launch)) {
+    const choices=installedChoices(found,launch);
+    const task=choice=>choice.model==="audiocpp"?found.audiocpp.models[choice.audiocpp]:"music";
+    const matching=choices.filter(choice=>task(choice)===requested);
+    if(!matching.length) status.textContent=t("create.missing");
+    let previous;
+    for (const choice of matching) {
+      const source=choice.model==="audiocpp"?"audio.cpp":"ACE Music";
+      if(previous!==source) {
+        const heading=document.createElement("h4");
+        heading.textContent=source;
+        list.append(heading);
+      }
+      previous=source;
       const row=document.createElement("button");
       row.type="button";
       row.dir="ltr";
       const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
-      row.append(logo.cloneNode(),switchLabel(choice));
+      if(logo) row.append(logo.cloneNode());
+      row.append(choice.model==="audiocpp"?generationModel(choice).label:switchLabel(choice));
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
         row.setAttribute("aria-current","true");
         row.disabled=true;
@@ -1785,11 +2101,11 @@ $("lora-open").onclick=async()=>{
   }
 };
 
-const wholeSongModel=()=>["ace-step-1.5","yue2","ace-step-1.0"].includes(lastInfo?.model);
+const wholeSongModel=()=>["ace-step-1.5","yue2","ace-step-1.0","audiocpp"].includes(lastInfo?.model);
 // Only offer playback modes supported by both the model and the service.
 function supportsStreaming(info) {
   if (!info?.model || info.model === "flash") return true;
-  return info.model === "ace-step-1.5" && info.streaming === true;
+  return ["audiocpp","ace-step-1.5"].includes(info.model) && info.streaming === true;
 }
 function showGenerationControls(info) {
   const whole=wholeSongModel();
@@ -1809,7 +2125,7 @@ function showGenerationControls(info) {
   form.elements.streaming.dataset.model=whole?info.model:"";
   $("streaming-choice").hidden=!supportsStreaming(info);
   $("flash-output").hidden=!supportsStreaming(info) && !native;
-  $("reference").hidden=step10;
+  $("reference").hidden=step10||info.model==="audiocpp";
   for (const id of ["output-choice","flash-sampling","profile-open"]) $(id).hidden=whole;
   $("flash-sampling").disabled=whole;
   $("plan-fields").disabled=whole;
@@ -1819,7 +2135,7 @@ function showGenerationControls(info) {
   $("input-files").hidden=whole;
   for(const name of ["concurrency","bpm","keyscale","timesignature"]) {
     const field=form.elements.namedItem(name);
-    field.disabled=name==="concurrency"?whole:native||step10;
+    field.disabled=name==="concurrency"?whole:native||step10||info.model==="audiocpp";
     field.closest("label").hidden=field.disabled;
   }
   for (const input of [form.elements.duration,form.elements.max_duration]) {
@@ -1828,15 +2144,119 @@ function showGenerationControls(info) {
     input.step=whole?"1":".01";
   }
   if(whole) form.elements.duration.min="-1";
+  if(info.model==="audiocpp") audioTaskFields(info);
   showOutput();
 }
+const draftKey="acemusic-restart-draft";
+let draftTask=null;
+function restoreTaskDraft(kind) {
+  if(draftTask===kind) return;
+  draftTask=kind;
+  try {
+    const draft=JSON.parse(sessionStorage.getItem(draftKey+"-"+kind));
+    sessionStorage.removeItem(draftKey+"-"+kind);
+    if (draft) {
+      for (const name of ["caption","lyrics","seed"]) $("form").elements[name].value=draft[name];
+    }
+  } catch { /* Storage can be disabled in a private window. */ }
+}
+
+// The common form submits one task. Only backend-advertised, typed controls
+// are included in its nested options. Never accept model-provided HTML.
+function audioTaskFields(info) {
+  const form=$("form"), box=$("audio-task-fields");
+  const kind=info.audio_kind||"music";
+  const music=kind==="music";
+  const caption=form.elements.caption;
+  const lyrics=form.elements.lyrics;
+  const title=kind==="tts"?"task.text":kind==="sfx"?"task.effect":"compose.caption";
+  $("compose-title").dataset.i18n="task."+kind;
+  $("compose-title").textContent=t("task."+kind);
+  const label=caption.closest("label").querySelector("span");
+  label.dataset.i18n=title;
+  label.textContent=t(title);
+  caption.placeholder=music?t("compose.caption.placeholder"):t("create."+kind+"_hint");
+  lyrics.closest("label").hidden=lyrics.disabled=!info.supports_lyrics;
+  for(const id of ["random","prompts-open","prompt-save"]) $(id).hidden=!music;
+  $("plan-editor").hidden=!info.supports_duration;
+  for(const name of ["duration","max_duration"]) {
+    const input=form.elements[name];
+    input.closest("label").hidden=input.disabled=!info.supports_duration || name==="max_duration";
+  }
+  form.elements.duration.max=String(info.duration_max||600);
+  if(info.duration_default>0) form.elements.duration.placeholder=String(info.duration_default);
+  // Polls must not reset edits, focus or the selected speaker.
+  const signature=JSON.stringify([info.audiocpp,info.audiocpp_version,info.audiocpp_fields,language]);
+  if(box.dataset.signature===signature) return;
+  const previous=box.dataset.recipe===info.audiocpp ? audioTaskOptions() : {};
+  box.dataset.signature=signature;
+  box.dataset.recipe=info.audiocpp;
+  box.replaceChildren();
+  const names={instruct:"create.tone",voice_id:"task.voice",speed:"task.speed",negative_prompt:"task.negative",
+    language:"meta.language",temperature:"sampling.temperature",top_k:"sampling.top_k",
+    num_inference_steps:"task.steps",num_steps:"task.steps",loop_depth:"settings.loop_depth",
+    guidance_scale:"compose.cfg",sampler_mode:"compose.sampler",generate_score:"task.score",
+    stream_chunk_policy:"task.window",stream_frames_per_event:"task.frames",enable_thinking:"task.thinking"};
+  for(const [key,spec] of Object.entries(info.audiocpp_fields||{})) {
+    const row=document.createElement("label");
+    const title=document.createElement("span");
+    title.textContent=names[key]?t(names[key]):key.replaceAll("_"," ");
+    const input=document.createElement(spec.type==="enum"?"select":"input");
+    input.dataset.option=key;
+    input.dataset.kind=spec.type;
+    const value=previous[key]??spec.default;
+    if(spec.type==="enum") {
+      if(value==null) input.add(new Option(t("compose.auto"),""));
+      for(const v of spec.values) input.add(new Option(v,v));
+    } else if(spec.type==="bool") {
+      row.className="switch";
+      input.type="checkbox";
+      input.checked=Boolean(value);
+    } else if(spec.type==="string") {
+      input.type="text";
+      input.maxLength=spec.max_length;
+    } else {
+      Object.assign(input,{type:"number",step:spec.type==="int"?"1":"any",min:spec.min,max:spec.max});
+      input.placeholder=t("compose.auto");
+    }
+    if(spec.type!=="bool") input.value=value??"";
+    row.append(title,input);
+    box.append(row);
+  }
+  box.hidden=!box.childElementCount;
+}
+
+function audioTaskOptions() {
+  const options={};
+  for(const field of $("audio-task-fields").querySelectorAll("[data-option]")) {
+    const {option,kind}=field.dataset;
+    if(kind==="bool") options[option]=field.checked;
+    else if(field.value!=="") options[option]=["int","float"].includes(kind)?Number(field.value):field.value;
+  }
+  return options;
+}
+
 function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
   if(lastInfo?.model!==info.model) reference=null;
   lastInfo=info;
+  if(info.readiness==="ready") {
+    restoreTaskDraft(info.audio_kind||"music");
+    showTaskDetails(active?.options,info);
+  }
   showGenerationControls(info);
   showReference();
   showRunningModel(info);
+  const kind=info.audio_kind||"music";
+  $("engine-source").textContent=info.model==="audiocpp"?"audio.cpp":"ACE Music";
+  $("form").dataset.task=kind;
+  $("flash-edition").hidden=Boolean(previewTask) || info.model!=="flash";
+  if(!previewTask || previewTask===kind) {
+    if(previewTask) showTask(kind);
+    for(const tab of document.querySelectorAll("#create-tasks button")) {
+      tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
+    }
+  }
   const readiness=info.readiness??"ready";
   modelReady=mode==="live"&&readiness==="ready";
   // What is loaded, as the service reports it: in the bar an icon and a short value each,
@@ -2002,6 +2422,11 @@ function renderText() {
   showGenerationProgress();
   // Text that depends on state is set by the code that owns the state.
   if(lastInfo) showModelReadiness(lastInfo); else changeState(currentState);
+  if(previewTask) {
+    // Keep unsent input, focus and selection intact across a language change.
+    translateDraft(previewTask);
+    openTaskModels(previewTask,true);
+  }
   showAudio(...audioView);
   showScore(score.wanted?"playing":"paused",score.position,score.model?.limit||0);
   drawTimeline();
@@ -2011,7 +2436,6 @@ function renderText() {
   if(mode==="live") loadHistory();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
-applyStatic();
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
@@ -2126,6 +2550,7 @@ async function songScore(id, retry) {
   const body=await response.json().catch(()=>({}));
   if(response.status===409&&body.install) { error(""); askInstall(retry); return null; }
   if(!response.ok) throw new Error(body.error||t("error.request",{status:response.status}));
+  if(active?.id===id && active.options?.upload) showUploadMetadata(active,body.abc,body.seconds);
   return body;
 }
 // "Cover" on the current song: show its score, transcribing it first when it has none.
@@ -2141,7 +2566,7 @@ async function showSongScore() {
     if(result.source!=="song") scoreTranscribed=true;
     score.update(result.abc,true,false);
     $("score-panel").open=true;
-    $("score-panel").scrollIntoView({behavior:"smooth",block:"start"});
+    $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
     error(t(result.source==="song"?"cover.own":"cover.ready",{took:result.transcribe_seconds}));
   } catch(e) { error(e.message); }
   finally { showScoreActions(); }
@@ -2169,7 +2594,12 @@ function showReference() {
   $("yue2-direct").disabled=cover;
   slot.dataset.filled=String(Boolean(reference));
   $("reference-clear").hidden=!reference;
+  // Touch browsers have no drag & drop: the button is the only way in there.
+  $("reference-upload").hidden=Boolean(reference);
   $("output-choice").hidden=wholeSongModel()||Boolean(reference);
+  // Only a cover that follows a score can move it to another voice's register.
+  $("reference-voice-row").hidden=!reference?.abc;
+  if(!reference) $("reference-voice").value="0";
   if(reference) $("reference-name").textContent=reference.title;
   else applyStatic(slot);
   const note=$("reference-note");
@@ -2180,7 +2610,7 @@ function showReference() {
   showGenerate();
 }
 async function setReference(song) {
-  if(lastInfo?.model==="ace-step-1.0") return;
+  if(["audiocpp","ace-step-1.0"].includes(lastInfo?.model)) return;
   const selected={...song,abc:"",direct:lastInfo?.model==="ace-step-1.5"};
   reference=selected;
   showReference();
@@ -2208,6 +2638,25 @@ async function setReference(song) {
   }
 }
 $("reference-clear").onclick=()=>{ reference=null; showReference(); };
+// Choose a file instead of dragging one in: iOS Safari and other touch browsers have no drag & drop.
+$("reference-upload").onclick=()=>$("reference-file").click();
+$("reference-file").onchange=async(e)=>{
+  const file=e.target.files[0];
+  e.target.value="";
+  if(!file) return;
+  $("reference-upload").disabled=true;
+  $("reference-note").textContent=t("library.uploading",{name:file.name});
+  try {
+    const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
+      "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
+      "X-Workspace":encodeURIComponent(workspace||"default")}});
+    if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
+    const version=await response.json();
+    loadHistory();
+    await setReference({id:version.id,title:version.song?.title||file.name});
+  } catch(err) { $("reference-note").textContent=serverText(err.message); }
+  finally { $("reference-upload").disabled=false; }
+};
 $("reference").addEventListener("dragover",(e)=>{
   if(!e.dataTransfer.types.includes(SONG_TYPE)) return;
   e.preventDefault();
@@ -2304,10 +2753,13 @@ function showGenerationModel(found) {
     $("step10-install").hidden=DESKTOP_CLIENT||found.step10_ready;
     $("launch-native").hidden=!native;
     $("native-install").hidden=DESKTOP_CLIENT||found.yue2_ready;
-    $("launch-flash").hidden=step||native||step10;
+    $("launch-flash").hidden=step||native||step10||model.value==="audiocpp";
     const note=$("directories-note");
     if(note.dataset.i18n!=="settings.upstream") {
-      if(step||native||step10) {
+      if(model.value==="audiocpp") {
+        delete note.dataset.i18n;
+        note.textContent="audio.cpp · "+$("audio-recipe").value;
+      } else if(step||native||step10) {
         delete note.dataset.i18n;
         note.textContent=step10?"ACE-Step 1.0 · step10/":native?"YuE2 · yue2/ + yue2/vae/":"ACE-Step 1.5 · step15/";
       } else {
@@ -2341,6 +2793,10 @@ function showGenerationModel(found) {
 const showLaunch=(found)=>{
   launchPlan=found;
   if (found.lora_error) error(t("lora.failed")+" "+found.lora_error);
+  if (found.model_restored) {
+    const log = found.log ? " " + t("model.failed.log", {path: found.log}) : "";
+    error(t("model.restored") + log);
+  }
   showGenerationModel(found);
   serviceLog=found.log||null;
   showServiceLog();
@@ -2387,6 +2843,10 @@ const launchChoices=()=>{
   const model=$("launch-model");
   if (!model.disabled && model.value) {
     shared.model=model.value;
+    if(model.value==="audiocpp") {
+      return {mode:"auto",...launchPlan.saved,...shared,audiocpp:$("audio-recipe").value,
+        audiocpp_version:$("audio-build").value};
+    }
     if (model.value==="yue2" || model.value==="ace-step-1.0") return {mode:"auto",...launchPlan.saved,...shared};
     if (model.value==="ace-step-1.5") {
       // Flash tuning remains untouched while the other family is active.
@@ -2545,7 +3005,66 @@ $("runtime-panel").addEventListener("toggle",()=>{
   if ($("runtime-panel").open) refreshRuntime();
 });
 if (stored("runtime-open")==="true") $("runtime-panel").open=true;
-$("settings-open").onclick=()=>{ $("settings-dialog").showModal(); refreshRuntime(); };
+// Builds are managed independently of ACE Music. Never select a newly
+// installed engine automatically or change the backend on an inventory refresh.
+async function showAudioEngines(launch) {
+  const engine=$("audio-backend"), recipe=$("audio-recipe"), build=$("audio-build");
+  const model=$("launch-model");
+  if(!launch) return;
+  const inventory=await (await api("/api/models/installed")).json();
+  const {versions=[],models={},supported={},recommended}=inventory.audiocpp||{};
+  const version=build.value||launch.audiocpp_version||launch.saved?.audiocpp_version||recommended;
+  function listRecipes() {
+    const selection=recipe.value||launch.audiocpp||launch.saved?.audiocpp;
+    const available=supported[build.value]||[];
+    recipe.replaceChildren();
+    for(const kind of ["music","tts","sfx"]) {
+      const group=document.createElement("optgroup");
+      group.label=t("task."+kind);
+      for(const id of available) {
+        if(kind===models[id]) group.append(new Option(id,id));
+      }
+      if(group.childElementCount) recipe.append(group);
+    }
+    if(available.includes(selection)) recipe.value=selection;
+  }
+  build.replaceChildren();
+  for(const id of versions) {
+    build.add(new Option(id===recommended?id+" · "+t("settings.runtime.mode.auto"):id,id));
+  }
+  build.value=versions.includes("external")?"external":version;
+  engine.value=model.value==="audiocpp"?"audiocpp":"auto";
+  engine.disabled=recipe.disabled=build.disabled=launch.model_source==="cli";
+  function changeEngine() {
+    const custom=engine.value==="audiocpp";
+    const available=Boolean(recipe.value&&build.value);
+    $("audio-missing").hidden=!custom||available;
+    $("audio-guide").hidden=!custom;
+    $("audio-recipe-row").hidden=!custom||!recipe.value;
+    $("audio-builds").hidden=!custom||!versions.length;
+    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide")) {
+      element.hidden=custom;
+    }
+    if(custom) model.value="audiocpp";
+    else if(model.value==="audiocpp") model.value="flash";
+    for(const radio of document.querySelectorAll('input[name="generation-model"]')) radio.checked=radio.value===model.value;
+    model.onchange();
+  }
+  listRecipes();
+  build.onchange=()=>{
+    listRecipes();
+    changeEngine();
+  };
+  recipe.onchange=()=>model.onchange();
+  engine.onchange=changeEngine;
+  changeEngine();
+}
+
+$("settings-open").onclick=()=>{
+  $("settings-dialog").showModal();
+  refreshRuntime();
+  showAudioEngines(launchPlan).catch(failure=>error(failure.message));
+};
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-command").hidden=true;
@@ -2553,6 +3072,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-setup").onclick=()=>location.assign("/__desktop/setup?add=sheet");
   $("model-setup").onclick=()=>{
     const family=$("launch-model").value;
+    if(family==="audiocpp") return location.assign("/__desktop/setup");
     const choice=family==="ace-step-1.0" ? {add:"step10"} : family==="yue2" ? {add:"yue2"} : family==="ace-step-1.5" ? stepRecipe() : {add:"flash"};
     location.assign("/__desktop/setup?"+new URLSearchParams(choice));
   };
@@ -2576,6 +3096,9 @@ const DESKTOP_CLIENT=new URLSearchParams(location.search).get("client")==="deskt
 const UPDATE_LATER_MS=24*3600*1000;
 function showUpdateStatus(state) {
   $("update-auto").checked=Boolean(state.auto);
+  // Only the desktop client can install by itself; a browser is offered the release page.
+  $("update-download-row").hidden=!DESKTOP_CLIENT;
+  $("update-download").checked=Boolean(state.auto_download);
   const status=$("update-status");
   if (!state.checked) status.textContent="";
   else if (state.error) status.textContent=t("settings.updates.failed",{error:state.error});
@@ -2609,6 +3132,10 @@ $("update-auto").onchange=async(event)=>{
   try { showUpdateStatus(await (await api("/api/update",{auto:event.target.checked})).json()); }
   catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
 };
+$("update-download").onchange=async(event)=>{
+  try { showUpdateStatus(await (await api("/api/update",{auto_download:event.target.checked})).json()); }
+  catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
+};
 $("update-check").onclick=async()=>{
   if (DESKTOP_CLIENT) { location.assign("/__desktop/update"); return; }
   const button=$("update-check");
@@ -2635,13 +3162,21 @@ api("/api/settings").then((response)=>response.json()).then((directories)=>{
     $("save-directories").disabled=true;
   }
 });
-api("/api/launch").then((response)=>response.json()).then(showLaunch).catch(()=>{});
+api("/api/launch").then((response)=>response.json()).then(launch=>{
+  showLaunch(launch);
+  if($("settings-dialog").open) return showAudioEngines(launch);
+}).catch(()=>{});
 $("save-directories").onclick=async()=>{
   // The service takes any positive share and size; the fields hold them to what vLLM accepts.
   if ($("launch-model").value==="flash" && launchMode()==="manual" && !$("launch-vllm").hidden) {
     for (const field of [$("launch-gpu_memory_utilization"),$("launch-kv_cache_mib")]) if (!field.reportValidity()) return;
   }
   const launch=launchChoices();
+  if(launch?.model==="audiocpp" && (!launch.audiocpp||!launch.audiocpp_version)) {
+    $("audio-engine").open=true;
+    $("audio-missing").hidden=false;
+    return;
+  }
   if (launch) {
     // Adapter changes are explicit in the LoRA dialog. The service preserves
     // the active adapter for this model and clears it when switching models.
@@ -2662,15 +3197,6 @@ $("save-directories").onclick=async()=>{
 
 // Keep the draft in this tab only, for one restart. A score or a reference
 // tied to the previous model must not be submitted to the next one.
-const draftKey="acemusic-restart-draft";
-try {
-  const draft=JSON.parse(sessionStorage.getItem(draftKey));
-  sessionStorage.removeItem(draftKey);
-  if (draft) {
-    for (const name of ["caption","lyrics","seed"]) $("form").elements[name].value=draft[name];
-  }
-} catch { /* Storage can be disabled in a private window. */ }
-
 function reloadAfterRestart({waitForLoRA=false}={}) {
   let failedOnce=false;
   const wait=setInterval(async()=>{
@@ -2689,7 +3215,7 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
     clearInterval(wait);
     const {caption,lyrics,seed}=$("form").elements;
     try {
-      sessionStorage.setItem(draftKey,JSON.stringify({caption:caption.value,lyrics:lyrics.value,seed:seed.value}));
+      sessionStorage.setItem(draftKey+"-"+(draftTask||"music"),JSON.stringify({caption:caption.value,lyrics:lyrics.value,seed:seed.value}));
     } catch { /* The restart still works without storage. */ }
     window.location.reload();
   },1500);

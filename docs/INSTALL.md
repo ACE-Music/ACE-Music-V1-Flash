@@ -12,6 +12,7 @@ The [README](../README.md#install) has the one-line install. This page covers wh
 | NVIDIA GPU, Linux | vLLM for the language model, PyTorch for the DiT and audio decoder | Both workers stay on the GPU. vLLM's cache and memory share are sized to the card (`--kv-cache-memory-bytes`, `--gpu-memory-utilization`). |
 | AMD GPU, Windows | the captured-graph runtime for the language model, PyTorch for the DiT and audio decoder | Language model 2.5 GiB at 4 bits, measured on an RX 9060 XT with the ROCm build of PyTorch; no C++ build and no GGUF conversion. |
 | AMD GPU, Linux | vLLM for the language model, PyTorch for the DiT and audio decoder | Both workers share the card. The service sizes vLLM's KV cache and memory share to the card (2 GiB and 0.5 of a 16 GiB one); `--lm-backend nanovllm` runs without the ROCm wheel. |
+| Hygon DCU, Linux | vLLM's DTK build for the language model, PyTorch for the DiT and audio decoder | 9.9 GB of weights on a 64 GB card; `--lm-backend nanovllm` runs without the DTK vLLM wheel. [Steps and precisions](HYGON_DCU.md). |
 | Moore Threads GPU, Linux | the MUSA build of vLLM for the language model, PyTorch for the DiT and audio decoder | Both workers share the card, and the released DSpark drafter is used by default. Language model weights 3.95 GiB at bfloat16 and 2.49 GiB at FP8, plus the 2.9 GB drafter, on an MTT S5000; no C++ build and no GGUF conversion. [Steps and precisions](MUSA.md). |
 | NVIDIA GPU with 10 GB, Windows or Linux | the same, with `ACEMUSIC_LOW_VRAM=1` and an INT8 language model | 4.2 GiB + 4.2 GiB at once on an RTX 3080 |
 | GPU with 8 GB | the same, with `--staged` | 4.2 GiB, one worker at a time (emulated on an RTX 3080) |
@@ -27,7 +28,7 @@ Native clients prepare their Python environment with uv. Developers need Python 
 
 ## Install
 
-One line installs the `acemusic` program, its Python environment and the models for your GPU, the same steps the desktop client runs on first start:
+On a first install, one line installs the `acemusic` program, its Python environment and the models for your GPU. If a CLI already exists at the install path, the scripts replace only the program. They leave the running service, settings and models alone:
 
 ```sh
 curl -fsSL https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/install.sh | sh    # macOS (Apple silicon), Linux (x86-64)
@@ -57,6 +58,7 @@ Then install the part that matches your machine. With [uv](https://docs.astral.s
 | Windows with an NVIDIA GPU | `uv sync --extra vllm` (Python 3.13) |
 | Linux with an AMD GPU | the three commands below (Python 3.14) |
 | Windows with an AMD GPU | [AMD GPU on Windows](#amd-gpu-on-windows) below (Python 3.14) |
+| Linux with a Hygon DCU | no uv extra: prepare the DTK environment with pip first, see [Hygon DCU](HYGON_DCU.md) (Python 3.12, or 3.11 on DTK 26.04) |
 | Linux with a Moore Threads GPU | no uv extra: prepare the MUSA environment with pip first, see [Moore Threads GPU (MUSA)](MUSA.md) |
 | C++ backend | `uv sync`, then install the matching [prebuilt C++ programs](../acemusic/backend/README.md#run-the-c-backend) and prepare the GGUF weights. |
 
@@ -141,7 +143,7 @@ See the [command reference](../skills/acemusic/references/cli.md) and the [servi
 
 Apple silicon uses the same MLX environment for Flash, both ACE-Step versions and YuE2. Install the `mlx` extra from source. The model-specific Torch extras below apply to PyTorch installations. The original model files work directly. Switching backends needs no converted weights. SheetSage2 stays separate.
 
-On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM or Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On Linux with NVIDIA, ACE-Step 1.5 can automatically use an installed vLLM profile with at least 24 GiB of available GPU memory and no explicit device or staging override. Otherwise it uses Transformers. C++ and GGUF remain Flash-specific.
+On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM, and on Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On Linux with NVIDIA, ACE-Step 1.5 can automatically use an installed vLLM profile with at least 24 GiB of available GPU memory and no explicit device or staging override. Otherwise it uses Transformers. The built-in C++ backend is specific to Flash. [audio.cpp](AUDIOCPP.md) is a separate backend for compatible GGUF models. See the [model guide](MODELS.md) to choose by task.
 
 All backends read one models directory: the saved setting, otherwise `models/` in a source checkout or `~/.local/share/acemusic/models/` in a package installation. `--models` overrides it. You can also set it from the page, under the directory settings.
 
@@ -224,3 +226,10 @@ Choose **LoRA ＋** beside the running model. Browse the community on Hugging Fa
 One standard linear LoRA is active at a time. Strength defaults to 1 and must be above 0 and at most 2. Loading and unloading restart the service. Changing models clears the adapter. Songs keep their LoRA label and strength. To resume, restore the same weights and strength.
 
 For a command-line launch, use `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75`. Restart from the command line to change that choice. Flash on C++ also needs the Python `gguf` package.
+
+## If Flash fails to warm up
+
+When a model switch fails, the app restores the previous selection. Look for the service log path in the notice or in Settings. For a foreground service, check the terminal.
+
+- **Linux, NVIDIA.** For `nvcc fatal: Unknown option '--compress-mode=size'` while building FlashInfer sampling, check the compiler path in the log and run that compiler with `--version`. Flash checks `FLASHINFER_NVCC`, then `CUDA_HOME`, `CUDA_PATH` and `PATH`. If the compiler probe is inconclusive, set `VLLM_USE_FLASHINFER_SAMPLER=0` before starting a new service to try native sampling. An explicit setting takes precedence.
+- **Windows.** If the error mentions `libtorchcodec_core5.dll` and `av_channel_layout`, run `where.exe ffmpeg` and `where.exe avutil-57.dll` in the same terminal you launch from. Record the paths and `ffmpeg -version` output. If multiple installations appear, retry from a fresh terminal with only one compatible FFmpeg installation on that terminal’s PATH. Keep the original DLLs in place.

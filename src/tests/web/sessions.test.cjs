@@ -346,6 +346,51 @@ test('stage counters follow the active song and never invent a percentage for au
   assert.equal(ctx.$('generation-progress').hidden, true);
 });
 
+function uploadPage() {
+  const ctx = page(async () => json({ song: {} }));
+  ctx.active.options = { upload: 'track.wav' };
+  ctx.metadataCells = new Map(['bpm', 'keyscale', 'timesignature', 'duration', 'language'].map(key => [key, {}]));
+  Object.assign(ctx, { clock: String, rawABC: '', submitted: 0, requestScore() {} });
+  vm.runInContext(section('function metaText(', 'function showLyrics(') +
+    section('async function songScore(', 'async function showSongScore('), ctx);
+  return ctx;
+}
+
+test('saved upload events restore the initial score header and recorded length without a new plan', async () => {
+  const ctx = uploadPage();
+  await ctx.consume({event:'status', status:'complete', samples:48000*92}, ctx.active, 1, true);
+  const text = 'X:1\nM:6/8\nQ:3/8=60\nK:Bbm % intro\nCDEF|\nK:C\nQ:1/4=180';
+  await ctx.consume({event:'abc', text}, ctx.active, 1, true);
+  assert.deepEqual([...ctx.metadataCells.values()].map(cell => cell.textContent), ['90','B♭ min','6/8','92','—']);
+  assert.equal(ctx.active.plan, undefined);
+  assert.deepEqual(ctx.active.options, {upload:'track.wav'});
+});
+
+test('score replies preserve manual values and never update another song', async () => {
+  const ctx = uploadPage();
+  ctx.active.options.bpm = 98;
+  ctx.active.options.language = 'en';
+  ctx.$('song-caption').textContent = 'editing';
+  ctx.fetch = async () => ({ok:true, ...json({abc:'M:3/8\nQ:120\nK:F#', seconds:115})});
+  await ctx.songScore('A');
+  assert.deepEqual([...ctx.metadataCells.values()].map(cell => cell.textContent), ['98','F# maj','3/8','115','EN']);
+  assert.equal(ctx.$('song-caption').textContent, 'editing');
+  const late = ctx.songScore('A');
+  ctx.active = {id:'B', options:{upload:'next.wav'}};
+  ctx.showUploadMetadata(ctx.active, 'M:0/8\nQ:1/0=100\nK:Ddor', 0);
+  await late;
+  assert.ok([...ctx.metadataCells.values()].every(cell => cell.textContent === '—'));
+});
+
+test('a generated song keeps its own metadata when transcribed', async () => {
+  const ctx = uploadPage();
+  ctx.active.options = {abc:false};
+  ctx.metadataCells.get('bpm').textContent = '75';
+  ctx.fetch = async () => ({ok:true, ...json({abc:'Q:1/4=150\nK:C', seconds:20})});
+  await ctx.songScore('A');
+  assert.equal(ctx.metadataCells.get('bpm').textContent, '75');
+});
+
 test('Generate audio from a transcribed score makes a cover, not an ABC Retake', () => {
   const ctx = vm.createContext({ active: null });
   vm.runInContext(section('let scoreShown=false;', 'function showScoreActions('), ctx);
@@ -413,6 +458,108 @@ test('plan inputs and LoRA round-trip by identity, without accepting a local pat
   }
 });
 
+test('a file dropped on the page is imported like one chosen with the button', async () => {
+  const elements = new Map();
+  const listeners = {};
+  const applied = [];
+  const notices = [];
+  const ctx = vm.createContext({
+    $(id) {
+      if (!elements.has(id)) elements.set(id, { reset() {} });
+      return elements.get(id);
+    },
+    window: { addEventListener(type, fn) { listeners[type] = fn; } },
+    SONG_TYPE: 'application/x-ace-song', t: key => key, error: message => notices.push(message),
+    wholeSongModel: () => false, showReference() {}, fillSampling() {},
+    applyGenerationInputs: options => applied.push(options.caption),
+    reference: { id: 'song' }, samplingDefaults: null, lastInfo: null,
+  });
+  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs(') +
+    section('async function importGenerationInputs(', 'function changeState('), ctx);
+  const inputs = caption => ({ size: 200, text: async () => JSON.stringify({
+    format: 'acemusic-generation-inputs', version: 1, runtime: { model: 'flash' },
+    options: { caption, lyrics: '', abc: false, music: true, streaming: true, seed: 1 },
+  }) });
+  const drag = (types, files = []) => ({
+    dataTransfer: { types, files, dropEffect: 'none' }, defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  });
+
+  const over = drag(['Files']);
+  listeners.dragover(over);
+  assert.equal(over.defaultPrevented, true);
+  assert.equal(over.dataTransfer.dropEffect, 'copy');
+  // A library song dragged by its cover can carry the image as a file.
+  const song = drag(['application/x-ace-song', 'text/uri-list', 'Files'], [inputs('Cover')]);
+  listeners.dragover(song);
+  listeners.drop(song);
+  assert.equal(song.defaultPrevented, false);
+
+  const drop = drag(['Files'], [inputs('Dropped')]);
+  listeners.drop(drop);
+  await nextTurn();
+  assert.equal(drop.defaultPrevented, true);
+  assert.deepEqual(applied, ['Dropped']);
+  assert.equal(ctx.reference, null);
+  assert.equal(notices.at(-1), 'inputs.imported');
+
+  // A drop target that takes files of its own claims the drop first.
+  const claimed = drag(['Files'], [inputs('Claimed')]);
+  claimed.preventDefault();
+  listeners.drop(claimed);
+  // A folder arrives as a file that cannot be read.
+  const folder = { size: 0, text: async () => { throw new Error('NotFoundError'); } };
+  listeners.drop(drag(['Files'], [folder]));
+  await nextTurn();
+  assert.deepEqual(applied, ['Dropped']);
+  assert.equal(notices.at(-1), 'inputs.invalid');
+
+  const input = { files: [inputs('Chosen')], value: 'inputs.json' };
+  ctx.$('inputs-file').onchange({ target: input });
+  await nextTurn();
+  assert.equal(input.value, '');
+  assert.deepEqual(applied, ['Dropped', 'Chosen']);
+});
+
+test('the reference slot uploads a chosen audio file for browsers without drag & drop', async () => {
+  const elements = new Map();
+  const requests = [];
+  const references = [];
+  let refreshed = 0;
+  const ctx = vm.createContext({
+    $(id) {
+      if (!elements.has(id)) elements.set(id, { click() { this.clicked = true; } });
+      return elements.get(id);
+    },
+    t: (key, values) => key === 'library.uploading' ? `uploading ${values.name}` : key,
+    serverText: String, workspace: 'default', loadHistory() { refreshed++; },
+    setReference(song) { references.push(song); },
+    fetch: async (url, init) => {
+      requests.push([url, init.headers['X-Filename']]);
+      return { ok: true, json: async () => ({ id: 'U1', song: { title: 'My Track' } }) };
+    },
+  });
+  vm.runInContext(section('$("reference-clear").onclick', '$("reference").addEventListener("dragover"'), ctx);
+
+  ctx.$('reference-upload').onclick();
+  assert.equal(ctx.$('reference-file').clicked, true);
+
+  const input = { files: [{ name: 'track.mp3', type: 'audio/mpeg' }], value: 'track.mp3' };
+  await ctx.$('reference-file').onchange({ target: input });
+  assert.deepEqual(requests, [['/api/library/upload', 'track.mp3']]);
+  assert.equal(input.value, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(references)), [{ id: 'U1', title: 'My Track' }]);
+  assert.equal(refreshed, 1);
+  assert.equal(ctx.$('reference-upload').disabled, false);
+
+  // A refused upload reports the server's reason and leaves the slot empty.
+  ctx.fetch = async () => ({ ok: false, json: async () => ({ error: 'The audio file must be smaller than 300 MB' }) });
+  await ctx.$('reference-file').onchange({ target: { files: [{ name: 'huge.wav', type: '' }], value: '' } });
+  assert.equal(ctx.$('reference-note').textContent, 'The audio file must be smaller than 300 MB');
+  assert.equal(references.length, 1);
+  assert.equal(ctx.$('reference-upload').disabled, false);
+});
+
 test('a saved preview can be reused without changing the original session', () => {
   const ctx = vm.createContext({});
   vm.runInContext(section('function planOnly(', 'function modelScore(') +
@@ -460,4 +607,70 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
   elements.retake.onclick();
   assert.equal(calls.length, 3);
   assert.equal(errors.length, 1);
+});
+
+test('compact layouts keep the library row delete action visible', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
+  assert.ok(css.includes('.song-rate .rate:not(.row-delete) { display:none }'));
+  assert.ok(!css.includes('.song-rate { display:none }'));
+  assert.match(css, /\.song-rate \.rate:not\(\.row-delete\) \{ display:none \}\s*\.song-rate \.row-delete \{ opacity:1 \}/);
+});
+
+test('only desktop audio links carry a Save As suggestion', () => {
+  for (const desktop of [false, true]) {
+    let click;
+    const link = new URL('http://localhost/api/sessions/id/flac');
+    vm.runInNewContext(section('$("download").addEventListener("click"', "// The header's own star"), {
+      $: () => ({ addEventListener: (_, fn) => { click = fn; } }),
+      nudge() {}, DESKTOP_CLIENT: desktop, URLSearchParams,
+      active: { song: { title: '音楽 #1 & 2' } },
+    });
+    click({ currentTarget: link });
+    assert.equal(link.pathname, '/api/sessions/id/flac');
+    assert.equal(new URLSearchParams(link.hash.slice(1)).get('title'), desktop ? '音楽 #1 & 2' : null);
+  }
+});
+
+test('desktop inputs travel in the fragment and browsers keep blob downloads', () => {
+  const data = { options: { lyrics: '第一行\nTwo + # & %' } };
+  const title = 'Song #1 + 中文';
+  for (const desktop of [true, false]) {
+    let navigation, clicked;
+    const ctx = vm.createContext({
+      generationInputFile: () => data, DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      location: { search: '?client=desktop&save_inputs=1', assign: url => { navigation = url; } },
+      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
+      document: { body: { append() {} }, createElement: () => ({
+        click() { clicked = this.href; }, remove() {},
+      }) },
+    });
+    vm.runInContext(section('function saveGenerationInputs(', '$("export-inputs").onclick'), ctx);
+    ctx.saveGenerationInputs({}, title);
+    if (desktop) {
+      assert.equal(clicked, undefined);
+      const [path, fragment] = navigation.split('#');
+      assert.equal(path, '/__desktop/inputs');
+      const fields = new URLSearchParams(fragment);
+      assert.deepEqual(JSON.parse(fields.get('json')), data);
+      assert.equal(fields.get('title'), title);
+      ctx.generationInputFile = () => ({ lyrics: '长'.repeat(23000) });
+      assert.throws(() => ctx.saveGenerationInputs({}, title), /inputs.invalid/);
+    } else {
+      assert.equal(navigation, undefined);
+      assert.equal(clicked, 'blob:local');
+    }
+  }
+});
+
+test('autoplay waiting for permission does not block the next PCM range', async () => {
+  const ctx = page(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }));
+  ctx.autoplay = true;
+  ctx.windowDecoded = true;
+  ctx.active.options = {};
+  ctx.startsPlayback = () => true;
+  let attempts = 0;
+  ctx.player.setPlaying = () => { attempts++; return new Promise(() => {}); };
+  await ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
+  assert.equal(attempts, 1);
+  assert.deepEqual(ctx.player.chunks, [[0, 480000], [480000, 960000]]);
 });
