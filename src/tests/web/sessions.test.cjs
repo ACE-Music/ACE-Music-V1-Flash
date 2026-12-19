@@ -560,6 +560,43 @@ test('the reference slot uploads a chosen audio file for browsers without drag &
   assert.equal(ctx.$('reference-upload').disabled, false);
 });
 
+test('a WAV dropped on Reference uploads once, leaving library songs and inputs JSON alone', async () => {
+  const ctx = page();
+  const listeners = {}, requests = [], references = [];
+  ctx.$('reference').addEventListener = (type, fn) => { listeners[type] = fn; };
+  Object.assign(ctx, {
+    SONG_TYPE: 'application/x-ace-song', workspace: 'My workspace',
+    setReference: song => references.push(song.id),
+    fetch: async (url, init) => {
+      requests.push([url, init.body, init.headers['X-Workspace']]);
+      return {ok:true, json:async () => ({id:'upload'})};
+    },
+  });
+  vm.runInContext(section('$("reference-clear").onclick', '// Upload a song into the library.'), ctx);
+  const drop = (file, song = '') => ({
+    dataTransfer: {types: song ? [ctx.SONG_TYPE, 'Files'] : ['Files'], files:[file],
+      getData: type => type === ctx.SONG_TYPE ? song : ''},
+    defaultPrevented:false, preventDefault() { this.defaultPrevented = true; },
+  });
+  const wav = {name:'Demo.WAV', type:''};
+  const event = drop(wav);
+  listeners.dragover(event);
+  assert.equal(ctx.$('reference').dataset.over, 'true');
+  const audio = drop(wav);
+  listeners.drop(audio);
+  assert.equal(audio.defaultPrevented, true); // The page must not try to read it as JSON.
+  listeners.drop(drop(wav));
+  await nextTurn();
+  assert.deepEqual(requests, [['/api/library/upload', wav, 'My%20workspace']]);
+  assert.deepEqual(references, ['upload']);
+  const json = drop({name:'inputs.json', type:'application/json'});
+  listeners.drop(json);
+  assert.equal(json.defaultPrevented, false);
+  listeners.drop(drop(wav, JSON.stringify({id:'library'})));
+  assert.deepEqual(references, ['upload', 'library']);
+  assert.equal(requests.length, 1);
+});
+
 test('a saved preview can be reused without changing the original session', () => {
   const ctx = vm.createContext({});
   vm.runInContext(section('function planOnly(', 'function modelScore(') +
