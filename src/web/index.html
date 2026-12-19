@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/studio.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -253,6 +254,7 @@
               <button id="song-like" type="button" class="rate" data-i18n-attr="aria-label:song.like;title:song.like"></button>
               <button id="song-dislike" type="button" class="rate" data-i18n-attr="aria-label:song.dislike;title:song.dislike"></button>
               <span id="download-box" class="download" hidden><a id="download" class="link" data-i18n="now.download">下载</a><select id="download-format" data-i18n-attr="aria-label:now.format;title:now.format"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="wav">WAV</option></select></span>
+              <button id="stems-separate" type="button" disabled data-i18n="studio.stems_btn">分轨</button>
               <button id="song-score" type="button" data-i18n="song.make_cover" data-i18n-attr="title:song.make_cover.title">翻唱</button>
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
               <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
@@ -279,11 +281,37 @@
           <section><div class="text-head"><h3 data-i18n="meta.caption">描述</h3><button type="button" class="quiet copy" data-copy="song-caption" data-i18n="song.copy">复制</button></div><p id="song-caption" dir="auto"></p></section>
           <section><div class="text-head"><h3 data-i18n="compose.lyrics">歌词</h3><button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button></div><p id="song-lyrics" dir="auto"></p></section>
         </div>
+        <details class="fold" id="stems-panel" hidden>
+          <summary data-i18n="studio.stems_title">音轨分离</summary>
+          <div class="stems-toolbar">
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" class="stems-mode-tab" data-stem-mode="vocals_inst" aria-selected="true" data-i18n="studio.stems_2">人声和伴奏</button>
+              <button type="button" role="tab" class="stems-mode-tab" data-stem-mode="all" aria-selected="false" data-i18n="studio.stems_4">全部分轨</button>
+            </div>
+            <div class="stems-toolbar-right">
+              <span id="stems-time" class="figures">0:00 / 0:00</span>
+              <button type="button" id="stems-play-toggle" class="quiet" hidden data-i18n="now.play">播放</button>
+              <button type="button" id="stems-extract-btn" class="primary" data-i18n="studio.stems_extract">提取 5 音轨</button>
+            </div>
+          </div>
+          <div id="stems-empty-preview" class="stems-preview">
+            <canvas id="stems-preview-wave" class="stems-wave-canvas" width="760" height="54"></canvas>
+            <p id="stems-status" class="hint" data-i18n="studio.stems_empty">点击“提取 5 音轨”分离人声、伴奏、鼓组、贝斯与其他音轨，支持同时间轴无缝切轨与独奏/静音。</p>
+          </div>
+          <div id="stems-list" class="stems-list" hidden></div>
+        </details>
         <details class="fold" id="retake-panel"><summary data-i18n="retake.title">从某处重新生成</summary>
           <div class="retake">
             <label><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
             <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
             <button id="retake" disabled data-i18n="retake.button">从切点重新生成</button>
+          </div>
+          <div class="retake retake-patch">
+            <label><span data-i18n="studio.patch_end">终点（秒）</span><input id="patch-end" type="number" min="0" value="10" step=".1"></label>
+            <label><span data-i18n="studio.patch_src">来源歌曲 ID</span><input id="patch-src" dir="ltr" autocomplete="off"></label>
+            <label><span data-i18n="studio.patch_mode">修补轨道</span><select id="patch-mode"><option value="vocals" data-i18n="studio.stem.vocals">人声</option><option value="instrumental" data-i18n="studio.stem.instrumental">伴奏</option><option value="full" data-i18n="studio.patch_full">全轨</option></select></label>
+            <button id="patch-run" type="button" disabled data-i18n="studio.patch_btn">拼接修补</button>
+            <audio id="patch-preview" controls hidden></audio>
           </div>
         </details>
       </div>
@@ -693,5 +721,6 @@
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio-bridge.js"></script>
 </body>
 </html>
