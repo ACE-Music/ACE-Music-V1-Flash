@@ -217,10 +217,11 @@ pub fn vendor_of(device_id: &str) -> &'static str {
 /// Windows reports the AMD card's memory only here: ``AdapterRAM`` from WMI is a 32-bit field
 /// that stops at 4 GiB, while the driver publishes the real size per adapter. Virtual display
 /// adapters belong to a different class key and never appear.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub fn parse_display_adapters(rows: &[(String, String, Option<u64>)]) -> Vec<Gpu> {
     let mut seen = std::collections::HashSet::new();
-    rows.iter()
+    let mut gpus: Vec<_> = rows
+        .iter()
         .filter(|(_, _, memory)| memory.is_some())
         .filter(|(id, name, _)| seen.insert((id.clone(), name.clone())))
         .enumerate()
@@ -234,7 +235,22 @@ pub fn parse_display_adapters(rows: &[(String, String, Option<u64>)]) -> Vec<Gpu
             cuda_uuid: None,
             driver: None,
         })
-        .collect()
+        .collect();
+    // Registry order can put a small integrated Radeon ahead of the discrete
+    // card. Keep the same vendor and adapter IDs for the planner and the UI.
+    if let Some(first) = gpus
+        .iter()
+        .position(|gpu| matches!(gpu.vendor, "amd" | "nvidia"))
+        && gpus[first].vendor == "amd"
+        && let Some((largest, _)) = gpus
+            .iter()
+            .enumerate()
+            .filter(|(_, gpu)| gpu.vendor == "amd")
+            .min_by_key(|(_, gpu)| std::cmp::Reverse(gpu.total_bytes))
+    {
+        gpus.swap(first, largest);
+    }
+    gpus
 }
 
 /// The AMD card (or cards) the kernel's DRM tree lists under `drm`.
@@ -722,7 +738,34 @@ mod tests {
         assert_eq!(vendor_of(""), "unknown");
     }
 
-    #[cfg(windows)]
+    #[test]
+    fn windows_plans_for_the_larger_radeon_without_renumbering_adapters() {
+        let rows = [
+            (r"PCI\VEN_8086".into(), "Intel".into(), Some(GIB)),
+            (
+                r"PCI\VEN_1002&DEV_1".into(),
+                "Radeon iGPU".into(),
+                Some(GIB / 2),
+            ),
+            (
+                r"PCI\VEN_1002&DEV_2".into(),
+                "RX 7900 XTX".into(),
+                Some(24 * GIB),
+            ),
+            (
+                r"PCI\VEN_1002&DEV_3".into(),
+                "Other Radeon".into(),
+                Some(24 * GIB),
+            ),
+        ];
+        let gpus = parse_display_adapters(&rows);
+        assert_eq!(gpus[0].vendor, "intel");
+        assert_eq!(gpus[1].name, "RX 7900 XTX");
+        assert_eq!(gpus[1].index, 2);
+        assert_eq!(gpus[2].index, 1);
+        assert_eq!(gpus[3].index, 3);
+    }
+
     #[test]
     fn registry_adapters_keep_real_memory_and_skip_duplicates() {
         let amd = r"PCI\VEN_1002&DEV_7590&SUBSYS_2437148C&REV_C0\8&2CDB2F8E&0&000000080039";

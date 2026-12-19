@@ -290,6 +290,33 @@ pub fn decide(
                     .extend(["--gpu-memory-utilization".into(), share.to_string()]);
                 applied.insert("gpu_memory_utilization".into(), json!(share));
             }
+        } else if language_model == "nanovllm" && !flags.bits && flags.target.is_none() {
+            // Nano-vLLM packs MODELS/lm at load time. Only pass an explicit choice:
+            // otherwise a pre-packed checkpoint determines its own width.
+            let wanted = flags.precision.or_else(|| {
+                if mode == "manual" && environment("ACEMUSIC_NANOVLLM_BITS").is_none() {
+                    saved["precision"].as_str().and_then(Precision::parse)
+                } else {
+                    None
+                }
+            });
+            if let Some(precision) = wanted {
+                let bits = match precision {
+                    Precision::Int4 => Some("4"),
+                    Precision::Int8 => Some("8"),
+                    Precision::Bf16 => Some("16"),
+                    Precision::Fp8 | Precision::Mxfp8 => None,
+                };
+                if let Some(bits) = bits {
+                    launch.arguments.extend(["--bits".into(), bits.into()]);
+                    applied.insert("precision".into(), json!(precision));
+                } else {
+                    notes.push(format!(
+                        "Nano-vLLM cannot pack {}. Keeping the checkpoint default.",
+                        precision.name()
+                    ));
+                }
+            }
         }
         let set = |name: &str, value: String, launch: &mut Launch| {
             if environment(name).is_none() {
@@ -1189,6 +1216,62 @@ mod tests {
         let small = decide(&small_amd, &Flags::default(), &json!({}), &root, &|_| None);
         assert_eq!(variable(&small, "ACEMUSIC_LOW_VRAM"), Some("1"));
         assert_eq!(variable(&small, "ACEMUSIC_AUDIO_VRAM_GIB"), Some("4"));
+    }
+
+    #[test]
+    fn windows_rocm_forwards_explicit_precision_to_nanovllm() {
+        let mut amd = computer(24, Family::Unknown);
+        amd.gpus[0].vendor = "amd";
+        let root = models(&["lm"]);
+        let launch = |flags: &Flags, saved: Value, env: Option<&str>| {
+            decide(&amd, flags, &saved, &root, &|key| {
+                env.filter(|_| key == "ACEMUSIC_NANOVLLM_BITS")
+                    .map(str::to_owned)
+            })
+        };
+        let defaults = Flags::default();
+        for (precision, bits) in [("int4", "4"), ("int8", "8"), ("bf16", "16")] {
+            let saved = json!({"mode":"manual", "precision":precision});
+            let manual = launch(&defaults, saved, None);
+            assert_eq!(argument(&manual, "--bits"), Some(bits));
+            assert_eq!(argument(&manual, "--target"), None);
+            assert_eq!(manual.report["applied"]["precision"], precision);
+        }
+        let saved = json!({"mode":"manual", "precision":"int8"});
+        let cli = Flags {
+            precision: Some(Precision::Bf16),
+            ..Flags::default()
+        };
+        assert_eq!(
+            argument(&launch(&cli, saved.clone(), Some("4")), "--bits"),
+            Some("16")
+        );
+        // Leave the width to the environment or the checkpoint when appropriate.
+        for untouched in [
+            launch(&defaults, saved.clone(), Some("4")),
+            launch(&defaults, json!({}), None),
+            launch(
+                &Flags {
+                    target: Some(root.join("lm")),
+                    ..Flags::default()
+                },
+                saved.clone(),
+                None,
+            ),
+            launch(
+                &Flags {
+                    bits: true,
+                    ..Flags::default()
+                },
+                saved,
+                None,
+            ),
+        ] {
+            assert_eq!(argument(&untouched, "--bits"), None);
+        }
+        let fp8 = launch(&defaults, json!({"mode":"manual","precision":"fp8"}), None);
+        assert_eq!(argument(&fp8, "--bits"), None);
+        assert!(notes(&fp8).iter().any(|line| line.contains("fp8")));
     }
 
     #[test]
