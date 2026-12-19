@@ -521,6 +521,45 @@ test('a file dropped on the page is imported like one chosen with the button', a
   assert.deepEqual(applied, ['Dropped', 'Chosen']);
 });
 
+test('the reference slot uploads a chosen audio file for browsers without drag & drop', async () => {
+  const elements = new Map();
+  const requests = [];
+  const references = [];
+  let refreshed = 0;
+  const ctx = vm.createContext({
+    $(id) {
+      if (!elements.has(id)) elements.set(id, { click() { this.clicked = true; } });
+      return elements.get(id);
+    },
+    t: (key, values) => key === 'library.uploading' ? `uploading ${values.name}` : key,
+    serverText: String, workspace: 'default', loadHistory() { refreshed++; },
+    setReference(song) { references.push(song); },
+    fetch: async (url, init) => {
+      requests.push([url, init.headers['X-Filename']]);
+      return { ok: true, json: async () => ({ id: 'U1', song: { title: 'My Track' } }) };
+    },
+  });
+  vm.runInContext(section('$("reference-clear").onclick', '$("reference").addEventListener("dragover"'), ctx);
+
+  ctx.$('reference-upload').onclick();
+  assert.equal(ctx.$('reference-file').clicked, true);
+
+  const input = { files: [{ name: 'track.mp3', type: 'audio/mpeg' }], value: 'track.mp3' };
+  await ctx.$('reference-file').onchange({ target: input });
+  assert.deepEqual(requests, [['/api/library/upload', 'track.mp3']]);
+  assert.equal(input.value, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(references)), [{ id: 'U1', title: 'My Track' }]);
+  assert.equal(refreshed, 1);
+  assert.equal(ctx.$('reference-upload').disabled, false);
+
+  // A refused upload reports the server's reason and leaves the slot empty.
+  ctx.fetch = async () => ({ ok: false, json: async () => ({ error: 'The audio file must be smaller than 300 MB' }) });
+  await ctx.$('reference-file').onchange({ target: { files: [{ name: 'huge.wav', type: '' }], value: '' } });
+  assert.equal(ctx.$('reference-note').textContent, 'The audio file must be smaller than 300 MB');
+  assert.equal(references.length, 1);
+  assert.equal(ctx.$('reference-upload').disabled, false);
+});
+
 test('a saved preview can be reused without changing the original session', () => {
   const ctx = vm.createContext({});
   vm.runInContext(section('function planOnly(', 'function modelScore(') +
