@@ -2629,10 +2629,13 @@ async function setReference(song) {
 $("reference-clear").onclick=()=>{ reference=null; showReference(); };
 // Choose a file instead of dragging one in: iOS Safari and other touch browsers have no drag & drop.
 $("reference-upload").onclick=()=>$("reference-file").click();
-$("reference-file").onchange=async(e)=>{
+$("reference-file").onchange=(e)=>{
   const file=e.target.files[0];
   e.target.value="";
-  if(!file) return;
+  if(file) return uploadReference(file);
+};
+async function uploadReference(file) {
+  if($("reference-upload").disabled) return;
   $("reference-upload").disabled=true;
   $("reference-note").textContent=t("library.uploading",{name:file.name});
   try {
@@ -2645,9 +2648,10 @@ $("reference-file").onchange=async(e)=>{
     await setReference({id:version.id,title:version.song?.title||file.name});
   } catch(err) { $("reference-note").textContent=serverText(err.message); }
   finally { $("reference-upload").disabled=false; }
-};
+}
 $("reference").addEventListener("dragover",(e)=>{
-  if(!e.dataTransfer.types.includes(SONG_TYPE)) return;
+  const {types}=e.dataTransfer;
+  if(!types.includes(SONG_TYPE)&&!types.includes("Files")) return;
   e.preventDefault();
   $("reference").dataset.over="true";
 });
@@ -2655,9 +2659,17 @@ $("reference").addEventListener("dragleave",()=>{ delete $("reference").dataset.
 $("reference").addEventListener("drop",(e)=>{
   delete $("reference").dataset.over;
   const data=e.dataTransfer.getData(SONG_TYPE);
-  if(!data) return;
+  // A library drag can also carry its cover image. Only claim external audio
+  // files here so the page can still import dropped generation inputs.
+  if(data) {
+    e.preventDefault();
+    setReference(JSON.parse(data));
+    return;
+  }
+  const file=e.dataTransfer.files[0];
+  if(!file||(!file.type.startsWith("audio/")&&!/\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(file.name))) return;
   e.preventDefault();
-  setReference(JSON.parse(data));
+  uploadReference(file);
 });
 
 // Upload a song into the library.
