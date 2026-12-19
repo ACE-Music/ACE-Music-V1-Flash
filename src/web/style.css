@@ -933,3 +933,13 @@ body.score-expanded { overflow:hidden }
 #model-license-links a { margin-inline-start:8px; color:inherit; text-decoration:underline; text-underline-offset:3px }
 #model-license-links a:hover { color:var(--text) }
 html.reduce-motion * { scroll-behavior:auto !important; animation:none !important; transition:none !important }
+
+/* Bulk selection mode: a batch action bar above the list and a checkbox over each cover. */
+.bulk-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 10px; padding:7px 10px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface) }
+.bulk-bar #bulk-count { margin-right:auto; color:var(--dim); font-size:13px }
+#history-list .song { position:relative }
+#history-list .song-check { display:none; position:absolute; top:8px; left:8px; z-index:2; width:16px; height:16px; accent-color:var(--signal); cursor:pointer }
+#history-list.selecting .song-check { display:block }
+#history-list.selecting li.song { cursor:pointer }
+li.song.selected { background:var(--raised) }
+#history-list.selecting .song.selected { box-shadow:inset 0 0 0 1px var(--signal) }

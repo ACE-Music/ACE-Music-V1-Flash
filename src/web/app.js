@@ -708,6 +708,7 @@ async function readPcm(version, token, start, end, mix) {
 function askDeleteSong(id, name, fromHistory=false) {
   deleteDialog.dataset.session=id;
   deleteDialog.dataset.source=fromHistory ? "history" : "player";
+  $("delete-song-title").textContent=t("song.delete");
   $("delete-song-message").textContent=t("song.delete_confirm",{name});
   deleteDialog.showModal();
 }
@@ -719,6 +720,7 @@ $("delete-song-confirm").onclick=async()=>{
   if(!deleteDialog.open) return;
   const {session:id,source}=deleteDialog.dataset;
   deleteDialog.close();
+  if(source==="bulk") { await bulkDelete(); return; }
   // A history row can refer to a song with no loadable session. The service
   // rechecks queue membership when it receives the confirmed ID.
   if(source==="player" && (active?.id!==id || $("delete-song").disabled)) return;
@@ -747,9 +749,11 @@ async function deleteSong(id) {
       showSongFull(false);
       displayVersion(null);
     }
+    return true;
   } catch(e) {
     if(active?.id===id) changeState(active.status);
     error(e.message);
+    return false;
   }
 }
 $("change-cover").onclick=()=>$("cover-file").click();
@@ -842,7 +846,7 @@ async function loadHistory(append=false) {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
-    if(!append) list.replaceChildren();
+    if(!append) { list.replaceChildren(); resetRendered(); }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
@@ -863,6 +867,13 @@ async function loadHistory(append=false) {
       const title=document.createElement("span"), caption=document.createElement("span"), facts=document.createElement("span"), rating=document.createElement("span");
       li.className="song";
       li.dataset.rating=item.rating;
+      li.dataset.session=item.id;
+      const check=document.createElement("input");
+      check.type="checkbox";
+      check.className="song-check";
+      check.setAttribute("aria-label",`${t("library.select")}: ${item.title}`);
+      li.prepend(check);
+      noteRendered(item);
       li.draggable=true;
       li.addEventListener("dragstart",(e)=>{
         e.dataTransfer.setData(SONG_TYPE,JSON.stringify({id:item.id,title:item.title,seconds:item.seconds}));
@@ -945,6 +956,7 @@ async function loadHistory(append=false) {
     historyOffset+=page.sessions.length;
     historyMore=page.more;
     list.querySelectorAll(".day").forEach(showDay);
+    syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
     $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist?"history.none":"history.empty");
@@ -2406,6 +2418,7 @@ function fitLanguageMenu() {
 fitLanguageMenu();
 function renderText() {
   applyStatic();
+  refreshBulkLabels();
   fitLanguageMenu();
   showSongSource(active?.options);
   showGenerationProgress();
@@ -2425,6 +2438,130 @@ function renderText() {
   if(mode==="live") loadHistory();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
+// --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
+const rendered=new Map();          // id -> song item of every row currently listed
+const selection=new Map();         // id -> song item chosen by the user
+let selecting=false;               // in this mode a row click toggles instead of opening
+let selectAnchor=null;             // index of the last plain click, for Shift+click ranges
+
+function resetRendered() { rendered.clear(); }
+function noteRendered(item) { rendered.set(item.id,item); }
+function songRows() { return [...$("history-list").querySelectorAll("li.song")]; }
+function selectedSongs() { return [...selection.values()]; }
+
+function setSelecting(on) {
+  selecting=on;
+  if(!on) { selection.clear(); selectAnchor=null; }
+  $("select-mode").setAttribute("aria-pressed",String(on));
+  $("history-list").classList.toggle("selecting",on);
+  $("bulk-bar").hidden=!on;
+  syncSelectionUI();
+}
+
+function toggleSong(item, shift, row) {
+  const rows=songRows();
+  const index=rows.indexOf(row);
+  if(shift && selectAnchor!==null && index>=0) {
+    const [from,to]=selectAnchor<=index?[selectAnchor,index]:[index,selectAnchor];
+    for(let i=from;i<=to;i++) {
+      const listed=rendered.get(rows[i].dataset.session);
+      if(listed) selection.set(listed.id,listed);
+    }
+  } else if(selection.has(item.id)) {
+    selection.delete(item.id);
+    selectAnchor=index;
+  } else {
+    selection.set(item.id,item);
+    selectAnchor=index;
+  }
+  syncSelectionUI();
+}
+
+function syncSelectionUI() {
+  // Songs that left the list (filter, sort or a new page) leave the choice with them.
+  for(const id of [...selection.keys()]) if(!rendered.has(id)) selection.delete(id);
+  for(const row of songRows()) {
+    const on=selection.has(row.dataset.session);
+    row.classList.toggle("selected",on);
+    const check=row.querySelector(".song-check");
+    if(check) check.checked=on;
+  }
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const songs=selectedSongs();
+  $("bulk-count").textContent=t("library.selected_count",{n:songs.length});
+  $("bulk-download").textContent=t("library.download_selected",{n:songs.length});
+  $("bulk-delete").textContent=t("library.delete_selected",{n:songs.length});
+  $("bulk-download").disabled=!songs.some(item=>item.status==="complete"&&!item.orphaned);
+  $("bulk-delete").disabled=!songs.length;
+}
+
+function refreshBulkLabels() { if(selecting) updateBulkBar(); }
+
+async function bulkDownload() {
+  const format=$("download-format").value||"flac";
+  const songs=selectedSongs();
+  // Only finished songs have a file to serve; orphans lost theirs with the session.
+  const ready=songs.filter(item=>item.status==="complete"&&!item.orphaned);
+  for(const item of ready) {
+    const link=document.createElement("a");
+    link.href=`/api/sessions/${item.id}/${format}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    await new Promise(resolve=>setTimeout(resolve,350));   // one download at a time keeps the service calm
+  }
+  const skipped=songs.length-ready.length;
+  if(skipped) error(t("library.download_skipped",{n:skipped}));
+}
+
+async function bulkDelete() {
+  const songs=selectedSongs();
+  // The service refuses a song that is still being made, so never offer it.
+  const deletable=songs.filter(item=>item.orphaned||SETTLED.includes(item.status));
+  let done=0;
+  for(const item of deletable) if(await deleteSong(item.id)) done++;
+  setSelecting(false);
+  await loadHistory();
+  const failed=songs.length-done;
+  if(failed) error(t("library.bulk_delete_partial",{done,failed}));
+}
+
+$("select-mode").onclick=()=>setSelecting(!selecting);
+$("bulk-exit").onclick=()=>setSelecting(false);
+$("bulk-select-all").onclick=()=>{ for(const item of rendered.values()) selection.set(item.id,item); selectAnchor=null; syncSelectionUI(); };
+$("bulk-deselect").onclick=()=>{ selection.clear(); selectAnchor=null; syncSelectionUI(); };
+$("bulk-download").onclick=()=>{ if(!$("bulk-download").disabled) bulkDownload(); };
+$("bulk-delete").onclick=()=>{
+  const songs=selectedSongs();
+  if(!songs.length) return;
+  $("delete-song-title").textContent=t("library.delete_selected",{n:songs.length});
+  $("delete-song-message").textContent=t("library.bulk_delete_confirm",{n:songs.length});
+  deleteDialog.dataset.source="bulk";
+  deleteDialog.showModal();
+};
+$("history-list").addEventListener("click",(event)=>{
+  if(!selecting) return;
+  const row=event.target.closest?.("li.song");
+  if(!row) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const item=rendered.get(row.dataset.session);
+  if(item) toggleSong(item,event.shiftKey,row);
+},true);
+window.addEventListener("keydown",(event)=>{
+  if(!selecting||document.querySelector("dialog[open]")) return;
+  if(event.key==="Escape") setSelecting(false);
+  else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="a") {
+    event.preventDefault();
+    for(const item of rendered.values()) selection.set(item.id,item);
+    selectAnchor=null;
+    syncSelectionUI();
+  }
+});
+// --- End bulk selection ---
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
