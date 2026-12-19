@@ -20,6 +20,7 @@ use tauri::{
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 #[tauri::command]
 fn begin_setup(
@@ -183,6 +184,15 @@ fn open_launcher(app: &AppHandle, fragment: &str) {
     }
 }
 
+const WINDOW_STATE: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED);
+
+/// Save where the window is while it is still on screen; the plugin saves again at exit.
+fn remember_window(app: &AppHandle) {
+    let _ = app.save_window_state(WINDOW_STATE);
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -201,6 +211,7 @@ fn leave(app: &AppHandle) {
     }
     // Shutdown takes a few seconds and releases the models' memory; the window is gone
     // meanwhile.
+    remember_window(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
@@ -350,6 +361,13 @@ fn main() {
             show_window(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Reopen the window where it was closed, at the same size (or maximized). Visibility
+        // is left out: the window is hidden before the client quits and to the tray.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(WINDOW_STATE)
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         // The plugin's own link script would hand a target="_blank" click to IPC, which the
         // served music page may not use (it has no IPC permissions), so the click was dropped.
@@ -366,6 +384,7 @@ fn main() {
                 api.prevent_close();
                 if close_to_tray() {
                     // The client and the service stay; the tray icon brings the window back.
+                    remember_window(window.app_handle());
                     let _ = window.hide();
                 } else {
                     leave(window.app_handle());
