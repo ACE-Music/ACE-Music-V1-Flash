@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/studio.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -126,7 +127,41 @@
           <button id="export-form" type="button" class="quiet" data-i18n="inputs.export">导出生成参数 JSON</button>
         </div>
         <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
-        <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <div class="compose-lyrics-wrap">
+          <div class="field-head">
+            <label for="compose-lyrics-input" data-i18n="compose.lyrics">歌词</label>
+            <div class="field-tools">
+              <button type="button" class="icon-mini-btn" id="btn-lyrics-undo" data-i18n-attr="title:studio.ai_undo;aria-label:studio.ai_undo" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+              <button type="button" class="icon-mini-btn" id="btn-lyrics-redo" data-i18n-attr="title:studio.ai_redo;aria-label:studio.ai_redo" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+              <button type="button" id="lyrics-ai-media-open" class="quiet copy" data-i18n="studio.ai_media">图/视频配乐</button>
+            </div>
+          </div>
+          <div class="lyrics-editor-wrap">
+            <textarea id="compose-lyrics-input" dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea>
+            <div class="lyrics-ai-skeleton" id="lyrics-ai-skeleton" hidden>
+              <div class="skeleton-bar" style="width:62%;"></div>
+              <div class="skeleton-bar" style="width:84%;"></div>
+              <div class="skeleton-bar" style="width:48%;"></div>
+            </div>
+            <button type="button" class="lyrics-ai-fab" id="btn-lyrics-ai" data-i18n-attr="title:studio.ai_fab_title;aria-label:studio.ai_fab_title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.1 6.4L20.5 10.5l-6.4 2.1L12 19l-2.1-6.4L3.5 10.5l6.4-2.1L12 2z"/><circle cx="19" cy="5" r="1.4"/><circle cx="5" cy="18" r="1.2"/></svg>
+            </button>
+          </div>
+          <div id="lyrics-ai-bar" class="lyrics-ai-bar" hidden>
+            <div class="lyrics-ai-chips">
+              <button type="button" class="lyrics-ai-chip" data-i18n="studio.ai_chip_home">一首多年后回望家乡的歌</button>
+              <button type="button" class="lyrics-ai-chip" data-i18n="studio.ai_chip_cat">一首关于一只统治全家的猫的搞笑歌</button>
+              <button type="button" class="lyrics-ai-chip" data-i18n="studio.ai_chip_breakup">一首以自由收尾的温柔分手歌</button>
+            </div>
+            <div class="lyrics-ai-input-row">
+              <input type="text" id="lyrics-ai-prompt" data-i18n-attr="placeholder:studio.ai_prompt_monday" autocomplete="off">
+              <button type="button" class="lyrics-ai-send" id="btn-lyrics-ai-send" data-i18n-attr="title:studio.ai_send_title;aria-label:studio.ai_send_title">
+                <svg class="icon-send" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                <svg class="icon-stop" width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="fields" id="audio-task-fields" hidden></div>
         <div class="switches" id="flash-output">
           <fieldset class="segment" id="yue2-plan" hidden disabled role="radiogroup" aria-label="YuE2 · ABC">
@@ -470,6 +505,51 @@
         <label><span data-i18n="settings.models">模型权重目录</span><input dir="ltr" id="models-directory" type="text" spellcheck="false" autocomplete="off"></label>
         <label><span data-i18n="settings.audio">音频存放目录</span><input dir="ltr" id="audio-directory" type="text" spellcheck="false" autocomplete="off"></label>
       </section>
+      <section id="llm-settings">
+        <details class="fold llm-settings-fold" id="llm-settings-details">
+          <summary class="llm-settings-summary-row">
+            <span data-i18n="studio.llm_heading">AI 辅助模型（灵感写词 / 风格反推）</span>
+            <span class="hint" id="llm-settings-summary" data-i18n="studio.llm_unconfigured">未配置</span>
+          </summary>
+          <div class="llm-settings-body">
+            <p class="hint" style="margin:0;font-size:11.5px;line-height:1.5;" data-i18n="studio.llm_desc">
+              支持多配置切换：本地 Ollama、OpenAI 兼容端点（DeepSeek / 硅基流动 / 中转等）与 Anthropic 格式。独立保存，无需重启音乐引擎。
+            </p>
+            <div class="llm-profile-list" id="llm-profile-list"></div>
+            <div class="llm-test-banner" id="llm-test-result" hidden></div>
+            <div class="llm-form" id="llm-form" hidden>
+              <div class="llm-form-head">
+                <span id="llm-form-title" style="font-weight:600;" data-i18n="studio.llm_add_title">添加模型配置</span>
+                <button type="button" class="quiet copy" id="btn-llm-cancel" data-i18n="studio.llm_cancel">取消</button>
+              </div>
+              <div class="llm-grid-2">
+                <label><span data-i18n="studio.ai_profile_name">配置名称</span><input type="text" id="llm-name" data-i18n-attr="placeholder:studio.llm_name_ph"></label>
+                <label><span data-i18n="studio.llm_provider">接口格式</span><select id="llm-provider"><option value="ollama" data-i18n="studio.llm_provider_ollama">本地 Ollama</option><option value="openai" data-i18n="studio.llm_provider_openai">OpenAI 兼容格式</option><option value="anthropic" data-i18n="studio.llm_provider_anthropic">Anthropic 格式</option></select></label>
+              </div>
+              <label><span data-i18n="studio.llm_base_url">Base URL（自定义端点）</span><input type="text" id="llm-base-url" dir="ltr" placeholder="http://127.0.0.1:11434/v1"></label>
+              <div class="llm-grid-2">
+                <label><span id="llm-api-key-label" data-i18n="studio.llm_api_key_ollama">API Key（本地 Ollama 可留空）</span><input type="password" id="llm-api-key" dir="ltr" data-i18n-attr="placeholder:studio.llm_api_key_ph" autocomplete="off"></label>
+                <div class="llm-model-field">
+                  <div class="llm-form-head">
+                    <label for="llm-model" style="margin:0;" data-i18n="studio.llm_model_name">Model 名称</label>
+                    <button type="button" class="quiet copy" id="btn-llm-fetch-models" data-i18n="studio.llm_refresh">刷新列表</button>
+                  </div>
+                  <select id="llm-model-select" hidden></select>
+                  <input type="text" id="llm-model" dir="ltr" autocomplete="off" data-i18n-attr="placeholder:studio.llm_model_ph">
+                  <div class="llm-models-err" id="llm-models-error" hidden></div>
+                </div>
+              </div>
+              <div class="llm-form-actions">
+                <button type="button" class="quiet" id="btn-llm-test" data-i18n="studio.ai_test">测试连接</button>
+                <button type="button" class="primary" id="btn-llm-save" data-i18n="studio.ai_save">保存并启用</button>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="quiet" id="btn-llm-add" data-i18n="studio.llm_add_btn">+ 添加模型配置（Ollama / OpenAI / Anthropic）</button>
+            </div>
+          </div>
+        </details>
+      </section>
       <section id="service-settings">
         <h3 data-i18n="settings.service">服务</h3>
         <p class="hint" data-i18n="settings.stop.hint">停止后，模型占用的内存和显存会释放，这个页面不能再生成。要再用时重新打开 ACE Music，或在终端运行 acemusic service start。</p>
@@ -640,6 +720,24 @@
           </div>
   </dialog>
 
+  </dialog>
+  <dialog id="ai-dialog" class="studio-native-dialog studio-upload-modal" aria-labelledby="ai-title">
+    <button type="button" class="quiet studio-dlg-close studio-upload-close" data-i18n-attr="aria-label:prompts.close">✕</button>
+    <div class="studio-upload-head">
+      <h2 id="ai-title"><span data-i18n="studio.media_title_prefix">做一首歌给</span><br><input type="text" id="media-theme-word" class="media-theme-input" value="" data-i18n-attr="placeholder:studio.media_theme_ph;aria-label:studio.media_theme_aria" autocomplete="off"></h2>
+      <p class="hint" data-i18n="studio.media_subtitle">上传你的图片或视频，通过已配置的视觉 LLM 生成专属歌曲。</p>
+    </div>
+    <input type="file" id="media-upload-input" accept="image/*,video/*" multiple hidden>
+    <div class="studio-drop-card" id="media-upload-dropzone" tabindex="0" role="button">
+      <p id="media-upload-status" data-i18n="studio.media_drop">把视频或图片拖到这里</p>
+      <span class="hint" data-i18n="studio.media_or">或</span>
+      <span class="studio-browse-link" data-i18n="studio.media_browse">点击浏览</span>
+    </div>
+    <div class="studio-upload-foot">
+      <button type="button" id="ai-media-cfg-link" class="quiet copy" data-i18n="studio.ai_cfg">配置模型</button>
+    </div>
+  </dialog>
+
   <footer class="playbar">
     <div class="bar-song">
       <button id="bar-cover-play" type="button" class="cover-button" hidden data-i18n-attr="aria-label:now.play"><img id="bar-cover" alt=""></button>
@@ -693,5 +791,6 @@
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio-bridge.js"></script>
 </body>
 </html>
