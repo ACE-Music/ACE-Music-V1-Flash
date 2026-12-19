@@ -29,6 +29,7 @@ pub(super) struct Reply {
     pub(super) file: Option<PathBuf>,
     pub(super) remove: bool,
     pub(super) download: Option<String>,
+    pub(super) extra_headers: Vec<(String, String)>,
 }
 impl Reply {
     /// Preserve BaseHTTPRequestHandler.send_error for routes outside the JSON API.
@@ -47,6 +48,7 @@ impl Reply {
             file: None,
             remove: false,
             download: None,
+            extra_headers: vec![],
         }
     }
 
@@ -58,6 +60,7 @@ impl Reply {
             file: None,
             remove: false,
             download: None,
+            extra_headers: vec![],
         })
     }
     pub(super) fn file(path: PathBuf, media: &str, remove: bool) -> Self {
@@ -68,6 +71,7 @@ impl Reply {
             file: Some(path),
             remove,
             download: None,
+            extra_headers: vec![],
         }
     }
     pub(super) async fn response(self) -> Response {
@@ -99,6 +103,9 @@ impl Reply {
             .header("X-Page-Version", page_version());
         if let Some(download) = self.download {
             response = response.header("Content-Disposition", download);
+        }
+        for (k, v) in self.extra_headers {
+            response = response.header(k.as_str(), v.as_str());
         }
         response.body(body).unwrap()
     }
@@ -279,6 +286,7 @@ fn dispatch(
             file: None,
             remove: false,
             download: None,
+            extra_headers: vec![],
         });
     }
     if !matches!(method, "GET" | "POST") {
@@ -293,6 +301,9 @@ fn dispatch(
     } else {
         json!({})
     };
+    if let Some(reply) = super::studio::dispatch(app, method, path, &headers)? {
+        return Ok(reply);
+    }
     let header = |name| {
         headers
             .get(name)
@@ -363,6 +374,7 @@ fn dispatch(
                     "attachment; filename=\"acemusic-profile-{}.md\"",
                     report["id"].as_str().unwrap_or("latest")
                 )),
+                extra_headers: vec![],
             });
         }
         ("POST", "/api/profile/stop") => app
