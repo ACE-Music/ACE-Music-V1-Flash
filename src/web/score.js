@@ -38,7 +38,8 @@ export function inspectABC(source, closed) {
   const tune = ABCJS.parseOnly(source)[0];
   if (!tune) return null;
   const sound = tune.setUpAudio({});
-  const scale = 240 / (sound.tempo || 120);
+  // Seconds in a whole note. ABCJS counts the tempo in the metre's beat, not in quarter notes.
+  const scale = 60 / ((sound.tempo || 120) * tune.getBeatLength());
   const voices = new Map();
   for (const line of tune.lines) (line.staff || []).forEach((staff, s) => {
     (staff.voices || []).forEach((elements, v) => {
