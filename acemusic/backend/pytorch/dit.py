@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from time import perf_counter
 import warnings
+import weakref
 
 import numpy as np
 from safetensors import safe_open
@@ -172,12 +173,15 @@ class AceMusicFlashDiT:
             embedding = nn.Embedding.from_pretrained(tensors.pop(f"{prefix}.embed_tokens.weight"))
             self.encoders[name] = (embedding, tower)
             if self.park_encoders:
-                self._residents[name] = Resident(tower, self.device, pin=False)
+                pin_encoders = (not self.shared) and os.environ.get("ACEMUSIC_PIN_ENCODERS", "1") == "1"
+                self._residents[name] = Resident(tower, self.device, pin=pin_encoders, slab=pin_encoders)
             if encoder_bits and not self.park_encoders:
                 # Parking already frees the whole tower, and bitsandbytes modules do not move
                 # between devices cleanly, so the two are never combined.
                 replaced = encoder_quant.quantize(tower, encoder_bits)
                 log.debug("{} encoder: {} Linear layers at {} bits", name, replaced, encoder_bits)
+        self._on_before_encode = None
+        self._on_after_encode = None
 
         backbone = load_tower(
             "model.transformer.",
@@ -202,17 +206,24 @@ class AceMusicFlashDiT:
 
     def _park(self, name, device):
         """Move one text encoder between the GPU and host memory (low-VRAM mode)."""
+        is_cpu = torch.device(device).type == "cpu"
         resident = self._residents.get(name)
         if resident is not None:
-            resident.leave() if device == "cpu" else resident.enter()
+            resident.leave() if is_cpu else resident.enter()
         else:
             for module in self.encoders[name]:
                 module.to(device)
-        if device == "cpu":
+        if is_cpu:
             if is_gpu_type(self.device.type) or self.device.type == "xpu":
                 gpu_api(self.device.type).empty_cache()
             if self.shared:
-                hosts = [host for _, _, host, _ in resident.slots] if resident is not None else []
+                hosts = (
+                    [host for _, _, host, _ in resident.slots]
+                    if resident is not None
+                    and not getattr(resident, "pinned", False)
+                    and not getattr(resident, "slab_backed", False)
+                    else []
+                )
                 release_pages(hosts + [self.encoders[name][0].weight])
 
     def prefetch_condition(self):
@@ -222,9 +233,14 @@ class AceMusicFlashDiT:
         of delaying the first upload, which needs them right after the plan stage ends. It returns at
         once; a background thread reads the pages.
         """
+        pageable_residents = [
+            resident
+            for resident in self._residents.values()
+            if not getattr(resident, "pinned", False) and not getattr(resident, "slab_backed", False)
+        ]
         ranges = [
             (host.data_ptr(), host.numel() * host.element_size())
-            for resident in self._residents.values()
+            for resident in pageable_residents
             for _, _, host, _ in resident.slots
             if host.device.type == "cpu"
         ]
@@ -252,7 +268,7 @@ class AceMusicFlashDiT:
                     ctypes.c_ulong,
                 ]
                 kernel32.PrefetchVirtualMemory(kernel32.GetCurrentProcess(), len(ranges), entries, 0)
-            for resident in self._residents.values():
+            for resident in pageable_residents:
                 for _, _, host, _ in resident.slots:
                     if host.device.type == "cpu":
                         flat = host.view(-1)
@@ -276,15 +292,35 @@ class AceMusicFlashDiT:
         hidden = []
         hits = {}
         home = None
-        if (
-            self.low_vram
-            and not self.shared
-            and any(text not in self.text_cache[name] for name, text in zip(("prompt", "lyric"), texts))
-        ):
+        encode_token = None
+        entered_encode = False
+        was_on = False
+        need_encode = any(text not in self.text_cache[name] for name, text in zip(("prompt", "lyric"), texts))
+        on_before = getattr(self, "_on_before_encode", None)
+        on_after = getattr(self, "_on_after_encode", None)
+        if (on_before is None) != (on_after is None):
+            raise ValueError("_on_before_encode and _on_after_encode must be configured as a pair")
+        model_resident = None
+        if on_before is None:
+            res_ref = getattr(self.model, "_acemusic_resident", None)
+            if isinstance(res_ref, weakref.ref):
+                model_resident = res_ref()
+            elif res_ref is not None:
+                model_resident = res_ref
+        if self.low_vram and not self.shared and need_encode:
             # An encoder takes the room of the DiT while it runs, then gives it back. Not on an
             # integrated GPU, where the DiT's host copy would be a second copy in the same RAM.
-            home = next(self.model.parameters()).device
-            self.model.to("cpu")
+            if on_before is not None:
+                encode_token = on_before()
+                entered_encode = True
+            elif model_resident is not None:
+                was_on = model_resident.on_device
+                model_resident.leave()
+                if was_on and (is_gpu_type(self.device.type) or self.device.type == "xpu"):
+                    gpu_api(self.device.type).empty_cache()
+            else:
+                home = next(self.model.parameters()).device
+                self.model.to("cpu")
         # ACEMUSIC_PROFILE_CONDITION=1 synchronizes between phases to time them.
         profile = os.environ.get("ACEMUSIC_PROFILE_CONDITION") == "1"
         phases = self.condition_phases = {}
@@ -295,47 +331,58 @@ class AceMusicFlashDiT:
                 phases[label] = round(perf_counter() - began, 4)
             return perf_counter()
 
-        for name, text, limit in zip(("prompt", "lyric"), texts, (512, 2048)):
-            cache = self.text_cache[name]
-            hits[name] = text in cache
-            if not hits[name]:
-                began = perf_counter()
-                embed, tower = self.encoders[name]
-                ids = self.tokenizer(
-                    text, add_special_tokens=False, truncation=True, max_length=limit, return_tensors="pt"
-                ).input_ids.to(embed.weight.device)
-                began = mark(f"{name}_tokenize", began)
-                if profile and name in self._residents:
-                    # Read one element per 4 KiB page of the host copy: page-in cost alone.
-                    for _, _, host, _ in self._residents[name].slots:
-                        flat = host.view(-1)
-                        flat[:: max(1, 4096 // flat.element_size())].float().sum()
-                    began = mark(f"{name}_pagein", began)
-                if self.park_encoders:
-                    self._park(name, self.device)
-                began = mark(f"{name}_upload", began)
-                tokens = embed(ids).to(self.device)
-                encoded = tower(tokens, tower.positions(ids.shape[1], tokens.dtype))
-                if not torch.isfinite(encoded).all():
-                    # bitsandbytes' int8 path quantizes activations, and an activation large
-                    # enough makes that GEMM return NaN without raising (encoder_quant.py).
-                    raise RuntimeError(
-                        f"The {name} encoder produced a non-finite condition with "
-                        f"ACEMUSIC_ENCODER_BITS={encoder_quant.requested_bits()}; "
-                        f"set it to 4 (the default) or 0 to keep the encoders in bfloat16"
-                    )
-                cache[text] = encoded
-                began = mark(f"{name}_encode", began)
-                if self.park_encoders:
-                    del tokens
-                    self._park(name, "cpu")
-                mark(f"{name}_park", began)
-                if len(cache) > 8:
-                    cache.popitem(last=False)
-            cache.move_to_end(text)
-            hidden.append(cache[text])
-        if home is not None:
-            self.model.to(home)
+        try:
+            for name, text, limit in zip(("prompt", "lyric"), texts, (512, 2048)):
+                cache = self.text_cache[name]
+                hits[name] = text in cache
+                if not hits[name]:
+                    began = perf_counter()
+                    embed, tower = self.encoders[name]
+                    ids = self.tokenizer(
+                        text, add_special_tokens=False, truncation=True, max_length=limit, return_tensors="pt"
+                    ).input_ids.to(embed.weight.device)
+                    began = mark(f"{name}_tokenize", began)
+                    if profile and name in self._residents:
+                        # Read one element per 4 KiB page of the host copy: page-in cost alone.
+                        for _, _, host, _ in self._residents[name].slots:
+                            flat = host.view(-1)
+                            flat[:: max(1, 4096 // flat.element_size())].float().sum()
+                        began = mark(f"{name}_pagein", began)
+                    tokens = None
+                    try:
+                        if self.park_encoders:
+                            self._park(name, self.device)
+                        began = mark(f"{name}_upload", began)
+                        tokens = embed(ids).to(self.device)
+                        encoded = tower(tokens, tower.positions(ids.shape[1], tokens.dtype))
+                        if not torch.isfinite(encoded).all():
+                            # bitsandbytes' int8 path quantizes activations, and an activation large
+                            # enough makes that GEMM return NaN without raising (encoder_quant.py).
+                            raise RuntimeError(
+                                f"The {name} encoder produced a non-finite condition with "
+                                f"ACEMUSIC_ENCODER_BITS={encoder_quant.requested_bits()}; "
+                                f"set it to 4 (the default) or 0 to keep the encoders in bfloat16"
+                            )
+                        cache[text] = encoded
+                        began = mark(f"{name}_encode", began)
+                    finally:
+                        if self.park_encoders:
+                            if tokens is not None:
+                                del tokens
+                            self._park(name, torch.device("cpu"))
+                            mark(f"{name}_park", began)
+                    if len(cache) > 8:
+                        cache.popitem(last=False)
+                cache.move_to_end(text)
+                hidden.append(cache[text])
+        finally:
+            if entered_encode:
+                on_after(encode_token)
+            elif model_resident is not None:
+                if was_on:
+                    model_resident.enter()
+            elif home is not None:
+                self.model.to(home)
         return hidden, hits
 
     @torch.inference_mode()
