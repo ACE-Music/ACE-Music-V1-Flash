@@ -56,7 +56,8 @@ fn open_studio(
     let mut url = state.url.clone();
     url.query_pairs_mut()
         .append_pair("client", "desktop")
-        .append_pair("save_inputs", "1");
+        .append_pair("save_inputs", "1")
+        .append_pair("save_score", "1");
     if let Some(language) = language.filter(|code| menu_text::supported(code)) {
         url.query_pairs_mut().append_pair("lang", &language);
     }
@@ -444,6 +445,12 @@ fn main() {
                     }
                     if url.origin() == origin && url.path() == download::INPUTS_PATH {
                         if let Some((source, name)) = download::inputs_export(url, &origin) {
+                            download::save(exports.clone(), source, name);
+                        }
+                        return false;
+                    }
+                    if url.origin() == origin && url.path() == download::SCORE_PATH {
+                        if let Some((source, name)) = download::score_export(url, &origin) {
                             download::save(exports.clone(), source, name);
                         }
                         return false;

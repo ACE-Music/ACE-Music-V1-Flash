@@ -64,7 +64,7 @@ fn suggested_name(title: &str, fallback: &str, format: &str) -> String {
 
 pub enum Source {
     Service(url::Url),
-    Inputs(String),
+    Text(String),
 }
 
 pub const INPUTS_PATH: &str = "/__desktop/inputs";
@@ -94,8 +94,38 @@ pub fn inputs_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, St
         return None;
     }
     Some((
-        Source::Inputs(text.into_owned()),
+        Source::Text(text.into_owned()),
         suggested_name(&title, "acemusic", "json"),
+    ))
+}
+
+pub const SCORE_PATH: &str = "/__desktop/score";
+const SCORE_LIMIT: usize = 1_000_000;
+
+/// A score the page saves as ABC text or as the drawn staff (SVG). Like the inputs, the
+/// text travels in the fragment, and only its name comes from the page.
+pub fn score_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, String)> {
+    if &url.origin() != origin || url.path() != SCORE_PATH || url.query().is_some() {
+        return None;
+    }
+    let fragment = url.fragment()?;
+    if fragment.len() > 3 * SCORE_LIMIT + 1024 {
+        return None;
+    }
+    let fields: HashMap<_, _> = url::form_urlencoded::parse(fragment.as_bytes()).collect();
+    let text = fields.get("text")?;
+    if text.trim().is_empty() || text.len() > SCORE_LIMIT {
+        return None;
+    }
+    let format = match fields.get("format")?.as_ref() {
+        "abc" => "abc",
+        "svg" if text.starts_with("<?xml") || text.starts_with("<svg") => "svg",
+        _ => return None,
+    };
+    let title = fields.get("title").map(|title| title.as_ref()).unwrap_or("");
+    Some((
+        Source::Text(text.clone().into_owned()),
+        suggested_name(title, "score", format),
     ))
 }
 
@@ -148,7 +178,7 @@ fn write_export(
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     match source {
         Source::Service(url) => receive(url, &mut temporary, labels)?,
-        Source::Inputs(text) => std::io::Write::write_all(&mut temporary, text.as_bytes())?,
+        Source::Text(text) => std::io::Write::write_all(&mut temporary, text.as_bytes())?,
     }
     temporary.as_file().sync_all()?;
     temporary.persist(destination)?;
@@ -318,6 +348,46 @@ mod tests {
         ] {
             url.set_fragment(Some(fragment));
             assert!(inputs_export(&url, &origin).is_none());
+        }
+    }
+
+    #[test]
+    fn page_scores_save_as_abc_or_svg_from_the_service_origin() {
+        let mut url: url::Url = "http://127.0.0.1:8900/__desktop/score".parse().unwrap();
+        let origin = url.origin();
+        let abc = "X:1\nT:词/曲\nM:4/4\nK:C\nC D E F | G4 |]\n";
+        let fragment = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("title", "词/曲")
+            .append_pair("format", "abc")
+            .append_pair("text", abc)
+            .finish();
+        url.set_fragment(Some(&fragment));
+        let (source, name) = score_export(&url, &origin).unwrap();
+        assert_eq!(name, "词_曲.abc");
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(name);
+        write_export(
+            &source,
+            &path,
+            &crate::menu_text::for_languages(["en".into()]),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), abc);
+        url.set_fragment(Some("title=&format=svg&text=%3Csvg%3E%3C%2Fsvg%3E"));
+        assert_eq!(score_export(&url, &origin).unwrap().1, "score.svg");
+        url.set_port(Some(8901)).unwrap();
+        assert!(score_export(&url, &origin).is_none());
+        url.set_port(Some(8900)).unwrap();
+        let large = format!("title=t&format=abc&text={}", "a".repeat(SCORE_LIMIT + 1));
+        for fragment in [
+            "title=t&format=exe&text=X:1",
+            "title=t&format=svg&text=not+a+picture",
+            "title=t&format=abc&text=+",
+            "title=t&format=abc",
+            &large,
+        ] {
+            url.set_fragment(Some(fragment));
+            assert!(score_export(&url, &origin).is_none());
         }
     }
 
