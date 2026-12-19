@@ -157,6 +157,36 @@ class PromptTest(unittest.TestCase):
         # The music stage reads the plan with those values.
         self.assertIn("bpm: 120", lm.prompts[-1])
 
+    def test_the_plan_follows_the_metre_tempo_and_key_of_its_own_score(self):
+        """Issue #188: the model writes the plan before the score and the two can disagree.
+        Values the request left to the model follow the score's header; a given value stays."""
+        score = "X:1\nM:2/4\nQ:1/4=86\nL:1/8\nK:Bb\nCDEF|\n</abc>"
+        cases = (
+            ({}, {"bpm": 86, "keyscale": "B♭ major", "timesignature": "2"}),
+            ({"bpm": 120}, {"bpm": 120, "keyscale": "B♭ major", "timesignature": "2"}),
+        )
+        for given, wanted in cases:
+            lm = ScoringLM(score=score)
+            events = run_job(lm, validate_options({"caption": "A song", "abc": True, **given}))
+            metadata = [v for e, v in events if e == "metadata"]
+            self.assertEqual(len(metadata), 2, given)
+            self.assertNotIn("source", metadata[0])
+            self.assertEqual(metadata[1]["source"], "score")
+            for key, value in wanted.items():
+                self.assertEqual(str(metadata[1]["metadata"][key]), str(value), (given, key))
+                self.assertEqual(str(metadata[1]["condition"][key]), str(value), (given, key))
+            # The music stage reads the corrected plan, and the saved state holds it.
+            for key, value in wanted.items():
+                self.assertIn(f"{key}: {value}\n", lm.prompts[-1])
+            state = [v["state"] for e, v in events if e == "checkpoint"][-1]
+            self.assertEqual(state["condition"]["bpm"], wanted["bpm"])
+            self.assertIn("caption: A song", state["plan"])
+
+    def test_a_score_that_agrees_with_the_plan_leaves_it_alone(self):
+        lm = ScoringLM(score="X:1\nM:4/4\nQ:1/4=176\nL:1/8\nK:E\nCDEF GABc|\n</abc>")
+        events = run_job(lm, validate_options({"caption": "A song", "abc": True}))
+        self.assertEqual([e for e, _ in events].count("metadata"), 1)
+
     def test_a_requested_length_under_30_seconds_stays_in_the_plan(self):
         """The DiT is told the length it renders: 20 s requested is 20 s in the plan and the condition."""
         lm, events = ScriptedLM(), []
