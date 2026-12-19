@@ -561,6 +561,10 @@ class Pipeline:
                             meta.get("timesignature", "?"),
                             (reply.get("condition") or {}).get("duration_seconds", "?"),
                         )
+                        if reply.get("source") == "score":
+                            # The plan now follows its score: drop the condition prepared
+                            # from the first plan and encode the corrected one.
+                            collect_condition()
                         prepare(reply.get("condition"))
                         error_stage = "ar"
         except Exception as error:

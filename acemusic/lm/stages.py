@@ -17,7 +17,7 @@ from . import contract
 from ..host.encoding import utf8_streams
 from ..host.loading import WarmupTimer, model_load, report_model_loads
 from ..host.logging_setup import configure, get_logger
-from ..options import SAMPLING_DEFAULTS
+from ..options import SAMPLING_DEFAULTS, score_metas
 from ..host.triton_debug import install as install_triton_debug
 
 log = get_logger("lm")
@@ -221,6 +221,26 @@ def given_plan_prefix(text, given):
             cut = min(later) if later else text.index("</think>")
         return text[:cut] + f"{key}: {given[key]}\n"
     return None
+
+
+SCORE_FIELDS = ("bpm", "keyscale", "timesignature")
+
+
+def plan_following_score(plan, score, given):
+    """The plan with the tempo, key and metre its score states, where the request gave none.
+
+    The model writes the plan before the score, and when it chooses these values itself the
+    two can disagree (issue #188): a plan in 2 over a score in 4/4, or 176 BPM over Q:1/4=86.
+    The music tokens are written after both, the DiT reads the plan's values and the score is
+    what is exported, so the score's header decides. A value the request gave stays, since it
+    was already written into the plan. Returns None when nothing changes.
+    """
+    written = contract.parse_cot_metadata(plan)
+    followed = plan
+    for key, value in score_metas(score).items():
+        if key in SCORE_FIELDS and key not in given and str(written.get(key)) != str(value):
+            followed = contract.replace_cot_field(followed, key, str(value))
+    return None if followed == plan else followed
 
 
 def completed_metadata(text, parse):
@@ -711,6 +731,13 @@ class LMStages:
                     state["abc"] = score.removesuffix("</abc>")
                     state["abc_prompt_ids"] = state["prefix"]
                     state["abc_tokens"] = state["ids"]
+                    followed = plan_following_score(state["plan"], state["abc"], given)
+                    if followed is not None:
+                        meta = contract.parse_cot_metadata(followed)
+                        condition = {**state["condition"], **{key: meta.get(key) for key in SCORE_FIELDS}}
+                        state.update(plan=followed, metadata=meta, condition=condition)
+                        # The DiT condition prepared from the first plan is encoded again.
+                        emit("metadata", metadata=meta, condition=condition, source="score")
                     if not o["music"]:
                         break
                     state.update(
