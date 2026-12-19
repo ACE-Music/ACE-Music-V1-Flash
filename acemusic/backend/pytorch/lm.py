@@ -358,6 +358,8 @@ class AceMusicFlashLoopLM(LMStages):
             # requests must not share a batch with another stage's.
             self.max_batch = 1
         self.loop = None
+        # Read by `dead` while the engine is still starting.
+        self.engine = None
         self.holding = Lock()
         if async_stream:
             from vllm.engine.arg_utils import AsyncEngineArgs
@@ -511,7 +513,9 @@ class AceMusicFlashLoopLM(LMStages):
         if self.loop is not None:
 
             async def shutdown():
-                self.engine.shutdown()
+                # None when the engine failed to start.
+                if self.engine is not None:
+                    self.engine.shutdown()
 
             self.call(shutdown())
             self.loop.call_soon_threadsafe(self.loop.stop)

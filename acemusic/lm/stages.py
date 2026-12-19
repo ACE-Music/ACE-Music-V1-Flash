@@ -815,10 +815,13 @@ def serve(load, checkpoint: Path, *, backend: str, apc: bool = False):
             if getattr(model, "dead", False) is True:
                 break
     finally:
+        # Read before closing: closing the engine marks it as errored too, and an ordinary
+        # shutdown must not look like a dead engine.
+        dead = getattr(model, "dead", False) is True
         try:
             model.close()
         finally:
-            if getattr(model, "dead", False) is True:
+            if dead:
                 # The engine's process has died, so every later job would fail too. The worker
                 # ends after reporting the error: its parent sees the stream close and starts a
                 # new worker for the next song instead of sending it to this one. os._exit, as

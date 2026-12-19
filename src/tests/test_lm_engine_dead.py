@@ -59,6 +59,12 @@ class EngineDeadTest(unittest.TestCase):
         self.assertEqual(self.model.call(self.engine.slow(0.2)), "done")
         self.assertFalse(self.model.dead)
 
+    def test_a_call_made_while_the_engine_is_still_starting_waits_for_it(self):
+        # The engine is created through call() itself and takes longer than one check.
+        self.model.engine = None
+        self.assertEqual(self.model.call(self.engine.slow(0.2)), "done")
+        self.assertFalse(self.model.dead)
+
 
 WORKER = """
 import sys
@@ -93,6 +99,24 @@ class WorkerExitTest(unittest.TestCase):
         events = [json.loads(line)["event"] for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertEqual(events.count("error"), 1, done.stdout)
         self.assertIn("closed", done.stderr)
+
+    def test_an_ordinary_shutdown_is_not_taken_for_a_dead_engine(self):
+        # Closing vLLM's engine marks it as errored too; that alone must not fail the worker.
+        worker = WORKER.replace(
+            'self.dead = True\n        raise RuntimeError("EngineCore encountered an issue")',
+            'emit("done")',
+        ).replace('print("closed"', 'self.dead = True; print("closed"')
+        done = subprocess.run(
+            [sys.executable, "-c", worker],
+            input=json.dumps({"options": {}}) + "\n",
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            timeout=60,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("closed", done.stderr)
+        self.assertNotIn("engine stopped", done.stderr)
 
 
 if __name__ == "__main__":
