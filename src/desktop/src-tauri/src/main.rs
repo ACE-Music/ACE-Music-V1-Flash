@@ -8,6 +8,7 @@ mod launch;
 mod menu_text;
 mod models;
 mod update;
+mod window_state;
 
 use launch::{Launcher, Progress};
 use menu_text::Current;
@@ -184,6 +185,14 @@ fn open_launcher(app: &AppHandle, fragment: &str) {
     }
 }
 
+/// Save where the window is while it is still on screen.
+fn remember_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        window_state::track(&window);
+    }
+    window_state::flush(app);
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -195,6 +204,7 @@ fn show_window(app: &AppHandle) {
 /// Quit the client. The service goes with it when this client started it; a service that
 /// was already running when the client connected belongs to whoever started it.
 fn leave(app: &AppHandle) {
+    remember_window(app);
     let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
     if !launcher.owns_service() {
         app.exit(0);
@@ -361,12 +371,22 @@ fn main() {
                 .build(),
         )
         .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_)
+                    | tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::Focused(true)
+            ) && let Some(window) = window.app_handle().get_webview_window(window.label())
+            {
+                window_state::track(&window);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // On macOS, destroying the last window can leave an invisible
                 // single-instance app: the window is hidden or the client exits.
                 api.prevent_close();
                 if close_to_tray() {
                     // The client and the service stay; the tray icon brings the window back.
+                    remember_window(window.app_handle());
                     let _ = window.hide();
                 } else {
                     leave(window.app_handle());
@@ -393,6 +413,7 @@ fn main() {
             app.manage(launcher);
             app.manage(download::LastDownload::default());
             app.manage(update::Pending::default());
+            app.manage(window_state::Last::default());
             app.manage(Arc::new(models::Downloads::default()));
             // The language chosen on the setup page, else the system's.
             let saved = acemusic::settings::read()[menu_text::SETTING]
@@ -428,10 +449,19 @@ fn main() {
             let links = app.handle().clone();
             let setup = app.handle().clone();
             let updates = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("ACE Music")
-                .inner_size(1280.0, 850.0)
-                .min_inner_size(800.0, 600.0)
+            // Reopen the window where it was last hidden or closed, in logical units so a
+            // window moved between displays of different scales comes back the same size.
+            let saved = window_state::load(app.handle());
+            let (width, height) = saved.map_or((1280.0, 850.0), |s| (s.width, s.height));
+            let mut builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                    .title("ACE Music")
+                    .inner_size(width, height)
+                    .min_inner_size(window_state::MIN.0, window_state::MIN.1);
+            if let Some(saved) = saved {
+                builder = builder.position(saved.x, saved.y);
+            }
+            builder
                 // Tauri's native drop handler claims every drag over the window, so the
                 // page never sees dragover/drop (a library song into the reference slot).
                 // The shell does not use native file drops.
@@ -515,6 +545,11 @@ fn main() {
                     _ => true,
                 })
                 .build()?;
+            if saved.is_some_and(|s| s.maximized)
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.maximize();
+            }
             update::watch(app.handle());
             Ok(())
         })
@@ -563,7 +598,10 @@ fn main() {
         .expect("Could not start ACE Music desktop")
         .run(|app, event| {
             // A release downloaded and left for later is installed as the client quits.
+            // Cmd+Q and the Dock's Quit end the client without a close request, and the
+            // window may already be gone: write the frame noted while it moved.
             if let tauri::RunEvent::Exit = event {
+                window_state::flush(app);
                 update::install_on_exit(app);
             }
         });
