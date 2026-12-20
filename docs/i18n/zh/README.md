@@ -57,7 +57,14 @@
 1. 打开 `.dmg`，将 **ACE Music** 拖到“应用程序”文件夹，再从该文件夹打开它。
 2. 如果 macOS 提示无法验证此应用，确认下载来源可信后，前往“系统设置”→“隐私与安全性”，向下滚动并点按“仍要打开”。在 macOS 14 上，也可以在访达中右键点按 **ACE Music**，选择“打开”。
 
-如果 macOS 提示应用“已损坏”，请删除该副本，从上方的官方发布页重新下载。[查看 Apple 说明](https://support.apple.com/zh-cn/102445)
+如果 macOS 提示应用“已损坏”（0.3.2 及更早的版本签名不完整），请删除该副本，改在终端里下载同一个 `.dmg`。用 `curl` 下载的文件不带隔离标记，macOS 打开应用时不会做这项检查：
+
+```sh
+curl -fLO https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg
+hdiutil attach ACE-Music-macOS-arm64.dmg
+ditto "/Volumes/ACE Music/ACE Music.app" "/Applications/ACE Music.app"
+hdiutil detach "/Volumes/ACE Music"
+```
 
 **也可以从终端安装。** 一条命令即可安装程序、Python 环境和适合你 GPU 的模型：
 

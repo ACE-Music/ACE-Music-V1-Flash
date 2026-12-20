@@ -55,7 +55,14 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 1. Open the `.dmg`, drag **ACE Music** to **Applications**, then open it from there.
 2. If macOS can’t verify the app and you trust the download, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14, you can also right-click **ACE Music** in Finder and choose **Open**.
 
-If macOS says the app is **damaged**, delete that copy and download it again from the official release above. [Apple’s guide](https://support.apple.com/en-us/102445)
+If macOS says the app is **damaged** (releases up to 0.3.2 lack a complete signature), delete that copy and fetch the same `.dmg` from a terminal. A file downloaded with `curl` carries no quarantine mark, so macOS opens the app without that check:
+
+```sh
+curl -fLO https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg
+hdiutil attach ACE-Music-macOS-arm64.dmg
+ditto "/Volumes/ACE Music/ACE Music.app" "/Applications/ACE Music.app"
+hdiutil detach "/Volumes/ACE Music"
+```
 
 **Or install from a terminal.** One line installs the program, its Python environment and the models for your GPU:
 

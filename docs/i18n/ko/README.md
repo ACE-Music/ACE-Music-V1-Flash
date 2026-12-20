@@ -57,7 +57,14 @@
 1. `.dmg`를 열고 **ACE Music**을 ‘응용 프로그램’ 폴더로 드래그한 다음 해당 폴더에서 앱을 엽니다.
 2. macOS에서 앱을 확인할 수 없다고 표시되면 다운로드 출처를 신뢰할 수 있는지 확인합니다. ‘시스템 설정’ → ‘개인정보 보호 및 보안’에서 아래로 스크롤한 다음 ‘그래도 열기’를 클릭합니다. macOS 14에서는 Finder에서 **ACE Music**을 마우스 오른쪽 버튼으로 클릭하고 ‘열기’를 선택해도 됩니다.
 
-앱이 손상되었다고 표시되면 해당 앱을 삭제하고 위의 공식 릴리스 페이지에서 다시 다운로드하세요. [Apple 안내](https://support.apple.com/ko-kr/102445)
+앱이 손상되었다고 표시되면(0.3.2 이하 버전은 서명이 완전하지 않습니다) 해당 앱을 삭제하고 같은 `.dmg`를 터미널에서 받으세요. `curl`로 받은 파일에는 격리 표시가 붙지 않아 macOS가 이 확인 없이 앱을 엽니다.
+
+```sh
+curl -fLO https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/ACE-Music-macOS-arm64.dmg
+hdiutil attach ACE-Music-macOS-arm64.dmg
+ditto "/Volumes/ACE Music/ACE Music.app" "/Applications/ACE Music.app"
+hdiutil detach "/Volumes/ACE Music"
+```
 
 **또는 터미널에서 설치합니다.** 명령 한 줄로 프로그램과 Python 환경, GPU에 맞는 모델을 설치합니다.
 
