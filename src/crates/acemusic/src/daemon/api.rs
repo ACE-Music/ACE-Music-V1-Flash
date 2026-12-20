@@ -876,20 +876,35 @@ fn session_route(
             }
             return Ok(Reply::file(directory.join(filename), "image/png", false));
         }
-        ("GET", format @ ("flac" | "mp3" | "wav")) => {
+        ("GET", format @ ("flac" | "mp3" | "wav" | "ogg" | "m4a")) => {
             if job.samples == 0 {
                 bail!("This version has no audio yet");
             }
             let filename = format!("export-{}.{}", new_id(), format);
-            app.engine().call(
-                "export",
-                json!({"id":id,"samples":job.samples,"format":format,"file":filename}),
-            )?;
+            let out_path = directory.join(&filename);
+            if matches!(format, "ogg" | "m4a") {
+                let wav_name = format!("export-{}.wav", new_id());
+                let wav_path = directory.join(&wav_name);
+                app.engine().call(
+                    "export",
+                    json!({"id":id,"samples":job.samples,"format":"wav","file":wav_name}),
+                )?;
+                let res = transcode_with_ffmpeg("ffmpeg", &wav_path, &out_path, format);
+                let _ = fs::remove_file(&wav_path);
+                res?;
+            } else {
+                app.engine().call(
+                    "export",
+                    json!({"id":id,"samples":job.samples,"format":format,"file":filename}),
+                )?;
+            }
             let mut reply = Reply::file(
-                directory.join(filename),
+                out_path,
                 match format {
                     "wav" => "audio/wav",
                     "mp3" => "audio/mpeg",
+                    "ogg" => "audio/ogg",
+                    "m4a" => "audio/mp4",
                     _ => "audio/flac",
                 },
                 true,
@@ -1027,6 +1042,8 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "wav"
                     | "flac"
                     | "mp3"
+                    | "ogg"
+                    | "m4a"
                     | "pause"
                     | "stop"
                     | "resume"
@@ -1043,4 +1060,77 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
         None => (remainder, ""),
     };
     valid_id(id).then_some((id, action))
+}
+
+fn ffmpeg_codec_args(format: &str) -> Result<&'static [&'static str]> {
+    match format {
+        "ogg" => Ok(&["-c:a", "libvorbis", "-q:a", "6"]),
+        "m4a" => Ok(&["-c:a", "aac", "-b:a", "192k"]),
+        _ => bail!("Unsupported transcode format: {format}"),
+    }
+}
+
+fn transcode_with_ffmpeg(
+    ffmpeg_bin: &str,
+    src_wav: &std::path::Path,
+    dest: &std::path::Path,
+    format: &str,
+) -> Result<()> {
+    let codec_args = ffmpeg_codec_args(format)?;
+    let output = std::process::Command::new(ffmpeg_bin)
+        .args(["-y", "-i"])
+        .arg(src_wav)
+        .args(codec_args)
+        .arg(dest)
+        .output()
+        .with_context(|| format!("ffmpeg is required to export {format} audio"))?;
+    if !output.status.success() || !dest.is_file() {
+        let _ = fs::remove_file(dest);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.lines().last().unwrap_or("").trim();
+        if detail.is_empty() {
+            bail!("ffmpeg transcoding to {format} failed");
+        }
+        bail!("ffmpeg transcoding to {format} failed: {detail}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ffmpeg_codec_args, session_path, transcode_with_ffmpeg};
+    use std::path::Path;
+
+    #[test]
+    fn session_path_accepts_ogg_and_m4a() {
+        let id = "a".repeat(32);
+        assert_eq!(
+            session_path(&format!("/api/sessions/{id}/ogg")),
+            Some((id.as_str(), "ogg"))
+        );
+        assert_eq!(
+            session_path(&format!("/api/sessions/{id}/m4a")),
+            Some((id.as_str(), "m4a"))
+        );
+    }
+
+    #[test]
+    fn transcode_reports_missing_ffmpeg_cleanly() {
+        assert_eq!(
+            ffmpeg_codec_args("ogg").unwrap(),
+            &["-c:a", "libvorbis", "-q:a", "6"]
+        );
+        assert_eq!(
+            ffmpeg_codec_args("m4a").unwrap(),
+            &["-c:a", "aac", "-b:a", "192k"]
+        );
+        let err = transcode_with_ffmpeg(
+            "nonexistent-ffmpeg-binary-for-test",
+            Path::new("in.wav"),
+            Path::new("out.ogg"),
+            "ogg",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("ffmpeg is required to export ogg audio"));
+    }
 }

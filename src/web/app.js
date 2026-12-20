@@ -2519,7 +2519,7 @@ $("download-format").addEventListener("change",(event)=>{
 {
   let saved=null;
   try { saved=localStorage.getItem("download-format"); } catch (error) {}
-  setDownloadFormat(["flac","mp3","wav"].includes(saved) ? saved : "flac");
+  setDownloadFormat(["flac","mp3","wav","ogg","m4a"].includes(saved) ? saved : "flac");
 }
 
 // The musical score panel can fill the window; the piano roll redraws itself when its size changes.
