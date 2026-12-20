@@ -934,3 +934,53 @@ body.score-expanded { overflow:hidden }
 #model-license-links a { margin-inline-start:8px; color:inherit; text-decoration:underline; text-underline-offset:3px }
 #model-license-links a:hover { color:var(--text) }
 html.reduce-motion * { scroll-behavior:auto !important; animation:none !important; transition:none !important }
+
+/* Studio: the stems of one song on a shared timeline. */
+#studio { position:fixed; inset:0; z-index:40; overflow:auto; padding:20px 28px 32px; background:var(--base);
+  --studio-head:280px; display:flex; flex-direction:column; gap:12px }
+#studio[hidden] { display:none }
+body.studio-open { overflow:hidden }
+.studio-top { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 24px }
+.studio-name-block { flex:1 1 220px; min-width:0 }
+.studio-kicker { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.08em }
+#studio-title { margin:2px 0 0; font-size:22px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.studio-separation { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px }
+.studio-separation label { display:grid; gap:4px; font-size:12px; color:var(--dim) }
+.studio-separation select { min-width:12rem }
+#studio-license { flex-basis:100%; margin:0; font-size:12px }
+#studio-status { margin:0; min-height:1.5em }
+.studio-transport { display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px }
+.studio-transport .hint { margin:0 0 0 auto; font-size:12px }
+.studio-timeline { position:relative; display:grid; gap:6px }
+.studio-ruler-row { display:grid; grid-template-columns:var(--studio-head) 1fr; height:30px }
+#studio-ruler { width:100%; height:30px; cursor:pointer }
+#studio-tracks { display:grid; gap:6px }
+.studio-row { display:grid; grid-template-columns:var(--studio-head) 1fr; min-height:64px; background:var(--surface);
+  border-radius:10px; overflow:hidden; border-left:3px solid var(--stem) }
+.studio-row.original { opacity:.85 }
+.studio-head { display:flex; align-items:center; gap:6px; padding:0 10px; min-width:0 }
+.studio-head strong { color:var(--dim); font-size:13px }
+.studio-name { flex:1; min-width:0; text-align:left; background:none; border:0; color:var(--text); font-weight:600;
+  padding:4px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; text-transform:capitalize }
+.studio-name:hover { color:var(--stem) }
+.studio-toggle { width:26px; height:26px; padding:0; border-radius:6px; font-size:12px; font-weight:700 }
+.studio-toggle.solo[aria-pressed=true] { background:#facc15; color:#111 }
+.studio-toggle.mute[aria-pressed=true] { background:var(--alarm); color:#111 }
+.studio-head input[type=range] { width:70px }
+.studio-save { text-decoration:none; padding:2px 8px; border-radius:6px }
+.studio-wave { width:100%; height:64px; display:block; cursor:pointer; background:rgb(0 0 0 / .25) }
+#studio-cursor { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; left:var(--studio-head) }
+#studio-empty { margin:4px 0 }
+#studio-detail { background:var(--surface); border-radius:12px; padding:14px; display:grid; gap:10px }
+.studio-detail-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+#studio-detail-name { font-size:16px; text-transform:capitalize; margin-right:auto }
+#studio-detail-canvas { width:100%; height:220px; background:#000; border-radius:8px; cursor:pointer }
+#studio-detail-note { margin:0 }
+.studio-exports { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.studio-exports .hint { margin:0; font-size:12px }
+@media (max-width:760px) {
+  #studio { padding:14px; --studio-head:170px }
+  .studio-head input[type=range] { display:none }
+}
+/* Time runs left to right in every language, as in other audio editors. */
+.studio-timeline,#studio-clock,#studio-detail-canvas { direction:ltr }

@@ -12,6 +12,7 @@ The service that holds the models answers HTTP on this computer. The page, the d
 - [Get the audio](#get-the-audio)
 - [Control a song](#control-a-song)
 - [Scores and covers](#scores-and-covers)
+- [Stems](#stems)
 - [Library](#library)
 - [Prompts](#prompts)
 - [Settings](#settings)
@@ -362,6 +363,29 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 ### `GET /api/cover` and `POST /api/cover/setup`
 
 `GET /api/cover` says whether SheetSage2 is set up: `ready`, `folder`, `device`, `error`. `POST /api/cover/setup` with `{"folder": "/path/to/folder"}` checks a folder that holds `SheetSage2/`, `MERT-v2-FullSong/` and `.venv/`, and remembers it when it works. [COVER.md](COVER.md) describes the installation.
+
+## Stems
+
+### `GET /api/sessions/{id}/stems`
+
+The song's stems and the separation models that are installed:
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 7.8,
+ "stems": [{"name": "vocals", "file": "vocals.flac", "url": "/api/sessions/ID/stems/vocals.flac", "peak": 0.71, "rms": 0.09, "score": false}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}}, "transcription": true}
+```
+
+`status` is `none`, `running`, `complete`, `failed` or `cancelled`. Stems are stored at `scale` so that none clips; multiplied by `1 / scale` they add up to the song. Sections with the same `label` sound alike. When a later separation failed or was cancelled, the earlier stems stay and `last_attempt` says what happened. `transcription` says whether SheetSage2 is set up.
+
+### `POST /api/sessions/{id}/stems`
+
+`{"model": "htdemucs"}` starts a separation of a finished song and returns the running state; poll the GET until `status` changes. `model` may be left out when one model is installed. `POST /api/sessions/{id}/stems/cancel` stops it. `GET /api/sessions/{id}/stems/{name}.flac` returns one stem.
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+Transcribes one stem with SheetSage2 and keeps the result. The reply has `abc` and `notes`, a list of `[start, end, MIDI pitch]` with times in seconds. The GET returns the kept result, or `{"abc": null}`.
 
 ## Library
 

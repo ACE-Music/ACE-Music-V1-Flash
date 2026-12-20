@@ -12,6 +12,7 @@
 - [오디오 가져오기](#get-the-audio)
 - [곡 제어](#control-a-song)
 - [악보와 커버](#scores-and-covers)
+- [스템](#stems)
 - [라이브러리](#library)
 - [프롬프트](#prompts)
 - [설정](#settings)
@@ -360,6 +361,31 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` 및 `POST /api/cover/setup`
 
 `GET /api/cover`는 SheetSage2의 설정 여부를 `ready`, `folder`, `device`, `error`로 알려 줍니다. `POST /api/cover/setup`에 `{"folder": "/path/to/folder"}`를 보내면 `SheetSage2/`, `MERT-v2-FullSong/`, `.venv/`가 들어 있는 폴더를 확인하고, 정상 작동하면 해당 경로를 저장합니다. 설치 방법은 [COVER.md](COVER.md)에 설명되어 있습니다.
+
+<a id="stems"></a>
+
+## 스템
+
+### `GET /api/sessions/{id}/stems`
+
+곡의 스템과 설치된 분리 모델을 반환합니다.
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 7.8,
+ "stems": [{"name": "vocals", "file": "vocals.flac", "url": "/api/sessions/ID/stems/vocals.flac", "peak": 0.71, "rms": 0.09, "score": false}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}}, "transcription": true}
+```
+
+`status`는 `none`, `running`, `complete`, `failed`, `cancelled` 중 하나입니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. `label`이 같은 구간은 비슷하게 들립니다. 나중의 분리가 실패하거나 취소되면 이전 스템이 남고, `last_attempt`에 무슨 일이 있었는지가 담깁니다. `transcription`은 SheetSage2가 설정되었는지를 나타냅니다.
+
+### `POST /api/sessions/{id}/stems`
+
+`{"model": "htdemucs"}`를 보내면 완성된 곡의 분리를 시작하고 실행 중 상태를 반환합니다. `status`가 바뀔 때까지 GET을 폴링하세요. 설치된 모델이 하나뿐이면 `model`을 생략할 수 있습니다. `POST /api/sessions/{id}/stems/cancel`로 중지합니다. `GET /api/sessions/{id}/stems/{name}.flac`은 스템 하나를 반환합니다.
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+스템 하나를 SheetSage2로 채보하고 결과를 보관합니다. 응답에는 `abc`와 `notes`가 있으며, `notes`는 `[start, end, MIDI pitch]` 목록이고 시간 단위는 초입니다. GET은 보관된 결과 또는 `{"abc": null}`을 반환합니다.
 
 <a id="library"></a>
 

@@ -1,6 +1,6 @@
 # Model packages and licenses
 
-Setup lists 535 distinct packages across 168 families. Search for a package ID in **More models**. A task means the app has a generation recipe. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
+Setup lists 535 distinct packages across 168 families. Search for a package ID in **More models**. A task means the app has a generation or separation recipe. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
 
 [audio.cpp 97ec89001d49](https://github.com/0xShug0/audio.cpp/blob/97ec89001d49c9b51e4f15d659e5175195c04af7/LICENSE) uses Apache-2.0. This index adapts its [weight references and restrictions](https://github.com/0xShug0/audio.cpp/blob/97ec89001d49c9b51e4f15d659e5175195c04af7/docs/model_licenses.md) (© 2026 ShugoAI LLC). Follow the original publisher's terms for the exact checkpoint, voices, dependencies and outputs. A conversion or a missing license grants no extra rights.
 
@@ -150,9 +150,9 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `bs_roformer_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `bs_roformer_sw_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `bs_roformer_sw_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `bs_roformer_q8_0` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `bs_roformer_sw_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `bs_roformer_sw_q8_0` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### canary_asr
 
@@ -303,8 +303,8 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `dbs_bsrnn_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `dbs_tiger_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `dbs_bsrnn_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `dbs_tiger_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### dettato
 
@@ -637,8 +637,8 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `htdemucs_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `htdemucs_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `htdemucs_f16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `htdemucs_q8_0` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### htdemucs_6stems
 
@@ -648,8 +648,8 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `htdemucs_6stems_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `htdemucs_6stems_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `htdemucs_6stems_f16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `htdemucs_6stems_q8_0` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### hviske_asr
 
@@ -968,9 +968,9 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `mel_band_roformer_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `mel_band_roformer_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `mel_band_roformer_safetensors` | Download only | [mlx-community/mel-roformer-mlx](https://huggingface.co/mlx-community/mel-roformer-mlx) |
+| `mel_band_roformer_f16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `mel_band_roformer_q8_0` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `mel_band_roformer_safetensors` | Stems | [mlx-community/mel-roformer-mlx](https://huggingface.co/mlx-community/mel-roformer-mlx) |
 
 ### micro_wake_word
 
@@ -1177,8 +1177,8 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 | --- | --- | --- |
 | `mossformer2_se_48k_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `mossformer2_sr_48k_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `mossformer2_ss_16k_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `mossformer2_ss_16k_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `mossformer2_ss_16k_f16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `mossformer2_ss_16k_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### mulacover
 
@@ -1803,7 +1803,7 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `tf_gridnet_wsj0_2mix_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `tf_gridnet_wsj0_2mix_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### tiny_voca
 

@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
+description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
 metadata:
   version: "0.3.2"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -60,6 +60,14 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 ```
 
 `--cover` には、オーディオファイル（最初にライブラリへアップロードされます）またはライブラリ内の曲を指定します。カバーの長さは元の曲と同じです。歌詞を指定しなければ、元の曲の歌詞を使います。手元にある楽譜に沿って生成するには、代わりに `--score song.abc` を使ってください。
+
+<a id="separate-a-song-into-stems"></a>
+
+## 曲をステムに分離する
+
+`acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
+
+JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができ、SheetSage2 でステムの音符を採譜できます。
 
 <a id="change-or-reuse-songs"></a>
 

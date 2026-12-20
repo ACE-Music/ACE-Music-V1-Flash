@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
+description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
 metadata:
   version: "0.3.2"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -51,6 +51,12 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 ```
 
 `--cover` takes an audio file (it is uploaded to the library first) or a library song. The cover is as long as the original and takes the original's lyrics when no lyrics are given. To follow a score you already have, use `--score song.abc` instead.
+
+## Separate a song into stems
+
+`acemusic separate ID -o stems/ --json` splits a library song (generated or uploaded) into stems with an audio.cpp separation model and keeps them with the song. Install a model first with the repository's `src/tools/audiocpp/install.py --add htdemucs` (or `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`); `acemusic separate ID --list` shows the installed ones with their licences. With one model installed, `--model` is not needed. A song separated before returns its stems at once; `--again` or another `--model` separates it again. `--cancel` stops a running separation and keeps the earlier stems.
+
+The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `sections` (`start` in seconds and a `label`; sections with the same letter sound alike), `seconds` and `model`. Stems are stored at `scale` so that none clips: multiplied by `1 / scale` they add up to the song. The web page's Studio plays, mutes and exports them and transcribes a stem's notes with SheetSage2.
 
 ## Change or reuse songs
 

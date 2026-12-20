@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲，以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
+description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等），以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
 metadata:
   version: "0.3.2"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -60,6 +60,14 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 ```
 
 `--cover` 接受音频文件（会先上传到曲库），也接受曲库中的歌曲。翻唱的时长与原曲相同；未提供歌词时，使用原曲歌词。如果要按已有乐谱生成，请改用 `--score song.abc`。
+
+<a id="separate-a-song-into-stems"></a>
+
+## 将歌曲分离为分轨
+
+`acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
+
+JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨，并用 SheetSage2 识别单条分轨的音符。
 
 <a id="change-or-reuse-songs"></a>
 

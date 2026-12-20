@@ -30,6 +30,7 @@ Commands:
   list        List the song library
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
+  separate    Split a library song into stems with an audio.cpp separation model
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
   stop        Stop a song; keep models loaded (use service stop to exit the service)
@@ -511,6 +512,31 @@ Options:
   -o, --output <output>  Score file; '-' writes the score to stdout
       --format <format>  Score format; defaults to output extension, otherwise abc [possible values: abc, midi, musicxml]
   -h, --help             Print help
+```
+
+<a id="separate"></a>
+
+## separate
+
+```text
+Split a library song into stems with an audio.cpp separation model
+
+Usage: acemusic separate [OPTIONS] <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix or exact title
+
+Options:
+      --json             Print one JSON result
+  -q, --quiet            Suppress progress on stderr
+      --model <model>    Installed separation model ID; see --list
+  -o, --output <output>  Folder for one FLAC per stem
+      --again            Separate again even if this song already has stems from the model
+      --list             List installed separation models and their licenses
+      --cancel           Cancel this song's running separation
+  -h, --help             Print help
+
+Stems are kept with the song and open in the Studio page. Each model's license applies to its output.
 ```
 
 <a id="ps"></a>

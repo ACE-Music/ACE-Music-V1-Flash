@@ -335,11 +335,12 @@ const modelNames = {
   'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
   supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
 };
-const tasks = ['music', 'tts', 'sfx', 'other'];
+const tasks = ['music', 'tts', 'sfx', 'sep', 'other'];
 const featured = {
   music: ['ace_music', 'ace_step', 'yue2', 'heartmula'],
   tts: ['supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts'],
   sfx: ['moss_soundeffect', 'stable_audio', 'controlfoley', 'minimax_h3'],
+  sep: ['htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems'],
   other: [],
 };
 let implicitFlash = false;
@@ -354,7 +355,8 @@ function playableModels() {
   return [
     $('flash').checked && 'flash', $('yue2').checked && 'yue2',
     $('step15').checked && 'ace-step-1.5', $('step10').checked && 'ace-step-1.0',
-    ...audioSelections().filter(id => !onboarding.audio_models[id].download_only),
+    // Separation models run beside the engine for one song at a time; they never start the service.
+    ...audioSelections().filter(id => !onboarding.audio_models[id].download_only && onboarding.audio_models[id].kind !== 'sep'),
   ].filter(Boolean);
 }
 

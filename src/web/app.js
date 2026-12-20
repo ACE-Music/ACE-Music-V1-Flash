@@ -1,6 +1,7 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
 import {Score} from "/score.js";
+import {Studio} from "/studio.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -177,6 +178,9 @@ function showScoreActions() {
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
+  // Any finished song with audio can be separated, uploads included.
+  $("song-studio").hidden=nonMusic||planOnly(active);
+  $("song-studio").disabled=!active||!["complete","stopped"].includes(active.status);
   showGenerate();
 }
 // Only score-based covers wait for transcription.
@@ -3288,3 +3292,16 @@ $("stop-service").onclick=async()=>{
 };
 
 $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
+
+// Studio: stems of the current song. Only one of the two players sounds at a time.
+const studio=new Studio({onOpen:()=>player.pause()});
+const beforeMainPlay=player.beforePlay;
+player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); };
+$("song-studio").onclick=()=>{ if(active) studio.open(active); };
+async function openStudioFromAddress() {
+  const id=/^#studio=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if(!id) return;
+  try { studio.open(await (await fetch(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); }
+}
+window.addEventListener("hashchange",openStudioFromAddress);
+openStudioFromAddress();

@@ -18,6 +18,7 @@
 - [악보](#scores)
 - [일시 중지, 재개, 중지, 다시 생성](#pause-continue-stop-regenerate)
 - [커버](#covers)
+- [스템](#stems)
 - [서비스](#the-service)
 - [모델과 이 컴퓨터](#models-and-this-computer)
 - [속도 측정](#measure-speed)
@@ -246,6 +247,20 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 ```
 
 `--cover`에는 오디오 파일이나 라이브러리의 곡을 지정합니다. 커버의 길이는 원곡과 같으며, 가사를 따로 지정하지 않으면 원곡의 가사를 사용합니다. SheetSage2 설정 방법은 [COVER.md](COVER.md)에 설명되어 있습니다.
+
+<a id="stems"></a>
+
+## 스템
+
+`separate`는 audio.cpp 분리 모델로 라이브러리의 곡을 스템으로 나누고 곡과 함께 보관합니다. 모델 목록과 설치 방법은 [스템 분리](AUDIOCPP.md#stem-separation)에 있습니다.
+
+```sh
+acemusic separate 71e7e6b0 --list                     # installed separation models and their licenses
+acemusic separate 71e7e6b0 -o stems/                  # separate, then save stems/<song>-vocals.flac and the rest
+acemusic separate 71e7e6b0 --model bs-roformer-sw --again
+```
+
+설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환합니다. `--again`을 붙이거나 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하며 이전 스템은 남습니다. `--json`은 스템, 구간, 소요 시간을 출력합니다. 페이지의 [스튜디오](APP.md#the-studio)에서도 같은 스템을 열 수 있습니다.
 
 <a id="the-service"></a>
 

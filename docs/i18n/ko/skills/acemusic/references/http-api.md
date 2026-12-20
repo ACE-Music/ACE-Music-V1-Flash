@@ -13,6 +13,7 @@
 - [곡 진행 상황 확인](#following-a-song)
 - [라이브러리](#library)
 - [커버](#covers)
+- [스템](#stems)
 
 <a id="service"></a>
 
@@ -133,5 +134,18 @@
 | `POST /api/sessions/{id}/score` `{}` | `{"abc", "source", "seconds"}`: 곡 자체의 악보(`source: "song"`) 또는 SheetSage2가 작성한 악보(`"sheetsage2"`, 곡과 함께 보관)입니다. SheetSage2가 설치되지 않았으면 409 `{"install": true}`를 반환합니다. |
 | `GET /api/cover` | SheetSage2: `ready`, `folder`, `device`, `error` |
 | `POST /api/cover/setup` `{"folder": DIR}` | SheetSage2 폴더(`SheetSage2/`, `MERT-v2-FullSong/`, `.venv/`)를 확인하고 정상 작동하면 저장합니다. |
+
+<a id="stems"></a>
+
+## 스템
+
+| 요청 | 응답 |
+| --- | --- |
+| `GET /api/sessions/{id}/stems` | `status`(`none`, `running`, `complete`, `failed`, `cancelled`), `model`, `family`, `license`, `stems`(`name`, `file`, `url`, `peak`, `rms`, `score`), `scale`, `sections`(`start`, `label`), `seconds`, `error`; 나중의 실행이 실패하거나 취소되어 이전 스템을 보여 주는 경우 `last_attempt`; `models`(설치된 분리 모델: `family`, `backend`, `license`, `available`); `transcription`(SheetSage2 설정 여부) |
+| `POST /api/sessions/{id}/stems` `{"model": ID}` | 분리를 시작하고 실행 중 상태를 반환합니다. 설치된 모델이 정확히 하나면 `model`을 생략할 수 있습니다. `status`가 `running`이 아닐 때까지 GET을 폴링합니다 |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | 분리가 실행 중이었으면 `{"cancelled": true}` |
+| `GET /api/sessions/{id}/stems/{name}.flac` | 스템 하나. `scale`로 저장된 48 kHz 스테레오 24-bit FLAC |
+| `GET /api/sessions/{id}/stems/{name}/score` | 스템을 채보했으면 `{"abc", "notes", "source", "stem"}`, 아니면 `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/{name}/score` `{}` | SheetSage2로 스템을 채보하고 결과를 보관합니다: `abc`, `notes`(초 단위의 `[start, end, MIDI pitch]`), `transcribe_seconds` |
 
 먼저 `GET /api/info`를 확인하세요. ACE-Step 1.5는 `POST /api/sessions`에 `reference_id`를 전달하고 `score`와 `abc`를 생략합니다. 길이는 녹음에서 가져옵니다. Flash와 YuE2는 `score`와 `duration`을 전달합니다. YuE2는 최대 360초의 정수를 사용합니다. ACE-Step 1.0은 커버를 지원하지 않습니다.

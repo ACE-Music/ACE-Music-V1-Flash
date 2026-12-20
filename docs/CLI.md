@@ -16,6 +16,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Scores](#scores)
 - [Pause, continue, stop, regenerate](#pause-continue-stop-regenerate)
 - [Covers](#covers)
+- [Stems](#stems)
 - [The service](#the-service)
 - [Models and this computer](#models-and-this-computer)
 - [Measure speed](#measure-speed)
@@ -224,6 +225,18 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 ```
 
 `--cover` takes an audio file or a song in the library. The cover has the length of the original and, unless you give lyrics, its lyrics. Setting up SheetSage2 is described in [COVER.md](COVER.md).
+
+## Stems
+
+`separate` splits a song in the library into stems with an audio.cpp separation model and keeps them with the song. [Stem separation](AUDIOCPP.md#stem-separation) lists the models and how to install them.
+
+```sh
+acemusic separate 71e7e6b0 --list                     # installed separation models and their licenses
+acemusic separate 71e7e6b0 -o stems/                  # separate, then save stems/<song>-vocals.flac and the rest
+acemusic separate 71e7e6b0 --model bs-roformer-sw --again
+```
+
+With one model installed, `--model` is not needed. A song that was separated before returns its stems at once; `--again`, or another `--model`, separates it again. `--cancel` stops a running separation, and the earlier stems stay. `--json` prints the stems, the sections and the time it took. The page's [Studio](APP.md#the-studio) opens the same stems.
 
 ## The service
 

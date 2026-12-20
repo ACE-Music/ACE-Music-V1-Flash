@@ -1,0 +1,122 @@
+"""Stems of one library song: section markers and the files the Studio page plays.
+
+Separation itself runs in audio.cpp (`backend.audiocpp.separate`). This module
+only measures the mix and writes what came back, without loudness changes, so
+the stems still add up to the song.
+"""
+
+from pathlib import Path
+
+import numpy as np
+
+RATE = 48000
+HOP = 0.25  # seconds between feature frames
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def features(audio, rate=RATE):
+    """Log band energies and a chroma per frame, standardized per dimension."""
+    mono = np.asarray(audio, dtype="float32")
+    if mono.ndim == 2:
+        mono = mono.mean(axis=1)
+    size, hop = 8192, int(rate * HOP)
+    if len(mono) < size:
+        return np.zeros((0, 44), dtype="float32")
+    count = 1 + (len(mono) - size) // hop
+    window = np.hanning(size).astype("float32")
+    frequencies = np.fft.rfftfreq(size, 1 / rate)
+    edges = np.geomspace(40, min(16000, rate / 2 - 1), 33)
+    band = np.digitize(frequencies, edges) - 1
+    valid = (frequencies >= 55) & (frequencies <= 5000)
+    pitch = np.zeros_like(frequencies, dtype=int)
+    pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
+    rows = []
+    for start in range(0, count, 256):
+        index = np.arange(start, min(count, start + 256))[:, None] * hop + np.arange(size)
+        power = np.abs(np.fft.rfft(mono[index] * window, axis=1)) ** 2
+        bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
+        chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
+        chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
+        rows.append(np.concatenate([np.log10(bands + 1e-10), 4 * chroma], axis=1))
+    data = np.concatenate(rows)
+    # Two seconds of smoothing keep note changes from looking like new sections.
+    kernel = np.ones(8) / 8
+    data = np.stack([np.convolve(column, kernel, mode="same") for column in data.T], axis=1)
+    return ((data - data.mean(axis=0)) / (data.std(axis=0) + 1e-6)).astype("float32")
+
+
+def novelty(data, half):
+    """Foote's checkerboard novelty over the cosine self-similarity matrix."""
+    unit = data / (np.linalg.norm(data, axis=1, keepdims=True) + 1e-9)
+    similarity = unit @ unit.T
+    taper = np.exp(-0.5 * (np.linspace(-2, 2, 2 * half) ** 2))
+    kernel = np.outer(taper, taper) * np.kron([[1, -1], [-1, 1]], np.ones((half, half)))
+    padded = np.pad(similarity, half, mode="edge")
+    curve = np.array([(padded[i : i + 2 * half, i : i + 2 * half] * kernel).sum() for i in range(len(data))])
+    return np.maximum(curve, 0)
+
+
+def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
+    """Section starts in seconds, labelled so that similar sections share a letter.
+
+    With a known tempo every boundary is moved to the nearest bar line.
+    """
+    data = features(audio, rate)
+    seconds = len(audio) / rate
+    if len(data) < 4 * shortest / HOP:
+        return [{"start": 0.0, "label": "A"}] if seconds else []
+    half = int(round(shortest / HOP / 2))
+    curve = novelty(data, half)
+    gap = int(shortest / HOP)
+    threshold = curve.mean() + 0.5 * curve.std()
+    peaks = []
+    for i in np.argsort(curve)[::-1]:
+        if curve[i] < threshold or len(peaks) >= max(1, int(seconds // shortest)):
+            break
+        if gap <= i <= len(curve) - gap and all(abs(i - p) >= gap for p in peaks):
+            peaks.append(int(i))
+    starts = [p * HOP + 8192 / rate / 2 for p in sorted(peaks)]
+    if bpm and 30 <= bpm <= 300:
+        bar = 60 / bpm * max(1, int(beats))
+        starts = [round(start / bar) * bar for start in starts]
+    starts = sorted({round(s, 3) for s in starts if shortest / 2 < s < seconds - shortest / 2})
+    bounds = [0.0, *starts, seconds]
+    profiles = []
+    result = []
+    for begin, end in zip(bounds, bounds[1:]):
+        frames = data[int(begin / HOP) : max(int(begin / HOP) + 1, int(end / HOP))]
+        # The median ignores the frames that straddle a boundary or the song's edges.
+        profile = np.median(frames, axis=0)
+        profile /= np.linalg.norm(profile) + 1e-9
+        scores = [float(profile @ other) for other in profiles]
+        best = int(np.argmax(scores)) if scores else -1
+        if best >= 0 and scores[best] > 0.8:
+            label = result[best]["label"]
+        else:
+            label = LETTERS[min(len({r["label"] for r in result}), len(LETTERS) - 1)]
+        profiles.append(profile)
+        result.append({"start": round(begin, 3), "label": label})
+    return result
+
+
+def write(stems, folder):
+    """24-bit FLAC per stem at 48 kHz like the song, and the scale they were stored at.
+
+    A stem can peak above full scale even when the song does not. Every stem is then
+    stored at the same lower scale, so none clips and they still add up to the song
+    once multiplied by 1 / scale.
+    """
+    import soundfile as sf
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    loudest = max((float(np.abs(pcm).max()) for pcm in stems.values() if len(pcm)), default=0.0)
+    scale = 1.0 if loudest <= 0.999 else 0.999 / loudest
+    written = []
+    for name, pcm in stems.items():
+        path = folder / f"{name}.flac"
+        sf.write(str(path), np.clip(pcm * scale, -1, 1), RATE, format="FLAC", subtype="PCM_24")
+        peak = float(np.abs(pcm).max()) if len(pcm) else 0.0
+        rms = float(np.sqrt(np.mean(np.square(pcm, dtype="float64")))) if len(pcm) else 0.0
+        written.append({"name": name, "file": path.name, "peak": round(peak, 6), "rms": round(rms, 6)})
+    return written, round(scale, 6)

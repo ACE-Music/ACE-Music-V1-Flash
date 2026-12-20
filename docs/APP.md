@@ -15,6 +15,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [Pause, stop and regenerate](#pause-stop-and-regenerate)
 - [The score](#the-score)
 - [Cover a song](#cover-a-song)
+- [The Studio](#the-studio)
 - [The library](#the-library)
 - [Settings](#settings)
 - [Stop ACE Music](#stop-ace-music)
@@ -208,6 +209,29 @@ A cover keeps a song's melody and chords and gives it a new arrangement.
 To cover a recording of your own, add it first with **Upload audio**.
 
 A song that was generated with a score is covered directly. Any other song has to be turned into a score first, which needs SheetSage2, a separate download. The first time, the page shows the steps to install it; [COVER.md](COVER.md) has them too.
+
+## The Studio
+
+The Studio splits a song into stems (vocals, drums, bass and others) and lets you listen to them, read their notes and export them. It works for every song in the library, generated or uploaded, once it has finished.
+
+1. Install a separation model: in the desktop app's Setup, open **Stems**; from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation). Each model shows its license, and the license applies to the stems.
+2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. The stems are kept with the song, so the next visit opens them at once.
+
+Each stem has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
+
+| Control | What it does |
+| --- | --- |
+| **Listen to** **Original** / **Selected stems** | Plays the song itself, or only the stems that are selected and not muted. Switching keeps playing at the same place. |
+| Checkbox | Selects the stem for playback and for the mix export |
+| **S** / **M** | Solo and mute |
+| Slider | The stem's volume |
+| **↓** | Downloads the stem as 24-bit FLAC |
+| The stem's name | Opens its detail view: the **Recording**, a **Piano roll** of its notes, or **Both**, following the play position |
+| **Transcribe notes with SheetSage2** | Turns the stem into notes; needs [SheetSage2](COVER.md) |
+| **Export MIDI** / **Export ABC** | Saves the transcribed notes |
+| **Export selected stems as one WAV** | Mixes the selected stems at their volumes into one file |
+
+Click the timeline to move the play position. Space plays and pauses, Esc goes back. **Separate** again with another model to replace the stems; if that fails or you cancel it, the earlier stems stay.
 
 ## The library
 

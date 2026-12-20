@@ -13,6 +13,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 - [曲の進捗を取得する](#following-a-song)
 - [ライブラリ](#library)
 - [カバー](#covers)
+- [ステム](#stems)
 
 <a id="service"></a>
 
@@ -133,5 +134,18 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/score` `{}` | `{"abc", "source", "seconds"}`：曲自体の楽譜（`source: "song"`）、または SheetSage2 が作成した楽譜（`"sheetsage2"`、曲とともに保存）です。SheetSage2 が未インストールの場合は 409 `{"install": true}` を返します。 |
 | `GET /api/cover` | SheetSage2 の情報です。`ready`、`folder`、`device`、`error` を返します。 |
 | `POST /api/cover/setup` `{"folder": DIR}` | SheetSage2 のフォルダー（`SheetSage2/`、`MERT-v2-FullSong/`、`.venv/`）を確認し、正常に動作する場合に保存します。 |
+
+<a id="stems"></a>
+
+## ステム
+
+| リクエスト | レスポンス |
+| --- | --- |
+| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`peak`、`rms`、`score`）、`scale`、`sections`（`start`、`label`）、`seconds`、`error`。後の分離が失敗またはキャンセルされ、表示中のステムが以前のものである場合は `last_attempt`。`models`（インストール済みの分離モデル：`family`、`backend`、`license`、`available`）。`transcription`（SheetSage2 が設定済みか） |
+| `POST /api/sessions/{id}/stems` `{"model": ID}` | 分離を開始し、実行中の状態を返します。インストール済みのモデルが 1 つだけなら `model` は省略できます。`status` が `running` でなくなるまで GET をポーリングします |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | 分離が実行中だった場合は `{"cancelled": true}` |
+| `GET /api/sessions/{id}/stems/{name}.flac` | 1 つのステム。48 kHz ステレオ 24-bit FLAC で、`scale` で保存されています |
+| `GET /api/sessions/{id}/stems/{name}/score` | ステムが採譜済みなら `{"abc", "notes", "source", "stem"}`、そうでなければ `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/{name}/score` `{}` | ステムを SheetSage2 で採譜し、結果を保存します：`abc`、`notes`（秒単位の `[start, end, MIDI pitch]`）、`transcribe_seconds` |
 
 まず `GET /api/info` を確認します。`POST /api/sessions` で ACE-Step 1.5 は `reference_id` を使い、`score` と `abc` を省略します。長さは録音から取得します。Flash と YuE2 は `score` と `duration` を使います。YuE2 は最大 360 秒の整数です。ACE-Step 1.0 はカバーに対応していません。

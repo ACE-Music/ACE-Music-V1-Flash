@@ -80,6 +80,12 @@ fn pinned(id: &str) -> Option<&'static str> {
         "ace_music_v1_flash_f16" => Some("flash-f16"),
         "supertonic_3_q8_0" => Some("supertonic"),
         "moss_soundeffect_q8_0" => Some("moss-sfx"),
+        "htdemucs_q8_0" => Some("htdemucs"),
+        "htdemucs_6stems_q8_0" => Some("htdemucs-6s"),
+        "bs_roformer_sw_q8_0" => Some("bs-roformer-sw"),
+        "bs_roformer_q8_0" => Some("bs-roformer"),
+        "mel_band_roformer_q8_0" => Some("mel-roformer"),
+        "dbs_bsrnn_f32" => Some("dbs"),
         _ => None,
     }
 }
@@ -93,6 +99,15 @@ fn tasks(spec: &Value, id: &str) -> Vec<&'static str> {
         return vec!["other"];
     }
     let mut kinds = Vec::new();
+    // Every model with audio.cpp's separation task gets a stems recipe, except the
+    // MossFormer2 enhancement and super-resolution packages of the same family.
+    if spec["tasks"]
+        .as_array()
+        .is_some_and(|list| list.iter().any(|v| v == "sep"))
+        && !(spec["family"] == "mossformer2" && (id.contains("_se_") || id.contains("_sr_")))
+    {
+        kinds.push("sep");
+    }
     for kind in ["music", "tts", "sfx"] {
         if spec["tasks"]
             .as_array()
@@ -251,6 +266,15 @@ fn add_package(
             if pocket {
                 recipe["voices"] = json!(voices);
             }
+            // Speech separators take their training rate; music separators take 44.1 kHz.
+            let rate = match family {
+                "tf_gridnet" => Some(8000),
+                "mossformer2" => Some(16000),
+                _ => None,
+            };
+            if let (true, Some(rate)) = (kind == "sep", rate) {
+                recipe["sample_rate"] = json!(rate);
+            }
             recipe
         });
         let card = json!({"kind":kind,"family":family,"title":spec["display_name"],"status":spec["status"],
@@ -371,12 +395,21 @@ pub fn installed(root: &Path) -> Vec<&'static str> {
 }
 
 pub fn launchable(id: &str) -> bool {
-    !id.starts_with("cpp-") || catalog().get(id).is_some_and(|p| p.recipe.is_some())
+    catalog()
+        .get(id)
+        .map_or(!id.starts_with("cpp-"), Package::launchable)
+}
+
+impl Package {
+    /// Separation models run for one song at a time and never start the service.
+    fn launchable(&self) -> bool {
+        self.recipe.is_some() && self.card["kind"] != "sep"
+    }
 }
 
 impl Selection {
     pub fn launchable(&self) -> bool {
-        self.package.recipe.is_some()
+        self.package.launchable()
     }
 
     fn path(&self) -> PathBuf {
@@ -528,6 +561,30 @@ mod tests {
         assert_eq!(
             tasks(&json!({"family":"ditto","tasks":["sfx"]}), "portrait"),
             ["other"]
+        );
+    }
+
+    #[test]
+    fn separators_get_a_stems_recipe_that_never_launches_the_service() {
+        let spec = json!({"family":"htdemucs","tasks":["sep"],
+            "package_defaults":{"download":{"repo":"org/weights","kind":"huggingface_snapshot"}}});
+        let p = json!({"id":"htdemucs_test","files":["split.gguf"],"target_directory":"split","format":"gguf"});
+        let mut items = BTreeMap::new();
+        add_package(&mut items, &spec, &p, "metal").unwrap();
+        let item = &items["cpp-sep-htdemucs_test"];
+        let recipe = item.recipe.as_ref().unwrap();
+        assert_eq!(recipe["kind"], "sep");
+        assert!(recipe.get("sample_rate").is_none(), "music separators read 44.1 kHz");
+        assert!(!item.launchable());
+        let speech = json!({"family":"mossformer2","tasks":["sep","s2s"],
+            "package_defaults":{"download":{"repo":"org/weights","kind":"huggingface_snapshot"}}});
+        assert_eq!(tasks(&speech, "mossformer2_ss_16k_f32"), ["sep"]);
+        assert!(!tasks(&speech, "mossformer2_se_48k_f32").contains(&"sep"));
+        let p = json!({"id":"mossformer2_ss_16k_f32","files":["ss.gguf"],"target_directory":"ss","format":"gguf"});
+        add_package(&mut items, &speech, &p, "metal").unwrap();
+        assert_eq!(
+            items["cpp-sep-mossformer2_ss_16k_f32"].recipe.as_ref().unwrap()["sample_rate"],
+            16000
         );
     }
 

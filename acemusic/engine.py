@@ -176,6 +176,24 @@ class Computation(Session):
         return Computation(root, options, key, attempt, self.publish)
 
 
+def timed_notes(path, limit=20000):
+    """[[start, end, MIDI pitch], ...] from a SheetSage2 note list; empty when it wrote none."""
+    notes = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return notes
+    for line in lines[:limit]:
+        fields = line.split()
+        try:
+            start, end, pitch = float(fields[0]), float(fields[1]), int(float(fields[2]))
+        except (IndexError, ValueError):
+            continue
+        if 0 <= start < end and 0 <= pitch <= 127:
+            notes.append([round(start, 4), round(end, 4), pitch])
+    return notes
+
+
 class Executor:
     def __init__(self, args, publish):
         self.args, self.publish = args, publish
@@ -197,6 +215,9 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # One separation at a time, apart from exports and transcriptions.
+        self.separation_lock = Lock()
+        self.separation_server = None
         # One playback worker owns the scalar gains. Never cache a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
@@ -579,6 +600,14 @@ class Executor:
             # Each range reads committed samples and has its own destination file.
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
+        if op == "separate_cancel":
+            server = self.separation_server
+            if server is not None:
+                server.interrupt()
+            return {"cancelled": server is not None}
+        if op == "separate":
+            with self.separation_lock:
+                return self.separate(data)
         with self.media_lock:
             return self.media(op, data)
 
@@ -791,6 +820,43 @@ class Executor:
             self.playback_gains[key] = gain
         return self.playback_gains[key]
 
+    def separate(self, data):
+        """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
+        from .audio_output import committed_pcm
+        from .backend.audiocpp import separate
+        from . import stems as stem_files
+
+        directory = self.root / data["id"]
+        audio = committed_pcm(directory / "audio.f32")[: data["samples"]]
+        if not len(audio):
+            raise ValueError("This song has no audio yet")
+        output = directory / data["folder"]
+        started = perf_counter()
+
+        def remember(server):
+            self.separation_server = server
+
+        try:
+            with TemporaryDirectory(prefix="ace-sep-") as temp:
+                stems = separate(data["recipe"], data["server"], np.array(audio), temp, remember)
+        finally:
+            self.separation_server = None
+        seconds = perf_counter() - started
+        written, scale = stem_files.write(stems, output)
+        metadata = data.get("metadata") or {}
+        try:
+            bpm = float(metadata.get("bpm") or 0) or None
+            beats = int(str(metadata.get("timesignature") or "4").split("/")[0])
+        except (TypeError, ValueError):
+            bpm, beats = None, 4
+        return {
+            "stems": written,
+            "scale": scale,
+            "sections": stem_files.sections(audio, bpm=bpm, beats=beats),
+            "seconds": round(seconds, 2),
+            "duration": round(len(audio) / 48000, 3),
+        }
+
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
@@ -858,8 +924,14 @@ class Executor:
                     }
             folder = self.root.parent / "cover-sources" / data["id"]
             folder.mkdir(parents=True, exist_ok=True)
-            source = folder / "song.flac"
-            write_audio(audio, source, "flac")
+            if data.get("stem"):
+                # A separated stem is transcribed from its own file in the song's folder.
+                source = directory / data["stem"]
+                folder = folder / source.stem
+                folder.mkdir(exist_ok=True)
+            else:
+                source = folder / "song.flac"
+                write_audio(audio, source, "flac")
             result = SheetSage2().run(
                 Path(data["folder"]),
                 "--audio",
@@ -869,12 +941,16 @@ class Executor:
             )
             if result.get("abc_error") or not result.get("abc"):
                 raise ValueError(f"SheetSage2 wrote no score: {result.get('abc_error') or 'no ABC'}")
-            return {
+            reply = {
                 "abc": result["abc"].strip(),
                 "source": "sheetsage2",
                 "seconds": len(audio) / 48000,
                 "transcribe_seconds": result["transcribe_seconds"],
             }
+            if data.get("stem"):
+                # The piano roll uses SheetSage2's notes in seconds, not the score's beat grid.
+                reply["notes"] = timed_notes(folder / "sheetsage2" / "melody_full.lab")
+            return reply
         raise ValueError(f"Unknown engine operation: {op}")
 
     def close(self):

@@ -1,4 +1,4 @@
-"""Text-to-audio adapters for a private, supervised audio.cpp server.
+"""Text-to-audio and stem separation adapters for a private, supervised audio.cpp server.
 
 Only a local recipe chooses the executable's model, weights and device. Web
 requests can change a small set of generation controls, never paths or routes.
@@ -27,6 +27,10 @@ from .whole_song import WholeSong, assignment, audio_options
 
 MODEL = "audiocpp"
 KINDS = {"music", "tts", "sfx"}
+# Separation recipes never run as the generation engine. They are started for one
+# song at a time by `separate`, beside whatever model the service holds.
+SEPARATION = "sep"
+STEM = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # Bounds supplement incomplete upstream schemas. Do not forward arbitrary options,
 # especially the file inputs and artifact outputs supported by some families.
 NUMBERS = {
@@ -43,14 +47,21 @@ CHOICES = {"language", "voice_id", "sampler_mode", "stream_chunk_policy", "gener
 MAX_REPLY = 256 * 1024 * 1024
 
 
-def recipe(root, name):
+def recipe(root, name, kinds=KINDS):
     """The same short ID is used in settings, CLI and model revision checks."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
         raise ValueError("Invalid audio.cpp model ID")
     directory = Path(root) / "audio.cpp"
     config = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
-    if not re.fullmatch(r"[a-z0-9_]{1,80}", config["family"]) or config.get("kind", "music") not in KINDS:
-        raise ValueError("Choose an audio.cpp music, tts or sfx recipe")
+    if not re.fullmatch(r"[a-z0-9_]{1,80}", config["family"]) or config.get("kind", "music") not in kinds:
+        raise ValueError(
+            "Choose an audio.cpp separation recipe" if kinds == {SEPARATION} else "Choose an audio.cpp music, tts or sfx recipe"
+        )
+    if config.get("kind") == SEPARATION:
+        # Most music separators take 44.1 kHz. Speech separators declare their own rate.
+        rate = config.setdefault("sample_rate", 44100)
+        if type(rate) is not int or not 8000 <= rate <= 192000:
+            raise ValueError("Invalid audio.cpp input sample rate")
     if config["backend"] not in {"metal", "cuda", "vulkan", "cpu", "hip"}:
         raise ValueError("Unsupported audio.cpp device")
     if config.get("mode", "offline") not in ("offline", "streaming"):
@@ -107,22 +118,27 @@ def checked_options(values, fields):
     return result
 
 
-def samples(encoded):
+def resample(pcm, rate, target):
+    if rate == target:
+        return pcm
+    from scipy.signal import resample_poly
+
+    unit = math.gcd(rate, target)
+    return resample_poly(pcm, target // unit, rate // unit, axis=0).astype("float32")
+
+
+def samples(encoded, seconds=601):
     """Normalize mono and non-48 kHz offline models to the library PCM format."""
     import soundfile as sf
 
     with sf.SoundFile(BytesIO(base64.b64decode(encoded, validate=True))) as audio:
         rate = audio.samplerate
-        if not 8000 <= rate <= 192000 or audio.channels not in (1, 2) or not 0 < len(audio) <= 601 * rate:
+        if not 8000 <= rate <= 192000 or audio.channels not in (1, 2) or not 0 < len(audio) <= seconds * rate:
             raise ValueError("Invalid audio.cpp audio format or length")
         pcm = audio.read(dtype="float32", always_2d=True)
     if not np.isfinite(pcm).all():
         raise ValueError("Non-finite audio.cpp samples")
-    if rate != 48000:
-        from scipy.signal import resample_poly
-
-        unit = math.gcd(rate, 48000)
-        pcm = resample_poly(pcm, 48000 // unit, rate // unit, axis=0)
+    pcm = resample(pcm, rate, 48000)
     return np.repeat(pcm, 2, axis=1) if pcm.shape[1] == 1 else pcm
 
 
@@ -163,9 +179,9 @@ def server_environment(family, folder):
 
 
 class Server:
-    def __init__(self, config):
+    def __init__(self, config, binary=None):
         # Rust resolves the selected build. Never search cwd or PATH for executables.
-        self.binary = Path(os.environ.get("ACEMUSIC_AUDIOCPP_SERVER", ""))
+        self.binary = Path(binary or os.environ.get("ACEMUSIC_AUDIOCPP_SERVER", ""))
         if not self.binary.is_absolute() or not self.binary.is_file():
             raise ValueError("Install audiocpp_server or set ACEMUSIC_AUDIOCPP_SERVER")
         self.config = config
@@ -203,7 +219,7 @@ class Server:
         kind = self.config.get("kind", "music")
         # MiniMax-H3 uses the generation API even for spoken prompts.
         speech = kind == "tts" and entry["family"] != "minimax_h3"
-        entry.update(id="output", task="tts" if speech else "gen")
+        entry.update(id="output", task=SEPARATION if kind == SEPARATION else "tts" if speech else "gen")
         config = dict(
             host=self.host, port=self.port, backend=self.config["backend"], threads=4, lazy_load=False, models=[entry]
         )
@@ -298,6 +314,55 @@ class Server:
                 if audio := message["event"].get("audio"):
                     yield samples(audio)
         raise RuntimeError("audio.cpp stream closed before completion")
+
+
+def separate(config, binary, audio, folder, started=None):
+    """Split 48 kHz stereo PCM into the named stems of one audio.cpp `sep` model.
+
+    The server runs only for this call. Every stem comes back as 48 kHz stereo
+    float PCM with the input's length, in the order the model returns them.
+    """
+    import soundfile as sf
+
+    if config.get("kind") != SEPARATION:
+        raise ValueError("Choose an audio.cpp separation recipe")
+    rate = config["sample_rate"]
+    source = Path(folder) / "mix.wav"
+    sf.write(str(source), np.clip(resample(np.asarray(audio, dtype="float32"), 48000, rate), -1, 1), rate, subtype="PCM_24")
+    server = Server(config, binary)
+    if started is not None:
+        started(server)
+    try:
+        server.start()
+        with server.request("/v1/tasks/run", {"model": "output", "request": {"audio": str(source)}}) as response:
+            # Several stems of a ten-minute song can exceed a single song's reply.
+            limit = 4 * MAX_REPLY
+            packet = response.read(limit + 1)
+            if len(packet) > limit:
+                raise ValueError("Oversized audio.cpp response")
+        result = json.loads(packet)
+        del packet
+    finally:
+        server.close()
+        source.unlink(missing_ok=True)
+    outputs = result.get("named_audio_outputs") or []
+    if not outputs and result.get("audio"):
+        outputs = [{"id": "output", "audio": result["audio"]}]
+    if not outputs:
+        raise RuntimeError("audio.cpp returned no stems")
+    stems = {}
+    for item in outputs:
+        name = str(item.get("id", "")).strip().lower().replace(" ", "_")
+        if not STEM.fullmatch(name) or name in stems:
+            raise ValueError(f"Invalid or repeated audio.cpp stem name: {name[:40]!r}")
+        pcm = samples(item["audio"], seconds=len(audio) / 48000 + 2)
+        pcm = pcm[: len(audio)]
+        if len(pcm) < len(audio):
+            pcm = np.pad(pcm, ((0, len(audio) - len(pcm)), (0, 0)))
+        stems[name] = np.ascontiguousarray(pcm, dtype="float32")
+    if len(stems) > 16:
+        raise ValueError("audio.cpp returned more than 16 stems")
+    return stems
 
 
 class Pipeline(WholeSong):

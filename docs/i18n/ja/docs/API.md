@@ -12,6 +12,7 @@
 - [オーディオを取得する](#get-the-audio)
 - [曲を制御する](#control-a-song)
 - [楽譜とカバー](#scores-and-covers)
+- [ステム](#stems)
 - [ライブラリ](#library)
 - [プロンプト](#prompts)
 - [設定](#settings)
@@ -362,6 +363,31 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` と `POST /api/cover/setup`
 
 `GET /api/cover` は、SheetSage2 のセットアップ状況を `ready`、`folder`、`device`、`error` で返します。`POST /api/cover/setup` に `{"folder": "/path/to/folder"}` を送ると、そのフォルダーに `SheetSage2/`、`MERT-v2-FullSong/`、`.venv/` があるかを確認し、正常に動作すれば設定を保存します。インストール方法は [COVER.md](COVER.md) を参照してください。
+
+<a id="stems"></a>
+
+## ステム
+
+### `GET /api/sessions/{id}/stems`
+
+曲のステムと、インストール済みの分離モデルを返します。
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 7.8,
+ "stems": [{"name": "vocals", "file": "vocals.flac", "url": "/api/sessions/ID/stems/vocals.flac", "peak": 0.71, "rms": 0.09, "score": false}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}}, "transcription": true}
+```
+
+`status` は `none`、`running`、`complete`、`failed`、`cancelled` のいずれかです。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。`label` が同じセクションは似た響きです。後の分離が失敗またはキャンセルされた場合、以前のステムが残り、`last_attempt` に何が起きたかが入ります。`transcription` は SheetSage2 がセットアップ済みかどうかを示します。
+
+### `POST /api/sessions/{id}/stems`
+
+`{"model": "htdemucs"}` を送ると、完成した曲の分離を開始し、実行中の状態を返します。`status` が変わるまで GET をポーリングしてください。インストールされているモデルが 1 つだけなら `model` は省略できます。`POST /api/sessions/{id}/stems/cancel` で停止します。`GET /api/sessions/{id}/stems/{name}.flac` は 1 つのステムを返します。
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+1 つのステムを SheetSage2 で採譜し、結果を保存します。レスポンスには `abc` と `notes` が含まれます。`notes` は `[start, end, MIDI pitch]` のリストで、時間の単位は秒です。GET は保存済みの結果、または `{"abc": null}` を返します。
 
 <a id="library"></a>
 

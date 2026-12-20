@@ -18,6 +18,7 @@
 - [楽譜](#scores)
 - [一時停止、再開、停止、再生成](#pause-continue-stop-regenerate)
 - [カバー曲](#covers)
+- [ステム](#stems)
 - [サービス](#the-service)
 - [モデルとこのコンピューター](#models-and-this-computer)
 - [速度を測定する](#measure-speed)
@@ -246,6 +247,20 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 ```
 
 `--cover` には、オーディオファイルかライブラリ内の曲を指定します。カバー曲の長さは元の曲と同じで、歌詞を指定しなければ元の歌詞を使います。SheetSage2 のセットアップ方法は [COVER.md](COVER.md) に記載されています。
+
+<a id="stems"></a>
+
+## ステム
+
+`separate` は、ライブラリの曲を audio.cpp の分離モデルでステムに分け、曲とともに保存します。モデルの一覧とインストール方法は[ステム分離](AUDIOCPP.md#stem-separation)にあります。
+
+```sh
+acemusic separate 71e7e6b0 --list                     # installed separation models and their licenses
+acemusic separate 71e7e6b0 -o stems/                  # separate, then save stems/<song>-vocals.flac and the rest
+acemusic separate 71e7e6b0 --model bs-roformer-sw --again
+```
+
+インストールされているモデルが 1 つだけなら、`--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` を付けるか別の `--model` を指定すると、もう一度分離します。`--cancel` は実行中の分離を停止し、以前のステムは残ります。`--json` はステム、セクション、所要時間を出力します。ページの[スタジオ](APP.md#the-studio)でも同じステムを開けます。
 
 <a id="the-service"></a>
 

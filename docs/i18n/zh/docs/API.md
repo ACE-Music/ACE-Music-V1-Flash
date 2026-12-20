@@ -12,6 +12,7 @@
 - [获取音频](#get-the-audio)
 - [控制歌曲](#control-a-song)
 - [乐谱与翻唱](#scores-and-covers)
+- [分轨](#stems)
 - [曲库](#library)
 - [提示词](#prompts)
 - [设置](#settings)
@@ -362,6 +363,31 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` 和 `POST /api/cover/setup`
 
 `GET /api/cover` 返回 SheetSage2 的设置情况，包含 `ready`、`folder`、`device`、`error`。向 `POST /api/cover/setup` 发送 `{"folder": "/path/to/folder"}`，可检查该文件夹是否包含 `SheetSage2/`、`MERT-v2-FullSong/` 和 `.venv/`，验证成功后会记住该路径。安装方法见 [COVER.md](COVER.md)。
+
+<a id="stems"></a>
+
+## 分轨
+
+### `GET /api/sessions/{id}/stems`
+
+返回歌曲的分轨，以及已安装的分离模型：
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 7.8,
+ "stems": [{"name": "vocals", "file": "vocals.flac", "url": "/api/sessions/ID/stems/vocals.flac", "peak": 0.71, "rms": 0.09, "score": false}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}}, "transcription": true}
+```
+
+`status` 为 `none`、`running`、`complete`、`failed` 或 `cancelled`。分轨按 `scale` 保存，以免削波；乘以 `1 / scale` 后相加即为原曲。`label` 相同的段落听起来相似。如果后来的一次分离失败或被取消，之前的分轨会保留，`last_attempt` 说明发生了什么。`transcription` 表示是否已设置 SheetSage2。
+
+### `POST /api/sessions/{id}/stems`
+
+发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离。`GET /api/sessions/{id}/stems/{name}.flac` 返回单条分轨。
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+用 SheetSage2 识别单条分轨的音符并保存结果。响应包含 `abc` 和 `notes`；`notes` 是 `[start, end, MIDI pitch]` 列表，时间单位为秒。GET 返回保存的结果，或 `{"abc": null}`。
 
 <a id="library"></a>
 

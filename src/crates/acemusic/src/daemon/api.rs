@@ -761,6 +761,9 @@ fn session_route(
             .unwrap_or("")
     };
     let (id, action) = session_path(path).context("Not found")?;
+    if super::stems::valid_action(action) {
+        return super::stems::route(app, method, id, action, &data);
+    }
     if method == "POST" && matches!(action, "pause" | "stop" | "resume" | "retake") {
         return Reply::json(app.control(id, action, data)?);
     }
@@ -1039,6 +1042,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
         {
             (id, action)
         }
+        Some((id, action)) if super::stems::valid_action(action) => (id, action),
         Some(_) => return None,
         None => (remainder, ""),
     };

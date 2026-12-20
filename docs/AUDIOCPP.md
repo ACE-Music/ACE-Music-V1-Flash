@@ -8,7 +8,7 @@ The recommended automatic backend stays selected until you change it. Use [audio
 | Text to speech | Supertonic 3 | Text, voice, speed and steps |
 | Sound effects | MOSS-SoundEffect v2 | Sound description, exclusions, steps, guidance and length |
 
-The app keeps drafts separate by task. The library and export formats are shared. The adapter converts audio to 48 kHz stereo. For covers, LoRA, editable scores and retakes, switch back to the appropriate native model. Transcription, separation and voice cloning need different inputs and are outside this adapter.
+The app keeps drafts separate by task. The library and export formats are shared. The adapter converts audio to 48 kHz stereo. For covers, LoRA, editable scores and retakes, switch back to the appropriate native model. Transcription and voice cloning need different inputs and are outside this adapter. [Stem separation](#stem-separation) runs beside the selected model.
 
 ## Desktop setup
 
@@ -49,7 +49,26 @@ Create `MODELS/audio.cpp/<id>.json`. Use 1–64 ASCII letters, digits, hyphens o
 }
 ~~~
 
-Use `kind` of `music`, `tts` or `sfx` and `mode` of `offline` (default) or `streaming`. For a family supporting several tasks, create one recipe per task. Only text-input models compatible with the server request format work. The UI exposes a validated subset of the model's parameters. A new family may need its own input mapping.
+Use `kind` of `music`, `tts`, `sfx` or `sep` ([stem separation](#stem-separation)) and `mode` of `offline` (default) or `streaming`. For a family supporting several tasks, create one recipe per task. Only text-input models compatible with the server request format work. The UI exposes a validated subset of the model's parameters. A new family may need its own input mapping.
+
+## Stem separation
+
+A separation model splits a library song, generated or uploaded, into stems. It never replaces the generation model: for each song the service starts a private audio.cpp server with the separation recipe, sends it the song at the model's input rate, and stops it when the stems are back. The stems are stored with the song as 48 kHz stereo 24-bit FLAC. Open them in the page's [Studio](APP.md#the-studio), or use `acemusic separate SONG -o DIR`.
+
+| `--add` | Family | Stems | Download | License |
+| --- | --- | --- | --- | --- |
+| `htdemucs` | `htdemucs` | drums, bass, other, vocals | 62 MB | MIT |
+| `htdemucs-6s` | `htdemucs_6stems` | the four above, guitar, piano | 42 MB | MIT |
+| `bs-roformer-sw` | `bs_roformer` | bass, drums, other, vocals, guitar, piano | 188 MB | Unclear: not stated by the checkpoint's publisher |
+| `bs-roformer` | `bs_roformer` | vocals and the accompaniment | 173 MB | Apache-2.0 as listed by the GGUF repository; source undocumented |
+| `mel-roformer` | `mel_band_roformer` | as the checkpoint defines | 252 MB | MIT |
+| `dbs` | `dbs` | music, effects, speech (for film and video soundtracks) | 19 MB | Apache-2.0 |
+
+The page and the command show each license where the model is chosen. Measured on an Apple M5 Max (48 GB, Metal, pinned build, Q8 weights) with a 172 s song: HTDemucs took 7.8 s with a peak memory of 2.0 GB; BS-RoFormer-SW took 34.7 s and 4.0 GB. A 240 s song took 10.9 s and 51.4 s. Only these two were run; the others are listed from their packages.
+
+A separation recipe has `kind` `sep` and an optional `sample_rate`, the rate the model reads (default 44100). Any audio.cpp family with the `sep` task works this way, including later ones: create its recipe and it appears in the Studio's model list. An optional `license` string is shown beside the model; without one the app shows the family's license when it knows it. A separation recipe is never offered as the generation model.
+
+Stems that would peak above full scale are all stored at the same lower level, recorded as `scale`; multiplied by `1 / scale`, they add up to the song again. On the 172 s song the sum of the stems matched the mix at 31.2 dB SNR (HTDemucs) and 31.5 dB (BS-RoFormer-SW); the difference is the models' own residual.
 
 ## CLI and API
 

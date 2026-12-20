@@ -1,4 +1,34 @@
 {
+  "bs-roformer": {
+    "recipe": {
+      "family": "bs_roformer",
+      "kind": "sep",
+      "license": "Apache-2.0 as listed by the GGUF repository; the checkpoint's source is undocumented"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf",
+    "sha256": "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc",
+    "size": 172533760
+  },
+  "bs-roformer-sw": {
+    "recipe": {
+      "family": "bs_roformer",
+      "kind": "sep",
+      "license": "Unclear: weight license not stated by the checkpoint's publisher"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf",
+    "sha256": "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c",
+    "size": 188281088
+  },
+  "dbs": {
+    "recipe": {
+      "family": "dbs",
+      "kind": "sep",
+      "license": "Apache-2.0"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/DBS-GGUF/dbs-bsrnn-dnr-f32.gguf",
+    "sha256": "71fb7e90bda319abdcccd40d25e6a1d37db9dbf30d39a328e98e1028850799d4",
+    "size": 18912928
+  },
   "flash-f16": {
     "recipe": {
       "family": "ace_music",
@@ -28,6 +58,36 @@
     "url": "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/resolve/992ec990d757354e82d0854ef2a00e7950a8c6c6/ace-music-v1-flash-q8_0.gguf",
     "sha256": "ba4214d5165a7868c36971936d96da79d521d120c6bbadaa79bf7952400ea485",
     "size": 6772986560
+  },
+  "htdemucs": {
+    "recipe": {
+      "family": "htdemucs",
+      "kind": "sep",
+      "license": "MIT (Meta Demucs)"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/HTDemucs-GGUF/htdemucs-q8_0.gguf",
+    "sha256": "b0f532ac6e5f373aeb11fa0df73253251e133832d9c8b9942dc58f50bc5b4388",
+    "size": 61940768
+  },
+  "htdemucs-6s": {
+    "recipe": {
+      "family": "htdemucs_6stems",
+      "kind": "sep",
+      "license": "MIT (Meta Demucs)"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf",
+    "sha256": "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d",
+    "size": 42477600
+  },
+  "mel-roformer": {
+    "recipe": {
+      "family": "mel_band_roformer",
+      "kind": "sep",
+      "license": "MIT"
+    },
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/Mel-Band-RoFormer-GGUF/mel-band-roformer-q8_0.gguf",
+    "sha256": "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd",
+    "size": 251748928
   },
   "moss-sfx": {
     "recipe": {

@@ -9,6 +9,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 - [Following a song](#following-a-song)
 - [Library](#library)
 - [Covers](#covers)
+- [Stems](#stems)
 
 ## Service
 
@@ -128,5 +129,16 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/sessions/{id}/score` `{}` | `{"abc", "source", "seconds"}`: the song's own score (`source: "song"`), or SheetSage2's (`"sheetsage2"`, kept with the song). 409 `{"install": true}` when SheetSage2 is not installed |
 | `GET /api/cover` | SheetSage2: `ready`, `folder`, `device`, `error` |
 | `POST /api/cover/setup` `{"folder": DIR}` | Checks a SheetSage2 folder (`SheetSage2/`, `MERT-v2-FullSong/`, `.venv/`) and saves it when it works |
+
+## Stems
+
+| Request | Reply |
+| --- | --- |
+| `GET /api/sessions/{id}/stems` | `status` (`none`, `running`, `complete`, `failed`, `cancelled`), `model`, `family`, `license`, `stems` (`name`, `file`, `url`, `peak`, `rms`, `score`), `scale`, `sections` (`start`, `label`), `seconds`, `error`; `last_attempt` when a later run failed or was cancelled and the stems shown are the earlier ones; `models` (installed separation models: `family`, `backend`, `license`, `available`); `transcription` (SheetSage2 configured) |
+| `POST /api/sessions/{id}/stems` `{"model": ID}` | Starts a separation and returns the running state; `model` may be omitted when exactly one is installed. Poll the GET until `status` is not `running` |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | `{"cancelled": true}` when a separation was running |
+| `GET /api/sessions/{id}/stems/{name}.flac` | One stem, 48 kHz stereo 24-bit FLAC stored at `scale` |
+| `GET /api/sessions/{id}/stems/{name}/score` | `{"abc", "notes", "source", "stem"}` when the stem was transcribed, else `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/{name}/score` `{}` | Transcribes the stem with SheetSage2 and keeps the result: `abc`, `notes` (`[start, end, MIDI pitch]` in seconds), `transcribe_seconds` |
 
 Check `GET /api/info` before posting to `/api/sessions`. For ACE-Step 1.5 use `reference_id` and omit `score` and `abc`. The server reads the recording and infers its length. For Flash or YuE2 send the source's `score` and `duration` (whole seconds up to 360 for YuE2). ACE-Step 1.0 does not support covers.

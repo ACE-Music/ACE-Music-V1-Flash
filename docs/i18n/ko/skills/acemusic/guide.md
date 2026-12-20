@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
+description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
 metadata:
   version: "0.3.2"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -60,6 +60,14 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 ```
 
 `--cover`에는 오디오 파일이나 라이브러리의 곡을 지정합니다. 오디오 파일은 먼저 라이브러리에 업로드됩니다. 커버의 길이는 원곡과 같으며, 가사를 따로 지정하지 않으면 원곡의 가사를 사용합니다. 이미 가지고 있는 악보를 따르게 하려면 `--score song.abc`를 사용합니다.
+
+<a id="separate-a-song-into-stems"></a>
+
+## 곡을 스템으로 분리
+
+`acemusic separate ID -o stems/ --json`은 audio.cpp 분리 모델로 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나누고 곡과 함께 보관합니다. 먼저 저장소의 `src/tools/audiocpp/install.py --add htdemucs`(또는 `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`)로 모델을 설치합니다. `acemusic separate ID --list`는 설치된 모델과 라이선스를 보여 줍니다. 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환하며, `--again` 또는 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하고 이전 스템을 유지합니다.
+
+JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sections`(초 단위의 `start`와 `label`. 같은 문자의 구간은 비슷하게 들립니다), `seconds`, `model`이 있습니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. 웹 페이지의 스튜디오에서 스템을 재생, 음소거, 내보내기할 수 있고 SheetSage2로 스템의 음표를 채보할 수 있습니다.
 
 <a id="change-or-reuse-songs"></a>
 

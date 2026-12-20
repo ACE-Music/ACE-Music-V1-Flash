@@ -16,6 +16,24 @@ struct Recipe {
     family: String,
     kind: String,
     backend: String,
+    /// Separation recipes only: the license line shown where the model is chosen.
+    license: Option<String>,
+}
+
+/// Separation models never become the generation engine; they run for one song at a time.
+pub const SEPARATION: &str = "sep";
+
+/// License lines for the separation families of the pinned build, from audio.cpp's
+/// docs/model_licenses.md. A recipe's own `license` takes precedence.
+fn family_license(family: &str) -> &'static str {
+    match family {
+        "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
+        "mel_band_roformer" => "MIT",
+        "dbs" | "mossformer2" => "Apache-2.0",
+        "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
+        "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
+        _ => "Check the model card before using its output",
+    }
 }
 
 // Only inspect small local manifests. Discovery must never start model processes.
@@ -43,12 +61,22 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
         || !family
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-        || !matches!(kind, "music" | "tts" | "sfx")
+        || !matches!(kind, "music" | "tts" | "sfx" | SEPARATION)
         || !matches!(backend, "cpu" | "metal" | "cuda" | "hip" | "vulkan")
         || weights.is_empty()
+        || data
+            .get("sample_rate")
+            .is_some_and(|rate| !rate.as_u64().is_some_and(|r| (8000..=192000).contains(&r)))
     {
         return None;
     }
+    let license = (kind == SEPARATION).then(|| {
+        data["license"]
+            .as_str()
+            .filter(|text| !text.is_empty() && text.len() <= 200)
+            .unwrap_or_else(|| family_license(family))
+            .to_owned()
+    });
     let file = path.parent()?.join(weights);
     if !(file.is_dir() || file.extension().is_some_and(|e| e == "gguf") && file.is_file()) {
         return None;
@@ -59,6 +87,7 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
             family: family.into(),
             kind: kind.into(),
             backend: backend.into(),
+            license,
         },
     ))
 }
@@ -95,14 +124,19 @@ fn versions() -> Vec<String> {
     builds
 }
 
-pub fn inventory(value: &mut Value, models: &Path) {
-    let builds = versions();
-    let recipes: BTreeMap<_, _> = fs::read_dir(models.join("audio.cpp"))
+fn recipes(models: &Path, separation: bool) -> BTreeMap<String, Recipe> {
+    fs::read_dir(models.join("audio.cpp"))
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|entry| recipe(&entry.path()))
-        .collect();
+        .filter(|(_, r)| (r.kind == SEPARATION) == separation)
+        .collect()
+}
+
+pub fn inventory(value: &mut Value, models: &Path) {
+    let builds = versions();
+    let recipes = recipes(models, false);
     if builds.is_empty() && recipes.is_empty() {
         return;
     }
@@ -125,12 +159,97 @@ pub fn inventory(value: &mut Value, models: &Path) {
         json!({"versions":builds, "models":kinds, "supported":supported, "recommended":PIN});
 }
 
+/// Installed separation models, each with its license and whether an installed build runs it.
+pub fn separators(models: &Path) -> Value {
+    let builds: Vec<_> = versions()
+        .into_iter()
+        .map(|id| {
+            let build = (id != "external")
+                .then(|| manifest(&manifest_path(&id)))
+                .flatten();
+            (id, build)
+        })
+        .collect();
+    let mut list = serde_json::Map::new();
+    for (id, item) in recipes(models, true) {
+        let runnable = builds
+            .iter()
+            .any(|(_, build)| compatible(build.as_ref(), &item));
+        list.insert(
+            id,
+            json!({"family": item.family, "backend": item.backend, "license": item.license, "available": runnable}),
+        );
+    }
+    Value::Object(list)
+}
+
+/// The recipe and engine for one separation: `{recipe, server, version}` for the executor.
+/// Prefers the build the service saved for generation, then the pinned build.
+pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Result<Value> {
+    if !valid_audiocpp_id(id) {
+        bail!("Invalid audio.cpp model ID");
+    }
+    let path = models.join("audio.cpp").join(format!("{id}.json"));
+    let (_, selected) = recipe(&path)
+        .filter(|(_, r)| r.kind == SEPARATION)
+        .context("Choose an installed audio.cpp separation model in MODELS/audio.cpp")?;
+    let builds = versions();
+    let version = if builds.iter().any(|v| v == "external") {
+        "external".to_owned()
+    } else {
+        let mut order: Vec<&str> = preferred.into_iter().collect();
+        order.push(PIN);
+        order.extend(builds.iter().map(String::as_str));
+        order
+            .into_iter()
+            .find(|v| {
+                builds.iter().any(|b| b == v)
+                    && compatible(manifest(&manifest_path(v)).as_ref(), &selected)
+            })
+            .context(
+                "Install an audio.cpp engine build that includes this separation model and device",
+            )?
+            .to_owned()
+    };
+    let (version, server) = resolve_build(&selected, &version)?;
+    let data = manifest(&path).context("Unreadable separation recipe")?;
+    let weights = path
+        .parent()
+        .context("Invalid recipe path")?
+        .join(data["path"].as_str().unwrap_or_default());
+    let mut config = json!({
+        "family": selected.family,
+        "kind": SEPARATION,
+        "backend": selected.backend,
+        "mode": "offline",
+        "path": weights.to_str().context("Invalid model path")?,
+        "sample_rate": data["sample_rate"].as_u64().unwrap_or(44100),
+    });
+    if data["session_options"].is_object() {
+        config["session_options"] = data["session_options"].clone();
+    }
+    Ok(json!({
+        "recipe": config,
+        "server": server,
+        "version": version,
+        "license": selected.license,
+        "family": selected.family,
+    }))
+}
+
 pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String, String)> {
     if !valid_audiocpp_id(id) {
         bail!("Invalid audio.cpp model ID");
     }
     let (_, selected) = recipe(&models.join("audio.cpp").join(format!("{id}.json")))
+        .filter(|(_, r)| r.kind != SEPARATION)
         .context("Choose an installed audio.cpp model in MODELS/audio.cpp")?;
+    let (version, server) = resolve_build(&selected, version)?;
+    Ok((id.into(), version, server))
+}
+
+/// The executable of one installed build that can run this recipe.
+fn resolve_build(selected: &Recipe, version: &str) -> Result<(String, String)> {
     let (version, path) = if let Some(path) = env::var_os("ACEMUSIC_AUDIOCPP_SERVER") {
         ("external", PathBuf::from(path))
     } else {
@@ -138,7 +257,7 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String
             bail!("Invalid audio.cpp build ID");
         }
         let build = manifest(&manifest_path(version));
-        if !compatible(build.as_ref(), &selected) {
+        if !compatible(build.as_ref(), selected) {
             bail!("Choose a build with support for this audio.cpp model and device");
         }
         let server = executable(version);
@@ -156,11 +275,8 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String
             "Missing audio.cpp server. Install build {version} or select another installed build"
         );
     }
-    Ok((
-        id.into(),
-        version.into(),
-        path.to_str().context("Invalid audio.cpp path")?.into(),
-    ))
+    let server: String = path.to_str().context("Invalid audio.cpp path")?.into();
+    Ok((version.into(), server))
 }
 
 #[cfg(test)]
@@ -185,12 +301,39 @@ mod tests {
     }
 
     #[test]
+    fn separation_recipes_are_listed_apart_and_never_launch_as_the_engine() {
+        let root = env::temp_dir().join(format!("ace-audiocpp-sep-{}", super::super::new_id()));
+        let folder = root.join("audio.cpp");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("stems.gguf"), []).unwrap();
+        let cfg = json!({"path":"stems.gguf","family":"htdemucs","backend":"metal","kind":"sep"});
+        fs::write(folder.join("demucs.json"), cfg.to_string()).unwrap();
+        let custom = json!({"path":"stems.gguf","family":"deformer","backend":"cpu","kind":"sep",
+            "license":"CC-BY-4.0","sample_rate":48000});
+        fs::write(folder.join("deformer.json"), custom.to_string()).unwrap();
+        let broken = json!({"path":"stems.gguf","family":"htdemucs","backend":"cpu","kind":"sep","sample_rate":100});
+        fs::write(folder.join("broken.json"), broken.to_string()).unwrap();
+        let mut found = json!({});
+        inventory(&mut found, &root);
+        // Installed builds still list; separation recipes are not generation models.
+        assert!(found["audiocpp"]["models"]["demucs"].is_null());
+        let list = separators(&root);
+        assert_eq!(list["demucs"]["license"], "MIT (Meta Demucs)");
+        assert_eq!(list["deformer"]["license"], "CC-BY-4.0");
+        assert!(list["broken"].is_null());
+        assert!(resolve(&root, "demucs", PIN).is_err());
+        assert!(resolve_separator(&root, "missing", None).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn inventory_filters_by_compiled_families_and_device() {
         let build = json!({"backend":"cuda","families":"ace_music,supertonic"});
         let mut selected = Recipe {
             family: "supertonic".into(),
             kind: "tts".into(),
             backend: "cpu".into(),
+            license: None,
         };
         assert!(compatible(Some(&build), &selected));
         selected.backend = "metal".into();

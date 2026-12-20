@@ -1,0 +1,130 @@
+//! Separating a library song into stems with an audio.cpp separation model.
+use super::*;
+use std::time::{Duration, Instant};
+
+impl Client<'_> {
+    fn stem_models(state: &Value) -> Vec<(String, Value)> {
+        state["models"]
+            .as_object()
+            .map(|list| list.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn separate(&self) -> Result<()> {
+        self.service.for_media(self.quiet)?;
+        let key = self.song_id(self.required("song"))?;
+        let route = format!("/api/sessions/{key}/stems");
+        let mut state = self.get(&route)?;
+        if self.args.get_flag("list") {
+            let models = Self::stem_models(&state);
+            let text = models
+                .iter()
+                .map(|(id, m)| {
+                    let note = if m["available"] == true {
+                        ""
+                    } else {
+                        "  (no installed engine build runs it)"
+                    };
+                    format!(
+                        "{id}  {}  {}{note}",
+                        string(&m["family"]),
+                        string(&m["license"])
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let text = if text.is_empty() {
+                "No separation model is installed. Install one in Setup or with src/tools/audiocpp/install.py --add htdemucs".to_owned()
+            } else {
+                text
+            };
+            return self.emit(&json!({"id": key, "models": state["models"]}), text);
+        }
+        if self.args.get_flag("cancel") {
+            let reply = self.post(&format!("{route}/cancel"), json!({}))?;
+            let text = if reply["cancelled"] == true {
+                "Cancelling the separation"
+            } else {
+                "This song is not being separated"
+            };
+            return self.emit(&reply, text);
+        }
+        let model = self.option("model");
+        let reuse = state["status"] == "complete"
+            && !self.args.get_flag("again")
+            && model.is_none_or(|m| state["model"] == m);
+        if !reuse && state["status"] != "running" {
+            let mut body = json!({});
+            if let Some(model) = model {
+                body["model"] = json!(model);
+            }
+            state = self.post(&route, body)?;
+            self.say(format!(
+                "Separating {} with {} ({})",
+                short(&key),
+                string(&state["model"]),
+                string(&state["license"])
+            ));
+        }
+        let started = Instant::now();
+        let mut reported = 0;
+        while state["status"] == "running" {
+            std::thread::sleep(Duration::from_millis(500));
+            state = self.get(&route)?;
+            let seconds = started.elapsed().as_secs();
+            if self.interactive() && seconds >= reported + 10 {
+                reported = seconds;
+                self.say(format!("  still separating ({seconds} s)"));
+            }
+        }
+        // A run that did not finish leaves the earlier stems and reports itself beside them.
+        let outcome = if state["last_attempt"].is_object() && !reuse {
+            state["last_attempt"].clone()
+        } else {
+            state.clone()
+        };
+        match string(&outcome["status"]) {
+            "complete" => {}
+            "cancelled" => bail!("The separation was cancelled"),
+            _ => bail!(
+                "{}",
+                outcome["error"]
+                    .as_str()
+                    .unwrap_or("The separation did not finish")
+            ),
+        }
+        let mut lines = Vec::new();
+        if let Some(folder) = self.option("output") {
+            let folder = Path::new(folder);
+            fs::create_dir_all(folder)
+                .with_context(|| format!("Cannot create {}", folder.display()))?;
+            for stem in state["stems"].as_array_mut().into_iter().flatten() {
+                let name = string(&stem["name"]).to_owned();
+                let path = folder.join(format!("{}-{name}.flac", short(&key)));
+                let mut file = fs::File::create(&path)
+                    .with_context(|| format!("Cannot write {}", path.display()))?;
+                self.service.download(string(&stem["url"]), &mut file)?;
+                stem["file"] = json!(path.to_string_lossy());
+            }
+        }
+        for stem in state["stems"].as_array().into_iter().flatten() {
+            let place = stem["file"].as_str().unwrap_or(string(&stem["url"]));
+            lines.push(format!("{:<8} {place}", string(&stem["name"])));
+        }
+        let mut result = json!({
+            "id": key,
+            "model": state["model"],
+            "family": state["family"],
+            "license": state["license"],
+            "seconds": state["seconds"],
+            "duration": state["duration"],
+            "scale": state["scale"],
+            "stems": state["stems"],
+            "sections": state["sections"],
+        });
+        if reuse {
+            result["reused"] = json!(true);
+        }
+        self.emit(&result, lines.join("\n"))
+    }
+}

@@ -253,6 +253,7 @@
               <button id="song-like" type="button" class="rate" data-i18n-attr="aria-label:song.like;title:song.like"></button>
               <button id="song-dislike" type="button" class="rate" data-i18n-attr="aria-label:song.dislike;title:song.dislike"></button>
               <span id="download-box" class="download" hidden><a id="download" class="link" data-i18n="now.download">下载</a><select id="download-format" data-i18n-attr="aria-label:now.format;title:now.format"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="wav">WAV</option></select></span>
+              <button id="song-studio" type="button" disabled data-i18n="studio.open" data-i18n-attr="title:studio.open.title">分轨</button>
               <button id="song-score" type="button" data-i18n="song.make_cover" data-i18n-attr="title:song.make_cover.title">翻唱</button>
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
               <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
@@ -639,6 +640,54 @@
             <p class="hint" data-i18n="cover.setup.licence">SheetSage2 的权重采用 CC BY-NC 4.0，仅限非商业用途。</p>
           </div>
   </dialog>
+
+  <section id="studio" aria-labelledby="studio-title" hidden>
+    <header class="studio-top">
+      <button id="studio-close" type="button" class="quiet" data-i18n="studio.back">← 返回</button>
+      <div class="studio-name-block"><span class="studio-kicker" data-i18n="studio.title">分轨工作室</span><h2 id="studio-title"></h2></div>
+      <div class="studio-separation">
+        <label><span data-i18n="studio.model">分离模型</span><select id="studio-model"></select></label>
+        <button id="studio-separate" type="button" class="accent" data-i18n="studio.separate">分离</button>
+        <button id="studio-cancel" type="button" class="quiet" hidden data-i18n="studio.cancel">取消</button>
+        <span id="studio-license" class="hint"></span>
+      </div>
+    </header>
+    <p id="studio-status" class="hint" role="status"></p>
+    <div class="studio-transport">
+      <button id="studio-play" type="button" class="round" data-icon="play" data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4.5 3.5h2.2v9H4.5zM9.3 3.5h2.2v9H9.3z"/></svg></button>
+      <span id="studio-clock" class="figures">0:00 / 0:00</span>
+      <div id="studio-source" class="segment" role="group" data-i18n-attr="aria-label:studio.source" hidden>
+        <button type="button" data-source="original" aria-pressed="true" data-i18n="studio.source_original">原曲</button>
+        <button type="button" data-source="stems" aria-pressed="false" data-i18n="studio.source_stems">分轨</button>
+      </div>
+      <span class="hint" data-i18n="studio.keys">空格 播放/暂停 · Esc 返回</span>
+    </div>
+    <div class="studio-timeline">
+      <div class="studio-ruler-row"><span></span><canvas id="studio-ruler" aria-hidden="true"></canvas></div>
+      <div id="studio-tracks"></div>
+      <div id="studio-cursor" aria-hidden="true"></div>
+    </div>
+    <p id="studio-empty" class="hint" data-i18n="studio.empty">选择一个分离模型，把这首歌拆成人声、鼓、贝斯等分轨。</p>
+    <section id="studio-detail" hidden>
+      <div class="studio-detail-head">
+        <strong id="studio-detail-name"></strong>
+        <div id="studio-detail-tabs" class="tabs" role="tablist">
+          <button role="tab" data-view="recording" aria-selected="false" data-i18n="studio.detail_recording">录音</button>
+          <button role="tab" data-view="notes" aria-selected="false" data-i18n="studio.detail_notes">钢琴卷帘</button>
+          <button role="tab" data-view="both" aria-selected="true" data-i18n="studio.detail_both">叠加</button>
+        </div>
+        <button id="studio-transcribe" type="button" data-i18n="studio.transcribe">用 SheetSage2 识别音符</button>
+        <button id="studio-export-midi" type="button" class="quiet" disabled data-i18n="studio.export_midi">导出 MIDI</button>
+        <button id="studio-export-abc" type="button" class="quiet" disabled data-i18n="studio.export_abc">导出 ABC</button>
+      </div>
+      <canvas id="studio-detail-canvas"></canvas>
+      <p id="studio-detail-note" class="hint"></p>
+    </section>
+    <div id="studio-exports" class="studio-exports" hidden>
+      <button id="studio-export-mix" type="button" data-i18n="studio.export_mix">把选中的分轨导出为一个 WAV</button>
+      <span class="hint" data-i18n="studio.export_hint">每条分轨右侧的 ↓ 下载 FLAC；点分轨名查看音符。</span>
+    </div>
+  </section>
 
   <footer class="playbar">
     <div class="bar-song">

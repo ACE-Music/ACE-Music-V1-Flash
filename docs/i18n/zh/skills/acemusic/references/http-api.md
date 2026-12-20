@@ -15,6 +15,7 @@
 - [跟踪歌曲进度](#following-a-song)
 - [曲库](#library)
 - [翻唱](#covers)
+- [分轨](#stems)
 
 <a id="service"></a>
 
@@ -135,5 +136,18 @@
 | `POST /api/sessions/{id}/score` `{}` | `{"abc", "source", "seconds"}`：歌曲自身的乐谱（`source: "song"`），或 SheetSage2 转出的乐谱（`"sheetsage2"`，与歌曲一同保存）。未安装 SheetSage2 时返回 409 `{"install": true}` |
 | `GET /api/cover` | SheetSage2：`ready`、`folder`、`device`、`error` |
 | `POST /api/cover/setup` `{"folder": DIR}` | 检查 SheetSage2 文件夹（`SheetSage2/`、`MERT-v2-FullSong/`、`.venv/`），确认可用后保存该文件夹设置 |
+
+<a id="stems"></a>
+
+## 分轨
+
+| 请求 | 响应 |
+| --- | --- |
+| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`peak`、`rms`、`score`）、`scale`、`sections`（`start`、`label`）、`seconds`、`error`；后来的一次分离失败或被取消、显示的是之前的分轨时，还包含 `last_attempt`；`models`（已安装的分离模型：`family`、`backend`、`license`、`available`）；`transcription`（是否已配置 SheetSage2） |
+| `POST /api/sessions/{id}/stems` `{"model": ID}` | 开始分离并返回运行中的状态；只安装了一个模型时可省略 `model`。轮询 GET，直到 `status` 不再是 `running` |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | 有分离正在运行时返回 `{"cancelled": true}` |
+| `GET /api/sessions/{id}/stems/{name}.flac` | 单条分轨，48 kHz 立体声 24-bit FLAC，按 `scale` 保存 |
+| `GET /api/sessions/{id}/stems/{name}/score` | 分轨已识别时返回 `{"abc", "notes", "source", "stem"}`，否则返回 `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/{name}/score` `{}` | 用 SheetSage2 识别该分轨并保存结果：`abc`、`notes`（`[start, end, MIDI pitch]`，单位为秒）、`transcribe_seconds` |
 
 翻唱前先查询 `GET /api/info`。调用 `POST /api/sessions` 时，ACE-Step 1.5 只传 `reference_id` 作为参考，省略 `score` 和 `abc`，服务会读取原曲和时长。Flash 和 YuE2 传 `score` 和 `duration`，YuE2 用不超过 360 秒的整数。ACE-Step 1.0 不支持翻唱。

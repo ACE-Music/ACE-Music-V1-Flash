@@ -8,6 +8,7 @@ mod launch;
 mod library;
 mod profile;
 mod proxy;
+mod stems;
 mod store;
 mod web_files;
 #[cfg(windows)]
@@ -58,6 +59,7 @@ pub struct App {
     assigned_jobs: Mutex<Vec<String>>,
     closing: AtomicBool,
     restart: AtomicBool,
+    separations: stems::Running,
 }
 
 impl App {
@@ -1135,6 +1137,7 @@ fn serve_once(
         assigned_jobs: Mutex::new(Vec::new()),
         closing: AtomicBool::new(false),
         restart: AtomicBool::new(false),
+        separations: stems::Running::default(),
     });
     let mut arguments = vec![
         "--out".into(),
