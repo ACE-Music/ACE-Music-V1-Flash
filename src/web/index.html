@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/studio.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -284,6 +285,12 @@
             <label><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
             <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
             <button id="retake" disabled data-i18n="retake.button">从切点重新生成</button>
+          </div>
+          <div class="retake retake-patch">
+            <label><span data-i18n="studio.patch_end">终点（秒）</span><input id="patch-end" type="number" min="0" value="10" step=".1"></label>
+            <label><span data-i18n="studio.patch_src">来源歌曲 ID</span><input id="patch-src" dir="ltr" autocomplete="off"></label>
+            <button id="patch-run" type="button" disabled data-i18n="studio.patch_btn">拼接修补</button>
+            <audio id="patch-preview" controls hidden></audio>
           </div>
         </details>
       </div>
@@ -693,5 +700,6 @@
   <script src="/abcjs.js" defer></script>
   <script src="/licenses.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio-bridge.js"></script>
 </body>
 </html>

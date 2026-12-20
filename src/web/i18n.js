@@ -511,6 +511,10 @@ const TEXT = {
     "profile.genre.metal": "金属",
     "profile.genre.hip_hop": "嘻哈",
     "profile.genre.regional": "地区音乐",
+    "studio.patch_end": "终点（秒）",
+    "studio.patch_src": "来源歌曲 ID",
+    "studio.patch_btn": "拼接修补",
+    "studio.patch_done": "音频修补完成"
   },
   en: {
     "lora.community": "Browse community ↗",
@@ -1021,6 +1025,10 @@ const TEXT = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip Hop",
     "profile.genre.regional": "Regional Music",
+    "studio.patch_end": "End (s)",
+    "studio.patch_src": "Source song ID",
+    "studio.patch_btn": "Patch Audio",
+    "studio.patch_done": "Audio patch ready"
   },
 };
 
