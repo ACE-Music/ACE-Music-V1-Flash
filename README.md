@@ -43,7 +43,7 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 - ⚡ **You hear it while it is written.** First audio after 4.4 s on an RTX 5090 and 10.7 s on an M5 Max; a 3 min 40 s song is finished in 55 s.
 - 💻 **Your hardware is enough.** Apple silicon, NVIDIA, AMD, Vulkan or CPU, down to an 8 GB laptop GPU.
 - 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it. Move the vocal by an octave or transpose the whole score for a different voice.
-- 🎚️ **Stems and notes.** Split any song, yours or uploaded, into vocals, drums, bass and more with audio.cpp separation models. The Studio plays, solos and mutes each stem, shows its notes as a piano roll and exports stems, a mix, MIDI and ABC.
+- 🎚️ **Stems, MIDI and new voices.** Split any song, yours or uploaded, into vocals, drums, bass and more with audio.cpp models. The Studio plays, solos and mutes each track, transcribes it to MIDI, gives the vocal another voice or new words over the same accompaniment, and saves the result as a new song.
 - 🎛️ **Plan · JSON** Preview a Flash plan before making audio. Edit the description, language, tempo, key, meter and duration. Save the inputs as JSON to reuse them later.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 

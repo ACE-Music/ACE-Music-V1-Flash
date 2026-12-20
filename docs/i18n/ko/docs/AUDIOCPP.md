@@ -49,13 +49,13 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 }
 ~~~
 
-`kind`에는 `music`, `tts`, `sfx`, `sep`([스템 분리](#stem-separation)) 중 하나를, `mode`에는 `offline`(기본값) 또는 `streaming`을 사용합니다. 여러 작업을 지원하는 모델은 작업별로 설정을 만드세요. 텍스트 입력으로 오디오를 생성하는 모델만 지원합니다. 화면에는 검증된 설정만 표시하며 고유한 입력 형식에는 별도 구현이 필요합니다.
+`kind`에는 `music`, `tts`, `sfx`, `sep`([스템 분리](#stem-separation)) 또는 `midi`, `svc`, `svs`([스튜디오 도구](#studio-tools)) 중 하나를, `mode`에는 `offline`(기본값) 또는 `streaming`을 사용합니다. 여러 작업을 지원하는 모델은 작업별로 설정을 만드세요. 텍스트 입력으로 오디오를 생성하는 모델만 지원합니다. 화면에는 검증된 설정만 표시하며 고유한 입력 형식에는 별도 구현이 필요합니다.
 
 <a id="stem-separation"></a>
 
 ## 스템 분리
 
-분리 모델은 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나눕니다. 생성 모델을 대체하지는 않습니다. 서비스는 곡마다 분리 설정으로 전용 audio.cpp 서버를 시작하고, 모델의 입력 샘플 레이트로 곡을 보낸 뒤, 스템을 받으면 서버를 중지합니다. 스템은 48 kHz 스테레오 24-bit FLAC으로 곡과 함께 보관됩니다. 페이지의 [스튜디오](APP.md#the-studio)에서 열거나 `acemusic separate SONG -o DIR`을 사용하세요.
+분리 모델은 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나눕니다. 생성 모델을 대체하지는 않습니다. 서비스는 곡마다 분리 설정으로 전용 audio.cpp 서버를 시작하고, 모델의 입력 샘플 레이트로 곡을 보낸 뒤, 스템을 받으면 서버를 중지합니다. 스템은 약 200 kbit/s의 48 kHz 스테레오 Opus로 곡과 함께 보관되며, 다운로드할 때는 곡의 다운로드 형식으로 변환됩니다. 페이지의 [스튜디오](APP.md#the-studio)에서 열거나 `acemusic separate SONG -o DIR`을 사용하세요.
 
 | `--add` | 모델 계열 | 스템 | 다운로드 | 라이선스 |
 | --- | --- | --- | --- | --- |
@@ -70,7 +70,43 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 
 분리 설정은 `kind`가 `sep`이며, 선택 항목인 `sample_rate`는 모델이 읽는 샘플 레이트입니다(기본값 44100). `sep` 작업을 지원하는 audio.cpp 모델 계열이라면 앞으로 나올 계열을 포함해 같은 방식으로 사용할 수 있습니다. 설정을 만들면 스튜디오의 모델 목록에 나타납니다. 선택 항목인 `license` 문자열은 모델 옆에 표시되며, 없으면 앱이 아는 경우 해당 모델 계열의 라이선스를 표시합니다. 분리 설정은 생성 모델로 제공되지 않습니다.
 
-최고 레벨이 풀 스케일을 넘는 스템은 모두 같은 낮은 레벨로 저장하고 그 값을 `scale`로 기록합니다. `1 / scale`을 곱하면 스템의 합이 다시 원곡이 됩니다. 172초 곡에서 스템 합과 믹스의 SNR은 31.2 dB(HTDemucs), 31.5 dB(BS-RoFormer-SW)였으며, 차이는 모델 자체의 잔차입니다.
+최고 레벨이 풀 스케일을 넘는 스템은 모두 같은 낮은 레벨로 저장하고 그 값을 `scale`로 기록합니다. `1 / scale`을 곱하면 스템의 합이 다시 원곡이 됩니다. 172초 곡에서 인코딩 전 스템 합과 믹스의 SNR은 31.2 dB(HTDemucs), 31.5 dB(BS-RoFormer-SW)였으며, 차이는 모델 자체의 잔차입니다. Opus로 저장하면 HTDemucs의 네 스템 합과 믹스의 SNR은 22.4 dB입니다. Opus는 들리는 소리를 보존할 뿐 정확한 파형을 보존하지는 않기 때문입니다.
+
+<a id="studio-tools"></a>
+
+## 스튜디오 도구
+
+스튜디오는 곡의 트랙에서 세 가지 audio.cpp 모델을 더 실행합니다. 분리와 마찬가지로 각 모델은 작업 하나를 위한 전용 audio.cpp 서버에서 실행되고 생성 모델을 대체하지 않으며, 이런 모델은 한 번에 하나만 실행됩니다.
+
+| `--add` | 모델 계열 | 종류 | 다운로드 | 라이선스 |
+| --- | --- | --- | --- | --- |
+| `rosvot` | `rosvot` | `midi`: 목소리가 부르는 음표 | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
+| `muscriptor` | `muscriptor` | `midi`: 악기와 드럼 | 412 MB | CC-BY-NC-4.0 (non-commercial) |
+| `dettato` | `dettato` | `midi`: 악기와 드럼 | 75 MB | Apache-2.0 |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`: 멜로디와 코드 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `soulx-svc` | `soulx_singer` | `svc`: 음색 변환 | 1594 MB | Apache-2.0 |
+| `seed-vc` | `seed_vc` | `svc`: 음색 변환 | 3121 MB | GPL-3.0 |
+| `soulx-svs` | `soulx_singer` | `svs`: 가창 합성 | 1174 MB | Apache-2.0 |
+
+설정의 `kind`는 `midi`, `svc`, `svs` 중 하나이며, 선택 항목으로 `sample_rate`와 `license`가 있습니다. 해당 작업을 지원하는 모델 계열이라면 스튜디오 목록에 나타납니다. 사용 방법은 [앱 가이드](APP.md#the-studio)에 있습니다. 라이선스는 모델이 만든 결과물에 적용됩니다. 가창 합성은 ROSVOT으로 음표를 읽으므로 두 모델이 모두 필요합니다.
+
+- **채보**는 트랙마다 MIDI 파일을 씁니다. ROSVOT은 한 번에 약 160초까지만 읽으므로, 더 긴 트랙은 조용한 지점에서 최대 150초 조각으로 잘라 처리한 뒤 이어 붙입니다.
+- **음색 변환**은 참고 목소리에서 가장 큰 30초를 사용합니다. Seed-VC는 약 25초 안에서만 타이밍을 유지하므로 10 ms씩 겹치는 25초 구간 단위로 처리하고 무음 구간은 건너뜁니다. SoulX-Singer는 트랙 전체를 한 번에 변환합니다. 결과는 원래 보컬의 레벨에 맞춥니다.
+- **가창 합성**은 ROSVOT으로 보컬의 음표와 단어 위치를 읽고, 새 가사를 프레이즈별로 그 위에 배치한 뒤, 참고에서 6~16초 길이의 프레이즈 하나의 목소리로 SoulX-Singer가 부르게 합니다. 가사는 중국어와 oh, yeah, la 같은 추임새입니다.
+
+Apple M5 Max(48 GB, Metal, 빌드 `d6a633d1fdc0`)에서 172초 곡으로 모델을 하나씩 실행해 측정했습니다.
+
+| 작업 | 모델 | 트랙 | 시간 | 최대 메모리 |
+| --- | --- | --- | --- | --- |
+| 채보 | ROSVOT | 보컬 | 38.8초 | 1.7 GB |
+| 채보 | MuScriptor small | 기타 음원 | 12.7초 | 1.1 GB |
+| 채보 | dettato | 드럼 | 17.6초 | 4.1 GB |
+| 채보 | dettato | 곡 전체 | 17.9초 | 4.2 GB |
+| 음색 변환 | SoulX-Singer | 보컬 | 171.5초 | 2.6 GB(60초 클립) |
+| 음색 변환 | Seed-VC | 보컬 | 437초 | 측정하지 않음 |
+| 가창 합성 | ROSVOT 및 SoulX-Singer | 보컬 | 163~169초 | 측정하지 않음 |
+
+서비스를 통한 시간에는 모델 로딩이 포함됩니다. `sheetsage2-cpp`와 더 큰 MuScriptor 패키지는 실행하지 않았습니다.
 
 ## CLI와 API
 

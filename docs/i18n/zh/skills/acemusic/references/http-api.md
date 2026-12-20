@@ -143,11 +143,20 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`peak`、`rms`、`score`）、`scale`、`sections`（`start`、`label`）、`seconds`、`error`；后来的一次分离失败或被取消、显示的是之前的分轨时，还包含 `last_attempt`；`models`（已安装的分离模型：`family`、`backend`、`license`、`available`）；`transcription`（是否已配置 SheetSage2） |
+| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`export`、`peak`、`rms`、`score`、`notes`；在工作室中生成的轨还有 `derived`（`from`、`kind`、`model`、`family`、`license`、`reference`））、`scale`、`sections`（`start`、`label`）、`seconds`、`error`；后来的一次分离失败或被取消、显示的是之前的分轨时，还包含 `last_attempt`；`job`（最近一次轨任务：`kind` 为 `midi`、`svc` 或 `svs`，以及 `track`、`status`、`model`、`output`、`seconds`、`error`）；`models`（已安装的分离模型：`family`、`backend`、`license`、`available`）；`tools`（按类型列出的同类信息：`midi`、`svc`、`svs`）；`transcription`（是否已配置 SheetSage2） |
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | 开始分离并返回运行中的状态；只安装了一个模型时可省略 `model`。轮询 GET，直到 `status` 不再是 `running` |
-| `POST /api/sessions/{id}/stems/cancel` `{}` | 有分离正在运行时返回 `{"cancelled": true}` |
-| `GET /api/sessions/{id}/stems/{name}.flac` | 单条分轨，48 kHz 立体声 24-bit FLAC，按 `scale` 保存 |
-| `GET /api/sessions/{id}/stems/{name}/score` | 分轨已识别时返回 `{"abc", "notes", "source", "stem"}`，否则返回 `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | 有分离或轨任务正在运行时返回 `{"cancelled": true}` |
+| `GET /api/sessions/{id}/stems/{name}.opus` | 单条轨，48 kHz 立体声 Opus，按 `scale` 保存 |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 按歌曲的电平返回单条轨，格式为 `flac`、`mp3`、`wav`、`m4a` 或 `opus` |
+| `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | 用 `tools.midi` 中的模型把该轨（`mix`：整首歌）识别为 MIDI。轮询 GET，直到 `job.status` 不再是 `running` |
+| `GET /api/sessions/{id}/stems/{name}/notes` | `model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, pitch, velocity]`，单位为秒） |
+| `GET /api/sessions/{id}/stems/{name}/notes.mid` | 识别结果的 MIDI 文件 |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 对人声轨做音色转换，生成新轨 `{name}-{model}`。`reference` 为 `{"song": ID, "track": "vocals"}` 或 `{"upload": "ref-…"}`；`pitch_shift` 以半音为单位（−24 到 24） |
+| `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | 按人声的旋律、以参考音色演唱 `lyrics`（默认：这首歌的歌词），生成新轨 `{name}-sung`。需要 ROSVOT。支持中文和 oh、la 等衬词；上传的参考使用 `reference.lyrics` |
+| `POST /api/sessions/{id}/stems/references`（请求体：一个音频文件，≤ 50 MB，< 10 分钟） | `{"upload": "ref-…"}` |
+| `POST /api/sessions/{id}/stems/{name}/delete` `{}` | 移除在工作室中生成的轨 |
+| `POST /api/sessions/{id}/stems/save` `{"tracks": [{"name", "volume"}]}` | 把这些轨（音量 0 到 2）混成曲库中的一首新歌并返回它 |
+| `GET /api/sessions/{id}/stems/{name}/score` | 分轨已用 SheetSage2 识别时返回 `{"abc", "notes", "source", "stem"}`，否则返回 `{"abc": null}` |
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | 用 SheetSage2 识别该分轨并保存结果：`abc`、`notes`（`[start, end, MIDI pitch]`，单位为秒）、`transcribe_seconds` |
 
 翻唱前先查询 `GET /api/info`。调用 `POST /api/sessions` 时，ACE-Step 1.5 只传 `reference_id` 作为参考，省略 `score` 和 `abc`，服务会读取原曲和时长。Flash 和 YuE2 传 `score` 和 `duration`，YuE2 用不超过 360 秒的整数。ACE-Step 1.0 不支持翻唱。

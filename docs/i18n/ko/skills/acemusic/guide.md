@@ -67,7 +67,9 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `acemusic separate ID -o stems/ --json`은 audio.cpp 분리 모델로 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나누고 곡과 함께 보관합니다. 먼저 저장소의 `src/tools/audiocpp/install.py --add htdemucs`(또는 `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`)로 모델을 설치합니다. `acemusic separate ID --list`는 설치된 모델과 라이선스를 보여 줍니다. 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환하며, `--again` 또는 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하고 이전 스템을 유지합니다.
 
-JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sections`(초 단위의 `start`와 `label`. 같은 문자의 구간은 비슷하게 들립니다), `seconds`, `model`이 있습니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. 웹 페이지의 스튜디오에서 스템을 재생, 음소거, 내보내기할 수 있고 SheetSage2로 스템의 음표를 채보할 수 있습니다.
+JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sections`(초 단위의 `start`와 `label`. 같은 문자의 구간은 비슷하게 들립니다), `seconds`, `model`이 있습니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. 웹 페이지의 스튜디오에서 스템을 재생, 음소거, 내보내기할 수 있습니다.
+
+스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
 
 <a id="change-or-reuse-songs"></a>
 

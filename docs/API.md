@@ -368,20 +368,48 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 
 ### `GET /api/sessions/{id}/stems`
 
-The song's stems and the separation models that are installed:
+The song's tracks, the task running on them, and the audio.cpp models installed for each kind of work:
 
 ```json
-{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 7.8,
- "stems": [{"name": "vocals", "file": "vocals.flac", "url": "/api/sessions/ID/stems/vocals.flac", "peak": 0.71, "rms": 0.09, "score": false}],
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 8.11,
+ "stems": [{"name": "vocals", "file": "vocals.opus", "url": "/api/sessions/ID/stems/vocals.opus", "export": "/api/sessions/ID/stems/vocals/audio", "peak": 0.73, "rms": 0.09, "score": false, "notes": true},
+           {"name": "vocals-sung", "url": "/api/sessions/ID/stems/vocals-sung.opus", "export": "/api/sessions/ID/stems/vocals-sung/audio", "peak": 0.56, "rms": 0.08, "score": false, "notes": false,
+            "derived": {"from": "vocals", "kind": "svs", "model": "soulx-svs", "family": "soulx_singer", "license": "Apache-2.0", "reference": {"song": "ID2", "track": "vocals"}}}],
  "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
- "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}}, "transcription": true}
+ "job": {"kind": "svs", "track": "vocals", "status": "complete", "model": "soulx-svs", "output": "vocals-sung", "seconds": 169.06},
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}},
+ "tools": {"midi": {"rosvot": {"family": "rosvot", "backend": "metal", "license": "Apache-2.0 (checkpoints), MIT (code)", "available": true}},
+           "svc": {"soulx-svc": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}},
+           "svs": {"soulx-svs": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}}},
+ "transcription": true}
 ```
 
-`status` is `none`, `running`, `complete`, `failed` or `cancelled`. Stems are stored at `scale` so that none clips; multiplied by `1 / scale` they add up to the song. Sections with the same `label` sound alike. When a later separation failed or was cancelled, the earlier stems stay and `last_attempt` says what happened. `transcription` says whether SheetSage2 is set up.
+`status` is `none`, `running`, `complete`, `failed` or `cancelled`. Stems are stored as Opus at `scale` so that none clips; multiplied by `1 / scale` they add up to the song. Sections with the same `label` sound alike. When a later separation failed or was cancelled, the earlier stems stay and `last_attempt` says what happened. `transcription` says whether SheetSage2 is set up.
+
+A track with `derived` was made in the Studio from the track `from`: `kind` `svc` is a voice conversion, `svs` singing synthesis. `notes` says whether the track has an audio.cpp transcription. `job` is the last track task on this song (`kind` `midi`, `svc` or `svs`); while its `status` is `running`, separation and other tasks wait. `tools` lists the installed models per kind of task with their licenses; each license applies to what the model makes.
 
 ### `POST /api/sessions/{id}/stems`
 
-`{"model": "htdemucs"}` starts a separation of a finished song and returns the running state; poll the GET until `status` changes. `model` may be left out when one model is installed. `POST /api/sessions/{id}/stems/cancel` stops it. `GET /api/sessions/{id}/stems/{name}.flac` returns one stem.
+`{"model": "htdemucs"}` starts a separation of a finished song and returns the running state; poll the GET until `status` changes. `model` may be left out when one model is installed. `POST /api/sessions/{id}/stems/cancel` stops a separation or a track task.
+
+### Tracks
+
+| Request | What it does |
+| --- | --- |
+| `GET …/stems/{name}.opus` | The stored track, Opus at `scale` |
+| `GET …/stems/{name}/audio.{format}` | The track at the song's level in a download format: `flac`, `mp3`, `wav`, `m4a` (AAC) or `opus` |
+| `POST …/stems/{name}/notes` `{"model": "rosvot"}` | Transcribes the track to MIDI with an audio.cpp model from `tools.midi`. `{name}` `mix` transcribes the whole song. Returns the running state; poll the GET until `job.status` changes |
+| `GET …/stems/{name}/notes` | The kept transcription: `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, MIDI pitch, velocity]` in seconds) |
+| `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |
+| `POST …/stems/{name}/convert` | Gives a vocal track another voice and keeps the melody, words and timing; see below. The result is a new track `{name}-{model}` |
+| `POST …/stems/{name}/sing` | Sings the lyrics again on the vocal's melody in another voice; see below. The result is a new track `{name}-sung` |
+| `POST …/stems/references` | The body is an audio file (at most 50 MB, shorter than 10 minutes). Returns `{"upload": "ref-…"}` to use as a voice reference |
+| `POST …/stems/{name}/delete` `{}` | Removes a track made in the Studio; separated stems are replaced by separating again |
+| `POST …/stems/save` `{"tracks": [{"name": "drums", "volume": 1.0}, …]}` | Mixes the tracks at their volumes (0 to 2) into a new song in the library and returns it. `song.studio` names the source song and the tracks |
+
+`convert` takes `{"model": "soulx-svc", "reference": {"song": "ID2", "track": "vocals"}, "pitch_shift": 0}`. The reference is another song's separated track, or `{"upload": "ref-…"}`; `convert` uses its loudest 30 s. `pitch_shift` is in semitones, from −24 to 24.
+
+`sing` takes the same fields and `lyrics`, the words to sing; the song's own lyrics are used when it is left out. With an uploaded reference, `reference.lyrics` gives the words it sings. The vocal's notes and the reference's notes are read with ROSVOT, which must be installed; one sung phrase of 6 to 16 s from the reference sets the voice. Lyrics are Mandarin, plus vocables such as oh, yeah or la; other English words are refused with the list of words to change.
 
 ### `POST /api/sessions/{id}/stems/{name}/score`
 

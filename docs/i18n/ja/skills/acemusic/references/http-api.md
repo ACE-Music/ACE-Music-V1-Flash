@@ -141,11 +141,20 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 
 | リクエスト | レスポンス |
 | --- | --- |
-| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`peak`、`rms`、`score`）、`scale`、`sections`（`start`、`label`）、`seconds`、`error`。後の分離が失敗またはキャンセルされ、表示中のステムが以前のものである場合は `last_attempt`。`models`（インストール済みの分離モデル：`family`、`backend`、`license`、`available`）。`transcription`（SheetSage2 が設定済みか） |
+| `GET /api/sessions/{id}/stems` | `status`（`none`、`running`、`complete`、`failed`、`cancelled`）、`model`、`family`、`license`、`stems`（`name`、`file`、`url`、`export`、`peak`、`rms`、`score`、`notes`。スタジオで作ったトラックには `derived`（`from`、`kind`、`model`、`family`、`license`、`reference`）も）、`scale`、`sections`（`start`、`label`）、`seconds`、`error`。後の分離が失敗またはキャンセルされ、表示中のステムが以前のものである場合は `last_attempt`。`job`（最後のトラックのタスク：`kind` は `midi`、`svc`、`svs`、ほかに `track`、`status`、`model`、`output`、`seconds`、`error`）。`models`（インストール済みの分離モデル：`family`、`backend`、`license`、`available`）。`tools`（同じ情報を種類別に：`midi`、`svc`、`svs`）。`transcription`（SheetSage2 が設定済みか） |
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | 分離を開始し、実行中の状態を返します。インストール済みのモデルが 1 つだけなら `model` は省略できます。`status` が `running` でなくなるまで GET をポーリングします |
-| `POST /api/sessions/{id}/stems/cancel` `{}` | 分離が実行中だった場合は `{"cancelled": true}` |
-| `GET /api/sessions/{id}/stems/{name}.flac` | 1 つのステム。48 kHz ステレオ 24-bit FLAC で、`scale` で保存されています |
-| `GET /api/sessions/{id}/stems/{name}/score` | ステムが採譜済みなら `{"abc", "notes", "source", "stem"}`、そうでなければ `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | 分離またはトラックのタスクが実行中だった場合は `{"cancelled": true}` |
+| `GET /api/sessions/{id}/stems/{name}.opus` | 1 つのトラック。48 kHz ステレオ Opus で、`scale` で保存されています |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 曲のレベルに戻した 1 つのトラック。`flac`、`mp3`、`wav`、`m4a`、`opus` |
+| `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | `tools.midi` のモデルでトラック（`mix` は曲全体）を MIDI に採譜します。`job.status` が `running` でなくなるまで GET をポーリングします |
+| `GET /api/sessions/{id}/stems/{name}/notes` | `model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`、秒単位の `[start, end, pitch, velocity]` である `notes`） |
+| `GET /api/sessions/{id}/stems/{name}/notes.mid` | 採譜結果の MIDI ファイル |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | ボーカルトラックを声質変換し、新しいトラック `{name}-{model}` にします。`reference` は `{"song": ID, "track": "vocals"}` または `{"upload": "ref-…"}`。`pitch_shift` は半音単位（−24〜24） |
+| `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | ボーカルのメロディーに乗せ、参考の声で `lyrics`（既定は曲の歌詞）を歌い、新しいトラック `{name}-sung` にします。ROSVOT が必要です。中国語と oh、la などの掛け声。アップロードした参考では `reference.lyrics` を指定します |
+| `POST /api/sessions/{id}/stems/references`（本文：音声ファイル、≤ 50 MB、< 10 分） | `{"upload": "ref-…"}` |
+| `POST /api/sessions/{id}/stems/{name}/delete` `{}` | スタジオで作ったトラックを削除します |
+| `POST /api/sessions/{id}/stems/save` `{"tracks": [{"name", "volume"}]}` | トラック（音量 0〜2）をミックスしてライブラリの新しい曲にし、それを返します |
+| `GET /api/sessions/{id}/stems/{name}/score` | ステムが SheetSage2 で採譜済みなら `{"abc", "notes", "source", "stem"}`、そうでなければ `{"abc": null}` |
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | ステムを SheetSage2 で採譜し、結果を保存します：`abc`、`notes`（秒単位の `[start, end, MIDI pitch]`）、`transcribe_seconds` |
 
 まず `GET /api/info` を確認します。`POST /api/sessions` で ACE-Step 1.5 は `reference_id` を使い、`score` と `abc` を省略します。長さは録音から取得します。Flash と YuE2 は `score` と `duration` を使います。YuE2 は最大 360 秒の整数です。ACE-Step 1.0 はカバーに対応していません。

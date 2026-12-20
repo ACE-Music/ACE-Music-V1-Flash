@@ -56,7 +56,9 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `acemusic separate ID -o stems/ --json` splits a library song (generated or uploaded) into stems with an audio.cpp separation model and keeps them with the song. Install a model first with the repository's `src/tools/audiocpp/install.py --add htdemucs` (or `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`); `acemusic separate ID --list` shows the installed ones with their licences. With one model installed, `--model` is not needed. A song separated before returns its stems at once; `--again` or another `--model` separates it again. `--cancel` stops a running separation and keeps the earlier stems.
 
-The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `sections` (`start` in seconds and a `label`; sections with the same letter sound alike), `seconds` and `model`. Stems are stored at `scale` so that none clips: multiplied by `1 / scale` they add up to the song. The web page's Studio plays, mutes and exports them and transcribes a stem's notes with SheetSage2.
+The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `sections` (`start` in seconds and a `label`; sections with the same letter sound alike), `seconds` and `model`. Stems are stored at `scale` so that none clips: multiplied by `1 / scale` they add up to the song. The web page's Studio plays, mutes and exports them.
+
+The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stems)): transcribing a track to MIDI (`POST …/stems/{name}/notes`, models `rosvot`, `muscriptor`, `dettato`), giving the vocal another voice (`…/convert`, `soulx-svc` or `seed-vc`) and singing new words on its melody (`…/sing`, `soulx-svs` with `rosvot`). Install them with `install.py --add NAME`. Each runs as a task of the song: poll `GET …/stems` until `job.status` is not `running`. `POST …/stems/save` makes a new library song from chosen tracks. Every model's license is in `tools` and applies to its output.
 
 ## Change or reuse songs
 

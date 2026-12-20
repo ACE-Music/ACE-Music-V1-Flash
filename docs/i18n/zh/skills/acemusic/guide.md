@@ -67,7 +67,9 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
 
-JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨，并用 SheetSage2 识别单条分轨的音符。
+JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨。
+
+工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
 
 <a id="change-or-reuse-songs"></a>
 

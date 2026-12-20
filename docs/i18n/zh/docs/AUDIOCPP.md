@@ -49,13 +49,13 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 }
 ~~~
 
-`kind` 填 `music`、`tts`、`sfx` 或 `sep`（[分轨分离](#stem-separation)），`mode` 填 `offline`（默认）或 `streaming`。同一模型支持多种任务时，为每种任务建一份配置。只接入符合生成接口的文本输入模型。界面开放经过校验的参数，新模型有特殊输入时需要单独适配。
+`kind` 填 `music`、`tts`、`sfx`、`sep`（[分轨分离](#stem-separation)），或 `midi`、`svc`、`svs`（[工作室工具](#studio-tools)），`mode` 填 `offline`（默认）或 `streaming`。同一模型支持多种任务时，为每种任务建一份配置。只接入符合生成接口的文本输入模型。界面开放经过校验的参数，新模型有特殊输入时需要单独适配。
 
 <a id="stem-separation"></a>
 
 ## 分轨分离
 
-分离模型把曲库中的歌曲（生成的或上传的）拆成分轨。它不会替换生成模型：服务为每首歌单独启动一个使用分离配置的 audio.cpp 服务器，按模型的输入采样率发送歌曲，取回分轨后即停止。分轨以 48 kHz 立体声 24-bit FLAC 随歌曲保存。可在网页的[分轨工作室](APP.md#the-studio)中打开，也可以使用 `acemusic separate SONG -o DIR`。
+分离模型把曲库中的歌曲（生成的或上传的）拆成分轨。它不会替换生成模型：服务为每首歌单独启动一个使用分离配置的 audio.cpp 服务器，按模型的输入采样率发送歌曲，取回分轨后即停止。分轨以约 200 kbit/s 的 48 kHz 立体声 Opus 随歌曲保存；下载时会把分轨转换为歌曲的下载格式。可在网页的[分轨工作室](APP.md#the-studio)中打开，也可以使用 `acemusic separate SONG -o DIR`。
 
 | `--add` | 家族 | 分轨 | 下载量 | 许可 |
 | --- | --- | --- | --- | --- |
@@ -70,7 +70,43 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 
 分离配置的 `kind` 为 `sep`，可选的 `sample_rate` 是模型读取的采样率（默认 44100）。任何支持 `sep` 任务的 audio.cpp 家族都可以这样接入，包括以后的新家族：创建配置后，它就会出现在分轨工作室的模型列表中。可选的 `license` 字符串会显示在模型旁边；未填写时，如果应用知道该家族的许可，就显示该许可。分离配置永远不会作为生成模型提供。
 
-峰值会超过满刻度的分轨统一以同一个较低的电平保存，记为 `scale`；乘以 `1 / scale` 后，各分轨相加即还原歌曲。在这首 172 秒的歌曲上，分轨之和与混音的 SNR 为 31.2 dB（HTDemucs）和 31.5 dB（BS-RoFormer-SW）；差值是模型自身的残差。
+峰值会超过满刻度的分轨统一以同一个较低的电平保存，记为 `scale`；乘以 `1 / scale` 后，各分轨相加即还原歌曲。在这首 172 秒的歌曲上，编码前分轨之和与混音的 SNR 为 31.2 dB（HTDemucs）和 31.5 dB（BS-RoFormer-SW），差值是模型自身的残差。以 Opus 保存后，HTDemucs 的四条分轨相加与混音的 SNR 为 22.4 dB：Opus 保留的是听得到的内容，而不是精确的波形。
+
+<a id="studio-tools"></a>
+
+## 工作室工具
+
+分轨工作室还能在歌曲的轨上运行另外三类 audio.cpp 模型。和分离一样，每个模型都在只为一项任务启动的私有 audio.cpp 服务器中运行，不会替换生成模型，而且同一时间只运行一个这样的模型。
+
+| `--add` | 家族 | 类型 | 下载量 | 许可 |
+| --- | --- | --- | --- | --- |
+| `rosvot` | `rosvot` | `midi`：人声所唱的音符 | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
+| `muscriptor` | `muscriptor` | `midi`：乐器和鼓 | 412 MB | CC-BY-NC-4.0 (non-commercial) |
+| `dettato` | `dettato` | `midi`：乐器和鼓 | 75 MB | Apache-2.0 |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`：旋律与和弦 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `soulx-svc` | `soulx_singer` | `svc`：音色转换 | 1594 MB | Apache-2.0 |
+| `seed-vc` | `seed_vc` | `svc`：音色转换 | 3121 MB | GPL-3.0 |
+| `soulx-svs` | `soulx_singer` | `svs`：歌声合成 | 1174 MB | Apache-2.0 |
+
+配置的 `kind` 为 `midi`、`svc` 或 `svs`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装。
+
+- **识别** 为每条轨写出一个 MIDI 文件。ROSVOT 一次最多读取约 160 秒，因此更长的轨会在安静处切成不超过 150 秒的片段，识别后再拼接。
+- **音色转换** 取参考音色中最响的 30 秒。Seed-VC 只能在约 25 秒内保持节奏，因此它以 25 秒为窗口处理，窗口之间重叠 10 ms，并跳过静音的窗口；SoulX-Singer 一次转换整条轨。结果会调整到原人声的电平。
+- **歌声合成** 用 ROSVOT 读取人声的音符和字的位置，把新歌词逐个乐句分配到这些音符上，再由 SoulX-Singer 以参考中一段 6 到 16 秒乐句的音色演唱。歌词为中文，外加 oh、yeah、la 等衬词。
+
+在 Apple M5 Max（48 GB，Metal，构建 `d6a633d1fdc0`）上用这首 172 秒的歌曲实测，每次只运行一个模型：
+
+| 任务 | 模型 | 轨 | 耗时 | 峰值内存 |
+| --- | --- | --- | --- | --- |
+| 识别 | ROSVOT | 人声 | 38.8 秒 | 1.7 GB |
+| 识别 | MuScriptor small | 其他 | 12.7 秒 | 1.1 GB |
+| 识别 | dettato | 鼓 | 17.6 秒 | 4.1 GB |
+| 识别 | dettato | 整首歌 | 17.9 秒 | 4.2 GB |
+| 音色转换 | SoulX-Singer | 人声 | 171.5 秒 | 2.6 GB（60 秒片段） |
+| 音色转换 | Seed-VC | 人声 | 437 秒 | 未测量 |
+| 歌声合成 | ROSVOT 和 SoulX-Singer | 人声 | 163 到 169 秒 | 未测量 |
+
+通过服务测得的时间包含加载模型。`sheetsage2-cpp` 和更大的 MuScriptor 包没有运行。
 
 ## 命令行和 API
 

@@ -67,7 +67,9 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
 
-JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができ、SheetSage2 でステムの音符を採譜できます。
+JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができます。
+
+スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
 
 <a id="change-or-reuse-songs"></a>
 

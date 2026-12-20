@@ -212,26 +212,50 @@ A song that was generated with a score is covered directly. Any other song has t
 
 ## The Studio
 
-The Studio splits a song into stems (vocals, drums, bass and others) and lets you listen to them, read their notes and export them. It works for every song in the library, generated or uploaded, once it has finished.
+The Studio splits a song into stems (vocals, drums, bass and others), lets you listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
 
-1. Install a separation model: in the desktop app's Setup, open **Stems**; from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation). Each model shows its license, and the license applies to the stems.
-2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. The stems are kept with the song, so the next visit opens them at once.
+1. Install a separation model: in the desktop app's Setup, open **Studio**, which also lists the transcription and singing models; from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
+2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. The stems are kept with the song as Opus, so the next visit opens them at once.
 
-Each stem has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
+Each track has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
 
 | Control | What it does |
 | --- | --- |
 | **Listen to** **Original** / **Selected stems** | Plays the song itself, or only the stems that are selected and not muted. Switching keeps playing at the same place. |
-| Checkbox | Selects the stem for playback and for the mix export |
+| Checkbox | Selects the track for playback and for the mix export |
 | **S** / **M** | Solo and mute |
-| Slider | The stem's volume |
-| **↓** | Downloads the stem as 24-bit FLAC |
-| The stem's name | Opens its detail view: the **Recording**, a **Piano roll** of its notes, or **Both**, following the play position |
-| **Transcribe notes with SheetSage2** | Turns the stem into notes; needs [SheetSage2](COVER.md) |
+| Slider | The track's volume |
+| **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC or Opus) |
+| **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
+| The track's name | Opens its detail view: the **Recording**, a **Piano roll** of its notes, or **Both**, following the play position |
+| **Transcriber** / **Transcribe to MIDI** | Turns the track into notes with the chosen model |
 | **Export MIDI** / **Export ABC** | Saves the transcribed notes |
-| **Export selected stems as one WAV** | Mixes the selected stems at their volumes into one file |
+| **Export selected stems as one WAV** | Mixes the selected tracks at their volumes into one file |
+| **Save as a new version** | Mixes the tracks you hear, at their volumes, into a new song in the library |
 
 Click the timeline to move the play position. Space plays and pauses, Esc goes back. **Separate** again with another model to replace the stems; if that fails or you cancel it, the earlier stems stay.
+
+### Transcribe to MIDI
+
+The **Transcriber** lists the transcription models that are installed ([Studio tools](AUDIOCPP.md#studio-tools)), plus a SheetSage2 score when [SheetSage2](COVER.md) is set up. Each track starts with the model suited to it, and you can pick another:
+
+| Track | First choice | Then |
+| --- | --- | --- |
+| Vocals | ROSVOT | MuScriptor, dettato |
+| Drums | dettato | MuScriptor |
+| The whole song | SheetSage2 score | dettato, MuScriptor |
+| Other instruments | MuScriptor | dettato, SheetSage2 |
+
+The notes are kept with the track. **Export MIDI** saves the model's own MIDI file, with every instrument it found.
+
+### A new voice or new words
+
+Both work on the vocal track and keep the accompaniment. The result is a new row under the original, labelled with where it came from, so you can compare them with solo and mute and then **Save as a new version**.
+
+- **Change the voice** keeps the melody, the words and the timing and gives the vocal the voice of a reference. SoulX-Singer SVC is the default; Seed-VC is the other choice.
+- **Replace with synthesized singing** sings the lyrics again on the vocal's melody with SoulX-Singer SVS, in the reference's voice. The lyrics start as the song's and can be edited. For now it sings Mandarin and vocables such as oh, yeah or la; other English words are listed so you can change them. It also needs ROSVOT, which reads the notes.
+
+The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
 
 ## The library
 

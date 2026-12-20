@@ -49,11 +49,11 @@ Create `MODELS/audio.cpp/<id>.json`. Use 1–64 ASCII letters, digits, hyphens o
 }
 ~~~
 
-Use `kind` of `music`, `tts`, `sfx` or `sep` ([stem separation](#stem-separation)) and `mode` of `offline` (default) or `streaming`. For a family supporting several tasks, create one recipe per task. Only text-input models compatible with the server request format work. The UI exposes a validated subset of the model's parameters. A new family may need its own input mapping.
+Use `kind` of `music`, `tts`, `sfx`, `sep` ([stem separation](#stem-separation)), or `midi`, `svc` or `svs` ([Studio tools](#studio-tools)) and `mode` of `offline` (default) or `streaming`. For a family supporting several tasks, create one recipe per task. Only text-input models compatible with the server request format work. The UI exposes a validated subset of the model's parameters. A new family may need its own input mapping.
 
 ## Stem separation
 
-A separation model splits a library song, generated or uploaded, into stems. It never replaces the generation model: for each song the service starts a private audio.cpp server with the separation recipe, sends it the song at the model's input rate, and stops it when the stems are back. The stems are stored with the song as 48 kHz stereo 24-bit FLAC. Open them in the page's [Studio](APP.md#the-studio), or use `acemusic separate SONG -o DIR`.
+A separation model splits a library song, generated or uploaded, into stems. It never replaces the generation model: for each song the service starts a private audio.cpp server with the separation recipe, sends it the song at the model's input rate, and stops it when the stems are back. The stems are stored with the song as 48 kHz stereo Opus at about 200 kbit/s; a download converts a stem to the song's download format. Open them in the page's [Studio](APP.md#the-studio), or use `acemusic separate SONG -o DIR`.
 
 | `--add` | Family | Stems | Download | License |
 | --- | --- | --- | --- | --- |
@@ -68,7 +68,41 @@ The page and the command show each license where the model is chosen. Measured o
 
 A separation recipe has `kind` `sep` and an optional `sample_rate`, the rate the model reads (default 44100). Any audio.cpp family with the `sep` task works this way, including later ones: create its recipe and it appears in the Studio's model list. An optional `license` string is shown beside the model; without one the app shows the family's license when it knows it. A separation recipe is never offered as the generation model.
 
-Stems that would peak above full scale are all stored at the same lower level, recorded as `scale`; multiplied by `1 / scale`, they add up to the song again. On the 172 s song the sum of the stems matched the mix at 31.2 dB SNR (HTDemucs) and 31.5 dB (BS-RoFormer-SW); the difference is the models' own residual.
+Stems that would peak above full scale are all stored at the same lower level, recorded as `scale`; multiplied by `1 / scale`, they add up to the song again. On the 172 s song the sum of the stems matched the mix at 31.2 dB SNR (HTDemucs) and 31.5 dB (BS-RoFormer-SW) before encoding, the models' own residual. Stored as Opus, the four HTDemucs stems add up to the mix at 22.4 dB SNR: Opus keeps what is heard, not the exact waveform.
+
+## Studio tools
+
+The Studio runs three more kinds of audio.cpp model on a song's tracks. Like separation, each runs in a private audio.cpp server for one task and never replaces the generation model, and only one such model runs at a time.
+
+| `--add` | Family | Kind | Download | License |
+| --- | --- | --- | --- | --- |
+| `rosvot` | `rosvot` | `midi`: the notes a voice sings | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
+| `muscriptor` | `muscriptor` | `midi`: instruments and drums | 412 MB | CC-BY-NC-4.0 (non-commercial) |
+| `dettato` | `dettato` | `midi`: instruments and drums | 75 MB | Apache-2.0 |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`: melody and chords | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `soulx-svc` | `soulx_singer` | `svc`: voice conversion | 1594 MB | Apache-2.0 |
+| `seed-vc` | `seed_vc` | `svc`: voice conversion | 3121 MB | GPL-3.0 |
+| `soulx-svs` | `soulx_singer` | `svs`: singing synthesis | 1174 MB | Apache-2.0 |
+
+A recipe has `kind` `midi`, `svc` or `svs`, an optional `sample_rate` and an optional `license`; any family with that task appears in the Studio's lists. The [App guide](APP.md#the-studio) describes how they are used. The license applies to what the model makes. Singing synthesis reads the notes with ROSVOT, so it needs both models.
+
+- **Transcription** writes a MIDI file per track. ROSVOT reads at most about 160 s at once, so longer tracks are cut into pieces of up to 150 s at quiet moments and joined.
+- **Voice conversion** takes the loudest 30 s of the reference voice. Seed-VC keeps the timing only within about 25 s, so it works in 25 s windows that overlap by 10 ms and skips silent ones; SoulX-Singer converts the whole track in one pass. The result is brought to the level of the original vocal.
+- **Singing synthesis** reads the vocal's notes and word positions with ROSVOT, spreads the new lyrics over them phrase by phrase, and sings them with SoulX-Singer in the voice of one 6 to 16 s phrase of the reference. Lyrics are Mandarin plus vocables such as oh, yeah or la.
+
+Measured on an Apple M5 Max (48 GB, Metal, build `d6a633d1fdc0`) with the 172 s song, one model at a time:
+
+| Task | Model | Track | Time | Peak memory |
+| --- | --- | --- | --- | --- |
+| Transcription | ROSVOT | vocals | 38.8 s | 1.7 GB |
+| Transcription | MuScriptor small | other | 12.7 s | 1.1 GB |
+| Transcription | dettato | drums | 17.6 s | 4.1 GB |
+| Transcription | dettato | the whole song | 17.9 s | 4.2 GB |
+| Voice conversion | SoulX-Singer | vocals | 171.5 s | 2.6 GB on a 60 s clip |
+| Voice conversion | Seed-VC | vocals | 437 s | not measured |
+| Singing synthesis | ROSVOT and SoulX-Singer | vocals | 163 to 169 s | not measured |
+
+Times through the service include loading the model. `sheetsage2-cpp` and the larger MuScriptor packages were not run.
 
 ## CLI and API
 

@@ -134,11 +134,20 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 
 | Request | Reply |
 | --- | --- |
-| `GET /api/sessions/{id}/stems` | `status` (`none`, `running`, `complete`, `failed`, `cancelled`), `model`, `family`, `license`, `stems` (`name`, `file`, `url`, `peak`, `rms`, `score`), `scale`, `sections` (`start`, `label`), `seconds`, `error`; `last_attempt` when a later run failed or was cancelled and the stems shown are the earlier ones; `models` (installed separation models: `family`, `backend`, `license`, `available`); `transcription` (SheetSage2 configured) |
+| `GET /api/sessions/{id}/stems` | `status` (`none`, `running`, `complete`, `failed`, `cancelled`), `model`, `family`, `license`, `stems` (`name`, `file`, `url`, `export`, `peak`, `rms`, `score`, `notes`, and `derived` (`from`, `kind`, `model`, `family`, `license`, `reference`) for a track made in the Studio), `scale`, `sections` (`start`, `label`), `seconds`, `error`; `last_attempt` when a later run failed or was cancelled and the stems shown are the earlier ones; `job` (the last track task: `kind` `midi`, `svc` or `svs`, `track`, `status`, `model`, `output`, `seconds`, `error`); `models` (installed separation models: `family`, `backend`, `license`, `available`); `tools` (the same per kind: `midi`, `svc`, `svs`); `transcription` (SheetSage2 configured) |
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | Starts a separation and returns the running state; `model` may be omitted when exactly one is installed. Poll the GET until `status` is not `running` |
-| `POST /api/sessions/{id}/stems/cancel` `{}` | `{"cancelled": true}` when a separation was running |
-| `GET /api/sessions/{id}/stems/{name}.flac` | One stem, 48 kHz stereo 24-bit FLAC stored at `scale` |
-| `GET /api/sessions/{id}/stems/{name}/score` | `{"abc", "notes", "source", "stem"}` when the stem was transcribed, else `{"abc": null}` |
+| `POST /api/sessions/{id}/stems/cancel` `{}` | `{"cancelled": true}` when a separation or a track task was running |
+| `GET /api/sessions/{id}/stems/{name}.opus` | One track, 48 kHz stereo Opus stored at `scale` |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | One track at the song's level as `flac`, `mp3`, `wav`, `m4a` or `opus` |
+| `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | Transcribes the track (`mix`: the whole song) to MIDI with a model from `tools.midi`. Poll the GET until `job.status` is not `running` |
+| `GET /api/sessions/{id}/stems/{name}/notes` | `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, pitch, velocity]` in seconds) |
+| `GET /api/sessions/{id}/stems/{name}/notes.mid` | The transcription as a MIDI file |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | Voice conversion of a vocal track into the new track `{name}-{model}`. `reference` is `{"song": ID, "track": "vocals"}` or `{"upload": "ref-…"}`; `pitch_shift` in semitones (−24 to 24) |
+| `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | Sings `lyrics` (default: the song's) on the vocal's melody in the reference voice, as the new track `{name}-sung`. Needs ROSVOT. Mandarin and vocables such as oh or la; an uploaded reference takes `reference.lyrics` |
+| `POST /api/sessions/{id}/stems/references` (body: an audio file, ≤ 50 MB, < 10 min) | `{"upload": "ref-…"}` |
+| `POST /api/sessions/{id}/stems/{name}/delete` `{}` | Removes a track made in the Studio |
+| `POST /api/sessions/{id}/stems/save` `{"tracks": [{"name", "volume"}]}` | Mixes the tracks (volume 0 to 2) into a new library song and returns it |
+| `GET /api/sessions/{id}/stems/{name}/score` | `{"abc", "notes", "source", "stem"}` when the stem was transcribed with SheetSage2, else `{"abc": null}` |
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | Transcribes the stem with SheetSage2 and keeps the result: `abc`, `notes` (`[start, end, MIDI pitch]` in seconds), `transcribe_seconds` |
 
 Check `GET /api/info` before posting to `/api/sessions`. For ACE-Step 1.5 use `reference_id` and omit `score` and `abc`. The server reads the recording and infers its length. For Flash or YuE2 send the source's `score` and `duration` (whole seconds up to 360 for YuE2). ACE-Step 1.0 does not support covers.
