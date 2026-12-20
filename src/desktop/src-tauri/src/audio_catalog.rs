@@ -463,11 +463,20 @@ impl Package {
                 Some("sep" | "midi" | "svc" | "svs")
             )
     }
+
+    /// Every package with a recipe runs in the pinned audio.cpp engine, track tools included.
+    fn uses_engine(&self) -> bool {
+        self.recipe.is_some()
+    }
 }
 
 impl Selection {
     pub fn launchable(&self) -> bool {
         self.package.launchable()
+    }
+
+    pub fn uses_engine(&self) -> bool {
+        self.package.uses_engine()
     }
 
     /// Singing synthesis also needs the Mandarin lyric reader in the Python environment.
@@ -710,6 +719,7 @@ mod tests {
         assert_eq!(item.recipe.as_ref().unwrap()["kind"], "svc");
         assert_eq!(item.recipe.as_ref().unwrap()["license"], "Apache-2.0");
         assert!(!item.launchable());
+        assert!(item.uses_engine());
     }
 
     #[test]

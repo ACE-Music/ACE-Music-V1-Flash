@@ -163,13 +163,31 @@ impl Wanted {
     // Download-only tools do not need a generation engine. A mixed selection
     // shares one engine, even when its weights live in different repositories.
     fn engine(&self) -> Result<Option<acemusic::audio_install::Asset>> {
-        if self.reuse_engine
-            || (self.audio.is_empty() && !self.packages.iter().any(|p| p.launchable()))
-        {
+        let packages = self
+            .packages
+            .iter()
+            .map(|p| (p.launchable(), p.uses_engine()));
+        if !engine_wanted(self.audio.is_empty(), self.reuse_engine, packages) {
             return Ok(None);
         }
         crate::audio_engine::pending()
     }
+}
+
+/// Whether a selection needs the pinned audio.cpp engine: `packages` are (launchable,
+/// uses the engine). Reusing the saved generation model's engine covers only generation:
+/// track tools run in the pinned build, so selecting one always checks for it.
+fn engine_wanted(
+    no_audio: bool,
+    reuse: bool,
+    packages: impl Iterator<Item = (bool, bool)>,
+) -> bool {
+    let (mut generation, mut tools) = (false, false);
+    for (launchable, uses_engine) in packages {
+        generation |= launchable;
+        tools |= uses_engine && !launchable;
+    }
+    tools || (!reuse && (!no_audio || generation))
 }
 
 /// What a download would fetch, without fetching it.
@@ -336,6 +354,24 @@ mod tests {
 
     // Run the test binary under Contents/MacOS with a disposable HOME and
     // the built app's Resources. No model weights or live service required.
+    #[test]
+    fn studio_tools_alone_still_install_the_engine() {
+        let tool = (false, true);
+        let generation = (true, true);
+        let download_only = (false, false);
+        // Only Studio tools, even with a saved generation model whose engine is reused.
+        assert!(engine_wanted(true, false, [tool].into_iter()));
+        assert!(engine_wanted(true, true, [tool].into_iter()));
+        assert!(engine_wanted(true, true, [generation, tool].into_iter()));
+        // Generation models keep the reuse rule; download-only packages need no engine.
+        assert!(engine_wanted(true, false, [generation].into_iter()));
+        assert!(!engine_wanted(true, true, [generation].into_iter()));
+        assert!(!engine_wanted(true, false, [download_only].into_iter()));
+        assert!(engine_wanted(false, false, std::iter::empty()));
+        assert!(!engine_wanted(false, true, std::iter::empty()));
+        assert!(!engine_wanted(true, false, std::iter::empty()));
+    }
+
     #[test]
     #[ignore = "requires a thin macOS bundle and an empty temporary HOME"]
     fn thin_bundle_installs_only_for_generation() {
