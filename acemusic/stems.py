@@ -137,3 +137,52 @@ def read(path, scale=1.0, length=None):
     if length is not None:
         pcm = pcm[:length] if len(pcm) >= length else np.pad(pcm, ((0, length - len(pcm)), (0, 0)))
     return np.ascontiguousarray(pcm, dtype="float32")
+
+
+def reference(pcm, seconds=30.0, rate=RATE):
+    """The loudest stretch of a voice reference, at most `seconds` long.
+
+    Voice-cloning models read a short reference; the stretch with the most energy is the
+    one most likely to be sung rather than silence or a quiet intro.
+    """
+    pcm = np.asarray(pcm, dtype="float32")
+    size = int(seconds * rate)
+    if len(pcm) <= size:
+        return pcm
+    hop = rate // 2
+    energy = np.square(pcm[: len(pcm) // hop * hop].mean(axis=1)).reshape(-1, hop).sum(axis=1)
+    window = max(1, size // hop)
+    sums = np.convolve(energy, np.ones(window), mode="valid")
+    start = int(np.argmax(sums)) * hop
+    return pcm[start : start + size]
+
+
+def match_level(voice, source, rate=RATE):
+    """Scale a converted vocal so it sits in the mix where the original vocal did.
+
+    Levels are compared only where the original sings, and the change is bounded.
+    """
+    hop = rate // 10
+    count = min(len(voice), len(source)) // hop
+    if not count:
+        return voice
+    a = np.sqrt(np.mean(np.square(source[: count * hop].mean(axis=1)).reshape(count, hop), axis=1))
+    b = np.sqrt(np.mean(np.square(voice[: count * hop].mean(axis=1)).reshape(count, hop), axis=1))
+    sung = a > a.max() * 0.05
+    if not sung.any() or not b[sung].any():
+        return voice
+    gain = float(np.clip(np.sqrt(np.mean(a[sung] ** 2) / max(np.mean(b[sung] ** 2), 1e-12)), 0.25, 4.0))
+    return (voice * np.float32(gain)).astype("float32")
+
+
+def write_one(pcm, folder, name, scale):
+    """Add one track to a song's stems at the stems' shared scale."""
+    import soundfile as sf
+    from .audio_output import OPUS
+
+    folder = Path(folder)
+    path = folder / f"{name}.opus"
+    sf.write(str(path), np.clip(pcm * np.float32(scale), -1, 1), RATE, **OPUS)
+    peak = float(np.abs(pcm).max()) if len(pcm) else 0.0
+    rms = float(np.sqrt(np.mean(np.square(pcm, dtype="float64")))) if len(pcm) else 0.0
+    return {"name": name, "file": path.name, "peak": round(peak, 6), "rms": round(rms, 6)}

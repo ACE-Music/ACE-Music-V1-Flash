@@ -22,16 +22,37 @@ struct Recipe {
 
 /// Separation models never become the generation engine; they run for one song at a time.
 pub const SEPARATION: &str = "sep";
+/// Track tools run on a library song, one task at a time: separation, transcription to
+/// MIDI, singing voice conversion and singing synthesis. None becomes the engine.
+pub const TOOLS: [&str; 4] = [SEPARATION, "midi", "svc", "svs"];
 
-/// License lines for the separation families of the pinned build, from audio.cpp's
+fn is_tool(kind: &str) -> bool {
+    TOOLS.contains(&kind)
+}
+
+pub fn tool_name(kind: &str) -> &'static str {
+    match kind {
+        SEPARATION => "separation",
+        "midi" => "transcription",
+        "svc" => "voice conversion",
+        "svs" => "singing synthesis",
+        _ => "audio.cpp",
+    }
+}
+
+/// License lines for the track-tool families of the pinned build, from audio.cpp's
 /// docs/model_licenses.md. A recipe's own `license` takes precedence.
 fn family_license(family: &str) -> &'static str {
     match family {
         "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
         "mel_band_roformer" => "MIT",
-        "dbs" | "mossformer2" => "Apache-2.0",
+        "dbs" | "mossformer2" | "dettato" | "soulx_singer" => "Apache-2.0",
         "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
         "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
+        "rosvot" => "Apache-2.0 (checkpoints), MIT (code)",
+        "muscriptor" | "sheetsage2" => "CC-BY-NC-4.0 (non-commercial)",
+        "seed_vc" => "GPL-3.0",
+        "rvc" => "MIT base models; bundled voices have no documented license",
         _ => "Check the model card before using its output",
     }
 }
@@ -61,7 +82,7 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
         || !family
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-        || !matches!(kind, "music" | "tts" | "sfx" | SEPARATION)
+        || !(matches!(kind, "music" | "tts" | "sfx") || is_tool(kind))
         || !matches!(backend, "cpu" | "metal" | "cuda" | "hip" | "vulkan")
         || weights.is_empty()
         || data
@@ -70,7 +91,7 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
     {
         return None;
     }
-    let license = (kind == SEPARATION).then(|| {
+    let license = is_tool(kind).then(|| {
         data["license"]
             .as_str()
             .filter(|text| !text.is_empty() && text.len() <= 200)
@@ -124,19 +145,23 @@ fn versions() -> Vec<String> {
     builds
 }
 
-fn recipes(models: &Path, separation: bool) -> BTreeMap<String, Recipe> {
+/// Installed recipes of one kind, or with `None` the generation recipes (no track tools).
+fn recipes(models: &Path, kind: Option<&str>) -> BTreeMap<String, Recipe> {
     fs::read_dir(models.join("audio.cpp"))
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|entry| recipe(&entry.path()))
-        .filter(|(_, r)| (r.kind == SEPARATION) == separation)
+        .filter(|(_, r)| match kind {
+            Some(kind) => r.kind == kind,
+            None => !is_tool(&r.kind),
+        })
         .collect()
 }
 
 pub fn inventory(value: &mut Value, models: &Path) {
     let builds = versions();
-    let recipes = recipes(models, false);
+    let recipes = recipes(models, None);
     if builds.is_empty() && recipes.is_empty() {
         return;
     }
@@ -160,7 +185,8 @@ pub fn inventory(value: &mut Value, models: &Path) {
 }
 
 /// Installed separation models, each with its license and whether an installed build runs it.
-pub fn separators(models: &Path) -> Value {
+/// The installed models of one track tool, with license and whether a build runs them.
+pub fn tools(models: &Path, kind: &str) -> Value {
     let builds: Vec<_> = versions()
         .into_iter()
         .map(|id| {
@@ -171,7 +197,7 @@ pub fn separators(models: &Path) -> Value {
         })
         .collect();
     let mut list = serde_json::Map::new();
-    for (id, item) in recipes(models, true) {
+    for (id, item) in recipes(models, Some(kind)) {
         let runnable = builds
             .iter()
             .any(|(_, build)| compatible(build.as_ref(), &item));
@@ -183,16 +209,25 @@ pub fn separators(models: &Path) -> Value {
     Value::Object(list)
 }
 
-/// The recipe and engine for one separation: `{recipe, server, version}` for the executor.
-/// Prefers the build the service saved for generation, then the pinned build.
-pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Result<Value> {
-    if !valid_audiocpp_id(id) {
+pub fn separators(models: &Path) -> Value {
+    tools(models, SEPARATION)
+}
+
+/// Everything the executor needs to run one track-tool model: its recipe with an
+/// absolute weights path, the server executable and the license to record.
+pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>) -> Result<Value> {
+    if !valid_audiocpp_id(id) || !is_tool(kind) {
         bail!("Invalid audio.cpp model ID");
     }
     let path = models.join("audio.cpp").join(format!("{id}.json"));
     let (_, selected) = recipe(&path)
-        .filter(|(_, r)| r.kind == SEPARATION)
-        .context("Choose an installed audio.cpp separation model in MODELS/audio.cpp")?;
+        .filter(|(_, r)| r.kind == kind)
+        .with_context(|| {
+            format!(
+                "Choose an installed audio.cpp {} model in MODELS/audio.cpp",
+                tool_name(kind)
+            )
+        })?;
     let builds = versions();
     let version = if builds.iter().any(|v| v == "external") {
         "external".to_owned()
@@ -206,20 +241,18 @@ pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Re
                 builds.iter().any(|b| b == v)
                     && compatible(manifest(&manifest_path(v)).as_ref(), &selected)
             })
-            .context(
-                "Install an audio.cpp engine build that includes this separation model and device",
-            )?
+            .context("Install an audio.cpp engine build that includes this model and device")?
             .to_owned()
     };
     let (version, server) = resolve_build(&selected, &version)?;
-    let data = manifest(&path).context("Unreadable separation recipe")?;
+    let data = manifest(&path).context("Unreadable audio.cpp recipe")?;
     let weights = path
         .parent()
         .context("Invalid recipe path")?
         .join(data["path"].as_str().unwrap_or_default());
     let mut config = json!({
         "family": selected.family,
-        "kind": SEPARATION,
+        "kind": kind,
         "backend": selected.backend,
         "mode": "offline",
         "path": weights.to_str().context("Invalid model path")?,
@@ -237,12 +270,16 @@ pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Re
     }))
 }
 
+pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Result<Value> {
+    resolve_tool(models, id, SEPARATION, preferred)
+}
+
 pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String, String)> {
     if !valid_audiocpp_id(id) {
         bail!("Invalid audio.cpp model ID");
     }
     let (_, selected) = recipe(&models.join("audio.cpp").join(format!("{id}.json")))
-        .filter(|(_, r)| r.kind != SEPARATION)
+        .filter(|(_, r)| !is_tool(&r.kind))
         .context("Choose an installed audio.cpp model in MODELS/audio.cpp")?;
     let (version, server) = resolve_build(&selected, version)?;
     Ok((id.into(), version, server))

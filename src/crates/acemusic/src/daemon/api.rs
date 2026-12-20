@@ -177,6 +177,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     };
     let limit = if path == "/api/library/upload" {
         300_000_000
+    } else if path.ends_with("/stems/references") {
+        50_000_000
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
         usize::MAX
@@ -188,6 +190,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         Err(_) => {
             let message = if path == "/api/library/upload" {
                 "The audio file must be smaller than 300 MB"
+            } else if path.ends_with("/stems/references") {
+                "The voice reference must be smaller than 50 MB"
             } else {
                 "request too large"
             };
@@ -284,7 +288,11 @@ fn dispatch(
     if !matches!(method, "GET" | "POST") {
         bail!("Not found");
     }
-    let data = if method == "POST" && !path.ends_with("/cover") && path != "/api/library/upload" {
+    let data = if method == "POST"
+        && !path.ends_with("/cover")
+        && !path.ends_with("/stems/references")
+        && path != "/api/library/upload"
+    {
         if body.is_empty() {
             json!({})
         } else {
@@ -762,6 +770,9 @@ fn session_route(
             .unwrap_or("")
     };
     let (id, action) = session_path(path).context("Not found")?;
+    if method == "POST" && action == "stems/references" {
+        return Reply::json(super::stems::upload_reference(app, id, body)?);
+    }
     if super::stems::valid_action(action) {
         return super::stems::route(app, method, id, action, &data);
     }
@@ -889,11 +900,7 @@ fn session_route(
                 "export",
                 json!({"id":id,"samples":job.samples,"format":format,"file":filename}),
             )?;
-            let mut reply = Reply::file(
-                directory.join(filename),
-                export_media(format),
-                true,
-            );
+            let mut reply = Reply::file(directory.join(filename), export_media(format), true);
             let title = job.song["title"].as_str().unwrap_or(&id[..8]);
             let encoded =
                 percent_encoding::utf8_percent_encode(title, percent_encoding::NON_ALPHANUMERIC);
@@ -1035,9 +1042,14 @@ fn aac_encoder() -> Option<PathBuf> {
         .unwrap_or_default();
     if cfg!(target_os = "macos") {
         // An app opened from Finder does not get the shell's PATH; see acemusic/host/tools.py.
-        folders.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(PathBuf::from));
+        folders
+            .extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(PathBuf::from));
     }
-    let ffmpeg = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    let ffmpeg = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
     folders
         .iter()
         .map(|folder| folder.join(ffmpeg))

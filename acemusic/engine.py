@@ -608,6 +608,10 @@ class Executor:
         if op == "separate":
             with self.separation_lock:
                 return self.separate(data)
+        if op == "track_task":
+            # One audio.cpp model process at a time, the same lock as separation.
+            with self.separation_lock:
+                return self.track_task(data)
         with self.media_lock:
             return self.media(op, data)
 
@@ -860,6 +864,70 @@ class Executor:
             "duration": round(len(audio) / 48000, 3),
         }
 
+    def track_audio(self, directory, source, length):
+        """A track at the song's level: the song itself, one of its stems, or another song's.
+
+        `source` is {"song": True} or {"file": path relative to the library, "scale": s}.
+        """
+        from .audio_output import committed_pcm
+        from . import stems as stem_files
+
+        if source.get("file"):
+            path = (self.root / source["file"]).resolve()
+            if self.root.resolve() not in path.parents:
+                raise ValueError("Track outside the library")
+            if path.suffix == ".f32":
+                return np.array(committed_pcm(path)[: source.get("samples") or None])
+            return stem_files.read(path, source.get("scale") or 1.0, length)
+        return np.array(committed_pcm(directory / "audio.f32")[:length])
+
+    def track_task(self, data):
+        """Transcription or voice conversion of one track through a private audio.cpp server."""
+        from .backend import audiocpp as cpp
+        from . import midi
+        from . import stems as stem_files
+
+        directory = self.root / data["id"]
+        length = int(data["samples"])
+        recipe = data["recipe"]
+        kind = recipe["kind"]
+        track = data["track"]
+        started = perf_counter()
+
+        def remember(server):
+            self.separation_server = server
+
+        try:
+            with TemporaryDirectory(prefix="ace-track-") as temp:
+                audio = self.track_audio(directory, data["source"], length)
+                if kind == "midi":
+                    data_midi = cpp.transcribe(recipe, data["server"], audio, temp, remember)
+                    parsed = midi.read(data_midi)
+                    folder = directory / "notes"
+                    folder.mkdir(exist_ok=True)
+                    (folder / f"{track}.mid").write_bytes(data_midi)
+                    record = {
+                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2), **parsed,
+                    }
+                    (folder / f"{track}.json").write_text(json.dumps(record), encoding="utf-8")
+                    return {
+                        "parts": len(parsed["parts"]),
+                        "notes": sum(len(part["notes"]) for part in parsed["parts"]),
+                        "seconds": record["seconds"],
+                    }
+                if kind == "svc":
+                    reference = stem_files.reference(
+                        self.track_audio(directory, data["reference"], None), data.get("reference_seconds") or 30
+                    )
+                    voice = cpp.convert(recipe, data["server"], audio, reference, temp, remember, data.get("options"))
+                    voice = stem_files.match_level(voice, audio)
+                    written = stem_files.write_one(voice, directory / "stems", data["output"], data.get("scale") or 1.0)
+                    return {**written, "seconds": round(perf_counter() - started, 2)}
+                raise ValueError(f"Unsupported track task {kind}")
+        finally:
+            self.separation_server = None
+
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
@@ -906,6 +974,26 @@ class Executor:
             path = directory / data["file"]
             write_audio(audio, path, data["format"])
             return {"file": path.name}
+        if op == "reference":
+            # A voice reference uploaded for one song, kept as 48 kHz stereo float PCM.
+            folder = directory / "references"
+            content = (folder / f"{data['file']}.upload").read_bytes()
+            try:
+                pcm = decode_audio(content)
+            finally:
+                (folder / f"{data['file']}.upload").unlink(missing_ok=True)
+            if len(pcm) > 48000 * 600:
+                raise ValueError("A voice reference must be shorter than 10 minutes")
+            pcm.astype("<f4").tofile(folder / f"{data['file']}.f32")
+            return {"samples": len(pcm), "seconds": round(len(pcm) / 48000, 2)}
+        if op == "mixdown":
+            # A new version of a song: chosen tracks at their volumes, written as a library recording.
+            mix = np.zeros((int(data["samples"]), 2), dtype="float32")
+            for part in data["tracks"]:
+                mix += self.track_audio(directory, part["source"], len(mix)) * np.float32(part["volume"])
+            target = self.root / data["target"]
+            mix.astype("<f4").tofile(target / "audio.f32")
+            return {"samples": len(mix), "peak": round(float(np.abs(mix).max()) if len(mix) else 0.0, 4)}
         if op == "track_export":
             # One stored track at the song's level, through the song's own listening gain.
             from . import stems as stem_files
@@ -1116,6 +1204,8 @@ def main():
                 "upload",
                 "export",
                 "track_export",
+                "reference",
+                "mixdown",
                 "cover",
                 "score",
                 "initialize",

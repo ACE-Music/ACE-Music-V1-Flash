@@ -27,9 +27,12 @@ from .whole_song import WholeSong, assignment, audio_options
 
 MODEL = "audiocpp"
 KINDS = {"music", "tts", "sfx"}
-# Separation recipes never run as the generation engine. They are started for one
-# song at a time by `separate`, beside whatever model the service holds.
+# Track tools never run as the generation engine. Each is started for one task on one
+# song at a time, beside whatever model the service holds. Recipe kind to the task the
+# model spec declares and the task of the server's model entry: singing synthesis is the
+# "music" task of the singing families.
 SEPARATION = "sep"
+TOOLS = {"sep": ("sep", "sep"), "midi": ("midi", "midi"), "svc": ("svc", "svc"), "svs": ("music", "gen")}
 STEM = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # Bounds supplement incomplete upstream schemas. Do not forward arbitrary options,
 # especially the file inputs and artifact outputs supported by some families.
@@ -55,10 +58,10 @@ def recipe(root, name, kinds=KINDS):
     config = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
     if not re.fullmatch(r"[a-z0-9_]{1,80}", config["family"]) or config.get("kind", "music") not in kinds:
         raise ValueError(
-            "Choose an audio.cpp separation recipe" if kinds == {SEPARATION} else "Choose an audio.cpp music, tts or sfx recipe"
+            f"Choose an audio.cpp {'/'.join(sorted(kinds))} recipe" if kinds <= TOOLS.keys() else "Choose an audio.cpp music, tts or sfx recipe"
         )
-    if config.get("kind") == SEPARATION:
-        # Most music separators take 44.1 kHz. Speech separators declare their own rate.
+    if config.get("kind") in TOOLS:
+        # Music separators and transcribers take 44.1 kHz. Others declare their own rate.
         rate = config.setdefault("sample_rate", 44100)
         if type(rate) is not int or not 8000 <= rate <= 192000:
             raise ValueError("Invalid audio.cpp input sample rate")
@@ -219,7 +222,7 @@ class Server:
         kind = self.config.get("kind", "music")
         # MiniMax-H3 uses the generation API even for spoken prompts.
         speech = kind == "tts" and entry["family"] != "minimax_h3"
-        entry.update(id="output", task=SEPARATION if kind == SEPARATION else "tts" if speech else "gen")
+        entry.update(id="output", task=TOOLS[kind][1] if kind in TOOLS else "tts" if speech else "gen")
         config = dict(
             host=self.host, port=self.port, backend=self.config["backend"], threads=4, lazy_load=False, models=[entry]
         )
@@ -252,7 +255,7 @@ class Server:
                     modes = spec.get("modes", [])
                     if modes and entry.get("mode", "offline") not in modes:
                         raise ValueError(f"Unsupported audio.cpp delivery mode for {model['family']}")
-                    if tasks and kind not in tasks:
+                    if tasks and TOOLS.get(kind, (kind,))[0] not in tasks:
                         raise ValueError(f"audio.cpp {model['family']} does not declare {kind} support")
                     return {field["name"]: field for field in model["params"]}
                 except (ConnectionRefusedError, FileNotFoundError):
@@ -316,34 +319,56 @@ class Server:
         raise RuntimeError("audio.cpp stream closed before completion")
 
 
+def write_input(pcm, rate, path, channels=2):
+    """48 kHz stereo library PCM as a 24-bit WAV at a model's input rate and channel count."""
+    import soundfile as sf
+
+    pcm = resample(np.asarray(pcm, dtype="float32"), 48000, rate)
+    if channels == 1:
+        pcm = pcm.mean(axis=1, keepdims=True)
+    sf.write(str(path), np.clip(pcm, -1, 1), rate, subtype="PCM_24")
+    return path
+
+
+def run(config, binary, request, started=None, limit=4 * MAX_REPLY):
+    """One request to a private server that runs only for this call.
+
+    `started` receives the server before it loads, so a cancel can stop it.
+    """
+    server = Server(config, binary)
+    if started is not None:
+        started(server)
+    try:
+        server.start()
+        with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
+            packet = response.read(limit + 1)
+            if len(packet) > limit:
+                raise ValueError("Oversized audio.cpp response")
+        return json.loads(packet)
+    finally:
+        server.close()
+
+
+def fit(pcm, length):
+    """Trim or pad PCM to a song's length."""
+    pcm = pcm[:length]
+    if len(pcm) < length:
+        pcm = np.pad(pcm, ((0, length - len(pcm)), (0, 0)))
+    return np.ascontiguousarray(pcm, dtype="float32")
+
+
 def separate(config, binary, audio, folder, started=None):
     """Split 48 kHz stereo PCM into the named stems of one audio.cpp `sep` model.
 
     The server runs only for this call. Every stem comes back as 48 kHz stereo
     float PCM with the input's length, in the order the model returns them.
     """
-    import soundfile as sf
-
     if config.get("kind") != SEPARATION:
         raise ValueError("Choose an audio.cpp separation recipe")
-    rate = config["sample_rate"]
-    source = Path(folder) / "mix.wav"
-    sf.write(str(source), np.clip(resample(np.asarray(audio, dtype="float32"), 48000, rate), -1, 1), rate, subtype="PCM_24")
-    server = Server(config, binary)
-    if started is not None:
-        started(server)
+    source = write_input(audio, config["sample_rate"], Path(folder) / "mix.wav")
     try:
-        server.start()
-        with server.request("/v1/tasks/run", {"model": "output", "request": {"audio": str(source)}}) as response:
-            # Several stems of a ten-minute song can exceed a single song's reply.
-            limit = 4 * MAX_REPLY
-            packet = response.read(limit + 1)
-            if len(packet) > limit:
-                raise ValueError("Oversized audio.cpp response")
-        result = json.loads(packet)
-        del packet
+        result = run(config, binary, {"audio": str(source)}, started)
     finally:
-        server.close()
         source.unlink(missing_ok=True)
     outputs = result.get("named_audio_outputs") or []
     if not outputs and result.get("audio"):
@@ -355,14 +380,134 @@ def separate(config, binary, audio, folder, started=None):
         name = str(item.get("id", "")).strip().lower().replace(" ", "_")
         if not STEM.fullmatch(name) or name in stems:
             raise ValueError(f"Invalid or repeated audio.cpp stem name: {name[:40]!r}")
-        pcm = samples(item["audio"], seconds=len(audio) / 48000 + 2)
-        pcm = pcm[: len(audio)]
-        if len(pcm) < len(audio):
-            pcm = np.pad(pcm, ((0, len(audio) - len(pcm)), (0, 0)))
-        stems[name] = np.ascontiguousarray(pcm, dtype="float32")
+        stems[name] = fit(samples(item["audio"], seconds=len(audio) / 48000 + 2), len(audio))
     if len(stems) > 16:
         raise ValueError("audio.cpp returned more than 16 stems")
     return stems
+
+
+# Families that read only a bounded window per request: the window in seconds.
+WINDOWS = {"rosvot": 150.0}
+
+
+def windows(pcm, seconds, rate=48000):
+    """Cut points at most `seconds` apart, each moved to the quietest moment of its last 10 s."""
+    size, cuts, start = int(seconds * rate), [0], 0
+    mono = np.abs(np.asarray(pcm, dtype="float32")).mean(axis=1)
+    while len(pcm) - start > size:
+        search = mono[start + size - 10 * rate : start + size]
+        hop = rate // 20
+        energy = search[: len(search) // hop * hop].reshape(-1, hop).mean(axis=1)
+        start += size - 10 * rate + int(np.argmin(energy)) * hop
+        cuts.append(start)
+    return cuts + [len(pcm)]
+
+
+def transcribe(config, binary, audio, folder, started=None):
+    """A track's notes from one audio.cpp `midi` model, as a Standard MIDI File.
+
+    Every family is asked for MIDI, so one reader serves them all. A family with a
+    bounded window gets the track in pieces cut at quiet moments, merged into one file.
+    """
+    from .. import midi
+
+    if config.get("kind") != "midi":
+        raise ValueError("Choose an audio.cpp transcription recipe")
+    window = WINDOWS.get(config["family"])
+    cuts = windows(audio, window) if window else [0, len(audio)]
+    pieces = []
+    for begin, end in zip(cuts, cuts[1:]):
+        source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
+        try:
+            result = run(config, binary, {"audio": str(source), "options": {"output_format": "midi"}}, started)
+        finally:
+            source.unlink(missing_ok=True)
+        data = next(
+            (a["payload"] for a in result.get("artifacts") or [] if a.get("kind") == "midi" and a.get("payload")), None
+        )
+        if data is None:
+            raise RuntimeError(f"audio.cpp returned no MIDI (fields: {', '.join(sorted(result))})")
+        data = base64.b64decode(data.split(",", 1)[1] if data.startswith("data:") else data, validate=True)
+        if len(cuts) == 2:
+            return data
+        pieces.append((begin / 48000, midi.read(data)))
+    return midi.write(midi.merge(pieces)["parts"])
+
+
+# Voice conversion families that stay faithful only within one context: the window in
+# seconds. Seed-VC's own long-input path leaves sound in the source's silences (measured:
+# -7 dB against its sung level over 60 s, -24 dB within one 20 s window).
+CONVERSION_WINDOWS = {"seed_vc": 25.0}
+# The request option each family reads as a pitch shift in semitones.
+PITCH_OPTION = {"soulx_singer": "pitch_shift", "seed_vc": "semitone_shift"}
+
+
+def convert(config, binary, source, reference, folder, started=None, options=None):
+    """A vocal sung again in the voice of a reference recording, by one `svc` model.
+
+    Both inputs are 48 kHz stereo; the result is 48 kHz stereo with the source's length.
+    `options` may carry `pitch_shift` in semitones, renamed for the family.
+    """
+    if config.get("kind") != "svc":
+        raise ValueError("Choose an audio.cpp voice conversion recipe")
+    rate = config["sample_rate"]
+    folder = Path(folder)
+    options = dict(options or {})
+    if "pitch_shift" in options:
+        shift = options.pop("pitch_shift")
+        name = PITCH_OPTION.get(config["family"])
+        if name and shift:
+            options[name] = int(round(shift)) if name == "semitone_shift" else shift
+    voice = write_input(reference, rate, folder / "reference.wav", 1)
+    window = CONVERSION_WINDOWS.get(config["family"])
+    cuts = windows(source, window) if window else [0, len(source)]
+    out = np.zeros((len(source), 2), dtype="float32")
+    fade = 480
+    for begin, end in zip(cuts, cuts[1:]):
+        piece = source[begin:end]
+        if np.abs(piece).max(initial=0) < 1e-4:
+            continue  # Nothing sung: keep the silence instead of asking the model for one.
+        request = {"audio": str(write_input(piece, rate, folder / "source.wav", 1)), "voice_ref": str(voice)}
+        if options:
+            request["options"] = options
+        result = run(config, binary, request, started)
+        if not result.get("audio"):
+            raise RuntimeError("audio.cpp returned no audio")
+        converted = fit(samples(result["audio"], seconds=len(piece) / 48000 + 5), len(piece))
+        if len(cuts) > 2 and len(converted) > 2 * fade:
+            ramp = np.linspace(0, 1, fade, dtype="float32")[:, None]
+            converted[:fade] *= ramp
+            converted[-fade:] *= ramp[::-1]
+        out[begin:end] = converted
+    return out
+
+
+def synthesize(config, binary, reference, reference_metadata, target_metadata, length, folder, started=None, options=None):
+    """Singing from aligned phonemes and notes by one `svs` model, in a reference voice.
+
+    Metadata are the family's own JSON segment lists; the result is 48 kHz stereo of `length`.
+    """
+    if config.get("kind") != "svs":
+        raise ValueError("Choose an audio.cpp singing synthesis recipe")
+    folder = Path(folder)
+    meta_ref = folder / "reference.json"
+    meta_target = folder / "target.json"
+    meta_ref.write_text(json.dumps(reference_metadata, ensure_ascii=False), encoding="utf-8")
+    meta_target.write_text(json.dumps(target_metadata, ensure_ascii=False), encoding="utf-8")
+    request = {
+        "text": "singing",
+        "voice_ref": str(write_input(reference, config["sample_rate"], folder / "reference.wav", 1)),
+        "options": {
+            "reference_metadata_file": str(meta_ref),
+            "target_metadata_file": str(meta_target),
+            "control": "score",
+            **(options or {}),
+        },
+    }
+    result = run(config, binary, request, started)
+    if not result.get("audio"):
+        raise RuntimeError("audio.cpp returned no audio")
+    return fit(samples(result["audio"], seconds=length / 48000 + 5), length)
 
 
 class Pipeline(WholeSong):

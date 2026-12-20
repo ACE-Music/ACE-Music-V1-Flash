@@ -4,6 +4,11 @@
 //! `stems.json` beside the song records the last separation; the stems themselves live
 //! in `stems/`. A new separation writes `stems-partial/` and replaces `stems/` only when
 //! it has finished, so the page never sees a half-written set.
+//!
+//! Track tasks work on one track of a separated song, one at a time per song and one
+//! model process at a time in the executor: transcription to MIDI (`notes/NAME.mid` and
+//! `notes/NAME.json`), voice conversion and singing synthesis (a new track in `stems/`
+//! whose record names the track it came from). `job` in `stems.json` is the last one.
 use super::{
     App,
     api::Reply,
@@ -45,12 +50,17 @@ pub(super) fn valid_action(action: &str) -> bool {
     let Some(rest) = rest.strip_prefix('/') else {
         return rest.is_empty();
     };
-    if rest == "cancel" {
+    if matches!(rest, "cancel" | "references" | "save") {
         return true;
     }
     rest.strip_suffix(".opus")
         .filter(|name| !name.contains('/'))
         .or_else(|| rest.strip_suffix("/score"))
+        .or_else(|| rest.strip_suffix("/notes"))
+        .or_else(|| rest.strip_suffix("/notes.mid"))
+        .or_else(|| rest.strip_suffix("/convert"))
+        .or_else(|| rest.strip_suffix("/sing"))
+        .or_else(|| rest.strip_suffix("/delete"))
         .or_else(|| export_format(rest).map(|(name, _)| name))
         .is_some_and(valid_stem)
 }
@@ -75,6 +85,10 @@ fn read_state(directory: &Path) -> Value {
 fn state(app: &App, id: &str, directory: &Path) -> Value {
     let mut value = read_state(directory);
     let running = app.separations.0.lock().unwrap().contains_key(id);
+    if value["job"]["status"] == "running" && !running {
+        value["job"]["status"] = json!("failed");
+        value["job"]["error"] = json!("The service stopped during this task. Run it again");
+    }
     if value["status"] == "running" && !running {
         // The service stopped while this song was being separated.
         value["status"] = json!("failed");
@@ -86,6 +100,12 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
             stem["url"] = json!(format!("/api/sessions/{id}/stems/{name}.opus"));
             stem["export"] = json!(format!("/api/sessions/{id}/stems/{name}/audio"));
             stem["score"] = json!(directory.join(FOLDER).join(format!("{name}.abc")).is_file());
+            stem["notes"] = json!(
+                directory
+                    .join("notes")
+                    .join(format!("{name}.json"))
+                    .is_file()
+            );
         }
     }
     value
@@ -212,7 +232,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
                 match replaced {
                     Ok(()) => {
                         record["status"] = json!("complete");
-                        for key in ["stems", "scale", "sections", "seconds", "duration"] {
+                        for key in ["stems", "scale", "gain", "sections", "seconds", "duration"] {
                             record[key] = reply[key].clone();
                         }
                     }
@@ -261,7 +281,7 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
     if !transcribe {
         return Ok(json!({"abc": null, "stem": name}));
     }
-    let file = directory.join(FOLDER).join(format!("{name}.flac"));
+    let file = directory.join(FOLDER).join(format!("{name}.opus"));
     if !file.is_file() {
         bail!("No stem {name}. Separate the song first");
     }
@@ -284,7 +304,8 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
             "id": id,
             "samples": job.samples,
             "folder": folder,
-            "stem": format!("{FOLDER}/{name}.flac"),
+            "stem": format!("{FOLDER}/{name}.opus"),
+            "scale": read_state(directory)["scale"],
         }),
     )?;
     let abc = result["abc"].as_str().unwrap_or_default();
@@ -340,6 +361,331 @@ fn export(app: &App, id: &str, directory: &Path, name: &str, format: &str) -> Re
     Ok(reply)
 }
 
+/// The installed models of every track tool, for the Studio's pickers.
+fn tool_lists(app: &App) -> Value {
+    let Ok(root) = models_root(app) else {
+        return json!({});
+    };
+    json!({
+        "midi": super::audiocpp::tools(&root, "midi"),
+        "svc": super::audiocpp::tools(&root, "svc"),
+        "svs": super::audiocpp::tools(&root, "svs"),
+    })
+}
+
+fn preferred_build(app: &App) -> Option<String> {
+    app.launch["audiocpp_version"]
+        .as_str()
+        .map(String::from)
+        .or_else(|| {
+            saved_settings()["launch"]["audiocpp_version"]
+                .as_str()
+                .map(String::from)
+        })
+}
+
+/// The model to run for one tool: the one asked for, or the only one installed.
+fn chosen_model(app: &App, kind: &str, data: &Value) -> Result<String> {
+    if let Some(model) = data["model"].as_str() {
+        return Ok(model.to_owned());
+    }
+    let root = models_root(app)?;
+    let list = super::audiocpp::tools(&root, kind);
+    let names: Vec<_> = list
+        .as_object()
+        .map(|map| map.keys().cloned().collect())
+        .unwrap_or_default();
+    match names.len() {
+        1 => Ok(names[0].clone()),
+        0 => bail!(
+            "Install an audio.cpp {} model first",
+            super::audiocpp::tool_name(kind)
+        ),
+        _ => bail!("Choose a {} model", super::audiocpp::tool_name(kind)),
+    }
+}
+
+/// A track the executor can read: `mix` is the song itself, other names are its stems.
+fn source(id: &str, record: &Value, name: &str) -> Result<Value> {
+    if name == "mix" {
+        return Ok(json!({"song": true}));
+    }
+    if record["status"] != "complete"
+        || !record["stems"]
+            .as_array()
+            .is_some_and(|stems| stems.iter().any(|stem| stem["name"] == name))
+    {
+        bail!("No stem {name}. Separate the song first");
+    }
+    Ok(json!({"file": format!("{id}/{FOLDER}/{name}.opus"), "scale": record["scale"]}))
+}
+
+/// A voice reference: an uploaded recording of this song, or a track of a library song.
+fn reference(app: &App, id: &str, data: &Value) -> Result<Value> {
+    let given = &data["reference"];
+    if let Some(file) = given["upload"].as_str() {
+        if !file.starts_with("ref-") || !valid_stem(file) {
+            bail!("Invalid voice reference");
+        }
+        let path = format!("{id}/references/{file}.f32");
+        if !app.root.join(&path).is_file() {
+            bail!("Upload the voice reference again");
+        }
+        return Ok(json!({"file": path}));
+    }
+    let song = given["song"].as_str().context("Choose a voice reference")?;
+    let track = given["track"].as_str().unwrap_or("vocals");
+    if !super::valid_id(song) || !(track == "mix" || valid_stem(track)) {
+        bail!("Invalid voice reference");
+    }
+    let job = app.store.lock().unwrap().get(song)?;
+    let mut value = source(song, &read_state(&app.root.join(song)), track)
+        .context("Separate the reference song first: its vocal track is the voice")?;
+    if track == "mix" {
+        value = json!({"file": format!("{song}/audio.f32"), "samples": job.samples});
+    }
+    Ok(value)
+}
+
+/// A free name for a derived track: `vocals-svc`, `vocals-svc-2`, ...
+fn derived_name(record: &Value, base: &str) -> String {
+    let taken = |name: &str| {
+        record["stems"]
+            .as_array()
+            .is_some_and(|stems| stems.iter().any(|stem| stem["name"] == name))
+    };
+    let stem: String = base.chars().take(24).collect();
+    if !taken(&stem) {
+        return stem;
+    }
+    (2..100)
+        .map(|n| format!("{stem}-{n}"))
+        .find(|name| !taken(name))
+        .unwrap_or_else(|| format!("{stem}-{}", &new_id()[..4]))
+}
+
+/// Start one track task in the background; the record's `job` reports it.
+fn run_task(
+    app: &Arc<App>,
+    id: &str,
+    directory: &Path,
+    kind: &str,
+    track: &str,
+    data: &Value,
+) -> Result<Value> {
+    let song = app.store.lock().unwrap().get(id)?;
+    if !matches!(song.status.as_str(), "complete" | "stopped") || song.samples == 0 {
+        bail!("Wait until the song has finished");
+    }
+    let record = read_state(directory);
+    if record["status"] == "running" || record["job"]["status"] == "running" {
+        bail!("Wait for the current task on this song to finish");
+    }
+    let model = chosen_model(app, kind, data)?;
+    let root = models_root(app)?;
+    let plan = super::audiocpp::resolve_tool(&root, &model, kind, preferred_build(app).as_deref())?;
+    let mut task = json!({
+        "id": id,
+        "samples": song.samples,
+        "track": track,
+        "source": source(id, &record, track)?,
+        "recipe": plan["recipe"],
+        "server": plan["server"],
+        "model": model,
+        "license": plan["license"],
+    });
+    let mut job = json!({
+        "kind": kind, "track": track, "status": "running", "model": model,
+        "family": plan["family"], "license": plan["license"], "started": now(),
+    });
+    match kind {
+        "midi" => {}
+        "svc" => {
+            if track == "mix" {
+                bail!("Choose the vocal track: voice conversion keeps the accompaniment");
+            }
+            task["reference"] = reference(app, id, data)?;
+            task["scale"] = record["scale"].clone();
+            let output = derived_name(
+                &record,
+                &format!(
+                    "{track}-{}",
+                    plan["family"].as_str().unwrap_or("svc").replace('_', "-")
+                ),
+            );
+            task["output"] = json!(output);
+            job["output"] = json!(output);
+            job["reference"] = data["reference"].clone();
+            if let Some(shift) = data["pitch_shift"].as_f64() {
+                if !(-24.0..=24.0).contains(&shift) {
+                    bail!("Choose a pitch shift between -24 and 24 semitones");
+                }
+                task["options"] = json!({"pitch_shift": shift});
+            }
+        }
+        _ => bail!("Unsupported track task"),
+    }
+    {
+        let mut running = app.separations.0.lock().unwrap();
+        if running.contains_key(id) {
+            bail!("Wait for the current task on this song to finish");
+        }
+        running.insert(id.to_owned(), false);
+    }
+    let mut saved = record.clone();
+    saved["job"] = job.clone();
+    if let Err(error) = write_json(&directory.join(STATE), &saved) {
+        app.separations.0.lock().unwrap().remove(id);
+        return Err(error);
+    }
+    let worker = app.clone();
+    let song_id = id.to_owned();
+    let folder = directory.to_owned();
+    let track = track.to_owned();
+    std::thread::spawn(move || {
+        let result = worker.engine().call("track_task", task);
+        let cancelled = worker
+            .separations
+            .0
+            .lock()
+            .unwrap()
+            .get(&song_id)
+            .copied()
+            .unwrap_or(false);
+        // Re-read: nothing else writes this song's record while the task runs.
+        let mut record = read_state(&folder);
+        job["finished"] = json!(now());
+        match result {
+            Ok(reply) if !cancelled => {
+                job["status"] = json!("complete");
+                job["seconds"] = reply["seconds"].clone();
+                if let Some(output) = reply["name"].as_str()
+                    && let Some(stems) = record["stems"].as_array_mut()
+                {
+                    stems.retain(|stem| stem["name"] != output);
+                    stems.push(json!({
+                        "name": output,
+                        "peak": reply["peak"],
+                        "rms": reply["rms"],
+                        "derived": {"from": track, "kind": job["kind"], "model": job["model"],
+                                    "family": job["family"], "license": job["license"],
+                                    "reference": job["reference"]},
+                    }));
+                }
+                for key in ["parts", "notes"] {
+                    if !reply[key].is_null() {
+                        job[key] = reply[key].clone();
+                    }
+                }
+            }
+            outcome => {
+                job["status"] = json!(if cancelled { "cancelled" } else { "failed" });
+                if let Err(error) = outcome
+                    && !cancelled
+                {
+                    job["error"] = json!(error.to_string());
+                }
+                if let Some(output) = job["output"].as_str() {
+                    let _ = fs::remove_file(folder.join(FOLDER).join(format!("{output}.opus")));
+                }
+            }
+        }
+        record["job"] = job;
+        if folder.is_dir()
+            && let Err(error) = write_json(&folder.join(STATE), &record)
+        {
+            eprintln!("Could not record the track task of {song_id}: {error}");
+        }
+        worker.separations.0.lock().unwrap().remove(&song_id);
+    });
+    Ok(state(app, id, directory))
+}
+
+/// The notes a transcription model wrote for one track.
+fn notes(directory: &Path, name: &str) -> Result<Value> {
+    let path = directory.join("notes").join(format!("{name}.json"));
+    let bytes =
+        fs::read(&path).with_context(|| format!("No notes for {name}. Transcribe it first"))?;
+    let mut value: Value = serde_json::from_slice(&bytes)?;
+    value["track"] = json!(name);
+    Ok(value)
+}
+
+/// A recording uploaded as a voice reference for this song's voice conversion.
+pub(super) fn upload_reference(app: &App, id: &str, body: &[u8]) -> Result<Value> {
+    app.store.lock().unwrap().get(id)?;
+    if body.is_empty() {
+        bail!("The voice reference must be smaller than 50 MB");
+    }
+    let folder = app.root.join(id).join("references");
+    fs::create_dir_all(&folder)?;
+    let file = format!("ref-{}", &new_id()[..12]);
+    fs::write(folder.join(format!("{file}.upload")), body)?;
+    let mut reply = app
+        .engine()
+        .call("reference", json!({"id": id, "file": file}))?;
+    reply["upload"] = json!(file);
+    Ok(reply)
+}
+
+/// Remove a track this song's tasks made. Separated stems stay: separate again instead.
+fn delete(directory: &Path, name: &str) -> Result<Value> {
+    let mut record = read_state(directory);
+    let stems = record["stems"].as_array_mut().context("No stems")?;
+    let Some(index) = stems.iter().position(|stem| stem["name"] == name) else {
+        bail!("No track {name}");
+    };
+    if stems[index]["derived"].is_null() {
+        bail!("Only tracks made in the Studio can be removed; separate again to replace the stems");
+    }
+    stems.remove(index);
+    let _ = fs::remove_file(directory.join(FOLDER).join(format!("{name}.opus")));
+    for file in [format!("{name}.json"), format!("{name}.mid")] {
+        let _ = fs::remove_file(directory.join("notes").join(file));
+    }
+    write_json(&directory.join(STATE), &record)?;
+    Ok(json!({"deleted": name}))
+}
+
+/// A Studio mix saved as a new library song that remembers the song it came from.
+fn save(app: &App, id: &str, directory: &Path, data: &Value) -> Result<Value> {
+    let record = read_state(directory);
+    let source_job = app.store.lock().unwrap().get(id)?;
+    let list = data["tracks"]
+        .as_array()
+        .context("Choose the tracks to keep")?;
+    if list.is_empty() || list.len() > 32 {
+        bail!("Choose between 1 and 32 tracks");
+    }
+    let mut tracks = Vec::new();
+    for item in list {
+        let name = item["name"].as_str().context("Missing track name")?;
+        let volume = item["volume"].as_f64().unwrap_or(1.0);
+        if !(0.0..=2.0).contains(&volume) {
+            bail!("Choose a volume between 0 and 2");
+        }
+        tracks.push(json!({"source": source(id, &record, name)?, "volume": volume, "name": name}));
+    }
+    let title = data["title"]
+        .as_str()
+        .map(|t| t.trim().chars().take(120).collect::<String>())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| {
+            format!(
+                "{} (Studio)",
+                source_job.song["title"].as_str().unwrap_or("Song")
+            )
+        });
+    app.save_version(
+        id,
+        &title,
+        json!({
+            "tracks": tracks,
+            "samples": source_job.samples,
+        }),
+    )
+}
+
 /// `/api/sessions/{id}/stems...` for a song in the library.
 pub(super) fn route(
     app: &Arc<App>,
@@ -359,6 +705,7 @@ pub(super) fn route(
             if let Ok(root) = models_root(app) {
                 value["models"] = super::audiocpp::separators(&root);
             }
+            value["tools"] = tool_lists(app);
             value["transcription"] = json!(
                 saved_settings()["sheetsage2"]
                     .as_str()
@@ -366,7 +713,13 @@ pub(super) fn route(
             );
             Reply::json(value)
         }
-        ("POST", "") => Reply::json(start(app, id, &directory, data)?),
+        ("POST", "") => {
+            if read_state(&directory)["job"]["status"] == "running" {
+                bail!("Wait for the current task on this song to finish");
+            }
+            Reply::json(start(app, id, &directory, data)?)
+        }
+        ("POST", "save") => Reply::json(save(app, id, &directory, data)?),
         ("POST", "cancel") => {
             let asked = match app.separations.0.lock().unwrap().get_mut(id) {
                 Some(flag) => {
@@ -391,6 +744,44 @@ pub(super) fn route(
             let (name, format) = export_format(file).unwrap();
             export(app, id, &directory, name, format)
         }
+        ("GET", file) if file.ends_with("/notes") => {
+            Reply::json(notes(&directory, file.trim_end_matches("/notes"))?)
+        }
+        ("POST", file) if file.ends_with("/notes") => Reply::json(run_task(
+            app,
+            id,
+            &directory,
+            "midi",
+            file.trim_end_matches("/notes"),
+            data,
+        )?),
+        ("GET", file) if file.ends_with("/notes.mid") => {
+            let name = file.trim_end_matches("/notes.mid");
+            let path = directory.join("notes").join(format!("{name}.mid"));
+            if !path.is_file() {
+                bail!("No notes for {name}. Transcribe it first");
+            }
+            let mut reply = Reply::file(path, "audio/midi", true);
+            reply.download = Some(format!(
+                "attachment; filename=\"acemusic-{}-{name}.mid\"",
+                &id[..8]
+            ));
+            Ok(reply)
+        }
+        ("POST", file) if file.ends_with("/convert") => Reply::json(run_task(
+            app,
+            id,
+            &directory,
+            "svc",
+            file.trim_end_matches("/convert"),
+            data,
+        )?),
+        ("POST", file) if file.ends_with("/delete") => {
+            if read_state(&directory)["job"]["status"] == "running" {
+                bail!("Wait for the current task on this song to finish");
+            }
+            Reply::json(delete(&directory, file.trim_end_matches("/delete"))?)
+        }
         (method, file) if file.ends_with("/score") => {
             let name = file.trim_end_matches("/score");
             Reply::json(score(app, id, &directory, name, method == "POST")?)
@@ -414,6 +805,14 @@ mod tests {
             "stems/bass/audio.m4a",
             "stems/bass/audio.wav",
             "stems/bass/audio.opus",
+            "stems/references",
+            "stems/save",
+            "stems/vocals/notes",
+            "stems/mix/notes",
+            "stems/vocals/notes.mid",
+            "stems/vocals/convert",
+            "stems/vocals/sing",
+            "stems/vocals-soulx-singer/delete",
         ] {
             assert!(valid_action(action), "{action}");
         }
@@ -431,8 +830,37 @@ mod tests {
             "stems/.opus",
             "stems/vocals/score/x",
             "stems/-x.opus",
+            "stems/../x/notes",
+            "stems/Vocals/convert",
+            "stems/vocals/notes.json",
+            "stems/references/x",
         ] {
             assert!(!valid_action(action), "{action}");
         }
+    }
+
+    #[test]
+    fn derived_tracks_get_free_names() {
+        let record = json!({"stems": [{"name": "vocals"}, {"name": "vocals-seed-vc"}]});
+        assert_eq!(
+            derived_name(&record, "vocals-soulx-singer"),
+            "vocals-soulx-singer"
+        );
+        assert_eq!(derived_name(&record, "vocals-seed-vc"), "vocals-seed-vc-2");
+        let long = "a".repeat(40);
+        assert_eq!(derived_name(&record, &long).len(), 24);
+        assert!(valid_stem(&derived_name(&record, "vocals-seed-vc")));
+    }
+
+    #[test]
+    fn sources_name_the_song_or_one_of_its_stems() {
+        let record = json!({"status": "complete", "scale": 0.9, "stems": [{"name": "vocals"}]});
+        assert_eq!(source("a", &record, "mix").unwrap(), json!({"song": true}));
+        assert_eq!(
+            source("a", &record, "vocals").unwrap(),
+            json!({"file": "a/stems/vocals.opus", "scale": 0.9})
+        );
+        assert!(source("a", &record, "drums").is_err());
+        assert!(source("a", &json!({"status": "none"}), "vocals").is_err());
     }
 }
