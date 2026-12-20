@@ -846,6 +846,12 @@ class Executor:
             path = directory / data["file"]
             path.write_bytes(png(cover_pixels(data.get("seed"), audio)))
             return {"file": path.name}
+        if op == "align_lyrics":
+            from .lyrics_align import align_lyrics_from_audio
+
+            if len(audio) == 0:
+                raise ValueError("No audio available to align")
+            return {"lrc": align_lyrics_from_audio(audio, data.get("lyrics") or "")}
         if op == "score":
             if data.get("checkpoint"):
                 header = Session.saved_metadata(directory / data["checkpoint"])
@@ -1021,6 +1027,7 @@ def main():
                 "export",
                 "cover",
                 "score",
+                "align_lyrics",
                 "initialize",
                 "profile",
             }:
