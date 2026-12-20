@@ -182,7 +182,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi が応答せず、ディスプレイアダプターに AMD のものもありません",
     "error.no_gpu.linux": "nvidia-smi が応答せず、/sys/class/drm にも AMD のカードがありません",
     "error.verify": "Python 環境の確認に失敗しました: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "診断情報を出力",
+    "studio.diag_saved": "診断情報を保存しました: {path}"
   },
   "ko": {
     "step.computer": "이 컴퓨터",
@@ -365,7 +367,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi가 응답하지 않았고 디스플레이 어댑터에도 AMD 어댑터가 없습니다",
     "error.no_gpu.linux": "nvidia-smi가 응답하지 않았고 /sys/class/drm에도 AMD 카드가 없습니다",
     "error.verify": "Python 환경 확인에 실패했습니다: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "진단 내보내기",
+    "studio.diag_saved": "진단 파일 저장됨: {path}"
   },
   "es": {
     "step.computer": "Este equipo",
@@ -548,7 +552,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi no respondió y no hay ningún adaptador AMD entre los adaptadores de pantalla",
     "error.no_gpu.linux": "nvidia-smi no respondió y no hay ninguna tarjeta AMD en /sys/class/drm",
     "error.verify": "Falló la verificación del entorno de Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "Exportar diagnóstico",
+    "studio.diag_saved": "Diagnóstico guardado: {path}"
   },
   "fr": {
     "step.computer": "Cet ordinateur",
@@ -731,7 +737,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi n'a pas répondu et aucun adaptateur AMD ne figure parmi les cartes graphiques",
     "error.no_gpu.linux": "nvidia-smi n'a pas répondu et aucune carte AMD ne figure dans /sys/class/drm",
     "error.verify": "La vérification de l'environnement Python a échoué : {detail}",
-    "error.cause": "{message} : {cause}"
+    "error.cause": "{message} : {cause}",
+    "studio.export_diag": "Exporter le diagnostic",
+    "studio.diag_saved": "Diagnostic enregistré : {path}"
   },
   "pt-BR": {
     "step.computer": "Este computador",
@@ -914,7 +922,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "o nvidia-smi não respondeu e não há nenhum adaptador AMD entre os adaptadores de vídeo",
     "error.no_gpu.linux": "o nvidia-smi não respondeu e não há nenhuma placa AMD em /sys/class/drm",
     "error.verify": "A verificação do ambiente Python falhou: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "Exportar diagnóstico",
+    "studio.diag_saved": "Diagnóstico salvo: {path}"
   },
   "ru": {
     "step.computer": "Этот компьютер",
@@ -1097,7 +1107,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi не ответил, а среди видеоадаптеров нет AMD",
     "error.no_gpu.linux": "nvidia-smi не ответил, а в /sys/class/drm нет карты AMD",
     "error.verify": "Не удалось проверить окружение Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "Экспорт диагностики",
+    "studio.diag_saved": "Диагностика сохранена: {path}"
   },
   "ar": {
     "step.computer": "هذا الحاسوب",
@@ -1280,7 +1292,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "لم يستجب nvidia-smi، ولا يوجد محوّل AMD بين محوّلات العرض",
     "error.no_gpu.linux": "لم يستجب nvidia-smi، ولا توجد بطاقة AMD في /sys/class/drm",
     "error.verify": "فشل التحقق من بيئة Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "تصدير التشخيص",
+    "studio.diag_saved": "تم حفظ التشخيص: {path}"
   },
   "hi": {
     "step.computer": "यह कंप्यूटर",
@@ -1463,6 +1477,8 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi ने जवाब नहीं दिया और डिस्प्ले एडैप्टर में कोई AMD एडैप्टर नहीं है",
     "error.no_gpu.linux": "nvidia-smi ने जवाब नहीं दिया और /sys/class/drm में कोई AMD कार्ड नहीं है",
     "error.verify": "Python एनवायरनमेंट की जाँच विफल हुई: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "निदान निर्यात करें",
+    "studio.diag_saved": "निदान सहेजा गया: {path}"
   }
 };

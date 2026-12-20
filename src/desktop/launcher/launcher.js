@@ -1007,6 +1007,20 @@ $('begin').addEventListener('click', () =>
 $('retry').addEventListener('click', () => begin('begin_setup'));
 $('change').addEventListener('click', () => showWizard().catch((error) => showError(String(error))));
 
+const opsStatus = $('studio-ops-status');
+$('studio-export-diag')?.addEventListener('click', async () => {
+  try {
+    const folder = await invoke('pick_folder');
+    if (!folder) return;
+    const sep = folder.includes('\\') ? '\\' : '/';
+    const out = `${folder}${sep}acemusic-diagnostics-${Date.now()}.json`;
+    const res = await invoke('export_diagnostics', { path: out });
+    opsStatus.textContent = t('studio.diag_saved', { path: res.path });
+  } catch (err) {
+    opsStatus.textContent = String(err);
+  }
+});
+
 // The steps are shown the first time, and whenever the menu asks for them ("#setup").
 // Afterwards, and when a service is already running, the page goes straight to it.
 applyLanguage();
