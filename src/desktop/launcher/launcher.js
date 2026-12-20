@@ -340,9 +340,13 @@ const featured = {
   music: ['ace_music', 'ace_step', 'yue2', 'heartmula'],
   tts: ['supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts'],
   sfx: ['moss_soundeffect', 'stable_audio', 'controlfoley', 'minimax_h3'],
-  sep: ['htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems'],
+  sep: ['htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'rosvot', 'muscriptor', 'dettato', 'soulx_singer', 'seed_vc'],
   other: [],
 };
+// The Studio tab holds every model that works on a song's tracks: separation, transcription
+// to MIDI, voice conversion and singing synthesis. None of them starts the service.
+const studioKinds = ['sep', 'midi', 'svc', 'svs'];
+const panelOf = kind => studioKinds.includes(kind) ? 'sep' : kind;
 let implicitFlash = false;
 let currentTask = 'music';
 let expanded = false;
@@ -355,8 +359,8 @@ function playableModels() {
   return [
     $('flash').checked && 'flash', $('yue2').checked && 'yue2',
     $('step15').checked && 'ace-step-1.5', $('step10').checked && 'ace-step-1.0',
-    // Separation models run beside the engine for one song at a time; they never start the service.
-    ...audioSelections().filter(id => !onboarding.audio_models[id].download_only && onboarding.audio_models[id].kind !== 'sep'),
+    // Studio models run beside the engine for one song at a time; they never start the service.
+    ...audioSelections().filter(id => !onboarding.audio_models[id].download_only && !studioKinds.includes(onboarding.audio_models[id].kind)),
   ].filter(Boolean);
 }
 
@@ -378,7 +382,7 @@ function languageFilter() {
   const current = menu.value;
   const codes = new Set();
   for (const card of Object.values(onboarding.audio_models || {})) {
-    if (card.kind === currentTask) {
+    if (panelOf(card.kind) === currentTask) {
       for (const code of languageCodes(card)) codes.add(code);
     }
   }
@@ -520,7 +524,7 @@ function setupAudioCards(saved, explicit) {
   for (const kind of tasks) {
     const groups = new Map();
     for (const [id, card] of Object.entries(catalog)) {
-      if (card.kind !== kind || !card.family) continue;
+      if (panelOf(card.kind) !== kind || !card.family) continue;
       if (!groups.has(card.family)) groups.set(card.family, []);
       groups.get(card.family).push([id, card]);
     }
@@ -533,7 +537,7 @@ function setupAudioCards(saved, explicit) {
     $('tab-' + kind).hidden = kind !== 'music' && !families.length;
   }
   $('model-tabs').hidden = tasks.slice(1).every(kind => $('tab-' + kind).hidden);
-  const task = tasks.includes(requested) && !$('tab-' + requested).hidden ? requested : catalog[active]?.kind;
+  const task = tasks.includes(requested) && !$('tab-' + requested).hidden ? requested : panelOf(catalog[active]?.kind);
   selectTask(task || 'music');
 }
 

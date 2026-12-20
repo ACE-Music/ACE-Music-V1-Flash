@@ -82,7 +82,7 @@ pub fn saved_engine(settings: &Value) -> Option<(String, String)> {
     let family = card["family"].as_str()?;
     let backend = card["backend"].as_str()?;
     (card["download_only"] == false
-        && card["kind"] != "sep"
+        && !matches!(card["kind"].as_str(), Some("sep" | "midi" | "svc" | "svs"))
         && (backend == "cpu" || build["backend"] == backend)
         && build["families"]
             .as_str()?
