@@ -676,17 +676,38 @@
           <button role="tab" data-view="notes" aria-selected="false" data-i18n="studio.detail_notes">钢琴卷帘</button>
           <button role="tab" data-view="both" aria-selected="true" data-i18n="studio.detail_both">叠加</button>
         </div>
-        <button id="studio-transcribe" type="button" data-i18n="studio.transcribe">用 SheetSage2 识别音符</button>
+        <label class="studio-picker"><span data-i18n="studio.transcriber">识别模型</span><select id="studio-midi-model"></select></label>
+        <button id="studio-transcribe" type="button" data-i18n="studio.transcribe">识别为 MIDI</button>
         <button id="studio-export-midi" type="button" class="quiet" disabled data-i18n="studio.export_midi">导出 MIDI</button>
         <button id="studio-export-abc" type="button" class="quiet" disabled data-i18n="studio.export_abc">导出 ABC</button>
       </div>
+      <p id="studio-midi-license" class="hint"></p>
       <canvas id="studio-detail-canvas"></canvas>
       <p id="studio-detail-note" class="hint"></p>
     </section>
     <div id="studio-exports" class="studio-exports" hidden>
       <button id="studio-export-mix" type="button" data-i18n="studio.export_mix">把选中的分轨导出为一个 WAV</button>
-      <span class="hint" data-i18n="studio.export_hint">每条分轨右侧的 ↓ 下载 FLAC；点分轨名查看音符。</span>
+      <button id="studio-save-version" type="button" data-i18n="studio.save_version">另存为新版本</button>
+      <span class="hint" data-i18n="studio.export_hint">每条分轨右侧的 ↓ 按歌曲的下载格式保存；⋯ 里可识别 MIDI、替换人声。</span>
     </div>
+    <dialog id="studio-voice" aria-labelledby="studio-voice-title">
+      <form id="studio-voice-form">
+        <h2 id="studio-voice-title"></h2>
+        <p id="studio-voice-intro" class="hint"></p>
+        <label><span data-i18n="studio.voice_model">模型</span><select id="studio-voice-model"></select></label>
+        <p id="studio-voice-license" class="hint"></p>
+        <label><span data-i18n="studio.voice_reference">参考音色</span><select id="studio-voice-song"></select></label>
+        <label id="studio-voice-upload-row" hidden><span data-i18n="studio.voice_upload">参考录音</span><input id="studio-voice-file" type="file" accept="audio/*"></label>
+        <label id="studio-voice-reference-lyrics-row" hidden><span data-i18n="studio.voice_reference_lyrics">参考录音的歌词</span><textarea id="studio-voice-reference-lyrics" rows="3"></textarea></label>
+        <label id="studio-voice-lyrics-row" hidden><span data-i18n="studio.voice_lyrics">要唱的歌词</span><textarea id="studio-voice-lyrics" rows="6"></textarea></label>
+        <label><span data-i18n="studio.voice_pitch">移调（半音）</span><input id="studio-voice-pitch" type="number" min="-24" max="24" step="1" value="0"></label>
+        <p id="studio-voice-note" class="hint" role="status"></p>
+        <div class="lora-actions">
+          <button type="button" id="studio-voice-cancel" data-i18n="song.cancel">取消</button>
+          <button type="submit" class="primary" id="studio-voice-run" data-i18n="studio.voice_run">开始</button>
+        </div>
+      </form>
+    </dialog>
   </section>
 
   <footer class="playbar">

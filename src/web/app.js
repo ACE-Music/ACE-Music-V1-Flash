@@ -2555,6 +2555,8 @@ $("score-fullscreen").onclick=event=>{
   setScoreExpanded(!$("score-panel").classList.contains("expanded"));
 };
 // Leaving native full screen (Esc) also restores the panel.
+// A song saved from the Studio joins the library list.
+document.addEventListener("library-changed",()=>{ void loadLibrary(); });
 document.addEventListener("fullscreenchange",()=>{
   if (!document.fullscreenElement && $("score-panel").classList.contains("expanded")) setScoreExpanded(false);
 });

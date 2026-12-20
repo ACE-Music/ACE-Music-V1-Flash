@@ -937,7 +937,7 @@ html.reduce-motion * { scroll-behavior:auto !important; animation:none !importan
 
 /* Studio: the stems of one song on a shared timeline. */
 #studio { position:fixed; inset:0; z-index:40; overflow:auto; padding:20px 28px 32px; background:var(--base);
-  --studio-head:280px; display:flex; flex-direction:column; gap:12px }
+  --studio-head:320px; display:flex; flex-direction:column; gap:12px }
 #studio[hidden] { display:none }
 body.studio-open { overflow:hidden }
 .studio-top { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 24px }
@@ -968,6 +968,24 @@ body.studio-open { overflow:hidden }
 .studio-toggle.mute[aria-pressed=true] { background:var(--alarm); color:#111 }
 .studio-head input[type=range] { width:70px }
 .studio-save { text-decoration:none; padding:2px 8px; border-radius:6px }
+.studio-more { width:26px; height:26px; padding:0; border-radius:6px; position:relative }
+.studio-menu { position:fixed; z-index:50; display:grid; min-width:14rem; padding:4px;
+  border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:0 10px 30px rgb(0 0 0 / .45) }
+.studio-menu button { justify-content:flex-start; text-align:start; padding:7px 10px; border-radius:6px; background:none; font-weight:400 }
+.studio-menu button:hover,.studio-menu button:focus-visible { background:var(--raised) }
+.studio-row:has(.studio-derived) { position:relative }
+.studio-derived { position:absolute; top:4px; inset-inline-start:calc(var(--studio-head) + 8px); max-width:60%; padding:1px 6px;
+  border-radius:6px; background:rgb(0 0 0 / .55); color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; pointer-events:none }
+.studio-picker { display:flex; align-items:center; gap:6px; font-size:13px }
+#studio-midi-license { margin:4px 0 0 }
+#studio-voice { width:min(32rem,92vw); padding:22px; border:1px solid var(--line); border-radius:var(--r-panel);
+  background:var(--surface); color:var(--text); overflow-wrap:anywhere }
+#studio-voice::backdrop { background:rgb(0 0 0 / .72) }
+#studio-voice-form { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+#studio-voice-form label { display:grid; gap:4px }
+#studio-voice-form h2,#studio-voice-form p { margin:0 }
+#studio-voice-pitch { width:90px }
 .studio-wave { width:100%; height:64px; display:block; cursor:pointer; background:rgb(0 0 0 / .25) }
 #studio-cursor { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; left:var(--studio-head) }
 #studio-empty { margin:4px 0 }

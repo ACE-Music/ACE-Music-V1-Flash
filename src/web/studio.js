@@ -1,7 +1,7 @@
 // Studio: the stems of one library song on a shared timeline.
 // Separation runs in the service (audio.cpp); this page mixes, transcribes and exports.
 import {inspectABC} from "/score.js";
-import {t} from "/i18n.js";
+import {t, serverText} from "/i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const BUCKETS = 2400;   // waveform resolution shared by every row
@@ -81,6 +81,31 @@ export function stemNotes(result) {
   return rollNotes(result?.abc);
 }
 
+/** Notes an audio.cpp transcription wrote, every part on one roll: {time, length, pitch, part}. */
+export function partNotes(result) {
+  return (result?.parts || []).flatMap((part, index) => (part.notes || [])
+    .map(([start, end, pitch]) => ({time: start, length: end - start, pitch, part: index})));
+}
+
+// The transcription model each kind of track starts with; the first installed one wins.
+// "sheetsage2" is the SheetSage2 score set up in Settings, the others are audio.cpp families.
+export const DEFAULT_TRANSCRIBERS = {
+  vocals: ["rosvot", "muscriptor", "dettato"],
+  drums: ["dettato", "muscriptor"],
+  mix: ["sheetsage2", "dettato", "muscriptor"],
+  other: ["muscriptor", "dettato", "sheetsage2"],
+};
+
+/** The transcriber to preselect for a track: by its kind, among the models offered. */
+export function defaultTranscriber(track, offered) {
+  const kind = /^vocal|^singing|^lead/.test(track) ? "vocals" : track === "drums" ? "drums" : track === "mix" ? "mix" : "other";
+  for (const family of DEFAULT_TRANSCRIBERS[kind]) {
+    const found = offered.find((model) => model.family === family && model.available);
+    if (found) return found.id;
+  }
+  return offered.find((model) => model.available)?.id || "";
+}
+
 /** A single-track Standard MIDI File of notes in seconds (120 BPM, 960 ticks a second). */
 export function writeMidi(notes) {
   const events = [];
@@ -135,7 +160,7 @@ function time(seconds) {
 async function request(path, options) {
   const response = await fetch(path, options);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || response.statusText);
+  if (!response.ok) throw new Error(serverText(body.error || response.statusText));
   return body;
 }
 
@@ -163,10 +188,22 @@ export class Studio {
     $("studio-export-midi").onclick = () => this.exportScore("midi");
     $("studio-export-abc").onclick = () => this.exportScore("abc");
     $("studio-transcribe").onclick = () => this.transcribe();
+    $("studio-midi-model").onchange = () => this.showMidiLicense();
+    $("studio-save-version").onclick = () => this.saveVersion();
+    $("studio-voice-cancel").onclick = () => $("studio-voice").close();
+    $("studio-voice-form").onsubmit = (event) => { event.preventDefault(); this.runVoice(); };
+    $("studio-voice-model").onchange = () => this.showVoiceLicense();
+    $("studio-voice-song").onchange = () => this.showVoiceSource();
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".studio-more,.studio-menu")) {
+        for (const menu of document.querySelectorAll(".studio-menu")) menu.remove();
+        this.menuFor = null;
+      }
+    });
     $("studio-ruler").onclick = (event) => this.seekAt(event, $("studio-ruler"));
     $("studio-detail-canvas").onclick = (event) => this.seekAt(event, $("studio-detail-canvas"));
     document.addEventListener("keydown", (event) => {
-      if ($("studio").hidden || event.target.closest("input,select,textarea")) return;
+      if ($("studio").hidden || $("studio-voice").open || event.target.closest("input,select,textarea")) return;
       if (event.code === "Space") { event.preventDefault(); this.playing ? this.pause() : this.play(); }
       if (event.key === "Escape") this.close();
     });
@@ -185,7 +222,7 @@ export class Studio {
     this.status(t("studio.loading"));
     try {
       const response = await fetch(`/api/sessions/${this.id}/wav`);
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
+      if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
       this.original = await this.context.decodeAudioData(await response.arrayBuffer());
       this.originalPeaks = peaks([...Array(this.original.numberOfChannels)].map((_, c) => this.original.getChannelData(c)));
       this.duration = this.original.duration;
@@ -214,23 +251,42 @@ export class Studio {
     this.state = state;
     this.showModels(state);
     const running = state.status === "running";
-    $("studio-separate").disabled = running || !Object.values(state.models || {}).some((m) => m.available);
-    $("studio-cancel").hidden = !running;
+    const working = state.job?.status === "running";
+    $("studio-separate").disabled = running || working || !Object.values(state.models || {}).some((m) => m.available);
+    $("studio-cancel").hidden = !running && !working;
+    $("studio-transcribe").disabled = working;
     $("studio-empty").hidden = state.status === "complete" || this.tracks.length > 0;
     if (running) {
       this.status(t("studio.separating", {model: state.model}));
       this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 1000);
       return;
     }
+    if (working) {
+      if (state.status === "complete" && !this.tracks.length) await this.loadStems(state);
+      this.status(t(`studio.job_${state.job.kind}`, {model: state.job.model, track: state.job.track}));
+      this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 2000);
+      this.watching = state.job.started;
+      return;
+    }
     // A failed or cancelled run that left earlier stems reports itself beside them.
     const attempt = state.last_attempt || state;
     let message = t("studio.done", {model: state.model, seconds: state.seconds});
+    const job = state.job;
+    if (job && job.started === this.watching) {
+      // The task this page was waiting for has just ended.
+      this.watching = null;
+      if (job.status === "complete") message = t(`studio.job_${job.kind}_done`, {track: job.output || job.track, seconds: job.seconds});
+      else if (job.status === "failed") message = t("studio.failed", {error: serverText(job.error || "")});
+      else if (job.status === "cancelled") message = t("studio.cancelled");
+      if (job.kind === "midi" && this.detail?.name === job.track) { this.detail.notes = null; this.detail.abc = null; this.loadScore(this.detail); }
+    }
     if (attempt.status === "failed") message = t("studio.failed", {error: attempt.error || ""});
     else if (attempt.status === "cancelled") message = t("studio.cancelled");
     else if (state.status === "none") message = Object.keys(state.models || {}).length ? t("studio.ready") : t("studio.no_models");
     if (state.status === "complete") await this.loadStems(state);
     else this.renderTracks();
     if (this.id === id) this.status(message);
+    if (this.detail) this.showMidiModels(this.detail);
   }
 
   showModels(state) {
@@ -265,6 +321,11 @@ export class Studio {
   async loadStems(state) {
     const id = this.id;
     const loaded = new Map(this.tracks.map((track) => [track.url, track]));
+    for (const stem of state.stems) {
+      // Notes written since the track loaded are read again when its detail opens.
+      const track = loaded.get(`${stem.url}?v=${state.finished || 0}`);
+      if (track && stem.notes && !track.hasNotes) Object.assign(track, {hasNotes: true, notes: null, abc: null});
+    }
     this.status(t("studio.loading"));
     const tracks = await Promise.all(state.stems.map(async (stem, index) => {
       const url = `${stem.url}?v=${state.finished || 0}`;
@@ -276,13 +337,14 @@ export class Studio {
         buffer = await this.context.decodeAudioData(await (await fetch(url)).arrayBuffer());
       } catch {
         const response = await fetch(`${stem.export}.wav?v=${state.finished || 0}`);
-        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
+        if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
         buffer = await this.context.decodeAudioData(await response.arrayBuffer());
         level = 1;
       }
       const channels = [...Array(buffer.numberOfChannels)].map((_, c) => buffer.getChannelData(c));
-      return {name: stem.name, url, export: stem.export, buffer, level, peaks: peaks(channels), color: color(stem.name, index),
-        volume: 1, mute: false, solo: false, selected: false, hasScore: stem.score, abc: null};
+      return {name: stem.name, url, export: stem.export, buffer, level, peaks: peaks(channels),
+        color: stem.derived ? color(stem.derived.from, index) : color(stem.name, index), derived: stem.derived || null,
+        volume: 1, mute: false, solo: false, selected: false, hasScore: stem.score, hasNotes: stem.notes, abc: null, notes: null};
     }));
     if (this.id !== id) return;
     this.tracks = tracks;
@@ -352,9 +414,171 @@ export class Studio {
     };
     save.title = t("studio.download", {name: track.name});
     save.setAttribute("aria-label", save.title);
-    head.append(pick, name, toggle("solo", "S", t("studio.solo")), toggle("mute", "M", t("studio.mute")), volume, save);
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "studio-more quiet"; more.textContent = "⋯";
+    more.title = t("studio.more", {name: track.name});
+    more.setAttribute("aria-label", more.title);
+    more.setAttribute("aria-haspopup", "menu");
+    more.onclick = () => this.menu(track, more);
+    head.append(pick, name, toggle("solo", "S", t("studio.solo")), toggle("mute", "M", t("studio.mute")), volume, save, more);
     row.append(head, canvas);
+    if (track.derived) {
+      // Where a Studio track came from, over its waveform; the license is on the name.
+      const from = document.createElement("span");
+      from.className = "studio-derived";
+      from.textContent = t(`studio.derived_${track.derived.kind}`, {from: track.derived.from, model: track.derived.model});
+      name.title = `${t("studio.open_detail")} · ${t("studio.license_output", {license: track.derived.license || ""})}`;
+      row.append(from);
+    }
     return row;
+  }
+
+  // The actions of one track: transcription, and for a vocal, a new voice or new words.
+  menu(track, anchor) {
+    const open = this.menuFor === track && document.querySelector(".studio-menu");
+    for (const menu of document.querySelectorAll(".studio-menu")) menu.remove();
+    this.menuFor = null;
+    if (open) return;
+    this.menuFor = track;
+    const menu = document.createElement("div");
+    menu.className = "studio-menu"; menu.setAttribute("role", "menu");
+    const item = (label, action) => {
+      const button = document.createElement("button");
+      button.type = "button"; button.setAttribute("role", "menuitem"); button.textContent = label;
+      button.onclick = (event) => { event.stopPropagation(); menu.remove(); action(); };
+      menu.append(button);
+    };
+    item(t("studio.menu_midi"), () => this.openDetail(track));
+    const vocal = /^vocal/.test(track.derived?.from || track.name);
+    if (vocal && !track.derived) {
+      item(t("studio.menu_sing"), () => this.openVoice(track, "svs"));
+      item(t("studio.menu_convert"), () => this.openVoice(track, "svc"));
+    }
+    if (track.derived) item(t("studio.menu_remove"), () => this.removeTrack(track));
+    // In the page, not the row: rows clip what overflows them.
+    const box = anchor.getBoundingClientRect();
+    document.body.append(menu);
+    menu.style.top = `${Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8)}px`;
+    menu.style.left = `${Math.max(8, Math.min(box.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.onkeydown = (event) => { if (event.key === "Escape") { event.stopPropagation(); menu.remove(); anchor.focus(); } };
+    menu.querySelector("button")?.focus();
+  }
+
+  async removeTrack(track) {
+    if (!confirm(t("studio.remove_confirm", {name: track.name}))) return;
+    try {
+      await request(`/api/sessions/${this.id}/stems/${track.name}/delete`, {method: "POST"});
+      this.tracks = this.tracks.filter((item) => item !== track);
+      await this.refresh();
+    } catch (error) { this.status(error.message); }
+  }
+
+  // ---- New voice ----
+
+  async openVoice(track, kind) {
+    this.voiceTrack = track; this.voiceKind = kind;
+    const tools = this.state?.tools?.[kind] || {};
+    $("studio-voice-title").textContent = t(kind === "svs" ? "studio.menu_sing" : "studio.menu_convert");
+    $("studio-voice-intro").textContent = t(kind === "svs" ? "studio.voice_intro_svs" : "studio.voice_intro_svc");
+    const models = $("studio-voice-model");
+    models.replaceChildren(...Object.entries(tools).map(([id, model]) => {
+      const option = new Option(model.available ? id : `${id} · ${t("studio.no_engine")}`, id);
+      option.disabled = !model.available;
+      return option;
+    }));
+    // SoulX-Singer comes first: it keeps the timing of the vocal over a whole song in one pass.
+    const usable = Object.entries(tools).filter(([, model]) => model.available);
+    const preferred = usable.find(([, model]) => /soulx/.test(model.family || "")) || usable[0];
+    if (preferred) models.value = preferred[0];
+    $("studio-voice-run").disabled = !usable.length;
+    $("studio-voice-note").textContent = models.options.length ? "" : t(`studio.no_${kind}`);
+    this.showVoiceLicense();
+    const songs = $("studio-voice-song");
+    songs.replaceChildren(new Option(t("studio.voice_upload_option"), "upload"));
+    $("studio-voice-lyrics-row").hidden = kind !== "svs";
+    $("studio-voice-pitch").value = "0";
+    $("studio-voice").showModal();
+    try {
+      const page = await request("/api/sessions?offset=0&source=1");
+      for (const song of page.sessions || []) {
+        if (song.id === this.id || song.status !== "complete") continue;
+        songs.add(new Option(song.title || song.id.slice(0, 8), song.id));
+      }
+      // The first recent song with a vocal stem is the likely reference.
+      for (const option of [...songs.options].slice(1, 12)) {
+        if (await this.hasVocal(option.value)) { songs.value = option.value; break; }
+      }
+      if (kind === "svs") {
+        const current = await request(`/api/sessions/${this.id}`);
+        $("studio-voice-lyrics").value = current.options?.lyrics || current.song?.lyrics || "";
+      }
+    } catch (error) { $("studio-voice-note").textContent = error.message; }
+    this.showVoiceSource();
+  }
+
+  showVoiceLicense() {
+    const model = this.state?.tools?.[this.voiceKind]?.[$("studio-voice-model").value];
+    $("studio-voice-license").textContent = model ? t("studio.license_output", {license: model.license}) : "";
+  }
+
+  async hasVocal(id) {
+    try {
+      const state = await request(`/api/sessions/${id}/stems`);
+      return state.status === "complete" && state.stems.some((stem) => stem.name === "vocals");
+    } catch { return false; }
+  }
+
+  async showVoiceSource() {
+    const song = $("studio-voice-song").value, upload = song === "upload";
+    $("studio-voice-upload-row").hidden = !upload;
+    $("studio-voice-reference-lyrics-row").hidden = !upload || this.voiceKind !== "svs";
+    const note = $("studio-voice-note");
+    if (note.dataset.stems) { note.textContent = ""; delete note.dataset.stems; }
+    if (!upload && !(await this.hasVocal(song)) && $("studio-voice-song").value === song) {
+      note.textContent = t("studio.voice_needs_stems");
+      note.dataset.stems = "1";
+    }
+  }
+
+  async runVoice() {
+    const note = $("studio-voice-note");
+    const body = {model: $("studio-voice-model").value, pitch_shift: Number($("studio-voice-pitch").value) || 0};
+    try {
+      if ($("studio-voice-song").value === "upload") {
+        const file = $("studio-voice-file").files[0];
+        if (!file) { note.textContent = t("studio.voice_choose_file"); return; }
+        note.textContent = t("studio.voice_uploading");
+        const response = await fetch(`/api/sessions/${this.id}/stems/references`, {method: "POST", body: file});
+        const uploaded = await response.json();
+        if (!response.ok) throw new Error(serverText(uploaded.error || response.statusText));
+        body.reference = {upload: uploaded.upload};
+        if (this.voiceKind === "svs") body.reference.lyrics = $("studio-voice-reference-lyrics").value;
+      } else {
+        body.reference = {song: $("studio-voice-song").value, track: "vocals"};
+      }
+      if (this.voiceKind === "svs") body.lyrics = $("studio-voice-lyrics").value;
+      const action = this.voiceKind === "svs" ? "sing" : "convert";
+      await request(`/api/sessions/${this.id}/stems/${this.voiceTrack.name}/${action}`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      $("studio-voice").close();
+      clearTimeout(this.timer);
+      await this.refresh();
+    } catch (error) { note.textContent = error.message; }
+  }
+
+  // A Studio mix becomes a new song in the library: the tracks heard now, at their volumes.
+  async saveVersion() {
+    const gains = stemGains(this.tracks, "stems");
+    const tracks = this.tracks.map((track, i) => ({name: track.name, volume: Math.min(2, gains[i])}))
+      .filter((track) => track.volume > 0);
+    if (!tracks.length) return this.status(t("studio.nothing_selected"));
+    this.status(t("studio.saving"));
+    try {
+      const song = await request(`/api/sessions/${this.id}/stems/save`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({tracks})});
+      this.status(t("studio.saved", {title: song.song?.title || song.id.slice(0, 8)}));
+      document.dispatchEvent(new CustomEvent("library-changed"));
+    } catch (error) { this.status(error.message); }
   }
 
   setSource(source) {
@@ -532,15 +756,53 @@ export class Studio {
     $("studio-detail-name").textContent = track.name;
     $("studio-detail-name").style.color = track.color;
     $("studio-transcribe").hidden = false;
-    $("studio-transcribe").disabled = false;
-    $("studio-detail-note").textContent = this.state?.transcription ? "" : t("studio.need_sheetsage");
+    $("studio-transcribe").disabled = this.state?.job?.status === "running";
+    $("studio-detail-note").textContent = "";
+    this.showMidiModels(track, true);
     $("studio-detail").scrollIntoView({block: "nearest"});
     this.loadScore(track);
     this.drawDetail();
   }
 
+  /** The transcribers offered for a track: installed audio.cpp models, and SheetSage2 when set up. */
+  midiModels() {
+    const offered = Object.entries(this.state?.tools?.midi || {}).map(([id, model]) => ({id, ...model}));
+    if (this.state?.transcription) offered.push({id: "sheetsage2", family: "sheetsage2", available: true,
+      license: "CC-BY-NC-4.0 (non-commercial)", score: true});
+    return offered;
+  }
+
+  showMidiModels(track, choose = false) {
+    const select = $("studio-midi-model"), offered = this.midiModels();
+    const current = select.value;
+    select.replaceChildren(...offered.map((model) => {
+      const label = model.score ? t("studio.sheetsage_score") : model.available ? model.id : `${model.id} · ${t("studio.no_engine")}`;
+      const option = new Option(label, model.id);
+      option.disabled = !model.available;
+      return option;
+    }));
+    select.value = choose || !offered.some((m) => m.id === current) ? defaultTranscriber(track.name, offered) : current;
+    $("studio-transcribe").disabled ||= !select.value;
+    if (!offered.length) $("studio-detail-note").textContent = t("studio.no_midi");
+    this.showMidiLicense();
+  }
+
+  showMidiLicense() {
+    const model = this.midiModels().find((m) => m.id === $("studio-midi-model").value);
+    $("studio-midi-license").textContent = model ? t("studio.license_output", {license: model.license}) : "";
+  }
+
   async loadScore(track) {
-    if (track.abc !== null) return this.showScore(track);
+    if (track.notes?.length || track.abc) return this.showScore(track);
+    if (track.hasNotes) {
+      try {
+        const result = await request(`/api/sessions/${this.id}/stems/${track.name}/notes`);
+        track.notes = partNotes(result);
+        track.midi = `/api/sessions/${this.id}/stems/${track.name}/notes.mid`;
+        track.notesModel = result.model;
+        return this.showScore(track);
+      } catch { /* fall back to a SheetSage2 score */ }
+    }
     try {
       const result = await request(`/api/sessions/${this.id}/stems/${track.name}/score`);
       track.abc = result.abc || null;
@@ -552,16 +814,33 @@ export class Studio {
   showScore(track) {
     if (track !== this.detail) return;
     const has = Boolean(track.abc);
-    $("studio-transcribe").hidden = has;
     $("studio-export-midi").disabled = !track.notes?.length;
     $("studio-export-abc").disabled = !has;
-    if (has && !track.notes?.length) $("studio-detail-note").textContent = t("studio.no_notes");
+    $("studio-export-abc").hidden = !has;
+    if ((has || track.midi) && !track.notes?.length) $("studio-detail-note").textContent = t("studio.no_notes");
+    else if (track.notesModel) $("studio-detail-note").textContent = t("studio.notes_from", {model: track.notesModel, count: track.notes.length});
     this.drawDetail();
   }
 
   async transcribe() {
     const track = this.detail;
     if (!track) return;
+    const model = $("studio-midi-model").value;
+    if (model && model !== "sheetsage2") {
+      // audio.cpp transcription runs as a task of the song; refresh() reports it and reloads the notes.
+      $("studio-transcribe").disabled = true;
+      try {
+        await request(`/api/sessions/${this.id}/stems/${track.name}/notes`, {method: "POST",
+          headers: {"Content-Type": "application/json"}, body: JSON.stringify({model})});
+        Object.assign(track, {hasNotes: true, notes: null, abc: null, midi: null});
+        clearTimeout(this.timer);
+        await this.refresh();
+      } catch (error) {
+        $("studio-detail-note").textContent = error.message;
+        $("studio-transcribe").disabled = false;
+      }
+      return;
+    }
     $("studio-transcribe").disabled = true;
     $("studio-detail-note").textContent = t("studio.transcribing");
     try {
@@ -646,6 +925,10 @@ export class Studio {
 
   exportScore(kind) {
     const track = this.detail;
+    if (kind === "midi" && track?.midi) {
+      // The model's own MIDI file, with every part it found.
+      return Object.assign(document.createElement("a"), {href: track.midi, download: fileName(this.title, track.name, "mid")}).click();
+    }
     if (!track?.abc) return;
     if (kind === "abc") return download(fileName(this.title, track.name, "abc"), track.abc, "text/vnd.abc");
     download(fileName(this.title, track.name, "mid"), writeMidi(track.notes || []), "audio/midi");

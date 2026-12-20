@@ -11,7 +11,7 @@ globalThis.ABCJS = require(path.join(web, 'vendor/abcjs-basic-min.js'));
 async function load() {
   const source = fs.readFileSync(path.join(web, 'studio.js'), 'utf8')
     .replace('from "/score.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'score.js')).href)}`)
-    .replace('import {t} from "/i18n.js";', 'const t = (key) => key;');
+    .replace('import {t, serverText} from "/i18n.js";', 'const t = (key) => key; const serverText = (message) => message;');
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 }
 
@@ -104,4 +104,36 @@ test('timed notes win over the score and export as a MIDI file in seconds', asyn
   // After the tempo: G4 on at 240 ticks, off at 480, then C4 on at 960 and off at 1440.
   const body = [...parsed.subarray(29, 29 + 16)];
   assert.deepEqual(body, [0x81, 0x70, 0x90, 67, 96, 0x81, 0x70, 0x80, 67, 0, 0x83, 0x60, 0x90, 60, 96, 0x83]);
+});
+
+test('each kind of track starts with its own transcriber, among those installed', async () => {
+  const { defaultTranscriber } = await load();
+  const all = [
+    { id: 'rosvot', family: 'rosvot', available: true },
+    { id: 'muscriptor', family: 'muscriptor', available: true },
+    { id: 'dettato', family: 'dettato', available: true },
+    { id: 'sheetsage2', family: 'sheetsage2', available: true },
+  ];
+  assert.equal(defaultTranscriber('vocals', all), 'rosvot');
+  assert.equal(defaultTranscriber('vocals-sung', all), 'rosvot');
+  assert.equal(defaultTranscriber('drums', all), 'dettato');
+  assert.equal(defaultTranscriber('piano', all), 'muscriptor');
+  assert.equal(defaultTranscriber('mix', all), 'sheetsage2');
+  // A model without a build to run it is skipped; nothing installed leaves no choice.
+  assert.equal(defaultTranscriber('vocals', [{ ...all[0], available: false }, all[2]]), 'dettato');
+  assert.equal(defaultTranscriber('vocals', []), '');
+});
+
+test('every part of an audio.cpp transcription lands on the piano roll', async () => {
+  const { partNotes } = await load();
+  const notes = partNotes({ parts: [
+    { name: 'Singing', notes: [[0.5, 1.0, 60, 90]] },
+    { name: 'Drums', drums: true, notes: [[0, 0.1, 36, 120], [1, 1.1, 38, 100]] },
+  ] });
+  assert.deepEqual(notes, [
+    { time: 0.5, length: 0.5, pitch: 60, part: 0 },
+    { time: 0, length: 0.1, pitch: 36, part: 1 },
+    { time: 1, length: 0.10000000000000009, pitch: 38, part: 1 },
+  ]);
+  assert.deepEqual(partNotes(null), []);
 });
