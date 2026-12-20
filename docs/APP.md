@@ -255,7 +255,7 @@ Both work on the vocal track and keep the accompaniment. The result is a new row
 - **Change the voice** keeps the melody, the words and the timing and gives the vocal the voice of a reference. SoulX-Singer SVC is the default; Seed-VC is the other choice.
 - **Replace with synthesized singing** sings the lyrics again on the vocal's melody with SoulX-Singer SVS, in the reference's voice. The lyrics start as the song's and can be edited. For now it sings Mandarin and vocables such as oh, yeah or la; other English words are listed so you can change them. It also needs ROSVOT, which reads the notes.
 
-The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
+Both clone a voice zero-shot, from the reference alone, with no training. The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
 
 ## The library
 

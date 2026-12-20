@@ -470,6 +470,11 @@ impl Selection {
         self.package.launchable()
     }
 
+    /// Singing synthesis also needs the Mandarin lyric reader in the Python environment.
+    pub fn sings(&self) -> bool {
+        self.package.card["kind"] == "svs"
+    }
+
     fn path(&self) -> PathBuf {
         self.directory.join(format!("{}.json", self.id))
     }

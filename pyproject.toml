@@ -22,8 +22,6 @@ dependencies = [
     # The lyrics' language for the DiT when the plan has none (BSD). 0.4 renamed the
     # constructor used here and no longer knows every training language code.
     "py3langid>=0.3,<0.4",
-    # Mandarin lyrics as tone-numbered syllables for singing synthesis in the Studio (MIT).
-    "pypinyin>=0.53,<1",
 ]
 
 [project.optional-dependencies]
@@ -61,6 +59,9 @@ yue2 = ["torch>=2.14", "tiktoken>=0.14"]
 step15 = ["torch>=2.14", "diffusers==0.43.0"]
 # The 1.0 lyric vocabulary uses tone-numbered Mandarin syllables.
 step10 = ["pypinyin>=0.53,<1"]
+# Singing synthesis in the Studio reads Mandarin lyrics as tone-numbered syllables. The
+# app installs it with the singing model (runtime::add_singing), not for everyone.
+singing = ["pypinyin>=0.53,<1"]
 # Managed ROCm installs obtain Torch from the AMD wheel set first.
 # Selecting the ordinary extras would pull CUDA Torch into that environment.
 yue2-rocm = ["tiktoken>=0.14"]

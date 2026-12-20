@@ -88,7 +88,7 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `seed-vc` | `seed_vc` | `svc`：音色转换 | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`：歌声合成 | 1174 MB | Apache-2.0 |
 
-配置的 `kind` 为 `midi`、`svc` 或 `svs`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装。
+配置的 `kind` 为 `midi`、`svc` 或 `svs`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装；它还用 Python 包 pypinyin 读取中文歌词。桌面应用在下载 `soulx-svs` 时，或在第一次歌声合成时，会把 pypinyin 装进自己的环境；从源码运行时请安装 `acemusic[singing]`。
 
 - **识别** 为每条轨写出一个 MIDI 文件。ROSVOT 一次最多读取约 160 秒，因此更长的轨会在安静处切成不超过 150 秒的片段，识别后再拼接。
 - **音色转换** 取参考音色中最响的 30 秒。Seed-VC 只能在约 25 秒内保持节奏，因此它以 25 秒为窗口处理，窗口之间重叠 10 ms，并跳过静音的窗口；SoulX-Singer 一次转换整条轨。结果会调整到原人声的电平。

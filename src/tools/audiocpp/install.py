@@ -5,6 +5,7 @@ Only the local user runs this tool. The service never downloads or builds code.
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -151,6 +152,9 @@ def add_model(root, name, backend):
         with recipe.open("x", encoding="utf-8") as stream:
             json.dump(config, stream, indent=2)
     print(f"Verified {name}")
+    if item["recipe"].get("kind") == "svs" and importlib.util.find_spec("pypinyin") is None:
+        # The desktop app adds this to its own environments; a checkout's is its owner's.
+        print('Singing synthesis also needs pypinyin in the service\'s Python: pip install "acemusic[singing]"')
 
 
 def main():

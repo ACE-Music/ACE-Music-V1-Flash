@@ -84,7 +84,7 @@ The Studio runs three more kinds of audio.cpp model on a song's tracks. Like sep
 | `seed-vc` | `seed_vc` | `svc`: voice conversion | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`: singing synthesis | 1174 MB | Apache-2.0 |
 
-A recipe has `kind` `midi`, `svc` or `svs`, an optional `sample_rate` and an optional `license`; any family with that task appears in the Studio's lists. The [App guide](APP.md#the-studio) describes how they are used. The license applies to what the model makes. Singing synthesis reads the notes with ROSVOT, so it needs both models.
+A recipe has `kind` `midi`, `svc` or `svs`, an optional `sample_rate` and an optional `license`; any family with that task appears in the Studio's lists. The [App guide](APP.md#the-studio) describes how they are used. The license applies to what the model makes. Singing synthesis reads the notes with ROSVOT, so it needs both models, and it reads Mandarin lyrics with the Python package pypinyin. The desktop app adds pypinyin to its environments when it downloads `soulx-svs`, or at the first singing task; in a checkout, install `acemusic[singing]`.
 
 - **Transcription** writes a MIDI file per track. ROSVOT reads at most about 160 s at once, so longer tracks are cut into pieces of up to 150 s at quiet moments and joined.
 - **Voice conversion** takes the loudest 30 s of the reference voice. Seed-VC keeps the timing only within about 25 s, so it works in 25 s windows that overlap by 10 ms and skips silent ones; SoulX-Singer converts the whole track in one pass. The result is brought to the level of the original vocal.

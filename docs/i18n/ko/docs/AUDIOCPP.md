@@ -88,7 +88,7 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `seed-vc` | `seed_vc` | `svc`: 음색 변환 | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`: 가창 합성 | 1174 MB | Apache-2.0 |
 
-설정의 `kind`는 `midi`, `svc`, `svs` 중 하나이며, 선택 항목으로 `sample_rate`와 `license`가 있습니다. 해당 작업을 지원하는 모델 계열이라면 스튜디오 목록에 나타납니다. 사용 방법은 [앱 가이드](APP.md#the-studio)에 있습니다. 라이선스는 모델이 만든 결과물에 적용됩니다. 가창 합성은 ROSVOT으로 음표를 읽으므로 두 모델이 모두 필요합니다.
+설정의 `kind`는 `midi`, `svc`, `svs` 중 하나이며, 선택 항목으로 `sample_rate`와 `license`가 있습니다. 해당 작업을 지원하는 모델 계열이라면 스튜디오 목록에 나타납니다. 사용 방법은 [앱 가이드](APP.md#the-studio)에 있습니다. 라이선스는 모델이 만든 결과물에 적용됩니다. 가창 합성은 ROSVOT으로 음표를 읽으므로 두 모델이 모두 필요하며, 중국어 가사는 Python 패키지 pypinyin으로 읽습니다. 데스크톱 앱은 `soulx-svs`를 내려받을 때나 첫 가창 합성 때 자체 환경에 pypinyin을 추가합니다. 체크아웃에서 실행한다면 `acemusic[singing]`을 설치하세요.
 
 - **채보**는 트랙마다 MIDI 파일을 씁니다. ROSVOT은 한 번에 약 160초까지만 읽으므로, 더 긴 트랙은 조용한 지점에서 최대 150초 조각으로 잘라 처리한 뒤 이어 붙입니다.
 - **음색 변환**은 참고 목소리에서 가장 큰 30초를 사용합니다. Seed-VC는 약 25초 안에서만 타이밍을 유지하므로 10 ms씩 겹치는 25초 구간 단위로 처리하고 무음 구간은 건너뜁니다. SoulX-Singer는 트랙 전체를 한 번에 변환합니다. 결과는 원래 보컬의 레벨에 맞춥니다.

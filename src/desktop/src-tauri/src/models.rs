@@ -297,6 +297,13 @@ impl Downloads {
                 for package in &wanted.packages {
                     package.install(token.clone(), &downloads.cancel, &mut progress)?;
                 }
+                if wanted.audio.iter().any(|model| model.sings())
+                    || wanted.packages.iter().any(|package| package.sings())
+                {
+                    acemusic::runtime::add_singing(|line| {
+                        downloads.status.lock().unwrap().installing = Some(line.to_owned());
+                    })?;
+                }
                 wanted.extra.setup(
                     &wanted.root,
                     token,

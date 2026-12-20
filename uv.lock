@@ -26,7 +26,6 @@ dependencies = [
     { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and sys_platform != 'win32'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or sys_platform == 'win32'" },
     { name = "py3langid" },
-    { name = "pypinyin" },
     { name = "pyyaml" },
     { name = "safetensors" },
     { name = "scipy" },
@@ -54,6 +53,9 @@ pytorch = [
     { name = "flash-linear-attention", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "torch", version = "2.14.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'win32'" },
+]
+singing = [
+    { name = "pypinyin" },
 ]
 step10 = [
     { name = "pypinyin" },
@@ -98,8 +100,8 @@ requires-dist = [
     { name = "mlx-lm", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'mlx'", specifier = ">=0.32.2" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "py3langid", specifier = ">=0.3,<0.4" },
-    { name = "pypinyin", specifier = ">=0.53,<1" },
     { name = "pypinyin", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'mlx'", specifier = ">=0.53,<1" },
+    { name = "pypinyin", marker = "extra == 'singing'", specifier = ">=0.53,<1" },
     { name = "pypinyin", marker = "extra == 'step10'", specifier = ">=0.53,<1" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "safetensors", specifier = ">=0.8" },
@@ -124,7 +126,7 @@ requires-dist = [
     { name = "vllm", marker = "sys_platform == 'linux' and extra == 'vllm'", specifier = ">=0.34" },
     { name = "vllm", marker = "sys_platform == 'win32' and extra == 'vllm'", url = "https://github.com/aivrar/vllm-windows-build/releases/download/v0.33.0-win-cu130/vllm-0.33.0-cp313-cp313-win_amd64.whl" },
 ]
-provides-extras = ["audiocpp", "mlx", "pytorch", "yue2", "step15", "step10", "yue2-rocm", "step15-rocm", "encoder-quant", "vllm"]
+provides-extras = ["audiocpp", "mlx", "pytorch", "yue2", "step15", "step10", "singing", "yue2-rocm", "step15-rocm", "encoder-quant", "vllm"]
 
 [[package]]
 name = "agent-detector"

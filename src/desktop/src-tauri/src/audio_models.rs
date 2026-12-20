@@ -102,6 +102,11 @@ pub fn cards() -> Value {
 }
 
 impl Model {
+    /// Singing synthesis also needs the Mandarin lyric reader in the Python environment.
+    pub(super) fn sings(&self) -> bool {
+        self.recipe["kind"] == "svs"
+    }
+
     fn new(root: &Path, id: &'static str, item: Entry) -> Self {
         let url = item
             .url

@@ -598,8 +598,16 @@ fn run_task(
     let song_id = id.to_owned();
     let folder = directory.to_owned();
     let track = track.to_owned();
+    let kind = job["kind"].clone();
     std::thread::spawn(move || {
-        let result = worker.engine().call("track_task", task);
+        // A singing model installed before the app prepared singing synthesis, or by the
+        // command line: add the lyric reader to the app's environments on first use.
+        let prepared = if kind == "svs" && !acemusic::runtime::singing_ready() {
+            acemusic::runtime::add_singing(|_| {})
+        } else {
+            Ok(())
+        };
+        let result = prepared.and_then(|()| worker.engine().call("track_task", task));
         let cancelled = worker
             .separations
             .0

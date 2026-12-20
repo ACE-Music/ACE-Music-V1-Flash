@@ -115,7 +115,7 @@ DAS=https://download.sourcefind.cn:65024/directlink/4
 
 pip install $PI "numpy==1.26.4"
 pip install $PI "transformers>=5.20" scipy soundfile tinytag loguru \
-    "py3langid>=0.3,<0.4" "pypinyin>=0.53,<1" "safetensors>=0.8" pyyaml pytest
+    "py3langid>=0.3,<0.4" "safetensors>=0.8" pyyaml pytest
 
 curl -ksLO "$DAS/triton/DAS1.8/triton-3.3.0+das.opt1.dtk2604.torch290-cp311-cp311-manylinux_2_28_x86_64.whl"
 curl -ksLO "$DAS/flash_attn/DAS1.8/flash_attn-2.8.3+das.opt1.dtk2604.torch290-cp311-cp311-manylinux_2_28_x86_64.whl"
@@ -154,7 +154,7 @@ Install from the source directory without dependencies, then add the pure-Python
 ```sh
 python -m pip install --no-deps --no-build-isolation -e .
 python -m pip install pyyaml soundfile tinytag loguru "transformers>=5.20,<5.21" \
-  "safetensors>=0.8" "py3langid>=0.3,<0.4" "pypinyin>=0.53,<1" "flash-linear-attention>=0.6,<0.7" "compressed-tensors>=0.17"
+  "safetensors>=0.8" "py3langid>=0.3,<0.4" "flash-linear-attention>=0.6,<0.7" "compressed-tensors>=0.17"
 ```
 
 Two pins have to be set by hand on the vLLM route: the `pytorch` extra asks for `torch>=2.14` while this vLLM is built against 2.13, and `transformers` has to sit in the 5.20.x window that `>=5.20` here and `<5.21` there leave between them. On CPython 3.11 the package is below the `requires-python` floor and is not pip-installed at all; run it from a checkout through `PYTHONPATH`. Parsing all 88 modules under `acemusic/` with `ast.parse(feature_version=(3, 11))` finds no 3.12-only syntax, so nothing but the metadata check stands in the way.

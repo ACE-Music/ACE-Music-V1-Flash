@@ -118,7 +118,7 @@ DAS=https://download.sourcefind.cn:65024/directlink/4
 
 pip install $PI "numpy==1.26.4"
 pip install $PI "transformers>=5.20" scipy soundfile tinytag loguru \
-    "py3langid>=0.3,<0.4" "pypinyin>=0.53,<1" "safetensors>=0.8" pyyaml pytest
+    "py3langid>=0.3,<0.4" "safetensors>=0.8" pyyaml pytest
 
 curl -ksLO "$DAS/triton/DAS1.8/triton-3.3.0+das.opt1.dtk2604.torch290-cp311-cp311-manylinux_2_28_x86_64.whl"
 curl -ksLO "$DAS/flash_attn/DAS1.8/flash_attn-2.8.3+das.opt1.dtk2604.torch290-cp311-cp311-manylinux_2_28_x86_64.whl"
@@ -157,7 +157,7 @@ pip install --no-build-isolation --no-deps .
 ```sh
 python -m pip install --no-deps --no-build-isolation -e .
 python -m pip install pyyaml soundfile tinytag loguru "transformers>=5.20,<5.21" \
-  "safetensors>=0.8" "py3langid>=0.3,<0.4" "pypinyin>=0.53,<1" "flash-linear-attention>=0.6,<0.7" "compressed-tensors>=0.17"
+  "safetensors>=0.8" "py3langid>=0.3,<0.4" "flash-linear-attention>=0.6,<0.7" "compressed-tensors>=0.17"
 ```
 
 vLLM 経路では手で設定すべき固定が 2 つあります。`pytorch` エクストラは `torch>=2.14` を求めますが、この vLLM は 2.13 に対してビルドされています。また `transformers` は、こちらの `>=5.20` とあちらの `<5.21` が残す 5.20.x の窓に収める必要があります。CPython 3.11 ではこのパッケージは `requires-python` の下限を下回るため pip では入れず、チェックアウトから `PYTHONPATH` 経由で動かします。`acemusic/` 配下の 88 モジュールすべてを `ast.parse(feature_version=(3, 11))` で解析しても 3.12 専用の構文は無く、立ちはだかるのはメタデータの検査だけです。

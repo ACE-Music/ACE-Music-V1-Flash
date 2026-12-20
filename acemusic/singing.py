@@ -50,8 +50,26 @@ def _known(syllable):
     return next((base + t for t in order if base + t in known), None)
 
 
+def _reader():
+    """pypinyin, which the app installs with the singing model, possibly while this runs."""
+    import importlib
+
+    try:
+        return importlib.import_module("pypinyin")
+    except ImportError:
+        importlib.invalidate_caches()
+    try:
+        return importlib.import_module("pypinyin")
+    except ImportError:
+        raise RuntimeError(
+            "Singing synthesis reads Mandarin with pypinyin. Install it in the service's Python: "
+            "pip install \"pypinyin>=0.53,<1\""
+        ) from None
+
+
 def _pinyin(text):
-    from pypinyin import Style, lazy_pinyin
+    pypinyin = _reader()
+    Style, lazy_pinyin = pypinyin.Style, pypinyin.lazy_pinyin
 
     # SoulX's Mandarin tokens are g2pM's: tone digits, 5 for the neutral tone and u: for ü.
     out = []
