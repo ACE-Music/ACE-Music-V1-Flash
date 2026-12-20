@@ -64,13 +64,26 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `bs-roformer-sw` | `bs_roformer` | 베이스, 드럼, 기타 음원, 보컬, 기타, 피아노 | 188 MB | 불명확: 체크포인트 게시자가 밝히지 않음 |
 | `bs-roformer` | `bs_roformer` | 보컬과 반주 | 173 MB | GGUF 저장소 표기로는 Apache-2.0, 출처는 문서화되지 않음 |
 | `mel-roformer` | `mel_band_roformer` | 체크포인트 정의에 따름 | 252 MB | MIT |
-| `dbs` | `dbs` | 음악, 효과음, 말소리(영화와 영상 사운드트랙용) | 19 MB | Apache-2.0 |
+| `dbs` | `dbs` | 음악, 효과음, 말소리, 모노(영화와 영상 사운드트랙용) | 19 MB | Apache-2.0 |
 
-페이지와 명령은 모델을 고르는 곳에서 각 라이선스를 표시합니다. Apple M5 Max(48 GB, Metal, 고정 빌드, Q8 가중치)에서 172초 곡으로 측정한 결과, HTDemucs는 7.8초, 최대 메모리 2.0 GB였고 BS-RoFormer-SW는 34.7초, 4.0 GB였습니다. 240초 곡에서는 각각 10.9초와 51.4초가 걸렸습니다. 실제로 실행한 모델은 이 두 가지뿐이며, 나머지는 패키지 정보를 옮긴 것입니다.
+페이지와 명령은 모델을 고르는 곳에서 각 라이선스를 표시합니다. 172초 곡과 고정 빌드로 모델을 하나씩 실행해 측정했습니다. 시간은 분리 자체에 걸린 시간이고, 메모리는 모델 프로세스의 최대값입니다(Mac은 상주 메모리, H100은 GPU 메모리).
+
+| 모델 | Apple M5 Max, Metal | NVIDIA H100 80 GB, CUDA 13.1 |
+| --- | --- | --- |
+| `htdemucs` | 7.8초, 2.0 GB | 7.5초, 1.2 GB |
+| `htdemucs-6s` | 12.7초, 2.7 GB | 9.6초, 1.2 GB |
+| `bs-roformer-sw` | 34.7초, 4.0 GB | 16.2초, 2.0 GB |
+| `bs-roformer` | 86.1초, 1.0 GB | 21.7초, 1.9 GB |
+| `mel-roformer` | 19.0초, 0.8 GB | 8.5초, 1.8 GB |
+| `dbs` | 52.6초, 1.3 GB | 40.3초, 1.3 GB |
+
+Mac에서 240초 곡은 HTDemucs로 10.9초, BS-RoFormer-SW로 51.4초가 걸렸습니다. DBS는 모노 사운드트랙을 분리합니다. 세 트랙이 모노이므로 합하면 모노 믹스와는 일치하지만(이 곡에서 SNR 26.4 dB) 스테레오 믹스와는 일치하지 않습니다.
 
 분리 설정은 `kind`가 `sep`이며, 선택 항목인 `sample_rate`는 모델이 읽는 샘플 레이트입니다(기본값 44100). `sep` 작업을 지원하는 audio.cpp 모델 계열이라면 앞으로 나올 계열을 포함해 같은 방식으로 사용할 수 있습니다. 설정을 만들면 스튜디오의 모델 목록에 나타납니다. 선택 항목인 `license` 문자열은 모델 옆에 표시되며, 없으면 앱이 아는 경우 해당 모델 계열의 라이선스를 표시합니다. 분리 설정은 생성 모델로 제공되지 않습니다.
 
-최고 레벨이 풀 스케일을 넘는 스템은 모두 같은 낮은 레벨로 저장하고 그 값을 `scale`로 기록합니다. `1 / scale`을 곱하면 스템의 합이 다시 원곡이 됩니다. 172초 곡에서 인코딩 전 스템 합과 믹스의 SNR은 31.2 dB(HTDemucs), 31.5 dB(BS-RoFormer-SW)였으며, 차이는 모델 자체의 잔차입니다. Opus로 저장하면 HTDemucs의 네 스템 합과 믹스의 SNR은 22.4 dB입니다. Opus는 들리는 소리를 보존할 뿐 정확한 파형을 보존하지는 않기 때문입니다.
+최고 레벨이 풀 스케일을 넘는 스템은 모두 같은 낮은 레벨로 저장하고 그 값을 `scale`로 기록합니다. `1 / scale`을 곱하면 스템의 합이 다시 원곡이 됩니다. 172초 곡에서 인코딩 전 스템 합과 믹스의 SNR은 31.2 dB(HTDemucs), 31.5 dB(BS-RoFormer-SW)였으며, 차이는 모델 자체의 잔차입니다. Opus로 저장하면 HTDemucs의 네 스템 합과 믹스의 SNR은 22.4 dB입니다. Opus는 들리는 소리를 보존할 뿐 정확한 파형을 보존하지는 않기 때문입니다. 다른 스테레오 모델은 같은 방식으로 20.5~22.1 dB였습니다.
+
+`install.py`로 만든 CUDA 빌드는 그 컴퓨터의 GPU에 맞춰 컴파일됩니다. audio.cpp 빌드의 기본 목록에는 A100과 H100용 PTX만 있어 프로그램이 시작될 때 드라이버가 이를 컴파일하는데, CUDA 툴킷보다 오래된 드라이버는 이를 컴파일하지 못합니다. 이때 서버는 첫 GPU 연산에서 `the provided PTX was compiled with an unsupported toolchain` 오류를 내고 멈춥니다. 다른 GPU용으로 빌드하려면 `CUDAARCHS`를 설정하세요.
 
 <a id="studio-tools"></a>
 
@@ -83,30 +96,33 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `rosvot` | `rosvot` | `midi`: 목소리가 부르는 음표 | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
 | `muscriptor` | `muscriptor` | `midi`: 악기와 드럼 | 412 MB | CC-BY-NC-4.0 (non-commercial) |
 | `dettato` | `dettato` | `midi`: 악기와 드럼 | 75 MB | Apache-2.0 |
-| `sheetsage2-cpp` | `sheetsage2` | `midi`: 멜로디와 코드 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`: 보컬 멜로디와 악기 라인 하나 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
 | `soulx-svc` | `soulx_singer` | `svc`: 음색 변환 | 1594 MB | Apache-2.0 |
 | `seed-vc` | `seed_vc` | `svc`: 음색 변환 | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`: 가창 합성 | 1174 MB | Apache-2.0 |
 
 설정의 `kind`는 `midi`, `svc`, `svs` 중 하나이며, 선택 항목으로 `sample_rate`와 `license`가 있습니다. 해당 작업을 지원하는 모델 계열이라면 스튜디오 목록에 나타납니다. 사용 방법은 [앱 가이드](APP.md#the-studio)에 있습니다. 라이선스는 모델이 만든 결과물에 적용됩니다. 가창 합성은 ROSVOT으로 음표를 읽으므로 두 모델이 모두 필요하며, 중국어 가사는 Python 패키지 pypinyin으로 읽습니다. 데스크톱 앱은 `soulx-svs`를 내려받을 때나 첫 가창 합성 때 자체 환경에 pypinyin을 추가합니다. 체크아웃에서 실행한다면 `acemusic[singing]`을 설치하세요.
 
-- **채보**는 트랙마다 MIDI 파일을 씁니다. ROSVOT은 한 번에 약 160초까지만 읽으므로, 더 긴 트랙은 조용한 지점에서 최대 150초 조각으로 잘라 처리한 뒤 이어 붙입니다.
+- **채보**는 트랙마다 MIDI 파일을 씁니다. ROSVOT은 한 번에 약 160초까지만 읽으므로, 더 긴 트랙은 조용한 지점에서 최대 150초 조각으로 잘라 처리한 뒤 이어 붙입니다. SheetSage2는 MIDI 파일 대신 시간 정보가 붙은 음표를 돌려주며, 이 음표는 보컬 멜로디와 악기 라인의 두 파트가 됩니다.
 - **음색 변환**은 참고 목소리에서 가장 큰 30초를 사용합니다. Seed-VC는 약 25초 안에서만 타이밍을 유지하므로 10 ms씩 겹치는 25초 구간 단위로 처리하고 무음 구간은 건너뜁니다. SoulX-Singer는 트랙 전체를 한 번에 변환합니다. 결과는 원래 보컬의 레벨에 맞춥니다.
 - **가창 합성**은 ROSVOT으로 보컬의 음표와 단어 위치를 읽고, 새 가사를 프레이즈별로 그 위에 배치한 뒤, 참고에서 6~16초 길이의 프레이즈 하나의 목소리로 SoulX-Singer가 부르게 합니다. 가사는 중국어와 oh, yeah, la 같은 추임새입니다.
 
-Apple M5 Max(48 GB, Metal, 빌드 `d6a633d1fdc0`)에서 172초 곡으로 모델을 하나씩 실행해 측정했습니다.
+172초 곡과 빌드 `d6a633d1fdc0`으로 서비스를 통해 모델을 하나씩 실행해 측정했으며, 시간에는 모델 로딩이 포함됩니다. 메모리는 모델 프로세스의 최대값으로, Mac은 상주 메모리, H100은 GPU 메모리입니다.
 
-| 작업 | 모델 | 트랙 | 시간 | 최대 메모리 |
+| 작업 | 모델 | 트랙 | Apple M5 Max, Metal | NVIDIA H100 80 GB, CUDA |
 | --- | --- | --- | --- | --- |
-| 채보 | ROSVOT | 보컬 | 38.8초 | 1.7 GB |
-| 채보 | MuScriptor small | 기타 음원 | 12.7초 | 1.1 GB |
-| 채보 | dettato | 드럼 | 17.6초 | 4.1 GB |
-| 채보 | dettato | 곡 전체 | 17.9초 | 4.2 GB |
-| 음색 변환 | SoulX-Singer | 보컬 | 171.5초 | 2.6 GB(60초 클립) |
-| 음색 변환 | Seed-VC | 보컬 | 437초 | 측정하지 않음 |
-| 가창 합성 | ROSVOT 및 SoulX-Singer | 보컬 | 163~169초 | 측정하지 않음 |
+| 채보 | ROSVOT | 보컬 | 38.8초, 1.7 GB | 6.5초, 3.6 GB |
+| 채보 | MuScriptor small | 기타 음원 | 12.7초, 1.1 GB | 13.5초, 1.2 GB |
+| 채보 | MuScriptor medium | 기타 음원 | 26.6초, 2.4 GB | 27.7초, 2.1 GB |
+| 채보 | MuScriptor large | 기타 음원 | 실행하지 않음 | 58.8초, 6.7 GB |
+| 채보 | dettato | 드럼 | 17.6초, 4.1 GB | 8.7초, 2.9 GB |
+| 채보 | dettato | 곡 전체 | 17.9초, 4.2 GB | 7.4초, 3.0 GB |
+| 채보 | SheetSage2 | 곡 전체 | 15.0초, 5.4 GB | 12.0초, 7.6 GB |
+| 음색 변환 | SoulX-Singer | 보컬 | 171.5초, 2.6 GB(60초 클립) | 42.5초, 4.4 GB |
+| 음색 변환 | Seed-VC | 보컬 | 437초 | 106초, 4.7 GB |
+| 가창 합성 | ROSVOT 및 SoulX-Singer | 보컬 | 130~169초, 2.0 GB | 29~47초, 2.6~3.6 GB |
 
-서비스를 통한 시간에는 모델 로딩이 포함됩니다. `sheetsage2-cpp`와 더 큰 MuScriptor 패키지는 실행하지 않았습니다.
+두 컴퓨터에서 같은 트랙은 몇 개 차이 안에서 같은 음표를 냈습니다. ROSVOT은 387개와 388개, 드럼의 dettato는 1487개와 1490개, SheetSage2는 양쪽 모두 멜로디 326개와 악기 181개였습니다. 변환하거나 합성한 보컬은 원본과 길이가 같고 시간에 따른 음량 변화도 원본을 따르며(엔벨로프 상관계수: 변환 0.91~0.94, 합성 0.79~0.83), 원본이 무음인 곳에서는 노래하는 레벨보다 21~39 dB 낮습니다(새 가사에서는 일부 음절이 옮겨지므로 21 dB).
 
 ## CLI와 API
 

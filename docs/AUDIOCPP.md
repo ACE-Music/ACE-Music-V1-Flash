@@ -62,13 +62,26 @@ A separation model splits a library song, generated or uploaded, into stems. It 
 | `bs-roformer-sw` | `bs_roformer` | bass, drums, other, vocals, guitar, piano | 188 MB | Unclear: not stated by the checkpoint's publisher |
 | `bs-roformer` | `bs_roformer` | vocals and the accompaniment | 173 MB | Apache-2.0 as listed by the GGUF repository; source undocumented |
 | `mel-roformer` | `mel_band_roformer` | as the checkpoint defines | 252 MB | MIT |
-| `dbs` | `dbs` | music, effects, speech (for film and video soundtracks) | 19 MB | Apache-2.0 |
+| `dbs` | `dbs` | music, effects, speech, in mono (for film and video soundtracks) | 19 MB | Apache-2.0 |
 
-The page and the command show each license where the model is chosen. Measured on an Apple M5 Max (48 GB, Metal, pinned build, Q8 weights) with a 172 s song: HTDemucs took 7.8 s with a peak memory of 2.0 GB; BS-RoFormer-SW took 34.7 s and 4.0 GB. A 240 s song took 10.9 s and 51.4 s. Only these two were run; the others are listed from their packages.
+The page and the command show each license where the model is chosen. Measured with the 172 s song and the pinned build, one model at a time; time is the separation itself, and memory is the model process's peak (resident memory on the Mac, GPU memory on the H100):
+
+| Model | Apple M5 Max, Metal | NVIDIA H100 80 GB, CUDA 13.1 |
+| --- | --- | --- |
+| `htdemucs` | 7.8 s, 2.0 GB | 7.5 s, 1.2 GB |
+| `htdemucs-6s` | 12.7 s, 2.7 GB | 9.6 s, 1.2 GB |
+| `bs-roformer-sw` | 34.7 s, 4.0 GB | 16.2 s, 2.0 GB |
+| `bs-roformer` | 86.1 s, 1.0 GB | 21.7 s, 1.9 GB |
+| `mel-roformer` | 19.0 s, 0.8 GB | 8.5 s, 1.8 GB |
+| `dbs` | 52.6 s, 1.3 GB | 40.3 s, 1.3 GB |
+
+On the Mac, a 240 s song took 10.9 s with HTDemucs and 51.4 s with BS-RoFormer-SW. DBS separates mono soundtracks: its three tracks are mono, so they add up to the mono mix (26.4 dB SNR on this song) but not to the stereo one.
 
 A separation recipe has `kind` `sep` and an optional `sample_rate`, the rate the model reads (default 44100). Any audio.cpp family with the `sep` task works this way, including later ones: create its recipe and it appears in the Studio's model list. An optional `license` string is shown beside the model; without one the app shows the family's license when it knows it. A separation recipe is never offered as the generation model.
 
-Stems that would peak above full scale are all stored at the same lower level, recorded as `scale`; multiplied by `1 / scale`, they add up to the song again. On the 172 s song the sum of the stems matched the mix at 31.2 dB SNR (HTDemucs) and 31.5 dB (BS-RoFormer-SW) before encoding, the models' own residual. Stored as Opus, the four HTDemucs stems add up to the mix at 22.4 dB SNR: Opus keeps what is heard, not the exact waveform.
+Stems that would peak above full scale are all stored at the same lower level, recorded as `scale`; multiplied by `1 / scale`, they add up to the song again. On the 172 s song the sum of the stems matched the mix at 31.2 dB SNR (HTDemucs) and 31.5 dB (BS-RoFormer-SW) before encoding, the models' own residual. Stored as Opus, the four HTDemucs stems add up to the mix at 22.4 dB SNR: Opus keeps what is heard, not the exact waveform. The other stereo models measured 20.5 to 22.1 dB the same way.
+
+A CUDA build from `install.py` is compiled for the GPU in the machine. The default list of the audio.cpp build has only PTX for the A100 and H100, which the driver compiles when the program starts, and a driver older than the CUDA toolkit cannot: the server then stops at its first GPU operation with `the provided PTX was compiled with an unsupported toolchain`. Set `CUDAARCHS` to build for other GPUs.
 
 ## Studio tools
 
@@ -79,30 +92,33 @@ The Studio runs three more kinds of audio.cpp model on a song's tracks. Like sep
 | `rosvot` | `rosvot` | `midi`: the notes a voice sings | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
 | `muscriptor` | `muscriptor` | `midi`: instruments and drums | 412 MB | CC-BY-NC-4.0 (non-commercial) |
 | `dettato` | `dettato` | `midi`: instruments and drums | 75 MB | Apache-2.0 |
-| `sheetsage2-cpp` | `sheetsage2` | `midi`: melody and chords | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`: the vocal melody and an instrument line | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
 | `soulx-svc` | `soulx_singer` | `svc`: voice conversion | 1594 MB | Apache-2.0 |
 | `seed-vc` | `seed_vc` | `svc`: voice conversion | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`: singing synthesis | 1174 MB | Apache-2.0 |
 
 A recipe has `kind` `midi`, `svc` or `svs`, an optional `sample_rate` and an optional `license`; any family with that task appears in the Studio's lists. The [App guide](APP.md#the-studio) describes how they are used. The license applies to what the model makes. Singing synthesis reads the notes with ROSVOT, so it needs both models, and it reads Mandarin lyrics with the Python package pypinyin. The desktop app adds pypinyin to its environments when it downloads `soulx-svs`, or at the first singing task; in a checkout, install `acemusic[singing]`.
 
-- **Transcription** writes a MIDI file per track. ROSVOT reads at most about 160 s at once, so longer tracks are cut into pieces of up to 150 s at quiet moments and joined.
+- **Transcription** writes a MIDI file per track. ROSVOT reads at most about 160 s at once, so longer tracks are cut into pieces of up to 150 s at quiet moments and joined. SheetSage2 answers with timed notes instead of a MIDI file; they become two parts, the vocal melody and the instrument line.
 - **Voice conversion** takes the loudest 30 s of the reference voice. Seed-VC keeps the timing only within about 25 s, so it works in 25 s windows that overlap by 10 ms and skips silent ones; SoulX-Singer converts the whole track in one pass. The result is brought to the level of the original vocal.
 - **Singing synthesis** reads the vocal's notes and word positions with ROSVOT, spreads the new lyrics over them phrase by phrase, and sings them with SoulX-Singer in the voice of one 6 to 16 s phrase of the reference. Lyrics are Mandarin plus vocables such as oh, yeah or la.
 
-Measured on an Apple M5 Max (48 GB, Metal, build `d6a633d1fdc0`) with the 172 s song, one model at a time:
+Measured with the 172 s song and build `d6a633d1fdc0`, one model at a time, through the service: times include loading the model. Memory is the model process's peak: resident memory on the Mac, GPU memory on the H100.
 
-| Task | Model | Track | Time | Peak memory |
+| Task | Model | Track | Apple M5 Max, Metal | NVIDIA H100 80 GB, CUDA |
 | --- | --- | --- | --- | --- |
-| Transcription | ROSVOT | vocals | 38.8 s | 1.7 GB |
-| Transcription | MuScriptor small | other | 12.7 s | 1.1 GB |
-| Transcription | dettato | drums | 17.6 s | 4.1 GB |
-| Transcription | dettato | the whole song | 17.9 s | 4.2 GB |
-| Voice conversion | SoulX-Singer | vocals | 171.5 s | 2.6 GB on a 60 s clip |
-| Voice conversion | Seed-VC | vocals | 437 s | not measured |
-| Singing synthesis | ROSVOT and SoulX-Singer | vocals | 163 to 169 s | not measured |
+| Transcription | ROSVOT | vocals | 38.8 s, 1.7 GB | 6.5 s, 3.6 GB |
+| Transcription | MuScriptor small | other | 12.7 s, 1.1 GB | 13.5 s, 1.2 GB |
+| Transcription | MuScriptor medium | other | 26.6 s, 2.4 GB | 27.7 s, 2.1 GB |
+| Transcription | MuScriptor large | other | not run | 58.8 s, 6.7 GB |
+| Transcription | dettato | drums | 17.6 s, 4.1 GB | 8.7 s, 2.9 GB |
+| Transcription | dettato | the whole song | 17.9 s, 4.2 GB | 7.4 s, 3.0 GB |
+| Transcription | SheetSage2 | the whole song | 15.0 s, 5.4 GB | 12.0 s, 7.6 GB |
+| Voice conversion | SoulX-Singer | vocals | 171.5 s, 2.6 GB on a 60 s clip | 42.5 s, 4.4 GB |
+| Voice conversion | Seed-VC | vocals | 437 s | 106 s, 4.7 GB |
+| Singing synthesis | ROSVOT and SoulX-Singer | vocals | 130 to 169 s, 2.0 GB | 29 to 47 s, 2.6 to 3.6 GB |
 
-Times through the service include loading the model. `sheetsage2-cpp` and the larger MuScriptor packages were not run.
+On both machines the same track gave the same notes within a few: ROSVOT 387 and 388, dettato 1487 and 1490 on the drums, SheetSage2 326 melody and 181 instrument notes on each. The converted and sung vocals have the original's length and follow its loudness over time (envelope correlation 0.91 to 0.94 for conversion, 0.79 to 0.83 for synthesis), and stay 21 to 39 dB below their sung level where the original is silent (21 dB with new lyrics, which move some syllables).
 
 ## CLI and API
 

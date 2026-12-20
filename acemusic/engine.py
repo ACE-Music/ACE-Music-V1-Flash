@@ -951,7 +951,9 @@ class Executor:
             singing.align(voice_notes, voice_lines), len(voice) / 48000
         )
         prompt, start, end = singing.reference(voice_segments)
-        clip = voice[int(start * 48000) : int(end * 48000)]
+        # The model counts the score's frames from its rounded durations, which can end a
+        # frame past the segment; it trims the extra 0.1 s itself.
+        clip = cpp.fit(voice[int(start * 48000) : int((end + 0.1) * 48000)], int((end - start + 0.1) * 48000))
         sung = cpp.synthesize(
             data["recipe"], data["server"], clip, [prompt], target, length, temp, remember, data.get("options")
         )

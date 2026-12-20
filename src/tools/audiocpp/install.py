@@ -94,6 +94,10 @@ def build(args, target):
                 flags.append("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
         if args.backend == "metal" or args.portable:
             flags.extend(("-DENGINE_ENABLE_OPENMP=OFF", "-DGGML_OPENMP=OFF"))
+        if args.backend == "cuda" and not args.portable and not os.environ.get("CUDAARCHS"):
+            # The default list has only PTX for A100 and H100, which the driver must compile
+            # at load time and cannot when the CUDA toolkit is newer than the driver.
+            flags.append("-DCMAKE_CUDA_ARCHITECTURES=native")
         run(
             "cmake",
             "-S",

@@ -330,16 +330,20 @@ def write_input(pcm, rate, path, channels=2):
     return path
 
 
-def run(config, binary, request, started=None, limit=4 * MAX_REPLY):
+def run(config, binary, request, started=None, limit=4 * MAX_REPLY, optional=()):
     """One request to a private server that runs only for this call.
 
-    `started` receives the server before it loads, so a cancel can stop it.
+    `started` receives the server before it loads, so a cancel can stop it. Request
+    options named in `optional` are sent only to a model that declares them.
     """
     server = Server(config, binary)
     if started is not None:
         started(server)
     try:
-        server.start()
+        params = server.start()
+        if optional and request.get("options"):
+            options = {k: v for k, v in request["options"].items() if k not in optional or k in params}
+            request = {**request, "options": options}
         with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
             packet = response.read(limit + 1)
             if len(packet) > limit:
@@ -403,6 +407,30 @@ def windows(pcm, seconds, rate=48000):
     return cuts + [len(pcm)]
 
 
+# Lead-sheet families answer with timed note events instead of a MIDI file: track names by index.
+EVENT_TRACKS = {0: ("Vocal melody", 53), 1: ("Instrument melody", 0)}
+
+
+def event_parts(result):
+    """Parts from a `*-events-json` artifact ({events: [{time, notes: [{pitch, track, end_time}]}]}), or None."""
+    for item in result.get("artifacts") or []:
+        if not str((item.get("meta") or {}).get("format", "")).endswith("events-json") or not item.get("payload"):
+            continue
+        events = json.loads(base64.b64decode(item["payload"], validate=True)).get("events", [])
+        parts = {}
+        for event in events:
+            for note in event.get("notes") or []:
+                start, end = float(event["time"]), float(note["end_time"])
+                if end > start:
+                    parts.setdefault(int(note.get("track", 0)), []).append([start, end, int(note["pitch"]), 100])
+        return [
+            {"name": EVENT_TRACKS.get(track, (f"Track {track + 1}", 0))[0],
+             "program": EVENT_TRACKS.get(track, ("", 0))[1], "drums": False, "notes": sorted(notes)}
+            for track, notes in sorted(parts.items())
+        ]
+    return None
+
+
 def transcribe(config, binary, audio, folder, started=None):
     """A track's notes from one audio.cpp `midi` model, as a Standard MIDI File.
 
@@ -419,15 +447,19 @@ def transcribe(config, binary, audio, folder, started=None):
     for begin, end in zip(cuts, cuts[1:]):
         source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
         try:
-            result = run(config, binary, {"audio": str(source), "options": {"output_format": "midi"}}, started)
+            request = {"audio": str(source), "options": {"output_format": "midi"}}
+            result = run(config, binary, request, started, optional=("output_format",))
         finally:
             source.unlink(missing_ok=True)
         data = next(
             (a["payload"] for a in result.get("artifacts") or [] if a.get("kind") == "midi" and a.get("payload")), None
         )
-        if data is None:
+        if data is not None:
+            data = base64.b64decode(data.split(",", 1)[1] if data.startswith("data:") else data, validate=True)
+        elif (parts := event_parts(result)) is not None:
+            data = midi.write(parts)
+        else:
             raise RuntimeError(f"audio.cpp returned no MIDI (fields: {', '.join(sorted(result))})")
-        data = base64.b64decode(data.split(",", 1)[1] if data.startswith("data:") else data, validate=True)
         if len(cuts) == 2:
             return data
         pieces.append((begin / 48000, midi.read(data)))

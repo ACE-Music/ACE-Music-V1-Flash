@@ -64,13 +64,26 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `bs-roformer-sw` | `bs_roformer` | 贝斯、鼓、其他、人声、吉他、钢琴 | 188 MB | 不明：检查点发布者未说明 |
 | `bs-roformer` | `bs_roformer` | 人声和伴奏 | 173 MB | GGUF 仓库标注为 Apache-2.0；来源未说明 |
 | `mel-roformer` | `mel_band_roformer` | 由检查点决定 | 252 MB | MIT |
-| `dbs` | `dbs` | 音乐、音效、语音（用于影视音轨） | 19 MB | Apache-2.0 |
+| `dbs` | `dbs` | 音乐、音效、语音，单声道（用于影视音轨） | 19 MB | Apache-2.0 |
 
-网页和命令行在选择模型的地方都会显示其许可。在 Apple M5 Max（48 GB，Metal，固定版本，Q8 权重）上用一首 172 秒的歌曲实测：HTDemucs 耗时 7.8 秒，峰值内存 2.0 GB；BS-RoFormer-SW 耗时 34.7 秒，峰值内存 4.0 GB。一首 240 秒的歌曲分别耗时 10.9 秒和 51.4 秒。只实测了这两个模型，其他模型的信息来自其发布包。
+网页和命令行在选择模型的地方都会显示其许可。用一首 172 秒的歌曲和固定版本实测，每次只运行一个模型；时间只计分离本身，内存是模型进程的峰值（Mac 上为常驻内存，H100 上为显存）：
+
+| 模型 | Apple M5 Max，Metal | NVIDIA H100 80 GB，CUDA 13.1 |
+| --- | --- | --- |
+| `htdemucs` | 7.8 秒，2.0 GB | 7.5 秒，1.2 GB |
+| `htdemucs-6s` | 12.7 秒，2.7 GB | 9.6 秒，1.2 GB |
+| `bs-roformer-sw` | 34.7 秒，4.0 GB | 16.2 秒，2.0 GB |
+| `bs-roformer` | 86.1 秒，1.0 GB | 21.7 秒，1.9 GB |
+| `mel-roformer` | 19.0 秒，0.8 GB | 8.5 秒，1.8 GB |
+| `dbs` | 52.6 秒，1.3 GB | 40.3 秒，1.3 GB |
+
+在 Mac 上，一首 240 秒的歌曲用 HTDemucs 耗时 10.9 秒，用 BS-RoFormer-SW 耗时 51.4 秒。DBS 用于分离单声道音轨：它的三条轨都是单声道，因此相加等于单声道混音（这首歌上 SNR 为 26.4 dB），但不等于立体声混音。
 
 分离配置的 `kind` 为 `sep`，可选的 `sample_rate` 是模型读取的采样率（默认 44100）。任何支持 `sep` 任务的 audio.cpp 家族都可以这样接入，包括以后的新家族：创建配置后，它就会出现在分轨工作室的模型列表中。可选的 `license` 字符串会显示在模型旁边；未填写时，如果应用知道该家族的许可，就显示该许可。分离配置永远不会作为生成模型提供。
 
-峰值会超过满刻度的分轨统一以同一个较低的电平保存，记为 `scale`；乘以 `1 / scale` 后，各分轨相加即还原歌曲。在这首 172 秒的歌曲上，编码前分轨之和与混音的 SNR 为 31.2 dB（HTDemucs）和 31.5 dB（BS-RoFormer-SW），差值是模型自身的残差。以 Opus 保存后，HTDemucs 的四条分轨相加与混音的 SNR 为 22.4 dB：Opus 保留的是听得到的内容，而不是精确的波形。
+峰值会超过满刻度的分轨统一以同一个较低的电平保存，记为 `scale`；乘以 `1 / scale` 后，各分轨相加即还原歌曲。在这首 172 秒的歌曲上，编码前分轨之和与混音的 SNR 为 31.2 dB（HTDemucs）和 31.5 dB（BS-RoFormer-SW），差值是模型自身的残差。以 Opus 保存后，HTDemucs 的四条分轨相加与混音的 SNR 为 22.4 dB：Opus 保留的是听得到的内容，而不是精确的波形。其他立体声模型用同样的方法测得 20.5 到 22.1 dB。
+
+用 `install.py` 构建的 CUDA 版本会针对本机的 GPU 编译。audio.cpp 构建的默认架构列表只包含 A100 和 H100 的 PTX，由驱动在程序启动时编译；比 CUDA 工具包更旧的驱动无法完成这一步：服务器会在第一次 GPU 运算时停止，报错 `the provided PTX was compiled with an unsupported toolchain`。要为其他 GPU 构建，请设置 `CUDAARCHS`。
 
 <a id="studio-tools"></a>
 
@@ -83,30 +96,33 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `rosvot` | `rosvot` | `midi`：人声所唱的音符 | 456 MB | Apache-2.0 (checkpoints), MIT (code) |
 | `muscriptor` | `muscriptor` | `midi`：乐器和鼓 | 412 MB | CC-BY-NC-4.0 (non-commercial) |
 | `dettato` | `dettato` | `midi`：乐器和鼓 | 75 MB | Apache-2.0 |
-| `sheetsage2-cpp` | `sheetsage2` | `midi`：旋律与和弦 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
+| `sheetsage2-cpp` | `sheetsage2` | `midi`：人声旋律和一条乐器声部 | 2708 MB | CC-BY-NC-4.0 (non-commercial) |
 | `soulx-svc` | `soulx_singer` | `svc`：音色转换 | 1594 MB | Apache-2.0 |
 | `seed-vc` | `seed_vc` | `svc`：音色转换 | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`：歌声合成 | 1174 MB | Apache-2.0 |
 
 配置的 `kind` 为 `midi`、`svc` 或 `svs`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装；它还用 Python 包 pypinyin 读取中文歌词。桌面应用在下载 `soulx-svs` 时，或在第一次歌声合成时，会把 pypinyin 装进自己的环境；从源码运行时请安装 `acemusic[singing]`。
 
-- **识别** 为每条轨写出一个 MIDI 文件。ROSVOT 一次最多读取约 160 秒，因此更长的轨会在安静处切成不超过 150 秒的片段，识别后再拼接。
+- **识别** 为每条轨写出一个 MIDI 文件。ROSVOT 一次最多读取约 160 秒，因此更长的轨会在安静处切成不超过 150 秒的片段，识别后再拼接。SheetSage2 返回的是带时间的音符而不是 MIDI 文件；这些音符会变成两个声部：人声旋律和乐器声部。
 - **音色转换** 取参考音色中最响的 30 秒。Seed-VC 只能在约 25 秒内保持节奏，因此它以 25 秒为窗口处理，窗口之间重叠 10 ms，并跳过静音的窗口；SoulX-Singer 一次转换整条轨。结果会调整到原人声的电平。
 - **歌声合成** 用 ROSVOT 读取人声的音符和字的位置，把新歌词逐个乐句分配到这些音符上，再由 SoulX-Singer 以参考中一段 6 到 16 秒乐句的音色演唱。歌词为中文，外加 oh、yeah、la 等衬词。
 
-在 Apple M5 Max（48 GB，Metal，构建 `d6a633d1fdc0`）上用这首 172 秒的歌曲实测，每次只运行一个模型：
+通过服务用这首 172 秒的歌曲和构建 `d6a633d1fdc0` 实测，每次只运行一个模型，时间包含加载模型。内存是模型进程的峰值：Mac 上为常驻内存，H100 上为显存。
 
-| 任务 | 模型 | 轨 | 耗时 | 峰值内存 |
+| 任务 | 模型 | 轨 | Apple M5 Max，Metal | NVIDIA H100 80 GB，CUDA |
 | --- | --- | --- | --- | --- |
-| 识别 | ROSVOT | 人声 | 38.8 秒 | 1.7 GB |
-| 识别 | MuScriptor small | 其他 | 12.7 秒 | 1.1 GB |
-| 识别 | dettato | 鼓 | 17.6 秒 | 4.1 GB |
-| 识别 | dettato | 整首歌 | 17.9 秒 | 4.2 GB |
-| 音色转换 | SoulX-Singer | 人声 | 171.5 秒 | 2.6 GB（60 秒片段） |
-| 音色转换 | Seed-VC | 人声 | 437 秒 | 未测量 |
-| 歌声合成 | ROSVOT 和 SoulX-Singer | 人声 | 163 到 169 秒 | 未测量 |
+| 识别 | ROSVOT | 人声 | 38.8 秒，1.7 GB | 6.5 秒，3.6 GB |
+| 识别 | MuScriptor small | 其他 | 12.7 秒，1.1 GB | 13.5 秒，1.2 GB |
+| 识别 | MuScriptor medium | 其他 | 26.6 秒，2.4 GB | 27.7 秒，2.1 GB |
+| 识别 | MuScriptor large | 其他 | 未运行 | 58.8 秒，6.7 GB |
+| 识别 | dettato | 鼓 | 17.6 秒，4.1 GB | 8.7 秒，2.9 GB |
+| 识别 | dettato | 整首歌 | 17.9 秒，4.2 GB | 7.4 秒，3.0 GB |
+| 识别 | SheetSage2 | 整首歌 | 15.0 秒，5.4 GB | 12.0 秒，7.6 GB |
+| 音色转换 | SoulX-Singer | 人声 | 171.5 秒，2.6 GB（60 秒片段） | 42.5 秒，4.4 GB |
+| 音色转换 | Seed-VC | 人声 | 437 秒 | 106 秒，4.7 GB |
+| 歌声合成 | ROSVOT 和 SoulX-Singer | 人声 | 130 到 169 秒，2.0 GB | 29 到 47 秒，2.6 到 3.6 GB |
 
-通过服务测得的时间包含加载模型。`sheetsage2-cpp` 和更大的 MuScriptor 包没有运行。
+两台机器上，同一条轨得到的音符只相差几个：ROSVOT 为 387 和 388 个，dettato 在鼓轨上为 1487 和 1490 个，SheetSage2 在两台机器上都是 326 个旋律音符和 181 个乐器音符。转换和合成的人声与原人声等长，响度随时间的变化也跟随原人声（包络相关系数：转换为 0.91 到 0.94，合成为 0.79 到 0.83）；在原人声静音的地方，它们比自身演唱时的电平低 21 到 39 dB（换新歌词时为 21 dB，因为部分音节的位置会移动）。
 
 ## 命令行和 API
 
