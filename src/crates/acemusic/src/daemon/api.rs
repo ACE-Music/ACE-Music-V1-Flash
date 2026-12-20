@@ -371,6 +371,7 @@ fn dispatch(
             .unwrap()
             .stop(data["id"].as_str().context("Missing profile ID")?)?,
         ("GET", "/api/launch") => app.launch.clone(),
+        ("GET", "/api/export/formats") => export_formats(),
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights
             // while this process is running. Never accept a path from the page.
@@ -879,7 +880,7 @@ fn session_route(
             }
             return Ok(Reply::file(directory.join(filename), "image/png", false));
         }
-        ("GET", format @ ("flac" | "mp3" | "wav")) => {
+        ("GET", format @ ("flac" | "mp3" | "wav" | "opus" | "m4a")) => {
             if job.samples == 0 {
                 bail!("This version has no audio yet");
             }
@@ -890,11 +891,7 @@ fn session_route(
             )?;
             let mut reply = Reply::file(
                 directory.join(filename),
-                match format {
-                    "wav" => "audio/wav",
-                    "mp3" => "audio/mpeg",
-                    _ => "audio/flac",
-                },
+                export_media(format),
                 true,
             );
             let title = job.song["title"].as_str().unwrap_or(&id[..8]);
@@ -1018,6 +1015,52 @@ fn session_route(
     Reply::json(json)
 }
 
+/// Download formats in menu order. Every one keeps 48 kHz stereo.
+pub(super) const EXPORT_FORMATS: [&str; 5] = ["flac", "mp3", "wav", "m4a", "opus"];
+
+pub(super) fn export_media(format: &str) -> &'static str {
+    match format {
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "opus" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        _ => "audio/flac",
+    }
+}
+
+/// libsndfile writes every format except AAC, which needs FFmpeg or macOS's afconvert.
+fn aac_encoder() -> Option<PathBuf> {
+    let mut folders: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        // An app opened from Finder does not get the shell's PATH; see acemusic/host/tools.py.
+        folders.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(PathBuf::from));
+    }
+    let ffmpeg = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    folders
+        .iter()
+        .map(|folder| folder.join(ffmpeg))
+        .find(|path| path.is_file())
+        .or_else(|| {
+            let system = PathBuf::from("/usr/bin/afconvert");
+            (cfg!(target_os = "macos") && system.is_file()).then_some(system)
+        })
+}
+
+fn export_formats() -> Value {
+    let aac = aac_encoder().is_some();
+    json!({"formats": EXPORT_FORMATS.iter().map(|format| {
+        let available = *format != "m4a" || aac;
+        json!({
+            "id": format,
+            "media": export_media(format),
+            "available": available,
+            "reason": (!available).then_some("AAC needs FFmpeg. Install FFmpeg to export M4A."),
+        })
+    }).collect::<Vec<_>>()})
+}
+
 /// The same routes accepted by server.SESSION_PATH, shared with the loopback proxy.
 pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
     let remainder = path.strip_prefix("/api/sessions/")?;
@@ -1030,6 +1073,8 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "wav"
                     | "flac"
                     | "mp3"
+                    | "opus"
+                    | "m4a"
                     | "pause"
                     | "stop"
                     | "resume"

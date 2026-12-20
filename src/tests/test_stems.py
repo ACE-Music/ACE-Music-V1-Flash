@@ -94,16 +94,24 @@ class SeparationTest(unittest.TestCase):
 
 
 class StoredStemsTest(unittest.TestCase):
-    def test_loud_stems_share_one_scale_so_the_sum_survives(self):
-        rng = np.random.default_rng(1)
-        loud = rng.uniform(-1.2, 1.2, size=(4800, 2)).astype("float32")
-        quiet = rng.uniform(-0.3, 0.3, size=(4800, 2)).astype("float32")
+    def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
+        t = np.arange(48000) / 48000
+        loud = np.stack([1.2 * np.sin(2 * np.pi * 220 * t)] * 2, 1).astype("float32")
+        quiet = np.stack([0.3 * np.sin(2 * np.pi * 330 * t)] * 2, 1).astype("float32")
         with TemporaryDirectory() as folder:
             written, scale = stems.write({"drums": loud, "bass": quiet}, Path(folder))
-            self.assertAlmostEqual(scale, 0.999 / np.abs(loud).max(), places=5)
-            self.assertEqual([item["name"] for item in written], ["drums", "bass"])
-            restored = sum(sf.read(Path(folder) / item["file"], dtype="float32")[0] for item in written) / scale
-        self.assertLess(np.abs(restored - (loud + quiet)).max(), 1e-4)
+            self.assertAlmostEqual(scale, 0.999 / 1.2, places=4)
+            self.assertEqual([item["file"] for item in written], ["drums.opus", "bass.opus"])
+            self.assertEqual((Path(folder) / "drums.opus").read_bytes()[:4], b"OggS")
+            restored = [stems.read(Path(folder) / item["file"], scale, len(loud)) for item in written]
+        for original, back in zip((loud, quiet), restored):
+            self.assertEqual(back.shape, original.shape)
+            middle = slice(4800, -4800)
+            level = 20 * np.log10(np.sqrt(np.mean(back[middle] ** 2)) / np.sqrt(np.mean(original[middle] ** 2)))
+            self.assertLess(abs(level), 0.1)
+            # A lossy codec, so compare the waveform loosely: 192 kbps keeps a pure tone well above 30 dB.
+            error = np.mean((back[middle] - original[middle]) ** 2)
+            self.assertGreater(10 * np.log10(np.mean(original[middle] ** 2) / error), 30)
 
     def test_quiet_stems_are_stored_as_they_are(self):
         with TemporaryDirectory() as folder:

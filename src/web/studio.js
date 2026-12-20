@@ -269,10 +269,19 @@ export class Studio {
     const tracks = await Promise.all(state.stems.map(async (stem, index) => {
       const url = `${stem.url}?v=${state.finished || 0}`;
       if (loaded.has(url)) return loaded.get(url);
-      const bytes = await (await fetch(url)).arrayBuffer();
-      const buffer = await this.context.decodeAudioData(bytes);
+      // Stems are stored as Opus at a shared scale; a browser that cannot decode Opus gets a
+      // WAV the service decodes, already at the song's level and loudness.
+      let buffer, level = (state.gain || 1) / (state.scale || 1);
+      try {
+        buffer = await this.context.decodeAudioData(await (await fetch(url)).arrayBuffer());
+      } catch {
+        const response = await fetch(`${stem.export}.wav?v=${state.finished || 0}`);
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
+        buffer = await this.context.decodeAudioData(await response.arrayBuffer());
+        level = 1;
+      }
       const channels = [...Array(buffer.numberOfChannels)].map((_, c) => buffer.getChannelData(c));
-      return {name: stem.name, url, buffer, peaks: peaks(channels), color: color(stem.name, index),
+      return {name: stem.name, url, export: stem.export, buffer, level, peaks: peaks(channels), color: color(stem.name, index),
         volume: 1, mute: false, solo: false, selected: false, hasScore: stem.score, abc: null};
     }));
     if (this.id !== id) return;
@@ -281,7 +290,6 @@ export class Studio {
       this.detail = null;
       $("studio-detail").hidden = true;
     }
-    this.scale = state.scale || 1;
     this.sections = sectionSpans(state.sections, this.duration);
     this.renderTracks();
     if (this.playing) this.restart();
@@ -335,8 +343,13 @@ export class Studio {
     const volume = Object.assign(document.createElement("input"), {type: "range", min: 0, max: 1.5, step: 0.01, value: track.volume});
     volume.setAttribute("aria-label", t("studio.volume", {name: track.name}));
     volume.oninput = () => { track.volume = Number(volume.value); this.mix(); };
-    const save = Object.assign(document.createElement("a"), {className: "quiet studio-save", href: track.url,
-      download: fileName(this.title, track.name, "flac"), textContent: "↓"});
+    // A stem downloads in the format chosen beside the song's Download link.
+    const save = Object.assign(document.createElement("a"), {className: "quiet studio-save", href: `${track.export}.flac`,
+      textContent: "↓"});
+    save.onclick = () => {
+      const format = document.getElementById("download-format")?.value || "flac";
+      save.href = `${track.export}.${format}`;
+    };
     save.title = t("studio.download", {name: track.name});
     save.setAttribute("aria-label", save.title);
     head.append(pick, name, toggle("solo", "S", t("studio.solo")), toggle("mute", "M", t("studio.mute")), volume, save);
@@ -417,7 +430,7 @@ export class Studio {
   mix(immediate = false) {
     if (!this.nodes?.length) return;
     const stems = this.source === "stems" && this.tracks.length;
-    const gains = stemGains(this.tracks, this.source).map((gain) => stems ? gain / this.scale : 0);
+    const gains = stemGains(this.tracks, this.source).map((gain, i) => stems ? gain * this.tracks[i].level : 0);
     const levels = [stems ? 0 : 1, ...gains];
     const now = this.context.currentTime;
     this.nodes.forEach(({level}, i) => {
@@ -618,7 +631,7 @@ export class Studio {
       const node = offline.createBufferSource();
       node.buffer = track.buffer;
       const level = offline.createGain();
-      level.gain.value = gains[i] / this.scale;
+      level.gain.value = gains[i] * track.level;
       node.connect(level).connect(offline.destination);
       node.start();
     });

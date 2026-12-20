@@ -852,6 +852,9 @@ class Executor:
         return {
             "stems": written,
             "scale": scale,
+            # The listening gain of the song: the page and exports apply it to stems as well,
+            # so switching between the song and its stems keeps the same loudness.
+            "gain": round(self._playback_gain(directory / "audio.f32", audio), 6),
             "sections": stem_files.sections(audio, bpm=bpm, beats=beats),
             "seconds": round(seconds, 2),
             "duration": round(len(audio) / 48000, 3),
@@ -903,6 +906,15 @@ class Executor:
             path = directory / data["file"]
             write_audio(audio, path, data["format"])
             return {"file": path.name}
+        if op == "track_export":
+            # One stored track at the song's level, through the song's own listening gain.
+            from . import stems as stem_files
+
+            track = stem_files.read(directory / data["track"], data.get("scale") or 1.0, len(audio) or None)
+            path = directory / data["file"]
+            gain = data.get("gain") or (self._playback_gain(recording, audio) if len(audio) else 1.0)
+            write_audio(track, path, data["format"], gain)
+            return {"file": path.name}
         if op == "pcm":
             gain = self._playback_gain(recording, audio) if data["track"] and len(audio) else None
             path = directory / data["file"]
@@ -929,6 +941,14 @@ class Executor:
                 source = directory / data["stem"]
                 folder = folder / source.stem
                 folder.mkdir(exist_ok=True)
+                if source.suffix == ".opus":
+                    # Transcription tools read WAV everywhere; Opus support varies with their FFmpeg.
+                    from . import stems as stem_files
+                    import soundfile as sf
+
+                    decoded = folder / "stem.wav"
+                    sf.write(str(decoded), stem_files.read(source, data.get("scale") or 1.0).clip(-1, 1), 48000, subtype="PCM_24")
+                    source = decoded
             else:
                 source = folder / "song.flac"
                 write_audio(audio, source, "flac")
@@ -1095,6 +1115,7 @@ def main():
                 "cover_check",
                 "upload",
                 "export",
+                "track_export",
                 "cover",
                 "score",
                 "initialize",

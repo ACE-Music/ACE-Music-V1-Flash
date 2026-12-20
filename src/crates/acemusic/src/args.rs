@@ -47,7 +47,7 @@ fn audio(command: Command) -> Command {
                 "format",
                 "Audio format; defaults to output extension, otherwise flac",
             )
-            .value_parser(["flac", "mp3", "wav"]),
+            .value_parser(["flac", "mp3", "wav", "m4a", "opus"]),
         )
 }
 
@@ -438,11 +438,12 @@ pub fn parser() -> Command {
                 .value_parser(["abc", "midi", "musicxml"])))
         .subcommand(client("separate", "Split a library song into stems with an audio.cpp separation model").arg(song(true))
             .arg(text("model", "Installed separation model ID; see --list"))
-            .arg(text("output", "Folder for one FLAC per stem").short('o'))
+            .arg(text("output", "Folder for one file per stem").short('o'))
+            .arg(text("format", "Stem file format with -o (default flac)").value_parser(["flac", "mp3", "wav", "m4a", "opus"]))
             .arg(flag("again", "Separate again even if this song already has stems from the model"))
-            .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "again"]))
-            .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "again", "list"]))
-            .after_help("Stems are kept with the song and open in the Studio page. Each model's license applies to its output."))
+            .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "format", "again"]))
+            .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "format", "again", "list"]))
+            .after_help("Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output."))
         .subcommand(client("ps", "Show model and task status without starting models"))
         .subcommand(client("pause", "Pause a generation from another terminal or script; keep models loaded").arg(song(false)))
         .subcommand(client("stop", "Stop a song; keep models loaded (use service stop to exit the service)").arg(song(false)))

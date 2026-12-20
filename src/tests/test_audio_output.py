@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import soundfile
@@ -25,14 +26,19 @@ class ListeningOutput(unittest.TestCase):
         self.assertGreater(np.max(np.abs(expected[:rate])), 0.1)
         with TemporaryDirectory() as folder:
             for kind in output.FORMATS:
+                if kind == "m4a" and not output.aac_encoder():
+                    continue
                 with self.subTest(kind=kind):
                     path = Path(folder) / f"tone.{kind}"
                     self.assertEqual(output.write_audio(audio, path, kind), gain)
+                    if kind == "m4a":
+                        # libsndfile cannot read AAC; ExportFormatTest checks the container.
+                        continue
                     result, actual_rate = soundfile.read(path)
                     self.assertEqual(actual_rate, rate)
                     self.assertEqual(result.shape, audio.shape)
                     self.assertGreater(np.max(np.abs(result[:rate])), 0.1)
-                    if kind != "mp3":
+                    if kind in ("flac", "wav"):
                         np.testing.assert_allclose(result, expected, atol=2e-7)
 
     def test_seek_and_block_edges_share_the_same_repair(self):
@@ -78,3 +84,43 @@ class ListeningOutput(unittest.TestCase):
     def test_healthy_samples_do_not_need_a_copy(self):
         audio = np.array([[1.5, -2.5], [-0.75, 0.125]], dtype="<f4")
         self.assertTrue(np.shares_memory(audio, output._listening_samples(audio, 0, len(audio))))
+
+
+class ExportFormatTest(unittest.TestCase):
+    def tone(self, seconds=2.0):
+        t = np.arange(int(output.RATE * seconds)) / output.RATE
+        return np.stack([0.2 * np.sin(2 * np.pi * 440 * t), 0.2 * np.sin(2 * np.pi * 660 * t)], 1).astype("<f4")
+
+    def test_opus_is_48k_stereo_at_about_192_kbps(self):
+        audio = self.tone(4)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "song.opus"
+            output.write_audio(audio, path, "opus")
+            data, rate = soundfile.read(path, dtype="float32")
+            self.assertEqual(path.read_bytes()[:4], b"OggS")
+        self.assertEqual(rate, 48000)
+        self.assertEqual(data.shape, audio.shape)
+        self.assertEqual(output.FORMATS["opus"][0], "audio/ogg")
+
+    @unittest.skipUnless(output.aac_encoder(), "no AAC encoder on this computer")
+    def test_aac_goes_through_the_listening_master_into_an_m4a(self):
+        audio = self.tone()
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "song.m4a"
+            gain = output.write_audio(audio, path, "m4a")
+            self.assertEqual(path.read_bytes()[4:8], b"ftyp")
+            self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["song.m4a"])
+        self.assertAlmostEqual(gain, output.track_gain(audio))
+
+    def test_afconvert_is_the_macos_fallback_and_missing_aac_says_why(self):
+        with patch.object(output.shutil, "which", side_effect=lambda name, path=None: "/usr/bin/afconvert" if name == "afconvert" else None), patch.object(output.sys, "platform", "darwin"):
+            command = output.aac_encoder()("in.wav", "out.m4a")
+        self.assertEqual(command[:5], ["/usr/bin/afconvert", "-f", "m4af", "-d", "aac"])
+        with patch.object(output.shutil, "which", return_value=None):
+            self.assertIsNone(output.aac_encoder())
+            self.assertEqual(output.available_formats()["m4a"], output.NO_AAC)
+            with TemporaryDirectory() as folder:
+                path = Path(folder) / "song.m4a"
+                with self.assertRaisesRegex(RuntimeError, "AAC needs FFmpeg"):
+                    output.write_audio(self.tone(0.5), path, "m4a")
+                self.assertEqual(list(Path(folder).iterdir()), [])

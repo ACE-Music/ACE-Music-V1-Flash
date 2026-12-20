@@ -18,8 +18,10 @@ impl Client<'_> {
                     })
                     .unwrap_or_else(|| "flac".into())
             });
-        if !["flac", "mp3", "wav"].contains(&kind.as_str()) {
-            bail!("Unknown audio format '{kind}': use flac, mp3 or wav");
+        // AAC files carry the .m4a extension; accept .aac as the same request.
+        let kind = if kind == "aac" { "m4a".to_string() } else { kind };
+        if !["flac", "mp3", "wav", "m4a", "opus"].contains(&kind.as_str()) {
+            bail!("Unknown audio format '{kind}': use flac, mp3, wav, m4a or opus");
         }
         if let Some(output) = self.option("output") {
             return Ok((output.into(), kind));

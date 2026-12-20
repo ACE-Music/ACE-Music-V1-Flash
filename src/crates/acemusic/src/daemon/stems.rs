@@ -48,9 +48,20 @@ pub(super) fn valid_action(action: &str) -> bool {
     if rest == "cancel" {
         return true;
     }
-    rest.strip_suffix(".flac")
+    rest.strip_suffix(".opus")
+        .filter(|name| !name.contains('/'))
         .or_else(|| rest.strip_suffix("/score"))
+        .or_else(|| export_format(rest).map(|(name, _)| name))
         .is_some_and(valid_stem)
+}
+
+/// `NAME/audio.FORMAT`: one track in a download format.
+fn export_format(rest: &str) -> Option<(&str, &str)> {
+    let (name, file) = rest.split_once('/')?;
+    let format = file.strip_prefix("audio.")?;
+    super::api::EXPORT_FORMATS
+        .contains(&format)
+        .then_some((name, format))
 }
 
 fn read_state(directory: &Path) -> Value {
@@ -72,7 +83,8 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
     if let Some(stems) = value.get_mut("stems").and_then(Value::as_array_mut) {
         for stem in stems {
             let name = stem["name"].as_str().unwrap_or_default().to_owned();
-            stem["url"] = json!(format!("/api/sessions/{id}/stems/{name}.flac"));
+            stem["url"] = json!(format!("/api/sessions/{id}/stems/{name}.opus"));
+            stem["export"] = json!(format!("/api/sessions/{id}/stems/{name}/audio"));
             stem["score"] = json!(directory.join(FOLDER).join(format!("{name}.abc")).is_file());
         }
     }
@@ -289,6 +301,45 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
     }))
 }
 
+/// One stem as a download, at the song's level and through the song's listening gain.
+fn export(app: &App, id: &str, directory: &Path, name: &str, format: &str) -> Result<Reply> {
+    let record = read_state(directory);
+    let track = format!("{FOLDER}/{name}.opus");
+    if record["status"] != "complete" || !directory.join(&track).is_file() {
+        bail!("No stem {name}. Separate the song first");
+    }
+    let job = app.store.lock().unwrap().get(id)?;
+    let filename = format!("export-{}.{format}", new_id());
+    app.engine().call(
+        "track_export",
+        json!({
+            "id": id,
+            "samples": job.samples,
+            "track": track,
+            "scale": record["scale"],
+            "gain": record["gain"],
+            "format": format,
+            "file": filename,
+        }),
+    )?;
+    let mut reply = Reply::file(
+        directory.join(filename),
+        super::api::export_media(format),
+        true,
+    );
+    let title = job.song["title"].as_str().unwrap_or(&id[..8]);
+    let encoded = percent_encoding::utf8_percent_encode(
+        &format!("{title} - {name}"),
+        percent_encoding::NON_ALPHANUMERIC,
+    )
+    .to_string();
+    reply.download = Some(format!(
+        "attachment; filename=\"acemusic-{}-{name}.{format}\"; filename*=UTF-8''{encoded}.{format}",
+        &id[..8]
+    ));
+    Ok(reply)
+}
+
 /// `/api/sessions/{id}/stems...` for a song in the library.
 pub(super) fn route(
     app: &Arc<App>,
@@ -329,12 +380,16 @@ pub(super) fn route(
             }
             Reply::json(json!({"cancelled": asked}))
         }
-        (method, file) if file.ends_with(".flac") && method == "GET" => {
+        (method, file) if file.ends_with(".opus") && !file.contains('/') && method == "GET" => {
             let path = directory.join(FOLDER).join(file);
             if !path.is_file() {
                 bail!("Not found");
             }
-            Ok(Reply::file(path, "audio/flac", false))
+            Ok(Reply::file(path, "audio/ogg", false))
+        }
+        (method, file) if method == "GET" && export_format(file).is_some() => {
+            let (name, format) = export_format(file).unwrap();
+            export(app, id, &directory, name, format)
         }
         (method, file) if file.ends_with("/score") => {
             let name = file.trim_end_matches("/score");
@@ -353,9 +408,12 @@ mod tests {
         for action in [
             "stems",
             "stems/cancel",
-            "stems/vocals.flac",
+            "stems/vocals.opus",
             "stems/drums/score",
-            "stems/other_2.flac",
+            "stems/other_2.opus",
+            "stems/bass/audio.m4a",
+            "stems/bass/audio.wav",
+            "stems/bass/audio.opus",
         ] {
             assert!(valid_action(action), "{action}");
         }
@@ -363,12 +421,16 @@ mod tests {
             "stems/",
             "stemsx",
             "stems/../song.json",
-            "stems/Vocals.flac",
-            "stems/a b.flac",
+            "stems/Vocals.opus",
+            "stems/a b.opus",
             "stems/vocals.wav",
-            "stems/.flac",
+            "stems/vocals.flac",
+            "stems/vocals/audio.aac",
+            "stems/vocals/audio",
+            "stems/../audio.wav",
+            "stems/.opus",
             "stems/vocals/score/x",
-            "stems/-x.flac",
+            "stems/-x.opus",
         ] {
             assert!(!valid_action(action), "{action}");
         }

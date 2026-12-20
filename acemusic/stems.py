@@ -100,12 +100,14 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
 
 
 def write(stems, folder):
-    """24-bit FLAC per stem at 48 kHz like the song, and the scale they were stored at.
+    """One 192 kbps Opus file per stem at 48 kHz like the song, and the scale they were stored at.
 
     A stem can peak above full scale even when the song does not. Every stem is then
     stored at the same lower scale, so none clips and they still add up to the song
     once multiplied by 1 / scale.
     """
+    from .audio_output import OPUS
+
     import soundfile as sf
 
     folder = Path(folder)
@@ -114,9 +116,24 @@ def write(stems, folder):
     scale = 1.0 if loudest <= 0.999 else 0.999 / loudest
     written = []
     for name, pcm in stems.items():
-        path = folder / f"{name}.flac"
-        sf.write(str(path), np.clip(pcm * scale, -1, 1), RATE, format="FLAC", subtype="PCM_24")
+        path = folder / f"{name}.opus"
+        sf.write(str(path), np.clip(pcm * scale, -1, 1), RATE, **OPUS)
         peak = float(np.abs(pcm).max()) if len(pcm) else 0.0
         rms = float(np.sqrt(np.mean(np.square(pcm, dtype="float64")))) if len(pcm) else 0.0
         written.append({"name": name, "file": path.name, "peak": round(peak, 6), "rms": round(rms, 6)})
     return written, round(scale, 6)
+
+
+def read(path, scale=1.0, length=None):
+    """A stored stem back at the song's level, trimmed or padded to the song's length."""
+    import soundfile as sf
+
+    pcm, rate = sf.read(str(path), dtype="float32", always_2d=True)
+    if rate != RATE:
+        raise ValueError(f"Expected a 48 kHz stem, got {rate} Hz")
+    if pcm.shape[1] == 1:
+        pcm = np.repeat(pcm, 2, axis=1)
+    pcm = pcm[:, :2] / np.float32(scale or 1.0)
+    if length is not None:
+        pcm = pcm[:length] if len(pcm) >= length else np.pad(pcm, ((0, length - len(pcm)), (0, 0)))
+    return np.ascontiguousarray(pcm, dtype="float32")

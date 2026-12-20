@@ -98,12 +98,18 @@ impl Client<'_> {
             let folder = Path::new(folder);
             fs::create_dir_all(folder)
                 .with_context(|| format!("Cannot create {}", folder.display()))?;
+            let format = self.option("format").unwrap_or("flac");
             for stem in state["stems"].as_array_mut().into_iter().flatten() {
                 let name = string(&stem["name"]).to_owned();
-                let path = folder.join(format!("{}-{name}.flac", short(&key)));
+                let path = folder.join(format!("{}-{name}.{format}", short(&key)));
                 let mut file = fs::File::create(&path)
                     .with_context(|| format!("Cannot write {}", path.display()))?;
-                self.service.download(string(&stem["url"]), &mut file)?;
+                let route = format!("{}.{format}", string(&stem["export"]));
+                if let Err(error) = self.service.download(&route, &mut file) {
+                    drop(file);
+                    let _ = fs::remove_file(&path);
+                    return Err(error);
+                }
                 stem["file"] = json!(path.to_string_lossy());
             }
         }
