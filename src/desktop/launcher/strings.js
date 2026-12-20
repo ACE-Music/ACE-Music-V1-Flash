@@ -185,7 +185,10 @@ const STRINGS = {
     "error.no_gpu.windows": "nvidia-smi did not answer and no AMD adapter is among the display adapters",
     "error.no_gpu.linux": "nvidia-smi did not answer and no AMD card is in /sys/class/drm",
     "error.verify": "Checking the Python environment failed: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.clean_cache": "Clean Cache",
+    "studio.cleaning": "Cleaning uv/tmp cache...",
+    "studio.cleaned": "Freed {gb} GB ({count} dirs)"
   },
   zh: {
     "step.computer": "这台电脑",
@@ -372,6 +375,9 @@ const STRINGS = {
     "error.no_gpu.windows": "nvidia-smi 没有响应，显示适配器里也没有 AMD 显卡",
     "error.no_gpu.linux": "nvidia-smi 没有响应，/sys/class/drm 里也没有 AMD 显卡",
     "error.verify": "Python 环境验证失败：{detail}",
-    "error.cause": "{message}：{cause}"
+    "error.cause": "{message}：{cause}",
+    "studio.clean_cache": "清理缓存",
+    "studio.cleaning": "正在清理 uv 与临时缓存...",
+    "studio.cleaned": "已释放 {gb} GB（共 {count} 个目录）"
   }
 };
