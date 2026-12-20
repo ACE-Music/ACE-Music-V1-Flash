@@ -214,7 +214,7 @@ A song that was generated with a score is covered directly. Any other song has t
 
 The Studio splits a song into stems (vocals, drums, bass and others), lets you listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
 
-1. Install a separation model: in the desktop app's Setup, open **Studio**, which also lists the transcription and singing models; from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
+1. Install a separation model: in the desktop app's Setup, choose **Stems** in the audio.cpp catalog (**To MIDI**, **Voice change** and **Singing synthesis** list the other Studio models); from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
 2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. The stems are kept with the song as Opus, so the next visit opens them at once.
 
 Each track has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).

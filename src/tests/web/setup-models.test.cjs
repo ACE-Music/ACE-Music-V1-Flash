@@ -200,17 +200,73 @@ test('a stalled plan offers retry, then an unpriced package can start a download
   assert.equal(page.$('download-text').textContent, 'download.offer');
 });
 
-test('Catalog search matches one package, including its language and known download size', () => {
+test('the audio.cpp library tags families by use and ability, filters them and sorts them', () => {
   const page = setup();
-  const family = { title:'Qwen3-TTS', languages:['zh-CN','en','ar-MSA','auto','50+ languages'] };
-  const variants = [
-    ['custom', { ...family, package:'custom_voice_q8' }],
-    ['base', { ...family, package:'qwen3_tts_0_6b_base_bf16', size:2 ** 31 }],
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const card = (kind, tasks, capabilities = {}) => ({ kind, tasks, capabilities });
+  assert.deepEqual(plain(page.usesOf(card('svs', ['music', 'svs']))), ['sing']);
+  assert.deepEqual(plain(page.usesOf(card('svc', ['vc', 'svc']))), ['voice']);
+  assert.deepEqual(plain(page.usesOf(card('other', ['sfx']))), ['video']);
+  assert.deepEqual(plain(page.usesOf(card('tts', ['tts', 'clone'], { clone: ['speaker_reference'] }))), ['speech']);
+  assert.deepEqual(plain(page.usesOf(card('other', ['s2s'], { s2s: ['audio_enhancement'] }))), ['restore']);
+  assert.deepEqual(plain(page.usesOf(card('other', ['s2s'], { s2s: ['speaker_reference'] }))), ['chat']);
+  assert.deepEqual(plain(page.usesOf(card('other', ['midi']))), ['analysis']);
+  assert.deepEqual(plain(page.usesOf(card('other', ['codec']))), ['other']);
+  assert.deepEqual(plain(page.capabilitiesOf(card('tts', [], { tts: ['long_form', 'speaker_reference'], clone: ['speaker_reference'] }))), ['long', 'clone']);
+
+  const family = (name, extra) => ({ name, uses: [], caps: [], langs: [], variants: [], status: 'supported',
+    featured: 100, size: 2 ** 30, text: name, ...extra });
+  const families = [
+    family('qwen', { uses: ['speech'], caps: ['clone', 'long'], langs: ['zh', 'en'], status: 'supported', featured: 6,
+      ranking: { source: 'huggingface', likes: 4000, released: '2026-01-10', commercial: 'yes' },
+      variants: [['cpp-qwen', { size: 2.5 * 2 ** 30 }]] }),
+    family('kokoro', { uses: ['speech'], caps: ['voices'], langs: ['en'], featured: 7,
+      ranking: { source: 'huggingface', likes: 7000, released: '2025-01-01', commercial: 'yes' },
+      variants: [['cpp-kokoro', { size: 2 ** 28 }]], size: 2 ** 28 }),
+    family('demucs', { uses: ['stems'], featured: 0, status: 'experimental',
+      ranking: { source: 'github', likes: 10000, released: '2019-11-01', commercial: 'no' },
+      variants: [['cpp-demucs', { size: 5 * 2 ** 30 }]], size: 5 * 2 ** 30 }),
   ];
-  const ids = (...args) => page.matchingPackages(variants, ...args).map(([id]) => id);
-  assert.deepEqual(ids('qwen3_tts_0_6b_base_bf16', '', 0), ['base']);
-  assert.deepEqual(ids('qwen3 bf16', 'zh', 4), ['base']);
-  assert.deepEqual(ids('', 'ar', 4), ['base']);
-  assert.deepEqual(ids('', 'fr', 0), []);
-  assert.deepEqual(ids('', 'zh', 1), []);
+  page.rankPopularity(families);
+  // A GitHub star count is not compared with Hugging Face likes: each site is ranked on its own.
+  assert.deepEqual(families.map(f => f.hot), [0.5, 1, 1]);
+  const filters = vm.runInContext('filters', page);
+  const shown = () => families.filter(f => page.familyMatches(f)).map(f => f.name);
+  assert.deepEqual(shown(), ['qwen', 'kokoro', 'demucs']);
+  filters.uses.add('speech');
+  filters.uses.add('stems');
+  assert.deepEqual(shown(), ['qwen', 'kokoro', 'demucs'], 'uses widen the list');
+  filters.caps.add('clone');
+  filters.caps.add('long');
+  assert.deepEqual(shown(), ['qwen'], 'abilities narrow it: every chosen ability is required');
+  filters.caps.clear();
+  filters.langs.add('zh');
+  assert.deepEqual(shown(), ['qwen']);
+  filters.langs.clear();
+  filters.sizes.add('s');
+  assert.deepEqual(shown(), ['kokoro']);
+  filters.sizes.clear();
+  filters.license.add('no');
+  assert.deepEqual(shown(), ['demucs']);
+  filters.license.clear();
+  filters.status.add('experimental');
+  assert.deepEqual(shown(), ['demucs']);
+  filters.status.clear();
+  filters.local = true;
+  page.inspection.audiocpp = ['cpp-kokoro'];
+  assert.deepEqual(shown(), ['kokoro']);
+  filters.local = false;
+  filters.query = 'qw';
+  assert.deepEqual(shown(), ['qwen']);
+  filters.query = '';
+  // Counts for a facet ignore that facet's own choice, so other options stay reachable.
+  filters.uses.clear();
+  filters.uses.add('stems');
+  assert.equal(page.familyMatches(families[0], 'uses'), true);
+  filters.uses.clear();
+  const order = key => [...families].sort(vm.runInContext('sorters', page)[key]).map(f => f.name);
+  assert.deepEqual(order('rec'), ['demucs', 'qwen', 'kokoro']);
+  assert.deepEqual(order('hot'), ['kokoro', 'demucs', 'qwen']);
+  assert.deepEqual(order('new'), ['qwen', 'kokoro', 'demucs']);
+  assert.deepEqual(order('small'), ['kokoro', 'qwen', 'demucs']);
 });

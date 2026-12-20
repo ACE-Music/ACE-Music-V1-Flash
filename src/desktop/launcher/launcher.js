@@ -146,7 +146,7 @@ function applyLanguage() {
   $('models').placeholder = t('models.placeholder');
   if (onboarding) {
     for (const tile of document.querySelectorAll('.package-tile')) tile.refresh();
-    languageFilter();
+    catalogText();
     showHardware();
     showPlan();
     showModels();
@@ -335,21 +335,33 @@ const modelNames = {
   'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
   supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
 };
-const tasks = ['music', 'tts', 'sfx', 'sep', 'other'];
-const featured = {
-  music: ['ace_music', 'ace_step', 'yue2', 'heartmula'],
-  tts: ['supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts'],
-  sfx: ['moss_soundeffect', 'stable_audio', 'controlfoley', 'minimax_h3'],
-  sep: ['htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'rosvot', 'muscriptor', 'dettato', 'soulx_singer', 'seed_vc'],
-  other: [],
-};
-// The Studio tab holds every model that works on a song's tracks: separation, transcription
-// to MIDI, voice conversion and singing synthesis. None of them starts the service.
+// One list for every audio.cpp family, found by what it is for, what it can do and how it
+// is licensed, and sorted by our picks, popularity, release date or size.
+const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts',
+  'moss_soundeffect', 'stable_audio', 'htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'rosvot',
+  'muscriptor', 'dettato', 'soulx_singer', 'seed_vc', 'controlfoley', 'minimax_h3'];
+// Studio models work on a song's tracks: separation, transcription to MIDI, voice conversion
+// and singing synthesis. None of them starts the service.
 const studioKinds = ['sep', 'midi', 'svc', 'svs'];
-const panelOf = kind => studioKinds.includes(kind) ? 'sep' : kind;
+const USE_COLORS = {
+  music: '#ff5c8a', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
+  sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', video: '#e879f9',
+  other: '#71717a',
+};
+const CAPABILITIES = {
+  speaker_reference: 'clone', voice_design: 'design', built_in_voices: 'voices', emotion_control: 'emotion',
+  style_control: 'style', long_form: 'long', lyrics: 'lyrics', instrumental: 'instrumental', multi_speaker: 'multi',
+  word_timestamps: 'timestamps', partial_results: 'streaming', singing: 'singing', prompt_editing: 'editing',
+};
+const SIZES = [['s', '< 1 GB', 0, 2 ** 30], ['m', '1–4 GB', 2 ** 30, 4 * 2 ** 30], ['l', '> 4 GB', 4 * 2 ** 30, Infinity]];
+const LICENSES = { yes: 'ok', conditional: 'conditional', no: 'nc' };
+const STATUSES = ['supported', 'experimental', 'community', 'testing'];
+// What the web page's "add a model" links ask for, as a filter.
+const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems' };
+const ANALYSIS = ['classify', 'diar', 'speaker', 'vad', 'wake_word', 'turn'];
 let implicitFlash = false;
-let currentTask = 'music';
-let expanded = false;
+let families = [];
+const filters = { uses: new Set(), caps: new Set(), langs: new Set(), sizes: new Set(), license: new Set(), status: new Set(), local: false, query: '', sort: 'rec' };
 
 function audioSelections() {
   return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
@@ -364,155 +376,313 @@ function playableModels() {
   ].filter(Boolean);
 }
 
-const grid = kind => $(kind === 'music' ? 'music-grid' : 'panel-' + kind);
-
 // Show only declared family languages. Keep unlabelled packages in the unfiltered list.
 function languageCodes(card) {
   if (!Array.isArray(card.languages)) return [];
   // Family specs mix locale tags, dialect names (ar-MSA) and free text.
   // Pass only the primary language to Intl, even for non-standard dialects.
-  return card.languages.flatMap(value => {
+  return [...new Set(card.languages.flatMap(value => {
     const match = /^([a-z]{2,3})(?:[-_][a-z]+)?$/i.exec(value);
     return match ? [match[1].toLowerCase()] : [];
-  });
+  }))];
 }
 
-function languageFilter() {
-  const menu = $('catalog-language');
-  const current = menu.value;
-  const codes = new Set();
-  for (const card of Object.values(onboarding.audio_models || {})) {
-    if (panelOf(card.kind) === currentTask) {
-      for (const code of languageCodes(card)) codes.add(code);
-    }
+// What a family is for. The package kind decides the Studio tools; the family's declared
+// tasks and capabilities decide the rest.
+function usesOf(card) {
+  const tasks = new Set(card.tasks || []);
+  const caps = card.capabilities || {};
+  if (card.kind === 'other' && tasks.has('sfx') && !tasks.has('music')) return ['video'];
+  const uses = new Set();
+  const byKind = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', midi: 'midi', svc: 'voice', svs: 'sing' };
+  if (byKind[card.kind]) uses.add(byKind[card.kind]);
+  if (!studioKinds.includes(card.kind)) {
+    if (tasks.has('music')) uses.add('music');
+    if (['tts', 'clone', 'design'].some(task => tasks.has(task))) uses.add('speech');
+    if (tasks.has('vc') || tasks.has('svc')) uses.add('voice');
   }
-  const names = new Intl.DisplayNames([language], { type: 'language' });
-  menu.replaceChildren(new Option(t('models.any_language'), ''));
-  for (const code of [...codes].sort()) menu.append(new Option(names.of(code) || code, code));
-  if (codes.has(current)) menu.value = current;
-  menu.hidden = !codes.size;
-  menu.setAttribute('aria-label', t('models.any_language'));
-  $('catalog-size').setAttribute('aria-label', t('models.any_size'));
+  if (tasks.has('asr') || tasks.has('align')) uses.add('asr');
+  if ((caps.s2s || []).includes('audio_enhancement')) uses.add('restore');
+  if (tasks.has('s2s') && (caps.s2s || []).includes('speaker_reference') && !tasks.has('vc') && !tasks.has('svc')) uses.add('chat');
+  if (ANALYSIS.some(task => tasks.has(task)) || (tasks.has('midi') && card.kind !== 'midi' && !uses.has('midi'))) uses.add('analysis');
+  if (!uses.size) uses.add('other');
+  return [...uses];
 }
 
-function matchingPackages(variants, query, lang, limit) {
-  return variants.filter(([id, card]) => {
-    if (lang && !languageCodes(card).includes(lang)) return false;
-    if (limit && (!card.size || card.size > limit * 2 ** 30)) return false;
-    const text = [id, card.package, card.title, card.label, card.repo].join(' ').toLowerCase();
-    return query.split(/\s+/).every(word => text.includes(word));
-  });
+function capabilitiesOf(card) {
+  return [...new Set(Object.values(card.capabilities || {}).flat().map(name => CAPABILITIES[name]).filter(Boolean))];
 }
 
-function filterCatalog() {
-  const cards = [...grid(currentTask).children];
-  const query = $('catalog-search').value.trim().toLowerCase();
-  const more = $('catalog-more');
-  const limit = currentTask === 'other' ? 0 : 4;
-  const all = expanded || !limit || cards.length <= limit;
-  $('cpp-library').hidden = !cards.length;
-  $('catalog-count').textContent = String(cards.length);
-  more.hidden = cards.length <= limit || !limit;
-  more.setAttribute('aria-expanded', String(all));
-  more.textContent = t(expanded ? 'models.less' : 'models.more');
-  $('catalog-search-row').hidden = !all || cards.length <= 4;
-  $('catalog-search').placeholder = t('models.search');
-  $('catalog-search').setAttribute('aria-label', t('models.search'));
-  let visible = 0;
-  cards.forEach((card, index) => {
-    const chosen = card.querySelector('input').checked;
-    const matches = card.filterPackages(query, $('catalog-language').value, Number($('catalog-size').value));
-    card.hidden = all ? !matches : index >= limit && !chosen;
-    if (!card.hidden) visible++;
-  });
-  $('catalog-empty').hidden = visible > 0;
-}
-
-function selectTask(task) {
-  currentTask = task;
-  $('catalog-language').value = '';
-  $('catalog-size').value = '';
-  languageFilter();
-  expanded = false;
-  $('catalog-search').value = '';
-  $('music-options').hidden = task !== 'music';
-  $('music-grid').hidden = task !== 'music';
-  for (const kind of tasks) {
-    const tab = $('tab-' + kind);
-    tab.setAttribute('aria-selected', String(kind === task));
-    tab.tabIndex = kind === task ? 0 : -1;
-    $('panel-' + kind).hidden = kind !== task;
+// Hugging Face likes and GitHub stars are on different scales: rank each within its site.
+function rankPopularity(list) {
+  for (const site of ['huggingface', 'github']) {
+    const ranked = list.filter(f => f.ranking?.source === site && f.ranking.likes != null)
+      .sort((a, b) => a.ranking.likes - b.ranking.likes);
+    ranked.forEach((family, index) => { family.hot = (index + 1) / ranked.length; });
   }
+}
+
+function familyMatches(family, skip) {
+  const f = filters;
+  if (skip !== 'uses' && f.uses.size && !family.uses.some(use => f.uses.has(use))) return false;
+  if (skip !== 'caps' && f.caps.size && ![...f.caps].every(cap => family.caps.includes(cap))) return false;
+  if (skip !== 'langs' && f.langs.size && !family.langs.some(code => f.langs.has(code))) return false;
+  if (skip !== 'sizes' && f.sizes.size && !family.variants.some(([, card]) =>
+    SIZES.some(([key, , low, high]) => f.sizes.has(key) && card.size >= low && card.size < high))) return false;
+  if (skip !== 'license' && f.license.size && !f.license.has(family.ranking?.commercial)) return false;
+  if (skip !== 'status' && f.status.size && !f.status.has(family.status)) return false;
+  if (f.local && !family.variants.some(([id]) => inspection?.audiocpp?.includes(id))) return false;
+  if (f.query && !f.query.split(/\s+/).every(word => family.text.includes(word))) return false;
+  return true;
+}
+
+const sorters = {
+  rec: (a, b) => a.featured - b.featured || (b.hot ?? -1) - (a.hot ?? -1),
+  hot: (a, b) => (b.hot ?? -1) - (a.hot ?? -1),
+  new: (a, b) => (b.ranking?.released || '').localeCompare(a.ranking?.released || ''),
+  small: (a, b) => a.size - b.size,
+};
+
+function chip(label, color, on, count, toggle) {
+  const button = element('button', 'chip' + (on ? ' on' : '') + (count === 0 && !on ? ' empty' : ''));
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(on));
+  if (color) {
+    button.style.setProperty('--tone', color);
+    button.append(element('i', 'dot'));
+  }
+  button.append(element('span', '', label));
+  if (count != null) button.append(element('em', '', String(count)));
+  button.onclick = toggle;
+  return button;
+}
+
+function flip(set, key) {
+  set.has(key) ? set.delete(key) : set.add(key);
   filterCatalog();
 }
 
-// One family per tile. Changing the package of a checked tile updates the
-// download and the startup choice together, without selecting another task.
-function familyCard(variants, active) {
+const languageName = code => {
+  try { return new Intl.DisplayNames([language], { type: 'language' }).of(code) || code; } catch { return code; }
+};
+
+function renderFilters() {
+  const uses = $('catalog-uses');
+  const base = families.filter(family => familyMatches(family, 'uses'));
+  uses.replaceChildren(chip(t('models.all'), '#f5f5f7', !filters.uses.size, base.length, () => { filters.uses.clear(); filterCatalog(); }));
+  for (const [use, color] of Object.entries(USE_COLORS)) {
+    if (!families.some(family => family.uses.includes(use))) continue;
+    const count = base.filter(family => family.uses.includes(use)).length;
+    uses.append(chip(t('models.use.' + use), color, filters.uses.has(use), count, () => flip(filters.uses, use)));
+  }
+  const facets = $('catalog-facets');
+  facets.replaceChildren();
+  const counted = (skip, test) => families.filter(family => familyMatches(family, skip) && test(family)).length;
+  const row = (label, chips) => {
+    if (!chips.length) return;
+    const line = element('div', 'chips');
+    line.append(...chips);
+    facets.append(element('span', 'facet-label', t(label)), line);
+  };
+  const present = list => list.filter(([, count, on]) => count > 0 || on);
+  row('models.facet.caps', present(Object.values(CAPABILITIES).map(cap =>
+    [cap, counted('caps', family => family.caps.includes(cap)), filters.caps.has(cap)]))
+    .map(([cap, count, on]) => chip(t('models.cap.' + cap), null, on, count, () => flip(filters.caps, cap))));
+  const spoken = {};
+  for (const family of families) for (const code of family.langs) spoken[code] = (spoken[code] || 0) + 1;
+  const common = Object.entries(spoken).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([code]) => code);
+  for (const code of filters.langs) if (!common.includes(code)) common.push(code);
+  row('models.facet.lang', common.map(code =>
+    chip(languageName(code), null, filters.langs.has(code), counted('langs', family => family.langs.includes(code)), () => flip(filters.langs, code))));
+  row('models.facet.size', SIZES.map(([key, label, low, high]) =>
+    chip(label, null, filters.sizes.has(key), counted('sizes', family => family.variants.some(([, card]) => card.size >= low && card.size < high)), () => flip(filters.sizes, key))));
+  row('models.facet.license', present(Object.keys(LICENSES).map(key =>
+    [key, counted('license', family => family.ranking?.commercial === key), filters.license.has(key)]))
+    .map(([key, count, on]) => chip(t('models.license.' + key), null, on, count, () => flip(filters.license, key))));
+  row('models.facet.status', present(STATUSES.map(key =>
+    [key, counted('status', family => family.status === key), filters.status.has(key)]))
+    .map(([key, count, on]) => chip(t('models.' + key), null, on, count, () => flip(filters.status, key))));
+  const local = element('button', 'switch' + (filters.local ? ' on' : ''));
+  local.type = 'button';
+  local.setAttribute('role', 'switch');
+  local.setAttribute('aria-checked', String(filters.local));
+  local.append(element('span', 'track'), element('span', '', t('models.only_local')));
+  local.onclick = () => { filters.local = !filters.local; filterCatalog(); };
+  const line = element('div', 'chips');
+  line.append(local);
+  facets.append(element('span', 'facet-label', t('models.facet.local')), line);
+}
+
+function renderActive() {
+  const box = $('catalog-active');
+  box.replaceChildren();
+  const add = (label, remove) => {
+    const tag = element('span', 'active-filter', label);
+    const close = element('button', '', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', t('models.clear') + ' · ' + label);
+    close.onclick = remove;
+    tag.append(close);
+    box.append(tag);
+  };
+  filters.uses.forEach(key => add(t('models.use.' + key), () => flip(filters.uses, key)));
+  filters.caps.forEach(key => add(t('models.cap.' + key), () => flip(filters.caps, key)));
+  filters.langs.forEach(key => add(languageName(key), () => flip(filters.langs, key)));
+  filters.sizes.forEach(key => add(SIZES.find(size => size[0] === key)[1], () => flip(filters.sizes, key)));
+  filters.license.forEach(key => add(t('models.license.' + key), () => flip(filters.license, key)));
+  filters.status.forEach(key => add(t('models.' + key), () => flip(filters.status, key)));
+  if (filters.local) add(t('models.only_local'), () => { filters.local = false; filterCatalog(); });
+  if (filters.query) add('“' + filters.query + '”', () => { filters.query = ''; $('catalog-search').value = ''; filterCatalog(); });
+  if (box.children.length > 1) {
+    const clear = element('button', 'link-button', t('models.clear'));
+    clear.type = 'button';
+    clear.onclick = () => {
+      for (const key of ['uses', 'caps', 'langs', 'sizes', 'license', 'status']) filters[key].clear();
+      filters.local = false;
+      filters.query = '';
+      $('catalog-search').value = '';
+      filterCatalog();
+    };
+    box.append(clear);
+  }
+  box.hidden = !box.children.length;
+}
+
+function filterCatalog() {
+  if (!families.length) return;
+  renderFilters();
+  renderActive();
+  const grid = $('cpp-grid');
+  const shown = families.filter(family => familyMatches(family)).sort(sorters[filters.sort]);
+  const before = new Set([...grid.children].filter(tile => !tile.hidden));
+  for (const family of families) family.tile.hidden = !shown.includes(family);
+  grid.append(...shown.map(family => family.tile));
+  shown.slice(0, 24).forEach((family, index) => {
+    family.tile.refresh();
+    if (!before.has(family.tile) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      family.tile.animate([{ opacity: 0, transform: 'translateY(8px) scale(.985)' }, { opacity: 1, transform: 'none' }],
+        { duration: 320, delay: index * 16, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+    }
+  });
+  shown.slice(24).forEach(family => family.tile.refresh());
+  $('catalog-count').textContent = t('models.count', { shown: shown.length, total: families.length });
+  $('catalog-empty').hidden = shown.length > 0;
+}
+
+function placeSortThumb() {
+  const sort = $('catalog-sort');
+  const on = sort.querySelector('[aria-checked="true"]');
+  if (!on || !on.offsetWidth) return;
+  const thumb = sort.querySelector('.thumb');
+  thumb.style.width = on.offsetWidth + 'px';
+  thumb.style.transform = `translateX(${on.offsetLeft - 3}px)`;
+}
+
+function setSort(key) {
+  filters.sort = key;
+  for (const button of $('catalog-sort').querySelectorAll('button')) {
+    button.setAttribute('aria-checked', String(button.dataset.sort === key));
+    button.tabIndex = button.dataset.sort === key ? 0 : -1;
+  }
+  placeSortThumb();
+  filterCatalog();
+}
+
+// One tile per family. Changing the package of a checked tile updates the
+// download and the startup choice together.
+function familyCard(family, active) {
+  const { variants } = family;
   const tile = element('div', 'package-tile');
+  tile.style.setProperty('--tone', USE_COLORS[family.uses[0]]);
   const label = element('label');
   const check = element('input');
   check.type = 'checkbox';
-  const title = element('strong');
-  const meta = element('span', 'package-info');
+  const head = element('span', 'tile-head');
+  const mark = element('span', 'tile-mark', (family.title.match(/[\p{L}\p{N}]/u) || ['?'])[0]);
+  mark.setAttribute('aria-hidden', 'true');
+  const names = element('span', 'tile-names');
+  const title = element('strong', '', family.title);
+  const badges = element('span', 'badges');
+  names.append(title, badges);
+  head.append(mark, names, check);
+  const description = element('span', 'tile-description', family.description);
+  const tags = element('span', 'tags');
+  const stats = element('span', 'stats figures');
   const menu = element('select');
   const link = element('a', 'package-link', '↗');
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   const rank = ([id, card]) => {
     if (id === active) return 0;
-    if (['flash-q4','supertonic','moss-sfx'].includes(id)) return 1;
+    if (['flash-q4', 'supertonic', 'moss-sfx'].includes(id)) return 1;
     if (card.download_only) return 5;
     if (card.recommended) return 2;
     return id.includes('q8_0') ? 3 : 4;
   };
   variants.sort((a, b) => rank(a) - rank(b));
   const first = variants[0][1];
-  title.textContent = first.title;
   for (const [id, card] of variants) {
     const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
-    menu.append(new Option(variant, id));
+    menu.append(new Option(variant + (card.size ? ' · ' + amount(card.size) : ''), id));
     modelNames[id] = card.label + ' · audio.cpp';
   }
   function updatePackage() {
     const card = onboarding.audio_models[menu.value];
     check.id = menu.value;
-    menu.setAttribute('aria-label', first.title + ' · ' + t('step.models'));
+    check.setAttribute('aria-label', family.title);
+    menu.setAttribute('aria-label', family.title + ' · ' + t('step.models'));
     menu.title = card.label;
     link.href = 'https://huggingface.co/' + card.repo;
     link.title = card.repo;
-    link.setAttribute('aria-label', card.title + ' · Hugging Face');
-    meta.textContent = [card.download_only ? t('models.files_only') : card.backend.toUpperCase(),
-      card.size ? amount(card.size) : card.format.toUpperCase(),
-      ['experimental', 'community', 'testing'].includes(card.status) ? t('models.' + card.status) : '',
-      card.gated ? t('models.access') : ''].filter(Boolean).join(' · ');
+    link.setAttribute('aria-label', family.title + ' · Hugging Face');
+    tags.replaceChildren();
+    for (const use of family.uses) {
+      const tag = element('span', 'use', t('models.use.' + use));
+      tag.style.setProperty('--tone', USE_COLORS[use]);
+      tags.append(tag);
+    }
+    for (const cap of family.caps.slice(0, 4)) tags.append(element('span', '', t('models.cap.' + cap)));
+    if (family.langs.length) {
+      tags.append(element('span', '', family.langs.length > 3
+        ? t('models.languages_n', { count: family.langs.length }) : family.langs.map(languageName).join(' · ')));
+    }
+    const ranking = family.ranking || {};
+    const have = variants.some(([id]) => inspection?.audiocpp?.includes(id));
+    const badge = (text, kind) => element('span', 'badge ' + kind, text);
+    badges.replaceChildren(...[
+      family.fresh && badge(t('models.new'), 'new'),
+      have && badge(t('models.downloaded'), 'have'),
+      LICENSES[ranking.commercial] && badge(t('models.license.' + ranking.commercial), LICENSES[ranking.commercial]),
+      ['experimental', 'community', 'testing'].includes(card.status) && badge(t('models.' + card.status), 'plain'),
+      card.download_only && badge(t('models.files_only'), 'plain'),
+      card.gated && badge(t('models.access'), 'plain'),
+    ].filter(Boolean));
+    stats.replaceChildren(...[
+      ranking.likes != null && element('span', '', (ranking.source === 'github' ? '★ ' : '♥ ') + compact(ranking.likes)),
+      ranking.released && element('span', '', t('models.released', { date: month(ranking.released) })),
+      card.size && element('span', '', amount(card.size)),
+      element('span', 'backend', card.download_only ? '' : card.backend.toUpperCase()),
+    ].filter(Boolean));
+    tile.classList.toggle('chosen', check.checked);
   }
-  check.checked = menu.value === active;
+  check.checked = variants.some(([id]) => id === active);
+  if (check.checked) menu.value = active;
   menu.onchange = event => {
     event.stopPropagation();
     updatePackage();
     if (check.checked) check.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  tile.filterPackages = (query, lang, limit) => {
-    const matches = matchingPackages(variants, query, lang, limit);
-    const ids = new Set(matches.map(([id]) => id));
-    // Filtering must never change an existing download. Keep its option visible
-    // until the user deliberately chooses a replacement in the same family.
-    for (const option of menu.options) {
-      option.hidden = !ids.has(option.value) && !(check.checked && option.selected);
-    }
-    if (!check.checked && matches.length && !ids.has(menu.value)) {
-      menu.value = matches[0][0];
-      updatePackage();
-    }
-    return matches.length > 0;
-  };
+  check.addEventListener('change', () => tile.classList.toggle('chosen', check.checked));
   tile.refresh = updatePackage;
   updatePackage();
-  label.append(check, title, meta);
+  label.append(head, description, tags, stats);
   tile.append(label, menu, link);
   return tile;
 }
+
+// A release month in the page's language, from an ISO date.
+const month = iso => new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso));
+const compact = number => new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(number);
 
 function setupAudioCards(saved, explicit) {
   const catalog = onboarding.audio_models || {};
@@ -521,24 +691,50 @@ function setupAudioCards(saved, explicit) {
   implicitFlash = !explicit && (!onboarding.settings.onboarded || Boolean(requested)) && $('flash').checked;
   if (active) $('flash').checked = false;
   $('startup-model').replaceChildren();
-  for (const kind of tasks) {
-    const groups = new Map();
-    for (const [id, card] of Object.entries(catalog)) {
-      if (panelOf(card.kind) !== kind || !card.family) continue;
-      if (!groups.has(card.family)) groups.set(card.family, []);
-      groups.get(card.family).push([id, card]);
-    }
-    const order = family => {
-      const index = featured[kind].indexOf(family);
-      return index < 0 ? 100 : index;
-    };
-    const families = [...groups].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b));
-    grid(kind).replaceChildren(...families.map(([, variants]) => familyCard(variants, active)));
-    $('tab-' + kind).hidden = kind !== 'music' && !families.length;
+  const groups = new Map();
+  for (const [id, card] of Object.entries(catalog)) {
+    if (!card.family) continue;
+    if (!groups.has(card.family)) groups.set(card.family, []);
+    groups.get(card.family).push([id, card]);
   }
-  $('model-tabs').hidden = tasks.slice(1).every(kind => $('tab-' + kind).hidden);
-  const task = tasks.includes(requested) && !$('tab-' + requested).hidden ? requested : panelOf(catalog[active]?.kind);
-  selectTask(task || 'music');
+  const fetched = onboarding.rankings_date ? new Date(onboarding.rankings_date) : null;
+  families = [];
+  [...groups].forEach(([name, variants]) => {
+    const card = variants.find(([, c]) => c.recommended)?.[1] || variants[0][1];
+    const family = {
+      name, variants, title: card.title, description: card.description || '', status: card.status,
+      ranking: card.ranking, uses: usesOf(card), caps: capabilitiesOf(card),
+      langs: languageCodes(card), size: Math.min(...variants.map(([, c]) => c.size || Infinity)),
+      featured: featured.includes(name) ? featured.indexOf(name) : 100,
+    };
+    // New: added to audio.cpp within a month of when the rankings were fetched.
+    family.fresh = Boolean(fetched && card.ranking?.added && (fetched - new Date(card.ranking.added)) / 864e5 <= 30);
+    families.push(family);
+    return family;
+  });
+  catalogText();
+  rankPopularity(families);
+  for (const family of families) family.tile = familyCard(family, active);
+  $('cpp-grid').replaceChildren(...families.map(family => family.tile));
+  $('cpp-library').hidden = !families.length;
+  filters.uses.clear();
+  if (TASK_USES[requested]) filters.uses.add(TASK_USES[requested]);
+  setSort(filters.sort);
+  if (requested && TASK_USES[requested]) requestAnimationFrame(() => $('cpp-library').scrollIntoView({ block: 'start' }));
+}
+
+// Words that depend on the page's language: search terms, placeholders and the note.
+function catalogText() {
+  for (const family of families) {
+    family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo]),
+      ...family.uses.map(use => t('models.use.' + use)), ...family.caps.map(cap => t('models.cap.' + cap)),
+      ...family.langs.map(languageName)].join(' ').toLowerCase();
+  }
+  $('catalog-note').textContent = onboarding.rankings_date ? t('models.popularity', { date: onboarding.rankings_date }) : '';
+  $('catalog-search').placeholder = t('models.search');
+  $('catalog-search').setAttribute('aria-label', t('models.search'));
+  $('catalog-sort').setAttribute('aria-label', t('models.sort'));
+  requestAnimationFrame(placeSortThumb);
 }
 
 function refreshStartup(preferred) {
@@ -557,17 +753,12 @@ function refreshStartup(preferred) {
   }
   const summary = $('selected-models');
   summary.replaceChildren();
-  summary.hidden = !audio.length && currentTask === 'music';
+  summary.hidden = !audio.length;
   for (const id of [...selected.filter(id => !audio.includes(id)), ...audio]) {
     const item = element('button', '', modelNames[id] + '  ×');
     item.type = 'button';
     item.onclick = () => $({ 'ace-step-1.5': 'step15', 'ace-step-1.0': 'step10' }[id] || id).click();
     summary.append(item);
-  }
-  for (const kind of tasks) {
-    const count = grid(kind).querySelectorAll('input:checked').length +
-      (kind === 'music' ? $('panel-music').querySelectorAll('input:checked').length : 0);
-    $('tab-' + kind).querySelector('.tab-count').textContent = count || '';
   }
   filterCatalog();
 }
@@ -867,33 +1058,28 @@ $('download-stop').addEventListener('click', () => invoke('stop_download'));
 const changed = () => { failure = null; askOffer(); };
 document.querySelectorAll('input[name="source"]').forEach((input) => input.addEventListener('change', changed));
 $('token').addEventListener('change', changed);
-$('catalog-search').addEventListener('input', filterCatalog);
-for (const id of ['catalog-language', 'catalog-size']) {
-  $(id).addEventListener('change', filterCatalog);
-}
-$('catalog-more').onclick = () => {
-  expanded = !expanded;
-  $('catalog-search').value = '';
-  $('catalog-language').value = '';
-  $('catalog-size').value = '';
+$('catalog-search').addEventListener('input', event => {
+  filters.query = event.target.value.trim().toLowerCase();
   filterCatalog();
-  if (expanded) $('catalog-search').focus({ preventScroll: true });
-};
-for (const kind of tasks) {
-  const tab = $('tab-' + kind);
-  tab.addEventListener('click', () => { selectTask(kind); showModels(); });
-  tab.addEventListener('keydown', (event) => {
-    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const visible = tasks.filter(name => !$('tab-' + name).hidden);
-    const forward = (event.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
-    const next = visible[(visible.indexOf(kind) + (forward ? 1 : -1) + visible.length) % visible.length];
-    const target = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible.at(-1) : next;
-    selectTask(target);
-    showModels();
-    $('tab-' + target).focus();
-  });
-}
+});
+$('catalog-sort').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button) setSort(button.dataset.sort);
+});
+$('catalog-sort').addEventListener('keydown', event => {
+  if (!['ArrowRight', 'ArrowLeft'].includes(event.key)) return;
+  event.preventDefault();
+  const keys = Object.keys(sorters);
+  const forward = (event.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
+  setSort(keys[(keys.indexOf(filters.sort) + (forward ? 1 : -1) + keys.length) % keys.length]);
+  $('catalog-sort').querySelector('[aria-checked="true"]').focus();
+});
+$('catalog-filters').addEventListener('click', () => {
+  const open = $('catalog-facets').hidden;
+  $('catalog-facets').hidden = !open;
+  $('catalog-filters').setAttribute('aria-expanded', String(open));
+});
+addEventListener('resize', placeSortThumb);
 $('components').addEventListener('change', ({ target }) => {
   if (target.id === 'startup-model' || target.id.startsWith('catalog-')) return;
   // On first install, picking speech alone should not download Flash as well.

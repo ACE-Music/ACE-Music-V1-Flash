@@ -102,24 +102,7 @@
           </div>
           <fieldset id="components">
             <legend id="models-label" data-text="step.models"></legend>
-            <div id="model-tabs" role="tablist" aria-labelledby="models-label" hidden>
-              <button type="button" id="tab-music" role="tab" aria-controls="panel-music">
-                <span data-text="models.music"></span><span class="tab-count"></span>
-              </button>
-              <button type="button" id="tab-tts" role="tab" aria-controls="panel-tts">
-                <span data-text="models.tts"></span><span class="tab-count"></span>
-              </button>
-              <button type="button" id="tab-sfx" role="tab" aria-controls="panel-sfx">
-                <span data-text="models.sfx"></span><span class="tab-count"></span>
-              </button>
-              <button type="button" id="tab-sep" role="tab" aria-controls="panel-sep">
-                <span data-text="models.sep"></span><span class="tab-count"></span>
-              </button>
-              <button type="button" id="tab-other" role="tab" aria-controls="panel-other">
-                <span data-text="models.other"></span><span class="tab-count"></span>
-              </button>
-            </div>
-            <div id="panel-music" role="tabpanel" aria-labelledby="tab-music">
+            <div id="panel-music">
               <div class="source-head">
                 <strong>ACE Music</strong><span data-text="models.native"></span>
               </div>
@@ -195,27 +178,30 @@
               <p id="sheet-info" class="hint" data-text="models.sheet" hidden></p>
             </div>
             <section id="cpp-library" hidden>
-              <div class="source-head">
-                <strong dir="ltr">audio.cpp</strong>
-                <span id="catalog-count"></span>
-                <button type="button" id="catalog-more" aria-expanded="false" data-text="models.more"></button>
+              <div class="library-head">
+                <h3 dir="ltr">audio.cpp</h3>
+                <span id="catalog-count" class="figures" aria-live="polite"></span>
+                <label class="catalog-search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input id="catalog-search" type="search" autocomplete="off" spellcheck="false">
+                </label>
+                <div id="catalog-sort" class="segmented" role="radiogroup">
+                  <span class="thumb" aria-hidden="true"></span>
+                  <button type="button" role="radio" data-sort="rec" data-text="models.sort.rec"></button>
+                  <button type="button" role="radio" data-sort="hot" data-text="models.sort.hot"></button>
+                  <button type="button" role="radio" data-sort="new" data-text="models.sort.new"></button>
+                  <button type="button" role="radio" data-sort="small" data-text="models.sort.small"></button>
+                </div>
               </div>
-              <div id="catalog-search-row" hidden>
-                <input id="catalog-search" type="search" autocomplete="off" spellcheck="false">
-                <select id="catalog-language"></select>
-                <select id="catalog-size">
-                  <option value="" data-text="models.any_size"></option>
-                  <option value="1">≤ 1 GiB</option>
-                  <option value="4">≤ 4 GiB</option>
-                  <option value="8">≤ 8 GiB</option>
-                </select>
-              </div>
-              <div id="music-grid" class="package-grid"></div>
-              <div id="panel-tts" role="tabpanel" aria-labelledby="tab-tts" class="package-grid" hidden></div>
-              <div id="panel-sfx" role="tabpanel" aria-labelledby="tab-sfx" class="package-grid" hidden></div>
-              <div id="panel-sep" role="tabpanel" aria-labelledby="tab-sep" class="package-grid" hidden></div>
-              <div id="panel-other" role="tabpanel" aria-labelledby="tab-other" class="package-grid" hidden></div>
+              <div id="catalog-uses" class="chips"></div>
+              <button type="button" id="catalog-filters" class="link-button" aria-expanded="false" aria-controls="catalog-facets">
+                <span data-text="models.filters"></span><span class="caret" aria-hidden="true"></span>
+              </button>
+              <div id="catalog-facets" class="facets" hidden></div>
+              <div id="catalog-active" class="active-filters"></div>
+              <div id="cpp-grid" class="package-grid"></div>
               <p id="catalog-empty" class="hint" data-text="models.empty" hidden></p>
+              <p id="catalog-note" class="hint"></p>
             </section>
             <div id="selected-models" hidden></div>
             <details id="package-licenses" hidden>

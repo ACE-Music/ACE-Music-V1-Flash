@@ -334,7 +334,9 @@ fn add_package(
         let card = json!({"kind":kind,"family":family,"title":spec["display_name"],"status":spec["status"],
             "languages":spec["languages"],"package":id,"size":size,"label":p["display_name"],"format":p["format"],"backend":device,
             "repo":repository,"recommended":spec["ui"]["recommended_package"]==id || p["default"]==true,
-            "download_only":recipe.is_none(),"gated":p["download"]["gated"].as_bool().unwrap_or(spec["package_defaults"]["download"]["gated"]==true)});
+            "download_only":recipe.is_none(),"gated":p["download"]["gated"].as_bool().unwrap_or(spec["package_defaults"]["download"]["gated"]==true),
+            "description":spec["description"],"tasks":spec["tasks"],"capabilities":spec["capabilities"],
+            "ranking":rankings()["families"][family]});
         items.insert(
             key,
             Package {
@@ -387,6 +389,21 @@ fn load(manifest: &Path) -> Result<BTreeMap<String, Package>> {
         }
     }
     Ok(items)
+}
+
+/// Popularity, release dates and commercial terms of each family, written by
+/// src/tools/audiocpp/write_rankings.py. A family missing here still appears in Setup.
+fn rankings() -> &'static Value {
+    static RANKINGS: OnceLock<Value> = OnceLock::new();
+    RANKINGS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../tools/audiocpp/rankings.json"))
+            .expect("rankings.json is valid JSON")
+    })
+}
+
+/// When the rankings were fetched, for the page's note.
+pub fn rankings_date() -> Value {
+    rankings()["fetched"].clone()
 }
 
 fn catalog() -> &'static BTreeMap<String, Package> {
