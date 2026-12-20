@@ -182,7 +182,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi が応答せず、ディスプレイアダプターに AMD のものもありません",
     "error.no_gpu.linux": "nvidia-smi が応答せず、/sys/class/drm にも AMD のカードがありません",
     "error.verify": "Python 環境の確認に失敗しました: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "ネットワーク診断",
+    "studio.probing": "GitHub / HuggingFace / HF Mirror / ModelScope を確認中...",
+    "studio.probe_rec": "推奨: {source}"
   },
   "ko": {
     "step.computer": "이 컴퓨터",
@@ -365,7 +368,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi가 응답하지 않았고 디스플레이 어댑터에도 AMD 어댑터가 없습니다",
     "error.no_gpu.linux": "nvidia-smi가 응답하지 않았고 /sys/class/drm에도 AMD 카드가 없습니다",
     "error.verify": "Python 환경 확인에 실패했습니다: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "네트워크 점검",
+    "studio.probing": "GitHub / HuggingFace / HF Mirror / ModelScope 확인 중...",
+    "studio.probe_rec": "권장: {source}"
   },
   "es": {
     "step.computer": "Este equipo",
@@ -548,7 +554,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi no respondió y no hay ningún adaptador AMD entre los adaptadores de pantalla",
     "error.no_gpu.linux": "nvidia-smi no respondió y no hay ninguna tarjeta AMD en /sys/class/drm",
     "error.verify": "Falló la verificación del entorno de Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "Probar red",
+    "studio.probing": "Probando GitHub / HuggingFace / HF Mirror / ModelScope...",
+    "studio.probe_rec": "Recomendado: {source}"
   },
   "fr": {
     "step.computer": "Cet ordinateur",
@@ -731,7 +740,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi n'a pas répondu et aucun adaptateur AMD ne figure parmi les cartes graphiques",
     "error.no_gpu.linux": "nvidia-smi n'a pas répondu et aucune carte AMD ne figure dans /sys/class/drm",
     "error.verify": "La vérification de l'environnement Python a échoué : {detail}",
-    "error.cause": "{message} : {cause}"
+    "error.cause": "{message} : {cause}",
+    "studio.probe_net": "Tester le réseau",
+    "studio.probing": "Test de GitHub / HuggingFace / HF Mirror / ModelScope...",
+    "studio.probe_rec": "Recommandé : {source}"
   },
   "pt-BR": {
     "step.computer": "Este computador",
@@ -914,7 +926,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "o nvidia-smi não respondeu e não há nenhum adaptador AMD entre os adaptadores de vídeo",
     "error.no_gpu.linux": "o nvidia-smi não respondeu e não há nenhuma placa AMD em /sys/class/drm",
     "error.verify": "A verificação do ambiente Python falhou: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "Testar rede",
+    "studio.probing": "Testando GitHub / HuggingFace / HF Mirror / ModelScope...",
+    "studio.probe_rec": "Recomendado: {source}"
   },
   "ru": {
     "step.computer": "Этот компьютер",
@@ -1097,7 +1112,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi не ответил, а среди видеоадаптеров нет AMD",
     "error.no_gpu.linux": "nvidia-smi не ответил, а в /sys/class/drm нет карты AMD",
     "error.verify": "Не удалось проверить окружение Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "Проверить сеть",
+    "studio.probing": "Проверка GitHub / HuggingFace / HF Mirror / ModelScope...",
+    "studio.probe_rec": "Рекомендуется: {source}"
   },
   "ar": {
     "step.computer": "هذا الحاسوب",
@@ -1280,7 +1298,10 @@ const launcherTranslations = {
     "error.no_gpu.windows": "لم يستجب nvidia-smi، ولا يوجد محوّل AMD بين محوّلات العرض",
     "error.no_gpu.linux": "لم يستجب nvidia-smi، ولا توجد بطاقة AMD في /sys/class/drm",
     "error.verify": "فشل التحقق من بيئة Python: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "فحص الشبكة",
+    "studio.probing": "جارٍ فحص GitHub / HuggingFace / HF Mirror / ModelScope...",
+    "studio.probe_rec": "الموصى به: {source}"
   },
   "hi": {
     "step.computer": "यह कंप्यूटर",
@@ -1463,6 +1484,9 @@ const launcherTranslations = {
     "error.no_gpu.windows": "nvidia-smi ने जवाब नहीं दिया और डिस्प्ले एडैप्टर में कोई AMD एडैप्टर नहीं है",
     "error.no_gpu.linux": "nvidia-smi ने जवाब नहीं दिया और /sys/class/drm में कोई AMD कार्ड नहीं है",
     "error.verify": "Python एनवायरनमेंट की जाँच विफल हुई: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.probe_net": "नेटवर्क जाँचें",
+    "studio.probing": "GitHub / HuggingFace / HF Mirror / ModelScope जाँचा जा रहा है...",
+    "studio.probe_rec": "अनुशंसित: {source}"
   }
 };

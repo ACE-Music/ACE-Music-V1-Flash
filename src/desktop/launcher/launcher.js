@@ -1007,6 +1007,19 @@ $('begin').addEventListener('click', () =>
 $('retry').addEventListener('click', () => begin('begin_setup'));
 $('change').addEventListener('click', () => showWizard().catch((error) => showError(String(error))));
 
+const opsStatus = $('studio-ops-status');
+$('studio-probe-net')?.addEventListener('click', async () => {
+  opsStatus.textContent = t('studio.probing');
+  try {
+    const res = await invoke('probe_network');
+    const summary = res.targets.map((item) => `${item.name}: ${item.ok ? `${item.latency_ms}ms` : 'ERR'}`).join(' · ');
+    const rec = t('studio.probe_rec', { source: res.recommended_source });
+    opsStatus.textContent = `${summary} → ${rec}${res.recommended_hf_endpoint ? ` (${res.recommended_hf_endpoint})` : ''}`;
+  } catch (err) {
+    opsStatus.textContent = String(err);
+  }
+});
+
 // The steps are shown the first time, and whenever the menu asks for them ("#setup").
 // Afterwards, and when a service is already running, the page goes straight to it.
 applyLanguage();
