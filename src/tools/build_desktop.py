@@ -93,7 +93,7 @@ def main():
         package = args.audiocpp_dir.resolve()
         metadata = json.loads((package / "build.json").read_text())
         if (target not in ENGINES or metadata["backend"] != ENGINES[target][0]
-                or metadata["revision"] != "97ec89001d49c9b51e4f15d659e5175195c04af7"):
+                or metadata["revision"] != "d6a633d1fdc0c5f88f9df385750b305dadf95528"):
             parser.error("Expected the pinned audio.cpp build for the target platform")
         families = set(metadata["families"].split(","))
         if not {"ace_music", "supertonic", "moss_soundeffect"} <= families:

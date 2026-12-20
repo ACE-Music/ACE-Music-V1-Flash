@@ -24,7 +24,7 @@ Python 3.11 이상, Git, CMake 3.20 이상, Ninja와 GPU용 C++ 개발 환경이
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-설치 도구는 [고정 커밋](https://github.com/0xShug0/audio.cpp/commit/97ec89001d49c9b51e4f15d659e5175195c04af7)을 빌드하고 모델의 SHA-256을 검사하며 기존 설정을 유지합니다. Flash는 `flash-q8`과 `flash-f16`도 제공합니다. Supertonic은 CPU를 사용합니다. [Flash 패치](../../../../src/tools/audiocpp/natural-duration.patch)는 길이가 비어 있으면 모델이 곡 길이를 계획하고 종료 토큰까지 생성하도록 합니다. 이 기능이 없는 빌드에서는 Flash 길이를 직접 지정해야 합니다. 다른 모델은 각자의 기본값을 사용합니다.
+설치 도구는 [고정 커밋](https://github.com/0xShug0/audio.cpp/commit/d6a633d1fdc0c5f88f9df385750b305dadf95528)을 빌드하고 모델의 SHA-256을 검사하며 기존 설정을 유지합니다. Flash는 `flash-q8`과 `flash-f16`도 제공합니다. Supertonic은 CPU를 사용합니다. [Flash 패치](../../../../src/tools/audiocpp/natural-duration.patch)는 길이가 비어 있으면 모델이 곡 길이를 계획하고 종료 토큰까지 생성하도록 합니다. 이 기능이 없는 빌드에서는 Flash 길이를 직접 지정해야 합니다. 다른 모델은 각자의 기본값을 사용합니다.
 
 ## 업데이트 및 복원
 
@@ -34,7 +34,7 @@ python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/
 python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 ~~~
 
-각 버전은 `~/.local/share/acemusic/audiocpp/<앞 12자>`에 별도로 설치됩니다. 설정의 고급 항목에서 추론 백엔드를 **audio.cpp**로 선택하고 **audio.cpp 버전**을 펼치세요. 빌드와 모델을 선택한 후 저장하고 서비스를 다시 시작하세요. 권장 버전으로 복원하려면 `97ec89001d49`를 선택하세요. 같은 커밋으로 다른 구성을 만들려면 `--build-id`를 지정하세요. 선택한 빌드는 모델, 장치, `/v1/models?include_params=true`와 생성 API를 지원해야 합니다. 표시되는 설정은 버전에 따라 달라집니다.
+각 버전은 `~/.local/share/acemusic/audiocpp/<앞 12자>`에 별도로 설치됩니다. 설정의 고급 항목에서 추론 백엔드를 **audio.cpp**로 선택하고 **audio.cpp 버전**을 펼치세요. 빌드와 모델을 선택한 후 저장하고 서비스를 다시 시작하세요. 권장 버전으로 복원하려면 `d6a633d1fdc0`를 선택하세요. 같은 커밋으로 다른 구성을 만들려면 `--build-id`를 지정하세요. 선택한 빌드는 모델, 장치, `/v1/models?include_params=true`와 생성 API를 지원해야 합니다. 표시되는 설정은 버전에 따라 달라집니다.
 
 ## 호환 모델 추가
 

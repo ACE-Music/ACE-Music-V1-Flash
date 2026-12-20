@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const PIN: &str = "97ec89001d49";
+pub const PIN: &str = "d6a633d1fdc0";
 pub const SERVER: &str = if cfg!(windows) {
     "audiocpp_server.exe"
 } else {

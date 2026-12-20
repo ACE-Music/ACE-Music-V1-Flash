@@ -24,7 +24,7 @@ Apple 芯片 Mac 默认提供 Metal 引擎，Windows 和 Linux 提供通用 CPU 
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/97ec89001d49c9b51e4f15d659e5175195c04af7)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。
+工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/d6a633d1fdc0c5f88f9df385750b305dadf95528)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。
 
 ## 更新或回退
 
@@ -34,7 +34,7 @@ python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/
 python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 ~~~
 
-各版本并排安装在 `~/.local/share/acemusic/audiocpp/<提交号前 12 位>`。打开设置，展开 **高级 · 推理后端**，选择 **audio.cpp**，再展开 **audio.cpp 版本**。选好版本和模型，保存并重启服务。回退时选 `97ec89001d49`。同一提交有不同编译配置时，使用 `--build-id` 另取名称。自选版本需要支持对应模型和设备、`/v1/models?include_params=true` 以及生成接口。显示的参数会跟随版本能力变化。
+各版本并排安装在 `~/.local/share/acemusic/audiocpp/<提交号前 12 位>`。打开设置，展开 **高级 · 推理后端**，选择 **audio.cpp**，再展开 **audio.cpp 版本**。选好版本和模型，保存并重启服务。回退时选 `d6a633d1fdc0`。同一提交有不同编译配置时，使用 `--build-id` 另取名称。自选版本需要支持对应模型和设备、`/v1/models?include_params=true` 以及生成接口。显示的参数会跟随版本能力变化。
 
 ## 添加兼容模型
 

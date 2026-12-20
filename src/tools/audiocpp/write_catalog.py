@@ -15,7 +15,10 @@ from install import PIN, UPSTREAM
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "docs/catalog/models.md"
 SOURCE = UPSTREAM.removesuffix(".git") + "/blob/" + PIN
-TASKS = {"music": "Songs", "tts": "Speech", "sfx": "Sounds", "sep": "Stems", "other": "Other"}
+TASKS = {
+    "music": "Songs", "tts": "Speech", "sfx": "Sounds", "sep": "Stems", "midi": "MIDI",
+    "svc": "Voice conversion", "svs": "Singing synthesis", "other": "Other",
+}
 # Original model cards can differ from the distributor's summary. Recheck on upgrades.
 CONFLICTS = {
     "underdog_bark3": "Original model cards say CC-BY-NC-4.0. The conversion index says CC-BY-4.0.",
@@ -66,7 +69,7 @@ def render(cards, upstream):
     lines = [
         "# Model packages and licenses", "",
         f"Setup lists {len(tasks)} distinct packages across {len(grouped)} families. "
-        "Search for a package ID in **More models**. A task means the app has a generation or separation recipe. "
+        "Search for a package ID in **More models**. A task means the app has a generation recipe or a Studio tool for it. "
         "Hardware, access approval and dependencies still matter. Download-only packages have no generation form.", "",
         f"[audio.cpp {PIN[:12]}]({SOURCE}/LICENSE) uses Apache-2.0. "
         f"This index adapts its [weight references and restrictions]({SOURCE}/docs/model_licenses.md) "

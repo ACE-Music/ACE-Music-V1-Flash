@@ -18,7 +18,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 CATALOG = json.loads((HERE / "catalog.json").read_text(encoding="utf-8"))
 UPSTREAM = "https://github.com/0xShug0/audio.cpp.git"
-PIN = "97ec89001d49c9b51e4f15d659e5175195c04af7"
+PIN = "d6a633d1fdc0c5f88f9df385750b305dadf95528"
 FAMILIES = "full"
 DEVICES = ("cpu", "cuda", "metal", "hip", "vulkan")
 SERVER = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"

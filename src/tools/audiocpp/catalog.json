@@ -5,7 +5,7 @@
       "kind": "sep",
       "license": "Apache-2.0 as listed by the GGUF repository; the checkpoint's source is undocumented"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf",
     "sha256": "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc",
     "size": 172533760
   },
@@ -15,7 +15,7 @@
       "kind": "sep",
       "license": "Unclear: weight license not stated by the checkpoint's publisher"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf",
     "sha256": "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c",
     "size": 188281088
   },
@@ -25,7 +25,7 @@
       "kind": "sep",
       "license": "Apache-2.0"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/DBS-GGUF/dbs-bsrnn-dnr-f32.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/DBS-GGUF/dbs-bsrnn-dnr-f32.gguf",
     "sha256": "71fb7e90bda319abdcccd40d25e6a1d37db9dbf30d39a328e98e1028850799d4",
     "size": 18912928
   },
@@ -65,7 +65,7 @@
       "kind": "sep",
       "license": "MIT (Meta Demucs)"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/HTDemucs-GGUF/htdemucs-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/HTDemucs-GGUF/htdemucs-q8_0.gguf",
     "sha256": "b0f532ac6e5f373aeb11fa0df73253251e133832d9c8b9942dc58f50bc5b4388",
     "size": 61940768
   },
@@ -75,7 +75,7 @@
       "kind": "sep",
       "license": "MIT (Meta Demucs)"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf",
     "sha256": "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d",
     "size": 42477600
   },
@@ -85,7 +85,7 @@
       "kind": "sep",
       "license": "MIT"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/Mel-Band-RoFormer-GGUF/mel-band-roformer-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Mel-Band-RoFormer-GGUF/mel-band-roformer-q8_0.gguf",
     "sha256": "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd",
     "size": 251748928
   },
@@ -94,7 +94,7 @@
       "family": "moss_soundeffect",
       "kind": "sfx"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf",
     "sha256": "99feab80176e5fdd178aa005fa5e4079f8f6a8c45e576b8c4b48f26981ce63a1",
     "size": 4001175520
   },
@@ -104,8 +104,79 @@
       "kind": "tts",
       "backend": "cpu"
     },
-    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/Supertonic-3-GGUF/supertonic-3-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Supertonic-3-GGUF/supertonic-3-q8_0.gguf",
     "sha256": "9edd05cf92feab49c6b29721d14c86566459dca7f4a6eeb99306372cdce03697",
     "size": 454076228
+  },
+  "dettato": {
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Dettato-GGUF/dettato-f16.gguf",
+    "size": 75177344,
+    "sha256": "cf43934f7b55d8e09b0d65bd2a5a86d63d9849c0aeb7df8b07364a4e45fb36e5",
+    "recipe": {
+      "family": "dettato",
+      "kind": "midi",
+      "license": "Apache-2.0",
+      "sample_rate": 44100
+    }
+  },
+  "muscriptor": {
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/MuScriptor-Small-GGUF/muscriptor-small-f32.gguf",
+    "size": 411908672,
+    "sha256": "4bff6f1c45b445e144c176434fbe27614ad6c4686e03f99ee11b17e15163fba2",
+    "recipe": {
+      "family": "muscriptor",
+      "kind": "midi",
+      "license": "CC-BY-NC-4.0 (non-commercial)"
+    }
+  },
+  "rosvot": {
+    "url": "https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/ROSVOT-GGUF/rosvot-f32.gguf",
+    "size": 456486848,
+    "sha256": "2b034b15126b21bd3f8ba7008f35aca51500f0443e5c36bdc85eba957c02ee38",
+    "recipe": {
+      "family": "rosvot",
+      "kind": "midi",
+      "license": "Apache-2.0 (checkpoints), MIT (code)"
+    }
+  },
+  "sheetsage2-cpp": {
+    "url": "https://huggingface.co/audio-cpp/SheetSage2-GGUF/resolve/4e88814450385334524e50df43724af583f74206/sheetsage2-orig.gguf",
+    "size": 2708224256,
+    "sha256": "d858bfdf5ac7be16261ac6ee38754d6fca502149131b44a5262b4039fb72876e",
+    "recipe": {
+      "family": "sheetsage2",
+      "kind": "midi",
+      "license": "CC-BY-NC-4.0 (non-commercial)"
+    }
+  },
+  "soulx-svs": {
+    "url": "https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-q8_0.gguf",
+    "size": 1173681632,
+    "sha256": "c146c09427f88202db37a71869cdd498e6c0e92fa2cd08065bd5c2f735eb82fd",
+    "recipe": {
+      "family": "soulx_singer",
+      "kind": "svs",
+      "license": "Apache-2.0"
+    }
+  },
+  "soulx-svc": {
+    "url": "https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf",
+    "size": 1593903776,
+    "sha256": "1ed47055d338ddaadd7951fd8e19057fb9c367725c91e21b1b3761515db39bbb",
+    "recipe": {
+      "family": "soulx_singer",
+      "kind": "svc",
+      "license": "Apache-2.0"
+    }
+  },
+  "seed-vc": {
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/SeedVC-MLX-GGUF/seed-vc-mlx-q8_0.gguf",
+    "size": 3120809440,
+    "sha256": "17aaccb16e230a5b105187b7bccf3a67ec9899047cddac255c335c73091a88c8",
+    "recipe": {
+      "family": "seed_vc",
+      "kind": "svc",
+      "license": "GPL-3.0"
+    }
   }
 }

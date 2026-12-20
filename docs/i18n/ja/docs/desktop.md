@@ -158,7 +158,7 @@ python src/tools/build_desktop.py --debug --no-bundle   # compile a local develo
 python src/tools/build_desktop.py                     # build native installers
 # Local Apple silicon trial with an offline catalog and a separate engine.
 python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
-  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/d6a633d1fdc0"
 ```
 
 ローカル試用版はビルドした Mac のファイルを使います。初回導入まで `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` の `audio-metal-arm64-*.gz` を残します。配布時は `--audiocpp-local` を `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"` に替え、エンジンを別に署名し、生成された圧縮ファイルを同名で先に公開します。旧版のファイルも残します。取得時にモデル用トークンは送信せず、展開後に SHA-256 を確認します。

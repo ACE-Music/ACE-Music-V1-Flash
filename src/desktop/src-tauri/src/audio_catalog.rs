@@ -86,7 +86,31 @@ fn pinned(id: &str) -> Option<&'static str> {
         "bs_roformer_q8_0" => Some("bs-roformer"),
         "mel_band_roformer_q8_0" => Some("mel-roformer"),
         "dbs_bsrnn_f32" => Some("dbs"),
+        "dettato_f16" => Some("dettato"),
+        "muscriptor_small_f32" => Some("muscriptor"),
+        "rosvot_f32" => Some("rosvot"),
+        "sheetsage2_orig" => Some("sheetsage2-cpp"),
+        "soulx_singer_svs_q8_0" => Some("soulx-svs"),
+        "soulx_singer_svc_q8_0" => Some("soulx-svc"),
+        "seed_vc_mlx_q8_0" => Some("seed-vc"),
         _ => None,
+    }
+}
+
+/// The license line a track-tool recipe carries into the Studio's model pickers, from
+/// audio.cpp's docs/model_licenses.md at the pinned revision.
+fn license(family: &str) -> &'static str {
+    match family {
+        "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
+        "mel_band_roformer" => "MIT",
+        "dbs" | "mossformer2" | "dettato" | "soulx_singer" => "Apache-2.0",
+        "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
+        "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
+        "rosvot" => "Apache-2.0 (checkpoints), MIT (code)",
+        "muscriptor" | "sheetsage2" => "CC-BY-NC-4.0 (non-commercial)",
+        "seed_vc" => "GPL-3.0",
+        "rvc" => "MIT base models; bundled voices have no documented license",
+        _ => "Check the model card before using its output",
     }
 }
 
@@ -105,8 +129,33 @@ fn tasks(spec: &Value, id: &str) -> Vec<&'static str> {
         .as_array()
         .is_some_and(|list| list.iter().any(|v| v == "sep"))
         && !(spec["family"] == "mossformer2" && (id.contains("_se_") || id.contains("_sr_")))
+        // A dialogue enhancer, not a music separator; its input rate is not declared.
+        && spec["family"] != "dialogue_sidon2"
     {
         kinds.push("sep");
+    }
+    // Track tools: transcription to MIDI, singing voice conversion and, for SoulX-Singer's
+    // synthesis packages, singing synthesis. Each package gets the tool it was made for.
+    let has = |task: &str| {
+        spec["tasks"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|v| v == task))
+    };
+    // Beat This! shares the task name but finds beats, not notes.
+    if has("midi") && spec["family"] != "beat_this" {
+        kinds.push("midi");
+    }
+    if spec["family"] == "soulx_singer" {
+        kinds.push(if id.contains("_svc_") { "svc" } else { "svs" });
+        return kinds;
+    }
+    if has("svc")
+        && !matches!(
+            spec["family"].as_str(),
+            Some("vevo2" | "yingmusic_singer_plus")
+        )
+    {
+        kinds.push("svc");
     }
     for kind in ["music", "tts", "sfx"] {
         if spec["tasks"]
@@ -228,23 +277,25 @@ fn add_package(
         }
         // Only create launch recipes for the text-to-audio interfaces. Other
         // packages remain downloadable, including auxiliary and video models.
+        let tool = matches!(kind, "sep" | "midi" | "svc" | "svs");
         let direct = kind != "other"
             && (!pocket || !voices.is_empty())
             && !required
             && p["format"] != "rknn"
-            && !matches!(
-                family,
-                "mulacover"
-                    | "vevo2"
-                    | "soulx_singer"
-                    | "yingmusic_singer_plus"
-                    | "index_tts2"
-                    | "xtts_v2"
-                    | "cosyvoice3"
-                    | "sopro_tts"
-                    | "echo_tts"
-                    | "longcat_audiodit2"
-            )
+            && (tool
+                || !matches!(
+                    family,
+                    "mulacover"
+                        | "vevo2"
+                        | "soulx_singer"
+                        | "yingmusic_singer_plus"
+                        | "index_tts2"
+                        | "xtts_v2"
+                        | "cosyvoice3"
+                        | "sopro_tts"
+                        | "echo_tts"
+                        | "longcat_audiodit2"
+                ))
             && !(family == "qwen3_tts" && id.contains("_base_"));
         let device = if kind == "tts" && family != "minimax_h3" {
             "cpu"
@@ -274,6 +325,9 @@ fn add_package(
             };
             if let (true, Some(rate)) = (kind == "sep", rate) {
                 recipe["sample_rate"] = json!(rate);
+            }
+            if tool {
+                recipe["license"] = json!(license(family));
             }
             recipe
         });
@@ -401,9 +455,13 @@ pub fn launchable(id: &str) -> bool {
 }
 
 impl Package {
-    /// Separation models run for one song at a time and never start the service.
+    /// Track tools run for one song at a time and never start the service.
     fn launchable(&self) -> bool {
-        self.recipe.is_some() && self.card["kind"] != "sep"
+        self.recipe.is_some()
+            && !matches!(
+                self.card["kind"].as_str(),
+                Some("sep" | "midi" | "svc" | "svs")
+            )
     }
 }
 
@@ -574,7 +632,10 @@ mod tests {
         let item = &items["cpp-sep-htdemucs_test"];
         let recipe = item.recipe.as_ref().unwrap();
         assert_eq!(recipe["kind"], "sep");
-        assert!(recipe.get("sample_rate").is_none(), "music separators read 44.1 kHz");
+        assert!(
+            recipe.get("sample_rate").is_none(),
+            "music separators read 44.1 kHz"
+        );
         assert!(!item.launchable());
         let speech = json!({"family":"mossformer2","tasks":["sep","s2s"],
             "package_defaults":{"download":{"repo":"org/weights","kind":"huggingface_snapshot"}}});
@@ -583,7 +644,10 @@ mod tests {
         let p = json!({"id":"mossformer2_ss_16k_f32","files":["ss.gguf"],"target_directory":"ss","format":"gguf"});
         add_package(&mut items, &speech, &p, "metal").unwrap();
         assert_eq!(
-            items["cpp-sep-mossformer2_ss_16k_f32"].recipe.as_ref().unwrap()["sample_rate"],
+            items["cpp-sep-mossformer2_ss_16k_f32"]
+                .recipe
+                .as_ref()
+                .unwrap()["sample_rate"],
             16000
         );
     }
@@ -616,6 +680,31 @@ mod tests {
         p["files"] = json!(["model.gguf"]);
         add_package(&mut items, &spec, &p, "metal").unwrap();
         assert!(items["cpp-tts-french"].recipe.is_none());
+    }
+
+    #[test]
+    fn track_tools_get_recipes_that_never_launch_the_service() {
+        let download = json!({"download":{"repo":"org/weights","kind":"huggingface_snapshot"}});
+        let midi = json!({"family":"rosvot","tasks":["midi"],"package_defaults":download});
+        assert_eq!(tasks(&midi, "rosvot_f32"), ["midi"]);
+        let beats = json!({"family":"beat_this","tasks":["midi"],"package_defaults":download});
+        assert_eq!(tasks(&beats, "beat_this_small0"), ["other"]);
+        let singer =
+            json!({"family":"soulx_singer","tasks":["music","svc"],"package_defaults":download});
+        assert_eq!(tasks(&singer, "soulx_singer_svs_q8_0"), ["svs"]);
+        assert_eq!(tasks(&singer, "soulx_singer_svc_q8_0"), ["svc"]);
+        let vc = json!({"family":"seed_vc","tasks":["vc","svc"],"package_defaults":download});
+        assert_eq!(tasks(&vc, "seed_vc_mlx_q8_0"), ["svc"]);
+        let dialogue =
+            json!({"family":"dialogue_sidon2","tasks":["sep"],"package_defaults":download});
+        assert_eq!(tasks(&dialogue, "dialogue_sidon2_f16"), ["other"]);
+        let mut items = BTreeMap::new();
+        let package = json!({"id":"soulx_singer_svc_q8_0","files":["svc.gguf"],"target_directory":"SoulX","format":"gguf"});
+        add_package(&mut items, &singer, &package, "metal").unwrap();
+        let item = &items["soulx-svc"];
+        assert_eq!(item.recipe.as_ref().unwrap()["kind"], "svc");
+        assert_eq!(item.recipe.as_ref().unwrap()["license"], "Apache-2.0");
+        assert!(!item.launchable());
     }
 
     #[test]

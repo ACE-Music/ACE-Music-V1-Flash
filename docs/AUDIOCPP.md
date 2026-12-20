@@ -24,7 +24,7 @@ Use Python 3.11 or newer, Git, CMake 3.20 or newer, Ninja and a C++ toolchain fo
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-The installer compiles the [pinned revision](https://github.com/0xShug0/audio.cpp/commit/97ec89001d49c9b51e4f15d659e5175195c04af7), checks model SHA-256 hashes and preserves existing recipes. Flash also has `flash-q8` and `flash-f16`. The bundled Supertonic recipe uses CPU. An opt-in [Flash patch](../src/tools/audiocpp/natural-duration.patch) lets the model plan and end a full song when you leave duration blank. Builds without this capability require an explicit Flash duration. Other families have their own defaults.
+The installer compiles the [pinned revision](https://github.com/0xShug0/audio.cpp/commit/d6a633d1fdc0c5f88f9df385750b305dadf95528), checks model SHA-256 hashes and preserves existing recipes. Flash also has `flash-q8` and `flash-f16`. The bundled Supertonic recipe uses CPU. An opt-in [Flash patch](../src/tools/audiocpp/natural-duration.patch) lets the model plan and end a full song when you leave duration blank. Builds without this capability require an explicit Flash duration. Other families have their own defaults.
 
 ## Update or roll back
 
@@ -34,7 +34,7 @@ Set `COMMIT` to a trusted full 40-character upstream Git commit. Building a revi
 python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 ~~~
 
-Builds live side by side in `~/.local/share/acemusic/audiocpp/<first 12 characters>`. In Settings, expand **Advanced → Inference backend**, choose **audio.cpp**, then expand **audio.cpp version**. Select the build and model, save and restart. To roll back, select `97ec89001d49`. Use `--build-id` for a second configuration of a revision. A custom build must support the model, its device, `/v1/models?include_params=true` and the requested task endpoint. Missing capabilities can limit available controls.
+Builds live side by side in `~/.local/share/acemusic/audiocpp/<first 12 characters>`. In Settings, expand **Advanced → Inference backend**, choose **audio.cpp**, then expand **audio.cpp version**. Select the build and model, save and restart. To roll back, select `d6a633d1fdc0`. Use `--build-id` for a second configuration of a revision. A custom build must support the model, its device, `/v1/models?include_params=true` and the requested task endpoint. Missing capabilities can limit available controls.
 
 ## Add a compatible model
 

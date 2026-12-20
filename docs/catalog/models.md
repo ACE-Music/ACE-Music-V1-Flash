@@ -1,8 +1,8 @@
 # Model packages and licenses
 
-Setup lists 535 distinct packages across 168 families. Search for a package ID in **More models**. A task means the app has a generation or separation recipe. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
+Setup lists 556 distinct packages across 172 families. Search for a package ID in **More models**. A task means the app has a generation recipe or a Studio tool for it. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
 
-[audio.cpp 97ec89001d49](https://github.com/0xShug0/audio.cpp/blob/97ec89001d49c9b51e4f15d659e5175195c04af7/LICENSE) uses Apache-2.0. This index adapts its [weight references and restrictions](https://github.com/0xShug0/audio.cpp/blob/97ec89001d49c9b51e4f15d659e5175195c04af7/docs/model_licenses.md) (© 2026 ShugoAI LLC). Follow the original publisher's terms for the exact checkpoint, voices, dependencies and outputs. A conversion or a missing license grants no extra rights.
+[audio.cpp d6a633d1fdc0](https://github.com/0xShug0/audio.cpp/blob/d6a633d1fdc0c5f88f9df385750b305dadf95528/LICENSE) uses Apache-2.0. This index adapts its [weight references and restrictions](https://github.com/0xShug0/audio.cpp/blob/d6a633d1fdc0c5f88f9df385750b305dadf95528/docs/model_licenses.md) (© 2026 ShugoAI LLC). Follow the original publisher's terms for the exact checkpoint, voices, dependencies and outputs. A conversion or a missing license grants no extra rights.
 
 ## ACE Music
 
@@ -129,6 +129,17 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 | `auk_qwen_q8_0` | Speech | [audio-cpp/AuK-Base-and-Flash-GGUF](https://huggingface.co/audio-cpp/AuK-Base-and-Flash-GGUF) |
 | `auk_vae_f32` | Speech | [audio-cpp/AuK-Base-and-Flash-GGUF](https://huggingface.co/audio-cpp/AuK-Base-and-Flash-GGUF) |
 
+### beat_this
+
+**Beat This!** · supported
+
+- MIT · [CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `beat_this_final0` | Download only | [shiwano/beat-this-gguf](https://huggingface.co/shiwano/beat-this-gguf) |
+| `beat_this_small0` | Download only | [shiwano/beat-this-gguf](https://huggingface.co/shiwano/beat-this-gguf) |
+
 ### breeze_tts
 
 **BreezeTTS 2** · supported
@@ -201,6 +212,16 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 | `chatterbox_turbo_f16` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `chatterbox_turbo_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
+### chotu_tts
+
+**Chotu-TTS v0.3** · experimental
+
+- Apache-2.0 · [KingNish/Chotu-TTS-v0.3](https://huggingface.co/KingNish/Chotu-TTS-v0.3/tree/1af3810a58e16ab40b0585a3601f8b1fe97d27fd)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `chotu_tts_v0_3_f32` | Speech | [estebanstifli/Chotu-TTS-v0.3-GGUF](https://huggingface.co/estebanstifli/Chotu-TTS-v0.3-GGUF) |
+
 ### citrinet_asr
 
 **Citrinet ASR** · supported
@@ -244,8 +265,11 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
+| `confucius4_r2t2_0_6b_iq4_xs` | Download only | [Nairod785/Confucius4-R2T2-0.6B-GGUF](https://huggingface.co/Nairod785/Confucius4-R2T2-0.6B-GGUF) |
+| `confucius4_r2t2_0_6b_q6_k` | Download only | [Nairod785/Confucius4-R2T2-0.6B-GGUF](https://huggingface.co/Nairod785/Confucius4-R2T2-0.6B-GGUF) |
 | `confucius4_r2t2_f16` | Download only | [davidxifeng/Confucius4-R2T2-gguf](https://huggingface.co/davidxifeng/Confucius4-R2T2-gguf) |
-| `confucius4_r2t2_q4_k_m` | Download only | [Nairod785/Confucius4-R2T2-Q4_K_M-GGUF](https://huggingface.co/Nairod785/Confucius4-R2T2-Q4_K_M-GGUF) |
+| `confucius4_r2t2_q3_k_m` | Download only | [Nairod785/Confucius4-R2T2-1.7B-GGUF](https://huggingface.co/Nairod785/Confucius4-R2T2-1.7B-GGUF) |
+| `confucius4_r2t2_q4_k_m` | Download only | [Nairod785/Confucius4-R2T2-1.7B-GGUF](https://huggingface.co/Nairod785/Confucius4-R2T2-1.7B-GGUF) |
 | `confucius4_r2t2_q8_0` | Download only | [davidxifeng/Confucius4-R2T2-gguf](https://huggingface.co/davidxifeng/Confucius4-R2T2-gguf) |
 | `confucius4_r2t2_safetensors` | Download only | [netease-youdao/Confucius4-R2T2](https://huggingface.co/netease-youdao/Confucius4-R2T2) |
 
@@ -314,7 +338,18 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `dettato_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `dettato_f16` | MIDI | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+
+### dialogue_sidon2
+
+**DialogueSidon2** · supported
+
+- CC-BY-NC-4.0 · non-commercial restrictions · [sarulab-speech/DialogueSidon2](https://huggingface.co/sarulab-speech/DialogueSidon2)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `dialogue_sidon2_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `dialogue_sidon2_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### ditto
 
@@ -517,6 +552,16 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 | `gigaam_v3_e2e_rnnt_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `gigaam_v3_rnnt_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
+### gigaam_vad
+
+**GigaAM VAD** · experimental
+
+- MIT · [ai-sage/GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) (`vad.safetensors`), the same file in [ai-sage/GigaAM-Multilingual-v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `gigaam_vad_f32` | Download only | [amx-community/GigaAM-v4-GGUF](https://huggingface.co/amx-community/GigaAM-v4-GGUF) |
+
 ### gigaedge_tts
 
 **GigaEdge TTS** · community
@@ -543,14 +588,24 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 **Gradium Phonon** · experimental
 
 - 31M EN — Apache-2.0 · [gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en)<br>[gradium/phonon-31m-en-audiocpp](https://huggingface.co/gradium/phonon-31m-en-audiocpp)
-- 40M FR / Multilingual — CC-BY-NC-4.0 · non-commercial restrictions · [gradium/phonon-40m-fr](https://huggingface.co/gradium/phonon-40m-fr)<br>[gradium/phonon-40m-multilingual](https://huggingface.co/gradium/phonon-40m-multilingual)
+- 40M languages / Multilingual — CC-BY-NC-4.0 · non-commercial restrictions · [gradium/phonon-40m-fr](https://huggingface.co/gradium/phonon-40m-fr)<br>[gradium/phonon-40m-multilingual](https://huggingface.co/gradium/phonon-40m-multilingual)<br>[gradium/phonon-40m-ar](https://huggingface.co/gradium/phonon-40m-ar)<br>[gradium/phonon-40m-nl](https://huggingface.co/gradium/phonon-40m-nl)<br>[gradium/phonon-40m-fi](https://huggingface.co/gradium/phonon-40m-fi)<br>[gradium/phonon-40m-hi](https://huggingface.co/gradium/phonon-40m-hi)<br>[gradium/phonon-40m-it](https://huggingface.co/gradium/phonon-40m-it)<br>[gradium/phonon-40m-ja](https://huggingface.co/gradium/phonon-40m-ja)<br>[gradium/phonon-40m-ko](https://huggingface.co/gradium/phonon-40m-ko)<br>[gradium/phonon-40m-no](https://huggingface.co/gradium/phonon-40m-no)<br>[gradium/phonon-40m-pl](https://huggingface.co/gradium/phonon-40m-pl)<br>[gradium/phonon-40m-sv](https://huggingface.co/gradium/phonon-40m-sv)
 
 | Package | Task | Download source |
 | --- | --- | --- |
 | `gradium_phonon_31m_en_q8_0` | Speech | [gradium/phonon-31m-en-audiocpp](https://huggingface.co/gradium/phonon-31m-en-audiocpp) |
 | `gradium_phonon_31m_en_safetensors` | Speech | [gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en) |
+| `gradium_phonon_40m_ar_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_fi_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `gradium_phonon_40m_fr_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_hi_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_it_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_ja_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_ko_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `gradium_phonon_40m_multilingual_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_nl_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_no_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_pl_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `gradium_phonon_40m_sv_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### granite5asr
 
@@ -1200,9 +1255,9 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `muscriptor_large_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `muscriptor_medium_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `muscriptor_small_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `muscriptor_large_f32` | MIDI | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `muscriptor_medium_f32` | MIDI | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `muscriptor_small_f32` | MIDI | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### nemotron_3_diar
 
@@ -1557,7 +1612,7 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `rosvot_f32` | Download only | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
+| `rosvot_f32` | MIDI | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
 
 ### rvc
 
@@ -1638,10 +1693,10 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `seed_vc_mlx_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `seed_vc_mlx_orig` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `seed_vc_mlx_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `seed_vc_mlx_safetensors` | Download only | [mlx-community/SeedVC-MLX](https://huggingface.co/mlx-community/SeedVC-MLX) |
+| `seed_vc_mlx_f16` | Voice conversion | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `seed_vc_mlx_orig` | Voice conversion | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `seed_vc_mlx_q8_0` | Voice conversion | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `seed_vc_mlx_safetensors` | Voice conversion | [mlx-community/SeedVC-MLX](https://huggingface.co/mlx-community/SeedVC-MLX) |
 
 ### sense_asr
 
@@ -1661,7 +1716,7 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `sheetsage2_orig` | Download only | [audio-cpp/SheetSage2-GGUF](https://huggingface.co/audio-cpp/SheetSage2-GGUF) |
+| `sheetsage2_orig` | MIDI | [audio-cpp/SheetSage2-GGUF](https://huggingface.co/audio-cpp/SheetSage2-GGUF) |
 
 ### sherpa_kws
 
@@ -1746,10 +1801,10 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `soulx_singer_svc_f16` | Download only | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
-| `soulx_singer_svc_q8_0` | Download only | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
-| `soulx_singer_svs_f16` | Download only | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
-| `soulx_singer_svs_q8_0` | Download only | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
+| `soulx_singer_svc_f16` | Voice conversion | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
+| `soulx_singer_svc_q8_0` | Voice conversion | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
+| `soulx_singer_svs_f16` | Singing synthesis | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
+| `soulx_singer_svs_q8_0` | Singing synthesis | [audio-cpp/SoulX-Singer-GGUF](https://huggingface.co/audio-cpp/SoulX-Singer-GGUF) |
 
 ### stable_audio
 
@@ -2038,6 +2093,8 @@ Setup lists 535 distinct packages across 168 families. Search for a package ID i
 | `yue2_main_q8_0` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
 | `yue2_rs_ftw_4_6b_bf16` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
 | `yue2_rs_ftw_4_6b_q8_0` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
+| `yue2_rs_ftw_4_6b_v2_bf16` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
+| `yue2_rs_ftw_4_6b_v2_q8_0` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
 | `yue2_vae_f16` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
 | `yue2_vae_f32` | Songs | [audio-cpp/Yue2-3B-GGUF](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) |
 
