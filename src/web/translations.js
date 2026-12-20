@@ -510,6 +510,15 @@ export const translations = {
     "profile.genre.metal": "メタル",
     "profile.genre.hip_hop": "ヒップホップ",
     "profile.genre.regional": "地域音楽",
+    "studio.import_midi_title": "インポートした MIDI 楽譜",
+    "studio.import_mxl_title": "インポートした MusicXML 楽譜",
+    "studio.err_midi_header": "無効な MIDI ヘッダです（MThd がありません）",
+    "studio.err_midi_smpte": "SMPTE タイムコード形式の MIDI には未対応です",
+    "studio.err_midi_empty": "MIDI ファイル内に有効な音符トラックが見つかりません",
+    "studio.err_mxl_parser": "この環境では DOMParser が利用できません",
+    "studio.err_mxl_xml": "MusicXML の解析に失敗しました：無効な XML",
+    "studio.err_mxl_part": "MusicXML 内に <part> 要素が見つかりません",
+    "studio.err_mxl_empty": "MusicXML 内に有効な音符が見つかりません"
   },
   "ko": {
     "lora.community": "커뮤니티 ↗",
@@ -1020,6 +1029,15 @@ export const translations = {
     "profile.genre.metal": "메탈",
     "profile.genre.hip_hop": "힙합",
     "profile.genre.regional": "지역 음악",
+    "studio.import_midi_title": "가져온 MIDI 악보",
+    "studio.import_mxl_title": "가져온 MusicXML 악보",
+    "studio.err_midi_header": "유효하지 않은 MIDI 헤더입니다 (MThd 누락)",
+    "studio.err_midi_smpte": "SMPTE 타임코드 형식의 MIDI는 지원되지 않습니다",
+    "studio.err_midi_empty": "MIDI 파일에서 유효한 음표 트랙을 찾지 못했습니다",
+    "studio.err_mxl_parser": "이 환경에서는 DOMParser를 사용할 수 없습니다",
+    "studio.err_mxl_xml": "MusicXML 구문 분석 실패: 잘못된 XML",
+    "studio.err_mxl_part": "MusicXML에서 <part> 요소를 찾지 못했습니다",
+    "studio.err_mxl_empty": "MusicXML에서 유효한 음표를 찾지 못했습니다"
   },
   "es": {
     "lora.community": "Ver comunidad ↗",
@@ -1530,6 +1548,15 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip hop",
     "profile.genre.regional": "Música regional",
+    "studio.import_midi_title": "Partitura MIDI importada",
+    "studio.import_mxl_title": "Partitura MusicXML importada",
+    "studio.err_midi_header": "Cabecera MIDI no válida (falta MThd)",
+    "studio.err_midi_smpte": "No se admite MIDI con código de tiempo SMPTE",
+    "studio.err_midi_empty": "No se encontraron pistas de notas válidas en el archivo MIDI",
+    "studio.err_mxl_parser": "DOMParser no está disponible en este entorno",
+    "studio.err_mxl_xml": "Error al analizar MusicXML: XML no válido",
+    "studio.err_mxl_part": "No se encontró ningún elemento <part> en MusicXML",
+    "studio.err_mxl_empty": "No se encontraron notas válidas en MusicXML"
   },
   "fr": {
     "lora.community": "Communauté ↗",
@@ -2040,6 +2067,15 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip-hop",
     "profile.genre.regional": "Musiques régionales",
+    "studio.import_midi_title": "Partition MIDI importée",
+    "studio.import_mxl_title": "Partition MusicXML importée",
+    "studio.err_midi_header": "En-tête MIDI invalide (MThd manquant)",
+    "studio.err_midi_smpte": "Le MIDI avec timecode SMPTE n’est pas pris en charge",
+    "studio.err_midi_empty": "Aucune piste de notes valide trouvée dans le fichier MIDI",
+    "studio.err_mxl_parser": "DOMParser est indisponible dans cet environnement",
+    "studio.err_mxl_xml": "Échec d’analyse MusicXML : XML invalide",
+    "studio.err_mxl_part": "Aucun élément <part> trouvé dans MusicXML",
+    "studio.err_mxl_empty": "Aucune note valide trouvée dans MusicXML"
   },
   "pt-BR": {
     "lora.community": "Ver comunidade ↗",
@@ -2550,6 +2586,15 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip-hop",
     "profile.genre.regional": "Música regional",
+    "studio.import_midi_title": "Partitura MIDI importada",
+    "studio.import_mxl_title": "Partitura MusicXML importada",
+    "studio.err_midi_header": "Cabeçalho MIDI inválido (MThd ausente)",
+    "studio.err_midi_smpte": "MIDI com código de tempo SMPTE não é suportado",
+    "studio.err_midi_empty": "Nenhuma faixa de notas válida encontrada no arquivo MIDI",
+    "studio.err_mxl_parser": "DOMParser indisponível neste ambiente",
+    "studio.err_mxl_xml": "Falha ao analisar MusicXML: XML inválido",
+    "studio.err_mxl_part": "Nenhum elemento <part> encontrado no MusicXML",
+    "studio.err_mxl_empty": "Nenhuma nota válida encontrada no MusicXML"
   },
   "ru": {
     "lora.community": "Сообщество ↗",
@@ -3060,6 +3105,15 @@ export const translations = {
     "profile.genre.metal": "Метал",
     "profile.genre.hip_hop": "Хип-хоп",
     "profile.genre.regional": "Региональная музыка",
+    "studio.import_midi_title": "Импортированная MIDI-партитура",
+    "studio.import_mxl_title": "Импортированная партитура MusicXML",
+    "studio.err_midi_header": "Неверный заголовок MIDI (отсутствует MThd)",
+    "studio.err_midi_smpte": "MIDI с таймкодом SMPTE не поддерживается",
+    "studio.err_midi_empty": "В MIDI-файле не найдено дорожек с нотами",
+    "studio.err_mxl_parser": "DOMParser недоступен в этой среде",
+    "studio.err_mxl_xml": "Ошибка разбора MusicXML: некорректный XML",
+    "studio.err_mxl_part": "В MusicXML не найден элемент <part>",
+    "studio.err_mxl_empty": "В MusicXML не найдено допустимых нот"
   },
   "ar": {
     "lora.community": "تصفح المجتمع ↗",
@@ -3570,6 +3624,15 @@ export const translations = {
     "profile.genre.metal": "ميتال",
     "profile.genre.hip_hop": "هيب هوب",
     "profile.genre.regional": "موسيقى محلية",
+    "studio.import_midi_title": "نوتة MIDI مستوردة",
+    "studio.import_mxl_title": "نوتة MusicXML مستوردة",
+    "studio.err_midi_header": "ترويسة MIDI غير صالحة (MThd مفقود)",
+    "studio.err_midi_smpte": "ملفات MIDI ذات التوقيت SMPTE غير مدعومة",
+    "studio.err_midi_empty": "لم يُعثر على مسارات نوتات صالحة في ملف MIDI",
+    "studio.err_mxl_parser": "DOMParser غير متاح في هذه البيئة",
+    "studio.err_mxl_xml": "فشل تحليل MusicXML: صيغة XML غير صالحة",
+    "studio.err_mxl_part": "لم يُعثر على عنصر <part> في MusicXML",
+    "studio.err_mxl_empty": "لم يُعثر على نوتات صالحة في MusicXML"
   },
   "hi": {
     "lora.community": "समुदाय देखें ↗",
@@ -4080,6 +4143,15 @@ export const translations = {
     "profile.genre.metal": "मेटल",
     "profile.genre.hip_hop": "हिप हॉप",
     "profile.genre.regional": "क्षेत्रीय संगीत",
+    "studio.import_midi_title": "आयातित MIDI स्कोर",
+    "studio.import_mxl_title": "आयातित MusicXML स्कोर",
+    "studio.err_midi_header": "अमान्य MIDI हेडर (MThd अनुपस्थित)",
+    "studio.err_midi_smpte": "SMPTE टाइमकोड MIDI समर्थित नहीं है",
+    "studio.err_midi_empty": "MIDI फ़ाइल में कोई मान्य स्वर ट्रैक नहीं मिला",
+    "studio.err_mxl_parser": "इस परिवेश में DOMParser उपलब्ध नहीं है",
+    "studio.err_mxl_xml": "MusicXML पार्स विफल: अमान्य XML",
+    "studio.err_mxl_part": "MusicXML में कोई <part> तत्व नहीं मिला",
+    "studio.err_mxl_empty": "MusicXML में कोई मान्य स्वर नहीं मिला"
   }
 };
 

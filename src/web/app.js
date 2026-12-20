@@ -1800,7 +1800,10 @@ $("file").onchange=async(e)=>{
     const file=e.target.files[0];
     if(!file) return;
     if(file.size>2_000_000) throw new Error(t("score.too_large"));
-    score.update(await file.text(),true,true);
+    const abc = /\.(mid|midi|xml|musicxml|mxl)$/i.test(file.name) && window.studioImportScoreFile
+      ? await window.studioImportScoreFile(file)
+      : await file.text();
+    score.update(abc,true,true);
     if(!score.model) throw new Error(t("score.unparsed"));
     document.querySelector(".tabs [data-view=roll]").click();
   } catch(err) { error(err.message); }
