@@ -667,6 +667,35 @@ test('desktop inputs travel in the fragment and browsers keep blob downloads', (
   }
 });
 
+test('desktop scores travel in the fragment and browsers keep blob downloads', () => {
+  const abc = 'X:1\nT:Song #1\nK:C\nC D E F |]\n';
+  for (const desktop of [true, false]) {
+    let navigation, clicked, name;
+    const ctx = vm.createContext({
+      DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      location: { search: '?client=desktop&save_score=1', assign: url => { navigation = url; } },
+      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
+      document: { body: { append() {} }, createElement: () => ({
+        click() { clicked = this.href; name = this.download; }, remove() {},
+      }) },
+    });
+    vm.runInContext(section('function saveText(', 'const scoreTitle='), ctx);
+    ctx.saveText(abc, 'Song/#1 + 中文', 'abc', 'text/vnd.abc');
+    if (desktop) {
+      assert.equal(clicked, undefined);
+      const [path, fragment] = navigation.split('#');
+      assert.equal(path, '/__desktop/score');
+      const fields = new URLSearchParams(fragment);
+      assert.deepEqual([fields.get('title'), fields.get('format'), fields.get('text')], ['Song/#1 + 中文', 'abc', abc]);
+      assert.throws(() => ctx.saveText('a'.repeat(1_000_001), 't', 'abc', 'text/plain'), /score.too_large/);
+    } else {
+      assert.equal(navigation, undefined);
+      assert.equal(clicked, 'blob:local');
+      assert.equal(name, 'Song_#1 + 中文.abc');
+    }
+  }
+});
+
 test('autoplay waiting for permission does not block the next PCM range', async () => {
   const ctx = page(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }));
   ctx.autoplay = true;

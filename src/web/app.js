@@ -283,6 +283,7 @@ function onScore(model, edited) {
   if (document.activeElement!==$("abc-source") || edited) $("abc-source").value=model.source;
   $("roll-hint").hidden=model.notes.length>0;
   $("play-score").disabled=!model.limit;
+  $("export-abc").disabled=$("export-sheet").disabled=!model.source.trim();
   $("score-retake").disabled=wholeSongModel()||!modelReady||edited||!model.bars||!modelScore();
   showScoreActions();
   showScore(score.wanted?"playing":"paused",score.position,model.limit);
@@ -1172,6 +1173,51 @@ $("export-inputs").onclick=()=>{
   catch(e) { error(e.message); }
 };
 
+// Save a small text file. A compatible desktop shell receives it in the fragment of an
+// intercepted navigation and asks where to save it; browsers download a blob.
+function saveText(text,title,format,type) {
+  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_score")==="1") {
+    if (text.length>1_000_000) throw new Error(t("score.too_large"));
+    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),format,text});
+    location.assign("/__desktop/score#"+fragment);
+    return;
+  }
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+"."+format;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+const scoreTitle=()=>$("song-title").value.trim()||active?.song?.title||"score";
+
+$("export-abc").onclick=()=>{
+  if(!score.source.trim()) return;
+  try { saveText(score.source.endsWith("\n")?score.source:score.source+"\n",scoreTitle(),"abc","text/vnd.abc"); }
+  catch(e) { error(e.message); }
+};
+
+// The staff is drawn again off screen at a fixed width, without the playback cursor.
+$("export-sheet").onclick=()=>{
+  if(!score.source.trim()) return;
+  const holder=document.createElement("div");
+  holder.style.cssText="position:absolute;left:-10000px;top:0;width:800px";
+  document.body.append(holder);
+  try {
+    ABCJS.renderAbc(holder,score.source,{staffwidth:740});
+    const svg=holder.querySelector("svg");
+    if(!svg) throw new Error(t("score.unparsed"));
+    svg.setAttribute("xmlns","http://www.w3.org/2000/svg");
+    svg.style.background="#fff";
+    const text='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(svg)+"\n";
+    saveText(text,scoreTitle(),"svg","image/svg+xml");
+  } catch(e) { error(e.message); }
+  finally { holder.remove(); }
+};
+
 // Exporting a draft fixes a random seed once, so generating here and importing
 // elsewhere use the same value. A failed export leaves the form untouched.
 $("export-form").onclick=()=>{
@@ -1563,7 +1609,7 @@ function displayVersion(version, fresh=false) {
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
   resetNativePlayback();
-  player.reset(); score.reset();
+  player.reset(); score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
