@@ -934,3 +934,18 @@ body.score-expanded { overflow:hidden }
 #model-license-links a { margin-inline-start:8px; color:inherit; text-decoration:underline; text-underline-offset:3px }
 #model-license-links a:hover { color:var(--text) }
 html.reduce-motion * { scroll-behavior:auto !important; animation:none !important; transition:none !important }
+.lrc-head-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.lrc-badge { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--raised); color:var(--dim); border:1px solid var(--line) }
+.lrc-badge.aligned { color:#6dd39e; border-color:rgba(109,211,158,.35) }
+.text-tools { display:flex; align-items:center; gap:6px }
+.lrc-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px }
+.lrc-toolbar-group { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.lrc-toolbar button { height:26px; font-size:12px; padding:0 10px }
+.lrc-sync-view { display:grid; gap:4px; max-height:240px; overflow:auto; padding:8px; border-radius:var(--r-field); background:var(--raised); border:1px solid var(--line) }
+.lrc-sync-view.expanded { max-height:480px }
+.lrc-line { width:100%; height:auto; text-align:start; white-space:normal; padding:6px 10px; border-radius:8px; background:transparent; color:var(--dim); font-size:14px; line-height:1.45 }
+.lrc-line.tag { font-size:12px; opacity:.7 }
+.lrc-line.past { color:var(--muted) }
+.lrc-line.active { background:rgba(100,133,255,.16); color:var(--text); font-weight:600 }
+.lrc-editor-box { display:grid; gap:8px; margin-top:8px }
+.lrc-editor-box textarea { width:100%; font-family:ui-monospace,monospace; font-size:12.5px }
