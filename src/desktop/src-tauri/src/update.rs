@@ -1,6 +1,7 @@
 //! The client updates itself from the release's `latest.json` (Tauri's updater, which checks
 //! each installer's signature against the public key in tauri.conf.json). It checks at start
-//! and once a day while it runs, unless the music page's settings turned that off, and when
+//! and once a day while it runs (every 15 minutes while the release server cannot be reached,
+//! so a client started offline finds a release soon after it comes online), unless the music page's settings turned that off, and when
 //! asked from its menus or the page's "Check now".
 //!
 //! By default it installs only what the user accepts in a native dialog. With "Download
@@ -26,6 +27,12 @@ pub const PAGE_REQUEST: &str = "/__desktop/update";
 
 /// How often a client that stays open checks again.
 const DAILY: Duration = Duration::from_secs(24 * 3600);
+
+/// How soon a client that could not reach the release server tries again.
+const RETRY: Duration = Duration::from_secs(15 * 60);
+
+/// Whether the last automatic check reached the release server.
+static REACHED: AtomicBool = AtomicBool::new(true);
 
 /// One check or installation at a time: a second request while one runs is dropped.
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -99,10 +106,16 @@ pub fn watch(app: &AppHandle) {
         // Let the window open first: the offer is a dialog over it.
         std::thread::sleep(Duration::from_secs(3));
         loop {
+            REACHED.store(true, Ordering::Release);
             check_now(&app, Trigger::Start);
-            std::thread::sleep(DAILY);
+            std::thread::sleep(next_check(REACHED.load(Ordering::Acquire)));
         }
     });
+}
+
+/// A day after a check that reached the release server; soon after one that did not.
+fn next_check(reached: bool) -> Duration {
+    if reached { DAILY } else { RETRY }
 }
 
 /// Check for a newer release on a thread of its own, and offer it.
@@ -171,6 +184,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
         }
         Err(error) => {
             eprintln!("Update check failed: {error}");
+            REACHED.store(false, Ordering::Release);
             if trigger == Trigger::Asked {
                 let text = labels.fill("update_failed", &[("error", &error)]);
                 message(app, text, MessageDialogKind::Error);
@@ -372,8 +386,15 @@ pub fn install_on_exit(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Download, try_install};
+    use super::{DAILY, Download, RETRY, next_check, try_install};
     use std::sync::Mutex;
+
+    #[test]
+    fn an_offline_client_checks_again_soon() {
+        assert_eq!(next_check(true), DAILY);
+        assert_eq!(next_check(false), RETRY);
+        assert!(RETRY < DAILY);
+    }
 
     #[test]
     fn failed_stop_keeps_verified_bytes_for_an_explicit_retry() {
