@@ -221,17 +221,35 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 
 | Control | What it does |
 | --- | --- |
-| **Listen to** **Original** / **Selected stems** | Plays the song itself, or only the stems that are selected and not muted. Switching keeps playing at the same place. |
-| Checkbox | Selects the track for playback and for the mix export |
+| **Original** / **Stems mix** | Plays the song itself, or the stems mixed at their volumes, leaving out muted ones. Switching keeps playing at the same place. |
 | **S** / **M** | Solo and mute |
+| **Audio** / **MIDI** | What the track plays: its recording, or its notes on an instrument that suits it (a voice for vocals, a kit for drums, bass, guitar, piano, keys or a pad). **MIDI** appears once the track has notes, and choosing it switches to **Stems mix**. |
 | Slider | The track's volume |
 | **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC or Opus) |
 | **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
-| The track's name | Opens its detail view: the **Recording**, a **Piano roll** of its notes, or **Both**, following the play position |
-| **Transcriber** / **Transcribe to MIDI** | Turns the track into notes with the chosen model |
-| **Export MIDI** / **Export ABC** | Saves the transcribed notes |
-| **Export selected stems as one WAV** | Mixes the selected tracks at their volumes into one file |
-| **Save as a new version** | Mixes the tracks you hear, at their volumes, into a new song in the library |
+| A track's row | Opens its piano roll under the timeline (see below) |
+| **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |
+| **Save as a new version** | Mixes the recordings you hear, at their volumes, into a new song in the library |
+
+A track with notes shows them in a thin lane under its waveform, never on top of it.
+
+### The piano roll
+
+Clicking a track opens its notes in a piano roll at the bottom of the Studio; drag its top edge to make it taller. Drums get one row per drum (kick, snare, hi-hat and so on) instead of a keyboard. When a transcription found several instruments, buttons by the title choose which one to edit.
+
+| Do this | To |
+| --- | --- |
+| Drag a note | Move it in time and pitch; the time snaps to the **Snap** grid |
+| Drag a note's right edge | Change its length |
+| Double-click | Add a note, or delete the one under the pointer |
+| Pencil tool | Draw notes by clicking |
+| Drag on empty space | Select the notes inside; Shift-click adds or removes one |
+| Delete / ↑ ↓ / ← → / ⌘Z | Delete, transpose, nudge and undo |
+| Click a key | Hear that note |
+| Wheel / ⌘ + wheel | Scroll / zoom; the strip at the top shows the whole song and where you are |
+| Click the ruler | Move the play position; **Follow** keeps the roll on it |
+
+**Save notes** keeps your edits with the track; the transcriber's own notes are kept too, and **Revert** goes back to them. **Transcribe to MIDI** starts again from the recording. **Export MIDI** and **Export ABC** save the notes as they are now.
 
 Click the timeline to move the play position. Space plays and pauses, Esc goes back. **Separate** again with another model to replace the stems; if that fails or you cancel it, the earlier stems stay.
 
@@ -246,7 +264,7 @@ The **Transcriber** lists the transcription models that are installed ([Studio t
 | The whole song | SheetSage2 score | dettato, MuScriptor |
 | Other instruments | MuScriptor | dettato, SheetSage2 |
 
-The notes are kept with the track. **Export MIDI** saves the model's own MIDI file, with every instrument it found.
+The notes are kept with the track. **Export MIDI** saves every instrument the model found; drums go on the General MIDI drum channel.
 
 ### A new voice or new words
 

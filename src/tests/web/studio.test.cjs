@@ -11,7 +11,9 @@ globalThis.ABCJS = require(path.join(web, 'vendor/abcjs-basic-min.js'));
 async function load() {
   const source = fs.readFileSync(path.join(web, 'studio.js'), 'utf8')
     .replace('from "/score.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'score.js')).href)}`)
-    .replace('import {t, serverText} from "/i18n.js";', 'const t = (key) => key; const serverText = (message) => message;');
+    .replace('import {t, serverText} from "/i18n.js";', 'const t = (key) => key; const serverText = (message) => message;')
+    .replace('import {PianoRoll} from "/studio-roll.js";', 'const PianoRoll = class {};')
+    .replace('from "/studio-synth.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'studio-synth.js')).href)}`);
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 }
 
@@ -131,9 +133,9 @@ test('every part of an audio.cpp transcription lands on the piano roll', async (
     { name: 'Drums', drums: true, notes: [[0, 0.1, 36, 120], [1, 1.1, 38, 100]] },
   ] });
   assert.deepEqual(notes, [
-    { time: 0.5, length: 0.5, pitch: 60, part: 0 },
-    { time: 0, length: 0.1, pitch: 36, part: 1 },
-    { time: 1, length: 0.10000000000000009, pitch: 38, part: 1 },
+    { time: 0.5, length: 0.5, pitch: 60, velocity: 90, part: 0 },
+    { time: 0, length: 0.1, pitch: 36, velocity: 120, part: 1 },
+    { time: 1, length: 0.10000000000000009, pitch: 38, velocity: 100, part: 1 },
   ]);
   assert.deepEqual(partNotes(null), []);
 });

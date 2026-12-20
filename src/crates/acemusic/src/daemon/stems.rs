@@ -15,7 +15,7 @@ use super::{
     new_id, saved_settings,
     store::{now, write_json},
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -675,6 +675,69 @@ fn notes(directory: &Path, name: &str) -> Result<Value> {
     Ok(value)
 }
 
+/// Notes changed in the piano roll, or `{"revert": true}` to go back to what the model wrote.
+///
+/// The first edit keeps the model's own files as `NAME.original.json` and `.mid`; the edited
+/// notes replace `NAME.json`, and the page writes the MIDI file of edited notes itself.
+fn edit_notes(directory: &Path, name: &str, data: &Value) -> Result<Value> {
+    let folder = directory.join("notes");
+    let current = folder.join(format!("{name}.json"));
+    let original = folder.join(format!("{name}.original.json"));
+    let (mid, original_mid) = (
+        folder.join(format!("{name}.mid")),
+        folder.join(format!("{name}.original.mid")),
+    );
+    if data["revert"] == true {
+        if original.is_file() {
+            fs::rename(&original, &current)?;
+            if original_mid.is_file() {
+                fs::rename(&original_mid, &mid)?;
+            }
+        }
+        return notes(directory, name);
+    }
+    let parts = data["parts"].as_array().context("Send the edited parts")?;
+    let mut value: Value = serde_json::from_slice(
+        &fs::read(&current).with_context(|| format!("No notes for {name}. Transcribe it first"))?,
+    )?;
+    let old = value["parts"].as_array().cloned().unwrap_or_default();
+    let mut edited = Vec::with_capacity(parts.len());
+    for (index, part) in parts.iter().enumerate() {
+        let mut list = Vec::new();
+        for note in part["notes"].as_array().context("Every part needs notes")? {
+            let fields = note
+                .as_array()
+                .context("A note is [start, end, pitch, velocity]")?;
+            let number = |i: usize| fields.get(i).and_then(Value::as_f64);
+            let (Some(start), Some(end), Some(pitch)) = (number(0), number(1), number(2)) else {
+                bail!("A note is [start, end, pitch, velocity]");
+            };
+            ensure!(
+                start.is_finite() && end > start && (0.0..=127.0).contains(&pitch),
+                "A note must end after it starts, at a MIDI pitch"
+            );
+            let velocity = number(3).unwrap_or(100.0).clamp(1.0, 127.0).round() as u8;
+            list.push(json!([start, end, pitch.round() as u8, velocity]));
+        }
+        ensure!(list.len() <= 200_000, "Too many notes");
+        let mut kept = old.get(index).cloned().unwrap_or_else(|| json!({}));
+        kept["notes"] = json!(list);
+        edited.push(kept);
+    }
+    if !original.exists() {
+        fs::copy(&current, &original)?;
+        if mid.is_file() {
+            fs::rename(&mid, &original_mid)?;
+        }
+    } else {
+        let _ = fs::remove_file(&mid);
+    }
+    value["parts"] = json!(edited);
+    value["edited"] = json!(true);
+    write_json(&current, &value)?;
+    notes(directory, name)
+}
+
 /// A recording uploaded as a voice reference for this song's voice conversion.
 pub(super) fn upload_reference(app: &App, id: &str, body: &[u8]) -> Result<Value> {
     app.store.lock().unwrap().get(id)?;
@@ -704,7 +767,12 @@ fn delete(directory: &Path, name: &str) -> Result<Value> {
     }
     stems.remove(index);
     let _ = fs::remove_file(directory.join(FOLDER).join(format!("{name}.opus")));
-    for file in [format!("{name}.json"), format!("{name}.mid")] {
+    for file in [
+        format!("{name}.json"),
+        format!("{name}.mid"),
+        format!("{name}.original.json"),
+        format!("{name}.original.mid"),
+    ] {
         let _ = fs::remove_file(directory.join("notes").join(file));
     }
     write_json(&directory.join(STATE), &record)?;
@@ -811,14 +879,21 @@ pub(super) fn route(
         ("GET", file) if file.ends_with("/notes") => {
             Reply::json(notes(&directory, file.trim_end_matches("/notes"))?)
         }
-        ("POST", file) if file.ends_with("/notes") => Reply::json(run_task(
-            app,
-            id,
-            &directory,
-            "midi",
-            file.trim_end_matches("/notes"),
-            data,
-        )?),
+        ("POST", file) if file.ends_with("/notes") => {
+            let name = file.trim_end_matches("/notes");
+            if data.get("parts").is_some() || data["revert"] == true {
+                return Reply::json(edit_notes(&directory, name, data)?);
+            }
+            let reply = run_task(app, id, &directory, "midi", name, data)?;
+            // A new transcription starts again from what the model writes.
+            for file in [
+                format!("{name}.original.json"),
+                format!("{name}.original.mid"),
+            ] {
+                let _ = fs::remove_file(directory.join("notes").join(file));
+            }
+            Reply::json(reply)
+        }
         ("GET", file) if file.ends_with("/notes.mid") => {
             let name = file.trim_end_matches("/notes.mid");
             let path = directory.join("notes").join(format!("{name}.mid"));
@@ -934,5 +1009,56 @@ mod tests {
         );
         assert!(source("a", &record, "drums").is_err());
         assert!(source("a", &json!({"status": "none"}), "vocals").is_err());
+    }
+
+    #[test]
+    fn edited_notes_keep_the_model_s_and_can_go_back() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let folder = root.join("notes");
+        fs::create_dir_all(&folder).unwrap();
+        let written = json!({"model": "rosvot", "parts": [
+            {"name": "Singing", "program": 0, "drums": false, "notes": [[0.5, 1.0, 60, 90]]}]});
+        fs::write(folder.join("vocals.json"), written.to_string()).unwrap();
+        fs::write(folder.join("vocals.mid"), b"MThd").unwrap();
+
+        let edit = json!({"parts": [{"notes": [[0.5, 1.25, 62.4, 300], [2.0, 2.5, 64]]}]});
+        let edited = edit_notes(&root, "vocals", &edit).unwrap();
+        assert_eq!(edited["edited"], true);
+        assert_eq!(
+            edited["parts"][0]["name"], "Singing",
+            "the part keeps what the model said about it"
+        );
+        assert_eq!(
+            edited["parts"][0]["notes"],
+            json!([[0.5, 1.25, 62, 127], [2.0, 2.5, 64, 100]])
+        );
+        assert!(folder.join("vocals.original.json").is_file());
+        assert!(folder.join("vocals.original.mid").is_file());
+        assert!(
+            !folder.join("vocals.mid").exists(),
+            "the page writes the MIDI file of edited notes"
+        );
+
+        // A second edit keeps the first original.
+        edit_notes(&root, "vocals", &json!({"parts": [{"notes": []}]})).unwrap();
+        let original: Value =
+            serde_json::from_slice(&fs::read(folder.join("vocals.original.json")).unwrap())
+                .unwrap();
+        assert_eq!(original["parts"][0]["notes"], json!([[0.5, 1.0, 60, 90]]));
+
+        let back = edit_notes(&root, "vocals", &json!({"revert": true})).unwrap();
+        assert_eq!(back["parts"][0]["notes"], json!([[0.5, 1.0, 60, 90]]));
+        assert!(back["edited"].is_null());
+        assert!(folder.join("vocals.mid").is_file());
+        assert!(!folder.join("vocals.original.json").exists());
+
+        for bad in [
+            json!({"parts": [{"notes": [[1.0, 0.5, 60]]}]}),
+            json!({"parts": [{"notes": [[0.0, 0.5, 200]]}]}),
+            json!({}),
+        ] {
+            assert!(edit_notes(&root, "vocals", &bad).is_err(), "{bad}");
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 }

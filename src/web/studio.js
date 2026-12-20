@@ -1,13 +1,33 @@
-// Studio: the stems of one library song on a shared timeline.
-// Separation runs in the service (audio.cpp); this page mixes, transcribes and exports.
+// Studio: the stems of one library song on a shared timeline, and a piano roll for their notes.
+// Separation, transcription and new voices run in the service (audio.cpp); this page mixes,
+// edits notes, plays them with instruments that suit each track, and exports.
 import {inspectABC} from "/score.js";
 import {t, serverText} from "/i18n.js";
+import {PianoRoll} from "/studio-roll.js";
+import {NotePlayer, audition, instrumentFor, voice} from "/studio-synth.js";
 
 const $ = (id) => document.getElementById(id);
 const BUCKETS = 2400;   // waveform resolution shared by every row
-const COLORS = {vocals:"#f472b6", drums:"#fbbf24", bass:"#34d399", other:"#60a5fa", guitar:"#f97316",
+const COLORS = {vocals:"#f472b6", drums:"#fbbf24", bass:"#34d399", other:"#60a5fa", guitar:"#fb923c",
   piano:"#a78bfa", instrumental:"#38bdf8", dialog:"#f472b6", music:"#60a5fa", effects:"#fbbf24"};
 const color = (name, index) => COLORS[name] || ["#22d3ee","#e879f9","#facc15","#4ade80"][index % 4];
+// A track made from another keeps its family's look in a neighbouring hue.
+const DERIVED = {svc: ["#e879f9", "#c084fc"], svs: ["#fb7185", "#f0abfc"]};
+
+/** A track's name as people read it: "vocals-soulx-singer" becomes "Vocals soulx singer". */
+export const trackLabel = (name) => String(name || "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+// Line icons for each kind of track, drawn in the track's color.
+const ICONS = {
+  voice: '<path d="M8 2.5a2.2 2.2 0 0 1 2.2 2.2v3a2.2 2.2 0 0 1-4.4 0v-3A2.2 2.2 0 0 1 8 2.5z"/><path d="M4.2 7.4a3.8 3.8 0 0 0 7.6 0M8 11.2v2.3"/>',
+  drums: '<ellipse cx="8" cy="6" rx="5" ry="2"/><path d="M3 6v4.2c0 1.1 2.2 2 5 2s5-.9 5-2V6M5 2.5l2 3M11 2.5l-2 3"/>',
+  bass: '<path d="M12.8 2.6 9.3 6.1M10.8 1.8l2.9 2.9"/><path d="M9.3 6.1 6 9.4a2.6 2.6 0 1 1-1.9-.5L7.6 5.4"/><circle cx="4.6" cy="11.3" r=".6"/>',
+  guitar: '<path d="M13 2.5 9 6.5"/><path d="M9 6.5c-1.6-.6-3.3.3-3.7 1.8-.9-.1-1.9.4-2.3 1.4-.7 1.8 1.6 4.1 3.4 3.4 1-.4 1.5-1.4 1.4-2.3 1.5-.4 2.4-2.1 1.8-3.7z"/><path d="M6.2 9.8l.8.8"/>',
+  piano: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M5.7 3.5v5M8 3.5v9M10.3 3.5v5"/>',
+  keys: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M5.7 3.5v5M8 3.5v9M10.3 3.5v5"/>',
+  pad: '<path d="M2 8c1.2-3 2.4-3 3.6 0s2.4 3 3.6 0 2.4-3 3.6 0"/>',
+  original: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.4"/>',
+};
 
 // ---- Pure helpers (tested in src/tests/web/studio.test.cjs) ----
 
@@ -81,10 +101,21 @@ export function stemNotes(result) {
   return rollNotes(result?.abc);
 }
 
-/** Notes an audio.cpp transcription wrote, every part on one roll: {time, length, pitch, part}. */
+/** Notes an audio.cpp transcription wrote, every part on one roll: {time, length, pitch, velocity, part}. */
 export function partNotes(result) {
   return (result?.parts || []).flatMap((part, index) => (part.notes || [])
-    .map(([start, end, pitch]) => ({time: start, length: end - start, pitch, part: index})));
+    .map(([start, end, pitch, velocity]) => ({time: start, length: end - start, pitch, velocity: velocity ?? 100, part: index})));
+}
+
+/** The parts to save after editing: each part's notes as [start, end, pitch, velocity]. */
+export function editedParts(notes, count) {
+  const parts = Array.from({length: Math.max(1, count)}, () => ({notes: []}));
+  for (const note of notes) {
+    const part = parts[Math.min(parts.length - 1, note.part || 0)];
+    part.notes.push([+note.time.toFixed(4), +(note.time + note.length).toFixed(4), note.pitch, note.velocity ?? 100]);
+  }
+  for (const part of parts) part.notes.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+  return parts;
 }
 
 // The transcription model each kind of track starts with; the first installed one wins.
@@ -106,12 +137,16 @@ export function defaultTranscriber(track, offered) {
   return offered.find((model) => model.available)?.id || "";
 }
 
-/** A single-track Standard MIDI File of notes in seconds (120 BPM, 960 ticks a second). */
-export function writeMidi(notes) {
+/**
+ * A single-track Standard MIDI File of notes in seconds (120 BPM, 960 ticks a second).
+ * A drum part plays on channel 10, as General MIDI expects.
+ */
+export function writeMidi(notes, {drums = false, drumParts = null} = {}) {
   const events = [];
   for (const note of notes) {
+    const channel = drums || drumParts?.has(note.part || 0) ? 9 : 0;
     const on = Math.round(note.time * 960), off = Math.max(on + 1, Math.round((note.time + note.length) * 960));
-    events.push([on, 1, note.pitch], [off, 0, note.pitch]);
+    events.push([on, 1, note.pitch, note.velocity ?? 96, channel], [off, 0, note.pitch, 0, channel]);
   }
   events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const track = [0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20];   // 500000 µs per quarter note
@@ -121,8 +156,8 @@ export function writeMidi(notes) {
     return bytes;
   };
   let last = 0;
-  for (const [tick, on, pitch] of events) {
-    track.push(...length(tick - last), on ? 0x90 : 0x80, pitch, on ? 96 : 0);
+  for (const [tick, on, pitch, velocity, channel] of events) {
+    track.push(...length(tick - last), (on ? 0x90 : 0x80) | channel, pitch, velocity);
     last = tick;
   }
   track.push(0x00, 0xff, 0x2f, 0x00);
@@ -143,6 +178,15 @@ export function fileName(title, part, extension) {
   return `${clean(title) || "acemusic"} - ${clean(part)}.${extension}`;
 }
 
+/** Snap choices for the roll: beat fractions when the song's tempo is known, else seconds. */
+export function snapChoices(bpm) {
+  if (bpm > 0) {
+    const beat = 60 / bpm;
+    return [[0, "off"], [beat / 4, "1/16"], [beat / 2, "1/8"], [beat, "1/4"], [beat * 4, "1/1"]];
+  }
+  return [[0, "off"], [0.05, "0.05 s"], [0.1, "0.1 s"], [0.25, "0.25 s"], [0.5, "0.5 s"]];
+}
+
 // ---- Page ----
 
 function download(name, bytes, type) {
@@ -157,6 +201,11 @@ function time(seconds) {
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 }
 
+function preciseTime(seconds) {
+  const s = Math.max(0, seconds || 0);
+  return `${time(s)}.${Math.floor((s % 1) * 10)}`;
+}
+
 async function request(path, options) {
   const response = await fetch(path, options);
   const body = await response.json().catch(() => ({}));
@@ -164,11 +213,30 @@ async function request(path, options) {
   return body;
 }
 
+const element = (tag, props = {}, children = []) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+const icon = (kind) => {
+  const span = element("span", {className: "stem-icon"});
+  span.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[kind] || ICONS.keys}</svg>`;
+  return span;
+};
+
 export class Studio {
   constructor({onOpen, onClose} = {}) {
     this.onOpen = onOpen; this.onClose = onClose;
     this.tracks = []; this.source = "original"; this.offset = 0; this.playing = false;
-    this.detail = null; this.detailView = "both";
+    this.detail = null;
+    this.roll = new PianoRoll($("studio-roll"), {
+      onChange: () => this.notesChanged(),
+      onSeek: (at) => this.seek(at),
+      onAudition: (pitch) => this.audition(pitch),
+      position: () => this.position(),
+      duration: () => this.duration || 0,
+    });
     this.bind();
   }
 
@@ -178,16 +246,26 @@ export class Studio {
     $("studio-cancel").onclick = () => request(`/api/sessions/${this.id}/stems/cancel`, {method: "POST"}).catch(() => {});
     $("studio-model").onchange = () => this.showLicense();
     $("studio-play").onclick = () => this.playing ? this.pause() : this.play();
+    $("studio-rewind").onclick = () => this.seek(0);
     for (const button of document.querySelectorAll("#studio-source button")) {
       button.onclick = () => this.setSource(button.dataset.source);
     }
-    for (const button of document.querySelectorAll("#studio-detail-tabs button")) {
-      button.onclick = () => { this.detailView = button.dataset.view; this.drawDetail(); };
+    for (const button of document.querySelectorAll("#studio-tool button")) {
+      button.onclick = () => this.setTool(button.dataset.tool);
     }
+    $("studio-snap").onchange = () => { this.roll.step = Number($("studio-snap").value) || 0; };
+    $("studio-zoom-in").onclick = () => this.roll.zoom(1.5);
+    $("studio-zoom-out").onclick = () => this.roll.zoom(1 / 1.5);
+    $("studio-zoom-fit").onclick = () => this.roll.fit();
+    $("studio-follow").onclick = () => this.setFollow(!this.roll.follow);
+    $("studio-roll").addEventListener("follow", (event) => this.setFollow(event.detail));
+    $("studio-dock-close").onclick = () => this.closeDetail();
     $("studio-export-mix").onclick = () => this.exportMix();
     $("studio-export-midi").onclick = () => this.exportScore("midi");
     $("studio-export-abc").onclick = () => this.exportScore("abc");
     $("studio-transcribe").onclick = () => this.transcribe();
+    $("studio-save-notes").onclick = () => this.saveNotes();
+    $("studio-revert").onclick = () => this.revertNotes();
     $("studio-midi-model").onchange = () => this.showMidiLicense();
     $("studio-save-version").onclick = () => this.saveVersion();
     $("studio-voice-cancel").onclick = () => $("studio-voice").close();
@@ -200,26 +278,49 @@ export class Studio {
         this.menuFor = null;
       }
     });
-    $("studio-ruler").onclick = (event) => this.seekAt(event, $("studio-ruler"));
-    $("studio-detail-canvas").onclick = (event) => this.seekAt(event, $("studio-detail-canvas"));
+    $("studio-ruler").onpointerdown = (event) => this.scrub(event, $("studio-ruler"));
     document.addEventListener("keydown", (event) => {
       if ($("studio").hidden || $("studio-voice").open || event.target.closest("input,select,textarea")) return;
       if (event.code === "Space") { event.preventDefault(); this.playing ? this.pause() : this.play(); }
-      if (event.key === "Escape") this.close();
+      if (event.key === "Escape") { if (this.detail) this.closeDetail(); else this.close(); }
     });
+    // Drag the dock's top edge to give the piano roll more or less room.
+    $("studio-dock-handle").onpointerdown = (event) => {
+      event.preventDefault();
+      const start = event.clientY, from = $("studio-detail").offsetHeight;
+      const move = (e) => {
+        const height = Math.max(220, Math.min(innerHeight - 220, from + start - e.clientY));
+        $("studio").style.setProperty("--dock", `${height}px`);
+      };
+      const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+      addEventListener("pointermove", move); addEventListener("pointerup", up);
+    };
     new ResizeObserver(() => this.drawAll()).observe($("studio-tracks"));
   }
 
   async open(song) {
     this.close(false);
     this.id = song.id; this.title = song.song?.title || song.id.slice(0, 8);
+    this.bpm = Number(song.options?.bpm || song.input?.bpm) || 0;
     $("studio-title").textContent = this.title;
     $("studio").hidden = false;
     document.body.classList.add("studio-open");
     this.onOpen?.();
     if (location.hash !== `#studio=${this.id}`) history.replaceState(null, "", `#studio=${this.id}`);
     this.context ||= new AudioContext({latencyHint: "playback"});
-    this.status(t("studio.loading"));
+    this.master ||= this.context.createGain();
+    this.master.connect(this.context.destination);
+    this.notePlayer ||= new NotePlayer(this.context, this.master);
+    const snaps = $("studio-snap");
+    snaps.replaceChildren(...snapChoices(this.bpm).map(([value, label]) =>
+      new Option(label === "off" ? t("studio.snap_off") : label, String(value))));
+    snaps.selectedIndex = this.bpm ? 1 : 2;
+    this.roll.step = Number(snaps.value);
+    // Nothing to choose until the service says what is installed and what this song has.
+    $("studio-empty").hidden = true;
+    $("studio-model").hidden = true;
+    $("studio-separate").disabled = true;
+    this.status(t("studio.loading"), true);
     try {
       const response = await fetch(`/api/sessions/${this.id}/wav`);
       if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
@@ -231,10 +332,12 @@ export class Studio {
   }
 
   close(notify = true) {
+    if (notify && this.tracks.some((track) => track.dirty) && !confirm(t("studio.discard_edits"))) return;
     this.pause();
     clearTimeout(this.timer);
     this.tracks = []; this.original = null; this.detail = null; this.state = null;
     if ($("studio")) { $("studio").hidden = true; $("studio-detail").hidden = true; }
+    this.status("");
     document.body.classList.remove("studio-open");
     if (notify) {
       if (location.hash.startsWith("#studio=")) history.replaceState(null, "", location.pathname + location.search);
@@ -242,7 +345,15 @@ export class Studio {
     }
   }
 
-  status(text) { $("studio-status").textContent = text || ""; }
+  /** A message in the floating pill; `busy` adds a spinner and keeps it up until the next message. */
+  status(text, busy = false) {
+    const toast = $("studio-status");
+    clearTimeout(this.toastTimer);
+    toast.textContent = text || "";
+    toast.hidden = !text;
+    toast.classList.toggle("busy", Boolean(busy && text));
+    if (text && !busy) this.toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  }
 
   async refresh() {
     const id = this.id;
@@ -253,24 +364,25 @@ export class Studio {
     const running = state.status === "running";
     const working = state.job?.status === "running";
     $("studio-separate").disabled = running || working || !Object.values(state.models || {}).some((m) => m.available);
+    $("studio-separate").textContent = t(state.status === "complete" ? "studio.separate_again" : "studio.separate");
     $("studio-cancel").hidden = !running && !working;
     $("studio-transcribe").disabled = working;
     $("studio-empty").hidden = state.status === "complete" || this.tracks.length > 0;
     if (running) {
-      this.status(t("studio.separating", {model: state.model}));
+      this.status(t("studio.separating", {model: state.model}), true);
       this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 1000);
       return;
     }
     if (working) {
       if (state.status === "complete" && !this.tracks.length) await this.loadStems(state);
-      this.status(t(`studio.job_${state.job.kind}`, {model: state.job.model, track: state.job.track}));
+      this.status(t(`studio.job_${state.job.kind}`, {model: state.job.model, track: state.job.track}), true);
       this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 2000);
       this.watching = state.job.started;
       return;
     }
     // A failed or cancelled run that left earlier stems reports itself beside them.
     const attempt = state.last_attempt || state;
-    let message = t("studio.done", {model: state.model, seconds: state.seconds});
+    let message = "";
     const job = state.job;
     if (job && job.started === this.watching) {
       // The task this page was waiting for has just ended.
@@ -278,15 +390,20 @@ export class Studio {
       if (job.status === "complete") message = t(`studio.job_${job.kind}_done`, {track: job.output || job.track, seconds: job.seconds});
       else if (job.status === "failed") message = t("studio.failed", {error: serverText(job.error || "")});
       else if (job.status === "cancelled") message = t("studio.cancelled");
-      if (job.kind === "midi" && this.detail?.name === job.track) { this.detail.notes = null; this.detail.abc = null; this.loadScore(this.detail); }
+      if (job.kind === "midi") {
+        const track = this.tracks.find((item) => item.name === job.track);
+        if (track) Object.assign(track, {hasNotes: true, notes: null, abc: null, dirty: false});
+      }
     }
     if (attempt.status === "failed") message = t("studio.failed", {error: attempt.error || ""});
     else if (attempt.status === "cancelled") message = t("studio.cancelled");
     else if (state.status === "none") message = Object.keys(state.models || {}).length ? t("studio.ready") : t("studio.no_models");
+    else if (!message && this.justSeparated) message = t("studio.done", {model: state.model, seconds: state.seconds});
+    this.justSeparated = false;
     if (state.status === "complete") await this.loadStems(state);
     else this.renderTracks();
     if (this.id === id) this.status(message);
-    if (this.detail) this.showMidiModels(this.detail);
+    if (this.detail) { this.showMidiModels(this.detail); this.loadScore(this.detail); }
   }
 
   showModels(state) {
@@ -305,6 +422,7 @@ export class Studio {
   showLicense() {
     const model = this.state?.models?.[$("studio-model").value];
     $("studio-license").textContent = model ? t("studio.license", {license: model.license}) : "";
+    $("studio-license").title = $("studio-license").textContent;
   }
 
   async separate() {
@@ -314,6 +432,7 @@ export class Studio {
     try {
       await request(`/api/sessions/${this.id}/stems`, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({model})});
+      this.justSeparated = true;
       await this.refresh();
     } catch (error) { this.status(error.message); }
   }
@@ -322,11 +441,11 @@ export class Studio {
     const id = this.id;
     const loaded = new Map(this.tracks.map((track) => [track.url, track]));
     for (const stem of state.stems) {
-      // Notes written since the track loaded are read again when its detail opens.
+      // Notes written since the track loaded are read again.
       const track = loaded.get(`${stem.url}?v=${state.finished || 0}`);
       if (track && stem.notes && !track.hasNotes) Object.assign(track, {hasNotes: true, notes: null, abc: null});
     }
-    this.status(t("studio.loading"));
+    if (state.stems.some((stem) => !loaded.has(`${stem.url}?v=${state.finished || 0}`))) this.status(t("studio.loading"), true);
     const tracks = await Promise.all(state.stems.map(async (stem, index) => {
       const url = `${stem.url}?v=${state.finished || 0}`;
       if (loaded.has(url)) return loaded.get(url);
@@ -342,95 +461,129 @@ export class Studio {
         level = 1;
       }
       const channels = [...Array(buffer.numberOfChannels)].map((_, c) => buffer.getChannelData(c));
+      const base = stem.derived?.from || stem.name;
       return {name: stem.name, url, export: stem.export, buffer, level, peaks: peaks(channels),
-        color: stem.derived ? color(stem.derived.from, index) : color(stem.name, index), derived: stem.derived || null,
-        volume: 1, mute: false, solo: false, selected: false, hasScore: stem.score, hasNotes: stem.notes, abc: null, notes: null};
+        color: stem.derived ? DERIVED[stem.derived.kind]?.[index % 2] || color(base, index) : color(base, index), kind: instrumentFor(base), derived: stem.derived || null,
+        volume: 1, mute: false, solo: false, selected: false, mode: "audio",
+        hasScore: stem.score, hasNotes: stem.notes, abc: null, notes: null, parts: [], dirty: false};
     }));
     if (this.id !== id) return;
     this.tracks = tracks;
-    if (this.detail && !tracks.includes(this.detail)) {
-      this.detail = null;
-      $("studio-detail").hidden = true;
-    }
+    if (this.detail && !tracks.includes(this.detail)) this.closeDetail(true);
     this.sections = sectionSpans(state.sections, this.duration);
     this.renderTracks();
     if (this.playing) this.restart();
+    // Every track with notes shows them under its recording.
+    await Promise.all(tracks.filter((track) => track.hasNotes && !track.notes).map((track) => this.loadNotes(track)));
+    this.renderTracks();
+  }
+
+  async loadNotes(track) {
+    try {
+      const result = await request(`/api/sessions/${this.id}/stems/${track.name}/notes`);
+      track.notes = partNotes(result);
+      track.parts = result.parts || [];
+      track.edited = Boolean(result.edited);
+      track.midi = result.edited ? null : `/api/sessions/${this.id}/stems/${track.name}/notes.mid`;
+      track.notesModel = result.model;
+      track.notesSource = "model";
+      track.dirty = false;
+    } catch { track.notes = null; }
   }
 
   // ---- Mixer ----
 
   renderTracks() {
     const list = $("studio-tracks");
-    const rows = [this.row({name: t("studio.original"), original: true, peaks: this.originalPeaks, color: "#9ca3af"})];
+    const rows = [this.row({name: t("studio.original"), original: true, peaks: this.originalPeaks, color: "#9ca3af", kind: "original"})];
     this.tracks.forEach((track) => rows.push(this.row(track)));
     list.replaceChildren(...rows);
     $("studio-source").hidden = !this.tracks.length;
     $("studio-exports").hidden = !this.tracks.length;
+    $("studio-empty").hidden = this.tracks.length > 0 || this.state?.status === "complete";
     this.updateSource();
     this.drawAll();
   }
 
+  subtitle(track) {
+    const parts = [];
+    if (track.derived) parts.push(t(`studio.derived_${track.derived.kind}`, {from: track.derived.from, model: track.derived.model}));
+    if (track.notes?.length) parts.push(t("studio.sub_notes", {count: track.notes.length}) + (track.dirty || track.edited ? ` · ${t("studio.edited")}` : ""));
+    return parts.join(" · ") || t("studio.sub_audio");
+  }
+
   row(track) {
-    const row = document.createElement("div");
-    row.className = "studio-row" + (track.original ? " original" : "");
+    const row = element("div", {className: "studio-row" + (track.original ? " original" : "") + (track === this.detail ? " active" : "")});
     row.style.setProperty("--stem", track.color);
-    const head = document.createElement("div");
-    head.className = "studio-head";
-    const canvas = document.createElement("canvas");
-    canvas.className = "studio-wave";
-    canvas.onclick = (event) => this.seekAt(event, canvas);
+    const head = element("div", {className: "studio-head"});
+    const lanes = element("div", {className: "studio-lanes"});
+    const canvas = element("canvas", {className: "studio-wave"});
     track.canvas = canvas;
+    lanes.append(canvas);
     if (track.original) {
-      const name = document.createElement("strong");
-      name.textContent = track.name;
-      head.append(name);
-      row.append(head, canvas);
+      head.append(icon("original"), element("div", {className: "stem-title"}, [element("span", {className: "studio-name", textContent: track.name})]),
+        element("span", {className: "stem-sub", textContent: t("studio.original_sub")}));
+      row.append(head, lanes);
+      canvas.onpointerdown = (event) => this.scrub(event, canvas);
       this.originalCanvas = canvas;
       return row;
     }
-    const pick = Object.assign(document.createElement("input"), {type: "checkbox", checked: track.selected});
-    pick.setAttribute("aria-label", t("studio.select", {name: track.name}));
-    pick.onchange = () => { track.selected = pick.checked; this.mix(); };
-    const name = document.createElement("button");
-    name.type = "button"; name.className = "studio-name"; name.textContent = track.name;
-    name.title = t("studio.open_detail");
+    row.onclick = (event) => { if (!event.target.closest("button,input,a,select")) this.openDetail(track); };
+    const name = element("button", {type: "button", className: "studio-name", textContent: trackLabel(track.name), title: `${trackLabel(track.name)} · ${t("studio.open_detail")}`});
     name.onclick = () => this.openDetail(track);
+    const sub = element("span", {className: "stem-sub", textContent: this.subtitle(track)});
+    if (track.derived) sub.title = t("studio.license_output", {license: track.derived.license || ""});
     const toggle = (key, label, title) => {
-      const button = document.createElement("button");
-      button.type = "button"; button.className = "studio-toggle " + key; button.textContent = label;
-      button.title = title; button.setAttribute("aria-pressed", String(track[key]));
+      const button = element("button", {type: "button", className: "studio-toggle " + key, textContent: label, title});
+      button.setAttribute("aria-pressed", String(track[key]));
       button.onclick = () => { track[key] = !track[key]; button.setAttribute("aria-pressed", String(track[key])); this.mix(); };
       return button;
     };
-    const volume = Object.assign(document.createElement("input"), {type: "range", min: 0, max: 1.5, step: 0.01, value: track.volume});
+    // What this track plays: its recording, or its notes on an instrument that suits it.
+    const monitor = element("div", {className: "stem-monitor", role: "group"});
+    monitor.setAttribute("aria-label", t("studio.monitor", {name: track.name}));
+    for (const mode of ["audio", "midi"]) {
+      const button = element("button", {type: "button", textContent: t(`studio.monitor_${mode}`)});
+      button.setAttribute("aria-pressed", String(track.mode === mode));
+      if (mode === "midi" && !track.notes?.length) button.title = t("studio.midi_needs_notes", {name: track.name});
+      button.onclick = () => this.setMode(track, mode);
+      monitor.append(button);
+    }
+    const volume = element("input", {type: "range", className: "stem-volume", min: 0, max: 1.5, step: 0.01, value: track.volume});
     volume.setAttribute("aria-label", t("studio.volume", {name: track.name}));
-    volume.oninput = () => { track.volume = Number(volume.value); this.mix(); };
+    const fill = () => volume.style.setProperty("--fill", `${track.volume / 1.5 * 100}%`);
+    fill();
+    volume.oninput = () => { track.volume = Number(volume.value); fill(); this.mix(); };
     // A stem downloads in the format chosen beside the song's Download link.
-    const save = Object.assign(document.createElement("a"), {className: "quiet studio-save", href: `${track.export}.flac`,
-      textContent: "↓"});
-    save.onclick = () => {
-      const format = document.getElementById("download-format")?.value || "flac";
-      save.href = `${track.export}.${format}`;
-    };
-    save.title = t("studio.download", {name: track.name});
+    const save = element("a", {className: "studio-save", href: `${track.export}.flac`, textContent: "↓", title: t("studio.download", {name: track.name})});
     save.setAttribute("aria-label", save.title);
-    const more = document.createElement("button");
-    more.type = "button"; more.className = "studio-more quiet"; more.textContent = "⋯";
-    more.title = t("studio.more", {name: track.name});
+    save.onclick = () => { save.href = `${track.export}.${document.getElementById("download-format")?.value || "flac"}`; };
+    const more = element("button", {type: "button", className: "studio-more", textContent: "⋯", title: t("studio.more", {name: track.name})});
     more.setAttribute("aria-label", more.title);
     more.setAttribute("aria-haspopup", "menu");
     more.onclick = () => this.menu(track, more);
-    head.append(pick, name, toggle("solo", "S", t("studio.solo")), toggle("mute", "M", t("studio.mute")), volume, save, more);
-    row.append(head, canvas);
-    if (track.derived) {
-      // Where a Studio track came from, over its waveform; the license is on the name.
-      const from = document.createElement("span");
-      from.className = "studio-derived";
-      from.textContent = t(`studio.derived_${track.derived.kind}`, {from: track.derived.from, model: track.derived.model});
-      name.title = `${t("studio.open_detail")} · ${t("studio.license_output", {license: track.derived.license || ""})}`;
-      row.append(from);
-    }
+    head.append(icon(track.kind), element("div", {className: "stem-title"}, [name, sub]),
+      element("div", {className: "stem-controls"}, [toggle("mute", "M", t("studio.mute")), toggle("solo", "S", t("studio.solo")), monitor, volume, save, more]));
+    if (track.notes?.length) {
+      const midi = element("canvas", {className: "studio-midi-lane"});
+      track.midiCanvas = midi;
+      lanes.append(midi);
+    } else track.midiCanvas = null;
+    row.append(head, lanes);
     return row;
+  }
+
+  setMode(track, mode) {
+    if (mode === "midi" && !track.notes?.length) {
+      this.openDetail(track);
+      this.status(t("studio.midi_needs_notes", {name: track.name}));
+      return;
+    }
+    track.mode = mode;
+    // Notes are heard in the stems mix, so choosing them switches to it.
+    if (mode === "midi" && this.source !== "stems") this.setSource("stems");
+    this.renderTracks();
+    if (this.playing) this.restart(); else this.mix();
   }
 
   // The actions of one track: transcription, and for a vocal, a new voice or new words.
@@ -440,11 +593,11 @@ export class Studio {
     this.menuFor = null;
     if (open) return;
     this.menuFor = track;
-    const menu = document.createElement("div");
-    menu.className = "studio-menu"; menu.setAttribute("role", "menu");
+    const menu = element("div", {className: "studio-menu"});
+    menu.setAttribute("role", "menu");
     const item = (label, action) => {
-      const button = document.createElement("button");
-      button.type = "button"; button.setAttribute("role", "menuitem"); button.textContent = label;
+      const button = element("button", {type: "button", textContent: label});
+      button.setAttribute("role", "menuitem");
       button.onclick = (event) => { event.stopPropagation(); menu.remove(); action(); };
       menu.append(button);
     };
@@ -572,11 +725,13 @@ export class Studio {
     const tracks = this.tracks.map((track, i) => ({name: track.name, volume: Math.min(2, gains[i])}))
       .filter((track) => track.volume > 0);
     if (!tracks.length) return this.status(t("studio.nothing_selected"));
-    this.status(t("studio.saving"));
+    this.status(t("studio.saving"), true);
     try {
       const song = await request(`/api/sessions/${this.id}/stems/save`, {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({tracks})});
-      this.status(t("studio.saved", {title: song.song?.title || song.id.slice(0, 8)}));
+      const title = song.song?.title || song.id.slice(0, 8);
+      const notesHeard = this.tracks.some((track, i) => gains[i] > 0 && track.mode === "midi");
+      this.status(t(notesHeard ? "studio.saved_audio_only" : "studio.saved", {title}));
       document.dispatchEvent(new CustomEvent("library-changed"));
     } catch (error) { this.status(error.message); }
   }
@@ -592,6 +747,8 @@ export class Studio {
       button.setAttribute("aria-pressed", String(button.dataset.source === this.source));
     }
   }
+
+  // ---- Transport ----
 
   // One source per recording keeps every stem sample-aligned; switching only changes gains.
   play() {
@@ -611,28 +768,52 @@ export class Studio {
 
   start() {
     const ctx = this.context;
-    this.master ||= ctx.createGain();
-    this.master.connect(ctx.destination);
     const at = ctx.currentTime + 0.05;
     this.nodes = [];
-    const add = (buffer, gain) => {
+    const add = (buffer) => {
       const node = ctx.createBufferSource();
       node.buffer = buffer;
       const level = ctx.createGain();
-      level.gain.value = gain;
+      level.gain.value = 0;
       node.connect(level).connect(this.master);
       node.start(at, Math.min(this.offset, buffer.duration));
       this.nodes.push({node, level});
     };
-    add(this.original, 0);
-    for (const track of this.tracks) add(track.buffer, 0);
+    add(this.original);
+    for (const track of this.tracks) {
+      add(track.buffer);
+      if (!track.synth) { track.synth = ctx.createGain(); track.synth.connect(this.master); }
+    }
     this.startedAt = at - this.offset;
     this.mix(true);
+    this.notePlayer.start(() => this.position(), (songTime) => this.startedAt + songTime, () => this.noteSources());
+  }
+
+  /** The notes to play now: every part of every track heard as MIDI, on its own instrument. */
+  noteSources() {
+    if (this.source !== "stems") return [];
+    const sources = [];
+    for (const track of this.tracks) {
+      if (track.mode !== "midi" || !track.notes?.length) continue;
+      const count = Math.max(1, track.parts.length);
+      for (let part = 0; part < count; part++) {
+        const notes = count === 1 ? track.notes : track.notes.filter((note) => (note.part || 0) === part);
+        sources.push({notes, instrument: instrumentFor(track.derived?.from || track.name, track.parts[part]), output: track.synth});
+      }
+    }
+    return sources;
   }
 
   stopNodes() {
+    this.notePlayer?.stop();
     for (const {node, level} of this.nodes || []) { try { node.stop(); } catch {} level.disconnect(); }
     this.nodes = [];
+    // Notes already scheduled fade out instead of ringing on.
+    for (const track of this.tracks) {
+      if (!track.synth) continue;
+      track.synth.disconnect();
+      track.synth = null;
+    }
   }
 
   restart() { this.offset = this.position(); this.stopNodes(); this.start(); }
@@ -654,23 +835,49 @@ export class Studio {
   mix(immediate = false) {
     if (!this.nodes?.length) return;
     const stems = this.source === "stems" && this.tracks.length;
-    const gains = stemGains(this.tracks, this.source).map((gain, i) => stems ? gain * this.tracks[i].level : 0);
-    const levels = [stems ? 0 : 1, ...gains];
+    const gains = stemGains(this.tracks, this.source);
+    const levels = [stems ? 0 : 1, ...this.tracks.map((track, i) => stems && track.mode === "audio" ? gains[i] * track.level : 0)];
     const now = this.context.currentTime;
     this.nodes.forEach(({level}, i) => {
       if (immediate) level.gain.value = levels[i];
       else level.gain.setTargetAtTime(levels[i], now, 0.015);
     });
+    this.tracks.forEach((track, i) => {
+      if (!track.synth) return;
+      const value = stems && track.mode === "midi" ? gains[i] : 0;
+      if (immediate) track.synth.gain.value = value; else track.synth.gain.setTargetAtTime(value, now, 0.015);
+    });
   }
 
-  seekAt(event, element) {
+  seek(at) {
     if (!this.duration) return;
-    const box = element.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-    const span = element.id === "studio-detail-canvas" ? this.detailSpan() : [0, this.duration];
-    this.offset = span[0] + ratio * (span[1] - span[0]);
+    this.offset = Math.max(0, Math.min(this.duration, at));
     if (this.playing) { this.stopNodes(); this.start(); }
     this.drawCursor();
+  }
+
+  /** Press and drag on the ruler or the original waveform to move the playhead. */
+  scrub(event, element) {
+    if (!this.duration) return;
+    const go = (e) => {
+      const box = element.getBoundingClientRect();
+      this.seek(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * this.duration);
+    };
+    go(event);
+    const up = () => { removeEventListener("pointermove", go); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", go); addEventListener("pointerup", up);
+  }
+
+  audition(pitch) {
+    const track = this.detail;
+    if (!track) return;
+    this.context.resume();
+    if (!this.auditionBus) { this.auditionBus = this.context.createGain(); this.auditionBus.gain.value = 0.8; this.auditionBus.connect(this.master); }
+    audition(this.context, this.auditionBus, this.rollInstrument(track), pitch);
+  }
+
+  rollInstrument(track) {
+    return instrumentFor(track.derived?.from || track.name, track.parts[this.part || 0]);
   }
 
   // ---- Drawing ----
@@ -684,48 +891,77 @@ export class Studio {
     return ctx;
   }
 
-  drawWave(canvas, data, fill, from = 0, to = 1, alpha = 1) {
+  /** A mirrored waveform, brightest at its center line, in rounded bars. */
+  drawWave(canvas, data, fill) {
     if (!canvas || !data) return;
     const ctx = canvas.getContext("2d");
     const {width, height} = canvas, mid = height / 2;
+    const ratio = devicePixelRatio || 1;
     const buckets = data.length / 2;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = fill;
-    for (let x = 0; x < width; x++) {
-      const b = Math.min(buckets - 1, Math.floor((from + (to - from) * x / width) * buckets));
-      const low = data[2 * b], high = data[2 * b + 1];
-      ctx.fillRect(x, mid - high * mid * 0.95, 1, Math.max(1, (high - low) * mid * 0.95));
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, `${fill}55`); gradient.addColorStop(0.5, fill); gradient.addColorStop(1, `${fill}55`);
+    ctx.fillStyle = gradient;
+    const bar = Math.max(1, Math.round(2 * ratio)), gap = Math.max(1, Math.round(ratio));
+    for (let x = 0; x < width; x += bar + gap) {
+      const from = Math.floor(x / width * buckets), to = Math.max(from + 1, Math.floor((x + bar) / width * buckets));
+      let low = 0, high = 0;
+      for (let b = from; b < to && b < buckets; b++) { low = Math.min(low, data[2 * b]); high = Math.max(high, data[2 * b + 1]); }
+      const extent = Math.max(ratio, Math.max(high, -low) * mid * 0.92);
+      ctx.fillRect(x, mid - extent, bar, extent * 2);
+    }
+  }
+
+  /** A track's notes under its recording: a small piano roll of the whole song. */
+  drawMidiLane(track) {
+    const canvas = track.midiCanvas;
+    if (!canvas || !track.notes?.length) return;
+    const ctx = this.fit(canvas);
+    const {width, height} = canvas, ratio = devicePixelRatio || 1;
+    ctx.clearRect(0, 0, width, height);
+    const pitches = track.notes.map((n) => n.pitch);
+    const low = Math.min(...pitches), high = Math.max(...pitches);
+    const span = Math.max(1, high - low), pad = 3 * ratio;
+    ctx.fillStyle = track.color;
+    ctx.globalAlpha = track.mode === "midi" ? 1 : 0.7;
+    for (const note of track.notes) {
+      const x = note.time / this.duration * width;
+      const y = pad + (1 - (note.pitch - low) / span) * (height - pad * 2 - 2 * ratio);
+      ctx.fillRect(x, y, Math.max(ratio, note.length / this.duration * width - ratio * 0.5), 2 * ratio);
     }
     ctx.globalAlpha = 1;
   }
 
   drawSections(ctx, width, height, labels) {
+    const ratio = devicePixelRatio || 1;
     for (const [i, span] of (this.sections || []).entries()) {
       const x = span.start / this.duration * width;
-      ctx.fillStyle = i % 2 ? "rgb(255 255 255 / .03)" : "rgb(255 255 255 / 0)";
-      ctx.fillRect(x, 0, (span.end - span.start) / this.duration * width, height);
-      ctx.fillStyle = "rgb(255 255 255 / .18)";
-      ctx.fillRect(x, 0, 1, height);
+      if (i % 2) { ctx.fillStyle = "rgb(255 255 255 / .025)"; ctx.fillRect(x, 0, (span.end - span.start) / this.duration * width, height); }
+      ctx.fillStyle = "rgb(255 255 255 / .09)";
+      ctx.fillRect(x, 0, Math.max(1, ratio * 0.5), height);
       if (labels) {
-        ctx.fillStyle = "#d4d4d4";
-        ctx.font = `${11 * (devicePixelRatio || 1)}px system-ui`;
-        ctx.fillText(span.label, x + 4 * (devicePixelRatio || 1), height - 6 * (devicePixelRatio || 1));
+        ctx.fillStyle = "rgb(255 255 255 / .1)";
+        ctx.beginPath(); ctx.roundRect(x + 3 * ratio, 2 * ratio, 18 * ratio, 13 * ratio, 4 * ratio); ctx.fill();
+        ctx.fillStyle = "#e5e5ee";
+        ctx.font = `600 ${10 * ratio}px system-ui, sans-serif`;
+        ctx.fillText(span.label, x + 8 * ratio, 12.5 * ratio);
       }
     }
   }
 
   drawAll() {
     if ($("studio").hidden || !this.duration) return;
+    const ratio = devicePixelRatio || 1;
     const ruler = $("studio-ruler"), r = this.fit(ruler);
     r.clearRect(0, 0, ruler.width, ruler.height);
     this.drawSections(r, ruler.width, ruler.height, true);
-    r.fillStyle = "#6b7280";
-    r.font = `${10 * (devicePixelRatio || 1)}px system-ui`;
+    r.font = `${10 * ratio}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     const step = this.duration > 240 ? 30 : this.duration > 60 ? 15 : 5;
     for (let s = 0; s < this.duration; s += step) {
       const x = s / this.duration * ruler.width;
-      r.fillRect(x, 0, 1, ruler.height * 0.3);
-      r.fillText(time(s), x + 3, ruler.height * 0.45);
+      r.fillStyle = "rgb(255 255 255 / .28)";
+      r.fillRect(x, ruler.height - 6 * ratio, Math.max(1, ratio * 0.5), 6 * ratio);
+      r.fillStyle = "#7d8194";
+      r.fillText(time(s), x + 3 * ratio, ruler.height - 8 * ratio);
     }
     const rows = [{canvas: this.originalCanvas, peaks: this.originalPeaks, color: "#9ca3af"}, ...this.tracks];
     for (const track of rows) {
@@ -733,35 +969,64 @@ export class Studio {
       const ctx = this.fit(track.canvas);
       ctx.clearRect(0, 0, track.canvas.width, track.canvas.height);
       this.drawSections(ctx, track.canvas.width, track.canvas.height, false);
+      ctx.globalAlpha = track.mode === "midi" ? 0.35 : 1;
       this.drawWave(track.canvas, track.peaks, track.color);
+      ctx.globalAlpha = 1;
+      this.drawMidiLane(track);
     }
-    this.drawDetail();
     this.drawCursor();
   }
 
   drawCursor() {
     if (!this.duration) return;
     const position = this.position();
-    $("studio-clock").textContent = `${time(position)} / ${time(this.duration)}`;
+    $("studio-clock").replaceChildren(element("b", {textContent: preciseTime(position)}), element("small", {textContent: `/ ${time(this.duration)}`}));
     const ratio = position / this.duration;
     $("studio-cursor").style.left = `calc(var(--studio-head) + (100% - var(--studio-head)) * ${ratio})`;
-    if (this.detail) this.drawDetail();
+    if (this.detail) this.roll.draw();
   }
 
-  // ---- Detail: recording, notes or both ----
+  // ---- Piano roll ----
 
   openDetail(track) {
+    if (this.detail && this.detail !== track && this.detail.dirty && !confirm(t("studio.discard_edits"))) return;
+    if (this.detail && this.detail !== track && this.detail.dirty) this.discardEdits(this.detail);
+    if (this.detail !== track) this.part = undefined;
     this.detail = track;
-    $("studio-detail").hidden = false;
-    $("studio-detail-name").textContent = track.name;
-    $("studio-detail-name").style.color = track.color;
-    $("studio-transcribe").hidden = false;
+    const dock = $("studio-detail");
+    dock.hidden = false;
+    dock.style.setProperty("--stem", track.color);
+    $("studio-detail-name").textContent = trackLabel(track.name);
     $("studio-transcribe").disabled = this.state?.job?.status === "running";
-    $("studio-detail-note").textContent = "";
+    for (const row of document.querySelectorAll(".studio-row")) row.classList.remove("active");
+    track.canvas?.closest(".studio-row")?.classList.add("active");
     this.showMidiModels(track, true);
-    $("studio-detail").scrollIntoView({block: "nearest"});
     this.loadScore(track);
-    this.drawDetail();
+    requestAnimationFrame(() => track.canvas?.closest(".studio-row")?.scrollIntoView({block: "nearest", behavior: "smooth"}));
+  }
+
+  closeDetail(force = false) {
+    if (!force && this.detail?.dirty && !confirm(t("studio.discard_edits"))) return;
+    if (this.detail?.dirty) this.discardEdits(this.detail);
+    this.detail = null;
+    $("studio-detail").hidden = true;
+    for (const row of document.querySelectorAll(".studio-row")) row.classList.remove("active");
+  }
+
+  discardEdits(track) {
+    Object.assign(track, {notes: null, dirty: false});
+    if (track.hasNotes) this.loadNotes(track).then(() => this.renderTracks());
+  }
+
+  setTool(tool) {
+    this.roll.tool = tool;
+    for (const button of document.querySelectorAll("#studio-tool button")) button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+  }
+
+  setFollow(on) {
+    this.roll.follow = on;
+    $("studio-follow").setAttribute("aria-pressed", String(on));
+    this.roll.draw();
   }
 
   /** The transcribers offered for a track: installed audio.cpp models, and SheetSage2 when set up. */
@@ -793,125 +1058,162 @@ export class Studio {
   }
 
   async loadScore(track) {
-    if (track.notes?.length || track.abc) return this.showScore(track);
-    if (track.hasNotes) {
+    if (!track.notes && track.hasNotes) await this.loadNotes(track);
+    if (!track.notes && !track.abc && track.hasScore) {
       try {
-        const result = await request(`/api/sessions/${this.id}/stems/${track.name}/notes`);
-        track.notes = partNotes(result);
-        track.midi = `/api/sessions/${this.id}/stems/${track.name}/notes.mid`;
-        track.notesModel = result.model;
-        return this.showScore(track);
-      } catch { /* fall back to a SheetSage2 score */ }
+        const result = await request(`/api/sessions/${this.id}/stems/${track.name}/score`);
+        track.abc = result.abc || null;
+        track.notes = stemNotes(result).map((note) => ({...note, velocity: 100, part: 0}));
+        track.notesSource = "score";
+      } catch { track.abc = null; }
     }
-    try {
-      const result = await request(`/api/sessions/${this.id}/stems/${track.name}/score`);
-      track.abc = result.abc || null;
-      track.notes = stemNotes(result);
-    } catch { track.abc = null; }
     this.showScore(track);
   }
 
   showScore(track) {
     if (track !== this.detail) return;
-    const has = Boolean(track.abc);
-    $("studio-export-midi").disabled = !track.notes?.length;
-    $("studio-export-abc").disabled = !has;
-    $("studio-export-abc").hidden = !has;
-    if ((has || track.midi) && !track.notes?.length) $("studio-detail-note").textContent = t("studio.no_notes");
-    else if (track.notesModel) $("studio-detail-note").textContent = t("studio.notes_from", {model: track.notesModel, count: track.notes.length});
-    this.drawDetail();
+    track.notes ||= [];
+    // A transcription with several parts is edited one part at a time; the busiest comes first.
+    const counts = track.parts.map((_, i) => track.notes.filter((note) => (note.part || 0) === i).length);
+    if (!(this.part < Math.max(1, track.parts.length))) this.part = counts.length ? counts.indexOf(Math.max(...counts)) : 0;
+    const parts = $("studio-parts");
+    parts.hidden = track.parts.length < 2;
+    parts.replaceChildren(...track.parts.map((part, i) => {
+      const button = element("button", {type: "button", textContent: `${part.drums ? t("studio.part_drums") : part.name || t("studio.part", {n: i + 1})} · ${counts[i]}`});
+      button.setAttribute("aria-pressed", String(i === this.part));
+      button.onclick = () => { this.part = i; this.showScore(track); };
+      return button;
+    }));
+    const drums = Boolean(track.parts[this.part]?.drums);
+    $("studio-roll").classList.toggle("drums", drums);
+    this.roll.emptyText = t("studio.no_notes_yet");
+    const notes = track.parts.length > 1 ? track.notes.filter((note) => (note.part || 0) === this.part) : track.notes;
+    this.roll.load({notes, color: track.color, drums, peaks: track.peaks, sections: this.sections});
+    $("studio-export-midi").disabled = !track.notes.length;
+    $("studio-export-abc").hidden = $("studio-export-abc").disabled = !track.abc;
+    this.updateNoteButtons();
+  }
+
+  updateNoteButtons() {
+    const track = this.detail;
+    if (!track) return;
+    const savable = track.notesSource === "model";
+    $("studio-save-notes").disabled = !track.dirty || !savable;
+    $("studio-save-notes").title = savable ? "" : t("studio.score_not_saved");
+    $("studio-revert").hidden = !(track.edited || track.dirty) || !savable;
+    let note = "";
+    if (track.notes?.length) note = track.notesModel ? t("studio.notes_from", {model: track.notesModel, count: track.notes.length}) : t("studio.sub_notes", {count: track.notes.length});
+    if (track.dirty) note += ` · ${t("studio.unsaved")}`;
+    else if (track.edited) note += ` · ${t("studio.edited")}`;
+    $("studio-detail-note").textContent = note;
+  }
+
+  notesChanged() {
+    const track = this.detail;
+    if (!track) return;
+    // The roll holds one part; put it back among the others.
+    const part = this.part || 0;
+    for (const note of this.roll.notes) { note.part = part; note.velocity ??= 100; }
+    if (track.parts.length > 1) {
+      track.notes = [...track.notes.filter((note) => (note.part || 0) !== part), ...this.roll.notes].sort((a, b) => a.time - b.time);
+    } else track.notes = this.roll.notes;
+    track.dirty = true;
+    this.updateNoteButtons();
+    const row = track.canvas?.closest(".studio-row");
+    const sub = row?.querySelector(".stem-sub");
+    if (sub) sub.textContent = this.subtitle(track);
+    if (!track.midiCanvas && track.notes.length) this.renderTracks(); else this.drawMidiLane(track);
+    $("studio-export-midi").disabled = !track.notes.length;
+  }
+
+  async saveNotes() {
+    const track = this.detail;
+    if (!track?.dirty) return;
+    $("studio-save-notes").disabled = true;
+    try {
+      const result = await request(`/api/sessions/${this.id}/stems/${track.name}/notes`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({parts: editedParts(track.notes, track.parts.length)})});
+      track.parts = result.parts || track.parts;
+      Object.assign(track, {dirty: false, edited: true, midi: null});
+      this.status(t("studio.notes_saved"));
+    } catch (error) { this.status(error.message); }
+    this.updateNoteButtons();
+    this.renderTracks();
+  }
+
+  async revertNotes() {
+    const track = this.detail;
+    if (!track || !confirm(t("studio.revert_confirm"))) return;
+    try {
+      if (track.edited) await request(`/api/sessions/${this.id}/stems/${track.name}/notes`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({revert: true})});
+      await this.loadNotes(track);
+      this.status(t("studio.notes_reverted"));
+    } catch (error) { this.status(error.message); }
+    this.renderTracks();
+    this.showScore(track);
   }
 
   async transcribe() {
     const track = this.detail;
     if (!track) return;
+    if (track.dirty && !confirm(t("studio.discard_edits"))) return;
     const model = $("studio-midi-model").value;
+    $("studio-transcribe").disabled = true;
     if (model && model !== "sheetsage2") {
       // audio.cpp transcription runs as a task of the song; refresh() reports it and reloads the notes.
-      $("studio-transcribe").disabled = true;
       try {
         await request(`/api/sessions/${this.id}/stems/${track.name}/notes`, {method: "POST",
           headers: {"Content-Type": "application/json"}, body: JSON.stringify({model})});
-        Object.assign(track, {hasNotes: true, notes: null, abc: null, midi: null});
+        Object.assign(track, {hasNotes: true, notes: null, abc: null, midi: null, dirty: false});
         clearTimeout(this.timer);
         await this.refresh();
       } catch (error) {
-        $("studio-detail-note").textContent = error.message;
+        this.status(error.message);
         $("studio-transcribe").disabled = false;
       }
       return;
     }
-    $("studio-transcribe").disabled = true;
-    $("studio-detail-note").textContent = t("studio.transcribing");
+    this.status(t("studio.transcribing"), true);
     try {
       const result = await request(`/api/sessions/${this.id}/stems/${track.name}/score`, {method: "POST"});
       track.abc = result.abc || null;
-      track.notes = stemNotes(result);
-      $("studio-detail-note").textContent = track.notes.length ? "" : t("studio.no_notes");
-    } catch (error) {
-      $("studio-detail-note").textContent = error.message;
-      $("studio-transcribe").disabled = false;
-    }
+      track.notes = stemNotes(result).map((note) => ({...note, velocity: 100, part: 0}));
+      Object.assign(track, {notesSource: "score", dirty: false, hasScore: true});
+      this.status(track.notes.length ? "" : t("studio.no_notes"));
+    } catch (error) { this.status(error.message); }
+    $("studio-transcribe").disabled = false;
+    this.renderTracks();
     this.showScore(track);
-  }
-
-  // The detail view follows the playhead in a 20-second window.
-  detailSpan() {
-    const width = Math.min(20, this.duration || 20);
-    const start = Math.max(0, Math.min((this.duration || 0) - width, this.position() - width * 0.25));
-    return [start, start + width];
-  }
-
-  drawDetail() {
-    const track = this.detail;
-    if (!track || $("studio-detail").hidden) return;
-    for (const button of document.querySelectorAll("#studio-detail-tabs button")) {
-      button.setAttribute("aria-selected", String(button.dataset.view === this.detailView));
-    }
-    const canvas = $("studio-detail-canvas"), ctx = this.fit(canvas);
-    const {width, height} = canvas;
-    ctx.clearRect(0, 0, width, height);
-    const [from, to] = this.detailSpan();
-    const span = to - from;
-    if (this.detailView !== "notes") {
-      this.drawWave(canvas, peaks([track.buffer.getChannelData(0).subarray(
-        Math.floor(from * track.buffer.sampleRate), Math.floor(to * track.buffer.sampleRate))], width),
-      track.color, 0, 1, this.detailView === "both" ? 0.35 : 1);
-    }
-    const notes = (track.notes || []).filter((n) => n.time + n.length > from && n.time < to);
-    if (this.detailView !== "recording" && notes.length) {
-      const pitches = notes.map((n) => n.pitch);
-      const low = Math.min(...pitches) - 2, high = Math.max(...pitches) + 2;
-      const row = height / (high - low + 1);
-      ctx.fillStyle = "rgb(255 255 255 / .05)";
-      for (let p = low; p <= high; p++) if ([1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12)) ctx.fillRect(0, (high - p) * row, width, row);
-      ctx.fillStyle = track.color;
-      for (const note of notes) {
-        const x = (note.time - from) / span * width;
-        ctx.fillRect(x, (high - note.pitch) * row + 1, Math.max(2, note.length / span * width - 1), Math.max(2, row - 2));
-      }
-    }
-    const x = (this.position() - from) / span * width;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x, 0, Math.max(1, devicePixelRatio || 1), height);
   }
 
   // ---- Export ----
 
   async exportMix() {
-    const chosen = this.tracks.filter((_, i) => stemGains(this.tracks, "stems")[i] > 0);
-    if (!chosen.length) return this.status(t("studio.nothing_selected"));
-    this.status(t("studio.rendering"));
     const gains = stemGains(this.tracks, "stems");
+    const chosen = this.tracks.filter((_, i) => gains[i] > 0);
+    if (!chosen.length) return this.status(t("studio.nothing_selected"));
+    this.status(t("studio.rendering"), true);
     const first = this.tracks[0].buffer;
     const offline = new OfflineAudioContext(2, first.length, first.sampleRate);
     this.tracks.forEach((track, i) => {
       if (!gains[i]) return;
+      const level = offline.createGain();
+      level.connect(offline.destination);
+      if (track.mode === "midi" && track.notes?.length) {
+        // Notes render with the same instruments the page plays them with.
+        level.gain.value = gains[i];
+        const count = Math.max(1, track.parts.length);
+        for (const note of track.notes) {
+          const instrument = instrumentFor(track.derived?.from || track.name, track.parts[Math.min(count - 1, note.part || 0)]);
+          voice(offline, instrument, note, note.time, (note.velocity ?? 100) / 127).connect(level);
+        }
+        return;
+      }
       const node = offline.createBufferSource();
       node.buffer = track.buffer;
-      const level = offline.createGain();
       level.gain.value = gains[i] * track.level;
-      node.connect(level).connect(offline.destination);
+      node.connect(level);
       node.start();
     });
     const rendered = await offline.startRendering();
@@ -925,12 +1227,13 @@ export class Studio {
 
   exportScore(kind) {
     const track = this.detail;
-    if (kind === "midi" && track?.midi) {
+    if (!track) return;
+    if (kind === "midi" && track.midi && !track.dirty && !track.edited) {
       // The model's own MIDI file, with every part it found.
       return Object.assign(document.createElement("a"), {href: track.midi, download: fileName(this.title, track.name, "mid")}).click();
     }
-    if (!track?.abc) return;
-    if (kind === "abc") return download(fileName(this.title, track.name, "abc"), track.abc, "text/vnd.abc");
-    download(fileName(this.title, track.name, "mid"), writeMidi(track.notes || []), "audio/midi");
+    if (kind === "abc") return track.abc && download(fileName(this.title, track.name, "abc"), track.abc, "text/vnd.abc");
+    const drumParts = new Set(track.parts.flatMap((part, i) => part.drums ? [i] : []));
+    download(fileName(this.title, track.name, "mid"), writeMidi(track.notes || [], {drumParts}), "audio/midi");
   }
 }
