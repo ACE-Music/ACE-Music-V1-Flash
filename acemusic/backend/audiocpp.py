@@ -434,6 +434,34 @@ def transcribe(config, binary, audio, folder, started=None):
     return midi.write(midi.merge(pieces)["parts"])
 
 
+def sung_notes(config, binary, audio, folder, started=None):
+    """A vocal's notes with word boundaries from ROSVOT: [{pitch, start, end, word_index}].
+
+    Times are seconds in the track; word indices run on across ROSVOT's windows.
+    """
+    if config.get("family") != "rosvot":
+        raise ValueError("Singing synthesis reads the vocal's notes with ROSVOT; install it first")
+    cuts = windows(audio, WINDOWS["rosvot"])
+    notes, words = [], 0
+    for begin, end in zip(cuts, cuts[1:]):
+        source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "vocal.wav")
+        try:
+            result = run(config, binary, {"audio": str(source), "options": {"output_format": "json"}}, started)
+        finally:
+            source.unlink(missing_ok=True)
+        data = (result.get("custom_schema_output") or {}).get("data") or json.loads(result.get("text") or "{}")
+        offset, last = begin / 48000, words
+        for note in data.get("notes", []):
+            index = int(note.get("word_index") or 0)
+            notes.append({
+                "pitch": int(note["pitch"]), "start": float(note["start"]) + offset,
+                "end": float(note["end"]) + offset, "word_index": index + words if index else 0,
+            })
+            last = max(last, index + words)
+        words = last
+    return notes
+
+
 # Voice conversion families that stay faithful only within one context: the window in
 # seconds. Seed-VC's own long-input path leaves sound in the source's silences (measured:
 # -7 dB against its sung level over 60 s, -24 dB within one 20 s window).

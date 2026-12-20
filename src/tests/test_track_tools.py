@@ -90,3 +90,78 @@ class LevelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SingingTest(unittest.TestCase):
+    def setUp(self):
+        try:
+            import pypinyin  # noqa: F401
+        except ImportError:
+            self.skipTest("pypinyin is not installed")
+        from acemusic import singing
+
+        self.singing = singing
+
+    def test_lyrics_become_known_tokens(self):
+        lines = self.singing.syllables("[Verse]\n不要说谁的错\nWoah-oh-oh\n(和声)\n女儿")
+        tokens = [token for line in lines for _, token in line]
+        self.assertEqual(tokens[:2], ["zh_bu4", "zh_yao4"])  # 不 bu2 is not in the phone set
+        self.assertIn("zh_shei2", tokens)
+        self.assertEqual(tokens[6:9], ["en_W-OW1", "en_OW1", "en_OW1"])
+        self.assertEqual(tokens[-2], "zh_nu:3")
+        self.assertEqual(len(lines), 3)
+
+    def test_other_english_words_are_named(self):
+        with self.assertRaisesRegex(ValueError, "hello, world"):
+            self.singing.syllables("hello world 你好")
+
+    def notes(self, *words):
+        out, t = [], 0.0
+        for index, count in enumerate(words, 1):
+            for _ in range(count):
+                out.append({"pitch": 60, "start": t, "end": t + 0.4, "word_index": index})
+                t += 0.4
+        return out
+
+    def test_syllables_land_on_words(self):
+        lines = [[("一", "zh_yi1"), ("二", "zh_er4")]]
+        placed = self.singing.align(self.notes(1, 2), lines)
+        self.assertEqual([(p[3], p[4]) for p in placed], [("zh_yi1", 2), ("zh_er4", 2), ("zh_er4", 3)])
+        # More syllables than words: the longest note is split so every syllable is sung.
+        three = [[("一", "zh_yi1"), ("二", "zh_er4"), ("三", "zh_san1")]]
+        placed = self.singing.align(self.notes(2), three)
+        self.assertEqual([p[3] for p in placed], ["zh_yi1", "zh_er4", "zh_san1"])
+        # Fewer: the extra word holds the previous syllable.
+        placed = self.singing.align(self.notes(1, 1, 1), lines)
+        self.assertEqual([p[4] for p in placed], [2, 2, 3])
+
+    def test_segments_cover_the_song_timeline(self):
+        lines = [[("一", "zh_yi1"), ("二", "zh_er4")]]
+        notes = self.notes(1, 1) + [{"pitch": 62, "start": 20.0, "end": 20.5, "word_index": 3}]
+        placed = self.singing.align(notes, [[("一", "zh_yi1"), ("二", "zh_er4"), ("三", "zh_san1")]])
+        segments = self.singing.segments(placed, 30.0)
+        self.assertEqual(len(segments), 2)
+        for segment in segments:
+            durations = [float(d) for d in segment["duration"].split()]
+            self.assertEqual(len(durations), len(segment["phoneme"].split()))
+            self.assertAlmostEqual(sum(durations), (segment["time"][1] - segment["time"][0]) / 1000, places=2)
+            self.assertTrue(all(d >= 0.02 for d in durations))
+        self.assertEqual(segments[0]["phoneme"].split()[0], "<SP>")
+        self.assertLess(segments[0]["time"][1], segments[1]["time"][0] + 1)
+
+    def test_short_notes_are_folded_into_neighbours(self):
+        tokens, pitches, types, durations = self.singing._settle(
+            ["<SP>", "zh_a1", "zh_a1", "zh_b1"], [0, 60, 62, 64], [1, 2, 3, 2], [0.1, 0.01, 0.3, 0.2]
+        )
+        self.assertEqual(tokens, ["<SP>", "zh_a1", "zh_b1"])
+        self.assertAlmostEqual(sum(durations), 0.61)
+        self.assertTrue(all(d >= 0.04 for d in durations))
+
+    def test_reference_is_a_sung_segment_starting_at_zero(self):
+        lines = [[("一", "zh_yi1"), ("二", "zh_er4")]]
+        notes = [{"pitch": 60, "start": 10 + i * 0.5, "end": 10.4 + i * 0.5, "word_index": i + 1} for i in range(16)]
+        segments = self.singing.segments(self.singing.align(notes, lines), 40.0)
+        prompt, start, end = self.singing.reference(segments)
+        self.assertEqual(prompt["time"][0], 0)
+        self.assertAlmostEqual(prompt["time"][1] / 1000, end - start, places=2)
+        self.assertGreater(start, 9)

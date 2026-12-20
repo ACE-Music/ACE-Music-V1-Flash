@@ -22,6 +22,8 @@ dependencies = [
     # The lyrics' language for the DiT when the plan has none (BSD). 0.4 renamed the
     # constructor used here and no longer knows every training language code.
     "py3langid>=0.3,<0.4",
+    # Mandarin lyrics as tone-numbered syllables for singing synthesis in the Studio (MIT).
+    "pypinyin>=0.53,<1",
 ]
 
 [project.optional-dependencies]

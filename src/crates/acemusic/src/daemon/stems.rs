@@ -523,6 +523,62 @@ fn run_task(
                 task["options"] = json!({"pitch_shift": shift});
             }
         }
+        "svs" => {
+            if track == "mix" {
+                bail!("Choose the vocal track: singing synthesis keeps the accompaniment");
+            }
+            // The notes and word boundaries of both voices come from ROSVOT.
+            let rosvot = super::audiocpp::tools(&root, "midi")
+                .as_object()
+                .and_then(|list| {
+                    list.iter()
+                        .find(|(_, item)| item["family"] == "rosvot" && item["available"] == true)
+                        .map(|(id, _)| id.clone())
+                })
+                .context("Install ROSVOT first: it reads the notes the new voice sings")?;
+            let notes = super::audiocpp::resolve_tool(
+                &root,
+                &rosvot,
+                "midi",
+                preferred_build(app).as_deref(),
+            )?;
+            task["notes_recipe"] = notes["recipe"].clone();
+            task["notes_server"] = notes["server"].clone();
+            let lyrics = data["lyrics"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| song.options["lyrics"].as_str().map(str::to_owned))
+                .filter(|text| !text.trim().is_empty())
+                .context("Write the lyrics to sing")?;
+            if lyrics.chars().count() > 4096 {
+                bail!("The lyrics must fit 4096 characters");
+            }
+            task["lyrics"] = json!(lyrics);
+            task["reference"] = reference(app, id, data)?;
+            let reference_lyrics = match data["reference"]["song"].as_str() {
+                Some(other) => app.store.lock().unwrap().get(other)?.options["lyrics"].clone(),
+                None => data["reference"]["lyrics"].clone(),
+            };
+            if reference_lyrics
+                .as_str()
+                .is_none_or(|t| t.trim().is_empty())
+            {
+                bail!("Give the lyrics the reference voice sings");
+            }
+            task["reference_lyrics"] = reference_lyrics;
+            task["scale"] = record["scale"].clone();
+            let output = derived_name(&record, &format!("{track}-sung"));
+            task["output"] = json!(output);
+            job["output"] = json!(output);
+            job["reference"] = data["reference"].clone();
+            job["edited_lyrics"] = json!(data["lyrics"].is_string());
+            if let Some(shift) = data["pitch_shift"].as_f64() {
+                if !(-24.0..=24.0).contains(&shift) {
+                    bail!("Choose a pitch shift between -24 and 24 semitones");
+                }
+                task["options"] = json!({"pitch_shift": shift});
+            }
+        }
         _ => bail!("Unsupported track task"),
     }
     {
@@ -572,7 +628,7 @@ fn run_task(
                                     "reference": job["reference"]},
                     }));
                 }
-                for key in ["parts", "notes"] {
+                for key in ["parts", "notes", "segments", "reference_seconds"] {
                     if !reply[key].is_null() {
                         job[key] = reply[key].clone();
                     }
@@ -774,6 +830,14 @@ pub(super) fn route(
             &directory,
             "svc",
             file.trim_end_matches("/convert"),
+            data,
+        )?),
+        ("POST", file) if file.ends_with("/sing") => Reply::json(run_task(
+            app,
+            id,
+            &directory,
+            "svs",
+            file.trim_end_matches("/sing"),
             data,
         )?),
         ("POST", file) if file.ends_with("/delete") => {

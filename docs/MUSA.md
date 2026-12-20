@@ -128,7 +128,7 @@ Install this project from its source directory, without dependencies, and then a
 python -m pip install --no-deps --no-build-isolation -e .
 
 python -m pip install --index-url https://pypi.org/simple \
-  pyyaml soundfile tinytag loguru "transformers>=5.20" "safetensors>=0.8" "py3langid>=0.3,<0.4"
+  pyyaml soundfile tinytag loguru "transformers>=5.20" "safetensors>=0.8" "py3langid>=0.3,<0.4" "pypinyin>=0.53,<1"
 
 python -m pip install --index-url https://pypi.org/simple \
   "flash-linear-attention>=0.6,<0.7" "compressed-tensors>=0.17"

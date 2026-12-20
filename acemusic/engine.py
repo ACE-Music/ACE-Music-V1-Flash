@@ -924,9 +924,46 @@ class Executor:
                     voice = stem_files.match_level(voice, audio)
                     written = stem_files.write_one(voice, directory / "stems", data["output"], data.get("scale") or 1.0)
                     return {**written, "seconds": round(perf_counter() - started, 2)}
+                if kind == "svs":
+                    return self.sing(data, directory, audio, length, temp, remember, started)
                 raise ValueError(f"Unsupported track task {kind}")
         finally:
             self.separation_server = None
+
+    def sing(self, data, directory, vocal, length, temp, remember, started):
+        """The vocal sung again by a singing synthesis model, on the vocal's own notes.
+
+        ROSVOT reads the notes and word boundaries of the vocal and of the reference
+        voice; the lyrics are placed on those words. The reference is the best sung
+        segment of its vocal, with its own song's lyrics.
+        """
+        from .backend import audiocpp as cpp
+        from . import singing, stems as stem_files
+
+        notes_recipe, notes_server = data["notes_recipe"], data["notes_server"]
+        # Lyrics are checked before any model runs.
+        lines, voice_lines = singing.syllables(data["lyrics"]), singing.syllables(data["reference_lyrics"])
+        target_notes = cpp.sung_notes(notes_recipe, notes_server, vocal, temp, remember)
+        target = singing.segments(singing.align(target_notes, lines), length / 48000)
+        voice = self.track_audio(directory, data["reference"], None)
+        voice_notes = cpp.sung_notes(notes_recipe, notes_server, voice, temp, remember)
+        voice_segments = singing.segments(
+            singing.align(voice_notes, voice_lines), len(voice) / 48000
+        )
+        prompt, start, end = singing.reference(voice_segments)
+        clip = voice[int(start * 48000) : int(end * 48000)]
+        sung = cpp.synthesize(
+            data["recipe"], data["server"], clip, [prompt], target, length, temp, remember, data.get("options")
+        )
+        sung = stem_files.match_level(sung, vocal)
+        written = stem_files.write_one(sung, directory / "stems", data["output"], data.get("scale") or 1.0)
+        return {
+            **written,
+            "seconds": round(perf_counter() - started, 2),
+            "segments": len(target),
+            "notes": sum(len(s["note_type"].split()) for s in target),
+            "reference_seconds": round(end - start, 2),
+        }
 
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
