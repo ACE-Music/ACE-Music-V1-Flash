@@ -28,6 +28,12 @@ class MidiTest(unittest.TestCase):
             self.assertEqual(want[2:], got[2:])
         self.assertAlmostEqual(result["duration"], 2.0, places=2)
 
+    def test_fast_initial_tempo_overrides_the_default(self):
+        notes = [[0.4, 1.2, 60, 90]]
+        result = midi.read(midi.write([{"notes": notes}], tempo=150))
+        self.assertEqual(result["parts"][0]["notes"], notes)
+        self.assertEqual(result["duration"], 1.2)
+
     def test_tempo_changes_move_later_notes(self):
         # One quarter at 120 BPM (0.5 s), then a tempo change to 60 BPM: the next quarter lasts 1 s.
         track = bytes([0, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20, 0, 0x90, 60, 100])
