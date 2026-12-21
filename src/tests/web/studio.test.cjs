@@ -236,3 +236,57 @@ test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with
     assert.equal(found, 10, `${key} in all ten languages`);
   }
 });
+
+test('an old cancelled separation does not cover the message of a task that ended after it', async () => {
+  const { endedSeparation } = await load();
+  const cancelled = { status: 'cancelled', model: 'deformer', finished: 100 };
+  // Just cancelled, with earlier stems kept: say so.
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled }), 'cancelled');
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled, job: { status: 'complete', finished: 90 } }), 'cancelled');
+  // A MIDI, lyrics or voice task ended since: its own message stands.
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled, job: { status: 'complete', finished: 130 } }), null);
+  // No earlier stems: the separation record itself failed.
+  assert.equal(endedSeparation({ status: 'failed', finished: 100, error: 'x' }), 'failed');
+  assert.equal(endedSeparation({ status: 'complete' }), null);
+  assert.equal(endedSeparation({ status: 'none' }), null);
+});
+
+test('time left never grows while the page waits, and is not guessed from phases or a stalled count', async () => {
+  const { progressView } = await load();
+  // Singing synthesis as recorded in the app: step 2 reads the reference voice with ROSVOT,
+  // whose 0/4 are phases, for 34 s. The estimate used to climb from 0:18 to 2:32.
+  const singing = (updated) => progressView({
+    steps: ['notes', 'reference_notes', 'sing'], step: 'reference_notes', step_index: 1, stage: 'transcribe',
+    done: 0, total: 4, unit: 'phase', fraction: 0.2, started: 0, step_started: 3.9, advanced: 4.8, updated,
+  });
+  for (const at of [6, 12, 20, 37]) {
+    assert.equal(singing(at).left, null, `no estimate from phases at ${at} s`);
+    assert.equal(singing(at).elapsed, at);
+  }
+  // A chunk count gives an estimate taken at the last count, which only runs down.
+  const deformer = (updated, done, advanced) => progressView({
+    steps: ['separate'], step: 'separate', step_index: 0, done, total: 14, unit: 'chunk',
+    fraction: done / 14, started: 0, step_started: 0, advanced, updated,
+  });
+  const lefts = [32, 36, 40, 46].map((at) => deformer(at, 2, 31.4).left);
+  for (let i = 1; i < lefts.length; i++) assert.ok(lefts[i] < lefts[i - 1], `runs down: ${lefts}`);
+  assert.ok(Math.abs(lefts[0] - (31.4 * 6 - 0.6)) < 0.01);
+  // A DeFormer window takes 15.7 s: 25 s without a count is still moving, 40 s is stalled.
+  assert.notEqual(deformer(56.4, 2, 31.4).left, null);
+  assert.equal(deformer(72, 2, 31.4).left, null, 'a stalled count shows elapsed only');
+  // MuScriptor large windows (9.5 s) and Seed-VC frames (a count every 7 s) keep an estimate.
+  const windows = progressView({ steps: ['transcribe'], step: 'transcribe', step_index: 0, done: 2, total: 6, unit: 'chunk', fraction: 0.333, started: 0, step_started: 0, advanced: 18.7, updated: 27 });
+  assert.notEqual(windows.left, null);
+  const frames = progressView({ steps: ['convert'], step: 'convert', step_index: 0, done: 822, total: 2093, piece: 1, pieces: 2, unit: 'chunk', fraction: 0.196, started: 0, step_started: 0, advanced: 24.6, updated: 31 });
+  assert.notEqual(frames.left, null);
+  // A later step that has counted nothing yet (as when the reference voice starts): elapsed only.
+  const waiting = (updated) => progressView({ steps: ['a', 'b'], step: 'b', step_index: 1, done: null, total: null, unit: null, fraction: 0.5, started: 0, step_started: 20, advanced: 20, updated });
+  assert.equal(waiting(20.5).left, null);
+  assert.equal(waiting(40).left, null);
+  // A count that stalls for 10 s at a step's first chunk (no time per chunk yet): elapsed only.
+  const first = (updated) => progressView({ steps: ['a', 'b'], step: 'b', step_index: 1, done: 0, total: 3, unit: 'chunk', fraction: 0.4, started: 0, step_started: 44, advanced: 45, updated });
+  assert.notEqual(first(47).left, null);
+  assert.equal(first(60).left, null);
+  // A service from before `advanced` and `unit` behaves as before.
+  assert.ok(Math.abs(progressView({ steps: ['separate'], step: 'separate', step_index: 0, done: 6, total: 24, fraction: 0.25, started: 100, updated: 160 }).left - 180) < 0.01);
+});

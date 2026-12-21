@@ -392,7 +392,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ### `POST /api/sessions/{id}/stems`
 
-发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。分离进行时，状态中有 `progress`；轨任务进行时有 `job.progress`：`{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "updated"}`。`done`/`total` 是模型在当前步骤中已完成的块、窗口或片段数，由 audio.cpp 引擎计数；`fraction` 是整个任务已完成的比例，当前步骤无法计数时为 `null`。长音轨分段送入模型时会给出 `piece`/`pieces`。时间为 Unix 秒。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离或轨任务。
+发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。分离进行时，状态中有 `progress`；轨任务进行时有 `job.progress`：`{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "unit", "advanced", "updated"}`。`done`/`total` 是模型在当前步骤中已完成的块、窗口或片段数，由 audio.cpp 引擎计数；`fraction` 是整个任务已完成的比例，当前步骤无法计数时为 `null`。长音轨分段送入模型时会给出 `piece`/`pieces`。`unit` 为 `chunk` 时，`done` 计的是音频的块，每块耗时大致相同；为 `phase` 时计的是模型固定的几个阶段（ROSVOT），不应据此估算剩余时间。`advanced` 是计数最后一次推进的时间。时间为 Unix 秒。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离或轨任务。
 
 <a id="tracks"></a>
 
