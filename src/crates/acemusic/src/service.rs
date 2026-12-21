@@ -269,6 +269,15 @@ impl Service {
         self.wait_for_service(quiet, options, false)
     }
 
+    /// Separation runs its own audio.cpp model: start the service without loading the
+    /// generation models, and use a running one in whatever state it is.
+    pub fn for_media(&self, quiet: bool) -> Result<()> {
+        if !quiet && self.reachable()?.is_none() {
+            eprintln!("Starting ACE Music in the background without loading song models…");
+        }
+        self.wait_for_service(true, &json!({}), true)
+    }
+
     /// A benchmark must be able to probe an 8 GiB device before loading default weights.
     pub fn for_profile(&self, quiet: bool) -> Result<()> {
         self.wait_for_service(quiet, &json!({}), true)

@@ -150,7 +150,7 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
 fn setup_target(url: &tauri::Url) -> String {
     let choices: HashMap<_, _> = url.query_pairs().into_owned().collect();
     if let Some(task) = choices.get("task")
-        && matches!(task.as_str(), "music" | "tts" | "sfx")
+        && matches!(task.as_str(), "music" | "tts" | "sfx" | "studio")
     {
         return format!("?task={task}#models");
     }

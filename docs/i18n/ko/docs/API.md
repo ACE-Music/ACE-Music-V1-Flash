@@ -12,6 +12,7 @@
 - [오디오 가져오기](#get-the-audio)
 - [곡 제어](#control-a-song)
 - [악보와 커버](#scores-and-covers)
+- [스템](#stems)
 - [라이브러리](#library)
 - [프롬프트](#prompts)
 - [설정](#settings)
@@ -360,6 +361,61 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` 및 `POST /api/cover/setup`
 
 `GET /api/cover`는 SheetSage2의 설정 여부를 `ready`, `folder`, `device`, `error`로 알려 줍니다. `POST /api/cover/setup`에 `{"folder": "/path/to/folder"}`를 보내면 `SheetSage2/`, `MERT-v2-FullSong/`, `.venv/`가 들어 있는 폴더를 확인하고, 정상 작동하면 해당 경로를 저장합니다. 설치 방법은 [COVER.md](COVER.md)에 설명되어 있습니다.
+
+<a id="stems"></a>
+
+## 스템
+
+### `GET /api/sessions/{id}/stems`
+
+곡의 트랙, 그 트랙에서 실행 중인 작업, 작업 종류별로 설치된 audio.cpp 모델을 반환합니다.
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 8.11,
+ "stems": [{"name": "vocals", "file": "vocals.opus", "url": "/api/sessions/ID/stems/vocals.opus", "export": "/api/sessions/ID/stems/vocals/audio", "peak": 0.73, "rms": 0.09, "score": false, "notes": true},
+           {"name": "vocals-sung", "url": "/api/sessions/ID/stems/vocals-sung.opus", "export": "/api/sessions/ID/stems/vocals-sung/audio", "peak": 0.56, "rms": 0.08, "score": false, "notes": false,
+            "derived": {"from": "vocals", "kind": "svs", "model": "soulx-svs", "family": "soulx_singer", "license": "Apache-2.0", "reference": {"song": "ID2", "track": "vocals"}}}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "job": {"kind": "svs", "track": "vocals", "status": "complete", "model": "soulx-svs", "output": "vocals-sung", "seconds": 169.06},
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}},
+ "tools": {"midi": {"rosvot": {"family": "rosvot", "backend": "metal", "license": "Apache-2.0 (checkpoints), MIT (code)", "available": true}},
+           "svc": {"soulx-svc": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}},
+           "svs": {"soulx-svs": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}}},
+ "transcription": true}
+```
+
+`status`는 `none`, `running`, `complete`, `failed`, `cancelled` 중 하나입니다. 스템은 클리핑되지 않도록 `scale`로 Opus에 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. `label`이 같은 구간은 비슷하게 들립니다. 나중의 분리가 실패하거나 취소되면 이전 스템이 남고, `last_attempt`에 무슨 일이 있었는지가 담깁니다. `transcription`은 SheetSage2가 설정되었는지를 나타냅니다.
+
+`derived`가 있는 트랙은 스튜디오에서 트랙 `from`으로 만든 것입니다. `kind`가 `svc`면 음색 변환, `svs`면 가창 합성입니다. `notes`는 트랙에 audio.cpp 채보 결과가 있는지를 나타냅니다. `job`은 이 곡의 마지막 트랙 작업(`kind`는 `midi`, `svc`, `svs`)이며, 그 `status`가 `running`인 동안 분리와 다른 작업은 기다립니다. `tools`는 작업 종류별로 설치된 모델과 라이선스를 나열합니다. 각 라이선스는 해당 모델이 만든 결과물에 적용됩니다.
+
+### `POST /api/sessions/{id}/stems`
+
+`{"model": "htdemucs"}`를 보내면 완성된 곡의 분리를 시작하고 실행 중 상태를 반환합니다. `status`가 바뀔 때까지 GET을 폴링하세요. 설치된 모델이 하나뿐이면 `model`을 생략할 수 있습니다. `POST /api/sessions/{id}/stems/cancel`은 분리나 트랙 작업을 중지합니다.
+
+<a id="tracks"></a>
+
+### 트랙
+
+| 요청 | 기능 |
+| --- | --- |
+| `GET …/stems/{name}.opus` | 저장된 트랙. `scale`로 저장된 Opus |
+| `GET …/stems/{name}/audio.{format}` | 곡의 레벨로 되돌린 트랙을 다운로드 형식으로 반환합니다: `flac`, `mp3`, `wav`, `m4a`(AAC), `opus` |
+| `POST …/stems/{name}/notes` `{"model": "rosvot"}` | `tools.midi`의 audio.cpp 모델로 트랙을 MIDI로 채보합니다. `{name}`이 `mix`면 곡 전체를 채보합니다. 실행 중 상태를 반환하므로 `job.status`가 바뀔 때까지 GET을 폴링하세요 |
+| `GET …/stems/{name}/notes` | 보관된 채보 결과: `model`, `family`, `license`, `seconds`, `parts`(`name`, `program`, `drums`, 초 단위 `[start, end, MIDI pitch, velocity]`인 `notes`) |
+| `GET …/stems/{name}/notes.mid` | 같은 채보 결과의 표준 MIDI 파일 |
+| `POST …/stems/{name}/convert` | 보컬 트랙에 다른 목소리를 입히고 멜로디, 가사, 타이밍은 유지합니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-{model}`입니다 |
+| `POST …/stems/{name}/sing` | 보컬의 멜로디에 맞춰 다른 목소리로 가사를 다시 부릅니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-sung`입니다 |
+| `POST …/stems/references` | 본문은 오디오 파일입니다(최대 50 MB, 10분 미만). 참고 목소리로 쓸 `{"upload": "ref-…"}`를 반환합니다 |
+| `POST …/stems/{name}/delete` `{}` | 스튜디오에서 만든 트랙을 삭제합니다. 분리된 스템은 다시 분리하면 바뀝니다 |
+| `POST …/stems/save` `{"tracks": [{"name": "drums", "volume": 1.0}, …]}` | 트랙을 각각의 음량(0~2)으로 섞어 라이브러리에 새 곡으로 만들고 반환합니다. `song.studio`에는 원곡과 사용한 트랙이 담깁니다 |
+
+`convert`는 `{"model": "soulx-svc", "reference": {"song": "ID2", "track": "vocals"}, "pitch_shift": 0}`을 받습니다. 참고는 다른 곡의 분리된 트랙이거나 `{"upload": "ref-…"}`이며, `convert`는 그중 가장 큰 30초를 사용합니다. `pitch_shift`는 반음 단위이며 −24부터 24까지입니다.
+
+`sing`은 같은 필드와 함께 부를 가사인 `lyrics`를 받습니다. 생략하면 곡 자체의 가사를 사용합니다. 업로드한 참고에서는 `reference.lyrics`로 그 녹음이 부르는 가사를 지정합니다. 보컬과 참고의 음표는 ROSVOT으로 읽으므로 ROSVOT이 설치되어 있어야 합니다. 목소리는 참고에서 6~16초 길이의 노래 프레이즈 하나로 정해집니다. 가사는 중국어와 oh, yeah, la 같은 추임새여야 하며, 그 밖의 영어 단어는 거부되고 바꿔야 할 단어 목록이 반환됩니다.
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+스템 하나를 SheetSage2로 채보하고 결과를 보관합니다. 응답에는 `abc`와 `notes`가 있으며, `notes`는 `[start, end, MIDI pitch]` 목록이고 시간 단위는 초입니다. GET은 보관된 결과 또는 `{"abc": null}`을 반환합니다.
 
 <a id="library"></a>
 

@@ -12,6 +12,7 @@
 - [获取音频](#get-the-audio)
 - [控制歌曲](#control-a-song)
 - [乐谱与翻唱](#scores-and-covers)
+- [分轨](#stems)
 - [曲库](#library)
 - [提示词](#prompts)
 - [设置](#settings)
@@ -362,6 +363,63 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` 和 `POST /api/cover/setup`
 
 `GET /api/cover` 返回 SheetSage2 的设置情况，包含 `ready`、`folder`、`device`、`error`。向 `POST /api/cover/setup` 发送 `{"folder": "/path/to/folder"}`，可检查该文件夹是否包含 `SheetSage2/`、`MERT-v2-FullSong/` 和 `.venv/`，验证成功后会记住该路径。安装方法见 [COVER.md](COVER.md)。
+
+<a id="stems"></a>
+
+## 分轨
+
+### `GET /api/sessions/{id}/stems`
+
+返回歌曲的各条轨、正在处理它们的任务，以及每类工作已安装的 audio.cpp 模型：
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 8.11,
+ "stems": [{"name": "vocals", "file": "vocals.opus", "url": "/api/sessions/ID/stems/vocals.opus", "export": "/api/sessions/ID/stems/vocals/audio", "peak": 0.73, "rms": 0.09, "score": false, "notes": true},
+           {"name": "vocals-sung", "url": "/api/sessions/ID/stems/vocals-sung.opus", "export": "/api/sessions/ID/stems/vocals-sung/audio", "peak": 0.56, "rms": 0.08, "score": false, "notes": false,
+            "derived": {"from": "vocals", "kind": "svs", "model": "soulx-svs", "family": "soulx_singer", "license": "Apache-2.0", "reference": {"song": "ID2", "track": "vocals"}}}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "job": {"kind": "svs", "track": "vocals", "status": "complete", "model": "soulx-svs", "output": "vocals-sung", "seconds": 169.06},
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}},
+ "tools": {"midi": {"rosvot": {"family": "rosvot", "backend": "metal", "license": "Apache-2.0 (checkpoints), MIT (code)", "available": true}},
+           "svc": {"soulx-svc": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}},
+           "svs": {"soulx-svs": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}}},
+ "transcription": true}
+```
+
+`status` 为 `none`、`running`、`complete`、`failed` 或 `cancelled`。分轨以 Opus 格式按 `scale` 保存，以免削波；乘以 `1 / scale` 后相加即为原曲。`label` 相同的段落听起来相似。如果后来的一次分离失败或被取消，之前的分轨会保留，`last_attempt` 说明发生了什么。`transcription` 表示是否已设置 SheetSage2。`engine` 表示是否已安装 audio.cpp 引擎。`models` 和 `tools` 中的每个模型都有 `available`；为 false 时另有 `reason`：`engine`（未安装 audio.cpp 引擎）或 `build`（已安装的引擎不包含它的模型家族或设备）。权重缺失的模型不会列出。
+
+带 `derived` 的轨是在工作室中由轨 `from` 生成的：`kind` 为 `svc` 表示音色转换，`svs` 表示歌声合成。`notes` 表示该轨是否有 audio.cpp 识别结果。`job` 是这首歌最近一次的轨任务（`kind` 为 `midi`、`svc` 或 `svs`）；它的 `status` 为 `running` 时，分离和其他任务都会等待。`tools` 按任务类型列出已安装的模型及其许可；每个许可都适用于该模型生成的结果。
+
+### `POST /api/sessions/{id}/stems`
+
+发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。分离进行时，状态中有 `progress`；轨任务进行时有 `job.progress`：`{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "updated"}`。`done`/`total` 是模型在当前步骤中已完成的块、窗口或片段数，由 audio.cpp 引擎计数；`fraction` 是整个任务已完成的比例，当前步骤无法计数时为 `null`。长音轨分段送入模型时会给出 `piece`/`pieces`。时间为 Unix 秒。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离或轨任务。
+
+<a id="tracks"></a>
+
+### 轨
+
+| 请求 | 作用 |
+| --- | --- |
+| `GET …/stems/{name}.opus` | 保存的轨，按 `scale` 保存的 Opus |
+| `GET …/stems/{name}/audio.{format}` | 按歌曲的电平、以下载格式返回该轨：`flac`、`mp3`、`wav`、`m4a`（AAC）或 `opus` |
+| `POST …/stems/{name}/notes` `{"model": "rosvot"}` | 用 `tools.midi` 中的 audio.cpp 模型把该轨识别为 MIDI。`{name}` 为 `mix` 时识别整首歌。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
+| `GET …/stems/{name}/notes` | 保存的识别结果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, MIDI pitch, velocity]`，时间单位为秒） |
+| `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |
+| `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的 audio.cpp 模型转录人声轨的歌词；可选的 `language`（例如 `"Chinese"`）可跳过语言检测。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
+| `GET …/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end` 以秒计，`text`）和 `words`（`word`、`start`、`end`） |
+| `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{model}` |
+| `POST …/stems/{name}/sing` | 按人声的旋律用另一个音色重唱歌词；见下文。结果是新轨 `{name}-sung` |
+| `POST …/stems/references` | 请求体是一个音频文件（不超过 50 MB，短于 10 分钟）。返回 `{"upload": "ref-…"}`，用作参考音色 |
+| `POST …/stems/{name}/delete` `{}` | 移除在工作室中生成的轨；分离出的分轨通过重新分离来替换 |
+| `POST …/stems/save` `{"tracks": [{"name": "drums", "volume": 1.0}, …]}` | 按各自的音量（0 到 2）把这些轨混成曲库中的一首新歌并返回它。`song.studio` 记录来源歌曲和所用的轨 |
+
+`convert` 接受 `{"model": "soulx-svc", "reference": {"song": "ID2", "track": "vocals"}, "pitch_shift": 0}`。参考可以是另一首歌分离出的轨，也可以是 `{"upload": "ref-…"}`；`convert` 使用其中最响的 30 秒。`pitch_shift` 以半音为单位，范围为 −24 到 24。
+
+`sing` 接受相同的字段，外加 `lyrics`，即要唱的歌词；省略时使用这首歌自己的歌词。使用上传的参考时，`reference.lyrics` 给出这段录音所唱的歌词。人声和参考的音符都由 ROSVOT 识别，因此必须安装 ROSVOT；参考中一段 6 到 16 秒的演唱乐句决定音色。歌词须为中文，外加 oh、yeah、la 等衬词；其他英文单词会被拒绝，并列出需要修改的词。
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+用 SheetSage2 识别单条分轨的音符并保存结果。响应包含 `abc` 和 `notes`；`notes` 是 `[start, end, MIDI pitch]` 列表，时间单位为秒。GET 返回保存的结果，或 `{"abc": null}`。
 
 <a id="library"></a>
 

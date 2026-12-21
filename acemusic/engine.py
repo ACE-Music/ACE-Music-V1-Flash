@@ -176,6 +176,24 @@ class Computation(Session):
         return Computation(root, options, key, attempt, self.publish)
 
 
+def timed_notes(path, limit=20000):
+    """[[start, end, MIDI pitch], ...] from a SheetSage2 note list; empty when it wrote none."""
+    notes = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return notes
+    for line in lines[:limit]:
+        fields = line.split()
+        try:
+            start, end, pitch = float(fields[0]), float(fields[1]), int(float(fields[2]))
+        except (IndexError, ValueError):
+            continue
+        if 0 <= start < end and 0 <= pitch <= 127:
+            notes.append([round(start, 4), round(end, 4), pitch])
+    return notes
+
+
 class Executor:
     def __init__(self, args, publish):
         self.args, self.publish = args, publish
@@ -197,6 +215,11 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # One separation at a time, apart from exports and transcriptions.
+        self.separation_lock = Lock()
+        self.separation_server = None
+        # Set by a cancel: stops the running server and any later piece from starting one.
+        self.tool_cancelled = Event()
         # One playback worker owns the scalar gains. Never cache a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
@@ -547,7 +570,7 @@ class Executor:
             try:
                 if data.get("checkpoint"):
                     self.computation(data)
-                elif data["options"].get("upload"):
+                elif data["options"].get("upload") or data.get("audio_only"):
                     if (self.root / data["id"] / "audio.f32").stat().st_size != data["samples"] * 8:
                         raise ValueError("stored PCM length does not match the saved cursor")
                 else:
@@ -579,6 +602,17 @@ class Executor:
             # Each range reads committed samples and has its own destination file.
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
+        if op == "separate_cancel":
+            return {"cancelled": self.cancel_tool()}
+        if op == "separate":
+            with self.separation_lock:
+                self.tool_cancelled.clear()
+                return self.separate(data)
+        if op == "track_task":
+            # One audio.cpp model process at a time, the same lock as separation.
+            with self.separation_lock:
+                self.tool_cancelled.clear()
+                return self.track_task(data)
         with self.media_lock:
             return self.media(op, data)
 
@@ -791,6 +825,216 @@ class Executor:
             self.playback_gains[key] = gain
         return self.playback_gains[key]
 
+    def remember_tool(self, server):
+        """Called with each audio.cpp server of a Studio task before it starts."""
+        if self.tool_cancelled.is_set():
+            # A cancel between two pieces: start no more servers.
+            raise RuntimeError("Cancelled")
+        self.separation_server = server
+
+    def cancel_tool(self):
+        """Stop the running Studio task now: kill its audio.cpp server mid-chunk."""
+        self.tool_cancelled.set()
+        server = self.separation_server
+        if server is not None:
+            server.interrupt()
+        return server is not None
+
+    def separate(self, data):
+        """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
+        from .audio_output import committed_pcm
+        from .backend.audiocpp import separate
+        from . import progress, stems as stem_files
+
+        directory = self.root / data["id"]
+        audio = committed_pcm(directory / "audio.f32")[: data["samples"]]
+        if not len(audio):
+            raise ValueError("This song has no audio yet")
+        output = directory / data["folder"]
+        started = perf_counter()
+
+        def remember(server):
+            self.remember_tool(server)
+
+        try:
+            with TemporaryDirectory(prefix="ace-sep-") as temp, progress.track(directory, "sep", [("separate", 1)]) as tracked:
+                tracked.step("separate")
+                stems = separate(data["recipe"], data["server"], np.array(audio), temp, remember)
+        finally:
+            self.separation_server = None
+        seconds = perf_counter() - started
+        written, scale = stem_files.write(stems, output)
+        metadata = data.get("metadata") or {}
+        try:
+            bpm = float(metadata.get("bpm") or 0) or None
+            beats = int(str(metadata.get("timesignature") or "4").split("/")[0])
+        except (TypeError, ValueError):
+            bpm, beats = None, 4
+        return {
+            "stems": written,
+            "scale": scale,
+            # The listening gain of the song: the page and exports apply it to stems as well,
+            # so switching between the song and its stems keeps the same loudness.
+            "gain": round(self._playback_gain(directory / "audio.f32", audio), 6),
+            "sections": stem_files.sections(audio, bpm=bpm, beats=beats),
+            "seconds": round(seconds, 2),
+            "duration": round(len(audio) / 48000, 3),
+        }
+
+    def track_audio(self, directory, source, length):
+        """A track at the song's level: the song itself, one of its stems, or another song's.
+
+        `source` is {"song": True} or {"file": path relative to the library, "scale": s}.
+        """
+        from .audio_output import committed_pcm
+        from . import stems as stem_files
+
+        if source.get("file"):
+            path = (self.root / source["file"]).resolve()
+            if self.root.resolve() not in path.parents:
+                raise ValueError("Track outside the library")
+            if path.suffix == ".f32":
+                return np.array(committed_pcm(path)[: source.get("samples") or None])
+            return stem_files.read(path, source.get("scale") or 1.0, length)
+        return np.array(committed_pcm(directory / "audio.f32")[:length])
+
+    def track_task(self, data):
+        """Transcription, lyrics or a new voice for one track through a private audio.cpp server."""
+        from .backend import audiocpp as cpp
+        from . import midi, progress
+        from . import stems as stem_files
+
+        directory = self.root / data["id"]
+        length = int(data["samples"])
+        recipe = data["recipe"]
+        kind = recipe["kind"]
+        track = data["track"]
+        started = perf_counter()
+
+        def remember(server):
+            self.remember_tool(server)
+
+        # Each step's share of the bar, from measured times on a three-minute song.
+        steps = {
+            "midi": [("transcribe", 9), ("filter", 1)] if data.get("vocal") else [("transcribe", 1)],
+            "asr": [("lyrics", 1)],
+            "svc": [("convert", 1)],
+            "svs": [("notes", 2), ("reference_notes", 2), ("sing", 6)],
+        }.get(kind, [(kind, 1)])
+        try:
+            with TemporaryDirectory(prefix="ace-track-") as temp, progress.track(directory, kind, steps) as tracked:
+                audio = self.track_audio(directory, data["source"], length)
+                if kind == "midi":
+                    tracked.step("transcribe")
+                    data_midi = cpp.transcribe(recipe, data["server"], audio, temp, remember)
+                    parsed = midi.read(data_midi)
+                    filtered = None
+                    if data.get("vocal"):
+                        # A vocal keeps its voice part and the notes inside sung passages.
+                        count = sum(len(part["notes"]) for part in parsed["parts"])
+                        voices = midi.voice_parts(parsed["parts"])
+                        tracked.step("filter")
+                        sung, method = cpp.voiced(recipe.get("vad"), data["server"], audio, temp, remember)
+                        parts = midi.sung(voices, sung)
+                        filtered = {
+                            "method": method,
+                            "notes": count,
+                            "voice": sum(len(part["notes"]) for part in voices),
+                            "kept": sum(len(part["notes"]) for part in parts),
+                            "dropped_parts": [part["name"] for part in parsed["parts"] if part not in voices],
+                            "voiced_seconds": round(float(sung.sum()) / 100, 1),
+                        }
+                        parsed = {**parsed, "parts": parts}
+                        data_midi = midi.write(parts)
+                    folder = directory / "notes"
+                    folder.mkdir(exist_ok=True)
+                    (folder / f"{track}.mid").write_bytes(data_midi)
+                    record = {
+                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2), **parsed,
+                    }
+                    if filtered:
+                        record["vocal"] = filtered
+                    (folder / f"{track}.json").write_text(json.dumps(record), encoding="utf-8")
+                    return {
+                        "parts": len(parsed["parts"]),
+                        "notes": sum(len(part["notes"]) for part in parsed["parts"]),
+                        "seconds": record["seconds"],
+                        **({"voiced": filtered} if filtered else {}),
+                    }
+                if kind == "asr":
+                    from . import lyrics
+
+                    # Qwen3-ASR plans its chunks with Silero VAD before it recognizes them.
+                    tracked.step("lyrics", lead=("vad", 0.1))
+                    heard = cpp.lyrics(
+                        recipe, data["server"], audio, temp, remember, recipe.get("vad"), data.get("language")
+                    )
+                    record = {
+                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2), "language": heard["language"],
+                        "text": heard["text"], "lines": lyrics.lines(heard["text"], heard["words"]),
+                        "words": heard["words"],
+                    }
+                    folder = directory / "lyrics"
+                    folder.mkdir(exist_ok=True)
+                    (folder / f"{track}.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+                    return {"lines": len(record["lines"]), "seconds": record["seconds"]}
+                if kind == "svc":
+                    reference = stem_files.reference(
+                        self.track_audio(directory, data["reference"], None), data.get("reference_seconds") or 30
+                    )
+                    tracked.step("convert")
+                    voice = cpp.convert(recipe, data["server"], audio, reference, temp, remember, data.get("options"))
+                    voice = stem_files.match_level(voice, audio)
+                    written = stem_files.write_one(voice, directory / "stems", data["output"], data.get("scale") or 1.0)
+                    return {**written, "seconds": round(perf_counter() - started, 2)}
+                if kind == "svs":
+                    return self.sing(data, directory, audio, length, temp, remember, started, tracked)
+                raise ValueError(f"Unsupported track task {kind}")
+        finally:
+            self.separation_server = None
+
+    def sing(self, data, directory, vocal, length, temp, remember, started, tracked):
+        """The vocal sung again by a singing synthesis model, on the vocal's own notes.
+
+        ROSVOT reads the notes and word boundaries of the vocal and of the reference
+        voice; the lyrics are placed on those words. The reference is the best sung
+        segment of its vocal, with its own song's lyrics.
+        """
+        from .backend import audiocpp as cpp
+        from . import singing, stems as stem_files
+
+        notes_recipe, notes_server = data["notes_recipe"], data["notes_server"]
+        # Lyrics are checked before any model runs.
+        lines, voice_lines = singing.syllables(data["lyrics"]), singing.syllables(data["reference_lyrics"])
+        tracked.step("notes")
+        target_notes = cpp.sung_notes(notes_recipe, notes_server, vocal, temp, remember)
+        target = singing.segments(singing.align(target_notes, lines), length / 48000)
+        voice = self.track_audio(directory, data["reference"], None)
+        tracked.step("reference_notes")
+        voice_notes = cpp.sung_notes(notes_recipe, notes_server, voice, temp, remember)
+        voice_segments = singing.segments(
+            singing.align(voice_notes, voice_lines), len(voice) / 48000
+        )
+        prompt, start, end = singing.reference(voice_segments)
+        # The model counts the score's frames from its rounded durations, which can end a
+        # frame past the segment; it trims the extra 0.1 s itself.
+        clip = cpp.fit(voice[int(start * 48000) : int((end + 0.1) * 48000)], int((end - start + 0.1) * 48000))
+        tracked.step("sing")
+        sung = cpp.synthesize(
+            data["recipe"], data["server"], clip, [prompt], target, length, temp, remember, data.get("options")
+        )
+        sung = stem_files.match_level(sung, vocal)
+        written = stem_files.write_one(sung, directory / "stems", data["output"], data.get("scale") or 1.0)
+        return {
+            **written,
+            "seconds": round(perf_counter() - started, 2),
+            "segments": len(target),
+            "notes": sum(len(s["note_type"].split()) for s in target),
+            "reference_seconds": round(end - start, 2),
+        }
+
     def media(self, op, data):
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
@@ -837,6 +1081,35 @@ class Executor:
             path = directory / data["file"]
             write_audio(audio, path, data["format"])
             return {"file": path.name}
+        if op == "reference":
+            # A voice reference uploaded for one song, kept as 48 kHz stereo float PCM.
+            folder = directory / "references"
+            content = (folder / f"{data['file']}.upload").read_bytes()
+            try:
+                pcm = decode_audio(content)
+            finally:
+                (folder / f"{data['file']}.upload").unlink(missing_ok=True)
+            if len(pcm) > 48000 * 600:
+                raise ValueError("A voice reference must be shorter than 10 minutes")
+            pcm.astype("<f4").tofile(folder / f"{data['file']}.f32")
+            return {"samples": len(pcm), "seconds": round(len(pcm) / 48000, 2)}
+        if op == "mixdown":
+            # A new version of a song: chosen tracks at their volumes, written as a library recording.
+            mix = np.zeros((int(data["samples"]), 2), dtype="float32")
+            for part in data["tracks"]:
+                mix += self.track_audio(directory, part["source"], len(mix)) * np.float32(part["volume"])
+            target = self.root / data["target"]
+            mix.astype("<f4").tofile(target / "audio.f32")
+            return {"samples": len(mix), "peak": round(float(np.abs(mix).max()) if len(mix) else 0.0, 4)}
+        if op == "track_export":
+            # One stored track at the song's level, through the song's own listening gain.
+            from . import stems as stem_files
+
+            track = stem_files.read(directory / data["track"], data.get("scale") or 1.0, len(audio) or None)
+            path = directory / data["file"]
+            gain = data.get("gain") or (self._playback_gain(recording, audio) if len(audio) else 1.0)
+            write_audio(track, path, data["format"], gain)
+            return {"file": path.name}
         if op == "pcm":
             gain = self._playback_gain(recording, audio) if data["track"] and len(audio) else None
             path = directory / data["file"]
@@ -858,8 +1131,22 @@ class Executor:
                     }
             folder = self.root.parent / "cover-sources" / data["id"]
             folder.mkdir(parents=True, exist_ok=True)
-            source = folder / "song.flac"
-            write_audio(audio, source, "flac")
+            if data.get("stem"):
+                # A separated stem is transcribed from its own file in the song's folder.
+                source = directory / data["stem"]
+                folder = folder / source.stem
+                folder.mkdir(exist_ok=True)
+                if source.suffix == ".opus":
+                    # Transcription tools read WAV everywhere; Opus support varies with their FFmpeg.
+                    from . import stems as stem_files
+                    import soundfile as sf
+
+                    decoded = folder / "stem.wav"
+                    sf.write(str(decoded), stem_files.read(source, data.get("scale") or 1.0).clip(-1, 1), 48000, subtype="PCM_24")
+                    source = decoded
+            else:
+                source = folder / "song.flac"
+                write_audio(audio, source, "flac")
             result = SheetSage2().run(
                 Path(data["folder"]),
                 "--audio",
@@ -869,12 +1156,16 @@ class Executor:
             )
             if result.get("abc_error") or not result.get("abc"):
                 raise ValueError(f"SheetSage2 wrote no score: {result.get('abc_error') or 'no ABC'}")
-            return {
+            reply = {
                 "abc": result["abc"].strip(),
                 "source": "sheetsage2",
                 "seconds": len(audio) / 48000,
                 "transcribe_seconds": result["transcribe_seconds"],
             }
+            if data.get("stem"):
+                # The piano roll uses SheetSage2's notes in seconds, not the score's beat grid.
+                reply["notes"] = timed_notes(folder / "sheetsage2" / "melody_full.lab")
+            return reply
         raise ValueError(f"Unknown engine operation: {op}")
 
     def close(self):
@@ -989,6 +1280,9 @@ def main():
     # Keep playback available even when both media workers are occupied. Serialize
     # ranges so a cold song computes its gain once and only one PCM block is mixed at a time.
     playback = ThreadPoolExecutor(max_workers=1, thread_name_prefix="playback")
+    # Studio tasks run for minutes. Off the reading loop, so a cancel or a shutdown is read
+    # while one runs; the separation lock still lets only one audio.cpp model run at a time.
+    tools = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tools")
 
     def respond(message):
         try:
@@ -1015,10 +1309,15 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
+            elif message["op"] in {"separate", "track_task"}:
+                tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",
                 "upload",
                 "export",
+                "track_export",
+                "reference",
+                "mixdown",
                 "cover",
                 "score",
                 "initialize",
@@ -1037,6 +1336,9 @@ def main():
         with executor.lock:
             for computation in executor.executions.values():
                 computation.request_cancel()
+        # Quitting stops a Studio task's model process at once instead of waiting for it.
+        executor.cancel_tool()
+        tools.shutdown(wait=True)
         playback.shutdown(wait=True)
         slow.shutdown(wait=True)
         executor.close()

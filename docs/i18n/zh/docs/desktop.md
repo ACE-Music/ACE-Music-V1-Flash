@@ -24,7 +24,7 @@ ACE Music 的桌面客户端、CLI、服务和推理代码都在同一个仓库�
 
 如果 macOS 上的下载一直停在 0%，可检查当前网络的「代理」设置。从访达打开应用通常不会继承终端代理变量。此时下载模型会读取系统为相应协议启用的代理。访问 Hugging Face 时，请检查「安全网页代理（HTTPS）」后重试。本地服务仍使用直连。
 
-桌面应用可以离线浏览[模型目录](MODELS.md)。按「歌曲」「语音」「音效」选卡片，展开「更多模型」搜索。原生模型和仅下载的文件无需引擎。首次选择 audio.cpp 生成模型时，设置会添加并校验共享引擎，后续可复用。
+桌面应用可以离线浏览[模型目录](MODELS.md)。「模型文件」只有一页：上面是推荐的原生模型，下面是 audio.cpp 模型库。可以按用途（歌曲生成、语音合成、分轨、换声等）筛选，再按能力、语言、体积、许可、状态或是否已下载细分，也可以直接搜索；排序可选推荐、最热、最新或最小。热度是原始模型在 Hugging Face 的点赞数（或 GitHub star），列表下方注明数据日期。原生模型和仅下载的文件无需引擎。首次选择 audio.cpp 生成模型时，设置会添加并校验共享引擎，后续可复用。
 
 首次选择 audio.cpp 生成模型会取消默认勾选的 Flash。需要两者时可以重新勾选 Flash。跨标签保留选择，在「启动模型」里指定先加载哪个。模型包和配置存放在模型目录的 `audio.cpp/` 下。创作页按任务保留草稿，共用曲库和播放器。
 
@@ -158,7 +158,7 @@ python src/tools/build_desktop.py --debug --no-bundle   # compile a local develo
 python src/tools/build_desktop.py                     # build native installers
 # Local Apple silicon trial with an offline catalog and a separate engine.
 python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
-  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/b677fc9b7517"
 ```
 
 本机试用包会读取构建机上的引擎。首次安装前请保留 `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` 下的 `audio-metal-arm64-*.gz`。对外分发时，把 `--audiocpp-local` 换成 `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"`，并先按原文件名上传对应引擎压缩包。请单独签名引擎，为旧版本保留文件。应用会校验解压后的 SHA-256，下载引擎时不会发送模型仓库令牌。
