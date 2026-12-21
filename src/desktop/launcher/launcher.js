@@ -361,6 +361,8 @@ const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems' };
 const ANALYSIS = ['classify', 'diar', 'speaker', 'vad', 'wake_word', 'turn'];
 let implicitFlash = false;
 let families = [];
+// The Studio's "Install engine" opens Setup with ?task=studio; see chooseStudioModels().
+let studioRequest = false;
 const filters = { uses: new Set(), caps: new Set(), langs: new Set(), sizes: new Set(), license: new Set(), status: new Set(), local: false, query: '', sort: 'rec' };
 
 function audioSelections() {
@@ -687,6 +689,7 @@ const compact = number => new Intl.NumberFormat(language, { notation: 'compact',
 function setupAudioCards(saved, explicit) {
   const catalog = onboarding.audio_models || {};
   const requested = new URLSearchParams(location.search).get('task');
+  studioRequest = requested === 'studio';
   const active = !explicit && saved.model === 'audiocpp' && catalog[saved.audiocpp] ? saved.audiocpp : null;
   implicitFlash = !explicit && (!onboarding.settings.onboarded || Boolean(requested)) && $('flash').checked;
   if (active) $('flash').checked = false;
@@ -877,10 +880,31 @@ async function inspect() {
     : null;
   if (scan !== scanNumber || path !== $('models').value.trim()) return;
   inspection = result;
+  if (studioRequest && result) chooseStudioModels(result);
   fillPrecisions();
   if (onboarding.recommended) showPlan();
   showModels();
   askOffer();
+}
+
+// Tick the Studio models already in the folder (or HTDemucs when there are none), one
+// package per family, so the plan lists the audio.cpp engine they run on and Start installs it.
+function chooseStudioModels(result) {
+  studioRequest = false;
+  // Studio models run beside the music model: keep Flash or the saved engine chosen.
+  implicitFlash = false;
+  const studio = Object.keys(onboarding.audio_models || {}).filter(id => studioKinds.includes(onboarding.audio_models[id].kind));
+  const have = studio.filter(id => result.audiocpp?.includes(id));
+  for (const id of have.length ? have : studio.filter(id => id === 'htdemucs')) {
+    const tile = families.find(family => family.variants.some(([variant]) => variant === id))?.tile;
+    const check = tile?.querySelector('input[type="checkbox"]'), menu = tile?.querySelector('select');
+    if (!check || check.checked) continue;
+    menu.value = id;
+    tile.refresh();
+    check.checked = true;
+    check.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  requestAnimationFrame(() => $('models-status').scrollIntoView({ block: 'center' }));
 }
 
 // ---- downloading the model files ----

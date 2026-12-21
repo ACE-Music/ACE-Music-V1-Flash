@@ -270,3 +270,35 @@ test('the audio.cpp library tags families by use and ability, filters them and s
   assert.deepEqual(order('new'), ['qwen', 'kokoro', 'demucs']);
   assert.deepEqual(order('small'), ['kokoro', 'qwen', 'demucs']);
 });
+
+test("the Studio's Install engine ticks the Studio models on disk, keeps Flash, and falls back to HTDemucs", () => {
+  const page = setup();
+  page.Event = class { constructor(type) { this.type = type; } };
+  page.requestAnimationFrame = () => {};
+  page.onboarding.audio_models = {
+    htdemucs: { kind: 'sep' }, 'bs-roformer': { kind: 'sep' }, rosvot: { kind: 'midi' }, supertonic: { kind: 'tts' },
+  };
+  const tile = (name, ids) => {
+    const check = { checked: false, changes: 0, dispatchEvent() { this.changes++; } };
+    const menu = { value: ids[0] };
+    return { name, variants: ids.map(id => [id, {}]), check, menu,
+      tile: { querySelector: selector => selector.startsWith('input') ? check : menu, refresh() { check.id = menu.value; } } };
+  };
+  const pick = () => {
+    const list = [tile('htdemucs', ['htdemucs']), tile('bs_roformer', ['bs-roformer']), tile('rosvot', ['rosvot']), tile('supertonic', ['supertonic'])];
+    page.list = list;
+    vm.runInContext('families = list; implicitFlash = true; studioRequest = true', page);
+    return list;
+  };
+  let [htdemucs, roformer, rosvot, speech] = pick();
+  vm.runInContext('chooseStudioModels({ audiocpp: ["bs-roformer", "rosvot", "supertonic"] })', page);
+  assert.deepEqual([htdemucs.check.checked, roformer.check.checked, rosvot.check.checked, speech.check.checked], [false, true, true, false]);
+  assert.equal(roformer.check.id, 'bs-roformer');
+  assert.equal(roformer.check.changes, 1, 'the plan is recomputed with the engine');
+  assert.equal(vm.runInContext('implicitFlash || studioRequest', page), false, 'Flash stays chosen and this runs once');
+  assert.equal(page.$('flash').checked, true);
+
+  [htdemucs, roformer, rosvot] = pick();
+  vm.runInContext('chooseStudioModels({ audiocpp: [] })', page);
+  assert.deepEqual([htdemucs.check.checked, roformer.check.checked, rosvot.check.checked], [true, false, false]);
+});

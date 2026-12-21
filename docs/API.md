@@ -384,7 +384,7 @@ The song's tracks, the task running on them, and the audio.cpp models installed 
  "transcription": true}
 ```
 
-`status` is `none`, `running`, `complete`, `failed` or `cancelled`. Stems are stored as Opus at `scale` so that none clips; multiplied by `1 / scale` they add up to the song. Sections with the same `label` sound alike. When a later separation failed or was cancelled, the earlier stems stay and `last_attempt` says what happened. `transcription` says whether SheetSage2 is set up.
+`status` is `none`, `running`, `complete`, `failed` or `cancelled`. Stems are stored as Opus at `scale` so that none clips; multiplied by `1 / scale` they add up to the song. Sections with the same `label` sound alike. When a later separation failed or was cancelled, the earlier stems stay and `last_attempt` says what happened. `transcription` says whether SheetSage2 is set up. `engine` says whether an audio.cpp engine is installed. Each model in `models` and `tools` has `available`, and when it is false, `reason`: `engine` (no audio.cpp engine is installed) or `build` (the installed engines do not include its family or device). A model whose weights are missing is not listed.
 
 A track with `derived` was made in the Studio from the track `from`: `kind` `svc` is a voice conversion, `svs` singing synthesis. `notes` says whether the track has an audio.cpp transcription. `job` is the last track task on this song (`kind` `midi`, `svc` or `svs`); while its `status` is `running`, separation and other tasks wait. `tools` lists the installed models per kind of task with their licenses; each license applies to what the model makes.
 

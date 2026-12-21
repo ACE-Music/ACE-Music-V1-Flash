@@ -386,7 +386,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
  "transcription": true}
 ```
 
-`status` 为 `none`、`running`、`complete`、`failed` 或 `cancelled`。分轨以 Opus 格式按 `scale` 保存，以免削波；乘以 `1 / scale` 后相加即为原曲。`label` 相同的段落听起来相似。如果后来的一次分离失败或被取消，之前的分轨会保留，`last_attempt` 说明发生了什么。`transcription` 表示是否已设置 SheetSage2。
+`status` 为 `none`、`running`、`complete`、`failed` 或 `cancelled`。分轨以 Opus 格式按 `scale` 保存，以免削波；乘以 `1 / scale` 后相加即为原曲。`label` 相同的段落听起来相似。如果后来的一次分离失败或被取消，之前的分轨会保留，`last_attempt` 说明发生了什么。`transcription` 表示是否已设置 SheetSage2。`engine` 表示是否已安装 audio.cpp 引擎。`models` 和 `tools` 中的每个模型都有 `available`；为 false 时另有 `reason`：`engine`（未安装 audio.cpp 引擎）或 `build`（已安装的引擎不包含它的模型家族或设备）。权重缺失的模型不会列出。
 
 带 `derived` 的轨是在工作室中由轨 `from` 生成的：`kind` 为 `svc` 表示音色转换，`svs` 表示歌声合成。`notes` 表示该轨是否有 audio.cpp 识别结果。`job` 是这首歌最近一次的轨任务（`kind` 为 `midi`、`svc` 或 `svs`）；它的 `status` 为 `running` 时，分离和其他任务都会等待。`tools` 按任务类型列出已安装的模型及其许可；每个许可都适用于该模型生成的结果。
 

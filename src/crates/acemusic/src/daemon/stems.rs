@@ -943,6 +943,7 @@ pub(super) fn route(
                 value["models"] = super::audiocpp::separators(&root);
             }
             value["tools"] = tool_lists(app);
+            value["engine"] = json!(super::audiocpp::engine_installed());
             value["transcription"] = json!(
                 saved_settings()["sheetsage2"]
                     .as_str()

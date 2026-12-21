@@ -989,6 +989,11 @@ body.studio-open { overflow:hidden }
 #studio-model { min-width:11rem }
 .studio-fine { color:#7d8194; font-size:11.5px }
 #studio-license { max-width:44ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.studio-setup-note { display:inline-flex; align-items:center; gap:8px; color:#fbbf24; font-size:12px }
+.studio-setup-note[hidden] { display:none }
+.studio-menu button:disabled { cursor:not-allowed; color:#8b8fa3 }
+.studio-menu button:has(small) { height:auto; flex-direction:column; align-items:flex-start; gap:2px }
+.studio-menu small { display:block; color:#fbbf24; font-size:11px; font-weight:400; white-space:normal }
 
 /* Arrangement */
 .studio-arrange { position:relative; min-height:0; overflow:auto; padding:10px 22px 18px; scrollbar-width:thin; scrollbar-color:#2a2a33 transparent }
@@ -1059,6 +1064,8 @@ body.studio-open { overflow:hidden }
 .studio-empty-art i:nth-child(2) { background:#fbbf24; height:100%; animation-delay:.2s }
 .studio-empty-art i:nth-child(3) { background:#34d399; height:45%; animation-delay:.4s }
 .studio-empty-art i:nth-child(4) { background:#60a5fa; height:80%; animation-delay:.6s }
+/* Waiting on an install, not working: still bars, so nothing looks like progress. */
+.studio-empty.blocked .studio-empty-art i { animation:none; opacity:.4 }
 @keyframes studio-bars { 50% { transform:scaleY(.45) } }
 
 /* Piano roll dock */

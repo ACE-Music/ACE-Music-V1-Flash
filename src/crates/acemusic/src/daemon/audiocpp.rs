@@ -199,17 +199,34 @@ pub fn tools(models: &Path, kind: &str) -> Value {
             (id, build)
         })
         .collect();
+    tool_list(models, kind, &builds)
+}
+
+/// The installed models of one tool, against the given engine builds and their manifests.
+fn tool_list(models: &Path, kind: &str, builds: &[(String, Option<Value>)]) -> Value {
     let mut list = serde_json::Map::new();
     for (id, item) in recipes(models, Some(kind)) {
         let runnable = builds
             .iter()
             .any(|(_, build)| compatible(build.as_ref(), &item));
+        // Why it cannot run: no engine at all, or engines that do not include its family
+        // and device. A model whose weights are missing is not listed.
+        let reason = match (runnable, builds.is_empty()) {
+            (true, _) => Value::Null,
+            (false, true) => json!("engine"),
+            (false, false) => json!("build"),
+        };
         list.insert(
             id,
-            json!({"family": item.family, "backend": item.backend, "license": item.license, "available": runnable}),
+            json!({"family": item.family, "backend": item.backend, "license": item.license, "available": runnable, "reason": reason}),
         );
     }
     Value::Object(list)
+}
+
+/// Whether any audio.cpp engine is installed for the Studio's tools to run on.
+pub fn engine_installed() -> bool {
+    !versions().is_empty()
 }
 
 pub fn separators(models: &Path) -> Value {
@@ -372,6 +389,37 @@ mod tests {
         ] {
             assert!(!plain_relative(name), "{name}");
         }
+    }
+
+    #[test]
+    fn tools_say_whether_the_engine_is_missing_or_lacks_the_model() {
+        let models = env::temp_dir().join(format!("ace-tools-{}", super::super::new_id()));
+        let folder = models.join("audio.cpp");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("split.gguf"), b"").unwrap();
+        fs::write(
+            folder.join("htdemucs.json"),
+            br#"{"family":"htdemucs","kind":"sep","path":"split.gguf","backend":"metal"}"#,
+        )
+        .unwrap();
+        // A recipe whose weights are gone is not listed at all: the page offers the download.
+        fs::write(
+            folder.join("gone.json"),
+            br#"{"family":"deformer","kind":"sep","path":"missing.gguf","backend":"metal"}"#,
+        )
+        .unwrap();
+        let list = tool_list(&models, SEPARATION, &[]);
+        assert_eq!(list.as_object().unwrap().len(), 1);
+        assert_eq!(list["htdemucs"]["available"], false);
+        assert_eq!(list["htdemucs"]["reason"], "engine");
+        let other = json!({"backend": "metal", "families": "ace_music,rosvot"});
+        let list = tool_list(&models, SEPARATION, &[("b1".into(), Some(other))]);
+        assert_eq!(list["htdemucs"]["reason"], "build");
+        let right = json!({"backend": "metal", "families": "htdemucs"});
+        let list = tool_list(&models, SEPARATION, &[("b2".into(), Some(right))]);
+        assert_eq!(list["htdemucs"]["available"], true);
+        assert!(list["htdemucs"]["reason"].is_null());
+        fs::remove_dir_all(models).unwrap();
     }
 
     #[test]

@@ -669,6 +669,7 @@
         <button id="studio-separate" type="button" class="studio-chip-button" data-i18n="studio.separate">分离</button>
         <button id="studio-cancel" type="button" class="studio-chip-button quiet" hidden data-i18n="studio.cancel">取消</button>
         <span id="studio-license" class="studio-fine"></span>
+        <span id="studio-setup-note" class="studio-setup-note" hidden><span id="studio-setup-text"></span><button id="studio-setup" type="button" class="studio-chip-button"></button></span>
       </div>
       <span class="studio-fine" data-i18n="studio.keys">空格 播放/暂停 · Esc 返回</span>
     </div>
@@ -680,7 +681,8 @@
       </div>
       <div id="studio-empty" class="studio-empty" hidden>
         <div class="studio-empty-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        <p data-i18n="studio.empty">选择一个分离模型，把这首歌拆成人声、鼓、贝斯等分轨。</p>
+        <p id="studio-empty-text" data-i18n="studio.empty">选择一个分离模型，把这首歌拆成人声、鼓、贝斯等分轨。</p>
+        <button id="studio-empty-setup" type="button" class="studio-primary" hidden></button>
       </div>
     </div>
     <section id="studio-detail" class="studio-dock" hidden>

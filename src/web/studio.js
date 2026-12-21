@@ -174,6 +174,35 @@ export function clock(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+/**
+ * Why a Studio tool cannot run, or null when one of its models can: "download" when no
+ * model of that kind is installed, "engine" when no audio.cpp engine is installed, and
+ * "build" when the installed engines do not include any of its models.
+ */
+export function readiness(models, engine) {
+  const list = Object.values(models || {});
+  if (!list.length) return "download";
+  if (list.some((model) => model.available)) return null;
+  if (engine === false || list.every((model) => model.reason === "engine")) return "engine";
+  return "build";
+}
+
+/** The words for a reason from readiness(), for a tool kind ("sep", "midi", "svc", "svs", "asr"). */
+export function readinessKey(reason, kind) {
+  if (reason === "engine") return "studio.need_engine";
+  if (reason === "build") return "studio.need_build";
+  return kind === "sep" ? "studio.no_models" : `studio.no_${kind}`;
+}
+
+/** The short reason under a tool in a track's menu; the page says the rest once. */
+export const MENU_REASONS = {engine: "studio.engine_missing", build: "studio.engine_wrong", download: "studio.not_downloaded"};
+
+/** A model in a picker: its ID, and why it cannot run when it cannot. */
+export function modelLabel(id, model) {
+  if (model.available) return id;
+  return `${id} · ${t(model.reason === "build" ? "studio.wrong_build" : "studio.no_engine")}`;
+}
+
 /** The transcriber to preselect for a track: by its kind, among the models offered. */
 export function defaultTranscriber(track, offered) {
   const kind = /^vocal|^singing|^lead/.test(track) ? "vocals" : track === "drums" ? "drums" : track === "mix" ? "mix" : "other";
@@ -235,6 +264,12 @@ export function snapChoices(bpm) {
 }
 
 // ---- Page ----
+
+// Text that follows the page's language: switching language retranslates [data-i18n].
+function translate(node, key) {
+  node.dataset.i18n = key;
+  node.textContent = t(key);
+}
 
 function download(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], {type}));
@@ -492,7 +527,7 @@ export class Studio {
     }
     if (attempt.status === "failed") message = t("studio.failed", {error: attempt.error || ""});
     else if (attempt.status === "cancelled") message = t("studio.cancelled");
-    else if (state.status === "none") message = Object.keys(state.models || {}).length ? t("studio.ready") : t("studio.no_models");
+    else if (state.status === "none") message = readiness(state.models, state.engine) ? "" : t("studio.ready");
     else if (!message && this.justSeparated) message = t("studio.done", {model: state.model, seconds: state.seconds});
     this.justSeparated = false;
     if (state.status === "complete") await this.loadStems(state);
@@ -505,17 +540,47 @@ export class Studio {
     const select = $("studio-model");
     const current = select.value || state.model;
     select.replaceChildren(...Object.entries(state.models || {}).map(([id, model]) => {
-      const option = new Option(model.available ? id : `${id} · ${t("studio.no_engine")}`, id);
+      const option = new Option(modelLabel(id, model), id);
       option.disabled = !model.available;
       return option;
     }));
     if ([...select.options].some((o) => o.value === current)) select.value = current;
-    select.hidden = !select.options.length;
+    // Without an engine or a separation model, say so and offer the install, not a dead list.
+    const reason = readiness(state.models, state.engine);
+    select.hidden = !select.options.length || reason !== null;
+    $("studio-separate").hidden = reason !== null;
+    const setup = reason === "engine" || reason === "build";
+    $("studio-setup-note").hidden = !setup;
+    if (setup) {
+      translate($("studio-setup-text"), reason === "engine" ? "studio.engine_missing" : "studio.engine_wrong");
+      translate($("studio-setup"), "studio.install_engine");
+      $("studio-setup").onclick = () => this.openSetup();
+    }
+    const text = $("studio-empty-text"), action = $("studio-empty-setup");
+    translate(text, reason ? readinessKey(reason, "sep") : "studio.empty");
+    action.hidden = !reason;
+    $("studio-empty").classList.toggle("blocked", Boolean(reason));
+    if (reason) {
+      translate(action, setup ? "studio.install_engine" : "studio.get_models");
+      action.onclick = () => this.openSetup();
+    }
     this.showLicense(early);
   }
 
+  /** Setup in the desktop app, on the Studio models and the engine they run on; elsewhere, how to install. */
+  openSetup() {
+    if (new URLSearchParams(location.search).get("client") === "desktop") location.assign("/__desktop/setup?task=studio");
+    else this.status(t("studio.engine_hint"));
+  }
+
+  /** Why a track tool cannot run now, or null: see readiness(). */
+  toolReason(kind) {
+    const models = kind === "midi" ? Object.fromEntries(this.midiModels().map((model) => [model.id, model])) : this.state?.tools?.[kind];
+    return readiness(models, this.state?.engine);
+  }
+
   showLicense(state = null) {
-    const model = (state || this.state)?.models?.[$("studio-model").value];
+    const model = $("studio-model").hidden ? null : (state || this.state)?.models?.[$("studio-model").value];
     $("studio-license").textContent = model ? t("studio.license", {license: model.license}) : "";
     $("studio-license").title = $("studio-license").textContent;
   }
@@ -693,19 +758,29 @@ export class Studio {
     this.menuFor = track;
     const menu = element("div", {className: "studio-menu"});
     menu.setAttribute("role", "menu");
-    const item = (label, action) => {
+    const reasons = new Set();
+    const item = (label, action, kind = null) => {
+      // A tool that cannot run stays in the menu, disabled, with the reason under it.
+      const reason = kind && this.toolReason(kind);
       const button = element("button", {type: "button", textContent: label});
       button.setAttribute("role", "menuitem");
+      if (reason) {
+        reasons.add(reason);
+        button.disabled = true;
+        button.append(element("small", {textContent: t(MENU_REASONS[reason])}));
+      }
       button.onclick = (event) => { event.stopPropagation(); menu.remove(); action(); };
       menu.append(button);
     };
-    item(t("studio.menu_midi"), () => this.openDetail(track));
-    if (isVocal(track)) item(t("studio.menu_lyrics"), () => { this.openDetail(track); $("studio-lyrics-run").focus(); });
+    item(t("studio.menu_midi"), () => this.openDetail(track), "midi");
+    if (isVocal(track)) item(t("studio.menu_lyrics"), () => { this.openDetail(track); $("studio-lyrics-run").focus(); }, "asr");
     const vocal = /^vocal/.test(track.derived?.from || track.name);
     if (vocal && !track.derived) {
-      item(t("studio.menu_sing"), () => this.openVoice(track, "svs"));
-      item(t("studio.menu_convert"), () => this.openVoice(track, "svc"));
+      item(t("studio.menu_sing"), () => this.openVoice(track, "svs"), "svs");
+      item(t("studio.menu_convert"), () => this.openVoice(track, "svc"), "svc");
     }
+    if (reasons.has("engine") || reasons.has("build")) item(t("studio.install_engine"), () => this.openSetup());
+    else if (reasons.size) item(t("studio.get_models"), () => this.openSetup());
     if (track.derived) item(t("studio.menu_remove"), () => this.removeTrack(track));
     // In the page, not the row: rows clip what overflows them.
     const box = anchor.getBoundingClientRect();
@@ -734,7 +809,7 @@ export class Studio {
     $("studio-voice-intro").textContent = t(kind === "svs" ? "studio.voice_intro_svs" : "studio.voice_intro_svc");
     const models = $("studio-voice-model");
     models.replaceChildren(...Object.entries(tools).map(([id, model]) => {
-      const option = new Option(model.available ? id : `${id} · ${t("studio.no_engine")}`, id);
+      const option = new Option(modelLabel(id, model), id);
       option.disabled = !model.available;
       return option;
     }));
@@ -743,7 +818,8 @@ export class Studio {
     const preferred = usable.find(([, model]) => /soulx/.test(model.family || "")) || usable[0];
     if (preferred) models.value = preferred[0];
     $("studio-voice-run").disabled = !usable.length;
-    $("studio-voice-note").textContent = models.options.length ? "" : t(`studio.no_${kind}`);
+    const reason = this.toolReason(kind);
+    $("studio-voice-note").textContent = reason ? t(readinessKey(reason, kind)) : "";
     this.showVoiceLicense();
     const songs = $("studio-voice-song");
     songs.replaceChildren(new Option(t("studio.voice_upload_option"), "upload"));
@@ -1154,14 +1230,15 @@ export class Studio {
     const select = $("studio-midi-model"), offered = this.midiModels();
     const current = select.value;
     select.replaceChildren(...offered.map((model) => {
-      const label = model.score ? t("studio.sheetsage_score") : model.available ? model.id : `${model.id} · ${t("studio.no_engine")}`;
+      const label = model.score ? t("studio.sheetsage_score") : modelLabel(model.id, model);
       const option = new Option(label, model.id);
       option.disabled = !model.available;
       return option;
     }));
     select.value = choose || !offered.some((m) => m.id === current) ? defaultTranscriber(track.name, offered) : current;
     $("studio-transcribe").disabled ||= !select.value;
-    if (!offered.length) $("studio-detail-note").textContent = t("studio.no_midi");
+    const reason = this.toolReason("midi");
+    if (reason) $("studio-detail-note").textContent = t(readinessKey(reason, "midi"));
     this.showMidiLicense();
   }
 
@@ -1312,7 +1389,7 @@ export class Studio {
     const select = $("studio-lyrics-model"), offered = Object.entries(this.state?.tools?.asr || {});
     const current = select.value;
     select.replaceChildren(...offered.map(([id, model]) => {
-      const option = new Option(model.available ? id : `${id} · ${t("studio.no_engine")}`, id);
+      const option = new Option(modelLabel(id, model), id);
       option.disabled = !model.available;
       return option;
     }));
@@ -1350,7 +1427,8 @@ export class Studio {
     const offered = this.state?.tools?.asr || {}, model = offered[$("studio-lyrics-model").value];
     const lyrics = this.detail?.lyrics;
     let note = "";
-    if (!Object.keys(offered).length) note = t("studio.no_asr");
+    const reason = this.toolReason("asr");
+    if (reason) note = t(readinessKey(reason, "asr"));
     else if (lyrics?.lines?.length) note = t("studio.lyrics_lines", {n: lyrics.lines.length, model: lyrics.model});
     else if (model) note = t("studio.license_output", {license: model.license});
     const box = $("studio-lyrics-note");

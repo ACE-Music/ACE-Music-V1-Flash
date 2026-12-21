@@ -171,3 +171,45 @@ test('progress shows chunks done, and a time left only once some work is timed',
   assert.equal(clock(65.4), '1:05');
   assert.equal(clock(0), '0:00');
 });
+
+test('a missing engine or model is named, with an install action, in all ten languages', async () => {
+  const { readiness, readinessKey, modelLabel, MENU_REASONS } = await load();
+  const runs = { family: 'htdemucs', available: true, reason: null };
+  const noEngine = { family: 'htdemucs', available: false, reason: 'engine' };
+  const otherBuild = { family: 'deformer', available: false, reason: 'build' };
+  // Engine missing: every installed model names the engine, never a model choice.
+  assert.equal(readiness({ htdemucs: noEngine, 'bs-roformer': noEngine }, false), 'engine');
+  assert.equal(readiness({ htdemucs: noEngine }, undefined), 'engine', 'an older service still reads as engine missing');
+  // An engine that lacks this family: install the engine again.
+  assert.equal(readiness({ deformer: otherBuild }, true), 'build');
+  // Model missing: nothing of this kind is installed, engine or not.
+  assert.equal(readiness({}, true), 'download');
+  assert.equal(readiness(undefined, false), 'download');
+  // One runnable model is enough.
+  assert.equal(readiness({ htdemucs: runs, deformer: otherBuild }, true), null);
+  assert.equal(modelLabel('htdemucs', runs), 'htdemucs');
+  assert.equal(modelLabel('htdemucs', noEngine), 'htdemucs · studio.no_engine');
+  assert.equal(modelLabel('deformer', otherBuild), 'deformer · studio.wrong_build');
+
+  const keys = new Set(['studio.engine_missing', 'studio.engine_wrong', 'studio.install_engine', 'studio.get_models',
+    'studio.engine_hint', 'studio.empty', 'studio.no_engine', 'studio.wrong_build']);
+  for (const key of Object.values(MENU_REASONS)) keys.add(key);
+  for (const kind of ['sep', 'midi', 'svc', 'svs', 'asr']) {
+    for (const reason of ['engine', 'build', 'download']) keys.add(readinessKey(reason, kind));
+  }
+  assert.equal(readinessKey('download', 'sep'), 'studio.no_models');
+  assert.equal(readinessKey('download', 'asr'), 'studio.no_asr');
+  assert.equal(readinessKey('engine', 'svc'), 'studio.need_engine');
+  const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
+  for (const key of keys) {
+    const values = [...catalogs.matchAll(new RegExp(`"${key.replace('.', '\\.')}": ("(?:[^"\\\\]|\\\\.)*")`, 'g'))].map((m) => JSON.parse(m[1]));
+    assert.equal(values.length, 10, key);
+    // zh and en are in i18n.js, in that order; the other eight are translations of the English.
+    const english = values[1];
+    assert.ok(values.filter((value) => value === english).length === 1, `${key} is translated in every language`);
+  }
+  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+  for (const id of ['studio-setup-note', 'studio-setup-text', 'studio-setup', 'studio-empty-text', 'studio-empty-setup']) {
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  }
+});
