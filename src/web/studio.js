@@ -198,9 +198,28 @@ export function readinessKey(reason, kind) {
 export const MENU_REASONS = {engine: "studio.engine_missing", build: "studio.engine_wrong", download: "studio.not_downloaded"};
 
 /** A model in a picker: its ID, and why it cannot run when it cannot. */
-export function modelLabel(id, model) {
-  if (model.available) return id;
-  return `${id} · ${t(model.reason === "build" ? "studio.wrong_build" : "studio.no_engine")}`;
+export function modelLabel(id, model, seconds = 0) {
+  if (!model.available) return `${id} · ${t(model.reason === "build" ? "studio.wrong_build" : "studio.no_engine")}`;
+  if (!model.slow) return id;
+  // The service gives the measured pace where it knows it; a few seconds load the model.
+  if (model.pace && seconds) {
+    return `${id} · ${t("studio.slow_about", {minutes: Math.max(1, Math.round((5 + seconds * model.pace) / 60))})}`;
+  }
+  return `${id} · ${t("studio.slow")}`;
+}
+
+/** Separation models to preselect, in order: four stems quickly, then the best vocal split. */
+export const DEFAULT_SEPARATORS = ["htdemucs", "bs-roformer"];
+
+/** The separation model a song opens with when none was used on it yet. */
+export function defaultSeparator(models) {
+  const usable = Object.entries(models || {}).filter(([, model]) => model.available);
+  for (const id of DEFAULT_SEPARATORS) if (usable.some(([key]) => key === id)) return id;
+  for (const family of ["htdemucs", "bs_roformer", "mel_roformer"]) {
+    const found = usable.find(([, model]) => model.family === family);
+    if (found) return found[0];
+  }
+  return (usable.find(([, model]) => !model.slow) || usable[0] || [""])[0];
 }
 
 /** The transcriber to preselect for a track: by its kind, among the models offered. */
@@ -545,11 +564,12 @@ export class Studio {
     const select = $("studio-model");
     const current = select.value || state.model;
     select.replaceChildren(...Object.entries(state.models || {}).map(([id, model]) => {
-      const option = new Option(modelLabel(id, model), id);
+      const option = new Option(modelLabel(id, model, this.duration || state.duration || 0), id);
       option.disabled = !model.available;
       return option;
     }));
-    if ([...select.options].some((o) => o.value === current)) select.value = current;
+    const offered = (value) => [...select.options].some((o) => o.value === value && !o.disabled);
+    select.value = offered(current) ? current : defaultSeparator(state.models);
     // Without an engine or a separation model, say so and offer the install, not a dead list.
     const reason = readiness(state.models, state.engine);
     select.hidden = !select.options.length || reason !== null;
@@ -869,7 +889,9 @@ export class Studio {
   async showVoiceSource() {
     const song = $("studio-voice-song").value, upload = song === "upload";
     $("studio-voice-upload-row").hidden = !upload;
-    $("studio-voice-reference-lyrics-row").hidden = !upload || this.voiceKind !== "svs";
+    // A library song's own or transcribed words are used when this is left empty.
+    $("studio-voice-reference-lyrics-row").hidden = this.voiceKind !== "svs";
+    $("studio-voice-reference-lyrics").placeholder = upload ? "" : t("studio.voice_reference_lyrics_hint");
     const note = $("studio-voice-note");
     if (note.dataset.stems) { note.textContent = ""; delete note.dataset.stems; }
     if (!upload && !(await this.hasVocal(song)) && $("studio-voice-song").value === song) {
@@ -893,6 +915,8 @@ export class Studio {
         if (this.voiceKind === "svs") body.reference.lyrics = $("studio-voice-reference-lyrics").value;
       } else {
         body.reference = {song: $("studio-voice-song").value, track: "vocals"};
+        const words = $("studio-voice-reference-lyrics").value.trim();
+        if (this.voiceKind === "svs" && words) body.reference.lyrics = words;
       }
       if (this.voiceKind === "svs") body.lyrics = $("studio-voice-lyrics").value;
       const action = this.voiceKind === "svs" ? "sing" : "convert";
