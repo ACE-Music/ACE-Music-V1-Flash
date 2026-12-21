@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const PIN: &str = "d6a633d1fdc0";
+pub const PIN: &str = "b677fc9b7517";
 pub const SERVER: &str = if cfg!(windows) {
     "audiocpp_server.exe"
 } else {
@@ -125,6 +125,19 @@ pub fn manifest_path(version: &str) -> PathBuf {
         return parent.join("../Resources/audiocpp/build.json");
     }
     server.with_file_name("build.json")
+}
+
+/// Silero VAD, which the engine build ships beside its executable or in the app's resources.
+/// The Studio finds sung passages with it; Qwen3-ASR chunks long vocals with it.
+pub fn vad_model(server: &Path) -> Option<PathBuf> {
+    let weights = "silero_vad_16k.safetensors";
+    [
+        Some(server.with_file_name("silero_vad")),
+        resources().map(|r| r.join("silero_vad")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|folder| folder.join(weights).is_file())
 }
 
 /// Setup must work before any executable has been installed.

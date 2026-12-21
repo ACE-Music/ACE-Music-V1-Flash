@@ -1,8 +1,8 @@
 # Model packages and licenses
 
-Setup lists 556 distinct packages across 172 families. Search for a package ID in **More models**. A task means the app has a generation recipe or a Studio tool for it. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
+Setup lists 564 distinct packages across 176 families. Search for a package ID in **More models**. A task means the app has a generation recipe or a Studio tool for it. Hardware, access approval and dependencies still matter. Download-only packages have no generation form.
 
-[audio.cpp d6a633d1fdc0](https://github.com/0xShug0/audio.cpp/blob/d6a633d1fdc0c5f88f9df385750b305dadf95528/LICENSE) uses Apache-2.0. This index adapts its [weight references and restrictions](https://github.com/0xShug0/audio.cpp/blob/d6a633d1fdc0c5f88f9df385750b305dadf95528/docs/model_licenses.md) (© 2026 ShugoAI LLC). Follow the original publisher's terms for the exact checkpoint, voices, dependencies and outputs. A conversion or a missing license grants no extra rights.
+[audio.cpp b677fc9b7517](https://github.com/0xShug0/audio.cpp/blob/b677fc9b75177cc4cafb23a0912c0668f74039ee/LICENSE) uses Apache-2.0. This index adapts its [weight references and restrictions](https://github.com/0xShug0/audio.cpp/blob/b677fc9b75177cc4cafb23a0912c0668f74039ee/docs/model_licenses.md) (© 2026 ShugoAI LLC). Follow the original publisher's terms for the exact checkpoint, voices, dependencies and outputs. A conversion or a missing license grants no extra rights.
 
 ## ACE Music
 
@@ -329,6 +329,19 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 | --- | --- | --- |
 | `dbs_bsrnn_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `dbs_tiger_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+
+### deformer
+
+**DeFormer** · community
+
+- CC-BY-NC-4.0 · non-commercial restrictions · [facebook/DeFormer](https://huggingface.co/facebook/DeFormer)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `deformer_m_bf16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `deformer_m_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `deformer_s_bf16` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `deformer_s_f32` | Stems | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### dettato
 
@@ -785,6 +798,19 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 | `irodori_tts_v4_1_small_mf_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `irodori_tts_v4_small_f16` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `irodori_tts_v4_small_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+
+### irodori_tts_v5
+
+**Irodori-TTS v5** · experimental
+
+- MIT · [Aratako/Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)<br>[Aratako/Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `irodori_tts_v5_small_f16` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `irodori_tts_v5_small_mf_f16` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `irodori_tts_v5_small_mf_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `irodori_tts_v5_small_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### kale_tts
 
@@ -1361,11 +1387,9 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 
 | Package | Task | Download source |
 | --- | --- | --- |
-| `overtone_base_f16` | Download only | [mrfakename/overtone](https://huggingface.co/mrfakename/overtone) |
-| `overtone_base_f32` | Download only | [mrfakename/overtone](https://huggingface.co/mrfakename/overtone) |
+| `overtone_base_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `overtone_safetensors` | Download only | [mrfakename/overtone](https://huggingface.co/mrfakename/overtone) |
-| `overtone_small_f16` | Download only | [mrfakename/overtone](https://huggingface.co/mrfakename/overtone) |
-| `overtone_small_f32` | Download only | [mrfakename/overtone](https://huggingface.co/mrfakename/overtone) |
+| `overtone_small_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### owsm
 
@@ -1515,10 +1539,10 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 | --- | --- | --- |
 | `oruk_fourier_2b_safetensors` | Download only | [oruk/oruk-fourier-2b](https://huggingface.co/oruk/oruk-fourier-2b) |
 | `qwen3_asr_0_6b_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `qwen3_asr_0_6b_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `qwen3_asr_0_6b_q8_0` | Lyrics | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `qwen3_asr_0_6b_safetensors` | Download only | [Qwen/Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) |
 | `qwen3_asr_1_7b_f16` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
-| `qwen3_asr_1_7b_q8_0` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+| `qwen3_asr_1_7b_q8_0` | Lyrics | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `qwen3_asr_1_7b_safetensors` | Download only | [Qwen/Qwen3-ASR-1.7B-hf](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) |
 | `qwencleo_asr_f16` | Download only | [mohammedaly22/QwenCleo-ASR-GGUF](https://huggingface.co/mohammedaly22/QwenCleo-ASR-GGUF) |
 | `qwencleo_asr_q8_0` | Download only | [mohammedaly22/QwenCleo-ASR-GGUF](https://huggingface.co/mohammedaly22/QwenCleo-ASR-GGUF) |
@@ -1580,6 +1604,16 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 | Package | Task | Download source |
 | --- | --- | --- |
 | `realtime_reuse_f32` | Download only | [audio-cpp/RE-USE-GGUF](https://huggingface.co/audio-cpp/RE-USE-GGUF) |
+
+### redimnet
+
+**ReDimNet2+ LMFT** · experimental
+
+- Apache-2.0 · [lab260/redimnet2-plus](https://huggingface.co/lab260/redimnet2-plus) via [suprim/redimnet2-plus-onnx](https://huggingface.co/suprim/redimnet2-plus-onnx)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `redimnet_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### reuse
 
@@ -2046,6 +2080,16 @@ Setup lists 556 distinct packages across 172 families. Search for a package ID i
 | --- | --- | --- |
 | `voxtral_4b_tts_2603_bf16` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 | `voxtral_4b_tts_2603_q8_0` | Speech | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
+
+### wespeaker
+
+**WeSpeaker ResNet34-LM** · experimental
+
+- CC-BY-4.0 · [pyannote/wespeaker-voxceleb-resnet34-LM](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM)
+
+| Package | Task | Download source |
+| --- | --- | --- |
+| `wespeaker_f32` | Download only | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) |
 
 ### whistle_asr
 

@@ -24,7 +24,7 @@ Apple 芯片 Mac 默认提供 Metal 引擎，Windows 和 Linux 提供通用 CPU 
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/d6a633d1fdc0c5f88f9df385750b305dadf95528)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。
+工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。
 
 ## 更新或回退
 
@@ -49,7 +49,7 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 }
 ~~~
 
-`kind` 填 `music`、`tts`、`sfx`、`sep`（[分轨分离](#stem-separation)），或 `midi`、`svc`、`svs`（[工作室工具](#studio-tools)），`mode` 填 `offline`（默认）或 `streaming`。同一模型支持多种任务时，为每种任务建一份配置。只接入符合生成接口的文本输入模型。界面开放经过校验的参数，新模型有特殊输入时需要单独适配。
+`kind` 填 `music`、`tts`、`sfx`、`sep`（[分轨分离](#stem-separation)），或 `midi`、`svc`、`svs`、`asr`（[工作室工具](#studio-tools)），`mode` 填 `offline`（默认）或 `streaming`。同一模型支持多种任务时，为每种任务建一份配置。只接入符合生成接口的文本输入模型。界面开放经过校验的参数，新模型有特殊输入时需要单独适配。
 
 <a id="stem-separation"></a>
 
@@ -65,6 +65,8 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `bs-roformer` | `bs_roformer` | 人声和伴奏 | 173 MB | GGUF 仓库标注为 Apache-2.0；来源未说明 |
 | `mel-roformer` | `mel_band_roformer` | 由检查点决定 | 252 MB | MIT |
 | `dbs` | `dbs` | 音乐、音效、语音，单声道（用于影视音轨） | 19 MB | Apache-2.0 |
+| `deformer` | `deformer` | 12 轨：人声、鼓、贝斯、原声吉他、电吉他、钢琴、键盘、弦乐、管乐、西塔琴、有音高打击乐、音效 | 610 MB | CC-BY-NC-4.0（非商用） |
+| `deformer-s` | `deformer` | 同样的 12 轨，较小的模型 | 184 MB | CC-BY-NC-4.0（非商用） |
 
 网页和命令行在选择模型的地方都会显示其许可。用一首 172 秒的歌曲和固定版本实测，每次只运行一个模型；时间只计分离本身，内存是模型进程的峰值（Mac 上为常驻内存，H100 上为显存）：
 
@@ -77,7 +79,7 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `mel-roformer` | 19.0 秒，0.8 GB | 8.5 秒，1.8 GB |
 | `dbs` | 52.6 秒，1.3 GB | 40.3 秒，1.3 GB |
 
-在 Mac 上，一首 240 秒的歌曲用 HTDemucs 耗时 10.9 秒，用 BS-RoFormer-SW 耗时 51.4 秒。DBS 用于分离单声道音轨：它的三条轨都是单声道，因此相加等于单声道混音（这首歌上 SNR 为 26.4 dB），但不等于立体声混音。
+在 Mac 上，一首 240 秒的歌曲用 HTDemucs 耗时 10.9 秒，用 BS-RoFormer-SW 耗时 51.4 秒。DeFormer 在 Mac 上慢得多：用构建 `b677fc9b7517` 分这首歌的 30 秒，DeFormer M（F32）耗时 228.5 秒，DeFormer S 耗时 94.2 秒，与 audio.cpp 自带的 DeFormer 测试在 Metal 上报告的速度相当（每个窗口 22.1 秒和 5.5 秒），因此用 M 分一首三分钟的歌约需 20 分钟。它的 12 条分轨相加与混音相比 SNR 为 23.8 dB。在 CUDA 和 ROCm 上，audio.cpp 推荐使用这里列出的 F32 包；BF16 包未经测试。DBS 用于分离单声道音轨：它的三条轨都是单声道，因此相加等于单声道混音（这首歌上 SNR 为 26.4 dB），但不等于立体声混音。
 
 分离配置的 `kind` 为 `sep`，可选的 `sample_rate` 是模型读取的采样率（默认 44100）。任何支持 `sep` 任务的 audio.cpp 家族都可以这样接入，包括以后的新家族：创建配置后，它就会出现在分轨工作室的模型列表中。可选的 `license` 字符串会显示在模型旁边；未填写时，如果应用知道该家族的许可，就显示该许可。分离配置永远不会作为生成模型提供。
 
@@ -100,10 +102,14 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | `soulx-svc` | `soulx_singer` | `svc`：音色转换 | 1594 MB | Apache-2.0 |
 | `seed-vc` | `seed_vc` | `svc`：音色转换 | 3121 MB | GPL-3.0 |
 | `soulx-svs` | `soulx_singer` | `svs`：歌声合成 | 1174 MB | Apache-2.0 |
+| `qwen3-asr` | `qwen3_asr` | `asr`：带字词时间的歌词 | 连同对齐模型 3.6 GB | Apache-2.0（Qwen3-ASR 和 Qwen3-ForcedAligner） |
+| `qwen3-asr-small` | `qwen3_asr` | `asr`：带字词时间的歌词 | 连同对齐模型 2.3 GB | Apache-2.0（Qwen3-ASR 和 Qwen3-ForcedAligner） |
 
-配置的 `kind` 为 `midi`、`svc` 或 `svs`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装；它还用 Python 包 pypinyin 读取中文歌词。桌面应用在下载 `soulx-svs` 时，或在第一次歌声合成时，会把 pypinyin 装进自己的环境；从源码运行时请安装 `acemusic[singing]`。
+配置的 `kind` 为 `midi`、`svc`、`svs` 或 `asr`，可选 `sample_rate` 和 `license`；任何支持该任务的家族都会出现在分轨工作室的列表中。用法见[应用指南](APP.md#the-studio)。许可适用于模型生成的结果。歌声合成用 ROSVOT 识别音符，因此两个模型都需要安装；它还用 Python 包 pypinyin 读取中文歌词。桌面应用在下载 `soulx-svs` 时，或在第一次歌声合成时，会把 pypinyin 装进自己的环境；从源码运行时请安装 `acemusic[singing]`。
 
 - **识别** 为每条轨写出一个 MIDI 文件。ROSVOT 一次最多读取约 160 秒，因此更长的轨会在安静处切成不超过 150 秒的片段，识别后再拼接。SheetSage2 返回的是带时间的音符而不是 MIDI 文件；这些音符会变成两个声部：人声旋律和乐器声部。
+- **识别人声轨** 时只保留人声。模型如果识别出多种乐器（即使在人声分轨上，dettato 也会给出人声、鼓等多个声部），只留下人声声部；没有声部被标为人声时，留下音符最多的有音高声部；它在人声里听到的“鼓”其实是辅音。然后去掉演唱段落以外的音符：一个音符至少有一半落在以下位置时才保留：Silero VAD（MIT，随引擎构建一起提供）以阈值 0.15 判为有人声的地方，或该轨音量距其响亮电平不超过 20 dB 的地方。这个 VAD 是用语音训练的，按默认阈值会漏掉大量歌声（在一条人声上只保留了 ROSVOT 351 个音符中的 150 个）；电平判断能留住长音。没有 VAD 时，比响亮电平低 40 dB 以上的帧算作静音。在这首 172 秒的歌上，dettato 识别人声得到 4 个声部共 863 个音符，过滤后剩 592 个；ROSVOT 从 351 个变为 349 个。
+- **歌词** 由 Qwen3-ASR 识别，它能听懂 30 种语言和多种汉语方言；字词的时间来自 Qwen3-ForcedAligner，它与识别模型下载到同一个包里（配置中的 `aligner`）。长音轨由 Silero VAD 在停顿处切开；字词按识别结果中的标点、超过 0.8 秒的停顿，或每 24 个中日韩文字、每 64 个其他文字分成一行。
 - **音色转换** 取参考音色中最响的 30 秒。Seed-VC 只能在约 25 秒内保持节奏，因此它以 25 秒为窗口处理，窗口之间重叠 10 ms，并跳过静音的窗口；SoulX-Singer 一次转换整条轨。结果会调整到原人声的电平。
 - **歌声合成** 用 ROSVOT 读取人声的音符和字的位置，把新歌词逐个乐句分配到这些音符上，再由 SoulX-Singer 以参考中一段 6 到 16 秒乐句的音色演唱。歌词为中文，外加 oh、yeah、la 等衬词。
 
@@ -121,6 +127,8 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 | 音色转换 | SoulX-Singer | 人声 | 171.5 秒，2.6 GB（60 秒片段） | 42.5 秒，4.4 GB |
 | 音色转换 | Seed-VC | 人声 | 437 秒 | 106 秒，4.7 GB |
 | 歌声合成 | ROSVOT 和 SoulX-Singer | 人声 | 130 到 169 秒，2.0 GB | 29 到 47 秒，2.6 到 3.6 GB |
+
+在 Mac 上通过服务用构建 `b677fc9b7517` 实测：带人声过滤的 dettato 识别人声耗时 20.4 秒，ROSVOT 耗时 40.6 秒。用 Qwen3-ASR 1.7B 识别这首 172 秒歌曲的歌词耗时 11.6 秒；在一首 140 秒的中文歌上耗时 12.6 秒，与歌曲歌词相比字错误率为 4.6%；用 0.6B 模型耗时 6.2 秒，字错误率为 7.3%。
 
 两台机器上，同一条轨得到的音符只相差几个：ROSVOT 为 387 和 388 个，dettato 在鼓轨上为 1487 和 1490 个，SheetSage2 在两台机器上都是 326 个旋律音符和 181 个乐器音符。转换和合成的人声与原人声等长，响度随时间的变化也跟随原人声（包络相关系数：转换为 0.91 到 0.94，合成为 0.79 到 0.83）；在原人声静音的地方，它们比自身演唱时的电平低 21 到 39 dB（换新歌词时为 21 dB，因为部分音节的位置会移动）。
 

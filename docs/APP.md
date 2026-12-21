@@ -214,8 +214,8 @@ A song that was generated with a score is covered directly. Any other song has t
 
 The Studio splits a song into stems (vocals, drums, bass and others), lets you listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
 
-1. Install a separation model: in the desktop app's Setup, choose **Stems** in the audio.cpp catalog (**To MIDI**, **Voice change** and **Singing synthesis** list the other Studio models); from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
-2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. The stems are kept with the song as Opus, so the next visit opens them at once.
+1. Install a separation model: in the desktop app's Setup, choose **Stems** in the audio.cpp catalog (**To MIDI**, **Voice change**, **Singing synthesis** and **Lyrics** list the other Studio models); from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
+2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. DeFormer gives 12 stems (guitars, keys, strings, wind and more) but takes about 20 minutes for the same song on that Mac; it is meant for a GPU. The stems are kept with the song as Opus, so the next visit opens them at once.
 
 Each track has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
 
@@ -226,7 +226,7 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 | **Audio** / **MIDI** | What the track plays: its recording, or its notes on an instrument that suits it (a voice for vocals, a kit for drums, bass, guitar, piano, keys or a pad). **MIDI** appears once the track has notes, and choosing it switches to **Stems mix**. |
 | Slider | The track's volume |
 | **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC or Opus) |
-| **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
+| **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Transcribe lyrics**, **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
 | A track's row | Opens its piano roll under the timeline (see below) |
 | **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |
 | **Save as a new version** | Mixes the recordings you hear, at their volumes, into a new song in the library |
@@ -265,6 +265,12 @@ The **Transcriber** lists the transcription models that are installed ([Studio t
 | Other instruments | MuScriptor | dettato, SheetSage2 |
 
 The notes are kept with the track. **Export MIDI** saves every instrument the model found; drums go on the General MIDI drum channel.
+
+On a vocal track only the voice is kept: when the model names several instruments, its voice part stays, and notes outside the sung passages are dropped. The note by the title says how many were kept, for example 592 of 599. [Studio tools](AUDIOCPP.md#studio-tools) describes how the sung passages are found.
+
+### Lyrics
+
+A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics model and click **Transcribe lyrics**: the words come back as timed lines, the line being sung is marked while the song plays, and clicking a line moves there. Qwen3-ASR hears 30 languages and Chinese dialects; on an M5 Max it took about 12 s for a three-minute song. **Sing these lyrics with a new voice** opens **Replace with synthesized singing** with these lines as the words, and a song without lyrics of its own starts from them too.
 
 ### A new voice or new words
 

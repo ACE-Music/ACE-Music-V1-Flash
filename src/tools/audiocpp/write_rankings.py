@@ -92,6 +92,16 @@ def main():
             row["source"] = source.split(".")[0]
             row["likes"] = sum(likes for likes, _ in found)
             row["released"] = max(created for _, created in found) or None
+        if family in rows:
+            # Several rows are variants of one family (Qwen3-ASR and the Fourier 2B
+            # checkpoint): commercial if any variant is, popular and new as all together.
+            earlier = rows[family]
+            if earlier["commercial"] == "yes" or row["commercial"] == "unknown":
+                row["commercial"] = earlier["commercial"]
+            if "likes" in earlier:
+                row["source"] = row.get("source", earlier["source"])
+                row["likes"] = row.get("likes", 0) + earlier["likes"]
+                row["released"] = max(filter(None, (row.get("released"), earlier.get("released"))), default=None)
         rows[family] = row
         print(family, row, flush=True)
     OUTPUT.write_text(json.dumps({"revision": PIN, "fetched": date.today().isoformat(),

@@ -19,10 +19,11 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 CATALOG = json.loads((HERE / "catalog.json").read_text(encoding="utf-8"))
 UPSTREAM = "https://github.com/0xShug0/audio.cpp.git"
-PIN = "d6a633d1fdc0c5f88f9df385750b305dadf95528"
+PIN = "b677fc9b75177cc4cafb23a0912c0668f74039ee"
 FAMILIES = "full"
 DEVICES = ("cpu", "cuda", "metal", "hip", "vulkan")
 SERVER = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
+VAD = Path("assets/framework/models/silero_vad")
 
 
 def write_notices(source, output, patches):
@@ -34,6 +35,7 @@ def write_notices(source, output, patches):
     )
     with output.open("wb") as notices:
         notices.write(b"audio.cpp, Copyright 2026 ShugoAI LLC\n")
+        notices.write(b"Silero VAD v6.2 weights (silero_vad), MIT, https://github.com/snakers4/silero-vad\n")
         for patch in patches:
             notices.write(f"ACE Music modification: {patch}\n".encode())
         for path in paths:
@@ -116,6 +118,8 @@ def build(args, target):
         if not (binaries / SERVER).is_file():
             raise SystemExit("Build did not produce audiocpp_server")
         shutil.copytree(source / "model_specs", binaries / "model_specs", dirs_exist_ok=True)
+        # The Studio finds sung passages with Silero VAD and Qwen3-ASR chunks long vocals with it.
+        shutil.copytree(source / VAD, binaries / "silero_vad", dirs_exist_ok=True)
         shutil.copy2(source / "LICENSE", binaries / "LICENSE.audio.cpp")
         write_notices(source, binaries / "NOTICES.audio.cpp", patches)
         if args.families == "full":
@@ -133,25 +137,36 @@ def verify(path, item):
     raise SystemExit(f"Size or SHA-256 mismatch for {path}")
 
 
+def fetch(directory, label, item):
+    """Download one catalog file into the model folder, or check the copy already there."""
+    weights = directory / item["url"].rsplit("/", 1)[1]
+    if weights.exists():
+        verify(weights, item)
+        return weights
+    print(f"Fetching {label} ({item['size'] / 1e9:.2f} GB)", flush=True)
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
+        part = Path(temp) / weights.name
+        with urllib.request.urlopen(item["url"], timeout=90) as response, part.open("wb") as stream:
+            shutil.copyfileobj(response, stream, length=1024 * 1024)
+        verify(part, item)
+        part.rename(weights)
+    return weights
+
+
 def add_model(root, name, backend):
     item = CATALOG[name]
     directory = root / "audio.cpp"
     directory.mkdir(parents=True, exist_ok=True)
     recipe = directory / f"{name}.json"
-    weights = directory / item["url"].rsplit("/", 1)[1]
-    config = {"backend": backend, "path": weights.name, **item["recipe"]}
+    config = {"backend": backend, "path": item["url"].rsplit("/", 1)[1], **item["recipe"]}
+    if "aligner" in item:
+        # A lyrics recognizer gets its word times from a forced aligner beside it.
+        config["aligner"] = item["aligner"]["url"].rsplit("/", 1)[1]
     if recipe.exists() and json.loads(recipe.read_text(encoding="utf-8")) != config:
         raise SystemExit(f"Keeping existing custom recipe {recipe}. Use another model directory.")
-    if weights.exists():
-        verify(weights, item)
-    else:
-        print(f"Fetching {name} ({item['size'] / 1e9:.2f} GB)", flush=True)
-        with tempfile.TemporaryDirectory(dir=directory) as temp:
-            part = Path(temp) / weights.name
-            with urllib.request.urlopen(item["url"], timeout=90) as response, part.open("wb") as stream:
-                shutil.copyfileobj(response, stream, length=1024 * 1024)
-            verify(part, item)
-            part.rename(weights)
+    fetch(directory, name, item)
+    if "aligner" in item:
+        fetch(directory, f"{name} aligner", item["aligner"])
     if not recipe.exists():
         with recipe.open("x", encoding="utf-8") as stream:
             json.dump(config, stream, indent=2)

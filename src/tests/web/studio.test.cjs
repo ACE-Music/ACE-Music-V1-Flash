@@ -139,3 +139,17 @@ test('every part of an audio.cpp transcription lands on the piano roll', async (
   ]);
   assert.deepEqual(partNotes(null), []);
 });
+
+test('vocal tracks get lyrics: their lines become the words to sing and follow the playhead', async () => {
+  const { isVocal, lyricsText, currentLine } = await load();
+  assert.ok(isVocal({ name: 'vocals' }) && isVocal({ name: 'lead_vocal' }));
+  assert.ok(isVocal({ name: 'vocals-sung', derived: { from: 'vocals' } }));
+  assert.ok(!isVocal({ name: 'drums' }) && !isVocal({ name: 'instrumental' }));
+  const lines = [{ start: 1, end: 2, text: ' Hello ' }, { start: 3, end: 4, text: '' }, { start: 5, end: 6, text: '这是歌' }];
+  assert.equal(lyricsText(lines), 'Hello\n这是歌');
+  assert.equal(lyricsText(null), '');
+  assert.equal(currentLine(lines, 0.5), -1);
+  assert.equal(currentLine(lines, 1.5), 0);
+  assert.equal(currentLine(lines, 4.5), 1, 'between lines the last one begun stays');
+  assert.equal(currentLine(lines, 60), 2);
+});

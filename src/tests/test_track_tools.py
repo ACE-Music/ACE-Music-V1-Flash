@@ -1,5 +1,7 @@
 """Track tools without models: MIDI files, windows, voice references and levels."""
+from tempfile import TemporaryDirectory
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -41,6 +43,93 @@ class MidiTest(unittest.TestCase):
         second = {"parts": [{"name": "Singing", "program": 0, "drums": False, "notes": [[0.5, 1.0, 62, 100]]}]}
         merged = midi.merge([(0.0, first), (150.0, second)])
         self.assertEqual(merged["parts"][0]["notes"], [[1.0, 2.0, 60, 100], [150.5, 151.0, 62, 100]])
+
+
+class VocalNotesTest(unittest.TestCase):
+    """A vocal's transcription keeps the voice: its part, inside the passages that are sung."""
+
+    def test_a_multi_instrument_transcription_keeps_the_voice_part(self):
+        parts = [
+            {"name": "voice", "program": 52, "drums": False, "notes": [[0, 1, 60, 90]]},
+            {"name": "Drums", "program": 0, "drums": True, "notes": [[0, 0.1, 38, 90]]},
+            {"name": "harp", "program": 46, "drums": False, "notes": [[0, 1, 72, 90], [1, 2, 74, 90]]},
+        ]
+        self.assertEqual([p["name"] for p in midi.voice_parts(parts)], ["voice"])
+
+    def test_without_a_voice_part_the_busiest_pitched_part_stays(self):
+        parts = [
+            {"name": "Piano", "program": 0, "drums": False, "notes": [[0, 1, 60, 90]]},
+            {"name": "harp", "program": 46, "drums": False, "notes": [[0, 1, 72, 90], [1, 2, 74, 90]]},
+            {"name": "Drums", "program": 0, "drums": True, "notes": [[0, 1, 38, 90]] * 5},
+        ]
+        self.assertEqual([p["name"] for p in midi.voice_parts(parts)], ["harp"])
+        self.assertEqual(midi.voice_parts(parts[:1]), parts[:1], "a single-part transcription is the voice")
+
+    def test_notes_mostly_outside_sung_passages_are_dropped(self):
+        sung = np.zeros(400, dtype=bool)
+        sung[100:200] = True
+        part = {"name": "Singing", "program": 0, "drums": False,
+                "notes": [[1.0, 1.5, 60, 90], [1.8, 2.1, 62, 90], [2.5, 3.0, 64, 90], [0.0, 0.004, 65, 90]]}
+        kept = midi.sung([part], sung)
+        self.assertEqual([n[2] for n in kept[0]["notes"]], [60, 62])
+        self.assertEqual(midi.sung([{**part, "notes": [[2.5, 3.0, 64, 90]]}], sung), [], "empty parts go")
+
+    def test_without_a_vad_model_only_near_silence_is_not_sung(self):
+        rate = 48000
+        audio = np.zeros((rate * 3, 2), dtype="float32")
+        audio[:rate] = 0.3                      # sung
+        audio[rate : 2 * rate] = 0.3 * 10 ** (-30 / 20)  # quiet breath or bleed: still counted
+        found, method = audiocpp.voiced(None, "/bin/server", audio, "/tmp")
+        self.assertEqual(method, "level")
+        self.assertTrue(found[:100].all() and found[100:200].all())
+        self.assertFalse(found[200:].any())
+
+    def test_vad_segments_and_loud_frames_count_as_sung(self):
+        rate = 48000
+        audio = np.full((rate * 4, 2), 0.3 * 10 ** (-30 / 20), dtype="float32")
+        audio[3 * rate :] = 0.3
+        reply = {"segments": [{"start_sample": 16000, "end_sample": 24000}]}
+        with unittest.mock.patch.object(audiocpp, "run", return_value=reply) as run:
+            found, method = audiocpp.voiced("/models/silero_vad", "/bin/server", audio, "/tmp")
+        config, binary, request = run.call_args.args[:3]
+        self.assertEqual((config["family"], config["kind"], request["options"]["threshold"]),
+                         ("silero_vad", "vad", audiocpp.VAD_THRESHOLD))
+        self.assertEqual(method, "silero_vad")
+        self.assertFalse(found[:100].any())
+        self.assertTrue(found[100:150].all(), "the VAD's segment, 1 s to 1.5 s")
+        self.assertFalse(found[150:300].any(), "quiet and outside the segment")
+        self.assertTrue(found[300:].all(), "loud frames count without the VAD")
+
+
+class LyricsTest(unittest.TestCase):
+    def test_lines_end_at_punctuation_pauses_and_length(self):
+        from acemusic import lyrics
+
+        words = [{"word": w, "start": s, "end": s + 0.3} for w, s in
+                 [("Yo", 0.2), ("这", 1.0), ("是", 1.3), ("歌", 1.6), ("Hello", 5.0), ("world", 5.3), ("again", 5.6)]]
+        lines = lyrics.lines("Yo，这是歌。 Hello world, again", words)
+        self.assertEqual([line["text"] for line in lines], ["Yo", "这是歌", "Hello world", "again"])
+        self.assertEqual(lines[1]["start"], 1.0)
+        self.assertAlmostEqual(lines[1]["end"], 1.9)
+        long = [{"word": "字", "start": i * 0.2, "end": i * 0.2 + 0.2} for i in range(30)]
+        self.assertEqual([len(line["text"]) for line in lyrics.lines("字" * 30, long)], [24, 6])
+
+    def test_recognized_words_come_back_in_seconds(self):
+        reply = {"text": "Hi there.", "language": "English", "words": [
+            {"word": "Hi", "start_sample": 8000, "end_sample": 12000}, {"word": " ", "start_sample": 0, "end_sample": 1}]}
+        config = {"family": "qwen3_asr", "kind": "asr", "backend": "metal", "path": "/m/asr.gguf",
+                  "session_options": {"qwen3_asr.forced_aligner_path": "/m/aligner.gguf"}}
+        audio = np.zeros((48000, 2), dtype="float32")
+        with TemporaryDirectory() as folder, unittest.mock.patch.object(audiocpp, "run", return_value=reply) as run:
+            heard = audiocpp.lyrics(config, "/bin/server", audio, folder, vad="/e/silero_vad", language="English")
+        sent, _, request = run.call_args.args[:3]
+        self.assertEqual(sent["session_options"]["qwen3_asr.vad_model_path"], "/e/silero_vad")
+        self.assertNotIn("qwen3_asr.vad_model_path", config["session_options"], "the recipe is not changed")
+        self.assertEqual(request["options"], {"return_timestamps": True, "preserve_punctuation": True, "language": "English"})
+        self.assertEqual(heard["words"], [{"word": "Hi", "start": 0.5, "end": 0.75}])
+        with TemporaryDirectory() as folder, unittest.mock.patch.object(audiocpp, "run", return_value=reply) as run:
+            audiocpp.lyrics(config, "/bin/server", audio, folder)
+        self.assertEqual(run.call_args.args[2]["options"]["audio_chunk_mode"], "fixed", "no VAD: fixed windows")
 
 
 class WindowTest(unittest.TestCase):

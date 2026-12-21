@@ -1,7 +1,7 @@
 // Both pages use the same family anchors. Never accept links from a recipe.
 const modelLicenses = (() => {
   const catalog = 'https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/catalog/models.md';
-  const engine = 'https://github.com/0xShug0/audio.cpp/blob/d6a633d1fdc0c5f88f9df385750b305dadf95528/LICENSE';
+  const engine = 'https://github.com/0xShug0/audio.cpp/blob/b677fc9b75177cc4cafb23a0912c0668f74039ee/LICENSE';
   const native = {
     flash: 'ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE',
     yue2: 'm-a-p/YuE2-3B',

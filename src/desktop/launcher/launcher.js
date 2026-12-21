@@ -338,11 +338,11 @@ const modelNames = {
 // One list for every audio.cpp family, found by what it is for, what it can do and how it
 // is licensed, and sorted by our picks, popularity, release date or size.
 const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts',
-  'moss_soundeffect', 'stable_audio', 'htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'rosvot',
-  'muscriptor', 'dettato', 'soulx_singer', 'seed_vc', 'controlfoley', 'minimax_h3'];
-// Studio models work on a song's tracks: separation, transcription to MIDI, voice conversion
-// and singing synthesis. None of them starts the service.
-const studioKinds = ['sep', 'midi', 'svc', 'svs'];
+  'moss_soundeffect', 'stable_audio', 'htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'deformer',
+  'rosvot', 'muscriptor', 'dettato', 'qwen3_asr', 'soulx_singer', 'seed_vc', 'controlfoley', 'minimax_h3'];
+// Studio models work on a song's tracks: separation, transcription to MIDI, voice conversion,
+// singing synthesis and lyrics transcription. None of them starts the service.
+const studioKinds = ['sep', 'midi', 'svc', 'svs', 'asr'];
 const USE_COLORS = {
   music: '#ff5c8a', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
   sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', video: '#e879f9',
@@ -394,7 +394,7 @@ function usesOf(card) {
   const caps = card.capabilities || {};
   if (card.kind === 'other' && tasks.has('sfx') && !tasks.has('music')) return ['video'];
   const uses = new Set();
-  const byKind = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', midi: 'midi', svc: 'voice', svs: 'sing' };
+  const byKind = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', midi: 'midi', svc: 'voice', svs: 'sing', asr: 'asr' };
   if (byKind[card.kind]) uses.add(byKind[card.kind]);
   if (!studioKinds.includes(card.kind)) {
     if (tasks.has('music')) uses.add('music');

@@ -17,6 +17,8 @@ struct Entry {
     size: u64,
     sha256: String,
     recipe: Value,
+    #[serde(default)]
+    aligner: Option<Value>,
 }
 
 pub(super) struct Model {
@@ -47,6 +49,9 @@ fn catalog() -> BTreeMap<&'static str, Entry> {
     let mut entries: BTreeMap<&str, Entry> =
         serde_json::from_str(include_str!("../../../tools/audiocpp/catalog.json"))
             .expect("embedded catalog");
+    // Entries with a second file (a lyrics model's aligner) come from the package index,
+    // which downloads every file of a package.
+    entries.retain(|_, item| item.aligner.is_none());
     entries.retain(|_, item| {
         if item.recipe["backend"].is_null() {
             item.recipe["backend"] = build["backend"].clone();
@@ -82,7 +87,10 @@ pub fn saved_engine(settings: &Value) -> Option<(String, String)> {
     let family = card["family"].as_str()?;
     let backend = card["backend"].as_str()?;
     (card["download_only"] == false
-        && !matches!(card["kind"].as_str(), Some("sep" | "midi" | "svc" | "svs"))
+        && !matches!(
+            card["kind"].as_str(),
+            Some("sep" | "midi" | "svc" | "svs" | "asr")
+        )
         && (backend == "cpu" || build["backend"] == backend)
         && build["families"]
             .as_str()?
@@ -239,6 +247,7 @@ mod tests {
             recipe: json!({"family":"supertonic","backend":"cpu","kind":"tts"}),
             size: 3,
             sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+            aligner: None,
         };
         let model = Model::new(root.path(), "supertonic", item);
         assert_eq!(model.preview().unwrap(), ("supertonic", 3, 3, true));

@@ -32,7 +32,10 @@ KINDS = {"music", "tts", "sfx"}
 # model spec declares and the task of the server's model entry: singing synthesis is the
 # "music" task of the singing families.
 SEPARATION = "sep"
-TOOLS = {"sep": ("sep", "sep"), "midi": ("midi", "midi"), "svc": ("svc", "svc"), "svs": ("music", "gen")}
+TOOLS = {
+    "sep": ("sep", "sep"), "midi": ("midi", "midi"), "svc": ("svc", "svc"), "svs": ("music", "gen"),
+    "asr": ("asr", "asr"), "vad": ("vad", "vad"),
+}
 STEM = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # Bounds supplement incomplete upstream schemas. Do not forward arbitrary options,
 # especially the file inputs and artifact outputs supported by some families.
@@ -464,6 +467,75 @@ def transcribe(config, binary, audio, folder, started=None):
             return data
         pieces.append((begin / 48000, midi.read(data)))
     return midi.write(midi.merge(pieces)["parts"])
+
+
+# Silero VAD is a speech model: at its default threshold of 0.5 it marked 51 s of a 180 s
+# sung vocal and would have dropped 57% of the notes ROSVOT read in it. At 0.15, with every
+# frame within 20 dB of the track's loud level also counted as sung, it dropped 0 to 4
+# notes of 328 to 418 on three vocals (HTDemucs and BS-RoFormer stems).
+VAD_THRESHOLD = 0.15
+LOUD_DB = 20.0
+# Without a VAD model, only near silence counts as not sung.
+QUIET_DB = 40.0
+
+
+def levels(pcm, rate=48000, frame=100):
+    """Level in dB of each 1/frame second of 48 kHz PCM, and the track's loud level (95th percentile)."""
+    mono = np.asarray(pcm, dtype="float32").mean(axis=1)
+    hop = rate // frame
+    mono = mono[: len(mono) // hop * hop].reshape(-1, hop)
+    db = 20 * np.log10(np.sqrt((mono.astype("float64") ** 2).mean(axis=1)) + 1e-9)
+    return db, float(np.percentile(db, 95)) if len(db) else 0.0
+
+
+def voiced(vad, binary, audio, folder, started=None):
+    """Where a vocal track is sung: one flag per 10 ms, and the method that found it.
+
+    `vad` is the Silero VAD folder the engine build ships, or None for a level gate only.
+    """
+    db, loud = levels(audio)
+    if not vad:
+        return db >= loud - QUIET_DB, "level"
+    source = write_input(audio, 16000, Path(folder) / "vad.wav", channels=1)
+    try:
+        config = {"family": "silero_vad", "kind": "vad", "backend": "cpu", "mode": "offline", "path": str(vad)}
+        result = run(config, binary, {"audio": str(source), "options": {"threshold": VAD_THRESHOLD}}, started)
+    finally:
+        source.unlink(missing_ok=True)
+    found = np.zeros(len(db), dtype=bool)
+    for segment in result.get("segments") or []:
+        found[int(segment["start_sample"]) * 100 // 16000 : -(-int(segment["end_sample"]) * 100 // 16000)] = True
+    return found | (db >= loud - LOUD_DB), "silero_vad"
+
+
+def lyrics(config, binary, audio, folder, started=None, vad=None, language=None):
+    """The words a recognizer hears in a vocal track: {text, language, words: [{word, start, end}]}.
+
+    Word times come from the forced aligner named in the recipe's session options; long
+    vocals are cut at the pauses Silero VAD finds, or into fixed windows without it.
+    """
+    if config.get("kind") != "asr":
+        raise ValueError("Choose an audio.cpp lyrics transcription recipe")
+    config = {**config, "session_options": dict(config.get("session_options") or {})}
+    options = {"return_timestamps": True, "preserve_punctuation": True}
+    if vad:
+        config["session_options"]["qwen3_asr.vad_model_path"] = str(vad)
+    else:
+        options["audio_chunk_mode"] = "fixed"
+    if language:
+        options["language"] = language
+    source = write_input(audio, 16000, Path(folder) / "vocal.wav", channels=1)
+    try:
+        result = run(config, binary, {"audio": str(source), "options": options}, started)
+    finally:
+        source.unlink(missing_ok=True)
+    rate = float(result.get("sample_rate") or 16000)
+    words = [
+        {"word": str(item["word"]), "start": round(item["start_sample"] / rate, 3), "end": round(item["end_sample"] / rate, 3)}
+        for item in result.get("words") or []
+        if str(item.get("word", "")).strip()
+    ]
+    return {"text": str(result.get("text") or ""), "language": result.get("language"), "words": words}
 
 
 def sung_notes(config, binary, audio, folder, started=None):

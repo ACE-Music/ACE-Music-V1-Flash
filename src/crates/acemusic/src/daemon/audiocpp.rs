@@ -23,8 +23,9 @@ struct Recipe {
 /// Separation models never become the generation engine; they run for one song at a time.
 pub const SEPARATION: &str = "sep";
 /// Track tools run on a library song, one task at a time: separation, transcription to
-/// MIDI, singing voice conversion and singing synthesis. None becomes the engine.
-pub const TOOLS: [&str; 4] = [SEPARATION, "midi", "svc", "svs"];
+/// MIDI, singing voice conversion, singing synthesis and lyrics transcription. None
+/// becomes the engine.
+pub const TOOLS: [&str; 5] = [SEPARATION, "midi", "svc", "svs", "asr"];
 
 fn is_tool(kind: &str) -> bool {
     TOOLS.contains(&kind)
@@ -36,6 +37,7 @@ pub fn tool_name(kind: &str) -> &'static str {
         "midi" => "transcription",
         "svc" => "voice conversion",
         "svs" => "singing synthesis",
+        "asr" => "lyrics transcription",
         _ => "audio.cpp",
     }
 }
@@ -50,7 +52,8 @@ fn family_license(family: &str) -> &'static str {
         "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
         "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
         "rosvot" => "Apache-2.0 (checkpoints), MIT (code)",
-        "muscriptor" | "sheetsage2" => "CC-BY-NC-4.0 (non-commercial)",
+        "muscriptor" | "sheetsage2" | "deformer" => "CC-BY-NC-4.0 (non-commercial)",
+        "qwen3_asr" => "Apache-2.0 (Qwen3-ASR and Qwen3-ForcedAligner)",
         "seed_vc" => "GPL-3.0",
         "rvc" => "MIT base models; bundled voices have no documented license",
         _ => "Check the model card before using its output",
@@ -261,6 +264,12 @@ pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>
     if data["session_options"].is_object() {
         config["session_options"] = data["session_options"].clone();
     }
+    add_helpers(
+        &mut config,
+        &data,
+        path.parent().unwrap_or(models),
+        Path::new(&server),
+    )?;
     Ok(json!({
         "recipe": config,
         "server": server,
@@ -268,6 +277,32 @@ pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>
         "license": selected.license,
         "family": selected.family,
     }))
+}
+
+/// The other models a tool reads: a lyrics recognizer's forced aligner, downloaded with it
+/// into the same package, and the Silero VAD the engine build ships.
+fn add_helpers(config: &mut Value, recipe: &Value, folder: &Path, server: &Path) -> Result<()> {
+    if config["kind"] == "asr" {
+        let aligner = recipe["aligner"]
+            .as_str()
+            .filter(|name| plain_relative(name))
+            .map(|name| folder.join(name))
+            .filter(|file| file.is_file())
+            .context("Download this lyrics model again: its forced aligner is missing")?;
+        config["session_options"]["qwen3_asr.forced_aligner_path"] =
+            json!(aligner.to_str().context("Invalid model path")?);
+    }
+    if let Some(vad) = acemusic::audio_install::vad_model(server) {
+        config["vad"] = json!(vad.to_str().context("Invalid model path")?);
+    }
+    Ok(())
+}
+
+/// A path inside the model folder: no root, drive, `..` or empty parts.
+fn plain_relative(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['\\', ':'])
+        && name.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
 pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Result<Value> {
@@ -319,6 +354,63 @@ fn resolve_build(selected: &Recipe, version: &str) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aligner_paths_stay_inside_the_model_folder() {
+        assert!(plain_relative(
+            "packages/Qwen3-ASR-1.7B-GGUF/aligner/a.gguf"
+        ));
+        assert!(plain_relative("a.gguf"));
+        for name in [
+            "",
+            "/etc/a.gguf",
+            "../a.gguf",
+            "a/../../b",
+            "C:\\a.gguf",
+            "a//b",
+            "./a",
+        ] {
+            assert!(!plain_relative(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn lyrics_recipes_get_their_aligner_and_the_engine_s_vad() {
+        let root = env::temp_dir().join(format!("ace-asr-{}", super::super::new_id()));
+        fs::create_dir_all(root.join("pkg/aligner")).unwrap();
+        let engine = root.join("engine");
+        fs::create_dir_all(engine.join("silero_vad")).unwrap();
+        fs::write(engine.join("silero_vad/silero_vad_16k.safetensors"), b"x").unwrap();
+        let server = engine.join(acemusic::audio_install::SERVER);
+        let recipe = json!({"aligner": "pkg/aligner/a.gguf"});
+        let mut config = json!({"family": "qwen3_asr", "kind": "asr"});
+        let missing = add_helpers(&mut config, &recipe, &root, &server);
+        assert!(missing.unwrap_err().to_string().contains("aligner"));
+        fs::write(root.join("pkg/aligner/a.gguf"), b"x").unwrap();
+        add_helpers(&mut config, &recipe, &root, &server).unwrap();
+        assert_eq!(
+            config["session_options"]["qwen3_asr.forced_aligner_path"],
+            json!(root.join("pkg/aligner/a.gguf").to_str().unwrap())
+        );
+        assert_eq!(
+            config["vad"],
+            json!(engine.join("silero_vad").to_str().unwrap())
+        );
+        let escape = json!({"aligner": "../pkg/aligner/a.gguf"});
+        assert!(
+            add_helpers(
+                &mut json!({"kind": "asr"}),
+                &escape,
+                &root.join("pkg"),
+                &server
+            )
+            .is_err()
+        );
+        let mut separator = json!({"family": "htdemucs", "kind": "sep"});
+        add_helpers(&mut separator, &json!({}), &root, &root.join("none/server")).unwrap();
+        assert!(separator.get("vad").is_none() && separator.get("session_options").is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn discovery_skips_missing_weights_and_unrelated_files() {

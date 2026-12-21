@@ -27,6 +27,8 @@ use std::{
 const STATE: &str = "stems.json";
 const FOLDER: &str = "stems";
 const PARTIAL: &str = "stems-partial";
+/// Lyrics a recognizer heard in a track, one JSON file per track.
+const LYRICS: &str = "lyrics";
 
 /// Separations running in this process: song ID to whether a cancel was asked for.
 #[derive(Default)]
@@ -58,6 +60,7 @@ pub(super) fn valid_action(action: &str) -> bool {
         .or_else(|| rest.strip_suffix("/score"))
         .or_else(|| rest.strip_suffix("/notes"))
         .or_else(|| rest.strip_suffix("/notes.mid"))
+        .or_else(|| rest.strip_suffix("/lyrics"))
         .or_else(|| rest.strip_suffix("/convert"))
         .or_else(|| rest.strip_suffix("/sing"))
         .or_else(|| rest.strip_suffix("/delete"))
@@ -103,6 +106,12 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
             stem["notes"] = json!(
                 directory
                     .join("notes")
+                    .join(format!("{name}.json"))
+                    .is_file()
+            );
+            stem["lyrics"] = json!(
+                directory
+                    .join(LYRICS)
                     .join(format!("{name}.json"))
                     .is_file()
             );
@@ -370,6 +379,7 @@ fn tool_lists(app: &App) -> Value {
         "midi": super::audiocpp::tools(&root, "midi"),
         "svc": super::audiocpp::tools(&root, "svc"),
         "svs": super::audiocpp::tools(&root, "svs"),
+        "asr": super::audiocpp::tools(&root, "asr"),
     })
 }
 
@@ -499,7 +509,25 @@ fn run_task(
         "family": plan["family"], "license": plan["license"], "started": now(),
     });
     match kind {
-        "midi" => {}
+        // A vocal keeps only its sung notes: the executor drops what falls outside the
+        // passages voice activity detection finds, and other instruments' parts.
+        "midi" => task["vocal"] = json!(vocal(&record, track)),
+        "asr" => {
+            if track == "mix" {
+                bail!("Choose the vocal track: lyrics are read from the separated voice");
+            }
+            if let Some(language) = data["language"].as_str() {
+                if language.is_empty()
+                    || language.len() > 32
+                    || !language
+                        .bytes()
+                        .all(|b| b.is_ascii_alphabetic() || b == b' ')
+                {
+                    bail!("Invalid language");
+                }
+                task["language"] = json!(language);
+            }
+        }
         "svc" => {
             if track == "mix" {
                 bail!("Choose the vocal track: voice conversion keeps the accompaniment");
@@ -549,16 +577,30 @@ fn run_task(
                 .map(str::to_owned)
                 .or_else(|| song.options["lyrics"].as_str().map(str::to_owned))
                 .filter(|text| !text.trim().is_empty())
+                .or_else(|| heard_lyrics(directory, track))
                 .context("Write the lyrics to sing")?;
             if lyrics.chars().count() > 4096 {
                 bail!("The lyrics must fit 4096 characters");
             }
             task["lyrics"] = json!(lyrics);
             task["reference"] = reference(app, id, data)?;
-            let reference_lyrics = match data["reference"]["song"].as_str() {
+            let mut reference_lyrics = match data["reference"]["song"].as_str() {
                 Some(other) => app.store.lock().unwrap().get(other)?.options["lyrics"].clone(),
                 None => data["reference"]["lyrics"].clone(),
             };
+            // A reference song written without lyrics, an upload say, may have had them
+            // transcribed from its vocal in the Studio.
+            if reference_lyrics
+                .as_str()
+                .is_none_or(|t| t.trim().is_empty())
+                && let Some(other) = data["reference"]["song"].as_str()
+                && let Some(heard) = heard_lyrics(
+                    &app.root.join(other),
+                    data["reference"]["track"].as_str().unwrap_or("vocals"),
+                )
+            {
+                reference_lyrics = json!(heard);
+            }
             if reference_lyrics
                 .as_str()
                 .is_none_or(|t| t.trim().is_empty())
@@ -636,7 +678,14 @@ fn run_task(
                                     "reference": job["reference"]},
                     }));
                 }
-                for key in ["parts", "notes", "segments", "reference_seconds"] {
+                for key in [
+                    "parts",
+                    "notes",
+                    "segments",
+                    "reference_seconds",
+                    "lines",
+                    "voiced",
+                ] {
                     if !reply[key].is_null() {
                         job[key] = reply[key].clone();
                     }
@@ -663,6 +712,45 @@ fn run_task(
         worker.separations.0.lock().unwrap().remove(&song_id);
     });
     Ok(state(app, id, directory))
+}
+
+/// Whether a track is a voice: a vocal stem, or a voice made from one.
+fn vocal(record: &Value, track: &str) -> bool {
+    let sung = |name: &str| {
+        ["vocal", "singing", "lead"]
+            .iter()
+            .any(|p| name.starts_with(p))
+    };
+    sung(track)
+        || record["stems"].as_array().is_some_and(|stems| {
+            stems.iter().any(|stem| {
+                stem["name"] == track && stem["derived"]["from"].as_str().is_some_and(sung)
+            })
+        })
+}
+
+/// The lyrics a recognizer heard in one track, with the time of each line and word.
+fn lyrics(directory: &Path, name: &str) -> Result<Value> {
+    let path = directory.join(LYRICS).join(format!("{name}.json"));
+    let bytes =
+        fs::read(&path).with_context(|| format!("No lyrics for {name}. Transcribe them first"))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+/// The transcribed lyrics of a track as lines of text, if any were heard.
+fn heard_lyrics(directory: &Path, track: &str) -> Option<String> {
+    if !valid_stem(track) {
+        return None;
+    }
+    let lines = lyrics(directory, track).ok()?["lines"]
+        .as_array()?
+        .iter()
+        .filter_map(|line| line["text"].as_str())
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (!lines.is_empty()).then_some(lines)
 }
 
 /// The notes a transcription model wrote for one track.
@@ -775,6 +863,7 @@ fn delete(directory: &Path, name: &str) -> Result<Value> {
     ] {
         let _ = fs::remove_file(directory.join("notes").join(file));
     }
+    let _ = fs::remove_file(directory.join(LYRICS).join(format!("{name}.json")));
     write_json(&directory.join(STATE), &record)?;
     Ok(json!({"deleted": name}))
 }
@@ -907,6 +996,17 @@ pub(super) fn route(
             ));
             Ok(reply)
         }
+        ("GET", file) if file.ends_with("/lyrics") => {
+            Reply::json(lyrics(&directory, file.trim_end_matches("/lyrics"))?)
+        }
+        ("POST", file) if file.ends_with("/lyrics") => Reply::json(run_task(
+            app,
+            id,
+            &directory,
+            "asr",
+            file.trim_end_matches("/lyrics"),
+            data,
+        )?),
         ("POST", file) if file.ends_with("/convert") => Reply::json(run_task(
             app,
             id,
@@ -959,6 +1059,7 @@ mod tests {
             "stems/vocals/notes.mid",
             "stems/vocals/convert",
             "stems/vocals/sing",
+            "stems/vocals/lyrics",
             "stems/vocals-soulx-singer/delete",
         ] {
             assert!(valid_action(action), "{action}");
@@ -981,9 +1082,42 @@ mod tests {
             "stems/Vocals/convert",
             "stems/vocals/notes.json",
             "stems/references/x",
+            "stems/../x/lyrics",
+            "stems/Vocals/lyrics",
         ] {
             assert!(!valid_action(action), "{action}");
         }
+    }
+
+    #[test]
+    fn vocal_tracks_are_stems_and_voices_made_from_them() {
+        let record = json!({"stems": [{"name": "vocals"}, {"name": "drums"},
+            {"name": "vocals-sung", "derived": {"from": "vocals"}},
+            {"name": "voice-2", "derived": {"from": "vocals"}}]});
+        for track in ["vocals", "singing_voice", "lead", "vocals-sung", "voice-2"] {
+            assert!(vocal(&record, track), "{track}");
+        }
+        for track in ["drums", "mix", "instrumental", "other"] {
+            assert!(!vocal(&record, track), "{track}");
+        }
+    }
+
+    #[test]
+    fn heard_lyrics_are_lines_of_text() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir_all(root.join(LYRICS)).unwrap();
+        let heard = json!({"model": "qwen3-asr", "lines": [
+            {"start": 1.0, "end": 2.0, "text": " Hello world "}, {"start": 3.0, "end": 4.0, "text": ""},
+            {"start": 5.0, "end": 6.0, "text": "这是歌"}]});
+        fs::write(root.join(LYRICS).join("vocals.json"), heard.to_string()).unwrap();
+        assert_eq!(
+            heard_lyrics(&root, "vocals").as_deref(),
+            Some("Hello world\n这是歌")
+        );
+        assert_eq!(lyrics(&root, "vocals").unwrap()["model"], "qwen3-asr");
+        assert!(heard_lyrics(&root, "drums").is_none());
+        assert!(heard_lyrics(&root, "../lyrics/vocals").is_none());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

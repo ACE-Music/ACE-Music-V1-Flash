@@ -174,3 +174,41 @@ def merge(pieces):
     parts = list(merged.values())
     duration = max((n[1] for part in parts for n in part["notes"]), default=0.0)
     return {"parts": parts, "duration": round(duration, 4), "tracks": len(parts)}
+
+
+# General MIDI voices: choir aahs, voice oohs, synth voice and the "voice" lead.
+VOICE_PROGRAMS = {52, 53, 54, 85}
+VOICE_NAMES = ("voice", "vocal", "sing", "choir")
+
+
+def voice_parts(parts):
+    """The parts of a vocal track's transcription that are the voice.
+
+    Multi-instrument transcribers hear more than one instrument in a voice: on a rapped
+    vocal, dettato wrote a voice part, a harp part that repeats it at the wrong pitch,
+    and drums on the consonants. Drum parts go; of several pitched parts, those named or
+    programmed as a voice stay, or else the busiest one.
+    """
+    pitched = [part for part in parts if not part.get("drums")]
+    if len(pitched) <= 1:
+        return pitched
+    voices = [
+        part for part in pitched
+        if part.get("program") in VOICE_PROGRAMS or any(word in part.get("name", "").lower() for word in VOICE_NAMES)
+    ]
+    return voices or [max(pitched, key=lambda part: len(part["notes"]))]
+
+
+def sung(parts, voiced, rate=100):
+    """The notes of `parts` that sound mostly where `voiced` (one flag per 1/rate s) is set."""
+    kept = []
+    for part in parts:
+        notes = []
+        for note in part["notes"]:
+            begin = int(note[0] * rate)
+            frames = voiced[begin : max(int(note[1] * rate), begin + 1)]
+            if len(frames) and frames.mean() >= 0.5:
+                notes.append(note)
+        if notes:
+            kept.append({**part, "notes": notes})
+    return kept

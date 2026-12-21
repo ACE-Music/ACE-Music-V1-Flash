@@ -86,6 +86,8 @@ fn pinned(id: &str) -> Option<&'static str> {
         "bs_roformer_q8_0" => Some("bs-roformer"),
         "mel_band_roformer_q8_0" => Some("mel-roformer"),
         "dbs_bsrnn_f32" => Some("dbs"),
+        "deformer_m_f32" => Some("deformer"),
+        "deformer_s_f32" => Some("deformer-s"),
         "dettato_f16" => Some("dettato"),
         "muscriptor_small_f32" => Some("muscriptor"),
         "rosvot_f32" => Some("rosvot"),
@@ -99,20 +101,34 @@ fn pinned(id: &str) -> Option<&'static str> {
 
 /// The license line a track-tool recipe carries into the Studio's model pickers, from
 /// audio.cpp's docs/model_licenses.md at the pinned revision.
-fn license(family: &str) -> &'static str {
+fn license(family: &str, id: &str) -> &'static str {
     match family {
+        // ep368: the GGUF repository lists Apache-2.0; nobody documents where the checkpoint
+        // came from, so commercial use is unclear. The SW mirror states no license.
+        "bs_roformer" if !id.contains("_sw_") => {
+            "Apache-2.0 as listed by the GGUF repository; the checkpoint's source is undocumented"
+        }
         "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
         "mel_band_roformer" => "MIT",
         "dbs" | "mossformer2" | "dettato" | "soulx_singer" => "Apache-2.0",
         "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
         "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
         "rosvot" => "Apache-2.0 (checkpoints), MIT (code)",
-        "muscriptor" | "sheetsage2" => "CC-BY-NC-4.0 (non-commercial)",
+        "muscriptor" | "sheetsage2" | "deformer" => "CC-BY-NC-4.0 (non-commercial)",
+        "qwen3_asr" => "Apache-2.0 (Qwen3-ASR and Qwen3-ForcedAligner)",
         "seed_vc" => "GPL-3.0",
         "rvc" => "MIT base models; bundled voices have no documented license",
         _ => "Check the model card before using its output",
     }
 }
+
+/// The Qwen3-ASR packages offered for lyrics, and the forced aligner each downloads into
+/// its own folder (upstream path, path in the package) for the times of words and lines.
+const ALIGNED_ASR: [&str; 2] = ["qwen3_asr_1_7b_q8_0", "qwen3_asr_0_6b_q8_0"];
+const ALIGNER: (&str, &str) = (
+    "Qwen3-ForcedAligner-0.6B-GGUF/qwen3-forced-aligner-0.6b-q8_0.gguf",
+    "aligner/qwen3-forced-aligner-0.6b-q8_0.gguf",
+);
 
 fn tasks(spec: &Value, id: &str) -> Vec<&'static str> {
     // Upstream also tags talking portraits as SFX. Those produce video.
@@ -147,6 +163,11 @@ fn tasks(spec: &Value, id: &str) -> Vec<&'static str> {
     }
     if spec["family"] == "soulx_singer" {
         kinds.push(if id.contains("_svc_") { "svc" } else { "svs" });
+        return kinds;
+    }
+    // Lyrics with line times: Qwen3-ASR's GGUFs, which download a forced aligner with them.
+    if ALIGNED_ASR.contains(&id) {
+        kinds.push("asr");
         return kinds;
     }
     if has("svc")
@@ -223,6 +244,9 @@ fn add_package(
     if files.is_empty() {
         return None;
     }
+    if ALIGNED_ASR.contains(&id) {
+        files.push((ALIGNER.0.into(), ALIGNER.1.into()));
+    }
     let metadata = indexed(repository, revision, &files);
     let revision = metadata.as_ref().map_or(revision, |(pinned, _)| *pinned);
     let size = metadata
@@ -231,7 +255,7 @@ fn add_package(
     let root = Path::new("packages").join(target);
     let gguf: Vec<_> = files
         .iter()
-        .filter(|(_, name)| name.ends_with(".gguf"))
+        .filter(|(_, name)| name.ends_with(".gguf") && name != ALIGNER.1)
         .collect();
     let entry = if family == "minimax_h3" {
         gguf.iter()
@@ -277,7 +301,7 @@ fn add_package(
         }
         // Only create launch recipes for the text-to-audio interfaces. Other
         // packages remain downloadable, including auxiliary and video models.
-        let tool = matches!(kind, "sep" | "midi" | "svc" | "svs");
+        let tool = matches!(kind, "sep" | "midi" | "svc" | "svs" | "asr");
         let direct = kind != "other"
             && (!pocket || !voices.is_empty())
             && !required
@@ -327,7 +351,10 @@ fn add_package(
                 recipe["sample_rate"] = json!(rate);
             }
             if tool {
-                recipe["license"] = json!(license(family));
+                recipe["license"] = json!(license(family, id));
+            }
+            if kind == "asr" {
+                recipe["aligner"] = json!(root.join(ALIGNER.1));
             }
             recipe
         });
@@ -477,7 +504,7 @@ impl Package {
         self.recipe.is_some()
             && !matches!(
                 self.card["kind"].as_str(),
-                Some("sep" | "midi" | "svc" | "svs")
+                Some("sep" | "midi" | "svc" | "svs" | "asr")
             )
     }
 
@@ -740,12 +767,64 @@ mod tests {
     }
 
     #[test]
+    fn lyrics_and_new_separators_carry_their_terms() {
+        let download =
+            json!({"download":{"repo":"audio-cpp/audio.cpp-gguf","kind":"huggingface_snapshot"}});
+        let asr = json!({"family":"qwen3_asr","tasks":["asr"],"package_defaults":download});
+        assert_eq!(tasks(&asr, "qwen3_asr_1_7b_q8_0"), ["asr"]);
+        assert_eq!(
+            tasks(&asr, "qwen3_asr_1_7b_f16"),
+            ["other"],
+            "only the offered GGUFs read lyrics"
+        );
+        let mut items = BTreeMap::new();
+        let package = json!({"id":"qwen3_asr_1_7b_q8_0","files":["Qwen3-ASR-1.7B-GGUF/qwen3-asr-1.7b-q8_0.gguf"],
+            "strip_prefix":"Qwen3-ASR-1.7B-GGUF","target_directory":"Qwen3-ASR-1.7B-GGUF","format":"gguf"});
+        add_package(&mut items, &asr, &package, "metal").unwrap();
+        let item = &items["cpp-asr-qwen3_asr_1_7b_q8_0"];
+        let recipe = item.recipe.as_ref().unwrap();
+        assert_eq!(recipe["kind"], "asr");
+        assert_eq!(
+            recipe["path"],
+            "packages/Qwen3-ASR-1.7B-GGUF/qwen3-asr-1.7b-q8_0.gguf"
+        );
+        assert_eq!(
+            recipe["aligner"],
+            "packages/Qwen3-ASR-1.7B-GGUF/aligner/qwen3-forced-aligner-0.6b-q8_0.gguf"
+        );
+        assert_eq!(
+            recipe["license"],
+            "Apache-2.0 (Qwen3-ASR and Qwen3-ForcedAligner)"
+        );
+        assert_eq!(
+            item.files[1],
+            (ALIGNER.0.to_string(), ALIGNER.1.to_string())
+        );
+        assert!(!item.launchable());
+
+        let sep = json!({"family":"deformer","tasks":["sep"],"package_defaults":download});
+        let package = json!({"id":"deformer_m_f32","files":["DeFormer-GGUF/deformer-m-f32.gguf"],
+            "strip_prefix":"DeFormer-GGUF","target_directory":"DeFormer-GGUF","format":"gguf"});
+        add_package(&mut items, &sep, &package, "metal").unwrap();
+        assert_eq!(
+            items["deformer"].recipe.as_ref().unwrap()["license"],
+            "CC-BY-NC-4.0 (non-commercial)"
+        );
+        assert!(license("bs_roformer", "bs_roformer_q8_0").starts_with("Apache-2.0 as listed"));
+        assert!(license("bs_roformer", "bs_roformer_sw_q8_0").starts_with("Unclear"));
+    }
+
+    #[test]
     #[ignore = "requires a full engine and the local JSON output of audiocpp_model_manager list"]
     fn inventory_matches_native_manager() {
         let path = std::env::var_os("ACEMUSIC_TEST_INVENTORY").unwrap();
         let rows: Vec<Value> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         let expected: HashSet<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
         let cards = crate::audio_models::cards();
+        // Written first: write_catalog.py makes the guide checked below from these cards.
+        if let Some(output) = std::env::var_os("ACEMUSIC_TEST_CARDS") {
+            fs::write(output, serde_json::to_vec(&cards).unwrap()).unwrap();
+        }
         let actual: HashSet<_> = cards
             .as_object()
             .unwrap()
@@ -770,11 +849,14 @@ mod tests {
                 .values()
                 .find(|p| p.card["package"] == row["id"])
                 .unwrap();
-            let local: Vec<_> = item.files.iter().map(|(_, local)| local).collect();
+            // Lyrics packages add the forced aligner the recognizer's word times come from.
+            let local: Vec<_> = item
+                .files
+                .iter()
+                .map(|(_, local)| local)
+                .filter(|local| local.as_str() != ALIGNER.1)
+                .collect();
             assert_eq!(row["package"]["files"], json!(local));
-        }
-        if let Some(output) = std::env::var_os("ACEMUSIC_TEST_CARDS") {
-            fs::write(output, serde_json::to_vec(&cards).unwrap()).unwrap();
         }
     }
 

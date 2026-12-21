@@ -17,7 +17,7 @@ OUTPUT = ROOT / "docs/catalog/models.md"
 SOURCE = UPSTREAM.removesuffix(".git") + "/blob/" + PIN
 TASKS = {
     "music": "Songs", "tts": "Speech", "sfx": "Sounds", "sep": "Stems", "midi": "MIDI",
-    "svc": "Voice conversion", "svs": "Singing synthesis", "other": "Other",
+    "svc": "Voice conversion", "svs": "Singing synthesis", "asr": "Lyrics", "other": "Other",
 }
 # Original model cards can differ from the distributor's summary. Recheck on upgrades.
 CONFLICTS = {

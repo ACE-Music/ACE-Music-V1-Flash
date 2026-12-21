@@ -882,7 +882,7 @@ class Executor:
         return np.array(committed_pcm(directory / "audio.f32")[:length])
 
     def track_task(self, data):
-        """Transcription or voice conversion of one track through a private audio.cpp server."""
+        """Transcription, lyrics or a new voice for one track through a private audio.cpp server."""
         from .backend import audiocpp as cpp
         from . import midi
         from . import stems as stem_files
@@ -903,6 +903,23 @@ class Executor:
                 if kind == "midi":
                     data_midi = cpp.transcribe(recipe, data["server"], audio, temp, remember)
                     parsed = midi.read(data_midi)
+                    filtered = None
+                    if data.get("vocal"):
+                        # A vocal keeps its voice part and the notes inside sung passages.
+                        count = sum(len(part["notes"]) for part in parsed["parts"])
+                        voices = midi.voice_parts(parsed["parts"])
+                        sung, method = cpp.voiced(recipe.get("vad"), data["server"], audio, temp, remember)
+                        parts = midi.sung(voices, sung)
+                        filtered = {
+                            "method": method,
+                            "notes": count,
+                            "voice": sum(len(part["notes"]) for part in voices),
+                            "kept": sum(len(part["notes"]) for part in parts),
+                            "dropped_parts": [part["name"] for part in parsed["parts"] if part not in voices],
+                            "voiced_seconds": round(float(sung.sum()) / 100, 1),
+                        }
+                        parsed = {**parsed, "parts": parts}
+                        data_midi = midi.write(parts)
                     folder = directory / "notes"
                     folder.mkdir(exist_ok=True)
                     (folder / f"{track}.mid").write_bytes(data_midi)
@@ -910,12 +927,31 @@ class Executor:
                         "model": data["model"], "family": recipe["family"], "license": data.get("license"),
                         "seconds": round(perf_counter() - started, 2), **parsed,
                     }
+                    if filtered:
+                        record["vocal"] = filtered
                     (folder / f"{track}.json").write_text(json.dumps(record), encoding="utf-8")
                     return {
                         "parts": len(parsed["parts"]),
                         "notes": sum(len(part["notes"]) for part in parsed["parts"]),
                         "seconds": record["seconds"],
+                        **({"voiced": filtered} if filtered else {}),
                     }
+                if kind == "asr":
+                    from . import lyrics
+
+                    heard = cpp.lyrics(
+                        recipe, data["server"], audio, temp, remember, recipe.get("vad"), data.get("language")
+                    )
+                    record = {
+                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2), "language": heard["language"],
+                        "text": heard["text"], "lines": lyrics.lines(heard["text"], heard["words"]),
+                        "words": heard["words"],
+                    }
+                    folder = directory / "lyrics"
+                    folder.mkdir(exist_ok=True)
+                    (folder / f"{track}.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+                    return {"lines": len(record["lines"]), "seconds": record["seconds"]}
                 if kind == "svc":
                     reference = stem_files.reference(
                         self.track_audio(directory, data["reference"], None), data.get("reference_seconds") or 30

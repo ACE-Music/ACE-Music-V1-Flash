@@ -93,7 +93,7 @@ def main():
         package = args.audiocpp_dir.resolve()
         metadata = json.loads((package / "build.json").read_text())
         if (target not in ENGINES or metadata["backend"] != ENGINES[target][0]
-                or metadata["revision"] != "d6a633d1fdc0c5f88f9df385750b305dadf95528"):
+                or metadata["revision"] != "b677fc9b75177cc4cafb23a0912c0668f74039ee"):
             parser.error("Expected the pinned audio.cpp build for the target platform")
         families = set(metadata["families"].split(","))
         if not {"ace_music", "supertonic", "moss_soundeffect"} <= families:
@@ -120,6 +120,10 @@ def main():
             if not (package / item).is_file():
                 parser.error(f"Missing audio.cpp resource {item}")
             resources[str(package / item)] = f"audiocpp/{item}"
+        vad = package / "silero_vad" / "silero_vad_16k.safetensors"
+        if not vad.is_file():
+            parser.error("Missing audio.cpp resource silero_vad")
+        resources[str(vad)] = "audiocpp/silero_vad/silero_vad_16k.safetensors"
         resources[str(descriptor)] = "audiocpp/download.json"
         config["bundle"] = {"resources": resources}
     elif args.audiocpp_url or args.audiocpp_local or args.audiocpp_bundled:

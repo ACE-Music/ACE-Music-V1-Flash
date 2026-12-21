@@ -127,6 +127,23 @@ export const DEFAULT_TRANSCRIBERS = {
   other: ["muscriptor", "dettato", "sheetsage2"],
 };
 
+/** Whether a track is a voice: a vocal stem, or a voice made from one. */
+export function isVocal(track) {
+  return /^(vocal|singing|lead)/.test(track.derived?.from || track.name);
+}
+
+/** Lyrics lines as the words to sing: one line each, in time order. */
+export function lyricsText(lines) {
+  return (lines || []).map((line) => line.text.trim()).filter(Boolean).join("\n");
+}
+
+/** The index of the line sung at `at` seconds, or the last one begun, or -1. */
+export function currentLine(lines, at) {
+  let found = -1;
+  for (let i = 0; i < (lines || []).length && lines[i].start <= at; i++) found = i;
+  return found;
+}
+
 /** The transcriber to preselect for a track: by its kind, among the models offered. */
 export function defaultTranscriber(track, offered) {
   const kind = /^vocal|^singing|^lead/.test(track) ? "vocals" : track === "drums" ? "drums" : track === "mix" ? "mix" : "other";
@@ -267,6 +284,9 @@ export class Studio {
     $("studio-save-notes").onclick = () => this.saveNotes();
     $("studio-revert").onclick = () => this.revertNotes();
     $("studio-midi-model").onchange = () => this.showMidiLicense();
+    $("studio-lyrics-run").onclick = () => this.transcribeLyrics();
+    $("studio-lyrics-use").onclick = () => this.detail && this.openVoice(this.detail, "svs", lyricsText(this.detail.lyrics?.lines));
+    $("studio-lyrics-model").onchange = () => this.showLyricsNote();
     $("studio-save-version").onclick = () => this.saveVersion();
     $("studio-voice-cancel").onclick = () => $("studio-voice").close();
     $("studio-voice-form").onsubmit = (event) => { event.preventDefault(); this.runVoice(); };
@@ -373,6 +393,7 @@ export class Studio {
     $("studio-separate").textContent = t(state.status === "complete" ? "studio.separate_again" : "studio.separate");
     $("studio-cancel").hidden = !running && !working;
     $("studio-transcribe").disabled = working;
+    $("studio-lyrics-run").disabled = working || !Object.values(state.tools?.asr || {}).some((m) => m.available);
     $("studio-empty").hidden = state.status === "complete" || this.tracks.length > 0;
     if (running) {
       this.status(t("studio.separating", {model: state.model}), true);
@@ -400,6 +421,11 @@ export class Studio {
         const track = this.tracks.find((item) => item.name === job.track);
         if (track) Object.assign(track, {hasNotes: true, notes: null, abc: null, dirty: false});
       }
+      if (job.kind === "asr" && job.status === "complete") {
+        const track = this.tracks.find((item) => item.name === job.track);
+        if (track) Object.assign(track, {hasLyrics: true, lyrics: null});
+        message = t("studio.job_asr_done", {lines: job.lines, seconds: job.seconds});
+      }
     }
     if (attempt.status === "failed") message = t("studio.failed", {error: attempt.error || ""});
     else if (attempt.status === "cancelled") message = t("studio.cancelled");
@@ -409,7 +435,7 @@ export class Studio {
     if (state.status === "complete") await this.loadStems(state);
     else this.renderTracks();
     if (this.id === id) this.status(message);
-    if (this.detail) { this.showMidiModels(this.detail); this.loadScore(this.detail); }
+    if (this.detail) { this.showMidiModels(this.detail); this.loadScore(this.detail); this.showLyrics(this.detail); }
   }
 
   showModels(state, early = null) {
@@ -450,6 +476,7 @@ export class Studio {
       // Notes written since the track loaded are read again.
       const track = loaded.get(`${stem.url}?v=${state.finished || 0}`);
       if (track && stem.notes && !track.hasNotes) Object.assign(track, {hasNotes: true, notes: null, abc: null});
+      if (track && stem.lyrics && !track.hasLyrics) Object.assign(track, {hasLyrics: true, lyrics: null});
     }
     if (state.stems.some((stem) => !loaded.has(`${stem.url}?v=${state.finished || 0}`))) this.status(t("studio.loading"), true);
     const tracks = await Promise.all(state.stems.map(async (stem, index) => {
@@ -471,7 +498,8 @@ export class Studio {
       return {name: stem.name, url, export: stem.export, buffer, level, peaks: peaks(channels),
         color: stem.derived ? DERIVED[stem.derived.kind]?.[index % 2] || color(base, index) : color(base, index), kind: instrumentFor(base), derived: stem.derived || null,
         volume: 1, mute: false, solo: false, selected: false, mode: "audio",
-        hasScore: stem.score, hasNotes: stem.notes, abc: null, notes: null, parts: [], dirty: false};
+        hasScore: stem.score, hasNotes: stem.notes, abc: null, notes: null, parts: [], dirty: false,
+        hasLyrics: stem.lyrics, lyrics: null};
     }));
     if (this.id !== id) return;
     this.tracks = tracks;
@@ -492,6 +520,7 @@ export class Studio {
       track.edited = Boolean(result.edited);
       track.midi = result.edited ? null : `/api/sessions/${this.id}/stems/${track.name}/notes.mid`;
       track.notesModel = result.model;
+      track.voiced = result.vocal || null;
       track.notesSource = "model";
       track.dirty = false;
     } catch { track.notes = null; }
@@ -608,6 +637,7 @@ export class Studio {
       menu.append(button);
     };
     item(t("studio.menu_midi"), () => this.openDetail(track));
+    if (isVocal(track)) item(t("studio.menu_lyrics"), () => { this.openDetail(track); $("studio-lyrics-run").focus(); });
     const vocal = /^vocal/.test(track.derived?.from || track.name);
     if (vocal && !track.derived) {
       item(t("studio.menu_sing"), () => this.openVoice(track, "svs"));
@@ -634,7 +664,7 @@ export class Studio {
 
   // ---- New voice ----
 
-  async openVoice(track, kind) {
+  async openVoice(track, kind, lyrics = null) {
     this.voiceTrack = track; this.voiceKind = kind;
     const tools = this.state?.tools?.[kind] || {};
     $("studio-voice-title").textContent = t(kind === "svs" ? "studio.menu_sing" : "studio.menu_convert");
@@ -669,7 +699,12 @@ export class Studio {
       }
       if (kind === "svs") {
         const current = await request(`/api/sessions/${this.id}`);
-        $("studio-voice-lyrics").value = current.options?.lyrics || current.song?.lyrics || "";
+        // Lyrics heard in this vocal stand in for a song written without lyrics, an upload say.
+        if (!lyrics && !(current.options?.lyrics || current.song?.lyrics) && track.hasLyrics) {
+          await this.loadLyrics(track);
+          lyrics = lyricsText(track.lyrics?.lines);
+        }
+        $("studio-voice-lyrics").value = lyrics || current.options?.lyrics || current.song?.lyrics || "";
       }
     } catch (error) { $("studio-voice-note").textContent = error.message; }
     this.showVoiceSource();
@@ -773,6 +808,7 @@ export class Studio {
       if (!this.playing) return;
       if (this.position() >= this.duration) { this.pause(); this.offset = 0; }
       this.drawCursor();
+      this.markLyric();
       this.frame = requestAnimationFrame(tick);
     };
     tick();
@@ -866,6 +902,7 @@ export class Studio {
     this.offset = Math.max(0, Math.min(this.duration, at));
     if (this.playing) { this.stopNodes(); this.start(); }
     this.drawCursor();
+    this.markLyric();
   }
 
   /** Press and drag on the ruler or the original waveform to move the playhead. */
@@ -1014,6 +1051,7 @@ export class Studio {
     track.canvas?.closest(".studio-row")?.classList.add("active");
     this.showMidiModels(track, true);
     this.loadScore(track);
+    this.showLyrics(track, true);
     requestAnimationFrame(() => track.canvas?.closest(".studio-row")?.scrollIntoView({block: "nearest", behavior: "smooth"}));
   }
 
@@ -1117,6 +1155,7 @@ export class Studio {
     if (track.notes?.length) note = track.notesModel ? t("studio.notes_from", {model: track.notesModel, count: track.notes.length}) : t("studio.sub_notes", {count: track.notes.length});
     if (track.dirty) note += ` · ${t("studio.unsaved")}`;
     else if (track.edited) note += ` · ${t("studio.edited")}`;
+    else if (track.voiced && track.notesSource === "model") note += ` · ${t("studio.vocal_filtered", {kept: track.voiced.kept, total: track.voiced.notes})}`;
     $("studio-detail-note").textContent = note;
   }
 
@@ -1197,6 +1236,90 @@ export class Studio {
     $("studio-transcribe").disabled = false;
     this.renderTracks();
     this.showScore(track);
+  }
+
+  // ---- Lyrics ----
+
+  /** The lyrics panel beside a vocal's piano roll: the recognizers installed, and the lines heard. */
+  async showLyrics(track, choose = false) {
+    const panel = $("studio-lyrics");
+    panel.hidden = !isVocal(track);
+    if (panel.hidden) return;
+    panel.style.setProperty("--stem", track.color);
+    const select = $("studio-lyrics-model"), offered = Object.entries(this.state?.tools?.asr || {});
+    const current = select.value;
+    select.replaceChildren(...offered.map(([id, model]) => {
+      const option = new Option(model.available ? id : `${id} · ${t("studio.no_engine")}`, id);
+      option.disabled = !model.available;
+      return option;
+    }));
+    const usable = offered.filter(([, model]) => model.available);
+    if (!choose && usable.some(([id]) => id === current)) select.value = current;
+    else if (usable.length) select.value = (usable.find(([id]) => id === track.lyrics?.model) || usable[0])[0];
+    select.hidden = !offered.length;
+    $("studio-lyrics-run").disabled = !usable.length || this.state?.job?.status === "running";
+    if (track.hasLyrics && !track.lyrics) await this.loadLyrics(track);
+    if (track === this.detail) this.renderLyrics(track);
+  }
+
+  async loadLyrics(track) {
+    try {
+      track.lyrics = await request(`/api/sessions/${this.id}/stems/${track.name}/lyrics`);
+    } catch { track.lyrics = null; }
+  }
+
+  renderLyrics(track) {
+    const list = $("studio-lyrics-lines"), lines = track.lyrics?.lines || [];
+    this.lyricIndex = -1;
+    list.replaceChildren(...lines.map((line) => {
+      const row = element("li", {}, [element("time", {textContent: time(line.start)}), element("span", {textContent: line.text})]);
+      row.title = `${preciseTime(line.start)} – ${preciseTime(line.end)}`;
+      row.onclick = () => this.seek(line.start + 0.01);
+      return row;
+    }));
+    if (!lines.length) list.append(element("li", {}, [element("span", {className: "studio-fine", textContent: t("studio.lyrics_empty")})]));
+    $("studio-lyrics-use").disabled = !lines.length || !Object.keys(this.state?.tools?.svs || {}).length;
+    this.showLyricsNote();
+    this.markLyric();
+  }
+
+  showLyricsNote() {
+    const offered = this.state?.tools?.asr || {}, model = offered[$("studio-lyrics-model").value];
+    const lyrics = this.detail?.lyrics;
+    let note = "";
+    if (!Object.keys(offered).length) note = t("studio.no_asr");
+    else if (lyrics?.lines?.length) note = t("studio.lyrics_lines", {n: lyrics.lines.length, model: lyrics.model});
+    else if (model) note = t("studio.license_output", {license: model.license});
+    const box = $("studio-lyrics-note");
+    box.textContent = note;
+    box.title = lyrics?.license ? t("studio.license_output", {license: lyrics.license}) : model ? t("studio.license_output", {license: model.license}) : "";
+  }
+
+  /** Highlights the line being sung and keeps it in view while the song plays. */
+  markLyric() {
+    const track = this.detail;
+    if (!track?.lyrics?.lines?.length || $("studio-lyrics").hidden) return;
+    const index = currentLine(track.lyrics.lines, this.position());
+    if (index === this.lyricIndex) return;
+    this.lyricIndex = index;
+    const rows = $("studio-lyrics-lines").children;
+    for (let i = 0; i < rows.length; i++) rows[i].classList.toggle("now", i === index);
+    rows[index]?.scrollIntoView({block: "nearest"});
+  }
+
+  async transcribeLyrics() {
+    const track = this.detail, model = $("studio-lyrics-model").value;
+    if (!track || !model) return;
+    $("studio-lyrics-run").disabled = true;
+    try {
+      await request(`/api/sessions/${this.id}/stems/${track.name}/lyrics`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({model})});
+      clearTimeout(this.timer);
+      await this.refresh();
+    } catch (error) {
+      this.status(error.message);
+      $("studio-lyrics-run").disabled = false;
+    }
   }
 
   // ---- Export ----

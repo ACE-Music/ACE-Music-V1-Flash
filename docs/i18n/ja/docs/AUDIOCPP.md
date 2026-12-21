@@ -24,7 +24,7 @@ Python 3.11 以上、Git、CMake 3.20 以上、Ninja、GPU に対応した C++ �
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-[固定のコミット](https://github.com/0xShug0/audio.cpp/commit/d6a633d1fdc0c5f88f9df385750b305dadf95528) をビルドし、モデルの SHA-256 を確認します。既存の設定は保持します。Flash では `flash-q8` と `flash-f16` も選べます。Supertonic は CPU を使います。[Flash 用パッチ](../../../../src/tools/audiocpp/natural-duration.patch)により、長さが空欄ならモデル自身が曲を計画し、終了トークンまで生成します。非対応ビルドでは長さの指定が必要です。他のモデルでは各モデルの既定値を使います。
+[固定のコミット](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee) をビルドし、モデルの SHA-256 を確認します。既存の設定は保持します。Flash では `flash-q8` と `flash-f16` も選べます。Supertonic は CPU を使います。[Flash 用パッチ](../../../../src/tools/audiocpp/natural-duration.patch)により、長さが空欄ならモデル自身が曲を計画し、終了トークンまで生成します。非対応ビルドでは長さの指定が必要です。他のモデルでは各モデルの既定値を使います。
 
 ## 更新と復元
 

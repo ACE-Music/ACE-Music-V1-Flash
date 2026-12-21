@@ -1089,6 +1089,25 @@ body.studio-open { overflow:hidden }
 .roll-ruler { cursor:pointer; border-bottom:1px solid var(--edge) }
 .roll-keys { border-right:1px solid var(--edge); cursor:pointer }
 .roll-grid { outline:none; touch-action:none }
+.studio-dock-body { display:flex; min-height:0 }
+.studio-dock-body > .studio-roll { flex:1; min-width:0 }
+.studio-lyrics { display:flex; flex-direction:column; width:clamp(220px, 24vw, 340px); min-height:0; margin-right:18px;
+  border:1px solid var(--edge); border-radius:12px; background:rgb(255 255 255 / .025) }
+.studio-lyrics[hidden] { display:none }
+.studio-lyrics-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; padding:8px 10px; border-bottom:1px solid var(--edge) }
+.studio-lyrics-head strong { font-size:12px; letter-spacing:.02em }
+.studio-lyrics #studio-lyrics-model { order:1; flex:1 0 100%; width:100%; min-width:0; height:28px; padding-block:0; font-size:12px; text-overflow:ellipsis }
+.studio-lyrics-head .studio-chip-button,.studio-lyrics-foot .studio-ghost { height:26px; padding:0 10px; font-size:12px; white-space:nowrap }
+.studio-lyrics-lines { flex:1; min-height:0; overflow:auto; margin:0; padding:6px 4px; list-style:none; scroll-behavior:smooth }
+.studio-lyrics-lines li { display:grid; grid-template-columns:42px minmax(0,1fr); gap:8px; padding:4px 8px; border-radius:7px;
+  cursor:pointer; font-size:13px; line-height:1.45; color:rgb(255 255 255 / .62) }
+.studio-lyrics-lines li:hover { background:rgb(255 255 255 / .05); color:#fff }
+.studio-lyrics-lines li.now { background:color-mix(in srgb, var(--stem, #f472b6) 18%, transparent); color:#fff }
+.studio-lyrics-lines time { font-variant-numeric:tabular-nums; font-size:11px; color:rgb(255 255 255 / .38); padding-top:2px }
+.studio-lyrics-lines .studio-fine { display:block; padding:14px 10px; cursor:default }
+.studio-lyrics-foot { display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:7px 10px 9px; border-top:1px solid var(--edge); min-width:0 }
+.studio-lyrics-foot .studio-fine { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.studio-lyrics-foot .studio-ghost { overflow:hidden; text-overflow:ellipsis }
 .studio-roll-foot { display:flex; justify-content:space-between; gap:16px; padding:6px 18px 9px; min-width:0 }
 .studio-roll-foot > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .studio-roll-help { margin:0 }
