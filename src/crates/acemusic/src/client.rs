@@ -6,6 +6,7 @@ mod profile;
 mod prompts;
 mod service_control;
 mod songs;
+mod stems;
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
 use serde_json::{Value, json};
@@ -216,6 +217,7 @@ impl<'a> Client<'a> {
             "list" => self.list(),
             "show" => self.show(),
             "score" => self.score(),
+            "separate" => self.separate(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
             "export" => self.export(),

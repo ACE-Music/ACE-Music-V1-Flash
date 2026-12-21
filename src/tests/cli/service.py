@@ -508,6 +508,40 @@ class NativeService(unittest.TestCase):
         self.call("/api/library", dict(action="delete_workspace", id=workspace))
         self.assertEqual(self.call(f"/api/sessions/{key}")["song"]["workspace"], "default")
 
+    def test_song_comment_survives_restart_and_older_songs_load_without_one(self):
+        old, new = self.call("/api/sessions", dict(caption="Take", batch=2, duration=0.1))["batch"]
+        self.wait(lambda: self.call(f"/api/sessions/{new}")["status"] == "complete")
+        # A song saved before comments existed has no comment field at all.
+        song_file = self.root / "audio/versions" / old / "song.json"
+        saved = json.loads(song_file.read_text(encoding="utf-8"))
+        saved.pop("comment", None)
+        song_file.write_text(json.dumps(saved), encoding="utf-8")
+        self.call(f"/api/sessions/{new}/song", dict(comment="  Keep the second chorus  "))
+        self.stop()
+        self.start()
+
+        self.assertNotIn("comment", self.call(f"/api/sessions/{old}")["song"])
+        self.assertEqual(self.call(f"/api/sessions/{new}")["song"]["comment"], "Keep the second chorus")
+        rows = {row["id"]: row for row in self.call("/api/sessions")["sessions"]}
+        self.assertEqual(set(rows), {old, new})
+        self.assertNotIn("comment", rows[old])
+        self.assertEqual(rows[new]["comment"], "Keep the second chorus")
+        found = self.call("/api/sessions?q=second%20chorus")["sessions"]
+        self.assertEqual([row["id"] for row in found], [new])
+
+        # A comment can be added to the older song, and removing one leaves no field behind.
+        self.call(f"/api/sessions/{old}/song", dict(comment="Slower intro"))
+        self.call(f"/api/sessions/{new}/song", dict(comment=None))
+        with self.assertRaises(urllib.error.HTTPError) as long:
+            self.call(f"/api/sessions/{old}/song", dict(comment="x" * 4001))
+        with long.exception as response:
+            self.assertEqual(response.code, 400)
+        self.stop()
+        self.start()
+        self.assertEqual(self.call(f"/api/sessions/{old}")["song"]["comment"], "Slower intro")
+        self.assertNotIn("comment", self.call(f"/api/sessions/{new}")["song"])
+        self.assertNotIn("comment", json.loads((self.root / "audio/versions" / new / "song.json").read_text(encoding="utf-8")))
+
     def test_duplicate_library_and_listener_do_not_start_executor(self):
         for port in (self.port, free_port()):
             result = subprocess.run(

@@ -790,3 +790,23 @@ test('autoplay waiting for permission does not block the next PCM range', async 
   assert.equal(attempts, 1);
   assert.deepEqual(ctx.player.chunks, [[0, 480000], [480000, 960000]]);
 });
+
+test('a library row shows the song\'s comment under its facts', async () => {
+  const ctx = page(async url => {
+    assert.ok(url.startsWith('/api/sessions?'));
+    return json({ sessions: [
+      { id: 'C', title: 'Commented', status: 'complete', rating: 0, updated: 1, comment: 'Keep the bridge' },
+      { id: 'P', title: 'Plain', status: 'complete', rating: 0, updated: 1 },
+    ] });
+  });
+  Object.assign(ctx, {
+    document: { createElement: element }, URLSearchParams, language: 'en',
+    workspace: '', playlist: '', sort: 'liked', ICON: {}, THUMB: '',
+    clock: () => '0:00', neighbour() {},
+  });
+  vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
+  await ctx.loadHistory();
+  const rows = ctx.$('history-list').children;
+  const notes = rows.map(row => row.children[1].children.find(child => child.className === 'song-note')?.textContent);
+  assert.deepEqual(notes, ['Keep the bridge', undefined]);
+});

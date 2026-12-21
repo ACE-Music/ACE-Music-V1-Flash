@@ -205,6 +205,48 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "original"):
             pipe.render(session)
 
+    def test_optional_options_go_only_to_models_that_declare_them(self):
+        sent = []
+
+        class Fake:
+            def __init__(self, params):
+                self.params = params
+
+            def start(self):
+                return self.params
+
+            def request(self, route, body):
+                sent.append(body["request"])
+                return nullcontext(BytesIO(b"{}"))
+
+            def close(self):
+                pass
+
+        request = {"audio": "a.wav", "options": {"output_format": "midi", "pitch_shift": 2}}
+        for params in ({"output_format": {}}, {"max_tokens": {}}):
+            with patch.object(cpp, "Server", return_value=Fake(params)):
+                cpp.run({}, None, request, optional=("output_format",))
+        self.assertEqual(sent[0]["options"], {"output_format": "midi", "pitch_shift": 2})
+        self.assertEqual(sent[1]["options"], {"pitch_shift": 2})
+        self.assertEqual(request["options"]["output_format"], "midi")
+
+    def test_lead_sheet_events_become_midi_parts(self):
+        events = {"events": [
+            {"time": 0.5, "notes": [{"pitch": 76, "track": 0, "end_time": 0.75}]},
+            {"time": 1.0, "notes": [{"pitch": 64, "track": 1, "end_time": 1.5}, {"pitch": 78, "track": 0, "end_time": 1.25}]},
+            {"time": 2.0, "notes": []},
+        ]}
+        payload = base64.b64encode(json.dumps(events).encode()).decode()
+        result = {"artifacts": [
+            {"id": "score", "meta": {"format": "abc"}, "payload": base64.b64encode(b"X:1").decode()},
+            {"id": "events", "meta": {"format": "sheetsage2-events-json"}, "payload": payload},
+        ]}
+        parts = cpp.event_parts(result)
+        self.assertEqual([p["name"] for p in parts], ["Vocal melody", "Instrument melody"])
+        self.assertEqual(parts[0]["notes"], [[0.5, 0.75, 76, 100], [1.0, 1.25, 78, 100]])
+        self.assertEqual(parts[1]["notes"], [[1.0, 1.5, 64, 100]])
+        self.assertIsNone(cpp.event_parts({"artifacts": [result["artifacts"][0]]}))
+
     def test_installer_checks_hash_before_publishing_and_preserves_edits(self):
         item = dict(
             url="https://example.invalid/m.gguf",

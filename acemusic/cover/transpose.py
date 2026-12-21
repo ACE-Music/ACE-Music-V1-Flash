@@ -14,10 +14,11 @@ female one; given a man's score, the model sings it as a man whatever the descri
 import re
 
 # Tokens in a line of music. Quoted chord names and annotations, "!...!" and "+...+"
-# decorations and "[X:...]" inline fields come first so their letters are not read as notes.
+# decorations, "[X:...]" inline fields and "(3::2" tuplets come first so their letters
+# and colons are not read as notes or repeat bars.
 _TOKEN = re.compile(
     r'(?P<quote>"[^"]*")|(?P<deco>![^!\n]*!|\+[^+\n]*\+)|\[(?P<field>[A-Za-z]):(?P<value>[^\]\n]*)\]'
-    r"|(?P<bar>\|)|(?P<acc>\^\^|__|\^|_|=)?(?P<letter>[A-Ga-g])(?P<marks>[,']*)"
+    r"|\(\d+(?::\d*)*|(?P<bar>\||::+)|(?P<acc>\^\^|__|\^|_|=)?(?P<letter>[A-Ga-g])(?P<marks>[,']*)"
 )
 _FIELD = re.compile(r"^([A-Za-z]):(.*)$")
 _VOICE = re.compile(r"^\s*V:\s*(\S+)(.*)$")
@@ -28,9 +29,22 @@ ACCIDENTAL = {"^^": 2, "^": 1, "=": 0, "_": -1, "__": -2}
 SPELL = {2: "^^", 1: "^", 0: "=", -1: "_", -2: "__"}
 # Fifths above C of each letter, and of each mode's tonic relative to its major key.
 FIFTHS = {"F": -1, "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5}
-MODES = {"": 0, "maj": 0, "major": 0, "ion": 0, "m": -3, "min": -3, "minor": -3, "aeo": -3,
-         "dor": -2, "phr": -4, "lyd": 1, "mix": -1, "loc": -5}
-_KEY = re.compile(r"^\s*([A-G])([#b]?)\s*([A-Za-z]*)(.*)$", re.S)
+MODES = {
+    "": 0,
+    "maj": 0,
+    "major": 0,
+    "ion": 0,
+    "m": -3,
+    "min": -3,
+    "minor": -3,
+    "aeo": -3,
+    "dor": -2,
+    "phr": -4,
+    "lyd": 1,
+    "mix": -1,
+    "loc": -5,
+}
+_KEY = re.compile(r"^(\s*)([A-G])([#b]?)(\s*)([A-Za-z]*)(.*)$", re.DOTALL)
 
 
 # --- octaves of the vocal line --------------------------------------------------------------
@@ -47,23 +61,49 @@ def _spell(letter: str, height: int) -> str:
     return letter.upper() + "," * -height
 
 
+def _inline_voice(value: str):
+    parts = value.split(None, 1)
+    return (parts[0], parts[1] if len(parts) > 1 else "") if parts else None
+
+
+def _voices(abc: str) -> list[tuple[str, str]]:
+    """Every V: line or inline [V:...] field in order, as ``(id, attributes)``."""
+    voices, in_body = [], False
+    for line in abc.splitlines():
+        voice = _VOICE.match(line)
+        if voice:
+            voices.append((voice[1], voice[2].partition("%")[0]))
+            continue
+        field = _FIELD.match(line)
+        if field and not line.startswith("|"):
+            if field[1] == "K":
+                in_body = True
+            continue
+        if in_body:
+            for match in _TOKEN.finditer(line.partition("%")[0]):
+                if match["field"] == "V" and (parsed := _inline_voice(match["value"])):
+                    voices.append(parsed)
+    return voices
+
+
 def vocal_voice(abc: str):
     """The voice ID that holds the sung melody: a voice named like a vocal, else the first one.
 
     None when the score declares no voices (one melody line, all of it sung).
     """
-    voices = [(m[1], m[2]) for m in map(_VOICE.match, abc.splitlines()) if m]
+    voices = _voices(abc)
     if not voices:
         return None
     for ident, rest in voices:
-        if "vocal" in (ident + rest).lower() or "voice" in (ident + rest).lower():
+        text = f"{ident} {rest}".lower()
+        if "vocal" in text or "voice" in text:
             return ident
     return voices[0][0]
 
 
 def _lines_by_voice(abc: str):
-    """Each line with whether it is music and the voice it belongs to."""
-    declared = [m[1] for m in map(_VOICE.match, abc.splitlines()) if m]
+    """Each line with whether it is music and the voice active at the start of it."""
+    declared = [ident for ident, _ in _voices(abc)]
     current, in_body = None, False
     for line in abc.split("\n"):
         voice = _VOICE.match(line)
@@ -79,7 +119,12 @@ def _lines_by_voice(abc: str):
                 current = declared[0] if declared else None
             yield line, False, current
             continue
-        yield line, in_body, current
+        start_voice = current
+        if in_body:
+            for match in _TOKEN.finditer(line.partition("%")[0]):
+                if match["field"] == "V" and (parsed := _inline_voice(match["value"])):
+                    current = parsed[0]
+        yield line, in_body, start_voice
 
 
 def shift_vocal(abc: str, octaves: int) -> str:
@@ -88,16 +133,23 @@ def shift_vocal(abc: str, octaves: int) -> str:
         return abc
     target = vocal_voice(abc)
 
-    def note(match):
-        if match["letter"] is None:
-            return match[0]
-        height = _height(match["letter"], match["marks"]) + octaves
-        return (match["acc"] or "") + _spell(match["letter"], height)
-
     lines = []
     for line, music, voice in _lines_by_voice(abc):
-        if music and (target is None or voice == target):
+        if music:
+            active = voice
             body, sep, comment = line.partition("%")
+
+            def note(match):
+                nonlocal active
+                if match["field"] == "V":
+                    if parsed := _inline_voice(match["value"]):
+                        active = parsed[0]
+                    return match[0]
+                if match["letter"] is None or (target is not None and active != target):
+                    return match[0]
+                height = _height(match["letter"], match["marks"]) + octaves
+                return (match["acc"] or "") + _spell(match["letter"], height)
+
             line = _TOKEN.sub(note, body) + sep + comment
         lines.append(line)
     return "\n".join(lines)
@@ -117,12 +169,16 @@ class Key:
             self.rest = value
             self.fifths = 0
             return
-        self.tonic = match[1] + match[2]
-        self.mode = match[3]
-        self.rest = match[4]
-        name = self.mode.lower()
-        mode = MODES.get(name, MODES.get(name[:3], 0))
-        self.tonic_fifths = FIFTHS[match[1]] + 7 * {"#": 1, "b": -1, "": 0}[match[2]]
+        self.lead = match[1]
+        self.tonic = match[2] + match[3]
+        name = match[5].lower()
+        if name and not match[6].startswith("=") and (name in MODES or (len(name) >= 3 and name[:3] in MODES)):
+            self.gap, self.mode, self.rest = match[4], match[5], match[6]
+            mode = MODES.get(name, MODES[name[:3]])
+        else:
+            self.gap, self.mode, self.rest = "", "", match[4] + match[5] + match[6]
+            mode = 0
+        self.tonic_fifths = FIFTHS[match[2]] + 7 * {"#": 1, "b": -1, "": 0}[match[3]]
         self.fifths = self.tonic_fifths + mode
 
     def signature(self) -> dict:
@@ -135,7 +191,10 @@ class Key:
     def moved(self, semitones: int) -> "Key":
         """This key a number of semitones higher, spelled with at most six sharps or five flats."""
         key = Key.__new__(Key)
-        key.mode, key.rest = getattr(self, "mode", ""), self.rest
+        key.lead = getattr(self, "lead", "")
+        key.gap = getattr(self, "gap", "")
+        key.mode = getattr(self, "mode", "")
+        key.rest = self.rest
         if self.tonic is None:
             key.tonic, key.fifths = None, 0
             return key
@@ -146,11 +205,13 @@ class Key:
         key.tonic_fifths = fifths - mode
         letter = "FCGDAEB"[(key.tonic_fifths + 1) % 7]
         accidental = (key.tonic_fifths + 1) // 7
-        key.tonic = letter + {1: "#", -1: "b", 0: ""}.get(accidental, "#" * accidental if accidental > 0 else "b" * -accidental)
+        key.tonic = letter + {1: "#", -1: "b", 0: ""}.get(
+            accidental, "#" * accidental if accidental > 0 else "b" * -accidental
+        )
         return key
 
     def value(self) -> str:
-        return self.rest if self.tonic is None else self.tonic + self.mode + self.rest
+        return self.rest if self.tonic is None else self.lead + self.tonic + self.gap + self.mode + self.rest
 
 
 def _steps(old: Key, new: Key, semitones: int) -> int:
@@ -173,11 +234,15 @@ def _move_chord(name: str, semitones: int, steps: int) -> str:
     def root(match):
         letter, accidental = match[1], {"#": 1, "b": -1, "": 0}[match[2]]
         pitch = NATURAL[letter] + accidental + semitones
-        new = LETTERS[(LETTERS.index(letter) + steps) % 7]
+        index = LETTERS.index(letter) + steps
+        new = LETTERS[index % 7]
         shift = (pitch - NATURAL[new] + 6) % 12 - 6
-        if abs(shift) > 2:
-            return match[0]
-        return new + ("#" * shift if shift > 0 else "b" * -shift)
+        # ABC chord symbols take at most one sharp or flat; use a neighbouring letter otherwise.
+        while abs(shift) > 1:
+            index += 1 if shift > 0 else -1
+            new = LETTERS[index % 7]
+            shift = (pitch - NATURAL[new] + 6) % 12 - 6
+        return new + ("#" if shift > 0 else "b" if shift < 0 else "")
 
     return '"' + re.sub(r"(?:(?<=^)|(?<=/))([A-G])([#b]?)", root, text) + '"'
 

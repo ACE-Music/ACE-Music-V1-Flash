@@ -12,6 +12,7 @@
 - [オーディオを取得する](#get-the-audio)
 - [曲を制御する](#control-a-song)
 - [楽譜とカバー](#scores-and-covers)
+- [ステム](#stems)
 - [ライブラリ](#library)
 - [プロンプト](#prompts)
 - [設定](#settings)
@@ -362,6 +363,61 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 ### `GET /api/cover` と `POST /api/cover/setup`
 
 `GET /api/cover` は、SheetSage2 のセットアップ状況を `ready`、`folder`、`device`、`error` で返します。`POST /api/cover/setup` に `{"folder": "/path/to/folder"}` を送ると、そのフォルダーに `SheetSage2/`、`MERT-v2-FullSong/`、`.venv/` があるかを確認し、正常に動作すれば設定を保存します。インストール方法は [COVER.md](COVER.md) を参照してください。
+
+<a id="stems"></a>
+
+## ステム
+
+### `GET /api/sessions/{id}/stems`
+
+曲のトラック、それらに対して実行中のタスク、作業の種類ごとにインストール済みの audio.cpp モデルを返します。
+
+```json
+{"status": "complete", "model": "htdemucs", "family": "htdemucs", "license": "MIT (Meta Demucs)", "scale": 0.904, "seconds": 8.11,
+ "stems": [{"name": "vocals", "file": "vocals.opus", "url": "/api/sessions/ID/stems/vocals.opus", "export": "/api/sessions/ID/stems/vocals/audio", "peak": 0.73, "rms": 0.09, "score": false, "notes": true},
+           {"name": "vocals-sung", "url": "/api/sessions/ID/stems/vocals-sung.opus", "export": "/api/sessions/ID/stems/vocals-sung/audio", "peak": 0.56, "rms": 0.08, "score": false, "notes": false,
+            "derived": {"from": "vocals", "kind": "svs", "model": "soulx-svs", "family": "soulx_singer", "license": "Apache-2.0", "reference": {"song": "ID2", "track": "vocals"}}}],
+ "sections": [{"start": 0.0, "label": "A"}, {"start": 16.8, "label": "B"}],
+ "job": {"kind": "svs", "track": "vocals", "status": "complete", "model": "soulx-svs", "output": "vocals-sung", "seconds": 169.06},
+ "models": {"htdemucs": {"family": "htdemucs", "backend": "metal", "license": "MIT (Meta Demucs)", "available": true}},
+ "tools": {"midi": {"rosvot": {"family": "rosvot", "backend": "metal", "license": "Apache-2.0 (checkpoints), MIT (code)", "available": true}},
+           "svc": {"soulx-svc": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}},
+           "svs": {"soulx-svs": {"family": "soulx_singer", "backend": "metal", "license": "Apache-2.0", "available": true}}},
+ "transcription": true}
+```
+
+`status` は `none`、`running`、`complete`、`failed`、`cancelled` のいずれかです。ステムはクリップしないよう `scale` で Opus として保存されており、`1 / scale` を掛けて合計すると元の曲になります。`label` が同じセクションは似た響きです。後の分離が失敗またはキャンセルされた場合、以前のステムが残り、`last_attempt` に何が起きたかが入ります。`transcription` は SheetSage2 がセットアップ済みかどうかを示します。
+
+`derived` を持つトラックは、スタジオでトラック `from` から作られたものです。`kind` が `svc` なら声質変換、`svs` なら歌声合成です。`notes` はそのトラックに audio.cpp の採譜結果があるかどうかを示します。`job` はこの曲で最後に行われたトラックのタスク（`kind` は `midi`、`svc`、`svs`）で、その `status` が `running` の間は、分離や他のタスクは待機します。`tools` はタスクの種類ごとにインストール済みのモデルとライセンスを示します。各ライセンスはそのモデルが作るものに適用されます。
+
+### `POST /api/sessions/{id}/stems`
+
+`{"model": "htdemucs"}` を送ると、完成した曲の分離を開始し、実行中の状態を返します。`status` が変わるまで GET をポーリングしてください。インストールされているモデルが 1 つだけなら `model` は省略できます。`POST /api/sessions/{id}/stems/cancel` で分離またはトラックのタスクを停止します。
+
+<a id="tracks"></a>
+
+### トラック
+
+| リクエスト | 機能 |
+| --- | --- |
+| `GET …/stems/{name}.opus` | 保存されたトラック。`scale` で保存された Opus |
+| `GET …/stems/{name}/audio.{format}` | 曲のレベルに戻したトラックをダウンロード形式で返します：`flac`、`mp3`、`wav`、`m4a`（AAC）、`opus` |
+| `POST …/stems/{name}/notes` `{"model": "rosvot"}` | `tools.midi` の audio.cpp モデルでトラックを MIDI に採譜します。`{name}` が `mix` なら曲全体を採譜します。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
+| `GET …/stems/{name}/notes` | 保存された採譜結果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`、秒単位の `[start, end, MIDI pitch, velocity]` である `notes`） |
+| `GET …/stems/{name}/notes.mid` | 同じ採譜結果の標準 MIDI ファイル |
+| `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{model}` です |
+| `POST …/stems/{name}/sing` | ボーカルのメロディーに乗せて別の声で歌詞を歌い直します。下記参照。結果は新しいトラック `{name}-sung` です |
+| `POST …/stems/references` | 本文は音声ファイル（50 MB 以下、10 分未満）。参考の声として使う `{"upload": "ref-…"}` を返します |
+| `POST …/stems/{name}/delete` `{}` | スタジオで作ったトラックを削除します。分離したステムはもう一度分離すると置き換わります |
+| `POST …/stems/save` `{"tracks": [{"name": "drums", "volume": 1.0}, …]}` | トラックをそれぞれの音量（0〜2）でミックスしてライブラリの新しい曲にし、それを返します。`song.studio` に元の曲とトラックが入ります |
+
+`convert` は `{"model": "soulx-svc", "reference": {"song": "ID2", "track": "vocals"}, "pitch_shift": 0}` を受け取ります。参考には別の曲の分離済みトラック、または `{"upload": "ref-…"}` を指定します。`convert` はその中で最も音の大きい 30 秒を使います。`pitch_shift` は半音単位で、−24 から 24 までです。
+
+`sing` は同じフィールドに加えて、歌う歌詞 `lyrics` を受け取ります。省略すると曲自身の歌詞を使います。アップロードした参考では、`reference.lyrics` でその録音が歌っている歌詞を指定します。ボーカルと参考の音符は ROSVOT で読み取るので、ROSVOT のインストールが必要です。声は参考の中の 6〜16 秒の歌唱フレーズ 1 つで決まります。歌詞は中国語と oh、yeah、la などの掛け声です。それ以外の英単語は拒否され、書き換えが必要な単語の一覧が返ります。
+
+### `POST /api/sessions/{id}/stems/{name}/score`
+
+1 つのステムを SheetSage2 で採譜し、結果を保存します。レスポンスには `abc` と `notes` が含まれます。`notes` は `[start, end, MIDI pitch]` のリストで、時間の単位は秒です。GET は保存済みの結果、または `{"abc": null}` を返します。
 
 <a id="library"></a>
 

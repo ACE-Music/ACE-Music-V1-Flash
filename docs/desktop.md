@@ -24,7 +24,7 @@ Setup lets you install several models together. ACE-Step 1.5 defaults to the 4B 
 
 If a download stays at 0% on macOS, check the active network’s **Proxies** settings. A Finder launch normally has no shell proxy variables. In that case, model downloads use the enabled system proxy for the destination protocol. For Hugging Face, check **Secure Web Proxy (HTTPS)** and retry. Local service connections stay direct.
 
-Choose **Songs**, **Speech** or **Sounds** in **Model files**. The Songs tab separates the recommended native models from audio.cpp. Open **More models** to search its catalog by model or package. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. **More** also lists tools for other tasks. Cards marked **Download only** can save files locally but cannot start a session in the composer.
+**Model files** is one page: the recommended native models at the top, and the audio.cpp catalog below. Filter the catalog by what a model is for (songs, speech, stems, voice change and more), then by ability, language, size, license, status or whether it is already downloaded, or search it. Sort by our picks, popularity, release date or size. Popularity is the original model's Hugging Face likes, or GitHub stars, as of the date shown under the list. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. Cards marked **Download only** can save files locally but cannot start a session in the composer.
 
 The desktop app includes the model catalog so you can browse it offline. Setup adds the pinned audio.cpp engine to the download plan once, when you select a model that uses it. Native models and download-only packages skip it. Setup verifies the engine checksum before installation and reuses the installed build across app updates with the same engine. You can switch between compatible installed builds in advanced settings.
 
@@ -232,7 +232,7 @@ python src/tools/build_desktop.py --debug --no-bundle   # compile a local develo
 python src/tools/build_desktop.py                     # build native installers
 # Local Apple silicon trial with an offline catalog and a separate engine.
 python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
-  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/b677fc9b7517"
 ```
 
 Keep the generated `audio-metal-arm64-*.gz` in `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` until the first install. The local trial references that file on the build machine. For a smaller local image, run `hdiutil convert -format ULMO -tasks 2 -o trial.dmg "$DMG"` on the ad hoc DMG. Verify the resulting image before use.

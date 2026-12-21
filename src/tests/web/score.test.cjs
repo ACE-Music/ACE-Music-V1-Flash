@@ -91,6 +91,30 @@ for (const [m, q, body, bar] of [
   assert.deepEqual(score.model.tracks[0].bars.map(line => line.time * score.model.scale), [bar, 2 * bar]);
 });
 
+// The seconds at which the roll draws its vertical lines. The last line drawn is the play position.
+function lines(score) {
+  const drawn = [];
+  const context = new Proxy({}, { get: (_, name) => name === 'moveTo' ? x => drawn.push(x) : () => {}, set: () => true });
+  Object.assign(score.canvas, { clientWidth: 800, clientHeight: 280, getContext: () => context });
+  score.draw();
+  return drawn.slice(0, -1).map(x => Math.round(x / 800 * score.duration * 1e6) / 1e6);
+}
+
+for (const [m, q, body, expected] of [
+  ['4/4', '1/4=120', 'C2D2 E2F2|G8|', [0, 2, 4, 6, 8]],
+  ['3/4', '1/4=120', 'C2D2E2|G6|', [0, 1.5, 3, 4.5, 6, 7.5]],
+  ['2/4', '1/4=120', 'C2D2|G4|', [0, 1, 2, 3, 4, 5, 6, 7, 8]],
+  ['6/8', '3/8=60', 'C3 E3|G6|C3 E3|G6|C3 E3|', [0, 2, 4, 6, 8, 10]],
+  ['12/8', '3/8=60', 'C3 D3 E3 F3|G12|', [0, 4, 8]],
+  ['4/4', '1/4=120', 'G2|C2D2 E2F2|G8|', [0.5, 2.5, 4.5, 6.5]],
+  ['3/4', '1/4=120', 'G2|C2D2E2|G6|', [0.5, 2, 3.5, 5, 6.5, 8]],
+]) test(`the roll has a line where each bar starts: M:${m} ${body}`, async () => {
+  const score = await open(metre(m, q) + body + '\n');
+  const drawn = lines(score);
+  assert.deepEqual(drawn, expected);
+  for (const line of score.model.tracks[0].bars) assert.ok(drawn.includes(line.time * score.model.scale));
+});
+
 test('grace notes and a partly tied chord keep their time in 6/8', async () => {
   const score = await open(metre('6/8', '3/8=60') + 'C3 {d}E3|[F-A]3 [FA]3|\n');
   assert.deepEqual(sounded(score), [

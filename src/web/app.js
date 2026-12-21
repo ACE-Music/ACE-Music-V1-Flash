@@ -1,6 +1,7 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
 import {Score, inspectABC} from "/score.js";
+import {Studio} from "/studio.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -177,6 +178,9 @@ function showScoreActions() {
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
+  // Any finished song with audio can be separated, uploads included.
+  $("song-studio").hidden=nonMusic||planOnly(active);
+  $("song-studio").disabled=!active||!["complete","stopped"].includes(active.status);
   showGenerate();
 }
 // Only score-based covers wait for transcription.
@@ -190,9 +194,12 @@ function showGenerate() {
 let autoplay=false;
 // The song and play state the play bar and the covers show.
 let shownPlaying="";
+// A song that has finished arrives in pieces; its length is known before the last piece.
+let storedLength=0;
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
+  const length = Math.max(frontier, storedLength);
   setFlag($("play"),"disabled",!isReady);
   setFlag($("replay"),"disabled",!isReady);
   setFlag($("back-audio"),"disabled",!isReady);
@@ -212,10 +219,10 @@ function showAudio(state, position, frontier) {
   }
   setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
   setText($("clock"), clock(position));
-  setText($("clock-total"), clock(frontier));
+  setText($("clock-total"), clock(length));
   const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
   if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
-  setText($("frontier"), isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "");
+  setText($("frontier"), isReady ? t("now.playable",{seconds:length.toFixed(1)}) : "");
   if (!seeking) {
     if (Number($("seek").max)!==frontier) $("seek").max=frontier;
     if (Number($("seek").value)!==position) $("seek").value=position;
@@ -639,11 +646,15 @@ function showSong() {
   const song=active?.song;
   $("song-head").hidden=$("song-place").hidden=!song;
   if(!song) {
+    $("song-comment").value="";
+    $("song-comment").disabled=true;
     $("bar-cover-play").hidden=true;
     $("bar-like").disabled=$("bar-dislike").disabled=true;
     $("bar-title").textContent="";
     return;
   }
+  if(document.activeElement!==$("song-comment") && !commentTimer) $("song-comment").value=song.comment||"";
+  $("song-comment").disabled=false;
   $("song-cover").src=$("bar-cover").src=song.cover;
   $("bar-cover-play").hidden=false;
   $("bar-like").disabled=$("bar-dislike").disabled=false;
@@ -663,6 +674,29 @@ async function updateSong(id, changes) {
   if(active?.id===id) showSong();
   loadHistory();
 }
+// The listener's comment on the current song: saved a moment after typing stops, and when
+// the box is left.
+let commentTimer=0;
+async function saveComment() {
+  clearTimeout(commentTimer);
+  commentTimer=0;
+  if(!active?.song) return;
+  const id=active.id, comment=$("song-comment").value.trim();
+  if(comment===(active.song.comment||"")) return;
+  try {
+    await updateSong(id,{comment});
+    if(active?.id===id) {
+      $("song-comment-state").textContent=t("song.saved");
+      setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
+    }
+  } catch(e) { error(e.message); }
+}
+$("song-comment").addEventListener("input",()=>{
+  clearTimeout(commentTimer);
+  $("song-comment-state").textContent="";
+  commentTimer=setTimeout(saveComment,900);
+});
+$("song-comment").addEventListener("blur",saveComment);
 // Pressing the rating a song already has clears it.
 const rate=(id,current,value)=>updateSong(id,{rating:current===value?0:value}).then(()=>{
   if(current!==value) nudge(value>0?"star":"online",value>0?"like":"dislike");
@@ -896,6 +930,15 @@ async function loadHistory(append=false) {
       if(item.source) facts.append(songSource(item.source,true));
       if(item.status!=="complete") facts.append(statusText(item.status));
       open.append(title,caption,facts);
+      if(item.comment) {
+        // The listener's comment, on its own line under the facts.
+        const note=document.createElement("span");
+        note.className="song-note";
+        note.dir="auto";
+        note.textContent=item.comment;
+        note.title=item.comment;
+        open.append(note);
+      }
       open.onclick=async()=>{
         autoplay=false;
         try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
@@ -1513,6 +1556,7 @@ async function consume(event, version, token, replay=false) {
     }
   }
   if (event.event==="audio") {
+    if (event.retained) storedLength=Math.max(storedLength,event.end/48000);
     for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=480000) {
       const end=Math.min(start+480000,event.end);
       const values = await readPcm(version, token, start, end, version.mix);
@@ -1573,6 +1617,8 @@ function openVersion(version, fresh=false) {
 
 // Opening a song and clearing a deleted song both retire the old player and event stream.
 function displayVersion(version, fresh=false) {
+  // A comment still being typed belongs to the song that is leaving.
+  if(commentTimer) saveComment();
   ++epoch;
   active=version;
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
@@ -1609,7 +1655,7 @@ function displayVersion(version, fresh=false) {
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
   resetNativePlayback();
-  player.reset(); score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
+  player.reset(); storedLength=0; score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
@@ -2521,7 +2567,17 @@ $("download-format").addEventListener("change",(event)=>{
 {
   let saved=null;
   try { saved=localStorage.getItem("download-format"); } catch (error) {}
-  setDownloadFormat(["flac","mp3","wav"].includes(saved) ? saved : "flac");
+  setDownloadFormat(["flac","mp3","wav","m4a","opus"].includes(saved) ? saved : "flac");
+  // AAC needs an encoder this computer may not have; say why instead of failing on download.
+  fetch("/api/export/formats").then((r)=>r.ok ? r.json() : null).then((reply)=>{
+    for (const format of reply?.formats || []) {
+      const option=$("download-format").querySelector(`option[value="${format.id}"]`);
+      if (!option || format.available) continue;
+      option.disabled=true;
+      option.title=format.reason || "";
+      if ($("download-format").value===format.id) setDownloadFormat("flac");
+    }
+  }).catch(()=>{});
 }
 
 // The musical score panel can fill the window; the piano roll redraws itself when its size changes.
@@ -2543,6 +2599,8 @@ $("score-fullscreen").onclick=event=>{
   setScoreExpanded(!$("score-panel").classList.contains("expanded"));
 };
 // Leaving native full screen (Esc) also restores the panel.
+// A song saved from the Studio joins the library list.
+document.addEventListener("library-changed",()=>{ void loadLibrary(); });
 document.addEventListener("fullscreenchange",()=>{
   if (!document.fullscreenElement && $("score-panel").classList.contains("expanded")) setScoreExpanded(false);
 });
@@ -3349,3 +3407,16 @@ $("stop-service").onclick=async()=>{
 };
 
 $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
+
+// Studio: stems of the current song. Only one of the two players sounds at a time.
+const studio=new Studio({onOpen:()=>player.pause()});
+const beforeMainPlay=player.beforePlay;
+player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); };
+$("song-studio").onclick=()=>{ if(active) studio.open(active); };
+async function openStudioFromAddress() {
+  const id=/^#studio=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if(!id) return;
+  try { studio.open(await (await fetch(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); }
+}
+window.addEventListener("hashchange",openStudioFromAddress);
+openStudioFromAddress();

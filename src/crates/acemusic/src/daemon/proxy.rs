@@ -45,7 +45,9 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
         .await;
     }
     // The tunnel forwards only these routes; settings and library routes stay local.
-    if !matches!(path, "/api/info" | "/api/sessions") && session_path(path).is_none() {
+    if !matches!(path, "/api/info" | "/api/sessions" | "/api/export/formats")
+        && session_path(path).is_none()
+    {
         return Reply::http_error(404).response().await;
     }
     if parts

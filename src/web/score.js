@@ -69,7 +69,11 @@ export function inspectABC(source, closed) {
   const notes = parsedNotes.filter((note) => closed || note.start + note.duration <= whole + 1e-7);
   const limit = Math.max(0, ...notes.map((note) => note.time + note.length), (whole || 0) * scale);
   const unit = source.match(/^L:\s*(\d+)\/(\d+)/m);
-  return {source,tracks,bars,notes,limit,scale,unit:unit ? Number(unit[1]) / Number(unit[2]) : 1/8};
+  // Whole notes in a bar of the metre, and in the first bar when it is a shorter pickup.
+  const bar = tune.getBarLength();
+  const first = tracks[0]?.bars[0]?.time || 0;
+  return {source,tracks,bars,notes,limit,scale,bar,pickup:first < bar - 1e-7 ? first : 0,
+    unit:unit ? Number(unit[1]) / Number(unit[2]) : 1/8};
 }
 
 // Notes and rests of every voice in the order the source writes them.
@@ -216,9 +220,10 @@ export class Score {
       c.fillStyle=colors.has((this.high-i)%12)?"#0a0a0a":"#111111";
       c.fillRect(0,i*stride,width,Math.ceil(stride));
     }
-    const beat=(this.model?.scale || 2)/4;
+    // A line where each bar starts: after the pickup, one for every bar of the metre.
+    const scale=this.model?.scale || 2, bar=(this.model?.bar || 1)*scale, lead=(this.model?.pickup || 0)*scale;
     c.strokeStyle="#262626"; c.lineWidth=1; c.beginPath();
-    for(let t=0;t<=this.duration;t+=4*beat) { const x=t/this.duration*width;c.moveTo(x,0);c.lineTo(x,height); }
+    for(let t=lead;t<=this.duration;t+=bar) { const x=t/this.duration*width;c.moveTo(x,0);c.lineTo(x,height); }
     c.stroke();
     for (const note of this.model?.notes || []) {
       const x=note.time/this.duration*width;

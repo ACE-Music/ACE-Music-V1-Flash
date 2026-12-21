@@ -30,6 +30,7 @@ Commands:
   list        List the song library
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
+  separate    Split a library song into stems with an audio.cpp separation model
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
   stop        Stop a song; keep models loaded (use service stop to exit the service)
@@ -339,7 +340,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
       --example <example>            Built-in example number or saved prompt ID
       --duration <duration>          Seconds, capped at 600 (model decides when omitted)
       --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
@@ -513,6 +514,32 @@ Options:
   -h, --help             Print help
 ```
 
+<a id="separate"></a>
+
+## separate
+
+```text
+Split a library song into stems with an audio.cpp separation model
+
+Usage: acemusic separate [OPTIONS] <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix or exact title
+
+Options:
+      --json             Print one JSON result
+  -q, --quiet            Suppress progress on stderr
+      --model <model>    Installed separation model ID; see --list
+  -o, --output <output>  Folder for one file per stem
+      --format <format>  Stem file format with -o (default flac) [possible values: flac, mp3, wav, m4a, opus]
+      --again            Separate again even if this song already has stems from the model
+      --list             List installed separation models and their licenses
+      --cancel           Cancel this song's running separation
+  -h, --help             Print help
+
+Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output.
+```
+
 <a id="ps"></a>
 
 ## ps
@@ -582,7 +609,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
   -h, --help                         Print help
 ```
 
@@ -604,7 +631,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
       --at <at>                      Seconds to keep
       --seed <seed>                  New sampling seed
   -h, --help                         Print help
@@ -628,7 +655,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
   -h, --help                         Print help
 ```
 

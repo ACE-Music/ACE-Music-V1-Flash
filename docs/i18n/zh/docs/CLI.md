@@ -18,6 +18,7 @@
 - [乐谱](#scores)
 - [暂停、继续、停止、重新生成](#pause-continue-stop-regenerate)
 - [翻唱](#covers)
+- [分轨](#stems)
 - [服务](#the-service)
 - [模型与本机配置](#models-and-this-computer)
 - [测速](#measure-speed)
@@ -246,6 +247,20 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 ```
 
 `--cover` 接受音频文件或曲库中的歌曲。翻唱歌曲与原曲时长相同；如果你没有提供歌词，也会沿用原曲歌词。SheetSage2 的设置方法见 [COVER.md](COVER.md)。
+
+<a id="stems"></a>
+
+## 分轨
+
+`separate` 用 audio.cpp 分离模型把曲库中的歌曲拆成分轨，并随歌曲保存。模型列表和安装方法见[分轨分离](AUDIOCPP.md#stem-separation)。
+
+```sh
+acemusic separate 71e7e6b0 --list                     # installed separation models and their licenses
+acemusic separate 71e7e6b0 -o stems/                  # separate, then save stems/<song>-vocals.flac and the rest
+acemusic separate 71e7e6b0 --model bs-roformer-sw --again
+```
+
+只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；使用 `--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，原有分轨会保留。`--json` 输出分轨、段落和耗时。网页的[分轨工作室](APP.md#the-studio)打开的是同一组分轨。
 
 <a id="the-service"></a>
 

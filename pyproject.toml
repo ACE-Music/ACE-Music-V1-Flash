@@ -59,6 +59,9 @@ yue2 = ["torch>=2.14", "tiktoken>=0.14"]
 step15 = ["torch>=2.14", "diffusers==0.43.0"]
 # The 1.0 lyric vocabulary uses tone-numbered Mandarin syllables.
 step10 = ["pypinyin>=0.53,<1"]
+# Singing synthesis in the Studio reads Mandarin lyrics as tone-numbered syllables. The
+# app installs it with the singing model (runtime::add_singing), not for everyone.
+singing = ["pypinyin>=0.53,<1"]
 # Managed ROCm installs obtain Torch from the AMD wheel set first.
 # Selecting the ordinary extras would pull CUDA Torch into that environment.
 yue2-rocm = ["tiktoken>=0.14"]

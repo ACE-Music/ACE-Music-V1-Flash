@@ -295,7 +295,8 @@ impl App {
                     &job.options["seed"],
                     &json!(job.id),
                 ]
-                .iter()
+                .into_iter()
+                .chain(job.song.get("comment"))
                 .any(|v| {
                     let raw = v
                         .as_str()
@@ -549,9 +550,92 @@ impl App {
                 job.song[key] = data[key].clone();
             }
         }
+        // The listener's own note on a song; an empty one removes it.
+        if let Some(comment) = data.get("comment") {
+            let comment = match comment {
+                Value::Null => String::new(),
+                value => text(value).trim().to_string(),
+            };
+            if comment.chars().count() > 4000 {
+                bail!("A comment must fit 4000 characters");
+            }
+            if let Some(song) = job.song.as_object_mut() {
+                if comment.is_empty() {
+                    song.remove("comment");
+                } else {
+                    song.insert("comment".into(), json!(comment));
+                }
+            }
+        }
         store.save(&job, vec![])?;
         let finished = self.root.join(id).join("cover-3.png").is_file();
         Ok(job.public_with_cover(finished)["song"].clone())
+    }
+
+    /// A new library song from a Studio mix of `source`'s tracks. It keeps the source's
+    /// description and lyrics, and `song.studio.from` names the song it was made from.
+    pub(super) fn save_version(&self, source: &str, title: &str, mix: Value) -> Result<Value> {
+        let original = self.store.lock().unwrap().get(source)?;
+        let id = new_id();
+        let directory = self.root.join(&id);
+        fs::create_dir_all(&directory)?;
+        let names: Vec<Value> = mix["tracks"]
+            .as_array()
+            .map(|tracks| {
+                tracks
+                    .iter()
+                    .map(|t| json!({"name": t["name"], "volume": t["volume"]}))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let made = self.engine().call(
+            "mixdown",
+            json!({"id": source, "target": id, "tracks": mix["tracks"], "samples": mix["samples"]}),
+        );
+        let made = match made {
+            Ok(made) => made,
+            Err(error) => {
+                let _ = fs::remove_dir_all(&directory);
+                return Err(error);
+            }
+        };
+        let samples = made["samples"].as_u64().context("Missing audio length")?;
+        let mut options = original.options.clone();
+        if let Some(map) = options.as_object_mut() {
+            map.remove("upload");
+        }
+        let mut song = original.song.clone();
+        song["title"] = json!(title);
+        song["studio"] = json!({"from": source, "tracks": names});
+        song["rating"] = Value::Null;
+        let job = Job {
+            id,
+            status: "complete".into(),
+            saved_status: "complete".into(),
+            enqueued: false,
+            loaded: true,
+            options: options.clone(),
+            input: options,
+            parameter_contract: json!({"schema":"studio"}),
+            song,
+            attempt: String::new(),
+            checkpoint: None,
+            samples,
+            saved_samples: samples,
+            group_key: String::new(),
+            capacity: 1,
+            updated: now(),
+            elapsed: 0.0,
+            intent: None,
+            engine_seq: 0,
+            reserved: false,
+        };
+        self.store.lock().unwrap().save(
+            &job,
+            vec![json!({"event":"audio","start":0,"end":samples,"sample_rate":48000,"retained":true}),
+                 json!({"event":"status","status":"complete","samples":samples})],
+        )?;
+        Ok(job.public())
     }
 
     pub(super) fn upload(&self, name: &str, workspace: &str, bytes: &[u8]) -> Result<Value> {

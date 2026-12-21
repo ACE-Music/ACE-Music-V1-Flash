@@ -334,6 +334,7 @@ pub fn onboarding(running: bool) -> Value {
     serde_json::json!({
         "running": running,
         "audio_models": crate::audio_models::cards(),
+        "rankings_date": crate::audio_catalog::rankings_date(),
         "audio_pin": acemusic::audio_install::PIN,
         "saved_engine": crate::audio_models::saved_engine(&settings),
         "hardware": hardware,

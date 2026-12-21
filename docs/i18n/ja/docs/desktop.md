@@ -24,7 +24,7 @@ ACE Music は、デスクトップクライアント、CLI、サービス、推�
 
 macOS でダウンロードが 0% のままなら、接続中のネットワークの「プロキシ」を確認してください。Finder から起動すると通常はターミナルのプロキシ変数を引き継がないため、モデルの取得には接続先のプロトコルに対応するシステム設定を使います。Hugging Face では「保護された Web プロキシ（HTTPS）」を確認して再試行します。ローカルサービスには直接接続します。
 
-デスクトップアプリは[モデル一覧](MODELS.md)をオフラインで表示します。「楽曲」「音声」「効果音」でカードを選び、「他のモデル」で検索します。音声などを生成する audio.cpp モデルの初回導入時に共通エンジンを取得して検証します。標準モデルとダウンロード専用のファイルには不要です。
+デスクトップアプリは[モデル一覧](MODELS.md)をオフラインで表示します。「モデルファイル」は 1 ページです。上に推奨の標準モデル、下に audio.cpp のモデル一覧があります。用途（楽曲、音声、ステム分離、声質変換など）で絞り込み、さらに機能・言語・サイズ・ライセンス・状態・ダウンロード済みかどうかで絞り込むか、検索します。並べ替えはおすすめ・人気順・新しい順・軽量順から選べます。人気度は元モデルの Hugging Face のいいね数（または GitHub スター）で、一覧の下に取得日を示します。音声などを生成する audio.cpp モデルの初回導入時に共通エンジンを取得して検証します。標準モデルとダウンロード専用のファイルには不要です。
 
 初回設定で audio.cpp の生成モデルを選ぶと Flash の初期選択が解除されます。両方必要なら Flash を再度選びます。タブを移動しても選択は残り、最初に起動するモデルを指定できます。モデルと設定はモデルフォルダーの `audio.cpp/` に保存されます。作成画面の下書きはタブごとに保持し、ライブラリとプレーヤーは共有します。
 
@@ -158,7 +158,7 @@ python src/tools/build_desktop.py --debug --no-bundle   # compile a local develo
 python src/tools/build_desktop.py                     # build native installers
 # Local Apple silicon trial with an offline catalog and a separate engine.
 python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
-  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/97ec89001d49"
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/b677fc9b7517"
 ```
 
 ローカル試用版はビルドした Mac のファイルを使います。初回導入まで `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` の `audio-metal-arm64-*.gz` を残します。配布時は `--audiocpp-local` を `--audiocpp-url "$HTTPS_RELEASE_DIRECTORY"` に替え、エンジンを別に署名し、生成された圧縮ファイルを同名で先に公開します。旧版のファイルも残します。取得時にモデル用トークンは送信せず、展開後に SHA-256 を確認します。
