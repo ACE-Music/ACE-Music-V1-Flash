@@ -3,11 +3,11 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use url::Url;
 
@@ -17,6 +17,37 @@ pub struct Progress {
     pub error: Option<String>,
     pub ready: bool,
     pub busy: bool,
+    /// Set when the service has not answered for a while and its model folder is one macOS
+    /// asks permission for: "downloads", "documents" or "desktop". The page says to allow it.
+    pub hint: Option<&'static str>,
+}
+
+/// How long a starting service may stay silent before the page suggests a macOS prompt.
+const SILENT: Duration = Duration::from_secs(5);
+
+/// The folder macOS asks about before an app may read inside it, when `models` is in one.
+/// A service reading its model folder there waits, silent, until the user answers.
+pub fn protected_folder(models: &Path, home: &Path) -> Option<&'static str> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    [
+        ("Downloads", "downloads"),
+        ("Documents", "documents"),
+        ("Desktop", "desktop"),
+    ]
+    .into_iter()
+    .find(|(name, _)| models.starts_with(home.join(name)))
+    .map(|(_, hint)| hint)
+}
+
+/// What answers on the service port.
+enum Answer {
+    Up(Value),
+    Down,
+    /// Something listens but has not answered: a service still starting, perhaps waiting
+    /// for a macOS permission prompt before it can read its model folder.
+    Silent,
 }
 
 pub struct Launcher {
@@ -26,6 +57,8 @@ pub struct Launcher {
     /// The service this client started, by its process: closing the window stops it. A
     /// service that was already running when the client connected is left alone.
     pub started: Mutex<Option<u32>>,
+    /// The model folder a slow start is judged by; None reads the saved settings.
+    pub models: Option<PathBuf>,
 }
 
 pub fn service_url(value: &str) -> Result<Url> {
@@ -66,6 +99,7 @@ impl Launcher {
             url,
             cli,
             started: Mutex::new(None),
+            models: None,
         })
     }
 
@@ -83,6 +117,15 @@ impl Launcher {
 
     /// What the music service on the port reports about itself, or None when none listens.
     fn running(&self) -> Result<Option<Value>> {
+        match self.answer()? {
+            Answer::Up(info) => Ok(Some(info)),
+            Answer::Down => Ok(None),
+            Answer::Silent => bail!("The local music service is not answering"),
+        }
+    }
+
+    /// Whether a service answers on the port, is silent, or nothing listens.
+    fn answer(&self) -> Result<Answer> {
         // Whether anything listens is asked first and briefly: Windows takes about two
         // seconds to refuse a closed local port, which is not a service that hangs.
         let listening = self
@@ -94,7 +137,7 @@ impl Launcher {
                 std::net::TcpStream::connect_timeout(address, Duration::from_secs(1)).is_ok()
             });
         if !listening {
-            return Ok(None);
+            return Ok(Answer::Down);
         }
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(5)))
@@ -110,13 +153,14 @@ impl Launcher {
                 ) {
                     bail!("The selected port is occupied by an unrecognized service");
                 }
-                Ok(Some(info))
+                Ok(Answer::Up(info))
             }
             Err(ureq::Error::Io(error))
                 if error.kind() == std::io::ErrorKind::ConnectionRefused =>
             {
-                Ok(None)
+                Ok(Answer::Down)
             }
+            Err(ureq::Error::Timeout(_)) => Ok(Answer::Silent),
             Err(error) => Err(error).context("Could not check the local music service"),
         }
     }
@@ -149,7 +193,17 @@ impl Launcher {
     }
 
     fn prepare(self: &Arc<Self>) -> Result<()> {
-        let running = self.running()?;
+        let begun = Instant::now();
+        let running = match self.answer()? {
+            Answer::Up(info) => Some(info),
+            Answer::Down => None,
+            Answer::Silent => {
+                // A service from an earlier start that is still starting, or waiting for a
+                // permission prompt: wait for it rather than start a second one.
+                self.line("The running service has not answered yet; waiting for it…");
+                return self.wait(begun, None);
+            }
+        };
         if running
             .as_ref()
             .is_some_and(|info| info["readiness"] != "failed")
@@ -181,26 +235,62 @@ impl Launcher {
             let result = acemusic::runtime::run(&mut command, &mut |line| launcher.line(line));
             let _ = sender.send(result);
         });
+        self.wait(begun, Some(receiver))
+    }
+
+    /// Wait until the service answers. `start` is the CLI starting it, when this client did.
+    /// While it stays silent past SILENT with its models in a folder macOS guards, the page
+    /// is told to mention the permission prompt.
+    fn wait(
+        &self,
+        begun: Instant,
+        start: Option<std::sync::mpsc::Receiver<Result<()>>>,
+    ) -> Result<()> {
         loop {
-            if self.probe()? {
-                self.mark_started();
-                self.progress.lock().unwrap().ready = true;
-                return Ok(());
+            match self.answer()? {
+                Answer::Up(_) => return self.connected(start.is_some()),
+                Answer::Down | Answer::Silent => {}
             }
+            if begun.elapsed() >= SILENT {
+                let hint = self.slow_start_hint();
+                self.progress.lock().unwrap().hint = hint;
+            }
+            let Some(receiver) = &start else {
+                thread::sleep(Duration::from_millis(300));
+                continue;
+            };
             match receiver.recv_timeout(Duration::from_millis(300)) {
                 Ok(result) => {
                     result?;
                     if !self.probe()? {
                         bail!("Service start finished but no service is reachable");
                     }
-                    self.mark_started();
-                    self.progress.lock().unwrap().ready = true;
-                    return Ok(());
+                    return self.connected(true);
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(error) => return Err(error.into()),
             }
         }
+    }
+
+    fn connected(&self, ours: bool) -> Result<()> {
+        if ours {
+            self.mark_started();
+        }
+        let mut state = self.progress.lock().unwrap();
+        state.hint = None;
+        state.ready = true;
+        Ok(())
+    }
+
+    /// The macOS-guarded folder holding the models, if the start is slow for that reason.
+    fn slow_start_hint(&self) -> Option<&'static str> {
+        let models = self.models.clone().or_else(|| {
+            acemusic::settings::read()["models"]
+                .as_str()
+                .map(PathBuf::from)
+        })?;
+        protected_folder(&models, &PathBuf::from(std::env::var_os("HOME")?))
     }
 
     /// Remember the service this client has just started, as the process it announced.
@@ -482,6 +572,7 @@ mod tests {
             // If prepare tries setup or launching another service, it must fail.
             cli: PathBuf::from("/missing-fixture-cli"),
             started: Mutex::new(None),
+            models: None,
         })
     }
 
@@ -509,6 +600,7 @@ mod tests {
             url: format!("http://{address}/").parse().unwrap(),
             cli,
             started: Mutex::new(None),
+            models: None,
         };
         let drain = Duration::from_millis(3600);
         let server = thread::spawn(move || {
@@ -574,6 +666,86 @@ mod tests {
     }
 
     #[test]
+    fn a_model_folder_macos_guards_is_named() {
+        let home = Path::new("/Users/someone");
+        let named = |folder: &str| protected_folder(&home.join(folder), home);
+        if cfg!(target_os = "macos") {
+            assert_eq!(named("Downloads/ace_music_weights"), Some("downloads"));
+            assert_eq!(named("Documents/models"), Some("documents"));
+            assert_eq!(named("Desktop"), Some("desktop"));
+        }
+        assert_eq!(named(".local/share/acemusic/models"), None);
+        assert_eq!(named("DownloadsArchive/models"), None);
+        assert_eq!(
+            protected_folder(Path::new("/Volumes/x/Downloads"), home),
+            None
+        );
+    }
+
+    #[test]
+    fn a_silent_service_is_waited_for_and_the_permission_prompt_is_mentioned() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        // A service that accepts connections but does not answer, as one waiting for macOS
+        // to let it read ~/Downloads does, until the test lets it.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let answer = Arc::new(AtomicBool::new(false));
+        let open = Arc::clone(&answer);
+        thread::spawn(move || {
+            let mut held = Vec::new();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = [0; 2048];
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(500)))
+                    .unwrap();
+                if !matches!(stream.read(&mut request), Ok(n) if n > 0) {
+                    continue;
+                }
+                if !open.load(Ordering::SeqCst) {
+                    held.push(stream);
+                    continue;
+                }
+                let body = r#"{"readiness":"warming"}"#;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let launcher = Arc::new(Launcher {
+            progress: Mutex::new(Progress::default()),
+            url: format!("http://{address}/").parse().unwrap(),
+            cli: PathBuf::from("/missing-fixture-cli"),
+            started: Mutex::new(None),
+            models: Some(
+                PathBuf::from(std::env::var_os("HOME").unwrap())
+                    .join("Downloads/ace_music_weights"),
+            ),
+        });
+        let waiting = Arc::clone(&launcher);
+        let worker = thread::spawn(move || waiting.prepare());
+        let expected = cfg!(target_os = "macos").then_some("downloads");
+        // The hint comes once the service has been silent for SILENT.
+        let until = Instant::now() + SILENT + Duration::from_secs(8);
+        while launcher.progress.lock().unwrap().hint.is_none() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(launcher.progress.lock().unwrap().hint, expected);
+        assert!(!launcher.progress.lock().unwrap().ready);
+        // The user allows access; the service answers and the page opens.
+        answer.store(true, Ordering::SeqCst);
+        worker.join().unwrap().unwrap();
+        let progress = launcher.progress.lock().unwrap();
+        assert!(progress.ready);
+        assert_eq!(progress.hint, None);
+        assert!(progress.lines.iter().any(|line| line.contains("waiting")));
+        // It was not started by this client: closing the window leaves it alone.
+        assert!(launcher.started.lock().unwrap().is_none());
+    }
+
+    #[test]
     fn a_closed_port_is_no_service_rather_than_an_error() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -583,6 +755,7 @@ mod tests {
             url: format!("http://{address}/").parse().unwrap(),
             cli: PathBuf::from("/missing-fixture-cli"),
             started: Mutex::new(None),
+            models: None,
         };
         assert!(!launcher.probe().unwrap());
     }
