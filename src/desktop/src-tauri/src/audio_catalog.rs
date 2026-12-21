@@ -354,7 +354,9 @@ fn add_package(
                 recipe["license"] = json!(license(family, id));
             }
             if kind == "asr" {
-                recipe["aligner"] = json!(root.join(ALIGNER.1));
+                // The service accepts only a plain relative name with "/", on every system.
+                let aligner = root.join(ALIGNER.1).to_string_lossy().replace('\\', "/");
+                recipe["aligner"] = json!(aligner);
             }
             recipe
         });
@@ -784,9 +786,10 @@ mod tests {
         let item = &items["cpp-asr-qwen3_asr_1_7b_q8_0"];
         let recipe = item.recipe.as_ref().unwrap();
         assert_eq!(recipe["kind"], "asr");
+        // The model path uses the system's separator; the aligner is always written with "/".
         assert_eq!(
-            recipe["path"],
-            "packages/Qwen3-ASR-1.7B-GGUF/qwen3-asr-1.7b-q8_0.gguf"
+            Path::new(recipe["path"].as_str().unwrap()),
+            Path::new("packages/Qwen3-ASR-1.7B-GGUF/qwen3-asr-1.7b-q8_0.gguf")
         );
         assert_eq!(
             recipe["aligner"],

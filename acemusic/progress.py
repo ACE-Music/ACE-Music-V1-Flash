@@ -111,7 +111,14 @@ class Progress:
             temp.unlink(missing_ok=True)
 
     def close(self):
-        self.path.unlink(missing_ok=True)
+        # Windows refuses to delete a file the service is reading at that moment. A file
+        # left behind is harmless: it is read only while a task runs, and the next replaces it.
+        for attempt in range(5):
+            try:
+                self.path.unlink(missing_ok=True)
+                return
+            except OSError:
+                time.sleep(0.05 * (attempt + 1))
 
 
 @contextmanager
