@@ -17,7 +17,7 @@
 | AMD GPU，Windows | 语言模型使用图捕获运行时，DiT 和音频解码器使用 PyTorch | 4 位语言模型占用 2.5 GiB，在 RX 9060 XT 上使用 ROCm 版 PyTorch 测得；无需编译 C++，也无需转换 GGUF。 |
 | AMD GPU，Linux | 语言模型使用 vLLM，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡。服务根据显卡容量设置 vLLM 的 KV 缓存大小和显存占用比例（16 GiB 显卡上分别为 2 GiB 和 0.5）；`--lm-backend nanovllm` 无需安装 ROCm 版 vLLM wheel 包即可运行。 |
 | 海光 DCU，Linux | 语言模型使用 vLLM 的 DTK 构建，DiT 和音频解码器使用 PyTorch | 64 GB 卡上权重 9.9 GB；`--lm-backend nanovllm` 无需安装 DTK 版 vLLM wheel 包即可运行。[步骤与精度](HYGON_DCU.md)。 |
-| 摩尔线程 GPU，Linux | 语言模型使用 vLLM 的 MUSA 构建，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡，并默认使用发布的 DSpark 草稿模型。在 MTT S5000 上语言模型权重 bfloat16 占用 3.95 GiB，FP8 占用 2.49 GiB，另有 2.9 GB 的草稿模型；无需编译 C++，也无需转换 GGUF。[步骤与精度](MUSA.md)。 |
+| 摩尔线程 GPU，Linux | 语言模型使用 vLLM 的 MUSA 构建，DiT 和音频解码器使用 PyTorch | 两个工作进程共用一张显卡，并默认使用发布的 DSpark 草稿模型。在 MTT S5000 上语言模型权重 INT4 占用 1.96 GiB、FP8 占用 2.49 GiB、bfloat16 占用 3.95 GiB，另有 2.9 GB 的草稿模型；无需编译 C++，也无需转换 GGUF。[步骤与精度](MUSA.md)。 |
 | 显存为 10 GB 的 NVIDIA GPU，Windows 或 Linux | 后端同上，启用 `ACEMUSIC_LOW_VRAM=1` 并使用 INT8 语言模型 | 在 RTX 3080 上同时占用 4.2 GiB + 4.2 GiB |
 | 显存为 8 GB 的 GPU | 后端同上，启用 `--staged` | 4.2 GiB，每次只运行一个工作进程（在 RTX 3080 上模拟测试） |
 | 其他配置：通过 Vulkan 使用其他 GPU，或使用 CPU | `--backend cpp`（需手动指定） | 在 M5 Max 上启用草稿模型时：语言模型使用 F16 占用 6.6 GB，8 位占用 4.9 GB，4 位占用 4.3 GB；DiT 和音频解码器自身合计占用 5.2 GB，另有最多 4.5 GB 的权重文件内存页，系统可按需回收。其他设备尚未测量。 |
@@ -26,7 +26,7 @@
 
 服务根据平台选择后端：Apple 芯片使用 MLX，其他平台使用 PyTorch，环境中有 vLLM 时会使用 vLLM。`--backend` 和 `--lm-backend` 可覆盖自动选择。C++ 打包流程会构建 Metal、Vulkan 和 CPU 工作进程可执行文件。`--lm-backend transformers` 使用原版 Transformers 运行语言模型，可在 Transformers 支持的任何设备上运行（通过 `--lm-device` 指定，默认依次选择 `cuda`、`mps`、`cpu`），替代 vLLM 或 MLX；这是一个速度较慢、适用范围广的基线，保留了 Transformers 自身的注意力后端选择机制。`--lm-backend nanovllm` 使用手写的 Qwen3.5 主干实现，解码步骤由单个捕获的 HIP 图执行（预填充使用 AOTriton，解码使用读取当前缓存长度的 Triton 内核），加载时将线性层权重打包为 4 位（`--bits 8` 使舍入结果更接近 bfloat16，`--bits 16` 则保留 bfloat16）；在 ROCm 下的 AMD GPU 上，这是最快的选项，在相同权重位宽下速度为 llama.cpp 的 1.2×，并保持相同的采样方案。Windows 上没有适用于 AMD GPU 的 vLLM 构建，因此服务会固定使用 `--lm-backend nanovllm`，无需编译 C++ 或转换 GGUF；Linux 上则固定使用 `--lm-backend vllm`，即下文安装的 ROCm wheel 包。设置 `ACEMUSIC_AUTO_CONFIG=0` 后，所有配置都由你决定；你也仍可按需选择 `--lm-backend nanovllm` 或 `cpp`。自动配置命令 `acemusic setup` 安装的是 CUDA 环境，因此遇到 AMD GPU 时会停止，并提示需要准备的环境（见[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)）；该安装方式已使用 CPython 3.14 x64、`torch 2.14.0+rocm10.1.0` 和 `rocm-sdk-*` 10.1.0 wheel 包验证。测量结果见后端 README。
 
-摩尔线程 GPU 没有自动配置方案，也没有 `acemusic setup` 路径：服务只识别 NVIDIA、Apple 和 AMD 显卡，因此遇到摩尔线程显卡会停止并指向[摩尔线程 GPU（MUSA）](MUSA.md)。该页说明如何在你自己的环境中用 pip 安装 PyTorch 的 MUSA 构建、vLLM 的 MUSA 构建和 MATE 算子库；本页不提供对应的 uv 或 requirements 步骤。请在该环境中设置 `ACEMUSIC_PYTHON`：服务会自行启动 vLLM 和 PyTorch，并默认使用 `drafter/` 中发布的草稿模型。该平台上 bfloat16 支持最好；FP8 也能运行，MTT S5000 不支持 INT4。
+摩尔线程 GPU 没有自动配置方案，也没有 `acemusic setup` 路径：服务只识别 NVIDIA、Apple 和 AMD 显卡，因此遇到摩尔线程显卡会停止并指向[摩尔线程 GPU（MUSA）](MUSA.md)。该页说明如何在你自己的环境中用 pip 安装 PyTorch 的 MUSA 构建、vLLM 的 MUSA 构建和 MATE 算子库；本页不提供对应的 uv 或 requirements 步骤。请在该环境中设置 `ACEMUSIC_PYTHON`：服务会自行启动 vLLM 和 PyTorch，并默认使用 `drafter/` 中发布的草稿模型。MTT S5000 支持 bfloat16、FP8 和 INT4（`lm-int4`）；搭配摩尔线程优化版 vLLM 构建中的原生 MP31 W4A16 内核时，INT4 速度最快且显存占用最小。
 
 原生客户端使用 uv 准备 Python 环境。开发者需要 Python 3.12 或更高版本（Windows vLLM 需要 3.13，Linux 或 Windows 上的 ROCm 需要 3.14）；构建 CLI 需要 Rust 1.89 或更高版本（桌面应用需要 1.90）。磁盘空间：四个模型目录约占 13 GB，此外还需为推理环境预留空间。
 

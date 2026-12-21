@@ -102,7 +102,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 - **품질.** YuE2 논문의 벤치마크인 WildSongBench에서 Flash는 가중치 공개 모델 중 가장 높은 SongBench 점수인 6.582를 기록해, 6.494를 기록한 YuE2를 앞섰습니다.
 - **제어.** Flash는 프롬프트 일치도도 가장 높습니다. Qwen3-Omni가 각 곡이 설명에 얼마나 잘 맞는지 평가하는 Q3O에서 4.791을 기록했습니다. YuE2 논문의 표에 수록된 온라인 서비스와 가중치 공개 시스템 중 이보다 높은 점수를 기록한 시스템은 없습니다.
-- **속도.** 측정한 모든 기기에서 재생 속도보다 빠르게 곡을 생성합니다. RTX 5090에서는 재생 속도의 8배, 16 GB Radeon에서는 1.2배입니다.
+- **속도.** 측정한 모든 기기에서 재생 속도보다 빠르게 곡을 생성합니다. MTT S5000에서는 재생 속도의 10.5배(RTX 5090에서는 8배), 16 GB Radeon에서는 1.2배입니다.
 
 [결과](docs/RESULTS.md)에는 YuE2 논문의 모든 행을 포함한 전체 표가 있습니다. [결과 재현](docs/REPRODUCE.md)에는 프롬프트, 시드, 평가 도구가 나와 있습니다.
 
