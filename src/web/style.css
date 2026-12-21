@@ -278,6 +278,9 @@ form { display:grid; gap:18px }
 .song-comment textarea { width:100%; max-width:72ch; min-height:4.5em; resize:vertical; line-height:1.6 }
 #song-comment-state { font-size:12px }
 .retake { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:end; margin-top:12px }
+.compare { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px }
+.compare button[aria-pressed=true] { color:var(--text); background:var(--hover) }
+#compare-status { color:var(--dim); font-size:12.5px }
 .retake button { grid-column:1/-1 }
 
 /* Folding panels */
