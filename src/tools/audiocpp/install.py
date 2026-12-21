@@ -26,6 +26,34 @@ SERVER = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
 VAD = Path("assets/framework/models/silero_vad")
 
 
+# Applied in this order at PIN (euler-constructor only off macOS). Each patch's first
+# line names the revision it was last checked against; src/tests/test_audiocpp_patches.py
+# fails when PIN moves past it, so a pin bump cannot silently drop one.
+PATCHES = ("euler-constructor.patch", "natural-duration.patch", "task-progress.patch")
+
+
+def checked_revision(patch):
+    """The audio.cpp commit a patch was last checked against, from its first line."""
+    match = re.match(r"Checked against audio\.cpp ([0-9a-f]{40})\n", (HERE / patch).read_text(encoding="utf-8"))
+    return match and match.group(1)
+
+
+def check_patches(revision, source=None):
+    """Apply every patch to a clean checkout of `revision`, in order; exit on the first failure."""
+    with tempfile.TemporaryDirectory(prefix="audiocpp-patches-") as temp:
+        def run(*command):
+            subprocess.run(command, cwd=temp, check=True, stdout=subprocess.DEVNULL)
+
+        run("git", "init", "-q")
+        run("git", "fetch", "-q", "--depth=1", str(source) if source else UPSTREAM, revision)
+        run("git", "checkout", "-q", "--detach", revision)
+        for patch in PATCHES:
+            if subprocess.call(["git", "apply", "--check", HERE / patch], cwd=temp):
+                raise SystemExit(f"{patch} does not apply to audio.cpp {revision}: update it, then its first line")
+            run("git", "apply", HERE / patch)
+            print(f"{patch} applies to {revision}")
+
+
 def write_notices(source, output, patches):
     """Preserve attribution for the server and vendored libraries in one file."""
     paths = sorted(
@@ -83,7 +111,7 @@ def build(args, target):
                 raise SystemExit("Could not apply the Flash natural-duration patch")
             else:
                 print("Flash patch does not apply. Unrestricted Flash requires natural_duration support.")
-        # Chunk counters for the Studio's progress bars (GET /v1/tasks/progress), until upstream has them.
+        # Chunk counters for the Studio's progress bars (GET /v1/tasks/progress); ACE Music's own patch.
         patch = HERE / "task-progress.patch"
         if not subprocess.call(["git", "apply", "--check", patch], cwd=source):
             run("git", "apply", patch)
@@ -189,7 +217,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--portable", action="store_true", help="Build a standalone desktop engine")
     parser.add_argument("--output", type=Path, help="Stage a desktop build in this directory")
-    parser.add_argument("--backend", required=True, choices=DEVICES)
+    parser.add_argument("--backend", choices=DEVICES)
+    parser.add_argument("--check-patches", action="store_true", help="Only check that ACE Music's patches apply to --revision")
     parser.add_argument("--revision", default=PIN, help="Full 40-character upstream Git commit")
     parser.add_argument("--build-id", help="Optional private build name for another device or model set")
     parser.add_argument("--source", type=Path, help="Trusted local Git checkout for an offline build")
@@ -200,6 +229,11 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         parser.error("Use a full lowercase commit SHA")
+    if args.check_patches:
+        check_patches(args.revision, args.source.resolve(strict=True) if args.source else None)
+        return
+    if args.backend is None:
+        parser.error("the following arguments are required: --backend")
     name = args.build_id or args.revision[:12]
     if not re.fullmatch("[A-Za-z0-9_-]{1,64}", name) or name == "external":
         parser.error("Invalid build ID")

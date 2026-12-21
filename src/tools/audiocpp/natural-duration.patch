@@ -1,3 +1,6 @@
+Checked against audio.cpp b677fc9b75177cc4cafb23a0912c0668f74039ee
+(install.py --check-patches; a test fails when PIN moves until this line does)
+
 diff --git a/model_specs/ace_music.json b/model_specs/ace_music.json
 index 2b3e73d2..16e02bca 100644
 --- a/model_specs/ace_music.json
