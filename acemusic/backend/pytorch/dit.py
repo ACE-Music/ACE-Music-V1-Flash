@@ -263,10 +263,8 @@ class AceMusicFlashDiT:
         return {"prefetch": True, "bytes": sum(size for _, size in ranges)}
 
     def _sync(self):
-        if is_gpu_type(self.device.type):
-            torch.cuda.synchronize(self.device)
-        elif self.device.type == "xpu":
-            torch.xpu.synchronize(self.device)
+        if is_gpu_type(self.device.type) or self.device.type == "xpu":
+            gpu_api(self.device.type).synchronize(self.device)
         elif self.device.type == "mps":
             torch.mps.synchronize()
 

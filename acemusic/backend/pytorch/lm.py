@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import closing
 import importlib.util
 from functools import partial
@@ -214,6 +215,9 @@ class AceMusicFlashLoopLM(LMStages):
 
     max_batch = MAX_NUM_SEQS
     concurrent_rows = True
+    musa = False
+    fast_abc = False
+    _vocab_slice = False
 
     def __init__(
         self,
@@ -291,11 +295,11 @@ class AceMusicFlashLoopLM(LMStages):
         if kv_cache_memory_bytes is None or gpu_memory_utilization is None:
             # vLLM's defaults (a 0.92 share, the cache from what is left) assume it owns the
             # card; the DiT and the decoder share it, so what was not given is sized to it.
-            import torch
-
+            from ...host.accelerator import gpu_api
             from ..vllm_budget import budget
 
-            kv_cache, share = budget(torch.cuda.get_device_properties(0).total_memory)
+            total_memory = gpu_api("musa" if self.musa else "cuda").get_device_properties(0).total_memory
+            kv_cache, share = budget(total_memory)
             kv_cache_memory_bytes = kv_cache if kv_cache_memory_bytes is None else kv_cache_memory_bytes
             gpu_memory_utilization = share if gpu_memory_utilization is None else gpu_memory_utilization
         options["kv_cache_memory_bytes"] = kv_cache_memory_bytes
@@ -352,6 +356,23 @@ class AceMusicFlashLoopLM(LMStages):
                     max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None
                 )
             )
+            self._vocab_slice = (
+                os.environ.get("ACEMUSIC_MUSA_VOCAB_SLICE", "1") != "0"
+                and hasattr(LogitsProcessor, "get_active_vocab_range")
+            )
+            if self._vocab_slice:
+                options["logits_processors"] = [
+                    f"{__package__}.musa.lm_processors:SlicedTextVocabLimit",
+                    f"{__package__}.musa.lm_processors:SlicedStageWindowPenalty",
+                ]
+            self.fast_abc = os.environ.get("ACEMUSIC_MUSA_FAST_ABC", "1") != "0"
+            if drafter is not None:
+                stops = contract.stop_token_ids(self.tokenizer)
+                music_end = max(self.last + 1, *(tid + 1 for tid in stops))
+                os.environ.setdefault(
+                    "VLLM_DSPARK_VOCAB_SLICES",
+                    f"{self.text_limit}:{music_end}:128,0:{self.text_limit}:64,0:{self.first}:64",
+                )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
             # The split embedding follows the stage of the request admitted last, so its
@@ -404,7 +425,7 @@ class AceMusicFlashLoopLM(LMStages):
         while True:
             try:
                 return future.result(timeout=ENGINE_CHECK_SECONDS)
-            except TimeoutError:
+            except (TimeoutError, FutureTimeoutError):
                 if self.dead:
                     future.cancel()
                     raise RuntimeError("The language model engine stopped; see lm.log for its error") from None
@@ -468,6 +489,7 @@ class AceMusicFlashLoopLM(LMStages):
         request_id = uuid4().hex
         seen = 0
         first_result = True
+        text_buf = self.decode(state["ids"]) if (self.fast_abc and stage != "music" and state["ids"]) else ""
         outputs = self.outputs(
             request_id,
             {"prompt_token_ids": prefix},
@@ -499,6 +521,16 @@ class AceMusicFlashLoopLM(LMStages):
                         )
                         state["music_tokens"].extend(codes)
                         emit("delta", stage=stage, ids=ids, music_tokens=codes)
+                    elif self.fast_abc:
+                        piece = self.decode(ids)
+                        if "\ufffd" in piece or (text_buf and "\ufffd" in text_buf[-2:]):
+                            text_buf = self.decode(state["ids"])
+                        else:
+                            text_buf += piece
+                        if stage == "abc" and "</abc>" in text_buf:
+                            emit("delta", stage=stage, ids=ids, text=text_buf[: text_buf.index("</abc>")])
+                            return "stop", "</abc>"
+                        emit("delta", stage=stage, ids=ids, text=text_buf)
                     else:
                         text = self.decode(state["ids"])
                         if stage == "abc":
@@ -547,9 +579,14 @@ class AceMusicFlashLoopLM(LMStages):
             params.update(stop_token_ids=sorted(stops), detokenize=False)
         elif stage == "abc":
             extra.update(ace_vocab_limit=self.text_limit)
-            params.update(stop=["</abc>"], include_stop_str_in_output=True)
+            if self.fast_abc:
+                params.update(detokenize=False)
+            else:
+                params.update(stop=["</abc>"], include_stop_str_in_output=True)
         else:
             stops = contract.stop_token_ids(self.tokenizer)
+            if self._vocab_slice and all(tid >= self.text_limit for tid in stops):
+                extra.update(ace_vocab_block=[0, self.text_limit - 1])
             params.update(stop_token_ids=sorted(stops), detokenize=False)
         if self.split_vocab:
             # Tells the model which rows of the embedding this request can emit.

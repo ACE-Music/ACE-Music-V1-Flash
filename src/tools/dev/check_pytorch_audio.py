@@ -52,21 +52,20 @@ def main():
         stage.add_argument("--device")
         stage.add_argument("--min-snr-db", type=float, help="fail below this reference-specific SNR")
     args = parser.parse_args()
-    from acemusic.backend.pytorch.worker import select_device
+    from acemusic.backend.pytorch.worker import audio_classes, select_device
 
     device = select_device(args.device)
+    dit_cls, decoder_cls = audio_classes(device)
     details = {}
     if args.stage == "dit":
         import torch
-
-        from acemusic.backend.pytorch.dit import AceMusicFlashDiT
 
         request = json.loads(args.request.read_text())
         music_tokens = request["music_tokens"]
         sampler = request.get("sampler", "ab3")
         from acemusic.solver import default_steps
 
-        model = AceMusicFlashDiT(args.assets, device)
+        model = dit_cls(args.assets, device)
         result, details = model.generate(
             music_tokens,
             request["condition"],
@@ -81,10 +80,8 @@ def main():
         )
         shape = (len(music_tokens), 128)
     else:
-        from acemusic.backend.pytorch.audio_decoder import AceMusicFlashAudioDecoder
-
         latent = np.load(args.latent, allow_pickle=False)
-        model = AceMusicFlashAudioDecoder(args.assets, device)
+        model = decoder_cls(args.assets, device)
         result = model.decode(latent)
         shape = (len(latent) * SAMPLES_PER_FRAME, 2)
     actual = result.float().cpu().numpy()
