@@ -261,6 +261,36 @@ class SingingTest(unittest.TestCase):
 
 
 class ProgressTest(unittest.TestCase):
+    def test_the_count_says_its_unit_and_when_it_last_moved(self):
+        from unittest import mock
+        from acemusic import progress
+
+        with TemporaryDirectory() as folder:
+            clock = iter(range(100, 200))
+            with mock.patch.object(progress.time, "time", lambda: next(clock)):
+                tracked = progress.Progress(Path(folder) / "p.json", "svs", [("notes", 1)])
+                tracked.step("notes")
+                tracked.chunks(0, 4, "transcribe", "phase")
+                moved = tracked.advanced
+                # The watcher asks twice a second; an unchanged count is not progress.
+                tracked.chunks(0, 4, "transcribe", "phase")
+                tracked.chunks(0, 4, "transcribe", "phase")
+                self.assertEqual(tracked.advanced, moved)
+                snapshot = tracked.snapshot()
+                self.assertEqual(snapshot["unit"], "phase")
+                self.assertGreater(snapshot["updated"], snapshot["advanced"])
+                tracked.chunks(1, 4, "transcribe", "phase")
+                self.assertGreater(tracked.advanced, moved)
+                tracked.chunks(2, 30, "sing")
+                self.assertEqual(tracked.snapshot()["unit"], "chunk")
+
+    def test_rosvot_counts_phases_and_other_models_count_chunks(self):
+        from acemusic.backend import audiocpp
+
+        self.assertIn("rosvot", audiocpp.PHASED)
+        for family in ("htdemucs", "deformer", "muscriptor", "seed_vc", "soulx_singer", "qwen3_asr"):
+            self.assertNotIn(family, audiocpp.PHASED)
+
     def test_steps_share_the_bar_and_the_file_goes_when_the_task_ends(self):
         import json
         from acemusic import progress

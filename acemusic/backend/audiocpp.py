@@ -334,15 +334,20 @@ def write_input(pcm, rate, path, channels=2):
     return path
 
 
+# Families whose counter is a fixed list of stages, not chunks of the audio: ROSVOT reports
+# its four phases. Their counts fill the bar but give no estimate of the time left.
+PHASED = {"rosvot"}
+
+
 class Watcher(threading.Thread):
     """Copy the server's chunk counter of the running task into the task's progress.
 
     An engine without the progress route answers 404 once, and nothing more is asked.
     """
 
-    def __init__(self, server, progress, every=0.5):
+    def __init__(self, server, progress, every=0.5, unit="chunk"):
         super().__init__(daemon=True)
-        self.server, self.progress, self.every = server, progress, every
+        self.server, self.progress, self.every, self.unit = server, progress, every, unit
         self.stopped = threading.Event()
 
     def run(self):
@@ -360,7 +365,9 @@ class Watcher(threading.Thread):
             runs = [r for r in state.get("data") or [] if isinstance(r, dict) and r.get("model") == "output"]
             if runs and isinstance(runs[0].get("total"), int) and runs[0]["total"] > 0:
                 stage = runs[0].get("stage")
-                self.progress.chunks(runs[0].get("done") or 0, runs[0]["total"], stage if isinstance(stage, str) else None)
+                self.progress.chunks(
+                    runs[0].get("done") or 0, runs[0]["total"], stage if isinstance(stage, str) else None, self.unit
+                )
 
     def stop(self):
         self.stopped.set()
@@ -386,7 +393,7 @@ def run(config, binary, request, started=None, limit=4 * MAX_REPLY, optional=())
             options = {k: v for k, v in request["options"].items() if k not in optional or k in params}
             request = {**request, "options": options}
         if (progress := current()) is not None:
-            watcher = Watcher(server, progress)
+            watcher = Watcher(server, progress, unit="phase" if config.get("family") in PHASED else "chunk")
             watcher.start()
         with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
             packet = response.read(limit + 1)

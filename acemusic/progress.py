@@ -34,6 +34,11 @@ class Progress:
         self.stage = None
         self.outer = (0, 1)
         self.lead = None
+        # "chunk" for chunks, windows or segments of the audio, which take about the same
+        # time each; "phase" for a model's fixed stages, which do not, so nothing is
+        # estimated from them. `advanced` is when the count last moved.
+        self.unit = None
+        self.advanced = self.started
 
     def step(self, name, lead=None):
         """Begin a step named in the list; its chunks start again from zero.
@@ -44,8 +49,8 @@ class Progress:
         """
         with self.lock:
             self.index = self.steps.index(name)
-            self.step_started = time.time()
-            self.done = self.total = self.stage = None
+            self.step_started = self.advanced = time.time()
+            self.done = self.total = self.stage = self.unit = None
             self.outer = (0, 1)
             self.lead = lead
             self._write()
@@ -55,13 +60,18 @@ class Progress:
         with self.lock:
             self.outer = (index, max(count, 1))
             self.done = self.total = None
+            self.advanced = time.time()
             self._write()
 
-    def chunks(self, done, total, stage=None):
-        """The model has finished `done` of `total` chunks of the current piece."""
+    def chunks(self, done, total, stage=None, unit="chunk"):
+        """The model has finished `done` of `total` chunks (or phases) of the current piece."""
         with self.lock:
             if total and total > 0:
-                self.done, self.total = max(0, min(int(done), int(total))), int(total)
+                counted = max(0, min(int(done), int(total))), int(total)
+                if counted != (self.done, self.total) or (stage or self.stage) != self.stage:
+                    self.advanced = time.time()
+                self.done, self.total = counted
+                self.unit = unit
             self.stage = stage or self.stage
             self._write()
 
@@ -99,6 +109,8 @@ class Progress:
             "fraction": self.fraction(),
             "started": round(self.started, 3),
             "step_started": round(self.step_started, 3),
+            "unit": self.unit,
+            "advanced": round(self.advanced, 3),
             "updated": round(time.time(), 3),
         }
 

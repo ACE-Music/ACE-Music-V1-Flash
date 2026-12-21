@@ -155,7 +155,21 @@ export function progressView(progress) {
   const elapsed = Math.max(0, (progress.updated || 0) - (progress.started || 0));
   // An estimate needs some measured work: two chunks, a later piece, or a later step.
   const measured = (progress.done || 0) >= 2 || (progress.piece || 1) >= 2 || (progress.step_index || 0) > 0;
-  const left = fraction !== null && fraction >= 0.03 && fraction < 1 && measured ? elapsed * (1 - fraction) / fraction : null;
+  // It is made from chunks of the audio counted in this step, never from a model's phases
+  // nor before the step has counted anything, and only while the count moves: it is taken
+  // at the last count and runs down from there, so it never grows while the page waits. A
+  // count that has not moved for twice its usual time, or 10 s, shows the time elapsed
+  // instead. A service without `advanced` counts as just moved.
+  const advanced = typeof progress.advanced === "number" ? progress.advanced : progress.updated || 0;
+  const since = Math.max(0, (progress.updated || 0) - advanced);
+  const atCount = Math.max(0, advanced - (progress.started || 0));
+  const perChunk = progress.done ? Math.max(0, advanced - (progress.step_started || progress.started || 0)) / progress.done : 0;
+  const moving = since <= Math.max(10, 2 * perChunk);
+  // `unit` is null while the current step has counted nothing yet; an older service sends none.
+  const chunks = progress.unit === "chunk" || progress.unit === undefined;
+  const left = fraction !== null && fraction >= 0.03 && fraction < 1 && measured && chunks && moving
+    ? Math.max(0, atCount * (1 - fraction) / fraction - since)
+    : null;
   return {
     percent: fraction === null ? null : Math.round(fraction * 100),
     step: progress.step || null,
