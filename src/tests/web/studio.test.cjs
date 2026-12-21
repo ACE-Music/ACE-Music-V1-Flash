@@ -32,6 +32,18 @@ test('solo wins, mute silences and the selection plays only in stems mode', asyn
   assert.deepEqual(stemGains(none, 'stems'), [1, 0.3], 'no selection plays every stem');
 });
 
+test('a save keeps the stem mix unless a heard track is playing edited notes', async () => {
+  const { saveChoice } = await load();
+  const audio = [{ name: 'drums', mode: 'audio' }, { name: 'bass', mode: 'audio' }];
+  assert.deepEqual(saveChoice(audio, [1, 0]), { kind: 'stems', tracks: [{ name: 'drums', volume: 1 }] });
+  const notes = [{ name: 'piano', mode: 'midi', notes: [{ pitch: 60 }] }, { name: 'drums', mode: 'audio' }];
+  assert.deepEqual(saveChoice(notes, [0.5, 1]), { kind: 'rendered' });
+  assert.deepEqual(saveChoice([{ name: 'piano', mode: 'midi', notes: [] }], [1]), {
+    kind: 'stems', tracks: [{ name: 'piano', volume: 1 }],
+  });
+  assert.equal(saveChoice(audio, [0, 0]).kind, 'empty');
+});
+
 test('waveform peaks keep the extremes of each column', async () => {
   const { peaks } = await load();
   const left = Float32Array.from([0, 0.5, -0.25, 0, 0, 0, 0.1, -0.9]);
