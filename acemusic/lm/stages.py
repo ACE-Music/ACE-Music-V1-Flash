@@ -56,6 +56,39 @@ class Cancel:
             self.path.touch()
 
 
+class _HoldEvent:
+    """Thread-safe flag supporting both ``wait`` and polling-free ``wait_clear``."""
+
+    def __init__(self):
+        self._cond = Condition()
+        self._flag = False
+
+    def is_set(self) -> bool:
+        return self._flag
+
+    def set(self):
+        with self._cond:
+            self._flag = True
+            self._cond.notify_all()
+
+    def clear(self):
+        with self._cond:
+            self._flag = False
+            self._cond.notify_all()
+
+    def wait(self, timeout=None) -> bool:
+        with self._cond:
+            if not self._flag:
+                self._cond.wait_for(lambda: self._flag, timeout=timeout)
+            return self._flag
+
+    def wait_clear(self, timeout=None) -> bool:
+        with self._cond:
+            if self._flag:
+                self._cond.wait_for(lambda: not self._flag, timeout=timeout)
+            return not self._flag
+
+
 class Controls:
     """Pause, resume and cancel messages from the coordinator, applied as they arrive.
 
@@ -65,7 +98,7 @@ class Controls:
     """
 
     def __init__(self):
-        self.hold = Event()
+        self.hold = _HoldEvent()
         self.lock = Lock()
         self.cancels = {}
         self.early = set()
