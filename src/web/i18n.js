@@ -511,6 +511,15 @@ const TEXT = {
     "profile.genre.metal": "金属",
     "profile.genre.hip_hop": "嘻哈",
     "profile.genre.regional": "地区音乐",
+    "studio.import_midi_title": "导入 MIDI 乐谱",
+    "studio.import_mxl_title": "导入 MusicXML 乐谱",
+    "studio.err_midi_header": "无效的 MIDI 文件头 (缺少 MThd)",
+    "studio.err_midi_smpte": "暂不支持 SMPTE 时间码格式的 MIDI",
+    "studio.err_midi_empty": "MIDI 文件中未检测到有效音符轨道",
+    "studio.err_mxl_parser": "当前环境缺少 DOMParser",
+    "studio.err_mxl_xml": "MusicXML 解析失败：XML 格式无效",
+    "studio.err_mxl_part": "MusicXML 中未找到 <part> 声部",
+    "studio.err_mxl_empty": "MusicXML 中未检测到有效音符"
   },
   en: {
     "lora.community": "Browse community ↗",
@@ -1021,6 +1030,15 @@ const TEXT = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip Hop",
     "profile.genre.regional": "Regional Music",
+    "studio.import_midi_title": "Imported MIDI Score",
+    "studio.import_mxl_title": "Imported MusicXML Score",
+    "studio.err_midi_header": "Invalid MIDI header (missing MThd)",
+    "studio.err_midi_smpte": "SMPTE timecode MIDI is not supported",
+    "studio.err_midi_empty": "No valid note tracks found in MIDI file",
+    "studio.err_mxl_parser": "DOMParser is unavailable in this environment",
+    "studio.err_mxl_xml": "MusicXML parse failed: invalid XML",
+    "studio.err_mxl_part": "No <part> element found in MusicXML",
+    "studio.err_mxl_empty": "No valid notes found in MusicXML"
   },
 };
 
