@@ -60,7 +60,7 @@ cd ACE-Music-V1-Flash
 | マシン | コマンド |
 | --- | --- |
 | Apple silicon搭載 Mac | `uv sync --extra mlx` |
-| NVIDIA GPU 搭載 Linux | `uv sync --extra pytorch --extra vllm` |
+| NVIDIA GPU 搭載 Linux | `uv sync --managed-python --extra pytorch --extra vllm`（システムの Python を使う場合は、vLLM の Triton 用にヘッダー（`python3-dev` など）も必要です） |
 | NVIDIA GPU 搭載 Windows | `uv sync --extra vllm`（Python 3.13） |
 | AMD GPU 搭載 Linux | 以下の 3 つのコマンド（Python 3.14） |
 | AMD GPU 搭載 Windows | 後述の [Windows での AMD GPU](#amd-gpu-on-windows) を参照（Python 3.14） |

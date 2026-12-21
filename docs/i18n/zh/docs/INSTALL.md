@@ -60,7 +60,7 @@ cd ACE-Music-V1-Flash
 | 电脑 | 命令 |
 | --- | --- |
 | 搭载 Apple 芯片的 Mac | `uv sync --extra mlx` |
-| 配有 NVIDIA GPU 的 Linux | `uv sync --extra pytorch --extra vllm` |
+| 配有 NVIDIA GPU 的 Linux | `uv sync --managed-python --extra pytorch --extra vllm`（若用系统 Python，还需安装其头文件，例如 `python3-dev`，供 vLLM 的 Triton 编译） |
 | 配有 NVIDIA GPU 的 Windows | `uv sync --extra vllm`（Python 3.13） |
 | 配有 AMD GPU 的 Linux | 下方三条命令（Python 3.14） |
 | 配有 AMD GPU 的 Windows | 见下文[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)（Python 3.14） |

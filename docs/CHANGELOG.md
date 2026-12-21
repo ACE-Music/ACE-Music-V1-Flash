@@ -6,6 +6,18 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.3.3
+
+- **The Studio** splits any finished song in the library into stems and lets you work on them. Choose from HTDemucs (4 or 6 stems), BS-RoFormer, Mel-Band RoFormer, DBS (music, speech and effects) and DeFormer (12 stems). Then transcribe a track to MIDI and edit it in a piano roll, transcribe the vocal's lyrics, change the vocal's voice, or replace it with synthesized singing on new words. Export a track, the mix or the notes, or save the result as a new song. The models run through audio.cpp; install them from Setup, where each one shows its license. See [The Studio](APP.md#the-studio).
+- Long Studio tasks show a progress bar that counts the model's chunks and estimates the time left, and **Cancel** stops them within a second. Stems are kept with the song as Opus.
+- On macOS, the downloaded app is no longer reported as damaged. macOS asks once to confirm opening it (**Open Anyway** in Privacy & Security). If macOS is asking for access to a model folder in Downloads, Documents or Desktop, the loading screen now says so.
+- The desktop window reopens at its last size and position.
+- Reference song takes an upload button, dropped WAV and other audio files, and a pasted or dropped ABC score, which is kept across reloads.
+- Export the score as ABC text or as the drawn staff. Scores in 6/8 and cut time play at the tempo they state, and the piano roll draws its bar lines in the score's metre.
+- When the model chooses them, the plan's tempo, key and metre follow its own score. Moving a score to another key keeps chord spellings, key modifiers, repeat bars and inline voices valid.
+- Each song in the library can have a comment, which library search also finds.
+- When vLLM's engine stops, the song ends with an error instead of waiting forever. A missing tinytag is reported by name. A native install checks that a Python found next to it can run ACE Music before skipping runtime setup.
+
 ## 0.3.2
 
 - Playback and WAV, FLAC and MP3 exports interpolate corrupt stretches of up to 100 ms per channel. Longer gaps report their location. The original recording stays intact.
