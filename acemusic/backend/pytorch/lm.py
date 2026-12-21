@@ -9,7 +9,7 @@ from functools import partial
 import os
 from pathlib import Path
 from threading import Lock, Thread
-from time import perf_counter, sleep
+from time import perf_counter
 from uuid import uuid4
 
 from ...host.windows_cache import configure_vllm_cache
@@ -443,8 +443,7 @@ class AceMusicFlashLoopLM(LMStages):
             if self.controls.hold.is_set():
                 self.call(self.engine.pause_generation(mode="keep", clear_cache=False))
                 try:
-                    while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
-                        sleep(0.005)
+                    self.controls.hold.wait_clear(timeout=PAUSE_LIMIT_SECONDS)
                 finally:
                     self.call(self.engine.resume_generation())
         self.paused_seconds += perf_counter() - now
