@@ -4,6 +4,7 @@ import {Score} from "/score.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
+import {initLrcSync} from "/lrc-sync.js";
 
 const $ = (id) => document.getElementById(id);
 const STATES = ["idle","queued","running","pausing","paused","stopped","complete","failed"];
@@ -225,6 +226,7 @@ function showAudio(state, position, frontier) {
   buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);
+  lrcSync.onPosition(position);
 }
 
 function showScore(state, position, frontier) {
@@ -1390,7 +1392,15 @@ function showLyrics() {
   if(editable) $("song-caption").textContent=(active.options.caption||"").trim();
   const lyrics=active ? (active.options.lyrics||"").trim() : "";
   $("song-lyrics").textContent=lyrics||(editable?"":active?t("now.no_lyrics"):"");
+  lrcSync.onSession(active?.id, lyrics, player.frontier);
 }
+const lrcSync = initLrcSync({
+  $, t, api, error, clock,
+  getActiveId: () => active?.id,
+  getPosition: () => player.position || 0,
+  getDuration: () => player.frontier || 0,
+  seekTo: (sec) => player.seek(sec),
+});
 for(const [id,key] of [["song-caption","caption"],["song-lyrics","lyrics"]]) {
   $(id).addEventListener("blur",async()=>{
     if(!active?.options?.upload) return;

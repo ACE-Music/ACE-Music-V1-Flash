@@ -1009,6 +1009,21 @@ fn session_route(
                 result
             }
         }
+        ("GET", "lrc") => {
+            let lrc = std::fs::read_to_string(directory.join("lyrics.lrc")).ok();
+            json!({ "lrc": lrc })
+        }
+        ("POST", "lrc") => {
+            let lrc_path = directory.join("lyrics.lrc");
+            let lrc = data["lrc"].as_str().unwrap_or("");
+            if lrc.trim().is_empty() {
+                let _ = std::fs::remove_file(&lrc_path);
+                json!({ "ok": true, "lrc": Value::Null })
+            } else {
+                std::fs::write(&lrc_path, lrc.as_bytes())?;
+                json!({ "ok": true, "lrc": lrc })
+            }
+        }
         ("GET", _) => job.public(),
         _ => bail!("Not found"),
     };
@@ -1035,6 +1050,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "song"
                     | "cover"
                     | "score"
+                    | "lrc"
             ) =>
         {
             (id, action)
@@ -1043,4 +1059,19 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
         None => (remainder, ""),
     };
     valid_id(id).then_some((id, action))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_path;
+
+    #[test]
+    fn session_path_accepts_lrc_route() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            session_path(&format!("/api/sessions/{id}/lrc")),
+            Some((id, "lrc"))
+        );
+        assert_eq!(session_path("/api/sessions/../lrc"), None);
+    }
 }
