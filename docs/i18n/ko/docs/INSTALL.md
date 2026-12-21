@@ -60,7 +60,7 @@ cd ACE-Music-V1-Flash
 | 컴퓨터 | 명령 |
 | --- | --- |
 | Apple silicon Mac | `uv sync --extra mlx` |
-| NVIDIA GPU를 사용하는 Linux | `uv sync --extra pytorch --extra vllm` |
+| NVIDIA GPU를 사용하는 Linux | `uv sync --managed-python --extra pytorch --extra vllm` (시스템 Python을 쓰면 vLLM의 Triton을 위해 `python3-dev` 같은 헤더도 필요합니다) |
 | NVIDIA GPU를 사용하는 Windows | `uv sync --extra vllm`(Python 3.13) |
 | AMD GPU를 사용하는 Linux | 아래 명령 세 개(Python 3.14) |
 | AMD GPU를 사용하는 Windows | 아래 [Windows에서 AMD GPU 사용](#amd-gpu-on-windows) 참조(Python 3.14) |

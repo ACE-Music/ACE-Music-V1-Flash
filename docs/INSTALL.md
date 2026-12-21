@@ -54,7 +54,7 @@ Then install the part that matches your machine. With [uv](https://docs.astral.s
 | Machine | Command |
 | --- | --- |
 | Mac with Apple silicon | `uv sync --extra mlx` |
-| Linux with an NVIDIA GPU | `uv sync --extra pytorch --extra vllm` |
+| Linux with an NVIDIA GPU | `uv sync --managed-python --extra pytorch --extra vllm` (a system Python also needs its headers, such as `python3-dev`, for vLLM's Triton) |
 | Windows with an NVIDIA GPU | `uv sync --extra vllm` (Python 3.13) |
 | Linux with an AMD GPU | the three commands below (Python 3.14) |
 | Windows with an AMD GPU | [AMD GPU on Windows](#amd-gpu-on-windows) below (Python 3.14) |
