@@ -276,11 +276,11 @@ def processes(theme):
 # One row per machine from the README speed table: (machine, setup, first audio s, its deviation,
 # real-time factor, its deviation, and the same four numbers with a score when both were measured).
 # Streaming, one song at a time.
-# The S5000, the H20, the A800, the M5 Max and the RX 9070 XT were run with a score; their plain
-# numbers are that run with the time of the score stage taken out (2.98 s, 1.44 s, 2.71 s,
-# 4.57 s and 14.95 s), so they have no deviation.
+# The S5000 (FP8 DiT MLP + FP16 decoder), the H20, the A800, the M5 Max and the RX 9070 XT were
+# run with a score; their plain numbers are that run with the time of the score stage taken out
+# (2.98 s, 1.44 s, 2.71 s, 4.57 s and 14.95 s), so they have no deviation.
 SPEED = (
-    ("MTT S5000, 80 GB", "vLLM, FP8, MUSA", 2.9, None, 0.095, None, (5.9, 0.111)),
+    ("MTT S5000, 80 GB", "vLLM FP8, FP8 DiT MLP + FP16 decoder", 2.9, None, 0.095, None, (5.9, 0.111)),
     ("NVIDIA H20", "vLLM, INT4", 4.4, None, 0.116, None, (5.9, 0.123)),
     ("RTX 5090, 32 GB", "vLLM, INT4", 4.4, 0.3, 0.127, 0.010, (7.0, 0.150)),
     ("NVIDIA A800, 80 GB", "vLLM, INT4", 5.3, None, 0.159, None, (8.0, 0.172)),

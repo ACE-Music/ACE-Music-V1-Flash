@@ -11,26 +11,40 @@ import unittest
 from unittest import mock
 
 HAVE_TORCH = importlib.util.find_spec("torch") is not None
+HAVE_TRITON = importlib.util.find_spec("triton") is not None
 
 
 class MusaPluginTests(unittest.TestCase):
-    def test_mp31_w4a16_kernel_satisfies_musa_int4_check(self):
-        from acemusic.backend.pytorch import lm_plugin
-
-        fake_mod = types.ModuleType("vllm.model_executor.kernels.linear.mixed_precision.musa_w4a16")
-        fake_mod.MusaMP31W4A16LinearKernel = object
-        modules = {
+    def _patch_vllm_kernels(self, mp31_types, triton_types=()):
+        scalar_mod = types.ModuleType("vllm.scalar_type")
+        scalar_mod.scalar_types = types.SimpleNamespace(uint4="uint4", uint4b8="uint4b8")
+        mp31_mod = types.ModuleType("vllm.model_executor.kernels.linear.mixed_precision.musa_w4a16")
+        mp31_mod.MusaMP31W4A16LinearKernel = types.SimpleNamespace(SUPPORTED_QUANT_TYPES=mp31_types)
+        triton_mod = types.ModuleType("vllm.model_executor.kernels.linear.mixed_precision.triton_w4a16")
+        triton_mod.TRITON_W4A16_SUPPORTED_QUANT_TYPES = triton_types
+        return {
             "vllm": types.ModuleType("vllm"),
+            "vllm.scalar_type": scalar_mod,
             "vllm.model_executor": types.ModuleType("vllm.model_executor"),
             "vllm.model_executor.kernels": types.ModuleType("vllm.model_executor.kernels"),
             "vllm.model_executor.kernels.linear": types.ModuleType("vllm.model_executor.kernels.linear"),
             "vllm.model_executor.kernels.linear.mixed_precision": types.ModuleType(
                 "vllm.model_executor.kernels.linear.mixed_precision"
             ),
-            "vllm.model_executor.kernels.linear.mixed_precision.musa_w4a16": fake_mod,
+            "vllm.model_executor.kernels.linear.mixed_precision.musa_w4a16": mp31_mod,
+            "vllm.model_executor.kernels.linear.mixed_precision.triton_w4a16": triton_mod,
         }
-        with mock.patch.dict(sys.modules, modules):
+
+    def test_mp31_w4a16_kernel_satisfies_musa_int4_check(self):
+        from acemusic.backend.pytorch import lm_plugin
+
+        with mock.patch.dict(sys.modules, self._patch_vllm_kernels(("uint4", "uint4b8"))):
             self.assertTrue(lm_plugin._musa_w4a16_kernel_covers_int4())
+        # Missing either zero-point form must not satisfy the check without a fallback kernel.
+        with mock.patch.dict(sys.modules, self._patch_vllm_kernels(("uint4b8",))):
+            self.assertFalse(lm_plugin._musa_w4a16_kernel_covers_int4())
+        with mock.patch.dict(sys.modules, self._patch_vllm_kernels(("uint4",))):
+            self.assertFalse(lm_plugin._musa_w4a16_kernel_covers_int4())
 
 
 class MusaSamplingParamsTests(unittest.TestCase):
@@ -120,6 +134,7 @@ class SlicedVocabProcessorTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_TORCH, "torch is not installed")
 class MusaSolverTimesTests(unittest.TestCase):
+    @unittest.skipUnless(HAVE_TRITON, "triton is not installed")
     def test_solver_times_match_flow_sample_for_every_sampler(self):
         import torch
         from acemusic.backend.pytorch.dit_sampling import flow_sample

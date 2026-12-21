@@ -33,11 +33,17 @@ def _musa_w4a16_kernel_covers_int4():
     export stores ``uint4b8`` and no zeros.
     """
     try:
+        from vllm.scalar_type import scalar_types
+    except ImportError:
+        return False
+    required = {scalar_types.uint4, scalar_types.uint4b8}
+    try:
         from vllm.model_executor.kernels.linear.mixed_precision.musa_w4a16 import (
             MusaMP31W4A16LinearKernel,
         )
 
-        if MusaMP31W4A16LinearKernel is not None:
+        supported = set(getattr(MusaMP31W4A16LinearKernel, "SUPPORTED_QUANT_TYPES", ()))
+        if required.issubset(supported):
             return True
     except ImportError:
         pass
@@ -45,11 +51,10 @@ def _musa_w4a16_kernel_covers_int4():
         from vllm.model_executor.kernels.linear.mixed_precision.triton_w4a16 import (
             TRITON_W4A16_SUPPORTED_QUANT_TYPES,
         )
-        from vllm.scalar_type import scalar_types
     except ImportError:
         return False
     supported = set(TRITON_W4A16_SUPPORTED_QUANT_TYPES)
-    return {scalar_types.uint4, scalar_types.uint4b8}.issubset(supported)
+    return required.issubset(supported)
 
 
 def allow_musa_quantization():

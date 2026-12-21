@@ -104,7 +104,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 - **质量。** 在 YuE2 论文采用的 WildSongBench 基准上，Flash 的 SongBench 得分在开放权重模型中最高，为 6.582，高于 YuE2 的 6.494。
 - **控制。** Flash 的提示词遵循度也最高：Q3O 得分为 4.791。Q3O 使用 Qwen3-Omni 评估每首歌与描述的匹配程度。YuE2 论文表格列出的所有系统中，无论是在线服务还是开放模型，都没有更高的得分。
-- **速度。** 所有实测电脑的歌曲生成速度都快于播放速度，从 MTT S5000 上的 10.5 倍速（RTX 5090 上 8 倍速）到 16 GB Radeon 上的 1.2 倍速。
+- **速度。** 所有实测电脑的歌曲生成速度都快于播放速度，从 RTX 5090 上的 8 倍速到 16 GB Radeon 上的 1.2 倍速。
 
 [评测结果](docs/RESULTS.md)列出了所有表格，包括 YuE2 论文中的全部数据行。[复现结果](docs/REPRODUCE.md) 列出了提示词、随机种子和评分工具。
 

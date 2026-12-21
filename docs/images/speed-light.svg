@@ -123,7 +123,7 @@
 <text x="816.24" y="437.5" font-size="11.5" fill="#59636e" font-weight="400" text-anchor="start">0.532</text>
 <text x="960" y="34" font-size="11.5" fill="#59636e" font-weight="400" text-anchor="middle">real time</text>
 <text x="228" y="63" font-size="13" fill="#1f2328" font-weight="600" text-anchor="end">MTT S5000, 80 GB</text>
-<text x="228" y="77" font-size="11" fill="#59636e" font-weight="400" text-anchor="end">vLLM, FP8, MUSA</text>
+<text x="228" y="77" font-size="11" fill="#59636e" font-weight="400" text-anchor="end">vLLM FP8, FP8 DiT MLP + FP16 decoder</text>
 <text x="228" y="99" font-size="13" fill="#1f2328" font-weight="600" text-anchor="end">NVIDIA H20</text>
 <text x="228" y="113" font-size="11" fill="#59636e" font-weight="400" text-anchor="end">vLLM, INT4</text>
 <text x="228" y="135" font-size="13" fill="#1f2328" font-weight="600" text-anchor="end">RTX 5090, 32 GB</text>
