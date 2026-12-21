@@ -1,13 +1,19 @@
 """Turn 5 Hz codes into waveform with the ACE-Step components in Diffusers."""
 
+import gc
 import hashlib
 import json
 import math
 from pathlib import Path
 
-from ...timeline import SAMPLE_RATE
+from ...timeline import SAMPLE_RATE, SAMPLES_PER_FRAME
 from .cover import initial_state, schedule
 from .lm import CODEBOOK, RATE, validate
+
+# Decode Oobleck latents in bounded 10-second tiles with 16 frames of edge context
+# (matching cover.py's encoder window and mlx/oobleck.py's receptive-field halo).
+VAE_DECODE_TILE = 250
+VAE_DECODE_HALO = 16
 
 DIT_RELEASES = json.loads((Path(__file__).parents[2] / "data" / "step15_dit.json").read_text(encoding="utf-8"))
 # Initial selection shared by the settings and download previews. An explicit
@@ -245,7 +251,59 @@ def run_diffusion(pipe, params, callback, **kwargs):
         handle.remove()
 
 
-def decode(pipe, params, data, seed, cancelled=None, *, progress=None):
+def release_diffusion(pipe):
+    """Free the diffusion and text towers before VAE upsampling when no later windows follow."""
+    for name in ("transformer", "text_encoder", "condition_encoder", "audio_tokenizer", "audio_token_detokenizer"):
+        if hasattr(pipe, name):
+            setattr(pipe, name, None)
+    gc.collect()
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+
+def decode_latents(vae, latent, cancelled=None, *, tile=VAE_DECODE_TILE, halo=VAE_DECODE_HALO):
+    """Run the convolutional VAE in bounded windows, discarding the edge context."""
+    import numpy as np
+    import torch
+
+    frames = latent.shape[1]
+    if not frames:
+        return np.empty((0, 2), dtype=np.float32)
+    parts = []
+    with torch.inference_mode():
+        for start in range(0, frames, tile):
+            if cancelled and cancelled():
+                raise InterruptedError
+            end = min(frames, start + tile)
+            left = max(0, start - halo)
+            right = min(frames, end + halo)
+            audio = vae.decode(latent[:, left:right].transpose(1, 2)).sample[0].T.float().cpu().numpy()
+            offset = (start - left) * SAMPLES_PER_FRAME
+            count = (end - start) * SAMPLES_PER_FRAME
+            piece = audio[offset : offset + count]
+            if offset or offset + count < len(audio):
+                piece = piece.copy()
+            parts.append(piece)
+    return np.concatenate(parts, axis=0) if len(parts) > 1 else parts[0]
+
+
+def normalize_peak(pcm):
+    """Match Diffusers AceStepPipeline's -1 dBFS offline peak normalization."""
+    import numpy as np
+
+    peak = float(np.max(np.abs(pcm)))
+    if peak > 1.0:
+        pcm = pcm / np.float32(peak)
+        peak = 1.0
+    target = 10.0 ** (-1.0 / 20.0)
+    return (pcm * np.float32(target / max(peak, 1e-6))).astype(np.float32, copy=False)
+
+
+def decode(pipe, params, data, seed, cancelled=None, *, progress=None, staged=False):
     """Share the exact sampling path between the service and offline comparisons."""
     import torch
 
@@ -267,15 +325,19 @@ def decode(pipe, params, data, seed, cancelled=None, *, progress=None):
         )
         extra = torch_cover(params, data, noise)
     steps = len(extra["timesteps"]) if "timesteps" in extra else params["num_inference_steps"]
-    result = run_diffusion(
+    latent = run_diffusion(
         pipe,
         params,
         step_end if cancelled or progress else None,
         **audio_conditions(data, data["codes"]),
         generator=generator,
         **extra,
-        output_type="np",
-    )
-    pcm = result.audios[0].T
+        output_type="latent",
+    ).audios
+    extra.clear()
+    if staged:
+        # Offline decode has no later windows. Free the DiT and text encoders before upsampling.
+        release_diffusion(pipe)
+    pcm = decode_latents(pipe.vae, latent, cancelled)
     check_pcm(pcm, data["metadata"]["duration"])
-    return pcm
+    return normalize_peak(pcm)

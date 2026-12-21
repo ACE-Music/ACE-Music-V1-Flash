@@ -52,6 +52,23 @@ pub fn music_mlx_bits(step_lm: Option<&str>, staged: bool, ram: Option<u64>) -> 
     }
 }
 
+/// ACE-Step 1.5 stages the LM and DiT whenever vLLM is not active and either the caller,
+/// the saved or recommended plan, or the unified-memory floor asks to keep peak memory down.
+pub fn step15_staged(
+    vllm: bool,
+    cli_staged: bool,
+    planned_staged: bool,
+    low_vram: bool,
+    auto_mlx: bool,
+    ram: Option<u64>,
+) -> bool {
+    !vllm
+        && (cli_staged
+            || low_vram
+            || planned_staged
+            || (auto_mlx && ram.is_some_and(|bytes| bytes < 24 << 30)))
+}
+
 /// Each depth uses its own cache layout. Resolve the choice before starting workers.
 pub fn core_depth(
     flag: Option<u8>,
@@ -1477,5 +1494,33 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn step15_staging_honors_manual_cuda_and_blocks_vllm() {
+        // Manual or planned staged mode applies on CUDA/ROCm even when low_vram is off.
+        assert!(step15_staged(false, false, true, false, false, None));
+        assert!(step15_staged(false, false, false, true, false, None));
+        assert!(step15_staged(false, true, false, false, false, None));
+        assert!(!step15_staged(false, false, false, false, false, None));
+        // Automatic MLX stages below 24 GiB unified memory and stays resident at 24 GiB+.
+        assert!(step15_staged(
+            false,
+            false,
+            false,
+            false,
+            true,
+            Some(16 << 30)
+        ));
+        assert!(!step15_staged(
+            false,
+            false,
+            false,
+            false,
+            true,
+            Some(24 << 30)
+        ));
+        // vLLM cannot be staged because StepPipeline requires Transformers for staged mode.
+        assert!(!step15_staged(true, true, true, true, true, Some(12 << 30)));
     }
 }

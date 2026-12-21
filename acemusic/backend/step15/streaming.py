@@ -6,7 +6,7 @@ import numpy as np
 
 from ...timeline import FRAME_RATE, SAMPLES_PER_FRAME, Timeline, Window
 from .. import step15
-from .audio import run_diffusion, torch_cover
+from .audio import decode_latents, run_diffusion, torch_cover
 
 # All starts align with both the five-frame detokenizer and two-frame DiT patches.
 FRAMES_PER_CODE = FRAME_RATE // step15.RATE
@@ -104,7 +104,7 @@ class Decoder:
     def decode(self, latent):
         # Keep the VAE's native gain. The offline pipeline normalizes to a global
         # peak, which would pump the volume if done independently in each window.
-        return self.pipe.vae.decode(latent.transpose(1, 2)).sample[0].T.float().cpu().numpy()
+        return decode_latents(self.pipe.vae, latent, self.cancelled)
 
     def __call__(self, window, codes):
         import torch
