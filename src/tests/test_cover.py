@@ -46,7 +46,7 @@ class CoverTest(unittest.TestCase):
         self.assertEqual(vocal_voice(SCORE), "Vocal")
         up = shift_vocal(SCORE, 1)
         # The vocal line moves up an octave; chord names, header and the other voice stay.
-        self.assertIn('V: Vocal\n"Bb"b2c\'2c\'2c\'2c\'4e2f2-|"Eb"f2d\'4d\'6z4|\nV: Ins\nZ|z12z2d2|', up)
+        self.assertIn("V: Vocal\n\"Bb\"b2c'2c'2c'2c'4e2f2-|\"Eb\"f2d'4d'6z4|\nV: Ins\nZ|z12z2d2|", up)
         self.assertEqual(up.split("% verse")[0], SCORE.split("% verse")[0])
         self.assertEqual(shift_vocal(up, -1), SCORE)
         down = shift_vocal("X:1\nL:1/8\nK:C\n^C,=D_E [CEG]c' {g}a z2|\n", -1)
@@ -56,6 +56,21 @@ class CoverTest(unittest.TestCase):
         # Notes before the first V: line of the body belong to the first declared voice.
         two = 'V:1 name="Vocal"\nV:2 name="Inst"\nK:C\nC D|\nV:2\nC D|\n'
         self.assertEqual(shift_vocal(two, 1), 'V:1 name="Vocal"\nV:2 name="Inst"\nK:C\nc d|\nV:2\nC D|\n')
+
+    def test_vocal_octave_shift_inline_voices(self):
+        from acemusic.cover.transpose import shift_vocal, vocal_voice
+
+        inline = 'V:1 name="Vocal"\nV:2 name="Piano"\nK:C\n[V:1] C D|\n[V:2] C, G,|\nD, A,|\n[V:1] E F | [V:2] G,2|\n'
+        self.assertEqual(
+            shift_vocal(inline, 1),
+            'V:1 name="Vocal"\nV:2 name="Piano"\nK:C\n[V:1] c d|\n[V:2] C, G,|\nD, A,|\n[V:1] e f | [V:2] G,2|\n',
+        )
+        body_only = 'T:Duet [V:1]\nK:C\n[V:1 name="Piano"] C, G,|\n[V:2 name="Vocal"] C D| % [V:1]\n'
+        self.assertEqual(vocal_voice(body_only), "2")
+        self.assertEqual(
+            shift_vocal(body_only, 1),
+            'T:Duet [V:1]\nK:C\n[V:1 name="Piano"] C, G,|\n[V:2 name="Vocal"] c d| % [V:1]\n',
+        )
 
     def test_transpose(self):
         from acemusic.cover import transpose as T
@@ -87,13 +102,45 @@ class CoverTest(unittest.TestCase):
         # B♭ major up a fourth is E♭ major: key, notes and chord names move together.
         self.assertIn("K:Eb\n", up)
         self.assertIn('V: Vocal\n"Eb"e2f2f2f2f4A2B2-|"Ab"B2g4g6z4|\nV: Ins\nZ|z12z2g2|', up)
-        chromatic = "K:Bb\n_E ^F =B c' C,|^c c d|[K:Am]\"F#m7/C#\"^G A|\n"
+        chromatic = 'K:Bb\n_E ^F =B c\' C,|^c c d|[K:Am]"F#m7/C#"^G A|\n'
         for source in (SCORE, chromatic):
             for semitones in range(-12, 13):
                 moved = T.transpose(source, semitones)
                 self.assertEqual(pitches(moved), [p + semitones for p in pitches(source)], semitones)
         self.assertEqual(T.Key("F#m").moved(1).value(), "Gm")
-        self.assertEqual(T.transpose("K:F\nB ^A c|\"Gm7/D\"d|\n", -1), 'K:E\nA A B|"F#m7/C#"c|\n')
+        self.assertEqual(T.transpose('K:F\nB ^A c|"Gm7/D"d|\n', -1), 'K:E\nA A B|"F#m7/C#"c|\n')
+
+    def test_transpose_chords_key_modifiers_and_repeat_bars(self):
+        import re
+
+        from acemusic.cover import transpose as T
+
+        self.assertEqual(T.transpose('K:Gm\n"D/F#"D2 "F#dim"^F2|\n', 1), 'K:G#m\n"D#/G"D2 "Gdim"=G2|\n')
+        self.assertEqual(T.transpose('K:B\n"Bb"_B2 "Eb"_E2|\n', -1), 'K:Bb\n"A"A2 "D"D2|\n')
+        keys = ("C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F", "Am", "Dm", "Gm", "Cm", "Fm", "Bbm")
+        roots = ("C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B")
+        acc = {"#": 1, "b": -1, "": 0}
+        for key in keys:
+            for root in roots:
+                expected_base = T.NATURAL[root[0]] + acc[root[1:]]
+                for semitones in range(-12, 13):
+                    moved = T.transpose(f'K:{key}\n"{root}m7"C4|\n', semitones)
+                    match = re.fullmatch(r"([A-G])([#b]?)m7", re.search(r'"([^"]+)"', moved)[1])
+                    self.assertIsNotNone(match, (key, root, semitones, moved))
+                    actual = (T.NATURAL[match[1]] + acc[match[2]]) % 12
+                    self.assertEqual(actual, (expected_base + semitones) % 12, (key, root, semitones))
+
+        # Non-mode K: modifiers keep their separating whitespace and round-trip cleanly.
+        self.assertEqual(T.transpose("K:A bass\nA, B, C D|\n", 2), "K:B bass\nB, C D E|\n")
+        bass = "K:C bass\nC, D, E, F,|\n"
+        self.assertEqual(T.transpose(bass, 2), "K:D bass\nD, E, F, G,|\n")
+        self.assertEqual(T.transpose(T.transpose(bass, 2), -2), bass)
+        self.assertEqual(T.transpose("K:C clef=bass\nC, D,|\n", 2), "K:D clef=bass\nD, E,|\n")
+        self.assertEqual(T.transpose("K:D minor clef=bass\nD, E, F, G,|\n", 2), "K:E minor clef=bass\nE, F, G, A,|\n")
+
+        # Double-colon repeat bars reset bar accidentals, while (3::2 tuplets do not.
+        self.assertEqual(T.transpose("K:B\n_B B :: B B|\n", -1), "K:Bb\nA A :: B B|\n")
+        self.assertEqual(T.transpose("K:C\n^F (3::2 F G A|\n", 1), "K:Db\n=G (3::2 G A B|\n")
 
     def test_score_octaves_option(self):
         options = validate_options({"caption": "folk", "score": SCORE, "score_semitones": 5})
