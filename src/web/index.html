@@ -126,7 +126,7 @@
           <button id="export-form" type="button" class="quiet" data-i18n="inputs.export">导出生成参数 JSON</button>
         </div>
         <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
-        <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <label><span class="text-head"><span data-i18n="compose.lyrics">歌词</span><button type="button" id="lyrics-assist" class="quiet" hidden data-i18n="llm.assist">AI 写词</button></span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
         <div class="fields" id="audio-task-fields" hidden></div>
         <div class="switches" id="flash-output">
           <fieldset class="segment" id="yue2-plan" hidden disabled role="radiogroup" aria-label="YuE2 · ABC">
@@ -472,6 +472,29 @@
         <label><span data-i18n="settings.models">模型权重目录</span><input dir="ltr" id="models-directory" type="text" spellcheck="false" autocomplete="off"></label>
         <label><span data-i18n="settings.audio">音频存放目录</span><input dir="ltr" id="audio-directory" type="text" spellcheck="false" autocomplete="off"></label>
       </section>
+      <section id="llm-settings">
+        <h3 data-i18n="llm.heading">歌词助手（可选）</h3>
+        <label class="choice"><input type="checkbox" id="llm-enabled"><span><span data-i18n="llm.enable">启用外部歌词助手</span><small data-i18n="llm.enable_hint">关闭时页面不显示相关按钮，服务也不发起任何外部请求。</small></span></label>
+        <div id="llm-fields" hidden>
+          <label><span data-i18n="llm.provider">接口格式</span>
+            <select id="llm-provider">
+              <option value="ollama" data-i18n="llm.provider_ollama">本地 Ollama</option>
+              <option value="openai" data-i18n="llm.provider_openai">OpenAI 兼容</option>
+              <option value="anthropic" data-i18n="llm.provider_anthropic">Anthropic</option>
+            </select>
+          </label>
+          <label><span data-i18n="llm.endpoint">Endpoint URL</span><input dir="ltr" id="llm-endpoint" type="url" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:11434"></label>
+          <label><span data-i18n="llm.model">模型名称</span><input dir="ltr" id="llm-model" type="text" spellcheck="false" autocomplete="off" placeholder="qwen2.5:7b"></label>
+          <label><span data-i18n="llm.api_key">API Key（可选，不保存明文）</span><input dir="ltr" id="llm-api-key" type="password" autocomplete="off" placeholder="sk-..."></label>
+          <p id="llm-key-note" class="hint" role="status"></p>
+          <div class="switches">
+            <button type="button" id="llm-save" data-i18n="llm.save">保存歌词助手设置</button>
+            <button type="button" id="llm-test" class="quiet" data-i18n="llm.test">测试连接</button>
+            <button type="button" id="llm-clear-key" class="quiet" hidden data-i18n="llm.clear_key">清除 Key</button>
+          </div>
+          <p id="llm-status" class="hint" role="status"></p>
+        </div>
+      </section>
       <section id="service-settings">
         <h3 data-i18n="settings.service">服务</h3>
         <p class="hint" data-i18n="settings.stop.hint">停止后，模型占用的内存和显存会释放，这个页面不能再生成。要再用时重新打开 ACE Music，或在终端运行 acemusic service start。</p>
@@ -519,6 +542,14 @@
     <div>
       <button type="button" id="delete-song-cancel" autofocus data-i18n="song.cancel">取消</button>
       <button type="button" id="delete-song-confirm" data-i18n="song.delete">删除歌曲</button>
+    </div>
+  </dialog>
+  <dialog id="llm-consent-dialog" aria-labelledby="llm-consent-title" aria-describedby="llm-consent-body">
+    <h2 id="llm-consent-title" data-i18n="llm.consent_title">确认发送到外部模型？</h2>
+    <p id="llm-consent-body"></p>
+    <div>
+      <button type="button" id="llm-consent-cancel" autofocus data-i18n="song.cancel">取消</button>
+      <button type="button" id="llm-consent-confirm" class="primary" data-i18n="llm.consent_confirm">确认并生成</button>
     </div>
   </dialog>
   <dialog id="abc-dialog" aria-labelledby="abc-dialog-title" aria-describedby="abc-dialog-hint">

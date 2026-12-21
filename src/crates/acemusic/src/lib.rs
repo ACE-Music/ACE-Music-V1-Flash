@@ -4,6 +4,7 @@ pub mod address;
 pub mod audio_install;
 pub mod fetch;
 pub mod hardware;
+pub mod llm;
 pub mod models;
 pub mod plan;
 pub mod runtime;

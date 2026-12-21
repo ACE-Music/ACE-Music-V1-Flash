@@ -478,6 +478,60 @@ fn dispatch(
                 acemusic::update::status()
             }
         }
+        ("GET", "/api/llm/settings") => {
+            let cfg = acemusic::llm::load_config();
+            serde_json::to_value(acemusic::llm::status_for(&cfg))?
+        }
+        ("POST", "/api/llm/settings") => {
+            serde_json::to_value(acemusic::llm::update_settings(&data)?)?
+        }
+        ("POST", "/api/llm/consent") => {
+            let endpoint = data["endpoint"]
+                .as_str()
+                .context("endpoint is required")?;
+            let cfg = acemusic::llm::record_consent(endpoint)?;
+            serde_json::to_value(acemusic::llm::status_for(&cfg))?
+        }
+        ("POST", "/api/llm/test") => {
+            let cfg = acemusic::llm::load_config();
+            let (key, _) = acemusic::llm::resolve_key(&cfg.endpoint);
+            match acemusic::llm::test_connection(&cfg, key.as_deref()) {
+                Ok(models) => json!({ "ok": true, "models": models }),
+                Err(err) => {
+                    if let Some(consent) = err.downcast_ref::<acemusic::llm::ConsentRequired>() {
+                        let mut reply = Reply::json(json!({
+                            "error": err.to_string(),
+                            "consent_required": true,
+                            "host": consent.host,
+                        }))?;
+                        reply.status = 409;
+                        return Ok(reply);
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        ("POST", "/api/llm/lyrics") => {
+            let cfg = acemusic::llm::load_config();
+            let (key, _) = acemusic::llm::resolve_key(&cfg.endpoint);
+            let caption = data["caption"].as_str().unwrap_or("");
+            let lyrics = data["lyrics"].as_str().unwrap_or("");
+            match acemusic::llm::generate_lyrics(&cfg, key.as_deref(), caption, lyrics) {
+                Ok(text) => json!({ "lyrics": text }),
+                Err(err) => {
+                    if let Some(consent) = err.downcast_ref::<acemusic::llm::ConsentRequired>() {
+                        let mut reply = Reply::json(json!({
+                            "error": err.to_string(),
+                            "consent_required": true,
+                            "host": consent.host,
+                        }))?;
+                        reply.status = 409;
+                        return Ok(reply);
+                    }
+                    return Err(err);
+                }
+            }
+        }
         ("POST", "/api/settings") => {
             let _admission = app.admission.lock().unwrap();
             if app.profiles.lock().unwrap().active() {

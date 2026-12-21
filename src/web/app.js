@@ -3420,3 +3420,104 @@ async function openStudioFromAddress() {
 }
 window.addEventListener("hashchange",openStudioFromAddress);
 openStudioFromAddress();
+
+// Optional external LLM lyrics assistant: off means off (no compose controls, no outbound requests).
+const LLM_DEFAULTS={ollama:"http://127.0.0.1:11434",openai:"https://api.openai.com",anthropic:"https://api.anthropic.com"};
+let llmState={enabled:false,provider:"ollama",endpoint:LLM_DEFAULTS.ollama,host:"",model:"",consented:false,has_key:false,key_storage:"none",keychain_available:false};
+function renderLlmState(state) {
+  llmState=state;
+  $("lyrics-assist").hidden=!state.enabled;
+  $("llm-enabled").checked=Boolean(state.enabled);
+  $("llm-fields").hidden=!state.enabled;
+  $("llm-provider").value=state.provider||"ollama";
+  $("llm-endpoint").value=state.endpoint||LLM_DEFAULTS[state.provider||"ollama"];
+  $("llm-model").value=state.model||"";
+  $("llm-api-key").value="";
+  $("llm-clear-key").hidden=state.key_storage!=="keychain";
+  $("llm-key-note").textContent=state.key_storage==="keychain"?t("llm.api_key_saved"):state.key_storage==="env"?t("llm.api_key_env"):t("llm.api_key_none");
+}
+async function saveLlmSettings(clearKey=false) {
+  const payload={enabled:$("llm-enabled").checked,provider:$("llm-provider").value,endpoint:$("llm-endpoint").value.trim(),model:$("llm-model").value.trim()};
+  if (clearKey) payload.clear_key=true;
+  else if ($("llm-api-key").value.trim()) payload.api_key=$("llm-api-key").value.trim();
+  const res=await api("/api/llm/settings",payload);
+  const state=await res.json();
+  renderLlmState(state);
+  $("llm-status").textContent=t("llm.saved");
+  return state;
+}
+api("/api/llm/settings").then(r=>r.json()).then(renderLlmState).catch(()=>{});
+$("llm-enabled").onchange=async()=>{
+  $("llm-fields").hidden=!$("llm-enabled").checked;
+  if (!$("llm-enabled").checked) {
+    try { await saveLlmSettings(); } catch (e) { $("llm-status").textContent=e.message; }
+  }
+};
+$("llm-provider").onchange=()=>{
+  const cur=$("llm-endpoint").value.trim();
+  if (!cur || Object.values(LLM_DEFAULTS).includes(cur)) $("llm-endpoint").value=LLM_DEFAULTS[$("llm-provider").value];
+};
+$("llm-save").onclick=async()=>{
+  try { await saveLlmSettings(); } catch (e) { $("llm-status").textContent=e.message; }
+};
+$("llm-clear-key").onclick=async()=>{
+  try { await saveLlmSettings(true); } catch (e) { $("llm-status").textContent=e.message; }
+};
+$("llm-test").onclick=async()=>{
+  $("llm-status").textContent="";
+  try {
+    const state=await saveLlmSettings();
+    if (!state.consented) {
+      await askLlmConsent(state.host,state.endpoint);
+    }
+    const res=await api("/api/llm/test",{});
+    const out=await res.json();
+    $("llm-status").textContent=t("llm.test_ok",{count:(out.models||[]).length});
+  } catch (e) {
+    if (e.message!=="cancelled") $("llm-status").textContent=e.message;
+  }
+};
+function askLlmConsent(host,endpoint) {
+  return new Promise((resolve,reject)=>{
+    $("llm-consent-body").textContent=t("llm.consent_body",{host:host||endpoint});
+    const dlg=$("llm-consent-dialog");
+    const cleanup=()=>{ $("llm-consent-confirm").onclick=null; $("llm-consent-cancel").onclick=null; };
+    $("llm-consent-cancel").onclick=()=>{ cleanup(); dlg.close(); reject(new Error("cancelled")); };
+    $("llm-consent-confirm").onclick=async()=>{
+      try {
+        const res=await api("/api/llm/consent",{endpoint});
+        renderLlmState(await res.json());
+        cleanup(); dlg.close(); resolve();
+      } catch (e) { cleanup(); dlg.close(); reject(e); }
+    };
+    dlg.showModal();
+  });
+}
+async function runLyricsAssist() {
+  const {caption,lyrics}=$("form").elements;
+  const btn=$("lyrics-assist");
+  btn.disabled=true;
+  const prev=btn.textContent;
+  btn.textContent=t("llm.assisting");
+  try {
+    if (!llmState.consented) await askLlmConsent(llmState.host,llmState.endpoint);
+    let res=await fetch("/api/llm/lyrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({caption:caption.value,lyrics:lyrics.value})});
+    if (res.status===409) {
+      const info=await res.json();
+      await askLlmConsent(info.host,llmState.endpoint);
+      res=await fetch("/api/llm/lyrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({caption:caption.value,lyrics:lyrics.value})});
+    }
+    const body=await res.json();
+    if (!res.ok) throw new Error(body.error||res.statusText);
+    if (body.lyrics) {
+      lyrics.value=body.lyrics;
+      lyrics.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+  } catch (e) {
+    if (e.message!=="cancelled") error(e.message);
+  } finally {
+    btn.disabled=false;
+    btn.textContent=prev;
+  }
+}
+$("lyrics-assist").onclick=runLyricsAssist;
