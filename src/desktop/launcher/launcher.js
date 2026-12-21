@@ -68,6 +68,15 @@ function showProgress() {
   $('log-box').open = false;
 }
 
+// A silent start with the models in a folder macOS guards: the service is waiting for the
+// user to allow access in a system prompt, which may be hidden behind this window.
+let hint = null;
+function showHint(value = hint) {
+  hint = value || null;
+  $('permission-hint').hidden = !hint;
+  if (hint) $('permission-hint').textContent = t('permission.prompt', { folder: t(`permission.${hint}`) });
+}
+
 function showError(error) {
   go('launch');
   $('launch-title').textContent = t('title.attention');
@@ -76,6 +85,7 @@ function showError(error) {
   $('error-text').textContent = localize(error);
   $('status-card').hidden = true;
   $('error-card').hidden = false;
+  showHint(null);
   $('log-box').open = Boolean($('log').textContent);
   polling = false;
 }
@@ -104,6 +114,7 @@ async function poll() {
     if (follow) log.scrollTop = log.scrollHeight;
     lastLine = state.lines.at(-1) || '';
     $('message').textContent = lastLine ? localize(lastLine) : t('starting');
+    showHint(state.hint);
     if (state.error) {
       showError(state.error);
       return;
@@ -157,6 +168,7 @@ function applyLanguage() {
     $('description').textContent = t(problem ? 'attention.lead' : 'description');
     if (problem) $('error-text').textContent = localize(problem);
     else $('message').textContent = lastLine ? localize(lastLine) : t('starting');
+    showHint();
   }
 }
 
