@@ -213,3 +213,26 @@ test('a missing engine or model is named, with an install action, in all ten lan
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
 });
+
+test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with an estimate', async () => {
+  const { defaultSeparator, modelLabel } = await load();
+  const on = (family, extra = {}) => ({ family, available: true, reason: null, ...extra });
+  const deformer = on('deformer', { slow: true, pace: 7.3 });
+  // Alphabetical order would put DeFormer or DBS first; the default is chosen, not listed first.
+  assert.equal(defaultSeparator({ dbs: on('dbs'), deformer, htdemucs: on('htdemucs'), 'bs-roformer': on('bs_roformer') }), 'htdemucs');
+  assert.equal(defaultSeparator({ deformer, 'bs-roformer': on('bs_roformer') }), 'bs-roformer');
+  assert.equal(defaultSeparator({ deformer, 'my-demucs': on('htdemucs') }), 'my-demucs');
+  assert.equal(defaultSeparator({ deformer, dbs: on('dbs') }), 'dbs', 'a slow model is the last choice');
+  assert.equal(defaultSeparator({ deformer }), 'deformer');
+  assert.equal(defaultSeparator({ htdemucs: { family: 'htdemucs', available: false, reason: 'engine' } }), '');
+  // The label says slow, and how long for this song where the pace was measured.
+  assert.equal(modelLabel('htdemucs', on('htdemucs'), 147), 'htdemucs');
+  assert.equal(modelLabel('deformer', deformer, 147), 'deformer · studio.slow_about');
+  assert.equal(modelLabel('deformer', deformer, 0), 'deformer · studio.slow', 'before the song has loaded');
+  assert.equal(modelLabel('deformer', on('deformer', { slow: true, pace: null }), 147), 'deformer · studio.slow');
+  for (const key of ['studio.slow', 'studio.slow_about', 'studio.voice_reference_lyrics_hint']) {
+    const found = (fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8'))
+      .split(`"${key}":`).length - 1;
+    assert.equal(found, 10, `${key} in all ten languages`);
+  }
+});

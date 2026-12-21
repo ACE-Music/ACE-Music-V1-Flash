@@ -216,12 +216,20 @@ fn tool_list(models: &Path, kind: &str, builds: &[(String, Option<Value>)]) -> V
             (false, true) => json!("engine"),
             (false, false) => json!("build"),
         };
-        list.insert(
-            id,
-            json!({"family": item.family, "backend": item.backend, "license": item.license, "available": runnable, "reason": reason}),
-        );
+        let mut entry = json!({"family": item.family, "backend": item.backend, "license": item.license, "available": runnable, "reason": reason});
+        if kind == SEPARATION && item.family == "deformer" {
+            entry["slow"] = json!(true);
+            entry["pace"] = json!(pace(&id, &item));
+        }
+        list.insert(id, entry);
     }
     Value::Object(list)
+}
+
+/// Seconds of work per second of audio for a slow separation model, where it was measured:
+/// DeFormer on Apple Metal (M5 Max, 30 s clip, overlapping 4 s windows, 2026-12-21).
+fn pace(id: &str, item: &Recipe) -> Option<f64> {
+    (item.backend == "metal").then(|| if id.ends_with("-s") { 3.1 } else { 7.3 })
 }
 
 /// Whether any audio.cpp engine is installed for the Studio's tools to run on.
@@ -418,7 +426,26 @@ mod tests {
         let right = json!({"backend": "metal", "families": "htdemucs"});
         let list = tool_list(&models, SEPARATION, &[("b2".into(), Some(right))]);
         assert_eq!(list["htdemucs"]["available"], true);
+        assert!(list["htdemucs"].get("slow").is_none());
         assert!(list["htdemucs"]["reason"].is_null());
+        // DeFormer is marked slow; its pace is known only where it was measured.
+        for (name, backend) in [
+            ("deformer", "metal"),
+            ("deformer-s", "metal"),
+            ("deformer-c", "cuda"),
+        ] {
+            fs::write(
+                folder.join(format!("{name}.json")),
+                json!({"family":"deformer","kind":"sep","path":"split.gguf","backend":backend})
+                    .to_string(),
+            )
+            .unwrap();
+        }
+        let list = tool_list(&models, SEPARATION, &[]);
+        assert_eq!(list["deformer"]["slow"], true);
+        assert_eq!(list["deformer"]["pace"], 7.3);
+        assert_eq!(list["deformer-s"]["pace"], 3.1);
+        assert!(list["deformer-c"]["pace"].is_null());
         fs::remove_dir_all(models).unwrap();
     }
 

@@ -600,9 +600,17 @@ fn run_task(
             }
             task["lyrics"] = json!(lyrics);
             task["reference"] = reference(app, id, data)?;
-            let mut reference_lyrics = match data["reference"]["song"].as_str() {
-                Some(other) => app.store.lock().unwrap().get(other)?.options["lyrics"].clone(),
-                None => data["reference"]["lyrics"].clone(),
+            // Words given for the reference win: a library song may be sung in a language the
+            // synthesis cannot read, or its transcription may be wrong.
+            let given = data["reference"]["lyrics"]
+                .as_str()
+                .filter(|t| !t.trim().is_empty());
+            let mut reference_lyrics = match (given, data["reference"]["song"].as_str()) {
+                (Some(text), _) => json!(text),
+                (None, Some(other)) => {
+                    app.store.lock().unwrap().get(other)?.options["lyrics"].clone()
+                }
+                (None, None) => Value::Null,
             };
             // A reference song written without lyrics, an upload say, may have had them
             // transcribed from its vocal in the Studio.
