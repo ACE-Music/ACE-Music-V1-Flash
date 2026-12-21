@@ -214,8 +214,17 @@ A song that was generated with a score is covered directly. Any other song has t
 
 The Studio splits a song into stems (vocals, drums, bass and others), lets you listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
 
+<p align="center"><img src="images/studio-page.png" width="900" alt="The Studio: the song and its drums and bass stems on one timeline, with the bass track's notes open in the piano roll below"></p>
+
 1. Install a separation model: in the desktop app's Setup, choose **Stems** in the audio.cpp catalog (**To MIDI**, **Voice change**, **Singing synthesis** and **Lyrics** list the other Studio models); from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
-2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs takes about 8 s for a three-minute song on an M5 Max. DeFormer gives 12 stems (guitars, keys, strings, wind and more) but takes about 20 minutes for the same song on that Mac; it is meant for a GPU. The stems are kept with the song as Opus, so the next visit opens them at once. While a model works, a bar at the bottom counts the chunks it has finished and, after a few, estimates the time left. A step the model cannot count shows the time so far.
+2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs is chosen first, then BS-RoFormer. HTDemucs takes about 8 s for a three-minute song on an M5 Max. DeFormer gives 12 stems (guitars, keys, strings, wind and more) but is slow on a Mac: on the same M5 Max it works through about one second of audio every 7.3 s, some 22 minutes for that song, and DeFormer-S about 9 minutes (3.1 s per second). It is meant for a GPU, and the model list marks it slow with its estimate for the song. The stems are kept with the song as Opus, so the next visit opens them at once. While a model works, a bar at the bottom counts the chunks it has finished and, after a few, estimates the time left. The estimate only counts down; a step the model cannot count, or one whose count has stopped moving, shows the time so far instead.
+
+<details>
+<summary>GIF · Separate a song with HTDemucs, then solo, mute and compare with the original (25 s)</summary>
+
+<p align="center"><img src="images/studio-separate.gif" alt="Separate a song with HTDemucs, then solo, mute and compare with the original" width="100%"></p>
+
+</details>
 
 Each track has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
 
@@ -234,6 +243,13 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 A track with notes shows them in a thin lane under its waveform, never on top of it.
 
 ### The piano roll
+
+<details>
+<summary>GIF · Transcribe the bass to MIDI, move a note, add one, save and play it as MIDI (24 s)</summary>
+
+<p align="center"><img src="images/studio-midi.gif" alt="Transcribe the bass to MIDI, move a note, add one, save and play it as MIDI" width="100%"></p>
+
+</details>
 
 Clicking a track opens its notes in a piano roll at the bottom of the Studio; drag its top edge to make it taller. Drums get one row per drum (kick, snare, hi-hat and so on) instead of a keyboard. When a transcription found several instruments, buttons by the title choose which one to edit.
 
@@ -273,6 +289,13 @@ On a vocal track only the voice is kept: when the model names several instrument
 A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics model and click **Transcribe lyrics**: the words come back as timed lines, the line being sung is marked while the song plays, and clicking a line moves there. Qwen3-ASR hears 30 languages and Chinese dialects; on an M5 Max it took about 12 s for a three-minute song. **Sing these lyrics with a new voice** opens **Replace with synthesized singing** with these lines as the words, and a song without lyrics of its own starts from them too.
 
 ### A new voice or new words
+
+<details>
+<summary>GIF · Transcribe the vocal's lyrics, then give it the voice of another song (31 s)</summary>
+
+<p align="center"><img src="images/studio-vocals.gif" alt="Transcribe the vocal's lyrics, then give it the voice of another song" width="100%"></p>
+
+</details>
 
 Both work on the vocal track and keep the accompaniment. The result is a new row under the original, labelled with where it came from, so you can compare them with solo and mute and then **Save as a new version**.
 
