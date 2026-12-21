@@ -2,6 +2,7 @@
 
 import importlib.util
 import unittest
+from unittest.mock import patch
 
 if not importlib.util.find_spec("torch"):
     raise unittest.SkipTest("the PyTorch environment provides torch")
@@ -14,6 +15,39 @@ from acemusic.backend.pytorch.audio_decoder_model import istft_center_true  # no
 
 
 class BatchedStereoIstftTest(unittest.TestCase):
+    def cuda_decoder(self):
+        decoder = object.__new__(AceMusicFlashAudioDecoder)
+        decoder.window = torch.hann_window(4096).cuda()
+        decoder._envelope = None
+        return decoder
+
+    @unittest.skipUnless(torch.cuda.is_available() and torch.version.cuda, "requires NVIDIA CUDA")
+    def test_cuda_reuses_envelope_only_for_full_chunks(self):
+        decoder = self.cuda_decoder()
+        torch.manual_seed(123)
+        for frames in (16, 128, 128, 127, 128):
+            spectrum = torch.randn(2, 2049, frames * 4, device="cuda", dtype=torch.complex64)
+            spectrum[:, -1] = 0
+            length = frames * 1920
+            previous = decoder._envelope
+            expected = istft_center_true(spectrum, 4096, 480, 4096, decoder.window, length)
+            self.assertTrue(torch.equal(decoder._istft(spectrum, length), expected))
+            if frames == 128 and previous is None:
+                self.assertIsInstance(decoder._envelope, torch.Tensor)
+            else:
+                self.assertIs(previous, decoder._envelope)
+
+    @unittest.skipUnless(torch.cuda.is_available() and torch.version.cuda, "requires NVIDIA CUDA")
+    def test_cuda_mismatch_keeps_reference_for_later_chunks(self):
+        decoder = self.cuda_decoder()
+        spectrum = torch.zeros(2, 2049, 512, device="cuda", dtype=torch.complex64)
+        length = 128 * 1920
+        mismatch = torch.ones(2, length, device="cuda")
+        with patch("acemusic.backend.pytorch.audio_decoder._cuda_istft", return_value=mismatch) as fast:
+            for _ in range(2):
+                self.assertEqual(decoder._istft(spectrum, length).count_nonzero().item(), 0)
+            fast.assert_called_once()
+
     def test_batched_stereo_istft_is_bit_identical_to_sequential_channels(self):
         torch.manual_seed(123)
         frames = 16
