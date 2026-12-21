@@ -83,6 +83,15 @@ def build(args, target):
                 raise SystemExit("Could not apply the Flash natural-duration patch")
             else:
                 print("Flash patch does not apply. Unrestricted Flash requires natural_duration support.")
+        # Chunk counters for the Studio's progress bars (GET /v1/tasks/progress), until upstream has them.
+        patch = HERE / "task-progress.patch"
+        if not subprocess.call(["git", "apply", "--check", patch], cwd=source):
+            run("git", "apply", patch)
+            patches.append("Task progress reporting (task-progress.patch)")
+        elif args.revision == PIN:
+            raise SystemExit("Could not apply the task progress patch")
+        else:
+            print("Task progress patch does not apply. The Studio then shows elapsed time without a percentage.")
 
         flags = [
             f"-DENGINE_ENABLE_{device.upper()}={'ON' if args.backend == device else 'OFF'}"

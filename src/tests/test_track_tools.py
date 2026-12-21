@@ -1,4 +1,8 @@
 """Track tools without models: MIDI files, windows, voice references and levels."""
+from contextlib import contextmanager
+from io import BytesIO
+import json
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import unittest.mock
@@ -254,3 +258,65 @@ class SingingTest(unittest.TestCase):
         self.assertEqual(prompt["time"][0], 0)
         self.assertAlmostEqual(prompt["time"][1] / 1000, end - start, places=2)
         self.assertGreater(start, 9)
+
+
+class ProgressTest(unittest.TestCase):
+    def test_steps_share_the_bar_and_the_file_goes_when_the_task_ends(self):
+        import json
+        from acemusic import progress
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / progress.FILE
+            with progress.track(folder, "midi", [("transcribe", 9), ("filter", 1)]) as tracked:
+                self.assertIs(progress.current(), tracked)
+                tracked.step("transcribe")
+                self.assertIsNone(json.loads(path.read_text())["fraction"], "no count yet: no percentage")
+                tracked.chunks(3, 6, "transcribe")
+                snap = json.loads(path.read_text())
+                self.assertEqual((snap["done"], snap["total"], snap["fraction"]), (3, 6, 0.45))
+                tracked.step("filter")
+                self.assertEqual(json.loads(path.read_text())["fraction"], 0.9)
+                tracked.chunks(5, 5)
+                self.assertEqual(json.loads(path.read_text())["fraction"], 1.0)
+            self.assertFalse(path.exists())
+            self.assertIsNone(progress.current())
+
+    def test_pieces_and_a_leading_stage_never_move_the_bar_back(self):
+        from acemusic import progress
+
+        with TemporaryDirectory() as folder, progress.track(folder, "asr", [("lyrics", 1)]) as tracked:
+            tracked.step("lyrics", lead=("vad", 0.1))
+            tracked.chunks(50, 50, "vad")
+            self.assertAlmostEqual(tracked.fraction(), 0.1)
+            tracked.chunks(0, 8, "transcribe")
+            self.assertAlmostEqual(tracked.fraction(), 0.1)
+            tracked.chunks(4, 8, "transcribe")
+            self.assertAlmostEqual(tracked.fraction(), 0.55)
+            tracked.step("lyrics")
+            tracked.pieces(1, 2)
+            self.assertAlmostEqual(tracked.fraction(), 0.5, msg="a later piece counts the earlier ones")
+            tracked.chunks(2, 4)
+            self.assertAlmostEqual(tracked.fraction(), 0.75)
+
+    def test_the_server_counter_reaches_the_task(self):
+        from acemusic import progress
+
+        replies = iter([{"data": [{"model": "output", "stage": "separate", "done": 2, "total": 6}]}])
+
+        class Server:
+            @contextmanager
+            def request(self, route):
+                assert route == "/v1/tasks/progress"
+                try:
+                    body = json.dumps(next(replies)).encode()
+                except StopIteration:
+                    raise RuntimeError("audio.cpp HTTP 404: no route")
+                yield BytesIO(body)
+
+        with TemporaryDirectory() as folder, progress.track(folder, "sep", [("separate", 1)]) as tracked:
+            tracked.step("separate")
+            watcher = audiocpp.Watcher(Server(), tracked, every=0.01)
+            watcher.start()
+            watcher.join(timeout=2)
+            self.assertFalse(watcher.is_alive(), "a 404 stops the watcher")
+            self.assertEqual((tracked.done, tracked.total, tracked.stage), (2, 6, "separate"))

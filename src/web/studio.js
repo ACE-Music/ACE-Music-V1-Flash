@@ -144,6 +144,36 @@ export function currentLine(lines, at) {
   return found;
 }
 
+/**
+ * What a running task's progress shows: percent (null while the step cannot count its
+ * chunks), the step and its chunks, seconds elapsed, and seconds left once enough work
+ * is timed to estimate it.
+ */
+export function progressView(progress) {
+  if (!progress) return null;
+  const fraction = typeof progress.fraction === "number" ? Math.min(1, Math.max(0, progress.fraction)) : null;
+  const elapsed = Math.max(0, (progress.updated || 0) - (progress.started || 0));
+  // An estimate needs some measured work: two chunks, a later piece, or a later step.
+  const measured = (progress.done || 0) >= 2 || (progress.piece || 1) >= 2 || (progress.step_index || 0) > 0;
+  const left = fraction !== null && fraction >= 0.03 && fraction < 1 && measured ? elapsed * (1 - fraction) / fraction : null;
+  return {
+    percent: fraction === null ? null : Math.round(fraction * 100),
+    step: progress.step || null,
+    index: (progress.step_index || 0) + 1,
+    count: (progress.steps || []).length,
+    chunks: progress.total ? `${progress.done || 0}/${progress.total}` : "",
+    pieces: progress.pieces ? `${progress.piece}/${progress.pieces}` : "",
+    elapsed,
+    left,
+  };
+}
+
+/** "1:05" for seconds. */
+export function clock(seconds) {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 /** The transcriber to preselect for a track: by its kind, among the models offered. */
 export function defaultTranscriber(track, offered) {
   const kind = /^vocal|^singing|^lead/.test(track) ? "vocals" : track === "drums" ? "drums" : track === "mix" ? "mix" : "other";
@@ -372,13 +402,46 @@ export class Studio {
   }
 
   /** A message in the floating pill; `busy` adds a spinner and keeps it up until the next message. */
-  status(text, busy = false) {
+  status(text, busy = false, progress = null) {
     const toast = $("studio-status");
     clearTimeout(this.toastTimer);
-    toast.textContent = text || "";
+    toast.replaceChildren();
     toast.hidden = !text;
     toast.classList.toggle("busy", Boolean(busy && text));
-    if (text && !busy) this.toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+    const view = busy ? progressView(progress) : null;
+    toast.classList.toggle("progress", Boolean(view));
+    if (!view) {
+      toast.textContent = text || "";
+      if (text && !busy) this.toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+      return;
+    }
+    // A bar from chunks done; a step that cannot count them gets a moving stripe and the time.
+    const label = document.createElement("span");
+    label.className = "studio-toast-text";
+    // A one-step task's message already says what it does.
+    const step = view.count > 1 && view.step
+      ? t("studio.progress_step", {index: view.index, count: view.count, name: t(`studio.step_${view.step}`)})
+      : "";
+    label.textContent = [text, step, view.pieces, view.chunks].filter(Boolean).join(" · ");
+    const bar = document.createElement("span");
+    bar.className = "studio-progress";
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", "100");
+    const fill = document.createElement("i");
+    if (view.percent === null) bar.classList.add("unknown");
+    else {
+      fill.style.width = `${view.percent}%`;
+      bar.setAttribute("aria-valuenow", String(view.percent));
+    }
+    bar.append(fill);
+    const meta = document.createElement("span");
+    meta.className = "studio-toast-meta";
+    meta.textContent = [
+      view.percent === null ? "" : `${view.percent}%`,
+      view.left === null ? t("studio.progress_elapsed", {time: clock(view.elapsed)}) : t("studio.progress_left", {time: clock(view.left)}),
+    ].filter(Boolean).join(" · ");
+    toast.append(label, bar, meta);
   }
 
   async refresh() {
@@ -396,14 +459,14 @@ export class Studio {
     $("studio-lyrics-run").disabled = working || !Object.values(state.tools?.asr || {}).some((m) => m.available);
     $("studio-empty").hidden = state.status === "complete" || this.tracks.length > 0;
     if (running) {
-      this.status(t("studio.separating", {model: state.model}), true);
+      this.status(t("studio.separating", {model: state.model}), true, state.progress);
       this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 1000);
       return;
     }
     if (working) {
       if (state.status === "complete" && !this.tracks.length) await this.loadStems(state);
-      this.status(t(`studio.job_${state.job.kind}`, {model: state.job.model, track: state.job.track}), true);
-      this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 2000);
+      this.status(t(`studio.job_${state.job.kind}`, {model: state.job.model, track: state.job.track}), true, state.job.progress);
+      this.timer = setTimeout(() => this.refresh().catch((e) => this.status(e.message)), 1000);
       this.watching = state.job.started;
       return;
     }

@@ -24,7 +24,7 @@ Apple 芯片 Mac 默认提供 Metal 引擎，Windows 和 Linux 提供通用 CPU 
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。
+工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。另一个[任务进度补丁](../../../../src/tools/audiocpp/task-progress.patch)让分轨工作室能显示分离、识别和换声模型已完成多少块、窗口或片段；没有这个补丁的版本只显示已用时间，不显示百分比。
 
 ## 更新或回退
 

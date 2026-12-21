@@ -392,7 +392,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ### `POST /api/sessions/{id}/stems`
 
-发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离或轨任务。
+发送 `{"model": "htdemucs"}` 可对已完成的歌曲开始分离，并返回运行中的状态；轮询 GET，直到 `status` 改变。分离进行时，状态中有 `progress`；轨任务进行时有 `job.progress`：`{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "updated"}`。`done`/`total` 是模型在当前步骤中已完成的块、窗口或片段数，由 audio.cpp 引擎计数；`fraction` 是整个任务已完成的比例，当前步骤无法计数时为 `null`。长音轨分段送入模型时会给出 `piece`/`pieces`。时间为 Unix 秒。只安装了一个模型时可省略 `model`。`POST /api/sessions/{id}/stems/cancel` 停止分离或轨任务。
 
 <a id="tracks"></a>
 
@@ -405,6 +405,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | 用 `tools.midi` 中的 audio.cpp 模型把该轨识别为 MIDI。`{name}` 为 `mix` 时识别整首歌。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
 | `GET …/stems/{name}/notes` | 保存的识别结果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, MIDI pitch, velocity]`，时间单位为秒） |
 | `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |
+| `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的 audio.cpp 模型转录人声轨的歌词；可选的 `language`（例如 `"Chinese"`）可跳过语言检测。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
+| `GET …/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end` 以秒计，`text`）和 `words`（`word`、`start`、`end`） |
 | `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{model}` |
 | `POST …/stems/{name}/sing` | 按人声的旋律用另一个音色重唱歌词；见下文。结果是新轨 `{name}-sung` |
 | `POST …/stems/references` | 请求体是一个音频文件（不超过 50 MB，短于 10 分钟）。返回 `{"upload": "ref-…"}`，用作参考音色 |

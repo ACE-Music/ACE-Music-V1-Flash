@@ -153,3 +153,21 @@ test('vocal tracks get lyrics: their lines become the words to sing and follow t
   assert.equal(currentLine(lines, 4.5), 1, 'between lines the last one begun stays');
   assert.equal(currentLine(lines, 60), 2);
 });
+
+test('progress shows chunks done, and a time left only once some work is timed', async () => {
+  const { progressView, clock } = await load();
+  assert.equal(progressView(null), null);
+  const first = progressView({ steps: ['separate'], step: 'separate', step_index: 0, done: 1, total: 24, fraction: 0.0417, started: 100, updated: 110 });
+  assert.equal(first.percent, 4);
+  assert.equal(first.chunks, '1/24');
+  assert.equal(first.left, null, 'one chunk is not enough to estimate');
+  const later = progressView({ steps: ['separate'], step: 'separate', step_index: 0, done: 6, total: 24, fraction: 0.25, started: 100, updated: 160 });
+  assert.equal(later.left, 180);
+  const unknown = progressView({ steps: ['transcribe', 'filter'], step: 'transcribe', step_index: 0, done: null, total: null, fraction: null, started: 0, updated: 12 });
+  assert.equal(unknown.percent, null);
+  assert.equal(unknown.left, null);
+  assert.equal(unknown.elapsed, 12);
+  assert.equal(unknown.count, 2);
+  assert.equal(clock(65.4), '1:05');
+  assert.equal(clock(0), '0:00');
+});

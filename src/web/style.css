@@ -1120,6 +1120,14 @@ body.studio-open { overflow:hidden }
   border-top-color:#7b9cff; animation:studio-spin .8s linear infinite }
 @keyframes studio-spin { to { transform:rotate(360deg) } }
 .studio-open .studio-toast { bottom:calc(var(--dock-offset, 0px) + 22px) }
+.studio-toast.progress { border-radius:16px; flex-wrap:wrap; row-gap:7px; width:min(520px,90vw) }
+.studio-toast.progress::before { align-self:flex-start; margin-top:2px }
+.studio-toast-text { flex:1 1 calc(100% - 24px); min-width:0; line-height:1.35 }
+.studio-toast-meta { color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap }
+.studio-progress { flex:1 1 auto; min-width:80px; height:6px; border-radius:99px; background:rgb(255 255 255 / .08); overflow:hidden }
+.studio-progress i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#7b9cff,#b38cff); transition:width .6s ease }
+.studio-progress.unknown i { width:35%; animation:studio-indeterminate 1.4s ease-in-out infinite }
+@keyframes studio-indeterminate { from { transform:translateX(-100%) } to { transform:translateX(300%) } }
 
 #studio-voice { width:min(32rem,92vw); padding:22px; border:1px solid var(--edge); border-radius:16px; background:#111118; color:var(--text); overflow-wrap:anywhere }
 #studio-voice::backdrop { background:rgb(0 0 0 / .72); backdrop-filter:blur(3px) }
@@ -1133,7 +1141,7 @@ body.studio-open { overflow:hidden }
   .studio-bar,.studio-arrange { padding-left:14px; padding-right:14px }
   .stem-volume { display:none }
 }
-@media (prefers-reduced-motion:reduce) { .studio-empty-art i,.studio-toast.busy::before { animation:none } }
+@media (prefers-reduced-motion:reduce) { .studio-empty-art i,.studio-toast.busy::before,.studio-progress.unknown i { animation:none } }
 /* Time runs left to right in every language, as in other audio editors. */
 .studio-timeline,.studio-clock,.studio-roll { direction:ltr }
 /* A fixed width, so the buttons beside it stay put whatever the model is called. */

@@ -24,7 +24,7 @@ Use Python 3.11 or newer, Git, CMake 3.20 or newer, Ninja and a C++ toolchain fo
 python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/ace_music_weights" --add flash-q4 --add supertonic --add moss-sfx
 ~~~
 
-The installer compiles the [pinned revision](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee), checks model SHA-256 hashes and preserves existing recipes. Flash also has `flash-q8` and `flash-f16`. The bundled Supertonic recipe uses CPU. An opt-in [Flash patch](../src/tools/audiocpp/natural-duration.patch) lets the model plan and end a full song when you leave duration blank. Builds without this capability require an explicit Flash duration. Other families have their own defaults.
+The installer compiles the [pinned revision](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee), checks model SHA-256 hashes and preserves existing recipes. Flash also has `flash-q8` and `flash-f16`. The bundled Supertonic recipe uses CPU. An opt-in [Flash patch](../src/tools/audiocpp/natural-duration.patch) lets the model plan and end a full song when you leave duration blank. Builds without this capability require an explicit Flash duration. Other families have their own defaults. A second patch, [task progress](../src/tools/audiocpp/task-progress.patch), lets the Studio show how many chunks, windows or segments a separator, transcriber or voice model has finished; a build without it shows the elapsed time without a percentage.
 
 ## Update or roll back
 

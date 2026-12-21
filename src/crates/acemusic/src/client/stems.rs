@@ -68,11 +68,27 @@ impl Client<'_> {
         }
         let started = Instant::now();
         let mut reported = 0;
+        let mut last = Value::Null;
         while state["status"] == "running" {
             std::thread::sleep(Duration::from_millis(500));
             state = self.get(&route)?;
             let seconds = started.elapsed().as_secs();
-            if self.interactive() && seconds >= reported + 10 {
+            let progress = &state["progress"];
+            // Progress goes to stderr: one JSON line per change with --json; as text, a line
+            // every 5% or 10 s, so a separator with a hundred chunks does not fill the screen.
+            let percent = |value: &Value| (value["fraction"].as_f64().unwrap_or(0.0) * 20.0) as u64;
+            if progress["total"].is_u64()
+                && progress["done"] != last["done"]
+                && (self.json || percent(progress) > percent(&last) || seconds >= reported + 10)
+            {
+                last = progress.clone();
+                if self.json {
+                    self.say(json!({"progress": progress}));
+                } else {
+                    self.say(format!("  {}", progress_text(progress, seconds)));
+                }
+                reported = seconds;
+            } else if self.interactive() && seconds >= reported + 10 {
                 reported = seconds;
                 self.say(format!("  still separating ({seconds} s)"));
             }
@@ -132,5 +148,30 @@ impl Client<'_> {
             result["reused"] = json!(true);
         }
         self.emit(&result, lines.join("\n"))
+    }
+}
+
+/// "chunk 7 of 24 (29%), 40 s": the chunks a separation has done, as its model counts them.
+fn progress_text(progress: &Value, seconds: u64) -> String {
+    let done = progress["done"].as_u64().unwrap_or(0);
+    let total = progress["total"].as_u64().unwrap_or(1).max(1);
+    let percent = progress["fraction"]
+        .as_f64()
+        .map_or(done * 100 / total, |f| (f * 100.0).round() as u64);
+    format!("chunk {done} of {total} ({percent}%), {seconds} s")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_reads_as_chunks_done() {
+        let progress = json!({"done": 7, "total": 24, "fraction": 0.2917});
+        assert_eq!(progress_text(&progress, 40), "chunk 7 of 24 (29%), 40 s");
+        assert_eq!(
+            progress_text(&json!({"done": 1, "total": 4}), 3),
+            "chunk 1 of 4 (25%), 3 s"
+        );
     }
 }

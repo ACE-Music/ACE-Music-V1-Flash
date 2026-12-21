@@ -828,7 +828,7 @@ class Executor:
         """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
         from .audio_output import committed_pcm
         from .backend.audiocpp import separate
-        from . import stems as stem_files
+        from . import progress, stems as stem_files
 
         directory = self.root / data["id"]
         audio = committed_pcm(directory / "audio.f32")[: data["samples"]]
@@ -841,7 +841,8 @@ class Executor:
             self.separation_server = server
 
         try:
-            with TemporaryDirectory(prefix="ace-sep-") as temp:
+            with TemporaryDirectory(prefix="ace-sep-") as temp, progress.track(directory, "sep", [("separate", 1)]) as tracked:
+                tracked.step("separate")
                 stems = separate(data["recipe"], data["server"], np.array(audio), temp, remember)
         finally:
             self.separation_server = None
@@ -884,7 +885,7 @@ class Executor:
     def track_task(self, data):
         """Transcription, lyrics or a new voice for one track through a private audio.cpp server."""
         from .backend import audiocpp as cpp
-        from . import midi
+        from . import midi, progress
         from . import stems as stem_files
 
         directory = self.root / data["id"]
@@ -897,10 +898,18 @@ class Executor:
         def remember(server):
             self.separation_server = server
 
+        # Each step's share of the bar, from measured times on a three-minute song.
+        steps = {
+            "midi": [("transcribe", 9), ("filter", 1)] if data.get("vocal") else [("transcribe", 1)],
+            "asr": [("lyrics", 1)],
+            "svc": [("convert", 1)],
+            "svs": [("notes", 2), ("reference_notes", 2), ("sing", 6)],
+        }.get(kind, [(kind, 1)])
         try:
-            with TemporaryDirectory(prefix="ace-track-") as temp:
+            with TemporaryDirectory(prefix="ace-track-") as temp, progress.track(directory, kind, steps) as tracked:
                 audio = self.track_audio(directory, data["source"], length)
                 if kind == "midi":
+                    tracked.step("transcribe")
                     data_midi = cpp.transcribe(recipe, data["server"], audio, temp, remember)
                     parsed = midi.read(data_midi)
                     filtered = None
@@ -908,6 +917,7 @@ class Executor:
                         # A vocal keeps its voice part and the notes inside sung passages.
                         count = sum(len(part["notes"]) for part in parsed["parts"])
                         voices = midi.voice_parts(parsed["parts"])
+                        tracked.step("filter")
                         sung, method = cpp.voiced(recipe.get("vad"), data["server"], audio, temp, remember)
                         parts = midi.sung(voices, sung)
                         filtered = {
@@ -939,6 +949,8 @@ class Executor:
                 if kind == "asr":
                     from . import lyrics
 
+                    # Qwen3-ASR plans its chunks with Silero VAD before it recognizes them.
+                    tracked.step("lyrics", lead=("vad", 0.1))
                     heard = cpp.lyrics(
                         recipe, data["server"], audio, temp, remember, recipe.get("vad"), data.get("language")
                     )
@@ -956,17 +968,18 @@ class Executor:
                     reference = stem_files.reference(
                         self.track_audio(directory, data["reference"], None), data.get("reference_seconds") or 30
                     )
+                    tracked.step("convert")
                     voice = cpp.convert(recipe, data["server"], audio, reference, temp, remember, data.get("options"))
                     voice = stem_files.match_level(voice, audio)
                     written = stem_files.write_one(voice, directory / "stems", data["output"], data.get("scale") or 1.0)
                     return {**written, "seconds": round(perf_counter() - started, 2)}
                 if kind == "svs":
-                    return self.sing(data, directory, audio, length, temp, remember, started)
+                    return self.sing(data, directory, audio, length, temp, remember, started, tracked)
                 raise ValueError(f"Unsupported track task {kind}")
         finally:
             self.separation_server = None
 
-    def sing(self, data, directory, vocal, length, temp, remember, started):
+    def sing(self, data, directory, vocal, length, temp, remember, started, tracked):
         """The vocal sung again by a singing synthesis model, on the vocal's own notes.
 
         ROSVOT reads the notes and word boundaries of the vocal and of the reference
@@ -979,9 +992,11 @@ class Executor:
         notes_recipe, notes_server = data["notes_recipe"], data["notes_server"]
         # Lyrics are checked before any model runs.
         lines, voice_lines = singing.syllables(data["lyrics"]), singing.syllables(data["reference_lyrics"])
+        tracked.step("notes")
         target_notes = cpp.sung_notes(notes_recipe, notes_server, vocal, temp, remember)
         target = singing.segments(singing.align(target_notes, lines), length / 48000)
         voice = self.track_audio(directory, data["reference"], None)
+        tracked.step("reference_notes")
         voice_notes = cpp.sung_notes(notes_recipe, notes_server, voice, temp, remember)
         voice_segments = singing.segments(
             singing.align(voice_notes, voice_lines), len(voice) / 48000
@@ -990,6 +1005,7 @@ class Executor:
         # The model counts the score's frames from its rounded durations, which can end a
         # frame past the segment; it trims the extra 0.1 s itself.
         clip = cpp.fit(voice[int(start * 48000) : int((end + 0.1) * 48000)], int((end - start + 0.1) * 48000))
+        tracked.step("sing")
         sung = cpp.synthesize(
             data["recipe"], data["server"], clip, [prompt], target, length, temp, remember, data.get("options")
         )

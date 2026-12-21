@@ -18,6 +18,7 @@ import shutil
 import socket
 import subprocess
 from tempfile import TemporaryDirectory
+import threading
 import time
 
 import numpy as np
@@ -333,27 +334,77 @@ def write_input(pcm, rate, path, channels=2):
     return path
 
 
+class Watcher(threading.Thread):
+    """Copy the server's chunk counter of the running task into the task's progress.
+
+    An engine without the progress route answers 404 once, and nothing more is asked.
+    """
+
+    def __init__(self, server, progress, every=0.5):
+        super().__init__(daemon=True)
+        self.server, self.progress, self.every = server, progress, every
+        self.stopped = threading.Event()
+
+    def run(self):
+        while not self.stopped.wait(self.every):
+            try:
+                with self.server.request("/v1/tasks/progress") as response:
+                    state = json.loads(response.read(4096))
+            except RuntimeError as error:
+                if "HTTP 404" in str(error):
+                    return
+                continue
+            except (OSError, ValueError):
+                continue
+            # {"data": [{"model", "stage", "done", "total", "elapsed_ms"}]}: this server runs one task.
+            runs = [r for r in state.get("data") or [] if isinstance(r, dict) and r.get("model") == "output"]
+            if runs and isinstance(runs[0].get("total"), int) and runs[0]["total"] > 0:
+                stage = runs[0].get("stage")
+                self.progress.chunks(runs[0].get("done") or 0, runs[0]["total"], stage if isinstance(stage, str) else None)
+
+    def stop(self):
+        self.stopped.set()
+        self.join(timeout=2)
+
+
 def run(config, binary, request, started=None, limit=4 * MAX_REPLY, optional=()):
     """One request to a private server that runs only for this call.
 
     `started` receives the server before it loads, so a cancel can stop it. Request
-    options named in `optional` are sent only to a model that declares them.
+    options named in `optional` are sent only to a model that declares them. While
+    a task's progress is being tracked, the server's chunk counter feeds it.
     """
+    from ..progress import current
+
     server = Server(config, binary)
     if started is not None:
         started(server)
+    watcher = None
     try:
         params = server.start()
         if optional and request.get("options"):
             options = {k: v for k, v in request["options"].items() if k not in optional or k in params}
             request = {**request, "options": options}
+        if (progress := current()) is not None:
+            watcher = Watcher(server, progress)
+            watcher.start()
         with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
             packet = response.read(limit + 1)
             if len(packet) > limit:
                 raise ValueError("Oversized audio.cpp response")
         return json.loads(packet)
     finally:
+        if watcher is not None:
+            watcher.stop()
         server.close()
+
+
+def piece(index, count):
+    """Tell the tracked task that the model now runs on piece `index` of `count`."""
+    from ..progress import current
+
+    if (progress := current()) is not None:
+        progress.pieces(index, count)
 
 
 def fit(pcm, length):
@@ -447,7 +498,8 @@ def transcribe(config, binary, audio, folder, started=None):
     window = WINDOWS.get(config["family"])
     cuts = windows(audio, window) if window else [0, len(audio)]
     pieces = []
-    for begin, end in zip(cuts, cuts[1:]):
+    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+        piece(index, len(cuts) - 1)
         source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
         try:
             request = {"audio": str(source), "options": {"output_format": "midi"}}
@@ -547,7 +599,8 @@ def sung_notes(config, binary, audio, folder, started=None):
         raise ValueError("Singing synthesis reads the vocal's notes with ROSVOT; install it first")
     cuts = windows(audio, WINDOWS["rosvot"])
     notes, words = [], 0
-    for begin, end in zip(cuts, cuts[1:]):
+    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+        piece(index, len(cuts) - 1)
         source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "vocal.wav")
         try:
             result = run(config, binary, {"audio": str(source), "options": {"output_format": "json"}}, started)
@@ -595,17 +648,18 @@ def convert(config, binary, source, reference, folder, started=None, options=Non
     cuts = windows(source, window) if window else [0, len(source)]
     out = np.zeros((len(source), 2), dtype="float32")
     fade = 480
-    for begin, end in zip(cuts, cuts[1:]):
-        piece = source[begin:end]
-        if np.abs(piece).max(initial=0) < 1e-4:
+    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+        segment = source[begin:end]
+        piece(index, len(cuts) - 1)
+        if np.abs(segment).max(initial=0) < 1e-4:
             continue  # Nothing sung: keep the silence instead of asking the model for one.
-        request = {"audio": str(write_input(piece, rate, folder / "source.wav", 1)), "voice_ref": str(voice)}
+        request = {"audio": str(write_input(segment, rate, folder / "source.wav", 1)), "voice_ref": str(voice)}
         if options:
             request["options"] = options
         result = run(config, binary, request, started)
         if not result.get("audio"):
             raise RuntimeError("audio.cpp returned no audio")
-        converted = fit(samples(result["audio"], seconds=len(piece) / 48000 + 5), len(piece))
+        converted = fit(samples(result["audio"], seconds=len(segment) / 48000 + 5), len(segment))
         if len(cuts) > 2 and len(converted) > 2 * fade:
             ramp = np.linspace(0, 1, fade, dtype="float32")[:, None]
             converted[:fade] *= ramp

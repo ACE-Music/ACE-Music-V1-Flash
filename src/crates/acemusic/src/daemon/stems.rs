@@ -29,6 +29,8 @@ const FOLDER: &str = "stems";
 const PARTIAL: &str = "stems-partial";
 /// Lyrics a recognizer heard in a track, one JSON file per track.
 const LYRICS: &str = "lyrics";
+/// Written by the model executor while a separation or track task runs (acemusic/progress.py).
+const PROGRESS: &str = "progress.json";
 
 /// Separations running in this process: song ID to whether a cancel was asked for.
 #[derive(Default)]
@@ -91,6 +93,20 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
     if value["job"]["status"] == "running" && !running {
         value["job"]["status"] = json!("failed");
         value["job"]["error"] = json!("The service stopped during this task. Run it again");
+    }
+    if running && (value["status"] == "running" || value["job"]["status"] == "running") {
+        // Chunks done of the running separation or track task, as its model counts them.
+        if let Some(progress) = fs::read(directory.join(PROGRESS))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .filter(Value::is_object)
+        {
+            if value["status"] == "running" {
+                value["progress"] = progress;
+            } else {
+                value["job"]["progress"] = progress;
+            }
+        }
     }
     if value["status"] == "running" && !running {
         // The service stopped while this song was being separated.

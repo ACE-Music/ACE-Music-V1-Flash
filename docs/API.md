@@ -390,7 +390,7 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 
 ### `POST /api/sessions/{id}/stems`
 
-`{"model": "htdemucs"}` starts a separation of a finished song and returns the running state; poll the GET until `status` changes. `model` may be left out when one model is installed. `POST /api/sessions/{id}/stems/cancel` stops a separation or a track task.
+`{"model": "htdemucs"}` starts a separation of a finished song and returns the running state; poll the GET until `status` changes. While a separation runs, the state has `progress`, and while a track task runs, `job.progress`: `{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "updated"}`. `done` of `total` are the chunks, windows or segments the model has finished in the current step, as the audio.cpp engine counts them; `fraction` is the share of the whole task done, or `null` while the current step cannot count its work. `piece` of `pieces` is set when a long track is sent to the model in pieces. Times are Unix seconds. `model` may be left out when one model is installed. `POST /api/sessions/{id}/stems/cancel` stops a separation or a track task.
 
 ### Tracks
 
@@ -401,6 +401,8 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | Transcribes the track to MIDI with an audio.cpp model from `tools.midi`. `{name}` `mix` transcribes the whole song. Returns the running state; poll the GET until `job.status` changes |
 | `GET …/stems/{name}/notes` | The kept transcription: `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, MIDI pitch, velocity]` in seconds) |
 | `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |
+| `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | Transcribes the lyrics of a vocal track with an audio.cpp model from `tools.asr`; an optional `language` (for example `"Chinese"`) skips language detection. Returns the running state; poll the GET until `job.status` changes |
+| `GET …/stems/{name}/lyrics` | The kept lyrics: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines` (`start`, `end` in seconds, `text`) and `words` (`word`, `start`, `end`) |
 | `POST …/stems/{name}/convert` | Gives a vocal track another voice and keeps the melody, words and timing; see below. The result is a new track `{name}-{model}` |
 | `POST …/stems/{name}/sing` | Sings the lyrics again on the vocal's melody in another voice; see below. The result is a new track `{name}-sung` |
 | `POST …/stems/references` | The body is an audio file (at most 50 MB, shorter than 10 minutes). Returns `{"upload": "ref-…"}` to use as a voice reference |
