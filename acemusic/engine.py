@@ -218,6 +218,8 @@ class Executor:
         # One separation at a time, apart from exports and transcriptions.
         self.separation_lock = Lock()
         self.separation_server = None
+        # Set by a cancel: stops the running server and any later piece from starting one.
+        self.tool_cancelled = Event()
         # One playback worker owns the scalar gains. Never cache a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
@@ -601,16 +603,15 @@ class Executor:
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
         if op == "separate_cancel":
-            server = self.separation_server
-            if server is not None:
-                server.interrupt()
-            return {"cancelled": server is not None}
+            return {"cancelled": self.cancel_tool()}
         if op == "separate":
             with self.separation_lock:
+                self.tool_cancelled.clear()
                 return self.separate(data)
         if op == "track_task":
             # One audio.cpp model process at a time, the same lock as separation.
             with self.separation_lock:
+                self.tool_cancelled.clear()
                 return self.track_task(data)
         with self.media_lock:
             return self.media(op, data)
@@ -824,6 +825,21 @@ class Executor:
             self.playback_gains[key] = gain
         return self.playback_gains[key]
 
+    def remember_tool(self, server):
+        """Called with each audio.cpp server of a Studio task before it starts."""
+        if self.tool_cancelled.is_set():
+            # A cancel between two pieces: start no more servers.
+            raise RuntimeError("Cancelled")
+        self.separation_server = server
+
+    def cancel_tool(self):
+        """Stop the running Studio task now: kill its audio.cpp server mid-chunk."""
+        self.tool_cancelled.set()
+        server = self.separation_server
+        if server is not None:
+            server.interrupt()
+        return server is not None
+
     def separate(self, data):
         """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
         from .audio_output import committed_pcm
@@ -838,7 +854,7 @@ class Executor:
         started = perf_counter()
 
         def remember(server):
-            self.separation_server = server
+            self.remember_tool(server)
 
         try:
             with TemporaryDirectory(prefix="ace-sep-") as temp, progress.track(directory, "sep", [("separate", 1)]) as tracked:
@@ -896,7 +912,7 @@ class Executor:
         started = perf_counter()
 
         def remember(server):
-            self.separation_server = server
+            self.remember_tool(server)
 
         # Each step's share of the bar, from measured times on a three-minute song.
         steps = {
@@ -1264,6 +1280,9 @@ def main():
     # Keep playback available even when both media workers are occupied. Serialize
     # ranges so a cold song computes its gain once and only one PCM block is mixed at a time.
     playback = ThreadPoolExecutor(max_workers=1, thread_name_prefix="playback")
+    # Studio tasks run for minutes. Off the reading loop, so a cancel or a shutdown is read
+    # while one runs; the separation lock still lets only one audio.cpp model run at a time.
+    tools = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tools")
 
     def respond(message):
         try:
@@ -1290,6 +1309,8 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
+            elif message["op"] in {"separate", "track_task"}:
+                tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",
                 "upload",
@@ -1315,6 +1336,9 @@ def main():
         with executor.lock:
             for computation in executor.executions.values():
                 computation.request_cancel()
+        # Quitting stops a Studio task's model process at once instead of waiting for it.
+        executor.cancel_tool()
+        tools.shutdown(wait=True)
         playback.shutdown(wait=True)
         slow.shutdown(wait=True)
         executor.close()

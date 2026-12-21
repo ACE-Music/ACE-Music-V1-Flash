@@ -665,7 +665,22 @@ fn run_task(
         } else {
             Ok(())
         };
-        let result = prepared.and_then(|()| worker.engine().call("track_task", task));
+        // A cancel while the environment was being prepared: start no model.
+        let asked = |w: &App| {
+            w.separations
+                .0
+                .lock()
+                .unwrap()
+                .get(&song_id)
+                .copied()
+                .unwrap_or(false)
+        };
+        let result = prepared.and_then(|()| {
+            if asked(&worker) {
+                bail!("Cancelled")
+            }
+            worker.engine().call("track_task", task)
+        });
         let cancelled = worker
             .separations
             .0

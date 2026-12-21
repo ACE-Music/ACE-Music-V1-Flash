@@ -325,7 +325,11 @@ export class Studio {
   bind() {
     $("studio-close").onclick = () => this.close();
     $("studio-separate").onclick = () => this.separate();
-    $("studio-cancel").onclick = () => request(`/api/sessions/${this.id}/stems/cancel`, {method: "POST"}).catch(() => {});
+    $("studio-cancel").onclick = () => {
+      // The task stops within a second or two; the next refresh shows "Cancelled".
+      $("studio-cancel").disabled = true;
+      request(`/api/sessions/${this.id}/stems/cancel`, {method: "POST"}).catch(() => { $("studio-cancel").disabled = false; });
+    };
     $("studio-model").onchange = () => this.showLicense();
     $("studio-play").onclick = () => this.playing ? this.pause() : this.play();
     $("studio-rewind").onclick = () => this.seek(0);
@@ -490,6 +494,7 @@ export class Studio {
     $("studio-separate").disabled = running || working || !Object.values(state.models || {}).some((m) => m.available);
     $("studio-separate").textContent = t(state.status === "complete" ? "studio.separate_again" : "studio.separate");
     $("studio-cancel").hidden = !running && !working;
+    if ($("studio-cancel").hidden) $("studio-cancel").disabled = false;
     $("studio-transcribe").disabled = working;
     $("studio-lyrics-run").disabled = working || !Object.values(state.tools?.asr || {}).some((m) => m.available);
     $("studio-empty").hidden = state.status === "complete" || this.tracks.length > 0;
