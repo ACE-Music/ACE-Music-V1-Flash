@@ -1,6 +1,6 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
-import {Score} from "/score.js";
+import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
@@ -2320,6 +2320,8 @@ function audioTaskOptions() {
 function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
   if(lastInfo?.model!==info.model) reference=null;
+  // The reference of the last visit comes back once the model it was chosen for is known.
+  if(!lastInfo&&!reference) reference=savedReference(info.model);
   lastInfo=info;
   if(info.readiness==="ready") {
     restoreTaskDraft(info.audio_kind||"music");
@@ -2695,6 +2697,16 @@ function showReference() {
   if(!reference) $("reference-voice").value="0";
   if(reference) $("reference-name").textContent=reference.title;
   else applyStatic(slot);
+  // A score can be pasted for the models that cover a score; 1.5 covers the audio itself.
+  $("reference-paste").hidden=!scoreCovers(lastInfo?.model);
+  // A score-based reference stays with the page: a reload keeps it without transcribing or
+  // pasting it again.
+  if(reference?.abc&&!reference.direct) {
+    store("reference",JSON.stringify({model:lastInfo?.model||"flash",id:reference.id??null,
+      title:reference.title,abc:reference.abc,seconds:reference.seconds}));
+  } else if(!reference) {
+    try { localStorage.removeItem("reference"); } catch { /* storage can be unavailable */ }
+  }
   const note=$("reference-note");
   if(!reference) note.textContent="";
   else if(reference.direct) note.textContent=t("reference.audio");
@@ -2702,6 +2714,45 @@ function showReference() {
   else note.textContent=t("cover.transcribing");
   showGenerate();
 }
+// Whether this model makes a cover from a score (Flash and YuE2) rather than from audio.
+function scoreCovers(model) {
+  return !["ace-step-1.5","ace-step-1.0","audiocpp"].includes(model);
+}
+// The reference kept from the last visit, if it was chosen for this model.
+function savedReference(model) {
+  if(!scoreCovers(model)) return null;
+  try {
+    const saved=JSON.parse(stored("reference")||"null");
+    if(saved?.model===(model||"flash")&&saved.abc&&Number.isFinite(saved.seconds)) {
+      return {id:saved.id,title:saved.title,abc:saved.abc,seconds:saved.seconds,direct:false};
+    }
+  } catch { /* an unreadable entry is dropped */ }
+  return null;
+}
+// A score written or pasted by the listener: the cover lasts as long as the score plays.
+function useScore(source, title) {
+  const model=inspectABC(source,true);
+  if(!model?.bars||!model.limit) throw new Error(t("score.unparsed"));
+  reference={id:null,title,abc:source.trim(),seconds:Math.round(model.limit*100)/100,direct:false};
+  showReference();
+}
+$("reference-paste").onclick=()=>{
+  $("abc-paste").value=reference?.abc||"";
+  $("abc-paste-error").textContent="";
+  $("abc-dialog").showModal();
+  $("abc-paste").focus();
+};
+$("abc-paste-cancel").onclick=()=>$("abc-dialog").close();
+$("abc-paste-use").onclick=()=>{
+  const source=$("abc-paste").value;
+  // The score of a library song keeps the song's name until it is edited.
+  const title=reference?.abc&&reference.abc.trim()===source.trim() ? reference.title :
+    reference?.id ? `${reference.title} *` : t("reference.pasted");
+  try {
+    useScore(source,title);
+    $("abc-dialog").close();
+  } catch(e) { $("abc-paste-error").textContent=e.message; }
+};
 async function setReference(song) {
   if(["audiocpp","ace-step-1.0"].includes(lastInfo?.model)) return;
   const selected={...song,abc:"",direct:lastInfo?.model==="ace-step-1.5"};
@@ -2760,20 +2811,30 @@ $("reference").addEventListener("dragover",(e)=>{
   $("reference").dataset.over="true";
 });
 $("reference").addEventListener("dragleave",()=>{ delete $("reference").dataset.over; });
-$("reference").addEventListener("drop",(e)=>{
+$("reference").addEventListener("drop",async(e)=>{
   delete $("reference").dataset.over;
   const data=e.dataTransfer.getData(SONG_TYPE);
-  // A library drag can also carry its cover image. Only claim external audio
-  // files here so the page can still import dropped generation inputs.
+  // A library drag can also carry its cover image. Claim only the files this slot takes:
+  // audio is uploaded, a score (.abc) is covered as written. Anything else, such as
+  // generation inputs, is left to the page's importer.
   if(data) {
     e.preventDefault();
     setReference(JSON.parse(data));
     return;
   }
   const file=e.dataTransfer.files[0];
-  if(!file||(!file.type.startsWith("audio/")&&!/\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(file.name))) return;
+  if(!file) return;
+  if(file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(file.name)) {
+    e.preventDefault();
+    uploadReference(file);
+    return;
+  }
+  if(!/\.abc$/i.test(file.name)||!scoreCovers(lastInfo?.model)) return;
   e.preventDefault();
-  uploadReference(file);
+  try {
+    if(file.size>2_000_000) throw new Error(t("score.too_large"));
+    useScore(await file.text(),file.name.replace(/\.abc$/i,""));
+  } catch(err) { $("reference-note").textContent=serverText(err.message); }
 });
 
 // Upload a song into the library.
