@@ -19,13 +19,15 @@ log = get_logger("audio/pytorch")
 
 
 def select_device(name):
-    """Use the PyTorch CUDA API for CUDA and ROCm, or Metal on an Apple GPU."""
+    """Use the PyTorch CUDA API for CUDA and ROCm, MUSA on Moore Threads, or Metal on Apple."""
     import torch
 
     if name:
         return torch.device(name)
     if torch.cuda.is_available():
         return torch.device("cuda")
+    if hasattr(torch, "musa") and torch.musa.is_available():
+        return torch.device("musa")
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cpu")
@@ -188,6 +190,22 @@ def _configure_allocator():
         os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
 
 
+def audio_classes(device):
+    """Select the DiT and audio decoder classes for ``device``."""
+    from .audio_decoder import AceMusicFlashAudioDecoder
+    from .dit import AceMusicFlashDiT
+
+    if device.type == "musa" and os.environ.get("ACEMUSIC_MUSA_AUDIO_OPT", "1") != "0":
+        try:
+            from . import musa
+
+            if musa.available():
+                return musa.audio_classes()
+        except ImportError:
+            pass
+    return AceMusicFlashDiT, AceMusicFlashAudioDecoder
+
+
 def serve(args):
     """Load both models once. Keep model diagnostics off the JSON reply stream."""
     output = sys.stdout
@@ -198,10 +216,10 @@ def serve(args):
     _configure_allocator()
     import torch
 
-    from .audio_decoder import AceMusicFlashAudioDecoder
-    from .dit import AceMusicFlashDiT, shared_memory
+    from .dit import shared_memory
 
     device = select_device(args.device)
+    dit_cls, decoder_cls = audio_classes(device)
     gpu = is_gpu_type(device.type) or device.type == "xpu"
     log.info(
         "PyTorch audio worker on {}{}",
@@ -232,19 +250,17 @@ def serve(args):
 
     def synchronize():
         # Include device uploads in loader timing, even on asynchronous backends.
-        if is_gpu_type(device.type):
-            torch.cuda.synchronize(device)
-        elif device.type == "xpu":
-            torch.xpu.synchronize(device)
+        if is_gpu_type(device.type) or device.type == "xpu":
+            gpu_api(device.type).synchronize(device)
         elif device.type == "mps":
             torch.mps.synchronize()
 
     with report_model_loads(output, "pytorch"):
         with model_load("DiT", args.dit):
-            dit = AceMusicFlashDiT(args.dit, device=device)
+            dit = dit_cls(args.dit, device=device)
             synchronize()
         with model_load("Audio decoder", args.decoder):
-            decoder = AceMusicFlashAudioDecoder(args.decoder, device=device)
+            decoder = decoder_cls(args.decoder, device=device)
             synchronize()
     if low_vram:
         dit, decoder = take_turns(dit, decoder, device)
