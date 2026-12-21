@@ -194,6 +194,18 @@ export function readinessKey(reason, kind) {
   return kind === "sep" ? "studio.no_models" : `studio.no_${kind}`;
 }
 
+/**
+ * "failed" or "cancelled" while the song's last separation ended that way and nothing has
+ * happened since; null once a track task has ended after it, so that task's own message
+ * is not covered by an old one.
+ */
+export function endedSeparation(state) {
+  const attempt = state.last_attempt || state;
+  if (attempt.status !== "failed" && attempt.status !== "cancelled") return null;
+  const later = state.job?.finished && attempt.finished && state.job.finished > attempt.finished;
+  return later ? null : attempt.status;
+}
+
 /** The short reason under a tool in a track's menu; the page says the rest once. */
 export const MENU_REASONS = {engine: "studio.engine_missing", build: "studio.engine_wrong", download: "studio.not_downloaded"};
 
@@ -549,8 +561,9 @@ export class Studio {
         message = t("studio.job_asr_done", {lines: job.lines, seconds: job.seconds});
       }
     }
-    if (attempt.status === "failed") message = t("studio.failed", {error: attempt.error || ""});
-    else if (attempt.status === "cancelled") message = t("studio.cancelled");
+    const ended = endedSeparation(state);
+    if (ended === "failed") message = t("studio.failed", {error: attempt.error || ""});
+    else if (ended === "cancelled") message = t("studio.cancelled");
     else if (state.status === "none") message = readiness(state.models, state.engine) ? "" : t("studio.ready");
     else if (!message && this.justSeparated) message = t("studio.done", {model: state.model, seconds: state.seconds});
     this.justSeparated = false;

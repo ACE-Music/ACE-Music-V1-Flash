@@ -236,3 +236,17 @@ test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with
     assert.equal(found, 10, `${key} in all ten languages`);
   }
 });
+
+test('an old cancelled separation does not cover the message of a task that ended after it', async () => {
+  const { endedSeparation } = await load();
+  const cancelled = { status: 'cancelled', model: 'deformer', finished: 100 };
+  // Just cancelled, with earlier stems kept: say so.
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled }), 'cancelled');
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled, job: { status: 'complete', finished: 90 } }), 'cancelled');
+  // A MIDI, lyrics or voice task ended since: its own message stands.
+  assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled, job: { status: 'complete', finished: 130 } }), null);
+  // No earlier stems: the separation record itself failed.
+  assert.equal(endedSeparation({ status: 'failed', finished: 100, error: 'x' }), 'failed');
+  assert.equal(endedSeparation({ status: 'complete' }), null);
+  assert.equal(endedSeparation({ status: 'none' }), null);
+});
