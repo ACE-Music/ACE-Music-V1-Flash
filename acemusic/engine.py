@@ -568,7 +568,7 @@ class Executor:
             try:
                 if data.get("checkpoint"):
                     self.computation(data)
-                elif data["options"].get("upload"):
+                elif data["options"].get("upload") or data.get("audio_only"):
                     if (self.root / data["id"] / "audio.f32").stat().st_size != data["samples"] * 8:
                         raise ValueError("stored PCM length does not match the saved cursor")
                 else:

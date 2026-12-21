@@ -1117,3 +1117,8 @@ body.studio-open { overflow:hidden }
 @media (prefers-reduced-motion:reduce) { .studio-empty-art i,.studio-toast.busy::before { animation:none } }
 /* Time runs left to right in every language, as in other audio editors. */
 .studio-timeline,.studio-clock,.studio-roll { direction:ltr }
+/* A fixed width, so the buttons beside it stay put whatever the model is called. */
+#studio #studio-model { width:190px; min-width:0; text-overflow:ellipsis }
+.studio-primary.busy { cursor:progress; opacity:.7 }
+.studio-primary.busy::before { content:""; display:inline-block; width:11px; height:11px; margin-right:7px; vertical-align:-1px;
+  border:2px solid rgb(255 255 255 / .35); border-top-color:#fff; border-radius:50%; animation:studio-spin .8s linear infinite }

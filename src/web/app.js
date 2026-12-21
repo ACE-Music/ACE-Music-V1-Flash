@@ -194,9 +194,12 @@ function showGenerate() {
 let autoplay=false;
 // The song and play state the play bar and the covers show.
 let shownPlaying="";
+// A song that has finished arrives in pieces; its length is known before the last piece.
+let storedLength=0;
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
+  const length = Math.max(frontier, storedLength);
   setFlag($("play"),"disabled",!isReady);
   setFlag($("replay"),"disabled",!isReady);
   setFlag($("back-audio"),"disabled",!isReady);
@@ -216,10 +219,10 @@ function showAudio(state, position, frontier) {
   }
   setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
   setText($("clock"), clock(position));
-  setText($("clock-total"), clock(frontier));
+  setText($("clock-total"), clock(length));
   const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
   if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
-  setText($("frontier"), isReady ? t("now.playable",{seconds:frontier.toFixed(1)}) : "");
+  setText($("frontier"), isReady ? t("now.playable",{seconds:length.toFixed(1)}) : "");
   if (!seeking) {
     if (Number($("seek").max)!==frontier) $("seek").max=frontier;
     if (Number($("seek").value)!==position) $("seek").value=position;
@@ -1517,6 +1520,7 @@ async function consume(event, version, token, replay=false) {
     }
   }
   if (event.event==="audio") {
+    if (event.retained) storedLength=Math.max(storedLength,event.end/48000);
     for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=480000) {
       const end=Math.min(start+480000,event.end);
       const values = await readPcm(version, token, start, end, version.mix);
@@ -1613,7 +1617,7 @@ function displayVersion(version, fresh=false) {
   clearTimeout(scoreTimer); scoreTimer=undefined;
   scorePending=undefined;
   resetNativePlayback();
-  player.reset(); score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
+  player.reset(); storedLength=0; score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);

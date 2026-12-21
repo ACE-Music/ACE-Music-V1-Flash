@@ -147,3 +147,20 @@ class StoredStemsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StudioVersionTest(unittest.TestCase):
+    def test_a_saved_studio_version_opens_after_a_restart(self):
+        from acemusic.engine import Executor
+
+        with TemporaryDirectory() as directory:
+            engine = object.__new__(Executor)
+            engine.root = Path(directory)
+            (engine.root / "a").mkdir()
+            np.zeros((10, 2), dtype=np.float32).tofile(engine.root / "a" / "audio.f32")
+            # The version keeps the generated song's options, which name no upload and no checkpoint.
+            song = dict(id="a", attempt="", options={"model": "flash"}, checkpoint=None, samples=10)
+            self.assertEqual(engine.handle("validate", song), {"missing": True})
+            self.assertEqual(engine.handle("validate", dict(song, audio_only=True)), {"missing": False})
+            with self.assertRaises(ValueError):
+                engine.handle("validate", dict(song, audio_only=True, samples=11))

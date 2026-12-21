@@ -318,9 +318,15 @@ export class Studio {
     this.roll.step = Number(snaps.value);
     // Nothing to choose until the service says what is installed and what this song has.
     $("studio-empty").hidden = true;
-    $("studio-model").hidden = true;
+    $("studio-model").replaceChildren(Object.assign(new Option("…", ""), {disabled: true}));
+    $("studio-license").textContent = "";
     $("studio-separate").disabled = true;
     this.status(t("studio.loading"), true);
+    // The model list is small and the song is not: show the models while the audio loads.
+    const id = this.id;
+    request(`/api/sessions/${id}/stems`).then((state) => {
+      if (this.id === id && !this.state) this.showModels(state, state);
+    }, () => {});
     try {
       const response = await fetch(`/api/sessions/${this.id}/wav`);
       if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
@@ -406,7 +412,7 @@ export class Studio {
     if (this.detail) { this.showMidiModels(this.detail); this.loadScore(this.detail); }
   }
 
-  showModels(state) {
+  showModels(state, early = null) {
     const select = $("studio-model");
     const current = select.value || state.model;
     select.replaceChildren(...Object.entries(state.models || {}).map(([id, model]) => {
@@ -416,11 +422,11 @@ export class Studio {
     }));
     if ([...select.options].some((o) => o.value === current)) select.value = current;
     select.hidden = !select.options.length;
-    this.showLicense();
+    this.showLicense(early);
   }
 
-  showLicense() {
-    const model = this.state?.models?.[$("studio-model").value];
+  showLicense(state = null) {
+    const model = (state || this.state)?.models?.[$("studio-model").value];
     $("studio-license").textContent = model ? t("studio.license", {license: model.license}) : "";
     $("studio-license").title = $("studio-license").textContent;
   }
@@ -725,6 +731,11 @@ export class Studio {
     const tracks = this.tracks.map((track, i) => ({name: track.name, volume: Math.min(2, gains[i])}))
       .filter((track) => track.volume > 0);
     if (!tracks.length) return this.status(t("studio.nothing_selected"));
+    // One save at a time; the button says it is working until the song is in the library.
+    const button = $("studio-save-version");
+    if (button.disabled) return;
+    button.disabled = true;
+    button.classList.add("busy");
     this.status(t("studio.saving"), true);
     try {
       const song = await request(`/api/sessions/${this.id}/stems/save`, {method: "POST",
@@ -734,6 +745,7 @@ export class Studio {
       this.status(t(notesHeard ? "studio.saved_audio_only" : "studio.saved", {title}));
       document.dispatchEvent(new CustomEvent("library-changed"));
     } catch (error) { this.status(error.message); }
+    finally { button.disabled = false; button.classList.remove("busy"); }
   }
 
   setSource(source) {
