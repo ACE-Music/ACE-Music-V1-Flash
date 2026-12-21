@@ -448,7 +448,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 ### `POST /api/sessions/{id}/song`
 
-Changes a song's library entry: any of `title`, `rating` (1 liked, −1 disliked, 0 neither) and `workspace`; for an uploaded song also `caption` and `lyrics`. Replies with the entry.
+Changes a song's library entry: any of `title`, `rating` (1 liked, −1 disliked, 0 neither), `workspace` and `comment` (the listener's note, at most 4000 characters; an empty string or `null` removes it); for an uploaded song also `caption` and `lyrics`. Replies with the entry. A song with a comment carries it as `song.comment` in `GET /api/sessions/{id}` and as `comment` in the library rows, and the library search (`q`) also matches it.
 
 ```sh
 curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "rating": 1}'

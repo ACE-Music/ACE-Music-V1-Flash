@@ -80,7 +80,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | A new song that keeps the first S seconds |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
-| `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | Changes the library entry; `caption` and `lyrics` for uploaded songs |
+| `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.

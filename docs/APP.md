@@ -300,7 +300,7 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 | **Newest** / **Oldest** / **Most liked** | The order |
 | **List** / **Covers** | Rows, or a grid of cover images |
 
-A click on a song makes it the current song. In **Current song**, **Workspace** moves the song to another workspace and **Playlists** adds it to playlists or removes it.
+A click on a song makes it the current song. In **Current song**, **Workspace** moves the song to another workspace and **Playlists** adds it to playlists or removes it. **Comment**, under the lyrics, keeps a note about the song for yourself: it is saved as you type, shown under the song in the library, and found by the library search.
 
 In **Current song**, choose **Delete song**, or press the bin on the song's row in the library, and confirm to permanently remove the song, its library files and all playlist entries. Copies you downloaded stay on disk. A song that is still being made can be deleted once it has stopped or finished.
 

@@ -646,11 +646,15 @@ function showSong() {
   const song=active?.song;
   $("song-head").hidden=$("song-place").hidden=!song;
   if(!song) {
+    $("song-comment").value="";
+    $("song-comment").disabled=true;
     $("bar-cover-play").hidden=true;
     $("bar-like").disabled=$("bar-dislike").disabled=true;
     $("bar-title").textContent="";
     return;
   }
+  if(document.activeElement!==$("song-comment") && !commentTimer) $("song-comment").value=song.comment||"";
+  $("song-comment").disabled=false;
   $("song-cover").src=$("bar-cover").src=song.cover;
   $("bar-cover-play").hidden=false;
   $("bar-like").disabled=$("bar-dislike").disabled=false;
@@ -670,6 +674,29 @@ async function updateSong(id, changes) {
   if(active?.id===id) showSong();
   loadHistory();
 }
+// The listener's comment on the current song: saved a moment after typing stops, and when
+// the box is left.
+let commentTimer=0;
+async function saveComment() {
+  clearTimeout(commentTimer);
+  commentTimer=0;
+  if(!active?.song) return;
+  const id=active.id, comment=$("song-comment").value.trim();
+  if(comment===(active.song.comment||"")) return;
+  try {
+    await updateSong(id,{comment});
+    if(active?.id===id) {
+      $("song-comment-state").textContent=t("song.saved");
+      setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
+    }
+  } catch(e) { error(e.message); }
+}
+$("song-comment").addEventListener("input",()=>{
+  clearTimeout(commentTimer);
+  $("song-comment-state").textContent="";
+  commentTimer=setTimeout(saveComment,900);
+});
+$("song-comment").addEventListener("blur",saveComment);
 // Pressing the rating a song already has clears it.
 const rate=(id,current,value)=>updateSong(id,{rating:current===value?0:value}).then(()=>{
   if(current!==value) nudge(value>0?"star":"online",value>0?"like":"dislike");
@@ -903,6 +930,15 @@ async function loadHistory(append=false) {
       if(item.source) facts.append(songSource(item.source,true));
       if(item.status!=="complete") facts.append(statusText(item.status));
       open.append(title,caption,facts);
+      if(item.comment) {
+        // The listener's comment, on its own line under the facts.
+        const note=document.createElement("span");
+        note.className="song-note";
+        note.dir="auto";
+        note.textContent=item.comment;
+        note.title=item.comment;
+        open.append(note);
+      }
       open.onclick=async()=>{
         autoplay=false;
         try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
@@ -1581,6 +1617,8 @@ function openVersion(version, fresh=false) {
 
 // Opening a song and clearing a deleted song both retire the old player and event stream.
 function displayVersion(version, fresh=false) {
+  // A comment still being typed belongs to the song that is leaving.
+  if(commentTimer) saveComment();
   ++epoch;
   active=version;
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
