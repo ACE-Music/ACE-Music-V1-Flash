@@ -79,6 +79,8 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | Raw samples S to E (at most 32 s), float32 little-endian, stereo interleaved |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | A new song that keeps the first S seconds |
+| `POST /api/sessions/{id}/retake` `{"rerender": true, "seed": N}` | A new song with the same music tokens and new audio |
+| `POST /api/sessions/{id}/encode` `{}` | Latents and music tokens for an uploaded song, so it can be retaken: `{"frames", "seconds", ...}`. Its `song.encoded` is then `true` |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |

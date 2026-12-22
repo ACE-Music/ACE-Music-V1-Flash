@@ -94,6 +94,10 @@ impl Job {
         {
             song["comment"] = comment.clone();
         }
+        // An upload has a checkpoint only once it has been encoded into latents and tokens.
+        if self.options.get("upload").is_some() && self.checkpoint.is_some() {
+            song["encoded"] = json!(true);
+        }
         if let Some(map) = song.as_object_mut() {
             map.remove("cover_upload");
             map.remove("cover_version");

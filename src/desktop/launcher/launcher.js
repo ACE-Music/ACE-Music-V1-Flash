@@ -198,6 +198,7 @@ function applyLanguage() {
   $('language').setAttribute('aria-label', t('language'));
   $('token').placeholder = t('download.token');
   $('sheetsage2').title = t('models.sheet');
+  $('audio-encoder').title = t('models.encoder_info');
   $('models').placeholder = t('models.placeholder');
   showNews();
   if (onboarding) {
@@ -844,6 +845,7 @@ function showModels(preferred) {
   const native = $('yue2').checked;
   const step10 = $('step10').checked;
   const sheet = $('sheetsage2').checked;
+  const encoder = $('audio-encoder').checked;
   // Keep the displayed rows and the Start button on the same selection.
   const extras = [];
   if (native) {
@@ -852,6 +854,7 @@ function showModels(preferred) {
   if (step.step_lm) extras.push(['ACE-Step 1.5', inspection?.weights.step15.some(matchesStep), stepReady]);
   if (step10) extras.push(['ACE-Step 1.0', inspection?.weights.step10, inspection?.step10]);
   if (sheet) extras.push(['SheetSage2 + MERT', inspection?.weights.sheetsage2, inspection?.sheetsage2]);
+  if (encoder) extras.push([t('models.encoder'), inspection?.weights.audio_encoder, inspection?.weights.audio_encoder]);
   const audio = audioSelections();
   if (onboarding.saved_engine && audio.includes(onboarding.saved_engine[0])) {
     extras.push(['audio.cpp · ' + onboarding.saved_engine[1], true, true]);
@@ -868,9 +871,9 @@ function showModels(preferred) {
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
   const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
-  $('third-party').hidden = !audio.length && !sheet && !step.step_lm && !step10 && !native;
+  $('third-party').hidden = !audio.length && !sheet && !encoder && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
-  $('weight-licenses').hidden = !flash && !sheet && !step.step_lm && !step10 && !native
+  $('weight-licenses').hidden = !flash && !sheet && !encoder && !step.step_lm && !step10 && !native
     && !audio.some(id => id.startsWith('flash-') || id === 'supertonic' || id === 'moss-sfx');
   $('flash-license').hidden = !flash && !audio.some(id => id.startsWith('flash-'));
   $('supertonic-license').hidden = !audio.includes('supertonic');
@@ -879,8 +882,10 @@ function showModels(preferred) {
   $('step10-license').hidden = !step10;
   $('scrag-license').hidden = step.step_vae !== 'scragvae';
   $('sheet-license').hidden = $('mert-license').hidden = !sheet;
+  $('encoder-license').hidden = $('tokenizer-license').hidden = !encoder;
   $('vae-license').hidden = !native;
   $('sheet-info').hidden = !sheet;
+  $('encoder-info').hidden = !encoder;
   $('yue2-license').hidden = !native;
   if (!inspection) {
     note(notes, t('models.none'));
@@ -976,7 +981,7 @@ let failure = null;         // why the last download ended, shown until somethin
 function addonsOnly() {
   if (!$('flash').checked) return true;
   if (!inspection || inspection.path !== $('models').value.trim()) return false;
-  if (!audioSelections().length && !$('sheetsage2').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
+  if (!audioSelections().length && !$('sheetsage2').checked && !$('audio-encoder').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
   if (!(inspection.dit && inspection.decoder)) return false;
   if (mlx()) return inspection.drafter && Boolean(inspection.mlx_bits);
   return onboarding.recommended ? inspection.precisions.includes(formChoices().precision) : inspection.precisions.length > 0;
@@ -991,6 +996,7 @@ const downloadRequest = () => ({
   step10: $('step10').checked,
   ...stepChoices(),
   sheetsage2: $('sheetsage2').checked,
+  audio_encoder: $('audio-encoder').checked,
   source: radio('source') || 'auto',
   token: $('token').value.trim() || null,
 });
@@ -1198,6 +1204,7 @@ async function showWizard() {
   setRadio('step-size', dit.startsWith('xl-') ? '4B' : '2B');
   setRadio('step-variant', dit.endsWith('turbo') ? 'turbo' : 'sft');
   $('sheetsage2').checked = request.get('add') === 'sheet' || Boolean(installed?.sheetsage2 && onboarding.settings.managed_sheet);
+  $('audio-encoder').checked = request.get('add') === 'encoder' || Boolean(installed?.weights.audio_encoder);
   $('choice-precision').hidden = mlx();
   $('choice-memory').hidden = mlx();
   fillPrecisions();

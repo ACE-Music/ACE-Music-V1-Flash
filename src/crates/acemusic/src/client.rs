@@ -189,7 +189,7 @@ impl<'a> Client<'a> {
     }
 
     pub fn execute(&self, name: &str) -> Result<()> {
-        if matches!(name, "run" | "resume" | "retake" | "export") {
+        if matches!(name, "run" | "resume" | "retake" | "rerender" | "export") {
             // Reject invalid export options before queuing any model work.
             score::format(self.option("score-format"), self.option("score-output"))?;
             if self.option("score-output") == Some("-") {
@@ -220,6 +220,8 @@ impl<'a> Client<'a> {
             "separate" => self.separate(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
+            "rerender" => self.rerender(),
+            "encode" => self.encode(),
             "export" => self.export(),
             "upload" => self.upload(),
             "edit" => self.edit(),

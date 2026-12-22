@@ -237,6 +237,23 @@ class Session:
             branch.save()
             return branch
 
+    def rerender(self, root: Path, seed: int):
+        """Start a version with this song's music tokens and all of its audio made again."""
+        with self.lock:
+            state = self.state or {}
+            if state.get("stage") != "music" or not state.get("lm_complete") or not state.get("music_tokens"):
+                raise ValueError("Rendering again requires a song whose music tokens are complete")
+            branch = self.new_branch(root, self._retake_options(seed))
+            branch.state = deepcopy(state)
+            branch.emit("plan", text=state.get("plan", ""))
+            branch.emit("metadata", metadata=state.get("metadata", {}))
+            if state.get("abc"):
+                branch.emit("abc", text=state["abc"])
+                branch.emit("stage_end", stage="abc", reason="retained")
+            branch.emit("fork", source=self.id, cut_frame=0, seconds=0.0, seed=branch.options["seed"], rerender=True)
+            branch.save()
+            return branch
+
     def fork_score(self, root: Path, seed: int, prefix: str):
         """Reuse the model's own ABC prefix and regenerate its dependent audio."""
         with self.lock:

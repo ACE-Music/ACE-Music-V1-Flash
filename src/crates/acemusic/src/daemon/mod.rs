@@ -415,7 +415,12 @@ impl App {
                 {
                     bail!("Retake requires Flash");
                 }
-                self.check_model_settings(&job)?;
+                // No model wrote an upload, so any loaded model can continue it.
+                if job.options.get("upload").is_none() {
+                    self.check_model_settings(&job)?;
+                } else if job.checkpoint.is_none() {
+                    bail!("Encode the uploaded song first");
+                }
                 let running = self.current_group()?;
                 if !running.is_empty() && running != [id] {
                     bail!("Pause the running version first");

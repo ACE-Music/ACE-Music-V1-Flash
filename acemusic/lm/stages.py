@@ -471,6 +471,9 @@ class LMStages:
         maximum = o.get("max_duration") or contract.MAX_DURATION_SECONDS
         state["music_limit"] = contract.code_generation_budget(o.get("duration") or maximum)
         state["music_id_range"] = [self.first, self.last]
+        if state.get("prefix") is None:
+            # An encoded upload: its music tokens did not come from this model's own prompt.
+            state["prefix"] = self.encode(later_chat + state["plan"] + "\n\n")
         target = state.get("retake_plan_duration")
         if target is not None and state["stage"] == "music":
             old_plan = state["plan"]

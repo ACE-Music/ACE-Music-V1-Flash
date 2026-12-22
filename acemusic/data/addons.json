@@ -221,5 +221,46 @@
       {"path": "umt5-base/tokenizer.json", "size": 16837459, "sha256": "20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef"},
       {"path": "umt5-base/tokenizer_config.json", "size": 61728, "git_oid": "4e1cc1cd85599ce0b47fd0a746af188fe4043ff2"}
     ]
+  },
+  {
+    "id": "audio-encoder",
+    "repository": "mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder",
+    "revision": "5e03a95288047135273a99d13d5a33166d8d32f8",
+    "directory": "audio-encoder/ms2",
+    "files": [
+      {"path": "ms2_latent_encoder.safetensors", "size": 163512480, "sha256": "24715a118e6179ac0cab85a953ea93108e142b6154a09f37158f3c6d0505a200"},
+      {"path": "LICENSE", "size": 11357, "git_oid": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"},
+      {"path": "LICENSE-ACE-Music-v1-Flash", "size": 14145, "git_oid": "4ea9ab62f103705c740649634144bb37dbcfd033"},
+      {"path": "NOTICE", "size": 145, "git_oid": "cc1eca88329fdb6a8d5b9050d84c9d5d84f5bf82"}
+    ]
+  },
+  {
+    "id": "audio-encoder",
+    "repository": "HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer",
+    "revision": "4bf3f89aedf20ee4bda487e56814e7dfa730dc02",
+    "directory": "audio-encoder/tokenizer",
+    "files": [
+      {"path": "flash-audiotok-lm-lora.safetensors", "size": 250113600, "sha256": "4dc1372c4352ad15174dbeadad81cbe17c78c8b3d23b54ebaf5e9804c52866b6"},
+      {"path": "flash-audiotok-lm-projector.safetensors", "size": 34637536, "sha256": "a30c1d60cf03e14ce31f7b91a13f54b682819615515dfeda6ebcc9b5a7f99696"},
+      {"path": "LICENSE", "size": 14145, "git_oid": "4ea9ab62f103705c740649634144bb37dbcfd033"},
+      {"path": "NOTICE", "size": 781, "git_oid": "f02bb87a38840c9e7a6e5401278caf36d903ecbf"}
+    ]
+  },
+  {
+    "id": "audio-encoder",
+    "repository": "ACE-Music/ACE-Music-V1-Flash",
+    "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+    "directory": ".",
+    "files": [
+      {"path": "lm/chat_template.jinja", "size": 7755, "git_oid": "0ef09f214eaa6d9bca297988afc1454b5827b2c7"},
+      {"path": "lm/config.json", "size": 2671, "git_oid": "4c53a47c4a3270b951241d7ad3791b70264e06bd"},
+      {"path": "lm/loop/config.json", "size": 105, "git_oid": "d10d3adcb9294f326674211774561e873c45e861"},
+      {"path": "lm/loop/weights.safetensors", "size": 8397032, "sha256": "c89242cc2f040dc5c845f7c200cc2eb699a5158362968727b1d09ee0beb42c75"},
+      {"path": "lm/model.safetensors", "size": 3896914424, "sha256": "f0349b60748138c2fb4cfade8c14ef9bfb6cb42336664b50470fef64fd213f88"},
+      {"path": "lm/preprocessor_config.json", "size": 390, "git_oid": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"},
+      {"path": "lm/processor_config.json", "size": 1192, "git_oid": "4498e844510b82e4f7ae9cf8490b3058c34e96df"},
+      {"path": "lm/tokenizer.json", "size": 26084173, "sha256": "180dc437638af067d84fa6fc44cc14a0073785b6451684dd2a0c25115b4814e9"},
+      {"path": "lm/tokenizer_config.json", "size": 1167, "git_oid": "7e83666efc127b1b3af6a980a0d775562238ebe7"}
+    ]
   }
 ]

@@ -157,6 +157,23 @@ for line in sys.stdin:
                 result["options"]["lora"] = info["lora"]
             if op == "normalize_next" and result["options"]["seed"] == seed_context["first_seed"]:
                 result["options"]["seed"] += seed_context["index"]
+        elif op == "upload":
+            result = {
+                "options": {"caption": "", "lyrics": "", "upload": data["name"]},
+                "samples": 96000,
+                "title": "Song",
+            }
+        elif op == "encode":
+            result = {"checkpoint": f"compute-{data['attempt']}.npz", "frames": 50, "seconds": 1.0}
+            (root / data["id"] / result["checkpoint"]).write_text("fake checkpoint")
+        elif op == "retake":
+            # An encoded upload arrives with its checkpoint, whatever depth it was made at.
+            assert data["source"]["checkpoint"]
+            result = {
+                "options": {"caption": "Described", "seed": data["seed"], "duration": 0.1},
+                "checkpoint": f"compute-{data['attempt']}.npz",
+                "samples": 0,
+            }
         elif op == "start":
             assert not active
             for spec in data["jobs"]:

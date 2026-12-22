@@ -36,6 +36,8 @@ Commands:
   stop        Stop a song; keep models loaded (use service stop to exit the service)
   resume      Resume a paused song
   retake      Keep a prefix and regenerate the rest
+  encode      Encode an uploaded song so it can be retaken or rendered again
+  rerender    Make a finished song's audio again from its music tokens
   export      Save a song's audio
   upload      Add an audio file to the library
   edit        Change song title or uploaded lyrics/description
@@ -65,6 +67,7 @@ Options:
       --step-vae <step-vae>    ACE-Step 1.5 VAE (default official) [possible values: official, scragvae]
       --step-dit <step-dit>    ACE-Step 1.5 DiT (default xl-sft). Repeat to install multiple weights [possible values: turbo, sft, xl-turbo, xl-sft]
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
+      --audio-encoder          Include the audio encoder for uploaded songs and the BF16 language model
       --models <models>        Folder to download into; defaults to the saved models folder
       --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
@@ -119,6 +122,7 @@ Options:
       --step-vae <step-vae>    ACE-Step 1.5 VAE (default official) [possible values: official, scragvae]
       --step-dit <step-dit>    ACE-Step 1.5 DiT (default xl-sft). Repeat to install multiple weights [possible values: turbo, sft, xl-turbo, xl-sft]
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
+      --audio-encoder          Include the audio encoder for uploaded songs and the BF16 language model
       --models <models>        Folder to download into; defaults to the saved models folder
       --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
@@ -638,6 +642,45 @@ Options:
 ```
 
 <a id="export"></a>
+
+## encode
+
+```text
+Encode an uploaded song so it can be retaken or rendered again
+
+Usage: acemusic encode [OPTIONS] <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix or exact title
+
+Options:
+      --json   Print one JSON result
+  -q, --quiet  Suppress progress on stderr
+  -h, --help   Print help
+
+Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`.
+```
+
+## rerender
+
+```text
+Make a finished song's audio again from its music tokens
+
+Usage: acemusic rerender [OPTIONS] <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix or exact title
+
+Options:
+      --json                         Print one JSON result
+  -q, --quiet                        Suppress progress on stderr
+      --score-output <score-output>  Score file; defaults to the audio filename with a score extension
+      --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
+  -o, --output <output>              Audio file; '-' writes binary stdout
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --seed <seed>                  New DiT seed
+  -h, --help                         Print help
+```
 
 ## export
 
