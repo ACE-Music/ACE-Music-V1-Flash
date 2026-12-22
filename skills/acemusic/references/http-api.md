@@ -82,6 +82,8 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
+| `GET /api/sessions/{id}/visuals` | What the model wrote, for the page's music videos: `rate`, `tokens`, `latent` (`rows`, `frames`, base64 `data`) or `null`, `abc`, `seconds` |
+| `GET /api/sessions/{id}/video` | The music video last exported from the page, as MP4; `?info=1` returns `{"video": bytes}` or `null` |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.
 

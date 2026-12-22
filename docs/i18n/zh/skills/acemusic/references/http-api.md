@@ -89,6 +89,8 @@
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 保留给定乐谱开头若干小节的新歌曲 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | 修改曲库条目；上传的歌曲还可修改 `caption` 和 `lyrics` |
 | `GET`/`POST /api/sessions/{id}/cover` | 封面图片；通过 POST 发送图片字节即可替换 |
+| `GET /api/sessions/{id}/visuals` | 模型写出的数据，供页面制作音乐视频：`rate`、`tokens`、`latent`（`rows`、`frames`、base64 `data`）或 `null`、`abc`, `seconds` |
+| `GET /api/sessions/{id}/video` | 页面最近一次导出的音乐视频（MP4）；`?info=1` 返回 `{"video": 字节数}` 或 `null` |
 
 歌曲的 `status` 为 `created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete` 或 `failed`。
 

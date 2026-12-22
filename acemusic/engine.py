@@ -31,6 +31,7 @@ from .pipeline import Pipeline
 from .process import NO_WINDOW
 from .session import Session
 from .timeline import CONTEXT, FRAME_RATE, HOP, SAMPLES_PER_FRAME, WINDOW_FRAMES
+from .visuals import model_data
 
 log = get_logger("engine")
 
@@ -1124,6 +1125,12 @@ class Executor:
             path = directory / data["file"]
             path.write_bytes(png(cover_pixels(data.get("seed"), audio)))
             return {"file": path.name}
+        if op == "visuals":
+            path = directory / data["file"]
+            # Uploads have no time of their own: seconds is then 0.
+            written = {**model_data(directory, data.get("checkpoint")), "seconds": data.get("seconds") or 0}
+            path.write_text(json.dumps(written), encoding="utf-8")
+            return {"file": path.name}
         if op == "score":
             if data.get("checkpoint"):
                 header = Session.saved_metadata(directory / data["checkpoint"])
@@ -1324,6 +1331,7 @@ def main():
                 "reference",
                 "mixdown",
                 "cover",
+                "visuals",
                 "score",
                 "initialize",
                 "profile",

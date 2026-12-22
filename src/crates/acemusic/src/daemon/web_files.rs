@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 29] = [
+const STATIC_PATHS: [&str; 40] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -17,6 +17,17 @@ const STATIC_PATHS: [&str; 29] = [
     "/studio-roll.js",
     "/studio-synth.js",
     "/score-worker.js",
+    "/visuals.js",
+    "/visuals-themes.js",
+    "/visuals-gl.js",
+    "/visuals-real.js",
+    "/visuals-data.js",
+    "/visuals-analysis.js",
+    "/visuals-worker.js",
+    "/visuals-mp4.js",
+    "/visuals-export.js",
+    "/visuals.css",
+    "/visuals-themes.jpg",
     "/player.js",
     "/compare.js",
     "/worklet.js",
@@ -111,6 +122,50 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/score.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/score.js"),
+        ),
+        "/visuals.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals.js"),
+        ),
+        "/visuals-themes.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-themes.js"),
+        ),
+        "/visuals-real.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-real.js"),
+        ),
+        "/visuals-data.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-data.js"),
+        ),
+        "/visuals-gl.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-gl.js"),
+        ),
+        "/visuals-analysis.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-analysis.js"),
+        ),
+        "/visuals-worker.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-worker.js"),
+        ),
+        "/visuals-mp4.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-mp4.js"),
+        ),
+        "/visuals-export.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-export.js"),
+        ),
+        "/visuals.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/visuals.css"),
+        ),
+        "/visuals-themes.jpg" => (
+            "image/jpeg",
+            include_bytes!("../../../../web/visuals-themes.jpg"),
         ),
         "/score-worker.js" => (
             "text/javascript; charset=utf-8",

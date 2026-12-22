@@ -30,7 +30,7 @@ A request carries `version`, `request`, `op` and `data`; the response carries th
 | `import` | read the metadata of older `state.npz` songs, at most 32 per page |
 | `validate` | on first access to a restored song, check its computation files and PCM length |
 | `initialize` | switch the language model's precision, falling back to the previous one on failure |
-| `upload` / `export` / `pcm` / `cover` / `score` / `cover_check` | audio, image and transcription work; the library records are the service's |
+| `upload` / `export` / `pcm` / `cover` / `visuals` / `score` / `cover_check` | audio, image and transcription work; the library records are the service's |
 | `shutdown` | save and stop the model workers |
 
 Option defaults, limits, capacity and the compatibility key for decoding songs together come from Python. The service chooses which songs run from these results and does not restate model rules.

@@ -181,8 +181,8 @@ function showScoreActions() {
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
   // Any finished song with audio can be separated, uploads included.
-  $("song-studio").hidden=nonMusic||planOnly(active);
-  $("song-studio").disabled=!active||!["complete","stopped"].includes(active.status);
+  $("song-studio").hidden=$("song-visuals").hidden=nonMusic||planOnly(active);
+  $("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
   showGenerate();
 }
 // Only score-based covers wait for transcription.
@@ -3648,8 +3648,18 @@ $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefa
 // Studio: stems of the current song. Only one of the two players sounds at a time.
 const studio=new Studio({onOpen:()=>player.pause()});
 const beforeMainPlay=player.beforePlay;
-player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); };
+player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
+// Music videos: the page and its shaders load when someone first asks for one.
+let visuals;
+async function openVisuals(song) {
+  try {
+    const {Visuals}=await import("/visuals.js");
+    visuals ||= new Visuals({onOpen:()=>player.pause()});
+    await visuals.open(song);
+  } catch(e) { error(e.message); }
+}
+$("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
 // Spin: songs that keep coming, in a workspace of their own.
 async function spinWorkspace() {
   const saved=stored("spin-workspace");
@@ -3676,9 +3686,13 @@ spin=new Spin({
   remove:deleteSong,
 });
 async function openStudioFromAddress() {
-  const id=/^#studio=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(!id) return;
-  try { studio.open(await (await fetch(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); }
+  try {
+    const song=await (await fetch(`/api/sessions/${id}`)).json();
+    if(page==="studio") studio.open(song);
+    else if(!visuals?.shows(id)) await openVisuals(song);
+  } catch(e) { error(e.message); }
 }
 window.addEventListener("hashchange",openStudioFromAddress);
 openStudioFromAddress();

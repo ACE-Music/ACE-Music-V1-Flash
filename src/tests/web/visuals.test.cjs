@@ -1,0 +1,255 @@
+// The parts of the music videos that need no graphics card, encoder or browser.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const web = path.resolve(__dirname, '../../web');
+const cache = new Map();
+
+// Load a page module with its "/name.js" imports resolved; `stubs` replace whole modules.
+function load(name, stubs = {}) {
+  if (cache.has(name)) return cache.get(name);
+  const url = (file) => stubs[file] ? 'data:text/javascript,' + encodeURIComponent(stubs[file]) : source(file);
+  const source = (file) => {
+    const text = fs.readFileSync(path.join(web, file), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(url(other))}`);
+    return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
+  };
+  cache.set(name, import(source(name)));
+  return cache.get(name);
+}
+
+const RATE = 48000;
+// Clicks on every beat over a held note, louder on the bar.
+function rhythm(bpm, seconds, offset = 0) {
+  const samples = new Float32Array(RATE * seconds), beat = 60 / bpm;
+  for (let k = 0; offset + k * beat < seconds; k++) {
+    const start = Math.round((offset + k * beat) * RATE);
+    for (let i = 0; i < 2400 && start + i < samples.length; i++) {
+      samples[start + i] += (k % 4 ? 0.5 : 0.8) * Math.exp(-i / 400) * Math.sin(i * 0.02 * (k % 2 ? 9 : 1));
+    }
+  }
+  return samples;
+}
+
+test('the tempo and the first beat are found from the sound', async () => {
+  const { analyse } = await load('visuals-analysis.js');
+  for (const [bpm, offset] of [[92, 0.2], [120, 0.31], [140, 0.05]]) {
+    const song = analyse([rhythm(bpm, 30, offset)], RATE);
+    assert.ok(Math.abs(60 / song.beat - bpm) < 0.5, `${bpm} read as ${60 / song.beat}`);
+    const off = ((song.phase - offset) % song.beat + song.beat) % song.beat;
+    assert.ok(Math.min(off, song.beat - off) < 0.05, `first beat ${off} s away`);
+    assert.equal(song.raw.length, song.frames * song.bands);
+    assert.equal(song.sections[0], 0);
+  }
+});
+
+test('a silent or very short recording still gives a film', async () => {
+  const { analyse } = await load('visuals-analysis.js');
+  const { planCuts } = await load('visuals-gl.js');
+  for (const seconds of [0.5, 3, 20]) {
+    const song = analyse([new Float32Array(RATE * seconds)], RATE);
+    for (const line of [song.bass, song.level, song.strength]) assert.ok(line.every(Number.isFinite));
+    assert.ok(song.beat > 0.3 && song.beat < 1 && song.phase >= 0);
+    assert.equal(planCuts(song, ['xmas'])[0].time, 0);
+  }
+});
+
+test('the written melody prefers the singer', async () => {
+  const { staffStep, writtenMelody } = await load('visuals-analysis.js');
+  assert.deepEqual([64, 65, 67, 71, 72, 76].map(staffStep), [10, 11, 12, 14, 15, 17]);
+  assert.equal(staffStep(40), staffStep(64), 'a low voice is written an octave up');
+  const grid = { beat: 1, phase: 0 };
+  const notes = [{ time: 0, length: 1, pitch: 64, track: 0 }, { time: 0, length: 1, pitch: 76, track: 1 }, { time: 1, length: 3, pitch: 67, track: 1 }, { time: 1, length: 3, pitch: 72, track: 1 }];
+  assert.deepEqual([...writtenMelody(notes, 8, grid)], [10, 0, 15, 0, 0, 0, 0, 0]);
+});
+
+test('every chosen theme appears, in order, and only a Flash film gets the V1 ending', async () => {
+  const { planCuts, frameSize } = await load('visuals-gl.js');
+  const song = { sections: [0, 40], duration: 120, beat: 0.5, phase: 0 };
+  const picks = ['xmas', 'city', 'rain', 'ink'], cuts = planCuts(song, picks);
+  assert.deepEqual([...new Set(cuts.map((cut) => cut.theme))], picks);
+  assert.ok(cuts.every((cut, i) => !i || cut.time > cuts[i - 1].time));
+  assert.equal(planCuts(song, ['fflow']).at(-1).theme, 'fneon');
+  assert.notEqual(planCuts(song, ['fflow', 'ink']).at(-1).theme, 'fneon');
+  assert.deepEqual([frameSize('16:9', 1080), frameSize('9:16', 720), frameSize('1:1', 1080)], [[1920, 1080], [720, 1280], [1080, 1080]]);
+});
+
+test('every theme has a shader, a palette and a name', async () => {
+  const { THEMES, ENDING, SCENES, CITY } = await load('visuals-themes.js');
+  const { REAL } = await load('visuals-real.js');
+  const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
+  assert.equal(THEMES.length, 38);
+  const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
+  for (const theme of [...THEMES, ENDING]) {
+    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || SCENES[theme.id];
+    assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
+    assert.equal(theme.palette.length, 4);
+    if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`) && names.includes(`"visuals.group.${theme.group}"`), theme.id);
+  }
+  // A long comment folded over two lines once became code.
+  for (const [id, source] of Object.entries({ ...SCENES, ...REAL })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+});
+
+// Boxes of an MP4 file as {type, at, body}, going into those that hold others.
+function boxes(bytes, at = 0, end = bytes.length, out = []) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  while (at < end) {
+    let size = view.getUint32(at), head = 8;
+    const type = Buffer.from(bytes.subarray(at + 4, at + 8)).toString();
+    if (size === 1) { size = Number(view.getBigUint64(at + 8)); head = 16; }
+    out.push({ type, at, head, size, body: new DataView(bytes.buffer, bytes.byteOffset + at + head, size - head) });
+    if (['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts'].includes(type)) boxes(bytes, at + head, at + size, out);
+    at += size;
+  }
+  assert.equal(at, end, 'boxes fill the file');
+  return out;
+}
+
+test('an MP4 file points at every picture and sound where they were written', async () => {
+  const { Mp4Writer, join } = await load('visuals-mp4.js');
+  const pieces = [], writer = new Mp4Writer((bytes) => pieces.push(bytes));
+  writer.track('video', { clock: 30000 });
+  writer.track('audio', { clock: 48000, skip: 2112 });
+  const media = [];
+  const add = (name, size, fields) => { const bytes = new Uint8Array(size).fill(media.length + 1); media.push({ name, bytes }); writer.add(name, bytes, fields); };
+  // Picture 3 was left out by the encoder: the one before stays twice as long.
+  for (const [i, time] of [0, 1000, 2000, 4000].entries()) {
+    add('video', 50 + i, { time, length: 1000, key: i === 0 });
+    add('audio', 20 + i, { time: i * 1024, length: 1024 });
+    add('audio', 30 + i, { time: i * 1024 + 512, length: 1024 });
+  }
+  const patch = writer.finish({ video: { codec: 'avc1.640028', width: 1920, height: 1080, description: new Uint8Array([1, 100, 0, 40]) },
+    audio: { codec: 'mp4a.40.2', rate: 48000, channels: 2, description: new Uint8Array([0x11, 0x90]) } });
+  const file = join(pieces);
+  file.set(patch.bytes, patch.at);
+  const all = boxes(file), of = (type) => all.filter((box) => box.type === type).map((box) => box.body);
+  assert.deepEqual(all.slice(0, 3).map((box) => box.type), ['ftyp', 'mdat', 'moov']);
+  assert.equal(of('trak').length, 2);
+  for (const [t, name] of ['video', 'audio'].entries()) {
+    const sizes = of('stsz')[t], chunks = of('stco')[t], perChunk = name === 'video' ? 1 : 2;
+    let sample = 0;
+    const mine = media.filter((entry) => entry.name === name);
+    for (let c = 0; c < chunks.getUint32(4); c++) {
+      let at = chunks.getUint32(8 + 4 * c);
+      for (let k = 0; k < perChunk; k++, sample++) {
+        const size = sizes.getUint32(12 + 4 * sample);
+        assert.deepEqual(file.subarray(at, at + size), mine[sample].bytes);
+        at += size;
+      }
+    }
+    assert.equal(sample, mine.length);
+  }
+  const lengths = of('stts')[0];
+  assert.deepEqual([4, 8, 12, 16, 20, 24, 28].map((at) => lengths.getUint32(at)), [3, 2, 1000, 1, 2000, 1, 1000]);
+  assert.equal(of('ctts').length, 0);
+  assert.deepEqual([of('stss')[0].getUint32(4), of('stss')[0].getUint32(8)], [1, 1]);
+  assert.equal(of('elst')[0].getUint32(12), 2112, 'the encoder\'s silence is not played');
+});
+
+test('pictures sent out of order are put back by their times', async () => {
+  const { pictureLengths, runs } = await load('visuals-mp4.js');
+  assert.deepEqual(pictureLengths({ times: [0, 3000, 1000, 2000], lengths: [1000, 1000, 1000, 1000] }), [1000, 1000, 1000, 1000]);
+  assert.deepEqual(runs([5, 5, 7, 5]), [[2, 5], [1, 7], [1, 5]]);
+});
+
+test('a random mix never repeats a theme, and the latent arrives as it was sent', async () => {
+  const { shuffled, latentOf } = await load('visuals.js', {
+    'i18n.js': 'export const t = (key) => key, serverText = (text) => text, language = "en";',
+    'score.js': 'export const inspectABC = () => null;', 'studio.js': 'export const withoutChords = (abc) => abc;',
+  });
+  const ids = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(shuffled(ids, 3, () => 0), ['a', 'b', 'c']);
+  assert.equal(new Set(shuffled(ids, 9)).size, 4);
+  assert.deepEqual(ids, ['a', 'b', 'c', 'd']);
+  assert.equal(latentOf({ latent: null }), null);
+  const { rows, frames, data } = latentOf({ latent: { rows: 2, frames: 2, data: Buffer.from([0, 9, 200, 255]).toString('base64') } });
+  assert.deepEqual([rows, frames, ...data], [2, 2, 0, 9, 200, 255]);
+});
+
+// A tune of sine tones with overtones; each note starts `shift + drift * time` from where it is written.
+function tune(shift, drift, seconds = 60) {
+  const scale = [60, 62, 64, 67, 69, 72], notes = [], samples = new Float32Array(RATE * seconds);
+  let time = 5, seed = 7;
+  while (time < seconds - 6) {
+    seed = (seed * 16807) % 2147483647;
+    const length = [0.25, 0.5, 0.75][seed % 3], pitch = scale[seed % 6];
+    notes.push({ time, length, pitch, track: 0 });
+    const start = Math.round((time + shift + drift * time) * RATE), hertz = 440 * 2 ** ((pitch - 69) / 12);
+    for (let i = 0; i < length * RATE; i++) samples[start + i] = 0.3 * Math.min(1, i / 300) * Math.exp(-i / 30000) * (Math.sin(2 * Math.PI * hertz * i / RATE) + 0.4 * Math.sin(4 * Math.PI * hertz * i / RATE));
+    time += length + (seed % 5 ? 0 : 0.25);
+  }
+  return { notes, samples };
+}
+
+test('a score that starts early or late and drifts is put where it is sung', async () => {
+  const { alignNotes } = await load('visuals-analysis.js');
+  for (const [shift, drift] of [[-0.9, 0], [1.8, 0], [-1.4, -0.003]]) {
+    const { notes, samples } = tune(shift, drift), found = alignNotes(notes, samples, samples, RATE);
+    assert.ok(found, `${shift} found`);
+    for (const [i, note] of found.notes.entries()) {
+      const heard = notes[i].time + shift + drift * notes[i].time;
+      assert.ok(Math.abs(note.time - heard) < 0.05, `${note.time} for ${heard}`);
+    }
+  }
+});
+
+test('a recording that does not follow the score is not made to', async () => {
+  const { alignNotes } = await load('visuals-analysis.js');
+  const { notes } = tune(0, 0), silence = new Float32Array(RATE * 60);
+  assert.equal(alignNotes(notes, silence, silence, RATE), null);
+  assert.equal(alignNotes(notes.slice(0, 5), silence, silence, RATE), null);
+  const other = tune(0, 0).samples.reverse();
+  assert.equal(alignNotes(notes, other, other, RATE), null);
+});
+
+test('the ball reaches every plank exactly on its note', async () => {
+  const { ballHits, ballAt } = await load('visuals-data.js');
+  const notes = Array.from({ length: 40 }, (_, i) => ({ time: 1 + i * 0.5 + (i % 3) * 0.05, pitch: 60 + (i * 5) % 12, length: 0.4, track: 0 }));
+  const song = { notes, strength: new Float32Array(1500).fill(0.5), perSecond: 50, beat: 0.5, phase: 0, duration: 30, melody: new Uint8Array(120) };
+  const hits = ballHits(song), count = hits.length / 8, times = Array.from({ length: count }, (_, i) => hits[i * 4 + 2]);
+  for (const note of notes) assert.ok(times.some((time) => Math.abs(time - note.time) < 1e-5), `a plank at ${note.time}`);
+  for (let i = 0; i + 1 < count; i++) {
+    const [x, y, time] = hits.subarray(i * 4), [, across, up, pull] = hits.subarray((count + i) * 4), wait = hits[(i + 1) * 4 + 2] - time;
+    assert.ok(wait > 0);
+    assert.ok(Math.abs(x + across * wait - hits[(i + 1) * 4]) < 1e-3);
+    assert.ok(Math.abs(y + up * wait - pull * wait * wait / 2 - hits[(i + 1) * 4 + 1]) < 1e-3);
+    assert.ok(hits[(i + 1) * 4 + 1] < y, 'the ball goes down');
+  }
+  assert.equal(ballAt(hits, times[7] + 0.001).plank, 7);
+  assert.equal(ballAt(hits, 0).plank, 0);
+});
+
+test('music that comes back is a line beside the diagonal and returns to its place', async () => {
+  const { likeness, songPath } = await load('visuals-data.js');
+  // Two different halves, played twice.
+  const rows = 16, frames = 1200, data = new Uint8Array(rows * frames);
+  for (let r = 0; r < rows; r++) for (let f = 0; f < frames; f++) data[r * frames + f] = 128 + 90 * Math.sin((f % 600) / (9 + r * 3) + r * r);
+  const size = 128, map = likeness({ rows, frames, data }, 48, size), at = (i, j) => map[i * size + j];
+  let repeat = 0, other = 0;
+  for (let i = 8; i < 56; i++) { repeat += at(i, i + 64); other += at(i, i + 40); assert.equal(at(i, i + 40), at(i + 40, i)); }
+  assert.ok(repeat > other * 3, `${repeat} against ${other}`);
+  const path = songPath({ rows, frames, data }, 48), count = path.length / 4;
+  const apart = (i, j) => Math.hypot(...[0, 1, 2].map((k) => path[i * 4 + k] - path[j * 4 + k]));
+  const quarter = Math.round(count * 0.2), half = count / 2;
+  assert.ok(apart(quarter, quarter + half) < 0.12);
+  assert.ok(path.every(Number.isFinite));
+});
+
+test('a clip takes the loudest part, starts on a beat and fades where it cuts', async () => {
+  const { highlight } = await load('visuals.js');
+  const { excerpt } = await load('visuals-export.js');
+  const level = Float32Array.from({ length: 6000 }, (_, f) => (f > 3000 && f < 4200 ? 0.9 : 0.3));
+  const song = { duration: 120, level, perSecond: 50, sections: [0, 30, 60, 84], beat: 0.5, phase: 0.1 };
+  const { from, to } = highlight(song, 15);
+  assert.ok(Math.abs(from - 60) < 0.3 && Math.abs(to - from - 15) < 1e-9);
+  assert.deepEqual(highlight(song, 300), { from: 0, to: 120 });
+  const whole = [new Float32Array(RATE * 20).fill(1)];
+  assert.equal(excerpt(whole, 0, 20), whole, 'a whole song is left as it is');
+  const [part] = excerpt(whole, 5, 10);
+  assert.equal(part.length, RATE * 5);
+  assert.equal(part[0], 0);
+  assert.equal(part[RATE * 2], 1);
+  assert.equal(part.at(-1), 0);
+  assert.equal(whole[0][RATE * 5], 1, 'the recording itself is not changed');
+});
