@@ -653,7 +653,10 @@ function showSong() {
     $("bar-title").textContent="";
     return;
   }
-  if(document.activeElement!==$("song-comment") && !commentTimer) $("song-comment").value=song.comment||"";
+  for(const field of ["title","comment"]) {
+    const box=$(`song-${field}`);
+    if(document.activeElement!==box) box.value=songText(active,field);
+  }
   $("song-comment").disabled=false;
   $("song-cover").src=$("bar-cover").src=song.cover;
   $("bar-cover-play").hidden=false;
@@ -662,41 +665,89 @@ function showSong() {
   $("bar-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
-  if(document.activeElement!==$("song-title")) $("song-title").value=song.title;
   $("bar-title").textContent=song.title;
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
 }
-async function updateSong(id, changes) {
-  const song=await (await api(`/api/sessions/${id}/song`,changes)).json();
-  if(versions.has(id)) versions.get(id).song=song;
-  if(active?.id===id) showSong();
-  loadHistory();
+// Changes to one song are sent one after another, so an older reply never replaces a
+// newer change.
+const songUpdates=new Map();
+function updateSong(id, changes) {
+  const update=(songUpdates.get(id)??Promise.resolve()).catch(()=>{}).then(async()=>{
+    const song=await (await api(`/api/sessions/${id}/song`,changes)).json();
+    if(versions.has(id)) versions.get(id).song=song;
+    if(active?.id===id) showSong();
+    loadHistory();
+  });
+  songUpdates.set(id,update);
+  return update;
 }
-// The listener's comment on the current song: saved a moment after typing stops, and when
-// the box is left.
-let commentTimer=0;
-async function saveComment() {
-  clearTimeout(commentTimer);
-  commentTimer=0;
-  if(!active?.song) return;
-  const id=active.id, comment=$("song-comment").value.trim();
-  if(comment===(active.song.comment||"")) return;
+
+// The texts of a song the listener edits in place; description and lyrics only for an
+// uploaded song. Typed text is kept under its song until the service has saved it, so it
+// survives a failed save and never reaches another song.
+const SONG_TEXT=["title","comment","caption","lyrics"];
+const typedTexts=new Map();
+const textKey=(id,field)=>`${id}/${field}`;
+const songText=(version,field)=>typedTexts.get(textKey(version.id,field))?.text
+  ?? (field==="title"||field==="comment" ? version.song?.[field] : version.options?.[field]?.trim()) ?? "";
+async function saveSongText(id, field) {
+  const key=textKey(id,field), typed=typedTexts.get(key);
+  if(!typed||typed.sending) return;
+  typed.sending=true;
   try {
-    await updateSong(id,{comment});
-    if(active?.id===id) {
+    const value=typed.text.trim();
+    await updateSong(id,{[field]:value});
+    const options=versions.get(id)?.options;
+    if(options&&(field==="caption"||field==="lyrics")) options[field]=value;
+    if(typedTexts.get(key)!==typed) return;
+    typedTexts.delete(key);
+    if(active?.id!==id) return;
+    showSong();
+    if(field==="comment") {
       $("song-comment-state").textContent=t("song.saved");
       setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
-    }
-  } catch(e) { error(e.message); }
+    } else if(field!=="title") flash($(`song-${field}`).closest("section").querySelector(".copy"),"song.saved");
+  } catch(e) {
+    typed.sending=false;
+    // Newer text has its own save, and deleting the song drops its text.
+    if(typedTexts.get(key)===typed) error(e.message);
+  }
 }
-$("song-comment").addEventListener("input",()=>{
-  clearTimeout(commentTimer);
+function dropSongText(id) { for(const field of SONG_TEXT) typedTexts.delete(textKey(id,field)); }
+// The current song is about to change. A box that kept the focus would take the next keys
+// for the new song, and a page in the background gets no blur event, so save here too.
+function leaveSongText() {
   $("song-comment-state").textContent="";
-  commentTimer=setTimeout(saveComment,900);
+  for(const field of SONG_TEXT) {
+    $(`song-${field}`).blur();
+    saveSongText(active.id,field);
+  }
+}
+// Text is saved when its box is left; a comment also a moment after typing stops.
+let commentTimer=0;
+for(const field of SONG_TEXT) {
+  const box=$(`song-${field}`);
+  box.addEventListener("input",()=>{
+    if(!active) return;
+    const {id}=active;
+    typedTexts.set(textKey(id,field),{text:box.value??box.innerText,sending:false});
+    if(field!=="comment") return;
+    clearTimeout(commentTimer);
+    $("song-comment-state").textContent="";
+    commentTimer=setTimeout(()=>saveSongText(id,field),900);
+  });
+  box.addEventListener("blur",()=>{ if(active) saveSongText(active.id,field); });
+}
+// Closing or reloading the page does not wait for a reply, so these requests outlive it.
+window.addEventListener("pagehide",()=>{
+  for(const [key,{text}] of typedTexts) {
+    const [id,field]=key.split("/");
+    fetch(`/api/sessions/${id}/song`,{method:"POST",keepalive:true,
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({[field]:text.trim()})}).catch(()=>{});
+  }
 });
-$("song-comment").addEventListener("blur",saveComment);
 // Pressing the rating a song already has clears it.
 const rate=(id,current,value)=>updateSong(id,{rating:current===value?0:value}).then(()=>{
   if(current!==value) nudge(value>0?"star":"online",value>0?"like":"dislike");
@@ -714,7 +765,6 @@ $("next").innerHTML=ICON.next;
 $("previous").onclick=()=>{ const id=neighbour(-1); if(id) playSong(id); };
 $("next").onclick=()=>{ const id=neighbour(1); if(id) playSong(id); };
 $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
-$("song-title").onchange=()=>updateSong(active.id,{title:$("song-title").value.trim()}).catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
 // In a desktop webview window.confirm can return without displaying a prompt.
@@ -776,6 +826,7 @@ async function deleteSong(id) {
     await Promise.allSettled(versions.get(id)?.pcmReads ?? []);
     await changeLibrary("delete_song",{id});
     versions.delete(id);
+    dropSongText(id);
     if(reference?.id===id) { reference=null; showReference(); }
     if(active?.id===id) {
       autoplay=false;
@@ -790,12 +841,13 @@ async function deleteSong(id) {
 $("change-cover").onclick=()=>$("cover-file").click();
 $("cover-file").onchange=async(event)=>{
   const file=event.target.files[0];
-  if(!file||!active) return;
+  const version=active;
+  if(!file||!version) return;
   try {
-    const response=await fetch(`/api/sessions/${active.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
+    const response=await fetch(`/api/sessions/${version.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
     if(!response.ok) throw new Error(t("error.request",{status:response.status}));
-    active.song=await response.json();
-    showSong();
+    version.song=await response.json();
+    if(active===version) showSong();
     loadHistory();
   } catch(e) { error(e.message); }
 };
@@ -1430,21 +1482,9 @@ function showLyrics() {
     $(id).dataset.editable=String(editable);
     $(id).dataset.placeholder=editable?t(key):"";
   }
-  if(editable) $("song-caption").textContent=(active.options.caption||"").trim();
-  const lyrics=active ? (active.options.lyrics||"").trim() : "";
+  if(editable) $("song-caption").textContent=songText(active,"caption");
+  const lyrics=active ? songText(active,"lyrics") : "";
   $("song-lyrics").textContent=lyrics||(editable?"":active?t("now.no_lyrics"):"");
-}
-for(const [id,key] of [["song-caption","caption"],["song-lyrics","lyrics"]]) {
-  $(id).addEventListener("blur",async()=>{
-    if(!active?.options?.upload) return;
-    const value=$(id).innerText.trim();
-    if(value===(active.options[key]||"").trim()) return;
-    try {
-      await updateSong(active.id,{[key]:value});
-      active.options[key]=value;
-      flash($(id).closest("section").querySelector(".copy"),"song.saved");
-    } catch(e) { error(e.message); }
-  });
 }
 
 // The states a song stays in until someone acts on it.
@@ -1617,8 +1657,7 @@ function openVersion(version, fresh=false) {
 
 // Opening a song and clearing a deleted song both retire the old player and event stream.
 function displayVersion(version, fresh=false) {
-  // A comment still being typed belongs to the song that is leaving.
-  if(commentTimer) saveComment();
+  if(active && active.id!==version?.id) leaveSongText();
   ++epoch;
   active=version;
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{

@@ -43,7 +43,7 @@ function page(api) {
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
     showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
-    showAudio() {}, mark() {}, loadHistory() {},
+    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {},
   });
   // Use the actual handlers without running the page's model setup.
   vm.runInContext([
