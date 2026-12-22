@@ -798,6 +798,7 @@ const STALL: Duration = Duration::from_secs(45);
 fn attempt(
     hub: &Hub,
     file: &RemoteFile,
+    source_path: &str,
     part: &Path,
     stall: Duration,
     cancel: &AtomicBool,
@@ -808,7 +809,7 @@ fn attempt(
         held = 0;
     }
     if held < file.size {
-        let response = hub.get(&hub.url(&file.path), held)?;
+        let response = hub.get(&hub.url(source_path), held)?;
         // A server that ignores the range sends the whole file again.
         if response.status().as_u16() == 200 {
             held = 0;
@@ -892,17 +893,41 @@ pub fn download(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
-    download_patiently(hub, files, root, STALL, cancel, progress)
+    download_from(
+        hub,
+        files,
+        files.iter().map(|file| file.path.as_str()),
+        root,
+        cancel,
+        progress,
+    )
 }
 
-fn download_patiently(
+/// Download a package whose repository paths differ from its installed layout.
+/// Paths are in file order. Verification, resuming and activation use the local names.
+pub fn download_from<'a>(
     hub: &Hub,
     files: &[RemoteFile],
+    source_paths: impl ExactSizeIterator<Item = &'a str>,
+    root: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<()> {
+    download_patiently(hub, files, source_paths, root, STALL, cancel, progress)
+}
+
+fn download_patiently<'a>(
+    hub: &Hub,
+    files: &[RemoteFile],
+    source_paths: impl ExactSizeIterator<Item = &'a str>,
     root: &Path,
     stall: Duration,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
+    if files.len() != source_paths.len() {
+        bail!("Expected one source path per download");
+    }
     fs::create_dir_all(root)
         .with_context(|| format!("Cannot create the models folder {}", root.display()))?;
     let lock = fs::OpenOptions::new()
@@ -952,7 +977,7 @@ fn download_patiently(
         bytes: files.iter().map(|file| file.size).sum(),
         ..Progress::default()
     };
-    for (file, changed) in files.iter().zip(required) {
+    for ((file, changed), source_path) in files.iter().zip(required).zip(source_paths) {
         let target = local(root, file)?;
         let before = state.bytes_done;
         state.file = file.path.clone();
@@ -964,7 +989,7 @@ fn download_patiently(
             loop {
                 let held = |path: &Path| fs::metadata(path).map(|data| data.len()).unwrap_or(0);
                 let had = held(&part);
-                let result = attempt(hub, file, &part, stall, cancel, &mut |held| {
+                let result = attempt(hub, file, source_path, &part, stall, cancel, &mut |held| {
                     state.bytes_done = before + held;
                     progress(&state);
                 });
@@ -1328,6 +1353,7 @@ mod tests {
         download_patiently(
             &hub(endpoint),
             &files,
+            files.iter().map(|file| file.path.as_str()),
             &root,
             Duration::from_millis(600),
             &AtomicBool::new(false),
@@ -1427,6 +1453,61 @@ Connection: close
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
+    }
+
+    #[test]
+    fn package_files_keep_their_own_source_paths() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for body in ["A", "B"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                requests.push(line.split_whitespace().nth(1).unwrap().to_owned());
+                while reader.read_line(&mut line).unwrap() > 2 {
+                    line.clear();
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n{body}"
+                )
+                .unwrap();
+            }
+            requests
+        });
+        let root = folder("mapped");
+        let files = [
+            RemoteFile {
+                sha256: Some(checksum(b"A")),
+                ..file("model", 1)
+            },
+            RemoteFile {
+                sha256: Some(checksum(b"B")),
+                ..file("aligner/model", 1)
+            },
+        ];
+        download_from(
+            &hub(endpoint),
+            &files,
+            ["ASR/model", "ForcedAligner/model"].into_iter(),
+            &root,
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(
+            server.join().unwrap(),
+            [
+                "/owner/name/resolve/main/ASR/model",
+                "/owner/name/resolve/main/ForcedAligner/model",
+            ]
+        );
+        assert_eq!(fs::read(root.join("model")).unwrap(), b"A");
+        assert_eq!(fs::read(root.join("aligner/model")).unwrap(), b"B");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

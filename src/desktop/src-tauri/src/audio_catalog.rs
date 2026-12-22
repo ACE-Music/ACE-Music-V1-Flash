@@ -49,7 +49,6 @@ struct Package {
     card: Value,
     repository: String,
     revision: String,
-    download_revision: String,
     root: PathBuf,
     // Upstream path and its location after the package's strip_prefix.
     files: Vec<(String, String)>,
@@ -372,9 +371,6 @@ fn add_package(
                 card,
                 repository: repository.to_string(),
                 revision: revision.into(),
-                download_revision: format!("{revision}/{}", prefix.trim_end_matches('/'))
-                    .trim_end_matches('/')
-                    .replace(' ', "%20"),
                 root: root.clone(),
                 files: files.clone(),
                 indexed: metadata.as_ref().map(|(_, entries)| entries.clone()),
@@ -591,11 +587,10 @@ impl Selection {
         }
         let mut hub = Hub::new(Source::HuggingFace, token);
         hub.repository = package.repository.clone();
+        hub.revision = &package.revision;
         if let Some(files) = &package.indexed {
-            hub.revision = &package.download_revision;
             return Ok((hub, files.clone(), folder));
         }
-        hub.revision = &package.revision;
         let listing = hub.list()?;
         let mut files = Vec::new();
         for (remote, local) in &package.files {
@@ -611,7 +606,6 @@ impl Selection {
             file.path = local.clone();
             files.push(file);
         }
-        hub.revision = &package.download_revision;
         Ok((hub, files, folder))
     }
 
@@ -646,7 +640,9 @@ impl Selection {
             return Ok(());
         }
         let (hub, files, folder) = self.plan(token)?;
-        fetch::download(&hub, &files, &folder, cancel, progress)?;
+        // The aligner lives beside the ASR package upstream but inside it locally.
+        let sources = self.package.files.iter().map(|(remote, _)| remote.as_str());
+        fetch::download_from(&hub, &files, sources, &folder, cancel, progress)?;
         if !configured {
             let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
             serde_json::to_writer_pretty(temp.as_file_mut(), &self.package.recipe)?;
@@ -672,7 +668,8 @@ mod tests {
         let effects = &items["cpp-sfx-example"];
         assert_eq!(effects.files[1].1, "extra/config.json");
         assert_eq!(effects.recipe.as_ref().unwrap()["kind"], "sfx");
-        assert_eq!(effects.download_revision, "main/folder");
+        assert_eq!(effects.revision, "main");
+        assert_eq!(effects.files[1].0, "folder/extra/config.json");
         p["id"] = json!("unsafe");
         p["target_directory"] = json!("../outside");
         assert!(add_package(&mut items, &spec, &p, "metal").is_none());
