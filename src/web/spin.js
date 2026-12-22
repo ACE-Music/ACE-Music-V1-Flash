@@ -253,7 +253,7 @@ export class Spin {
       const {position, frontier} = this.position;
       const newest = this.at === this.songs.length - 1;
       if (newest && !this.next && this.page.playing() && song?.status !== "paused" &&
-          timeForNext({made: SETTLED.includes(song?.status) && frontier > 0, left: frontier - position, making: this.making})) {
+          timeForNext({made: SETTLED.includes(song?.status) && frontier > 0 && this.page.whole(), left: frontier - position, making: this.making})) {
         this.busy = true;
         try { this.next = await this.order(); } finally { this.busy = false; }
         if (!this.on) this.page.api(`/api/sessions/${this.next.id}/stop`, {}).catch(() => {});

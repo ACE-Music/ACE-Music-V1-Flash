@@ -97,7 +97,7 @@ async function stream(settings = {}) {
       if (action === 'stop') saved.get(id).status = 'stopped';
       return structuredClone(saved.get(id));
     },
-    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, toggle() {}, pause() { playing = false; },
+    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, whole: () => true, toggle() {}, pause() { playing = false; },
     play(version) { active = version; playing = true; played.push(version.id); spin.shown(version.id); },
     listed: (id) => lists.has(id), rate() {}, remove: async (id) => { removed.push(id); saved.delete(id); return true; },
   };
@@ -108,7 +108,7 @@ async function stream(settings = {}) {
 }
 
 test('songs follow one another, one at most is made ahead, and changes reach the next one', async () => {
-  const { spin, saved, played, finish, settle } = await stream({ genres: ['pop'] });
+  const { spin, page, saved, played, finish, settle } = await stream({ genres: ['pop'] });
   await spin.start();
   try {
     assert.deepEqual(played, ['s1']);
@@ -118,11 +118,16 @@ test('songs follow one another, one at most is made ahead, and changes reach the
     assert.equal(saved.size, 1, 'nothing is begun while a song is being made');
     spin.change({ genres: ['jazz'], variety: 0 });
     finish('s1');
-    spin.heard('playing', 95, 100);
+    page.whole = () => false;
+    spin.heard('playing', 5, 10);
+    await spin.tick(); await spin.tick();
+    page.whole = () => true;
+    assert.equal(saved.size, 1, 'the page has fetched 10 s of a song of 200 s: there is time left');
+    spin.heard('playing', 195, 200);
     await spin.tick(); await spin.tick();
     assert.equal(saved.size, 2, 'one song ahead, not two');
     assert.equal(spin.next.recipe.genre, 'jazz');
-    spin.heard('ended', 100, 100); spin.heard('ended', 100, 0);     // the player reports once more after its reset
+    spin.heard('ended', 200, 200); spin.heard('ended', 200, 0);     // the player reports once more after its reset
     await settle();
     assert.deepEqual(played, ['s1', 's2']);
     spin.back();

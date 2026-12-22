@@ -3654,7 +3654,8 @@ $("song-studio").onclick=()=>{ if(active) studio.open(active); };
 async function spinWorkspace() {
   const saved=stored("spin-workspace");
   if(collections.workspaces.some((item)=>item.id===saved)) return saved;
-  await changeLibrary("create_workspace",{name:"Spin"});
+  try { await changeLibrary("create_workspace",{name:"Spin"}); }
+  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
   const {id}=collections.workspaces.at(-1);
   store("spin-workspace",id);
   return id;
@@ -3666,6 +3667,7 @@ spin=new Spin({
   play:(version)=>{ autoplay=true; openVersion(version); },
   active:()=>active,
   playing:()=>player.requested,
+  whole:()=>player.finished,          // until then the player counts only what it has fetched
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   pause:()=>player.pause(),
   workspace:spinWorkspace,
