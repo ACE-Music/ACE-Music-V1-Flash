@@ -547,6 +547,29 @@ fn outside_appimage(
     changes
 }
 
+/// How much of a failed command's output is kept for the page and the log.
+const KEPT_LINES: usize = 200;
+
+/// A setup command that ran and reported a failure, with the last lines it printed. The
+/// command line has shown them already; the desktop page shows them from here.
+#[derive(Debug)]
+pub struct CommandFailed {
+    pub status: String,
+    pub output: Vec<String>,
+}
+
+impl std::fmt::Display for CommandFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Command failed ({}). See the output above; retry after fixing the reported error.",
+            self.status
+        )
+    }
+}
+
+impl std::error::Error for CommandFailed {}
+
 /// Stream both pipes while the child runs, so dependency downloads cannot deadlock
 /// behind a full stderr buffer and the desktop can show the same output as the CLI.
 pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()> {
@@ -576,14 +599,21 @@ pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()>
         });
     }
     drop(sender);
+    let mut output = std::collections::VecDeque::new();
     for line in receiver {
         progress(&line);
+        if output.len() == KEPT_LINES {
+            output.pop_front();
+        }
+        output.push_back(line);
     }
     let status = child.wait()?;
     if !status.success() {
-        bail!(
-            "Command failed ({status}). See the output above; retry after fixing the reported error."
-        );
+        return Err(CommandFailed {
+            status: status.to_string(),
+            output: output.into(),
+        }
+        .into());
     }
     Ok(())
 }
