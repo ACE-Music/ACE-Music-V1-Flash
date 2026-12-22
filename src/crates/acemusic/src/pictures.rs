@@ -229,6 +229,116 @@ pub fn unsupported() -> Option<String> {
     archive().err().map(|error| error.to_string())
 }
 
+/// The macOS version the engine needs, when this Mac has an older one.
+pub fn needs_macos() -> Option<u32> {
+    let needed = CATALOG
+        .engine
+        .get(&format!("{}-{}", env::consts::OS, env::consts::ARCH))?
+        .macos?;
+    (engine().is_none() && macos_major()? < needed).then_some(needed)
+}
+
+/// The catalog's models that are complete in this folder.
+pub fn installed(models: &Path) -> Vec<&'static str> {
+    CATALOG
+        .models
+        .iter()
+        .filter(|(_, model)| model.present(models))
+        .map(|(id, _)| id.as_str())
+        .collect()
+}
+
+/// What Setup offers and shows before a download: the engine and every model.
+pub fn cards() -> serde_json::Value {
+    let models: serde_json::Map<_, _> = CATALOG
+        .models
+        .iter()
+        .map(|(id, model)| {
+            let card = serde_json::json!({
+                "name": model.name, "license": model.license, "page": model.page,
+                "terms": model.terms, "recommended": model.recommended, "size": model.size(),
+            });
+            (id.clone(), card)
+        })
+        .collect();
+    serde_json::json!({
+        "pin": CATALOG.pin, "supported": unsupported().is_none(),
+        "needs_macos": needs_macos(), "models": models,
+    })
+}
+
+/// Several models chosen together in Setup. Files they share are counted and kept once.
+pub struct Selection(Vec<&'static str>);
+
+impl Selection {
+    pub fn new(ids: &[String]) -> Result<Self> {
+        let mut chosen = Vec::new();
+        for id in ids {
+            let (id, _) = CATALOG
+                .models
+                .get_key_value(id)
+                .with_context(|| format!("Unknown picture model: {id}"))?;
+            if !chosen.contains(&id.as_str()) {
+                chosen.push(id.as_str());
+            }
+        }
+        // Before anything is fetched, not after gigabytes of weights.
+        if let (false, Some(reason)) = (chosen.is_empty(), unsupported()) {
+            bail!(reason);
+        }
+        Ok(Self(chosen))
+    }
+
+    /// Bytes of the engine while it is missing.
+    pub fn engine_bytes(&self) -> Result<u64> {
+        if self.0.is_empty() || engine().is_some() {
+            return Ok(0);
+        }
+        Ok(archive()?.size)
+    }
+
+    /// Each model with the bytes of its files not counted for an earlier one: all, and
+    /// those still to fetch.
+    pub fn sizes(&self, models: &Path) -> Vec<(&'static str, u64, u64)> {
+        let mut seen = std::collections::HashSet::new();
+        self.0
+            .iter()
+            .map(|&id| {
+                let files: Vec<_> = CATALOG.models[id]
+                    .files
+                    .values()
+                    .filter(|file| seen.insert(&file.file))
+                    .map(Weight::remote)
+                    .collect();
+                let left = fetch::preview_bytes(&weights_folder(models), &files);
+                (id, files.iter().map(|file| file.size).sum(), left)
+            })
+            .collect()
+    }
+
+    pub fn install(
+        &self,
+        models: &Path,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<()> {
+        for id in &self.0 {
+            install(id, models, cancel, progress)?;
+        }
+        Ok(())
+    }
+
+    /// The model to draw with after the installation: the one already in use when it was
+    /// chosen again, else the recommended one, else the first.
+    pub fn preferred(&self, saved: Option<&str>) -> Option<&'static str> {
+        let chosen = |id: &str| self.0.iter().copied().find(|found| *found == id);
+        saved
+            .and_then(chosen)
+            .or_else(|| chosen(recommended()))
+            .or_else(|| self.0.first().copied())
+    }
+}
+
 /// Bytes an installation of `id` downloads, engine included.
 pub fn download_bytes(id: &str, models: &Path) -> Result<u64> {
     let engine = if engine().is_some() {
@@ -306,7 +416,7 @@ fn fetch_archive(
     let mut file = fs::File::create(target)?;
     let mut hash = Sha256::new();
     let mut state = Progress {
-        file: "stable-diffusion.cpp".into(),
+        file: format!("sd.cpp · {}", CATALOG.pin),
         files: 1,
         bytes: archive.size,
         ..Progress::default()
@@ -479,6 +589,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn models_chosen_together_count_a_shared_file_once() {
+        let folder = env::temp_dir().join(format!("acemusic-sizes-{}", uuid::Uuid::new_v4()));
+        let shared = CATALOG.models["flux2-klein"].files["llm"].size;
+        assert_eq!(
+            CATALOG.models["z-image-turbo"].files["llm"].size, shared,
+            "both read the same text encoder"
+        );
+        let both = Selection(vec!["flux2-klein", "z-image-turbo"]);
+        let sizes = both.sizes(&folder);
+        let alone = CATALOG.models["z-image-turbo"].size();
+        assert_eq!(sizes[1], ("z-image-turbo", alone - shared, alone - shared));
+        assert!(installed(&folder).is_empty());
+        assert!(Selection::new(&["../flux2-klein".into()]).is_err());
+        // The model in use stays when it is chosen again, else the recommended one is used.
+        assert_eq!(both.preferred(Some("z-image-turbo")), Some("z-image-turbo"));
+        assert_eq!(both.preferred(Some("flux3-klein")), Some("flux2-klein"));
+        assert_eq!(
+            Selection(vec!["flux3-klein"]).preferred(None),
+            Some("flux3-klein")
+        );
+        assert_eq!(Selection(vec![]).preferred(Some("flux2-klein")), None);
     }
 
     #[test]

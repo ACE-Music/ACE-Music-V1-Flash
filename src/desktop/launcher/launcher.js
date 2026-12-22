@@ -429,6 +429,13 @@ function audioSelections() {
   return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
 }
 
+// Picture models draw artwork beside whatever makes the music; they never start the service.
+function pictureSelections() {
+  return Object.keys(onboarding.pictures?.models || {}).filter(id => $(id)?.checked);
+}
+
+const nothingChosen = () => !playableModels().length && !audioSelections().length && !pictureSelections().length;
+
 function playableModels() {
   return [
     $('flash').checked && 'flash', $('yue2').checked && 'yue2',
@@ -742,6 +749,56 @@ function familyCard(family, active) {
   return tile;
 }
 
+// The same tile for a model that sd.cpp draws with. Each has one package, so nothing to choose.
+function pictureCard(id, card) {
+  const tile = element('div', 'package-tile');
+  tile.style.setProperty('--tone', '#c084fc');
+  tile.classList.toggle('absent', !onboarding.pictures.supported);
+  const label = element('label');
+  const check = element('input');
+  check.type = 'checkbox';
+  check.id = id;
+  check.disabled = !onboarding.pictures.supported;
+  check.setAttribute('aria-label', card.name);
+  const mark = element('span', 'tile-mark', card.name[0]);
+  mark.setAttribute('aria-hidden', 'true');
+  const names = element('span', 'tile-names');
+  const badges = element('span', 'badges');
+  names.append(element('strong', '', card.name), badges);
+  const head = element('span', 'tile-head');
+  head.append(mark, names, check);
+  const description = element('span', 'tile-description');
+  const stats = element('span', 'stats figures');
+  const link = element('a', 'package-link', '↗');
+  link.href = card.page;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.setAttribute('aria-label', card.name + ' · Hugging Face');
+  modelNames[id] = card.name + ' · sd.cpp';
+  tile.refresh = () => {
+    const license = card.terms ? 'conditional' : 'yes';
+    badges.replaceChildren(...[
+      card.recommended && element('span', 'badge new', t('models.recommended')),
+      inspection?.pictures?.includes(id) && element('span', 'badge have', t('models.downloaded')),
+      element('span', 'badge ' + LICENSES[license], t('models.license.' + license)),
+    ].filter(Boolean));
+    description.textContent = t('models.sd.' + id);
+    stats.replaceChildren(element('span', '', amount(card.size)), element('span', '', card.license));
+  };
+  check.addEventListener('change', () => tile.classList.toggle('chosen', check.checked));
+  tile.refresh();
+  label.append(head, description, stats);
+  tile.append(label, link);
+  return tile;
+}
+
+function setupPictureCards() {
+  const models = Object.entries(onboarding.pictures?.models || {})
+    .sort(([, a], [, b]) => Number(b.recommended) - Number(a.recommended) || a.size - b.size);
+  $('sd-grid').replaceChildren(...models.map(([id, card]) => pictureCard(id, card)));
+  $('sd-library').hidden = !models.length;
+}
+
 // A release month in the page's language, from an ISO date.
 const month = iso => new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso));
 const compact = number => new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(number);
@@ -809,15 +866,19 @@ function refreshStartup(preferred) {
   if (selected.includes(current)) list.value = current;
   $('startup-row').hidden = selected.length < 2;
   const audio = audioSelections();
+  const drawing = pictureSelections();
+  const added = [...audio, ...drawing];
   const licenses = $('package-licenses');
-  licenses.hidden = !audio.length;
-  if (audio.length) {
-    $('package-links').replaceChildren(...modelLicenses.audio(audio.map(id => onboarding.audio_models[id])));
+  licenses.hidden = !added.length;
+  if (added.length) {
+    $('package-links').replaceChildren(
+      ...(audio.length ? modelLicenses.audio(audio.map(id => onboarding.audio_models[id])) : []),
+      ...(drawing.length ? modelLicenses.pictures(drawing.map(id => onboarding.pictures.models[id])) : []));
   }
   const summary = $('selected-models');
   summary.replaceChildren();
-  summary.hidden = !audio.length;
-  for (const id of [...selected.filter(id => !audio.includes(id)), ...audio]) {
+  summary.hidden = !added.length;
+  for (const id of [...selected.filter(id => !audio.includes(id)), ...added]) {
     const item = element('button', '', modelNames[id] + '  ×');
     item.type = 'button';
     item.onclick = () => $({ 'ace-step-1.5': 'step15', 'ace-step-1.0': 'step10' }[id] || id).click();
@@ -867,11 +928,27 @@ function showModels(preferred) {
     const installed = inspection?.audiocpp?.includes(id);
     extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
   }
+  const drawing = pictureSelections();
+  if (drawing.length) {
+    const engine = inspection?.picture_engine_ready;
+    extras.push([`sd.cpp · ${onboarding.pictures.pin}`, engine, engine, 'models.pending_engine']);
+  }
+  for (const id of drawing) {
+    const installed = inspection?.pictures?.includes(id);
+    extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
+  }
+  for (const tile of $('sd-grid').children || []) tile.refresh();
+  const unsupported = $('sd-unsupported');
+  unsupported.hidden = !onboarding.pictures || onboarding.pictures.supported;
+  if (!unsupported.hidden) {
+    unsupported.textContent = onboarding.pictures.needs_macos
+      ? t('models.sd.macos', { version: onboarding.pictures.needs_macos }) : t('models.sd.unsupported');
+  }
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
   const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
-  $('third-party').hidden = !audio.length && !sheet && !step.step_lm && !step10 && !native;
+  $('third-party').hidden = !audio.length && !drawing.length && !sheet && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
   $('weight-licenses').hidden = !flash && !sheet && !step.step_lm && !step10 && !native
     && !audio.some(id => id.startsWith('flash-') || id === 'supertonic' || id === 'moss-sfx');
@@ -919,6 +996,10 @@ function showModels(preferred) {
       if (!present && pending) fact(list, name, t(pending));
       else fact(list, name, ...found(present, usable));
     }
+  }
+  // Said before the download, not after it.
+  for (const { name, terms } of drawing.map(id => onboarding.pictures.models[id])) {
+    if (terms) note(notes, `${name} · ${t('models.sd.' + terms)}`);
   }
   $('begin').disabled = downloading || !ready;
   if (!playableModels().length) {
@@ -979,7 +1060,7 @@ let failure = null;         // why the last download ended, shown until somethin
 function addonsOnly() {
   if (!$('flash').checked) return true;
   if (!inspection || inspection.path !== $('models').value.trim()) return false;
-  if (!audioSelections().length && !$('sheetsage2').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
+  if (!audioSelections().length && !pictureSelections().length && !$('sheetsage2').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
   if (!(inspection.dit && inspection.decoder)) return false;
   if (mlx()) return inspection.drafter && Boolean(inspection.mlx_bits);
   return onboarding.recommended ? inspection.precisions.includes(formChoices().precision) : inspection.precisions.length > 0;
@@ -988,6 +1069,7 @@ function addonsOnly() {
 const downloadRequest = () => ({
   addons_only: addonsOnly(),
   audiocpp: audioSelections(),
+  pictures: pictureSelections(),
   path: $('models').value.trim(),
   precision: mlx() ? (mlxBits() === 16 ? 'bf16' : `int${mlxBits()}`) : onboarding.recommended ? formChoices().precision : null,
   yue2: $('yue2').checked,
@@ -1031,8 +1113,8 @@ function showOffer(error = failure) {
   // A partial size (e.g. just the engine) would understate the download.
   $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
   const folders = (offer.folders || []).map(id => onboarding.audio_models?.[id]?.label || modelNames[id] || id).join(t('separator'));
-  if (offer.folders?.includes('audio.cpp')) {
-    // The engine is installed separately from the user's weights folder.
+  if (offer.folders?.some(name => ['audio.cpp', 'sd.cpp'].includes(name))) {
+    // An engine is installed separately from the user's weights folder.
     $('download-text').textContent = t('download.selection') + ' · ' + folders;
     return;
   }
@@ -1044,7 +1126,7 @@ function showOffer(error = failure) {
 async function askOffer() {
   if (downloading) return;
   const question = ++asked;
-  if (!playableModels().length && !audioSelections().length) {
+  if (nothingChosen()) {
     $('download-card').hidden = true;
     return;
   }
@@ -1104,7 +1186,7 @@ async function followDownload() {
   const { progress } = status;
   if (status.running) {
     $('download-bar').style.width = `${progress.bytes ? (100 * progress.bytes_done) / progress.bytes : 0}%`;
-    const phase = progress.file?.startsWith('audio.cpp · ') ? 'audio.cpp' : t('step.models');
+    const phase = ['audio.cpp', 'sd.cpp'].find(name => progress.file?.startsWith(name + ' · ')) || t('step.models');
     $('download-message').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
     setTimeout(() => followDownload().catch((error) => { showDownloading(false); showOffer(error); }), 500);
     return;
@@ -1168,8 +1250,9 @@ $('components').addEventListener('change', ({ target }) => {
   if (target.id === 'startup-model' || target.id.startsWith('catalog-')) return;
   // On first install, picking speech alone should not download Flash as well.
   if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
-  implicitFlash = false;
-  if (!playableModels().length && !audioSelections().length) {
+  // A picture model says nothing about which music model is wanted.
+  if (!onboarding.pictures?.models[target.id]) implicitFlash = false;
+  if (nothingChosen()) {
     showModels();
     ++asked;
     offer = null;
@@ -1196,6 +1279,7 @@ async function showWizard() {
   $('yue2').checked = request.get('add') === 'yue2' || (!explicit && launch.model === 'yue2');
   $('flash').checked = !$('step15').checked && !$('step10').checked && !$('yue2').checked;
   setupAudioCards(launch, explicit);
+  setupPictureCards();
   setRadio('step-lm', request.get('step_lm') || launch.step_lm || '4B');
   setRadio('step-vae', request.get('step_vae') || launch.step_vae || 'official');
   setRadio('step-size', dit.startsWith('xl-') ? '4B' : '2B');

@@ -270,6 +270,8 @@ fn inspect_models(
             .and_then(acemusic::plan::Precision::parse),
     ));
     result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    result["pictures"] = serde_json::json!(acemusic::pictures::installed(root));
+    result["picture_engine_ready"] = serde_json::json!(acemusic::pictures::engine().is_some());
     result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
     Ok(result)
 }

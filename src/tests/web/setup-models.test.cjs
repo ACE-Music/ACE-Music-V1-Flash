@@ -302,3 +302,35 @@ test("the Studio's Install engine ticks the Studio models on disk, keeps Flash, 
   vm.runInContext('chooseStudioModels({ audiocpp: [] })', page);
   assert.deepEqual([htdemucs.check.checked, roformer.check.checked, rosvot.check.checked], [true, false, false]);
 });
+
+test('Setup installs picture models with their engine, and they never start the service', () => {
+  const page = setup();
+  const model = { name: 'FLUX.2 klein 4B', license: 'Apache-2.0', page: 'https://huggingface.co/x', recommended: true, size: 5e9 };
+  const other = { ...model, name: 'FLUX.3', terms: 'revenue-5m', recommended: false };
+  page.onboarding.pictures = { pin: 'master-1', supported: true, needs_macos: null, models: { 'flux2-klein': model, 'flux3-klein': other } };
+  const notes = [];
+  page.note = (list, text) => notes.push(text);
+  vm.runInContext("modelNames['flux2-klein'] = 'FLUX.2 · sd.cpp'; modelNames['flux3-klein'] = 'FLUX.3 · sd.cpp'", page);
+  page.inspection.pictures = [];
+  page.$('flux2-klein').checked = true;
+  page.showModels();
+  const rows = page.$('models-status').rows;
+  assert.equal(rows['sd.cpp · master-1'], 'models.pending_engine');
+  assert.equal(rows['FLUX.2 · sd.cpp'], 'models.pending_weights');
+  assert.equal(page.$('begin').disabled, true);
+  assert.equal(page.addonsOnly(), true, 'an installed Flash is not asked for again');
+  assert.deepEqual([...vm.runInContext('downloadRequest().pictures', page)], ['flux2-klein']);
+  assert.deepEqual(notes, []);
+  page.inspection.pictures = ['flux2-klein'];
+  page.inspection.picture_engine_ready = true;
+  page.showModels();
+  assert.equal(page.$('begin').disabled, false);
+  // A licence condition is said as soon as the model is chosen.
+  page.$('flux3-klein').checked = true;
+  page.showModels();
+  assert.deepEqual(notes, ['FLUX.3 · models.sd.revenue-5m']);
+  // Pictures alone can be downloaded, but there is nothing to start with.
+  page.$('flash').checked = false;
+  assert.equal(vm.runInContext('nothingChosen()', page), false);
+  assert.equal(page.$('begin').disabled, true);
+});

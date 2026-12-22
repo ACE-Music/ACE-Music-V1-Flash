@@ -341,7 +341,7 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 
 <p align="center"><img src="images/artwork-window.jpg" width="900" alt="The artwork window: twelve styles, the scene to draw and four pictures drawn for the song"></p>
 
-1. The first time, choose an image model and download it. The drawing engine, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), comes with it.
+1. The first time, choose an image model and download it. The drawing engine, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), comes with it. In the desktop app, Setup can install both beforehand, under **sd.cpp**.
 2. Choose a style. One that suits the song's genre is already chosen.
 3. **Picture** says what to draw. It is suggested from the title, the description and the lyrics; **Another idea** suggests a different one, and you can write your own. Left alone, each of the four pictures shows another scene.
 4. **Draw 4** draws them one after another. Click a picture to use it as the cover. All of them stay with the song, and **Restore the original** brings the first cover back.
