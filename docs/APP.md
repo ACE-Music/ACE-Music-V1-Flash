@@ -238,7 +238,7 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 | **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Transcribe lyrics**, **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
 | A track's row | Opens its piano roll under the timeline (see below) |
 | **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |
-| **Save as a new version** | Mixes the recordings you hear, at their volumes, into a new song in the library |
+| **Save as a new version** | Mixes what you hear into a new library song. Tracks set to MIDI are rendered with their instrument. The other saves mix the recordings on the service. |
 
 A track with notes shows them in a thin lane under its waveform, never on top of it.
 
