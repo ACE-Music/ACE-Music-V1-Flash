@@ -9,6 +9,7 @@ mod guard;
 mod launch;
 mod library;
 mod logs;
+mod lyrics_video;
 mod pictures;
 mod profile;
 mod proxy;

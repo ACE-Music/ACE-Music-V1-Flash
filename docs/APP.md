@@ -196,6 +196,7 @@ In **Current song**:
 | **Download** | Saves the song in the format you chose last: FLAC (lossless), MP3 (320 kbps), WAV (24-bit), M4A (AAC) or Opus. The arrow in its corner chooses another. M4A needs FFmpeg, except on a Mac. |
 | **Make a cover** | Opens the song's score, to [cover it](#cover-a-song) |
 | **Video** | Makes a [music video](#music-videos) |
+| **Lyrics video** | Saves an MP4. The cover fills the frame, and one line of the vocal transcription is shown from that line's start to its end. The button stays off until a vocal track is transcribed in the Studio. Typed lyrics are not given guessed times. FFmpeg must be installed |
 | **Stems** | Opens the song in [the Studio](#the-studio) |
 | **Copy** | Copies the description or the lyrics |
 | **More** › **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
@@ -353,7 +354,7 @@ On a vocal track only the voice is kept: when the model names several instrument
 
 ### Lyrics
 
-A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics model and click **Transcribe lyrics**: the words come back as timed lines, the line being sung is marked while the song plays, and clicking a line moves there. Qwen3-ASR hears 30 languages and Chinese dialects; on an M5 Max it took about 12 s for a three-minute song. **Sing these lyrics with a new voice** opens **Replace with synthesized singing** with these lines as the words, and a song without lyrics of its own starts from them too.
+A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics model and click **Transcribe lyrics**: the words come back as timed lines, the line being sung is marked while the song plays, and clicking a line moves there. Qwen3-ASR hears 30 languages and Chinese dialects; on an M5 Max it took about 12 s for a three-minute song. **Sing these lyrics with a new voice** opens **Replace with synthesized singing** with these lines as the words, and a song without lyrics of its own starts from them too. **Lyrics video**, on the song, uses these same times.
 
 <a id="a-new-voice-or-new-words"></a>
 

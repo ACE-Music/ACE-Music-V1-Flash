@@ -343,6 +343,10 @@ ffplay -f f32le -ar 48000 -ch_layout stereo first-10s.f32
 
 The song's cover image. `POST` the bytes of a PNG, JPEG or WebP image, with the matching `Content-Type`, to replace it.
 
+### `GET /api/sessions/{id}/lyrics.mp4`
+
+An MP4 of the finished song. The cover fills a square frame. Each line of a vocal track's transcription is drawn from its own `start` to its `end`, and the next line takes over if the times overlap, so one line is on screen. A gap between lines shows the cover alone. The route reads the Studio file `lyrics/NAME.json` and prefers the `vocals` track. It does not time the lyrics typed for the song. A song with no timed vocal line answers 400, as does a machine without FFmpeg.
+
 ## Control a song
 
 Each of these takes `{}` and replies with the song's object.
