@@ -1223,6 +1223,8 @@ li.song.selected { background:var(--raised) }
 [dir=rtl] #studio-close svg { transform:scaleX(-1) }
 [dir=rtl] #spin-open svg { transform:scaleX(-1) }
 body.spin-shown { overflow:hidden }
+/* What a full-screen page covers is out of reach of the Tab key and of screen readers. */
+:is(body.studio-open,body.spin-shown) > :is(.top,.shell,.playbar) { visibility:hidden }
 #spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
 #spin button { transition:background .2s,opacity .25s }
 #spin svg { width:18px; height:18px; fill:currentColor }
