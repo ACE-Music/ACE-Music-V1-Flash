@@ -129,6 +129,16 @@ class BufferedOutput {
   report(state) { this.port.onmessage?.({data: {state, position: this.now()}}); }
 }
 
+// Safari on iPhone and iPad treats Web Audio as "ambient" sound, which the ring/silent switch
+// mutes while the clock keeps running. Music is playback, like an <audio> element. The session
+// belongs to the page, so this also covers the score, the Studio and the compared takes.
+export function playThroughSilentSwitch(browser = globalThis.navigator) {
+  try {
+    if (browser?.audioSession) browser.audioSession.type = "playback";
+  } catch { /* Playback still works with the switch off. */ }
+}
+playThroughSilentSwitch();
+
 export class AudioPlayer {
   constructor(canvas, onPosition) {
     this.canvas = canvas;
