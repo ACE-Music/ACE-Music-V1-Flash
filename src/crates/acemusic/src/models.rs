@@ -10,7 +10,7 @@ pub struct Weights {
     pub step10: bool,
     pub yue2: bool,
     pub sheetsage2: bool,
-    /// The encoder and tokenizer for uploads, with the BF16 language model.
+    /// The encoder, tokenizer and Hissyfilter for uploads, with the BF16 language model.
     pub audio_encoder: bool,
     pub step15: Vec<(&'static str, &'static str, &'static str)>,
 }

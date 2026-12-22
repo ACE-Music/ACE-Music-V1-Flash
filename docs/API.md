@@ -217,6 +217,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `concurrency` | 1 to 4 | How many queued new songs may be generated together. Default 1. |
 | `workspace` | text | ID of the library workspace the song goes to |
 | `sampling` | object | Language-model sampling per stage (`plan`, `abc`, `music`), for example `{"music": {"temperature": 0.9, "top_k": 80}}`. Fields: `temperature`, `top_k`, `top_p`, `penalty`, `window`. |
+| `hissyfilter` | 0 to 1 | Strength of the optional [filter after the audio decoder](COVER.md#continue-or-re-render-an-uploaded-song). Default 0, off. Status 400 when `/api/info` has no `hissyfilter: true` |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | DiT solver (`ab3`, `euler16`), steps, guidance, frames recomputed at a window seam, and bars per score update. The defaults are the evaluated recipe. |
 
 A song's `status` is one of:
@@ -335,7 +336,7 @@ Starts a new song that keeps the beginning of this one and writes the rest again
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | The given opening bars of the score |
 | `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. |
 
-The reply is the new song's object. Its `fork` event names the source and the real cut.
+The reply is the new song's object. Its `fork` event names the source and the real cut. `hissyfilter` changes the filter's strength for the new song; without it the source's setting stays.
 
 An uploaded song needs a description and one `encode` first.
 

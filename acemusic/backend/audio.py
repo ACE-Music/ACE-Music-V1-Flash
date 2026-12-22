@@ -53,16 +53,26 @@ def _make_device_event(backend: str):
     return None
 
 
-def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
+def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, post_filter=None):
     """Answer the coordinator's requests with ``dit`` and ``decoder``.
 
     ``to_array`` moves a NumPy array to the backend's device and ``to_numpy`` brings a result
     back. ``measure`` returns extra fields for every reply, such as the device's memory use.
+    ``post_filter`` wraps the decoder for a request that asks for the Hissyfilter.
     """
     shm = ShmWorkerClient()
     cached_latents: OrderedDict = OrderedDict()
     has_skip_sync = _accepts_keyword(dit.generate, "skip_final_sync")
     has_prep_seed = _accepts_keyword(dit.prepare_condition, "seed")
+
+    def decoder_for(request):
+        """The decoder, with the Hissyfilter behind it when the song asks for one."""
+        strength = request.get("hissyfilter")
+        if not strength:
+            return decoder
+        if post_filter is None:
+            raise ValueError("This audio backend has no Hissyfilter")
+        return post_filter(decoder, strength)
 
     def store_latent(key, tensor):
         cached_latents[key] = tensor
@@ -118,7 +128,7 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
         if fused_fp:
             dit_measured = measure() if measure is not None else None
             t_fp = perf_counter()
-            audio = next(decoder.iter_pcm(latent, start_sample=0))
+            audio = next(decoder_for(request).iter_pcm(latent, start_sample=0))
             stable_end = request.get("stable_pcm_end")
             if stable_end is not None:
                 audio = audio[:stable_end]
@@ -161,7 +171,7 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
             dit_measured = measure() if measure is not None else None
             t_dec = perf_counter()
             start = request.get("pcm_start", 0)
-            audio = decoder.decode(latent, start_sample=start)
+            audio = decoder_for(request).decode(latent, start_sample=start)
             pcm = to_numpy(audio)
             pcm_shape = save_array(pcm, request.get("shm_pcm"), request.get("out_pcm"))
             lat_shape = save_array(to_numpy(latent), request.get("shm_lat"), request.get("out"))
@@ -222,9 +232,9 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None):
         start = request.get("pcm_start", 0)
         if request.get("first_piece"):
             # The first stable piece of a window, published while the rest is still decoding.
-            audio = next(decoder.iter_pcm(latent, start_sample=start))
+            audio = next(decoder_for(request).iter_pcm(latent, start_sample=start))
         else:
-            audio = decoder.decode(latent, start_sample=start)
+            audio = decoder_for(request).decode(latent, start_sample=start)
         pcm = to_numpy(audio)
         pcm_shape = save_array(pcm, request.get("shm_pcm"), request.get("out"))
         lat_shape = None

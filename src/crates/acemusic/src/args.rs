@@ -309,6 +309,14 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::Value::Object(values))
 }
 
+fn hissyfilter() -> Arg {
+    text(
+        "hissyfilter",
+        "Filter strength after the audio decoder, 0 to 1 (0 turns it off)",
+    )
+    .value_parser(value_parser!(f64))
+}
+
 fn model_source(command: Command) -> Command {
     model_options(command, true)
         .arg(flag(
@@ -317,7 +325,7 @@ fn model_source(command: Command) -> Command {
         ))
         .arg(flag(
             "audio-encoder",
-            "Include the audio encoder for uploaded songs and the BF16 language model",
+            "Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model",
         ))
         .arg(text(
             "models",
@@ -375,6 +383,7 @@ pub fn parser() -> Command {
 
     let run = song_inputs(audio(lyrics(client("run", "Make a song and save its audio"))), true)
         .arg(flag("whole-song", "Render once after all music tokens"))
+        .arg(hissyfilter())
         .arg(
             flag("plan-caption-prompt", "After the plan, use its given description in place of the prompt's")
                 .requires("given-plan"),
@@ -454,12 +463,14 @@ pub fn parser() -> Command {
         .subcommand(audio(client("resume", "Resume a paused song").arg(song(false))))
         .subcommand(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
             .arg(text("at", "Seconds to keep").required(true).allow_negative_numbers(true).value_parser(value_parser!(f64)))
-            .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
+            .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(hissyfilter()))
         .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")
             .arg(song(true))
             .after_help("Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`."))
         .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
-            .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
+            .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(hissyfilter()))
         .subcommand(audio(client("export", "Save a song's audio").arg(song(true))))
         .subcommand(client("upload", "Add an audio file to the library")
             .arg(Arg::new("file").required(true)))

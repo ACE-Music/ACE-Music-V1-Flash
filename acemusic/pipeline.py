@@ -301,6 +301,7 @@ class Pipeline:
                 sampler=session.options["sampler"],
                 steps=session.options.get("steps"),
                 cfg_scale=session.options.get("cfg_scale"),
+                hissyfilter=session.options.get("hissyfilter"),
             ),
         )
         session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
@@ -317,7 +318,7 @@ class Pipeline:
             return
         worker = self.workers["decoder"]
         worker.wait_ready()
-        request = dict(latent=latent, seed=seed, out=pcm)
+        request = dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
         first_seconds = 0.0
         # A retake at zero can have old audio to blend even with no latent overlap.
         if (
@@ -393,6 +394,7 @@ class Pipeline:
             sampler=session.options["sampler"],
             steps=session.options.get("steps"),
             cfg_scale=session.options.get("cfg_scale"),
+            hissyfilter=session.options.get("hissyfilter"),
         )
         shm_inputs = (("shm_ref", "ref", ref_array, "reference", ref),)
         shm_out_slots = (("shm_pcm", "pcm"), ("shm_lat", "lat"))
@@ -449,6 +451,7 @@ class Pipeline:
                 "decoder",
                 dict(
                     use_cached_latent=cache_key,
+                    hissyfilter=session.options.get("hissyfilter"),
                     seed=seed,
                     out=pcm,
                     out_latent=latent,
@@ -538,6 +541,7 @@ class Pipeline:
                     sampler=session.options["sampler"],
                     steps=session.options.get("steps"),
                     cfg_scale=session.options.get("cfg_scale"),
+                    hissyfilter=session.options.get("hissyfilter"),
                     full_context=True,
                     fused_decode=True,
                     pcm_start=0,
@@ -584,6 +588,7 @@ class Pipeline:
                 sampler=session.options["sampler"],
                 steps=session.options.get("steps"),
                 cfg_scale=session.options.get("cfg_scale"),
+                hissyfilter=session.options.get("hissyfilter"),
                 full_context=True,
             ),
         )
@@ -598,7 +603,9 @@ class Pipeline:
             return
         worker = self.workers["decoder"]
         worker.wait_ready()
-        decoded = self.call_audio("decoder", dict(latent=latent, seed=seed, out=pcm))
+        decoded = self.call_audio(
+            "decoder", dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
+        )
         session.emit("decoder", start=0, end=frames, **decoded)
         log.info("whole-song decode: {} samples in {:.2f} s", decoded.get("samples", 0), decoded.get("seconds", 0.0))
         if session.cancelled.is_set():

@@ -583,6 +583,7 @@ mod tests {
             json!([
                 "audio-encoder/ms2",
                 "audio-encoder/tokenizer",
+                "audio-encoder/hissyfilter",
                 "lm"
             ])
         );

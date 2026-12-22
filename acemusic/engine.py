@@ -39,6 +39,12 @@ PROTOCOL = 1
 MAX_MESSAGE = 4 * 1024 * 1024
 
 
+NO_HISSYFILTER = (
+    "The Hissyfilter needs the PyTorch or MLX audio backend and its weights: "
+    "run acemusic setup --audio-encoder, then restart the service"
+)
+
+
 def small_mac():
     """Whether this is a Mac below 24 GiB, where ACE-Step 1.5 also runs in stages."""
     if sys.platform != "darwin":
@@ -337,6 +343,8 @@ class Executor:
             self.pipeline = Pipeline(
                 commands, self.root.parent / "logs", staged=self.args.staged, on_load=self.report_load, quiet=True
             )
+            if "--hissyfilter" in commands.get("audio", []):
+                self.info["hissyfilter"] = True
             self.pipeline.warmup = True
             preset = json.loads((Path(__file__).parent / "data" / "warmup.json").read_text())
             frames = WINDOW_FRAMES + HOP if self.args.fixed_window else WINDOW_FRAMES
@@ -496,6 +504,8 @@ class Executor:
 
             return normalize(values, self.args.step_lm, self.step_dit, self.root, vae=self.step_vae)
         normalized = validate_options({**values, "fixed_window": self.args.fixed_window})
+        if normalized.get("hissyfilter") and not self.info.get("hissyfilter"):
+            raise ValueError(NO_HISSYFILTER)
         # Custom workers can supply the depth they actually loaded in the ready message.
         depth = self.info.get("loop_depth")
         if depth is None and not self.args.commands:
@@ -683,6 +693,8 @@ class Executor:
             source = self.computation(data["source"])
         if source.options.get("upload"):
             self.prepare_upload(source)
+        if data.get("hissyfilter") is not None:
+            source.options = self.with_hissyfilter(source.options, data["hissyfilter"])
         source.branch_spec = (data["id"], data["attempt"])
         if data.get("rerender"):
             branch = source.rerender(self.root, data["seed"])
@@ -703,6 +715,12 @@ class Executor:
             "checkpoint": branch.checkpoint.name,
             "samples": branch.timeline.committed,
         }
+
+    def with_hissyfilter(self, options, strength):
+        """A copy of the options with another filter strength; the source song keeps its own."""
+        if float(strength) and not self.info.get("hissyfilter"):
+            raise ValueError(NO_HISSYFILTER)
+        return {**options, "hissyfilter": strength}
 
     def prepare_upload(self, source):
         """Give an encoded upload the plan and model settings a new version of it starts from."""
