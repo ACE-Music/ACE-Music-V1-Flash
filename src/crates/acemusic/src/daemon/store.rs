@@ -401,7 +401,11 @@ impl Store {
 
     pub fn events(&self, id: &str, since: u64) -> Result<Vec<Value>> {
         self.get(id)?;
-        let file = File::open(self.root.join(id).join("events.jsonl"))?;
+        let file = match File::open(self.root.join(id).join("events.jsonl")) {
+            // The song was just asked for and its first event is not written yet.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            file => file?,
+        };
         let mut events = Vec::new();
         for line in BufReader::new(file).lines() {
             let mut event: Value = serde_json::from_str(&line?)?;
@@ -632,6 +636,18 @@ mod tests {
         assert!(store.fact(&fact)?);
         assert!(store.progress(&job.id).is_none());
         assert_eq!(store.events(&job.id, 1)?[0]["seq"], 2);
+        Ok(())
+    }
+
+    #[test]
+    fn a_song_just_asked_for_has_no_events_yet() -> Result<()> {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0)?;
+        let job = job();
+        store.save(&job, vec![])?;
+        let _ = fs::remove_file(directory.0.join(&job.id).join("events.jsonl"));
+        assert!(store.events(&job.id, 0)?.is_empty());
+        assert!(store.events(&"c".repeat(32), 0).is_err());
         Ok(())
     }
 
