@@ -1,5 +1,6 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
+import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
@@ -200,6 +201,10 @@ function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
   const length = Math.max(frontier, storedLength);
+  if (player.requested && compareAudition.hearing === "source") compareAudition.release();
+  const jump = compareAudition.seek(position, length, player.requested && compareAudition.hearing === "take");
+  if (jump != null) player.seek(jump);
+  syncCompare();
   setFlag($("play"),"disabled",!isReady);
   setFlag($("replay"),"disabled",!isReady);
   setFlag($("back-audio"),"disabled",!isReady);
@@ -299,6 +304,38 @@ function onScore(model, edited) {
 }
 
 const player = new AudioPlayer($("waveform"), showAudio);
+const compareClip = { node: null, context: null };
+function stopCompareClip() {
+  try { compareClip.node?.stop(); } catch { /* already stopped */ }
+  compareClip.node = null;
+}
+function playCompareClip(samples) {
+  stopCompareClip();
+  if (!samples?.length) return;
+  compareClip.context ??= new AudioContext({sampleRate: 48000});
+  const frames = samples.length / 2;
+  const buffer = compareClip.context.createBuffer(2, frames, 48000);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+  for (let i = 0; i < frames; i++) { left[i] = samples[2 * i]; right[i] = samples[2 * i + 1]; }
+  const node = compareClip.context.createBufferSource();
+  node.buffer = buffer;
+  node.loop = compareAudition.loop;
+  node.connect(compareClip.context.destination);
+  node.start();
+  compareClip.node = node;
+}
+const compareAudition = new TakeAudition({
+  fetchPcm: (id, range) => readPcm({id}, epoch, range.start, range.end, "track"),
+  output: { play: playCompareClip, stop: stopCompareClip },
+});
+function compareDuration() { return Math.max(player.frontier, storedLength); }
+function syncCompare() {
+  const view = compareAudition.view(compareDuration());
+  $("compare").hidden = view.hidden;
+  if (view.hidden) return;
+  $("compare-switch").textContent = t(view.hearing === "source" ? "compare.source" : "compare.this");
+  $("compare-loop").setAttribute("aria-pressed", String(compareAudition.loop));
+}
 const score = new Score($("roll"),showScore,onScore,error);
 const scoreWorker = new Worker("/score-worker.js");
 
@@ -1586,6 +1623,8 @@ async function consume(event, version, token, replay=false) {
   if (event.event==="error") error(event.message);
   if (event.event==="warning") trace(serverText(event.message));
   if (event.event==="fork") {
+    compareAudition.note(event);
+    syncCompare();
     trace(event.seconds===undefined?t("trace.retake.bar",{seed:event.seed}):t("trace.retake.seconds",{seconds:event.seconds.toFixed(2),seed:event.seed}));
     if (event.seconds!==undefined) {
       player.seek(event.seconds);
@@ -1695,6 +1734,7 @@ function displayVersion(version, fresh=false) {
   scorePending=undefined;
   resetNativePlayback();
   player.reset(); storedLength=0; score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
+  compareAudition.open(version?.id ?? null);
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
@@ -1851,6 +1891,24 @@ function seedForRetake() {
   return value===""?crypto.getRandomValues(new Uint32Array(1))[0] % (2**31-1):Number(value);
 }
 $("retake").onclick=()=>control("retake",{seconds:Number($("cut").value),seed:seedForRetake()});
+$("compare-loop").onclick=()=>{
+  compareAudition.loop=!compareAudition.loop;
+  if(compareClip.node) compareClip.node.loop=compareAudition.loop;
+  syncCompare();
+};
+$("compare-switch").onclick=async()=>{
+  const hearing=compareAudition.hearing==="source"?"take":"source";
+  if(hearing==="source") player.pause();
+  try {
+    await compareAudition.hear(hearing, compareDuration());
+    if(compareAudition.hearing==="take") {
+      const start=compareAudition.view(compareDuration()).window?.start;
+      if(start!=null) player.seek(start);
+    }
+    $("compare-status").textContent="";
+  } catch(e) { $("compare-status").textContent=t("compare.missing"); }
+  syncCompare();
+};
 $("score-audio").onclick=()=>{
   // A score that is not the song's own writing (edited, imported, or transcribed from audio)
   // makes a new song from the form: a cover.
