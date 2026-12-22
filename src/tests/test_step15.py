@@ -226,3 +226,183 @@ class Step15WeightsTest(unittest.TestCase):
         self.write(index, {"weight_map": {"a": "../other.safetensors"}})
         with self.assertRaisesRegex(ValueError, "shard"):
             step15_weights.shards(self.root)
+
+
+class _FakeTensor:
+    """Minimal tensor stand-in supporting transpose, slicing, and CPU conversion."""
+
+    def __init__(self, array):
+        self.array = np.asarray(array, dtype=np.float32)
+
+    @property
+    def shape(self):
+        return self.array.shape
+
+    def __getitem__(self, item):
+        return _FakeTensor(self.array[item])
+
+    @property
+    def T(self):
+        return _FakeTensor(self.array.T)
+
+    def transpose(self, dim0, dim1):
+        return _FakeTensor(np.swapaxes(self.array, dim0, dim1))
+
+    def float(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.array
+
+
+class Step15DecodeMemoryTest(unittest.TestCase):
+    @staticmethod
+    def _fake_torch():
+        from contextlib import nullcontext
+
+        cuda = SimpleNamespace(is_available=Mock(return_value=True), empty_cache=Mock())
+        mps = SimpleNamespace(is_available=Mock(return_value=False))
+        generator = Mock()
+        generator.manual_seed.return_value = generator
+        return SimpleNamespace(
+            inference_mode=nullcontext,
+            Generator=Mock(return_value=generator),
+            cuda=cuda,
+            backends=SimpleNamespace(mps=mps),
+        )
+
+    @staticmethod
+    def _conv_vae(calls=None):
+        """3-frame convolutional decoder whose boundary depends on +-1 neighbour frames."""
+        from acemusic.timeline import SAMPLES_PER_FRAME
+
+        def decode(chunk):
+            # chunk has shape (1, C, T)
+            arr = chunk.array[0]  # (C, T)
+            if calls is not None:
+                calls.append(arr.shape[1])
+            padded = np.pad(arr, ((0, 0), (1, 1)), mode="constant")
+            mixed = 0.25 * padded[:, :-2] + 0.5 * padded[:, 1:-1] + 0.25 * padded[:, 2:]
+            # Upsample each frame to SAMPLES_PER_FRAME stereo samples with non-zero AC signal.
+            wave = np.sin(np.linspace(0, 2 * np.pi, SAMPLES_PER_FRAME, endpoint=False, dtype=np.float32))
+            left = (mixed[0, :, None] * wave[None, :]).reshape(-1)
+            right = (mixed[1, :, None] * -wave[None, :]).reshape(-1)
+            return SimpleNamespace(sample=_FakeTensor(np.stack([left, right], axis=0)[None]))
+
+        return SimpleNamespace(decode=decode)
+
+    def test_tiled_vae_decode_matches_full_pass_and_respects_cancel(self):
+        from acemusic.backend.step15.audio import decode_latents
+
+        rng = np.random.default_rng(7)
+        latent = _FakeTensor(rng.standard_normal((1, 11, 64)).astype(np.float32))
+        torch = self._fake_torch()
+        with patch.dict(sys.modules, torch=torch):
+            full = decode_latents(self._conv_vae(), latent, tile=32, halo=2)
+            calls = []
+            tiled = decode_latents(self._conv_vae(calls), latent, tile=4, halo=2)
+        np.testing.assert_allclose(tiled, full, rtol=1e-6, atol=1e-6)
+        self.assertEqual(calls, [6, 8, 5])
+        self.assertTrue(all(width <= 4 + 2 * 2 for width in calls))
+
+        calls = []
+        with patch.dict(sys.modules, torch=torch), self.assertRaises(InterruptedError):
+            decode_latents(self._conv_vae(calls), latent, cancelled=lambda: len(calls) >= 1, tile=4, halo=2)
+        self.assertEqual(len(calls), 1)
+
+    def test_staged_offline_decode_frees_diffusion_before_vae_and_normalizes_peak(self):
+        from acemusic.timeline import FRAME_RATE, SAMPLE_RATE
+
+        duration = 12
+        latent = _FakeTensor(np.linspace(0.5, 2.5, duration * FRAME_RATE * 64, dtype=np.float32).reshape(1, -1, 64))
+        torch = self._fake_torch()
+        seen_before_vae = {}
+        inner_vae = self._conv_vae()
+
+        class FakePipe:
+            def __init__(self):
+                self.transformer = object()
+                self.text_encoder = object()
+                self.condition_encoder = object()
+                self.audio_tokenizer = object()
+                self.audio_token_detokenizer = object()
+                self.vae = SimpleNamespace(decode=self._decode)
+                self.call_kwargs = None
+
+            def __call__(self, **kwargs):
+                self.call_kwargs = kwargs
+                return SimpleNamespace(audios=latent)
+
+            def _decode(self, chunk):
+                seen_before_vae["released"] = all(
+                    getattr(self, name) is None
+                    for name in (
+                        "transformer",
+                        "text_encoder",
+                        "condition_encoder",
+                        "audio_tokenizer",
+                        "audio_token_detokenizer",
+                    )
+                )
+                seen_before_vae["emptied"] = torch.cuda.empty_cache.called
+                return inner_vae.decode(chunk)
+
+        pipe = FakePipe()
+        data = dict(
+            format=step15.FORMAT,
+            metadata={"caption": "Piano", "duration": duration, "language": "en"},
+            lyrics="[Instrumental]",
+            codes=[1] * (duration * step15.RATE),
+        )
+        params = step15.sampling_params(False)
+        with patch.dict(sys.modules, torch=torch):
+            pcm = step15.decode(pipe, params, data, seed=11, staged=True)
+
+        self.assertEqual(pipe.call_kwargs["output_type"], "latent")
+        self.assertTrue(seen_before_vae["released"])
+        self.assertTrue(seen_before_vae["emptied"])
+        self.assertEqual(pcm.dtype, np.float32)
+        self.assertEqual(pcm.shape, (duration * SAMPLE_RATE, 2))
+        self.assertAlmostEqual(float(np.max(np.abs(pcm))), 10.0 ** (-1.0 / 20.0), places=5)
+
+        # Non-staged calls keep the pipeline reusable for later songs.
+        reusable = FakePipe()
+        torch.cuda.empty_cache.reset_mock()
+        with patch.dict(sys.modules, torch=torch):
+            step15.decode(reusable, params, data, seed=11, staged=False)
+        self.assertFalse(seen_before_vae["released"])
+        self.assertIsNotNone(reusable.transformer)
+        self.assertIsNotNone(reusable.text_encoder)
+        torch.cuda.empty_cache.assert_not_called()
+
+    def test_pipeline_forwards_staged_and_streaming_uses_tiled_decode(self):
+        from acemusic.backend.step15.pipeline import StepPipeline
+        from acemusic.backend.step15.streaming import Decoder
+
+        session = SimpleNamespace(
+            state={"codes": [1] * 50, "metadata": {"duration": 10}},
+            options={"streaming": False, "seed": 5},
+            cancelled=SimpleNamespace(is_set=lambda: False),
+            dit_progress=Mock(),
+        )
+        pipeline = StepPipeline.__new__(StepPipeline)
+        pipeline.staged = True
+        pipeline.backend = "transformers"
+        pipeline.pipe = object()
+        pipeline.params = step15.sampling_params(True)
+        with patch("acemusic.backend.step15.decode", return_value="pcm") as decode_mock:
+            self.assertEqual(pipeline.render(session), "pcm")
+        self.assertTrue(decode_mock.call_args.kwargs["staged"])
+
+        calls = []
+        decoder = Decoder.__new__(Decoder)
+        decoder.pipe = SimpleNamespace(vae=self._conv_vae(calls))
+        decoder.cancelled = lambda: False
+        latent = _FakeTensor(np.ones((1, 520, 64), dtype=np.float32))
+        with patch.dict(sys.modules, torch=self._fake_torch()):
+            pcm = decoder.decode(latent)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(pcm.shape[1], 2)

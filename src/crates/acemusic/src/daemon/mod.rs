@@ -980,11 +980,14 @@ fn serve_once(
             recipe.vae.into(),
         ];
         chosen.environment.clear();
-        chosen.staged = !vllm
-            && (options.get_flag("staged")
-                || chosen.report["applied"]["low_vram"] == true
-                || (mlx && chosen.staged)
-                || (auto_mlx && hardware.ram_bytes.is_some_and(|ram| ram < 24 << 30)));
+        chosen.staged = launch::step15_staged(
+            vllm,
+            options.get_flag("staged"),
+            chosen.staged,
+            chosen.report["applied"]["low_vram"] == true,
+            auto_mlx,
+            hardware.ram_bytes,
+        );
         chosen.report["applied"] = json!({"staged":chosen.staged});
         chosen.report["model"] = json!(acemusic::addons::STEP_MODEL);
         chosen.report["step_lm"] = json!(recipe.lm);
