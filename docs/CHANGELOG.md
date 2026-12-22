@@ -12,6 +12,9 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Music videos.** **Video** in **Current song** turns any finished song into a film drawn from the song itself, with 41 themes, three filters, three shapes and your choice of colors, and saves the whole song or its best 15 to 60 seconds as an MP4. In the **Real data** themes everything on screen is the song's own notes, tokens and latent. No video model, download or FFmpeg is needed. See [Music videos](APP.md#music-videos).
 - **Spin.** New songs one after another, changed while you listen. Start from a disc or a song you have; the ingredients stand in the middle of the player: genres and instruments with a level, a vibe between dark and bright, calm and energetic, the voice, the speed, the lyrics, and songs of your library from inspiration to cover. The next song is written from the new mix at once. Mixes can be saved and gone back to, a timer stops it, and one button saves a song's best 15 seconds as a tall clip. Lyrics come from written lines in Chinese or English, so no other model is needed.
 - **Download several songs at once.** **Select** in the library now also downloads the chosen songs as one ZIP, in the format you download songs in.
+- **Easier to use.** The page fits phones in every language, Arabic reads from right to left throughout, and the keyboard stays inside full-screen pages. When the local service stops, the page says so and reconnects by itself.
+- Studio finds the lyrics aligner for transcription again.
+- On Windows with two AMD GPUs, the larger one is chosen, and the language model precision you choose is used.
 
 ## 0.3.4
 
