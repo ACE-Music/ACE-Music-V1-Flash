@@ -1052,7 +1052,7 @@ async function loadHistory(append=false) {
       title.className="song-title";
       title.textContent=item.title;
       caption.className="song-caption";
-      caption.textContent=item.caption;
+      caption.textContent=item.caption+([...item.caption].length===120?"…":"");     // the list holds the first 120
       facts.className="song-facts";
       facts.append(clock(item.seconds));
       if(item.source) facts.append(songSource(item.source,true));

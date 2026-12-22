@@ -17,7 +17,7 @@ h1,h2 { margin:0; font-size:19px; font-weight:700; letter-spacing:-.01em }
 p { margin:0 }
 .figures { font-variant-numeric:tabular-nums; color:var(--dim); white-space:nowrap }
 .section-head { display:flex; align-items:center; gap:12px; margin-bottom:18px }
-.section-head h1,.section-head h2 { margin-right:auto }
+.section-head h1,.section-head h2 { margin-inline-end:auto }
 
 /* Controls */
 input,textarea,select,button { font:inherit; color:inherit }
@@ -92,12 +92,12 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 #nudge p, #app-update p { margin:0 0 12px; font-size:14px }
 #app-update { top:72px; bottom:auto }
 #app-update-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
-  font-size:13px; text-decoration:none; margin-right:auto }
+  font-size:13px; text-decoration:none; margin-inline-end:auto }
 .update-check { display:flex; align-items:center; gap:10px; margin:6px 0 0 }
 body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 .nudge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 #nudge-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
-  font-size:13px; text-decoration:none; margin-right:auto }
+  font-size:13px; text-decoration:none; margin-inline-end:auto }
 .model { position:relative; flex:none }
 .model summary { display:flex; align-items:center; gap:9px; height:var(--h-tool); cursor:pointer; padding:0 14px; border-radius:999px; background:var(--surface); font-size:13px; white-space:nowrap }
 .model summary::-webkit-details-marker { display:none }
@@ -113,7 +113,7 @@ body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 #model-controls { display:grid; gap:10px }
 #model-readiness { color:var(--dim); font-size:12.5px; overflow-wrap:anywhere }
 .model[data-state=failed] #model-readiness { color:var(--alarm) }
-.top-right { margin-left:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
+.top-right { margin-inline-start:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
 /* Below 1500px the bar hides the run state while it is only "idle" and tightens its gaps; below
    1340px the model chip also drops its detail (precision, core passes, window), so the longer
    translations still fit on one row at the default 1280px window. */
@@ -162,7 +162,7 @@ summary::-webkit-details-marker { display:none }
 .compose-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; min-width:0; margin-inline-end:auto }
 .compose-heading h1 { margin:0 }
 #generation-model { display:inline-flex; align-items:center; gap:9px; padding:0 12px; min-height:28px; height:auto;
-  font-size:12.5px; font-weight:600; color:#ddd; white-space:normal; text-align:left }
+  font-size:12.5px; font-weight:600; color:#ddd; white-space:normal; text-align:start }
 #generation-model::after { content:""; width:5px; height:5px; flex:none; border:solid var(--dim);
   border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
 #generation-model[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg) }
@@ -181,10 +181,10 @@ summary::-webkit-details-marker { display:none }
 #model-switcher { margin:-6px 0 18px }
 #installed-models { display:grid; gap:4px; max-height:224px; overflow:auto; border-radius:14px }
 #installed-models button { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 8px;
-  height:auto; border-radius:12px; text-align:left; white-space:normal }
+  height:auto; border-radius:12px; text-align:start; white-space:normal }
 #installed-models button:focus-visible { outline-offset:-2px }
 #installed-models button[aria-current=true] { background:#1b2343; color:white; opacity:1 }
-#installed-models button[aria-current=true]::after { content:"✓"; margin-left:auto; color:#9db3ff }
+#installed-models button[aria-current=true]::after { content:"✓"; margin-inline-start:auto; color:#9db3ff }
 #installed-models img { width:28px; height:28px; object-fit:contain; border-radius:7px; background:black }
 #installed-models .legacy-mark { filter:invert(1) }
 #installed-models .yue-mark { background:#fff0e1; padding:3px }
@@ -225,7 +225,7 @@ form { display:grid; gap:18px }
 }
 #progress-label { color:var(--text); overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 #progress-count { white-space:nowrap }
-#progress-percent { color:var(--text); min-width:4ch; text-align:right }
+#progress-percent { color:var(--text); min-width:4ch; text-align:end }
 #progress-bar {
   flex:1; min-width:44px; height:4px; border:0; border-radius:4px; overflow:hidden;
   appearance:none; background:var(--line); accent-color:var(--signal);
@@ -258,7 +258,7 @@ form { display:grid; gap:18px }
 #plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
 /* Groups in the advanced settings: a quiet heading under a hairline. */
 .advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
-.advanced .group .quiet { margin-left:auto; height:26px }
+.advanced .group .quiet { margin-inline-start:auto; height:26px }
 .actions { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center; position:sticky; bottom:-26px; padding:14px 0 26px; margin-bottom:-26px; background:var(--surface) }
 #notice { color:var(--alarm); font-size:12.5px; min-height:1em; overflow-wrap:anywhere }
 
@@ -390,7 +390,11 @@ button svg { pointer-events:none }
 
 /* History */
 .history .section-head select { width:auto; max-width:46%; height:var(--h-tool); font-size:13px }
-.library-tools { display:grid; gap:10px }
+.library-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }
+.library-tools > .bulk-bar,.library-tools > .library-filters { grid-column:1 / -1 }
+.library-tools > #history-query { order:1 }
+.library-tools > #select-mode { order:2 }
+.library-tools > .library-filters { order:3 }
 .library-filters { display:flex; align-items:center; gap:8px }
 .library-filters select { height:var(--h-tool); font-size:13px }
 #playlist-filter { flex:1; min-width:0 }
@@ -401,7 +405,7 @@ button svg { pointer-events:none }
 .day button:not(:disabled):hover { background:transparent; color:var(--text) }
 .day button::before { transform:rotate(45deg) }
 .day button[aria-expanded=false]::before { transform:rotate(-45deg) }
-.day-count { margin-left:auto; font-variant-numeric:tabular-nums }
+.day-count { margin-inline-start:auto; font-variant-numeric:tabular-nums }
 .wide { width:100%; height:var(--h-field); font-weight:600 }
 .text-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px }
 .text-head h3 { margin:0 }
@@ -527,7 +531,10 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 /* One column: phones and narrow windows. */
 @media (max-width:860px) {
   .top { position:relative; flex-wrap:wrap; gap:10px 14px; padding:12px 14px 4px }
-  .top-right { flex-wrap:wrap; max-width:100% }
+  .top-right { flex-wrap:wrap; max-width:100%; gap:8px }
+  .top-right > :is(button,a,select) { font-size:12.5px }
+  /* The library and the player say it too. */
+  .run-state[data-state=complete] { display:none }
   .top .model { position:static }
   .model-menu { inset-inline:14px auto; max-width:calc(100% - 28px) }
   .model-parts { display:none }
@@ -593,13 +600,13 @@ body.score-expanded { overflow:hidden }
 /* Directory settings inside the model menu. */
 /* Settings: how the models run and where files are kept, in one dialog. */
 #settings-dialog { width:min(560px,94vw); max-height:90dvh; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
-#settings-dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) }
 #settings-dialog::backdrop { background:rgb(0 0 0 / .72) }
 #settings-dialog .section-head { margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
 #settings-title:focus { outline:0 }
 #settings-close { font:26px/1 system-ui }
-.settings-body { display:grid; gap:26px; padding:20px 22px; overflow-y:auto }
-.settings-body section { display:grid; gap:12px }
+.settings-body { display:grid; grid-template-columns:minmax(0,1fr); gap:26px; padding:20px 22px; overflow-y:auto }
+.settings-body section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
 .settings-body h3 { margin:0; font-size:15px }
 .settings-body label { display:grid; gap:5px; color:var(--dim); font-size:13px }
 .settings-body .choice { grid-template-columns:auto 1fr; gap:10px; align-items:start; color:var(--text); font-size:14px; cursor:pointer }
@@ -650,8 +657,8 @@ body.score-expanded { overflow:hidden }
 #delete-song-confirm { background:var(--alarm); color:var(--base); font-weight:600 }
 #delete-song-confirm:hover { filter:brightness(1.12) }
 #stopped-dialog p { margin:0; color:var(--dim) }
-.settings-foot { display:flex; align-items:center; gap:16px; padding:14px 20px; border-top:1px solid var(--line) }
-.settings-foot .hint { flex:1; min-width:0 }
+.settings-foot { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:14px 20px; border-top:1px solid var(--line) }
+.settings-foot .hint { flex:1 1 9rem; min-width:0 }
 .settings-foot .primary { background:var(--signal); color:var(--on-signal); height:38px; padding:0 18px }
 .settings-foot .primary:not(:disabled):hover { background:var(--signal); filter:brightness(1.12) }
 
@@ -725,7 +732,7 @@ body.score-expanded { overflow:hidden }
 #prompt-library::backdrop { background:rgba(0,0,0,.7) }
 .sheet-head { display:flex; align-items:center; gap:10px; padding:20px 20px 12px 24px }
 .sheet-head h2 { font-size:17px }
-.sheet-head .figures { margin-right:auto; font-size:12.5px }
+.sheet-head .figures { margin-inline-end:auto; font-size:12.5px }
 .sheet-filters { display:grid; grid-template-columns:auto minmax(0,1fr) repeat(3,minmax(0,152px)); gap:8px; padding:0 24px 14px; border-bottom:1px solid var(--line) }
 .sheet-filters:has(#prompt-collection[hidden]) { grid-template-columns:auto minmax(0,1fr) repeat(2,minmax(0,152px)) }
 .sheet-filters input,.sheet-filters select { height:var(--h-tool); font-size:13px }
@@ -809,7 +816,7 @@ body.score-expanded { overflow:hidden }
 #profile-custom[open] > summary::after { content:"−" }
 
 /* The benchmark uses the workbench's stage lanes and first-playable-audio marker. */
-#profile-close { font:26px/1 system-ui; margin-left:auto }
+#profile-close { font:26px/1 system-ui; margin-inline-start:auto }
 .bench-context,.bench-progress,.bench-switch,.bench-downloads { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
 .bench-context { margin-top:18px; color:var(--dim) }
 .bench-context select { width:auto; max-width:100% }
@@ -1189,7 +1196,7 @@ body.studio-open { overflow:hidden }
 
 /* Bulk selection mode: a batch action bar above the list and a checkbox over each cover. */
 .bulk-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 10px; padding:7px 10px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface) }
-.bulk-bar #bulk-count { margin-right:auto; color:var(--dim); font-size:13px }
+.bulk-bar #bulk-count { margin-inline-end:auto; color:var(--dim); font-size:13px }
 #history-list .song { position:relative }
 #history-list .song-check { display:none; position:absolute; top:8px; left:8px; z-index:2; width:16px; height:16px; accent-color:var(--signal); cursor:pointer }
 #history-list.selecting .song-check { display:block }
@@ -1212,6 +1219,8 @@ li.song.selected { background:var(--raised) }
 #spin-open small { font-size:12.5px; font-weight:400; color:#c9c8d0; overflow:hidden; text-overflow:ellipsis; white-space:normal }
 #spin-open[data-on=true] small { white-space:nowrap }
 #spin-open svg { flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.7 }
+[dir=rtl] :is(.song-title,.song-caption,#song-title) { text-align:right }
+[dir=rtl] #studio-close svg { transform:scaleX(-1) }
 [dir=rtl] #spin-open svg { transform:scaleX(-1) }
 body.spin-shown { overflow:hidden }
 #spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
@@ -1384,6 +1393,7 @@ body.spin-shown { overflow:hidden }
 /* The cover window: the cover on the left, drawing on the right, the drawn pictures below. */
 #pictures { width:min(900px,94vw); max-height:92dvh; padding:0; outline:none; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
 #pictures::backdrop { background:rgb(0 0 0 / .72) }
+#pictures-close { font:26px/1 system-ui }
 #pictures .section-head { position:sticky; top:0; z-index:1; margin:0; padding:15px 14px 12px 24px; background:var(--surface) }
 [dir=rtl] #pictures .section-head { padding:15px 24px 12px 14px }
 .pictures-body { display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start; gap:28px; padding:6px 24px 20px }
