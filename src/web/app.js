@@ -2153,6 +2153,7 @@ function showTask(kind) {
   const preview=kind!==running;
   previewTask=preview ? kind : null;
   $("flash-edition").hidden=kind!=="music" || lastInfo?.model!=="flash";
+  $("spin-open").hidden=kind!=="music";
   for(const tab of document.querySelectorAll("#create-tasks button")) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
   }
@@ -2469,6 +2470,7 @@ function showModelReadiness(info) {
   $("flash-edition").hidden=Boolean(previewTask) || info.model!=="flash";
   if(!previewTask || previewTask===kind) {
     if(previewTask) showTask(kind);
+    $("spin-open").hidden=kind!=="music";
     for(const tab of document.querySelectorAll("#create-tasks button")) {
       tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
     }
@@ -3687,6 +3689,10 @@ spin=new Spin({
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
   view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
+  seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
+  volume:$("volume"),
+  rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
+  quiet:1500,                         // someone choosing several things is not done after the first
   pause:()=>player.pause(),
   workspace:spinWorkspace,
   listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),

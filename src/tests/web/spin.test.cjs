@@ -290,6 +290,37 @@ test('next pressed while the next song is being ordered is not lost', async () =
   } finally { spin.stop(); }
 });
 
+test('a song without words is called by its ingredients and its place', async () => {
+  const { spin, page, saved } = await stream({ parts: [part('genre', 'pop')] }), named = [];
+  spin.view.call = (mix, place) => `${mix.parts[0].name} #${place}`;
+  page.rename = (id, title) => named.push([id, title]);
+  try {
+    await spin.begin({ ...spin.mix, voice: { ...spin.mix.voice, type: 'none' } });
+    assert.deepEqual(named, [['s1', 'pop #1']]);
+    assert.equal(spin.current.version.song.title, 'pop #1');
+    spin.stop();
+    await spin.begin({ ...spin.mix, voice: { ...spin.mix.voice, type: 'any' } });
+    assert.equal(saved.size, 2);
+    assert.equal(named.length, 1, 'a song with words is called by its first line');
+  } finally { spin.stop(); }
+});
+
+test('several changes in a row begin one song, not one for each', async () => {
+  const { spin, page, saved, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  page.quiet = 60;
+  await spin.begin(spin.mix);
+  try {
+    finish('s1');
+    spin.heard('playing', 5, 200);
+    for (const name of ['rock', 'jazz', 'disco']) { spin.apply({ ...spin.mix, parts: [...spin.mix.parts, part('genre', name)] }); await settle(); await spin.tick(); }
+    assert.equal(saved.size, 1);
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    await spin.tick();
+    assert.equal(saved.size, 2);
+    assert.equal(spin.next.mix.parts.length, 4);
+  } finally { spin.stop(); }
+});
+
 test('songs and playlists of the library are ingredients', async () => {
   const old = (id, abc) => ({ id, status: 'complete', song: { title: id }, options: { caption: `style of ${id}`, lyrics: `words of ${id}` } });
   const library = { old1: old('old1'), old2: old('old2') };

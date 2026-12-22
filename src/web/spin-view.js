@@ -10,6 +10,8 @@ const make = (tag, className = "", text = "") => { const node = document.createE
 const clock = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const within = (value) => Math.min(1, Math.max(0, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const wide = matchMedia("(min-width: 1080px) and (min-height: 600px)");      // as in style.css
+const LAYERS = ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep"], DOCKED = ["spin-add", "spin-history"];
 const WRITTEN = ["en", "zh"];         // the languages there are written lines for
 const SLEEPS = [0, 15, 30, 60, 120];
 const TABS = ["genre", "subject", "instrument", "music"];
@@ -46,8 +48,11 @@ export const titleOf = (mix) => mix.preset ? t(`spin.preset.${mix.preset}`) : t(
 export class SpinView {
   constructor(spin) {
     this.spin = spin;
-    this.sheet = null;           // the open layer: {name, ...}
+    this.sheet = null;           // the open layer: {id, ...}
+    // On a wide screen the ingredients to add stand beside the player, and a tap is enough.
+    this.dock = {id: "spin-add", tab: "genre", get parts() { return spin.mix.parts; }};
     this.build();
+    this.lay();
   }
 
   // ---- Opening and closing ----
@@ -78,10 +83,34 @@ export class SpinView {
     $("spin-start").hidden = place !== "start";
     $("spin-stage").hidden = place !== "player";
     this.dismiss();
+    this.drawn = this.listed = null;
     if (place === "start") this.discs();
     this.show();
   }
-  dismiss() { this.sheet = null; for (const id of ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep"]) $(id).hidden = true; $("spin").dataset.sheet = ""; $("spin-stage").inert = $("spin-start").inert = false; }
+  get docked() { return wide.matches && this.place === "player"; }
+  /** What is being added to: the sheet, or the panel beside the player. */
+  get adding() { return this.sheet?.id === "spin-add" ? this.sheet : this.docked ? this.dock : null; }
+  /** The screen became wide or narrow. */
+  lay() {
+    const about = $("spin-about");
+    $("spin").dataset.wide = String(wide.matches);
+    (wide.matches ? $("spin-history") : document.querySelector(".spin-now")).append(about);
+    about.open = wide.matches;
+    if (!this.hidden) this.go(this.place);
+  }
+  dismiss() {
+    this.sheet = null;
+    for (const id of LAYERS) {
+      const docked = this.docked && DOCKED.includes(id);
+      $(id).hidden = !docked;
+      $(id).inert = false;
+      if (!DOCKED.includes(id)) continue;
+      $(id).setAttribute("role", docked ? "region" : "dialog");
+      if (docked) $(id).removeAttribute("aria-modal"); else $(id).setAttribute("aria-modal", "true");
+    }
+    $("spin").dataset.sheet = "";
+    $("spin-stage").inert = $("spin-start").inert = false;
+  }
   /** One layer at a time, and what is under it cannot be reached. */
   raise(id, sheet = {}) {
     this.dismiss();
@@ -89,6 +118,7 @@ export class SpinView {
     $(id).hidden = false;
     $("spin").dataset.sheet = id;
     $("spin-stage").inert = $("spin-start").inert = true;
+    if (this.docked) for (const other of DOCKED) $(other).inert = other !== id;
     $(id).tabIndex = -1;
     $(id).focus();
   }
@@ -166,6 +196,7 @@ export class SpinView {
     add.append(icon("add"), make("span", "", t("spin.add")));
     add.onclick = () => this.add("genre");
     box.replaceChildren(...levelled, ...settings, add);
+    if (this.docked) this.offer();
   }
 
   /** Slide along a pill: more or less of it, without opening anything. */
@@ -316,41 +347,49 @@ export class SpinView {
   /** Several can be chosen before Done. With `fresh`, Done starts a new Spin from them. */
   add(tab, fresh = null) {
     const mix = fresh || this.spin.mix;
+    if (this.docked && !fresh) { this.dock.tab = tab; this.offer(); $("spin-search").focus(); return; }
     this.raise("spin-add", {tab, fresh, mix, parts: mix.parts.map((one) => ({...one}))});
     $("spin-search").value = "";
     this.sheet.done = () => {
-      const {parts} = this.sheet, next = {...mix, parts};
-      // Someone who asks for words wants them sung.
-      if (parts.some((one) => (one.kind === "subject" || one.kind === "line") && !mix.parts.some((old) => same(old, one))) && next.voice.type === "none") next.voice = {...next.voice, type: "any"};
+      const next = this.joined(mix, this.sheet.parts);
       if (fresh) { this.spin.begin(next); this.go("player"); } else this.spin.apply(next);
     };
     this.offer();
     if (matchMedia("(hover: hover)").matches) $("spin-search").focus();
   }
+  joined(mix, parts) {
+    // Someone who asks for words wants them sung.
+    const words = parts.some((one) => (one.kind === "subject" || one.kind === "line") && !mix.parts.some((old) => same(old, one)));
+    return {...mix, parts, voice: words && mix.voice.type === "none" ? {...mix.voice, type: "any"} : mix.voice};
+  }
   toggle(one) {
-    const {sheet} = this, index = sheet.parts.findIndex((other) => same(other, one));
-    if (index >= 0) sheet.parts.splice(index, 1);
+    const {adding} = this, parts = [...adding.parts], index = parts.findIndex((other) => same(other, one));
+    if (index >= 0) parts.splice(index, 1);
     else {
-      sheet.parts.push(one);
-      const alike = sheet.parts.filter((other) => other.kind === one.kind);
-      if (alike.length > LIMITS[one.kind]) sheet.parts.splice(sheet.parts.indexOf(alike[0]), 1);
+      parts.push(one);
+      const alike = parts.filter((other) => other.kind === one.kind);
+      if (alike.length > LIMITS[one.kind]) parts.splice(parts.indexOf(alike[0]), 1);
     }
+    if (adding === this.dock) { this.spin.apply(this.joined(this.spin.mix, parts)); return; }
+    adding.parts = parts;
     this.offer();
   }
   chip(one) {
     const button = make("button", "spin-chip");
     button.append(icon(one.kind), make("span", "", nameOf(one)));
     button.lastChild.dir = "auto";
-    button.setAttribute("aria-pressed", String(this.sheet.parts.some((other) => same(other, one))));
+    button.setAttribute("aria-pressed", String(this.adding.parts.some((other) => same(other, one))));
     button.onclick = () => this.toggle(one);
     return button;
   }
   offer() {
-    const {sheet} = this, {tab} = sheet, text = $("spin-search").value.trim(), find = text.toLowerCase();
+    const {adding: sheet} = this;
+    if (!sheet) return;
+    const {tab} = sheet, text = $("spin-search").value.trim(), find = text.toLowerCase();
     for (const button of $("spin-tabs").children) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     $("spin-search").placeholder = t(tab === "music" ? "spin.search.music" : tab === "subject" ? "spin.search.line" : "spin.search");
     $("spin-kinds").hidden = tab !== "music";
-    $("spin-add-done").disabled = sheet.fresh ? !sheet.parts.length : !changes(sheet.mix, {...sheet.mix, parts: sheet.parts}).length;
+    if (sheet !== this.dock) $("spin-add-done").disabled = sheet.fresh ? !sheet.parts.length : !changes(sheet.mix, {...sheet.mix, parts: sheet.parts}).length;
     const box = $("spin-offers");
     box.dataset.tab = tab;
     if (tab === "music") { this.music(find); return; }
@@ -372,14 +411,14 @@ export class SpinView {
     return button;
   }
   async music(find) {
-    const {sheet, spin} = this, lists = sheet.lists ?? false, request = sheet.request = Symbol("music");
+    const {adding: sheet, spin} = this, lists = sheet.lists ?? false, request = sheet.request = Symbol("music");
     for (const button of $("spin-kinds").children) button.setAttribute("aria-pressed", String((button.dataset.kind === "lists") === lists));
     let rows;
     try {
       rows = lists ? spin.page.playlists().filter((one) => one.songs.length && one.name.toLowerCase().includes(find)).map((one) => ({name: one.id, title: one.name, list: true, note: t("spin.songs.count", {count: one.songs.length})}))
         : (await spin.page.api(`/api/sessions?${new URLSearchParams({q: find, offset: 0, sort: "liked"})}`)).sessions.filter((one) => one.status === "complete").map((one) => ({name: one.id, title: one.title, list: false, note: one.caption || "", cover: one.cover}));
     } catch (error) { rows = []; }
-    if (this.sheet !== sheet || sheet.request !== request || sheet.tab !== "music") return;
+    if (this.adding !== sheet || sheet.request !== request || sheet.tab !== "music") return;
     $("spin-offers").replaceChildren(...rows.map(({note, cover, ...one}) => {
       const part = {kind: "music", level: .3, ...one}, button = make("button", "spin-song"), words = make("span"), title = make("b", "", one.title);
       title.dir = "auto";
@@ -394,8 +433,13 @@ export class SpinView {
   }
 
   // ---- What was played ----
-  history() {
-    this.raise("spin-history");
+  /** What a song without words is called: its first ingredients and its place in the stream. */
+  call(mix, place) {
+    const names = mix.parts.slice(0, 3).map(nameOf).join(" · ");
+    return names && `${names} #${place}`;
+  }
+  history() { this.raise("spin-history"); this.past(); }
+  past() {
     const {spin} = this;
     $("spin-past").replaceChildren(...spin.songs.map((song, index) => ({song, index})).reverse().map(({song, index}) => {
       const row = make("div", "spin-song"), play = make("button", "spin-past-play"), words = make("span"), restore = make("button", "quiet", t("spin.restore"));
@@ -440,12 +484,12 @@ export class SpinView {
       button.dataset.tab = tab;
       button.dataset.i18n = `spin.tab.${tab}`;
       button.textContent = t(button.dataset.i18n);
-      button.onclick = () => { this.sheet.tab = tab; $("spin-search").value = ""; this.offer(); };
+      button.onclick = () => { this.adding.tab = tab; $("spin-search").value = ""; this.offer(); };
       $("spin-tabs").append(button);
     }
-    for (const button of $("spin-kinds").children) button.onclick = () => { this.sheet.lists = button.dataset.kind === "lists"; this.offer(); };
+    for (const button of $("spin-kinds").children) button.onclick = () => { this.adding.lists = button.dataset.kind === "lists"; this.offer(); };
     let typing;
-    $("spin-search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { if (this.sheet?.id === "spin-add") this.offer(); }, this.sheet.tab === "music" ? 250 : 0); };
+    $("spin-search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => this.offer(), this.adding?.tab === "music" ? 250 : 0); };
     $("spin-search").onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) $("spin-offers").querySelector("button")?.click(); };
     const finish = () => { const sheet = this.sheet; sheet.done(); if (this.sheet === sheet) this.dismiss(); this.show(); };
     for (const id of ["spin-add", "spin-editor"]) { $(`${id}-done`).onclick = finish; $(`${id}-cancel`).onclick = () => this.dismiss(); }
@@ -460,7 +504,9 @@ export class SpinView {
     $("spin-name").onclick = () => this.go(this.place === "start" && spin.on ? "player" : "start");
     $("spin-save").onclick = () => spin.bookmark();
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || this.hidden || document.querySelector("dialog[open]")) return;
+      if (this.hidden || document.querySelector("dialog[open]")) return;
+      if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("button,input,summary,a")) { event.preventDefault(); page.toggle(); return; }
+      if (event.key !== "Escape") return;
       if (this.sheet) this.dismiss(); else this.close();
     });
     $("spin-shade").onclick = () => this.dismiss();
@@ -476,7 +522,14 @@ export class SpinView {
     $("spin-clip").onclick = () => this.saveClip();
     $("spin-liked").onchange = (event) => spin.setKeep(!event.target.checked);
     $("spin-stop").onclick = () => { spin.stop(); this.go("start"); };
+    $("spin-bar").onclick = (event) => {
+      if (!spin.on || !spin.position.frontier) return;
+      const {left, width} = $("spin-bar").getBoundingClientRect(), part = within((event.clientX - left) / width);
+      page.seek(document.dir === "rtl" ? 1 - part : part);
+    };
+    $("spin-volume").oninput = (event) => { page.volume.value = event.target.value; page.volume.dispatchEvent(new Event("input")); };
     calm.addEventListener?.("change", () => this.show());
+    wide.addEventListener?.("change", () => this.lay());
   }
 
   /** Nothing to hear yet: the picture goes out of focus until there is. */
@@ -489,7 +542,8 @@ export class SpinView {
     const {position, frontier} = this.spin.position, playing = this.spin.page.playing();
     $("spin-bar").style.setProperty("--played", `${frontier ? 100 * position / frontier : 0}%`);
     if ($("spin-play").getAttribute("aria-pressed") !== String(playing)) $("spin-play").setAttribute("aria-pressed", String(playing));
-    const elapsed = clock(this.spin.heardFor);
+    const elapsed = clock(this.spin.heardFor), time = frontier ? `${clock(position)} / ${clock(frontier)}` : "";
+    if ($("spin-time").textContent !== time) $("spin-time").textContent = time;
     if (this.place === "player" && this.spin.on && !this.spin.news.length && frontier && $("spin-sub").textContent !== elapsed) $("spin-sub").textContent = elapsed;
     const waiting = String(this.spin.on && !frontier);
     if ($("spin").dataset.waiting !== waiting) $("spin").dataset.waiting = waiting;
@@ -498,6 +552,8 @@ export class SpinView {
   show() {
     const {spin} = this, {page, mix} = spin;
     $("spin-open").dataset.on = String(spin.on);
+    const line = spin.on ? [titleOf(mix), page.active()?.song?.title].filter(Boolean).join(" · ") : t("spin.line");
+    if ($("spin-line").textContent !== line) $("spin-line").textContent = line;
     if (this.hidden) return;
     // A Spin that has ended, or was left, goes back to the discs.
     if (this.place === "player" && !spin.on && !spin.busy && !this.sheet) { this.go("start"); return; }
@@ -512,7 +568,7 @@ export class SpinView {
     $("spin-save").setAttribute("aria-pressed", String(spin.bookmarked() >= 0));
     this.time();
     if (!this.plain) {
-      this.swirl.centre = .42;
+      this.swirl.centre = wide.matches ? .46 : .42;
       if (player) this.swirl.show(lookOf(mix));
       this.swirl.run(player, calm.matches);
     }
@@ -531,6 +587,11 @@ export class SpinView {
     $("spin-about").hidden = !song;
     $("spin-clip").disabled = !spin.clippable();
     $("spin-liked").checked = !spin.keep;
+    $("spin-volume").value = page.volume.value;
+    if (this.docked) {
+      const listed = JSON.stringify([spin.songs.map((one) => [one.id, one.version.song?.title]), spin.at, active?.song?.title, mix, language]);
+      if (this.listed !== listed) { this.listed = listed; this.past(); }
+    }
     const left = spin.until ? Math.max(1, Math.ceil((spin.until - Date.now()) / 60000)) : 0;
     $("spin-left").textContent = left ? String(left) : "";
     $("spin-sleep-open").setAttribute("aria-pressed", String(left > 0));

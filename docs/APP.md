@@ -104,7 +104,7 @@ The song appears in the library and becomes the current song. The model first wr
 
 ## Spin: new songs one after another
 
-**Spin** in the top bar keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model and nothing else.
+**Spin**, the card right under **Songs**, keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model and nothing else.
 
 1. Pick a disc to start from, or **New Spin** to choose the ingredients yourself. To start from a song you already have, press **Spin** on that song.
 2. The ingredients are in the middle of the player. Tap one to change it, or slide along it for more or less of it. **Add** brings in genres, instruments, lyrics and music from your library; type anything that is not in the list.
@@ -118,6 +118,8 @@ The song appears in the library and becomes the current song. The model first wr
 | Speed | Five steps, within what suits the genre |
 | Lyrics | A subject, or a line of your own that opens every chorus |
 | Music | A song or playlist from your library. Low: **Inspired by**, only its style. Middle: **Loose cover**, its lyrics with a new tune. High: **Cover**, its melody and lyrics in the new style |
+
+In a wide window the songs you have heard stand on the left and everything you can add on the right, where one click is enough. The bar along the bottom moves within the song and sets the volume; the space bar pauses.
 
 A cover needs a score. A song without one is transcribed by SheetSage2; if that is not installed, the page offers it and the song becomes a loose cover.
 

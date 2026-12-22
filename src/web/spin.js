@@ -56,6 +56,7 @@ export class Spin {
       this.news = changes(this.used, mix);     // against the last song that was heard, however many steps it took
       this.edit++;
       this.eager = true;
+      this.touched = performance.now();
       this.discard(this.next);
       this.next = null;
       this.tick();
@@ -133,6 +134,9 @@ export class Spin {
     const {caption, lyrics, seed, score, duration} = made;
     const version = await this.page.api("/api/sessions", {caption, lyrics, seed, abc: Boolean(score), music: true, streaming: true, batch: 1,
       ...(score ? {score, duration} : {}), workspace: await this.page.workspace()});
+    // Without words a song would be called by the start of its description, as would the one after it.
+    const title = !/^\s*[^[\s]/m.test(lyrics) && this.view.call?.(mix, this.songs.length + 1);
+    if (title) { version.song = {...version.song, title}; this.page.rename(version.id, title); }
     return {recipe: made, mix, news, edit, begun, id: version.id, status: version.status, version};
   }
 
@@ -291,7 +295,8 @@ export class Spin {
       if ([song, this.next].some((one) => one?.status === "failed")) throw new Error(t("spin.failed"));
       const {position, frontier} = this.position;
       const newest = this.at === this.songs.length - 1;
-      if ((newest || this.eager) && !this.next && this.page.playing() && song?.status !== "paused" &&
+      const choosing = this.eager && performance.now() - this.touched < (this.page.quiet ?? 0);
+      if (!choosing && (newest || this.eager) && !this.next && this.page.playing() && song?.status !== "paused" &&
           timeForNext({made: SETTLED.includes(song?.status) && frontier > 0 && (this.eager || this.page.whole()), left: frontier - position, making: this.making, eager: this.eager})) {
         this.busy = this.ordering = true;
         let next;

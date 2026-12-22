@@ -248,6 +248,7 @@ form { display:grid; gap:18px }
 #plan-fields:not([hidden]) { display:grid; gap:12px; margin-top:12px }
 #plan-fields .hint { margin:0 }
 #plan-fields .switch { white-space:normal; justify-content:space-between }
+#sampling-reset { white-space:normal; height:auto; text-align:start }
 #input-files { gap:4px }
 #input-files .quiet { height:auto; padding:4px 0; font-size:12px; white-space:normal }
 #plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
@@ -666,6 +667,12 @@ body.score-expanded { overflow:hidden }
 /* The empty-state hint wraps, so a longer translation is read in full; a song title stays on one line. */
 .reference:not([data-filled=true]) #reference-name { white-space:normal }
 .reference[data-filled=true] #reference-name { color:var(--text); font-size:13.5px; font-weight:600 }
+@media (max-width:640px) {
+  .reference { display:flex; flex-wrap:wrap; padding-block:8px }
+  .reference > * { flex:1 0 100%; order:3 }
+  .reference > .reference-head { order:0 }
+  #reference-name { flex:1 1 50%; order:1 }
+}
 .reference[data-over=true] { border-color:var(--signal); background:#0a1230 }
 .reference .hint { order:3; grid-column:1/-1; margin:0 0 4px }
 .reference .hint:empty { display:none }
@@ -1183,10 +1190,21 @@ li.song.selected { background:var(--raised) }
 #history-list.selecting .song.selected { box-shadow:inset 0 0 0 1px var(--signal) }
 
 /* Spin: a vortex, and the ingredients of the music in the middle of it. */
-#spin-open { background:linear-gradient(100deg,#ff8f3f,#f0477c 55%,#6b5bff); color:#fff; font-weight:700 }
-#spin-open:not(:disabled):hover { background:linear-gradient(100deg,#ffa05c,#f55f8e 55%,#7e70ff) }
-#spin-open[data-on=true]::before { content:""; display:inline-block; width:7px; height:7px; margin-inline-end:7px; border-radius:50%; background:#fff; animation:spin-pulse 1.6s ease-in-out infinite }
-@keyframes spin-pulse { 50% { opacity:.25 } }
+/* Its door: a card right under Songs. */
+#spin-open { width:100%; height:auto; min-height:64px; margin:0 0 18px; padding:9px 14px 9px 10px; display:flex; align-items:center; gap:13px; text-align:start; border-radius:18px; border:1px solid rgb(255 255 255 / .09);
+  background:linear-gradient(100deg,rgb(255 143 63 / .2),rgb(240 71 124 / .18) 50%,rgb(107 91 255 / .24)); color:var(--text) }
+#spin-open[hidden] { display:none }
+#spin-open:hover { border-color:rgb(255 255 255 / .24); background:linear-gradient(100deg,rgb(255 143 63 / .3),rgb(240 71 124 / .27) 50%,rgb(107 91 255 / .34)) }
+#spin-open i { flex:none; width:44px; height:44px; border-radius:50%; background:repeating-radial-gradient(circle,transparent 0 3px,rgb(0 0 0 / .13) 3px 4px),conic-gradient(#ff8f3f,#f0477c 20%,#6b5bff 45%,#2fb7d8 62%,#f0477c 82%,#ff8f3f);
+  -webkit-mask:radial-gradient(circle,transparent 11%,#000 13%); mask:radial-gradient(circle,transparent 11%,#000 13%) }
+#spin-open[data-on=true] i { animation:spin-round 5s linear infinite }
+@keyframes spin-round { to { transform:rotate(1turn) } }
+#spin-open span { flex:1; min-width:0; display:grid; gap:1px }
+#spin-open b { font-size:15px }
+#spin-open small { font-size:12.5px; font-weight:400; color:#c9c8d0; overflow:hidden; text-overflow:ellipsis; white-space:normal }
+#spin-open[data-on=true] small { white-space:nowrap }
+#spin-open svg { flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.7 }
+[dir=rtl] #spin-open svg { transform:scaleX(-1) }
 body.spin-shown { overflow:hidden }
 #spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
 #spin button { transition:background .2s,opacity .25s }
@@ -1251,6 +1269,7 @@ body.spin-shown { overflow:hidden }
 [dir=rtl] #spin-back svg,[dir=rtl] #spin-next svg { transform:scaleX(-1) }
 #spin-sleep-open[aria-pressed=true] svg .line { fill:currentColor }
 #spin-left { position:absolute; bottom:2px; inset-inline-end:2px; font-size:11px }
+.spin-extra { display:none }
 #spin-note { min-height:1.5em; text-align:center; font-size:13px; color:rgb(255 255 255 / .8) }
 #spin-note:empty { display:none }
 #spin-about { padding:11px 15px; border-radius:14px; background:rgb(255 255 255 / .09); font-size:13px }
@@ -1306,5 +1325,50 @@ body.spin-shown { overflow:hidden }
 .spin-past-play[aria-current=true] b { color:#ff9ab9 }
 .spin-list button,.spin-list label { flex:none; min-height:48px; padding:10px 16px; display:flex; align-items:center; gap:10px; border-radius:14px; background:rgb(255 255 255 / .08); font-size:14px; white-space:normal; text-align:start }
 @media (min-width:821px) and (min-height:620px) { .spin-sheet { bottom:0; top:0; height:fit-content; margin:auto; border-radius:26px } #spin-pills { max-width:420px } }
+/* A wide screen: what was heard, the player, and what can be added, side by side. The same size as in spin-view.js. */
+@media (min-width:1080px) and (min-height:600px) {
+  #spin-start { padding:34px 40px 60px }
+  #spin-discs { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:38px 22px; max-width:1220px }
+  .spin-disc { width:min(100%,176px); transition:transform .5s cubic-bezier(.2,.7,.3,1) }
+  .spin-disc-button:not(:disabled):hover .spin-disc { transform:rotate(35deg) scale(1.05) }
+  #spin[data-place=player] { grid-template:"top top top" auto "past table add" minmax(0,1fr) "now now now" auto / 340px minmax(0,1fr) 340px }
+  #spin[data-place=player] .spin-top { grid-area:top }
+  #spin-stage:not([hidden]) { display:contents }
+  .spin-table { grid-area:table; min-height:0; overflow:auto; padding:10px 24px; transition:opacity .25s }
+  #spin-pills { max-width:520px; gap:11px }
+  #spin .spin-plus { display:none }          /* the panel is right there */
+  #spin .spin-pill { height:46px; padding:0 18px; font-size:15px }
+  #spin[data-sheet="spin-editor"] :is(.spin-table,.spin-now) { opacity:0 }
+  #spin[data-place=player] :is(#spin-add,#spin-history) { position:static; width:auto; height:auto; max-height:none; min-height:0; margin:0; padding:18px 16px; border-radius:22px; background:rgb(16 14 22 / .62); border:1px solid rgb(255 255 255 / .07); transition:opacity .25s }
+  #spin[data-place=player] #spin-add { grid-area:add; margin-inline-end:18px }
+  #spin[data-place=player] #spin-add .spin-end { display:none }
+  #spin[data-place=player] #spin-history { grid-area:past; margin-inline-start:18px }
+  #spin[data-place=player]:not([data-sheet=""]) :is(#spin-add,#spin-history) { opacity:.35 }
+  #spin-tabs { justify-content:space-between }
+  #spin-tabs { gap:0 }
+  #spin-tabs button { padding:0 5px; font-size:13.5px }
+  .spin-chip { height:36px; font-size:13px; padding:0 13px }
+  #spin-past { flex:1 1 0; min-height:120px; align-content:start }
+  #spin-past .spin-song { padding:9px 12px; gap:6px }
+  #spin-past .spin-song .quiet { flex:none; max-width:84px; height:auto; padding:4px 6px; font-size:11.5px; white-space:normal }
+  #spin-past .spin-song .quiet:disabled { display:none }
+  #spin-history #spin-about { flex:0 1 auto; max-height:46%; overflow:auto }
+  /* The bar along the bottom */
+  .spin-now { grid-area:now; width:auto; padding:14px 24px 18px; gap:12px 6px; align-items:center; grid-template:"note note note" auto "bar bar bar" auto "line buttons extra" auto / minmax(0,1fr) auto minmax(0,1fr); transition:opacity .25s }
+  .spin-line { grid-area:line }
+  #spin-title { flex:0 1 auto; margin-inline-end:8px; font-size:16px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+  .spin-buttons { grid-area:buttons; gap:14px }
+  #spin-past-open { visibility:hidden }
+  #spin-note { grid-area:note }
+  #spin-bar { grid-area:bar; position:relative; height:5px; cursor:pointer }
+  #spin-bar::before { content:""; position:absolute; inset:-9px 0 }
+  .spin-extra { grid-area:extra; display:flex; align-items:center; justify-content:flex-end; gap:18px; font-size:13px; font-variant-numeric:tabular-nums; color:rgb(255 255 255 / .75) }
+  .spin-extra label { display:flex; align-items:center; gap:8px }
+  #spin-volume { width:110px; height:28px; margin:0; accent-color:#fff; cursor:pointer }
+  #spin-editor { grid-area:table; width:min(420px,100% - 24px) }
+  #spin[data-place=player] :is(#spin-menu,#spin-sleep) { inset:auto auto 104px 24px; width:340px; margin:0; border-radius:22px }
+  #spin[data-place=player] #spin-sleep { inset:auto 0 104px 0; margin:0 auto; width:280px }
+  [dir=rtl] #spin[data-place=player] #spin-menu { inset:auto 24px 104px auto }
+}
 @media (max-height:560px) { .spin-table { padding:8px 0 } }
 @media (prefers-reduced-motion:reduce) { .spin-pill[data-new=true] { animation:none } #spin-swirl { transition:none } }
