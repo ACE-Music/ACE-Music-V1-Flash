@@ -22,12 +22,14 @@
 
 ```sh
 mkdir sheetsage2 && cd sheetsage2
-hf download m-a-p/SheetSage2 --local-dir SheetSage2
-hf download m-a-p/MERT-v2-FullSong --local-dir MERT-v2-FullSong
+hf download m-a-p/SheetSage2 --revision fc5537d158e6045d5f45b3410c831fce638ca4c1 --local-dir SheetSage2
+hf download m-a-p/MERT-v2-FullSong --revision ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683 --local-dir MERT-v2-FullSong
 python3.11 -m venv .venv
 .venv/bin/pip install torch==2.8.0 torchaudio==2.8.0 -r SheetSage2/requirements.txt
 .venv/bin/python SheetSage2/infer.py song.mp3 --output cover-score
 ```
+
+两条下载命令都指定了版本。SheetSage2 会按它 `config.json` 里写明的版本（`base_model_revision`）校验 MERT-v2 代码和权重的 SHA-256，版本不同就报 "MERT-v2 parent integrity check failed" 并拒绝加载；而 MERT-v2 的 main 分支之后有过更新（2026-12-20 改了 `modeling_mert2.py`）。`acemusic sheetsage2 FOLDER` 会指出版本不对的编码器，并给出重新下载的命令。这两个版本也就是 `acemusic setup --sheetsage2` 安装的版本（`acemusic/data/addons.json`）。
 
 在 Windows 上，对应命令为 `py -3.11 -m venv .venv`、`.venv\Scripts\pip install ...` 和 `.venv\Scripts\python SheetSage2\infer.py ...`。
 

@@ -191,5 +191,63 @@ class UploadedSongTest(unittest.TestCase):
             self.assertEqual(restored.status, "complete")
 
 
+class EncoderRevisionTest(unittest.TestCase):
+    """The installation check names an encoder that SheetSage2's integrity check would refuse."""
+
+    def folder(self, encoder_code):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, root)
+        (root / "SheetSage2").mkdir()
+        (root / "SheetSage2" / "config.json").write_text(
+            json.dumps({"base_model_name_or_path": "m-a-p/MERT-v2-FullSong", "base_model_revision": "ef3b0e44"})
+        )
+        expected = hashlib.sha256(b"checked code").hexdigest()
+        (root / "SheetSage2" / "modeling_sheetsage2.py").write_text(
+            f'BASE_CODE_HASHES = {{\n    "modeling_mert2.py": "{expected}",\n}}\n'
+        )
+        if encoder_code is not None:
+            (root / "MERT-v2-FullSong").mkdir()
+            (root / "MERT-v2-FullSong" / "modeling_mert2.py").write_bytes(encoder_code)
+        return root
+
+    def mismatch(self, root):
+        from acemusic.cover.sheetsage2_runner import encoder_mismatch
+
+        return encoder_mismatch(root / "SheetSage2", root / "MERT-v2-FullSong")
+
+    def test_the_checked_revision_passes(self):
+        self.assertIsNone(self.mismatch(self.folder(b"checked code")))
+
+    def test_another_revision_names_the_one_to_download(self):
+        message = self.mismatch(self.folder(b"code from main"))
+        self.assertIn("modeling_mert2.py", message)
+        self.assertIn("hf download m-a-p/MERT-v2-FullSong --revision ef3b0e44", message)
+
+    def test_an_encoder_from_the_hub_cache_is_not_checked_here(self):
+        self.assertIsNone(self.mismatch(self.folder(None)))
+
+    def test_manual_install_steps_name_the_revisions_the_installer_takes(self):
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        addons = json.loads((root / "acemusic/data/addons.json").read_text(encoding="utf-8"))
+        wanted = {"m-a-p/SheetSage2", "m-a-p/MERT-v2-FullSong"}
+        revisions = {item["repository"]: item["revision"] for item in addons if item["repository"] in wanted}
+        self.assertEqual(set(revisions), wanted)
+        guides = ["src/crates/acemusic/assets/sheetsage2.txt", "src/web/index.html", "docs/COVER.md"]
+        guides += [f"docs/i18n/{language}/docs/COVER.md" for language in ("zh", "ja", "ko")]
+        for guide in guides:
+            text = (root / guide).read_text(encoding="utf-8")
+            for repository, revision in revisions.items():
+                with self.subTest(guide=guide, repository=repository):
+                    self.assertIn(f"hf download {repository} --revision {revision} ", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,12 +20,14 @@ The rest of this section does the same from the command line.
 
 ```sh
 mkdir sheetsage2 && cd sheetsage2
-hf download m-a-p/SheetSage2 --local-dir SheetSage2
-hf download m-a-p/MERT-v2-FullSong --local-dir MERT-v2-FullSong
+hf download m-a-p/SheetSage2 --revision fc5537d158e6045d5f45b3410c831fce638ca4c1 --local-dir SheetSage2
+hf download m-a-p/MERT-v2-FullSong --revision ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683 --local-dir MERT-v2-FullSong
 python3.11 -m venv .venv
 .venv/bin/pip install torch==2.8.0 torchaudio==2.8.0 -r SheetSage2/requirements.txt
 .venv/bin/python SheetSage2/infer.py song.mp3 --output cover-score
 ```
+
+Both downloads name a revision. SheetSage2 checks the SHA-256 of MERT-v2's code and weights against the revision its `config.json` names (`base_model_revision`) and refuses any other with "MERT-v2 parent integrity check failed"; MERT-v2's main branch has moved on since (`modeling_mert2.py` changed on 2026-12-20). `acemusic sheetsage2 FOLDER` reports an encoder of another revision and the command that replaces it. They are the revisions `acemusic setup --sheetsage2` installs (`acemusic/data/addons.json`).
 
 On Windows the same steps are `py -3.11 -m venv .venv`, `.venv\Scripts\pip install ...` and `.venv\Scripts\python SheetSage2\infer.py ...`.
 

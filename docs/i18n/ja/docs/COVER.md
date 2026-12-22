@@ -22,12 +22,14 @@
 
 ```sh
 mkdir sheetsage2 && cd sheetsage2
-hf download m-a-p/SheetSage2 --local-dir SheetSage2
-hf download m-a-p/MERT-v2-FullSong --local-dir MERT-v2-FullSong
+hf download m-a-p/SheetSage2 --revision fc5537d158e6045d5f45b3410c831fce638ca4c1 --local-dir SheetSage2
+hf download m-a-p/MERT-v2-FullSong --revision ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683 --local-dir MERT-v2-FullSong
 python3.11 -m venv .venv
 .venv/bin/pip install torch==2.8.0 torchaudio==2.8.0 -r SheetSage2/requirements.txt
 .venv/bin/python SheetSage2/infer.py song.mp3 --output cover-score
 ```
+
+どちらのダウンロードもリビジョンを指定しています。SheetSage2 は `config.json` に書かれたリビジョン（`base_model_revision`）に対して MERT-v2 のコードと重みの SHA-256 を検証し、異なる場合は "MERT-v2 parent integrity check failed" で読み込みを拒否します。MERT-v2 の main ブランチはその後更新されています（2026-12-20 に `modeling_mert2.py` が変更）。`acemusic sheetsage2 FOLDER` は別リビジョンのエンコーダーを検出し、入れ替えるためのコマンドを表示します。これらは `acemusic setup --sheetsage2` がインストールするリビジョンと同じです（`acemusic/data/addons.json`）。
 
 Windows では、対応する手順は `py -3.11 -m venv .venv`、`.venv\Scripts\pip install ...`、`.venv\Scripts\python SheetSage2\infer.py ...` です。
 
