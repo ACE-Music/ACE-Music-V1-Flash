@@ -228,7 +228,7 @@ test('leaving the box and changing songs during a save do not send it twice', as
 test('deleting a song drops the text typed for it', async () => {
   const { ctx, $, requests, errors } = page();
   Object.assign(ctx, {
-    changeLibrary: async () => {}, reference: null, autoplay: false, showSongFull() {},
+    changeLibrary: async () => {}, pendingDeletes: new Map(), reference: null, autoplay: false, showSongFull() {},
   });
   vm.runInContext(section('async function deleteSong(', '$("change-cover").onclick'), ctx);
   $('song-comment').type('Too late');

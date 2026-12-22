@@ -716,7 +716,7 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
     control: (action, payload) => calls.push([action, JSON.parse(JSON.stringify(payload))]),
     error: message => errors.push(message),
   });
-  vm.runInContext(section("function seedForRetake()", '$("score-audio").onclick'), ctx);
+  vm.runInContext(section("function seedForRetake()", '$("compare-loop").onclick'), ctx);
   elements.retake.onclick();
   assert.deepEqual(calls[0], ["retake", {seconds: 12.48, seed: 27}]);
   elements["retake-use-duration"].checked = true;
