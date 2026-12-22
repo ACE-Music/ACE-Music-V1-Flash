@@ -370,7 +370,7 @@ The page draws and encodes music videos itself. The service hands it what the mo
 
 | Request | Result |
 | --- | --- |
-| `GET /api/sessions/{id}/visuals` | `rate` (25 frames per second), `tokens` (one music token per frame), `latent` (`rows`, `frames` and `data`: the latent as 8-bit values in base64, row by row; related channels are next to each other) and `abc` (the written score). For uploads and songs of other models the fields are empty and `latent` is `null` |
+| `GET /api/sessions/{id}/visuals` | `rate` (25 frames per second), `tokens` (one music token per frame), `latent` (`rows`, `frames` and `data`: the latent as 8-bit values in base64, row by row; related channels are next to each other), `abc` (the written score) and `seconds` (the time the song took to make). For uploads and songs of other models the fields are empty and `latent` is `null` |
 | `POST /api/sessions/{id}/video?at=N` | Stores the body, up to 16 MiB, at byte N of a new film. A piece at 0 starts over; later pieces may not leave a gap |
 | `POST /api/sessions/{id}/video?finish=N` | Publishes the film when all N bytes have arrived, and returns `{"video": N}` |
 | `POST /api/sessions/{id}/video?cancel=1` | Drops an unfinished film; an earlier one stays |

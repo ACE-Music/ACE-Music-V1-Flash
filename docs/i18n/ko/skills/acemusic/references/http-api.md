@@ -87,7 +87,7 @@
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 지정한 악보의 시작 마디들을 유지한 새 곡 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | 라이브러리 항목을 변경합니다. 업로드한 곡은 `caption`과 `lyrics`도 변경할 수 있습니다. |
 | `GET`/`POST /api/sessions/{id}/cover` | 아트워크 이미지입니다. 교체하려면 이미지 바이트를 POST로 전송합니다. |
-| `GET /api/sessions/{id}/visuals` | 페이지의 뮤직비디오에 쓰는, 모델이 쓴 데이터: `rate`, `tokens`, `latent`(`rows`, `frames`, base64 `data`) 또는 `null`, `abc` |
+| `GET /api/sessions/{id}/visuals` | 페이지의 뮤직비디오에 쓰는, 모델이 쓴 데이터: `rate`, `tokens`, `latent`(`rows`, `frames`, base64 `data`) 또는 `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | 페이지에서 마지막으로 내보낸 뮤직비디오(MP4). `?info=1`은 `{"video": 바이트 수}` 또는 `null`을 반환합니다 |
 
 곡의 `status`는 `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete`, `failed` 중 하나입니다.

@@ -1127,7 +1127,9 @@ class Executor:
             return {"file": path.name}
         if op == "visuals":
             path = directory / data["file"]
-            path.write_text(json.dumps(model_data(directory, data.get("checkpoint"))), encoding="utf-8")
+            # Uploads have no time of their own: seconds is then 0.
+            written = {**model_data(directory, data.get("checkpoint")), "seconds": data.get("seconds") or 0}
+            path.write_text(json.dumps(written), encoding="utf-8")
             return {"file": path.name}
         if op == "score":
             if data.get("checkpoint"):

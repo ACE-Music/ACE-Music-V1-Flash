@@ -8,7 +8,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
-- **Music videos.** **Video** in **Current song** turns any finished song into a film drawn from the song itself, with 32 themes, three shapes and your choice of colors, and saves it as an MP4. No video model, download or FFmpeg is needed. See [Music videos](APP.md#music-videos).
+- **Music videos.** **Video** in **Current song** turns any finished song into a film drawn from the song itself, with 38 themes, three filters, three shapes and your choice of colors, and saves the whole song or its best 15 to 60 seconds as an MP4. In the **Real data** themes everything on screen is the song's own notes, tokens and latent. No video model, download or FFmpeg is needed. See [Music videos](APP.md#music-videos).
 
 ## 0.3.4
 

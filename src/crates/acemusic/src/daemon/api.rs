@@ -917,7 +917,7 @@ fn session_route(
             return Ok(reply);
         }
         ("GET", "visuals") => {
-            return super::visuals::model_data(app, id, job.checkpoint.as_deref());
+            return super::visuals::model_data(app, id, job.checkpoint.as_deref(), job.elapsed);
         }
         ("POST", "video") => super::visuals::receive(&directory, query, body)?,
         ("GET", "video") if query.contains_key("info") => {

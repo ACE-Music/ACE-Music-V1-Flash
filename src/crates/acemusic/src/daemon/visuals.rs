@@ -18,11 +18,16 @@ const PARTIAL: &str = "video-partial.mp4";
 pub(super) const PIECE_LIMIT: usize = 16 << 20;
 
 /// The tokens, latent and score behind a song's audio. A recording from elsewhere has none.
-pub(super) fn model_data(app: &App, id: &str, checkpoint: Option<&str>) -> Result<Reply> {
+pub(super) fn model_data(
+    app: &App,
+    id: &str,
+    checkpoint: Option<&str>,
+    elapsed: f64,
+) -> Result<Reply> {
     let file = format!("visuals-{}.json", new_id());
     app.engine().call(
         "visuals",
-        json!({"id": id, "checkpoint": checkpoint, "file": file}),
+        json!({"id": id, "checkpoint": checkpoint, "seconds": elapsed, "file": file}),
     )?;
     Ok(Reply::file(
         app.root.join(id).join(file),
@@ -70,7 +75,10 @@ pub(super) fn receive(
     let Some(at) = number("at")? else {
         bail!("Not found");
     };
-    ensure!(!body.is_empty(), "The video file is incomplete; export it again");
+    ensure!(
+        !body.is_empty(),
+        "The video file is incomplete; export it again"
+    );
     let mut file = if at == 0 {
         fs::File::create(&partial)?
     } else {

@@ -1,4 +1,5 @@
-// The pictures of the music videos: 32 themes drawn by fragment shaders, with no images or models.
+// The pictures of the music videos: 38 themes drawn by shaders, with no images or models. Those of
+// the group "real" are in visuals-real.js.
 // A frame is a function of the song and the time alone, so preview and export draw the same
 // picture. Uniforms every theme may read:
 //   uT, uDur          the time and the song's length, seconds
@@ -11,7 +12,7 @@
 //   uP0..uP3          the palette, dark to light
 //   uShot, uCut       which camera, and the time since it began
 
-const COMMON = `
+export const COMMON = `
 #version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -46,7 +47,7 @@ void main() {
 }
 `;
 
-const LIB = COMMON + `
+export const LIB = COMMON + `
 out vec4 o;
 float n2(vec2 p) {
   vec2 i=floor(p),f=fract(p);
@@ -2742,6 +2743,12 @@ const theme = (id, group, palette, options = {}) => ({id, group, palette, glow: 
 /** The themes in menu order. Names are in the page's catalogs as visuals.theme.ID. */
 export const THEMES = [
   theme("fflow", "flash", ["#0a0505", "#b87a54", "#ff6f26", "#ffe6cf"]),
+  theme("ball", "real", ["#1c1a22", "#3d5a73", "#ff6a3a", "#fff1dc"], {glow: 0.55}),
+  theme("digits", "real", ["#04070a", "#1f5f52", "#ff7a2e", "#fff0d8"]),
+  theme("path", "real", ["#04050c", "#2c5cd8", "#ff5a7a", "#ffe9c8"]),
+  theme("mirror", "real", ["#0a0716", "#5b2a8c", "#ff6a3c", "#ffeeb8"], {glow: 0.7}),
+  theme("orbit", "real", ["#030807", "#0f7f8a", "#4df0c0", "#f2fff4"]),
+  theme("term", "real", ["#050505", "#7a5a48", "#ff7a2e", "#ffe9d2"], {glow: 0.6}),
   theme("xmas", "holiday", ["#07142a", "#14523f", "#ff4438", "#ffcf7a"]),
   theme("city", "city", ["#0b1a24", "#1f5a6b", "#f0713a", "#ffd9a0"]),
   theme("rain", "city", ["#070d18", "#1c4a63", "#ff5a3c", "#ffd27a"]),

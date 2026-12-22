@@ -241,14 +241,86 @@ function findMelody(left, right, rate, {beat, phase, strength, perSecond, count}
   return melody;
 }
 
+const LOW_NOTE = 40, NOTES = 52, NOTE_RATE = 50;   // the pitches a score is compared on, and how often
+
+/** How strongly each pitch sounds at each moment, against that pitch's own average. */
+function hearPitches(left, right, rate) {
+  const size = 4096, hop = rate / NOTE_RATE, frames = Math.floor(left.length / hop), fft = transform(size), window = hann(size);
+  const heard = new Float32Array(frames * NOTES), re = new Float32Array(size), im = new Float32Array(size);
+  for (let f = 0; f < frames; f++) {
+    const start = Math.round(f * hop - size / 2);
+    for (let i = 0; i < size; i++) { re[i] = ((left[start + i] || 0) + (right[start + i] || 0)) * window[i]; im[i] = 0; }
+    fft(re, im);
+    let sum = 0;
+    for (let p = 0; p < NOTES; p++) {
+      const bin = 440 * 2 ** ((LOW_NOTE + p - 69) / 12) * size / rate, at = (n) => { const k = Math.round(bin * n); return Math.log1p(Math.hypot(re[k], im[k])); };
+      sum += heard[f * NOTES + p] = at(1) + 0.5 * at(2);
+    }
+    for (let p = 0; p < NOTES; p++) heard[f * NOTES + p] -= sum / NOTES;
+  }
+  for (let p = 0; p < NOTES; p++) {
+    let mean = 0, spread = 0;
+    for (let f = 0; f < frames; f++) mean += heard[f * NOTES + p] / frames;
+    for (let f = 0; f < frames; f++) spread += (heard[f * NOTES + p] - mean) ** 2 / frames;
+    for (let f = 0; f < frames; f++) heard[f * NOTES + p] = (heard[f * NOTES + p] - mean) / (Math.sqrt(spread) + 0.05);
+  }
+  return {heard, frames};
+}
+
 /**
- * The written melody on the same half-beat grid: the highest note that starts in each half beat,
- * from the first voice that has one there, which is the singer's.
- * A score whose length is far from the recording's was not followed, so nothing is returned.
+ * Put the notes of a written score where the recording sings them. A model starts its score up
+ * to some seconds away from the audio and may drift from it, so the written times alone are
+ * wrong. Returns the notes at their heard times, with
+ * the shift and drift that were found, or null when the recording does not follow them.
  */
-export function writtenMelody(notes, count, {beat, phase, duration}) {
-  const end = notes.reduce((last, note) => Math.max(last, note.time + note.length), 0);
-  if (!notes.length || Math.abs(end - duration) > Math.max(4, duration * 0.06)) return null;
+export function alignNotes(notes, left, right, rate) {
+  const used = notes.filter(({pitch}) => pitch >= LOW_NOTE && pitch < LOW_NOTE + NOTES);
+  if (used.length < 12) return null;
+  const {heard, frames} = hearPitches(left, right, rate);
+  // How much louder the note's pitch is while it is held than just before it.
+  const fit = (list, lag) => {
+    let sum = 0;
+    for (const {time, length, pitch} of list) {
+      const start = Math.round((time + lag) * NOTE_RATE), end = Math.min(start + 25, Math.max(start + 3, Math.round((time + length + lag) * NOTE_RATE)));
+      const at = (f) => f >= 0 && f < frames ? heard[f * NOTES + pitch - LOW_NOTE] : 0;
+      let held = 0, before = 0;
+      for (let f = start + 1; f < end; f++) held += at(f);
+      for (let f = start - 6; f < start - 1; f++) before += at(f);
+      sum += held / (end - start - 1) - before / 10;
+    }
+    return sum / list.length;
+  };
+  const best = (list, from, to) => {
+    let top = -Infinity, lag = 0;
+    for (let k = Math.round(from * 50); k <= Math.round(to * 50); k++) { const score = fit(list, k / 50); if (score > top) { top = score; lag = k / 50; } }
+    return {top, lag};
+  };
+  const {top, lag} = best(used, -4, 4);
+  const other = Math.max(best(used, -4, lag - 0.3).top, best(used, lag + 0.3, 4).top);
+  if (top < 0.5 || top < other * 1.6) return null;
+  // The same again for each stretch of the song, then the straight line through the answers.
+  const points = [];
+  for (let from = 0, end = used.at(-1).time; from < end; from += 20) {
+    const part = used.filter(({time}) => time >= from && time < from + 20);
+    if (part.length < 8) continue;
+    const near = best(part, lag - 0.4, lag + 0.4);
+    if (near.top > top * 0.5) points.push([from + 10, near.lag]);
+  }
+  let slope = 0, middle = 0, level = lag;
+  if (points.length > 2) {
+    middle = points.reduce((sum, [x]) => sum + x, 0) / points.length;
+    level = points.reduce((sum, [, y]) => sum + y, 0) / points.length;
+    slope = points.reduce((sum, [x, y]) => sum + (x - middle) * (y - level), 0) / points.reduce((sum, [x]) => sum + (x - middle) ** 2, 0);
+  }
+  const heardAt = (time) => time + level + slope * (time - middle);
+  return {notes: notes.map((note) => ({...note, time: heardAt(note.time)})), shift: level - slope * middle, slope};
+}
+
+/**
+ * The melody of aligned notes on the half-beat grid: the highest note that starts in each half
+ * beat, from the first voice that has one there, which is the singer's.
+ */
+export function writtenMelody(notes, count, {beat, phase}) {
   const melody = new Uint8Array(count), chosen = [];
   for (const note of notes) {
     const k = Math.round((note.time - phase) / (beat / 2)), voice = note.track || 0, other = chosen[k];
@@ -281,12 +353,13 @@ export function analyse([left, right = left], rate, {width = 8192, bpm = 0, note
   const loud = Float32Array.from(flux).sort()[Math.floor(frames * 0.98)] || 1;
   const strength = flux.map((value) => Math.min(1, value / loud));
   const count = clamp(Math.floor((duration - phase) / (beat / 2)), 1, Math.min(4096, width));
-  const melody = writtenMelody(notes, count, {beat, phase, duration});
+  const aligned = notes.length ? alignNotes(notes, left, right, rate) : null;
+  const melody = aligned && writtenMelody(aligned.notes, count, {beat, phase});
   return {
     duration, frames, perSecond, bands: BANDS, raw, smooth, bass, mid, high, level, strength, beat, phase,
     sections: findSections(levels, perSecond, duration, beat, phase),
     melody: melody || findMelody(left, right, rate, {beat, phase, strength, perSecond, count}),
-    written: Boolean(melody),
+    notes: aligned?.notes || null, shift: aligned?.shift || 0, slope: aligned?.slope || 0,
     wave: outline(left, Math.min(4096, width)),
   };
 }

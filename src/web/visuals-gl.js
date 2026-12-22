@@ -1,6 +1,8 @@
 // Draws a music video with WebGL 2. Every frame is a function of the song and the time, so the
 // preview, a jump to any second and the exported file show the same picture.
 import {BLUR, BRIGHT, CITY, DISSOLVE, ENDING, GRADE, QUAD, SCENES, STREAK, THEMES} from "/visuals-themes.js";
+import {ballAt} from "/visuals-data.js";
+import {LINES, MONO, REAL, STYLE, STYLES, glyphPage, paintTerminal} from "/visuals-real.js";
 
 export const RATIOS = {"16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1]};
 /** Colors that replace a theme's own, dark to light. */
@@ -11,6 +13,7 @@ export const PALETTES = {
   ice: ["#0d1420", "#3a5f8f", "#8fd0e8", "#ffffff"],
 };
 const DISSOLVE_SECONDS = 1.8;
+const ORBIT = 1500;   // samples of the waveform on screen at once in the orbit theme
 const FACE = '"Avenir Next","Segoe UI Variable Display","Segoe UI","PingFang SC","Noto Sans",sans-serif';
 const INK = "#fffaf2", DARK_INK = "#1b1715";
 const byId = Object.fromEntries([...THEMES, ENDING].map((theme) => [theme.id, theme]));
@@ -29,11 +32,12 @@ export function frameSize(ratio, short) {
 
 /**
  * Which theme and camera is on screen when: a new theme on each section of the song, a new
- * camera inside a long one. A list only of Flash scenes closes on the V1 sign.
+ * camera inside a long one, both faster in a clip of a minute or less (`from` to `to`). A list only of Flash scenes closes on the V1 sign.
  */
-export function planCuts(song, picks) {
-  const {sections, duration, beat, phase} = song, bar = beat * 4, starts = [...sections];
-  const wanted = Math.max(starts.length, Math.min(picks.length, Math.floor(duration / 9)));
+export function planCuts(song, picks, {from = 0, to = song.duration} = {}) {
+  const {beat, phase} = song, bar = beat * 4, duration = to, short = to - from <= 60, apart = short ? 2.4 : 5;
+  const starts = [from, ...song.sections.filter((time) => time > from + apart && time < to - apart)];
+  const wanted = Math.max(starts.length, Math.min(picks.length, Math.floor((to - from) / (short ? 3.6 : 9))));
   while (starts.length < wanted) {
     // More themes than sections: divide the longest one on a bar line.
     let longest = 0, length = 0;
@@ -42,19 +46,19 @@ export function planCuts(song, picks) {
       if (span > length) { length = span; longest = i; }
     });
     const middle = phase + Math.round((starts[longest] + length / 2 - phase) / bar) * bar;
-    if (starts.some((start) => Math.abs(start - middle) < 5)) break;
+    if (starts.some((start) => Math.abs(start - middle) < apart)) break;
     starts.push(middle);
     starts.sort((a, b) => a - b);
   }
-  const cuts = [], shotLength = Math.max(11, beat * 16);
+  const cuts = [], shotLength = Math.max(short ? 6 : 11, beat * (short ? 8 : 16));
   starts.forEach((start, i) => {
     const end = starts[i + 1] ?? duration;
     let shot = i;
-    for (let time = start; time === start || time < end - 7; time += shotLength) {
+    for (let time = start; time === start || time < end - (short ? 3 : 7); time += shotLength) {
       cuts.push({time, theme: picks[i % picks.length], shot: shot++});
     }
   });
-  if (duration > 30 && picks.every((id) => byId[id].group === "flash")) cuts.push({time: duration - 6.5, theme: ENDING.id, shot: 0});
+  if (to - from > 30 && picks.every((id) => byId[id].group === "flash")) cuts.push({time: duration - 6.5, theme: ENDING.id, shot: 0});
   return cuts;
 }
 
@@ -70,9 +74,14 @@ export class Film {
     this.targets = {};
     this.songTextures = {};
     this.cards = {};
-    this.palette = null; this.title = ""; this.scale = 1; this.cuts = [];
-    this.passes = Object.fromEntries(Object.entries({bright: BRIGHT, blur: BLUR, streak: STREAK, dissolve: DISSOLVE, grade: GRADE})
+    this.palette = null; this.style = null; this.facts = ""; this.range = null; this.title = ""; this.scale = 1; this.cuts = [];
+    this.passes = Object.fromEntries(Object.entries({bright: BRIGHT, blur: BLUR, streak: STREAK, dissolve: DISSOLVE, style: STYLE, grade: GRADE})
       .map(([name, source]) => [name, this.build(QUAD, source)]));
+    this.lines = this.build(LINES.vertex, LINES.fragment);
+    this.glyphs = this.texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, glyphPage());
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     this.logo = new Image();
     this.logo.src = "/logo.jpg";
     this.ready = this.logo.decode().catch(() => {}).then(() => { if (this.width) this.drawCards(); });
@@ -105,7 +114,7 @@ export class Film {
 
   scene(id) {
     return this.programs[id] ??= id === "city" ? this.build(CITY.vertex, CITY.fragment)
-      : this.build(QUAD, id === "sky" ? CITY.sky : SCENES[id]);
+      : this.build(QUAD, id === "sky" ? CITY.sky : REAL[id] || SCENES[id]);
   }
 
   texture(width, height, internal, format, type, data = null) {
@@ -150,7 +159,7 @@ export class Film {
     const width = Math.round(this.width * scale), height = Math.round(this.height * scale);
     const part = (n) => this.target(Math.max(1, Math.floor(width / n)), Math.max(1, Math.floor(height / n)));
     this.targets = {
-      main: this.target(width, height, true), previous: this.target(width, height, true), mixed: part(1),
+      main: this.target(width, height, true), previous: this.target(width, height, true), mixed: part(1), styled: part(1),
       halfA: part(2), halfB: part(2), wideA: part(8), wideB: part(8), streakA: part(8), streakB: part(8),
     };
     this.drawCards();
@@ -160,17 +169,30 @@ export class Film {
   setSong(song, model = {}) {
     const gl = this.gl;
     this.song = song;
+    this.loudest = null;
     Object.values(this.songTextures).forEach((texture) => gl.deleteTexture(texture));
     const gray = (width, height, data) => this.texture(width, height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, data);
+    this.model = model;
     const tokens = model.tokens?.length ? this.tokenTexture(model.tokens) : null;
+    // A recording no model wrote is shown as its own samples, 25 a second.
+    const samples = () => Array.from({length: Math.max(1, Math.floor(song.duration * 25))}, (_, i) => Math.round((model.pcm?.(i / 25) || 0) * 32767) & 0xffff);
     this.songTextures = {
       uSpec: gray(song.frames, song.bands, song.smooth),
       uRaw: model.latent ? gray(...this.fitWidth(model.latent)) : gray(song.frames, song.bands, song.raw),
       uTune: gray(song.melody.length, 1, song.melody),
       uWave: gray(song.wave.length, 1, Uint8Array.from(song.wave, (value) => value * 255)),
-      uTokens: tokens || gray(1, 1, new Uint8Array(1)),
+      uTokens: tokens || this.tokenTexture(samples()),
+      uHits: this.points(song.hits, 2), uPath: this.points(song.path), uLike: gray(Math.sqrt(song.like.length), Math.sqrt(song.like.length), song.like),
+      uOrbit: this.points(new Float32Array(ORBIT * 4)),
     };
     this.real = Boolean(tokens);
+  }
+
+  /** A texture of numbers as they are, four to a point. */
+  points(data, rows = 1) {
+    const gl = this.gl, texture = this.texture(data.length / 4 / rows, rows, gl.RGBA32F, gl.RGBA, gl.FLOAT, data);
+    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+    return texture;
   }
 
   tokenTexture(tokens) {
@@ -226,11 +248,21 @@ export class Film {
       page.globalAlpha = 1;
     };
     const size = small * 0.044, margin = small * 0.05;
+    // What made this song, in one line at the foot of the picture.
+    const facts = (page, ink) => {
+      if (!this.facts) return;
+      let pixels = small * 0.021;
+      page.fillStyle = ink; page.textBaseline = "alphabetic"; page.textAlign = "left"; page.globalAlpha = 0.9;
+      do page.font = `500 ${pixels--}px ${MONO}`; while (page.measureText(this.facts).width > width - margin * 2 && pixels > 8);
+      page.fillText(this.facts, margin, height - margin);
+      page.globalAlpha = 1;
+    };
     paint("mark", (page) => {
       page.shadowColor = "rgba(0,0,0,.45)"; page.shadowBlur = size * 0.5;
       mark(page, margin, margin + size / 2, size, INK);
+      facts(page, INK);
     });
-    paint("markDark", (page) => mark(page, margin, margin + size / 2, size, DARK_INK));
+    paint("markDark", (page) => { mark(page, margin, margin + size / 2, size, DARK_INK); facts(page, DARK_INK); });
     paint("title", (page) => {
       const x = width * (tall ? 0.08 : 0.07), y = height * (tall ? 0.52 : 0.56);
       let pixels = small * 0.118;
@@ -263,7 +295,7 @@ export class Film {
     if (at.uRes) gl.uniform2f(at.uRes, width, height);
     colors.forEach((color, i) => { if (at[`uP${i}`]) gl.uniform3fv(at[`uP${i}`], color); });
     let unit = 8;   // the passes below use units 1 to 7
-    for (const [name, texture] of Object.entries(this.songTextures)) if (at[name]) this.bind(at, name, unit++, texture);
+    for (const [name, texture] of Object.entries({...this.songTextures, uGlyph: this.glyphs})) if (at[name]) this.bind(at, name, unit++, texture);
     return at;
   }
 
@@ -286,8 +318,83 @@ export class Film {
     this.into(target);
     gl.disable(gl.DEPTH_TEST);
     if (cut.theme === "city") { this.drawCity(cut, target, moment, colors); return; }
-    this.use(this.scene(cut.theme), width, height, moment, cut, colors);
+    if (cut.theme === "path" || cut.theme === "orbit") { this.drawLines(cut, target, moment, colors); return; }
+    if (cut.theme === "term") this.paintPage(cut, moment, width, height);
+    const at = this.use(this.scene(cut.theme), width, height, moment, cut, colors);
+    this.bind(at, "uPage", 1, this.paper);
+    if (at.uFocus) { const {plank, x, y} = ballAt(this.song.hits, moment.uT); gl.uniform2f(at.uFocus, x, y); gl.uniform1f(at.uHit, plank); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  camera(eye, look, above, view, aspect) {
+    const forward = unit(sub(look, eye)), right = unit(cross(forward, above)), up = cross(right, forward), near = 0.1, far = 400;
+    const a = (far + near) / (near - far), b = 2 * far * near / (near - far), x = 1 / (view * aspect), y = 1 / view;
+    return {forward, right, up, camera: [
+      right[0] * x, up[0] * y, -forward[0] * a, forward[0], right[1] * x, up[1] * y, -forward[1] * a, forward[1],
+      right[2] * x, up[2] * y, -forward[2] * a, forward[2],
+      -dot(right, eye) * x, -dot(up, eye) * y, dot(forward, eye) * a + b, -dot(forward, eye)]};
+  }
+
+  /** The song's path through the latent, or its waveform against itself: light on a dark room. */
+  drawLines(cut, {width, height}, moment, colors) {
+    const gl = this.gl, {song} = this, time = moment.uT, orbit = cut.theme === "orbit", aspect = width / height, shot = cut.shot % 3;
+    this.use(this.scene("room"), width, height, moment, cut, colors);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    let look = [0, 0, 0], away = [2.25, 1.45, 2.7][shot], turn = time * 0.11 + shot * 2.1, texture = this.songTextures.uPath, count = song.path.length / 4;
+    if (orbit) {
+      away = [1.95, 1.5, 2.3][shot]; turn = time * 0.17 + shot * 1.3;
+      count = this.fillOrbit(time); texture = this.songTextures.uOrbit;
+    } else if (shot === 1) {
+      // Beside the comet: where the song is now, evened over a second.
+      const at = time / song.duration * count;
+      look = [0, 1, 2].map((axis) => { let sum = 0; for (let i = -9; i <= 9; i++) sum += song.path[Math.max(0, Math.min(count - 1, Math.round(at + i * 3))) * 4 + axis]; return sum / 19 * 0.8; });
+    }
+    if (aspect < 1) away *= 1.25;
+    const eye = [look[0] + Math.sin(turn) * away, look[1] + away * (0.28 + 0.14 * Math.sin(time * 0.13)), look[2] + Math.cos(turn) * away];
+    const {camera} = this.camera(eye, look, [0, 1, 0], aspect < 1 ? 0.55 / aspect * 0.72 : 0.55, aspect);
+    const at = this.use(this.lines, width, height, moment, cut, colors);
+    this.bind(at, "uPts", 1, texture);
+    gl.uniformMatrix4fv(at.uVP, false, camera);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    for (const [mode, size] of orbit ? [[2, 0.0040]] : [[0, 0.0042], [1, 0.0046]]) {
+      gl.uniform1f(at.uMode, mode); gl.uniform1f(at.uSize, size);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - (mode === 1 ? 0 : 1));
+    }
+    gl.disable(gl.BLEND);
+  }
+
+  /** The last moments of the sound as x(t), x(t + d), x(t + 2d), at the same size loud or quiet. */
+  fillOrbit(time) {
+    const gl = this.gl, {pcm} = this.model, data = new Float32Array(ORBIT * 4), rate = 24000, delay = 0.0019;
+    let top = 0.02;
+    const heard = Float32Array.from({length: ORBIT + 100}, (_, i) => {
+      // A soft mean takes the hiss off, so that the line is round.
+      const at = time - (ORBIT + 100 - i) / rate;
+      let sum = 0;
+      for (let k = -16; k <= 16; k++) sum += pcm ? pcm(at + k / 48000) * (1 + Math.cos(k / 17 * Math.PI)) : 0;
+      return sum / 34;
+    });
+    for (const value of heard) top = Math.max(top, Math.abs(value));
+    // The scale follows the loudness slowly, not each picture's own peak.
+    const {song} = this, frame = Math.max(0, Math.min(song.frames - 1, Math.round(time * song.perSecond)));
+    this.loudest ??= (() => { let most = 0.05; for (let t = 0; t < song.duration; t += 0.00531) most = Math.max(most, Math.abs(pcm ? pcm(t) : 0)); return most; })();
+    const scale = 1.15 / Math.max(top * 0.8, this.loudest * (0.12 + 0.75 * song.level[frame])), step = Math.round(delay * rate);
+    for (let i = 0; i < ORBIT; i++) data.set([heard[i] * scale, heard[i + step] * scale, heard[i + 2 * step] * scale, i / ORBIT], i * 4);
+    gl.bindTexture(gl.TEXTURE_2D, this.songTextures.uOrbit);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ORBIT, 1, gl.RGBA, gl.FLOAT, data);
+    return ORBIT;
+  }
+
+  /** The terminal is text: painted on a page, then shown on the tube by its shader. */
+  paintPage(cut, moment, width, height) {
+    const gl = this.gl, page = this.page ||= document.createElement("canvas");
+    if (page.width !== width || page.height !== height) { page.width = width; page.height = height; }
+    paintTerminal(page.getContext("2d", {willReadFrequently: false}), {width, height, time: moment.uT, age: moment.uT - cut.time, song: this.song, model: this.model,
+      facts: this.model.facts || {}, colors: this.palette ? PALETTES[this.palette] : byId.term.palette});
+    this.paper ||= this.texture(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE);
+    gl.bindTexture(gl.TEXTURE_2D, this.paper);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page);
   }
 
   /** The city is built from boxes, drawn twice: once mirrored for the wet street. */
@@ -298,13 +405,8 @@ export class Film {
       [[-7 + age * 0.5, 15 - age * 0.25, z + 15], [1.5, 1.5, z - 14]],
       [[1.2, 0.62, z + 4.5], [-1.6 + age * 0.12, 4.6, z - 13]],
     ][cut.shot % 3];
-    const forward = unit(sub(look, eye)), right = unit(cross(forward, [sway * 0.03, 1, 0])), up = cross(right, forward);
-    const aspect = width / height, view = aspect < 1 ? 0.62 / aspect * 0.75 : 0.62, near = 0.1, far = 400;
-    const a = (far + near) / (near - far), b = 2 * far * near / (near - far), x = 1 / (view * aspect), y = 1 / view;
-    const camera = [
-      right[0] * x, up[0] * y, -forward[0] * a, forward[0], right[1] * x, up[1] * y, -forward[1] * a, forward[1],
-      right[2] * x, up[2] * y, -forward[2] * a, forward[2],
-      -dot(right, eye) * x, -dot(up, eye) * y, dot(forward, eye) * a + b, -dot(forward, eye)];
+    const aspect = width / height, view = aspect < 1 ? 0.62 / aspect * 0.75 : 0.62;
+    const {camera, right, up, forward} = this.camera(eye, look, [sway * 0.03, 1, 0], view, aspect);
     let at = this.use(this.scene("sky"), width, height, moment, cut, colors);
     for (const [name, value] of [["uEye", eye], ["uR", right], ["uU", up], ["uF", forward]]) if (at[name]) gl.uniform3fv(at[name], value);
     gl.uniform1f(at.uFov, view);
@@ -367,6 +469,14 @@ export class Film {
       if (at.uDir) gl.uniform2f(at.uDir, x, y);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
+    if (this.style) {
+      this.into(targets.styled);
+      const at = this.use(this.passes.style, picture.width, picture.height, moment, cut, colors);
+      this.bind(at, "uA", 1, picture.texture);
+      gl.uniform1f(at.uStyle, STYLES.indexOf(this.style) + 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      picture = targets.styled;
+    }
     const {halfA, halfB, wideA, wideB, streakA, streakB} = targets;
     pass("bright", picture, halfA);
     pass("blur", halfA, halfB, 1, 0); pass("blur", halfB, halfA, 0, 1);
@@ -375,8 +485,8 @@ export class Film {
     pass("streak", wideA, streakB, 0.01, 0.22); pass("streak", streakB, streakA, 0.022, 0);
 
     const ramp = (from, to) => { const x = Math.max(0, Math.min(1, (time - from) / (to - from))); return x * x * (3 - 2 * x); };
-    const end = song.duration, closing = Math.min(4.6, end * 0.12);
-    const opened = this.title ? ramp(0.5, 1.7) * (1 - ramp(4.2, 5.6)) : 0, closed = ramp(end - closing, end - closing + 1.4);
+    const {from, to: end} = this.range || {from: 0, to: song.duration}, closing = Math.min(4.6, (end - from) * 0.12), short = end - from <= 60;
+    const opened = this.title ? short ? ramp(from + 0.1, from + 0.5) * (1 - ramp(from + 1.9, from + 2.6)) : ramp(from + 0.5, from + 1.7) * (1 - ramp(from + 4.2, from + 5.6)) : 0, closed = ramp(end - closing, end - closing + 1.4);
     const card = plain ? 0 : Math.max(opened, closed);
     this.into(null);
     const at = this.use(this.passes.grade, this.width, this.height, moment, cut, colors);
@@ -384,10 +494,11 @@ export class Film {
       uMark: this.cards.mark, uMarkDark: this.cards.markDark, uCard: closed > 0 ? this.cards.end : this.cards.title};
     Object.entries(sources).forEach(([name, texture], i) => this.bind(at, name, i + 1, texture));
     gl.uniform2f(at.uOut, this.width, this.height);
+    // The first seconds of a clip decide whether it is watched: its title leaves the picture bright.
     const numbers = {
-      uLight: blend((theme) => theme.light ? 1 : 0), uGlow: blend((theme) => theme.glow), uBlack: blend((theme) => theme.group === "flash" ? 1 : 0),
-      uDim: cut.theme === ENDING.id && closed ? 0.35 : 1, uCardOn: card, uMarkOn: plain ? 0 : (1 - card) * 0.88,
-      uFade: plain ? 1 : ramp(0, 1.2) * (1 - ramp(end - 0.8, end - 0.05)),
+      uLight: this.style ? 0 : blend((theme) => theme.light ? 1 : 0), uGlow: blend((theme) => theme.glow) * (this.style === "dots" ? 0.35 : 1), uBlack: blend((theme) => theme.group === "flash" ? 1 : 0),
+      uDim: (cut.theme === ENDING.id && closed) || (short && !closed) ? 0.35 : 1, uCardOn: card, uMarkOn: plain ? 0 : (1 - card) * 0.88,
+      uFade: plain ? 1 : ramp(from - (short ? 0.3 : 0), from + (short ? 0.2 : 1.2)) * (1 - ramp(end - 0.8, end - 0.05)),
     };
     for (const [name, value] of Object.entries(numbers)) gl.uniform1f(at[name], value);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -30,6 +30,24 @@ export function latentOf(data) {
   return {rows, frames, data: Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))};
 }
 
+/**
+ * The part of a song worth sharing: `length` seconds from the section that stands out most in
+ * loudness from what comes before it, starting just ahead of its first beat.
+ */
+export function highlight(song, length) {
+  const {duration, level, perSecond, sections, beat, phase} = song;
+  if (length >= duration) return {from: 0, to: duration};
+  const mean = (from, to) => { let sum = 0, count = 0; for (let f = Math.max(0, Math.floor(from * perSecond)); f < Math.min(level.length, to * perSecond); f += 5) { sum += level[f]; count++; } return sum / (count || 1); };
+  let best = -1, start = 0;
+  for (const time of sections) {
+    if (time + length > duration - 1) continue;
+    const score = mean(time, time + length) + 0.6 * Math.max(0, mean(time, time + 6) - mean(time - 6, time));
+    if (score > best) { best = score; start = time; }
+  }
+  const from = start ? Math.max(0, phase + Math.round((start - phase) / beat) * beat - 0.12) : 0;
+  return {from, to: from + length};
+}
+
 export class Visuals {
   constructor({onOpen} = {}) {
     this.onOpen = onOpen;
@@ -41,11 +59,14 @@ export class Visuals {
     $("visuals-view").onclick = () => this.toggle();
     $("visuals-export").onclick = () => this.job ? this.job.abort() : this.export();
     $("visuals-shuffle").onclick = () => { this.picks = shuffled(THEMES.map(({id}) => id), SHUFFLED); this.picked(); };
+    $("visuals-style").onchange = () => { this.style = $("visuals-style").value || null; if (this.film) { this.film.style = this.style; this.show(); } };
+    $("visuals-facts").onchange = () => { if (!this.film) return; this.film.facts = this.facts(); this.film.drawCards(); this.show(); };
+    $("visuals-length").onchange = () => { this.cutTo(); if (this.song) this.seek(this.range.from); };
     $("visuals-name").oninput = () => {
       if (!this.film) return;
       this.film.title = $("visuals-name").value.trim();
       this.film.drawCards();
-      if (!this.playing) { this.position = 2.8; this.show(); }   // where the title stands
+      if (!this.playing && this.song) { this.position = this.range.from + (this.range.to - this.range.from <= 60 ? 1.2 : 2.8); this.show(); }   // where the title stands
     };
     const wave = $("visuals-wave");
     wave.onpointerdown = (event) => { if (this.song) this.seek((event.offsetX / wave.clientWidth) * this.song.duration); };
@@ -132,10 +153,28 @@ export class Visuals {
   picked(added = this.picks[0]) {
     this.mark();
     if (!this.song) return;
-    this.film.cuts = planCuts(this.song, this.picks);
-    const cut = this.film.cuts.find(({theme}) => theme === added);
-    if (cut && !this.playing) this.position = Math.min(this.song.duration - 6, Math.max(6.5, cut.time + 3));
+    this.film.cuts = planCuts(this.song, this.picks, this.range);
+    const cut = this.film.cuts.find(({theme}) => theme === added), {from, to} = this.range, short = to - from <= 60;
+    if (cut && !this.playing) this.position = Math.min(to - (short ? 2.5 : 6), Math.max(from + (short ? 2.8 : 6.5), cut.time + 3));
     this.show();
+  }
+
+  /** The whole song, or its best part of the chosen length. */
+  cutTo() {
+    if (!this.song) return;
+    const length = Number($("visuals-length").value);
+    this.range = this.film.range = length ? highlight(this.song, length) : {from: 0, to: this.song.duration};
+    this.film.cuts = planCuts(this.song, this.picks, this.range);
+  }
+
+  /** What made the song, for the line at the foot of the picture; empty when switched off or unknown. */
+  facts() {
+    const {tokens = 0, seed, seconds} = this.made || {};
+    if (!$("visuals-facts").checked || !tokens) return "";
+    const number = new Intl.NumberFormat(language);
+    return [t("visuals.facts.tokens", {count: number.format(tokens)}), seed == null ? "" : `seed ${seed}`,
+      // Worth saying only when the song took less time to make than it plays.
+      seconds > 0 && seconds < this.song.duration ? t("visuals.facts.speed", {length: clock(this.song.duration), time: clock(seconds)}) : ""].filter(Boolean).join("  ·  ");
   }
 
   // ---- the song ----
@@ -158,6 +197,7 @@ export class Visuals {
     }
     this.film.title = song.song?.title?.trim() || "";
     this.film.palette = this.palette;
+    this.film.style = this.style || null;
     this.film.resize(this.ratio, PREVIEW, 1);
     canvas.addEventListener("webglcontextlost", () => { if (this.id === id && this.film) this.status(t("visuals.lost")); });
     this.status(t("visuals.reading"));
@@ -174,29 +214,45 @@ export class Visuals {
       const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes);
       const model = await written;
       if (this.id !== id) return;
-      const measured = await this.measure(recording, {width: this.film.widest, bpm: Number(song.options?.bpm) || 0, notes: this.notes(model.abc)});
+      const latent = latentOf(model), score = this.score(model.abc);
+      const measured = await this.measure(recording, {width: this.film.widest, bpm: Number(song.options?.bpm) || 0, notes: score?.notes || [], latent});
       if (this.id !== id) return;
       this.recording = recording;
-      this.film.setSong(measured, {tokens: model.tokens, latent: latentOf(model)});
-      this.film.cuts = planCuts(measured, this.picks);
+      const samples = recording.getChannelData(0), {shift, slope} = measured;
+      this.film.setSong(measured, {
+        tokens: model.tokens, latent, pcm: (time) => samples[Math.round(time * RATE)] || 0,
+        // The score is shown only when the recording follows it, each note at the time it is heard.
+        score: measured.notes && score ? {text: score.text, of: score.of, marks: score.marks.map((mark) => ({...mark, time: mark.time * (1 + slope) + shift}))} : null,
+        facts: {caption: song.options?.caption?.trim().replace(/\s+/g, " "), title: song.song?.title || "", seed: song.options?.seed},
+      });
+      this.made = {tokens: model.tokens?.length, seed: song.options?.seed, seconds: model.seconds};
       await this.film.ready;
       if (this.id !== id) return;
       this.song = measured;
-      this.position = Math.min(8, measured.duration / 2);
+      this.cutTo();
+      this.film.facts = this.facts();
+      this.film.drawCards();
+      this.position = Math.min(this.range.from + 8, (this.range.from + this.range.to) / 2);
       $("visuals-play").disabled = $("visuals-export").disabled = false;
       $("visuals-wave").setAttribute("aria-valuemax", Math.round(measured.duration));
       this.status("");
       this.show();
-      this.position = 0;
+      this.position = this.range.from;
       this.drawWave();
       this.showSaved((await saved).video);
     } catch (error) { if (this.id === id) this.status(error.message); }
   }
 
-  /** The notes of the written score, in seconds. A score that cannot be read is no reason to stop. */
-  notes(abc) {
-    try { return inspectABC(withoutChords(abc), true)?.notes.filter((note) => Number.isFinite(note.pitch))
-      .map(({time, length, pitch, track}) => ({time, length, pitch, track})) || []; } catch { return []; }
+  /** The written score: its notes in seconds, and which characters of the text are which note. */
+  score(abc) {
+    try {
+      const text = withoutChords(abc), model = inspectABC(text, true);
+      if (!model) return null;
+      const marks = model.tracks.flatMap((voice) => voice.notes.map(({at, char, end, pitches}, i) => ({time: at * model.scale, char, end, rest: !pitches?.length, length: ((voice.notes[i + 1]?.at ?? at) - at) * model.scale})))
+        .sort((x, y) => x.char - y.char), of = {};
+      marks.forEach((mark, i) => { for (let c = mark.char; c < mark.end; c++) of[c] = i; });
+      return {text, marks, of, notes: model.notes.filter((note) => Number.isFinite(note.pitch)).map(({time, length, pitch, track}) => ({time, length, pitch, track}))};
+    } catch { return null; }
   }
 
   measure(recording, options) {
@@ -212,7 +268,7 @@ export class Visuals {
   close(leave = true) {
     this.job?.abort();
     this.pause();
-    this.id = this.song = this.recording = null;
+    this.id = this.song = this.recording = this.range = this.made = null;
     this.position = 0;
     this.film?.close();
     this.film = null;
@@ -232,7 +288,7 @@ export class Visuals {
   now() {
     if (!this.playing) return this.position;
     const heard = this.context.currentTime - this.began - (this.context.outputLatency || 0);
-    return Math.max(0, Math.min(this.song.duration, this.position + heard));
+    return Math.max(this.range.from, Math.min(this.range.to, this.position + heard));
   }
 
   toggle() { if (this.song && !this.job) this.playing ? this.pause() : this.play(); }
@@ -242,12 +298,12 @@ export class Visuals {
     this.context ||= new AudioContext({latencyHint: "playback"});
     await this.context.resume();
     if (!this.song || this.playing || this.job) return;
-    if (this.position >= this.song.duration - 0.05) this.position = 0;
+    if (this.position >= this.range.to - 0.05 || this.position < this.range.from) this.position = this.range.from;
     const source = this.source = new AudioBufferSourceNode(this.context, {buffer: this.recording});
     source.connect(this.context.destination);
-    source.onended = () => { this.pause(); this.position = this.song ? this.song.duration : 0; };
+    source.onended = () => { this.pause(); this.position = this.range?.to || 0; };
     this.began = this.context.currentTime;
-    source.start(0, this.position);
+    source.start(0, this.position, this.range.to - this.position);
     this.playing = true;
     this.times = [];
     $("visuals-play").dataset.icon = "pause";
@@ -267,7 +323,7 @@ export class Visuals {
     if (this.job) return;
     const playing = this.playing;
     this.pause();
-    this.position = Math.max(0, Math.min(this.song.duration - 0.1, time));
+    this.position = Math.max(this.range.from, Math.min(this.range.to - 0.1, time));
     if (playing) this.play(); else this.show();
   }
 
@@ -311,7 +367,8 @@ export class Visuals {
     const page = canvas.getContext("2d"), time = this.now(), step = Math.max(2, Math.round(3 * ratio));
     for (let x = 0; x < width; x += step) {
       const at = x / width, level = Math.max(ratio, song.wave[Math.floor(at * song.wave.length)] * height * 0.94);
-      page.fillStyle = at * song.duration <= time ? "#ff8f3f" : "#565a66";
+      const when = at * song.duration, inside = !this.range || (when >= this.range.from && when <= this.range.to);
+      page.fillStyle = !inside ? "#2c2e35" : when <= time ? "#ff8f3f" : "#565a66";
       page.fillRect(x, (height - level) / 2, step - ratio, level);
     }
     page.fillStyle = "rgb(255 255 255 / .55)";
@@ -342,7 +399,7 @@ export class Visuals {
     };
     panel.inert = true;
     $("visuals-export").textContent = t("visuals.cancel");
-    $("visuals-play").disabled = $("visuals-quality").disabled = true;
+    $("visuals-play").disabled = $("visuals-quality").disabled = $("visuals-length").disabled = true;
     const from = performance.now();
     let message = "";
     try {
@@ -350,11 +407,11 @@ export class Visuals {
       film.resize(this.ratio, short, 1);
       const channels = [0, recording.numberOfChannels - 1].map((c) => recording.getChannelData(c));
       const file = await exportFilm({
-        film, channels, fps, signal, send: (at, bytes) => post(`at=${at}`, bytes),
+        film, channels, fps, signal, range: this.range, send: (at, bytes) => post(`at=${at}`, bytes),
         progress: (done) => {
           const left = done > 0.03 ? (performance.now() - from) / 1000 * (1 - done) / done : 0;
           this.status(left ? t("visuals.exporting_left", {percent: Math.floor(done * 100), time: clock(left)}) : t("visuals.exporting", {percent: Math.floor(done * 100)}));
-          this.position = done * this.song.duration;
+          this.position = this.range.from + done * (this.range.to - this.range.from);
           this.drawWave();
         },
       });
@@ -369,10 +426,10 @@ export class Visuals {
     this.job = null;
     panel.inert = false;
     $("visuals-export").textContent = t("visuals.export");
-    $("visuals-quality").disabled = false;
+    $("visuals-quality").disabled = $("visuals-length").disabled = false;
     if (this.id !== id) return;
     $("visuals-play").disabled = false;
-    this.position = 0;
+    this.position = this.range.from;
     film.resize(this.ratio, PREVIEW, scale);
     this.show();
     this.status(message);

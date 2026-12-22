@@ -309,14 +309,27 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 
 **Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs.
 
-<p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a song's notes, tokens and latent in the look of the Flash launch film, with the themes on the right"></p>
+<p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a ball lands on a plank for every note of the song, with the filters and themes on the right"></p>
 
-1. Choose a theme. There are 32, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
+1. Choose a theme. There are 38, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
 2. Set the shape (16:9, 9:16 or 1:1), the colors and the opening title. An empty title shows none.
 3. Press play to watch it with the song, or click the waveform to jump. The lines on the waveform mark the sections.
-4. **Export MP4** saves the whole film at 720p or 1080p. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
+4. **Filter** redraws any theme as ASCII characters, one-bit pixels or an old picture tube.
+5. Beside the quality, choose the whole song or its best 15, 30 or 60 seconds. The clip starts on a beat of the section that stands out most.
+6. **Export MP4** saves the film at 720p or 1080p. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
 
-In **Flash writing a song**, the notes, the tokens and the picture under them are what the model wrote for this song. For uploads and songs of other models they are worked out from the recording.
+The themes under **Real data** show nothing but the numbers of the song:
+
+| Theme | What you see |
+| --- | --- |
+| **Note ball** | A ball that lands on a plank at every note as it is sung; the plank's place is the pitch |
+| **The song as numbers** | Every music token the model wrote, lit as it sounds |
+| **The song's path** | The latent reduced to its three strongest directions, drawn as one line |
+| **Self-similarity** | How alike every two moments of the song are; what repeats is a ridge beside the diagonal |
+| **Phase space** | The waveform plotted against itself about two and four milliseconds later |
+| **Terminal** | The request, the score, the tokens, the latent and the spectrum of the moment |
+
+In these and in **Flash writing a song**, the notes, tokens and latent are what the model wrote. The score is matched to the recording first, because a model may sing it up to a few seconds earlier or later than written. For uploads and songs of other models, and where the recording does not follow the score, they are worked out from the sound. The line at the foot of the picture gives the number of tokens, the seed and the time the song took to make; it can be switched off.
 
 The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https. On a slow graphics card the preview draws fewer pixels to stay smooth; the exported file keeps its full quality.
 

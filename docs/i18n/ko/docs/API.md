@@ -370,7 +370,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 | 요청 | 결과 |
 | --- | --- |
-| `GET /api/sessions/{id}/visuals` | `rate`(초당 25프레임), `tokens`(프레임마다 음악 토큰 하나), `latent`(`rows`, `frames`, `data`: latent를 8비트 값으로 바꿔 행 단위로 base64 인코딩한 것이며 관련된 채널이 서로 붙어 있음), `abc`(작성된 악보). 업로드한 곡과 다른 모델의 곡은 각 항목이 비어 있고 `latent`는 `null`입니다 |
+| `GET /api/sessions/{id}/visuals` | `rate`(초당 25프레임), `tokens`(프레임마다 음악 토큰 하나), `latent`(`rows`, `frames`, `data`: latent를 8비트 값으로 바꿔 행 단위로 base64 인코딩한 것이며 관련된 채널이 서로 붙어 있음), `abc`(작성된 악보), `seconds`(생성에 걸린 초). 업로드한 곡과 다른 모델의 곡은 각 항목이 비어 있고 `latent`는 `null`입니다 |
 | `POST /api/sessions/{id}/video?at=N` | 본문(최대 16 MiB)을 새 영상의 N번째 바이트에 씁니다. 0부터 쓰면 처음부터 다시 시작합니다. 이후 조각은 빈틈을 남길 수 없습니다 |
 | `POST /api/sessions/{id}/video?finish=N` | N바이트가 모두 도착했으면 영상을 게시하고 `{"video": N}`을 반환합니다 |
 | `POST /api/sessions/{id}/video?cancel=1` | 끝나지 않은 영상을 버립니다. 이전에 내보낸 영상은 남습니다 |

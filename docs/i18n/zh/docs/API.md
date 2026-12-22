@@ -372,7 +372,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 | 请求 | 结果 |
 | --- | --- |
-| `GET /api/sessions/{id}/visuals` | `rate`（每秒 25 帧）、`tokens`（每帧一个音乐 token）、`latent`（`rows`、`frames` 和 `data`：以 base64 编码的 8 位 latent 数值，逐行排列，相关的通道相邻）以及 `abc`（写出的乐谱）。上传的歌和其他模型的歌各字段为空，`latent` 为 `null` |
+| `GET /api/sessions/{id}/visuals` | `rate`（每秒 25 帧）、`tokens`（每帧一个音乐 token）、`latent`（`rows`、`frames` 和 `data`：以 base64 编码的 8 位 latent 数值，逐行排列，相关的通道相邻）、`abc`（写出的乐谱）以及 `seconds`（生成用时）。上传的歌和其他模型的歌各字段为空，`latent` 为 `null` |
 | `POST /api/sessions/{id}/video?at=N` | 把请求体（最大 16 MiB）写到新视频的第 N 字节处。从 0 开始写表示重新开始；后面的分块不能留空隙 |
 | `POST /api/sessions/{id}/video?finish=N` | N 个字节全部到齐后发布视频，返回 `{"video": N}` |
 | `POST /api/sessions/{id}/video?cancel=1` | 丢弃未完成的视频，之前导出的保留 |

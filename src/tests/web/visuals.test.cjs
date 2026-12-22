@@ -55,15 +55,13 @@ test('a silent or very short recording still gives a film', async () => {
   }
 });
 
-test('the written melody prefers the singer, and a score of another length is not used', async () => {
+test('the written melody prefers the singer', async () => {
   const { staffStep, writtenMelody } = await load('visuals-analysis.js');
   assert.deepEqual([64, 65, 67, 71, 72, 76].map(staffStep), [10, 11, 12, 14, 15, 17]);
   assert.equal(staffStep(40), staffStep(64), 'a low voice is written an octave up');
-  const grid = { beat: 1, phase: 0, duration: 4 };
+  const grid = { beat: 1, phase: 0 };
   const notes = [{ time: 0, length: 1, pitch: 64, track: 0 }, { time: 0, length: 1, pitch: 76, track: 1 }, { time: 1, length: 3, pitch: 67, track: 1 }, { time: 1, length: 3, pitch: 72, track: 1 }];
   assert.deepEqual([...writtenMelody(notes, 8, grid)], [10, 0, 15, 0, 0, 0, 0, 0]);
-  assert.equal(writtenMelody(notes, 8, { ...grid, duration: 60 }), null);
-  assert.equal(writtenMelody([], 8, grid), null);
 });
 
 test('every chosen theme appears, in order, and only a Flash film gets the V1 ending', async () => {
@@ -79,16 +77,18 @@ test('every chosen theme appears, in order, and only a Flash film gets the V1 en
 
 test('every theme has a shader, a palette and a name', async () => {
   const { THEMES, ENDING, SCENES, CITY } = await load('visuals-themes.js');
-  assert.equal(THEMES.length, 32);
+  const { REAL } = await load('visuals-real.js');
+  const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
+  assert.equal(THEMES.length, 38);
   const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
   for (const theme of [...THEMES, ENDING]) {
-    const source = theme.id === 'city' ? CITY.fragment : SCENES[theme.id];
+    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || SCENES[theme.id];
     assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
     assert.equal(theme.palette.length, 4);
     if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`) && names.includes(`"visuals.group.${theme.group}"`), theme.id);
   }
   // A long comment folded over two lines once became code.
-  for (const [id, source] of Object.entries(SCENES)) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+  for (const [id, source] of Object.entries({ ...SCENES, ...REAL })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
 });
 
 // Boxes of an MP4 file as {type, at, body}, going into those that hold others.
@@ -165,4 +165,91 @@ test('a random mix never repeats a theme, and the latent arrives as it was sent'
   assert.equal(latentOf({ latent: null }), null);
   const { rows, frames, data } = latentOf({ latent: { rows: 2, frames: 2, data: Buffer.from([0, 9, 200, 255]).toString('base64') } });
   assert.deepEqual([rows, frames, ...data], [2, 2, 0, 9, 200, 255]);
+});
+
+// A tune of sine tones with overtones; each note starts `shift + drift * time` from where it is written.
+function tune(shift, drift, seconds = 60) {
+  const scale = [60, 62, 64, 67, 69, 72], notes = [], samples = new Float32Array(RATE * seconds);
+  let time = 5, seed = 7;
+  while (time < seconds - 6) {
+    seed = (seed * 16807) % 2147483647;
+    const length = [0.25, 0.5, 0.75][seed % 3], pitch = scale[seed % 6];
+    notes.push({ time, length, pitch, track: 0 });
+    const start = Math.round((time + shift + drift * time) * RATE), hertz = 440 * 2 ** ((pitch - 69) / 12);
+    for (let i = 0; i < length * RATE; i++) samples[start + i] = 0.3 * Math.min(1, i / 300) * Math.exp(-i / 30000) * (Math.sin(2 * Math.PI * hertz * i / RATE) + 0.4 * Math.sin(4 * Math.PI * hertz * i / RATE));
+    time += length + (seed % 5 ? 0 : 0.25);
+  }
+  return { notes, samples };
+}
+
+test('a score that starts early or late and drifts is put where it is sung', async () => {
+  const { alignNotes } = await load('visuals-analysis.js');
+  for (const [shift, drift] of [[-0.9, 0], [1.8, 0], [-1.4, -0.003]]) {
+    const { notes, samples } = tune(shift, drift), found = alignNotes(notes, samples, samples, RATE);
+    assert.ok(found, `${shift} found`);
+    for (const [i, note] of found.notes.entries()) {
+      const heard = notes[i].time + shift + drift * notes[i].time;
+      assert.ok(Math.abs(note.time - heard) < 0.05, `${note.time} for ${heard}`);
+    }
+  }
+});
+
+test('a recording that does not follow the score is not made to', async () => {
+  const { alignNotes } = await load('visuals-analysis.js');
+  const { notes } = tune(0, 0), silence = new Float32Array(RATE * 60);
+  assert.equal(alignNotes(notes, silence, silence, RATE), null);
+  assert.equal(alignNotes(notes.slice(0, 5), silence, silence, RATE), null);
+  const other = tune(0, 0).samples.reverse();
+  assert.equal(alignNotes(notes, other, other, RATE), null);
+});
+
+test('the ball reaches every plank exactly on its note', async () => {
+  const { ballHits, ballAt } = await load('visuals-data.js');
+  const notes = Array.from({ length: 40 }, (_, i) => ({ time: 1 + i * 0.5 + (i % 3) * 0.05, pitch: 60 + (i * 5) % 12, length: 0.4, track: 0 }));
+  const song = { notes, strength: new Float32Array(1500).fill(0.5), perSecond: 50, beat: 0.5, phase: 0, duration: 30, melody: new Uint8Array(120) };
+  const hits = ballHits(song), count = hits.length / 8, times = Array.from({ length: count }, (_, i) => hits[i * 4 + 2]);
+  for (const note of notes) assert.ok(times.some((time) => Math.abs(time - note.time) < 1e-5), `a plank at ${note.time}`);
+  for (let i = 0; i + 1 < count; i++) {
+    const [x, y, time] = hits.subarray(i * 4), [, across, up, pull] = hits.subarray((count + i) * 4), wait = hits[(i + 1) * 4 + 2] - time;
+    assert.ok(wait > 0);
+    assert.ok(Math.abs(x + across * wait - hits[(i + 1) * 4]) < 1e-3);
+    assert.ok(Math.abs(y + up * wait - pull * wait * wait / 2 - hits[(i + 1) * 4 + 1]) < 1e-3);
+    assert.ok(hits[(i + 1) * 4 + 1] < y, 'the ball goes down');
+  }
+  assert.equal(ballAt(hits, times[7] + 0.001).plank, 7);
+  assert.equal(ballAt(hits, 0).plank, 0);
+});
+
+test('music that comes back is a line beside the diagonal and returns to its place', async () => {
+  const { likeness, songPath } = await load('visuals-data.js');
+  // Two different halves, played twice.
+  const rows = 16, frames = 1200, data = new Uint8Array(rows * frames);
+  for (let r = 0; r < rows; r++) for (let f = 0; f < frames; f++) data[r * frames + f] = 128 + 90 * Math.sin((f % 600) / (9 + r * 3) + r * r);
+  const size = 128, map = likeness({ rows, frames, data }, 48, size), at = (i, j) => map[i * size + j];
+  let repeat = 0, other = 0;
+  for (let i = 8; i < 56; i++) { repeat += at(i, i + 64); other += at(i, i + 40); assert.equal(at(i, i + 40), at(i + 40, i)); }
+  assert.ok(repeat > other * 3, `${repeat} against ${other}`);
+  const path = songPath({ rows, frames, data }, 48), count = path.length / 4;
+  const apart = (i, j) => Math.hypot(...[0, 1, 2].map((k) => path[i * 4 + k] - path[j * 4 + k]));
+  const quarter = Math.round(count * 0.2), half = count / 2;
+  assert.ok(apart(quarter, quarter + half) < 0.12);
+  assert.ok(path.every(Number.isFinite));
+});
+
+test('a clip takes the loudest part, starts on a beat and fades where it cuts', async () => {
+  const { highlight } = await load('visuals.js');
+  const { excerpt } = await load('visuals-export.js');
+  const level = Float32Array.from({ length: 6000 }, (_, f) => (f > 3000 && f < 4200 ? 0.9 : 0.3));
+  const song = { duration: 120, level, perSecond: 50, sections: [0, 30, 60, 84], beat: 0.5, phase: 0.1 };
+  const { from, to } = highlight(song, 15);
+  assert.ok(Math.abs(from - 60) < 0.3 && Math.abs(to - from - 15) < 1e-9);
+  assert.deepEqual(highlight(song, 300), { from: 0, to: 120 });
+  const whole = [new Float32Array(RATE * 20).fill(1)];
+  assert.equal(excerpt(whole, 0, 20), whole, 'a whole song is left as it is');
+  const [part] = excerpt(whole, 5, 10);
+  assert.equal(part.length, RATE * 5);
+  assert.equal(part[0], 0);
+  assert.equal(part[RATE * 2], 1);
+  assert.equal(part.at(-1), 0);
+  assert.equal(whole[0][RATE * 5], 1, 'the recording itself is not changed');
 });

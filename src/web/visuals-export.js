@@ -32,6 +32,18 @@ export async function encoders({width, height, fps}) {
   return video && audio ? {video, audio} : null;
 }
 
+/** The samples of a part, with short fades where it cuts into the song. */
+export function excerpt(channels, from, to) {
+  const start = Math.round(from * RATE), end = Math.min(channels[0].length, Math.round(to * RATE));
+  if (start === 0 && end === channels[0].length) return channels;
+  return channels.map((channel) => {
+    const part = channel.slice(start, end), rise = start ? RATE * 0.02 : 0, fall = end < channel.length ? Math.min(part.length / 2, RATE * 1.2) : 0;
+    for (let i = 0; i < rise; i++) part[i] *= i / rise;
+    for (let i = 0; i < fall; i++) part[part.length - 1 - i] *= i / fall;
+    return part;
+  });
+}
+
 const bytesOf = (chunk) => { const bytes = new Uint8Array(chunk.byteLength); chunk.copyTo(bytes); return bytes; };
 const copyOf = (source) => source ? new Uint8Array(ArrayBuffer.isView(source) ? source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) : source.slice(0)) : null;
 const units = (microseconds, clock) => Math.round(microseconds * clock / 1e6);
@@ -47,10 +59,12 @@ const breathe = () => new Promise((resolve) => { const {port1, port2} = new Mess
 
 /**
  * Encode the whole film. `film` is already at the size of the file; `channels` hold the song at
- * 48 kHz; `send(at, bytes)` stores a piece of the file and may take its time.
+ * 48 kHz; `range` is the part of the song to take; `send(at, bytes)` stores a piece of the file
+ * and may take its time.
  */
-export async function exportFilm({film, channels, fps, send, progress = () => {}, signal}) {
-  const {width, height} = film, seconds = channels[0].length / RATE;
+export async function exportFilm({film, channels: whole, range, fps, send, progress = () => {}, signal}) {
+  const {width, height} = film, {from = 0, to = whole[0].length / RATE} = range || {};
+  const channels = excerpt(whole, from, to), seconds = channels[0].length / RATE;
   const config = await encoders({width, height, fps});
   if (!config) throw new Error("WebCodecs");
   let failure = null, pieces = [], waiting = 0, sent = 0;
@@ -93,7 +107,7 @@ export async function exportFilm({film, channels, fps, send, progress = () => {}
         audio.encode(sound);
         sound.close();
       }
-      film.draw(i / fps);
+      film.draw(from + i / fps);
       const frame = new VideoFrame(film.canvas, {timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps)});
       video.encode(frame, {keyFrame: i % (fps * 2) === 0});
       frame.close();
