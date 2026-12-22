@@ -373,7 +373,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 <p align="center"><img src="../../../images/artwork-window.jpg" width="900" alt="封面窗口：十二种风格、要画的画面，以及为这首歌画的四张图"></p>
 
-1. 第一次使用时，选一个画图模型并下载。画图引擎 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 会一起装好。
+1. 第一次使用时，选一个画图模型并下载。画图引擎 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 会一起装好。桌面应用也可以在设置页的 **sd.cpp** 里提前装好。
 2. 选风格。程序已经按曲风选好了一种。
 3. **画面**写的是要画什么，会根据歌名、描述和歌词自动建议。点**换一个**可以换别的，也可以自己写。不改的话，四张图各画一个不同的画面。
 4. 点**画 4 张**，会一张接一张地画。点一张图就用作封面。画过的图都随歌曲保存，**恢复自带封面**可以换回最初的封面。
