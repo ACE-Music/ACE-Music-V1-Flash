@@ -25,7 +25,7 @@ test('every subject has enough lines to fill a song, and no line is written twic
     const lines = Object.values(bank).flat().flatMap((group) => [...group.v, ...group.c, ...group.b]);
     assert.equal(new Set(lines).size, lines.length, language);
     for (const group of Object.values(bank).flat()) assert.ok(group.v.length >= 6 && group.c.length >= 5 && group.b.length === 2);
-    for (const pair of Object.values(bank)) assert.equal(pair.length, 2);
+    for (const groups of Object.values(bank)) assert.equal(groups.length, 4);
   }
 });
 
@@ -41,6 +41,19 @@ test('a song has two verses, one chorus three times and a bridge, and the seed d
   }
   assert.notEqual(writeLyrics('en', 'sea', dice(1)), writeLyrics('en', 'sea', dice(2)));
   assert.equal(writeLyrics('en', 'sea', dice(1), 'My own line').match(/Chorus\]\nMy own line\n/g).length, 3);
+});
+
+test('two songs in a row on one subject share no line', async () => {
+  const { WORDS, SUBJECTS, dice, writeLyrics } = await load('spin-words.mjs');
+  const linesOf = (text) => text.split('\n').filter((line) => line && !line.startsWith('['));
+  for (const language of Object.keys(WORDS)) for (const subject of SUBJECTS) {
+    const before = [];
+    for (let seed = 0; seed < 12; seed++) {
+      const text = writeLyrics(language, subject, dice(seed), '', before), last = linesOf(before.at(-1) || '');
+      assert.deepEqual(linesOf(text).filter((line) => last.includes(line)), []);
+      before.push(text);
+    }
+  }
 });
 
 const part = (kind, name, level = 0.5, more = {}) => ({ kind, name, level, ...more });

@@ -164,7 +164,7 @@ export function recipe(mix, seed, past = [], source = null) {
   ].filter(Boolean).join(", ");
   const subjects = by("subject").map((one) => one.name), chosen = subjects.length ? subjects : SUBJECTS;
   const subject = sung ? pick(fresh(chosen, past.slice(-Math.min(3, chosen.length - 1) || past.length).map((song) => song.subject))) : null;
-  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name);
+  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name, past.map((song) => song.lyrics));
   const lyrics = !sung ? "" : source?.lyrics && use !== "inspired" ? source.lyrics : written();
   return {
     seed, genre: lead, style, subject, bpm, caption, lyrics, use,
