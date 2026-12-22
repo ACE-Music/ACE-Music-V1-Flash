@@ -1016,6 +1016,32 @@ fn session_route(
                 result
             }
         }
+        ("POST", "align-lyrics") => {
+            if job.samples == 0 {
+                bail!("No audio available to align");
+            }
+            let lyrics = data["lyrics"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    job.options["lyrics"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned()
+                });
+            let result = app.engine().call(
+                "align_lyrics",
+                json!({
+                    "id": id,
+                    "samples": job.samples,
+                    "lyrics": lyrics,
+                }),
+            )?;
+            if let Some(lrc) = result["lrc"].as_str() {
+                std::fs::write(directory.join("lyrics.lrc"), lrc.as_bytes())?;
+            }
+            result
+        }
         ("GET", _) => job.public(),
         _ => bail!("Not found"),
     };
@@ -1095,6 +1121,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "song"
                     | "cover"
                     | "score"
+                    | "align-lyrics"
             ) =>
         {
             (id, action)
@@ -1104,4 +1131,18 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
         None => (remainder, ""),
     };
     valid_id(id).then_some((id, action))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_path;
+
+    #[test]
+    fn session_path_accepts_align_lyrics_route() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            session_path(&format!("/api/sessions/{id}/align-lyrics")),
+            Some((id, "align-lyrics"))
+        );
+    }
 }
