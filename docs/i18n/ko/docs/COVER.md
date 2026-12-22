@@ -22,12 +22,14 @@
 
 ```sh
 mkdir sheetsage2 && cd sheetsage2
-hf download m-a-p/SheetSage2 --local-dir SheetSage2
-hf download m-a-p/MERT-v2-FullSong --local-dir MERT-v2-FullSong
+hf download m-a-p/SheetSage2 --revision fc5537d158e6045d5f45b3410c831fce638ca4c1 --local-dir SheetSage2
+hf download m-a-p/MERT-v2-FullSong --revision ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683 --local-dir MERT-v2-FullSong
 python3.11 -m venv .venv
 .venv/bin/pip install torch==2.8.0 torchaudio==2.8.0 -r SheetSage2/requirements.txt
 .venv/bin/python SheetSage2/infer.py song.mp3 --output cover-score
 ```
+
+두 다운로드 모두 리비전을 지정합니다. SheetSage2는 `config.json`에 적힌 리비전(`base_model_revision`)을 기준으로 MERT-v2 코드와 가중치의 SHA-256을 검사하고, 다르면 "MERT-v2 parent integrity check failed"로 로드를 거부합니다. MERT-v2의 main 브랜치는 그 뒤 바뀌었습니다(2026-12-20에 `modeling_mert2.py` 변경). `acemusic sheetsage2 FOLDER`는 다른 리비전의 인코더를 알려 주고 다시 받는 명령을 보여 줍니다. 이 리비전은 `acemusic setup --sheetsage2`가 설치하는 것과 같습니다(`acemusic/data/addons.json`).
 
 Windows에서는 같은 단계에 `py -3.11 -m venv .venv`, `.venv\Scripts\pip install ...`, `.venv\Scripts\python SheetSage2\infer.py ...`를 사용합니다.
 
