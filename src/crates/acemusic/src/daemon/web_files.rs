@@ -18,6 +18,9 @@ const STATIC_PATHS: [&str; 26] = [
     "/player.js",
     "/worklet.js",
     "/style.css",
+    "/studio.css",
+    "/core.js",
+    "/studio-bridge.js",
     "/examples.json",
     "/step-examples.json",
     "/step-examples.LICENSE",
@@ -116,6 +119,18 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/style.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../../../../web/style.css"),
+        ),
+        "/studio.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/studio.css"),
+        ),
+        "/core.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/core.js"),
+        ),
+        "/studio-bridge.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/studio-bridge.js"),
         ),
         "/examples.json" => (
             "application/json; charset=utf-8",

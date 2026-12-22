@@ -1665,6 +1665,7 @@ function displayVersion(version, fresh=false) {
   $("reuse-inputs").disabled=!version;
   $("export-inputs").disabled=!version||planOnly(version);
   if(planOnly(version)) $("reuse-inputs").disabled=true;
+  window.dispatchEvent(new CustomEvent("studio:session",{detail:version||null}));
 }
 
 async function control(action, payload={}) {

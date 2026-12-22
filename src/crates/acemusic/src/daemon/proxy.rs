@@ -40,6 +40,7 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
             file: None,
             remove: false,
             download: None,
+            extra_headers: vec![],
         }
         .response()
         .await;
@@ -97,6 +98,7 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
             file: None,
             remove: false,
             download: None,
+            extra_headers: vec![],
         })
     })
     .await;

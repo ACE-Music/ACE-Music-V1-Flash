@@ -665,6 +665,10 @@ export const translations = {
     "profile.genre.metal": "メタル",
     "profile.genre.hip_hop": "ヒップホップ",
     "profile.genre.regional": "地域音楽",
+    "studio.patch_end": "終了（秒）",
+    "studio.patch_src": "参照曲 ID",
+    "studio.patch_btn": "パッチ結合",
+    "studio.patch_done": "オーディオのパッチが完了しました"
   },
   "ko": {
     "lora.community": "커뮤니티 ↗",
@@ -1330,6 +1334,10 @@ export const translations = {
     "profile.genre.metal": "메탈",
     "profile.genre.hip_hop": "힙합",
     "profile.genre.regional": "지역 음악",
+    "studio.patch_end": "끝 (초)",
+    "studio.patch_src": "원본 곡 ID",
+    "studio.patch_btn": "패치 적용",
+    "studio.patch_done": "오디오 패치 완료"
   },
   "es": {
     "lora.community": "Ver comunidad ↗",
@@ -1995,6 +2003,10 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip hop",
     "profile.genre.regional": "Música regional",
+    "studio.patch_end": "Fin (s)",
+    "studio.patch_src": "ID de canción origen",
+    "studio.patch_btn": "Aplicar parche",
+    "studio.patch_done": "Parche de audio completado"
   },
   "fr": {
     "lora.community": "Communauté ↗",
@@ -2660,6 +2672,10 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip-hop",
     "profile.genre.regional": "Musiques régionales",
+    "studio.patch_end": "Fin (s)",
+    "studio.patch_src": "ID du morceau source",
+    "studio.patch_btn": "Appliquer le raccord",
+    "studio.patch_done": "Raccord audio terminé"
   },
   "pt-BR": {
     "lora.community": "Ver comunidade ↗",
@@ -3325,6 +3341,10 @@ export const translations = {
     "profile.genre.metal": "Metal",
     "profile.genre.hip_hop": "Hip-hop",
     "profile.genre.regional": "Música regional",
+    "studio.patch_end": "Fim (s)",
+    "studio.patch_src": "ID da música origem",
+    "studio.patch_btn": "Aplicar remendo",
+    "studio.patch_done": "Remendo de áudio concluído"
   },
   "ru": {
     "lora.community": "Сообщество ↗",
@@ -3990,6 +4010,10 @@ export const translations = {
     "profile.genre.metal": "Метал",
     "profile.genre.hip_hop": "Хип-хоп",
     "profile.genre.regional": "Региональная музыка",
+    "studio.patch_end": "Конец (с)",
+    "studio.patch_src": "ID исходного трека",
+    "studio.patch_btn": "Склеить фрагмент",
+    "studio.patch_done": "Склейка аудио завершена"
   },
   "ar": {
     "lora.community": "تصفح المجتمع ↗",
@@ -4655,6 +4679,10 @@ export const translations = {
     "profile.genre.metal": "ميتال",
     "profile.genre.hip_hop": "هيب هوب",
     "profile.genre.regional": "موسيقى محلية",
+    "studio.patch_end": "النهاية (ث)",
+    "studio.patch_src": "معرّف الأغنية المصدر",
+    "studio.patch_btn": "دمج المقطع",
+    "studio.patch_done": "اكتمل ترقيع الصوت"
   },
   "hi": {
     "lora.community": "समुदाय देखें ↗",
@@ -5320,6 +5348,10 @@ export const translations = {
     "profile.genre.metal": "मेटल",
     "profile.genre.hip_hop": "हिप हॉप",
     "profile.genre.regional": "क्षेत्रीय संगीत",
+    "studio.patch_end": "अंत (से.)",
+    "studio.patch_src": "स्रोत गीत ID",
+    "studio.patch_btn": "पैच लागू करें",
+    "studio.patch_done": "ऑडियो पैच पूरा हुआ"
   }
 };
 
