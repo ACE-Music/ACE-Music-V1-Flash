@@ -17,6 +17,9 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Text typed about a song is saved to that song, even when you open another one while typing.
 - **Save as a new version** in the Studio keeps the notes you hear when a track plays its MIDI.
 - MIDI files that start faster than 120 BPM keep their tempo, and covers read scores that write `K:D minor` or `Q:60`.
+- On Linux and macOS, streaming passes audio between ACE Music's processes in shared memory instead of temporary files. Set `ACEMUSIC_AUDIO_IPC=file` to go back to files.
+- Flash runs faster on the Moore Threads MTT S5000, and the [setup guide](MUSA.md) and measurements are updated.
+- The manual SheetSage2 steps name the revisions that work together, and the check says how to fix a folder that has another one.
 
 ## 0.3.3
 
