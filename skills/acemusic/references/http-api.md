@@ -82,6 +82,13 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
+| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `styles`, the chosen `model`, `install` with its progress, `supported` and, where there is no engine, the `reason` |
+| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | Downloads a model, stops that, or chooses an installed one |
+| `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |
+| `POST /api/sessions/{id}/pictures/original` | Brings back the cover the song came with |
+| `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |
 | `GET /api/sessions/{id}/visuals` | What the model wrote, for the page's music videos: `rate`, `tokens`, `latent` (`rows`, `frames`, base64 `data`) or `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | The music video last exported from the page, as MP4; `?info=1` returns `{"video": bytes}` or `null` |
 

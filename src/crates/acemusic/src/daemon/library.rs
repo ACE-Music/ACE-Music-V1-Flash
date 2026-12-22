@@ -519,6 +519,30 @@ impl App {
         Ok(result)
     }
 
+    /// Give a song a picture of the user's as its cover, or with `None` the drawn one back.
+    /// Give a song its own cover, or its drawn one back. `drawn` names the picture it is.
+    pub(super) fn set_cover(
+        &self,
+        id: &str,
+        picture: Option<(&str, &[u8])>,
+        drawn: Option<&str>,
+    ) -> Result<()> {
+        let _admission = self.admission.lock().unwrap();
+        let mut store = self.store.lock().unwrap();
+        let mut job = store.get(id)?;
+        job.song["cover_upload"] = match picture {
+            Some((extension, bytes)) => {
+                let filename = format!("cover-upload.{extension}");
+                fs::write(self.root.join(id).join(&filename), bytes)?;
+                json!(filename)
+            }
+            None => Value::Null,
+        };
+        job.song["cover_picture"] = json!(drawn);
+        job.song["cover_version"] = json!(job.song["cover_version"].as_u64().unwrap_or(0) + 1);
+        store.save(&job, vec![])
+    }
+
     pub(super) fn update_song(&self, id: &str, data: Value) -> Result<Value> {
         let _admission = self.admission.lock().unwrap();
         let describe = data.get("caption").is_some() || data.get("lyrics").is_some();

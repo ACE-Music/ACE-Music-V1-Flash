@@ -87,6 +87,13 @@
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 지정한 악보의 시작 마디들을 유지한 새 곡 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | 라이브러리 항목을 변경합니다. 업로드한 곡은 `caption`과 `lyrics`도 변경할 수 있습니다. |
 | `GET`/`POST /api/sessions/{id}/cover` | 아트워크 이미지입니다. 교체하려면 이미지 바이트를 POST로 전송합니다. |
+| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`), `styles`, 선택된 `model`, 진행률이 담긴 `install`, `supported`, 엔진이 없으면 그 이유 `reason` |
+| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | 모델을 다운로드하거나, 중지하거나, 설치된 모델을 선택합니다 |
+| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
+| `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
+| `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |
 | `GET /api/sessions/{id}/visuals` | 페이지의 뮤직비디오에 쓰는, 모델이 쓴 데이터: `rate`, `tokens`, `latent`(`rows`, `frames`, base64 `data`) 또는 `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | 페이지에서 마지막으로 내보낸 뮤직비디오(MP4). `?info=1`은 `{"video": 바이트 수}` 또는 `null`을 반환합니다 |
 

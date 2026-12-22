@@ -73,7 +73,7 @@ function page({ windowFocused = true } = {}) {
   vm.runInContext([
     section("// The current song's title, rating", '// Pressing the rating'),
     section('$("song-title").onkeydown', '$("song-workspace").onchange'),
-    section('$("cover-file").onchange', 'let historyTimer'),
+    section('async function coverChanged(', 'let pictures;'),
     section('function showLyrics() {', '// The states a song stays in'),
     section('function displayVersion(', '  $("history-list")') + 'showSong(); showLyrics(); }',
   ].join('\n'), ctx);
@@ -230,7 +230,7 @@ test('deleting a song drops the text typed for it', async () => {
   Object.assign(ctx, {
     changeLibrary: async () => {}, pendingDeletes: new Map(), reference: null, autoplay: false, showSongFull() {},
   });
-  vm.runInContext(section('async function deleteSong(', '$("change-cover").onclick'), ctx);
+  vm.runInContext(section('async function deleteSong(', '// The service has a new cover'), ctx);
   $('song-comment').type('Too late');
   await ctx.deleteSong('A');
   await settle();
@@ -251,11 +251,13 @@ test('closing the page sends text that is not saved yet', async () => {
 
 test('a cover that arrives after the song changed stays with its song', async () => {
   const { ctx, $, open, requests } = page();
-  const upload = $('cover-file').onchange({ target: { files: [{ type: 'image/png' }] } });
+  ctx.api = () => new Promise(resolve => requests.push({ reply: song => resolve({ json: async () => ({ song }) }) }));
+  const changed = vm.runInContext('coverChanged("A")', ctx);
   await settle();
   open('B');
-  requests[0].reply({ title: 'Song A', cover: '/new' });
-  await upload;
+  requests[0].reply({ title: 'Older title', cover: '/new' });
+  await changed;
+  assert.equal(ctx.versions.get('A').song.title, 'Song A');
   assert.equal(ctx.versions.get('A').song.cover, '/new');
   assert.equal(ctx.versions.get('B').song.title, 'Song B');
   assert.equal($('song-title').value, 'Song B');

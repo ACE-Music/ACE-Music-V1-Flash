@@ -71,6 +71,12 @@ JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`sca
 
 スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
 
+<a id="draw-artwork-for-a-song"></a>
+
+## 曲のアートワークを描く
+
+`acemusic picture ID -o covers/ --use --json` は、このコンピュータの画像モデルで 4 枚の絵を描いて保存し、最初の 1 枚を曲のジャケットにします。`acemusic picture --list` はモデル、ライセンス、スタイルを表示します。`acemusic picture --install flux2-klein` はモデルをダウンロードします（5.3 GB）。先にユーザーの了承を得てください。スタイルと場面は曲に合わせて選ばれます。自分で決めるときは歌詞を見て、`--style` と `--scene "英語で書いた絵の内容"` を渡します。はっきりした主役を 1 つ書き、絵に入れる文字は指定しないでください。つづりが崩れます。`--shape wide` と `tall` はミュージックビデオ用です。曲の生成中は待ちます。
+
 <a id="change-or-reuse-songs"></a>
 
 ## 曲を変更・再利用する

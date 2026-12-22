@@ -364,6 +364,22 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover` 返回 SheetSage2 的设置情况，包含 `ready`、`folder`、`device`、`error`。向 `POST /api/cover/setup` 发送 `{"folder": "/path/to/folder"}`，可检查该文件夹是否包含 `SheetSage2/`、`MERT-v2-FullSong/` 和 `.venv/`，验证成功后会记住该路径。安装方法见 [COVER.md](COVER.md)。
 
+<a id="pictures"></a>
+
+## 图片
+
+由画图模型通过 stable-diffusion.cpp 画出的封面。一次只画一张，音乐模型工作时不画。
+
+| 请求 | 作用 |
+| --- | --- |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`）、`styles`、选中的 `model`、带进度的 `install`、`supported`，没有可用引擎时还有原因 `reason` |
+| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | 下载模型、停止下载，或选择已安装的模型 |
+| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall` |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
+| `POST /api/sessions/{id}/pictures/original` | 恢复歌曲自带的封面 |
+| `POST /api/sessions/{id}/pictures/cancel` | 停止画图，已画好的图保留 |
+
 <a id="music-videos"></a>
 
 ## 音乐视频

@@ -274,7 +274,7 @@
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
               <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
               <button id="song-prompt-save" type="button" class="quiet glyph" data-i18n-attr="title:prompts.save_song;aria-label:prompts.save_song"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-mark" d="M4.5 2.5h7v11L8 10.6 4.5 13.5z"/><path class="i-done" d="M3.5 8.4 6.6 11.3 12.5 4.8"/></svg></button>
-              <button id="change-cover" type="button" class="quiet" data-i18n="song.cover">换封面</button><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <button id="change-cover" type="button" class="quiet" data-i18n="song.cover">换封面</button>
             </div>
           </div>
         </div>
@@ -559,7 +559,7 @@
   </dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title">
     <div class="section-head">
-      <h2 id="profile-title" tabindex="-1" autofocus>ACE Music <span class="bench-slash">/</span> <span data-i18n="profile.benchmark">本机跑分</span></h2>
+      <h2 id="profile-title" tabindex="-1">ACE Music <span class="bench-slash">/</span> <span data-i18n="profile.benchmark">本机跑分</span></h2>
       <small id="profile-badge"></small>
       <button type="button" id="profile-close" class="quiet glyph" aria-label="关闭" data-i18n-attr="aria-label:cover.setup.close">×</button>
     </div>
@@ -646,6 +646,43 @@
     </div>
     <ul id="prompt-list"></ul>
     <p id="prompt-empty" class="hint" hidden></p>
+  </dialog>
+  <dialog id="pictures" aria-labelledby="pictures-title" tabindex="-1">
+    <div class="section-head"><h2 id="pictures-title" data-i18n="pictures.title">封面</h2>
+      <button type="button" id="pictures-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close">×</button></div>
+    <div class="pictures-body">
+      <div class="pictures-cover">
+        <img id="pictures-current" alt="" data-i18n-attr="alt:pictures.current">
+        <button type="button" id="pictures-upload" data-i18n="pictures.upload">上传图片</button><input id="pictures-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button type="button" id="pictures-original" class="quiet" hidden data-i18n="pictures.original">恢复自带封面</button>
+      </div>
+      <div id="pictures-panel" class="pictures-panel" data-stage="loading">
+        <section data-when="unsupported"><h3 data-i18n="pictures.ai">用 AI 画封面</h3><p id="pictures-unsupported" class="hint"></p></section>
+        <section data-when="install">
+          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
+          <p class="hint" data-i18n="pictures.intro">在这台电脑上画，图片不会上传。先下载一个画图模型，只需一次。</p>
+          <div id="pictures-models"></div>
+          <button type="button" id="pictures-install" class="primary"></button>
+        </section>
+        <section data-when="installing">
+          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
+          <p id="pictures-fetching" class="hint figures"></p>
+          <progress id="pictures-fetched" max="1" value="0"></progress>
+          <p class="hint" data-i18n="pictures.background">可以关掉这个窗口，下载会继续。</p>
+          <button type="button" id="pictures-cancel" data-i18n="pictures.stop">停止</button>
+        </section>
+        <section data-when="ready drawing">
+          <h3 data-i18n="pictures.style">风格</h3>
+          <div id="pictures-styles"></div>
+          <div class="pictures-line"><h3 data-i18n="pictures.scene">画面</h3><button type="button" id="pictures-another" class="quiet" data-i18n="pictures.another">换一个</button></div>
+          <textarea id="pictures-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder;aria-label:pictures.scene"></textarea>
+          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
+          <div id="pictures-progress" hidden><p id="pictures-status" class="hint" role="status"></p><progress id="pictures-bar" max="1" value="0"></progress></div>
+        </section>
+      </div>
+    </div>
+    <p id="pictures-note" role="alert"></p>
+    <ul id="pictures-list"></ul>
   </dialog>
   <dialog id="cover-install">
           <div id="cover-setup" class="cover-card">

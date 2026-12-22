@@ -19,6 +19,7 @@
 - [一時停止、再開、停止、再生成](#pause-continue-stop-regenerate)
 - [カバー曲](#covers)
 - [ステム](#stems)
+- [アートワーク](#artwork)
 - [サービス](#the-service)
 - [モデルとこのコンピューター](#models-and-this-computer)
 - [速度を測定する](#measure-speed)
@@ -261,6 +262,21 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 インストールされているモデルが 1 つだけなら、`--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` を付けるか別の `--model` を指定すると、もう一度分離します。`--cancel` は実行中の分離を停止し、以前のステムは残ります。`--json` はステム、セクション、所要時間を出力します。ページの[スタジオ](APP.md#the-studio)でも同じステムを開けます。
+
+<a id="artwork"></a>
+
+## アートワーク
+
+`picture` は、このコンピュータの画像モデルでライブラリの曲のアートワークを描き、曲と一緒に保存します。モデルと必要な環境は[アートワーク](APP.md#artwork)をご覧ください。
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+```
+
+`--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
 
 <a id="the-service"></a>
 

@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
+description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), draws cover art for a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
 metadata:
   version: "0.3.4"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -59,6 +59,10 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `sections` (`start` in seconds and a `label`; sections with the same letter sound alike), `seconds` and `model`. Stems are stored at `scale` so that none clips: multiplied by `1 / scale` they add up to the song. The web page's Studio plays, mutes and exports them.
 
 The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stems)): transcribing a track to MIDI (`POST …/stems/{name}/notes`, models `rosvot`, `muscriptor`, `dettato`), giving the vocal another voice (`…/convert`, `soulx-svc` or `seed-vc`) and singing new words on its melody (`…/sing`, `soulx-svs` with `rosvot`). Install them with `install.py --add NAME`. Each runs as a task of the song: poll `GET …/stems` until `job.status` is not `running`. `POST …/stems/save` makes a new library song from chosen tracks. Every model's license is in `tools` and applies to its output.
+
+## Draw artwork for a song
+
+`acemusic picture ID -o covers/ --use --json` draws four pictures with an image model on this computer, saves them and makes the first one the song's cover. `acemusic picture --list` shows the models, their licenses and the styles; `acemusic picture --install flux2-klein` downloads one (5.3 GB), so ask the user first. Style and scene are chosen from the song; to decide yourself, look at the lyrics and pass `--style` and `--scene "what to draw, in English"`. Describe one clear subject and leave out words to be written on the picture, which come out misspelled. `--shape wide` or `tall` is for music videos. Pictures wait while a song is made.
 
 ## Change or reuse songs
 

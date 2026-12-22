@@ -1,0 +1,634 @@
+//! Pictures for a song, drawn by a stable-diffusion.cpp process (`acemusic::pictures`).
+//!
+//! The process exists only while it draws and one picture is drawn at a time. Songs come
+//! first: a picture waits while the models work, and when a song, a Studio task or a
+//! benchmark starts, the picture being drawn is given up and drawn again afterwards.
+//! The music models stay loaded throughout.
+//!
+//! A song keeps its pictures in `pictures/`, listed in `pictures/pictures.json`. Drawing
+//! never changes the cover; choosing a picture copies it to where an uploaded cover goes.
+use super::{
+    App, api::Reply, new_id, saved_settings, store::now, store::write_json, write_settings,
+};
+use acemusic::{
+    fetch::{Cancelled, Progress},
+    pictures::{self, Drawing},
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::{Child, ChildStdout, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+const FOLDER: &str = "pictures";
+const LIST: &str = "pictures.json";
+
+#[derive(Default)]
+pub(super) struct Pictures(Mutex<State>);
+
+#[derive(Default)]
+struct State {
+    install: Option<Install>,
+    drawing: Option<Task>,
+    /// Why the last drawing of a song ended early: song ID and message.
+    failed: Option<(String, String)>,
+}
+
+struct Install {
+    model: String,
+    progress: Progress,
+    cancel: Arc<AtomicBool>,
+    status: &'static str,
+    error: Option<String>,
+}
+
+struct Task {
+    song: String,
+    total: usize,
+    done: usize,
+    part: f64,
+    cancelled: bool,
+    /// The running process. Taking it out and stopping it is how a picture is interrupted.
+    child: Option<Child>,
+}
+
+impl Task {
+    fn interrupt(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.part = 0.0;
+    }
+}
+
+impl Pictures {
+    /// Free the GPU for work that comes first. The caller has already marked that work as
+    /// running, so the picture is not started again before it ends.
+    pub(super) fn make_way(&self) {
+        if let Some(task) = &mut self.0.lock().unwrap().drawing {
+            task.interrupt();
+        }
+    }
+
+    /// The service is closing.
+    pub(super) fn stop(&self) {
+        let mut state = self.0.lock().unwrap();
+        if let Some(install) = &state.install {
+            install.cancel.store(true, Ordering::Release);
+        }
+        if let Some(task) = &mut state.drawing {
+            task.cancelled = true;
+            task.interrupt();
+        }
+    }
+}
+
+fn models_root(app: &App) -> Result<PathBuf> {
+    Ok(PathBuf::from(
+        app.settings.lock().unwrap()["models"]
+            .as_str()
+            .context("Missing models directory")?,
+    ))
+}
+
+fn valid_name(name: &str) -> bool {
+    name.len() == 12 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The part of `/api/sessions/{id}/` that names a picture route.
+pub(super) fn valid_action(action: &str) -> bool {
+    match action.strip_prefix(FOLDER) {
+        Some("" | "/cancel" | "/original") => true,
+        Some(rest) => rest
+            .strip_prefix('/')
+            .and_then(|rest| {
+                rest.strip_suffix(".jpg")
+                    .or_else(|| rest.strip_suffix("/use"))
+                    .or_else(|| rest.strip_suffix("/delete"))
+            })
+            .is_some_and(valid_name),
+        None => false,
+    }
+}
+
+/// The model drawings use when a request names none: the chosen one while it is installed,
+/// else any installed one, else the recommended one.
+fn chosen(models: &Path) -> String {
+    let saved = saved_settings()["picture_model"]
+        .as_str()
+        .filter(|id| pictures::model(id).is_ok())
+        .map(String::from);
+    let ready = |id: &str| pictures::model(id).is_ok_and(|model| model.present(models));
+    if let Some(id) = saved.as_ref().filter(|id| ready(id)) {
+        return id.clone();
+    }
+    if ready(pictures::recommended()) {
+        return pictures::recommended().into();
+    }
+    pictures::catalog()
+        .models
+        .keys()
+        .find(|id| ready(id))
+        .cloned()
+        .or(saved)
+        .unwrap_or_else(|| pictures::recommended().into())
+}
+
+/// What this computer can draw with, for the page and the command line.
+pub(super) fn overview(app: &App) -> Result<Value> {
+    let root = models_root(app)?;
+    let models = pictures::catalog()
+        .models
+        .iter()
+        .map(|(id, model)| {
+            Ok(json!({
+                "id": id,
+                "name": model.name,
+                "license": model.license,
+                "page": model.page,
+                "terms": model.terms,
+                "recommended": model.recommended,
+                "size": model.size(),
+                "download": pictures::download_bytes(id, &root)?,
+                "installed": model.present(&root),
+            }))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let reason = pictures::unsupported();
+    let state = app.pictures.0.lock().unwrap();
+    Ok(json!({
+        "supported": reason.is_none(),
+        "reason": reason,
+        "engine": pictures::engine().is_some(),
+        "model": chosen(&root),
+        "models": models,
+        "styles": pictures::STYLES,
+        "install": state.install.as_ref().map(|install| json!({
+            "model": install.model,
+            "status": install.status,
+            "error": install.error,
+            "checking": install.progress.checking,
+            "bytes": install.progress.bytes,
+            "bytes_done": install.progress.bytes_done,
+        })),
+        "drawing": state.drawing.as_ref().map(|task| &task.song),
+    }))
+}
+
+/// `POST /api/pictures`: `install` fetches a model, `cancel` stops that, `model` chooses
+/// among the installed ones.
+pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
+    let root = models_root(app)?;
+    if data["cancel"] == true {
+        if let Some(install) = &app.pictures.0.lock().unwrap().install {
+            install.cancel.store(true, Ordering::Release);
+        }
+    } else if let Some(id) = data["install"].as_str() {
+        start_install(app, id, root)?;
+    } else if let Some(id) = data["model"].as_str() {
+        ensure!(
+            pictures::model(id)?.present(&root),
+            "Download this model first"
+        );
+        write_settings(&json!({"picture_model": id}))?;
+    } else {
+        bail!("Give install, cancel or model");
+    }
+    overview(app)
+}
+
+fn start_install(app: &Arc<App>, id: &str, root: PathBuf) -> Result<()> {
+    pictures::model(id)?;
+    if let Some(reason) = pictures::unsupported() {
+        bail!(reason);
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut state = app.pictures.0.lock().unwrap();
+        if state
+            .install
+            .as_ref()
+            .is_some_and(|install| install.status == "running")
+        {
+            bail!("A picture model is already being downloaded");
+        }
+        state.install = Some(Install {
+            model: id.into(),
+            progress: Progress::default(),
+            cancel: cancel.clone(),
+            status: "running",
+            error: None,
+        });
+    }
+    let app = app.clone();
+    let id = id.to_owned();
+    std::thread::spawn(move || {
+        let result = pictures::install(&id, &root, &cancel, &mut |progress| {
+            if let Some(install) = &mut app.pictures.0.lock().unwrap().install {
+                install.progress = progress.clone();
+            }
+        });
+        if result.is_ok()
+            && let Err(error) = write_settings(&json!({"picture_model": id}))
+        {
+            eprintln!("Could not save the picture model: {error:#}");
+        }
+        if let Some(install) = &mut app.pictures.0.lock().unwrap().install {
+            (install.status, install.error) = match result {
+                Ok(()) => ("complete", None),
+                Err(error) if error.is::<Cancelled>() => ("cancelled", None),
+                Err(error) => ("failed", Some(format!("{error:#}"))),
+            };
+        }
+    });
+    Ok(())
+}
+
+fn list(folder: &Path) -> Vec<Value> {
+    fs::read(folder.join(LIST))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// The song's pictures, the running drawing and a suggestion for the next one.
+fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
+    let job = app.store.lock().unwrap().get(id)?;
+    let words = |key: &str| job.options[key].as_str().unwrap_or_default();
+    let title = job.public()["song"]["title"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let scene = pictures::suggest(&title, words("caption"), words("lyrics"), turn);
+    let mut drawn = list(&app.root.join(id).join(FOLDER));
+    for picture in &mut drawn {
+        let name = picture["name"].as_str().unwrap_or_default();
+        picture["url"] = json!(format!("/api/sessions/{id}/pictures/{name}.jpg"));
+    }
+    let mut value = json!({
+        "suggestion": {
+            "scene": {"en": scene.en, "zh": scene.zh},
+            "style": pictures::style_for(words("caption")),
+        },
+        "pictures": drawn,
+        "used": job.song["cover_picture"],
+        "custom": job.song["cover_upload"].is_string(),
+        "status": "idle",
+    });
+    let state = app.pictures.0.lock().unwrap();
+    if let Some(task) = state.drawing.as_ref().filter(|task| task.song == id) {
+        value["status"] = json!(if task.child.is_some() {
+            "drawing"
+        } else {
+            "waiting"
+        });
+        value["done"] = json!(task.done);
+        value["total"] = json!(task.total);
+        value["progress"] = json!((task.done as f64 + task.part) / task.total as f64);
+    } else if let Some((_, error)) = state.failed.as_ref().filter(|(song, _)| song == id) {
+        value["error"] = json!(error);
+    }
+    Ok(value)
+}
+
+pub(super) fn route(
+    app: &Arc<App>,
+    method: &str,
+    id: &str,
+    action: &str,
+    turn: usize,
+    data: &Value,
+) -> Result<Reply> {
+    let folder = app.root.join(id).join(FOLDER);
+    let rest = action
+        .strip_prefix(FOLDER)
+        .unwrap_or_default()
+        .trim_start_matches('/');
+    if method == "GET" {
+        if let Some(name) = rest.strip_suffix(".jpg") {
+            let path = folder.join(format!("{name}.jpg"));
+            ensure!(path.is_file(), "Not found");
+            return Ok(Reply::file(path, "image/jpeg", false));
+        }
+        ensure!(rest.is_empty(), "Not found");
+        return Reply::json(song_state(app, id, turn)?);
+    }
+    // Every change below is for a song of the library.
+    app.store.lock().unwrap().get(id)?;
+    match rest.split_once('/').unwrap_or((rest, "")) {
+        ("", "") => start(app, id, data)?,
+        ("cancel", "") => {
+            if let Some(task) = &mut app.pictures.0.lock().unwrap().drawing
+                && task.song == id
+            {
+                task.cancelled = true;
+                task.interrupt();
+            }
+        }
+        ("original", "") => app.set_cover(id, None, None)?,
+        (name, "use") => {
+            let bytes = fs::read(folder.join(format!("{name}.jpg"))).context("Not found")?;
+            app.set_cover(id, Some(("jpg", &bytes)), Some(name))?;
+        }
+        (name, "delete") => {
+            let _admission = app.admission.lock().unwrap();
+            let mut drawn = list(&folder);
+            drawn.retain(|picture| picture["name"] != name);
+            write_json(&folder.join(LIST), &drawn)?;
+            let _ = fs::remove_file(folder.join(format!("{name}.jpg")));
+        }
+        _ => bail!("Not found"),
+    }
+    Reply::json(song_state(app, id, turn)?)
+}
+
+/// One picture of a request, as it is recorded beside the song.
+struct Plan {
+    scene: String,
+    prompt: String,
+    seed: u32,
+}
+
+fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
+    let root = models_root(app)?;
+    let job = app.store.lock().unwrap().get(id)?;
+    let words = |key: &str| job.options[key].as_str().unwrap_or_default();
+    let model = match &data["model"] {
+        Value::Null => chosen(&root),
+        value => value
+            .as_str()
+            .context("model must be the ID of a picture model")?
+            .to_owned(),
+    };
+    if let Some(reason) = pictures::unsupported() {
+        bail!(reason);
+    }
+    let name = &pictures::model(&model)?.name;
+    ensure!(
+        pictures::engine().is_some() && pictures::model(&model)?.present(&root),
+        "Download {name} first"
+    );
+    let style = data["style"]
+        .as_str()
+        .unwrap_or_else(|| pictures::style_for(words("caption")))
+        .to_owned();
+    ensure!(
+        pictures::STYLES.contains(&style.as_str()),
+        "Unknown style: {style}"
+    );
+    let count = match &data["count"] {
+        Value::Null => 4,
+        value => value
+            .as_u64()
+            .filter(|count| (1..=8).contains(count))
+            .context("count must be a number from 1 to 8")?,
+    } as usize;
+    let (width, height) = match data["shape"].as_str().unwrap_or("square") {
+        "square" => (1024, 1024),
+        "wide" => (1280, 720),
+        "tall" => (720, 1280),
+        other => bail!("Unknown shape: {other}"),
+    };
+    let described: String = data["scene"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    ensure!(
+        described.chars().count() <= 600,
+        "Describe the picture in 600 characters or fewer"
+    );
+    let title = job.public()["song"]["title"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let seed = data["seed"].as_u64().map(|seed| seed as u32);
+    // Square pictures are covers to choose from. The other shapes are for a music video and
+    // follow the song.
+    let scenes: Vec<String> = match described.trim() {
+        "" if width == height => (0..count)
+            .map(|turn| pictures::suggest(&title, words("caption"), words("lyrics"), turn))
+            .map(|scene| scene.en.clone())
+            .collect(),
+        "" => {
+            let along = pictures::along(&title, words("caption"), words("lyrics"), count);
+            let scenes = along.iter().map(|scene| scene.en.clone());
+            scenes.cycle().take(count).collect()
+        }
+        text => vec![text.to_owned(); count],
+    };
+    let mut plans: VecDeque<Plan> = scenes
+        .into_iter()
+        .enumerate()
+        .map(|(index, scene)| {
+            Plan {
+                prompt: pictures::compose(&style, &scene, words("caption"))
+                    .expect("the style was checked"),
+                scene,
+                // 31 bits, which the engine reads as a positive number.
+                seed: seed.map_or_else(rand::random::<u32>, |seed| seed.wrapping_add(index as u32))
+                    & 0x7fff_ffff,
+            }
+        })
+        .collect();
+    {
+        let mut state = app.pictures.0.lock().unwrap();
+        ensure!(
+            state.drawing.is_none(),
+            "Wait for the pictures being drawn to finish"
+        );
+        state.failed = None;
+        state.drawing = Some(Task {
+            song: id.into(),
+            total: count,
+            done: 0,
+            part: 0.0,
+            cancelled: false,
+            child: None,
+        });
+    }
+    let app = app.clone();
+    let song = id.to_owned();
+    // Pictures asked for together stay together in a music video.
+    let batch = new_id()[..12].to_owned();
+    std::thread::spawn(move || {
+        let folder = app.root.join(&song).join(FOLDER);
+        let result = (|| -> Result<()> {
+            fs::create_dir_all(&folder)?;
+            while let Some(plan) = plans.pop_front() {
+                let name = new_id()[..12].to_owned();
+                let drawing = Drawing {
+                    model: &model,
+                    prompt: &plan.prompt,
+                    width,
+                    height,
+                    seed: plan.seed,
+                    output: &folder.join(format!("{name}.part.jpg")),
+                };
+                let drawn = draw(&app, &drawing, &root);
+                if !matches!(drawn, Ok(true)) {
+                    let _ = fs::remove_file(drawing.output);
+                    return drawn.map(|_| ());
+                }
+                let _admission = app.admission.lock().unwrap();
+                fs::rename(drawing.output, folder.join(format!("{name}.jpg")))?;
+                let mut drawn = list(&folder);
+                drawn.insert(
+                    0,
+                    json!({"name": name, "scene": plan.scene, "style": style, "model": model,
+                        "seed": plan.seed, "batch": batch, "width": width, "height": height, "created": now()}),
+                );
+                write_json(&folder.join(LIST), &drawn)?;
+                if let Some(task) = &mut app.pictures.0.lock().unwrap().drawing {
+                    task.done += 1;
+                    task.part = 0.0;
+                }
+            }
+            Ok(())
+        })();
+        let mut state = app.pictures.0.lock().unwrap();
+        state.drawing = None;
+        if let Err(error) = result {
+            eprintln!("Drawing a picture: {error:#}");
+            state.failed = Some((song, format!("{error:#}")));
+        }
+    });
+    Ok(())
+}
+
+/// Whether nothing that comes first is using the models.
+fn idle(app: &App) -> bool {
+    !app.assigned.load(Ordering::Acquire)
+        && app.separations.idle()
+        && !app.profiles.lock().unwrap().active()
+        && app.info.lock().unwrap()["readiness"] != "warming"
+}
+
+/// Draw one picture, as often as it takes. False when the request was cancelled.
+fn draw(app: &App, drawing: &Drawing, models: &Path) -> Result<bool> {
+    let steps = pictures::model(drawing.model)?.steps;
+    loop {
+        // Free memory is read right before each start: a song may have changed it.
+        let hardware = idle(app).then(acemusic::hardware::detect);
+        let output = {
+            // Checked and started under one lock: `make_way` either finds the process or
+            // is called after its caller made `idle` false.
+            let mut state = app.pictures.0.lock().unwrap();
+            let task = state.drawing.as_mut().context("No drawing")?;
+            if task.cancelled || app.closing.load(Ordering::Acquire) {
+                return Ok(false);
+            }
+            match hardware.filter(|_| idle(app)) {
+                None => None,
+                Some(hardware) => {
+                    let mut child = pictures::command(drawing, models, &hardware)?
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null())
+                        .spawn()
+                        .context("The picture engine could not be started")?;
+                    let output = child.stdout.take();
+                    task.child = Some(child);
+                    output
+                }
+            }
+        };
+        let Some(output) = output else {
+            std::thread::sleep(Duration::from_millis(200));
+            continue;
+        };
+        let errors = follow(app, output, steps);
+        let child = {
+            let mut state = app.pictures.0.lock().unwrap();
+            state.drawing.as_mut().and_then(|task| task.child.take())
+        };
+        // An interrupted process was already taken: wait for the turn again, or stop.
+        let Some(mut child) = child else {
+            continue;
+        };
+        let status = child.wait()?;
+        if status.success() && fs::metadata(drawing.output).is_ok_and(|file| file.len() > 0) {
+            return Ok(true);
+        }
+        bail!(
+            "The picture could not be drawn: {}",
+            errors.unwrap_or_else(|| status.to_string())
+        );
+    }
+}
+
+/// Read the process's output to its end, keeping the page's progress and the last error.
+fn follow(app: &App, mut output: ChildStdout, steps: u32) -> Option<String> {
+    let mut error = None;
+    let mut line = Vec::new();
+    let mut done = None;
+    let mut buffer = [0; 4096];
+    while let Ok(count) = output.read(&mut buffer) {
+        if count == 0 {
+            break;
+        }
+        for &byte in &buffer[..count] {
+            // Progress bars redraw one line. A bar can arrive without its end, so what is
+            // held is also looked at after every read.
+            if matches!(byte, b'\n' | b'\r') {
+                let text = String::from_utf8_lossy(&line);
+                if let Some(message) = text.strip_prefix("[E] ") {
+                    let message = message.split(" --- ").next().unwrap_or(message);
+                    error = Some(message.chars().take(300).collect());
+                }
+                done = pictures::step(&text, steps).or(done);
+                line.clear();
+            } else if line.len() < 4096 {
+                line.push(byte);
+            }
+        }
+        done = pictures::step(&String::from_utf8_lossy(&line), steps).or(done);
+        if let Some(done) = done
+            && let Some(task) = &mut app.pictures.0.lock().unwrap().drawing
+        {
+            // Reading the text and the last decoding take a share of the time too.
+            task.part = 0.15 + 0.7 * f64::from(done) / f64::from(steps);
+        }
+    }
+    error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_picture_routes_exist() {
+        for action in [
+            "pictures",
+            "pictures/cancel",
+            "pictures/original",
+            "pictures/0123456789ab.jpg",
+            "pictures/0123456789ab/use",
+            "pictures/0123456789ab/delete",
+        ] {
+            assert!(valid_action(action), "{action}");
+        }
+        for action in [
+            "pictures/",
+            "pictures/../x.jpg",
+            "pictures/pictures.json",
+            "pictures/0123456789AB.jpg",
+            "pictures/0123456789ab/cover",
+            "picturesque",
+        ] {
+            assert!(!valid_action(action), "{action}");
+        }
+    }
+}

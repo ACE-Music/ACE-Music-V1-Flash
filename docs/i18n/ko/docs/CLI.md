@@ -19,6 +19,7 @@
 - [일시 중지, 재개, 중지, 다시 생성](#pause-continue-stop-regenerate)
 - [커버](#covers)
 - [스템](#stems)
+- [아트워크](#artwork)
 - [서비스](#the-service)
 - [모델과 이 컴퓨터](#models-and-this-computer)
 - [속도 측정](#measure-speed)
@@ -261,6 +262,21 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환합니다. `--again`을 붙이거나 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하며 이전 스템은 남습니다. `--json`은 스템, 구간, 소요 시간을 출력합니다. 페이지의 [스튜디오](APP.md#the-studio)에서도 같은 스템을 열 수 있습니다.
+
+<a id="artwork"></a>
+
+## 아트워크
+
+`picture`는 이 컴퓨터의 그림 모델로 라이브러리 곡의 아트워크를 그리고 곡과 함께 보관합니다. 모델과 요구 사항은 [아트워크](APP.md#artwork)를 참고하세요.
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+```
+
+`--style`과 `--scene`을 생략하면 곡에 맞춰 고릅니다. `--shape wide`와 `--shape tall`은 뮤직비디오용 그림을 그립니다. 곡을 만드는 동안에는 기다립니다. `--cancel`은 그리기를 멈춥니다. `--json`은 그림마다 장면, 시드, 파일을 출력합니다.
 
 <a id="the-service"></a>
 

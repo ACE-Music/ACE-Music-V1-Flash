@@ -31,6 +31,7 @@ Commands:
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
   separate    Split a library song into stems with an audio.cpp separation model
+  picture     Draw artwork for a library song with an image model on this computer
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
   stop        Stop a song; keep models loaded (use service stop to exit the service)
@@ -538,6 +539,37 @@ Options:
   -h, --help             Print help
 
 Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output.
+```
+
+<a id="picture"></a>
+
+## picture
+
+```text
+Draw artwork for a library song with an image model on this computer
+
+Usage: acemusic picture [OPTIONS] [song]
+
+Arguments:
+  [song]  Song ID, unique ID prefix or exact title
+
+Options:
+      --json               Print one JSON result
+  -q, --quiet              Suppress progress on stderr
+      --style <style>      Style of the pictures; see --list. Default: one that suits the song
+      --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics
+      --count <count>      How many pictures, 1 to 8 [default: 4]
+      --shape <shape>      Picture shape [default: square] [possible values: square, wide, tall]
+      --model <model>      Installed image model ID; see --list
+      --seed <seed>        Seed of the first picture
+  -o, --output <output>    Folder to save the pictures in
+      --use                Make the first picture the song's artwork
+      --list               List image models, their licenses and the styles
+      --install <install>  Download an image model by ID
+      --cancel             Stop drawing for this song
+  -h, --help               Print help
+
+Pictures stay with the song; choose among them with Change artwork in the page. Songs come first: a drawing waits while a song is made. Each model's license applies to its pictures.
 ```
 
 <a id="ps"></a>
