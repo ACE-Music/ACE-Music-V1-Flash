@@ -49,6 +49,10 @@ main { min-height:0 }
 .body > .lead + * { margin-top:40px }
 .nav { display:flex; align-items:center; gap:16px; padding:16px 32px; border-top:1px solid var(--line) }
 
+.news > li { padding:20px 0; border-top:1px solid var(--line) }
+.news > li:last-child { border-bottom:1px solid var(--line) }
+.news p { color:var(--dim); margin-top:6px }
+
 /* Controls: white for the way forward, an outline for everything else. */
 button,input { font:inherit; color:inherit }
 .primary,.secondary { height:40px; padding:0 22px; border-radius:20px; cursor:pointer; white-space:nowrap; font-size:14px }

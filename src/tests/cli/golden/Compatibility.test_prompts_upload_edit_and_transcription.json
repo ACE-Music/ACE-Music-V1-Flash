@@ -197,8 +197,8 @@
   ],
   "returncode": 1,
   "stdout": {
-   "sha256": "b2a8300eeb2a3125016ef34d2b4e535ee8744cc68bd0d85737316010d81e3559",
-   "bytes": 822
+   "sha256": "d94158039a869560a41b5db0e8843b8f02fb755a7cbddc97eb2771bd782429b6",
+   "bytes": 926
   },
   "writes": []
  }

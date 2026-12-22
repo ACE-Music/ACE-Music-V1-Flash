@@ -270,6 +270,11 @@ class StepPipeline(WholeSong):
                 request, session.options["seed"], session.cancelled.is_set, progress=session.dit_progress
             )
         return step15.decode(
-            self.pipe, self.params, request, session.options["seed"], session.cancelled.is_set,
+            self.pipe,
+            self.params,
+            request,
+            session.options["seed"],
+            session.cancelled.is_set,
             progress=session.dit_progress,
+            staged=self.staged,
         )

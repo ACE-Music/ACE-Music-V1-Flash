@@ -423,6 +423,7 @@ pub fn onboarding(running: bool) -> Value {
     });
     serde_json::json!({
         "running": running,
+        "version": acemusic::update::CURRENT,
         "audio_models": crate::audio_models::cards(),
         "rankings_date": crate::audio_catalog::rankings_date(),
         "audio_pin": acemusic::audio_install::PIN,
@@ -436,6 +437,7 @@ pub fn onboarding(running: bool) -> Value {
                 settings["sheetsage2"] == serde_json::json!(std::path::Path::new(folder).join("sheetsage2"))),
             "launch": settings["launch"],
             "onboarded": settings["onboarded"] == true,
+            "news_seen": settings["news_seen"],
             "language": settings[crate::menu_text::SETTING],
         },
         "models": models,
@@ -446,7 +448,12 @@ pub use acemusic::settings::checked_launch;
 
 /// Save what the setup page chose and mark setup as done.
 pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Result<()> {
-    let mut values = serde_json::json!({"launch": checked_launch(launch)?, "onboarded": true});
+    let mut values = serde_json::json!({
+        "launch": checked_launch(launch)?,
+        "onboarded": true,
+        // Someone who has just been through setup needs no introduction to this version.
+        "news_seen": acemusic::update::CURRENT,
+    });
     let folder = models.filter(|text| !text.trim().is_empty());
     if launch["model"] == "audiocpp" && folder.is_none() {
         bail!("Choose an audio.cpp model directory first");

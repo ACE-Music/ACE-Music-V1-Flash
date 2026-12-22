@@ -246,6 +246,14 @@ fn onboarding_state(
     Ok(launch::onboarding(state.probe().unwrap_or(false)))
 }
 
+/// The page introduced this version; the next start goes straight to the music.
+#[tauri::command]
+fn news_seen(window: tauri::WebviewWindow) -> Result<(), String> {
+    require_launcher(&window)?;
+    acemusic::settings::merge(&serde_json::json!({"news_seen": acemusic::update::CURRENT}))
+        .map_err(|error| error.to_string())
+}
+
 /// What a models folder holds, and what would be loaded for a wanted precision.
 #[tauri::command]
 fn inspect_models(
@@ -399,6 +407,7 @@ fn main() {
             open_studio,
             set_language,
             onboarding_state,
+            news_seen,
             inspect_models,
             pick_folder,
             apply_setup,

@@ -6,6 +6,21 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## 0.3.4
+
+- After an update, the desktop app shows once what is new before it starts.
+- Select several songs in the library, with Shift+click for a range, and delete them together.
+- After regenerating from a point, loop the seconds around the cut and switch between the new take and the original. A retake without a score can also use the duration on the left.
+- On iPhone and iPad, songs play in Safari when the ring/silent switch is set to silent.
+- When preparing a model's environment fails, Setup shows the last lines the installer printed instead of saying the download did not finish, and keeps them in `setup.log`.
+- ACE-Step 1.5 on PyTorch decodes long songs in 10-second tiles. In staged mode it releases the DiT first, and CUDA now honors that mode when low-VRAM mode is off.
+- Text typed about a song is saved to that song, even when you open another one while typing.
+- **Save as a new version** in the Studio keeps the notes you hear when a track plays its MIDI.
+- MIDI files that start faster than 120 BPM keep their tempo, and covers read scores that write `K:D minor` or `Q:60`.
+- On Linux and macOS, streaming passes audio between ACE Music's processes in shared memory instead of temporary files. Set `ACEMUSIC_AUDIO_IPC=file` to go back to files.
+- Flash runs faster on the Moore Threads MTT S5000, and the [setup guide](MUSA.md) and measurements are updated.
+- The manual SheetSage2 steps name the revisions that work together, and the check says how to fix a folder that has another one.
+
 ## 0.3.3
 
 - **The Studio** splits any finished song in the library into stems and lets you work on them. Choose from HTDemucs (4 or 6 stems), BS-RoFormer, Mel-Band RoFormer, DBS (music, speech and effects) and DeFormer (12 stems). Then transcribe a track to MIDI and edit it in a piano roll, transcribe the vocal's lyrics, change the vocal's voice, or replace it with synthesized singing on new words. Export a track, the mix or the notes, or save the result as a new song. The models run through audio.cpp; install them from Setup, where each one shows its license. See [The Studio](APP.md#the-studio).

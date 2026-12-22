@@ -220,6 +220,14 @@
         </div></details>
       </div>
       <div class="library-tools">
+        <button type="button" id="select-mode" class="quiet" aria-pressed="false" data-i18n="library.select">选择</button>
+        <div id="bulk-bar" class="bulk-bar" hidden>
+          <span id="bulk-count" role="status"></span>
+          <button type="button" id="bulk-select-all" class="quiet" data-i18n="library.select_all">全选</button>
+          <button type="button" id="bulk-deselect" class="quiet" data-i18n="library.deselect_all">取消全选</button>
+          <button type="button" id="bulk-delete" class="quiet"></button>
+          <button type="button" id="bulk-exit" data-i18n="library.exit_selection">完成</button>
+        </div>
         <input id="history-query" dir="auto" type="search" data-i18n-attr="placeholder:history.search;aria-label:history.search">
         <div class="library-filters">
         <select id="playlist-filter" data-i18n-attr="aria-label:library.playlist"></select>
@@ -285,9 +293,15 @@
           <div class="retake">
             <label><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
             <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
+            <label><input id="retake-use-duration" type="checkbox"><span data-i18n="retake.use_duration">使用左侧时长</span></label>
             <button id="retake" disabled data-i18n="retake.button">从切点重新生成</button>
           </div>
         </details>
+        <div id="compare" class="compare" hidden>
+          <button type="button" id="compare-loop" class="quiet" aria-pressed="false" data-i18n="compare.loop">循环切点</button>
+          <button type="button" id="compare-switch" data-i18n="compare.this">这一版</button>
+          <span id="compare-status" role="status"></span>
+        </div>
       </div>
 
       <details class="fold" id="score-panel" open>

@@ -36,6 +36,8 @@ function go(step) {
   const index = STEPS.indexOf(step);
   reached = Math.max(reached, index);
   const launching = step === 'launch';
+  $('page-news').hidden = true;
+  $('steps').hidden = false;
   STEPS.forEach((name, position) => {
     $(`page-${name}`).hidden = name !== step;
     const entry = document.querySelector(`#steps [data-step="${name}"]`);
@@ -45,6 +47,48 @@ function go(step) {
     entry.querySelector('button').disabled = launching || position > reached || name === 'launch';
   });
   $(`page-${step}`).querySelector('.body').scrollTop = 0;
+}
+
+// ---- what is new: once after an update, before the service starts ----
+
+// The version the texts below describe. A release with nothing to show leaves them as they
+// are, and its first start then goes straight on.
+const NEWS = { version: '0.3.4', items: ['studio', 'library', 'retake', 'playback'] };
+let news = null;
+
+/** The version to introduce: only after an update, never on a first setup or a second start. */
+function newsFor(state) {
+  return state.settings.onboarded && state.version === NEWS.version && state.settings.news_seen !== state.version
+    ? state.version : null;
+}
+
+function showNews(version = news) {
+  news = version;
+  if (!news) return;
+  for (const name of STEPS) $(`page-${name}`).hidden = true;
+  $('steps').hidden = true;
+  $('page-news').hidden = false;
+  $('news-title').textContent = t('news.title', { version: news });
+  $('news-list').replaceChildren(...NEWS.items.map((item) => {
+    const row = element('li', '', '');
+    row.append(element('h2', '', t(`news.${item}.title`)), element('p', '', t(`news.${item}.text`)));
+    return row;
+  }));
+}
+
+async function leaveNews(next) {
+  news = null;
+  // Not being able to save this only means the page is shown once more.
+  await invoke('news_seen').catch(() => {});
+  await next();
+}
+$('news-continue').addEventListener('click', () => leaveNews(start).catch((error) => showError(String(error))));
+$('news-setup').addEventListener('click', () => leaveNews(showWizard).catch((error) => showError(String(error))));
+
+/** Start the service with the saved choices, or go to it when it already runs. */
+async function start() {
+  reached = STEPS.length - 1;
+  await begin('begin_setup');
 }
 
 // ---- launch: the environment setup and the service start ----
@@ -155,6 +199,7 @@ function applyLanguage() {
   $('token').placeholder = t('download.token');
   $('sheetsage2').title = t('models.sheet');
   $('models').placeholder = t('models.placeholder');
+  showNews();
   if (onboarding) {
     for (const tile of document.querySelectorAll('.package-tile')) tile.refresh();
     catalogText();
@@ -1245,9 +1290,10 @@ applyLanguage();
     if (Object.hasOwn(STRINGS, saved ?? '') && saved !== language) setLanguage(saved);
     if (['#setup', '#models'].includes(location.hash) || (!state.running && !state.settings.onboarded)) {
       await showWizard();
+    } else if (newsFor(state)) {
+      showNews(newsFor(state));
     } else {
-      reached = STEPS.length - 1;
-      await begin('begin_setup');
+      await start();
     }
   } catch (error) {
     showError(String(error));

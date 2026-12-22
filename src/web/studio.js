@@ -64,6 +64,18 @@ export function stemGains(tracks, source) {
   });
 }
 
+/** How a save keeps what is heard. MIDI notes cannot go through the stem mix. */
+export function saveChoice(tracks, gains) {
+  const heard = [];
+  tracks.forEach((track, index) => {
+    const volume = Math.min(2, Number(gains[index]) || 0);
+    if (volume > 0) heard.push({name: track.name, volume, midi: track.mode === "midi" && track.notes?.length > 0});
+  });
+  if (!heard.length) return {kind: "empty"};
+  if (heard.some((track) => track.midi)) return {kind: "rendered"};
+  return {kind: "stems", tracks: heard.map(({name, volume}) => ({name, volume}))};
+}
+
 /** A 16-bit PCM WAV file of planar float channels. */
 export function encodeWav(channels, rate) {
   const count = channels.length, length = channels[0].length;
@@ -435,6 +447,7 @@ export class Studio {
   async open(song) {
     this.close(false);
     this.id = song.id; this.title = song.song?.title || song.id.slice(0, 8);
+    this.workspace = song.song?.workspace || "default";
     this.bpm = Number(song.options?.bpm || song.input?.bpm) || 0;
     $("studio-title").textContent = this.title;
     $("studio").hidden = false;
@@ -957,10 +970,8 @@ export class Studio {
 
   // A Studio mix becomes a new song in the library: the tracks heard now, at their volumes.
   async saveVersion() {
-    const gains = stemGains(this.tracks, "stems");
-    const tracks = this.tracks.map((track, i) => ({name: track.name, volume: Math.min(2, gains[i])}))
-      .filter((track) => track.volume > 0);
-    if (!tracks.length) return this.status(t("studio.nothing_selected"));
+    const choice = saveChoice(this.tracks, stemGains(this.tracks, "stems"));
+    if (choice.kind === "empty") return this.status(t("studio.nothing_selected"));
     // One save at a time; the button says it is working until the song is in the library.
     const button = $("studio-save-version");
     if (button.disabled) return;
@@ -968,14 +979,25 @@ export class Studio {
     button.classList.add("busy");
     this.status(t("studio.saving"), true);
     try {
-      const song = await request(`/api/sessions/${this.id}/stems/save`, {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({tracks})});
+      const song = choice.kind === "rendered" ? await this.uploadHeard() : await request(`/api/sessions/${this.id}/stems/save`, {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({tracks: choice.tracks})});
       const title = song.song?.title || song.id.slice(0, 8);
-      const notesHeard = this.tracks.some((track, i) => gains[i] > 0 && track.mode === "midi");
-      this.status(t(notesHeard ? "studio.saved_audio_only" : "studio.saved", {title}));
+      this.status(t("studio.saved", {title}));
       document.dispatchEvent(new CustomEvent("library-changed"));
     } catch (error) { this.status(error.message); }
     finally { button.disabled = false; button.classList.remove("busy"); }
+  }
+
+  async uploadHeard() {
+    const mix = await this.renderHeard();
+    const response = await fetch("/api/library/upload", {method: "POST", body: mix.bytes, headers: {
+      "Content-Type": "audio/wav",
+      "X-Filename": encodeURIComponent(`${this.title || "mix"}.wav`),
+      "X-Workspace": encodeURIComponent(this.workspace || "default"),
+    }});
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(serverText(body.error || response.statusText));
+    return body;
   }
 
   setSource(source) {
@@ -1521,12 +1543,11 @@ export class Studio {
 
   // ---- Export ----
 
-  async exportMix() {
+  async renderHeard() {
     const gains = stemGains(this.tracks, "stems");
     const chosen = this.tracks.filter((_, i) => gains[i] > 0);
-    if (!chosen.length) return this.status(t("studio.nothing_selected"));
-    this.status(t("studio.rendering"), true);
-    const first = this.tracks[0].buffer;
+    const first = this.tracks[0]?.buffer;
+    if (!first || !chosen.length) throw new Error(t("studio.nothing_selected"));
     const offline = new OfflineAudioContext(2, first.length, first.sampleRate);
     this.tracks.forEach((track, i) => {
       if (!gains[i]) return;
@@ -1553,8 +1574,18 @@ export class Studio {
     const peak = channels.reduce((m, data) => data.reduce((a, v) => Math.max(a, Math.abs(v)), m), 0);
     if (peak > 1) channels.forEach((data) => { for (let i = 0; i < data.length; i++) data[i] /= peak; });
     const part = chosen.length === this.tracks.length ? t("studio.all_stems") : chosen.map((track) => track.name).join("+");
-    download(fileName(this.title, part, "wav"), encodeWav(channels, rendered.sampleRate), "audio/wav");
-    this.status(peak > 1 ? t("studio.exported_normalized") : t("studio.exported"));
+    return {bytes: encodeWav(channels, rendered.sampleRate), peak, part};
+  }
+
+  async exportMix() {
+    const gains = stemGains(this.tracks, "stems");
+    if (!this.tracks.some((_, i) => gains[i] > 0)) return this.status(t("studio.nothing_selected"));
+    this.status(t("studio.rendering"), true);
+    try {
+      const mix = await this.renderHeard();
+      download(fileName(this.title, mix.part, "wav"), mix.bytes, "audio/wav");
+      this.status(mix.peak > 1 ? t("studio.exported_normalized") : t("studio.exported"));
+    } catch (error) { this.status(error.message); }
   }
 
   exportScore(kind) {

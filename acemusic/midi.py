@@ -82,7 +82,8 @@ def read(data, limit=200_000):
                 offset += size
                 items.append((tick, high, channel, *values))
         tracks.append((name, items))
-    tempos.sort()
+    # Keep changes at the same tick in file order, after the default at tick zero.
+    tempos.sort(key=lambda change: change[0])
 
     def seconds(tick):
         # Walk the tempo map; files from transcription models carry one or a few tempos.

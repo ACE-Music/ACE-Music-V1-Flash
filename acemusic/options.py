@@ -53,19 +53,22 @@ def score_metas(abc: str) -> dict:
     """Key, metre and tempo of an ABC score, written the way the plan writes them.
 
     The plan spells keys as "B♭ major" or "F# minor", gives the metre as its numerator and the
-    tempo in quarter notes per minute. A header the plan has no spelling for is left out.
+    tempo in quarter notes per minute. A header the plan has no spelling for is left out. The
+    key's mode may stand apart ("K:D minor") and the tempo may name its note value ("Q:3/8=180")
+    or stand alone in quarter notes ("Q:60"), as the song page reads them; a header neither form
+    matches is left out.
     """
     metas = {}
-    key = re.search(r"^K:\s*([A-G])([#b]?)(m|min|minor|maj|major)?\s*$", abc, re.M)
+    key = re.search(r"^K:\s*([A-G])([#b]?)\s*(m|min|minor|maj|major)?\s*$", abc, re.M)
     if key:
         mode = "minor" if key[3] in ("m", "min", "minor") else "major"
         metas["keyscale"] = f"{key[1]}{key[2].replace('b', '♭')} {mode}"
     metre = re.search(r"^M:\s*(\d+)/(\d+)\s*$", abc, re.M)
     if metre:
         metas["timesignature"] = metre[1]
-    tempo = re.search(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+(?:\.\d+)?)\s*$", abc, re.M)
+    tempo = re.search(r"^Q:\s*(?:(\d+)/(\d+)\s*=\s*)?(\d+(?:\.\d+)?)\s*$", abc, re.M)
     if tempo:
-        bpm = float(tempo[3]) * 4 * int(tempo[1]) / int(tempo[2])
+        bpm = float(tempo[3]) * (4 * int(tempo[1]) / int(tempo[2]) if tempo[1] else 1)
         metas["bpm"] = int(bpm) if bpm.is_integer() else round(bpm, 1)
     return metas
 

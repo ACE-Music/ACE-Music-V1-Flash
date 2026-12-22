@@ -1,5 +1,6 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
+import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
@@ -200,6 +201,10 @@ function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
   const length = Math.max(frontier, storedLength);
+  if (player.requested && compareAudition.hearing === "source") compareAudition.release();
+  const jump = compareAudition.seek(position, length, player.requested && compareAudition.hearing === "take");
+  if (jump != null) player.seek(jump);
+  syncCompare();
   setFlag($("play"),"disabled",!isReady);
   setFlag($("replay"),"disabled",!isReady);
   setFlag($("back-audio"),"disabled",!isReady);
@@ -299,6 +304,38 @@ function onScore(model, edited) {
 }
 
 const player = new AudioPlayer($("waveform"), showAudio);
+const compareClip = { node: null, context: null };
+function stopCompareClip() {
+  try { compareClip.node?.stop(); } catch { /* already stopped */ }
+  compareClip.node = null;
+}
+function playCompareClip(samples) {
+  stopCompareClip();
+  if (!samples?.length) return;
+  compareClip.context ??= new AudioContext({sampleRate: 48000});
+  const frames = samples.length / 2;
+  const buffer = compareClip.context.createBuffer(2, frames, 48000);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+  for (let i = 0; i < frames; i++) { left[i] = samples[2 * i]; right[i] = samples[2 * i + 1]; }
+  const node = compareClip.context.createBufferSource();
+  node.buffer = buffer;
+  node.loop = compareAudition.loop;
+  node.connect(compareClip.context.destination);
+  node.start();
+  compareClip.node = node;
+}
+const compareAudition = new TakeAudition({
+  fetchPcm: (id, range) => readPcm({id}, epoch, range.start, range.end, "track"),
+  output: { play: playCompareClip, stop: stopCompareClip },
+});
+function compareDuration() { return Math.max(player.frontier, storedLength); }
+function syncCompare() {
+  const view = compareAudition.view(compareDuration());
+  $("compare").hidden = view.hidden;
+  if (view.hidden) return;
+  $("compare-switch").textContent = t(view.hearing === "source" ? "compare.source" : "compare.this");
+  $("compare-loop").setAttribute("aria-pressed", String(compareAudition.loop));
+}
 const score = new Score($("roll"),showScore,onScore,error);
 const scoreWorker = new Worker("/score-worker.js");
 
@@ -653,7 +690,10 @@ function showSong() {
     $("bar-title").textContent="";
     return;
   }
-  if(document.activeElement!==$("song-comment") && !commentTimer) $("song-comment").value=song.comment||"";
+  for(const field of ["title","comment"]) {
+    const box=$(`song-${field}`);
+    if(document.activeElement!==box) box.value=songText(active,field);
+  }
   $("song-comment").disabled=false;
   $("song-cover").src=$("bar-cover").src=song.cover;
   $("bar-cover-play").hidden=false;
@@ -662,41 +702,89 @@ function showSong() {
   $("bar-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
-  if(document.activeElement!==$("song-title")) $("song-title").value=song.title;
   $("bar-title").textContent=song.title;
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
 }
-async function updateSong(id, changes) {
-  const song=await (await api(`/api/sessions/${id}/song`,changes)).json();
-  if(versions.has(id)) versions.get(id).song=song;
-  if(active?.id===id) showSong();
-  loadHistory();
+// Changes to one song are sent one after another, so an older reply never replaces a
+// newer change.
+const songUpdates=new Map();
+function updateSong(id, changes) {
+  const update=(songUpdates.get(id)??Promise.resolve()).catch(()=>{}).then(async()=>{
+    const song=await (await api(`/api/sessions/${id}/song`,changes)).json();
+    if(versions.has(id)) versions.get(id).song=song;
+    if(active?.id===id) showSong();
+    loadHistory();
+  });
+  songUpdates.set(id,update);
+  return update;
 }
-// The listener's comment on the current song: saved a moment after typing stops, and when
-// the box is left.
-let commentTimer=0;
-async function saveComment() {
-  clearTimeout(commentTimer);
-  commentTimer=0;
-  if(!active?.song) return;
-  const id=active.id, comment=$("song-comment").value.trim();
-  if(comment===(active.song.comment||"")) return;
+
+// The texts of a song the listener edits in place; description and lyrics only for an
+// uploaded song. Typed text is kept under its song until the service has saved it, so it
+// survives a failed save and never reaches another song.
+const SONG_TEXT=["title","comment","caption","lyrics"];
+const typedTexts=new Map();
+const textKey=(id,field)=>`${id}/${field}`;
+const songText=(version,field)=>typedTexts.get(textKey(version.id,field))?.text
+  ?? (field==="title"||field==="comment" ? version.song?.[field] : version.options?.[field]?.trim()) ?? "";
+async function saveSongText(id, field) {
+  const key=textKey(id,field), typed=typedTexts.get(key);
+  if(!typed||typed.sending) return;
+  typed.sending=true;
   try {
-    await updateSong(id,{comment});
-    if(active?.id===id) {
+    const value=typed.text.trim();
+    await updateSong(id,{[field]:value});
+    const options=versions.get(id)?.options;
+    if(options&&(field==="caption"||field==="lyrics")) options[field]=value;
+    if(typedTexts.get(key)!==typed) return;
+    typedTexts.delete(key);
+    if(active?.id!==id) return;
+    showSong();
+    if(field==="comment") {
       $("song-comment-state").textContent=t("song.saved");
       setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
-    }
-  } catch(e) { error(e.message); }
+    } else if(field!=="title") flash($(`song-${field}`).closest("section").querySelector(".copy"),"song.saved");
+  } catch(e) {
+    typed.sending=false;
+    // Newer text has its own save, and deleting the song drops its text.
+    if(typedTexts.get(key)===typed) error(e.message);
+  }
 }
-$("song-comment").addEventListener("input",()=>{
-  clearTimeout(commentTimer);
+function dropSongText(id) { for(const field of SONG_TEXT) typedTexts.delete(textKey(id,field)); }
+// The current song is about to change. A box that kept the focus would take the next keys
+// for the new song, and a page in the background gets no blur event, so save here too.
+function leaveSongText() {
   $("song-comment-state").textContent="";
-  commentTimer=setTimeout(saveComment,900);
+  for(const field of SONG_TEXT) {
+    $(`song-${field}`).blur();
+    saveSongText(active.id,field);
+  }
+}
+// Text is saved when its box is left; a comment also a moment after typing stops.
+let commentTimer=0;
+for(const field of SONG_TEXT) {
+  const box=$(`song-${field}`);
+  box.addEventListener("input",()=>{
+    if(!active) return;
+    const {id}=active;
+    typedTexts.set(textKey(id,field),{text:box.value??box.innerText,sending:false});
+    if(field!=="comment") return;
+    clearTimeout(commentTimer);
+    $("song-comment-state").textContent="";
+    commentTimer=setTimeout(()=>saveSongText(id,field),900);
+  });
+  box.addEventListener("blur",()=>{ if(active) saveSongText(active.id,field); });
+}
+// Closing or reloading the page does not wait for a reply, so these requests outlive it.
+window.addEventListener("pagehide",()=>{
+  for(const [key,{text}] of typedTexts) {
+    const [id,field]=key.split("/");
+    fetch(`/api/sessions/${id}/song`,{method:"POST",keepalive:true,
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({[field]:text.trim()})}).catch(()=>{});
+  }
 });
-$("song-comment").addEventListener("blur",saveComment);
 // Pressing the rating a song already has clears it.
 const rate=(id,current,value)=>updateSong(id,{rating:current===value?0:value}).then(()=>{
   if(current!==value) nudge(value>0?"star":"online",value>0?"like":"dislike");
@@ -714,7 +802,6 @@ $("next").innerHTML=ICON.next;
 $("previous").onclick=()=>{ const id=neighbour(-1); if(id) playSong(id); };
 $("next").onclick=()=>{ const id=neighbour(1); if(id) playSong(id); };
 $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
-$("song-title").onchange=()=>updateSong(active.id,{title:$("song-title").value.trim()}).catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
 // In a desktop webview window.confirm can return without displaying a prompt.
@@ -743,6 +830,7 @@ async function readPcm(version, token, start, end, mix) {
 function askDeleteSong(id, name, fromHistory=false) {
   deleteDialog.dataset.session=id;
   deleteDialog.dataset.source=fromHistory ? "history" : "player";
+  $("delete-song-title").textContent=t("song.delete");
   $("delete-song-message").textContent=t("song.delete_confirm",{name});
   deleteDialog.showModal();
 }
@@ -754,21 +842,26 @@ $("delete-song-confirm").onclick=async()=>{
   if(!deleteDialog.open) return;
   const {session:id,source}=deleteDialog.dataset;
   deleteDialog.close();
+  if(source==="bulk") { await bulkDelete(); return; }
   // A history row can refer to a song with no loadable session. The service
   // rechecks queue membership when it receives the confirmed ID.
   if(source==="player" && (active?.id!==id || $("delete-song").disabled)) return;
-  if (pendingDeletes.has(id)) return;
-  if(active?.id===id) $("delete-song").disabled=true;
-  const pending = deleteSong(id);
-  pendingDeletes.set(id, pending);
-  try {
-    await pending;
-  } finally {
-    pendingDeletes.delete(id);
-  }
+  await deleteSong(id);
 };
 
 async function deleteSong(id) {
+  if (pendingDeletes.has(id)) return false;
+  if(active?.id===id) $("delete-song").disabled=true;
+  const pending = removeSong(id);
+  pendingDeletes.set(id, pending);
+  try {
+    return await pending;
+  } finally {
+    pendingDeletes.delete(id);
+  }
+}
+
+async function removeSong(id) {
   try {
     error("");
     // Drain only this song's current requests. Later ranges wait for the
@@ -776,26 +869,30 @@ async function deleteSong(id) {
     await Promise.allSettled(versions.get(id)?.pcmReads ?? []);
     await changeLibrary("delete_song",{id});
     versions.delete(id);
+    dropSongText(id);
     if(reference?.id===id) { reference=null; showReference(); }
     if(active?.id===id) {
       autoplay=false;
       showSongFull(false);
       displayVersion(null);
     }
+    return true;
   } catch(e) {
     if(active?.id===id) changeState(active.status);
     error(e.message);
+    return false;
   }
 }
 $("change-cover").onclick=()=>$("cover-file").click();
 $("cover-file").onchange=async(event)=>{
   const file=event.target.files[0];
-  if(!file||!active) return;
+  const version=active;
+  if(!file||!version) return;
   try {
-    const response=await fetch(`/api/sessions/${active.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
+    const response=await fetch(`/api/sessions/${version.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
     if(!response.ok) throw new Error(t("error.request",{status:response.status}));
-    active.song=await response.json();
-    showSong();
+    version.song=await response.json();
+    if(active===version) showSong();
     loadHistory();
   } catch(e) { error(e.message); }
 };
@@ -877,7 +974,7 @@ async function loadHistory(append=false) {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
-    if(!append) list.replaceChildren();
+    if(!append) { list.replaceChildren(); resetRendered(); }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
@@ -898,6 +995,13 @@ async function loadHistory(append=false) {
       const title=document.createElement("span"), caption=document.createElement("span"), facts=document.createElement("span"), rating=document.createElement("span");
       li.className="song";
       li.dataset.rating=item.rating;
+      li.dataset.session=item.id;
+      const check=document.createElement("input");
+      check.type="checkbox";
+      check.className="song-check";
+      check.setAttribute("aria-label",`${t("library.select")}: ${item.title}`);
+      li.prepend(check);
+      noteRendered(item);
       li.draggable=true;
       li.addEventListener("dragstart",(e)=>{
         e.dataTransfer.setData(SONG_TYPE,JSON.stringify({id:item.id,title:item.title,seconds:item.seconds}));
@@ -989,6 +1093,7 @@ async function loadHistory(append=false) {
     historyOffset+=page.sessions.length;
     historyMore=page.more;
     list.querySelectorAll(".day").forEach(showDay);
+    syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
     $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist?"history.none":"history.empty");
@@ -1430,21 +1535,9 @@ function showLyrics() {
     $(id).dataset.editable=String(editable);
     $(id).dataset.placeholder=editable?t(key):"";
   }
-  if(editable) $("song-caption").textContent=(active.options.caption||"").trim();
-  const lyrics=active ? (active.options.lyrics||"").trim() : "";
+  if(editable) $("song-caption").textContent=songText(active,"caption");
+  const lyrics=active ? songText(active,"lyrics") : "";
   $("song-lyrics").textContent=lyrics||(editable?"":active?t("now.no_lyrics"):"");
-}
-for(const [id,key] of [["song-caption","caption"],["song-lyrics","lyrics"]]) {
-  $(id).addEventListener("blur",async()=>{
-    if(!active?.options?.upload) return;
-    const value=$(id).innerText.trim();
-    if(value===(active.options[key]||"").trim()) return;
-    try {
-      await updateSong(active.id,{[key]:value});
-      active.options[key]=value;
-      flash($(id).closest("section").querySelector(".copy"),"song.saved");
-    } catch(e) { error(e.message); }
-  });
 }
 
 // The states a song stays in until someone acts on it.
@@ -1546,6 +1639,8 @@ async function consume(event, version, token, replay=false) {
   if (event.event==="error") error(event.message);
   if (event.event==="warning") trace(serverText(event.message));
   if (event.event==="fork") {
+    compareAudition.note(event);
+    syncCompare();
     trace(event.seconds===undefined?t("trace.retake.bar",{seed:event.seed}):t("trace.retake.seconds",{seconds:event.seconds.toFixed(2),seed:event.seed}));
     if (event.seconds!==undefined) {
       player.seek(event.seconds);
@@ -1617,8 +1712,7 @@ function openVersion(version, fresh=false) {
 
 // Opening a song and clearing a deleted song both retire the old player and event stream.
 function displayVersion(version, fresh=false) {
-  // A comment still being typed belongs to the song that is leaving.
-  if(commentTimer) saveComment();
+  if(active && active.id!==version?.id) leaveSongText();
   ++epoch;
   active=version;
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
@@ -1656,6 +1750,7 @@ function displayVersion(version, fresh=false) {
   scorePending=undefined;
   resetNativePlayback();
   player.reset(); storedLength=0; score.reset(); $("export-abc").disabled=$("export-sheet").disabled=true;
+  compareAudition.open(version?.id ?? null);
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
@@ -1811,7 +1906,36 @@ function seedForRetake() {
   const value=$("retake-seed").value;
   return value===""?crypto.getRandomValues(new Uint32Array(1))[0] % (2**31-1):Number(value);
 }
-$("retake").onclick=()=>control("retake",{seconds:Number($("cut").value),seed:seedForRetake()});
+$("retake").onclick=()=>{
+  const payload={seconds:Number($("cut").value),seed:seedForRetake()};
+  if($("retake-use-duration").checked) {
+    if(active?.options.abc) { error(t("retake.audio_only")); return; }
+    for(const key of ["duration","max_duration"]) {
+      const field=$("form").elements[key];
+      if(!field.reportValidity()) return;
+      if(field.value!=="") payload[key]=Number(field.value);
+    }
+  }
+  control("retake",payload);
+};
+$("compare-loop").onclick=()=>{
+  compareAudition.loop=!compareAudition.loop;
+  if(compareClip.node) compareClip.node.loop=compareAudition.loop;
+  syncCompare();
+};
+$("compare-switch").onclick=async()=>{
+  const hearing=compareAudition.hearing==="source"?"take":"source";
+  if(hearing==="source") player.pause();
+  try {
+    await compareAudition.hear(hearing, compareDuration());
+    if(compareAudition.hearing==="take") {
+      const start=compareAudition.view(compareDuration()).window?.start;
+      if(start!=null) player.seek(start);
+    }
+    $("compare-status").textContent="";
+  } catch(e) { $("compare-status").textContent=t("compare.missing"); }
+  syncCompare();
+};
 $("score-audio").onclick=()=>{
   // A score that is not the song's own writing (edited, imported, or transcribed from audio)
   // makes a new song from the form: a cover.
@@ -2500,6 +2624,7 @@ function fitLanguageMenu() {
 fitLanguageMenu();
 function renderText() {
   applyStatic();
+  refreshBulkLabels();
   fitLanguageMenu();
   showSongSource(active?.options);
   showGenerationProgress();
@@ -2519,6 +2644,111 @@ function renderText() {
   if(mode==="live") loadHistory();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
+// --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
+const rendered=new Map();          // id -> song item of every row currently listed
+const selection=new Map();         // id -> song item chosen by the user
+let selecting=false;               // in this mode a row click toggles instead of opening
+let selectAnchor=null;             // index of the last plain click, for Shift+click ranges
+
+function resetRendered() { rendered.clear(); selectAnchor=null; }
+function noteRendered(item) { rendered.set(item.id,item); }
+function songRows() { return [...$("history-list").querySelectorAll("li.song")]; }
+function selectedSongs() { return [...selection.values()]; }
+
+function setSelecting(on) {
+  selecting=on;
+  if(!on) { selection.clear(); selectAnchor=null; }
+  $("select-mode").setAttribute("aria-pressed",String(on));
+  $("history-list").classList.toggle("selecting",on);
+  $("bulk-bar").hidden=!on;
+  syncSelectionUI();
+}
+
+function toggleSong(item, shift, row) {
+  const rows=songRows();
+  const index=rows.indexOf(row);
+  if(shift && selectAnchor!==null && index>=0) {
+    const [from,to]=selectAnchor<=index?[selectAnchor,index]:[index,selectAnchor];
+    for(let i=from;i<=to;i++) {
+      const listed=rendered.get(rows[i].dataset.session);
+      if(listed) selection.set(listed.id,listed);
+    }
+  } else if(selection.has(item.id)) {
+    selection.delete(item.id);
+    selectAnchor=index;
+  } else {
+    selection.set(item.id,item);
+    selectAnchor=index;
+  }
+  syncSelectionUI();
+}
+
+function syncSelectionUI() {
+  // Songs that left the list (filter, sort or a new page) leave the choice with them.
+  for(const id of [...selection.keys()]) if(!rendered.has(id)) selection.delete(id);
+  for(const row of songRows()) {
+    const on=selection.has(row.dataset.session);
+    row.classList.toggle("selected",on);
+    const check=row.querySelector(".song-check");
+    if(check) check.checked=on;
+  }
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const songs=selectedSongs();
+  $("bulk-count").textContent=t("library.selected_count",{n:songs.length});
+  $("bulk-delete").textContent=t("library.delete_selected",{n:songs.length});
+  $("bulk-delete").disabled=!songs.length;
+}
+
+function refreshBulkLabels() { if(selecting) updateBulkBar(); }
+
+async function bulkDelete() {
+  const songs=selectedSongs();
+  // The service refuses a song that is still being made, so never offer it.
+  const deletable=songs.filter(item=>item.orphaned||SETTLED.includes(item.status));
+  let done=0;
+  for(const item of deletable) if(await deleteSong(item.id)) done++;
+  setSelecting(false);
+  await loadHistory();
+  const failed=songs.length-done;
+  if(failed) error(t("library.bulk_delete_partial",{done,failed}));
+}
+
+$("select-mode").onclick=()=>setSelecting(!selecting);
+$("bulk-exit").onclick=()=>setSelecting(false);
+$("bulk-select-all").onclick=()=>{ for(const item of rendered.values()) selection.set(item.id,item); selectAnchor=null; syncSelectionUI(); };
+$("bulk-deselect").onclick=()=>{ selection.clear(); selectAnchor=null; syncSelectionUI(); };
+$("bulk-delete").onclick=()=>{
+  const songs=selectedSongs();
+  if(!songs.length) return;
+  $("delete-song-title").textContent=t("library.delete_selected",{n:songs.length});
+  $("delete-song-message").textContent=t("library.bulk_delete_confirm",{n:songs.length});
+  deleteDialog.dataset.source="bulk";
+  deleteDialog.showModal();
+};
+$("history-list").addEventListener("click",(event)=>{
+  if(!selecting) return;
+  const row=event.target.closest?.("li.song");
+  if(!row) return;
+  if(!event.target.matches?.(".song-check")) event.preventDefault();
+  event.stopPropagation();
+  const item=rendered.get(row.dataset.session);
+  if(item) toggleSong(item,event.shiftKey,row);
+},true);
+window.addEventListener("keydown",(event)=>{
+  if(!selecting||document.querySelector("dialog[open]")) return;
+  if(event.key==="Escape") setSelecting(false);
+  else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="a") {
+    if(event.target?.matches?.("input:not([type=checkbox]),textarea,select")||event.target?.isContentEditable) return;
+    event.preventDefault();
+    for(const item of rendered.values()) selection.set(item.id,item);
+    selectAnchor=null;
+    syncSelectionUI();
+  }
+});
+// --- End bulk selection ---
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();

@@ -360,3 +360,15 @@ test('a failed MP3 export leaves native playback closed and reports the error', 
   assert.equal(status.textContent, 'error.request');
   assert.equal(audio.hidden, true);
 });
+
+test('playback asks iOS to ignore the ring/silent switch, and other browsers are left alone', () => {
+  const source = read('player.js');
+  const ctx = vm.createContext({});
+  vm.runInContext(source.slice(source.indexOf('export function playThroughSilentSwitch'), source.indexOf('export class AudioPlayer')).replace('export ', ''), ctx);
+  const phone = { audioSession: { type: 'auto' } };
+  ctx.playThroughSilentSwitch(phone);
+  assert.equal(phone.audioSession.type, 'playback');
+  ctx.playThroughSilentSwitch({});
+  ctx.playThroughSilentSwitch(undefined);
+  ctx.playThroughSilentSwitch({ get audioSession() { throw new Error('blocked'); } });
+});

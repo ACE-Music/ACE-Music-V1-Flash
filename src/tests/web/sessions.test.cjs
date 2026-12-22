@@ -18,6 +18,7 @@ function element() {
   return {
     dataset: {}, children: [],
     append(...nodes) { this.children.push(...nodes); },
+    prepend(...nodes) { this.children.unshift(...nodes); },
     replaceChildren() { this.children = []; },
     cloneNode: element, querySelectorAll: () => [],
     setAttribute() {}, removeAttribute() {}, addEventListener() {},
@@ -43,7 +44,9 @@ function page(api) {
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
     showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
-    showAudio() {}, mark() {}, loadHistory() {},
+    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {},
+    // The library list grew a bulk-selection layer; these slices do not run it.
+    resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
   // Use the actual handlers without running the page's model setup.
   vm.runInContext([
@@ -696,6 +699,38 @@ test('a saved preview can be reused without changing the original session', () =
   assert.equal(ctx.versionInputs(session),session.options);
 });
 
+test('audio Retake only forwards form durations when explicitly enabled', () => {
+  const calls = [], errors = [];
+  const field = value => ({value, reportValidity: () => true});
+  const elements = {
+    "retake": {},
+    "retake-seed": {value: "27"},
+    "cut": {value: "12.48"},
+    "retake-use-duration": {checked: false},
+    "form": {elements: {duration: field("280"), max_duration: field("600")}},
+  };
+  const ctx = vm.createContext({
+    $: id => elements[id],
+    t: key => key,
+    active: {options: {abc: false}},
+    control: (action, payload) => calls.push([action, JSON.parse(JSON.stringify(payload))]),
+    error: message => errors.push(message),
+  });
+  vm.runInContext(section("function seedForRetake()", '$("compare-loop").onclick'), ctx);
+  elements.retake.onclick();
+  assert.deepEqual(calls[0], ["retake", {seconds: 12.48, seed: 27}]);
+  elements["retake-use-duration"].checked = true;
+  elements.retake.onclick();
+  assert.deepEqual(calls[1], ["retake", {seconds: 12.48, seed: 27, duration: 280, max_duration: 600}]);
+  elements.form.elements.max_duration.value = "";
+  elements.retake.onclick();
+  assert.deepEqual(calls[2], ["retake", {seconds: 12.48, seed: 27, duration: 280}]);
+  ctx.active.options.abc = true;
+  elements.retake.onclick();
+  assert.equal(calls.length, 3);
+  assert.equal(errors.length, 1);
+});
+
 test('compact layouts keep the library row delete action visible', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
   assert.ok(css.includes('.song-rate .rate:not(.row-delete) { display:none }'));
@@ -807,6 +842,9 @@ test('a library row shows the song\'s comment under its facts', async () => {
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
   await ctx.loadHistory();
   const rows = ctx.$('history-list').children;
-  const notes = rows.map(row => row.children[1].children.find(child => child.className === 'song-note')?.textContent);
+  const notes = rows.map(row => {
+    const open = row.children.find(child => child.className === 'song-open');
+    return open.children.find(child => child.className === 'song-note')?.textContent;
+  });
   assert.deepEqual(notes, ['Keep the bridge', undefined]);
 });

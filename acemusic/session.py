@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from .lm.contract import MAX_DURATION_SECONDS, code_generation_budget
 from .options import validate_options
 from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, Timeline
 
@@ -169,16 +170,16 @@ class Session:
             self.first_pcm = True
             self.emit("first_pcm", samples=len(values))
 
-    def _retake_options(self, seed: int) -> dict:
+    def _retake_options(self, seed: int, overrides=None) -> dict:
         """Keep the model settings that produced the saved cursor, including for score edits."""
-        options = validate_options({**self.options, "seed": seed})
+        options = validate_options({**self.options, **(overrides or {}), "seed": seed})
         # The executor owns these fields. Older recordings can omit them.
         for key in ("loop_depth", "lora"):
             if key in self.options:
                 options[key] = deepcopy(self.options[key])
         return options
 
-    def fork(self, root: Path, seed: int, seconds: float):
+    def fork(self, root: Path, seed: int, seconds: float, *, overrides=None):
         """Start a version at an even music-token frame and copy only the immutable prefix."""
         with self.lock:
             if not self.state or self.state["stage"] != "music":
@@ -186,16 +187,28 @@ class Session:
             if not 0 <= seconds <= self.timeline.committed / SAMPLE_RATE:
                 raise ValueError("cut is outside the committed audio")
             frame = int(seconds * FRAME_RATE) // 2 * 2
+            overrides = overrides or {}
+            if set(overrides) - {"duration", "max_duration"}:
+                raise ValueError("Only duration and max_duration may be overridden in audio Retake")
+            if overrides and self.options["abc"]:
+                raise ValueError("Duration overrides currently require audio-only Retake")
+            options = self._retake_options(seed, overrides)
+            if overrides:
+                limit = options["duration"] or options["max_duration"] or MAX_DURATION_SECONDS
+                if code_generation_budget(limit) <= frame:
+                    raise ValueError("The new duration must extend beyond the retained audio")
             samples = self.timeline.committed
             if self.pcm.stat().st_size != samples * 8:
                 raise ValueError("stored PCM length does not match the saved cursor")
             # Timeline copies just its overlap. The rest of the discarded tail need not be read.
             pcm = np.memmap(self.pcm, mode="r", dtype="<f4", shape=(samples, 2)) if samples else np.empty((0, 2), "<f4")
-            branch = self.new_branch(root, self._retake_options(seed))
+            branch = self.new_branch(root, options)
             branch.timeline = self.timeline.fork(frame, pcm)
             branch.append(0, pcm[: branch.timeline.committed], retained=True)
             del pcm
             branch.state = deepcopy(self.state)
+            if overrides and options["duration"] is not None:
+                branch.state["retake_plan_duration"] = options["duration"]
             raw = branch.state["music_tokens"][:frame]
             # Preserve actual token IDs, including any non-music separators in the prefix.
             first, last = branch.state["music_id_range"]
