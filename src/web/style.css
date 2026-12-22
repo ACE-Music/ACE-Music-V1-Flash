@@ -1336,7 +1336,7 @@ body.spin-shown { overflow:hidden }
 /* A wide screen: what was heard, the player, and what can be added, side by side. The same size as in spin-view.js. */
 @media (min-width:1080px) and (min-height:600px) {
   #spin-start { padding:34px 40px 60px }
-  #spin-discs { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:38px 22px; max-width:1220px }
+  #spin-discs { grid-template-columns:repeat(auto-fill,minmax(146px,1fr)); gap:44px 22px; max-width:1220px }
   .spin-disc { width:min(100%,176px); transition:transform .5s cubic-bezier(.2,.7,.3,1) }
   .spin-disc-button:not(:disabled):hover .spin-disc { transform:rotate(35deg) scale(1.05) }
   #spin[data-place=player] { grid-template:"top top top" auto "past table add" minmax(0,1fr) "now now now" auto / 340px minmax(0,1fr) 340px }

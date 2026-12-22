@@ -70,6 +70,7 @@ export const PRESETS = {
   night: {parts: [g("synthwave", .75), i("synth", .6)], voice: "male", vibe: "mysterious", tempo: 2},
   soul: {parts: [g("rnb", .7), g("soul", .5), i("epiano", .6)], voice: "duet", vibe: "romantic", tempo: 1},
   rock: {parts: [g("rock", .75), i("eguitar", .7), i("drums", .6)], voice: "male", vibe: "hyped", tempo: 3},
+  jazz: {parts: [g("jazz", .75), i("sax", .6), i("piano")], voice: "female", vibe: "cozy", tempo: 1},
   focus: {parts: [g("ambient", .75), i("piano"), i("pad", .6)], voice: "none", vibe: "dreamy", tempo: 0},
 };
 

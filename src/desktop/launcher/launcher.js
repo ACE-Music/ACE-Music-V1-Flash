@@ -11,6 +11,8 @@ const localize = (message) => nativeText(message, t);
 const STEPS = ['computer', 'configuration', 'models', 'launch'];
 const SWITCHES = ['low_vram', 'split_vocab', 'decoder_half'];
 const PRECISIONS = ['bf16', 'int8', 'int4', 'fp8', 'mxfp8'];
+// A number and its unit keep their order inside right-to-left text.
+const ordered = (text) => (document.documentElement.dir === 'rtl' ? `\u2066${text}\u2069` : text);
 const gib = (bytes) => bytes / 2 ** 30;
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -53,7 +55,7 @@ function go(step) {
 
 // The version the texts below describe. A release with nothing to show leaves them as they
 // are, and its first start then goes straight on.
-const NEWS = { version: '0.3.4', items: ['studio', 'library', 'retake', 'playback'] };
+const NEWS = { version: '0.4.0', items: ['spin', 'video', 'artwork', 'archive'] };
 let news = null;
 
 /** The version to introduce: only after an update, never on a first setup or a second start. */
@@ -273,13 +275,14 @@ function showHardware() {
       $('vram-free-text').textContent = t('hardware.free', { free: gib(gpu.free_bytes).toFixed(1) });
       if (used > 2) note(notes, t('other.programs', { used: used.toFixed(1) }), 'warning');
     }
-    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), `${total.toFixed(1)} GiB`);
+    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), ordered(`${total.toFixed(1)} GiB`));
     if (gpu.driver) fact(facts, t('hardware.driver'), gpu.driver);
   }
   hardware.gpus.slice(1).forEach((other) =>
-    fact(facts, t('hardware.other'), `${shortName(other.name)} · ${Math.round(gib(other.total_bytes))} GiB`));
-  if (hardware.ram_bytes) fact(facts, t('hardware.memory'), `${Math.round(gib(hardware.ram_bytes))} GiB`);
-  fact(facts, t('hardware.system'), `${hardware.os} ${hardware.arch}`);
+    fact(facts, t('hardware.other'), ordered(`${shortName(other.name)} · ${Math.round(gib(other.total_bytes))} GiB`)));
+  // Shared memory is one memory: it is listed once.
+  if (hardware.ram_bytes && !(gpu && hardware.unified_memory)) fact(facts, t('hardware.memory'), ordered(`${Math.round(gib(hardware.ram_bytes))} GiB`));
+  fact(facts, t('hardware.system'), ordered(`${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[hardware.os] || hardware.os} · ${{ aarch64: 'ARM64', x86_64: 'x64' }[hardware.arch] || hardware.arch}`));
   if (recommended && !recommended.supported) note(notes, t('plan.unsupported'), 'warning');
 }
 
@@ -996,7 +999,7 @@ const downloadRequest = () => ({
 });
 
 // Sizes as people read them: megabytes until there is a gigabyte.
-const amount = (bytes) => (bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
+const amount = (bytes) => ordered(bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
 
 // A failure is {kind, message} from the native side, or anything else as text.
 function showOffer(error = failure) {

@@ -17,7 +17,7 @@ function setup() {
     ...weights, weights, path:'/models', exists:true, dit:true, decoder:true, drafter:true,
     precisions:[], mlx:['int4'], mlx_bits:4, sheetsage2:false,
   };
-  const page = vm.createContext({
+  const page = vm.createContext({ ordered:(text)=>text,
     onboarding: { recommended: { runtime: "mlx" } },
     inspection, choices, mlx:()=>true, radio:name=>choices[name], setRadio:()=>{},
     t:key=>key, note:()=>{}, fact:(list,name,status)=>{list.rows[name]=status;},
