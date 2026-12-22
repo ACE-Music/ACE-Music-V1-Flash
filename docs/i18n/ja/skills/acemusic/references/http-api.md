@@ -87,6 +87,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 指定した楽譜の冒頭の小節を保持した新しい曲です。 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | ライブラリの登録情報を変更します。アップロードした曲では `caption` と `lyrics` も変更できます。 |
 | `GET`/`POST /api/sessions/{id}/cover` | ジャケット画像です。画像のバイト列を POST すると置き換えられます。 |
+| `GET /api/sessions/{id}/visuals` | ページのミュージックビデオに使う、モデルが書いたデータです。`rate`、`tokens`、`latent`（`rows`、`frames`、base64 の `data`）または `null`、`abc`, `seconds` を返します。 |
+| `GET /api/sessions/{id}/video` | ページから最後に書き出したミュージックビデオ（MP4）です。`?info=1` は `{"video": バイト数}` または `null` を返します。 |
 
 曲の `status` は、`created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete`、`failed` のいずれかです。
 

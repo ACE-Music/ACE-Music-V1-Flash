@@ -364,6 +364,19 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 
 `GET /api/cover` says whether SheetSage2 is set up: `ready`, `folder`, `device`, `error`. `POST /api/cover/setup` with `{"folder": "/path/to/folder"}` checks a folder that holds `SheetSage2/`, `MERT-v2-FullSong/` and `.venv/`, and remembers it when it works. [COVER.md](COVER.md) describes the installation.
 
+## Music videos
+
+The page draws and encodes music videos itself. The service hands it what the model wrote and keeps the file.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/sessions/{id}/visuals` | `rate` (25 frames per second), `tokens` (one music token per frame), `latent` (`rows`, `frames` and `data`: the latent as 8-bit values in base64, row by row; related channels are next to each other), `abc` (the written score) and `seconds` (the time the song took to make). For uploads and songs of other models the fields are empty and `latent` is `null` |
+| `POST /api/sessions/{id}/video?at=N` | Stores the body, up to 16 MiB, at byte N of a new film. A piece at 0 starts over; later pieces may not leave a gap |
+| `POST /api/sessions/{id}/video?finish=N` | Publishes the film when all N bytes have arrived, and returns `{"video": N}` |
+| `POST /api/sessions/{id}/video?cancel=1` | Drops an unfinished film; an earlier one stays |
+| `GET /api/sessions/{id}/video` | The last exported MP4 file |
+| `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`, or `null` when there is none |
+
 ## Stems
 
 ### `GET /api/sessions/{id}/stems`

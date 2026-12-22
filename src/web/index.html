@@ -15,6 +15,7 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
+  <link rel="stylesheet" href="/visuals.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
 </head>
@@ -262,6 +263,7 @@
               <button id="song-dislike" type="button" class="rate" data-i18n-attr="aria-label:song.dislike;title:song.dislike"></button>
               <span id="download-box" class="download" hidden><a id="download" class="link" data-i18n="now.download">下载</a><select id="download-format" data-i18n-attr="aria-label:now.format;title:now.format"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="wav">WAV</option><option value="m4a">AAC (M4A)</option><option value="opus">Opus</option></select></span>
               <button id="song-studio" type="button" disabled data-i18n="studio.open" data-i18n-attr="title:studio.open.title">分轨</button>
+              <button id="song-visuals" type="button" disabled data-i18n="visuals.open" data-i18n-attr="title:visuals.open.title">视频</button>
               <button id="song-score" type="button" data-i18n="song.make_cover" data-i18n-attr="title:song.make_cover.title">翻唱</button>
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
               <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
@@ -823,6 +825,45 @@
       <button id="replay" class="rate" disabled data-i18n-attr="aria-label:now.replay;title:now.replay"></button>
     </div>
   </footer>
+  <section id="visuals" aria-labelledby="visuals-title" hidden>
+    <header class="visuals-top">
+      <button id="visuals-close" type="button" class="glyph" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="visuals-name"><span data-i18n="visuals.title">音乐视频</span><h2 id="visuals-title" dir="auto"></h2></div>
+      <div class="visuals-save">
+        <a id="visuals-saved" class="link" hidden download></a>
+        <select id="visuals-length" data-i18n-attr="aria-label:visuals.length;title:visuals.length">
+          <option value="0" data-i18n="visuals.length.all">整首歌</option><option value="15" data-i18n="visuals.length.15">精彩 15 秒</option><option value="30" data-i18n="visuals.length.30">精彩 30 秒</option><option value="60" data-i18n="visuals.length.60">精彩 60 秒</option>
+        </select>
+        <select id="visuals-quality" data-i18n-attr="aria-label:visuals.quality;title:visuals.quality">
+          <option value="720x30">720p · 30 fps</option><option value="1080x30" selected>1080p · 30 fps</option><option value="1080x60">1080p · 60 fps</option>
+        </select>
+        <button id="visuals-export" type="button" class="primary" disabled data-i18n="visuals.export">导出 MP4</button>
+      </div>
+    </header>
+    <div class="visuals-stage">
+      <div id="visuals-view"></div>
+      <p id="visuals-status" role="status"></p>
+    </div>
+    <div class="visuals-deck">
+      <button id="visuals-play" type="button" class="round" data-icon="play" disabled data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4.5 3.5h2.2v9H4.5zM9.3 3.5h2.2v9H9.3z"/></svg></button>
+      <canvas id="visuals-wave" tabindex="0" role="slider" aria-valuemin="0" data-i18n-attr="aria-label:visuals.position"></canvas>
+      <span id="visuals-clock" class="figures">0:00 / 0:00</span>
+    </div>
+    <aside class="visuals-panel">
+      <div class="visuals-row">
+        <div id="visuals-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
+        <button id="visuals-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button>
+      </div>
+      <label><span data-i18n="visuals.opening">片头标题</span><input id="visuals-name" type="text" dir="auto" maxlength="60" data-i18n-attr="placeholder:visuals.opening.none"></label>
+      <div><h3 data-i18n="visuals.colors">配色</h3><div id="visuals-palettes" role="group" data-i18n-attr="aria-label:visuals.colors"></div></div>
+      <label><span data-i18n="visuals.style">滤镜</span><select id="visuals-style">
+        <option value="" data-i18n="visuals.style.none">无</option><option value="ascii" data-i18n="visuals.style.ascii">ASCII 字符</option><option value="dots" data-i18n="visuals.style.dots">1-bit 像素</option><option value="tube" data-i18n="visuals.style.tube">显像管</option>
+      </select></label>
+      <label class="check"><input id="visuals-facts" type="checkbox" checked><span data-i18n="visuals.facts">在画面底部显示生成数据</span></label>
+      <p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
+      <div id="visuals-themes"></div>
+    </aside>
+  </section>
   <script src="/locale.js"></script>
   <script type="module">
     import {applyStatic} from "/i18n.js";

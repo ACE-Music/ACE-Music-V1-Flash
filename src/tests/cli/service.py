@@ -456,6 +456,34 @@ class NativeService(unittest.TestCase):
         self.assertEqual(self.call("/api/library"), library)
         self.assertEqual([s["id"] for s in self.call("/api/sessions")["sessions"]], [other])
 
+    def test_music_video_arrives_in_pieces_and_is_downloaded_with_the_song(self):
+        key = self.call("/api/sessions", dict(caption="Film", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        self.call(f"/api/sessions/{key}/song", dict(title="Night 夜"))
+        base = f"http://127.0.0.1:{self.port}/api/sessions/{key}/video"
+
+        def send(query, body=b""):
+            headers = {"Content-Type": "application/octet-stream"}
+            with urllib.request.urlopen(urllib.request.Request(f"{base}?{query}", body, headers), timeout=5) as reply:
+                return json.load(reply)
+
+        self.assertEqual(self.call(f"/api/sessions/{key}/video?info=1"), {"video": None})
+        # Larger than a JSON request may be, and not JSON.
+        piece = bytes(range(256)) * 1024
+        self.assertEqual(send("at=0", piece), {"at": len(piece)})
+        with self.assertRaises(urllib.error.HTTPError) as early:
+            send(f"finish={len(piece) * 2}")
+        with early.exception as reply:
+            self.assertEqual(reply.code, 400)
+            self.assertIn("incomplete", json.load(reply)["error"])
+        send(f"at={len(piece)}", piece)
+        self.assertEqual(send(f"finish={len(piece) * 2}"), {"video": len(piece) * 2})
+        self.assertEqual(self.call(f"/api/sessions/{key}/video?info=1"), {"video": len(piece) * 2})
+        with urllib.request.urlopen(base, timeout=5) as reply:
+            self.assertEqual(reply.headers["Content-Type"], "video/mp4")
+            self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
+            self.assertEqual(reply.read(), piece * 2)
+
     def test_delete_song_rejects_active_queued_and_unknown_songs(self):
         keys = self.call("/api/sessions", dict(caption="Busy", batch=2, duration=5))["batch"]
         self.wait(lambda: len(self.call("/api/info")["running"]) == 1)
