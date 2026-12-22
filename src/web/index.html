@@ -512,12 +512,24 @@
         <h2 id="lora-title" dir="ltr">LoRA</h2>
         <a class="link" id="lora-community" target="_blank" rel="noopener noreferrer" data-i18n="lora.community">浏览社区 ↗</a>
       </div>
-      <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
-        <input id="lora-path" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="…/my-style.safetensors">
-      </label>
-      <label><span data-i18n="lora.strength">强度</span>
-        <input id="lora-scale" type="number" required min="0" max="2" step="any" value="1">
-      </label>
+      <fieldset>
+        <legend id="lora-lm" data-i18n="lora.lm" hidden>语言模型：编曲、旋律、演唱</legend>
+        <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
+          <input id="lora-path" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="…/my-style.safetensors">
+        </label>
+        <label><span data-i18n="lora.strength">强度</span>
+          <input id="lora-scale" type="number" required min="0" max="2" step="any" value="1">
+        </label>
+      </fieldset>
+      <fieldset id="dit-lora" hidden>
+        <legend data-i18n="lora.dit">DiT：音色与音质</legend>
+        <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
+          <input id="dit-lora-path" dir="ltr" autocomplete="off" spellcheck="false" placeholder="…/my-sound.safetensors">
+        </label>
+        <label><span data-i18n="lora.strength">强度</span>
+          <input id="dit-lora-scale" type="number" required min="0" max="2" step="any" value="1">
+        </label>
+      </fieldset>
       <p id="lora-notice" class="hint" role="status"></p>
       <div class="lora-actions">
         <button type="button" id="lora-remove" data-i18n="lora.remove">卸载</button>

@@ -243,7 +243,7 @@ The web page exports a UTF-8 JSON file with `format` set to
 `acemusic-generation-inputs`, `version` set to 1, and two objects.
 
 - `options` holds the direct Flash inputs for one song, including edited plan fields and a numeric seed. Exporting a draft resolves a random seed and displays it in the form.
-- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A missing or null `lora` means no adapter.
+- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A Flash DiT LoRA adds `dit_lora` with the same fields. A missing or null field means no adapter.
 
 Import checks the file (up to 64 KiB) and the current adapter's digest and strength before replacing the form. The adapter can have a different local filename. Import never starts generation or switches adapters. Uploads, covers and requests with a supplied score cannot be exported in this format.
 

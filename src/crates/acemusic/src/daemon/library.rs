@@ -96,8 +96,10 @@ fn song_source(options: &Value) -> Value {
             source[key] = json!(value);
         }
     }
-    if let Some(name) = options["lora"]["name"].as_str() {
-        source["lora"] = json!({"name":name,"scale":options["lora"]["scale"]});
+    for slot in ["lora", "dit_lora"] {
+        if let Some(name) = options[slot]["name"].as_str() {
+            source[slot] = json!({"name":name,"scale":options[slot]["scale"]});
+        }
     }
     if source["model"].is_null() {
         source["model"] = json!("flash");

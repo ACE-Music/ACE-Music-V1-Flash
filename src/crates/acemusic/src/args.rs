@@ -203,7 +203,7 @@ fn service_options(command: Command) -> Command {
         .after_help("Native Rust HTTP service, queue and library. Set ACEMUSIC_PYTHON to the existing model environment. Inference and hyperparameters remain in Python.")
         .arg(text("port", "Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765").value_parser(value_parser!(u16)))
         .arg(text("audiocpp", "Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend")
-            .conflicts_with_all(["model","lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
+            .conflicts_with_all(["model","lora","dit-lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
         .arg(text("audiocpp-version", "Installed audio.cpp build ID (default: recommended)").requires("audiocpp"))
         .arg(text("backend", "Audio backend; cpp renders audio in C++").value_parser(["mlx", "pytorch", "cpp"]))
         .arg(text("lm-backend", "Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU")
@@ -212,6 +212,14 @@ fn service_options(command: Command) -> Command {
             .conflicts_with("commands"))
         .arg(text("lora-scale", "LoRA strength above 0 and up to 2 (default 1)")
             .requires("lora")
+            .value_parser(|value: &str| {
+                value.parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 2.0)
+                    .map(|v| v.to_string()).ok_or("Expected LoRA strength in (0, 2]")
+            }))
+        .arg(text("dit-lora", "Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)")
+            .conflicts_with_all(["commands", "step-lm", "step-dit", "step-vae"]))
+        .arg(text("dit-lora-scale", "DiT LoRA strength above 0 and up to 2 (default 1)")
+            .requires("dit-lora")
             .value_parser(|value: &str| {
                 value.parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 2.0)
                     .map(|v| v.to_string()).ok_or("Expected LoRA strength in (0, 2]")
@@ -286,7 +294,15 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             let mut value = raw.to_string_lossy().into_owned();
             if matches!(
                 name,
-                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands" | "lora"
+                "models"
+                    | "out"
+                    | "target"
+                    | "drafter"
+                    | "dit"
+                    | "decoder"
+                    | "commands"
+                    | "lora"
+                    | "dit-lora"
             ) || (matches!(name, "ar-python" | "audio-python")
                 && std::path::Path::new(&value).components().count() > 1)
             {
@@ -303,8 +319,10 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             values.insert(name.into(), serde_json::Value::String(value));
         }
     }
-    if values.contains_key("lora") {
-        values.entry("lora-scale").or_insert_with(|| "1".into());
+    for (slot, strength) in [("lora", "lora-scale"), ("dit-lora", "dit-lora-scale")] {
+        if values.contains_key(slot) {
+            values.entry(strength).or_insert_with(|| "1".into());
+        }
     }
     Ok(serde_json::Value::Object(values))
 }
@@ -349,6 +367,7 @@ pub fn parser() -> Command {
                         "step-dit",
                         "step-vae",
                         "lora",
+                        "dit-lora",
                     ]),
             )
             .group(ArgGroup::new("service-mode").args(["commands", "upstream-port"]));

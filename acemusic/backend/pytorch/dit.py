@@ -18,6 +18,7 @@ from transformers import AutoTokenizer
 from ...lm.conditions import Condition, format_condition
 from ...host.accelerator import gpu_api, is_gpu_type
 from ...host.logging_setup import get_logger
+from ...lora import merge_flash_dit
 from ...timeline import WINDOW_FRAMES
 from . import compiled
 from . import encoder_quant
@@ -132,6 +133,9 @@ class AceMusicFlashDiT:
         else:
             with safe_open(str(assets / "weights.safetensors"), framework="pt", device="cpu") as archive:
                 tensors = {key: archive.get_tensor(key) for key in archive.keys()}
+        merged = merge_flash_dit(tensors)
+        if merged:
+            log.info("DiT LoRA merged into {} layers", merged)
 
         def load_tower(prefix, norm, spec, *, bidirectional, host=False):
             # host=True keeps the weights where `tensors` has them (on Windows, the file mapping).

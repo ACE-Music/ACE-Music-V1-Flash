@@ -4,6 +4,8 @@ import { translations, serverTranslations } from "/translations.js";
 const TEXT = {
   zh: {
     "lora.community": "浏览社区 ↗",
+    "lora.lm": "语言模型：编曲、旋律、演唱",
+    "lora.dit": "DiT：音色与音质",
     "lora.path": "本地文件或文件夹路径",
     "lora.strength": "强度",
     "lora.remove": "卸载",
@@ -941,6 +943,8 @@ const TEXT = {
   },
   en: {
     "lora.community": "Browse community ↗",
+    "lora.lm": "Language model: arrangement, melody, singing",
+    "lora.dit": "DiT: timbre and sound",
     "lora.path": "Local file or folder path",
     "lora.strength": "Strength",
     "lora.remove": "Unload",

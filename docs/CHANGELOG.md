@@ -10,6 +10,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 - **Music videos.** **Video** in **Current song** turns any finished song into a film drawn from the song itself, with 38 themes, three filters, three shapes and your choice of colors, and saves the whole song or its best 15 to 60 seconds as an MP4. In the **Real data** themes everything on screen is the song's own notes, tokens and latent. No video model, download or FFmpeg is needed. See [Music videos](APP.md#music-videos).
 - **Spin.** New songs one after another, changed while you listen. Start from a disc or a song you have; the ingredients stand in the middle of the player: genres and instruments with a level, a vibe between dark and bright, calm and energetic, the voice, the speed, the lyrics, and songs of your library from inspiration to cover. The next song is written from the new mix at once. Mixes can be saved and gone back to, a timer stops it, and one button saves a song's best 15 seconds as a tall clip. Lyrics come from written lines in Chinese or English, so no other model is needed.
+- Flash can load a LoRA for its DiT, alone or next to a language model LoRA. Choose either in the **LoRA** dialog, or start with `--dit-lora` and `--dit-lora-scale`. PyTorch and MLX audio only.
 
 ## 0.3.4
 

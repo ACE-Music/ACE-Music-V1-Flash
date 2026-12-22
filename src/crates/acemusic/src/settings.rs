@@ -29,6 +29,10 @@ pub fn read() -> Value {
     saved
 }
 
+/// Saved adapters and their strengths: the language model (or the only network of the
+/// optional models), then the Flash DiT.
+pub const LORA_SLOTS: [(&str, &str); 2] = [("lora", "lora_scale"), ("dit_lora", "dit_lora_scale")];
+
 fn is_launch_field(name: &str) -> bool {
     matches!(
         name,
@@ -42,6 +46,8 @@ fn is_launch_field(name: &str) -> bool {
             | "step_vae"
             | "lora"
             | "lora_scale"
+            | "dit_lora"
+            | "dit_lora_scale"
     )
 }
 
@@ -220,7 +226,10 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             .and_then(Value::as_str)
             .filter(|id| valid_audiocpp_id(id))
             .context("Choose an installed audio.cpp model")?;
-        if fields.get("lora").is_some_and(|v| !v.is_null()) {
+        if ["lora", "dit_lora"]
+            .iter()
+            .any(|key| fields.get(*key).is_some_and(|v| !v.is_null()))
+        {
             bail!("Select the recommended backend to use a LoRA");
         }
         checked.insert("audiocpp".into(), json!(id));
@@ -231,21 +240,32 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             checked.insert("audiocpp_version".into(), version.clone());
         }
     }
-    if let Some(path) = fields.get("lora").filter(|v| !v.is_null()) {
-        let path = path
-            .as_str()
-            .filter(|p| !p.trim().is_empty())
-            .context("Invalid LoRA path")?;
-        let scale = fields
-            .get("lora_scale")
-            .unwrap_or(&Value::from(1))
-            .as_f64()
-            .filter(|n| *n > 0.0 && *n <= 2.0)
-            .context("LoRA strength must be above 0 and at most 2")?;
-        checked.insert("lora".into(), path.into());
-        checked.insert("lora_scale".into(), scale.into());
-    } else if fields.contains_key("lora_scale") {
-        bail!("LoRA strength requires a path");
+    for (slot, strength) in LORA_SLOTS {
+        if let Some(path) = fields.get(slot).filter(|v| !v.is_null()) {
+            let path = path
+                .as_str()
+                .filter(|p| !p.trim().is_empty())
+                .context("Invalid LoRA path")?;
+            let scale = fields
+                .get(strength)
+                .unwrap_or(&Value::from(1))
+                .as_f64()
+                .filter(|n| *n > 0.0 && *n <= 2.0)
+                .context("LoRA strength must be above 0 and at most 2")?;
+            checked.insert(slot.into(), path.into());
+            checked.insert(strength.into(), scale.into());
+        } else if fields.contains_key(strength) {
+            bail!("LoRA strength requires a path");
+        }
+    }
+    // The other models have one network that takes an adapter, loaded through `lora`.
+    if checked.contains_key("dit_lora")
+        && checked
+            .get("model")
+            .and_then(Value::as_str)
+            .is_some_and(|model| model != "flash")
+    {
+        bail!("A separate DiT LoRA requires Flash");
     }
     if mode != "manual" {
         return Ok(Value::Object(checked));

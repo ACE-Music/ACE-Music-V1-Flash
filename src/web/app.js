@@ -928,10 +928,12 @@ function songSource(options, compact=false) {
     if(options.step_vae==="official") details.push(t("settings.official")+" VAE");
     if(options.step_vae==="scragvae") details.push("ScragVAE");
   }
-  if (options.lora?.name) {
+  for (const adapter of [options.lora,options.dit_lora]) {
+    if (!adapter?.name) continue;
+    const label=adapter.name+" × "+adapter.scale;
     tag.dataset.lora="true";
-    details.push("LoRA · "+options.lora.name+" × "+options.lora.scale);
-    if (!compact) tag.textContent+=" · "+options.lora.name+" × "+options.lora.scale;
+    details.push((adapter===options.lora?"LoRA · ":"DiT LoRA · ")+label);
+    if (!compact) tag.textContent+=" · "+label;
   }
   tag.title=details.join(" · ");
   return tag;
@@ -1234,19 +1236,22 @@ function adapterIdentity(adapter) {
 }
 function generationInputFile(source) {
   const runtime={model:"flash",lora:adapterIdentity(source?.lora)};
+  if(source?.dit_lora) runtime.dit_lora=adapterIdentity(source.dit_lora);
   if(["4-bit","8-bit","BF16","FP8","MXFP8"].includes(source?.flash_precision)) runtime.flash_precision=source.flash_precision;
   if([1,2,3].includes(source?.loop_depth)) runtime.loop_depth=source.loop_depth;
   if(typeof source?.fixed_window==="boolean") runtime.fixed_window=source.fixed_window;
   return {format:INPUT_FILE_FORMAT,version:1,options:portableInputs(source),runtime};
 }
-function readGenerationInputFile(text,currentLora=null) {
+function readGenerationInputFile(text,currentLora=null,currentDitLora=null) {
   let file;
   try { file=JSON.parse(text); } catch { throw new Error(t("inputs.invalid")); }
   if(file?.format!==INPUT_FILE_FORMAT||file.version!==1||file.runtime?.model!=="flash") throw new Error(t("inputs.invalid"));
   const options=portableInputs(file.options);
-  const adapter=adapterIdentity(file.runtime.lora);
-  if(adapter?.sha256!==currentLora?.sha256||adapter?.scale!==currentLora?.scale) {
-    throw new Error(adapter?t("inputs.lora",adapter):t("inputs.remove_lora"));
+  for(const [saved,current] of [[file.runtime.lora,currentLora],[file.runtime.dit_lora,currentDitLora]]) {
+    const adapter=adapterIdentity(saved);
+    if(adapter?.sha256!==current?.sha256||adapter?.scale!==current?.scale) {
+      throw new Error(adapter?t("inputs.lora",adapter):t("inputs.remove_lora"));
+    }
   }
   return options;
 }
@@ -1394,7 +1399,7 @@ $("export-form").onclick=()=>{
       }
     }
     if(options.seed==null||options.seed<0) options.seed=crypto.getRandomValues(new Uint32Array(1))[0];
-    saveGenerationInputs({...options,lora:lastInfo?.lora,flash_precision:lastInfo?.flash_precision,
+    saveGenerationInputs({...options,lora:lastInfo?.lora,dit_lora:lastInfo?.dit_lora,flash_precision:lastInfo?.flash_precision,
       loop_depth:lastInfo?.loop_depth,fixed_window:lastInfo?.fixed_window},"acemusic");
     form.elements.seed.value=options.seed;
     error("");
@@ -1403,7 +1408,7 @@ $("export-form").onclick=()=>{
 async function importGenerationInputs(file) {
   try {
     if(file.size>65536) throw new Error(t("inputs.invalid"));
-    const options=readGenerationInputFile(await file.text().catch(()=>""),lastInfo?.lora);
+    const options=readGenerationInputFile(await file.text().catch(()=>""),lastInfo?.lora,lastInfo?.dit_lora);
     if(wholeSongModel()) throw new Error(t("inputs.direct_only"));
     reference=null;
     showReference();
@@ -2046,9 +2051,10 @@ function showRunningModel(info) {
   const details=$("model-details");
   const lora=$("lora-open");
   lora.hidden=info.model==="audiocpp"||(!model && info.readiness!=="failed");
-  lora.textContent=info.lora ? "LoRA · "+info.lora.name : "LoRA ＋";
-  lora.title=info.lora ? lora.textContent+" × "+info.lora.scale : "LoRA";
-  lora.className=info.lora ? "active" : "";
+  const adapters=[info.lora,info.dit_lora].filter(Boolean);
+  lora.textContent=adapters.length ? "LoRA · "+adapters.map(a=>a.name).join(" + ") : "LoRA ＋";
+  lora.title=adapters.length ? "LoRA · "+adapters.map(a=>a.name+" × "+a.scale).join(" + ") : "LoRA";
+  lora.className=adapters.length ? "active" : "";
   button.hidden=!model;
   if(!model) {
     if(previewTask) return;
@@ -2117,8 +2123,7 @@ function confirmSwitch(choice, launch) {
       // belong to a quick switch, even if the dialog was opened earlier.
       const {models,audio}=await (await api("/api/settings")).json();
       const next={mode:"auto",...launch.saved,...choice};
-      delete next.lora;
-      delete next.lora_scale;
+      for (const key of ["lora","lora_scale","dit_lora","dit_lora_scale"]) delete next[key];
       await api("/api/settings",{models,audio,launch:next});
       notice.textContent=t("settings.restarting");
       reloadAfterRestart();
@@ -2262,6 +2267,8 @@ $("lora-open").onclick=async()=>{
   const notice=$("lora-notice");
   const path=$("lora-path");
   const scale=$("lora-scale");
+  const ditPath=$("dit-lora-path");
+  const ditScale=$("dit-lora-scale");
   const load=$("lora-load");
   const remove=$("lora-remove");
   const cancel=$("lora-cancel");
@@ -2271,11 +2278,17 @@ $("lora-open").onclick=async()=>{
   const query=model==="ace-step-1.5" && lastInfo.step_dit?.startsWith("xl-")
     ? "acestep-1.5-"+lastInfo.step_dit+" LoRA" : loraSearch[model];
   $("lora-community").href="https://huggingface.co/models?search="+encodeURIComponent(query);
-  path.value="";
+  // Flash takes one adapter for each of its two models. C++ audio cannot load the DiT one.
+  const dit=model==="flash" && lastInfo?.audio_backend!=="cpp";
+  $("lora-lm").hidden=$("dit-lora").hidden=!dit;
+  path.required=!dit;
+  path.value=ditPath.value="";
   scale.value=lastInfo?.lora?.scale??1;
+  ditScale.value=lastInfo?.dit_lora?.scale??1;
   notice.textContent="";
   remove.hidden=true;
-  load.disabled=path.disabled=scale.disabled=true;
+  const fields=[load,path,scale,ditPath,ditScale];
+  for (const field of fields) field.disabled=true;
   cancel.disabled=false;
   cancel.onclick=()=>dialog.close();
   dialog.oncancel=event=>{ if (cancel.disabled) event.preventDefault(); };
@@ -2289,15 +2302,23 @@ $("lora-open").onclick=async()=>{
     const saved=launch.saved||{};
     path.value=saved.lora||"";
     scale.value=saved.lora_scale??1;
-    remove.hidden=!saved.lora;
-    load.disabled=path.disabled=scale.disabled=remove.disabled=false;
+    ditPath.value=saved.dit_lora||"";
+    ditScale.value=saved.dit_lora_scale??1;
+    remove.hidden=!saved.lora && !saved.dit_lora;
+    for (const field of [...fields,remove]) field.disabled=false;
     notice.textContent=lastInfo?.lora_error || t("lora.restart");
     path.focus();
     const apply=async(unload)=>{
       if (load.disabled) return;
-      const next={mode:"auto",...saved,lora:unload ? null : path.value.trim()};
-      if (unload) delete next.lora_scale;
-      else next.lora_scale=Number(scale.value);
+      const next={mode:"auto",...saved};
+      const set=(slot,input,strength)=>{
+        // An empty path unloads that adapter. Explicit null reaches the service as an edit.
+        next[slot]=unload ? null : input.value.trim()||null;
+        if (next[slot]) next[slot+"_scale"]=Number(strength.value);
+        else delete next[slot+"_scale"];
+      };
+      set("lora",path,scale);
+      if (dit) set("dit_lora",ditPath,ditScale);
       load.disabled=remove.disabled=cancel.disabled=true;
       try {
         const {models,audio}=await (await api("/api/settings")).json();

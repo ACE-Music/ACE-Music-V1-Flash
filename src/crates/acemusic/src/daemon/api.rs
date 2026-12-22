@@ -553,30 +553,35 @@ fn dispatch(
                 || step != acemusic::addons::Step15::from_launch(&app.launch)?;
             // An omitted adapter keeps the current one during unrelated settings edits.
             // Changing model drops it. Explicit null always unloads, even after file deletion.
-            let edit_lora = data["launch"].get("lora").is_some();
+            let edits = |slot: &str| data["launch"].get(slot).is_some();
+            let edit_lora = edits("lora") || edits("dit_lora");
             if edit_lora && app.launch["model_source"] == "cli" {
                 bail!("This service uses command-line model settings. Restart it with --lora");
             }
             if let Some(next) = &mut launch {
-                if !changing_model && !edit_lora {
-                    for key in ["lora", "lora_scale"] {
-                        if let Some(saved) = app.launch["saved"].get(key) {
-                            next[key] = saved.clone();
+                for (slot, strength) in acemusic::settings::LORA_SLOTS {
+                    if !changing_model && !edits(slot) {
+                        for key in [slot, strength] {
+                            if let Some(saved) = app.launch["saved"].get(key) {
+                                next[key] = saved.clone();
+                            }
                         }
+                    } else if let Some(path) = next[slot].as_str() {
+                        let path = path
+                            .strip_prefix("~/")
+                            .map(|p| crate::service::home().join(p))
+                            .unwrap_or_else(|| PathBuf::from(path));
+                        if !path.is_absolute()
+                            || !(path.is_dir()
+                                || (path.is_file()
+                                    && path.extension().is_some_and(|e| e == "safetensors")))
+                        {
+                            bail!(
+                                "Choose an existing local LoRA .safetensors file or adapter folder"
+                            );
+                        }
+                        next[slot] = json!(crate::service::canonical(path)?);
                     }
-                } else if let Some(path) = next["lora"].as_str() {
-                    let path = path
-                        .strip_prefix("~/")
-                        .map(|p| crate::service::home().join(p))
-                        .unwrap_or_else(|| PathBuf::from(path));
-                    if !path.is_absolute()
-                        || !(path.is_dir()
-                            || (path.is_file()
-                                && path.extension().is_some_and(|e| e == "safetensors")))
-                    {
-                        bail!("Choose an existing local LoRA .safetensors file or adapter folder");
-                    }
-                    next["lora"] = json!(crate::service::canonical(path)?);
                 }
             }
             if audio_cpp {

@@ -158,6 +158,10 @@ Options:
           Local LoRA .safetensors file or adapter folder
       --lora-scale <lora-scale>
           LoRA strength above 0 and up to 2 (default 1)
+      --dit-lora <dit-lora>
+          Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)
+      --dit-lora-scale <dit-lora-scale>
+          DiT LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
@@ -259,6 +263,10 @@ Options:
           Local LoRA .safetensors file or adapter folder
       --lora-scale <lora-scale>
           LoRA strength above 0 and up to 2 (default 1)
+      --dit-lora <dit-lora>
+          Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)
+      --dit-lora-scale <dit-lora-scale>
+          DiT LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>

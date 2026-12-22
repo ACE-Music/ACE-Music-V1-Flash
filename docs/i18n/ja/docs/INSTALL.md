@@ -226,11 +226,11 @@ Apple siliconでは、MLX が `drafter/` の完全なモデルを使います。
 
 ## LoRA
 
-実行中のモデルの横にある **LoRA ＋** から Hugging Face のコミュニティを開きます。対応する重みをダウンロードし、サービスを実行するマシン上の `.safetensors` ファイルまたは PEFT フォルダーの絶対パスを貼り付けます。Flash と YuE2 には LM 用、ACE-Step 1.0 と 1.5 には DiT 用を選びます。1.5 はサイズとバージョンも合わせてください。
+実行中のモデルの横にある **LoRA ＋** から Hugging Face のコミュニティを開きます。対応する重みをダウンロードし、サービスを実行するマシン上の `.safetensors` ファイルまたは PEFT フォルダーの絶対パスを貼り付けます。Flash には LM 用（編曲・メロディー・歌唱）、DiT 用（音色と音質）、またはその両方を 1 つずつ使えます。YuE2 には LM 用、ACE-Step 1.0 と 1.5 には DiT 用を選びます。1.5 はサイズとバージョンも合わせてください。
 
-標準の線形 LoRA を一度に 1 つ使えます。強度は 0 より大きく 2 以下で、初期値は 1 です。読み込みと解除でサービスが再起動し、モデルを切り替えると解除されます。曲には LoRA 名と強度が残ります。再開時は同じ重みと強度に戻してください。
+標準の線形 LoRA を一度に 1 つ使えます。Flash では 2 つのモデルに 1 つずつ使えます。Flash の DiT 用 LoRA には PyTorch または MLX のオーディオバックエンドが必要です。強度は 0 より大きく 2 以下で、初期値は 1 です。読み込みと解除でサービスが再起動し、モデルを切り替えると解除されます。曲には LoRA 名と強度が残ります。再開時は同じ重みと強度に戻してください。
 
-コマンドラインでは `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` で起動できます。変更するときもコマンドラインから再起動してください。Flash の C++ バックエンドには Python パッケージ `gguf` も必要です。
+コマンドラインでは `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` で起動できます。Flash の DiT には `--dit-lora /path/to/sound.safetensors --dit-lora-scale 0.75` を追加します。`--lora` の有無は問いません。変更するときもコマンドラインから再起動してください。Flash の C++ バックエンドには Python パッケージ `gguf` も必要です。
 
 ## Flash のウォームアップに失敗した場合
 

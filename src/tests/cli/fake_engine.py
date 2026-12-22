@@ -32,6 +32,10 @@ if "--lora" in sys.argv:
         info.update(readiness="failed", lora_error="Incompatible test adapter")
     else:
         info["lora"] = dict(name=path.stem, scale=float(sys.argv[sys.argv.index("--lora-scale") + 1]), sha256="abc")
+if "--dit-lora" in sys.argv:
+    path = Path(sys.argv[sys.argv.index("--dit-lora") + 1])
+    scale = float(sys.argv[sys.argv.index("--dit-lora-scale") + 1])
+    info["dit_lora"] = dict(name=path.stem, scale=scale, sha256="def")
 lock = threading.Lock()
 active = {}
 threads = []
@@ -153,8 +157,9 @@ for line in sys.stdin:
                 group_key=str(data.get("concurrency", 1)),
                 capacity=min(data.get("concurrency", 1), 2),
             )
-            if "lora" in info:
-                result["options"]["lora"] = info["lora"]
+            for slot in ("lora", "dit_lora"):
+                if slot in info:
+                    result["options"][slot] = info[slot]
             if op == "normalize_next" and result["options"]["seed"] == seed_context["first_seed"]:
                 result["options"]["seed"] += seed_context["index"]
         elif op == "start":
