@@ -1170,3 +1170,13 @@ body.studio-open { overflow:hidden }
 .studio-primary.busy { cursor:progress; opacity:.7 }
 .studio-primary.busy::before { content:""; display:inline-block; width:11px; height:11px; margin-right:7px; vertical-align:-1px;
   border:2px solid rgb(255 255 255 / .35); border-top-color:#fff; border-radius:50%; animation:studio-spin .8s linear infinite }
+
+/* Bulk selection mode: a batch action bar above the list and a checkbox over each cover. */
+.bulk-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 10px; padding:7px 10px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface) }
+.bulk-bar #bulk-count { margin-right:auto; color:var(--dim); font-size:13px }
+#history-list .song { position:relative }
+#history-list .song-check { display:none; position:absolute; top:8px; left:8px; z-index:2; width:16px; height:16px; accent-color:var(--signal); cursor:pointer }
+#history-list.selecting .song-check { display:block }
+#history-list.selecting li.song { cursor:pointer }
+li.song.selected { background:var(--raised) }
+#history-list.selecting .song.selected { box-shadow:inset 0 0 0 1px var(--signal) }

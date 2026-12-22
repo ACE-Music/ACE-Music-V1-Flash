@@ -18,6 +18,7 @@ function element() {
   return {
     dataset: {}, children: [],
     append(...nodes) { this.children.push(...nodes); },
+    prepend(...nodes) { this.children.unshift(...nodes); },
     replaceChildren() { this.children = []; },
     cloneNode: element, querySelectorAll: () => [],
     setAttribute() {}, removeAttribute() {}, addEventListener() {},
@@ -44,6 +45,8 @@ function page(api) {
     serverText: String, error(message) { if (message) assert.fail(message); },
     showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
     showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {},
+    // The library list grew a bulk-selection layer; these slices do not run it.
+    resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
   // Use the actual handlers without running the page's model setup.
   vm.runInContext([
@@ -807,6 +810,9 @@ test('a library row shows the song\'s comment under its facts', async () => {
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
   await ctx.loadHistory();
   const rows = ctx.$('history-list').children;
-  const notes = rows.map(row => row.children[1].children.find(child => child.className === 'song-note')?.textContent);
+  const notes = rows.map(row => {
+    const open = row.children.find(child => child.className === 'song-open');
+    return open.children.find(child => child.className === 'song-note')?.textContent;
+  });
   assert.deepEqual(notes, ['Keep the bridge', undefined]);
 });
