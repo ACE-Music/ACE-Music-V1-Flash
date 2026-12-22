@@ -174,9 +174,10 @@ pub fn failure(error: &anyhow::Error) -> Value {
 /// page has moved on. The page shows the error whether or not this can be written.
 fn save_output(error: &anyhow::Error) {
     if let Some(command) = error.downcast_ref::<acemusic::runtime::CommandFailed>() {
-        let path = acemusic::service::log_path().with_file_name("setup.log");
+        let path = acemusic::settings::path().with_file_name("setup.log");
         let _ = path.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(path, format!("{}\n({})\n", command.output.join("\n"), command.status));
+        let text = format!("{}\n({})\n", command.output.join("\n"), command.status);
+        let _ = std::fs::write(path, text);
     }
 }
 
