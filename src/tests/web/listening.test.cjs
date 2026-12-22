@@ -18,7 +18,7 @@ test('seeking and replaying a finished preview reuse the buffered audio', async 
   const requests = [];
   const active = { id: 'song', status: 'running' };
   const player = {
-    finished: true, frontier: 180, position: 50,
+    finished: true, frontier: 180, duration: 180, position: 50,
     seek(seconds) { actions.push(seconds); },
     async toggle() { actions.push('toggle'); },
     async replay() { actions.push('replay'); },
@@ -253,6 +253,20 @@ test('waveform repaints on a new bar, cut, or recording and skips identical fram
   player.reset();
   player.append(0, 1, new Float32Array(2));
   assert.equal(draws, 5);
+});
+
+test('the waveform keeps one scale while a song of known length loads', () => {
+  const { player } = playbackFixture();
+  assert.equal(player.duration, 10);
+  player.length = 50;
+  player.append(0, 480000, new Float32Array(960000));
+  assert.equal(player.duration, 50);
+  player.append(480000, 960000, new Float32Array(960000));
+  assert.equal(player.duration, 50);
+  player.finish();
+  assert.equal(player.duration, 20);
+  player.reset();
+  assert.equal(player.duration, 10);
 });
 
 test('idle worklet skips unchanged reports and still announces playback and starvation immediately', () => {
