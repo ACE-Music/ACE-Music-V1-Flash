@@ -154,7 +154,7 @@ class SheetSage2:
             report = self.run(folder, "--check")
             state.update(report, ready=bool(report.get("ok")))
             if not state["ready"]:
-                state["error"] = "Missing " + ", ".join(report.get("missing", []))
+                state["error"] = report.get("error") or "Missing " + ", ".join(report.get("missing", []))
         except (ValueError, RuntimeError, OSError) as error:
             state.update(ready=False, error=str(error))
         if state["ready"]:

@@ -15,12 +15,43 @@ Both write one JSON object to ``--result`` (default: standard output).
 """
 
 import argparse
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+
+def encoder_mismatch(model_dir, encoder_dir):
+    """Why the downloaded encoder is not the one SheetSage2 accepts, or None.
+
+    SheetSage2 checks the SHA-256 of MERT-v2's code files against the revision its config
+    names, and refuses to load any other: MERT-v2's main branch has moved on since
+    (modeling_mert2.py changed on 2026-12-20), so a download of main fails every song with
+    "MERT-v2 parent integrity check failed". Only the small code files are compared here.
+    """
+    try:
+        config = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+        source = (model_dir / "modeling_sheetsage2.py").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    block = re.search(r"BASE_CODE_HASHES\s*=\s*\{(.*?)\}", source, re.S)
+    revision = config.get("base_model_revision")
+    if not block or not revision:
+        return None
+    for name, expected in re.findall(r'"([\w.]+\.py)"\s*:\s*"([0-9a-f]{64})"', block.group(1)):
+        path = encoder_dir / name
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            repository = config.get("base_model_name_or_path", "m-a-p/MERT-v2-FullSong")
+            return (
+                f"MERT-v2-FullSong/{name} is not the revision SheetSage2 checks it against. "
+                f"Download it again: hf download {repository} --revision {revision} --local-dir MERT-v2-FullSong "
+                "(or install SheetSage2 with acemusic setup --sheetsage2, which takes the right revisions)"
+            )
+    return None
 
 
 def device_name(torch):
@@ -103,9 +134,11 @@ def main():
         missing = [
             name for name in ("config.json", "model.safetensors", "infer.py") if not (model_dir / name).is_file()
         ]
+        mismatch = encoder_mismatch(model_dir, encoder_dir)
         result = {
-            "ok": not missing,
+            "ok": not missing and not mismatch,
             "missing": [f"SheetSage2/{name}" for name in missing],
+            **({"error": mismatch} if mismatch else {}),
             "encoder": "MERT-v2-FullSong" if (encoder_dir / "model.safetensors").is_file() else "huggingface cache",
             "device": device_name(torch),
             "torch": torch.__version__,
