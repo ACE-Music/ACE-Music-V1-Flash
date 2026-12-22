@@ -1,0 +1,47 @@
+/* Music videos: the picture on the left, the choices on the right, the song below. */
+#visuals { position:fixed; inset:0; z-index:40; display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) 348px;
+  background:var(--base) }
+#visuals[hidden] { display:none }
+.visuals-top { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:14px 20px; border-bottom:1px solid var(--line) }
+.visuals-name { min-width:0; flex:1 1 9rem }
+[dir=rtl] .visuals-name h2 { text-align:right }
+.visuals-name span { color:var(--dim); font-size:12px }
+.visuals-name h2 { margin:0; font-size:17px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.visuals-save { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+#visuals-quality { width:auto; height:var(--h-tool); font-size:13px }
+.visuals-save .primary { font-size:13px }
+.visuals-stage { position:relative; display:grid; min-height:0; padding:18px 20px 0 }
+#visuals-view { display:grid; place-items:center; min-height:0; min-width:0; cursor:pointer }
+/* Out of the flow of the grid's size, so a tall picture is fitted and never stretches the page. */
+#visuals-view canvas { display:block; max-width:100%; max-height:100%; min-height:0; border-radius:8px; background:#000 }
+#visuals-status { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); max-width:90%; margin:0; padding:8px 16px;
+  border-radius:999px; background:rgb(20 20 20 / .9); font-size:13px; font-variant-numeric:tabular-nums }
+#visuals-status:empty { display:none }
+.visuals-deck { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:14px 20px 16px; direction:ltr }
+#visuals-wave { width:100%; height:44px; cursor:pointer; touch-action:none }
+.visuals-panel { grid-column:2; grid-row:2 / 4; display:flex; flex-direction:column; gap:16px; min-height:0; overflow:auto; padding:18px 20px;
+  border-inline-start:1px solid var(--line); scrollbar-width:thin }
+.visuals-panel[inert] { opacity:.4 }
+.visuals-panel h3 { margin:0 0 8px; color:var(--dim); font-size:12.5px; font-weight:500 }
+.visuals-panel .hint { margin:0 }
+.visuals-row { display:flex; justify-content:space-between; gap:10px }
+#visuals-palettes { display:flex; flex-wrap:wrap; gap:8px }
+#visuals-palettes button { display:flex; align-items:center; overflow:hidden; border:2px solid transparent }
+#visuals-palettes button:has(i) { width:56px; padding:0 }
+#visuals-palettes i { flex:1; align-self:stretch }
+#visuals-palettes button[aria-pressed=true] { border-color:var(--flash) }
+#visuals-themes { display:grid; gap:4px }
+#visuals-themes h3 { margin-top:10px }
+.visuals-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.visuals-grid button { position:relative; display:grid; gap:6px; height:auto; padding:0 0 8px; overflow:hidden; border-radius:12px; white-space:normal; text-align:start }
+.visuals-grid i { display:block; aspect-ratio:16 / 9; background:url("/visuals-themes.jpg") 0 0 / 800% 400% }
+.visuals-grid span { padding:0 10px; line-height:1.35 }
+.visuals-grid button[aria-pressed=true] { outline:2px solid var(--flash) }
+.visuals-grid b { position:absolute; top:7px; inset-inline-end:7px; display:grid; place-items:center; min-width:22px; height:22px;
+  border-radius:11px; background:var(--flash); color:#1a0d00; font-size:12px }
+.visuals-grid b:empty { display:none }
+@media (max-width:900px) {
+  #visuals { grid-template:auto auto auto auto / minmax(0,1fr); align-content:start; overflow:auto }
+  .visuals-stage { height:min(56vh,130vw) }
+  .visuals-panel { grid-column:1; grid-row:auto; overflow:visible; border-inline-start:0; border-top:1px solid var(--line) }
+}

@@ -364,6 +364,21 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover` は、SheetSage2 のセットアップ状況を `ready`、`folder`、`device`、`error` で返します。`POST /api/cover/setup` に `{"folder": "/path/to/folder"}` を送ると、そのフォルダーに `SheetSage2/`、`MERT-v2-FullSong/`、`.venv/` があるかを確認し、正常に動作すれば設定を保存します。インストール方法は [COVER.md](COVER.md) を参照してください。
 
+<a id="music-videos"></a>
+
+## ミュージックビデオ
+
+ミュージックビデオの描画とエンコードはページが行います。サービスはモデルが書いたデータを渡し、ファイルを保存します。
+
+| リクエスト | 結果 |
+| --- | --- |
+| `GET /api/sessions/{id}/visuals` | `rate`（毎秒 25 フレーム）、`tokens`（1 フレームに 1 つの音楽トークン）、`latent`（`rows`、`frames`、`data`。latent を 8 ビット値にして base64 で行ごとに並べたもの。関連するチャンネルが隣り合います）、`abc`（書かれた楽譜）。アップロードした曲やほかのモデルの曲では各項目が空で、`latent` は `null` です |
+| `POST /api/sessions/{id}/video?at=N` | 本文（最大 16 MiB）を新しい動画の N バイト目に書き込みます。0 から書くと最初からやり直します。以降の断片は隙間を空けられません |
+| `POST /api/sessions/{id}/video?finish=N` | N バイトがすべて届いていれば動画を公開し、`{"video": N}` を返します |
+| `POST /api/sessions/{id}/video?cancel=1` | 未完成の動画を破棄します。以前に書き出した動画は残ります |
+| `GET /api/sessions/{id}/video` | 最後に書き出した MP4 ファイル |
+| `GET /api/sessions/{id}/video?info=1` | `{"video": バイト数}`。ない場合は `null` |
+
 <a id="stems"></a>
 
 ## ステム

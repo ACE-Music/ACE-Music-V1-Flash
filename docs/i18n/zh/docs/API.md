@@ -364,6 +364,21 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover` 返回 SheetSage2 的设置情况，包含 `ready`、`folder`、`device`、`error`。向 `POST /api/cover/setup` 发送 `{"folder": "/path/to/folder"}`，可检查该文件夹是否包含 `SheetSage2/`、`MERT-v2-FullSong/` 和 `.venv/`，验证成功后会记住该路径。安装方法见 [COVER.md](COVER.md)。
 
+<a id="music-videos"></a>
+
+## 音乐视频
+
+音乐视频由页面绘制和编码。服务负责提供模型写出的数据，并保存文件。
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/sessions/{id}/visuals` | `rate`（每秒 25 帧）、`tokens`（每帧一个音乐 token）、`latent`（`rows`、`frames` 和 `data`：以 base64 编码的 8 位 latent 数值，逐行排列，相关的通道相邻）以及 `abc`（写出的乐谱）。上传的歌和其他模型的歌各字段为空，`latent` 为 `null` |
+| `POST /api/sessions/{id}/video?at=N` | 把请求体（最大 16 MiB）写到新视频的第 N 字节处。从 0 开始写表示重新开始；后面的分块不能留空隙 |
+| `POST /api/sessions/{id}/video?finish=N` | N 个字节全部到齐后发布视频，返回 `{"video": N}` |
+| `POST /api/sessions/{id}/video?cancel=1` | 丢弃未完成的视频，之前导出的保留 |
+| `GET /api/sessions/{id}/video` | 最近一次导出的 MP4 文件 |
+| `GET /api/sessions/{id}/video?info=1` | `{"video": 字节数}`；没有时为 `null` |
+
 <a id="stems"></a>
 
 ## 分轨

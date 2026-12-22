@@ -179,6 +179,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         300_000_000
     } else if path.ends_with("/stems/references") {
         50_000_000
+    } else if path.ends_with("/video") {
+        super::visuals::PIECE_LIMIT
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
         usize::MAX
@@ -290,6 +292,7 @@ fn dispatch(
     }
     let data = if method == "POST"
         && !path.ends_with("/cover")
+        && !path.ends_with("/video")
         && !path.ends_with("/stems/references")
         && path != "/api/library/upload"
     {
@@ -913,6 +916,24 @@ fn session_route(
             ));
             return Ok(reply);
         }
+        ("GET", "visuals") => {
+            return super::visuals::model_data(app, id, job.checkpoint.as_deref());
+        }
+        ("POST", "video") => super::visuals::receive(&directory, query, body)?,
+        ("GET", "video") if query.contains_key("info") => {
+            json!({"video": super::visuals::exported(&directory)})
+        }
+        ("GET", "video") => {
+            let mut reply = super::visuals::film(&directory)?;
+            let title = job.song["title"].as_str().unwrap_or(&id[..8]);
+            let encoded =
+                percent_encoding::utf8_percent_encode(title, percent_encoding::NON_ALPHANUMERIC);
+            reply.download = Some(format!(
+                "attachment; filename=\"acemusic-{}.mp4\"; filename*=UTF-8''{encoded}.mp4",
+                &id[..8]
+            ));
+            return Ok(reply);
+        }
         ("GET", "pcm") => {
             if !query.contains_key("start") || !query.contains_key("end") {
                 let mut reply = Reply::json(json!({"error":"unknown session or range"}))?;
@@ -1095,6 +1116,8 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "song"
                     | "cover"
                     | "score"
+                    | "visuals"
+                    | "video"
             ) =>
         {
             (id, action)

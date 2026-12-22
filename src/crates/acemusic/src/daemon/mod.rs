@@ -10,6 +10,7 @@ mod profile;
 mod proxy;
 mod stems;
 mod store;
+mod visuals;
 mod web_files;
 #[cfg(windows)]
 mod windows_job;

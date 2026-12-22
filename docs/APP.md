@@ -16,6 +16,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The score](#the-score)
 - [Cover a song](#cover-a-song)
 - [The Studio](#the-studio)
+- [Music videos](#music-videos)
 - [The library](#the-library)
 - [Settings](#settings)
 - [Stop ACE Music](#stop-ace-music)
@@ -303,6 +304,21 @@ Both work on the vocal track and keep the accompaniment. The result is a new row
 - **Replace with synthesized singing** sings the lyrics again on the vocal's melody with SoulX-Singer SVS, in the reference's voice. The lyrics start as the song's and can be edited. For now it sings Mandarin and vocables such as oh, yeah or la; other English words are listed so you can change them. It also needs ROSVOT, which reads the notes.
 
 Both clone a voice zero-shot, from the reference alone, with no training. The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
+
+## Music videos
+
+**Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs.
+
+<p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a song's notes, tokens and latent in the look of the Flash launch film, with the themes on the right"></p>
+
+1. Choose a theme. There are 32, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
+2. Set the shape (16:9, 9:16 or 1:1), the colors and the opening title. An empty title shows none.
+3. Press play to watch it with the song, or click the waveform to jump. The lines on the waveform mark the sections.
+4. **Export MP4** saves the whole film at 720p or 1080p. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
+
+In **Flash writing a song**, the notes, the tokens and the picture under them are what the model wrote for this song. For uploads and songs of other models they are worked out from the recording.
+
+The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https. On a slow graphics card the preview draws fewer pixels to stay smooth; the exported file keeps its full quality.
 
 ## The library
 
