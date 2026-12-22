@@ -458,7 +458,7 @@ setInterval(()=>{
 async function api(path, data) {
   const response=await fetch(path,data===undefined?{}:{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),
-  });
+  }).catch(()=>{ serviceLost(); throw new Error(t("error.service_gone")); });
   notePageVersion(response);
   if (!response.ok) {
     const message=(await response.json().catch(()=>({}))).error;
@@ -468,6 +468,22 @@ async function api(path, data) {
   }
   return response;
 }
+
+// The service was stopped or is restarting: say so, and pick up again when it answers.
+let answered=false, lost=false;     // answered: it has told its state once
+async function serviceLost() {
+  if(!answered || lost) return;
+  lost=true;
+  $("model-chip").dataset.state="offline";
+  $("model-state").textContent=$("model-chip").querySelector("summary").title=t("model.offline");
+  $("model-readiness").textContent=t("error.service_gone");
+  while(lost) {
+    await new Promise((resolve)=>setTimeout(resolve,2000));
+    const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
+    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); }
+  }
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
 
 const THUMB='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M2 10h4v11H2zM8 21h9.2a2 2 0 0 0 1.9-1.4l2.6-7.5a2 2 0 0 0-1.9-2.6H14l.8-4.2a2.3 2.3 0 0 0-2.2-2.7L8 9.2z"/></svg>';
 function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -2522,6 +2538,7 @@ function showModelReadiness(info) {
     return part;
   }));
   $("model-chip").dataset.state=readiness;
+  answered=true;
   $("model-state").textContent=t("model."+readiness);
   // In a narrow window the chip is only its lamp: the state is still there on hover.
   $("model-chip").querySelector("summary").title=t("model."+readiness);
