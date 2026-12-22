@@ -52,7 +52,7 @@ function page({ windowFocused = true } = {}) {
     return elements.get(id);
   };
   const ctx = vm.createContext({
-    $, document, versions: new Map(), active: null, epoch: 0, setTimeout, clearTimeout,
+    $, document, versions: new Map(), active: null, spin: null, epoch: 0, setTimeout, clearTimeout,
     window: { addEventListener: (type, fn) => { pageEvents[type] = fn; } },
     fetch: (url, init) => {
       if (init.keepalive) { beacons.push([url, JSON.parse(init.body)]); return Promise.resolve({ ok: true }); }

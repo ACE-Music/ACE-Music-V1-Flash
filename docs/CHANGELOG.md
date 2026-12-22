@@ -6,6 +6,10 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 <a id="unreleased"></a>
 
+## Unreleased
+
+- **Spin.** New songs one after another: choose styles, moods, energy, variety and a voice, and Flash keeps writing and playing until you stop it. Changes reach the next song not yet begun. Lyrics come from written lines in Chinese or English, so no other model is needed.
+
 ## 0.3.4
 
 - After an update, the desktop app shows once what is new before it starts.

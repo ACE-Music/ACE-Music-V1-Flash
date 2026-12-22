@@ -101,6 +101,20 @@ The song appears in the library and becomes the current song. The model first wr
 | **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
 | **Language model sampling** | Temperature, top-k, top-p and repetition penalty for the plan, the score and the music. **Reset** restores the defaults. |
 
+## Spin: new songs one after another
+
+**Spin** in the top bar keeps writing and playing new songs until you stop it. It needs the Flash model and nothing else.
+
+1. Choose the ingredients: up to three styles, up to two moods, the voice, the language and subjects of the lyrics, and anything else in your own words. **Energy** moves the tempo and the size of the arrangement. **Variety** decides how far a song may stray from the styles you chose.
+2. Press **Start**. The next song is begun shortly before the current one ends.
+3. Change the ingredients whenever you like. The line at the top says which song they apply to, and **Next song not yet begun** shows its description.
+
+The arrow at the top left returns to the page, and Spin plays on. Playing a song that Spin did not make ends it.
+
+The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while. Choose **Instrumental** for songs without words.
+
+Songs are kept in a workspace named **Spin** and take roughly 100 MB each. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
+
 ## Start from an example
 
 <details>

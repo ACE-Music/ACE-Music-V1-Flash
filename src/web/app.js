@@ -3,6 +3,7 @@ import {AudioPlayer, clock, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
+import {Spin} from "/spin.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -222,6 +223,7 @@ function showAudio(state, position, frontier) {
       button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
     });
   }
+  spin?.heard(state,position,frontier);
   setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
@@ -303,6 +305,7 @@ function onScore(model, edited) {
   if (model.limit && !edited) mark("abc_playable");
 }
 
+let spin;            // set at the end of the page, when everything it uses exists
 const player = new AudioPlayer($("waveform"), showAudio);
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
@@ -674,6 +677,7 @@ async function playSong(id) {
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
+  if(spin?.on) return step>0||spin.at>0 ? "spin" : undefined;
   const order=[...document.querySelectorAll("#history-list .cover-play")].map((button)=>button.dataset.session);
   return order[order.indexOf(active?.id)+step];
 }
@@ -703,6 +707,7 @@ function showSong() {
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
   $("bar-title").textContent=song.title;
+  spin?.show();
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
@@ -799,8 +804,8 @@ $("back-audio").innerHTML=ICON.back;
 $("replay").innerHTML=ICON.restart;
 $("previous").innerHTML=ICON.previous;
 $("next").innerHTML=ICON.next;
-$("previous").onclick=()=>{ const id=neighbour(-1); if(id) playSong(id); };
-$("next").onclick=()=>{ const id=neighbour(1); if(id) playSong(id); };
+$("previous").onclick=()=>{ if(spin.on) { spin.back(); return; } const id=neighbour(-1); if(id) playSong(id); };
+$("next").onclick=()=>{ if(spin.on) { spin.advance(); return; } const id=neighbour(1); if(id) playSong(id); };
 $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
@@ -1715,6 +1720,7 @@ function displayVersion(version, fresh=false) {
   if(active && active.id!==version?.id) leaveSongText();
   ++epoch;
   active=version;
+  spin?.shown(version?.id);
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
     button.setAttribute("aria-current",String(button.dataset.session===version?.id));
   });
@@ -2466,6 +2472,7 @@ function showModelReadiness(info) {
   }
   const readiness=info.readiness??"ready";
   modelReady=mode==="live"&&readiness==="ready";
+  spin?.show();
   // What is loaded, as the service reports it: in the bar an icon and a short value each,
   // explained on hover; written out in full in the chip's menu.
   const parts=[], details=[];
@@ -3643,6 +3650,29 @@ const studio=new Studio({onOpen:()=>player.pause()});
 const beforeMainPlay=player.beforePlay;
 player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
+// Spin: songs that keep coming, in a workspace of their own.
+async function spinWorkspace() {
+  const saved=stored("spin-workspace");
+  if(collections.workspaces.some((item)=>item.id===saved)) return saved;
+  await changeLibrary("create_workspace",{name:"Spin"});
+  const {id}=collections.workspaces.at(-1);
+  store("spin-workspace",id);
+  return id;
+}
+spin=new Spin({
+  api:async(path,data)=>(await api(path,data)).json(),
+  ready:()=>modelReady&&!wholeSongModel(),
+  prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
+  play:(version)=>{ autoplay=true; openVersion(version); },
+  active:()=>active,
+  playing:()=>player.requested,
+  toggle:()=>player.toggle().catch((e)=>error(e.message)),
+  pause:()=>player.pause(),
+  workspace:spinWorkspace,
+  listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
+  rate:(id,rating)=>updateSong(id,{rating}),
+  remove:deleteSong,
+});
 async function openStudioFromAddress() {
   const id=/^#studio=([0-9a-f]{32})$/.exec(location.hash)?.[1];
   if(!id) return;
