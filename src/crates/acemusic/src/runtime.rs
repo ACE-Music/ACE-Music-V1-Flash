@@ -45,8 +45,8 @@ pub fn root() -> PathBuf {
     data.join("acemusic/runtime")
 }
 
-fn environment(root: &Path) -> PathBuf {
-    root.join(REVISION).join("venv")
+fn environment(root: &Path, revision: &str) -> PathBuf {
+    root.join(revision).join("venv")
 }
 
 /// The interpreter of a virtual environment or a conda environment.
@@ -76,15 +76,22 @@ pub(crate) fn interpreter(environment: &Path) -> PathBuf {
 }
 
 fn ready_at(root: &Path) -> Option<PathBuf> {
-    let revision = root.join(REVISION);
-    let (python, marker) = if let Ok(name) = fs::read_to_string(revision.join("active")) {
-        let directory = revision.join(uuid::Uuid::parse_str(&name).ok()?.to_string());
+    ready_named(root, REVISION)
+}
+
+fn ready_named(root: &Path, name: &str) -> Option<PathBuf> {
+    let revision = root.join(name);
+    let (python, marker) = if let Ok(stored) = fs::read_to_string(revision.join("active")) {
+        let directory = revision.join(uuid::Uuid::parse_str(&stored).ok()?.to_string());
         (
             interpreter(&directory.join("venv")),
             directory.join("ready"),
         )
     } else {
-        (interpreter(&environment(root)), revision.join("ready"))
+        (
+            interpreter(&environment(root, name)),
+            revision.join("ready"),
+        )
     };
     (python.is_file() && fs::read_to_string(marker).ok().as_deref() == Some(REVISION))
         .then_some(python)
@@ -247,6 +254,21 @@ impl Profile {
         }
     }
 
+    /// Directory name of one bundled source revision. The ready file still stores
+    /// the full hash, so an upgrade does not reuse another revision's environment.
+    ///
+    /// Windows profile folders live under `%LOCALAPPDATA%`. The full source hash
+    /// makes setuptools' in-tree build exceed the 248-character directory limit
+    /// (issue #241). Twelve hex digits still name the revision. Flash and MLX keep
+    /// the full hash so an installation that already works is left where it is.
+    fn revision_dir(self) -> &'static str {
+        if cfg!(windows) && !matches!(self, Self::Flash | Self::Mlx) {
+            &REVISION[..12]
+        } else {
+            REVISION
+        }
+    }
+
     fn base(self, root: &Path) -> PathBuf {
         // Preserve existing Flash installations and the shared Python and uv cache.
         if matches!(self, Self::Flash | Self::Mlx) {
@@ -265,6 +287,12 @@ impl Profile {
                 "cuda"
             };
             let version = if rocm { ROCM_PYTHON } else { MANAGED_PYTHON };
+            // The long form (`windows-x86_64-cuda-py3.13`) plus the source hash
+            // pushes a profile build past the Windows directory limit. The build
+            // flavor is enough: a Python bump changes the source hash.
+            if cfg!(windows) {
+                return build.to_string();
+            }
             format!("{os}-{arch}-{build}-py{version}")
         });
         root.join("profiles")
@@ -277,12 +305,15 @@ impl Profile {
     }
 
     fn managed_at(self, root: &Path) -> Option<PathBuf> {
-        let own = ready_at(&self.base(root));
+        let own = ready_named(&self.base(root), self.revision_dir());
         if self == Self::Step15 && own.is_none() {
             // The vLLM profile also installs the full step15 extra. Reuse its
             // interpreter for Transformers without changing the LM backend.
             // Keep installs and repairs in the requested profile's own directory.
-            return ready_at(&Self::Step15Vllm.base(root));
+            return ready_named(
+                &Self::Step15Vllm.base(root),
+                Self::Step15Vllm.revision_dir(),
+            );
         }
         own
     }
@@ -929,7 +960,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
             Err(error) => return Err(error.into()),
         }
     }
-    let ready = ready_at(&base);
+    let ready = ready_named(&base, profile.revision_dir());
     if let Some(ref python) = ready
         && profile.has_packages(python)
     {
@@ -938,7 +969,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     }
     // A damaged published installation may still be in use. Repair it in
     // a fresh directory and publish that path only after all checks pass.
-    let revision = base.join(REVISION);
+    let revision = base.join(profile.revision_dir());
     let directory = if ready.is_some() || revision.join("active").exists() {
         revision.join(uuid::Uuid::new_v4().to_string())
     } else {
@@ -959,7 +990,10 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         return Ok(existing);
     }
     let uv = find_uv(&root, &mut progress)?;
-    let project = directory.join("project");
+    // Build beside the revision, not inside a repair folder. The repair id is a
+    // UUID, and on Windows that extra segment pushes setuptools' build directory
+    // past the 248-character limit. The venv still gets its own directory.
+    let project = revision.join("project");
     fs::create_dir_all(&project)?;
     tar::Archive::new(GzDecoder::new(ARCHIVE)).unpack(&project)?;
     let python_version = if rocm { ROCM_PYTHON } else { MANAGED_PYTHON };
@@ -1086,7 +1120,7 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
         Profile::Step15,
         Profile::Step15Vllm,
     ] {
-        let Some(python) = ready_at(&profile.base(&root)) else {
+        let Some(python) = ready_named(&profile.base(&root), profile.revision_dir()) else {
             continue;
         };
         if done
@@ -1402,10 +1436,11 @@ mod tests {
         let root = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let prepare = |profile: Profile, revision: &str| {
             let base = profile.base(&root);
-            let python = interpreter(&environment(&base));
+            let directory = base.join(profile.revision_dir());
+            let python = interpreter(&directory.join("venv"));
             fs::create_dir_all(python.parent().unwrap()).unwrap();
             fs::write(&python, b"fixture").unwrap();
-            fs::write(base.join(REVISION).join("ready"), revision).unwrap();
+            fs::write(directory.join("ready"), revision).unwrap();
             python
         };
         prepare(Profile::Step15Vllm, "outdated");
@@ -1419,10 +1454,54 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_long_windows_username_can_install_a_profile() {
+        // Issue #241: setuptools builds the project in place, and Windows
+        // refuses to create a directory longer than 248 characters (MAX_PATH
+        // minus 12, kept for an 8.3 name) unless long paths are enabled.
+        // The longest packaged file sits 17 characters under that directory.
+        let root = Path::new(r"C:\Users\ABCDEFGHIJKLMNOPQRST\AppData\Local\acemusic\runtime");
+        let profile = Profile::Step15Vllm;
+        assert_eq!(Profile::Flash.base(root), root);
+        assert_eq!(Profile::Flash.revision_dir(), REVISION);
+        assert!(
+            profile
+                .base(root)
+                .ends_with(Path::new("profiles").join("cuda").join("step15-vllm")),
+            "{}",
+            profile.base(root).display()
+        );
+        let revision = profile.base(root).join(profile.revision_dir());
+        let repair = revision.join("12345678-1234-1234-1234-123456789abc");
+        let built = revision.join("project").join(
+            r"build\bdist.win-amd64\wheel\acemusic\backend\pytorch\vllm_plugins\acemusic_loop-0.1.dist-info\entry_points.txt",
+        );
+        let installed = repair.join(
+            r"venv\Lib\site-packages\acemusic\backend\pytorch\vllm_plugins\acemusic_loop-0.1.dist-info\entry_points.txt",
+        );
+        assert!(built.as_os_str().len() <= 259, "{}", built.display());
+        assert!(
+            built.parent().unwrap().as_os_str().len() <= 248,
+            "{}",
+            built.display()
+        );
+        assert!(
+            installed.as_os_str().len() <= 259,
+            "{}",
+            installed.display()
+        );
+        assert!(
+            installed.parent().unwrap().as_os_str().len() <= 248,
+            "{}",
+            installed.display()
+        );
+    }
+
     #[test]
     fn readiness_requires_both_verified_marker_and_interpreter() {
         let root = env::temp_dir().join(format!("acemusic-runtime-{}", uuid::Uuid::new_v4()));
-        let python = interpreter(&environment(&root));
+        let python = interpreter(&environment(&root, REVISION));
         fs::create_dir_all(python.parent().unwrap()).unwrap();
         fs::write(&python, b"fixture").unwrap();
         assert!(ready_at(&root).is_none());
