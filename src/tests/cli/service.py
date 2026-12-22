@@ -4,6 +4,7 @@ Run after cargo build: python src/tests/cli/service.py
 """
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ import unittest
 import urllib.error
 import urllib.request
 import venv
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = ROOT / "target/debug/acemusic"
@@ -483,6 +485,29 @@ class NativeService(unittest.TestCase):
             self.assertEqual(reply.headers["Content-Type"], "video/mp4")
             self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
             self.assertEqual(reply.read(), piece * 2)
+
+    def test_chosen_songs_download_as_one_archive(self):
+        keys = [
+            self.call("/api/sessions", dict(caption=caption, lyrics="", duration=0.1))["id"]
+            for caption in ("audible", "audible", "silent")
+        ]
+        for key in keys:
+            self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+            self.call(f"/api/sessions/{key}/song", {"title": "夏天/海"})
+        packed = self.call("/api/archives", {"ids": keys, "format": "wav"})
+        self.assertEqual((packed["songs"], packed["skipped"]), (2, 1))
+        # The desktop app fetches it twice.
+        for _ in range(2):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{packed['url']}") as reply:
+                self.assertEqual(reply.headers["Content-Type"], "application/zip")
+                with zipfile.ZipFile(io.BytesIO(reply.read())) as archive:
+                    self.assertEqual(archive.namelist(), ["夏天_海.wav", "夏天_海 (2).wav"])
+                    self.assertEqual(archive.read("夏天_海.wav"), b"wav of 4800")
+        self.assertFalse(list(self.root.rglob("export-*")))
+        for path, data in (("/api/archives", {"ids": []}), ("/api/archives", {"ids": keys[2:]}), ("/api/archives", {"ids": keys, "format": "exe"}),
+                           ("/api/archives/library.json", None), ("/api/archives/archive-..%2Fx.zip", None)):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call(path, data)
 
     def with_picture_engine(self, *installed):
         """Restart with a stand-in for sd-cli and sparse files in place of the weights."""

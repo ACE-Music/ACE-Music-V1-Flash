@@ -67,7 +67,10 @@ def run(spec):
     event.wait(spec["options"].get("duration", 0.3))
     checkpoint = f"compute-{spec['attempt']}.npz"
     (root / spec["id"] / checkpoint).write_text("fake checkpoint")
-    fact("checkpoint", file=checkpoint, samples=0)
+    samples = 4800 if spec["options"]["caption"] == "audible" else 0
+    if samples:
+        fact("progress", data=dict(event="audio", start=0, end=samples))
+    fact("checkpoint", file=checkpoint, samples=samples)
     fact("finished", outcome="paused" if event.is_set() else "complete")
 
 
@@ -165,6 +168,9 @@ for line in sys.stdin:
             threads.append(thread)
             thread.start()
             result = {"accepted": True}
+        elif op == "export":
+            (root / data["id"] / data["file"]).write_bytes(f"{data['format']} of {data['samples']}".encode())
+            result = {}
         elif op == "initialize":
             bits = data["weight_bits"]
             info["flash_precision"] = "BF16" if bits == 16 else f"{bits}-bit"

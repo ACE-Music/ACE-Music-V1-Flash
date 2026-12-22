@@ -87,6 +87,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 指定した楽譜の冒頭の小節を保持した新しい曲です。 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | ライブラリの登録情報を変更します。アップロードした曲では `caption` と `lyrics` も変更できます。 |
 | `GET`/`POST /api/sessions/{id}/cover` | ジャケット画像です。画像のバイト列を POST すると置き換えられます。 |
+| `POST /api/archives` `{"ids", "format"}` | 最大 200 曲の音声を 1 つの ZIP にまとめます。`url`（少なくとも 1 時間は取得できます）、`songs`、`skipped`（まだ音声がない曲の数）を返します |
 | `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`）、`styles`、選択中の `model`、進捗付きの `install`、`supported`、エンジンがない場合はその理由 `reason` |
 | `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | モデルのダウンロード、その中止、インストール済みモデルの選択 |
 | `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |

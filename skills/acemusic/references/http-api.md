@@ -82,6 +82,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
+| `POST /api/archives` `{"ids", "format"}` | Packs the audio of up to 200 songs into one ZIP. Returns its `url`, which can be fetched for at least an hour, `songs` and `skipped` (without audio) |
 | `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `styles`, the chosen `model`, `install` with its progress, `supported` and, where there is no engine, the `reason` |
 | `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | Downloads a model, stops that, or chooses an installed one |
 | `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |

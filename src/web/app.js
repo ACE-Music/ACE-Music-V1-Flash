@@ -2725,9 +2725,30 @@ function updateBulkBar() {
   $("bulk-count").textContent=t("library.selected_count",{n:songs.length});
   $("bulk-delete").textContent=t("library.delete_selected",{n:songs.length});
   $("bulk-delete").disabled=!songs.length;
+  $("bulk-download").textContent=packing?t("library.packing"):t("library.download_selected",{n:songs.length});
+  $("bulk-download").disabled=packing||!songs.length;
 }
 
 function refreshBulkLabels() { if(selecting) updateBulkBar(); }
+
+// One ZIP in the format chosen beside the song's own download link.
+let packing=false;
+async function bulkDownload() {
+  packing=true;
+  updateBulkBar();
+  try {
+    const packed=await (await api("/api/archives",{ids:selectedSongs().map(item=>item.id),format:$("download-format").value})).json();
+    const link=document.createElement("a");
+    link.href=packed.url;
+    link.download="ACE Music.zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if(packed.skipped) error(t("library.bulk_download_partial",{done:packed.songs,skipped:packed.skipped}));
+  } catch(e) { error(e.message); }
+  packing=false;
+  updateBulkBar();
+}
 
 async function bulkDelete() {
   const songs=selectedSongs();
@@ -2745,6 +2766,7 @@ $("select-mode").onclick=()=>setSelecting(!selecting);
 $("bulk-exit").onclick=()=>setSelecting(false);
 $("bulk-select-all").onclick=()=>{ for(const item of rendered.values()) selection.set(item.id,item); selectAnchor=null; syncSelectionUI(); };
 $("bulk-deselect").onclick=()=>{ selection.clear(); selectAnchor=null; syncSelectionUI(); };
+$("bulk-download").onclick=()=>bulkDownload();
 $("bulk-delete").onclick=()=>{
   const songs=selectedSongs();
   if(!songs.length) return;

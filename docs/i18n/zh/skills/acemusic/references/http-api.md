@@ -89,6 +89,7 @@
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 保留给定乐谱开头若干小节的新歌曲 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | 修改曲库条目；上传的歌曲还可修改 `caption` 和 `lyrics` |
 | `GET`/`POST /api/sessions/{id}/cover` | 封面图片；通过 POST 发送图片字节即可替换 |
+| `POST /api/archives` `{"ids", "format"}` | 把最多 200 首歌的音频打包成一个 ZIP。返回 `url`（至少一小时内可以下载）、`songs` 和 `skipped`（还没有音频的歌曲数） |
 | `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`）、`styles`、选中的 `model`、带进度的 `install`、`supported`，没有可用引擎时还有原因 `reason` |
 | `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | 下载模型、停止下载，或选择已安装的模型 |
 | `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
