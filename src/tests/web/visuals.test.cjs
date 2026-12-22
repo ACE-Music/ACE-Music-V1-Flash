@@ -19,6 +19,12 @@ function load(name, stubs = {}) {
   return cache.get(name);
 }
 
+// What the page's modules read of modules that need a browser.
+const PAGE = {
+  'i18n.js': 'export const t = (key) => key, serverText = (text) => text, language = "en";',
+  'score.js': 'export const inspectABC = () => null;', 'studio.js': 'export const withoutChords = (abc) => abc;',
+};
+
 const RATE = 48000;
 // Clicks on every beat over a held note, louder on the bar.
 function rhythm(bpm, seconds, offset = 0) {
@@ -154,10 +160,8 @@ test('pictures sent out of order are put back by their times', async () => {
 });
 
 test('a random mix never repeats a theme, and the latent arrives as it was sent', async () => {
-  const { shuffled, latentOf } = await load('visuals.js', {
-    'i18n.js': 'export const t = (key) => key, serverText = (text) => text, language = "en";',
-    'score.js': 'export const inspectABC = () => null;', 'studio.js': 'export const withoutChords = (abc) => abc;',
-  });
+  const page = PAGE;
+  const { latentOf } = await load('visuals-song.js', page), { shuffled } = await load('visuals.js', page);
   const ids = ['a', 'b', 'c', 'd'];
   assert.deepEqual(shuffled(ids, 3, () => 0), ['a', 'b', 'c']);
   assert.equal(new Set(shuffled(ids, 9)).size, 4);
@@ -237,7 +241,7 @@ test('music that comes back is a line beside the diagonal and returns to its pla
 });
 
 test('a clip takes the loudest part, starts on a beat and fades where it cuts', async () => {
-  const { highlight } = await load('visuals.js');
+  const { highlight } = await load('visuals-song.js');
   const { excerpt } = await load('visuals-export.js');
   const level = Float32Array.from({ length: 6000 }, (_, f) => (f > 3000 && f < 4200 ? 0.9 : 0.3));
   const song = { duration: 120, level, perSecond: 50, sections: [0, 30, 60, 84], beat: 0.5, phase: 0.1 };
@@ -252,4 +256,15 @@ test('a clip takes the loudest part, starts on a beat and fades where it cuts', 
   assert.equal(part[RATE * 2], 1);
   assert.equal(part.at(-1), 0);
   assert.equal(whole[0][RATE * 5], 1, 'the recording itself is not changed');
+});
+
+test('Spin picks known themes for every style and mood, the same ones for the same song', async () => {
+  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js', PAGE), { THEMES } = await load('visuals-themes.js');
+  const { GENRES, VIBES } = await load('spin-mix.js');
+  const known = new Set(THEMES.map(({ id }) => id));
+  assert.deepEqual([Object.keys(LOOKS).sort(), Object.keys(MOOD_LOOKS).sort()], [Object.keys(GENRES).sort(), Object.keys(VIBES).sort()]);
+  for (const id of Object.values({ ...LOOKS, ...MOOD_LOOKS }).flat()) assert.ok(known.has(id), id);
+  const song = { genre: 'jazz', moods: ['mysterious', 'sad'], seed: 7 };
+  assert.equal(new Set(looksOf(song)).size, 3);
+  assert.deepEqual(looksOf(song), looksOf({ ...song }));
 });

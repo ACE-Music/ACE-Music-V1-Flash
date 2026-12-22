@@ -12,16 +12,10 @@ test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
 const words = path.join(folder, 'spin-words.mjs');
 fs.copyFileSync(path.join(web, 'spin-words.js'), words);
 fs.writeFileSync(path.join(folder, 'i18n.mjs'), 'export const t = (key) => key; export const language = "en"; export const serverText = (text) => text;');
-fs.writeFileSync(path.join(folder, 'spin.mjs'), fs.readFileSync(path.join(web, 'spin.js'), 'utf8')
-  .replace('"/i18n.js"', '"./i18n.mjs"').replace('"/spin-words.js"', '"./spin-words.mjs"'));
+for (const name of ['spin', 'spin-mix', 'spin-swirl']) fs.writeFileSync(path.join(folder, `${name}.mjs`), fs.readFileSync(path.join(web, `${name}.js`), 'utf8')
+  .replace(/"\/([\w-]+)\.js"/g, '"./$1.mjs"'));
 const load = (name) => import(pathToFileURL(path.join(folder, name)).href);
 
-const elements = new Map();
-function element() {
-  return { dataset: {}, style: { setProperty() {} }, children: [], attributes: {}, hidden: false, value: '', textContent: '',
-    append(child) { this.children.push(child); }, setAttribute(name, value) { this.attributes[name] = value; }, getAttribute(name) { return this.attributes[name]; }, focus() {} };
-}
-globalThis.document = { getElementById: (id) => elements.get(id) ?? (elements.set(id, element()), elements.get(id)), createElement: element, body: { classList: { add() {}, remove() {} } }, activeElement: null };
 globalThis.localStorage = { saved: {}, getItem(key) { return this.saved[key] ?? null; }, setItem(key, value) { this.saved[key] = value; } };
 
 test('every subject has enough lines to fill a song, and no line is written twice', async () => {
@@ -46,35 +40,85 @@ test('a song has two verses, one chorus three times and a bridge, and the seed d
     assert.equal(text, writeLyrics(language, subject, dice(seed)));
   }
   assert.notEqual(writeLyrics('en', 'sea', dice(1)), writeLyrics('en', 'sea', dice(2)));
+  assert.equal(writeLyrics('en', 'sea', dice(1), 'My own line').match(/Chorus\]\nMy own line\n/g).length, 3);
 });
 
-test('recipes follow the ingredients', async () => {
-  const { recipe, readSettings, GENRES, MOODS } = await load('spin.mjs');
-  const base = readSettings(null, 'en');
-  const make = (changes, count = 200) => { const past = []; for (let seed = 0; seed < count; seed++) past.push(recipe({ ...base, ...changes }, seed, past.slice(-12))); return past; };
-  for (const song of make({ genres: ['jazz'], moods: ['sad'], variety: 0, energy: 0 })) {
-    assert.equal(song.genre, 'jazz');
-    assert.equal(song.touch, null);
-    assert.ok(song.bpm <= 78, `${song.bpm}`);
-    assert.ok(song.caption.includes(MOODS.sad) && song.caption.includes('sung in English'));
+const part = (kind, name, level = 0.5, more = {}) => ({ kind, name, level, ...more });
+const mixOf = async (parts, changes = {}) => { const { emptyMix } = await load('spin-mix.mjs'); return { ...emptyMix('en'), parts, ...changes }; };
+
+test('the strongest genre leads a song, and levels are heard in the description', async () => {
+  const { recipe, GENRES } = await load('spin-mix.mjs');
+  const line = [part('genre', 'jazz', 0.3), part('genre', 'rock', 0.8), part('instrument', 'erhu', 0.1), part('instrument', 'Kalimba', 1)];
+  for (let seed = 0; seed < 50; seed++) {
+    const song = recipe(await mixOf(line), seed);
+    assert.equal(song.genre, 'rock');
+    assert.ok(GENRES.rock.styles.some((style) => song.caption.startsWith(style)), song.caption);
+    assert.ok(/a touch of Swing jazz/.test(song.caption) && /a subtle hint of erhu/.test(song.caption) && /Kalimba front and center/.test(song.caption));
+    assert.ok(song.caption.indexOf('Kalimba') < song.caption.indexOf('erhu'), 'the louder one comes first');
   }
-  const wide = make({ genres: ['jazz'], variety: 1 });
-  assert.ok(new Set(wide.map((song) => song.genre)).size > 2);
-  for (const song of wide) assert.ok(song.bpm >= GENRES[song.genre].bpm[0] && song.bpm <= GENRES[song.genre].bpm[1]);
-  for (let seed = 0; seed < 100; seed++) assert.equal(recipe({ ...base, genres: ['jazz'], variety: 1 }, seed).genre, 'jazz');
-  const two = make({ genres: ['rock', 'house'], variety: 0 });
-  two.slice(1).forEach((song, i) => assert.notEqual(song.home, two[i].home, 'two styles take turns'));
-  const songs = make({});
-  songs.slice(3).forEach((song, i) => assert.ok(!songs.slice(i, i + 3).some((before) => before.subject === song.subject)));
-  for (const song of make({ voice: 'none' }, 20)) { assert.equal(song.lyrics, ''); assert.ok(/instrumental/.test(song.caption) && !/sung in/.test(song.caption)); }
-  assert.ok(make({ extra: ' erhu ' }, 1)[0].caption.includes(', erhu, '));
+  const past = [];
+  for (let seed = 0; seed < 40; seed++) past.push(recipe(await mixOf([part('genre', 'rock'), part('genre', 'house')]), seed, past.slice(-12)));
+  past.slice(1).forEach((song, i) => assert.notEqual(song.genre, past[i].genre, 'equals take turns'));
+  past.slice(3).forEach((song, i) => assert.ok(!past.slice(i, i + 3).some((before) => before.subject === song.subject)));
+  assert.ok(recipe(await mixOf([part('genre', 'polka')]), 1).caption.startsWith('polka, '), 'a genre in the listener\'s own words');
+  assert.ok(recipe(await mixOf([]), 1).genre, 'without ingredients there is still a song');
 });
 
-test('ingredients saved by another version are read as far as they are known', async () => {
-  const { readSettings, defaults } = await load('spin.mjs');
-  assert.deepEqual(readSettings('nonsense', 'zh'), defaults('zh'));
-  const read = readSettings({ genres: ['jazz', 'polka', 'rock', 'pop', 'funk'], moods: 'sad', voice: 'toString', words: 'fr', energy: 7, variety: 0, extra: 5 }, 'en');
-  assert.deepEqual([read.genres, read.moods, read.voice, read.words, read.energy, read.variety, read.extra, read.keep], [['jazz', 'rock', 'pop'], [], 'any', 'en', 0.5, 0, '', true]);
+test('voice, vibe, speed and words reach the song', async () => {
+  const { recipe, GENRES, VIBES, vibeAt } = await load('spin-mix.mjs');
+  const pop = [part('genre', 'pop')], voice = { type: 'female', words: 'zh', pitch: 3, tone: 'raspy' };
+  const sung = recipe(await mixOf([...pop, part('subject', 'sea'), part('line', 'Hold on')], { voice }), 3);
+  assert.ok(/female vocals, high register, raspy tone, sung in Mandarin/.test(sung.caption));
+  assert.equal(sung.subject, 'sea');
+  assert.ok(sung.lyrics.includes('[Chorus]\nHold on\n'));
+  const played = recipe(await mixOf(pop, { voice: { ...voice, type: 'none' } }), 3);
+  assert.equal(played.lyrics, '');
+  assert.ok(/instrumental, no vocals/.test(played.caption) && !/register|raspy|sung in/.test(played.caption));
+  for (let seed = 0; seed < 50; seed++) {
+    const [slow, fast] = [recipe(await mixOf(pop, { tempo: 0 }), seed), recipe(await mixOf(pop, { tempo: 4 }), seed)], [low, high] = GENRES.pop.bpm;
+    assert.ok(slow.bpm >= low && slow.bpm <= low + 3 && fast.bpm <= high && fast.bpm >= high - 3);
+  }
+  for (const [name, [x, y]] of Object.entries(VIBES)) assert.equal(vibeAt({ x, y }), name);
+  assert.ok(/euphoric.*energetic, full arrangement/.test(recipe(await mixOf(pop, { vibe: { x: 1, y: 1 } }), 1).caption));
+});
+
+test('a library song gives its style, then its words, then its melody', async () => {
+  const { recipe, useOf } = await load('spin-mix.mjs');
+  assert.deepEqual([0, 0.39, 0.4, 0.74, 0.75, 1].map(useOf), ['inspired', 'inspired', 'loose', 'loose', 'cover', 'cover']);
+  const source = { title: 'Old', caption: 'Slow piano ballad', lyrics: '[Verse]\nOld words', abc: 'X:1', seconds: 90 };
+  const garage = await mixOf([part('genre', 'garage')]), plain = await mixOf([]);
+  const inspired = recipe(garage, 1, [], { ...source, level: 0.2 }), loose = recipe(garage, 1, [], { ...source, level: 0.5 }), cover = recipe(garage, 1, [], { ...source, level: 0.9 });
+  assert.ok(inspired.caption.includes('in the spirit of: Slow piano ballad') && inspired.lyrics !== source.lyrics && !inspired.score);
+  assert.ok(loose.lyrics === source.lyrics && !loose.score && loose.bpm);
+  assert.deepEqual([cover.lyrics, cover.score, cover.duration, cover.bpm], [source.lyrics, 'X:1', 90, null]);
+  assert.ok(!cover.caption.includes('piano ballad') && /UK garage|Future garage/.test(cover.caption), 'a cover changes the style');
+  assert.ok(recipe(plain, 1, [], { ...source, level: 0.9 }).caption.startsWith('Slow piano ballad'), 'unless none was chosen');
+  assert.ok(!recipe(garage, 1, [], { ...source, abc: undefined, level: 0.9 }).score, 'without a score the words stay');
+});
+
+test('saved mixes are read as far as they are known, and presets are whole', async () => {
+  const { readMix, emptyMix, presetMix, changes, PRESETS, GENRES, INSTRUMENTS } = await load('spin-mix.mjs');
+  assert.deepEqual(readMix('nonsense', 'zh'), emptyMix('zh'));
+  const read = readMix({ parts: [part('genre', 'jazz', 7), part('genre', 'Jazz'), part('potion', 'x'), part('subject', 'war'), null, part('music', 'abc'), part('music', 'abc', 0.3, { title: 'T' })],
+    voice: { type: 'toString', words: 'fr', pitch: 9 }, vibe: { x: -1, y: 0.2 }, tempo: 1.5 }, 'en');
+  assert.deepEqual(read, { preset: '', parts: [part('genre', 'jazz'), part('music', 'abc', 0.3, { title: 'T', list: false })], voice: { type: 'any', words: 'en', pitch: 2, tone: 'any' }, vibe: { x: 0.5, y: 0.2 }, tempo: 2 });
+  for (const name of Object.keys(PRESETS)) {
+    const mix = presetMix(name, 'en');
+    assert.deepEqual(readMix(JSON.parse(JSON.stringify(mix)), 'en'), mix, name);
+    for (const one of mix.parts) assert.ok(one.name in (one.kind === 'genre' ? GENRES : INSTRUMENTS), one.name);
+  }
+  const before = await mixOf([part('genre', 'jazz'), part('genre', 'pop')]), after = await mixOf([part('genre', 'pop', 0.9), part('instrument', 'erhu')], { tempo: 3 });
+  assert.deepEqual(changes(before, after).map(([verb, one]) => `${verb} ${one.name}`), ['add erhu', 'remove jazz', 'raise pop', 'change 3']);
+});
+
+test('every mix has a look', async () => {
+  const { lookOf } = await load('spin-swirl.mjs');
+  const { GENRES, PRESETS, presetMix } = await load('spin-mix.mjs');
+  for (const mix of [...Object.keys(PRESETS).map((name) => presetMix(name, 'en')), await mixOf([]), ...await Promise.all(Object.keys(GENRES).map((name) => mixOf([part('genre', name), part('genre', 'polka', 0.4)])))]) {
+    const look = lookOf(mix);
+    assert.ok(look.kind && look.colours.length === 4 && look.colours.every((one) => /^#[0-9a-f]{6}$/.test(one)));
+    assert.deepEqual(lookOf(mix), look);
+  }
 });
 
 test('the next song is begun only when the current one is made and time is short', async () => {
@@ -83,12 +127,14 @@ test('the next song is begun only when the current one is made and time is short
   assert.equal(timeForNext({ made: true, left: 100, making: null }), true);
   assert.equal(timeForNext({ made: true, left: 100, making: 30 }), false);
   assert.equal(timeForNext({ made: true, left: 50, making: 30 }), true);
+  assert.equal(timeForNext({ made: true, left: 100, making: 30, eager: true }), true);
+  assert.equal(timeForNext({ made: false, left: 100, making: 30, eager: true }), false);
 });
 
-async function stream(settings = {}) {
+async function stream({ keep = true, parts = [], library = {}, film } = {}) {
   const { Spin } = await load('spin.mjs');
-  localStorage.saved = { spin: JSON.stringify(settings) };
-  const saved = new Map(), played = [], removed = [], lists = new Set();
+  localStorage.saved = { 'spin-keep': JSON.stringify(keep), 'spin-mix': JSON.stringify(await mixOf(parts)) };
+  const saved = new Map(Object.entries(library)), played = [], removed = [], lists = new Set(), scored = [], scores = {};
   let active = null, playing = false, order = 0;
   const page = {
     api: async (url, data) => {
@@ -97,26 +143,26 @@ async function stream(settings = {}) {
       if (action === 'stop') saved.get(id).status = 'stopped';
       return structuredClone(saved.get(id));
     },
-    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, whole: () => true, toggle() {}, pause() { playing = false; },
+    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, whole: () => true, film: async () => film, playlist: (id) => ({ list: ['old1', 'old2'] })[id], score: async (id) => { scored.push(id); return scores[id] ?? null; },
+    view: () => ({ show() {}, time() {}, changed() {}, waiting() {} }), toggle() {}, pause() { playing = false; },
     play(version) { active = version; playing = true; played.push(version.id); spin.shown(version.id); },
-    listed: (id) => lists.has(id), rate() {}, remove: async (id) => { removed.push(id); saved.delete(id); return true; },
+    listed: (id) => lists.has(id), rate() {}, remove: async (id) => { removed.push(id); saved.get(id).gone = true; return true; },
   };
   const spin = new Spin(page);
   const finish = (id) => { saved.get(id).status = 'complete'; };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-  return { spin, page, saved, played, removed, lists, finish, settle };
+  return { scored, scores, spin, page, saved, played, removed, lists, finish, settle };
 }
 
 test('songs follow one another, one at most is made ahead, and changes reach the next one', async () => {
-  const { spin, page, saved, played, finish, settle } = await stream({ genres: ['pop'] });
-  await spin.start();
+  const { spin, page, saved, played, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  await spin.begin(spin.mix);
   try {
     assert.deepEqual(played, ['s1']);
     assert.deepEqual([saved.get('s1').sent.workspace, saved.get('s1').sent.streaming, saved.get('s1').sent.batch], ['w', true, 1]);
     spin.heard('playing', 5, 100);
     await spin.tick();
     assert.equal(saved.size, 1, 'nothing is begun while a song is being made');
-    spin.change({ genres: ['jazz'], variety: 0 });
     finish('s1');
     page.whole = () => false;
     spin.heard('playing', 5, 10);
@@ -126,7 +172,6 @@ test('songs follow one another, one at most is made ahead, and changes reach the
     spin.heard('playing', 195, 200);
     await spin.tick(); await spin.tick();
     assert.equal(saved.size, 2, 'one song ahead, not two');
-    assert.equal(spin.next.recipe.genre, 'jazz');
     spin.heard('ended', 200, 200); spin.heard('ended', 200, 0);     // the player reports once more after its reset
     await settle();
     assert.deepEqual(played, ['s1', 's2']);
@@ -146,7 +191,7 @@ test('songs follow one another, one at most is made ahead, and changes reach the
 
 test('a song that ends while the next one is being ordered is still followed', async () => {
   const { spin, played, finish } = await stream();
-  await spin.start();
+  await spin.begin(spin.mix);
   try {
     finish('s1');
     spin.busy = true;
@@ -161,7 +206,7 @@ test('a song that ends while the next one is being ordered is still followed', a
 test('only songs without a like and in no playlist are deleted, and only when asked', async () => {
   for (const keep of [true, false]) {
     const { spin, saved, removed, lists, finish, settle } = await stream({ keep });
-    await spin.start();
+    await spin.begin(spin.mix);
     try {
       for (let n = 1; n <= 6; n++) {
         finish(`s${n}`);
@@ -177,16 +222,155 @@ test('only songs without a like and in no playlist are deleted, and only when as
 
 test('opening another song ends the stream; a failure ends it with its reason', async () => {
   const { spin, saved, played, finish } = await stream();
-  await spin.start();
+  await spin.begin(spin.mix);
   finish('s1');
   spin.heard('playing', 99, 100);
   await spin.tick();
   spin.shown('elsewhere');
   assert.equal(spin.on, false);
   assert.equal(saved.get('s2').status, 'stopped');
-  await spin.start();
+  await spin.begin(spin.mix);
   saved.get(played.at(-1)).status = 'failed';
   await spin.tick();
   assert.equal(spin.on, false);
   assert.equal(spin.fault, 'spin.failed');
+});
+
+test('a change replaces the song made ahead at once, and never the one that is on', async () => {
+  const { spin, saved, played, removed, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  const change = (parts) => spin.apply({ ...spin.mix, parts });
+  await spin.begin(spin.mix);
+  try {
+    change([part('genre', 'pop'), part('instrument', 'erhu')]);
+    await settle(); await spin.tick();
+    assert.equal(saved.size, 1, 'the song that is on is still being made');
+    finish('s1');
+    spin.heard('playing', 5, 200);
+    await spin.tick();
+    assert.equal(saved.size, 2, 'then the changed one is begun, though much is left to hear');
+    assert.ok(saved.get('s2').sent.caption.includes('erhu'));
+    change([part('genre', 'pop'), part('instrument', 'erhu'), part('genre', 'disco', 0.9)]);
+    await settle(); await spin.tick(); await settle();
+    assert.equal(saved.get('s2').status, 'stopped');
+    assert.deepEqual(removed, ['s2'], 'nobody heard it, so it does not stay');
+    assert.equal(spin.next.id, 's3');
+    assert.deepEqual(played, ['s1'], 'the listener hears the same song all the while');
+    assert.deepEqual(spin.news.map(([verb, one]) => `${verb} ${one.name}`), ['add erhu', 'add disco']);
+    await spin.advance();
+    assert.deepEqual(played, ['s1', 's3']);
+    assert.deepEqual(spin.news, []);
+    await spin.tick(); await spin.tick();
+    assert.equal(saved.size, 3, 'and then only as time gets short');
+    spin.replay(0);
+    change([part('genre', 'metal')]);
+    finish('s3'); spin.heard('playing', 5, 200);
+    await settle(); await spin.tick(); await spin.advance();
+    assert.ok(/metal/i.test(saved.get(played.at(-1)).sent.caption), 'after a change, forward is the new mix and not an old song');
+  } finally { spin.stop(); }
+});
+
+test('next pressed while the next song is being ordered is not lost', async () => {
+  const { spin, page, saved, played, finish } = await stream({ parts: [part('genre', 'pop')] });
+  await spin.begin(spin.mix);
+  try {
+    finish('s1');
+    spin.heard('playing', 5, 200);
+    spin.apply({ ...spin.mix, parts: [part('genre', 'rock')] });
+    let go; const workspace = page.workspace;
+    page.workspace = async (...all) => { await new Promise((resolve) => { go = resolve; }); return workspace(...all); };
+    const ticking = spin.tick();
+    while (!go) await new Promise((resolve) => setTimeout(resolve));
+    page.workspace = workspace;
+    await spin.advance(); await spin.advance();
+    assert.deepEqual(played, ['s1']);
+    go(); await ticking;
+    for (let n = 0; n < 20 && played.length < 2; n++) await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(played, ['s1', 's2']);
+    assert.equal(saved.size, 2, 'and only one song is begun');
+  } finally { spin.stop(); }
+});
+
+test('a song without words is called by its ingredients and its place', async () => {
+  const { spin, page, saved } = await stream({ parts: [part('genre', 'pop')] }), named = [];
+  spin.view.call = (mix, place) => `${mix.parts[0].name} #${place}`;
+  page.rename = (id, title) => named.push([id, title]);
+  try {
+    await spin.begin({ ...spin.mix, voice: { ...spin.mix.voice, type: 'none' } });
+    assert.deepEqual(named, [['s1', 'pop #1']]);
+    assert.equal(spin.current.version.song.title, 'pop #1');
+    spin.stop();
+    await spin.begin({ ...spin.mix, voice: { ...spin.mix.voice, type: 'any' } });
+    assert.equal(saved.size, 2);
+    assert.equal(named.length, 1, 'a song with words is called by its first line');
+  } finally { spin.stop(); }
+});
+
+test('several changes in a row begin one song, not one for each', async () => {
+  const { spin, page, saved, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  page.quiet = 60;
+  await spin.begin(spin.mix);
+  try {
+    finish('s1');
+    spin.heard('playing', 5, 200);
+    for (const name of ['rock', 'jazz', 'disco']) { spin.apply({ ...spin.mix, parts: [...spin.mix.parts, part('genre', name)] }); await settle(); await spin.tick(); }
+    assert.equal(saved.size, 1);
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    await spin.tick();
+    assert.equal(saved.size, 2);
+    assert.equal(spin.next.mix.parts.length, 4);
+  } finally { spin.stop(); }
+});
+
+test('songs and playlists of the library are ingredients', async () => {
+  const old = (id, abc) => ({ id, status: 'complete', song: { title: id }, options: { caption: `style of ${id}`, lyrics: `words of ${id}` } });
+  const library = { old1: old('old1'), old2: old('old2') };
+  const { spin, saved, scored, scores } = await stream({ library, parts: [part('music', 'list', 0.5, { title: 'L', list: true })] });
+  scores.old1 = { abc: 'X:1', seconds: 61.234 };
+  await spin.begin(spin.mix);
+  try {
+    saved.get('s1').status = 'complete';
+    await spin.advance();
+    assert.deepEqual([saved.get('s1').sent.lyrics, saved.get('s2').sent.lyrics], ['words of old1', 'words of old2'], 'a playlist goes round');
+    assert.deepEqual(scored, [], 'only a cover needs a score');
+    await spin.begin(await mixOf([part('music', 'old1', 0.9, { title: 'O', list: false })]));
+    const { sent } = saved.get('s3');
+    assert.deepEqual([sent.score, sent.duration, sent.abc, sent.lyrics], ['X:1', 61.23, true, 'words of old1']);
+  } finally { spin.stop(); }
+});
+
+test('a mix is kept and forgotten, the timer ends the spin', async () => {
+  const { spin, saved } = await stream({ parts: [part('genre', 'pop')] });
+  spin.bookmark();
+  assert.equal(JSON.parse(localStorage.saved['spin-saved']).length, 1);
+  assert.equal(spin.bookmarked(), 0);
+  spin.bookmark();
+  assert.equal(spin.bookmarked(), -1);
+  await spin.begin(spin.mix);
+  spin.sleep(15);
+  await spin.tick();
+  assert.equal(spin.on, true);
+  spin.until = Date.now() - 1;
+  await spin.tick();
+  assert.equal(spin.on, false);
+  assert.equal(saved.get('s1').status, 'stopped');
+});
+
+test('a clip is saved from the song that was on, which is not deleted meanwhile', async () => {
+  let done, taken = null;
+  const saveClip = (song) => { taken = song.id; return new Promise((resolve) => { done = resolve; }); };
+  const { spin, removed, finish, settle } = await stream({ keep: false, film: { saveClip } });
+  await spin.begin(spin.mix);
+  try {
+    assert.equal(await spin.clip(), null, 'an unfinished song has no clip');
+    finish('s1');
+    spin.heard('playing', 50, 100);
+    await spin.tick();
+    const saving = spin.clip();
+    await settle();
+    for (let n = 1; n <= 4; n++) { finish(`s${n}`); await spin.advance(); await settle(); }
+    assert.equal(taken, 's1');
+    assert.ok(!removed.includes('s1') && removed.includes('s2'));
+    done(3e6);
+    assert.deepEqual([(await saving).song.id, (await saving).bytes, spin.clipping], ['s1', 3e6, null]);
+  } finally { spin.stop(); }
 });

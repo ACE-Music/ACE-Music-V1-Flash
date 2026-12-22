@@ -104,17 +104,32 @@ The song appears in the library and becomes the current song. The model first wr
 
 ## Spin: new songs one after another
 
-**Spin** in the top bar keeps writing and playing new songs until you stop it. It needs the Flash model and nothing else.
+**Spin**, the card right under **Songs**, keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model and nothing else.
 
-1. Choose the ingredients: up to three styles, up to two moods, the voice, the language and subjects of the lyrics, and anything else in your own words. **Energy** moves the tempo and the size of the arrangement. **Variety** decides how far a song may stray from the styles you chose.
-2. Press **Start**. The next song is begun shortly before the current one ends.
-3. Change the ingredients whenever you like. The line at the top says which song they apply to, and **Next song not yet begun** shows its description.
+1. Pick a disc to start from, or **New Spin** to choose the ingredients yourself. To start from a song you already have, press **Spin** on that song.
+2. The ingredients are in the middle of the player. Tap one to change it, or slide along it for more or less of it. **Add** brings in genres, instruments, lyrics and music from your library; type anything that is not in the list.
+3. A change never touches the song that is playing. The next song is written from the new mix right away, and **Next song** takes you to it.
 
-The arrow at the top left returns to the page, and Spin plays on. Playing a song that Spin did not make ends it.
+| Ingredient | What you can change |
+| --- | --- |
+| Genre, instrument | How strong it is. The strongest genre leads |
+| Vibe | A point between dark and bright, calm and energetic |
+| Voice | Female, male, duet or instrumental; the language of the lyrics, the pitch and the tone |
+| Speed | Five steps, within what suits the genre |
+| Lyrics | A subject, or a line of your own that opens every chorus |
+| Music | A song or playlist from your library. Low: **Inspired by**, only its style. Middle: **Loose cover**, its lyrics with a new tune. High: **Cover**, its melody and lyrics in the new style |
 
-The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while. Choose **Instrumental** for songs without words.
+In a wide window the songs you have heard stand on the left and everything you can add on the right, where one click is enough. The bar along the bottom moves within the song and sets the volume; the space bar pauses.
 
-Songs are kept in a workspace named **Spin** and take roughly 100 MB each. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
+A cover needs a score. A song without one is transcribed by SheetSage2; if that is not installed, the page offers it and the song becomes a loose cover.
+
+The clock opens the songs you have heard, where you can also go back to an earlier mix. The bookmark at the top saves the mix as a disc, in this browser. The moon stops Spin after a while. The arrow at the top left returns to the page, and Spin plays on; **End this Spin** is under **More**. Playing a song that Spin did not make also ends it.
+
+**More** also saves the best 15 seconds of the song as a tall video, in [themes](#music-videos) that suit it, and listening goes on meanwhile.
+
+The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while.
+
+Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. A song that was written ahead and replaced before you heard it is deleted. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
 
 ## Start from an example
 

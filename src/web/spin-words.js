@@ -127,11 +127,12 @@ export function shuffled(list, roll) {
   return out;
 }
 
-/** The words of one song: two verses, a chorus that returns, a bridge. */
-export function writeLyrics(language, subject, roll) {
+/** The words of one song: two verses, a chorus that returns, a bridge. `line` opens every chorus. */
+export function writeLyrics(language, subject, roll, line = "") {
   const [first, second] = shuffled(WORDS[language][subject], roll);
   // The verses rhyme one way and the chorus and bridge the other, as in many songs.
   const verses = shuffled(first.v, roll), chorus = shuffled(second.c, roll).slice(0, 4);
+  if (line) chorus.splice(0, 1, line);
   return [
     ["[Verse 1]", ...verses.slice(0, 4)],
     ["[Chorus]", ...chorus],
