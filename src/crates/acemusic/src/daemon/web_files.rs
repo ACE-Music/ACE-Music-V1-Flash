@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 40] = [
+const STATIC_PATHS: [&str; 42] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -13,11 +13,13 @@ const STATIC_PATHS: [&str; 40] = [
     "/score.js",
     "/spin.js",
     "/spin-words.js",
+    "/spin-film.js",
     "/studio.js",
     "/studio-roll.js",
     "/studio-synth.js",
     "/score-worker.js",
     "/visuals.js",
+    "/visuals-song.js",
     "/visuals-themes.js",
     "/visuals-gl.js",
     "/visuals-real.js",
@@ -75,6 +77,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/app.js"),
         ),
+        "/spin-film.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/spin-film.js"),
+        ),
         "/spin-words.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/spin-words.js"),
@@ -122,6 +128,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/score.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/score.js"),
+        ),
+        "/visuals-song.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-song.js"),
         ),
         "/visuals.js" => (
             "text/javascript; charset=utf-8",

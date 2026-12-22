@@ -31,7 +31,7 @@ const VOICES = {any: "", female: "expressive female vocals", male: "warm male vo
 const SUNG = {zh: "sung in Mandarin", en: "sung in English"};
 export const LIMITS = {genres: 3, moods: 2, subjects: SUBJECTS.length};
 
-export const defaults = (locale) => ({genres: ["citypop"], moods: [], subjects: [], voice: "any", words: locale === "zh" ? "zh" : "en", extra: "", energy: 0.5, variety: 0.4, keep: true});
+export const defaults = (locale) => ({genres: ["citypop"], moods: [], subjects: [], voice: "any", words: locale === "zh" ? "zh" : "en", extra: "", energy: 0.5, variety: 0.4, keep: true, picture: true});
 
 /** Saved ingredients may come from another version: keep only what this one knows. */
 export function readSettings(saved, locale) {
@@ -47,7 +47,7 @@ export function readSettings(saved, locale) {
     voice: Object.hasOwn(VOICES, saved.voice) ? saved.voice : base.voice,
     words: Object.hasOwn(WORDS, saved.words) ? saved.words : base.words,
     extra: typeof saved.extra === "string" ? saved.extra.slice(0, 200) : "",
-    energy: level(saved.energy, base.energy), variety: level(saved.variety, base.variety), keep: saved.keep !== false,
+    energy: level(saved.energy, base.energy), variety: level(saved.variety, base.variety), keep: saved.keep !== false, picture: saved.picture !== false,
   };
 }
 
@@ -86,12 +86,14 @@ export function timeForNext({made, left, making}) {
   return making == null || left <= making * 1.3 + 12;
 }
 
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const SETTLED = ["complete", "stopped", "failed"];
 
 export class Spin {
   /**
    * What it needs of the page: api(path, data), ready(), prepare(), play(version), active(),
-   * playing(), toggle(), pause(), workspace(), listed(id), rate(id, rating), remove(id).
+   * playing(), whole(), toggle(), pause(), workspace(), listed(id), rate(id, rating), remove(id),
+   * and film(), the module that draws, loaded when it is first wanted.
    */
   constructor(page) {
     this.page = page;
@@ -149,6 +151,7 @@ export class Spin {
     this.page.pause();
     const left = [this.next, this.current].filter((song) => song && !SETTLED.includes(song.status));
     this.next = null;
+    this.dropFilm();
     for (const song of left) this.page.api(`/api/sessions/${song.id}/stop`, {}).catch(() => {});
     this.show();
   }
@@ -162,6 +165,7 @@ export class Spin {
     this.on = false;
     clearInterval(this.timer);
     this.next = null;
+    this.dropFilm();
     if (next && !SETTLED.includes(next.status)) this.page.api(`/api/sessions/${next.id}/stop`, {}).catch(() => {});
     this.show();
   }
@@ -170,6 +174,7 @@ export class Spin {
     this.opening = true;
     try { this.page.play(song.version); } finally { this.opening = false; }
     this.position = {state: "waiting", position: 0, frontier: 0};
+    if (!this.clipping) $("spin-clip-status").textContent = "";
     this.show();
   }
 
@@ -220,7 +225,7 @@ export class Spin {
     if (this.settings.keep) return;
     for (const song of this.songs.slice(0, Math.max(0, this.songs.length - 3))) {
       try {
-        if (song === this.current || await this.liked(song) || !SETTLED.includes(song.status) || this.settings.keep) continue;
+        if (song === this.current || song === this.clipping || await this.liked(song) || !SETTLED.includes(song.status) || this.settings.keep) continue;
         if (await this.page.remove(song.id)) {
           const index = this.songs.indexOf(song);
           this.songs.splice(index, 1);
@@ -268,8 +273,52 @@ export class Spin {
     const ended = state === "ended" && this.position.state !== "ended" && frontier > 0;
     this.position = {state, position, frontier};
     if (!$("spin").hidden) this.time();
+    this.film?.hear(position, state === "playing");
     // The song can end in the moment the next one is being ordered; the next tick moves on then.
     if (ended) { this.due = true; this.advance(); }
+  }
+
+  // ---- The moving picture ----
+  /** A song can be read for a picture once it is made; the one on, once the page has fetched all of it. */
+  readable(song) { return song?.status === "complete" && (song !== this.current || (this.page.whole() && this.position.frontier > 0)); }
+
+  async picture() {
+    const seen = !$("spin").hidden && this.settings.picture;
+    this.film?.rest(!seen);
+    if (!this.on || !seen || this.filmless) return;
+    try {
+      if (!this.film) {
+        if (this.loading) return;
+        this.loading = true;
+        const {SpinFilm} = await this.page.film();
+        if (!this.on) return;
+        this.film = new SpinFilm($("spin-picture"), {latency: this.page.latency});
+        this.film.hear(this.position.position, this.position.state === "playing");
+      }
+      this.film.follow(this.current, this.next, (song) => this.readable(song));
+    } catch (error) { console.warn("Spin's picture", error); this.filmless = true; }     // the cover does as well
+    finally { this.loading = false; }
+  }
+  dropFilm() { this.film?.close(); this.film = null; }
+
+  /** The best seconds of the song that is on, as a tall video. Listening goes on meanwhile. */
+  async clip() {
+    const song = this.current;
+    if (this.clipping || !this.readable(song)) return;
+    this.clipping = song;
+    const say = (text) => { $("spin-clip-status").textContent = text; }, from = performance.now();
+    say(t("visuals.exporting", {percent: 0}));
+    this.show();
+    try {
+      const {saveClip} = await this.page.film();
+      const bytes = await saveClip(song, {result: this.film?.read.get(song.id)?.result, progress: (done) => say(t("visuals.exporting", {percent: Math.floor(done * 100)}))});
+      const link = $("spin-clip-file");
+      link.href = `/api/sessions/${song.id}/video`;
+      link.click();
+      say(t("visuals.done", {size: Math.max(1, Math.round(bytes / 1e6)), time: clock((performance.now() - from) / 1000)}));
+    } catch (error) { say(t("visuals.failed", {error: error.message})); }
+    this.clipping = null;
+    this.show();
   }
 
   // ---- The page ----
@@ -297,6 +346,8 @@ export class Spin {
     for (const name of ["voice", "words"]) $(`spin-${name}`).onchange = (event) => this.change({[name]: event.target.value});
     for (const name of ["energy", "variety"]) $(`spin-${name}`).oninput = (event) => this.change({[name]: Number(event.target.value) / 100});
     $("spin-extra").oninput = (event) => this.change({extra: event.target.value});
+    $("spin-moving").onchange = (event) => this.change({picture: event.target.checked});
+    $("spin-clip").onclick = () => this.clip();
     $("spin-liked").onchange = (event) => this.change({keep: !event.target.checked});
     $("spin-shuffle").onclick = () => {
       const roll = Math.random;
@@ -312,7 +363,7 @@ export class Spin {
     $("spin-like").onclick = () => { const song = this.page.active(); if (song) this.page.rate(song.id, song.song?.rating > 0 ? 0 : 1); };
   }
   open() { $("spin").hidden = false; document.body.classList.add("spin-shown"); this.show(); $("spin-close").focus(); }
-  close() { $("spin").hidden = true; document.body.classList.remove("spin-shown"); $("spin-open").focus(); }
+  close() { $("spin").hidden = true; document.body.classList.remove("spin-shown"); this.picture(); $("spin-open").focus(); }
 
   time() {
     const {position, frontier} = this.position;
@@ -336,6 +387,8 @@ export class Spin {
     $("spin-variety").value = Math.round(settings.variety * 100);
     if (document.activeElement !== $("spin-extra")) $("spin-extra").value = settings.extra;
     $("spin-liked").checked = !settings.keep;
+    $("spin-moving").checked = settings.picture;
+    $("spin-stage").dataset.picture = String(settings.picture);
     $("spin-go").textContent = t(this.on ? "spin.stop" : "spin.start");
     $("spin-go").disabled = !this.on && !ready;
     $("spin").dataset.on = String(this.on);
@@ -354,6 +407,8 @@ export class Spin {
       !this.on ? "" : !this.position.frontier ? t("now.waiting") : this.next ? t(this.next.status === "complete" ? "spin.next.ready" : "spin.next.making") : t("spin.next.open"));
     $("spin-status").dataset.fault = String(Boolean(this.fault));
     $("spin-upcoming").textContent = this.upcoming.caption;
+    $("spin-clip").disabled = Boolean(this.clipping) || !this.readable(this.current);
     this.time();
+    this.picture();
   }
 }

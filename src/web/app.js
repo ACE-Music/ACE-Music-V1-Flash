@@ -3663,7 +3663,8 @@ $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
 // Spin: songs that keep coming, in a workspace of their own.
 async function spinWorkspace() {
   const saved=stored("spin-workspace");
-  if(collections.workspaces.some((item)=>item.id===saved)) return saved;
+  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
+  if(known) return known.id;
   try { await changeLibrary("create_workspace",{name:"Spin"}); }
   catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
   const {id}=collections.workspaces.at(-1);
@@ -3678,6 +3679,8 @@ spin=new Spin({
   active:()=>active,
   playing:()=>player.requested,
   whole:()=>player.finished,          // until then the player counts only what it has fetched
+  latency:()=>player.context?.outputLatency||0,
+  film:()=>import("/spin-film.js"),   // the shaders load with the first song that is drawn
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   pause:()=>player.pause(),
   workspace:spinWorkspace,

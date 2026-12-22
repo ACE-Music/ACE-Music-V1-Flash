@@ -19,7 +19,7 @@ const load = (name) => import(pathToFileURL(path.join(folder, name)).href);
 const elements = new Map();
 function element() {
   return { dataset: {}, style: { setProperty() {} }, children: [], attributes: {}, hidden: false, value: '', textContent: '',
-    append(child) { this.children.push(child); }, setAttribute(name, value) { this.attributes[name] = value; }, getAttribute(name) { return this.attributes[name]; }, focus() {} };
+    append(child) { this.children.push(child); }, setAttribute(name, value) { this.attributes[name] = value; }, getAttribute(name) { return this.attributes[name]; }, focus() {}, click() {} };
 }
 globalThis.document = { getElementById: (id) => elements.get(id) ?? (elements.set(id, element()), elements.get(id)), createElement: element, body: { classList: { add() {}, remove() {} } }, activeElement: null };
 globalThis.localStorage = { saved: {}, getItem(key) { return this.saved[key] ?? null; }, setItem(key, value) { this.saved[key] = value; } };
@@ -85,7 +85,8 @@ test('the next song is begun only when the current one is made and time is short
   assert.equal(timeForNext({ made: true, left: 50, making: 30 }), true);
 });
 
-async function stream(settings = {}) {
+class Still { follow() {} hear() {} rest() {} close() {} }
+async function stream(settings = {}, film = { SpinFilm: Still }) {
   const { Spin } = await load('spin.mjs');
   localStorage.saved = { spin: JSON.stringify(settings) };
   const saved = new Map(), played = [], removed = [], lists = new Set();
@@ -97,7 +98,7 @@ async function stream(settings = {}) {
       if (action === 'stop') saved.get(id).status = 'stopped';
       return structuredClone(saved.get(id));
     },
-    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, whole: () => true, toggle() {}, pause() { playing = false; },
+    ready: () => true, prepare() {}, workspace: async () => 'w', active: () => active, playing: () => playing, whole: () => true, film: async () => film, latency: () => 0, toggle() {}, pause() { playing = false; },
     play(version) { active = version; playing = true; played.push(version.id); spin.shown(version.id); },
     listed: (id) => lists.has(id), rate() {}, remove: async (id) => { removed.push(id); saved.delete(id); return true; },
   };
@@ -189,4 +190,58 @@ test('opening another song ends the stream; a failure ends it with its reason', 
   await spin.tick();
   assert.equal(spin.on, false);
   assert.equal(spin.fault, 'spin.failed');
+});
+
+test('songs are read for the picture once they are whole, the next one ahead of time', async () => {
+  const reads = [], calls = [];
+  class SpinFilm {
+    follow(current, next, ready) { for (const song of [current, next]) if (song && ready(song) && !reads.includes(song.id)) reads.push(song.id); }
+    hear() {} rest(resting) { calls.push(resting); } close() { calls.push('close'); }
+  }
+  const { spin, page, saved, finish, settle } = await stream({}, { SpinFilm });
+  await spin.start();
+  try {
+    page.whole = () => false;
+    finish('s1');
+    spin.heard('playing', 5, 10);
+    await spin.tick(); await settle();
+    assert.deepEqual(reads, [], 'the page is still fetching the song');
+    page.whole = () => true;
+    spin.heard('playing', 95, 100);
+    await spin.tick(); await settle();
+    assert.deepEqual(reads, ['s1']);
+    finish('s2');
+    await spin.tick(); await spin.tick(); await settle();
+    assert.deepEqual(reads, ['s1', 's2']);
+    spin.change({ picture: false });
+    assert.equal(calls.at(-1), true, 'switched off, it rests');
+    assert.equal(saved.size, 2);
+  } finally { spin.stop(); }
+  assert.equal(spin.film, null);
+  assert.ok(calls.includes('close'));
+});
+
+test('a clip is saved from the song that was on, which is not deleted meanwhile', async () => {
+  let done, taken = null;
+  const saveClip = (song) => { taken = song.id; return new Promise((resolve) => { done = resolve; }); };
+  const { spin, removed, finish, settle } = await stream({ keep: false, picture: false }, { saveClip });
+  await spin.start();
+  try {
+    await spin.clip();
+    assert.equal(taken, null, 'an unfinished song has no clip');
+    finish('s1');
+    spin.heard('playing', 50, 100);
+    await spin.tick();
+    const saving = spin.clip();
+    await settle();
+    for (let n = 1; n <= 4; n++) { finish(`s${n}`); await spin.advance(); await settle(); }
+    assert.equal(taken, 's1');
+    assert.ok(!removed.includes('s1') && removed.includes('s2'));
+    done(3e6); await saving;
+    assert.equal(spin.clipping, null);
+    assert.equal(document.getElementById('spin-clip-file').href, '/api/sessions/s1/video');
+    assert.equal(document.getElementById('spin-clip-status').textContent, 'visuals.done');
+    finish('s5'); await spin.advance();
+    assert.equal(document.getElementById('spin-clip-status').textContent, '', 'the note goes with the next song');
+  } finally { spin.stop(); }
 });

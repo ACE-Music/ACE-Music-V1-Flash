@@ -34,8 +34,8 @@ and in Claude Code, `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then
 | `acemusic/backend/{mlx,pytorch,cpp}` | The three backends; `backend/README.md` covers PyTorch, vLLM, Windows, low memory and C++ |
 | `acemusic/cover/library.py`, `sheetsage2_runner.py` | Uploads and SheetSage2 scores for covers |
 | `src/web/` | The page, compiled into the `acemusic` program by `daemon/web_files.rs`; `acemusic/data/examples.json` is the example list it shows |
-| `src/web/spin.js`, `spin-words.js` | Spin: recipes from the chosen ingredients, when the next song is begun, and the written lines its lyrics are made of. It uses only the page's player and the ordinary song routes |
-| `src/web/visuals*.js`, `acemusic/visuals.py`, `daemon/visuals.rs` | Music videos: `visuals-themes.js` and `visuals-real.js` hold the shaders, `visuals-gl.js` draws a frame from the song and a time, `visuals-analysis.js` and `visuals-data.js` read the recording, `visuals-export.js` and `visuals-mp4.js` write the file. The Python and Rust parts hand over tokens and latent and keep the film |
+| `src/web/spin.js`, `spin-words.js`, `spin-film.js` | Spin: recipes from the chosen ingredients, when the next song is begun, and the written lines its lyrics are made of. It uses only the page's player and the ordinary song routes. `spin-film.js` draws the music videos' film along with the player |
+| `src/web/visuals*.js`, `acemusic/visuals.py`, `daemon/visuals.rs` | Music videos: `visuals-themes.js` and `visuals-real.js` hold the shaders, `visuals-gl.js` draws a frame from the song and a time, `visuals-analysis.js` and `visuals-data.js` read the recording, `visuals-export.js` and `visuals-mp4.js` write the file, `visuals-song.js` is what the music video page and Spin share. The Python and Rust parts hand over tokens and latent and keep the film |
 | `src/cpp/` | The C++ programs and model converters; `tools/acemusic-lm.cpp` is the language-model process and `tools/lm-report.h` its start-up report |
 | `skills/acemusic/` | The agent skill; `references/cli.md` is generated from the parser (see below) |
 

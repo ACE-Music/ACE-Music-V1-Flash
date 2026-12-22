@@ -9,7 +9,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 ## Unreleased
 
 - **Music videos.** **Video** in **Current song** turns any finished song into a film drawn from the song itself, with 38 themes, three filters, three shapes and your choice of colors, and saves the whole song or its best 15 to 60 seconds as an MP4. In the **Real data** themes everything on screen is the song's own notes, tokens and latent. No video model, download or FFmpeg is needed. See [Music videos](APP.md#music-videos).
-- **Spin.** New songs one after another: choose styles, moods, energy, variety and a voice, and Flash keeps writing and playing until you stop it. Changes reach the next song not yet begun. Lyrics come from written lines in Chinese or English, so no other model is needed.
+- **Spin.** New songs one after another: choose styles, moods, energy, variety and a voice, and Flash keeps writing and playing until you stop it. Changes reach the next song not yet begun. Lyrics come from written lines in Chinese or English, so no other model is needed. Once a song is made, a picture in the music videos' themes moves along with it, and one button saves its best 15 seconds as a tall clip.
 
 ## 0.3.4
 

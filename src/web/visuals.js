@@ -1,51 +1,20 @@
 // Music videos of a library song: choose themes, watch them with the song, save an MP4.
 // Everything is drawn from the song by the graphics card (visuals-gl.js); no video model runs.
-import {language, serverText, t} from "/i18n.js";
-import {inspectABC} from "/score.js";
-import {withoutChords} from "/studio.js";
-import {exportFilm, encoders} from "/visuals-export.js";
-import {Film, PALETTES, RATIOS, frameSize, planCuts} from "/visuals-gl.js";
+import {t} from "/i18n.js";
+import {Film, PALETTES, RATIOS, planCuts} from "/visuals-gl.js";
+import {clock, factsLine, highlight, megabytes, readSong, writeVideo} from "/visuals-song.js";
 import {THEMES} from "/visuals-themes.js";
 
 const $ = (id) => document.getElementById(id);
-const RATE = 48000;
 const PREVIEW = 720;        // the shorter side of the preview, in pixels
 const SHUFFLED = 5;         // themes in a random mix
 const SPRITE = 8;           // pictures in a row of visuals-themes.jpg
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-const megabytes = (bytes) => new Intl.NumberFormat(language, {maximumFractionDigits: 0}).format(Math.max(1, bytes / 1e6));
-const reason = async (response) => serverText((await response.json().catch(() => ({}))).error || response.statusText);
 
 /** Different themes in random order. */
 export function shuffled(ids, count, random = Math.random) {
   const left = [...ids], out = [];
   while (left.length && out.length < count) out.push(...left.splice(Math.floor(random() * left.length), 1));
   return out;
-}
-
-/** The latent as the service sends it, or null. */
-export function latentOf(data) {
-  if (!data?.latent) return null;
-  const {rows, frames, data: encoded} = data.latent;
-  return {rows, frames, data: Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))};
-}
-
-/**
- * The part of a song worth sharing: `length` seconds from the section that stands out most in
- * loudness from what comes before it, starting just ahead of its first beat.
- */
-export function highlight(song, length) {
-  const {duration, level, perSecond, sections, beat, phase} = song;
-  if (length >= duration) return {from: 0, to: duration};
-  const mean = (from, to) => { let sum = 0, count = 0; for (let f = Math.max(0, Math.floor(from * perSecond)); f < Math.min(level.length, to * perSecond); f += 5) { sum += level[f]; count++; } return sum / (count || 1); };
-  let best = -1, start = 0;
-  for (const time of sections) {
-    if (time + length > duration - 1) continue;
-    const score = mean(time, time + length) + 0.6 * Math.max(0, mean(time, time + 6) - mean(time - 6, time));
-    if (score > best) { best = score; start = time; }
-  }
-  const from = start ? Math.max(0, phase + Math.round((start - phase) / beat) * beat - 0.12) : 0;
-  return {from, to: from + length};
 }
 
 export class Visuals {
@@ -169,12 +138,7 @@ export class Visuals {
 
   /** What made the song, for the line at the foot of the picture; empty when switched off or unknown. */
   facts() {
-    const {tokens = 0, seed, seconds} = this.made || {};
-    if (!$("visuals-facts").checked || !tokens) return "";
-    const number = new Intl.NumberFormat(language);
-    return [t("visuals.facts.tokens", {count: number.format(tokens)}), seed == null ? "" : `seed ${seed}`,
-      // Worth saying only when the song took less time to make than it plays.
-      seconds > 0 && seconds < this.song.duration ? t("visuals.facts.speed", {length: clock(this.song.duration), time: clock(seconds)}) : ""].filter(Boolean).join("  ·  ");
+    return $("visuals-facts").checked ? factsLine(this.made, this.song?.duration) : "";
   }
 
   // ---- the song ----
@@ -202,67 +166,27 @@ export class Visuals {
     canvas.addEventListener("webglcontextlost", () => { if (this.id === id && this.film) this.status(t("visuals.lost")); });
     this.status(t("visuals.reading"));
     try {
-      const get = async (path) => {
-        const response = await fetch(`/api/sessions/${id}/${path}`);
-        if (!response.ok) throw new Error(await reason(response));
-        return response;
-      };
-      // What the model wrote makes the Flash scene show the real thing; a film needs only the audio.
-      const written = get("visuals").then((response) => response.json()).catch(() => ({}));
-      const saved = get("video?info=1").then((response) => response.json()).catch(() => ({}));
-      const bytes = await (await get("wav")).arrayBuffer();
-      const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes);
-      const model = await written;
+      const saved = fetch(`/api/sessions/${id}/video?info=1`).then((response) => response.json()).catch(() => ({}));
+      const read = await readSong(song, this.film.widest);
       if (this.id !== id) return;
-      const latent = latentOf(model), score = this.score(model.abc);
-      const measured = await this.measure(recording, {width: this.film.widest, bpm: Number(song.options?.bpm) || 0, notes: score?.notes || [], latent});
-      if (this.id !== id) return;
-      this.recording = recording;
-      const samples = recording.getChannelData(0), {shift, slope} = measured;
-      this.film.setSong(measured, {
-        tokens: model.tokens, latent, pcm: (time) => samples[Math.round(time * RATE)] || 0,
-        // The score is shown only when the recording follows it, each note at the time it is heard.
-        score: measured.notes && score ? {text: score.text, of: score.of, marks: score.marks.map((mark) => ({...mark, time: mark.time * (1 + slope) + shift}))} : null,
-        facts: {caption: song.options?.caption?.trim().replace(/\s+/g, " "), title: song.song?.title || "", seed: song.options?.seed},
-      });
-      this.made = {tokens: model.tokens?.length, seed: song.options?.seed, seconds: model.seconds};
+      this.recording = read.recording;
+      this.film.setSong(read.measured, read.model);
+      this.made = read.made;
       await this.film.ready;
       if (this.id !== id) return;
-      this.song = measured;
+      this.song = read.measured;
       this.cutTo();
       this.film.facts = this.facts();
       this.film.drawCards();
       this.position = Math.min(this.range.from + 8, (this.range.from + this.range.to) / 2);
       $("visuals-play").disabled = $("visuals-export").disabled = false;
-      $("visuals-wave").setAttribute("aria-valuemax", Math.round(measured.duration));
+      $("visuals-wave").setAttribute("aria-valuemax", Math.round(read.measured.duration));
       this.status("");
       this.show();
       this.position = this.range.from;
       this.drawWave();
       this.showSaved((await saved).video);
     } catch (error) { if (this.id === id) this.status(error.message); }
-  }
-
-  /** The written score: its notes in seconds, and which characters of the text are which note. */
-  score(abc) {
-    try {
-      const text = withoutChords(abc), model = inspectABC(text, true);
-      if (!model) return null;
-      const marks = model.tracks.flatMap((voice) => voice.notes.map(({at, char, end, pitches}, i) => ({time: at * model.scale, char, end, rest: !pitches?.length, length: ((voice.notes[i + 1]?.at ?? at) - at) * model.scale})))
-        .sort((x, y) => x.char - y.char), of = {};
-      marks.forEach((mark, i) => { for (let c = mark.char; c < mark.end; c++) of[c] = i; });
-      return {text, marks, of, notes: model.notes.filter((note) => Number.isFinite(note.pitch)).map(({time, length, pitch, track}) => ({time, length, pitch, track}))};
-    } catch { return null; }
-  }
-
-  measure(recording, options) {
-    const channels = Array.from({length: recording.numberOfChannels}, (_, c) => recording.getChannelData(c).slice());
-    const worker = new Worker("/visuals-worker.js", {type: "module"});
-    return new Promise((resolve, reject) => {
-      worker.onmessage = ({data}) => data.song ? resolve(data.song) : reject(new Error(data.error));
-      worker.onerror = (event) => reject(new Error(event.message || t("visuals.unreadable")));
-      worker.postMessage({channels, rate: recording.sampleRate, options}, channels.map((channel) => channel.buffer));
-    }).finally(() => worker.terminate());
   }
 
   close(leave = true) {
@@ -391,23 +315,16 @@ export class Visuals {
   async export() {
     this.pause();
     const {film, recording, id} = this, [short, fps] = $("visuals-quality").value.split("x").map(Number);
-    const [width, height] = frameSize(this.ratio, short), job = this.job = new AbortController(), {signal} = job;
+    const job = this.job = new AbortController(), {signal} = job;
     const panel = $("visuals").querySelector(".visuals-panel"), scale = film.scale;
-    const post = async (query, body) => {
-      const response = await fetch(`/api/sessions/${id}/video?${query}`, {method: "POST", body, headers: {"Content-Type": "application/octet-stream"}});
-      if (!response.ok) throw new Error(await reason(response));
-    };
     panel.inert = true;
     $("visuals-export").textContent = t("visuals.cancel");
     $("visuals-play").disabled = $("visuals-quality").disabled = $("visuals-length").disabled = true;
     const from = performance.now();
     let message = "";
     try {
-      if (!await encoders({width, height, fps})) throw new Error(t("visuals.no_encoder"));
-      film.resize(this.ratio, short, 1);
-      const channels = [0, recording.numberOfChannels - 1].map((c) => recording.getChannelData(c));
-      const file = await exportFilm({
-        film, channels, fps, signal, range: this.range, send: (at, bytes) => post(`at=${at}`, bytes),
+      const bytes = await writeVideo({
+        id, film, recording, ratio: this.ratio, short, fps, signal, range: this.range,
         progress: (done) => {
           const left = done > 0.03 ? (performance.now() - from) / 1000 * (1 - done) / done : 0;
           this.status(left ? t("visuals.exporting_left", {percent: Math.floor(done * 100), time: clock(left)}) : t("visuals.exporting", {percent: Math.floor(done * 100)}));
@@ -415,13 +332,11 @@ export class Visuals {
           this.drawWave();
         },
       });
-      await post(`finish=${file.bytes}`);
-      message = t("visuals.done", {size: megabytes(file.bytes), time: clock((performance.now() - from) / 1000)});
-      this.showSaved(file.bytes);
+      message = t("visuals.done", {size: megabytes(bytes), time: clock((performance.now() - from) / 1000)});
+      this.showSaved(bytes);
       $("visuals-saved").click();
     } catch (error) {
       if (!signal.aborted) message = t("visuals.failed", {error: error.message});
-      post("cancel=1").catch(() => {});
     }
     this.job = null;
     panel.inert = false;

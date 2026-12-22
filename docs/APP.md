@@ -112,9 +112,11 @@ The song appears in the library and becomes the current song. The model first wr
 
 The arrow at the top left returns to the page, and Spin plays on. Playing a song that Spin did not make ends it.
 
+Once a song is fully made, a picture drawn from it moves along with the music, in [themes](#music-videos) that suit its style and mood; until then you see its cover. Switch it off with **Moving picture drawn from the song** to save power. The last button beside **Next song** saves the best 15 seconds as a tall video to share, and listening goes on meanwhile.
+
 The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while. Choose **Instrumental** for songs without words.
 
-Songs are kept in a workspace named **Spin** and take roughly 100 MB each. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
+Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
 
 ## Start from an example
 

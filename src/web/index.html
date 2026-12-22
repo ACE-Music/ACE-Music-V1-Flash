@@ -676,7 +676,9 @@
       <p id="spin-status" role="status"></p>
       <button id="spin-go" type="button" class="primary" data-i18n="spin.start">开始</button>
     </header>
-    <div class="spin-stage">
+    <div id="spin-stage" class="spin-stage">
+      <div class="spin-now">
+      <div id="spin-picture" data-shown="false" aria-hidden="true"></div>
       <div class="spin-disc"><img id="spin-cover" alt="" hidden></div>
       <h3 id="spin-title" dir="auto"></h3>
       <p id="spin-caption" dir="auto"></p>
@@ -687,7 +689,11 @@
           <button id="spin-back" type="button" data-i18n-attr="title:now.previous;aria-label:now.previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h1.8v9H3.5zM13 3.6v8.8L6.4 8z"/></svg></button>
           <button id="spin-play" type="button" aria-pressed="false" data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4 3.2h2.8v9.6H4zM9.2 3.2H12v9.6H9.2z"/></svg></button>
           <button id="spin-next" type="button" data-i18n-attr="title:now.next;aria-label:now.next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.7 3.5h1.8v9h-1.8zM3 3.6v8.8L9.6 8z"/></svg></button>
+          <button id="spin-clip" type="button" data-i18n-attr="title:spin.clip;aria-label:spin.clip"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zm2.2 3.8v5.4L11 8z" fill-rule="evenodd"/></svg></button>
         </div>
+        <p id="spin-clip-status" role="status"></p>
+        <a id="spin-clip-file" hidden download></a>
+      </div>
       </div>
       <p id="spin-lyrics" dir="auto"></p>
     </div>
@@ -703,6 +709,7 @@
       </div>
       <div class="spin-row" id="spin-subject-row"><span data-i18n="spin.subjects">歌词主题（不选则轮换）</span><div id="spin-subjects" class="spin-chips"></div></div>
       <label class="spin-row"><span data-i18n="spin.extra">还想加点什么</span><input id="spin-extra" type="text" maxlength="200" dir="auto" data-i18n-attr="placeholder:spin.extra.example"></label>
+      <label class="spin-check"><input id="spin-moving" type="checkbox"><span data-i18n="spin.picture">画面跟着歌动</span></label>
       <label class="spin-check"><input id="spin-liked" type="checkbox"><span data-i18n="spin.liked">只留下点赞的歌。没点赞、也不在歌单里的歌，再播两首后删除</span></label>
       <div class="spin-row spin-recipe"><span data-i18n="spin.upcoming">还没开写的下一首</span><p id="spin-upcoming" dir="ltr"></p></div>
     </div>
