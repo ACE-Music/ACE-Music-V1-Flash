@@ -265,6 +265,7 @@
               <span id="download-box" class="download" hidden><a id="download" class="link" data-i18n="now.download">下载</a><select id="download-format" data-i18n-attr="aria-label:now.format;title:now.format"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="wav">WAV</option><option value="m4a">AAC (M4A)</option><option value="opus">Opus</option></select></span>
               <button id="song-studio" type="button" disabled data-i18n="studio.open" data-i18n-attr="title:studio.open.title">分轨</button>
               <button id="song-visuals" type="button" disabled data-i18n="visuals.open" data-i18n-attr="title:visuals.open.title">视频</button>
+              <button id="song-spin" type="button" disabled data-i18n="spin.from" data-i18n-attr="title:spin.from.title">Spin</button>
               <button id="song-score" type="button" data-i18n="song.make_cover" data-i18n-attr="title:song.make_cover.title">翻唱</button>
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
               <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
@@ -669,49 +670,55 @@
           </div>
   </dialog>
 
-  <section id="spin" role="dialog" aria-modal="true" aria-labelledby="spin-name" hidden>
+  <section id="spin" role="dialog" aria-modal="true" aria-labelledby="spin-name" data-place="start" data-sheet="" hidden>
+    <div id="spin-swirl" aria-hidden="true"></div>
     <header class="spin-top">
-      <button id="spin-close" type="button" class="studio-back" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <h2 id="spin-name">Spin</h2>
-      <p id="spin-status" role="status"></p>
-      <button id="spin-go" type="button" class="primary" data-i18n="spin.start">开始</button>
+      <button id="spin-close" type="button" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6" class="line"/></svg></button>
+      <div><button id="spin-name" type="button" dir="auto"></button><p id="spin-sub" role="status"></p></div>
+      <button id="spin-save" type="button" data-i18n-attr="title:spin.save;aria-label:spin.save" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.8 4.5 13.5z" class="line"/></svg></button>
     </header>
-    <div id="spin-stage" class="spin-stage">
+    <div id="spin-start"><div id="spin-discs"></div></div>
+    <div id="spin-stage" hidden>
+      <div class="spin-table"><div id="spin-pills"></div></div>
       <div class="spin-now">
-      <div id="spin-picture" data-shown="false" aria-hidden="true"></div>
-      <div class="spin-disc"><img id="spin-cover" alt="" hidden></div>
-      <h3 id="spin-title" dir="auto"></h3>
-      <p id="spin-caption" dir="auto"></p>
-      <div id="spin-transport" hidden>
+        <div class="spin-line">
+          <h3 id="spin-title" dir="auto"></h3>
+          <button id="spin-like" type="button" data-i18n-attr="title:song.like;aria-label:song.like" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 7 7.6 2.3c1 0 1.7.7 1.5 1.7L8.7 6.2h3.5c.9 0 1.5.8 1.3 1.6l-1 4.2c-.2.6-.7 1-1.3 1H5.2zM2.5 7h2.7v6H2.5z" class="line"/></svg></button>
+          <button id="spin-dislike" type="button" data-i18n-attr="title:song.dislike;aria-label:song.dislike" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 7 7.6 2.3c1 0 1.7.7 1.5 1.7L8.7 6.2h3.5c.9 0 1.5.8 1.3 1.6l-1 4.2c-.2.6-.7 1-1.3 1H5.2zM2.5 7h2.7v6H2.5z" class="line"/></svg></button>
+          <button id="spin-menu-open" type="button" data-i18n-attr="title:spin.more;aria-label:spin.more"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" class="line"/></svg></button>
+        </div>
         <div id="spin-bar" aria-hidden="true"></div>
         <div class="spin-buttons">
-          <button id="spin-like" type="button" aria-pressed="false" data-i18n-attr="title:song.like;aria-label:song.like"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.4 3 8.5A3.1 3.1 0 0 1 7.4 4.1L8 4.7l.6-.6A3.1 3.1 0 0 1 13 8.5z"/></svg></button>
+          <button id="spin-past-open" type="button" data-i18n-attr="title:spin.history;aria-label:spin.history"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.6-3.7L2.8 5.8M2.8 2.8v3h3M8 5v3.2l2 1.3" class="line"/></svg></button>
           <button id="spin-back" type="button" data-i18n-attr="title:now.previous;aria-label:now.previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h1.8v9H3.5zM13 3.6v8.8L6.4 8z"/></svg></button>
           <button id="spin-play" type="button" aria-pressed="false" data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4 3.2h2.8v9.6H4zM9.2 3.2H12v9.6H9.2z"/></svg></button>
           <button id="spin-next" type="button" data-i18n-attr="title:now.next;aria-label:now.next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.7 3.5h1.8v9h-1.8zM3 3.6v8.8L9.6 8z"/></svg></button>
-          <button id="spin-clip" type="button" data-i18n-attr="title:spin.clip;aria-label:spin.clip"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zm2.2 3.8v5.4L11 8z" fill-rule="evenodd"/></svg></button>
+          <button id="spin-sleep-open" type="button" aria-pressed="false" data-i18n-attr="title:spin.sleep;aria-label:spin.sleep"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" class="line"/></svg><span id="spin-left"></span></button>
         </div>
-        <p id="spin-clip-status" role="status"></p>
+        <p id="spin-note" role="status"></p>
         <a id="spin-clip-file" hidden download></a>
+        <details id="spin-about"><summary data-i18n="spin.about">关于这首歌</summary><p id="spin-caption" dir="auto"></p><p id="spin-lyrics" dir="auto"></p></details>
       </div>
-      </div>
-      <p id="spin-lyrics" dir="auto"></p>
     </div>
-    <div class="spin-mix">
-      <div class="spin-head"><h3 data-i18n="spin.mix">配料</h3><button id="spin-shuffle" type="button" class="quiet" data-i18n="spin.shuffle">随便来点</button></div>
-      <div class="spin-row"><span data-i18n="spin.genres">风格（最多 3 个）</span><div id="spin-genres" class="spin-chips"></div></div>
-      <div class="spin-row"><span data-i18n="spin.moods">情绪（最多 2 个，不选则随机）</span><div id="spin-moods" class="spin-chips"></div></div>
-      <label class="spin-row"><span data-i18n="spin.energy">能量</span><input id="spin-energy" type="range" min="0" max="100"></label>
-      <label class="spin-row"><span data-i18n="spin.variety">变化</span><input id="spin-variety" type="range" min="0" max="100"></label>
-      <div class="spin-pair">
-        <label class="spin-row"><span data-i18n="spin.voice">人声</span><select id="spin-voice"><option value="any" data-i18n="spin.voice.any">不限</option><option value="female" data-i18n="spin.voice.female">女声</option><option value="male" data-i18n="spin.voice.male">男声</option><option value="duet" data-i18n="spin.voice.duet">男女对唱</option><option value="none" data-i18n="spin.voice.none">纯音乐</option></select></label>
-        <label class="spin-row" id="spin-words-row"><span data-i18n="spin.words">歌词语言</span><select id="spin-words"><option value="zh">中文</option><option value="en">English</option></select></label>
-      </div>
-      <div class="spin-row" id="spin-subject-row"><span data-i18n="spin.subjects">歌词主题（不选则轮换）</span><div id="spin-subjects" class="spin-chips"></div></div>
-      <label class="spin-row"><span data-i18n="spin.extra">还想加点什么</span><input id="spin-extra" type="text" maxlength="200" dir="auto" data-i18n-attr="placeholder:spin.extra.example"></label>
-      <label class="spin-check"><input id="spin-moving" type="checkbox"><span data-i18n="spin.picture">画面跟着歌动</span></label>
-      <label class="spin-check"><input id="spin-liked" type="checkbox"><span data-i18n="spin.liked">只留下点赞的歌。没点赞、也不在歌单里的歌，再播两首后删除</span></label>
-      <div class="spin-row spin-recipe"><span data-i18n="spin.upcoming">还没开写的下一首</span><p id="spin-upcoming" dir="ltr"></p></div>
+    <div id="spin-shade" aria-hidden="true"></div>
+    <div id="spin-editor" class="spin-layer" role="dialog" aria-modal="true" hidden>
+      <div id="spin-editor-body"></div>
+      <div class="spin-end"><button id="spin-editor-cancel" type="button" data-i18n="song.cancel">取消</button><button id="spin-editor-done" type="button" class="spin-done" data-i18n="spin.done">完成</button></div>
+      <button id="spin-editor-remove" type="button" class="quiet" data-i18n="spin.take_out">移除</button>
+    </div>
+    <div id="spin-add" class="spin-layer spin-sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.add" hidden>
+      <div id="spin-tabs" role="tablist"></div>
+      <input id="spin-search" type="search" maxlength="60" dir="auto" autocomplete="off">
+      <div id="spin-kinds" class="spin-choice" hidden><button type="button" data-kind="songs" data-i18n="spin.songs">歌曲</button><button type="button" data-kind="lists" data-i18n="spin.playlists">歌单</button></div>
+      <div id="spin-offers"></div>
+      <div class="spin-end"><button id="spin-add-cancel" type="button" data-i18n="song.cancel">取消</button><button id="spin-add-done" type="button" class="spin-done" data-i18n="spin.done">完成</button></div>
+    </div>
+    <div id="spin-history" class="spin-layer spin-sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.history" hidden><h3 data-i18n="spin.history">历史</h3><div id="spin-past"></div></div>
+    <div id="spin-sleep" class="spin-layer spin-sheet spin-list" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.sleep" hidden><h3 data-i18n="spin.sleep">定时停止</h3></div>
+    <div id="spin-menu" class="spin-layer spin-sheet spin-list" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.more" hidden>
+      <button id="spin-clip" type="button" data-i18n="spin.clip">保存最精彩的 15 秒短片</button>
+      <label><input id="spin-liked" type="checkbox"><span data-i18n="spin.liked">只留下点赞的歌。没点赞、也不在歌单里的歌，再播两首后删除</span></label>
+      <button id="spin-stop" type="button" data-i18n="spin.end">结束 Spin</button>
     </div>
   </section>
   <section id="studio" aria-labelledby="studio-title" hidden>

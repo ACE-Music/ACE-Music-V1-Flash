@@ -4,6 +4,7 @@ import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {Spin} from "/spin.js";
+import {SpinView} from "/spin-view.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -181,8 +182,9 @@ function showScoreActions() {
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
   // Any finished song with audio can be separated, uploads included.
-  $("song-studio").hidden=$("song-visuals").hidden=nonMusic||planOnly(active);
+  $("song-studio").hidden=$("song-visuals").hidden=$("song-spin").hidden=nonMusic||planOnly(active);
   $("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
+  $("song-spin").disabled=active?.status!=="complete"||!modelReady||wholeSongModel();
   showGenerate();
 }
 // Only score-based covers wait for transcription.
@@ -707,7 +709,7 @@ function showSong() {
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
   $("bar-title").textContent=song.title;
-  spin?.show();
+  spin?.view.show();
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
@@ -2472,7 +2474,7 @@ function showModelReadiness(info) {
   }
   const readiness=info.readiness??"ready";
   modelReady=mode==="live"&&readiness==="ready";
-  spin?.show();
+  spin?.view.show();
   // What is loaded, as the service reports it: in the bar an icon and a short value each,
   // explained on hover; written out in full in the chip's menu.
   const parts=[], details=[];
@@ -3660,6 +3662,7 @@ async function openVisuals(song) {
   } catch(e) { error(e.message); }
 }
 $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
+$("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
 // Spin: songs that keep coming, in a workspace of their own.
 async function spinWorkspace() {
   const saved=stored("spin-workspace");
@@ -3679,12 +3682,16 @@ spin=new Spin({
   active:()=>active,
   playing:()=>player.requested,
   whole:()=>player.finished,          // until then the player counts only what it has fetched
-  latency:()=>player.context?.outputLatency||0,
-  film:()=>import("/spin-film.js"),   // the shaders load with the first song that is drawn
+  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
+  film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
+  view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   pause:()=>player.pause(),
   workspace:spinWorkspace,
   listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
+  playlists:()=>collections.playlists,
+  playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
+  score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
   rate:(id,rating)=>updateSong(id,{rating}),
   remove:deleteSong,
 });

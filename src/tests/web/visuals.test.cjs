@@ -259,27 +259,12 @@ test('a clip takes the loudest part, starts on a beat and fades where it cuts', 
 });
 
 test('Spin picks known themes for every style and mood, the same ones for the same song', async () => {
-  const { LOOKS, MOOD_LOOKS, looksOf, ratioFor } = await load('spin-film.js', PAGE), { THEMES } = await load('visuals-themes.js');
-  const { GENRES, MOODS } = await load('spin.js', PAGE);
+  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js', PAGE), { THEMES } = await load('visuals-themes.js');
+  const { GENRES, VIBES } = await load('spin-mix.js');
   const known = new Set(THEMES.map(({ id }) => id));
-  assert.deepEqual([Object.keys(LOOKS), Object.keys(MOOD_LOOKS).sort()], [Object.keys(GENRES), Object.keys(MOODS).sort()]);
+  assert.deepEqual([Object.keys(LOOKS).sort(), Object.keys(MOOD_LOOKS).sort()], [Object.keys(GENRES).sort(), Object.keys(VIBES).sort()]);
   for (const id of Object.values({ ...LOOKS, ...MOOD_LOOKS }).flat()) assert.ok(known.has(id), id);
-  const song = { genre: 'jazz', moods: ['dark', 'sad'], seed: 7 };
+  const song = { genre: 'jazz', moods: ['mysterious', 'sad'], seed: 7 };
   assert.equal(new Set(looksOf(song)).size, 3);
   assert.deepEqual(looksOf(song), looksOf({ ...song }));
-  assert.deepEqual([ratioFor(1000, 640), ratioFor(390, 640), ratioFor(500, 520)], ['16:9', '9:16', '1:1']);
-});
-
-test('the picture follows the player smoothly between its reports', async () => {
-  const { Follower } = await load('spin-film.js', PAGE);
-  const clock = new Follower();
-  clock.hear(10, true, 0);
-  assert.equal(clock.at(500), 10.5);
-  clock.hear(10.45, true, 500);                        // a late report hardly moves it
-  assert.ok(Math.abs(clock.at(500) - 10.495) < 1e-9);
-  clock.hear(60, true, 600);                           // a jump is followed at once
-  assert.equal(clock.at(600), 60);
-  assert.equal(clock.at(9000), 61, 'without reports it waits');
-  clock.hear(61.2, false, 9000);
-  assert.equal(clock.at(20000), 61.2);
 });
