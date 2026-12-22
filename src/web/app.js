@@ -37,6 +37,8 @@ const waits = {audio:0,abc:0};
 const metadataCells = new Map(["bpm","keyscale","timesignature","duration","language"].map((key)=>{
   const row=document.createElement("div"), dt=document.createElement("dt"), dd=document.createElement("dd");
   dt.dataset.i18n="meta."+key;
+  dt.textContent=t(dt.dataset.i18n);
+  row.hidden=true;
   row.append(dt,dd);
   $("metadata").append(row);
   return [key,dd];
@@ -231,7 +233,7 @@ function showAudio(state, position, frontier) {
   setText($("clock-total"), clock(length));
   const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
   if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
-  setText($("frontier"), isReady ? t("now.playable",{seconds:length.toFixed(1)}) : "");
+  setText($("frontier"), isReady && active?.status!=="complete" ? t("now.playable",{seconds:length.toFixed(1)}) : "");
   if (!seeking) {
     if (Number($("seek").max)!==frontier) $("seek").max=frontier;
     if (Number($("seek").value)!==position) $("seek").value=position;
@@ -307,7 +309,7 @@ function onScore(model, edited) {
   if (model.limit && !edited) mark("abc_playable");
 }
 
-let spin;            // set at the end of the page, when everything it uses exists
+let spin;            // set further down, when everything it uses exists
 const player = new AudioPlayer($("waveform"), showAudio);
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
@@ -689,6 +691,7 @@ function neighbour(step) {
 function showSong() {
   const song=active?.song;
   $("song-head").hidden=$("song-place").hidden=!song;
+  $("no-song").hidden=Boolean(song);
   if(!song) {
     $("song-comment").value="";
     $("song-comment").disabled=true;
@@ -1512,6 +1515,7 @@ function setMetadata(metadata) {
     const value=metadata[key];
     const next=value==null||value===""?"—":metaText(key,value);
     if(cell.textContent!==next) cell.textContent=next;
+    if(cell.parentElement) cell.parentElement.hidden=next==="—";
   }
   // The language model may rewrite the description; show what the song was made from.
   if(metadata.caption) $("song-caption").textContent=metadata.caption;
@@ -2796,6 +2800,44 @@ window.addEventListener("keydown",(event)=>{
   }
 });
 // --- End bulk selection ---
+// Before the page waits for the service, so that its button answers from the start.
+// Spin: songs that keep coming, in a workspace of their own.
+async function spinWorkspace() {
+  const saved=stored("spin-workspace");
+  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
+  if(known) return known.id;
+  try { await changeLibrary("create_workspace",{name:"Spin"}); }
+  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
+  const {id}=collections.workspaces.at(-1);
+  store("spin-workspace",id);
+  return id;
+}
+spin=new Spin({
+  api:async(path,data)=>(await api(path,data)).json(),
+  ready:()=>modelReady&&!wholeSongModel(),
+  prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
+  play:(version)=>{ autoplay=true; openVersion(version); },
+  active:()=>active,
+  playing:()=>player.requested,
+  whole:()=>player.finished,          // until then the player counts only what it has fetched
+  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
+  film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
+  view:(stream)=>new SpinView(stream),
+  toggle:()=>player.toggle().catch((e)=>error(e.message)),
+  seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
+  volume:$("volume"),
+  rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
+  quiet:1500,                         // someone choosing several things is not done after the first
+  pause:()=>player.pause(),
+  workspace:spinWorkspace,
+  listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
+  playlists:()=>collections.playlists,
+  playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
+  score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
+  rate:(id,rating)=>updateSong(id,{rating}),
+  remove:deleteSong,
+});
+
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
@@ -3701,42 +3743,6 @@ async function openVisuals(song) {
 }
 $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
-// Spin: songs that keep coming, in a workspace of their own.
-async function spinWorkspace() {
-  const saved=stored("spin-workspace");
-  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
-  if(known) return known.id;
-  try { await changeLibrary("create_workspace",{name:"Spin"}); }
-  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
-  const {id}=collections.workspaces.at(-1);
-  store("spin-workspace",id);
-  return id;
-}
-spin=new Spin({
-  api:async(path,data)=>(await api(path,data)).json(),
-  ready:()=>modelReady&&!wholeSongModel(),
-  prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
-  play:(version)=>{ autoplay=true; openVersion(version); },
-  active:()=>active,
-  playing:()=>player.requested,
-  whole:()=>player.finished,          // until then the player counts only what it has fetched
-  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
-  film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
-  view:(stream)=>new SpinView(stream),
-  toggle:()=>player.toggle().catch((e)=>error(e.message)),
-  seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
-  volume:$("volume"),
-  rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
-  quiet:1500,                         // someone choosing several things is not done after the first
-  pause:()=>player.pause(),
-  workspace:spinWorkspace,
-  listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
-  playlists:()=>collections.playlists,
-  playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
-  score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
-  rate:(id,rating)=>updateSong(id,{rating}),
-  remove:deleteSong,
-});
 async function openStudioFromAddress() {
   const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(!id) return;
