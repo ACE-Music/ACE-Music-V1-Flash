@@ -349,8 +349,8 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 | Model | Download | Steps | License |
 | --- | --- | --- | --- |
 | **FLUX.2 klein 4B** (recommended) | 5.3 GB | 4 | Apache-2.0 |
-| **FLUX.3 klein** | 6.4 GB | 16 | FLUX Kommunity License: free commercial use has a revenue limit |
-| **Z-Image Turbo** | 6.7 GB | 8 | Apache-2.0 |
+| **FLUX.3 Image Klein** | 6.3 GB | 16 | FLUX Kommunity License: free commercial use has a revenue limit |
+| **Z-Image-Turbo** | 6.7 GB | 8 | Apache-2.0 |
 
 Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
 

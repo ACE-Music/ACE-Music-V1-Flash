@@ -9,7 +9,9 @@ const COLUMNS = 6;          // samples in a row of pictures-styles.jpg
 /** A size as the page writes it: gigabytes from one up, whole megabytes below. */
 export function size(bytes) {
   const text = (value, digits) => new Intl.NumberFormat(language, {minimumFractionDigits: digits, maximumFractionDigits: digits}).format(value);
-  return bytes >= 1e9 ? `${text(bytes / 1e9, 1)} GB` : `${text(bytes / 1e6, 0)} MB`;
+  const amount = bytes >= 1e9 ? `${text(bytes / 1e9, 1)} GB` : `${text(bytes / 1e6, 0)} MB`;
+  // Kept in one piece, the number first, within right-to-left text.
+  return language === "ar" ? `\u2066${amount}\u2069` : amount;
 }
 
 /** What the drawing part of the window shows. */

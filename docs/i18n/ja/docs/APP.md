@@ -353,8 +353,8 @@ ACE Music V1 Flashでは、1つの画面で曲を作成します。デスクト�
 | モデル | ダウンロード | ステップ数 | ライセンス |
 | --- | --- | --- | --- |
 | **FLUX.2 klein 4B**（推奨） | 5.3 GB | 4 | Apache-2.0 |
-| **FLUX.3 klein** | 6.4 GB | 16 | FLUX Kommunity License：無償の商用利用には売上の上限があります |
-| **Z-Image Turbo** | 6.7 GB | 8 | Apache-2.0 |
+| **FLUX.3 Image Klein** | 6.3 GB | 16 | FLUX Kommunity License：無償の商用利用には売上の上限があります |
+| **Z-Image-Turbo** | 6.7 GB | 8 | Apache-2.0 |
 
 曲の生成が優先です。生成中は絵が待ち、描いている途中で曲を始めた場合、その絵は曲のあとで描き直します。音楽モデルは読み込まれたままです。インストールされるエンジンと FLUX.2 klein で 1024 × 1024 の絵を 1 枚描くのに、NVIDIA H100 で 5.4 秒かかり、GPU メモリは最大 3.4 GB 使いました。2.2 GB に制限しても時間は同じでした。インストールされるエンジンは、GPU ドライバーが Vulkan に対応した Windows と Linux の PC、および macOS 26 以降の Apple シリコン Mac で動きます。それ以外のコンピュータでは `sd-cli` を自分でビルドし、`ACEMUSIC_SD_CLI` にその場所を設定してください。
 

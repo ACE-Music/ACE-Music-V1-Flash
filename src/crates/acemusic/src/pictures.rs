@@ -5,7 +5,7 @@
 //! The engine goes into a private folder of this program and the weights into `sd.cpp/` in
 //! the models folder. A request only names a model of the catalog, never a path or a program.
 use crate::fetch::{self, Cancelled, Hub, Progress, RemoteFile, Source};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -210,12 +210,12 @@ fn macos_major() -> Option<u32> {
 fn archive() -> Result<&'static Archive> {
     let platform = format!("{}-{}", env::consts::OS, env::consts::ARCH);
     let archive = CATALOG.engine.get(&platform).with_context(|| {
-        format!("There is no picture engine for this computer ({platform}). Set {ENGINE_VARIABLE} to your own sd-cli")
+        format!("There is no picture engine for this computer ({platform}). Set ACEMUSIC_SD_CLI to your own sd-cli")
     })?;
     if let (Some(needed), Some(found)) = (archive.macos, macos_major()) {
         ensure!(
             found >= needed,
-            "Drawing pictures needs macOS {needed} or later. Set {ENGINE_VARIABLE} to your own sd-cli"
+            "Drawing pictures needs macOS {needed} or later. Set ACEMUSIC_SD_CLI to your own sd-cli"
         );
     }
     Ok(archive)
@@ -282,6 +282,10 @@ fn install_engine(
     result
 }
 
+fn not_downloaded(error: &dyn std::error::Error) -> anyhow::Error {
+    anyhow!("The picture engine could not be downloaded: {error}")
+}
+
 fn fetch_archive(
     archive: &Archive,
     target: &Path,
@@ -297,7 +301,7 @@ fn fetch_archive(
     let mut response = agent
         .get(&archive.url)
         .call()
-        .context("The picture engine could not be downloaded")?;
+        .map_err(|error| not_downloaded(&error))?;
     let mut reader = response.body_mut().as_reader();
     let mut file = fs::File::create(target)?;
     let mut hash = Sha256::new();
@@ -314,7 +318,7 @@ fn fetch_archive(
         }
         let count = reader
             .read(&mut buffer)
-            .context("The picture engine could not be downloaded")?;
+            .map_err(|error| not_downloaded(&error))?;
         if count == 0 {
             break;
         }
