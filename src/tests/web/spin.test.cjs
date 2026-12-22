@@ -269,6 +269,27 @@ test('a change replaces the song made ahead at once, and never the one that is o
   } finally { spin.stop(); }
 });
 
+test('next pressed while the next song is being ordered is not lost', async () => {
+  const { spin, page, saved, played, finish } = await stream({ parts: [part('genre', 'pop')] });
+  await spin.begin(spin.mix);
+  try {
+    finish('s1');
+    spin.heard('playing', 5, 200);
+    spin.apply({ ...spin.mix, parts: [part('genre', 'rock')] });
+    let go; const workspace = page.workspace;
+    page.workspace = async (...all) => { await new Promise((resolve) => { go = resolve; }); return workspace(...all); };
+    const ticking = spin.tick();
+    while (!go) await new Promise((resolve) => setTimeout(resolve));
+    page.workspace = workspace;
+    await spin.advance(); await spin.advance();
+    assert.deepEqual(played, ['s1']);
+    go(); await ticking;
+    for (let n = 0; n < 20 && played.length < 2; n++) await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(played, ['s1', 's2']);
+    assert.equal(saved.size, 2, 'and only one song is begun');
+  } finally { spin.stop(); }
+});
+
 test('songs and playlists of the library are ingredients', async () => {
   const old = (id, abc) => ({ id, status: 'complete', song: { title: id }, options: { caption: `style of ${id}`, lyrics: `words of ${id}` } });
   const library = { old1: old('old1'), old2: old('old2') };

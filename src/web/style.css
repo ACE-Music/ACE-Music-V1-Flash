@@ -90,6 +90,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 #app-update-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
   font-size:13px; text-decoration:none; margin-right:auto }
 .update-check { display:flex; align-items:center; gap:10px; margin:6px 0 0 }
+body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 .nudge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 #nudge-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
   font-size:13px; text-decoration:none; margin-right:auto }
@@ -1187,7 +1188,7 @@ li.song.selected { background:var(--raised) }
 #spin-open[data-on=true]::before { content:""; display:inline-block; width:7px; height:7px; margin-inline-end:7px; border-radius:50%; background:#fff; animation:spin-pulse 1.6s ease-in-out infinite }
 @keyframes spin-pulse { 50% { opacity:.25 } }
 body.spin-shown { overflow:hidden }
-#spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; background:#08070b; isolation:isolate }
+#spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
 #spin button { transition:background .2s,opacity .25s }
 #spin svg { width:18px; height:18px; fill:currentColor }
 #spin svg .line { fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }

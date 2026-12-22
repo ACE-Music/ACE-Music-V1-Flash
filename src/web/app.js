@@ -541,6 +541,7 @@ function nudgeState() {
 }
 function hideNudge() { clearTimeout(nudgeTimer); $("nudge").hidden=true; }
 function nudge(kind, reason) {
+  if (!$("spin").hidden) return;       // it would lie over the player's buttons
   const state=nudgeState(), mine=state[kind];
   if (mine.done || mine.shown>=NUDGE_LIMIT || Date.now()-(mine.last||0)<NUDGE_GAP || !$("nudge").hidden) return;
   mine.shown+=1; mine.last=Date.now();

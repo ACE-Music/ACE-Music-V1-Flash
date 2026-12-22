@@ -202,7 +202,10 @@ export class Spin {
 
   /** On to the next song: one already played, the one made ahead, or a new one. */
   async advance() {
-    if (!this.on || this.busy) return;
+    if (!this.on) return;
+    // Asked for while the next song is being ordered: it plays as soon as that is done.
+    if (this.ordering) { this.due = true; this.view.waiting(); return; }
+    if (this.busy) return;
     this.busy = true;
     this.due = false;
     try {
@@ -290,14 +293,15 @@ export class Spin {
       const newest = this.at === this.songs.length - 1;
       if ((newest || this.eager) && !this.next && this.page.playing() && song?.status !== "paused" &&
           timeForNext({made: SETTLED.includes(song?.status) && frontier > 0 && (this.eager || this.page.whole()), left: frontier - position, making: this.making, eager: this.eager})) {
-        this.busy = true;
+        this.busy = this.ordering = true;
         let next;
-        try { next = await this.order(); } finally { this.busy = false; }
+        try { next = await this.order(); } finally { this.busy = this.ordering = false; }
         // Changed or stopped while it was being ordered: it is out of date already.
         if (!this.on || next.edit !== this.edit) { this.discard(next); if (!this.on) this.sweep(); }
         else { this.next = next; this.eager = false; }
       }
       this.view.show();
+      if (this.due) this.advance();
     } catch (error) { this.fail(error); } finally { this.ticking = false; }
   }
 
