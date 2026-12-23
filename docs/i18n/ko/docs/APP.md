@@ -93,7 +93,7 @@ ACE Music V1 Flash는 하나의 화면에서 곡을 만듭니다. 데스크톱 �
 곡을 설명하고 가사가 있으면 추가합니다. 그러면 Flash가 곡을 쓰고 노래합니다.
 
 <details>
-<summary>GIF · Flash로 설명과 가사에서 시작해 템포를 바꾸고 악보를 확인한 뒤 MP3로 저장하기 (36초)</summary>
+<summary>GIF · 설명과 가사를 작성하고 생성 버튼을 누르면, 곡이 만들어지는 동안에도 들으면서 악보를 확인할 수 있습니다 (19초)</summary>
 
 <p align="center"><img src="../../../images/app-page.webp" alt="설명과 가사를 작성하고 생성 버튼을 누르면, 곡이 만들어지는 동안에도 들으면서 악보를 확인할 수 있습니다" width="100%"></p>
 

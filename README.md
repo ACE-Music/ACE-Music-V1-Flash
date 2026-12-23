@@ -34,8 +34,8 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="docs/images/spin.webp" alt="Spin: start from a disc, add City Pop and a saxophone, and the next song follows" width="100%"></a></td>
-    <td width="50%"><a href="docs/APP.md#music-videos"><img src="docs/images/music-video.webp" alt="Scenes from one music video, drawn from the song itself" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="docs/images/spin.webp" alt="Spin: start from a disc, add City Pop and a saxophone, and the next song follows" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#music-videos"><img src="docs/images/music-video.webp" alt="Scenes from one music video, drawn from the song itself" width="100%"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Spin</b><br>New songs one after another. Change the mix while you listen.</td>

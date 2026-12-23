@@ -34,8 +34,8 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：ディスクを選んで始め、City Pop とサックスを加えると、次の曲に反映される" width="100%"></a></td>
-    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="1 本のミュージックビデオに含まれる場面。どれも曲そのものをもとに描かれている" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：ディスクを選んで始め、City Pop とサックスを加えると、次の曲に反映される" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="1 本のミュージックビデオに含まれる場面。どれも曲そのものをもとに描かれている" width="100%"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Spin</b><br>新しい曲が次々に流れます。聴きながら材料を変えられます。</td>

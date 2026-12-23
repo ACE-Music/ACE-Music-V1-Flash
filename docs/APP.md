@@ -83,7 +83,7 @@ Whether a song is queued, being made or paused is written under its title in the
 Describe a song, add lyrics if you have them, and Flash writes and sings it.
 
 <details>
-<summary>GIF · Make a song with Flash, adjust the tempo, view the score and save an MP3 (36 s)</summary>
+<summary>GIF · Write a description and lyrics, press Generate, listen while the song is still being made and see its score (19 s)</summary>
 
 <p align="center"><img src="images/app-page.webp" alt="Write a description and lyrics, press Generate, listen while the song is still being made and see its score" width="100%"></p>
 

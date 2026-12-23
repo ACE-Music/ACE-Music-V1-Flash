@@ -34,8 +34,8 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="100%"></a></td>
-    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="100%"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Spin</b><br>새 노래가 잇따라 이어집니다. 들으면서 믹스를 바꿔 보십시오.</td>

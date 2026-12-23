@@ -34,8 +34,8 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="100%"></a></td>
-    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="100%"></a></td>
+    <td width="50%" valign="top"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="100%"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Spin</b><br>新歌一首接一首，边听边改配方。</td>
