@@ -331,6 +331,7 @@ fn dispatch(
             }
             if app.info.lock().unwrap()["readiness"] == "cold" {
                 app.info.lock().unwrap()["readiness"] = json!("warming");
+                app.pictures.make_way();
                 if let Err(error) = app.engine().call("wake", json!({})) {
                     app.info.lock().unwrap()["readiness"] = json!("failed");
                     return Err(error);
@@ -728,6 +729,7 @@ fn dispatch(
                 bail!("This service cannot change the model precision");
             }
             app.info.lock().unwrap()["readiness"] = json!("warming");
+            app.pictures.make_way();
             // 202: the reload is accepted at once; /api/info reports readiness as it changes.
             let reloading = app.clone();
             std::thread::spawn(move || {
@@ -867,7 +869,10 @@ fn session_route(
             app.store.lock().unwrap().get(id)?.public()["song"].clone()
         }
         ("GET", "cover") => {
-            if let Some(upload) = job.song["cover_upload"].as_str() {
+            // Studio versions saved before 0.4.0 name a file that was not copied for them.
+            if let Some(upload) = job.song["cover_upload"].as_str()
+                && directory.join(upload).is_file()
+            {
                 let path = directory.join(upload);
                 if std::path::Path::new(upload)
                     .file_name()
@@ -1023,6 +1028,7 @@ fn session_route(
                 {
                     bail!("Install SheetSage2 first");
                 }
+                let _held = app.pictures.hold();
                 let result = app.engine().call(
                     "score",
                     json!({

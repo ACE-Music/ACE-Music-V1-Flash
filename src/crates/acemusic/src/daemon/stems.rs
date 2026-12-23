@@ -330,6 +330,7 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
         bail!("Install SheetSage2 first");
     }
     let job = app.store.lock().unwrap().get(id)?;
+    let _held = app.pictures.hold();
     let result = app.engine().call(
         "score",
         json!({

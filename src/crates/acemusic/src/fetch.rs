@@ -792,6 +792,58 @@ pub fn model_read_lease(root: &Path) -> Result<Option<fs::File>> {
 /// How long a connection may bring nothing before it is given up and opened again.
 const STALL: Duration = Duration::from_secs(45);
 
+/// Hand over a reply's body piece by piece. Reading happens on a thread of its own, so a
+/// connection that went silent is still cancelled at once and given up after `stall`.
+pub(crate) fn pump(
+    response: ureq::http::Response<ureq::Body>,
+    stall: Duration,
+    cancel: &AtomicBool,
+    take: &mut dyn FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<std::io::Result<Vec<u8>>>(4);
+    std::thread::spawn(move || {
+        let mut reader = response.into_body().into_reader();
+        loop {
+            let mut buffer = vec![0u8; 1 << 20];
+            let piece = match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    buffer.truncate(read);
+                    Ok(buffer)
+                }
+                Err(error) => Err(error),
+            };
+            let failed = piece.is_err();
+            // The receiver is gone once this connection was given up.
+            if sender.send(piece).is_err() || failed {
+                break;
+            }
+        }
+    });
+    let mut quiet = std::time::Instant::now();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Cancelled.into());
+        }
+        match receiver.recv_timeout(Duration::from_millis(250)) {
+            Ok(piece) => {
+                take(&piece?)?;
+                quiet = std::time::Instant::now();
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if quiet.elapsed() > stall {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        format!("no data arrived for {} s", stall.as_secs()),
+                    )
+                    .into());
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
+}
+
 /// One attempt at one file: continue the partial file, or start it. The body is read on
 /// a thread of its own, so a connection that stops sending is noticed and left behind
 /// instead of being waited on.
@@ -822,51 +874,12 @@ fn attempt(
         output.set_len(held)?;
         std::io::Seek::seek(&mut output, std::io::SeekFrom::End(0))?;
         arrived(held);
-        let (sender, receiver) = std::sync::mpsc::sync_channel::<std::io::Result<Vec<u8>>>(4);
-        std::thread::spawn(move || {
-            let mut reader = response.into_body().into_reader();
-            loop {
-                let mut buffer = vec![0u8; 1 << 20];
-                let piece = match reader.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(read) => {
-                        buffer.truncate(read);
-                        Ok(buffer)
-                    }
-                    Err(error) => Err(error),
-                };
-                let failed = piece.is_err();
-                // The receiver is gone once this connection was given up.
-                if sender.send(piece).is_err() || failed {
-                    break;
-                }
-            }
-        });
-        let mut quiet = std::time::Instant::now();
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(Cancelled.into());
-            }
-            match receiver.recv_timeout(Duration::from_millis(250)) {
-                Ok(piece) => {
-                    let piece = piece?;
-                    output.write_all(&piece)?;
-                    held += piece.len() as u64;
-                    arrived(held);
-                    quiet = std::time::Instant::now();
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if quiet.elapsed() > stall {
-                        return Err(std::io::Error::new(
-                            std::io::ErrorKind::TimedOut,
-                            format!("no data arrived for {} s", stall.as_secs()),
-                        )
-                        .into());
-                    }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-        }
+        pump(response, stall, cancel, &mut |piece| {
+            output.write_all(piece)?;
+            held += piece.len() as u64;
+            arrived(held);
+            Ok(())
+        })?;
         output.flush()?;
         // A connection closed early is a dropped one: what arrived is continued.
         if held < file.size {

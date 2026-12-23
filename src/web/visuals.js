@@ -45,8 +45,10 @@ export class Visuals {
       const step = {ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5}[event.key];
       if (step && this.song) { event.preventDefault(); this.seek(this.now() + step); }
     };
+    // Pictures drawn or chosen in the cover window belong to this film too.
+    $("pictures").addEventListener("close", () => this.refreshPictures());
     addEventListener("keydown", (event) => {
-      if ($("visuals").hidden || event.target.matches("input,select,textarea")) return;
+      if ($("visuals").hidden || document.querySelector("dialog[open]") || event.target.matches("input,select,textarea")) return;
       if (event.key === "Escape") this.close();
       else if (event.key === " " && !event.target.matches("button,a")) { event.preventDefault(); this.toggle(); }
     });
@@ -172,7 +174,12 @@ export class Visuals {
     this.film.palette = this.palette;
     this.film.style = this.style || null;
     this.film.resize(this.ratio, PREVIEW, 1);
-    canvas.addEventListener("webglcontextlost", () => { if (this.id === id && this.film) this.status(t("visuals.lost")); });
+    canvas.addEventListener("webglcontextlost", () => {
+      if (this.id !== id || !this.film) return;
+      this.pause();
+      $("visuals-play").disabled = $("visuals-export").disabled = true;
+      this.status(t("visuals.lost"));
+    });
     this.status(t("visuals.reading"));
     try {
       const saved = fetch(`/api/sessions/${id}/video?info=1`).then((response) => response.json()).catch(() => ({}));
@@ -209,6 +216,18 @@ export class Visuals {
     const reply = await response.json();
     if (!response.ok) throw new Error(serverText(reply.error));
     return reply;
+  }
+
+  async refreshPictures() {
+    const {id} = this;
+    if (!this.song || this.job) return;
+    try {
+      const [pictures, song] = await Promise.all([this.readPictures(), fetch(`/api/sessions/${id}`).then((response) => response.json())]);
+      if (this.id !== id) return;
+      this.pictures = pictures;
+      this.cover = song.song?.cover || this.cover;
+      if (!this.job) await this.showPictures();
+    } catch { /* the pictures already shown stay */ }
   }
 
   /** Load the pictures that suit the film's shape. Those already shown stay when one does not load. */
@@ -255,7 +274,9 @@ export class Visuals {
     try {
       if (this.pictures && this.pictures.status !== "idle") this.pictures = await this.readPictures({}, "/cancel");
       else {
-        const overview = await (await fetch("/api/pictures")).json();
+        const response = await fetch("/api/pictures");
+        if (!response.ok) throw new Error(t("error.request", {status: response.status}));
+        const overview = await response.json();
         if (this.id !== id) return;
         if (!overview.supported || !overview.engine || !overview.models.some((model) => model.installed)) { this.setup?.(this.opened); return; }
         const shape = {"16:9": "wide", "9:16": "tall"}[this.ratio] || "square", style = this.pictures?.pictures[0]?.style;
@@ -310,14 +331,16 @@ export class Visuals {
     source.start(0, this.position, this.range.to - this.position);
     this.playing = true;
     this.times = [];
+    this.last = 0;
     $("visuals-play").dataset.icon = "pause";
-    requestAnimationFrame((time) => this.frame(time));
+    this.drawn = requestAnimationFrame((time) => this.frame(time));
   }
 
   pause() {
     if (!this.playing) return;
     this.position = this.now();
     this.playing = false;
+    cancelAnimationFrame(this.drawn);       // or a seek would leave this loop running beside its own
     this.source.onended = null;
     this.source.stop();
     $("visuals-play").dataset.icon = "play";
@@ -333,7 +356,7 @@ export class Visuals {
 
   frame(time) {
     if (!this.playing) return;
-    requestAnimationFrame((next) => this.frame(next));
+    this.drawn = requestAnimationFrame((next) => this.frame(next));
     this.show();
     // Draw fewer pixels when the graphics card cannot keep up. The file is not affected.
     if (this.last && !document.hidden) this.times.push(time - this.last);
@@ -423,7 +446,8 @@ export class Visuals {
     $("visuals-export").textContent = t("visuals.export");
     $("visuals-quality").disabled = $("visuals-length").disabled = false;
     if (this.id !== id) return;
-    $("visuals-play").disabled = false;
+    const lost = film.gl.isContextLost();
+    $("visuals-play").disabled = $("visuals-export").disabled = lost;
     this.position = this.range.from;
     film.resize(this.ratio, PREVIEW, scale);
     this.show();

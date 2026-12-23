@@ -1191,6 +1191,8 @@ fn serve_once(
     if staged {
         arguments.push("--staged".into());
     }
+    archive::clear(&app.root, std::time::Duration::ZERO);
+    visuals::clear(&app.root);
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(
         runtime.executor,
