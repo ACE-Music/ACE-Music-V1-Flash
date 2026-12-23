@@ -31,10 +31,20 @@ Your own build works too: put its folder, with `sd-cli` and its libraries, into 
 Any model that sd.cpp can draw with can be added. Put the weights into `sd.cpp/` in the model folder, with a recipe beside them:
 
 ~~~json
+{"name": "My style", "like": "flux2-klein", "files": {"diffusion-model": "my-flux2.gguf"}}
+~~~
+
+Saved as `my-style.json`, it is listed as `my-style` in **Change artwork** and in `acemusic picture --list`. `like` names the library model yours was made from: its steps, guidance, sampler, text encoder and decoder are used, so only your own file has to be named. Download that model first. Anything you write in the recipe replaces the inherited value.
+
+A model unlike any in the library has to say everything itself:
+
+~~~json
 {"name": "My style", "files": {"diffusion-model": "my-flux2.gguf", "llm": "Qwen3-4B-Q4_K_M.gguf", "vae": "flux2-vae.safetensors"}, "steps": 4, "cfg": 1}
 ~~~
 
-Saved as `my-style.json`, it is listed as `my-style` in **Change artwork** and in `acemusic picture --list`. `files` takes sd.cpp's names for the parts: `model` for a single file, or `diffusion-model` with `llm`, `vae`, `clip_l`, `clip_g`, `t5xxl`, `tokenizer` or `llm_vision`. Optional fields are `license`, `side` (512 for models made for small pictures) and `options` with `sampling-method`, `scheduler`, `sigmas`, `flow-shift`, `guidance` or `extra-sample-args`.
+`files` takes sd.cpp's names for the parts: `model` for a single file, or `diffusion-model` with `llm`, `vae`, `clip_l`, `clip_g`, `t5xxl`, `tokenizer` or `llm_vision`. `steps` and `cfg` are required without `like`; take them from the model's page. Optional fields are `license`, `side` (512 for models made for small pictures) and `options` with `sampling-method`, `scheduler`, `sigmas`, `flow-shift`, `guidance`, `extra-sample-args`, `linear-scale` or `attn-scale`. A recipe that cannot be used is reported with the reason in the same places.
+
+Some GPUs overflow with quantized weights and draw a black or white picture. ACE Music notices an empty picture and draws it again with `linear-scale` and `attn-scale` at `"0.0078125"`. If your model draws broken colors instead, set both in its `options`.
 
 ## The catalog
 
@@ -44,4 +54,11 @@ Saved as `my-style.json`, it is listed as `my-style` in **Change artwork** and i
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-It asks Hugging Face and GitHub for sizes, checksums, likes and dates, and writes the catalog that is compiled into the program.
+It asks Hugging Face and GitHub for sizes, checksums, likes and dates, and writes the catalog that is compiled into the program. Then every model whose files, settings or engine changed has to draw a picture that somebody looks at:
+
+~~~sh
+python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli
+python3 src/tools/sdcpp/check_models.py accept WORK --device "NVIDIA H100, Vulkan"
+~~~
+
+`checks.json` keeps the record, and a test fails while a model has none for its present files, settings and engine. Take settings from the engine's own page for the model, and never leave one to a default.

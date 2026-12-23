@@ -54,13 +54,15 @@ const PARTS: [&str; 9] = [
     "llm_vision",
 ];
 /// Sampling settings a model may carry. None of them names a file.
-const OPTIONS: [&str; 6] = [
+const OPTIONS: [&str; 8] = [
     "sampling-method",
     "scheduler",
     "sigmas",
     "flow-shift",
     "guidance",
     "extra-sample-args",
+    "linear-scale",
+    "attn-scale",
 ];
 const GIB: f64 = (1u64 << 30) as f64;
 
@@ -84,10 +86,11 @@ struct Archive {
 }
 
 /// How a model draws: shared by every download size of a family, and by the user's recipes.
+/// The catalog says all of it, and `src/tools/sdcpp/checks.json` records the pictures drawn
+/// with exactly these settings.
 #[derive(Deserialize, Clone)]
 pub struct Settings {
     pub steps: u32,
-    #[serde(default = "one")]
     pub cfg: f64,
     /// The side of a square picture the model was made for, when it is not 1024.
     pub side: Option<u32>,
@@ -139,10 +142,6 @@ struct Weight {
 
 fn yes() -> bool {
     true
-}
-
-fn one() -> f64 {
-    1.0
 }
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
@@ -276,67 +275,171 @@ impl Ready {
         let fit = |length: u32| (length * side / 1024).div_ceil(16) * 16;
         (fit(width), fit(height))
     }
+
+    /// The same model with the engine's guard against overflow, unless it has one.
+    pub fn guarded(&self) -> Option<Ready> {
+        let mut settings = self.settings.clone();
+        if GUARD
+            .iter()
+            .any(|name| settings.options.contains_key(*name))
+        {
+            return None;
+        }
+        settings
+            .options
+            .extend(GUARD.map(|name| (name.into(), "0.0078125".into())));
+        Some(Ready {
+            name: self.name.clone(),
+            license: self.license.clone(),
+            settings,
+            files: self.files.clone(),
+        })
+    }
+}
+
+/// The options against overflow in the matrix products of quantized models. Whether one
+/// overflows depends on the GPU too, so a model that is fine on ours can need them elsewhere.
+const GUARD: [&str; 2] = ["linear-scale", "attn-scale"];
+
+/// Whether a JPEG is one flat color, which is what an overflow leaves. Such a file holds a
+/// quarter of a bit per pixel at most; the emptiest real picture we drew holds half a bit.
+pub fn blank(picture: &Path, width: u32, height: u32) -> bool {
+    fs::read(picture).is_ok_and(|bytes| {
+        bytes.starts_with(&[0xff, 0xd8])
+            && (bytes.len() as u64) * 32 < u64::from(width) * u64::from(height)
+    })
 }
 
 /// A model of the user's own: `MODELS/sd.cpp/<name>.json` names its files, relative to that
-/// folder, and its sampling settings.
-fn recipe(path: &Path) -> Option<(String, Ready)> {
-    if path.extension()? != "json" {
-        return None;
-    }
-    let id = path.file_stem()?.to_str()?;
-    let meta = path.metadata().ok()?;
-    if !valid_id(id) || CATALOG.models.contains_key(id) || !meta.is_file() || meta.len() > 65536 {
-        return None;
-    }
-    let data: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
-    let parts: BTreeMap<String, PathBuf> = serde_json::from_value(data["files"].clone()).ok()?;
-    let text = |key: &str| {
-        let value = data[key]
-            .as_str()
-            .filter(|text| (1..=200).contains(&text.len()));
-        value.map(String::from)
-    };
-    let (name, license) = (text("name"), text("license"));
-    let settings: Settings = serde_json::from_value(data).ok()?;
-    let known = |list: &[&str], name: &str| list.contains(&name);
-    let sound = (parts.contains_key("model") || parts.contains_key("diffusion-model"))
-        && parts.keys().all(|part| known(&PARTS, part))
-        && settings.options.iter().all(|(name, value)| {
-            known(&OPTIONS, name) && !value.is_empty() && !value.starts_with('-')
-        })
-        && (1..=200).contains(&settings.steps)
-        && (0.0..=30.0).contains(&settings.cfg)
-        && settings
-            .side
-            .is_none_or(|side| (256..=2048).contains(&side));
-    if !sound {
-        return None;
-    }
-    let folder = path.parent()?;
-    let files: Vec<_> = parts
-        .into_iter()
-        .map(|(part, file)| (part, folder.join(file)))
-        .collect();
-    if !files.iter().all(|(_, file)| file.is_file()) {
-        return None;
-    }
-    let ready = Ready {
-        name: name.unwrap_or_else(|| id.into()),
-        license: license.unwrap_or_else(|| "Your own model".into()),
-        settings,
-        files,
-    };
-    Some((id.into(), ready))
+/// folder. With `like`, the ID of a catalog model, it draws like that one: what the recipe
+/// leaves out, settings and shared files, comes from there.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recipe {
+    name: Option<String>,
+    license: Option<String>,
+    like: Option<String>,
+    #[serde(default)]
+    files: BTreeMap<String, PathBuf>,
+    steps: Option<u32>,
+    cfg: Option<f64>,
+    side: Option<u32>,
+    #[serde(default)]
+    options: BTreeMap<String, String>,
+    metal_tensor: Option<bool>,
 }
 
-/// The user's own models whose files are there.
-pub fn own(models: &Path) -> BTreeMap<String, Ready> {
+const MAIN: [&str; 2] = ["model", "diffusion-model"];
+
+fn recipe(id: &str, models: &Path) -> Result<Ready> {
+    let folder = weights_folder(models);
+    let text = fs::read(folder.join(format!("{id}.json")))
+        .with_context(|| format!("Unknown picture model: {id}"))?;
+    let own: Recipe = serde_json::from_slice(&text)
+        .map_err(|error| anyhow!("{id}.json cannot be read: {error}"))?;
+    let like = own.like.as_deref().map(model).transpose()?;
+    let mut settings = match like {
+        Some(like) => like.family().settings.clone(),
+        None => Settings {
+            steps: own
+                .steps
+                .with_context(|| format!("{id}.json needs \"steps\", or \"like\""))?,
+            cfg: own
+                .cfg
+                .with_context(|| format!("{id}.json needs \"cfg\", or \"like\""))?,
+            side: None,
+            options: BTreeMap::new(),
+            metal_tensor: true,
+        },
+    };
+    settings.steps = own.steps.unwrap_or(settings.steps);
+    settings.cfg = own.cfg.unwrap_or(settings.cfg);
+    settings.side = own.side.or(settings.side);
+    settings.metal_tensor = own.metal_tensor.unwrap_or(settings.metal_tensor);
+    settings.options.extend(own.options);
+    ensure!(
+        (1..=200).contains(&settings.steps),
+        "{id}.json: \"steps\" goes from 1 to 200"
+    );
+    ensure!(
+        (0.0..=30.0).contains(&settings.cfg),
+        "{id}.json: \"cfg\" goes from 0 to 30"
+    );
+    ensure!(
+        settings
+            .side
+            .is_none_or(|side| (256..=2048).contains(&side)),
+        "{id}.json: \"side\" goes from 256 to 2048"
+    );
+    for (name, value) in &settings.options {
+        ensure!(
+            OPTIONS.contains(&name.as_str()),
+            "{id}.json: unknown option \"{name}\"; known are {}",
+            OPTIONS.join(", ")
+        );
+        ensure!(
+            !value.is_empty() && !value.starts_with('-'),
+            "{id}.json: option \"{name}\" has no usable value"
+        );
+    }
+    let mut files: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for (part, name) in like.iter().flat_map(|like| &like.files) {
+        // The recipe's own weights take the place of the other model's, whatever their kind.
+        if MAIN.contains(&part.as_str()) && MAIN.iter().any(|main| own.files.contains_key(*main)) {
+            continue;
+        }
+        let weight = &CATALOG.files[name];
+        files.insert(
+            part.clone(),
+            weight.folder(models).join(weight.remote().path),
+        );
+    }
+    for (part, file) in own.files {
+        ensure!(
+            PARTS.contains(&part.as_str()),
+            "{id}.json: unknown part \"{part}\"; known are {}",
+            PARTS.join(", ")
+        );
+        files.insert(part, folder.join(file));
+    }
+    ensure!(
+        MAIN.iter().any(|main| files.contains_key(*main)),
+        "{id}.json names no \"model\" or \"diffusion-model\" file"
+    );
+    if let Some(file) = files.values().find(|file| !file.is_file()) {
+        let name = file.strip_prefix(&folder).unwrap_or(file).display();
+        match like {
+            Some(like) => bail!(
+                "{id}.json: {name} is missing; downloading {} brings the files they share",
+                like.name()
+            ),
+            None => bail!("{id}.json: {name} is missing"),
+        }
+    }
+    let license = like.map_or("Your own model", |like| &like.family().license);
+    Ok(Ready {
+        name: own.name.unwrap_or_else(|| id.into()),
+        license: own.license.unwrap_or_else(|| license.into()),
+        settings,
+        files: files.into_iter().collect(),
+    })
+}
+
+/// The user's own models by ID, each ready to draw or with what is wrong with its recipe.
+pub fn own(models: &Path) -> BTreeMap<String, Result<Ready>> {
     fs::read_dir(weights_folder(models))
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|entry| recipe(&entry.path()))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let id = name.strip_suffix(".json").filter(|id| valid_id(id))?;
+            let ready = match CATALOG.models.contains_key(id) {
+                true => Err(anyhow!("{id}.json has the ID of a model in the library")),
+                false => recipe(id, models),
+            };
+            Some((id.to_owned(), ready))
+        })
         .collect()
 }
 
@@ -358,11 +461,8 @@ pub fn ready(id: &str, models: &Path) -> Result<Ready> {
             files: files.collect(),
         });
     }
-    valid_id(id)
-        .then(|| recipe(&weights_folder(models).join(format!("{id}.json"))))
-        .flatten()
-        .map(|(_, ready)| ready)
-        .with_context(|| format!("Unknown picture model: {id}"))
+    ensure!(valid_id(id), "Unknown picture model: {id}");
+    recipe(id, models)
 }
 
 fn engine_root() -> PathBuf {
@@ -608,7 +708,11 @@ pub fn installed(models: &Path) -> Vec<String> {
         .iter()
         .filter(|(_, model)| model.present(models))
         .map(|(id, _)| id.clone())
-        .chain(own(models).into_keys())
+        .chain(
+            own(models)
+                .into_iter()
+                .filter_map(|(id, ready)| ready.ok().map(|_| id)),
+        )
         .collect()
 }
 
@@ -1003,21 +1107,44 @@ mod tests {
         );
         write(
             "gone.json",
-            r#"{"files":{"model":"gone.safetensors"},"steps":25}"#,
+            r#"{"files":{"model":"gone.safetensors"},"steps":25,"cfg":7}"#,
         );
         write(
             "part.json",
-            r#"{"files":{"model":"mine.safetensors","output":"mine.safetensors"},"steps":25}"#,
+            r#"{"files":{"model":"mine.safetensors","output":"mine.safetensors"},"steps":25,"cfg":7}"#,
         );
         write(
             "option.json",
-            r#"{"files":{"model":"mine.safetensors"},"steps":25,"options":{"output":"x"}}"#,
+            r#"{"files":{"model":"mine.safetensors"},"steps":25,"cfg":7,"options":{"output":"x"}}"#,
         );
         write(
             "flux2-klein.json",
+            r#"{"files":{"model":"mine.safetensors"},"steps":25,"cfg":7}"#,
+        );
+        write(
+            "typo.json",
+            r#"{"files":{"model":"mine.safetensors"},"step":25,"cfg":7}"#,
+        );
+        write(
+            "half.json",
             r#"{"files":{"model":"mine.safetensors"},"steps":25}"#,
         );
         assert_eq!(installed(&models), ["mine"]);
+        let wrong = own(&models);
+        for (id, reason) in [
+            ("gone", "gone.safetensors is missing"),
+            ("part", "unknown part \"output\""),
+            ("option", "unknown option \"output\""),
+            ("typo", "unknown field `step`"),
+            ("half", "needs \"cfg\""),
+            ("flux2-klein", "has the ID of a model in the library"),
+        ] {
+            let error = format!("{:#}", wrong[id].as_ref().err().unwrap());
+            assert!(
+                error.contains(&format!("{id}.json")) && error.contains(reason),
+                "{error}"
+            );
+        }
         let mine = ready("mine", &models).unwrap();
         assert_eq!((mine.name.as_str(), mine.settings.cfg), ("Mine", 7.0));
         assert_eq!(
@@ -1028,6 +1155,57 @@ mod tests {
             assert!(ready(id, &models).is_err(), "{id}");
         }
         fs::remove_dir_all(models).unwrap();
+    }
+
+    #[test]
+    fn a_recipe_like_a_catalog_model_takes_its_settings_and_shared_files() {
+        let models = env::temp_dir().join(format!("acemusic-like-{}", uuid::Uuid::new_v4()));
+        let folder = weights_folder(&models);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("tuned.gguf"), b"x").unwrap();
+        fs::write(
+            folder.join("tuned.json"),
+            r#"{"like":"hidream-o1-dev","files":{"diffusion-model":"tuned.gguf"},"steps":12}"#,
+        )
+        .unwrap();
+        let tuned = ready("tuned", &models).unwrap();
+        let base = &CATALOG.models["hidream-o1-dev"].family().settings;
+        assert_eq!((tuned.settings.steps, tuned.settings.cfg), (12, base.cfg));
+        assert_eq!(tuned.settings.options, base.options);
+        // Its own weights stand in for the model's single file.
+        assert_eq!(tuned.files.len(), 1);
+        assert_eq!(tuned.files[0].0, "diffusion-model");
+        assert_eq!(tuned.license, "MIT");
+        fs::write(
+            folder.join("tuned.json"),
+            r#"{"like":"flux2-klein","files":{"diffusion-model":"tuned.gguf"}}"#,
+        )
+        .unwrap();
+        let error = ready("tuned", &models).err().unwrap().to_string();
+        assert!(error.contains("downloading FLUX.2 klein 4B"), "{error}");
+        fs::remove_dir_all(models).unwrap();
+    }
+
+    #[test]
+    fn an_empty_picture_is_told_from_a_dark_one_and_guarded_once() {
+        let path = env::temp_dir().join(format!("acemusic-blank-{}.jpg", uuid::Uuid::new_v4()));
+        let mut picture = vec![0xff, 0xd8];
+        picture.resize(29_400, 0); // one flat color at 1024 x 1024
+        fs::write(&path, &picture).unwrap();
+        assert!(blank(&path, 1024, 1024));
+        picture.resize(68_301, 0); // the darkest picture a model drew
+        fs::write(&path, &picture).unwrap();
+        assert!(!blank(&path, 1024, 1024));
+        fs::remove_file(path).unwrap();
+        let ready = |id: &str| Ready {
+            name: id.into(),
+            license: String::new(),
+            settings: CATALOG.models[id].family().settings.clone(),
+            files: vec![],
+        };
+        let guarded = ready("flux2-klein").guarded().unwrap();
+        assert_eq!(guarded.settings.options["linear-scale"], "0.0078125");
+        assert!(guarded.guarded().is_none() && ready("hidream-o1-dev").guarded().is_none());
     }
 
     #[test]

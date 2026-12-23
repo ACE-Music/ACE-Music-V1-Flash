@@ -33,7 +33,10 @@
    ],
    "settings": {
     "steps": 4,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
    "ranking": {
@@ -53,7 +56,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 4
+    "cfg": 4,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B",
    "ranking": {
@@ -73,7 +79,10 @@
    ],
    "settings": {
     "steps": 4,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B",
    "ranking": {
@@ -94,7 +103,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
    "ranking": {
@@ -116,7 +128,10 @@
    ],
    "settings": {
     "steps": 16,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
    "ranking": {
@@ -138,7 +153,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 3.5
+    "cfg": 3.5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein-base",
    "ranking": {
@@ -158,7 +176,10 @@
    ],
    "settings": {
     "steps": 4,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
    "ranking": {
@@ -178,7 +199,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-dev",
    "ranking": {
@@ -199,7 +223,10 @@
    "settings": {
     "steps": 8,
     "cfg": 1,
-    "metal_tensor": false
+    "metal_tensor": false,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo",
    "ranking": {
@@ -221,7 +248,10 @@
    "settings": {
     "steps": 28,
     "cfg": 5,
-    "metal_tensor": false
+    "metal_tensor": false,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Tongyi-MAI/Z-Image",
    "ranking": {
@@ -244,6 +274,7 @@
     "steps": 20,
     "cfg": 2.5,
     "options": {
+     "sampling-method": "euler",
      "flow-shift": "3"
     }
    },
@@ -265,8 +296,11 @@
     "text"
    ],
    "settings": {
-    "steps": 20,
-    "cfg": 6
+    "steps": 40,
+    "cfg": 6,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image-2.1",
    "ranking": {
@@ -289,6 +323,7 @@
     "steps": 8,
     "cfg": 1,
     "options": {
+     "sampling-method": "euler",
      "sigmas": "qwen-image-2.1-turbo"
     }
    },
@@ -310,7 +345,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 3
+    "cfg": 3,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT",
    "ranking": {
@@ -331,7 +369,10 @@
    ],
    "settings": {
     "steps": 8,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/baidu/ERNIE-Image-Turbo",
    "ranking": {
@@ -352,7 +393,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 5
+    "cfg": 5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/baidu/ERNIE-Image",
    "ranking": {
@@ -373,11 +417,14 @@
    ],
    "settings": {
     "steps": 8,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/krea/Krea-2-Turbo",
    "ranking": {
-    "likes": 2368,
+    "likes": 2369,
     "released": "2026-06-18",
     "source": "huggingface"
    }
@@ -393,8 +440,11 @@
     "anime"
    ],
    "settings": {
-    "steps": 20,
-    "cfg": 4
+    "steps": 40,
+    "cfg": 4,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/lodestones/Chroma1-HD",
    "ranking": {
@@ -412,8 +462,11 @@
     "anime"
    ],
    "settings": {
-    "steps": 20,
-    "cfg": 6
+    "steps": 40,
+    "cfg": 6,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
@@ -432,7 +485,10 @@
    ],
    "settings": {
     "steps": 10,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
@@ -454,6 +510,7 @@
     "steps": 20,
     "cfg": 5,
     "options": {
+     "sampling-method": "euler",
      "flow-shift": "3"
     }
    },
@@ -475,7 +532,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 5
+    "cfg": 5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/AIDC-AI/Ovis-Image-7B",
    "ranking": {
@@ -495,7 +555,10 @@
    ],
    "settings": {
     "steps": 4,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Comfy-Org/Mage-Flow",
    "ranking": {
@@ -515,7 +578,10 @@
    ],
    "settings": {
     "steps": 8,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Comfy-Org/Boogu-Image",
    "ranking": {
@@ -538,7 +604,9 @@
     "cfg": 1,
     "options": {
      "sampling-method": "lcm",
-     "extra-sample-args": "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5"
+     "extra-sample-args": "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5",
+     "linear-scale": "0.0078125",
+     "attn-scale": "0.0078125"
     }
    },
    "page": "https://huggingface.co/HiDream-ai/HiDream-O1-Image",
@@ -559,11 +627,14 @@
    ],
    "settings": {
     "steps": 12,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev",
    "ranking": {
-    "likes": 1505,
+    "likes": 1507,
     "released": "2026-12-01",
     "source": "huggingface"
    }
@@ -579,7 +650,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 5
+    "cfg": 5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Comfy-Org/Fibo-2.0",
    "ranking": {
@@ -598,7 +672,10 @@
    ],
    "settings": {
     "steps": 4,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/Comfy-Org/Lens",
    "ranking": {
@@ -618,7 +695,10 @@
    ],
    "settings": {
     "steps": 12,
-    "cfg": 1
+    "cfg": 1,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design",
    "ranking": {
@@ -638,7 +718,10 @@
    ],
    "settings": {
     "steps": 24,
-    "cfg": 4.5
+    "cfg": 4.5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/NucleusAI/Nucleus-Image",
    "ranking": {
@@ -658,7 +741,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 3
+    "cfg": 3,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/speridlabs/iris-3b",
    "ranking": {
@@ -678,7 +764,10 @@
    ],
    "settings": {
     "steps": 20,
-    "cfg": 4.5
+    "cfg": 4.5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/PixArt-alpha/PixArt-Sigma-XL-2-1024-MS",
    "ranking": {
@@ -688,7 +777,7 @@
    }
   },
   "minit2i": {
-   "title": "MiniT2I L/16",
+   "title": "MiniT2I B/16",
    "about": "A small research model that draws at 512 pixels.",
    "license": "MIT",
    "commercial": "yes",
@@ -696,9 +785,12 @@
     "art"
    ],
    "settings": {
-    "steps": 50,
+    "steps": 100,
     "cfg": 6,
-    "side": 512
+    "side": 512,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/MiniT2I/MiniT2I",
    "ranking": {
@@ -719,7 +811,10 @@
    ],
    "settings": {
     "steps": 28,
-    "cfg": 4.5
+    "cfg": 4.5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-medium",
    "ranking": {
@@ -740,7 +835,10 @@
    ],
    "settings": {
     "steps": 28,
-    "cfg": 4.5
+    "cfg": 4.5,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-large",
    "ranking": {
@@ -761,11 +859,14 @@
    ],
    "settings": {
     "steps": 25,
-    "cfg": 7
+    "cfg": 7,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
    "ranking": {
-    "likes": 8488,
+    "likes": 8489,
     "released": "2023-07-25",
     "source": "huggingface"
    }
@@ -782,7 +883,10 @@
    "settings": {
     "steps": 4,
     "cfg": 1,
-    "side": 512
+    "side": 512,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/stabilityai/sdxl-turbo",
    "ranking": {
@@ -802,7 +906,10 @@
    ],
    "settings": {
     "steps": 25,
-    "cfg": 7
+    "cfg": 7,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/segmind/SSD-1B",
    "ranking": {
@@ -824,7 +931,10 @@
    "settings": {
     "steps": 25,
     "cfg": 7,
-    "side": 512
+    "side": 512,
+    "options": {
+     "sampling-method": "euler"
+    }
    },
    "page": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
    "ranking": {
@@ -1257,9 +1367,9 @@
   },
   "boogu-image-turbo": {
    "family": "boogu-image-turbo",
-   "variant": "INT8",
+   "variant": "FP8",
    "files": {
-    "diffusion-model": "boogu_image_turbo_hotfix_int8_convrot.safetensors",
+    "diffusion-model": "boogu_image_turbo_fp8_scaled.safetensors",
     "llm": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
     "vae": "ae.safetensors"
    }
@@ -1313,7 +1423,7 @@
    "variant": "INT8",
    "files": {
     "diffusion-model": "ming_image_0.1_design_int8_convrot.safetensors",
-    "llm": "ming_image_0.1_ling_mini_2.0_int8_convrot.safetensors",
+    "llm": "ming_image_0.1_ling_mini_2.0_bf16.safetensors",
     "tokenizer": "ming-image-0-1-design-mllm/tokenizer.json",
     "vae": "ming_image_vae_bf16.safetensors"
    }
@@ -1357,7 +1467,7 @@
    "family": "minit2i",
    "variant": "F32",
    "files": {
-    "diffusion-model": "minit2i-minit2i-l-16-transformer/diffusion_pytorch_model.safetensors",
+    "diffusion-model": "minit2i-minit2i-b-16-transformer/diffusion_pytorch_model.safetensors",
     "t5xxl": "flan-t5-large/model.safetensors"
    }
   },
@@ -1408,12 +1518,12 @@
   }
  },
  "files": {
-  "boogu_image_turbo_hotfix_int8_convrot.safetensors": {
+  "boogu_image_turbo_fp8_scaled.safetensors": {
    "repository": "Comfy-Org/Boogu-Image",
    "revision": "8606e7df2f5389282617b8b534db290e1f5d7811",
-   "path": "diffusion_models/boogu_image_turbo_hotfix_int8_convrot.safetensors",
-   "size": 11370550632,
-   "sha256": "ba2e6d956e5e97fccfcfa95eddccc33056306b5d68db37e8ad3ffff575261865"
+   "path": "diffusion_models/boogu_image_turbo_fp8_scaled.safetensors",
+   "size": 10313835784,
+   "sha256": "a97ccbf40f0e607fb5727fe6568335bf3d2b81c32c704a521d2f129aa428a20b"
   },
   "fibo2_dev_int8_convrot.safetensors": {
    "repository": "Comfy-Org/Fibo-2.0",
@@ -1464,12 +1574,12 @@
    "size": 6175239953,
    "sha256": "0d3f5bcc6d2cb830578ea6d0925b30b9fb66058bcb651cc8633e60760dceb1d0"
   },
-  "ming_image_0.1_ling_mini_2.0_int8_convrot.safetensors": {
+  "ming_image_0.1_ling_mini_2.0_bf16.safetensors": {
    "repository": "Comfy-Org/Ming-Image",
    "revision": "6d403d8d73dcad7de33d60c856ceeb1e6a90e591",
-   "path": "text_encoders/ming_image_0.1_ling_mini_2.0_int8_convrot.safetensors",
-   "size": 19507670525,
-   "sha256": "9d9f31cfce37c24ae1589287f5c33bd9dda80e14ddf773b5e17a0bb69c8cc4b1"
+   "path": "text_encoders/ming_image_0.1_ling_mini_2.0_bf16.safetensors",
+   "size": 36677768245,
+   "sha256": "7eccad21934f2e6d9103b5c589a448082e89f7b5b73a6b9c6d0332be7de26c1e"
   },
   "ming_image_vae_bf16.safetensors": {
    "repository": "Comfy-Org/Ming-Image",
@@ -1541,13 +1651,13 @@
    "size": 1389382176,
    "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
   },
-  "minit2i-minit2i-l-16-transformer/diffusion_pytorch_model.safetensors": {
+  "minit2i-minit2i-b-16-transformer/diffusion_pytorch_model.safetensors": {
    "repository": "MiniT2I/MiniT2I",
    "revision": "5b4da2870d1554992670d1005567e9d55b1b37bb",
-   "path": "minit2i-l-16/transformer/diffusion_pytorch_model.safetensors",
-   "size": 3647124768,
-   "sha256": "290775640b27b7cc743c4f79a244aab2b5f460d285ea42f569144b38cbb03633",
-   "folder": "minit2i-minit2i-l-16-transformer"
+   "path": "minit2i-b-16/transformer/diffusion_pytorch_model.safetensors",
+   "size": 1032534472,
+   "sha256": "5114de36379acd45f810001d9da82d48f96559ce4428cde7a79b1e724983ced1",
+   "folder": "minit2i-minit2i-b-16-transformer"
   },
   "moss-image-base-tokenizer/tokenizer.json": {
    "repository": "OpenMOSS-Team/MOSS-Image-Base",

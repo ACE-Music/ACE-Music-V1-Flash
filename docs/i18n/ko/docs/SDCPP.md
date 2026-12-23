@@ -33,10 +33,20 @@ acemusic picture --engine master-1288-addada6    # install it if needed, then dr
 sd.cpp로 그릴 수 있는 모델이면 추가할 수 있습니다. 가중치를 모델 폴더의 `sd.cpp/`에 넣고 옆에 레시피를 두세요.
 
 ~~~json
+{"name": "My style", "like": "flux2-klein", "files": {"diffusion-model": "my-flux2.gguf"}}
+~~~
+
+`my-style.json`으로 저장하면 **아트워크 변경**과 `acemusic picture --list`에 `my-style`이 나옵니다. `like`에는 내 모델의 바탕이 된 라이브러리 모델을 적습니다. 스텝 수, 가이던스, 샘플러, 텍스트 인코더, 디코더는 그 모델의 것을 쓰므로 내 파일만 적으면 됩니다. 바탕 모델을 먼저 다운로드하세요. 레시피에 적은 항목은 물려받은 값보다 우선합니다.
+
+라이브러리에 비슷한 모델이 없으면 모두 직접 적어야 합니다.
+
+~~~json
 {"name": "My style", "files": {"diffusion-model": "my-flux2.gguf", "llm": "Qwen3-4B-Q4_K_M.gguf", "vae": "flux2-vae.safetensors"}, "steps": 4, "cfg": 1}
 ~~~
 
-`my-style.json`으로 저장하면 **아트워크 변경**과 `acemusic picture --list`에 `my-style`이 나옵니다. `files`에는 sd.cpp가 각 부분을 부르는 이름을 씁니다. 파일 하나로 된 모델은 `model`, 그 밖에는 `diffusion-model`에 `llm`, `vae`, `clip_l`, `clip_g`, `t5xxl`, `tokenizer`, `llm_vision`을 더합니다. 선택 항목은 `license`, `side`(작은 그림용 모델은 512), 그리고 `options`(`sampling-method`, `scheduler`, `sigmas`, `flow-shift`, `guidance`, `extra-sample-args`)입니다.
+`files`에는 sd.cpp가 각 부분을 부르는 이름을 씁니다. 파일 하나로 된 모델은 `model`, 그 밖에는 `diffusion-model`에 `llm`, `vae`, `clip_l`, `clip_g`, `t5xxl`, `tokenizer`, `llm_vision`을 더합니다. `like`가 없으면 `steps`와 `cfg`는 필수이며, 모델 페이지의 값을 적으세요. 선택 항목은 `license`, `side`(작은 그림용 모델은 512), 그리고 `options`(`sampling-method`, `scheduler`, `sigmas`, `flow-shift`, `guidance`, `extra-sample-args`, `linear-scale`, `attn-scale`)입니다. 쓸 수 없는 레시피는 같은 곳에 이유가 표시됩니다.
+
+일부 GPU에서는 양자화된 가중치를 계산할 때 값이 넘쳐 온통 검거나 흰 그림이 나옵니다. ACE Music은 빈 그림을 발견하면 `linear-scale`과 `attn-scale`을 `"0.0078125"`로 두고 다시 그립니다. 색이 깨진다면 모델의 `options`에 두 항목을 적으세요.
 
 ## 카탈로그
 
@@ -46,4 +56,11 @@ sd.cpp로 그릴 수 있는 모델이면 추가할 수 있습니다. 가중치�
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-Hugging Face와 GitHub에서 크기, 체크섬, 좋아요 수, 날짜를 가져와 프로그램에 포함되는 카탈로그를 씁니다.
+Hugging Face와 GitHub에서 크기, 체크섬, 좋아요 수, 날짜를 가져와 프로그램에 포함되는 카탈로그를 씁니다. 그다음 파일, 설정, 엔진 가운데 하나라도 바뀐 모델은 그림을 다시 그려 사람이 확인해야 합니다.
+
+~~~sh
+python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli
+python3 src/tools/sdcpp/check_models.py accept WORK --device "NVIDIA H100, Vulkan"
+~~~
+
+기록은 `checks.json`에 남습니다. 현재 파일, 설정, 엔진에 맞는 기록이 없는 모델이 있으면 테스트가 실패합니다. 설정은 엔진이 그 모델에 대해 적은 설명을 따르고, 기본값에 맡기지 마세요.

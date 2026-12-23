@@ -33,10 +33,20 @@ acemusic picture --engine master-1288-addada6    # install it if needed, then dr
 sd.cpp 能画图的模型都可以加进来。把权重放进模型目录的 `sd.cpp/`，旁边放一个配方：
 
 ~~~json
+{"name": "My style", "like": "flux2-klein", "files": {"diffusion-model": "my-flux2.gguf"}}
+~~~
+
+存成 `my-style.json` 后，「换封面」和 `acemusic picture --list` 里就会出现 `my-style`。`like` 填你的模型是基于模型库里哪一个做的：步数、引导强度、采样器、文本编码器和解码器都沿用它的，所以只需要写自己的那个文件。请先下载那个模型。配方里写了的项会覆盖沿用的值。
+
+如果模型库里没有相近的模型，就要自己写全：
+
+~~~json
 {"name": "My style", "files": {"diffusion-model": "my-flux2.gguf", "llm": "Qwen3-4B-Q4_K_M.gguf", "vae": "flux2-vae.safetensors"}, "steps": 4, "cfg": 1}
 ~~~
 
-存成 `my-style.json` 后，「换封面」和 `acemusic picture --list` 里就会出现 `my-style`。`files` 用 sd.cpp 对各部分的叫法：单文件模型用 `model`，否则用 `diffusion-model`，再配上 `llm`、`vae`、`clip_l`、`clip_g`、`t5xxl`、`tokenizer` 或 `llm_vision`。可选字段有 `license`、`side`（为小图训练的模型填 512），以及 `options`，里面可以写 `sampling-method`、`scheduler`、`sigmas`、`flow-shift`、`guidance` 或 `extra-sample-args`。
+`files` 用 sd.cpp 对各部分的叫法：单文件模型用 `model`，否则用 `diffusion-model`，再配上 `llm`、`vae`、`clip_l`、`clip_g`、`t5xxl`、`tokenizer` 或 `llm_vision`。没有 `like` 时，`steps` 和 `cfg` 必填，请照模型主页填写。可选字段有 `license`、`side`（为小图训练的模型填 512），以及 `options`，里面可以写 `sampling-method`、`scheduler`、`sigmas`、`flow-shift`、`guidance`、`extra-sample-args`、`linear-scale` 或 `attn-scale`。配方用不了时，同样的位置会显示原因。
+
+有些显卡计算量化权重时会溢出，画出全黑或全白的图。ACE Music 发现图是空的，会把 `linear-scale` 和 `attn-scale` 设为 `"0.0078125"` 再画一次。如果你的模型是颜色错乱，请在它的 `options` 里写上这两项。
 
 ## 模型目录
 
@@ -46,4 +56,11 @@ sd.cpp 能画图的模型都可以加进来。把权重放进模型目录的 `sd
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-它会向 Hugging Face 和 GitHub 查询大小、校验值、点赞数和日期，写出编译进程序的目录。
+它会向 Hugging Face 和 GitHub 查询大小、校验值、点赞数和日期，写出编译进程序的目录。之后，凡是文件、参数或引擎有变化的模型，都要重新画一张图，并由人看过：
+
+~~~sh
+python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli
+python3 src/tools/sdcpp/check_models.py accept WORK --device "NVIDIA H100, Vulkan"
+~~~
+
+记录保存在 `checks.json`。只要有模型缺少与当前文件、参数和引擎对应的记录，测试就会失败。参数请照引擎为该模型写的说明填，不要留给默认值。

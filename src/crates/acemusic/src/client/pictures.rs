@@ -127,6 +127,9 @@ impl Client<'_> {
             .flatten()
             .map(string)
             .collect();
+        for problem in value["problems"].as_array().into_iter().flatten() {
+            lines.push(format!("Not listed: {}", string(problem)));
+        }
         lines.push(format!("Styles: {}", styles.join(", ")));
         self.emit(&value, lines.join("\n"))
     }

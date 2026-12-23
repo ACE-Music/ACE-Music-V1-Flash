@@ -12,7 +12,7 @@ use super::{
 };
 use acemusic::{
     fetch::{Cancelled, Progress},
-    pictures::{self, Drawing},
+    pictures::{self, Drawing, Ready},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -152,7 +152,15 @@ pub(super) fn overview(app: &App) -> Result<Value> {
             Ok(card)
         })
         .collect::<Result<Vec<_>>>()?;
+    let mut problems = vec![];
     for (id, model) in pictures::own(&root) {
+        let model = match model {
+            Ok(model) => model,
+            Err(error) => {
+                problems.push(format!("{error:#}"));
+                continue;
+            }
+        };
         models.push(
             json!({"id": id, "family": id, "title": model.name, "name": model.name,
             "license": model.license, "steps": model.settings.steps, "tags": [], "own": true,
@@ -170,6 +178,7 @@ pub(super) fn overview(app: &App) -> Result<Value> {
         "recommended_version": pictures::catalog().pin,
         "model": chosen(&root),
         "models": models,
+        "problems": problems,
         "styles": pictures::STYLES,
         "install": state.install.as_ref().map(|install| json!({
             "model": (!install.engine).then_some(&install.id),
@@ -486,23 +495,42 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         let folder = app.root.join(&song).join(FOLDER);
         let result = (|| -> Result<()> {
             fs::create_dir_all(&folder)?;
+            let mut ready = ready;
             while let Some(plan) = plans.pop_front() {
                 let name = new_id()[..12].to_owned();
-                let drawing = Drawing {
-                    model: &ready,
-                    prompt: &plan.prompt,
-                    width,
-                    height,
-                    seed: plan.seed,
-                    output: &folder.join(format!("{name}.part.jpg")),
+                let output = folder.join(format!("{name}.part.jpg"));
+                let once = |model: &Ready| {
+                    draw(
+                        &app,
+                        &Drawing {
+                            model,
+                            prompt: &plan.prompt,
+                            width,
+                            height,
+                            seed: plan.seed,
+                            output: &output,
+                        },
+                    )
                 };
-                let drawn = draw(&app, &drawing);
+                let mut drawn = once(&ready);
+                // This GPU overflowed: the rest of the pictures are drawn with the guard.
+                if matches!(drawn, Ok(true))
+                    && pictures::blank(&output, width, height)
+                    && let Some(guarded) = ready.guarded()
+                {
+                    eprintln!(
+                        "{} drew an empty picture; drawing it again with smaller intermediate values",
+                        ready.name
+                    );
+                    ready = guarded;
+                    drawn = once(&ready);
+                }
                 if !matches!(drawn, Ok(true)) {
-                    let _ = fs::remove_file(drawing.output);
+                    let _ = fs::remove_file(&output);
                     return drawn.map(|_| ());
                 }
                 let _admission = app.admission.lock().unwrap();
-                fs::rename(drawing.output, folder.join(format!("{name}.jpg")))?;
+                fs::rename(&output, folder.join(format!("{name}.jpg")))?;
                 let mut drawn = list(&folder);
                 drawn.insert(
                     0,

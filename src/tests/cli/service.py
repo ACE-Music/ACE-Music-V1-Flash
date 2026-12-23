@@ -526,7 +526,9 @@ class NativeService(unittest.TestCase):
             "    print(f'  |==>  | {step}/{steps} - 3.2it/s', end='\\r', flush=True)\n"
             "    while (root / 'hold').exists() and step == 2: time.sleep(0.02)\n"
             "if 'unlucky' in prompt: sys.exit(print('\\n[E] out of memory --- main.cpp:1') or 0)\n"
-            "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'jpeg of ' + prompt.encode())\n"
+            "empty = 'overflow' in prompt and '--linear-scale' not in sys.argv\n"
+            "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(\n"
+            "    b'\\xff\\xd8' + bytes(9000) if empty else b'jpeg of ' + prompt.encode())\n"
         )
         engine.chmod(0o755)
         models = self.root / "models"
@@ -615,10 +617,14 @@ class NativeService(unittest.TestCase):
         (own / "mine.json").write_text(json.dumps(dict(
             name="Mine", files={"diffusion-model": "mine.gguf"}, steps=12, cfg=3.5, side=512,
             options={"flow-shift": "3"})))
+        (own / "wrong.json").write_text(json.dumps(dict(
+            files={"model": "mine.gguf"}, steps=12, cfg=1, options={"steps": "3"})))
         self.env["HOME"] = str(home)
         self.start("--models", str(self.root / "models"))
 
         overview = self.call("/api/pictures")
+        self.assertEqual(overview["problems"], ['wrong.json: unknown option "steps"; known are sampling-method, '
+            "scheduler, sigmas, flow-shift, guidance, extra-sample-args, linear-scale, attn-scale"])
         self.assertEqual(overview["versions"], ["master-40-bbbbbbb", "master-5-aaaaaaa"])
         self.assertEqual((overview["version"], overview["model"]), ("master-40-bbbbbbb", "mine"))
         key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]
@@ -640,6 +646,17 @@ class NativeService(unittest.TestCase):
                 self.call("/api/pictures", wrong)
             refused.exception.close()
             self.assertEqual(refused.exception.code, 400)
+
+    def test_an_empty_picture_is_drawn_again_with_the_guard(self):
+        self.with_picture_engine("flux2-klein")
+        key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=2, scene="overflow"))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        # The second picture starts with it, instead of finding out again.
+        self.assertEqual(["--linear-scale" in run for run in self.drawn()], [False, True, True])
+        self.assertEqual(len(self.call(base)["pictures"]), 2)
 
     def test_the_picture_command_draws_saves_and_chooses(self):
         self.with_picture_engine("flux2-klein")

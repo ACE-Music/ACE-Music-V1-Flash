@@ -13,7 +13,7 @@
     "ovis-2.5": "Comfy-Org/Ovis-Image::split_files/text_encoders/ovis_2.5.safetensors",
     "gpt-oss-20b": "unsloth/gpt-oss-20b-GGUF::gpt-oss-20b-Q4_K_M.gguf",
     "gpt-oss-tokenizer": "openai/gpt-oss-20b::tokenizer.json",
-    "ling-mini": "Comfy-Org/Ming-Image::text_encoders/ming_image_0.1_ling_mini_2.0_int8_convrot.safetensors",
+    "ling-mini": "Comfy-Org/Ming-Image::text_encoders/ming_image_0.1_ling_mini_2.0_bf16.safetensors",
     "ling-tokenizer": "inclusionAI/Ming-Image-0.1-Design::mllm/tokenizer.json",
     "t5xxl": "city96/t5-v1_1-xxl-encoder-gguf::t5-v1_1-xxl-encoder-Q4_K_M.gguf",
     "flan-t5-large": "google/flan-t5-large::model.safetensors",
@@ -110,7 +110,7 @@
     "qwen-image-2-1": {
       "title": "Qwen-Image 2.1", "original": "Qwen/Qwen-Image-2.1",
       "about": "A third of the size of Qwen-Image, and newer.",
-      "license": "Qwen Research License", "commercial": "no", "tags": ["photo", "art", "text"], "steps": 20, "cfg": 6,
+      "license": "Qwen Research License", "commercial": "no", "tags": ["photo", "art", "text"], "steps": 40, "cfg": 6,
       "parts": {"llm": "qwen3-vl-8b", "vae": "vae-qwen-2.1"},
       "variants": {"Q4": "leejet/Qwen-Image-2.1-GGUF::qwen_image_2.1-Q4_K.gguf", "Q8": "leejet/Qwen-Image-2.1-GGUF::qwen_image_2.1-Q8_0.gguf"}
     },
@@ -152,14 +152,14 @@
     "chroma": {
       "title": "Chroma1-HD", "original": "lodestones/Chroma1-HD",
       "about": "An open community model grown out of FLUX.1 schnell.",
-      "license": "Apache-2.0", "commercial": "yes", "tags": ["photo", "art", "anime"], "steps": 20, "cfg": 4,
+      "license": "Apache-2.0", "commercial": "yes", "tags": ["photo", "art", "anime"], "steps": 40, "cfg": 4,
       "parts": {"t5xxl": "t5xxl", "vae": "vae-flux1"},
       "variants": {"Q4": "silveroxides/Chroma-GGUF::Chroma1-HD/Chroma1-HD-Q4_0.gguf", "Q8": "silveroxides/Chroma-GGUF::Chroma1-HD/Chroma1-HD-Q8_0.gguf"}
     },
     "anima": {
       "title": "Anima", "original": "circlestone-labs/Anima",
       "about": "A small model for anime and illustration.",
-      "license": "CircleStone Labs Non-Commercial License", "commercial": "no", "tags": ["anime"], "steps": 20, "cfg": 6,
+      "license": "CircleStone Labs Non-Commercial License", "commercial": "no", "tags": ["anime"], "steps": 40, "cfg": 6,
       "parts": {"llm": "qwen3-0.6b", "vae": "vae-qwen"},
       "variants": {"Base": "circlestone-labs/Anima::split_files/diffusion_models/anima-base-v1.0.safetensors", "Aesthetic": "circlestone-labs/Anima::split_files/diffusion_models/anima-aesthetic-v1.1.safetensors"}
     },
@@ -196,13 +196,13 @@
       "about": "A 10B model distilled to a few steps.",
       "license": "Apache-2.0", "commercial": "yes", "tags": ["photo", "art"], "steps": 8, "cfg": 1,
       "parts": {"llm": "qwen3-vl-8b", "vae": "vae-flux1"},
-      "variants": {"INT8": "Comfy-Org/Boogu-Image::diffusion_models/boogu_image_turbo_hotfix_int8_convrot.safetensors"}
+      "variants": {"FP8": "Comfy-Org/Boogu-Image::diffusion_models/boogu_image_turbo_fp8_scaled.safetensors"}
     },
     "hidream-o1-dev": {
       "title": "HiDream-O1-Image Dev", "original": "HiDream-ai/HiDream-O1-Image",
       "about": "One file does everything: no separate text model or decoder.",
       "license": "MIT", "commercial": "yes", "tags": ["photo", "art"], "steps": 28, "cfg": 1, "main": "model",
-      "options": {"sampling-method": "lcm", "extra-sample-args": "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5"},
+      "options": {"sampling-method": "lcm", "extra-sample-args": "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5", "linear-scale": "0.0078125", "attn-scale": "0.0078125"},
       "parts": {},
       "variants": {"Q5": "Solictous/HiDream-O1-Image-GGUF::hidream_o1_image_dev_q5_0_akv.gguf"}
     },
@@ -256,11 +256,11 @@
       "variants": {"F32": "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS::transformer/diffusion_pytorch_model.safetensors"}
     },
     "minit2i": {
-      "title": "MiniT2I L/16", "original": "MiniT2I/MiniT2I",
+      "title": "MiniT2I B/16", "original": "MiniT2I/MiniT2I",
       "about": "A small research model that draws at 512 pixels.",
-      "license": "MIT", "commercial": "yes", "tags": ["art"], "steps": 50, "cfg": 6, "side": 512,
+      "license": "MIT", "commercial": "yes", "tags": ["art"], "steps": 100, "cfg": 6, "side": 512,
       "parts": {"t5xxl": "flan-t5-large"},
-      "variants": {"F32": "MiniT2I/MiniT2I::minit2i-l-16/transformer/diffusion_pytorch_model.safetensors"}
+      "variants": {"F32": "MiniT2I/MiniT2I::minit2i-b-16/transformer/diffusion_pytorch_model.safetensors"}
     },
     "sd35-medium": {
       "title": "Stable Diffusion 3.5 Medium", "original": "stabilityai/stable-diffusion-3.5-medium",

@@ -3,7 +3,8 @@ stable-diffusion.cpp, with each file pinned by revision, size and SHA-256.
 
 The families, their licenses and settings are kept by hand in families.json. This asks
 Hugging Face for the files, likes and release dates, and GitHub for the recommended
-engine release. Models already pinned keep their revision unless --refresh is given, so
+engine release. Afterwards draw what changed with check_models.py: a model whose files,
+settings or engine differ from its last checked picture fails the tests. Models already pinned keep their revision unless --refresh is given, so
 adding a family never moves the files of another.
 
     python src/tools/sdcpp/write_catalog.py [--engine master-1282-96eeca1] [--refresh]
@@ -115,7 +116,10 @@ def main():
     for family, data in families.items():
         kept = {k: data[k] for k in ("title", "about", "recommended", "license", "commercial", "terms", "tags")
                 if k in data}
-        settings = {k: data[k] for k in ("steps", "cfg", "side", "options", "metal_tensor") if k in data}
+        # The catalog says every setting, so an engine that changes a default changes no picture.
+        settings = {"steps": data["steps"], "cfg": data["cfg"],
+                    **{k: data[k] for k in ("side", "metal_tensor") if k in data},
+                    "options": {"sampling-method": "euler", **data.get("options", {})}}
         listed[family] = {**kept, "settings": settings, "page": "https://huggingface.co/" + data["original"], "ranking": ranked[family]}
     tag = args.engine or before["pin"]
     result = {"pin": tag, "license": "MIT", "fetched": date.today().isoformat(),

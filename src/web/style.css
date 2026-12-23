@@ -1470,3 +1470,4 @@ body.spin-shown { overflow:hidden }
   #pictures-list { grid-template-columns:repeat(2,minmax(0,1fr)); padding:18px }
   #pictures textarea,#pictures select { font-size:16px }
 }
+#pictures-problems { white-space:pre-line; overflow-wrap:anywhere }

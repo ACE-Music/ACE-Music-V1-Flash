@@ -192,6 +192,9 @@ export class Pictures {
     $("pictures-model").replaceChildren(...models.filter((model) => model.installed).map((model) => new Option(model.name, model.id)),
       new Option(t("pictures.more"), ""));
     $("pictures-model").value = current;
+    // Recipes of the user's own that cannot be used, with the reason.
+    $("pictures-problems").textContent = (this.overview.problems || []).join("\n");
+    $("pictures-problems").hidden = !this.overview.problems?.length;
     if (now === "install") {
       const families = offered(models.filter((model) => !model.installed), $("pictures-search").value);
       if (!families.flat().some((model) => model.id === this.wanted)) this.wanted = families[0]?.[0].id;
