@@ -1,6 +1,6 @@
-// Spin's picture: a flight into a vortex, behind the ingredients. It moves at the song's own speed,
-// every drum hit sends a wave of light out of its depth, and nothing in it ever jumps: a change of
-// the mix is a change of course. One shader, so it is there from the first moment.
+// Spin's picture: a flight into a vortex, behind the ingredients. It streams on evenly at the
+// song's own speed and never comes back to where it was. The beat is in the light alone: every drum
+// hit sends a wave of it out of the depth. Nothing jumps: a change of the mix is a change of course. One shader, so it is there from the first moment.
 import {dice} from "/spin-words.js";
 
 const KINDS = ["paint", "arcs", "trails", "water", "prism", "silk"];
@@ -40,6 +40,7 @@ export class Pulse {
     this.floor = 0;                // the usual rise of the bass
     this.before = 0;
     this.since = 9;
+    this.owed = 0;                 // how far the count is beside the beat one hears, made up little by little
   }
   /** `bins` is a spectrum of 0 to 255, `width` the hertz of one bin; null is silence. */
   feed(bins, width, gone, bpm) {
@@ -54,13 +55,15 @@ export class Pulse {
       this.top[index] = Math.max(60, value, glide(this.top[index], value, 12));
       return (value / this.top[index]) ** 2;
     });
-    const quick = (from, to, fall) => glide(from, to, to > from ? .03 : fall);
+    const quick = (from, to, fall) => glide(from, to, to > from ? .06 : fall);
     this.bass = quick(this.bass, bass, .22);
     this.mid = quick(this.mid, mid, .35);
     this.high = quick(this.high, high, .12);
     this.energy = glide(this.energy, raw[0] + raw[1] > 12 ? .35 + .65 * (bass + mid + high) / 3 : 0, 1.4);
     this.rate = glide(this.rate, bpm / 60, 1.6);
-    this.beat += gone * this.rate;
+    const paid = this.owed * (1 - Math.exp(-gone / .3));
+    this.owed -= paid;
+    this.beat += gone * this.rate - paid;
     // A hit is a rise of the bass well above its usual rises.
     const rise = Math.max(0, bass - this.before);
     this.before = glide(this.before, bass, .05);
@@ -72,13 +75,13 @@ export class Pulse {
       this.waves = [{age: 0, force}, ...this.waves].slice(0, 4);
       // The count is drawn towards what is heard: the speed is known, where the beat falls is not.
       const off = this.beat - Math.round(this.beat);
-      if (Math.abs(off) < .3 || !this.found) this.beat -= off * (this.found ? .22 : 1);
+      if (Math.abs(off) < .3 || !this.found) this.owed = off * (this.found ? .22 : 1);
       this.found = true;
     }
     this.floor = glide(this.floor, rise, 1.5);
   }
-  /** 1 on the beat, falling until the next one. */
-  get sway() { return Math.exp(-3.2 * (this.beat - Math.floor(this.beat))) * this.energy; }
+  /** Rises on the beat and falls until the next one. */
+  get sway() { const part = this.beat - Math.floor(this.beat); return Math.min(1, part * 8) * Math.exp(-3.2 * part) * this.energy; }
 }
 
 const VERTEX = `#version 300 es
@@ -99,18 +102,19 @@ vec3 ramp(float x){ x=clamp(x,0.,1.)*3.; return x<1.?mix(a,b,x):x<2.?mix(b,c,x-1
 float wall(int kind,float angle,float l,float near,float seed){
   float wide=1.25+.55*near;
   vec3 q=vec3(cos(angle)*wide,sin(angle)*wide,l*wide)+seed*3.7+near*11.;
-  if(kind==0){ vec3 w=vec3(noise(q*1.1+time*.05),noise(q*1.1+5.2),noise(q*1.1-time*.04+9.1)); return smoothstep(.24,.72,fbm(q*.9+w*(1.5+.5*mid))); }
+  if(kind==0){ vec3 w=vec3(noise(q*1.1+time*.05),noise(q*1.1+5.2),noise(q*1.1-time*.04+9.1)); return smoothstep(.24,.72,fbm(q*.9+w*(1.6+.35*sin(time*.037+seed)))); }
   if(kind==1){ float at=l*2.2+near*.5,ring=floor(at),in_=fract(at),h=hash(vec3(ring,seed,near));
     float cuts=2.+floor(h*4.),turn=fract(angle/6.2832*cuts+h*7.);
     return smoothstep(.05,.2,in_)*smoothstep(.95,.62,in_)*smoothstep(0.,.05,turn)*smoothstep(.8,.6,turn)*(.55+.45*turn); }
   if(kind==2){ vec3 s=vec3(cos(angle)*7.,sin(angle)*7.,l*.75)+seed; float n=noise(s)*.65+.35*noise(s*vec3(2.1,2.1,1.6)); return pow(smoothstep(.42,.86,n),1.6); }
   if(kind==3){ float n=fbm(q*.62+vec3(0.,0.,time*.05)); float v=1.-abs(2.*n-1.); return smoothstep(.2,1.,v)*.62*smoothstep(.2,.7,n)+.22*n; }
   if(kind==4){ float n=fbm(q*.8); float x=.5+.5*sin(l*6.2832*1.15+n*5.+near*2.); return pow(x,5.); }
-  float n=fbm(q*.75+vec3(0.,0.,time*.03)); return .5+.5*sin(angle*2.+l*3.2+n*(8.+1.5*mid));
+  float n=fbm(q*.75+vec3(0.,0.,time*.03)); return .5+.5*sin(angle*2.+l*3.2+n*(8.6+1.2*sin(time*.031+seed)));
 }
 vec3 scene(int kind,float seed,vec2 p,float r,float l,float angle,float lit){
   vec3 o=a*(.35+.4*energy);
-  float twist=kind==2?.55:kind==1?.25:1.15,unit=min(size.x,size.y)*.5;
+  // The turn of the vortex keeps changing, in waves that never fall together again.
+  float twist=(kind==2?.55:kind==1?.25:1.15)*(1.+.42*sin(time*.041+seed)+.26*sin(time*.0673+seed*2.3)),unit=min(size.x,size.y)*.5;
   vec2 out_=p/max(r,.001);
   for(int i=0;i<2;i++){                     // the far wall, then what drifts in front of it
     float near=float(i);
@@ -133,11 +137,11 @@ vec3 scene(int kind,float seed,vec2 p,float r,float l,float angle,float lit){
 }
 void main(){
   vec2 p=(gl_FragCoord.xy-vec2(.5,1.-centre)*size)*2./min(size.x,size.y);
-  p+=.07*vec2(sin(time*.11),cos(time*.137));
-  float r=length(p),angle=atan(p.y,p.x),l=log(r+.015)*(1.-.035*bass-.03*sway);
+  p+=.10*vec2(sin(time*.11)+.6*sin(time*.047),cos(time*.137)+.6*cos(time*.059));
+  float r=length(p),angle=atan(p.y,p.x),l=log(r+.015)*(1.-.045*energy);
   float lit=0.,push=0.;
   for(int i=0;i<4;i++){ float x=l-fronts[i],ring=exp(-x*x*(x>0.?26.:5.))*forces[i]; lit+=ring; push+=ring; }
-  l-=.09*push;
+  l-=.022*push;
   vec3 o=scene(kinds.x,seeds.x,p,r,l,angle,lit);
   if(blend>0.) o=mix(o,scene(kinds.y,seeds.y,p,r,l,angle,lit),smoothstep(0.,1.,blend));
   // The depth: dark on the way in, with a light at its end that breathes with the bass.
@@ -185,6 +189,8 @@ export class Swirl {
     this.centre = .5;
     this.pulse = new Pulse();
     this.time = this.flow = this.spin = 0;
+    this.speed = 0;                // beats a second, as the picture moves
+    this.pace = 1 / 60;            // seconds from one picture to the next, evened out
     this.scale = 1;
     this.calm = 0;
     this.times = [];
@@ -242,9 +248,14 @@ export class Swirl {
     const {pulse} = this, heard = this.sense();
     pulse.feed(heard?.bins ?? null, heard?.width ?? 1, gone, this.tempo() || this.look.bpm);
     this.steer(gone);
-    // A little more on the beat than between beats; in silence it only drifts.
-    const beats = gone * pulse.rate * this.now.drive * (.22 + .62 * pulse.energy + .55 * pulse.sway);
-    this.time += gone;
+    // One even stream: faster in a full song, a drift in silence, and seconds to go from one to the other.
+    const wanted = pulse.rate * this.now.drive * (.24 + .8 * pulse.energy);
+    this.speed += (wanted - this.speed) * (1 - Math.exp(-gone / 2.2));
+    // While the graphics card writes the next song a picture may come late. The stream goes on from
+    // where it was seen last, for a leap to catch up is what the eye takes for a stutter.
+    this.pace += (Math.min(gone, .05) - this.pace) * .1;
+    const beats = this.pace * this.speed;
+    this.time += this.pace;
     this.flow += beats * .17;
     this.spin += beats * .13;
   }
@@ -253,8 +264,8 @@ export class Swirl {
     if (!this.now || this.lost) return;
     const {clientWidth, clientHeight} = this.box;
     if (!clientWidth || !clientHeight) return;
-    // It is soft by nature: 900 pixels on the shorter side are plenty.
-    const fit = Math.min(1.75, 900 / Math.min(clientWidth, clientHeight)) * this.scale;
+    // It is soft by nature: 800 pixels on the shorter side are plenty.
+    const fit = Math.min(1.75, 800 / Math.min(clientWidth, clientHeight)) * this.scale;
     this.frame(this.now, Math.round(clientWidth * fit), Math.round(clientHeight * fit), this, this.pulse, this.centre);
   }
 
@@ -276,11 +287,11 @@ export class Swirl {
       if (!this.now) return;
       this.advance(gone);
       this.draw();
-      if (this.times.length >= 90) {        // fewer pixels when the graphics card is busy making songs, more when it is free again
-        const middle = this.times.sort((a, b) => a - b)[45];
+      if (this.times.length >= 45) {        // fewer pixels when the graphics card is busy making songs, more when it is free again
+        const middle = this.times.sort((a, b) => a - b)[22];
         this.times = [];
         if (middle > 21 && this.scale > .45) { this.scale -= .15; this.calm = 0; }
-        else if (middle < 17.5 && this.scale < 1 && ++this.calm > 8) { this.scale = Math.min(1, this.scale + .15); this.calm = 0; }
+        else if (middle < 17.5 && this.scale < 1 && ++this.calm > 16) { this.scale = Math.min(1, this.scale + .15); this.calm = 0; }
       }
     };
     requestAnimationFrame(step);

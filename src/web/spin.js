@@ -343,7 +343,7 @@ export class Spin {
     if (this.keep) return;
     for (const song of this.songs.slice(0, Math.max(0, this.songs.length - 3))) {
       try {
-        if (song === this.current || song === this.clipping || await this.liked(song) || !SETTLED.includes(song.status) || this.keep) continue;
+        if (song === this.current || song === this.clipping || song.filmed || await this.liked(song) || !SETTLED.includes(song.status) || this.keep) continue;
         if (await this.page.remove(song.id)) {
           const index = this.songs.indexOf(song);
           this.songs.splice(index, 1);
@@ -419,6 +419,21 @@ export class Spin {
 
   /** Stop by itself after so many minutes; 0 is never. */
   sleep(minutes) { this.until = minutes && this.on ? Date.now() + minutes * 60000 : null; this.view.show(); }
+
+  /**
+   * Take a song of this spin to the music video page, in themes that suit its style. The stream
+   * waits meanwhile, and goes on where it was when that page is left. A song with a film stays.
+   */
+  async film(song) {
+    if (song?.status !== "complete") return;
+    const {looksOf} = await this.page.film(), version = await this.page.api(`/api/sessions/${song.id}`), playing = this.page.playing();
+    song.filmed = true;
+    this.view.step(false);
+    await this.page.video(version, {picks: looksOf(song.recipe), ratio: "16:9", length: "0", suggested: true}, () => {
+      this.view.step(true);
+      if (playing && this.on && !this.page.playing()) this.page.toggle();
+    });
+  }
 
   /** The best seconds of the song that is on, as a tall video. Listening goes on meanwhile. */
   clippable() { return !this.clipping && this.current?.status === "complete"; }

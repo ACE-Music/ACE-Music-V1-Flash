@@ -295,3 +295,99 @@ test('Spin picks known themes for every style and mood, the same ones for the sa
   assert.equal(new Set(looksOf(song)).size, 3);
   assert.deepEqual(looksOf(song), looksOf({ ...song }));
 });
+
+test('the beat grid follows a recording that drifts, and the notes of the game are hits one hears', async () => {
+  const { analyse, beatTimes, gameNotes, driftAt } = await load('visuals-analysis.js');
+  // Clicks that slow down a little all the way: a fixed grid ends up far beside them.
+  const samples = new Float32Array(RATE * 60), clicks = [];
+  for (let time = 0.3, k = 0; time < 59; time += 0.5 * (1 + 0.0035 * Math.sin(k / 18)), k++) {
+    clicks.push(time);
+    for (let i = 0; i < 2400; i++) samples[Math.round(time * RATE) + i] += 0.7 * Math.exp(-i / 400) * Math.sin(i * 0.05);
+  }
+  const song = analyse([samples], RATE), near = (time) => Math.min(...clicks.map((click) => Math.abs(click - time)));
+  const beats = beatTimes(song).filter((time) => time > 2 && time < 56);
+  assert.ok(beats.length > 90);
+  assert.ok(beats.every((time, i) => !i || time > beats[i - 1]));
+  const late = beats.map(near).sort((a, b) => a - b);
+  assert.ok(late[Math.floor(late.length * 0.9)] < 0.05, `${late[Math.floor(late.length * 0.9)]} s beside the beat`);
+  assert.equal(driftAt({}, 3), 0);
+  const notes = gameNotes(song);
+  assert.ok(notes.length > 20);
+  for (const { time, lane } of notes) {
+    assert.ok(near(time) < 0.06, `a note at ${time} where nothing sounds`);
+    assert.ok(Number.isInteger(lane) && lane >= 0 && lane < 6);
+  }
+});
+
+const film = { duration: 60, beat: 0.5, phase: 0, sections: [0, 20, 40] }, whole = { from: 0, to: 60 };
+const lengths = (shown) => shown.map(({ start, end }) => +(end - start).toFixed(3));
+
+test('cutting by hand: split, lengths, order, taking out and putting over', async () => {
+  const E = await load('visuals-edit.js');
+  const clips = E.planClips(film, ['city', 'rain', 'ocean'], whole), look = (list, range = whole) => E.shown(list, range).map(({ clip }) => clip.theme);
+  assert.deepEqual(look(clips), ['city', 'rain', 'ocean']);
+  const cut = E.split(clips, 30, whole);
+  assert.deepEqual(lengths(E.shown(cut, whole)), [20, 10, 10, 20]);
+  assert.equal(new Set(cut.map(({ id }) => id)).size, 4);
+  assert.equal(E.split(clips, 20.1, whole), null);
+  assert.equal(clips.length, 3);
+  // An edge moves between its neighbors and never past them.
+  assert.deepEqual(lengths(E.shown(E.moveStart(clips, 1, 25, whole), whole)), [25, 15, 20]);
+  assert.equal(E.moveStart(clips, 1, 99, whole)[1].time, 40 - E.SHORTEST);
+  assert.equal(E.moveStart(clips, 1, -5, whole)[1].time, E.SHORTEST);
+  assert.equal(E.moveStart(clips, 0, 5, whole), clips);
+  // Another order, the same lengths.
+  const moved = E.reorder(E.moveStart(clips, 1, 5, whole), 0, 2, whole);
+  assert.deepEqual(look(moved), ['rain', 'ocean', 'city']);
+  assert.deepEqual(lengths(E.shown(moved, whole)), [35, 20, 5]);
+  assert.deepEqual(look(E.remove(clips, 0)), ['rain', 'ocean']);
+  assert.equal(E.remove(clips, 0)[0].time, 0);
+  assert.equal(E.remove([clips[0]], 0), null);
+  // Laid over the middle of a clip: what was there goes on behind it.
+  const laid = E.insert(clips, { theme: 'fire' }, 5, 4, whole);
+  assert.deepEqual(look(laid.clips), ['city', 'fire', 'city', 'rain', 'ocean']);
+  assert.deepEqual(lengths(E.shown(laid.clips, whole)), [5, 4, 11, 20, 20]);
+  assert.equal(laid.index, 1);
+  assert.equal(new Set(laid.clips.map(({ id }) => id)).size, 5);
+  assert.deepEqual(look(E.insert(clips, { theme: 'fire' }, 0, 100, whole).clips), ['fire']);
+  // A part of the song shows only the clips in it.
+  assert.deepEqual(lengths(E.shown(clips, { from: 10, to: 30 })), [10, 10]);
+});
+
+test('a video in the film keeps its place under every cut', async () => {
+  const E = await load('visuals-edit.js');
+  const media = { url: '/api/sessions/a/video/media?file=x.mp4', kind: 'video', name: 'x' };
+  const { clips, index } = E.insert(E.planClips(film, ['city'], whole), { media }, 10, 8, whole);
+  // What is seen at a moment: how far into the video the film is.
+  const place = (list, time) => { const clip = list[E.indexAt(list, time)]; return (clip.offset || 0) + time - clip.time; };
+  assert.equal(place(clips, 14), 4);
+  assert.equal(place(E.split(clips, 13, whole), 14), 4);
+  assert.equal(place(E.moveStart(clips, index, 12, whole), 14), 4);
+  assert.equal(place(E.insert(clips, { theme: 'rain' }, 11, 2, whole).clips, 14), 4);
+  const cut = E.cutsOf(film, clips, { from: 12, to: 30 })[0];
+  assert.deepEqual([cut.theme, cut.time, cut.offset, cut.end], ['media', 12, 2, 18]);
+  const { placeIn, kindOf } = await load('visuals-media.js', PAGE);
+  assert.equal(placeIn({ time: 10, offset: 1 }, 14, 3), 2);     // a short video starts again
+  assert.deepEqual(kindOf({ name: 'A.MOV' }), { ending: 'mov', kind: 'video' });
+  assert.deepEqual(kindOf({ name: 'a', type: 'image/jpeg' }), { ending: 'jpg', kind: 'image' });
+  assert.equal(kindOf({ name: 'a.txt', type: 'text/plain' }), null);
+});
+
+test('steps go back and forth, and a saved edit is read only when it can be used', async () => {
+  const { Steps, planClips, readEdit, snap } = await load('visuals-edit.js');
+  const steps = new Steps({ n: 0 });
+  assert.equal(steps.add({ n: 0 }), false);
+  steps.add({ n: 1 }); steps.add({ n: 2 });
+  assert.deepEqual([steps.move(-1), steps.move(-1), steps.move(-1)], [{ n: 1 }, { n: 0 }, null]);
+  steps.add({ n: 3 });
+  assert.equal(steps.canRedo, false);
+  assert.equal(snap(10.1, [5, 10, 15], 0.2), 10);
+  assert.equal(snap(10.5, [5, 10, 15], 0.2), 10.5);
+  const clips = planClips(film, ['city', 'rain'], whole), edit = JSON.parse(JSON.stringify({ version: 1, clips, range: whole, picks: ['city', 'gone'], edited: true }));
+  const read = readEdit(edit, 60);
+  assert.deepEqual(read.clips.map(({ time, theme }) => [time, theme]), clips.map(({ time, theme }) => [time, theme]));
+  assert.deepEqual(read.picks, ['city']);
+  for (const bad of [null, {}, { version: 2, clips }, { version: 1, clips: [] }, { version: 1, clips: [{ time: 'a', theme: 'city' }] }]) assert.equal(readEdit(bad, 60), null);
+  // Nothing but a file kept by the service is loaded.
+  assert.equal(readEdit({ version: 1, clips: [{ time: 0, media: { url: 'https://example.com/a.png', kind: 'image' } }] }, 60), null);
+});

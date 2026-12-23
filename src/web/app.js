@@ -3013,6 +3013,7 @@ spin=new Spin({
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
+  video:(song,choice,after)=>openVisuals(song,choice,after),
   view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
@@ -3984,12 +3985,14 @@ player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
 // Music videos: the page and its shaders load when someone first asks for one.
 let visuals;
-async function openVisuals(song,choice) {
+let afterVisuals=null;      // where the page goes when the music video is left; null is the library
+async function openVisuals(song,choice,after=null) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>loadHistory()});
+    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>{ loadHistory(); const after=afterVisuals; afterVisuals=null; after?.(); }});
+    afterVisuals=after;
     await visuals.open(song,choice);
-  } catch(e) { error(e.message); }
+  } catch(e) { afterVisuals=null; error(e.message); after?.(); }
 }
 $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
 let visualsTab;

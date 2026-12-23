@@ -143,6 +143,17 @@ export class SpinView {
     if (this.spin.songs.length) this.spin.page.left?.();
     (this.from?.isConnected ? this.from : $("spin-open")).focus();
   }
+  /** Make room for the music video page, or come back from it. */
+  step(back) {
+    if (back) { this.open(); return; }
+    this.pure(false);
+    clearTimeout(this.still);
+    this.dismiss();
+    $("spin").hidden = true;
+    document.body.classList.remove("spin-shown");
+    this.swirl?.run(false);
+  }
+  async film(song) { try { await this.spin.film(song); } catch (error) { this.spin.page.problem(error.message); if (this.hidden) this.step(true); } }
   get hidden() { return $("spin").hidden; }
 
   /** "start" (the discs) or "player". */
@@ -680,7 +691,11 @@ export class SpinView {
       play.onclick = () => { this.dismiss(); spin.replay(index); };
       restore.disabled = !changes(spin.mix, song.mix).length;
       restore.onclick = () => { this.dismiss(); spin.apply(structuredClone(song.mix)); };
-      row.append(play, restore);
+      const video = make("button", "quiet", t("visuals.open"));
+      video.title = t("visuals.open.title");
+      video.disabled = song.status !== "complete";
+      video.onclick = () => this.film(song);
+      row.append(play, video, restore);
       return row;
     }));
   }
@@ -736,13 +751,15 @@ export class SpinView {
     $("spin-close").onclick = () => this.place === "start" && spin.on ? this.go("player") : this.close();
     $("spin-name").onclick = () => this.go(this.place === "start" && spin.on ? "player" : "start");
     $("spin-save").onclick = () => spin.bookmark();
+    // A button is pressed when the space bar comes up; here the space bar belongs to the player.
+    addEventListener("keyup", (event) => { if (event.key === " " && this.place === "player" && !this.sheet && !this.hidden && !event.target.closest?.("input,summary,a")) event.preventDefault(); });
     document.addEventListener("keydown", (event) => {
       if (this.hidden || document.querySelector("dialog[open]")) return;
       // The first key only brings everything back, except the space bar, which also pauses.
       const drifted = this.alone;
       if (drifted) this.wake(); else this.touched();
       if (drifted && event.key !== " ") return;
-      if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("button,input,summary,a")) { event.preventDefault(); page.toggle(); return; }
+      if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("input,summary,a")) { event.preventDefault(); if (!event.repeat) page.toggle(); return; }
       if (event.key === "Tab") this.wake();
       if (event.key !== "Escape") return;
       if (this.sheet) this.cancel(); else if (this.bare) this.pure(false); else this.close();
@@ -769,6 +786,7 @@ export class SpinView {
     $("spin-like").onclick = rate(1);
     $("spin-dislike").onclick = rate(-1);
     $("spin-clip").onclick = () => this.saveClip();
+    $("spin-video").onclick = () => this.film(spin.current);
     $("spin-liked").onchange = (event) => spin.setKeep(!event.target.checked);
     $("spin-stop").onclick = () => { spin.stop(); this.go("start"); };
     $("spin-bar").onclick = (event) => {
@@ -839,10 +857,11 @@ export class SpinView {
     $("spin-lyrics").textContent = song ? song.recipe.lyrics.replace(/^\[.*\]\n?/gm, "").trim() : "";
     $("spin-about").hidden = !song;
     $("spin-clip").disabled = !spin.clippable();
+    $("spin-video").disabled = song?.status !== "complete";
     $("spin-liked").checked = !spin.keep;
     $("spin-volume").value = page.volume.value;
     if (this.docked) {
-      const listed = JSON.stringify([spin.songs.map((one) => [one.id, one.version.song?.title]), spin.at, active?.song?.title, mix, language]);
+      const listed = JSON.stringify([spin.songs.map((one) => [one.id, one.version.song?.title, one.status]), spin.at, active?.song?.title, mix, language]);
       if (this.listed !== listed) { this.listed = listed; this.past(); }
     }
     const left = spin.until ? Math.max(1, Math.ceil((spin.until - Date.now()) / 60000)) : 0;

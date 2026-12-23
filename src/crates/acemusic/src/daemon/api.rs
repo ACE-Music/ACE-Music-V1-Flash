@@ -183,7 +183,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         300_000_000
     } else if path.ends_with("/stems/references") {
         50_000_000
-    } else if path.ends_with("/video") {
+    } else if path.ends_with("/video/edit") {
+        super::visuals::EDIT_LIMIT
+    } else if path.ends_with("/video") || path.ends_with("/video/media") {
         super::visuals::PIECE_LIMIT
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
@@ -297,6 +299,7 @@ fn dispatch(
     let data = if method == "POST"
         && !path.ends_with("/cover")
         && !path.ends_with("/video")
+        && !path.ends_with("/video/media")
         && !path.ends_with("/stems/references")
         && path != "/api/library/upload"
     {
@@ -952,6 +955,10 @@ fn session_route(
             return super::visuals::model_data(app, id, job.checkpoint.as_deref(), job.elapsed);
         }
         ("POST", "video") => super::visuals::receive(&directory, query, body)?,
+        ("POST", "video/media") => super::visuals::receive_media(&directory, query, body)?,
+        ("GET", "video/media") => return super::visuals::media(&directory, query),
+        ("GET", "video/edit") => json!({"edit": super::visuals::edit(&directory)}),
+        ("POST", "video/edit") => super::visuals::save_edit(&directory, &data)?,
         ("GET", "video") if query.contains_key("info") => {
             json!({"video": super::visuals::exported(&directory)})
         }
@@ -1151,6 +1158,8 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "score"
                     | "visuals"
                     | "video"
+                    | "video/media"
+                    | "video/edit"
             ) =>
         {
             (id, action)
