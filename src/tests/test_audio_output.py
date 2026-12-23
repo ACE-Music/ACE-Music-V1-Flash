@@ -102,6 +102,21 @@ class ExportFormatTest(unittest.TestCase):
         self.assertEqual(data.shape, audio.shape)
         self.assertEqual(output.FORMATS["opus"][0], "audio/ogg")
 
+    def test_ogg_is_48k_stereo_vorbis(self):
+        audio = self.tone(4)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "song.ogg"
+            output.write_audio(audio, path, "ogg")
+            info = soundfile.info(path)
+            data, rate = soundfile.read(path, dtype="float32")
+            self.assertEqual(path.read_bytes()[:4], b"OggS")
+        self.assertEqual(info.format, "OGG")
+        self.assertEqual(info.subtype, "VORBIS")
+        self.assertEqual(rate, 48000)
+        self.assertEqual(data.shape, audio.shape)
+        self.assertGreater(np.max(np.abs(data)), 0.1)
+        self.assertEqual(output.FORMATS["ogg"][0], "audio/ogg")
+
     @unittest.skipUnless(output.aac_encoder(), "no AAC encoder on this computer")
     def test_aac_goes_through_the_listening_master_into_an_m4a(self):
         audio = self.tone()

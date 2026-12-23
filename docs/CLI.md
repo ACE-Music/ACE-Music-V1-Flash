@@ -52,7 +52,7 @@ While it works, the terminal shows the plan the model wrote (caption, tempo, key
 | Where the audio goes | Command |
 | --- | --- |
 | A file | `acemusic run "…" -o song.flac` |
-| Another format | `-o song.mp3`, `-o song.wav`, `-o song.m4a` (AAC), `-o song.opus`, or `--format mp3` |
+| Another format | `-o song.mp3`, `-o song.wav`, `-o song.m4a` (AAC), `-o song.opus`, `-o song.ogg` (Vorbis), or `--format mp3` |
 | A pipe or a redirect | `acemusic run "…" > song.flac`, or `-o -` |
 | The current folder | on a terminal, `run` without `-o` saves the song as a FLAC file named after its title |
 
@@ -167,7 +167,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` saves a song from the library as FLAC, MP3, WAV, AAC (`.m4a`) or Opus: 48 kHz stereo, loudness-matched to −16 LUFS. The format follows the file extension unless `--format` names one. AAC needs FFmpeg, except on a Mac. A stopped song can be exported too; the file holds what was generated.
+`export` saves a song from the library as FLAC, MP3, WAV, AAC (`.m4a`), Opus or Ogg Vorbis (`.ogg`): 48 kHz stereo, loudness-matched to −16 LUFS. The format follows the file extension unless `--format` names one. AAC needs FFmpeg, except on a Mac. A stopped song can be exported too; the file holds what was generated.
 
 ## Scores
 

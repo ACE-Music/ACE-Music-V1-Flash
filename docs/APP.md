@@ -193,7 +193,7 @@ In **Current song**:
 | Control | What it does |
 | --- | --- |
 | The title | Edit it to rename the song |
-| **Download** | Saves the song in the format you chose last: FLAC (lossless), MP3 (320 kbps), WAV (24-bit), M4A (AAC) or Opus. The arrow in its corner chooses another. M4A needs FFmpeg, except on a Mac. |
+| **Download** | Saves the song in the format you chose last: FLAC (lossless), MP3 (320 kbps), WAV (24-bit), M4A (AAC), Opus or Ogg Vorbis. The arrow in its corner chooses another. M4A needs FFmpeg, except on a Mac. |
 | **Make a cover** | Opens the song's score, to [cover it](#cover-a-song) |
 | **Video** | Makes a [music video](#music-videos) |
 | **Stems** | Opens the song in [the Studio](#the-studio) |
@@ -301,7 +301,7 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 | **S** / **M** | Solo and mute |
 | **Audio** / **MIDI** | What the track plays: its recording, or its notes on an instrument that suits it (a voice for vocals, a kit for drums, bass, guitar, piano, keys or a pad). **MIDI** appears once the track has notes, and choosing it switches to **Stems mix**. |
 | Slider | The track's volume |
-| **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC or Opus) |
+| **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC, Opus or Ogg Vorbis) |
 | **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Transcribe lyrics**, **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
 | A track's row | Opens its piano roll under the timeline (see below) |
 | **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |

@@ -81,7 +81,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | Request | Reply |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo. `/m4a` (AAC) needs FFmpeg, except on a Mac |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo. `/m4a` (AAC) needs FFmpeg, except on a Mac |
 | `GET /api/export/formats` | `formats`: `id`, `media`, `available` and, when a format is not available, the `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | Raw samples S to E (at most 32 s), float32 little-endian, stereo interleaved |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
@@ -165,7 +165,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | Starts a separation and returns the running state; `model` may be omitted when exactly one is installed. Poll the GET until `status` is not `running` |
 | `POST /api/sessions/{id}/stems/cancel` `{}` | `{"cancelled": true}` when a separation or a track task was running |
 | `GET /api/sessions/{id}/stems/{name}.opus` | One track, 48 kHz stereo Opus stored at `scale` |
-| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | One track at the song's level as `flac`, `mp3`, `wav`, `m4a` or `opus` |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | One track at the song's level as `flac`, `mp3`, `wav`, `m4a`, `opus` or `ogg` |
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | Transcribes the track (`mix`: the whole song) to MIDI with a model from `tools.midi`. Poll the GET until `job.status` is not `running` |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, pitch, velocity]` in seconds) |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | The transcription as a MIDI file |
