@@ -43,6 +43,13 @@ pub(super) fn clear(root: &Path) {
     }
 }
 
+/// The exported film's size and when it was made, in seconds.
+pub(super) fn made(directory: &Path) -> Option<(u64, f64)> {
+    let file = fs::metadata(directory.join(VIDEO)).ok()?;
+    let made = file.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some((file.len(), made.ok()?.as_secs_f64()))
+}
+
 /// The size of the exported film, or null.
 pub(super) fn exported(directory: &Path) -> Value {
     fs::metadata(directory.join(VIDEO)).map_or(Value::Null, |file| json!(file.len()))

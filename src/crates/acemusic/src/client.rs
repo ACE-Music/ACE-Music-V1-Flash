@@ -61,7 +61,10 @@ fn is_combining_or_format(c: char) -> bool {
     )
 }
 fn cell_width(value: &str) -> usize {
-    value.chars().filter(|c| !is_combining_or_format(*c)).count()
+    value
+        .chars()
+        .filter(|c| !is_combining_or_format(*c))
+        .count()
 }
 fn search_fold(text: &str) -> String {
     let mut out = String::new();
@@ -77,8 +80,12 @@ fn search_fold(text: &str) -> String {
             | '\u{2066}'..='\u{2069}'
             | '\u{FEFF}' => {}
             'أ' | 'إ' | 'آ' | 'ٱ' => out.push('ا'),
-            '٠'..='٩' => out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c)),
-            '۰'..='۹' => out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c)),
+            '٠'..='٩' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c))
+            }
+            '۰'..='۹' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c))
+            }
             _ => out.push(c),
         }
     }

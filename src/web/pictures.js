@@ -6,6 +6,10 @@ const $ = (id) => document.getElementById(id);
 const POLL = 700;
 const COLUMNS = 6;          // samples in a row of pictures-styles.jpg
 
+/** The styles in the service's order (pictures/scenes.rs), which is that of their samples. */
+export const STYLES = ["photo", "film", "oil", "watercolor", "ink", "anime", "poster", "riso", "collage", "clay", "render", "neon"];
+export const sampleOf = (i, count) => `${(i % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(i / COLUMNS) / (Math.ceil(count / COLUMNS) - 1) * 100}%`;
+
 /** A size as the page writes it: gigabytes from one up, whole megabytes below. */
 export function size(bytes) {
   const text = (value, digits) => new Intl.NumberFormat(language, {minimumFractionDigits: digits, maximumFractionDigits: digits}).format(value);
@@ -65,7 +69,8 @@ export class Pictures {
     $("pictures-library").hidden = new URLSearchParams(location.search).get("client") !== "desktop";
   }
 
-  async open(song) {
+  /** `choice` comes from the Visuals tab: its style and scene are drawn at once when a model is here. */
+  async open(song, choice) {
     this.id = song.id;
     this.turn = 0;
     this.choosing = false;
@@ -79,9 +84,11 @@ export class Pictures {
     $("pictures").focus();
     await this.act(async () => {
       await this.refresh();
-      this.style = this.song.suggestion.style;
+      this.style = choice?.style || this.song.suggestion.style;
       this.wanted = this.overview.model;
       await this.suggest(this.song);
+      if (choice?.scene) $("pictures-scene").value = choice.scene;
+      if (choice && stage(this.overview, this.song) === "ready") await this.draw();
     });
     // On a phone the styles are one row that scrolls sideways.
     $("pictures-styles").querySelector("[aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
@@ -177,8 +184,7 @@ export class Pictures {
         const button = document.createElement("button"), sample = document.createElement("i"), name = document.createElement("span");
         button.type = "button";
         button.dataset.style = style;
-        const rows = Math.ceil(this.overview.styles.length / COLUMNS);
-        sample.style.backgroundPosition = `${(i % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(i / COLUMNS) / (rows - 1) * 100}%`;
+        sample.style.backgroundPosition = sampleOf(i, this.overview.styles.length);
         name.dataset.i18n = `pictures.style.${style}`;
         name.textContent = t(name.dataset.i18n);
         button.append(sample, name);

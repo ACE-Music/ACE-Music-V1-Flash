@@ -85,7 +85,32 @@
         <button type="button" data-task="music" aria-pressed="true" data-i18n="create.music">歌曲</button>
         <button type="button" data-task="tts" aria-pressed="false" data-i18n="create.tts">语音</button>
         <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
+        <button type="button" data-task="visuals" aria-pressed="false" data-i18n="create.visuals">画面</button>
       </nav>
+      <div id="create-visuals" hidden>
+        <div id="create-kind" class="segment" role="group" data-i18n-attr="aria-label:create.visuals">
+          <button type="button" data-kind="image" aria-pressed="false" data-i18n="create.visuals.kind.image">图片</button>
+          <button type="button" data-kind="video" aria-pressed="true" data-i18n="create.visuals.kind.video">视频</button>
+        </div>
+        <div id="create-song"><img id="create-cover" alt="" hidden><div><select id="create-source" dir="auto" data-i18n-attr="aria-label:create.visuals.pick"></select><small id="create-hint" role="status"></small></div>
+          <button type="button" id="create-upload" class="quiet" data-i18n="library.upload">上传音频</button></div>
+        <div id="create-video">
+          <div class="create-line"><div id="create-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
+            <select id="create-length" data-i18n-attr="aria-label:visuals.length;title:visuals.length">
+              <option value="0" data-i18n="visuals.length.all">整首歌</option><option value="15" data-i18n="visuals.length.15">精彩 15 秒</option><option value="30" data-i18n="visuals.length.30">精彩 30 秒</option><option value="60" data-i18n="visuals.length.60">精彩 60 秒</option>
+            </select></div>
+          <div class="create-line"><p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
+            <button id="create-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button></div>
+          <div id="create-themes" class="create-tiles"></div>
+        </div>
+        <div id="create-image" hidden>
+          <label><span data-i18n="pictures.scene">画面</span><textarea id="create-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder"></textarea></label>
+          <h3 data-i18n="pictures.style">风格</h3>
+          <div id="create-styles" class="create-tiles"></div>
+          <p class="hint" data-i18n="create.visuals.open">画面和风格都可以不选，会按这首歌来定。</p>
+        </div>
+        <button type="button" id="create-start" class="primary"></button>
+      </div>
       <button type="button" id="spin-open" data-on="false">
         <i aria-hidden="true"></i>
         <span><b>Spin</b><small id="spin-line" dir="auto" data-i18n="spin.line">新歌一首接一首，边听边改</small></span>
@@ -236,8 +261,17 @@
           <button type="button" id="bulk-exit" data-i18n="library.exit_selection">完成</button>
         </div>
         <input id="history-query" dir="auto" type="search" data-i18n-attr="placeholder:history.search;aria-label:history.search">
+        <div id="kind-filter" class="segment" role="group" data-i18n-attr="aria-label:library.kind">
+          <button type="button" data-kind="" data-i18n="library.kind.all">全部</button>
+          <button type="button" data-kind="music" data-i18n="create.music">歌曲</button>
+          <button type="button" data-kind="tts" data-i18n="create.tts">语音</button>
+          <button type="button" data-kind="sfx" data-i18n="create.sfx">音效</button>
+          <button type="button" data-kind="image" data-i18n="library.kind.image">图片</button>
+          <button type="button" data-kind="video" data-i18n="library.kind.video">视频</button>
+        </div>
         <div class="library-filters">
         <select id="playlist-filter" data-i18n-attr="aria-label:library.playlist"></select>
+        <select id="model-filter" data-i18n-attr="aria-label:library.model" hidden></select>
         <select id="sort" data-i18n-attr="aria-label:library.sort">
           <option value="newest" data-i18n="library.sort.newest">最新</option>
           <option value="oldest" data-i18n="library.sort.oldest">最早</option>
@@ -249,6 +283,7 @@
         </div>
         </div>
       </div>
+      <p id="spin-shelf" role="status" hidden><span data-i18n="library.spin">这里是 Spin 写的歌</span><button type="button" id="spin-shelf-back"></button></p>
       <ul id="history-list"></ul>
       <p id="history-status" role="status"></p>
     </section>
@@ -778,7 +813,7 @@
     </div>
     <div id="spin-add" class="spin-layer spin-sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.add" hidden>
       <div id="spin-tabs" role="tablist"></div>
-      <input id="spin-search" type="search" maxlength="60" dir="auto" autocomplete="off">
+      <input id="spin-search" type="search" maxlength="80" dir="auto" autocomplete="off">
       <div id="spin-kinds" class="spin-choice" hidden><button type="button" data-kind="songs" data-i18n="spin.songs">歌曲</button><button type="button" data-kind="lists" data-i18n="spin.playlists">歌单</button></div>
       <div id="spin-offers"></div>
       <div class="spin-end"><button id="spin-add-cancel" type="button" data-i18n="song.cancel">取消</button><button id="spin-add-done" type="button" class="spin-done" data-i18n="spin.done">完成</button></div>
@@ -948,6 +983,15 @@
       <button id="replay" class="rate" disabled data-i18n-attr="aria-label:now.replay;title:now.replay"></button>
     </div>
   </footer>
+  <dialog id="media" aria-labelledby="media-title" tabindex="-1">
+    <div class="section-head"><h2 id="media-title" dir="auto"></h2>
+      <button type="button" id="media-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close">×</button></div>
+    <div id="media-view"></div>
+    <div id="media-strip"></div>
+    <p id="media-caption" class="hint" dir="auto"></p>
+    <div class="media-foot"><button type="button" id="media-song" data-i18n="library.media.song">打开这首歌</button>
+      <button type="button" id="media-edit"></button><a id="media-save" class="button primary" download data-i18n="now.download">下载</a></div>
+  </dialog>
   <section id="visuals" aria-labelledby="visuals-title" hidden>
     <header class="visuals-top">
       <button id="visuals-close" type="button" class="glyph" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

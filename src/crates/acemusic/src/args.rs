@@ -172,16 +172,25 @@ pub fn model_selection(
 fn song_inputs(command: Command, abc: bool) -> Command {
     let command = command
         .arg(Arg::new("description").help("Style, instruments, mood, voice and tempo"))
-        .arg(text("example", "Built-in example number or saved prompt ID"))
+        .arg(text(
+            "example",
+            "Built-in example number or saved prompt ID",
+        ))
         .arg(
-            text("duration", "Seconds, capped at 600 (model decides when omitted)")
-                .allow_negative_numbers(true)
-                .value_parser(value_parser!(f64)),
+            text(
+                "duration",
+                "Seconds, capped at 600 (model decides when omitted)",
+            )
+            .allow_negative_numbers(true)
+            .value_parser(value_parser!(f64)),
         )
         .arg(
-            text("seed", "Sampling seed; replay also depends on backend and concurrency")
-                .allow_negative_numbers(true)
-                .value_parser(value_parser!(i64)),
+            text(
+                "seed",
+                "Sampling seed; replay also depends on backend and concurrency",
+            )
+            .allow_negative_numbers(true)
+            .value_parser(value_parser!(i64)),
         );
     let command = if abc {
         command.arg(flag("abc", "Write an ABC score before the music"))
@@ -388,19 +397,25 @@ pub fn parser() -> Command {
         .subcommand(start)
         .subcommand(client("stop", "Stop the service and release model memory"));
 
-    let run = song_inputs(audio(lyrics(client("run", "Make a song and save its audio"))), true)
-        .arg(flag("whole-song", "Render once after all music tokens"))
-        .arg(
-            flag("plan-caption-prompt", "After the plan, use its given description in place of the prompt's")
-                .requires("given-plan"),
+    let run = song_inputs(
+        audio(lyrics(client("run", "Make a song and save its audio"))),
+        true,
+    )
+    .arg(flag("whole-song", "Render once after all music tokens"))
+    .arg(
+        flag(
+            "plan-caption-prompt",
+            "After the plan, use its given description in place of the prompt's",
         )
-        .arg(
-            text(
-                "concurrency",
-                "Allow grouping with other requests; does not create N songs",
-            )
-            .value_parser(value_parser!(u8).range(1..=4)),
-        );
+        .requires("given-plan"),
+    )
+    .arg(
+        text(
+            "concurrency",
+            "Allow grouping with other requests; does not create N songs",
+        )
+        .value_parser(value_parser!(u8).range(1..=4)),
+    );
     let plan = song_inputs(lyrics(client("plan", "Write only the plan, as a file to edit for run --plan")), false)
         .arg(text("from", "Write the plan of this library song instead; makes nothing").conflicts_with_all([
             "description", "example", "lyrics", "lyrics-file", "duration", "seed", "score", "plan-caption",

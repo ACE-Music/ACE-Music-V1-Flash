@@ -18,10 +18,16 @@ export function shuffled(ids, count, random = Math.random) {
   return out;
 }
 
+/** Where a theme's picture is in visuals-themes.jpg. */
+export function thumbOf(id) {
+  const i = THEMES.findIndex((theme) => theme.id === id);
+  return `${(i % SPRITE) / (SPRITE - 1) * 100}% ${Math.floor(i / SPRITE) / (Math.ceil(THEMES.length / SPRITE) - 1) * 100}%`;
+}
+
 export class Visuals {
   /** `setup(song)` opens the cover window, where the picture model is downloaded. */
-  constructor({onOpen, setup} = {}) {
-    this.onOpen = onOpen; this.setup = setup;
+  constructor({onOpen, setup, onClose} = {}) {
+    Object.assign(this, {onOpen, setup, onClose});
     this.picks = [THEMES[0].id];
     this.position = 0;
     this.buildPanel();
@@ -88,7 +94,7 @@ export class Visuals {
       return choice;
     }));
     const groups = new Map();
-    THEMES.forEach((theme, i) => {
+    THEMES.forEach((theme) => {
       if (!groups.has(theme.group)) {
         const title = label("h3", `visuals.group.${theme.group}`);
         const grid = Object.assign(document.createElement("div"), {className: "visuals-grid"});
@@ -100,7 +106,7 @@ export class Visuals {
         groups.set(theme.group, grid);
       }
       const tile = button("", () => this.pick(theme.id)), picture = document.createElement("i"), order = document.createElement("b");
-      picture.style.backgroundPosition = `${(i % SPRITE) / (SPRITE - 1) * 100}% ${Math.floor(i / SPRITE) / (Math.ceil(THEMES.length / SPRITE) - 1) * 100}%`;
+      picture.style.backgroundPosition = thumbOf(theme.id);
       tile.dataset.theme = theme.id;
       tile.append(picture, label("span", `visuals.theme.${theme.id}`), order);
       groups.get(theme.group).append(tile);
@@ -153,7 +159,9 @@ export class Visuals {
 
   shows(id) { return !$("visuals").hidden && this.id === id; }
 
-  async open(song) {
+  /** `choice` is what the Visuals tab has chosen already: themes, shape and length. */
+  async open(song, choice) {
+    if (choice) { this.picks = choice.picks; this.ratio = choice.ratio; $("visuals-length").value = choice.length; this.mark(); }
     this.close(false);
     const id = this.id = song.id;
     this.opened = song;
@@ -305,6 +313,7 @@ export class Visuals {
     $("visuals").hidden = true;
     this.status("");
     document.body.classList.remove("studio-open");
+    if (leave) this.onClose?.();
     if (leave) this.from?.focus?.({preventScroll: true});
     if (leave && location.hash.startsWith("#video=")) history.replaceState(null, "", location.pathname + location.search);
   }

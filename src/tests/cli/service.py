@@ -609,6 +609,25 @@ class NativeService(unittest.TestCase):
         self.assertIn("A ship at sea.", prompt)
         self.assertNotIn("浪花", prompt)
 
+        # The library lists them as one result of their own, with the model that drew them.
+        (self.root / "audio/versions" / key / "video.mp4").write_bytes(b"film")
+        rows = self.call("/api/sessions?media=1&source=1")
+        self.assertEqual([row.get("media", "song") for row in rows["sessions"]], ["video", "image", "song"])
+        image = rows["sessions"][1]
+        self.assertEqual((len(image["pictures"]), image["model"], image["song"]["id"]), (2, "flux2-klein", key))
+        self.assertEqual({model["key"] for model in rows["models"]}, {"flash", "flux2-klein"})
+        for query, kinds in (
+            ("kind=image", ["image"]),
+            ("kind=video", ["video"]),
+            ("kind=music", ["song"]),
+            ("kind=tts", []),
+            ("model=flux2-klein", ["image"]),
+            ("model=flash", ["song"]),
+        ):
+            found = self.call(f"/api/sessions?media=1&{query}")["sessions"]
+            self.assertEqual([row.get("media", "song") for row in found], kinds, query)
+        self.assertEqual(len(self.call("/api/sessions")["sessions"]), 1, "other clients see songs only")
+
         # Drawing leaves the cover alone; choosing sets it; the drawn one can come back.
         cover = self.call(f"/api/sessions/{key}")["song"]["cover"]
         self.assertIn("v=final", cover)

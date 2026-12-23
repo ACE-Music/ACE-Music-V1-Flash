@@ -185,6 +185,7 @@ function showScoreActions() {
   $("song-score").disabled=!active||active.status!=="complete";
   // Any finished song with audio can be separated, uploads included.
   $("song-studio").hidden=$("song-visuals").hidden=$("song-spin").hidden=nonMusic||planOnly(active);
+  if(previewTask==="visuals") visualsTab?.show();
   $("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
   $("song-spin").disabled=active?.status!=="complete"||!modelReady||wholeSongModel();
   showGenerate();
@@ -614,6 +615,10 @@ $("download").addEventListener("click",event=>{
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
+// `workspace` is what the library shows. After Spin it shows Spin's songs for a while; `home` is
+// then the workspace chosen before, where songs made on this page still go.
+let home="";
+const ownWorkspace=()=>home||workspace;
 let workspace=stored("workspace")||"default", playlist="", sort=stored("sort")||"newest";
 const workspaceName=(item)=>item.name||t("library.default_workspace");
 function choice(value, text) {
@@ -627,6 +632,9 @@ function showCollections() {
   if(!collections.playlists.some((item)=>item.id===playlist)) playlist="";
   $("workspace").replaceChildren(...collections.workspaces.map((item)=>choice(item.id,workspaceName(item))));
   $("workspace").value=workspace;
+  const chosen=home&&collections.workspaces.find((item)=>item.id===home);
+  $("spin-shelf").hidden=!chosen;
+  if(chosen) $("spin-shelf-back").textContent=t("library.spin.back",{name:workspaceName(chosen)});
   $("song-workspace").replaceChildren(...collections.workspaces.map((item)=>choice(item.id,workspaceName(item))));
   if(active?.song) $("song-workspace").value=active.song.workspace;
   $("playlist-filter").replaceChildren(choice("",t("library.all_songs")),...collections.playlists.map((item)=>choice(item.id,item.name)));
@@ -669,7 +677,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
       if(!name) return;
       await changeLibrary(action,{name});
       // Show the new one.
-      if(noun==="workspace") { workspace=collections.workspaces.at(-1).id; store("workspace",workspace); }
+      if(noun==="workspace") { home=""; workspace=collections.workspaces.at(-1).id; store("workspace",workspace); }
       else playlist=collections.playlists.at(-1).id;
       showCollections();
       loadHistory();
@@ -681,7 +689,25 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
     }
   } catch(e) { error(e.message); }
 });
-$("workspace").onchange=()=>{ workspace=$("workspace").value; store("workspace",workspace); loadHistory(); };
+$("workspace").onchange=()=>{ home=""; workspace=$("workspace").value; store("workspace",workspace); showCollections(); loadHistory(); };
+/** Leaving Spin: the songs it wrote are what one looks for now. */
+async function showSpinSongs() {
+  const id=await spinWorkspace();
+  if(id===workspace || !collections.workspaces.some((item)=>item.id===id)) { loadHistory(); return; }
+  home=ownWorkspace();
+  workspace=id;
+  playlist=""; $("history-query").value="";
+  showCollections();
+  loadHistory();
+}
+/** Back to the workspace that was chosen, also when a song is made there. */
+function leaveSpinSongs() {
+  if(!home) return;
+  workspace=home; home="";
+  showCollections();
+  loadHistory();
+}
+$("spin-shelf-back").onclick=leaveSpinSongs;
 $("playlist-filter").onchange=()=>{ playlist=$("playlist-filter").value; loadHistory(); };
 $("sort").value=sort;
 $("sort").onchange=()=>{ sort=$("sort").value; store("sort",sort); loadHistory(); };
@@ -928,7 +954,7 @@ async function coverChanged(id) {
 }
 let pictures;
 $("change-cover").onclick=()=>openPictures(active);
-async function openPictures(version) {
+async function openPictures(version,choice) {
   if(!version?.song) return;
   try {
     const {Pictures}=await import("/pictures.js");
@@ -939,9 +965,77 @@ async function openPictures(version) {
         if(!response.ok) throw new Error(t("error.request",{status:response.status}));
         await pictures.moved();
       }});
-    await pictures.open(version);
+    await pictures.open(version,choice);
   } catch(e) { error(e.message); }
 }
+
+// What the library shows: everything, or one kind of result, or those of one model.
+let libraryKind="", libraryModel="";
+for(const button of $("kind-filter").children) button.onclick=()=>{ libraryKind=button.dataset.kind; libraryModel=""; showKind(); loadHistory(); };
+function showKind() { for(const button of $("kind-filter").children) button.setAttribute("aria-pressed",String(button.dataset.kind===libraryKind)); }
+showKind();
+$("model-filter").onchange=()=>{ libraryModel=$("model-filter").value; loadHistory(); };
+function showModelFilter(models) {
+  const names=models.map((one)=>[one.name||generationModel(one)?.label||one.key,one.key]).sort((a,b)=>a[0].localeCompare(b[0]));
+  $("model-filter").replaceChildren(new Option(t("library.model.all"),""),...names.map(([name,key])=>new Option(name,key)));
+  $("model-filter").value=libraryModel;
+  $("model-filter").hidden=names.length<2&&!libraryModel;
+}
+/** Drawn pictures, those of one request together, or an exported film. */
+function mediaRow(item) {
+  const image=item.media==="image", li=document.createElement("li"), show=()=>showMedia(item);
+  li.className="song media";
+  li.dataset.media=item.media;
+  const thumb=document.createElement("button"), cover=document.createElement("img"), open=document.createElement("button");
+  thumb.type=open.type="button";
+  thumb.className="media-thumb"; open.className="song-open";
+  cover.className="cover"; cover.loading="lazy"; cover.alt="";
+  cover.src=image?item.pictures[0].url:item.song.cover;
+  thumb.setAttribute("aria-label",`${t("library.kind."+item.media)}: ${item.title}`);
+  thumb.append(cover);
+  if(!image) { const mark=document.createElement("span"); mark.className="play-mark"; mark.innerHTML=ICON.play; thumb.append(mark); }
+  const [title,caption,facts,kind]=["song-title","song-caption","song-facts","media-kind"].map((name)=>Object.assign(document.createElement("span"),{className:name}));
+  title.textContent=item.title; title.dir="auto";
+  caption.textContent=image?item.caption:t("visuals.title"); caption.dir="auto";
+  kind.textContent=t("library.kind."+item.media)+(image&&item.pictures.length>1?` × ${item.pictures.length}`:"");
+  facts.append(kind,...image?[Object.assign(document.createElement("span"),{className:"song-source",dir:"ltr",textContent:item.model_name})]:[`${(item.bytes/1e6).toLocaleString(language,{maximumFractionDigits:1})} MB`]);
+  open.append(title,caption,facts);
+  thumb.onclick=open.onclick=show;
+  li.append(thumb,open);
+  return li;
+}
+function showMedia(item) {
+  const image=item.media==="image", address=`/api/sessions/${item.song.id}`, name=item.title.replace(/[\\/:*?"<>|]/g," ").trim()||"ACE Music";
+  const view=(picture)=>{
+    const node=document.createElement(image?"img":"video");
+    if(!image) Object.assign(node,{controls:true,autoplay:true,playsInline:true,onplay:()=>player.pause()}); else node.alt=item.caption||"";
+    node.src=image?picture.url:`${address}/video?at=${Math.round(item.updated)}`;
+    $("media-view").replaceChildren(node);
+    $("media-save").href=image?picture.url:`${address}/video`;
+    $("media-save").download=`${name}.${image?"jpg":"mp4"}`;
+    for(const one of $("media-strip").children) one.setAttribute("aria-pressed",String(one.dataset.name===picture?.name));
+  };
+  $("media-title").textContent=item.title;
+  $("media-caption").textContent=image?item.caption:"";
+  $("media-strip").replaceChildren(...image&&item.pictures.length>1?item.pictures.map((picture,i)=>{
+    const button=document.createElement("button"), small=document.createElement("img");
+    button.type="button"; button.dataset.name=picture.name; button.setAttribute("aria-label",`${i+1}/${item.pictures.length}`);
+    small.src=picture.url; small.alt="";
+    button.append(small); button.onclick=()=>view(picture);
+    return button;
+  }):[]);
+  view(item.pictures?.[0]);
+  const song=async()=>{ $("media").close(); return (await api(address)).json(); };
+  const then=(work)=>async()=>{ try { work(await song()); } catch(e) { error(e.message); } };
+  $("media-song").onclick=then((one)=>openVersion(one));
+  $("media-edit").textContent=t(image?"library.media.pictures":"library.media.video");
+  $("media-edit").onclick=then((one)=>image?openPictures(one):openVisuals(one));
+  if(!$("media").open) $("media").showModal();
+}
+$("media-close").onclick=()=>$("media").close();
+$("media").onclick=(event)=>{ if(event.target===$("media")) $("media").close(); };
+$("media").onclose=()=>$("media-view").replaceChildren();
+$("pictures").addEventListener("close",()=>loadHistory());
 
 let historyTimer, historyRequest=0, historyOffset=0, historyDay, historyMore=false, historyLoading=false;
 
@@ -1017,11 +1111,12 @@ async function loadHistory(append=false) {
   const request=++historyRequest;
   if(!append) { historyOffset=0; historyDay=undefined; }
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort,source:1});
+  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
+    showModelFilter(page.models||[]);
     if(!append) { list.replaceChildren(); resetRendered(); }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
@@ -1038,6 +1133,7 @@ async function loadHistory(append=false) {
         heading.append(toggle);
         list.append(heading);
       }
+      if(item.media) { list.append(mediaRow(item)); continue; }
       const li=document.createElement("li"), open=document.createElement("button"), cover=document.createElement("img");
       const play=document.createElement("button"), mark=document.createElement("span");
       const title=document.createElement("span"), caption=document.createElement("span"), facts=document.createElement("span"), rating=document.createElement("span");
@@ -1144,7 +1240,7 @@ async function loadHistory(append=false) {
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
-    $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist?"history.none":"history.empty");
+    $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist||libraryKind||libraryModel?"history.none":"history.empty");
   } catch(e) {
     if(request===historyRequest) $("history-status").textContent=serverText(e.message);
   }
@@ -1904,6 +2000,7 @@ async function startSong(extra={},preview=false) {
   if(!form.reportValidity()) return;
   try {
     error("");
+    leaveSpinSongs();
     const values={...formRequest(form),workspace,...extra};
     const snapshot=preview?JSON.stringify([...new FormData(form)]):null;
     $("plan-preview").disabled=true;
@@ -2201,8 +2298,9 @@ function translateDraft(kind) {
 }
 
 function showTask(kind) {
-  const running=lastInfo?.audio_kind||"music";
+  const running=lastInfo?.audio_kind||"music", pictured=kind==="visuals";
   const preview=kind!==running;
+  $("create-visuals").hidden=!pictured;
   previewTask=preview ? kind : null;
   $("flash-edition").hidden=kind!=="music" || lastInfo?.model!=="flash";
   $("spin-open").hidden=kind!=="music";
@@ -2210,7 +2308,13 @@ function showTask(kind) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
   }
   $("compose-tools").hidden=$("form").hidden=preview;
-  $("task-preview").hidden=!preview;
+  $("task-preview").hidden=!preview||pictured;
+  if(pictured) {               // artwork and videos need no other music model
+    ++modelScan;
+    $("model-switcher").hidden=true;
+    showVisualsTab();
+    return;
+  }
   if(!preview) {
     ++modelScan;
     $("model-switcher").hidden=true;
@@ -2711,7 +2815,8 @@ function renderText() {
   showGenerationProgress();
   // Text that depends on state is set by the code that owns the state.
   if(lastInfo) showModelReadiness(lastInfo); else changeState(currentState);
-  if(previewTask) {
+  if(previewTask==="visuals") visualsTab?.show();
+  else if(previewTask) {
     // Keep unsent input, focus and selection intact across a language change.
     translateDraft(previewTask);
     openTaskModels(previewTask,true);
@@ -2859,7 +2964,7 @@ async function spinWorkspace() {
   const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
   if(known) return known.id;
   try { await changeLibrary("create_workspace",{name:"Spin"}); }
-  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
+  catch { return ownWorkspace(); }   // a service reached through a tunnel keeps its library routes to itself
   const {id}=collections.workspaces.at(-1);
   store("spin-workspace",id);
   return id;
@@ -2868,11 +2973,11 @@ spin=new Spin({
   api:async(path,data)=>(await api(path,data)).json(),
   ready:()=>modelReady&&!wholeSongModel(),
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
-  play:(version)=>{ autoplay=true; openVersion(version); },
+  play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
+  left:()=>showSpinSongs().catch((e)=>console.error(e)),
   active:()=>active,
   playing:()=>player.requested,
-  whole:()=>player.finished,          // until then the player counts only what it has fetched
-  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
+  spectrum:()=>player.spectrum(),
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
   view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
@@ -3167,7 +3272,7 @@ async function uploadReference(file) {
   try {
     const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
       "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
-      "X-Workspace":encodeURIComponent(workspace||"default")}});
+      "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}});
     if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
     const version=await response.json();
     loadHistory();
@@ -3219,7 +3324,7 @@ $("upload-file").onchange=async(e)=>{
   try {
     const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
       "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
-      "X-Workspace":encodeURIComponent(workspace||"default")}});
+      "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}});
     if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
     const version=await response.json();
     $("history-status").textContent="";
@@ -3794,14 +3899,27 @@ player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
 // Music videos: the page and its shaders load when someone first asks for one.
 let visuals;
-async function openVisuals(song) {
+async function openVisuals(song,choice) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({onOpen:()=>player.pause(),setup:openPictures});
-    await visuals.open(song);
+    visuals ||= new Visuals({onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>loadHistory()});
+    await visuals.open(song,choice);
   } catch(e) { error(e.message); }
 }
 $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
+let visualsTab;
+async function showVisualsTab() {
+  try {
+    const {VisualsTab}=await import("/visuals-tab.js");
+    visualsTab ||= new VisualsTab({
+      song:()=>active?.song&&!planOnly(active)&&!["tts","sfx"].includes(active.options?.audio_kind) ? active : null,
+      upload:()=>$("upload-song").click(),
+      songs:async()=>(await (await api("/api/sessions?offset=0&sort=newest&kind=music")).json()).sessions,
+      drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
+      video:openVisuals, image:openPictures});
+    visualsTab.offer();
+  } catch(e) { error(e.message); }
+}
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
 async function openStudioFromAddress() {
   const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];

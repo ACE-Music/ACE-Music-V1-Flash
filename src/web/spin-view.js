@@ -2,7 +2,7 @@
 // middle. Tap one to change it, or slide along it for more or less of it.
 import {t, language} from "/i18n.js";
 import {SUBJECTS} from "/spin-words.js";
-import {GENRES, INSTRUMENTS, LIMITS, PRESETS, STEPS, TONES, VOICES, changes, emptyMix, known, presetMix, same, useOf, vibeAt} from "/spin-mix.js";
+import {BPM, GENRES, INSTRUMENTS, LIMITS, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
 import {Swirl, lookOf} from "/spin-swirl.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@ const wide = matchMedia("(min-width: 1080px) and (min-height: 600px)");      // 
 const LAYERS = ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep"], DOCKED = ["spin-add", "spin-history"];
 const WRITTEN = ["en", "zh"];         // the languages there are written lines for
 const SLEEPS = [0, 15, 30, 60, 120];
-const TABS = ["genre", "subject", "instrument", "music"];
+const TABS = ["genre", "subject", "instrument", "tag", "music"];
 const ICONS = {
   genre: "M6 12.2V3.6l7-1.4v8.6M6 12.2a1.9 1.7 0 1 1-3.8 0 1.9 1.7 0 0 1 3.8 0zM13 10.8a1.9 1.7 0 1 1-3.8 0 1.9 1.7 0 0 1 3.8 0z",
   instrument: "M13.5 2.5 9 7M8.9 6.2c1.3 1.3 1 3-.3 3.3-1 .3-1 1-1.3 2.1-.5 1.7-2.7 2.3-4.1.9s-.8-3.6.9-4.1c1.1-.3 1.8-.3 2.1-1.3.3-1.3 1.5-2.1 2.7-.9z",
@@ -22,6 +22,8 @@ const ICONS = {
   voice: "M8 2a2 2 0 0 0-2 2v3.5a2 2 0 0 0 4 0V4a2 2 0 0 0-2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14",
   vibe: "M8 2.2 9.6 6l4.2.4-3.2 2.7 1 4L8 11l-3.6 2.1 1-4L2.2 6.4 6.4 6z",
   tempo: "M3 12a6 6 0 1 1 10 0M8 9l2.5-3.5", music: "M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM8 6.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z",
+  key: "M10.2 9.4a3.6 3.6 0 1 0-3.6-3.6c0 .5.1.9.2 1.3L2.5 11.4v2.1h2.3v-1.6h1.6v-1.6h1.2l1-1c.5.1 1 .1 1.6.1zM11 5h.01",
+  rhythm: "M2.5 13V9M5.3 13V3M8 13V7.5M10.8 13V5M13.5 13V9.5", tag: "M2.5 7.4V2.5h4.9l6.1 6.1-4.9 4.9zM5.4 5.4h.01",
   add: "M8 3v10M3 8h10",
 };
 function icon(name) {
@@ -40,8 +42,13 @@ export function nameOf(one) {
   if (one.kind === "line") return `“${one.name}”`;
   if (one.kind === "voice") return t(`spin.voice.${one.name}`);
   if (one.kind === "vibe") return t(`spin.vibe.${one.name}`);
-  if (one.kind === "tempo") return t(`spin.tempo.${one.name}`);
-  return "";
+  if (one.kind === "tempo") return one.name.length > 1 ? one.name : t(`spin.tempo.${one.name}`);
+  if (one.kind === "rhythm") return t(`spin.rhythm.${one.name}`);
+  if (one.kind === "key") {
+    const words = one.name.split(" "), scale = SCALES.includes(words.at(-1)) ? words.pop() : "", [root] = words;
+    return one.name === "any" ? t("spin.key.any") : !root ? t(`spin.scale.${scale}`) : scale ? t(`spin.key.${scale}`, {key: root}) : root;
+  }
+  return one.name || "";
 }
 export const titleOf = (mix) => mix.preset ? t(`spin.preset.${mix.preset}`) : t("spin.custom");
 
@@ -61,7 +68,7 @@ export class SpinView {
     $("spin").hidden = false;
     document.body.classList.add("spin-shown");
     if (!this.swirl && !this.plain) {
-      try { this.swirl = new Swirl($("spin-swirl"), () => this.loud()); } catch (error) { console.warn("Spin's picture", error); this.plain = true; }
+      try { this.swirl = new Swirl($("spin-swirl"), () => this.spin.page.spectrum(), () => this.preview ?? (this.spin.on ? this.spin.current?.bpm ?? this.spin.current?.recipe.bpm : null)); } catch (error) { console.warn("Spin's picture", error); this.plain = true; }
     }
     this.go(sheet ?? (this.spin.on ? "player" : "start"));
     $("spin-close").focus();
@@ -71,10 +78,10 @@ export class SpinView {
     document.body.classList.remove("spin-shown");
     this.dismiss();
     this.swirl?.run(false);
+    if (this.spin.songs.length) this.spin.page.left?.();
     (this.from?.isConnected ? this.from : $("spin-open")).focus();
   }
   get hidden() { return $("spin").hidden; }
-  loud() { return this.spin.page.playing() ? this.spin.page.level() : 0; }
 
   /** "start" (the discs) or "player". */
   go(place) {
@@ -101,7 +108,7 @@ export class SpinView {
   /** Put the sheet away. Spin may have ended under it. */
   cancel() { this.dismiss(); this.show(); }
   dismiss() {
-    this.sheet = null;
+    this.sheet = this.preview = null;
     for (const id of LAYERS) {
       const docked = this.docked && DOCKED.includes(id);
       $(id).hidden = !docked;
@@ -185,14 +192,19 @@ export class SpinView {
       return button;
     };
     const of = (...kinds) => mix.parts.filter((one) => kinds.includes(one.kind));
-    const levelled = [...of("music"), ...of("genre"), ...of("instrument")].map((one) => pill(one, () => this.edit(one)));
+    const levelled = [...of("music"), ...of("genre"), ...of("instrument"), ...of("tag")].map((one) => pill(one, () => this.edit(one)));
     const plain = of("subject", "line").map((one) => pill({kind: one.kind, name: one.name}, () => this.edit(one)));
     const settings = [
       pill({kind: "voice", name: mix.voice.type}, () => this.editVoice()),
       ...(mix.voice.type === "none" ? [] : plain),
       pill({kind: "vibe", name: vibeAt(mix.vibe)}, () => this.editVibe()),
-      pill({kind: "tempo", name: String(mix.tempo)}, () => this.editTempo()),
+      pill(tempoOf(mix), () => this.editTempo()),
+      pill(keyOf(mix), () => this.editKey()),
+      pill({kind: "rhythm", name: mix.rhythm}, () => this.editRhythm()),
     ];
+    // What was left open is called by what it is.
+    if (keyOf(mix).name === "any") settings.at(-2).lastChild.textContent = t("spin.key");
+    if (mix.rhythm === "any") settings.at(-1).lastChild.textContent = t("spin.rhythm");
     settings[0].lastChild.textContent = mix.voice.type === "any" ? t("spin.voice") : settings[0].lastChild.textContent;
     const add = make("button", "spin-pill spin-plus");
     add.append(icon("add"), make("span", "", t("spin.add")));
@@ -326,12 +338,127 @@ export class SpinView {
     this.editor("spin.vibe", [big, grid], () => spin.apply({...spin.mix, vibe: {x, y}}));
   }
 
+  /** A cover takes these from its score. */
+  scored() { return this.spin.mix.parts.some((one) => one.kind === "music" && useOf(one.level) === "cover") ? [make("p", "spin-note", t("spin.cover.keeps"))] : []; }
+
+  /** A dial like that of a car: drag the needle, or choose a step and leave the number to the genre. */
   editTempo() {
+    const {spin} = this, usual = usualBpm(spin.mix), {low, high} = BPM, SWEEP = 260;
+    let {tempo, bpm} = spin.mix;
+    const turnOf = (value) => (value - low) / (high - low) * SWEEP - SWEEP / 2;
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    const draw = (tag, attributes, text = "") => { const node = document.createElementNS(NS, tag); for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value); node.textContent = text; svg.append(node); return node; };
+    const spot = (value, r) => { const a = turnOf(value) * Math.PI / 180; return [150 + r * Math.sin(a), 150 - r * Math.cos(a)].map((one) => one.toFixed(2)); };
+    const arc = (from, to, r) => `M${spot(from, r)}A${r} ${r} 0 ${turnOf(to) - turnOf(from) > 180 ? 1 : 0} 1 ${spot(to, r)}`;
+    svg.setAttribute("viewBox", "0 0 300 262");
+    svg.setAttribute("aria-hidden", "true");
+    draw("path", {class: "rail", d: arc(low, high, 128)});
+    const filled = draw("path", {class: "filled"});
+    draw("path", {class: "usual", d: arc(usual.low, usual.high, 142)});
+    for (let value = low; value <= high; value += 5) {
+      const big = value % 25 === 0;
+      const [x, y] = spot(value, big ? 106 : 112), [x2, y2] = spot(value, 119);
+      draw("line", {class: big ? "tick big" : "tick", x1: x, y1: y, x2, y2});
+      if (big) { const [tx, ty] = spot(value, 90); draw("text", {x: tx, y: ty, class: "number"}, value); }
+    }
+    const needle = draw("path", {class: "needle", d: "M147.6 96 150 24l2.4 72z"});
+    const dial = make("div", "spin-dial"), centre = make("div", "spin-dial-now"), number = make("strong"), unit = make("small", "", "BPM");
+    centre.append(number, unit);
+    dial.append(svg, centre);
+    const shown = () => bpm ?? usualBpm({...spin.mix, tempo}).at;
+    const steps = this.row([...Array(STEPS).keys()], "spin.tempo", bpm ? null : tempo, (step) => { tempo = step; bpm = null; say(); });
+    const say = () => {
+      const value = shown();
+      number.textContent = `${bpm ? "" : "≈"}${value}`;
+      needle.style.transform = `rotate(${turnOf(value)}deg)`;
+      filled.setAttribute("d", arc(low, Math.max(low + .1, value), 128));
+      dial.dataset.exact = String(Boolean(bpm));
+      dial.setAttribute("aria-valuenow", String(value));
+      dial.setAttribute("aria-valuetext", `${value} BPM`);
+      if (bpm) for (const button of steps.children) button.setAttribute("aria-pressed", "false");
+      this.preview = value;              // the picture behind already goes at this speed
+    };
+    const set = (value) => { bpm = Math.round(Math.min(high, Math.max(low, value))); say(); };
+    dial.tabIndex = 0;
+    dial.setAttribute("role", "slider");
+    dial.setAttribute("aria-label", t("spin.tempo"));
+    dial.setAttribute("aria-valuemin", String(low));
+    dial.setAttribute("aria-valuemax", String(high));
+    const at = (event) => {
+      const {left, top, width} = dial.getBoundingClientRect(), x = event.clientX - left - width / 2, y = event.clientY - top - width / 2;
+      if (Math.hypot(x, y) < width * .09) return;             // too near the middle to say which way
+      const turn = Math.atan2(x, -y) * 180 / Math.PI;
+      // Below the dial there is a gap: stay at the end one came from.
+      if (Math.abs(turn) > SWEEP / 2) { if (dial.dataset.held !== "true" || shown() < low + 20 || shown() > high - 20) set(turn < 0 ? low : high); return; }
+      const value = low + (turn + SWEEP / 2) / SWEEP * (high - low);
+      if (dial.dataset.held === "true" && Math.abs(value - shown()) > (high - low) * .6) return;
+      set(value);
+    };
+    dial.onpointerdown = (event) => { dial.setPointerCapture(event.pointerId); at(event); dial.dataset.held = "true"; };
+    dial.onpointermove = (event) => { if (dial.hasPointerCapture(event.pointerId)) at(event); };
+    dial.onpointerup = dial.onpointercancel = () => { dial.dataset.held = "false"; };
+    dial.onkeydown = (event) => {
+      const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10}[event.key];
+      if (by) { event.preventDefault(); set(shown() + by); }
+    };
+    let rolled = 0;
+    dial.addEventListener("wheel", (event) => { event.preventDefault(); rolled -= event.deltaY; const by = Math.trunc(rolled / 12); if (by) { rolled -= by * 12; set(shown() + by); } }, {passive: false});
+    const nudge = (by, label) => { const button = make("button", "spin-nudge", by < 0 ? "−" : "+"); button.setAttribute("aria-label", label); button.onclick = () => set(shown() + by); return button; };
+    const tuned = make("div", "spin-tuned");
+    tuned.append(nudge(-1, "−1 BPM"), dial, nudge(1, "+1 BPM"));
+    say();
+    this.editor("spin.tempo", [tuned, make("p", "spin-hint", usual.lead && Object.hasOwn(GENRES, usual.lead) ? t("spin.bpm.usual", {genre: nameOf({kind: "genre", name: usual.lead}), low: usual.low, high: usual.high}) : t("spin.bpm.genre")), steps, ...this.scored()],
+      () => spin.apply({...spin.mix, tempo, bpm}));
+  }
+
+  /** The circle of fifths: major outside, minor inside, related keys side by side. */
+  editKey() {
     const {spin} = this;
-    let {tempo} = spin.mix;
-    const big = this.big("tempo", t("spin.tempo"), nameOf({kind: "tempo", name: String(tempo)}));
-    const steps = [...Array(STEPS).keys()];
-    this.editor("spin.tempo", [big, this.row(steps, "spin.tempo", tempo, (step) => { tempo = step; big.say(t("spin.tempo"), t(`spin.tempo.${step}`)); })], () => spin.apply({...spin.mix, tempo}));
+    let {root, scale} = spin.mix.key;
+    const wheel = make("div", "spin-wheel"), centre = make("button", "spin-wheel-now"), buttons = [];
+    const say = () => {
+      centre.textContent = nameOf(keyOf({key: {root, scale}}));
+      for (const [button, one, kind] of buttons) button.setAttribute("aria-pressed", String(one === root && (kind === scale || !scale)));
+      for (const button of halves.children) button.setAttribute("aria-pressed", String(!root && button.dataset.scale === (scale || "any")));
+    };
+    for (const kind of SCALES) ROOTS.forEach((_, index) => {
+      // The minor key inside is the relative of the major one outside it.
+      const one = ROOTS[(index + (kind === "minor" ? 3 : 0)) % 12], angle = index * Math.PI / 6, far = kind === "major" ? 42 : 27.5;
+      const button = make("button", kind, kind === "major" ? one : `${one}m`);
+      button.style.left = `${50 + far * Math.sin(angle)}%`;
+      button.style.top = `${50 - far * Math.cos(angle)}%`;
+      button.setAttribute("aria-label", t(`spin.key.${kind}`, {key: one}));
+      button.onclick = () => { [root, scale] = root === one && scale === kind ? ["", ""] : [one, kind]; say(); };
+      buttons.push([button, one, kind]);
+      wheel.append(button);
+    });
+    const halves = make("div", "spin-choice");
+    for (const kind of ["any", ...SCALES]) {
+      const button = make("button", "", t(kind === "any" ? "spin.key.any" : `spin.scale.${kind}`));
+      button.dataset.scale = kind;
+      button.onclick = () => { root = ""; scale = kind === "any" ? "" : kind; say(); };
+      halves.append(button);
+    }
+    centre.onclick = () => { root = scale = ""; say(); };
+    wheel.append(centre);
+    say();
+    this.editor("spin.key", [make("p", "spin-hint", t("spin.key")), wheel, halves, ...this.scored()], () => spin.apply({...spin.mix, key: {root, scale}}));
+  }
+
+  editRhythm() {
+    const {spin} = this;
+    let {rhythm} = spin.mix;
+    const box = make("div", "spin-rhythms");
+    for (const [name, {beats = ""}] of Object.entries(RHYTHMS)) {
+      const button = make("button"), bars = make("i");
+      bars.setAttribute("aria-hidden", "true");
+      for (const force of beats) { const bar = make("b"); bar.style.height = `${[8, 34, 62, 100][force]}%`; bars.append(bar); }
+      button.append(bars, make("span", "", t(`spin.rhythm.${name}`)));
+      button.setAttribute("aria-pressed", String(name === rhythm));
+      button.onclick = () => { for (const other of box.children) other.setAttribute("aria-pressed", String(other === button)); rhythm = name; };
+      box.append(button);
+    }
+    this.editor("spin.rhythm", [make("p", "spin-hint", t("spin.rhythm")), box, ...this.scored()], () => spin.apply({...spin.mix, rhythm}));
   }
 
   editVoice() {
@@ -389,15 +516,16 @@ export class SpinView {
     if (!sheet) return;
     const {tab} = sheet, text = $("spin-search").value.trim(), find = text.toLowerCase();
     for (const button of $("spin-tabs").children) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-    $("spin-search").placeholder = t(tab === "music" ? "spin.search.music" : tab === "subject" ? "spin.search.line" : "spin.search");
+    $("spin-search").placeholder = t(tab === "music" ? "spin.search.music" : tab === "subject" ? "spin.search.line" : tab === "tag" ? "spin.search.tag" : "spin.search");
     $("spin-kinds").hidden = tab !== "music";
     if (sheet !== this.dock) $("spin-add-done").disabled = sheet.fresh ? !sheet.parts.length : !changes(sheet.mix, {...sheet.mix, parts: sheet.parts}).length;
     const box = $("spin-offers");
     box.dataset.tab = tab;
     if (tab === "music") { this.music(find); return; }
+    if (tab === "tag") { this.tagged(text); return; }
     const kinds = tab === "subject" ? ["subject", "line"] : [tab];
     const names = {genre: Object.keys(GENRES), instrument: Object.keys(INSTRUMENTS), subject: SUBJECTS}[tab];
-    const all = names.map((name) => ({kind: tab, name, level: .5}));
+    const all = [...this.spin.tags.filter((one) => one.kind === tab), ...names.map((name) => ({kind: tab, name}))].map((one) => ({...one, level: .5}));
     const mine = sheet.parts.filter((one) => kinds.includes(one.kind));
     const said = (one) => `${nameOf(one)} ${one.name} ${INSTRUMENTS[one.name] || ""}`.toLowerCase();
     const shown = [...(find && tab !== "subject" ? [] : mine), ...all.filter((one) => (find && tab !== "subject") || !mine.some((other) => same(other, one)))].filter((one) => !find || tab === "subject" || said(one).includes(find));
@@ -405,11 +533,46 @@ export class SpinView {
     const own = text && !exact ? [this.own(tab === "subject" ? {kind: "line", name: text.slice(0, 60), level: .5} : {kind: tab, name: text.slice(0, 60), level: .5})] : [];
     box.replaceChildren(...own, ...shown.map((one) => this.chip(one)));
   }
+  /** The listener's own ingredients: choose them here, or put them in order. */
+  tagged(text) {
+    const {spin, adding: sheet} = this, box = $("spin-offers"), find = text.toLowerCase();
+    if (!spin.tags.length) this.ordering = false;
+    const mine = [...sheet.parts.filter((one) => one.kind === "tag" && !spin.tags.some((other) => same(other, one))), ...spin.tags].filter((one) => nameOf(one).toLowerCase().includes(find));
+    const own = text && !mine.some((one) => one.name.toLowerCase() === find) ? [this.own({kind: "tag", name: text.slice(0, 80), level: .5})] : [];
+    const order = make("button", "quiet spin-order", t(this.ordering ? "spin.done" : "spin.tag.manage"));
+    order.onclick = () => { this.ordering = !this.ordering; this.offer(); };
+    if (this.ordering) { box.replaceChildren(order, ...mine.map((one) => this.tagRow(one))); return; }
+    box.replaceChildren(...own, ...mine.map((one) => this.chip({...one, level: .5})), ...(spin.tags.length ? [order] : own.length ? [] : [make("p", "spin-note", t("spin.tag.none"))]));
+  }
+  tagRow(one) {
+    const row = make("div", "spin-tag"), name = make("input"), drop = make("button", "", "×");
+    name.value = one.name;
+    name.maxLength = 80;
+    name.dir = "auto";
+    name.setAttribute("aria-label", t("spin.tag.rename", {name: one.name}));
+    drop.title = t("spin.tag.delete", {name: one.name});
+    drop.setAttribute("aria-label", drop.title);
+    // The mix follows: an ingredient does not stay behind under a name that is gone.
+    const become = (text) => {
+      if (this.settled === name) return;
+      this.settled = name;
+      this.spin.retag(one, text);
+      const {adding} = this, next = adding.parts.flatMap((other) => !same(other, one) ? [other] : text && !adding.parts.some((third) => third !== other && same(third, {...one, name: text})) ? [{...other, name: text}] : []);
+      if (adding === this.dock) this.spin.apply({...this.spin.mix, parts: next}); else adding.parts = next;
+      this.offer();
+    };
+    name.onkeydown = (event) => { if (event.isComposing) return; if (event.key === "Enter") name.blur(); if (event.key === "Escape") { event.stopPropagation(); name.value = one.name; name.blur(); } };
+    name.onblur = () => { const text = name.value.trim(); if (text && text !== one.name) become(text); else name.value = one.name; };
+    drop.onpointerdown = (event) => event.preventDefault();        // or leaving the name would save it first
+    drop.onclick = () => become("");
+    row.append(icon(one.kind), name, drop);
+    return row;
+  }
   /** Something the list does not have, in the listener's own words. */
   own(one) {
     const button = make("button", "spin-chip spin-own");
     button.append(icon("add"), make("span", "", t("spin.add.own", {text: one.name})));
-    button.onclick = () => { $("spin-search").value = ""; this.toggle(one); };
+    button.onclick = () => { $("spin-search").value = ""; if (one.kind !== "line") this.spin.tag(one); this.toggle(one); this.offer(); };
     return button;
   }
   async music(find) {
@@ -492,7 +655,11 @@ export class SpinView {
     for (const button of $("spin-kinds").children) button.onclick = () => { this.adding.lists = button.dataset.kind === "lists"; this.offer(); };
     let typing;
     $("spin-search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => this.offer(), this.adding?.tab === "music" ? 250 : 0); };
-    $("spin-search").onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) $("spin-offers").querySelector("button")?.click(); };
+    $("spin-search").onkeydown = (event) => { if (event.key !== "Enter" || event.isComposing) return;
+      clearTimeout(typing);
+      this.offer();                       // what is offered is what was typed, however fast
+      $("spin-offers").querySelector("button:not(.spin-order)")?.click();
+    };
     const finish = () => { const sheet = this.sheet; sheet.done(); if (this.sheet === sheet) this.dismiss(); this.show(); };
     for (const id of ["spin-add", "spin-editor"]) { $(`${id}-done`).onclick = finish; $(`${id}-cancel`).onclick = () => this.cancel(); }
     for (const minutes of SLEEPS) {
@@ -546,15 +713,19 @@ export class SpinView {
     if ($("spin-play").getAttribute("aria-pressed") !== String(playing)) $("spin-play").setAttribute("aria-pressed", String(playing));
     const elapsed = clock(this.spin.heardFor), time = frontier ? `${clock(position)} / ${clock(frontier)}` : "";
     if ($("spin-time").textContent !== time) $("spin-time").textContent = time;
-    if (this.place === "player" && this.spin.on && !this.spin.news.length && frontier && $("spin-sub").textContent !== elapsed) $("spin-sub").textContent = elapsed;
-    const waiting = String(this.spin.on && !frontier);
+    if (this.place === "player" && this.spin.on && !this.spin.news.length && frontier && !this.spin.due && $("spin-sub").textContent !== elapsed) $("spin-sub").textContent = elapsed;
+    const waiting = String(this.spin.on && (!frontier || this.spin.due && this.spin.position.state === "ended"));
     if ($("spin").dataset.waiting !== waiting) $("spin").dataset.waiting = waiting;
   }
 
   show() {
     const {spin} = this, {page, mix} = spin;
     $("spin-open").dataset.on = String(spin.on);
-    const line = spin.on ? [titleOf(mix), page.active()?.song?.title].filter(Boolean).join(" · ") : t("spin.line");
+    // How far the next song is, on both Next buttons and in words once it was asked for.
+    const ahead = !spin.on ? "" : spin.due ? "due" : spin.next?.audible ? "ready" : spin.next ? "writing" : "";
+    for (const id of ["spin-next", "next"]) if ($(id).dataset.ahead !== ahead) $(id).dataset.ahead = ahead;
+    const coming = spin.due ? spin.soon ? t("spin.next.in", {seconds: spin.soon}) : t("spin.next.due") : "";
+    const line = coming || (spin.on ? [titleOf(mix), page.active()?.song?.title].filter(Boolean).join(" · ") : t("spin.line"));
     if ($("spin-line").textContent !== line) $("spin-line").textContent = line;
     if (this.hidden) return;
     // A Spin that has ended, or was left, goes back to the discs.
@@ -565,7 +736,7 @@ export class SpinView {
     const news = spin.news.length ? this.tell(spin.news[Math.floor(Date.now() / 2500) % spin.news.length]) : "";
     $("spin-sub").dataset.fault = String(Boolean(spin.fault) && !player);
     $("spin-sub").textContent = !player ? spin.fault || (!spin.on && !page.ready() ? t("spin.unready") : t("spin.intro"))
-      : news ? (spin.next?.status === "complete" ? t("spin.next.ready") : news) : !frontier ? t("spin.remixing") : clock(spin.heardFor);
+      : coming ? coming : news ? (spin.next?.audible ? t("spin.next.ready") : news) : !frontier ? t("spin.remixing") : clock(spin.heardFor);
     $("spin-save").hidden = !player;
     $("spin-save").setAttribute("aria-pressed", String(spin.bookmarked() >= 0));
     this.time();

@@ -314,6 +314,29 @@ fn list(folder: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// A song's drawn pictures for the library, those asked for together in one entry.
+pub(super) fn drawn(directory: &Path, id: &str) -> Vec<Value> {
+    let mut entries: Vec<Value> = vec![];
+    for picture in list(&directory.join(FOLDER)) {
+        let Some(name) = picture["name"].as_str() else {
+            continue;
+        };
+        let one = json!({"name": name, "url": format!("/api/sessions/{id}/pictures/{name}.jpg")});
+        let batch = picture["batch"].as_str().unwrap_or(name);
+        if let Some(entry) = entries.iter_mut().find(|entry| entry["batch"] == batch) {
+            entry["pictures"].as_array_mut().unwrap().push(one);
+            continue;
+        }
+        let model = picture["model"].as_str().unwrap_or_default();
+        let known = pictures::model(model).map_or(model.to_owned(), |model| model.name());
+        entries.push(
+            json!({"media": "image", "batch": batch, "pictures": [one], "caption": picture["scene"],
+            "style": picture["style"], "model": model, "model_name": known, "updated": picture["created"]}),
+        );
+    }
+    entries
+}
+
 /// The song's pictures, the running drawing and a suggestion for the next one.
 fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
     let job = app.store.lock().unwrap().get(id)?;
