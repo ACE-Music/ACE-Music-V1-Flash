@@ -2390,6 +2390,7 @@ async function openTaskModels(requested,preview) {
   $("model-details").hidden=preview;
   const add=$("add-task-model");
   add.hidden=true;
+  $("task-setup-elsewhere").hidden=true;
   $("generation-model").setAttribute("aria-expanded",String(!panel.hidden));
   const scan=++modelScan;
   if (panel.hidden) return;
@@ -2417,7 +2418,11 @@ async function openTaskModels(requested,preview) {
     const choices=installedChoices(found,launch);
     const task=choice=>choice.model==="audiocpp"?found.audiocpp.models[choice.audiocpp]:"music";
     const matching=choices.filter(choice=>task(choice)===requested);
-    if(!matching.length) status.textContent=t("create.missing");
+    if(!matching.length) {
+      status.textContent=t("create.missing");
+      // Setup belongs to the desktop client. In a browser, say where it is.
+      $("task-setup-elsewhere").hidden=DESKTOP_CLIENT;
+    }
     let previous;
     for (const choice of matching) {
       const source=choice.model==="audiocpp"?"audio.cpp":"ACE Music";
@@ -3848,6 +3853,7 @@ $("settings-close").onclick=()=>$("settings-dialog").close();
 // client checks at its own start and installs from a native dialog: there "Check now" opens
 // /__desktop/update, which the client intercepts instead of loading.
 const DESKTOP_CLIENT=new URLSearchParams(location.search).get("client")==="desktop";
+$("setup-elsewhere").hidden=DESKTOP_CLIENT;
 const UPDATE_LATER_MS=24*3600*1000;
 function showUpdateStatus(state) {
   $("update-auto").checked=Boolean(state.auto);

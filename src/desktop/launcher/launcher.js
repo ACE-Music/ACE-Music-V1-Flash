@@ -989,8 +989,18 @@ function showModels(preferred) {
     if (terms) note(notes, `${name} · ${t('models.terms.' + terms)}`);
   }
   $('begin').disabled = downloading || !ready;
+  showNextAction();
   if (!playableModels().length) {
     $('begin-hint').textContent = t('models.pick_start');
+    return;
+  }
+  // Name what is missing: the rows that say so stand below the whole library.
+  const missing = [...(flashReady ? [] : ['ACE Music V1 Flash']),
+    ...extras.filter(([name, present]) => !present && !/^(audio|sd)\.cpp · /.test(name)).map(([name]) => name.replace(/ · (audio|sd)\.cpp$/, ''))];
+  const engine = extras.some(([name, present]) => !present && name.startsWith('audio.cpp · '));
+  if (inspection && missing.length) {
+    const names = missing.slice(0, 3).join(t('separator')) + (missing.length > 3 ? ` +${missing.length - 3}` : '');
+    $('begin-hint').textContent = t('begin.hint.missing', { names }) + (engine ? ' ' + t('begin.hint.engine') : '');
     return;
   }
   $('begin-hint').textContent = t(ready ? 'begin.hint.ready'
@@ -1070,6 +1080,17 @@ const downloadRequest = () => ({
 // Sizes as people read them: megabytes until there is a gigabyte.
 const amount = (bytes) => ordered(bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
 
+// The download card stands below the whole library. While the chosen models still have to be
+// fetched, the bar at the bottom offers that download in the place of Start.
+function showNextAction() {
+  const fetching = $('begin').disabled && !downloading && !$('download-card').hidden;
+  const size = $('download-size').textContent;
+  $('fetch').hidden = !fetching;
+  $('begin').hidden = fetching;
+  $('fetch').disabled = $('download').disabled;
+  $('fetch').textContent = $('download').textContent + (size ? ` · ${size}` : '');
+}
+
 // A failure is {kind, message} from the native side, or anything else as text.
 function showOffer(error = failure) {
   const runtimeOnly = offer?.needs_install && !offer.remaining_bytes && !offer.unknown_size;
@@ -1093,12 +1114,14 @@ function showOffer(error = failure) {
   if (!offer) {
     $('download-size').textContent = '';
     $('download-text').textContent = error ? t('download.unavailable') : t('download.asking');
+    showNextAction();
     return;
   }
   setRadio('source', offer.source);
   $('source-choices').hidden = addonsOnly();
   // A partial size (e.g. just the engine) would understate the download.
   $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
+  showNextAction();
   const folders = (offer.folders || []).map(id => onboarding.audio_models?.[id]?.label || modelNames[id] || id).join(t('separator'));
   if (offer.folders?.some(name => ['audio.cpp', 'sd.cpp'].includes(name))) {
     // An engine is installed separately from the user's weights folder.
@@ -1115,6 +1138,7 @@ async function askOffer() {
   const question = ++asked;
   if (nothingChosen()) {
     $('download-card').hidden = true;
+    showNextAction();
     return;
   }
   $('download-card').hidden = false;
@@ -1147,6 +1171,7 @@ function showDownloading(on) {
   $('download-progress').hidden = !on;
   ['models', 'browse', 'components'].forEach((id) => { $(id).disabled = on; });
   if (on) $('begin').disabled = true;
+  showNextAction();
 }
 
 let marks = [];             // (time, bytes) of the last polls, for the rate
@@ -1174,7 +1199,7 @@ async function followDownload() {
   if (status.running) {
     $('download-bar').style.width = `${progress.bytes ? (100 * progress.bytes_done) / progress.bytes : 0}%`;
     const phase = ['audio.cpp', 'sd.cpp'].find(name => progress.file?.startsWith(name + ' · ')) || t('step.models');
-    $('download-message').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
+    $('download-message').textContent = $('begin-hint').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
     setTimeout(() => followDownload().catch((error) => { showDownloading(false); showOffer(error); }), 500);
     return;
   }
@@ -1206,6 +1231,11 @@ $('download').addEventListener('click', async () => {
     showDownloading(false);
     showOffer(error);
   }
+});
+// The card shows the progress, a failure and the token field a private repository needs.
+$('fetch').addEventListener('click', () => {
+  $('download-card').scrollIntoView({ block: 'center' });
+  $('download').click();
 });
 $('download-stop').addEventListener('click', () => invoke('stop_download'));
 const changed = () => { failure = null; askOffer(); };
@@ -1244,6 +1274,7 @@ $('components').addEventListener('change', ({ target }) => {
     ++asked;
     offer = null;
     $('download-card').hidden = true;
+    showNextAction();
     return;
   }
   const id = { step15: 'ace-step-1.5', step10: 'ace-step-1.0' }[target.id] || target.id;
@@ -1339,6 +1370,7 @@ $('models').addEventListener('input', () => {
   $('models-status').replaceChildren();
   $('models-notes').replaceChildren();
   $('download-card').hidden = true;
+  showNextAction();
   inspectTimer = setTimeout(inspect, 250);
 });
 $('browse').addEventListener('click', async () => {
