@@ -12,6 +12,8 @@ The service that holds the models answers HTTP on this computer. The page, the d
 - [Get the audio](#get-the-audio)
 - [Control a song](#control-a-song)
 - [Scores and covers](#scores-and-covers)
+- [Pictures](#pictures)
+- [Music videos](#music-videos)
 - [Stems](#stems)
 - [Library](#library)
 - [Prompts](#prompts)
@@ -206,6 +208,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `abc` | boolean | `true`: write a score before the music |
 | `music` | boolean | `false`: write the score only, no audio |
 | `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
+| `reference_id` | text | ACE-Step 1.5 only. The full ID of a finished library song with audio, to cover it directly from the recording. Leave out `score` and `abc`. |
 | `score_octaves` | -2 to 2 | Move the vocal line of `score` by whole octaves before following it, for a cover sung by another voice: `1` lets a woman sing a man's song, `-1` the reverse. The moved score is what the song keeps. |
 | `score_semitones` | -12 to 12 | Move the whole of `score` to another key by semitones before following it: the key, every note and the chord names. A man's song is often sung by a woman a fourth or fifth higher (5 or 7). |
 | `bpm`, `keyscale`, `timesignature` | number, text, number | Replace the plan's tempo, key (`"B♭ major"`) and beats per bar |
@@ -218,6 +221,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `workspace` | text | ID of the library workspace the song goes to |
 | `sampling` | object | Language-model sampling per stage (`plan`, `abc`, `music`), for example `{"music": {"temperature": 0.9, "top_k": 80}}`. Fields: `temperature`, `top_k`, `top_p`, `penalty`, `window`. |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | DiT solver (`ab3`, `euler16`), steps, guidance, frames recomputed at a window seam, and bars per score update. The defaults are the evaluated recipe. |
+| `audiocpp_options` | object | Options of the selected audio.cpp model; see [CLI and API](AUDIOCPP.md#cli-and-api) |
 
 A song's `status` is one of:
 
@@ -292,13 +296,21 @@ Other events may appear; ignore the ones you do not know. The length of the audi
 
 ## Get the audio
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
 
-The song as a file: 48 kHz stereo, loudness-matched to −16 LUFS. It works for a finished song and for a paused or stopped one, which gives what was generated. A song with no audio yet answers 400.
+The song as a file: 48 kHz stereo, loudness-matched to −16 LUFS. It works for a finished song and for a paused or stopped one, which gives what was generated. A song with no audio yet answers 400. `/m4a` is AAC and needs FFmpeg, except on a Mac.
 
 ```sh
 curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 ```
+
+### `GET /api/export/formats`
+
+The download formats of this computer: `formats`, a list with `id` (`flac`, `mp3`, `wav`, `m4a`, `opus`), `media` (the content type), `available` and `reason`, which says what is missing when `available` is `false` and is `null` otherwise.
+
+### `POST /api/archives` and `GET /api/archives/{name}`
+
+Packs the audio of several songs into one ZIP. `POST` takes `ids`, up to 200 song IDs, and `format` (default `flac`). It replies when the ZIP is ready with `url`, the address to fetch it from, `songs`, the number of songs in it, and `skipped`, the number left out because they have no audio or could not be exported. The ZIP can be fetched for an hour.
 
 ### `GET /api/sessions/{id}/pcm?start=S&end=E`
 

@@ -1,5 +1,7 @@
 # Image models with sd.cpp
 
+English · [简体中文](i18n/zh/docs/SDCPP.md) · [日本語](i18n/ja/docs/SDCPP.md) · [한국어](i18n/ko/docs/SDCPP.md)
+
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) draws a song's [artwork](APP.md#artwork) and the pictures of music videos on your computer. It is optional and works like the [audio.cpp backend](AUDIOCPP.md): its models are in the same library, its versions stay side by side, and nothing is updated without you.
 
 ## Choose a model
@@ -15,7 +17,7 @@ The first model brings the recommended engine with it. Every file has a fixed re
 
 ## Update or roll back
 
-ACE Music recommends one engine version that was tested with these models. To use another, open **Settings → Advanced → sd.cpp version** and press **Check for newer versions**, or in a terminal:
+ACE Music recommends one engine version that was tested with these models. To use another, open **Settings → Advanced · Inference engine → sd.cpp version** and press **Check for newer versions**, or in a terminal:
 
 ~~~sh
 acemusic picture --engines                       # installed and newest published versions

@@ -32,7 +32,7 @@ The desktop app includes the model catalog so you can browse it offline. Setup a
 
 The sd.cpp image models are optional and work the same way: Setup adds the recommended stable-diffusion.cpp engine to the plan once, checks it and every model file, and keeps files that several models share only once, in `sd.cpp/` in your model folder. They run beside any music model. On a computer the engine has no build for, Setup says so and they cannot be selected. Other engine versions are installed and selected in Settings.
 
-On a fresh installation, choosing an audio.cpp generator replaces the initial Flash selection. Select Flash again to install both. Choices stay checked across tabs. Use **Start with** to choose which model loads first. Setup stores packages and generation recipes under `audio.cpp/` in your model folder.
+On a fresh installation, choosing an audio.cpp generator replaces the initial Flash selection. Select Flash again to install both. Choices stay checked when you change the filter. Use **Start with** to choose which model loads first. Setup stores packages and generation recipes under `audio.cpp/` in your model folder.
 
 In the composer, switch between **Songs**, **Speech** and **Sounds** above the editor. You can write a draft before choosing a model. Select an installed model and confirm the service restart, or open Setup to add one. The library and player stay shared. Voice, speed, tone and duration controls depend on the selected model.
 
@@ -90,7 +90,7 @@ GPU drivers, enough memory, and a supported OS remain necessary.
 | Linux x64 with an AMD GPU | CPython 3.14, the ROCm vLLM wheel (with its ROCm PyTorch), then the locked packages with `--inexact`; the language model runs on `--lm-backend vllm` |
 | Windows x64 with an AMD GPU | refused on purpose: prepare the ROCm environment and set `ACEMUSIC_PYTHON` ([AMD GPU on Windows](INSTALL.md#amd-gpu-on-windows)); the language model then runs on `--lm-backend nanovllm` |
 
-For ROCm on Linux, mixed MLX/PyTorch, or C++, follow the [backend guide](../acemusic/backend/README.md)
+For ROCm on Windows, mixed MLX/PyTorch, or C++, follow the [backend guide](../acemusic/backend/README.md)
 and explicitly set `ACEMUSIC_PYTHON`. Automatic setup preserves the existing dependency
 versions and default backend choices; it does not convert weights or choose a new model.
 Optional MIDI/MusicXML converters and SheetSage2 still need their documented installation.
@@ -291,7 +291,6 @@ signing secrets; without them the same workflow builds unsigned installers.
 | macOS signing | secrets `APPLE_CERTIFICATE` (the Developer ID Application certificate as base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` |
 | macOS notarization | secrets `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_PRIVATE_KEY` (the `.p8` contents) of an App Store Connect API key, or `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID` |
 | Windows signing | variable `WINDOWS_SIGN_COMMAND`, a command that signs the file given as `%1`, and the `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` secrets it uses |
-
 | Update signatures | secret `TAURI_SIGNING_PRIVATE_KEY` (the private key whose public half is `plugins.updater.pubkey` in `tauri.conf.json`) and, if it has one, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Without it the release has no `latest.json` and clients are not offered it |
 
 Tauri signs the application, its `acemusic` sidecar and the installer, and staples the
