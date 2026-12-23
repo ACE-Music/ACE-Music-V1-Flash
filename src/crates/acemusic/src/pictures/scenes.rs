@@ -161,6 +161,30 @@ fn count_in(text: &str, theme: &Theme) -> bool {
 
 /// The whole prompt: style, scene, the mood the description names, and the framing.
 pub fn compose(style: &str, scene: &str, caption: &str) -> Option<String> {
+    let start = described(style, scene, caption)?;
+    Some(format!(
+        "{start} One clear subject, strong composition, plenty of depth, \
+         the picture fills the whole frame."
+    ))
+}
+
+/// The prompt for a clip: the same words, and what moves. `turn` changes the camera.
+pub fn compose_clip(style: &str, scene: &str, caption: &str, turn: usize) -> Option<String> {
+    const CAMERA: [&str; 4] = [
+        "The camera pushes in slowly",
+        "The camera glides sideways past the scene",
+        "The camera rises slowly over the scene",
+        "The camera circles the subject slowly",
+    ];
+    let start = described(style, scene, caption)?;
+    let camera = CAMERA[turn % CAMERA.len()];
+    Some(format!(
+        "{start} One continuous shot. {camera}; the light, the air and everything loose in the \
+         scene keep moving naturally."
+    ))
+}
+
+fn described(style: &str, scene: &str, caption: &str) -> Option<String> {
     let style = LIBRARY.styles.get(style)?;
     let caption = caption.to_lowercase();
     let mood = LIBRARY
@@ -173,10 +197,7 @@ pub fn compose(style: &str, scene: &str, caption: &str) -> Option<String> {
         .map(|(_, mood)| format!(" The mood is {}.", mood.text))
         .unwrap_or_default();
     let scene = scene.trim().trim_end_matches(['.', '。']);
-    Some(format!(
-        "{style}. {scene}.{mood} One clear subject, strong composition, plenty of depth, \
-         the picture fills the whole frame."
-    ))
+    Some(format!("{style}. {scene}.{mood}"))
 }
 
 #[cfg(test)]

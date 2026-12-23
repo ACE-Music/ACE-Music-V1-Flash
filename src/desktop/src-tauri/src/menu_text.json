@@ -33,7 +33,10 @@
     "update_ready": "ACE Music {version} has been downloaded. Installing restarts ACE Music and stops the service for a moment.",
     "update_ready_busy": "ACE Music {version} has been downloaded. A song is being generated now: installing would stop it, so it can wait until you quit ACE Music.",
     "update_restart_now": "Restart and Install Now",
-    "update_on_quit": "Install When I Quit"
+    "update_on_quit": "Install When I Quit",
+    "other_version": "The music service of another ACE Music version is still running, so this window would show that version's page. Restart it with this version? A song being generated would stop; your songs and settings stay.",
+    "other_version_restart": "Restart",
+    "other_version_keep": "Keep It"
   },
   "zh": {
     "setup": "设置…",
@@ -69,7 +72,10 @@
     "update_ready": "ACE Music {version} 已下载好。安装会重启 ACE Music，服务会短暂停止。",
     "update_ready_busy": "ACE Music {version} 已下载好。现在有歌曲正在生成，安装会中断它，可以等你退出 ACE Music 时再装。",
     "update_restart_now": "立即重启并安装",
-    "update_on_quit": "退出时安装"
+    "update_on_quit": "退出时安装",
+    "other_version": "另一个版本的 ACE Music 服务还在运行，这个窗口会显示那个版本的界面。要用当前版本重新启动吗？正在生成的歌会停止，已有的歌曲和设置不受影响。",
+    "other_version_restart": "重新启动",
+    "other_version_keep": "继续使用"
   },
   "ja": {
     "setup": "設定…",
@@ -105,7 +111,10 @@
     "update_ready": "ACE Music {version} のダウンロードが完了しました。インストールすると ACE Music が再起動し、サービスが一時的に停止します。",
     "update_ready_busy": "ACE Music {version} のダウンロードが完了しました。現在曲を生成中で、インストールすると中断されるため、ACE Music の終了時にインストールできます。",
     "update_restart_now": "今すぐ再起動してインストール",
-    "update_on_quit": "終了時にインストール"
+    "update_on_quit": "終了時にインストール",
+    "other_version": "別のバージョンの ACE Music のサービスがまだ動いているため、このウィンドウにはそのバージョンの画面が表示されます。このバージョンで再起動しますか？生成中の曲は止まりますが、保存済みの曲と設定はそのままです。",
+    "other_version_restart": "再起動",
+    "other_version_keep": "そのまま使う"
   },
   "ko": {
     "setup": "설정…",
@@ -141,7 +150,10 @@
     "update_ready": "ACE Music {version} 다운로드가 끝났습니다. 설치하면 ACE Music이 다시 시작되고 서비스가 잠시 멈춥니다.",
     "update_ready_busy": "ACE Music {version} 다운로드가 끝났습니다. 지금 곡을 생성하는 중이라 설치하면 중단되므로, ACE Music을 종료할 때 설치할 수 있습니다.",
     "update_restart_now": "지금 다시 시작하여 설치",
-    "update_on_quit": "종료할 때 설치"
+    "update_on_quit": "종료할 때 설치",
+    "other_version": "다른 버전의 ACE Music 서비스가 아직 실행 중이라 이 창에 그 버전의 화면이 표시됩니다. 이 버전으로 다시 시작할까요? 생성 중인 곡은 중지되지만 기존 곡과 설정은 그대로 유지됩니다.",
+    "other_version_restart": "다시 시작",
+    "other_version_keep": "그대로 사용"
   },
   "es": {
     "setup": "Configuración…",
@@ -177,7 +189,10 @@
     "update_ready": "Se ha descargado ACE Music {version}. Al instalarlo, ACE Music se reinicia y el servicio se detiene un momento.",
     "update_ready_busy": "Se ha descargado ACE Music {version}. Ahora se está generando una canción y la instalación la detendría; puede esperar a que cierres ACE Music.",
     "update_restart_now": "Reiniciar e instalar ahora",
-    "update_on_quit": "Instalar al salir"
+    "update_on_quit": "Instalar al salir",
+    "other_version": "El servicio de otra versión de ACE Music sigue activo, así que esta ventana mostraría la página de esa versión. ¿Reiniciarlo con esta versión? Se detendrá la canción que se esté generando; tus canciones y ajustes se conservan.",
+    "other_version_restart": "Reiniciar",
+    "other_version_keep": "Mantenerlo"
   },
   "fr": {
     "setup": "Configuration…",
@@ -213,7 +228,10 @@
     "update_ready": "ACE Music {version} a été téléchargé. L’installation redémarre ACE Music et arrête le service un instant.",
     "update_ready_busy": "ACE Music {version} a été téléchargé. Une chanson est en cours de génération et l’installation l’interromprait ; elle peut attendre que vous quittiez ACE Music.",
     "update_restart_now": "Redémarrer et installer maintenant",
-    "update_on_quit": "Installer en quittant"
+    "update_on_quit": "Installer en quittant",
+    "other_version": "Le service d'une autre version d'ACE Music est encore actif : cette fenêtre afficherait la page de cette version. Le redémarrer avec cette version-ci ? Une chanson en cours de génération s'arrêtera ; vos chansons et réglages sont conservés.",
+    "other_version_restart": "Redémarrer",
+    "other_version_keep": "Le garder"
   },
   "pt-BR": {
     "setup": "Configuração…",
@@ -249,7 +267,10 @@
     "update_ready": "O ACE Music {version} foi baixado. A instalação reinicia o ACE Music e para o serviço por um momento.",
     "update_ready_busy": "O ACE Music {version} foi baixado. Uma música está sendo gerada agora e a instalação a interromperia; ela pode esperar até você fechar o ACE Music.",
     "update_restart_now": "Reiniciar e instalar agora",
-    "update_on_quit": "Instalar ao sair"
+    "update_on_quit": "Instalar ao sair",
+    "other_version": "O serviço de outra versão do ACE Music ainda está ativo, então esta janela mostraria a página daquela versão. Reiniciar com esta versão? Uma música em geração será interrompida; suas músicas e ajustes continuam salvos.",
+    "other_version_restart": "Reiniciar",
+    "other_version_keep": "Manter"
   },
   "ru": {
     "setup": "Настройка…",
@@ -285,7 +306,10 @@
     "update_ready": "ACE Music {version} загружена. Установка перезапустит ACE Music и ненадолго остановит службу.",
     "update_ready_busy": "ACE Music {version} загружена. Сейчас создаётся песня, и установка прервёт её; можно установить при выходе из ACE Music.",
     "update_restart_now": "Перезапустить и установить",
-    "update_on_quit": "Установить при выходе"
+    "update_on_quit": "Установить при выходе",
+    "other_version": "Служба другой версии ACE Music всё ещё работает, поэтому в этом окне откроется страница той версии. Перезапустить её с этой версией? Создаваемая песня остановится, готовые песни и настройки сохранятся.",
+    "other_version_restart": "Перезапустить",
+    "other_version_keep": "Оставить"
   },
   "ar": {
     "setup": "الإعداد…",
@@ -321,7 +345,10 @@
     "update_ready": "تم تنزيل ACE Music {version}. يؤدي التثبيت إلى إعادة تشغيل ACE Music وإيقاف الخدمة لحظة.",
     "update_ready_busy": "تم تنزيل ACE Music {version}. يجري الآن توليد أغنية وسيوقفها التثبيت، لذا يمكن تأجيله حتى تغلق ACE Music.",
     "update_restart_now": "إعادة التشغيل والتثبيت الآن",
-    "update_on_quit": "التثبيت عند الإغلاق"
+    "update_on_quit": "التثبيت عند الإغلاق",
+    "other_version": "ما زالت خدمة إصدار آخر من ACE Music تعمل، لذلك ستعرض هذه النافذة صفحة ذلك الإصدار. هل تريد إعادة التشغيل بهذا الإصدار؟ ستتوقف الأغنية الجاري توليدها، وتبقى أغانيك وإعداداتك.",
+    "other_version_restart": "إعادة التشغيل",
+    "other_version_keep": "إبقاؤها"
   },
   "hi": {
     "setup": "सेटअप…",
@@ -357,6 +384,9 @@
     "update_ready": "ACE Music {version} डाउनलोड हो गया है। इंस्टॉल करने पर ACE Music फिर से शुरू होगा और सेवा कुछ देर के लिए रुकेगी।",
     "update_ready_busy": "ACE Music {version} डाउनलोड हो गया है। अभी एक गाना बन रहा है और इंस्टॉल करने से वह रुक जाएगा, इसलिए इसे ACE Music बंद करते समय इंस्टॉल किया जा सकता है।",
     "update_restart_now": "अभी फिर से शुरू करें और इंस्टॉल करें",
-    "update_on_quit": "बंद करते समय इंस्टॉल करें"
+    "update_on_quit": "बंद करते समय इंस्टॉल करें",
+    "other_version": "ACE Music के दूसरे संस्करण की सेवा अभी चल रही है, इसलिए इस विंडो में उसी संस्करण का पेज दिखेगा। इस संस्करण के साथ फिर से शुरू करें? बन रहा गाना रुक जाएगा; आपके गाने और सेटिंग्स बने रहेंगे।",
+    "other_version_restart": "फिर से शुरू करें",
+    "other_version_keep": "उसे चलने दें"
   }
 }

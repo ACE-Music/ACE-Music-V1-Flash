@@ -14,8 +14,10 @@ DTK 是海光的计算平台，源自 ROCm；DAS 是与之配套的 PyTorch、Tr
 有三件事决定这张卡怎么用，其中前两件在这张卡上并不独立：
 
 - **后端。** vLLM 的 DTK 26.10 构建是两者里更快的，下面的速度数字以它为主。图捕获运行时（`--lm-backend nanovllm`）完全不需要 vLLM，只要一个 DAS 的 PyTorch 和 Triton，是 DTK 26.04 镜像上、或者拿不到 vLLM 轮子时该走的路。
-- **精度。** **最优精度随后端而变，这是本页最可能出乎意料的一条结论。** 在 vLLM 上 bfloat16 最快，INT4 慢 50%；在图捕获运行时上 INT4 比 bfloat16 快 33%。同一张卡、同一份 checkpoint，差别在于跑的是谁家的 4-bit 内核。**按后端选精度，不要反过来。**INT8 在这里的 vLLM 路线上根本装载不起来。
+- **精度。** **最优精度随后端而变，这是本页最可能出乎意料的一条结论。** 在 vLLM 上 bfloat16 最快，INT4 慢 50%；在图捕获运行时上 INT4 比 bfloat16 快 33%。同一张卡、同一份 checkpoint，差别在于跑的是谁家的 4-bit 内核。**按后端选精度，不要反过来。** INT8 在这里的 vLLM 路线上根本装载不起来。
 - **音频模式。** 流式第 28 秒出声、第 77 秒做完整首；`--whole-song` 到第 71 秒之前一点声音都没有，但到那里就做完了。那 8% 就是提前出声的价钱，每首都付，值不值取决于渲染时有没有人在听。
+
+<a id="what-you-need"></a>
 
 ## 需要什么
 
@@ -36,6 +38,8 @@ DTK 是海光的计算平台，源自 ROCm；DAS 是与之配套的 PyTorch、Tr
 
 `lm/`、`dit/`、`decoder/` 约 10 GB，加上想要的 `lm-int4/`，再加环境本身。
 
+<a id="1-dtk-and-the-card"></a>
+
 ## 1. DTK 与这张卡
 
 加载或安装工具包，确认卡能应答。共享机器上 DTK 通常以 module 形式提供：
@@ -48,6 +52,8 @@ python -c "import torch; print(torch.version.hip, torch.cuda.get_device_properti
 
 卡自报是 `gfx936:sramecc+:xnack-`，80 个计算单元、65520 MiB。**完整的 target id 是要紧的**：为裸 `gfx936`（不带特性位）编出来的内核在加载时会被直接拒绝，而不是回落，下面有一处失败就是这么来的。
 
+<a id="2-a-cpython-environment"></a>
+
 ## 2. 一个 CPython 环境
 
 每条路线只发布给一个 CPython 版本——DTK 26.10 的轮子是 3.12，DAS 26.04 的是 3.11。用对应版本建环境并激活，让下面每条命令、以及之后的服务都用同一个解释器。
@@ -59,6 +65,8 @@ python -m pip install --upgrade pip
 ```
 
 在 PyTorch 装在系统层的 DTK 26.04 镜像上，改用 `--system-site-packages` 建，让环境继承那份 PyTorch，而不是自己再解析一个。
+
+<a id="3-the-route-with-vllm"></a>
 
 ## 3. 走 vLLM 的那条路
 
@@ -85,6 +93,8 @@ python -m pip install --no-deps --index-url "${DTK_INDEX}" \
 
 四个里只有 `llguidance` 在没挂卡时就能暴露。另外三个必须有真卡：没卡时 `current_platform` 是 `UnspecifiedPlatform`，适配层的 runtime 根本不初始化，也就永远不会去选注意力后端。
 
+<a id="the-aillvm-shim"></a>
+
 ### `aillvm` 垫片
 
 Triton 的 HCU 后端要 `$ROCM_PATH/aillvm`。如果这台机器上的 DTK 26.10 没装全，`path_to_rocm_llvm()` 会**只打印错误、不中断**，回落到 `$ROCM_PATH/llvm`——那是另一个编译器（驱动运行时带的 clang 17，对 AI 工具链的 clang 18）。回落后的编译器接受那串参数、返回 0、却不产出 `.amdgcn`，于是故障表现成缺一个临时文件：
@@ -100,6 +110,8 @@ export ROCM_PATH=/path/to/dtk-26.10-shim
 export HIP_PATH="$ROCM_PATH/hip"
 ```
 
+<a id="remove-causal_conv1d"></a>
+
 ### 卸掉 `causal_conv1d`
 
 索引上有 DTK 26.10 的 `causal_conv1d`，而它在这张卡上加载不了：`.so` 里写着 `gfx936`，但编的是裸目标，卡却是 `gfx936:sramecc+:xnack-`，加载器直接以 `hipErrorNoBinaryForGpu` 拒绝。DiT 自己有回落，但 Transformers 5.20 的 `modeling_qwen3_5.py` 是通过 `use_kernel_func_from_hub_with_fallback` 装饰器去取这个内核的，代码层面关不掉。卸包是唯一干净的开关，而且是安全的——vLLM 自带 Triton 版，没有任何包把它声明为依赖：
@@ -107,6 +119,8 @@ export HIP_PATH="$ROCM_PATH/hip"
 ```sh
 python -m pip uninstall -y causal_conv1d
 ```
+
+<a id="4-the-route-without-vllm"></a>
 
 ## 4. 不走 vLLM 的那条路
 
@@ -130,7 +144,7 @@ pip install $PI --no-deps compressed-tensors
 pip install $PI --force-reinstall --no-deps "numpy==1.26.4"
 ```
 
-其中四行是承重的，每一行都在[排错](#12-排错)里有解释：numpy 的钉版、每一个 `--no-deps`、`pytest`，以及最后那次「复查没有谁把 numpy 拖到 2.x」。
+其中四行是承重的，每一行都在[排错](#12-troubleshooting)里有解释：numpy 的钉版、每一个 `--no-deps`、`pytest`，以及最后那次「复查没有谁把 numpy 拖到 2.x」。
 
 `causal_conv1d` 这条 DTK 线没有 cp311 轮子，而源码编译会卡在一个版本探测上：它从 `hipcc --version` 里找含 `HIP version` 的那行，这套工具链不打印那行，探测返回 `None`，`None < Version("6.0")` 直接抛。在它的 `setup.py` 里加六行回落到 `torch.version.hip` 即可：
 
@@ -149,6 +163,8 @@ pip install --no-build-isolation --no-deps .
 ```
 
 十分钟，回落警告归零，240 秒曲上 music 阶段提速 11%。`mamba_ssm` 有完全相同的探测，编法一样。注意这与 vLLM 路线正好相反——那边同一个包必须卸掉：源码编译针对的是卡的真实 arch，发布的轮子不是。
+
+<a id="5-this-package-and-the-weights"></a>
 
 ## 5. 本项目与权重
 
@@ -169,7 +185,9 @@ modelscope download --model acemusic/ACE-Music-V1-Flash --local_dir /path/to/mod
   --include 'lm/*' 'lm-int4/*' 'dit/*' 'decoder/*' 'config.json'
 ```
 
-`lm/` 3.66 GB、`dit/` 5.52 GB、`decoder/` 0.67 GB。`drafter/` 在这张卡上不用，原因见[测过但否决的](#测过但否决的)。
+`lm/` 3.66 GB、`dit/` 5.52 GB、`decoder/` 0.67 GB。`drafter/` 在这张卡上不用，原因见[测过但否决的](#what-we-measured-and-rejected)。
+
+<a id="6-check-the-stack"></a>
 
 ## 6. 自检
 
@@ -180,6 +198,8 @@ pip list --format=freeze | grep -E "torch2[0-9]{3}"
 ```
 
 `torch.version.hip` 不能是 `None`，第三条命令的每一行必须指向同一个 PyTorch 构建。挂卡时平台打印 `HcuPlatform`，`is_rocm()` 为真、`is_cuda()` 为假。**登录节点不能代替这一步**：没挂卡时平台是 `UnspecifiedPlatform`、`is_rocm()` 为假，上面四个坑里有三个根本不会出现。
+
+<a id="7-run"></a>
 
 ## 7. 运行
 
@@ -209,9 +229,11 @@ acemusic service start --models /path/to/models --out /path/to/songs \
   --backend pytorch --lm-backend vllm
 ```
 
-图捕获路线换成 `--lm-backend nanovllm --bits 4`；Linux 上服务默认钉 `vllm`，所以这条必须显式要。没人在等第一个小节时加 `--whole-song`——它在最后一次性渲染而不是流式出窗口，便宜 8%，代价是整首做完之前没有任何声音（[第 9 节](#流式要付-8)）。
+图捕获路线换成 `--lm-backend nanovllm --bits 4`；Linux 上服务默认钉 `vllm`，所以这条必须显式要。没人在等第一个小节时加 `--whole-song`——它在最后一次性渲染而不是流式出窗口，便宜 8%，代价是整首做完之前没有任何声音（[第 9 节](#streaming-costs-8)）。
 
 vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` 和 `ACEMUSIC_PAUSE_LM_FOR_CONDITION=1`。当前发行版不读取这两个变量。测试时，在 DiT 编码条件的几秒内暂停语言模型，避免了提示词编码器偶发的 NaN，三次运行都没有重试。
+
+<a id="8-precision"></a>
 
 ## 8. 精度
 
@@ -228,9 +250,11 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 
 `lm-int8` 在 vLLM 路线上根本装载不起来。这个检查点是 `uint8b128`、分组大小 32，而这套栈上两个 WNA16 内核都不收：`TritonW4A16LinearKernel` 只认 `uint4b8` 和 `uint4`，`ConchLinearKernel` 只认分组大小 −1 和 128——Marlin 与 Machete 是 CUDA 专有的，这里压根没有。引擎在 `create_weights` 里以 `ValueError: Failed to find a kernel that can implement the WNA16 linear layer` 失败，`acemusic profile` 把那一行记成 `lm_load` 错误，并跳过同组剩下的配置。按分组大小 128 重新量化大概能让 Conch 收下——它抱怨的是分组大小而不是类型——但多半不值得折腾：这张卡上 4 bit 已经比 bfloat16 慢 50%，量化路径在这里是亏的，不是赚的。
 
+<a id="9-speed"></a>
+
 ## 9. 速度
 
-用 [`acemusic profile`](PROFILE.md) 跑 `suite-v3.json` 的四首参考曲，流式、一次一首、模型只装载一次、先写配乐稿——与 [Results](RESULTS.md) 速度表同一套测法。实时系数按逐曲「生成秒数 / 音频秒数」计算，取四首中位。在 `acf7d68`（`main`，2026-12-15）上重跑一遍，整张表的变化都在 0.5% 以内，说明那个提交与取这些数字的快照之间的改动都没碰到这条路径。三补丁那一列取自 2026-12-16，跑的是这张卡上 catalog 给出的完整选项——四首曲、三种精度、两种音频模式——而不是前面几列只取的那一个角。
+用 [`acemusic profile`](PROFILE.md) 跑 `suite-v3.json` 的四首参考曲，流式、一次一首、模型只装载一次、先写乐谱——与[评测结果](RESULTS.md)速度表同一套测法。实时系数按逐曲「生成秒数 / 音频秒数」计算，取四首中位。在 `acf7d68`（`main`，2026-12-15）上重跑一遍，整张表的变化都在 0.5% 以内，说明那个提交与取这些数字的快照之间的改动都没碰到这条路径。三补丁那一列取自 2026-12-16，跑的是这张卡上 catalog 给出的完整选项——四首曲、三种精度、两种音频模式——而不是前面几列只取的那一个角。
 
 | | vLLM BF16，原版 | vLLM BF16，两个补丁 | vLLM BF16，三个补丁 | 图捕获，`lm-int4` 调参 |
 | --- | --- | --- | --- | --- |
@@ -242,9 +266,11 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 | `music` | 79.4 tok/s | 84.7 | **88.2** | 81.5 |
 | 批处理速度 | 2.19× 实时 | 2.33× | **2.45×** | 2.23× |
 
-原版 vLLM 和图捕获运行时相差在 3% 以内，而且方向相反、落在不同阶段：vLLM 在文本阶段领先，在 `music` 上落后——那边图捕获运行时有手写的 decode attention，而这里用不上 AITER。加上[第 11 节](#11-三个值得随身带的内核补丁)的三个内核补丁之后，vLLM 路线每一行都领先。想看单个补丁自己的贡献，要拿两个打补丁的列互相比，而不是跟原版比：四首曲是同样四首，但各次跑出来的时长并不完全一样，所以实时系数才是该信的那一行。
+原版 vLLM 和图捕获运行时相差在 3% 以内，而且方向相反、落在不同阶段：vLLM 在文本阶段领先，在 `music` 上落后——那边图捕获运行时有手写的 decode attention，而这里用不上 AITER。加上[第 11 节](#11-three-kernel-patches-worth-carrying)的三个内核补丁之后，vLLM 路线每一行都领先。想看单个补丁自己的贡献，要拿两个打补丁的列互相比，而不是跟原版比：四首曲是同样四首，但各次跑出来的时长并不完全一样，所以实时系数才是该信的那一行。
 
 文本阶段占生成时间 28%，而 M5 Max 上是 9%，`abc` 落后它 4.9 倍；差距在内核效率，不在模型。解码还会随上下文变长而变慢：30 秒曲 109.5 tok/s，240 秒曲 79.8，300 秒曲 78.1，到那里已经基本走平。**要在你真正会生成的长度上调参和对比**——30 秒曲上值 +23% 的内核参数，到 240 秒曲只值 +11%。
+
+<a id="streaming-costs-8"></a>
 
 ### 流式要付 8%
 
@@ -264,12 +290,16 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 
 流式买到的是第 28 秒而不是第 71 秒听到声音。这就是全部的取舍，反过来说一遍也值得：**如果没人在等第一个小节，`--whole-song` 便宜 8%。** 常驻服务是流式的，没有这个开关。
 
+<a id="10-what-the-code-does-on-this-card"></a>
+
 ## 10. 代码在这张卡上做了什么
 
 - 只要 `current_platform.is_rocm()`，`lm.py` 就注册 AMD 架构，而那个类只在 `vllm.models.qwen3_5.amd` 存在时才有定义——那是 vLLM 到 0.34 才发的包。在 0.33 构建上这个架构解析不出来。`rocm_architecture()` 回落到原生架构，它只要 `vllm.model_executor.models.qwen3_5`（那棵树里有），引擎就能起。
 - `_rocm_attention_backend()` 只在 vLLM 能 import 到的时候才要 AITER 的 unified attention，判据是去找 `aiter/ops/triton/unified_attention` 这个文件。**这个探测在这里不够。** 这套栈上模块是在的，于是探测返回 `ROCM_AITER_UNIFIED_ATTN`，引擎随后以 `TypeError: unified_attention() got an unexpected keyword argument 'shuffled_kv_cache'` 失败：vLLM 的 ROCm AITER 后端无条件传这个参数，而索引上所有对 PyTorch 2.13 构建的 `aiter` 都没有声明它——声明了的是 2.14 / 2.15 的档，拿过来就违反配对规则。探测防的是模块搬家，这里是签名变了，所以它还得看签名。**在它学会之前，本页的数字都是把后端强制成 `TRITON_ATTN` 测出来的**，而发行版的代码没有办法被要求这么做。AITER 正是 vLLM 在别处领先图捕获运行时的主要原因，所以这约值 2%。
 - 图捕获路线上 `acemusic profile` 选不中 `lm-int4`，直到 `device.py` 学会像它的 vLLM 分支那样去查 `checkpoint_bits()`；在那之前它会静默地去测运行时打包的权重。
 - 这个平台采不到设备显存，所以 benchmark 报告里没有峰值。权重不到 10 GB，对 64 GB 的卡，任何一次运行里显存都不是约束。
+
+<a id="11-three-kernel-patches-worth-carrying"></a>
 
 ## 11. 三个值得随身带的内核补丁
 
@@ -285,17 +315,19 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 
 **top-k / top-p 采样。** Triton 采样核每行只用一个 program 扫完 280,896 个词表项：一遍求最大值、最小值、有限值计数和离群集合，末尾再一遍施加掩码。一个 program 就是 80 个计算单元里的 1 个。把这两遍拆到 32 个 program——一个并行遍写出逐切片统计量并就地收集该切片的离群项，一个很小的单 program 把统计量合起来、再把离群项压成一条连续缓冲，最后一个并行掩码遍——内核从 595 us 降到 392 us，**1.52 倍**，**BF16 端到端 RTF 从 0.426 到 0.404**。夹在中间的三分搜索和 top-p 段原样不动：那部分是六百行平手判定的细节，所以打补丁的文件是在原版上按锚点做文本手术生成的，不是手抄的。它只在 gfx936、同时给了 `k` 和 `p`、batch 不超过 8 时路由过去；其余一律走原版内核。
 
-拆分里有两个细节是承重的，而且每一个都先给出过错误答案。**每个切片的离群容量必须覆盖切片本身。**280,896 除以 32 个切片是 8,778，容量写成 8,192 的话，收集时会把超出的部分静默丢掉，而压缩那一步仍按统计量里的真实计数往前推——于是写到缓冲区外面去，在对抗性输入下 batch 1 就能把设备打挂。**而且压缩后缓冲的行跨度必须是词表大小**，因为逐字保留的中段读的是 `BUFFER + pid * VOCAB_SIZE`；按「切片数 × 容量」走只有第 0 行对得上，往上每一行都从错误的偏移开始读。与原版内核在 120 组组合上逐一比对——六种 logits 形态、四种 batch、五组 `(k, p)`——修好之后 120 组全对；修之前错 75 组，而且全都在 batch 2 及以上。把容量再向上取到 2 的幂 16,384，又值 0.15%，因为一处地址乘法变回了移位，代价是 8 MB。
+拆分里有两个细节是承重的，而且每一个都先给出过错误答案。**每个切片的离群容量必须覆盖切片本身。** 280,896 除以 32 个切片是 8,778，容量写成 8,192 的话，收集时会把超出的部分静默丢掉，而压缩那一步仍按统计量里的真实计数往前推——于是写到缓冲区外面去，在对抗性输入下 batch 1 就能把设备打挂。**而且压缩后缓冲的行跨度必须是词表大小**，因为逐字保留的中段读的是 `BUFFER + pid * VOCAB_SIZE`；按「切片数 × 容量」走只有第 0 行对得上，往上每一行都从错误的偏移开始读。与原版内核在 120 组组合上逐一比对——六种 logits 形态、四种 batch、五组 `(k, p)`——修好之后 120 组全对；修之前错 75 组，而且全都在 batch 2 及以上。把容量再向上取到 2 的幂 16,384，又值 0.15%，因为一处地址乘法变回了移位，代价是 8 MB。
 
 前两个补丁都打上之后对 decode 做 profile：GEMM 占 GPU 时间 46.5%，逐元素内核与拷贝 27.4%，采样 9.8%，注意力加门控增量规则只有 4.5%。采样补丁就是从这 9.8% 里来的，拿回了其中大约三分之一。逐元素那一块没有融合，因为 ROCm 骨干继承并覆写了带 `@support_torch_compile` 的骨干，TorchInductor 从来没跑过——这是下一块余量，而且要改模型，不是加开关。
 
+<a id="12-troubleshooting"></a>
+
 ## 12. 排错
 
-- **不加 `--no-deps` 装包会静默地让卡失效。** pip 认定 `+dtk` / `+das` 的 PyTorch 不满足 `torch>=X`，就从 PyPI 装一份连 `nvidia-*` 运行时的构建盖上去。不报错，`torch.cuda.is_available()` 变成 `False`。**被装的包名不是信号**——DAS 自己也出 `torchvision`——local version 段才是。查 `torch.__file__`、`torch.version.hip` 和 `torch.cuda.is_available()`；要恢复，卸掉所有 `torch*`、`triton`、`nvidia-*`，再用 `--no-deps` 重装 DTK 轮子。
+- **不加 `--no-deps` 的 `pip install` 会静默地让卡失效。** pip 认定 `+dtk` / `+das` 的 PyTorch 不满足 `torch>=X`，就从 PyPI 装一份连 `nvidia-*` 运行时的构建盖上去。不报错，`torch.cuda.is_available()` 变成 `False`。**被装的包名不是信号**——DAS 自己也出 `torchvision`——local version 段才是。查 `torch.__file__`、`torch.version.hip` 和 `torch.cuda.is_available()`；要恢复，卸掉所有 `torch*`、`triton`、`nvidia-*`，再用 `--no-deps` 重装 DTK 轮子。
 - **对错 PyTorch 编的轮子，炸的地方离安装处很远。** `flash_attn-2.8.4+dtk2610.torch2141` 装得干净、`pip check` 通过、在登录节点上 import 正常，到真卡上才报 `undefined symbol: _ZN3c104cuda19CUDAErrorLogCaptureC1Ev`。每次装完都审一遍：`pip list --format=freeze | grep -E "torch2[0-9]{3}"`。
-- **`HSACOError: ... No such file or directory: '/tmp/tmpXXXX.amdgcn'`。** 不是 `/tmp` 的问题，是 Triton 从 `aillvm` 回落到了 `llvm`。做[第 3 节](#aillvm-垫片)的垫片。
+- **`HSACOError: ... No such file or directory: '/tmp/tmpXXXX.amdgcn'`。** 不是 `/tmp` 的问题，是 Triton 从 `aillvm` 回落到了 `llvm`。做[第 3 节](#the-aillvm-shim)的垫片。
 - **`TypeError: unified_attention() got an unexpected keyword argument 'shuffled_kv_cache'`。** 当前安装的 AITER 缺少 vLLM 需要的参数。可用 `--lm-backend nanovllm` 绕过 vLLM，详见第 7、10 节。
-- **装载 `lm-int8` 时报 `ValueError: Failed to find a kernel that can implement the WNA16 linear layer`。** 这套栈上没有 WNA16 内核收 `uint8b128` 加分组大小 32，见[第 8 节](#8-精度)。改用 `lm/` 或 `lm-int4/`。
+- **装载 `lm-int8` 时报 `ValueError: Failed to find a kernel that can implement the WNA16 linear layer`。** 这套栈上没有 WNA16 内核收 `uint8b128` 加分组大小 32，见[第 8 节](#8-precision)。改用 `lm/` 或 `lm-int4/`。
 - **`causal_conv1d` 报 `hipErrorNoBinaryForGpu`。** 发布的轮子针对裸 `gfx936`，而卡是 `gfx936:sramecc+:xnack-`。vLLM 路线卸包，图捕获路线从源码编。
 - **`lm_plugin.py` 里 `TypeError: 'NoneType' object is not callable`。** 这个平台上 `is_musa` 存在但是 `None`，调用前加 `callable()`。
 - **DTK 26.04 上 numpy 必须留在 1.x。** 装了 numpy 2 之后，那份 PyTorch 在任何 `.numpy()` 调用上都抛 `RuntimeError: Numpy is not available`。钉 1.26.4，并在每次安装后复查。
@@ -303,6 +335,8 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 - **`ModuleNotFoundError: No module named 'pytest'`。** DAS 的 `flash_attn` 有三个模块在顶层 import pytest。
 - **装载 DiT 时 `AttributeError: 'Func' object has no attribute '__name__'`**，出现在 transformers 5.27 及更新版本上，那里 `causal_conv1d_fn` 解析成 kernels 库的 `Func` 对象。当前发行版带了回落到类名的处理，旧检出需要补。与这张卡无关。
 - **第一首歌很慢。** 第一次运行要为这张卡编 Triton 内核——最早那次 prefill 为 60 个 token 花了 69 秒。本页每一个数字都来自热缓存，冷热混着测会得出无意义的结果。
+
+<a id="what-we-measured-and-rejected"></a>
 
 ## 测过但否决的
 
@@ -320,8 +354,10 @@ vLLM 跑分使用了改过的代码，支持 `ACEMUSIC_ATTENTION_BACKEND=TRITON_
 
 **vLLM 路线上自编的 `causal_conv1d`。** 在图捕获路线上值 11%，在这条路上测不出来：装着它的对照组和不装的对照组，差异小于运行间的波动。
 
+<a id="reproducing-this"></a>
+
 ## 怎么复现
 
-一张卡、热缓存，以及[运行](#7-运行)那一节的配置。在你自己的卡上跑 `acemusic profile -o report.json` 会得到同样形状的报告，`acemusic profile --show latest --compare ID` 可以把两份并排。
+一张卡、热缓存，以及[运行](#7-run)那一节的配置。在你自己的卡上跑 `acemusic profile -o report.json` 会得到同样形状的报告，`acemusic profile --show latest --compare ID` 可以把两份并排。
 
 **实时系数只能和用同样算法算出来的实时系数比。**「生成秒数 / 音频秒数」与「各阶段墙钟之和 / 音频秒数」在同一次运行上就差 3~4%，比本页好几处差异还大。本页每一个数字都是前者。

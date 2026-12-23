@@ -31,7 +31,7 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
   <img src="docs/images/app-page.gif" alt="Make a song with Flash, adjust the tempo, view the score and save an MP3" width="100%">
 </p>
 
-<p align="center"><a href="docs/APP.md#make-a-song">Flash walkthrough</a> · <a href="docs/APP.md#the-score">Edit the score</a> · <a href="docs/APP.md#cover-a-song">Cover a song</a></p>
+<p align="center"><a href="docs/APP.md#make-a-song">Flash walkthrough</a> · <a href="docs/APP.md#the-score">Edit the score</a> · <a href="docs/APP.md#cover-a-song">Cover a song</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">Artwork</a> · <a href="docs/APP.md#music-videos">Music videos</a></p>
 
 <a id="models"></a>
 
@@ -44,6 +44,9 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 - 💻 **Your hardware is enough.** Apple silicon, NVIDIA, AMD, Vulkan or CPU, down to an 8 GB laptop GPU.
 - 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it. Move the vocal by an octave or transpose the whole score for a different voice.
 - 🎚️ **Stems, MIDI and new voices.** Split any song, yours or uploaded, into vocals, drums, bass and more with audio.cpp models. The Studio plays, solos and mutes each track, transcribes it to MIDI, gives the vocal another voice or new words over the same accompaniment, and saves the result as a new song. See the [Studio guide](docs/APP.md#the-studio).
+- 📻 **Spin.** New songs one after another. Change the genre, instruments, mood, voice or lyrics while you listen. See the [Spin guide](docs/APP.md#spin-new-songs-one-after-another).
+- 🖼️ **Artwork.** Draw a song's cover on your computer with one of 39 image models. See [Artwork](docs/APP.md#artwork).
+- 🎬 **Music videos.** 41 themes drawn from the song itself, or clips made by a video model on your computer or an online service, saved as MP4 in 16:9, 9:16 or 1:1. See [Music videos](docs/APP.md#music-videos).
 - 🎛️ **Plan · JSON** Preview a Flash plan before making audio. Edit the description, language, tempo, key, meter and duration. Save the inputs as JSON to reuse them later.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 
@@ -151,9 +154,12 @@ In **Prompts**, filter examples by source, language or style. Selecting an examp
 | `acemusic examples` | 200 example prompts in 30 languages; use one with `run --example ID` |
 | `acemusic list` / `show SONG` | the library, and one song's plan, lyrics and score |
 | `acemusic retake SONG --at 30` | keep the first 30 s and write the rest again |
-| `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3 or WAV |
+| `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3, WAV, AAC (`.m4a`) or Opus |
+| `acemusic separate SONG -o stems/` | split a song into stems with an installed audio.cpp model |
+| `acemusic picture SONG` | draw artwork for a song with an installed image model |
 | `acemusic service start` / `stop` | load the models in the background, or release them |
 | `acemusic profile` | benchmark this computer |
+| `acemusic update` | check whether a newer release is published |
 
 Coding agents can install and drive `acemusic` through the bundled skill, [skills/acemusic](skills/acemusic/SKILL.md):
 
@@ -162,6 +168,8 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 ```
 
 In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/plugin install acemusic@acemusic`. For Gemini: `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`.
+
+In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click.
 
 ## Docs
 
@@ -172,7 +180,7 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 | [Image models with sd.cpp](docs/SDCPP.md) | artwork models, your own weights, engine versions and rollback |
 | [Moore Threads GPUs](docs/MUSA.md) | preparing a MUSA environment by hand: PyTorch, vLLM and MATE, and the precisions the card runs |
 | [Command line](docs/CLI.md) and the [command reference](skills/acemusic/references/cli.md) | every command by task, and every option |
-| [App guide](docs/APP.md) and [desktop client](docs/desktop.md) | the page and the desktop app: making, editing and covering songs, the library, settings |
+| [App guide](docs/APP.md) and [desktop client](docs/desktop.md) | the page and the desktop app: making, editing and covering songs, Spin, the Studio, artwork, music videos, the library, settings |
 | [HTTP API](docs/API.md) | every request the service accepts, with examples |
 | [Covers](docs/COVER.md) | following a recording or an ABC score |
 | [Writing prompts](docs/PROMPTING.md) | how to write the description and lyrics, and the settings that override them |

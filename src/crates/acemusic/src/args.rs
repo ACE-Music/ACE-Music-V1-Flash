@@ -172,16 +172,25 @@ pub fn model_selection(
 fn song_inputs(command: Command, abc: bool) -> Command {
     let command = command
         .arg(Arg::new("description").help("Style, instruments, mood, voice and tempo"))
-        .arg(text("example", "Built-in example number or saved prompt ID"))
+        .arg(text(
+            "example",
+            "Built-in example number or saved prompt ID",
+        ))
         .arg(
-            text("duration", "Seconds, capped at 600 (model decides when omitted)")
-                .allow_negative_numbers(true)
-                .value_parser(value_parser!(f64)),
+            text(
+                "duration",
+                "Seconds, capped at 600 (model decides when omitted)",
+            )
+            .allow_negative_numbers(true)
+            .value_parser(value_parser!(f64)),
         )
         .arg(
-            text("seed", "Sampling seed; replay also depends on backend and concurrency")
-                .allow_negative_numbers(true)
-                .value_parser(value_parser!(i64)),
+            text(
+                "seed",
+                "Sampling seed; replay also depends on backend and concurrency",
+            )
+            .allow_negative_numbers(true)
+            .value_parser(value_parser!(i64)),
         );
     let command = if abc {
         command.arg(flag("abc", "Write an ABC score before the music"))
@@ -388,19 +397,25 @@ pub fn parser() -> Command {
         .subcommand(start)
         .subcommand(client("stop", "Stop the service and release model memory"));
 
-    let run = song_inputs(audio(lyrics(client("run", "Make a song and save its audio"))), true)
-        .arg(flag("whole-song", "Render once after all music tokens"))
-        .arg(
-            flag("plan-caption-prompt", "After the plan, use its given description in place of the prompt's")
-                .requires("given-plan"),
+    let run = song_inputs(
+        audio(lyrics(client("run", "Make a song and save its audio"))),
+        true,
+    )
+    .arg(flag("whole-song", "Render once after all music tokens"))
+    .arg(
+        flag(
+            "plan-caption-prompt",
+            "After the plan, use its given description in place of the prompt's",
         )
-        .arg(
-            text(
-                "concurrency",
-                "Allow grouping with other requests; does not create N songs",
-            )
-            .value_parser(value_parser!(u8).range(1..=4)),
-        );
+        .requires("given-plan"),
+    )
+    .arg(
+        text(
+            "concurrency",
+            "Allow grouping with other requests; does not create N songs",
+        )
+        .value_parser(value_parser!(u8).range(1..=4)),
+    );
     let plan = song_inputs(lyrics(client("plan", "Write only the plan, as a file to edit for run --plan")), false)
         .arg(text("from", "Write the plan of this library song instead; makes nothing").conflicts_with_all([
             "description", "example", "lyrics", "lyrics-file", "duration", "seed", "score", "plan-caption",
@@ -463,22 +478,41 @@ pub fn parser() -> Command {
             .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "format", "again"]))
             .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "format", "again", "list"]))
             .after_help("Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output."))
-        .subcommand(client("picture", "Draw artwork for a library song with an image model on this computer")
+        .subcommand(client("picture", "Draw artwork or video clips for a library song with an image or video model on this computer")
             .arg(song(false).required_unless_present_any(["list", "install", "engines", "engine"]))
             .arg(text("style", "Style of the pictures; see --list. Default: one that suits the song"))
-            .arg(text("scene", "What to draw. Default: a scene chosen from the title, description and lyrics"))
-            .arg(text("count", "How many pictures, 1 to 8").default_value("4").value_parser(value_parser!(u64).range(1..=8)))
-            .arg(text("shape", "Picture shape").default_value("square").value_parser(["square", "wide", "tall"]))
-            .arg(text("model", "Installed image model ID; see --list"))
+            .arg(text("scene", "What to draw. Default: a scene chosen from the title, description and lyrics. A clip described here without --style is made of these words alone"))
+            .arg(flag("video", "Make video clips of a few seconds with a video model instead of pictures"))
+            .arg(text("from", "With --video: names of this song's pictures the clips begin with, separated by commas"))
+            .arg(text("last", "With --from and an online model: the picture of this song the clips end with").requires("from"))
+            .arg(text("seconds", "Length of a clip, for online models; --list shows the lengths").value_parser(value_parser!(u64).range(1..=60)).requires("video"))
+            .arg(text("count", "How many, 1 to 8").default_value("4").value_parser(value_parser!(u64).range(1..=8)))
+            .arg(text("shape", "Shape; square for pictures and wide for video when left out").value_parser(["square", "wide", "tall"]))
+            .arg(text("model", "Installed image or video model ID; see --list"))
             .arg(text("seed", "Seed of the first picture").value_parser(value_parser!(i64)))
-            .arg(text("output", "Folder to save the pictures in").short('o'))
+            .arg(text("output", "Folder to save the pictures or clips in").short('o'))
             .arg(flag("use", "Make the first picture the song's artwork"))
-            .arg(flag("list", "List image models, their licenses and the styles").conflicts_with_all(["song", "install", "cancel"]))
-            .arg(text("install", "Download an image model by ID").conflicts_with_all(["song", "cancel"]))
+            .arg(flag("list", "List image and video models, their licenses and the styles").conflicts_with_all(["song", "install", "cancel"]))
+            .arg(text("install", "Download an image or video model by ID").conflicts_with_all(["song", "cancel"]))
             .arg(flag("engines", "List the installed sd.cpp versions and the newest published ones").conflicts_with_all(["song", "install", "cancel", "list"]))
             .arg(text("engine", "Draw with this sd.cpp version from now on, installing it when it is missing").conflicts_with_all(["song", "install", "cancel", "list", "engines"]))
             .arg(flag("cancel", "Stop drawing for this song"))
             .after_help("Pictures stay with the song; choose among them with Change artwork in the page. Songs come first: a drawing waits while a song is made. Each model's license applies to its pictures."))
+        .subcommand(client("video", "Make a music video of a library song, drawn from its sound")
+            .arg(song(false).required_unless_present("list"))
+            .arg(text("themes", "Themes in order, separated by commas; see --list. Default: the cuts made on the page, or themes chosen for the song"))
+            .arg(flag("clips", "Fill the film with the clips a video model made for this song; see picture --video").conflicts_with_all(["themes", "list"]))
+            .arg(text("ratio", "Shape of the picture").default_value("16:9").value_parser(["16:9", "9:16", "1:1"]))
+            .arg(text("length", "Only the best part, in seconds; 0 is the whole song").default_value("0").value_parser(["0", "15", "30", "60"]))
+            .arg(text("quality", "Lines of the picture").default_value("1080").value_parser(["720", "1080", "2160"]))
+            .arg(text("fps", "Pictures in a second").default_value("30").value_parser(["30", "60"]))
+            .arg(text("style", "Filter over the picture").value_parser(["ascii", "dots", "tube"]))
+            .arg(flag("no-title", "Leave out the title at the start"))
+            .arg(text("output", "MP4 file; defaults to the song's title").short('o'))
+            .arg(flag("list", "List the themes").conflicts_with("song"))
+            .after_help("A browser draws the video on this computer's graphics card: Chrome, Edge, Chromium or Brave without a window, or the usual browser when none of them is installed."))
+        .subcommand(Command::new("mcp").about("Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)")
+            .after_help("An assistant starts this by itself. Connect one in the page under Settings, Assistants."))
         .subcommand(client("ps", "Show model and task status without starting models"))
         .subcommand(client("pause", "Pause a generation from another terminal or script; keep models loaded").arg(song(false)))
         .subcommand(client("stop", "Stop a song; keep models loaded (use service stop to exit the service)").arg(song(false)))

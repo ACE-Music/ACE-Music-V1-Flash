@@ -117,6 +117,11 @@ impl Service {
         Ok(response)
     }
 
+    /// A path of the service as an address for a browser.
+    pub fn address(&self, path: &str) -> String {
+        format!("{}{path}", self.host)
+    }
+
     pub fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
         let mut response = self.response(method, path, body, None)?;
         let bytes = response

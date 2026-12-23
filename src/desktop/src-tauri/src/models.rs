@@ -363,8 +363,10 @@ impl Downloads {
                     .pictures
                     .install(&wanted.root, &downloads.cancel, &mut progress)?;
                 let saved = acemusic::settings::read();
-                if let Some(id) = wanted.pictures.preferred(saved["picture_model"].as_str()) {
-                    acemusic::settings::merge(&json!({"picture_model": id}))?;
+                for (key, video) in [("picture_model", false), ("video_model", true)] {
+                    if let Some(id) = wanted.pictures.preferred(saved[key].as_str(), video) {
+                        acemusic::settings::merge(&json!({key: id}))?;
+                    }
                 }
                 if wanted.audio.iter().any(|model| model.sings())
                     || wanted.packages.iter().any(|package| package.sings())

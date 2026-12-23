@@ -60,9 +60,14 @@ fn write(app: &App, ids: &[&str], format: &str, target: &Path) -> Result<usize> 
     let mut names = HashSet::new();
     let mut failed = None;
     for id in ids {
-        // Deleted in another tab since it was selected.
-        let Ok(job) = app.get_session(id) else {
-            continue;
+        let job = match app.get_session(id) {
+            Ok(job) => job,
+            // Deleted in another tab since it was selected.
+            Err(error) if error.to_string().starts_with("No song") => continue,
+            Err(error) => {
+                failed = Some(error);
+                continue;
+            }
         };
         if job.samples == 0 {
             continue;

@@ -440,6 +440,15 @@ test('task previews only offer matching models and do not restart the service', 
     assert.equal(page.$('add-task-model').hidden, false);
   }
   assert.equal(calls.length, 4);
+  // With no model installed, the desktop offers Setup and a browser says where Setup is.
+  inventory.audiocpp.models = {};
+  for (const desktop of [true, false]) {
+    page.DESKTOP_CLIENT = desktop;
+    await page.openTaskModels('tts', true);
+    assert.equal(page.$('switch-status').textContent, 'create.missing');
+    assert.equal(page.$('add-task-model').hidden, !desktop);
+    assert.equal(page.$('task-setup-elsewhere').hidden, desktop);
+  }
   assert.ok(calls.every(([path, data]) => !data && ['/api/launch', '/api/models/installed'].includes(path)));
 });
 

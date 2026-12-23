@@ -142,6 +142,8 @@ YuE2には、公開コードがデフォルトで使うYuE2-Vaeと、旧版のYu
 
 <a id="passes-through-the-core"></a>
 
+<a id="passes-through-the-recurrent-block"></a>
+
 ## コアの通過回数
 
 以下の行はすべて、同じ192件のWildSongBenchプロンプト、楽譜の計画、候補選択を使用しています。

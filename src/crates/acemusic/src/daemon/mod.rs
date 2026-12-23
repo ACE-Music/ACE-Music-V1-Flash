@@ -2,11 +2,13 @@
 //! Model parameter validation and Session's computation operations stay in Python.
 mod api;
 mod archive;
+mod assistants;
 mod audiocpp;
 mod engine;
 mod guard;
 mod launch;
 mod library;
+mod logs;
 mod pictures;
 mod profile;
 mod proxy;
@@ -37,6 +39,11 @@ use uuid::Uuid;
 
 pub fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
+}
+
+/// The file a service started in the background writes to; one in a terminal has none.
+fn service_log() -> Option<PathBuf> {
+    std::env::var_os("ACEMUSIC_SERVICE_LOG").map(PathBuf::from)
 }
 
 pub struct App {
@@ -1113,8 +1120,8 @@ fn serve_once(
         Some(SwitchFailure::Lora(error)) => chosen.report["lora_error"] = json!(error),
         None => {}
     }
-    if let Some(log) = std::env::var_os("ACEMUSIC_SERVICE_LOG") {
-        chosen.report["log"] = json!(PathBuf::from(log));
+    if let Some(log) = service_log() {
+        chosen.report["log"] = json!(log);
     }
     launch_options["loop-depth"] = json!(loop_depth.to_string());
     if audio_cpp {
@@ -1200,6 +1207,7 @@ fn serve_once(
         arguments.push("--staged".into());
     }
     archive::clear(&app.root, std::time::Duration::ZERO);
+    assistants::refresh();
     visuals::clear(&app.root);
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(

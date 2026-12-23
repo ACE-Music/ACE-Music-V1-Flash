@@ -59,6 +59,34 @@ test('Setup keeps existing Flash files and expands only the selected recipes', (
   assert.equal(page.$('download-card').hidden,true);
 });
 
+test('the bottom bar offers the download until the chosen models are here', () => {
+  const page = setup();
+  Object.assign(page.onboarding, { audio_pin: 'pin', audio_models: { supertonic: { kind: 'tts', label: 'Supertonic 3' } } });
+  page.refreshStartup = () => {};
+  page.$('supertonic').checked = true;
+  page.inspection.audio_engine_ready = false;
+  page.inspection.audiocpp = [];
+  const offered = (value) => vm.runInContext(`offer=${JSON.stringify(value)}; showOffer(); showModels()`, page);
+  const shown = () => [page.$('fetch').hidden, page.$('begin').hidden];
+  // The hub has not answered: the button is there and waits.
+  offered(null);
+  assert.deepEqual(shown(), [false, true]);
+  assert.equal(page.$('fetch').disabled, true);
+  offered({ remaining_bytes: 433 * 2 ** 20, needs_install: true, folders: ['audio.cpp'] });
+  assert.deepEqual(shown(), [false, true]);
+  assert.equal(page.$('fetch').disabled, false);
+  assert.equal(page.$('fetch').textContent, 'download.install · 433 MiB');
+  // The bar names the model that is missing, and says that the engine comes with it.
+  page.t = (key, values) => values?.names ? key + ' ' + values.names : key;
+  vm.runInContext("modelNames.supertonic='Supertonic 3 · audio.cpp'; showModels()", page);
+  assert.equal(page.$('begin-hint').textContent, 'begin.hint.missing Supertonic 3 begin.hint.engine');
+  page.inspection.audio_engine_ready = true;
+  page.inspection.audiocpp = ['supertonic'];
+  offered({ remaining_bytes: 0, needs_install: false });
+  assert.deepEqual(shown(), [true, false]);
+  assert.equal(page.$('begin').disabled, false);
+});
+
 test('MLX Setup reuses the scanned width and requests the saved width for empty folders', () => {
   const page = setup();
   page.onboarding.settings = { mlx_bits: 8 };
@@ -343,6 +371,7 @@ test('sd.cpp models share the library, its filters and its search with audio.cpp
   const [[id, shown]] = vm.runInContext('pictureCards()', page);
   assert.deepEqual([id, shown.label, shown.backend], ['flux2-klein', 'FLUX.2 klein 4B Q4', 'sd.cpp']);
   assert.deepEqual([...page.usesOf(shown)], ['artwork']);
+  assert.deepEqual([...page.usesOf({ ...shown, video: { width: 832, height: 480, seconds: 5 } })], ['clip'], 'video models have a use of their own');
   assert.deepEqual([...page.capabilitiesOf(shown)], ['fast', 'photo', 'art']);
   const picture = { uses: ['artwork'], caps: ['photo'], langs: [], text: 'flux.2 klein sd.cpp', ranking: card.ranking, variants: [[id, shown]] };
   const speech = { uses: ['speech'], caps: [], langs: [], text: 'kokoro audio.cpp', ranking: { source: 'huggingface', likes: 900 }, variants: [['kokoro', {}]] };

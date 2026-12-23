@@ -151,6 +151,124 @@ export function findBeat(flux, perSecond, bpm = 0) {
   return {beat: beat / perSecond, phase: (first / perSecond) % (beat / perSecond)};
 }
 
+const DRIFT_STEP = 2;   // seconds between two readings of how far the beat has moved
+
+/** How far the beat has moved from an even count at `time`, in seconds. */
+export function driftAt({drift}, time) {
+  if (!drift?.length) return 0;
+  const at = clamp(time / DRIFT_STEP, 0, drift.length - 1), low = Math.floor(at), high = Math.min(drift.length - 1, low + 1);
+  return drift[low] + (drift[high] - drift[low]) * (at - low);
+}
+
+/**
+ * A model does not play to a click: over minutes the beat moves away from an even count. The
+ * smoothest line through the best offset of each stretch of the song, one reading every DRIFT_STEP.
+ */
+export function followBeat(strength, perSecond, duration, beat, phase) {
+  const count = Math.max(1, Math.ceil(duration / DRIFT_STEP) + 1), step = 0.01, reach = Math.round(beat / step), wide = 2 * reach + 1;
+  const score = (time, offset) => {
+    let sum = 0;
+    for (let k = Math.max(0, Math.ceil((time - 8 - phase) / beat)); phase + k * beat < time + 8; k++) {
+      const at = Math.round((phase + k * beat + offset) * perSecond), near = 1 - Math.abs(phase + k * beat - time) / 9;
+      sum += near * Math.max(strength[at] || 0, 0.8 * (strength[at - 1] || 0), 0.8 * (strength[at + 1] || 0));
+    }
+    return sum;
+  };
+  const back = [];
+  let sums = Float64Array.from({length: wide}, (_, i) => -Math.abs(i - reach) * step * 4);
+  for (let n = 0; n < count; n++) {
+    const next = new Float64Array(wide), from = new Int16Array(wide);
+    for (let i = 0; i < wide; i++) {
+      let best = -Infinity;
+      for (let j = Math.max(0, i - 2); j <= Math.min(wide - 1, i + 2); j++) {
+        const value = sums[j] - Math.abs(i - j) * 0.25;
+        if (value > best) { best = value; from[i] = j; }
+      }
+      next[i] = best + score(n * DRIFT_STEP, (i - reach) * step);
+    }
+    sums = next;
+    back.push(from);
+  }
+  let at = sums.indexOf(Math.max(...sums));
+  const drift = new Float32Array(count);
+  for (let n = count - 1; n >= 0; n--) { drift[n] = (at - reach) * step; at = back[n][at]; }
+  return drift.map((_, n) => { let sum = 0, all = 0; for (let k = -2; k <= 2; k++) if (n + k >= 0 && n + k < count) { sum += drift[n + k]; all++; } return sum / all; });
+}
+
+/** Every beat of the song, in seconds. */
+export function beatTimes(song) {
+  const out = [];
+  for (let k = 0; k < 20000; k++) {
+    const even = song.phase + k * song.beat, time = even + driftAt(song, even);
+    if (time >= song.duration) break;
+    if (time >= 0) out.push(time);
+  }
+  return out;
+}
+
+export const LANES = 6;
+
+/**
+ * The notes of the rhythm game: one for every hit that can be heard, at the time it is heard. A
+ * hit goes to a lane by its sound, low to high, and a sung note by its pitch, so the same drum
+ * always falls in the same lane. A long sung note is held.
+ */
+export function gameNotes({strength, perSecond, raw, bands, frames, duration, beat, notes}) {
+  const heard = [], reach = Math.round(perSecond * 1.5);
+  for (let f = 2; f < frames - 2; f++) {
+    const value = strength[f];
+    if (value < 0.16 || value < strength[f - 1] || value <= strength[f + 1]) continue;
+    let sum = 0, count = 0;
+    for (let k = Math.max(0, f - reach); k <= Math.min(frames - 1, f + reach); k++) { sum += strength[k]; count++; }
+    if (value < sum / count * 1.7) continue;
+    // Between two readings the top of a parabola is closer than either.
+    const a = strength[f - 1], b = strength[f + 1], bend = a - 2 * value + b, part = bend ? clamp((a - b) / (2 * bend), -0.5, 0.5) : 0;
+    let low = 0, all = 0;
+    for (let band = 0; band < bands; band++) {
+      const rise = Math.max(0, raw[band * frames + Math.min(frames - 1, f + 2)] - raw[band * frames + f - 2]);
+      low += rise * band; all += rise;
+    }
+    const time = (f + part) / perSecond;
+    if (time > 0.3 && time < duration - 0.3) heard.push({time, strength: value, sound: all ? low / all : 0, hold: 0});
+  }
+  const singer = notes?.length ? Math.min(...notes.map((note) => note.track || 0)) : 0;
+  for (const note of notes || []) {
+    if ((note.track || 0) !== singer) continue;
+    const hit = heard.find(({time}) => Math.abs(time - note.time) < 0.06);
+    if (!hit) continue;
+    hit.pitch = note.pitch;
+    if (note.length > beat * 0.9) hit.hold = Math.min(1.1, note.length * 0.9);
+  }
+  // The strongest first, so that a passage too dense to play loses its weakest hits.
+  const gap = Math.max(0.115, Math.min(0.2, beat * 0.24)), kept = [];
+  const taken = new Set(), slot = (time) => Math.floor(time / gap);
+  for (const hit of [...heard].sort((x, y) => y.strength - x.strength)) {
+    const at = slot(hit.time);
+    if ([-1, 0, 1].some((k) => taken.has(at + k) && kept.some((other) => Math.abs(other.time - hit.time) < gap))) continue;
+    taken.add(at); kept.push(hit);
+  }
+  kept.sort((x, y) => x.time - y.time);
+  for (const key of ["sound", "pitch"]) {
+    const group = kept.filter((hit) => (hit.pitch === undefined) === (key === "sound")), order = group.map((hit) => hit[key]).sort((x, y) => x - y);
+    for (const hit of group) hit.lane = Math.min(LANES - 1, Math.floor(order.indexOf(hit[key]) / order.length * LANES));
+  }
+  kept.forEach((hit, i) => {
+    // Nothing falls on a lane that is still held.
+    for (let k = i - 1; k >= 0 && kept[k].time > hit.time - 1.2; k--) if (kept[k].hold && kept[k].lane === hit.lane && kept[k].time + kept[k].hold > hit.time - 0.05) hit.lane = (hit.lane + 3) % LANES;
+  });
+  return kept.map(({time, lane, hold, strength}) => ({time, lane, hold, strength}));
+}
+
+/** The game's notes by when they fall: one place for every tenth of a second, as time, lane + 1, hold and strength. */
+export function gameTable(notes, duration, widest = 8192) {
+  const count = clamp(Math.ceil(duration * 10), 1, widest), out = new Float32Array(count * 4);
+  for (const {time, lane, hold, strength} of notes) {
+    const at = Math.min(count - 1, Math.floor(time / duration * count)) * 4;
+    if (!out[at + 1] || strength > out[at + 3]) out.set([time, lane + 1, hold, strength], at);
+  }
+  return out;
+}
+
 /** Where the music changes most between the bars before and after. The first section starts at 0. */
 function findSections(levels, perSecond, duration, beat, phase) {
   const frames = levels.length / BANDS, bar = beat * 4;
@@ -184,12 +302,12 @@ export function staffStep(pitch) {
 }
 
 /** The leading voice on every half beat, from the recording alone. */
-function findMelody(left, right, rate, {beat, phase, strength, perSecond, count}) {
+function findMelody(left, right, rate, {beat, phase, drift, strength, perSecond, count}) {
   const size = 8192, fft = transform(size), window = hann(size), half = beat / 2;
   const heard = [];
   let loudest = 0;
   for (let k = 0; k < count; k++) {
-    const re = new Float32Array(size), im = new Float32Array(size), start = Math.round((phase + k * half + 0.02) * rate);
+    const re = new Float32Array(size), im = new Float32Array(size), start = Math.round((phase + k * half + driftAt({drift}, phase + k * half) + 0.02) * rate);
     for (let i = 0; i < size; i++) re[i] = ((left[start + i] || 0) + (right[start + i] || 0)) * window[i];
     fft(re, im);
     const magnitude = (hertz) => {
@@ -230,7 +348,7 @@ function findMelody(left, right, rate, {beat, phase, strength, perSecond, count}
   let last = 0, held = 0;
   heard.forEach(({top}, k) => {
     if (top < loudest * 0.3) { last = 0; return; }
-    const time = phase + k * half;
+    const time = phase + k * half + driftAt({drift}, phase + k * half);
     const near = strength.subarray(Math.max(0, Math.round((time - 0.05) * perSecond)), Math.round((time + 0.09) * perSecond));
     const hit = near.reduce((a, b) => Math.max(a, b), 0);
     if (line[k] !== last ? hit > 0.1 || held > 1 : hit > 0.45 && held > 0) {
@@ -239,6 +357,84 @@ function findMelody(left, right, rate, {beat, phase, strength, perSecond, count}
     } else held++;
   });
   return melody;
+}
+
+const SUNG_LOW = 45, SUNG = 37, HEARD_RATE = 50;   // a leading voice is listened for from A2 to A5
+
+/**
+ * The notes of the leading voice as the recording has them: when each begins, its pitch and how
+ * long it is held. A pitch sounds when its overtones do; the voice is the smoothest strong line
+ * through them, and a note ends where the pitch changes, stops, or is struck again.
+ */
+export function hearNotes(left, right, rate, {strength, perSecond}) {
+  const size = 4096, step = Math.max(1, Math.round(rate / 12000)), slow = rate / step, long = Math.round(slow * 0.17), fft = transform(size), window = hann(long);
+  const count = Math.floor(left.length / rate * HEARD_RATE), thin = new Float32Array(Math.ceil(left.length / step));
+  // Averaging before thinning out keeps the high sounds from folding down onto the notes.
+  for (let i = 0; i < thin.length; i++) {
+    let sum = 0;
+    for (let k = -step; k <= step; k++) sum += ((left[i * step + k] || 0) + (right[i * step + k] || 0)) * (step + 1 - Math.abs(k));
+    thin[i] = sum / (step + 1) ** 2;
+  }
+  const bin = (pitch) => 440 * 2 ** ((pitch - 69) / 12) * size / slow, strong = new Float32Array(count * SUNG), re = new Float32Array(size), im = new Float32Array(size), high = size >> 1;
+  const plain = new Float32Array(high), sums = new Float64Array(high + 1);
+  for (let f = 0; f < count; f++) {
+    const start = Math.round(f / HEARD_RATE * slow - long / 2);
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < long; i++) re[i] = (thin[start + i] || 0) * window[i];
+    fft(re, im);
+    for (let i = 0; i < high; i++) { plain[i] = Math.sqrt(Math.hypot(re[i], im[i])); sums[i + 1] = sums[i] + plain[i]; }
+    // What stands out from its surroundings: a drum is broad, a tone is narrow.
+    const clear = (at) => {
+      const middle = Math.round(at), reach = Math.max(12, Math.round(at * 0.12)), from = Math.max(0, middle - reach), to = Math.min(high, middle + reach + 1), wide = Math.max(1, Math.round(at * 0.012));
+      if (to <= from || middle + wide >= high) return 0;
+      let top = 0;
+      for (let i = middle - wide; i <= middle + wide; i++) top = Math.max(top, plain[i]);
+      return Math.max(0, top - 1.25 * (sums[to] - sums[from]) / (to - from));
+    };
+    for (let p = 0; p < SUNG; p++) {
+      const at = bin(SUNG_LOW + p);
+      let sum = 0, part = 1;
+      for (let n = 1; n <= 10; n++) { sum += part * clear(at * n); part *= 0.86; }
+      // An octave too low has only every other overtone, and none between.
+      sum -= 0.5 * (clear(at * 0.5) + clear(at * 1.5) * 0.8);
+      strong[f * SUNG + p] = Math.max(0, sum);
+    }
+  }
+  const sorted = Float32Array.from({length: count}, (_, f) => { let top = 0; for (let p = 0; p < SUNG; p++) top = Math.max(top, strong[f * SUNG + p]); return top; }), loud = Float32Array.from(sorted).sort()[Math.floor(count * 0.9)] || 1;
+  // The best line through the pitches; the last state is silence.
+  const silent = SUNG, back = new Uint8Array(count * (SUNG + 1));
+  let scores = new Float32Array(SUNG + 1);
+  for (let f = 0; f < count; f++) {
+    const next = new Float32Array(SUNG + 1);
+    let top = 0;
+    for (let p = 1; p <= SUNG; p++) if (scores[p] > scores[top]) top = p;
+    for (let p = 0; p <= SUNG; p++) {
+      let from = p, best = scores[p];
+      for (let q = Math.max(0, p - 12); p < silent && q <= Math.min(SUNG - 1, p + 12); q++) {
+        const score = scores[q] - (q === p ? 0 : 0.55 + 0.05 * Math.abs(q - p));
+        if (score > best) { best = score; from = q; }
+      }
+      const other = p === silent ? scores[top] - 0.4 : scores[silent] - 0.4;
+      if (other > best) { best = other; from = p === silent ? top : silent; }
+      if (scores[top] - 1.6 > best) { best = scores[top] - 1.6; from = top; }
+      back[f * (SUNG + 1) + p] = from;
+      next[p] = best + (p === silent ? 0.42 : strong[f * SUNG + p] / loud);
+    }
+    scores = next;
+  }
+  const line = new Uint8Array(count);
+  let at = scores.indexOf(Math.max(...scores));
+  for (let f = count - 1; f >= 0; f--) { line[f] = at; at = back[f * (SUNG + 1) + at]; }
+  const struck = (f) => { const k = Math.round(f / HEARD_RATE * perSecond), value = strength[k] || 0; return value > 0.42 && value >= (strength[k - 1] || 0) && value > (strength[k + 1] || 0); };
+  const dip = (f) => { const p = line[f], now = strong[f * SUNG + p], before = strong[Math.max(0, f - 5) * SUNG + p], after = strong[Math.min(count - 1, f + 5) * SUNG + p]; return now < 0.72 * Math.min(before, after); };
+  const notes = [];
+  for (let f = 0; f < count;) {
+    let end = f + 1;
+    while (end < count && line[end] === line[f] && !(end - f >= 6 && line[f] !== silent && (dip(end) && !dip(end - 1) || struck(end) && dip(end + 1 < count ? end + 1 : end)))) end++;
+    if (line[f] !== silent && end - f >= 5) notes.push({time: f / HEARD_RATE, length: (end - f) / HEARD_RATE, pitch: SUNG_LOW + line[f], track: 0});
+    f = end;
+  }
+  return notes;
 }
 
 const LOW_NOTE = 40, NOTES = 52, NOTE_RATE = 50;   // the pitches a score is compared on, and how often
@@ -320,15 +516,67 @@ export function alignNotes(notes, left, right, rate) {
  * The melody of aligned notes on the half-beat grid: the highest note that starts in each half
  * beat, from the first voice that has one there, which is the singer's.
  */
-export function writtenMelody(notes, count, {beat, phase}) {
+export function writtenMelody(notes, count, {beat, phase, drift}) {
   const melody = new Uint8Array(count), chosen = [];
   for (const note of notes) {
-    const k = Math.round((note.time - phase) / (beat / 2)), voice = note.track || 0, other = chosen[k];
+    const k = Math.round((note.time - driftAt({drift}, note.time) - phase) / (beat / 2)), voice = note.track || 0, other = chosen[k];
     if (k < 0 || k >= count || (other && (other.voice < voice || (other.voice === voice && other.pitch >= note.pitch)))) continue;
     chosen[k] = {voice, pitch: note.pitch};
     melody[k] = staffStep(note.pitch);
   }
   return melody;
+}
+
+/** The scale most notes are in decides whether the notes between are written as sharps or flats. */
+function flatKey(notes) {
+  const share = Array(12).fill(0), scale = [0, 2, 4, 5, 7, 9, 11];
+  for (const {pitch, length} of notes) share[((pitch % 12) + 12) % 12] += Math.min(1, length || 0.2);
+  const inside = share.map((_, tonic) => scale.reduce((sum, step) => sum + share[(tonic + step) % 12], 0));
+  return [5, 10, 3, 8, 1].includes(inside.indexOf(Math.max(...inside)));
+}
+
+const PAGE = 1024;   // points in a row of the tables below
+/**
+ * Notes as a staff shows them, four numbers each: the time, the place on the staff (0 is the lowest
+ * line), the length in beats and 1 for a sharp or -1 for a flat. The whole line moves by octaves
+ * to sit on a treble staff, as a singer's part is written; the way from note to note stays.
+ * `first` tells for every tenth of a second which note comes next, so that a shader finds them.
+ */
+export function staffNotes(notes, beat, duration) {
+  const singer = Math.min(...notes.map((note) => note.track || 0)), sung = notes.filter((note) => (note.track || 0) === singer);
+  // Other voices are shown where the first one rests: one staff holds no more.
+  const others = notes.filter((note) => (note.track || 0) !== singer && !sung.some(({time, length}) => note.time > time - 0.3 && note.time < time + length + 0.3));
+  const list = [...sung, ...others].filter(({time}) => time >= 0 && time < duration).sort((a, b) => a.time - b.time || b.pitch - a.pitch);
+  const flat = flatKey(list), steps = flat ? [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6] : STEP;
+  const place = (pitch) => 7 * (Math.floor(pitch / 12) - 5) + steps[((pitch % 12) + 12) % 12] - 2;
+  const middle = list.map(({pitch}) => pitch).sort((a, b) => a - b)[list.length >> 1] ?? 71, octaves = Math.round((70 - middle) / 12);
+  const table = new Float32Array(Math.max(1, Math.ceil(list.length / PAGE)) * PAGE * 4).fill(-9);
+  list.forEach(({time, length, pitch}, i) => {
+    let at = place(pitch + 12 * octaves);
+    while (at < -5) at += 7;   // more ledger lines than there is room for
+    while (at > 13) at -= 7;
+    table.set([time, at, (length || beat / 2) / beat, STEP[((pitch % 12) + 12) % 12] === STEP[(((pitch - 1) % 12) + 12) % 12] ? flat ? -1 : 1 : 0], i * 4);
+  });
+  const slots = Math.ceil(duration * 10) + 1, first = new Float32Array(Math.ceil(slots / PAGE) * PAGE * 4).fill(list.length);
+  for (let slot = 0, next = 0; slot < slots; slot++) { while (next < list.length && list[next].time < slot / 10) next++; first[slot * 4] = next; }
+  return {table, first, count: list.length};
+}
+
+export const PEAKS = 480;   // columns of the waveform in a second
+/** The waveform itself: how far down and up the sound swings in every column, 128 is the middle. */
+export function peaks(left, right, rate, widest = 4096) {
+  const count = Math.ceil(left.length / rate * PEAKS), low = new Float32Array(count), high = new Float32Array(count);
+  let loudest = 1e-6;
+  for (let i = 0; i < count; i++) {
+    for (let j = Math.floor(i * rate / PEAKS), end = Math.min(left.length, Math.floor((i + 1) * rate / PEAKS)); j < end; j++) {
+      const value = (left[j] + right[j]) / 2;
+      if (value < low[i]) low[i] = value; else if (value > high[i]) high[i] = value;
+    }
+    loudest = Math.max(loudest, high[i], -low[i]);
+  }
+  const out = new Uint8Array(Math.ceil(count / widest) * widest * 2).fill(128);
+  for (let i = 0; i < count; i++) { out[2 * i] = 128 + 127 * low[i] / loudest; out[2 * i + 1] = 128 + 127 * high[i] / loudest; }
+  return out;
 }
 
 /** The outline of the recording in `count` columns, the loudest at 1. */
@@ -352,14 +600,20 @@ export function analyse([left, right = left], rate, {width = 8192, bpm = 0, note
   const {beat, phase} = findBeat(flux, perSecond, bpm);
   const loud = Float32Array.from(flux).sort()[Math.floor(frames * 0.98)] || 1;
   const strength = flux.map((value) => Math.min(1, value / loud));
+  const drift = followBeat(strength, perSecond, duration, beat, phase);
   const count = clamp(Math.floor((duration - phase) / (beat / 2)), 1, Math.min(4096, width));
   const aligned = notes.length ? alignNotes(notes, left, right, rate) : null;
-  const melody = aligned && writtenMelody(aligned.notes, count, {beat, phase});
-  return {
-    duration, frames, perSecond, bands: BANDS, raw, smooth, bass, mid, high, level, strength, beat, phase,
+  const melody = aligned && writtenMelody(aligned.notes, count, {beat, phase, drift});
+  const song = {
+    duration, frames, perSecond, bands: BANDS, raw, smooth, bass, mid, high, level, strength, beat, phase, drift,
     sections: findSections(levels, perSecond, duration, beat, phase),
-    melody: melody || findMelody(left, right, rate, {beat, phase, strength, perSecond, count}),
+    melody: melody || findMelody(left, right, rate, {beat, phase, drift, strength, perSecond, count}),
     notes: aligned?.notes || null, shift: aligned?.shift || 0, slope: aligned?.slope || 0,
     wave: outline(left, Math.min(4096, width)),
+    peaks: peaks(left, right, rate, Math.min(4096, width)),
   };
+  const written = staffNotes(aligned?.notes || hearNotes(left, right, rate, song), beat, duration);
+  Object.assign(song, {staff: written.table, staffFirst: written.first, staffCount: written.count});
+  song.game = gameTable(gameNotes(song), duration, width);
+  return song;
 }

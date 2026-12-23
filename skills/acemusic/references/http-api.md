@@ -1,6 +1,6 @@
 # ACE Music HTTP API
 
-The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the page and the `acemusic` command use. This page is the compact table of every request; [docs/API.md](../../../docs/API.md) has the same API with examples. Requests and replies are JSON unless noted; an error reply is `{"error": "message"}` with status 400 (a bad request, or an unknown song in a POST), 404 (an unknown song in a GET), 409 (SheetSage2 not installed), 502 (SheetSage2 failed) or 503 (models still loading).
+The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the page and the `acemusic` command use. This page is the compact table of the requests; [docs/API.md](../../../docs/API.md) describes the same API with examples. Requests and replies are JSON unless noted; an error reply is `{"error": "message"}` with status 400 (a bad request, or an unknown song in a POST), 404 (an unknown song in a GET), 409 (SheetSage2 not installed), 502 (SheetSage2 failed) or 503 (models still loading).
 
 ## Contents
 
@@ -16,12 +16,16 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | Request | Reply |
 | --- | --- |
 | `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `busy`, `current` (id of the first song being generated), `running` (ids of all songs being generated), `queued` (ids), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`: tells this service from another program on the same port |
 | `GET /api/startup` | `models` (latest loader state per name/path/backend), `models_root`, `warmup` (per-component accumulated worker seconds and status), `hardware` (device/platform, GPUs with memory kind and total/available bytes; null fields are unavailable; Apple available memory is an estimate sampled at startup), `readiness`, `seconds` (reported loading and warmup duration; final when ready). Model states contain `name`, `path`, `backend`, `status` (`loading`, `loaded`, `failed`), measured `seconds` on completion, and `error` on failure. An empty list means no loader measurements have arrived. |
 | `GET /api/service/config` | Read-only launch options (string values), resolved model/audio directories, and available runtime backend/device/precision. Used to check explicit `service start` options when reusing a service; omitted values cannot be confirmed. |
 | `POST /api/shutdown` `{}` | Requests graceful service shutdown (202, `{"shutting_down":true}`); stops new generation admission and runs the same executor/worker cleanup as Ctrl-C. Acceptance is not completion. Subsequent settings writes are rejected so they cannot turn shutdown into a restart. |
 | `GET /api/models/installed` | Checks the active models directory locally. Returns availability flags for `flash`, `step10`, and `yue2`. Each `step15` entry is an installed `[LM, DiT, VAE]` combination. |
 | `GET /api/settings` | `models`, `audio`: the folders in use |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | Saves the folders and restarts the service on them (202). `launch` is optional and leaves the saved launch choices alone when absent: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", ...}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`. An unknown field or a wrong type is refused. `GET /api/launch` reports the recommendation and what was applied. |
+| `GET /api/launch` | The hardware that was found, the configuration recommended for it and what this launch applied |
+| `GET /api/logs?errors=1` | `lines` (`text`, `error`): the end of the service's log without user names, folders or keys, only faults with `errors=1`; `system` facts; `available` is false when the log goes to a terminal |
+| `GET /api/logs/export` | The longer logs as one text file, cleaned the same way |
 | `GET /api/desktop` | `close_to_tray`: what closing the desktop window does |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | Saves it to the settings file; the service is not restarted |
 | `GET /api/update` | `current` (this version), `auto` (check at start), `skipped` (a version the user skipped, or null), `checked` (whether this service has asked since it started); after a check also `latest`, `available`, `url` (the release page), `notes` and `error`. Does not reach the network |
@@ -60,6 +64,8 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `abc` | `true`: write a score before the music |
 | `music` | `false`: score only |
 | `score` | ABC input for Flash or YuE2. Flash also uses its tempo, key and metre in the plan |
+| `score_octaves` | −2 to 2: moves the vocal line of `score` by octaves before following it |
+| `score_semitones` | −12 to 12: moves the whole `score` to another key before following it |
 | `reference_id` | ACE-Step 1.5 only. Full ID of a completed library recording with audio |
 | `bpm`, `keyscale`, `timesignature` | Replace the plan's values (`keyscale` like `B♭ major`, `timesignature` the beats per bar) |
 | `language` | The plan's vocal language, one code such as `en` |
@@ -75,14 +81,16 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | Request | Reply |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo. `/m4a` (AAC) needs FFmpeg, except on a Mac |
+| `GET /api/export/formats` | `formats`: `id`, `media`, `available` and, when a format is not available, the `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | Raw samples S to E (at most 32 s), float32 little-endian, stereo interleaved |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | A new song that keeps the first S seconds |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
-| `POST /api/archives` `{"ids", "format"}` | Packs the audio of up to 200 songs into one ZIP. Returns its `url`, which can be fetched for at least an hour, `songs` and `skipped` (without audio) |
+| `POST /api/archives` `{"ids", "format"}` | Packs the audio of up to 200 songs into one ZIP. Returns its `url`, which can be fetched for an hour, `songs` and `skipped` (without audio, or not exported) |
+| `GET /api/archives/{name}` | The ZIP file, at the `url` of the reply above |
 | `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `problems` (recipes of your own that cannot be used, with the reason), `styles`, the chosen `model`, `install` with its progress, the installed engine `versions`, the `version` in use and the `recommended_version`, `supported` and, where there is no engine, the `reason` |
 | `GET /api/pictures/versions` | The newest published engine versions for this computer: `version`, `published`, `size`, `installed`. Asks GitHub |
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | Downloads a model or an engine version, stops that, or chooses an installed one |
@@ -93,6 +101,12 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |
 | `GET /api/sessions/{id}/visuals` | What the model wrote, for the page's music videos: `rate`, `tokens`, `latent` (`rows`, `frames`, base64 `data`) or `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | The music video last exported from the page, as MP4; `?info=1` returns `{"video": bytes}` or `null` |
+| `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | Stores a piece of a new film (up to 16 MiB) at byte N, publishes the film of N bytes, or drops an unfinished one |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | Also `making`, how far the video that `acemusic video` asked for is: `done` from 0 to 1, `finished` or `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`, the cuts made on the page, or `null`. `POST` saves them |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
+| `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
+| `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.
 
@@ -153,7 +167,9 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | Transcribes the track (`mix`: the whole song) to MIDI with a model from `tools.midi`. Poll the GET until `job.status` is not `running` |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, pitch, velocity]` in seconds) |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | The transcription as a MIDI file |
-| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | Voice conversion of a vocal track into the new track `{name}-{model}`. `reference` is `{"song": ID, "track": "vocals"}` or `{"upload": "ref-…"}`; `pitch_shift` in semitones (−24 to 24) |
+| `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | Transcribes the lyrics of a vocal track with a model from `tools.asr`; `language` is optional. Poll the GET until `job.status` is not `running` |
+| `GET /api/sessions/{id}/stems/{name}/lyrics` | The kept lyrics: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines` (`start`, `end`, `text`) and `words` (`word`, `start`, `end`) |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | Voice conversion of a vocal track into the new track `{name}-{family}` (`job.output`). `reference` is `{"song": ID, "track": "vocals"}` or `{"upload": "ref-…"}`; `pitch_shift` in semitones (−24 to 24) |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | Sings `lyrics` (default: the song's) on the vocal's melody in the reference voice, as the new track `{name}-sung`. Needs ROSVOT. Mandarin and vocables such as oh or la; an uploaded reference takes `reference.lyrics` |
 | `POST /api/sessions/{id}/stems/references` (body: an audio file, ≤ 50 MB, < 10 min) | `{"upload": "ref-…"}` |
 | `POST /api/sessions/{id}/stems/{name}/delete` `{}` | Removes a track made in the Studio |

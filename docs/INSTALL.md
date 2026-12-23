@@ -130,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 Run from a source checkout without `-Archive`, `install.ps1` builds the program with `cargo build --release --locked` (Rust and the MSVC build tools) and installs the result.
 
-Both scripts write to `~/.local/bin` (`%USERPROFILE%/.local/bin`; `--prefix DIR`, `-Prefix DIR` or `ACEMUSIC_INSTALL_DIR` choose another directory), keep the previous program, and do not touch `PATH`, shell configuration, models or songs. They install the program; `acemusic setup` prepares Python and dependencies. Supply the model files separately. A service that is running during an installation keeps the program it was started with until it is stopped and started again.
+Both scripts write to `~/.local/bin` (`%USERPROFILE%/.local/bin`; `--prefix DIR`, `-Prefix DIR` or `ACEMUSIC_INSTALL_DIR` choose another directory), keep the previous program, and do not touch `PATH`, shell configuration, models or songs. They install the program; `acemusic setup` prepares Python and dependencies. `acemusic download` fetches the models. A service that is running during an installation keeps the program it was started with until it is stopped and started again.
 
 `acemusic service start` always starts a detached background process. It waits for
 model readiness, then returns the terminal; Ctrl-C during that wait only exits the

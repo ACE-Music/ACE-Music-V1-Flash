@@ -1,10 +1,22 @@
 // The cover window: upload a picture, take the drawn cover back, or have pictures drawn on
-// this computer and choose one. The service does the drawing (daemon/pictures.rs).
+// this computer and choose one. The same window makes video clips with a video model, for the
+// song's music video. The service does the drawing (daemon/pictures.rs).
 import {language, serverText, t} from "/i18n.js";
+import {ClipFrames} from "/clip-frames.js";
+import {looksOnly, styleGuide} from "/style-guide.js";
+import {VideoModels} from "/video-models.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL = 700;
 const COLUMNS = 6;          // samples in a row of pictures-styles.jpg
+
+/** The styles in the service's order (pictures/scenes.rs), which is that of their samples. */
+export const STYLES = ["photo", "film", "oil", "watercolor", "ink", "anime", "poster", "riso", "collage", "clay", "render", "neon"];
+export const sampleOf = (i, count) => `${(i % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(i / COLUMNS) / (Math.ceil(count / COLUMNS) - 1) * 100}%`;
+
+/** The shapes a clip can have, by a film's ratio, and how many are made at once. */
+export const SHAPES = {"16:9": "wide", "9:16": "tall", "1:1": "square"};
+export const COUNTS = [1, 2, 4, 6, 8];
 
 /** A size as the page writes it: gigabytes from one up, whole megabytes below. */
 export function size(bytes) {
@@ -14,11 +26,13 @@ export function size(bytes) {
   return language === "ar" ? `\u2066${amount}\u2069` : amount;
 }
 
-/** What the drawing part of the window shows. */
-export function stage(overview, song) {
+/** What the drawing part of the window shows. For clips, `maker` is the choice of a video model,
+ *  which stands above everything else and has its own download (video-models.js). */
+export function stage(overview, song, maker = null) {
+  if (maker) return song.status !== "idle" ? "drawing" : maker.ready || maker.needsKey ? "ready" : "models";
   if (!overview.supported) return "unsupported";
   if (overview.install?.status === "running" && !overview.install.version) return "installing";
-  if (!overview.models.some((model) => model.installed) || !overview.engine) return "install";
+  if (!overview.models.some((model) => model.installed && !model.video) || !overview.engine) return "install";
   return song.status === "idle" ? "ready" : "drawing";
 }
 
@@ -38,9 +52,17 @@ export function offered(models, query = "") {
 }
 
 export class Pictures {
-  /** `api(path, body)` asks the service; `changed(id)` follows a new cover; `upload(id, file)` sends one. */
-  constructor({api, changed, upload}) {
-    Object.assign(this, {changed, upload});
+  /** `api(path, body)` asks the service; `changed(id)` follows a new cover; `upload(id, file)` sends one;
+   *  `film(song, choice)` opens the music video. */
+  constructor({api, changed, upload, problem, film, settings}) {
+    Object.assign(this, {changed, upload, problem, film, settings});
+    $("pictures-shape").replaceChildren(...Object.entries(SHAPES).map(([ratio, shape]) => new Option(ratio, shape)));
+    $("pictures-count").replaceChildren(...COUNTS.map((n) => new Option(`× ${n}`, n)));
+    $("pictures-film-open").onclick = () => {
+      const ratio = Object.keys(SHAPES).find((key) => SHAPES[key] === $("pictures-shape").value), {opened, length} = this;
+      $("pictures").close();
+      this.film(opened, {clips: true, ratio, length: length || "0"});
+    };
     this.ask = async (path, body) => (await api(path, body)).json();
     $("pictures-close").onclick = () => $("pictures").close();
     $("pictures").onclose = () => clearTimeout(this.timer);
@@ -61,12 +83,31 @@ export class Pictures {
       if (model) this.act(async () => { this.overview = await this.ask("/api/pictures", {model: id}); });
       else { this.choosing = true; this.show(); $("pictures-search").focus(); }
     };
+    this.frames = new ClipFrames($("pictures-frames"), {problem: (said) => { $("pictures-note").textContent = said; }});
+    $("pictures-guide").onclick = () => styleGuide().open({field: $("pictures-scene"), button: $("pictures-guide"), inside: $("pictures-guide-place")});
+    $("pictures-seconds").onchange = () => { this.maker.length = Number($("pictures-seconds").value); this.show(); };
     $("pictures-search").oninput = () => this.show();
-    $("pictures-library").hidden = new URLSearchParams(location.search).get("client") !== "desktop";
+    const desktop = new URLSearchParams(location.search).get("client") === "desktop", library = $("pictures-library").getAttribute("href");
+    $("pictures-library").hidden = !desktop;
+    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: desktop ? library.replace("picture", "clip") : "",
+      changed: (overview) => { this.overview = overview; this.show(); }});
   }
 
-  async open(song) {
+  /** `choice` comes from the Visuals tab: its style and scene are drawn at once when a model is here. */
+  async open(song, choice) {
     this.id = song.id;
+    this.opened = song;
+    this.video = Boolean(choice?.video);
+    this.length = choice?.length;
+    styleGuide().close();
+    this.frames.set(choice?.frames?.from, choice?.frames?.last);
+    if (choice?.seconds) this.maker.length = choice.seconds;
+    $("pictures-scene").maxLength = this.video ? 2000 : 600;
+    $("pictures").dataset.kind = this.video ? "video" : "image";
+    $("pictures-shape").value = choice?.shape || "wide";
+    $("pictures-count").value = choice?.count || 4;
+    $("pictures-title").textContent = this.say("title");
+    $("pictures-scene").placeholder = this.say("scene.placeholder");
     this.turn = 0;
     this.choosing = false;
     $("pictures-search").value = "";
@@ -79,13 +120,19 @@ export class Pictures {
     $("pictures").focus();
     await this.act(async () => {
       await this.refresh();
-      this.style = this.song.suggestion.style;
+      this.style = choice?.style || this.song.suggestion.style;
       this.wanted = this.overview.model;
+      if (this.video) { this.maker.id = choice.model; this.maker.take(this.overview); }
       await this.suggest(this.song);
+      if (choice?.scene) $("pictures-scene").value = choice.scene;
+      if (choice && !choice.look && !(this.video && this.maker.needsKey) && stage(this.overview, this.song, this.video && this.maker) === "ready") await this.draw();
     });
     // On a phone the styles are one row that scrolls sideways.
     $("pictures-styles").querySelector("[aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
   }
+
+  /** A text of this window: about clips, or about pictures. */
+  say(key, values) { return t(`${this.video ? "clips" : "pictures"}.${key}`, values); }
 
   /** Run one action, keep the window's state after it and say what went wrong. */
   async act(work) {
@@ -94,6 +141,7 @@ export class Pictures {
       await work();
     } catch (error) {
       $("pictures-note").textContent = serverText(error.message);
+      this.problem?.(serverText(error.message));
       // What was asked for may be running already, begun in another window.
       await this.refresh().catch(() => {});
     }
@@ -111,7 +159,7 @@ export class Pictures {
   follow() {
     clearTimeout(this.timer);
     if (!$("pictures").open || !this.overview) return;
-    if (!["installing", "drawing"].includes(stage(this.overview, this.song))) return;
+    if (!["installing", "drawing"].includes(stage(this.overview, this.song, this.video && this.maker))) return;
     this.timer = setTimeout(async () => {
       try { await this.refresh(); } catch { /* the service is restarting: ask again */ }
       this.show();
@@ -127,11 +175,17 @@ export class Pictures {
 
   async draw() {
     if (this.song.status !== "idle") { this.song = await this.ask(`/api/sessions/${this.id}/pictures/cancel`, {}); return; }
+    if (this.video && this.maker.needsKey) { await this.maker.provide(); return; }
     const scene = $("pictures-scene").value.trim();
     // An untouched or empty description lets every picture show another scene.
-    const body = {style: this.style, count: 4};
-    if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
+    const body = this.video ? {kind: "video", model: this.maker.id, count: Number($("pictures-count").value), shape: $("pictures-shape").value, ...this.maker.lengths.length > 1 && {seconds: this.maker.length}, ...this.frames.body}
+      : {style: this.style, count: 4};
+    // With looks alone and no scene, the scenes still come from the song.
+    if (this.video && scene && looksOnly(scene)) body.look = scene;
+    else if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
+    styleGuide().close();
     this.song = await this.ask(`/api/sessions/${this.id}/pictures`, body);
+    if (this.video) this.reveal = true;
   }
 
   async cover(action) {
@@ -149,25 +203,45 @@ export class Pictures {
   show() {
     if (!this.overview || !this.song) return;
     const {overview, song} = this;
-    let now = stage(overview, song);
+    if (this.video) { this.maker.overview = overview; this.maker.locked = song.status !== "idle"; this.maker.show(); }
+    let now = stage(overview, song, this.video && this.maker);
     if (this.choosing && now === "ready") now = "install";
     $("pictures-panel").dataset.stage = now;
     $("pictures-original").hidden = !song.custom;
     $("pictures-unsupported").textContent = overview.reason ? `${t("pictures.unsupported")} ${serverText(overview.reason)}` : "";
     this.showStyles();
-    this.showModels(now);
+    $("pictures-clip-model").hidden = !this.video;
+    if (this.video) {
+      const shape = $("pictures-shape"), square = this.maker.model?.square !== false;
+      shape.querySelector("[value=square]").disabled = !square;
+      if (!square && shape.value === "square") shape.value = "wide";
+      const {lengths, length} = this.maker, list = $("pictures-seconds");
+      list.hidden = lengths.length < 2;
+      if (list.dataset.of !== String(lengths)) { list.dataset.of = lengths; list.replaceChildren(...lengths.map((n) => new Option(t("clips.seconds.value", {seconds: Math.round(n)}), n))); }
+      list.value = length;
+    } else this.showModels(now);
     const running = now === "drawing";
-    $("pictures-draw").textContent = t(running ? "pictures.stop" : "pictures.draw");
+    $("pictures-draw").textContent = running ? t("pictures.stop") : this.say("draw");
     $("pictures-draw").classList.toggle("primary", !running);
-    $("pictures-scene").disabled = $("pictures-another").disabled = $("pictures-model").disabled = running;
+    $("pictures-scene").disabled = $("pictures-another").disabled = $("pictures-model").disabled = $("pictures-shape").disabled = $("pictures-count").disabled = $("pictures-seconds").disabled = $("pictures-guide").disabled = running;
     $("pictures-progress").hidden = !running;
     if (running) {
       $("pictures-bar").value = song.progress;
       $("pictures-status").textContent = song.status === "waiting" ? t("pictures.waiting")
-        : t("pictures.drawing", {n: Math.min(song.done + 1, song.total), total: song.total});
+        : t(song.kind === "video" ? "clips.drawing" : "pictures.drawing", {n: Math.min(song.done + 1, song.total), total: song.total});
     }
-    if (song.error && !$("pictures-note").textContent) $("pictures-note").textContent = t("pictures.failed", {error: song.error.replace(/^The picture could not be drawn: /, "")});
+    if (song.error && !$("pictures-note").textContent) {
+      const said = $("pictures-note").textContent = this.say("failed", {error: serverText(song.error.replace(/^The (picture|video) could not be drawn: /, ""))});
+      // One that failed while this window watched is news; an older one is only written here.
+      if (this.drew) this.problem?.(said, () => this.act(() => this.draw()));
+    }
+    this.drew = running;
+    if (this.video) {
+      Object.assign(this.frames, {locked: running, ends: Boolean(this.maker.model?.last)});
+      this.frames.take(song.pictures);
+    }
     this.showList(running);
+    if (this.reveal) { this.reveal = false; $("pictures-list").scrollIntoView({block: "end", behavior: "smooth"}); }
   }
 
   showStyles() {
@@ -177,8 +251,7 @@ export class Pictures {
         const button = document.createElement("button"), sample = document.createElement("i"), name = document.createElement("span");
         button.type = "button";
         button.dataset.style = style;
-        const rows = Math.ceil(this.overview.styles.length / COLUMNS);
-        sample.style.backgroundPosition = `${(i % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(i / COLUMNS) / (rows - 1) * 100}%`;
+        sample.style.backgroundPosition = sampleOf(i, this.overview.styles.length);
         name.dataset.i18n = `pictures.style.${style}`;
         name.textContent = t(name.dataset.i18n);
         button.append(sample, name);
@@ -190,7 +263,7 @@ export class Pictures {
   }
 
   showModels(now) {
-    const {models, install, model: current} = this.overview;
+    const {install, model: current} = this.overview, models = this.overview.models.filter((model) => !model.video);
     // Drawing chooses among the downloaded models; the last entry leads to all the others.
     $("pictures-model").replaceChildren(...models.filter((model) => model.installed).map((model) => new Option(model.name, model.id)),
       new Option(t("pictures.more"), ""));
@@ -244,12 +317,15 @@ export class Pictures {
   }
 
   showList(running) {
-    const list = $("pictures-list"), {pictures, total = 0, done = 0} = this.song;
+    const list = $("pictures-list"), {total = 0, done = 0, kind = "image"} = this.song;
+    const pictures = this.song.pictures.filter((picture) => (picture.kind === "video") === this.video);
+    running &&= (kind === "video") === this.video;
+    $("pictures-film").hidden = !this.video || !pictures.length;
     const known = new Map([...list.children].map((tile) => [tile.dataset.name, tile]));
     const tiles = [];
     if (running) for (let i = done; i < total; i++) tiles.push(Object.assign(document.createElement("li"), {className: i === done ? "pending now" : "pending"}));
     for (const picture of pictures) tiles.push(known.get(picture.name) || this.tile(picture));
-    for (const tile of tiles) if (tile.dataset.name) {
+    for (const tile of tiles) if (tile.dataset.name && !this.video) {
       const used = tile.dataset.name === this.song.used;
       tile.classList.toggle("used", used);
       tile.querySelector(".use").setAttribute("aria-pressed", String(used));
@@ -264,11 +340,30 @@ export class Pictures {
     Object.assign(image, {src: picture.url, alt: picture.scene, loading: "lazy"});
     Object.assign(use, {type: "button", className: "use", title: t("pictures.use")});
     use.setAttribute("aria-label", `${t("pictures.use")}: ${picture.scene}`);
+    if (this.video) return this.clip(picture, {tile, use, remove});
     use.append(image, Object.assign(document.createElement("span"), {textContent: t("pictures.use")}));
     use.onclick = () => this.act(() => this.cover(`${picture.name}/use`));
-    Object.assign(remove, {type: "button", className: "remove", textContent: "×", title: t("pictures.delete")});
-    remove.setAttribute("aria-label", t("pictures.delete"));
+    this.away(remove, picture);
+    tile.append(use, remove);
+    return tile;
+  }
+
+  away(remove, picture) {
+    Object.assign(remove, {type: "button", className: "remove", textContent: "×", title: this.say("delete")});
+    remove.setAttribute("aria-label", this.say("delete"));
     remove.onclick = () => this.act(async () => { this.song = await this.ask(`/api/sessions/${this.id}/pictures/${picture.name}/delete`, {}); });
+  }
+
+  /** A clip plays while the pointer is on it, and on a click where there is none. */
+  clip(picture, {tile, use, remove}) {
+    const video = Object.assign(document.createElement("video"), {src: `${picture.url}#t=0.1`, muted: true, loop: true, playsInline: true, preload: "metadata"});
+    Object.assign(use, {type: "button", className: "use", title: picture.scene});
+    use.setAttribute("aria-label", `${t("studio.play")}: ${picture.scene}`);
+    use.append(video);
+    use.onpointerenter = ({pointerType}) => { if (pointerType === "mouse") video.play().catch(() => {}); };
+    use.onpointerleave = ({pointerType}) => { if (pointerType === "mouse") video.pause(); };
+    use.onclick = ({detail}) => { if (!detail || matchMedia("(hover:none)").matches) video.paused ? video.play().catch(() => {}) : video.pause(); };
+    this.away(remove, picture);
     tile.append(use, remove);
     return tile;
   }

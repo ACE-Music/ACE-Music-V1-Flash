@@ -1,4 +1,4 @@
-"""Draw one picture with every model of the catalog, and keep the record of what was checked.
+"""Draw one picture or clip with every model of the catalog, and keep the record of what was checked.
 
 A model is offered only with a picture somebody looked at: checks.json holds, for each one,
 the engine release and a digest of the files and settings that drew it. Changing any of them
@@ -6,7 +6,7 @@ makes the record stale, and a test fails until the model is drawn and accepted a
 
     # on a Linux or macOS computer with a GPU; weights are fetched, used and removed again
     python src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli [MODEL ...]
-    # look at WORK/out/*.jpg, then record the good ones
+    # look at WORK/out/*.jpg and *.webm, then record the good ones
     python src/tools/sdcpp/check_models.py accept WORK --device "NVIDIA H100, Vulkan" [MODEL ...]
     python src/tools/sdcpp/check_models.py status
 
@@ -28,6 +28,9 @@ CHECKS = HERE / "checks.json"
 PROMPT = ("Oil painting on canvas, thick visible brushstrokes, deep layered colour. A red umbrella on a rainy "
           "night street, warm shop windows reflected in the wet pavement. One clear subject, strong "
           "composition, plenty of depth, the picture fills the whole frame.")
+CLIP_PROMPT = ("Analogue film still with soft grain. A red umbrella on a rainy night street, warm shop windows reflected "
+               "in the wet pavement. One continuous shot. The camera pushes in slowly; the light, the air and "
+               "everything loose in the scene keep moving naturally.")
 
 
 def catalog():
@@ -50,6 +53,11 @@ def stale(book, checks):
             != (book["pin"], digest(book, model))]
 
 
+def output(book, model):
+    video = "clip" in book["families"][book["models"][model]["family"]]["settings"]
+    return f"{model}.{'webm' if video else 'jpg'}"
+
+
 def arguments(book, model, weights):
     entry = book["models"][model]
     settings = book["families"][entry["family"]]["settings"]
@@ -57,7 +65,13 @@ def arguments(book, model, weights):
     values = {part: weights / name for part, name in entry["files"].items()}
     values |= {"cfg-scale": settings["cfg"], **settings["options"], "steps": settings["steps"],
                "width": side, "height": side, "seed": 7, "prompt": PROMPT}
-    return [text for name, value in values.items() for text in (f"--{name}", str(value))]
+    flags = []
+    if clip := settings.get("clip"):
+        # As `command` in pictures.rs asks for a clip.
+        values |= {"mode": "vid_gen", "video-frames": clip["frames"], "fps": clip["fps"],
+                   "width": clip["width"], "height": clip["height"], "prompt": CLIP_PROMPT}
+        flags = ["--vae-tiling", "--diffusion-fa", "--offload-to-cpu"]
+    return flags + [text for name, value in values.items() for text in (f"--{name}", str(value))]
 
 
 def fetch(entry, target, room):
@@ -97,11 +111,11 @@ def draw(book, models, work, engine, room):
                 for name in uses[index]:
                     jobs[name].result()
                 start = time.time()
-                run = subprocess.run([engine, *arguments(book, model, weights), "--output", str(out / f"{model}.jpg")],
+                run = subprocess.run([engine, *arguments(book, model, weights), "--output", str(out / output(book, model))],
                                      capture_output=True, text=True, errors="replace", timeout=900)
                 result["seconds"] = round(time.time() - start, 1)
                 errors = [line for line in run.stdout.replace("\r", "\n").splitlines() if line.startswith("[E]")]
-                if run.returncode or not (out / f"{model}.jpg").exists():
+                if run.returncode or not (out / output(book, model)).exists():
                     result["error"] = " ".join(errors[-3:]) or f"exit code {run.returncode}"
             except Exception as error:  # one model that fails leaves the others to be drawn
                 result["error"] = str(error)
