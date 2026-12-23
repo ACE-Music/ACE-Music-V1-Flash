@@ -57,11 +57,11 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | オーディオの出力先 | コマンド |
 | --- | --- |
 | ファイル | `acemusic run "…" -o song.flac` |
-| 別の形式 | `-o song.mp3`、`-o song.wav`、または `--format mp3` |
+| 別の形式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`、または `--format mp3` |
 | パイプまたはリダイレクト | `acemusic run "…" > song.flac`、または `-o -` |
-| ライブラリのみ | ターミナルで `-o` を付けずに `run` を実行すると、曲はライブラリに保存されます。後から `export` でファイルに保存できます。 |
+| 現在のフォルダー | ターミナルで `-o` を付けずに `run` を実行すると、曲はタイトルを名前にした FLAC ファイルとして保存されます。 |
 
-オーディオは曲が完成した時点で書き出されます。生成中に聴くには、Web ページを開いて（`acemusic ps` でアドレスを確認できます）再生ボタンを押してください。
+どの曲もライブラリに残ります。オーディオは曲が完成した時点で書き出されます。生成中に聴くには、Web ページを開いて（`acemusic ps` でアドレスを確認できます）再生ボタンを押してください。
 
 `run` の実行中に Ctrl-C を押すと、その曲の生成が停止し、サービスは動作を続けます。それまでに生成された内容はライブラリに残ります。
 
@@ -108,7 +108,7 @@ acemusic run "warm R&B, female vocal" --lyrics-file words.txt --seed 42 --plan s
 
 | オプション | 意味 |
 | --- | --- |
-| `acemusic plan … -o FILE` | 計画だけを書きます。1 行に `項目: 値` を 1 つずつ書きます。オーディオのないライブラリ項目が 1 つ追加されます。`--score` や `--cover` を付けると、その楽譜も読み込みます。 |
+| `acemusic plan … -o FILE` | 計画だけを書きます。1 行に `field: value` を 1 つずつ書きます。オーディオのないライブラリ項目が 1 つ追加されます。`--score` や `--cover` を付けると、その楽譜も読み込みます。 |
 | `acemusic plan --from ID` | 作成済みの曲の計画を書きます。何も生成しません。 |
 | `--plan FILE` | ファイルにある項目を固定します。モデルに選ばせたい項目は行ごと削除します。`#` で始まる行はコメントです。`--duration` も指定すると、ファイルの値より優先されます。 |
 | `--plan-caption TEXT`, `--plan-caption-file FILE` | 計画の説明だけを置き換えます。説明を含む `--plan` とは併用できません。 |
@@ -182,7 +182,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` は、ライブラリの曲を FLAC、MP3、WAV 形式で保存します。オーディオは 48 kHz ステレオで、ラウドネスは −16 LUFS にそろえられます。形式はファイルの拡張子で決まり、`--format` を指定した場合はそちらが優先されます。生成を停止した曲も書き出せます。その場合、ファイルには生成済みの内容が保存されます。
+`export` は、ライブラリの曲を FLAC、MP3、WAV、AAC（`.m4a`）、Opus 形式で保存します。オーディオは 48 kHz ステレオで、ラウドネスは −16 LUFS にそろえられます。形式はファイルの拡張子で決まり、`--format` を指定した場合はそちらが優先されます。AAC には FFmpeg が必要です（Mac では不要）。生成を停止した曲も書き出せます。その場合、ファイルには生成済みの内容が保存されます。
 
 <a id="scores"></a>
 
@@ -267,7 +267,7 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 
 ## アートワーク
 
-`picture` は、このコンピュータの画像モデルでライブラリの曲のアートワークを描き、曲と一緒に保存します。モデルと必要な環境は[アートワーク](APP.md#artwork)をご覧ください。
+`picture` は、このコンピューターの画像モデルでライブラリの曲のアートワークを描き、曲と一緒に保存します。モデルと必要な環境は[アートワーク](APP.md#artwork)をご覧ください。
 
 ```sh
 acemusic picture --list                                # image models, their licenses and the styles
@@ -347,11 +347,15 @@ Recommended (Apple Max and Ultra class)
 | `--models DIR` | ダウンロード先のフォルダーを指定します。モデルのフォルダーとして記憶されます。 |
 | `--source huggingface\|modelscope\|auto` | ダウンロード元を指定します。`auto` は Hugging Face が応答すればそちらを使い、応答しなければ ModelScope を使います。 |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | この GPU 向けに選ばれた精度とは別の言語モデルの精度を指定します。 |
+| `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | ダウンロードする音楽モデルです。指定しなければ `flash` です。 |
+| `--sheetsage2` | [カバー](COVER.md)用の SheetSage2 と MERT もダウンロードします（非商用ライセンス）。 |
 | `--dry-run` | ダウンロード予定の内容を表示して終了します。 |
 
 ダウンロードが中断した場合は、コマンドを再実行すると中断した位置から再開します。
 
 `acemusic setup` はモデルを実行する Python 環境を準備します。`--with-drafter` を付けると、NVIDIA GPU で言語モデルを高速化するドラフトモデルも準備します。自分で環境を管理する開発者は、代わりにその環境のインタープリターを `ACEMUSIC_PYTHON` に設定します。
+
+`acemusic update` は、新しいリリースが公開されているかを GitHub に問い合わせ、インストール方法を表示します。コマンド自体は何もインストールしません。
 
 <a id="measure-speed"></a>
 
@@ -414,7 +418,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `--bits 4\|8\|16` | 言語モデルの精度です。 |
 | `--backend`, `--lm-backend` | バックエンドを自分で指定します。 |
 | `--staged` | 言語モデルの処理を最後まで実行してから、オーディオモデルを動かします。 |
-| `--quiet` | モデルのプロセスのログを画面には表示せず、曲の `logs/` フォルダーに保存します。 |
+| `--quiet` | モデルのプロセスのログを画面には表示せず、曲の `logs/` フォルダーにだけ保存します。 |
 
 <a id="environment-variables"></a>
 
@@ -429,6 +433,13 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_MODEL_REPOSITORY` | `download` で使う別のモデルリポジトリです。 |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | 2 つのモデルハブのアクセストークンとミラーです。 |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 楽譜の変換ツールです。 |
+| `ACEMUSIC_AUDIOCPP_SERVER` | 自分で用意した [audio.cpp](AUDIOCPP.md) サーバープログラムの絶対パスです。インストール済みの版の代わりに使われます。 |
+| `ACEMUSIC_SD_CLI` | [アートワーク](SDCPP.md)用に自分で用意した `sd-cli` プログラムのパスです。インストール済みの版の代わりに使われます。 |
+| `ACEMUSIC_ALLOWED_HOSTS` | リバースプロキシ向けに、サービスが追加で応答するホスト名をコンマ区切りで指定します。サービスの起動時に読み込まれます。 |
+| `ACEMUSIC_AUDIO_IPC` | `file` を指定すると、モデルのプロセス間で、共有メモリの代わりにファイルを使ってオーディオを受け渡します。共有メモリで問題が起きるコンピューター向けです。 |
+| `ACEMUSIC_LOG_LEVEL` | モデルのプロセスが出力するログの詳しさです。`DEBUG`、`INFO`（デフォルト）、`WARNING`、`ERROR` のいずれかを指定します。 |
+| `ACEMUSIC_UPDATE_URL` | 別のアップデート用マニフェストのアドレスです。ミラーやテストで使います。 |
+| `ACEMUSIC_INSTALL_DIR`, `ACEMUSIC_RELEASE_BASE_URL` | [インストールスクリプト](INSTALL.md)用です。インストール先のフォルダーと、リリースファイルのダウンロード元のアドレスを指定します。 |
 | `ACEMUSIC_LOW_VRAM`, `ACEMUSIC_SPLIT_VOCAB`, `ACEMUSIC_DECODER_HALF`, `ACEMUSIC_AUDIO_VRAM_GIB`, `ACEMUSIC_AUTO_CONFIG` | NVIDIA ランタイムのメモリ関連の設定です。[サービスガイド](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu) を参照してください。 |
 | `NO_COLOR` | 値を設定すると、どの値でも色表示が無効になります。 |
 

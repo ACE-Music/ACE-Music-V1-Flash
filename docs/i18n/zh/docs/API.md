@@ -12,6 +12,8 @@
 - [获取音频](#get-the-audio)
 - [控制歌曲](#control-a-song)
 - [乐谱与翻唱](#scores-and-covers)
+- [图片](#pictures)
+- [音乐视频](#music-videos)
 - [分轨](#stems)
 - [曲库](#library)
 - [提示词](#prompts)
@@ -26,7 +28,7 @@
 | | |
 | --- | --- |
 | 地址 | `http://127.0.0.1:23765`。如果其他程序占用了该端口，服务会依次查找下一个空闲端口，最多到 23784；`acemusic ps` 会显示当前使用的地址。 |
-| 访问范围 | 服务仅监听这台电脑上的连接，无需登录或密钥。如果要从另一台机器访问，你需要自行转发端口，例如使用 SSH 隧道。 |
+| 访问范围 | 服务仅监听这台电脑上的连接，无需登录或密钥。如果要从另一台机器访问，你需要自行转发端口，例如使用 SSH 隧道。页面通过 AudioWorklet 流式播放音频，而浏览器只在 `https` 或 `localhost` 页面上提供它：在 `localhost` 上打开的 SSH 隧道可以边生成边播放，用普通 `http` 访问其他地址时只能从缓冲区播放。 |
 | Host 与 Origin | 为了不让浏览器里的网页访问 API，服务只接受 `Host` 为 `localhost`、`127.0.0.1` 或 `[::1]`（任意端口）的请求，并拒绝 `Origin` 来自其他网站的 `POST`。`curl` 等命令行工具和 SSH 隧道（`ssh -L`）无需额外设置。反向代理须发送回环地址的 `Host`，或在服务启动时用 `ACEMUSIC_ALLOWED_HOSTS`（逗号分隔）列出自己的域名。 |
 | 方法 | `GET` 用于读取，`POST` 用于修改。不使用其他方法。 |
 | 请求体和响应体 | 除音频、图片和上传内容外，请求和响应均为 UTF-8 编码的 JSON。无字段的 `POST` 请求可使用 `{}` 或空请求体。JSON 请求大小上限为 64 kB。 |
@@ -207,22 +209,27 @@ curl -s -X POST $ACE/api/sessions -d '{
 | --- | --- | --- |
 | `caption` | 文本 | 描述歌曲的声音：风格、乐器、情绪、人声、速度 |
 | `lyrics` | 文本 | 带有 `[Verse]` 等段落标签的歌词；生成纯音乐时留空 |
-| `duration` | 秒 | 留空表示自动。ACE-Step 和 YuE2 也接受 `-1`。Flash 支持 0.08–600 秒，YuE2 支持 1–360 整秒，ACE-Step 1.5 支持 10–600 整秒，1.0 支持 10–240 整秒。 |
+| `duration` | 秒 | 省略时自动决定时长。ACE-Step 和 YuE2 也接受 `-1`。Flash 支持 0.08–600 秒，YuE2 支持 1–360 整秒，ACE-Step 1.5 支持 10–600，1.0 支持 10–240。 |
 | `yue2_cot` | 文本 | 仅原生 YuE2 使用。`full` 生成旋律与和弦，`melody` 只生成旋律，`off` 跳过 ABC。新歌默认 `full`，提供乐谱时默认 `melody`，有乐谱时不可选 `off`。 |
 | `max_duration` | 秒 | 时长上限；较小的 `max_duration` 也会限制 `duration` |
 | `seed` | 整数 | 采样随机种子。未提供或为负数时，服务会随机选取一个，并通过 `options.seed` 返回。 |
 | `abc` | 布尔值 | `true`：生成音乐前先写乐谱 |
 | `music` | 布尔值 | `false`：只生成乐谱，不生成音频 |
 | `score` | 文本 | 按提供的 ABC 乐谱生成，省去模型写谱的步骤。乐谱中的速度、调性和拍号会写入构思。 |
+| `reference_id` | 文本 | 仅 ACE-Step 1.5 使用。填入曲库中一首已完成且有音频的歌曲的完整 ID，直接根据录音翻唱。不要同时使用 `score` 和 `abc`。 |
 | `score_octaves` | -2 到 2 | 先把 `score` 的人声声部整体移动若干个八度，再按它生成，用于换一种嗓音翻唱：`1` 让女声唱男声的歌，`-1` 反过来。歌曲保存的是移动后的乐谱。 |
 | `score_semitones` | -12 到 12 | 先把整份 `score` 移调若干个半音再按它生成：调号、所有音符和和弦名一起移动。女声唱男声的歌，常见的是升四度或五度（5 或 7）。 |
 | `bpm`, `keyscale`, `timesignature` | 数值、文本、数值 | 覆盖构思中的速度、调性（`"B♭ major"`）和每小节拍数 |
+| `language` | 文本 | 演唱语言，用一个代码表示，例如 `en` 或 `ko`，会写入构思 |
+| `plan_caption` | 文本 | 用来替换模型在构思中所写描述的文本，最多 2048 个字符。音乐 token 和 DiT 都按它生成；此时 `metadata.condition.caption_source` 为 `given`。`N/A` 等占位内容和 `</think>` 等模型标记会被拒绝。 |
+| `plan_caption_prompt` | 布尔值 | `true`：构思完成后，乐谱和音乐阶段也读取 `plan_caption`，不再读取 `caption`。需要同时提供 `plan_caption`；描述、歌词及其标题合计不得超过 4096 个字符。默认为 `false`。 |
 | `streaming` | 布尔值 | Flash 默认开启流式。ACE-Step 1.5 设为 `true` 可开启流式。YuE2 和 ACE-Step 1.0 仅支持整曲生成。 |
 | `batch` | 整数 | 要开始生成的歌曲数量，随机种子依次为 `seed`、`seed + 1`、…… |
 | `concurrency` | 1 到 4 | 队列中可同时生成的新歌曲数量。默认为 1。 |
 | `workspace` | 文本 | 歌曲存入的曲库工作区 ID |
 | `sampling` | 对象 | 语言模型各阶段（`plan`、`abc`、`music`）的采样参数，例如 `{"music": {"temperature": 0.9, "top_k": 80}}`。字段包括 `temperature`、`top_k`、`top_p`、`penalty`、`window`。 |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | 依次为 DiT 求解器（`ab3`、`euler16`）、步数、引导强度、窗口衔接处重新计算的帧数，以及每次乐谱更新的小节数。默认值采用经过评测的配置。 |
+| `audiocpp_options` | 对象 | 所选 audio.cpp 模型的选项，见[命令行与 API](AUDIOCPP.md#cli-and-api) |
 
 歌曲的 `status` 为以下值之一：
 
@@ -234,6 +241,21 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `stopped` | 提前结束，已生成的内容会保留 |
 | `complete` | 已完成 |
 | `failed` | 因错误而结束；最后一个 `error` 事件会说明原因 |
+
+<a id="preview-and-edit-a-flash-plan"></a>
+
+### 预览和编辑 Flash 的构思
+
+发送描述，并设置 `"abc": false` 和 `"music": false`，不提供乐谱。这样会在曲库中创建一个没有音频的条目。读取最后一个 `metadata` 事件。
+
+要生成歌曲，再发送一个新请求，带上原来的 `caption`、歌词和实际使用的随机种子。把构思中的描述复制到 `plan_caption`，并按需设置 `language`、`bpm`、`duration`、`keyscale` 和 `timesignature`；省略的字段由 Flash 决定。将 `music` 设为 true，`abc` 可以单独选择。
+
+网页会导出一个 UTF-8 编码的 JSON 文件，其中 `format` 为 `acemusic-generation-inputs`，`version` 为 1，另有两个对象。
+
+- `options` 保存一首歌的 Flash 直接输入，包括修改过的构思字段和数字形式的随机种子。导出草稿时，会先确定随机种子并显示在表单中。
+- `runtime` 记录 `model`（`flash`）以及可用的精度、循环次数和窗口设置。导入时，这些设置仍以本机为准。启用了 LoRA 时会增加 `lora`，包含 `name`、`sha256` 和 `scale`。`lora` 缺失或为 null 表示没有适配器。
+
+导入时会先检查文件（最大 64 KiB）以及当前适配器的摘要和强度，再替换表单内容。适配器在本机的文件名可以不同。导入不会开始生成，也不会切换适配器。上传的歌曲、翻唱和自带乐谱的请求不能以这种格式导出。
 
 ### `GET /api/sessions/{id}`
 
@@ -284,13 +306,23 @@ curl -s -X POST $ACE/api/sessions -d '{
 
 ## 获取音频
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
 
-以文件形式获取歌曲：48 kHz 立体声，响度统一到 −16 LUFS。适用于已完成、已暂停或已停止的歌曲；后两种情况返回已生成的部分。歌曲尚无音频时，返回状态码 400。
+以文件形式获取歌曲：48 kHz 立体声，响度统一到 −16 LUFS。适用于已完成、已暂停或已停止的歌曲；后两种情况返回已生成的部分。歌曲尚无音频时，返回状态码 400。`/m4a` 为 AAC 格式，除 Mac 外需要 FFmpeg。
 
 ```sh
 curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 ```
+
+### `GET /api/export/formats`
+
+返回这台电脑支持的下载格式：`formats` 是一个列表，每项包含 `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`）、`media`（内容类型）、`available` 和 `reason`；`available` 为 `false` 时，`reason` 说明缺少什么，否则为 `null`。
+
+<a id="post-apiarchives-and-get-apiarchivesname"></a>
+
+### `POST /api/archives` 和 `GET /api/archives/{name}`
+
+把多首歌的音频打包成一个 ZIP。`POST` 接受 `ids`（最多 200 个歌曲 ID）和 `format`（默认 `flac`）。ZIP 准备好后才返回响应，包含下载地址 `url`、其中的歌曲数 `songs`，以及因没有音频或无法导出而略过的数量 `skipped`。ZIP 在一小时内可以下载。
 
 ### `GET /api/sessions/{id}/pcm?start=S&end=E`
 
@@ -394,7 +426,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?finish=N` | N 个字节全部到齐后发布视频，返回 `{"video": N}` |
 | `POST /api/sessions/{id}/video?cancel=1` | 丢弃未完成的视频，之前导出的保留 |
 | `GET /api/sessions/{id}/video` | 最近一次导出的 MP4 文件 |
-| `GET /api/sessions/{id}/video?info=1` | `{"video": 字节数}`；没有时为 `null` |
+| `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`，其中 `bytes` 是文件的字节数；没有时为 `null` |
 
 <a id="stems"></a>
 
@@ -486,7 +518,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 ### `POST /api/sessions/{id}/song`
 
-修改歌曲的曲库条目：可更新 `title`、`rating`（1 表示喜欢，−1 表示不喜欢，0 表示均未选择）和 `workspace` 中的任意字段；对于上传的歌曲，还可更新 `caption` 和 `lyrics`。返回更新后的条目。
+修改歌曲的曲库条目：可更新 `title`、`rating`（1 表示喜欢，−1 表示不喜欢，0 表示均未选择）、`workspace` 和 `comment`（听者的备注，最多 4000 个字符；空字符串或 `null` 会删除备注）中的任意字段；对于上传的歌曲，还可更新 `caption` 和 `lyrics`。返回更新后的条目。有备注的歌曲，在 `GET /api/sessions/{id}` 中以 `song.comment` 返回，在曲库列表中以 `comment` 返回；曲库搜索（`q`）也会匹配备注。
 
 ```sh
 curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "rating": 1}'
@@ -550,11 +582,11 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 ## 设置
 
-<a id="get-apisettings-and-post-apisettings"></a>
-
 ### `GET /api/models/installed`
 
 在本机检查当前模型目录。`flash`、`step10` 和 `yue2` 返回是否可用。`step15` 列出已安装的 `[LM, DiT, VAE]` 组合。
+
+<a id="get-apisettings-and-post-apisettings"></a>
 
 ### `GET /api/settings` 和 `POST /api/settings`
 
@@ -573,6 +605,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ### `GET /api/desktop` 和 `POST /api/desktop`
 
 `{"close_to_tray": true}`：是否在关闭桌面窗口时将其隐藏到托盘。保存此设置不会重启服务。
+
+<a id="get-apiupdate-and-post-apiupdate"></a>
 
 ### `GET /api/update` 和 `POST /api/update`
 
@@ -617,7 +651,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 | 状态码 | 情况 |
 | --- | --- |
 | 400 | 请求有误，或 `POST` 中指定的歌曲不存在 |
-| 403 | `Host` 不是回环地址，或 `POST` 来自其他网站的页面（见[基础说明](#基础说明)） |
+| 403 | `Host` 不是回环地址，或 `POST` 来自其他网站的页面（见[基础说明](#basics)） |
 | 404 | `GET` 中指定的歌曲不存在（`{"error": "unknown session or range"}`），或路径不属于 API（此时返回 HTML 页面） |
 | 409 | 需要 SheetSage2，但尚未安装 |
 | 502 | 处理请求时模型进程发生故障 |

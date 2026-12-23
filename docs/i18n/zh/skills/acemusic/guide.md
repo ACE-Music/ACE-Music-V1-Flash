@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等），以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
+description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等）、为歌曲画封面，以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
 metadata:
   version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -22,11 +22,11 @@ metadata:
 
 1. 检查命令：`acemusic --version`。如果找不到命令，请安装原生 CLI 或桌面发行版；仅安装 Python 包不会安装这个命令。开发者可用 `cargo build --release --locked` 构建。参见仓库 README 和[服务配置](references/service.md)。
 2. 检查服务和模型：`acemusic ps --json`。`"readiness": "ready"` 表示可以开始生成歌曲；`"running": false` 表示下次生成时会启动本地服务。如果加载失败，请查看 `~/.config/acemusic/service.log`。
-3. 模型和音频目录按以下优先级确定：命令行选项（`service start --models DIR --out DIR`，或前台运行的 `serve`）、已保存的设置、默认值。从源码检出的项目默认使用 `models/` 和 `outputs/`；通过软件包安装时使用 `~/.local/share/acemusic/`。没有权重，服务就无法生成；目前安装过程尚不包含模型下载。
+3. 模型和音频目录按以下优先级确定：命令行选项（`service start --models DIR --out DIR`，或前台运行的 `serve`）、已保存的设置、默认值。从源码检出的项目默认使用 `models/` 和 `outputs/`；通过软件包安装时使用 `~/.local/share/acemusic/`。没有权重，服务就无法生成：`acemusic download` 会下载这台电脑要加载的权重（`--dry-run` 列出要下载的内容和大小）。仓库 README 中的一行安装命令会自动运行 `setup` 和 `download`。
 
 有关模型选择、精度、端口、启动失败或内存占用，请阅读[服务指南](references/service.md)。`serve` 可通过 `--target`、`--drafter`、`--dit` 和 `--decoder` 分别指定路径；`run` 使用已运行服务加载的模型。启动另一个服务前，先检查现有服务：每个服务都会各自加载一份模型。安装此技能只会提供使用说明，CLI 和权重需另外安装。
 
-安装后的 `acemusic` 可执行程序及其 `serve` 命令由 Rust 实现。Python 仍负责模型、超参数和音频计算。服务将记录保存在 JSON/JSONL 文件中，无需数据库。有关模型选择、查找解释器和故障恢复，请阅读[服务配置](references/service.md)。安装此技能会提供使用说明；程序和模型依赖需单独安装。构建原生程序需要 Rust，使用预编译客户端则无需安装 Rust。`acemusic setup` 会使用已有的兼容 uv，或安装一份专用副本，然后准备共享的 Python 环境，期间不加载模型。桌面端使用相同的配置代码。首次配置需要联网；模型需另行准备。该命令安装的是 NVIDIA CUDA 环境，因此在 AMD GPU 上会停止，并提示使用 `ACEMUSIC_PYTHON`：这类机器需要手动配置 ROCm 环境（Windows 参见仓库 README 的 *在 Windows 上使用 AMD GPU* 一节，Linux 参见 ROCm vLLM 命令）。
+安装后的 `acemusic` 可执行程序及其 `serve` 命令由 Rust 实现。Python 仍负责模型、超参数和音频计算。服务将记录保存在 JSON/JSONL 文件中，无需数据库。有关模型选择、查找解释器和故障恢复，请阅读[服务配置](references/service.md)。安装此技能只提供使用说明；程序需单独安装，然后运行 `acemusic setup` 和 `acemusic download`。构建原生程序需要 Rust，使用预编译客户端则无需安装 Rust。`acemusic setup` 会使用已有的兼容 uv，或安装一份专用副本，然后准备共享的 Python 环境，期间不加载模型。桌面端使用相同的配置代码。首次配置需要联网。配备 NVIDIA GPU 时安装 CUDA 环境，在配备 AMD GPU 的 Linux 上安装 ROCm 版 vLLM。在配备 AMD GPU 的 Windows 上，它会停止并提示使用 `ACEMUSIC_PYTHON`：这类机器需要手动配置 ROCm 环境（见仓库 `docs/INSTALL.md` 的*在 Windows 上使用 AMD GPU* 一节）。
 
 <a id="make-a-song"></a>
 
@@ -39,12 +39,13 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 描述用于指定风格、乐器、情绪、人声和速度。歌词使用 `[Verse]`、`[Chorus]`、`[Bridge]` 等段落标签；生成纯音乐时不提供歌词。
 - `--duration` 设置目标时长，单位为秒。超过 600 的值按 600 处理。不指定时由模型决定。模型可能会比要求的时长稍早结束歌曲。
-- `-o` 指定文件及其格式（`.flac`、`.mp3`、`.wav`）。不指定 `-o` 时，如果标准输出被重定向，音频本身会写入标准输出（`acemusic run "…" > song.flac`）；如果在终端中运行，文件会以歌曲标题命名。
+- `-o` 指定文件及其格式（`.flac`、`.mp3`、`.wav`、AAC 用 `.m4a`、`.opus`）。不指定 `-o` 时，如果标准输出被重定向，音频本身会写入标准输出（`acemusic run "…" > song.flac`）；如果在终端中运行，文件会以歌曲标题命名。
 - 缺少灵感，或用户想要演示时：`acemusic examples` 可列出 200 条示例提示词（可用 `--language ja`、`--style jazz` 筛选），`acemusic run --example 042 -o demo.flac` 可使用其中一条；同时提供的描述或歌词会替换示例中的对应内容。
 - 用户想保留的提示词：用 `acemusic prompt save "description" --lyrics-file words.txt --name "…"` 保存（网页的提示词库也会显示），用 `acemusic examples --mine` 列出，用 `acemusic run --example m1a2b3c` 使用，用 `acemusic prompt rm m1a2b3c` 删除。
 - `--seed N` 设置采样随机种子。能否复现还取决于模型权重、后端、精度和并发情况；并发生成的一组歌曲不会复现各首单独生成时的 token 序列。`--abc` 会先生成乐谱（ABC 记谱法），再生成音乐。
 - 歌曲有乐谱时，保存音频也会保存同名的 `.abc` 文件。可用 `--score-format midi` 或 `--score-format musicxml` 选择其他格式，或用 `--score-output FILE` 指定单独的保存路径。这些选项只选择导出格式；需要生成乐谱时，仍要保留 `--abc`。MIDI/MusicXML 需要可选的转换器，参见[乐谱导出](references/workflows.md#score-exports)。
 - `--json` 结果包含 `id`、`title`、`seconds`、`file`、`format`、`plan`（模型构思中的速度、调性、拍号和时长）和 `seed`。保留 `id`，供后续命令使用；也可使用 ID 的前 8 个字符或完整、准确的歌曲标题。
+- 想在生成音乐前修改构思：`acemusic plan "description" --lyrics-file words.txt --seed N -o song.plan.yaml` 会写出构思（并在曲库中留下一个没有音频的条目），用户修改后，再用 `acemusic run "description" --lyrics-file words.txt --seed N --plan song.plan.yaml` 按它生成。`--plan-caption "…"` 只替换构思中的描述；加上 `--plan-caption-prompt`，乐谱和音乐阶段也会读取它，而不是原来的描述。
 - 保存乐谱文件时，结果还会包含 `score_file` 和 `score_format`。将音频和乐谱这两个路径都提供给用户。歌曲没有乐谱时，不会添加乐谱相关字段。
 
 生成耗时取决于设备、精度、乐谱和渲染模式。估计等待时间时，请参考仓库后端指南中实测过的配置。
@@ -65,17 +66,19 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## 将歌曲分离为分轨
 
-`acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
+`acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
 
 JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨。
 
-工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
+工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），识别人声的歌词（`…/lyrics`，`qwen3-asr` 或 `qwen3-asr-small`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
 
 <a id="draw-artwork-for-a-song"></a>
 
 ## 为歌曲画封面
 
-`acemusic picture ID -o covers/ --use --json` 用这台电脑上的画图模型画四张图，保存下来，并把第一张用作歌曲封面。`acemusic picture --list` 列出模型、许可和风格；`acemusic picture --install flux2-klein` 下载一个模型（5.3 GB），请先征得用户同意。风格和画面会根据歌曲选择；想自己决定时，先看歌词，再传入 `--style` 和 `--scene "用英文写的画面"`。写一个明确的主体，不要让图上出现文字，模型写出来会有错字。`--shape wide` 或 `tall` 用于音乐视频。生成歌曲时，画图会等着。
+`acemusic picture ID -o covers/ --use --json` 用这台电脑上的画图模型画四张图，保存下来，并把第一张用作歌曲封面。`acemusic picture --list` 列出约六十个画图模型及其许可，还有可用的风格；`acemusic picture --install flux2-klein` 下载一个模型（5.3 GB），请先征得用户同意。风格和画面会根据歌曲选择；想自己决定时，先看歌词，再传入 `--style` 和 `--scene "what to draw, in English"`（用英文描述画面）。写一个明确的主体，不要让图上出现文字，模型写出来会有错字。`--shape wide` 或 `tall` 用于音乐视频。生成歌曲时，画图会等着。
+
+Spin（一首接一首的新歌）和音乐视频在网页中制作，没有对应的命令。
 
 <a id="change-or-reuse-songs"></a>
 
@@ -93,6 +96,7 @@ JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、
 | 为上传的歌曲填写描述或歌词 | `acemusic edit ID --description "…" --lyrics-file words.txt` |
 | 暂停、继续、停止当前歌曲的生成 | `acemusic pause`、`acemusic resume ID -o song.flac`、`acemusic stop` |
 | 查看服务正在做什么 | `acemusic ps --json` |
+| 查看是否发布了新版本 | `acemusic update --json` |
 | 在所选后端上用四首歌曲测速 | `acemusic profile --json -o report.json` |
 | 在所选后端上比较精度、流式生成和 AR 并发 | `acemusic profile --full --json` |
 | 获取或比较测速报告 | `acemusic profile --list` 或 `acemusic profile --show latest --compare ID --json` |

@@ -57,11 +57,11 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | 音频输出位置 | 命令 |
 | --- | --- |
 | 文件 | `acemusic run "…" -o song.flac` |
-| 其他格式 | `-o song.mp3`、`-o song.wav`，或 `--format mp3` |
+| 其他格式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`，或 `--format mp3` |
 | 管道或重定向 | `acemusic run "…" > song.flac`，或 `-o -` |
-| 仅保存在曲库中 | 在终端中运行 `run` 时，不加 `-o` 会将歌曲保存在曲库中；之后可用 `export` 保存到文件 |
+| 当前文件夹 | 在终端中运行 `run` 时不加 `-o`，会将歌曲保存为以标题命名的 FLAC 文件 |
 
-歌曲完成后才会写出音频。要边生成边听，打开网页（`acemusic ps` 会输出地址），然后点击播放。
+每首歌也都会保存在曲库中。歌曲完成后才会写出音频。要边生成边听，打开网页（`acemusic ps` 会输出地址），然后点击播放。
 
 在 `run` 运行期间按 Ctrl-C 会停止生成这首歌，服务仍会继续运行。已生成的部分保留在曲库中。
 
@@ -108,7 +108,7 @@ acemusic run "warm R&B, female vocal" --lyrics-file words.txt --seed 42 --plan s
 
 | 选项 | 含义 |
 | --- | --- |
-| `acemusic plan … -o FILE` | 只写出计划，每行一个 `字段: 值`。它仍会在曲库中添加一个没有音频的条目。带 `--score` 或 `--cover` 时也会读取该乐谱。 |
+| `acemusic plan … -o FILE` | 只写出计划，每行一个 `field: value`（字段: 值）。它仍会在曲库中添加一个没有音频的条目。带 `--score` 或 `--cover` 时也会读取该乐谱。 |
 | `acemusic plan --from ID` | 写出已有歌曲的计划，不生成任何内容。 |
 | `--plan FILE` | 固定文件中的字段。删除某一行即可让模型自行决定该字段；以 `#` 开头的行是注释。同时给出 `--duration` 时，它优先于文件中的值。 |
 | `--plan-caption TEXT`, `--plan-caption-file FILE` | 只替换计划中的描述。不能与自带描述的 `--plan` 同时使用。 |
@@ -182,7 +182,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` 将曲库中的歌曲保存为 FLAC、MP3 或 WAV 文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
+`export` 将曲库中的歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）或 Opus 文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。除 Mac 外，AAC 需要 FFmpeg。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
 
 <a id="scores"></a>
 
@@ -347,11 +347,15 @@ Recommended (Apple Max and Ultra class)
 | `--models DIR` | 下载目标文件夹；程序会将其记为模型文件夹 |
 | `--source huggingface\|modelscope\|auto` | 下载来源。设为 `auto` 时，优先使用能正常响应的 Hugging Face，否则使用 ModelScope。 |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | 指定其他语言模型精度，替代为当前 GPU 自动选择的精度 |
+| `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | 要下载的音乐模型；未指定时为 `flash` |
+| `--sheetsage2` | 同时下载[翻唱](COVER.md)所需的 SheetSage2 和 MERT（非商用许可） |
 | `--dry-run` | 显示将要下载的内容后退出 |
 
 下载中断后，再次运行命令会从中断处继续。
 
 `acemusic setup` 准备模型运行所需的 Python 环境。加上 `--with-drafter` 还会准备草稿模型，用于加速 NVIDIA GPU 上的语言模型。自行管理环境的开发者可将 `ACEMUSIC_PYTHON` 设为自己环境中的 Python 解释器路径。
+
+`acemusic update` 会向 GitHub 查询是否发布了新版本，并显示安装方法。它自身不会安装任何内容。
 
 <a id="measure-speed"></a>
 
@@ -429,6 +433,13 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_MODEL_REPOSITORY` | 为 `download` 指定其他模型仓库 |
 | `HF_TOKEN`、`HF_ENDPOINT`、`MODELSCOPE_API_TOKEN`、`MODELSCOPE_DOMAIN` | 两个模型平台的访问令牌和镜像地址 |
 | `ACEMUSIC_ABC2MIDI`、`ACEMUSIC_ABC2XML` | 乐谱转换工具 |
+| `ACEMUSIC_AUDIOCPP_SERVER` | 你自己的 [audio.cpp](AUDIOCPP.md) 服务器程序的绝对路径；设置后不使用已安装的版本 |
+| `ACEMUSIC_SD_CLI` | 你自己的 `sd-cli` 程序的路径，用于[画封面](SDCPP.md)；设置后不使用已安装的版本 |
+| `ACEMUSIC_ALLOWED_HOSTS` | 服务额外接受的主机名，用逗号分隔，供反向代理使用；在服务启动时读取 |
+| `ACEMUSIC_AUDIO_IPC` | 设为 `file` 时，模型进程之间用文件传递音频，不用共享内存；适用于共享内存有问题的电脑 |
+| `ACEMUSIC_LOG_LEVEL` | 模型进程的日志详细程度：`DEBUG`、`INFO`（默认）、`WARNING` 或 `ERROR` |
+| `ACEMUSIC_UPDATE_URL` | 其他更新清单的地址，用于镜像或测试 |
+| `ACEMUSIC_INSTALL_DIR`、`ACEMUSIC_RELEASE_BASE_URL` | 供[安装脚本](INSTALL.md)使用：安装目标文件夹，以及下载发布文件的地址 |
 | `ACEMUSIC_LOW_VRAM`、`ACEMUSIC_SPLIT_VOCAB`、`ACEMUSIC_DECODER_HALF`、`ACEMUSIC_AUDIO_VRAM_GIB`、`ACEMUSIC_AUTO_CONFIG` | NVIDIA 运行时的内存相关开关；见[服务指南](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu) |
 | `NO_COLOR` | 设为任意值即可关闭彩色输出 |
 

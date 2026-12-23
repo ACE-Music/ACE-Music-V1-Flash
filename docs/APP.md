@@ -116,6 +116,8 @@ The song appears in the library and becomes the current song. The model first wr
 
 **Spin**, the card right under **Songs**, keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model and nothing else.
 
+<p align="center"><img src="images/spin-page.jpg" width="900" alt="A song playing in Spin: the ingredients in the middle, the songs played so far on the left, everything that can be added on the right"></p>
+
 1. Pick a disc to start from, or **New Spin** to choose the ingredients yourself. To start from a song you already have, press **Spin** on that song.
 2. The ingredients are in the middle of the player. Tap one to change it, or slide along it for more or less of it. **Add** brings in genres, instruments, lyrics and music from your library; type anything that is not in the list.
 3. A change never touches the song that is playing. The next song is written from the new mix right away, and **Next song** takes you to it.

@@ -1,6 +1,12 @@
+<a id="image-models-with-sdcpp"></a>
+
 # 用 sd.cpp 运行图像模型
 
+[English](../../../SDCPP.md) · 简体中文 · [日本語](../../ja/docs/SDCPP.md) · [한국어](../../ko/docs/SDCPP.md)
+
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 在你的电脑上为歌曲画[封面](APP.md#artwork)和音乐视频的画面。它是可选的，用法和 [audio.cpp 后端](AUDIOCPP.md)一致：模型在同一个模型库里，多个版本可以并存，没有你的操作就不会更新。
+
+<a id="choose-a-model"></a>
 
 ## 选择模型
 
@@ -17,7 +23,7 @@ acemusic picture --install flux2-klein
 
 ## 更新和回退
 
-ACE Music 推荐一个和这些模型一起测试过的引擎版本。想换别的版本，打开「设置 → 高级 → sd.cpp 版本」，点「检查新版本」，或者在终端里：
+ACE Music 推荐一个和这些模型一起测试过的引擎版本。想换别的版本，打开「设置 → 高级 · 推理后端 → sd.cpp 版本」，点「检查新版本」，或者在终端里：
 
 ~~~sh
 acemusic picture --engines                       # installed and newest published versions
@@ -27,6 +33,8 @@ acemusic picture --engine master-1288-addada6    # install it if needed, then dr
 新版本是 GitHub 上的官方发布，会用 GitHub 公布的 SHA-256 校验。它和其他版本并排装在 `~/.local/share/acemusic/sdcpp/`，选中之后才会使用。想退回去，选原来的版本即可。只有你要求时，应用才会查询新版本。
 
 也可以用自己编译的版本：把带有 `sd-cli` 和依赖库的文件夹放进这个目录，它就会出现在列表里。`ACEMUSIC_SD_CLI=/path/to/sd-cli` 则只用指定的程序，不看列表。
+
+<a id="add-your-own-model"></a>
 
 ## 添加自己的模型
 
@@ -47,6 +55,8 @@ sd.cpp 能画图的模型都可以加进来。把权重放进模型目录的 `sd
 `files` 用 sd.cpp 对各部分的叫法：单文件模型用 `model`，否则用 `diffusion-model`，再配上 `llm`、`vae`、`clip_l`、`clip_g`、`t5xxl`、`tokenizer` 或 `llm_vision`。没有 `like` 时，`steps` 和 `cfg` 必填，请照模型主页填写。可选字段有 `license`、`side`（为小图训练的模型填 512），以及 `options`，里面可以写 `sampling-method`、`scheduler`、`sigmas`、`flow-shift`、`guidance`、`extra-sample-args`、`linear-scale` 或 `attn-scale`。配方用不了时，同样的位置会显示原因。
 
 有些显卡计算量化权重时会溢出，画出全黑或全白的图。ACE Music 发现图是空的，会把 `linear-scale` 和 `attn-scale` 设为 `"0.0078125"` 再画一次。如果你的模型是颜色错乱，请在它的 `options` 里写上这两项。
+
+<a id="the-catalog"></a>
 
 ## 模型目录
 
