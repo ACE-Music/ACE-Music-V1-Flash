@@ -532,6 +532,8 @@ Options:
       --use                Make the first picture the song's artwork
       --list               List image models, their licenses and the styles
       --install <install>  Download an image model by ID
+      --engines            List the installed sd.cpp versions and the newest published ones
+      --engine <engine>    Draw with this sd.cpp version from now on, installing it when it is missing
       --cancel             Stop drawing for this song
   -h, --help               Print help
 

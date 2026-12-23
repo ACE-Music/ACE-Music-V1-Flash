@@ -328,9 +328,36 @@ test('Setup installs picture models with their engine, and they never start the 
   // A licence condition is said as soon as the model is chosen.
   page.$('flux3-klein').checked = true;
   page.showModels();
-  assert.deepEqual(notes, ['FLUX.3 · models.sd.revenue-5m']);
+  assert.deepEqual(notes, ['FLUX.3 · models.terms.revenue-5m']);
   // Pictures alone can be downloaded, but there is nothing to start with.
   page.$('flash').checked = false;
   assert.equal(vm.runInContext('nothingChosen()', page), false);
   assert.equal(page.$('begin').disabled, true);
+});
+
+test('sd.cpp models share the library, its filters and its search with audio.cpp', () => {
+  const page = setup();
+  const card = { family: 'flux2-klein', title: 'FLUX.2 klein 4B', variant: 'Q4', name: 'FLUX.2 klein 4B · Q4', tags: ['photo', 'art'],
+    steps: 4, size: 5e9, license: 'Apache-2.0', ranking: { source: 'huggingface', likes: 16000, released: '2026-01-14', commercial: 'yes' } };
+  page.onboarding.pictures = { pin: 'master-1', supported: true, models: { 'flux2-klein': card } };
+  const [[id, shown]] = vm.runInContext('pictureCards()', page);
+  assert.deepEqual([id, shown.label, shown.backend], ['flux2-klein', 'FLUX.2 klein 4B Q4', 'sd.cpp']);
+  assert.deepEqual([...page.usesOf(shown)], ['artwork']);
+  assert.deepEqual([...page.capabilitiesOf(shown)], ['fast', 'photo', 'art']);
+  const picture = { uses: ['artwork'], caps: ['photo'], langs: [], text: 'flux.2 klein sd.cpp', ranking: card.ranking, variants: [[id, shown]] };
+  const speech = { uses: ['speech'], caps: [], langs: [], text: 'kokoro audio.cpp', ranking: { source: 'huggingface', likes: 900 }, variants: [['kokoro', {}]] };
+  page.rankPopularity([picture, speech]);
+  assert.deepEqual([picture.hot, speech.hot], [1, 1], 'image models do not push audio models down by their likes');
+  const filters = vm.runInContext('filters', page);
+  const found = () => [picture, speech].map(family => page.familyMatches(family));
+  filters.uses.add('artwork');
+  assert.deepEqual(found(), [true, false]);
+  filters.uses.clear();
+  filters.query = 'sd.cpp';
+  assert.deepEqual(found(), [true, false]);
+  filters.query = '';
+  filters.local = true;
+  page.inspection.pictures = ['flux2-klein'];
+  assert.deepEqual(found(), [true, false], 'a downloaded picture model counts as downloaded');
+  filters.local = false;
 });
