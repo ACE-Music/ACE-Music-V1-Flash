@@ -183,8 +183,13 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         300_000_000
     } else if path.ends_with("/stems/references") {
         50_000_000
-    } else if path.ends_with("/video") {
+    } else if path.ends_with("/video/edit") {
+        super::visuals::EDIT_LIMIT
+    } else if path.ends_with("/video") || path.ends_with("/video/media") {
         super::visuals::PIECE_LIMIT
+    } else if path.ends_with("/pictures") {
+        // Pictures to begin and end clips with can come with the request.
+        20_000_000
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
         usize::MAX
@@ -297,6 +302,7 @@ fn dispatch(
     let data = if method == "POST"
         && !path.ends_with("/cover")
         && !path.ends_with("/video")
+        && !path.ends_with("/video/media")
         && !path.ends_with("/stems/references")
         && path != "/api/library/upload"
     {
@@ -338,6 +344,19 @@ fn dispatch(
                 }
             }
             json!({"accepted":true})
+        }
+        ("GET", "/api/logs") => {
+            super::logs::recent(app, query.get("errors").is_some_and(|v| v == "1"))?
+        }
+        ("GET", "/api/logs/export") => {
+            return Ok(Reply {
+                status: 200,
+                media: "text/plain; charset=utf-8".into(),
+                body: super::logs::export(app)?.into_bytes(),
+                file: None,
+                remove: false,
+                download: Some("attachment; filename=\"acemusic-log.txt\"".into()),
+            });
         }
         ("GET", "/api/profile/options") => {
             if app.profiles.lock().unwrap().active() {
@@ -392,6 +411,8 @@ fn dispatch(
         ("GET", path) if path.starts_with("/api/archives/") => {
             return super::archive::get(app, &path["/api/archives/".len()..]);
         }
+        ("GET", "/api/assistants") => super::assistants::state()?,
+        ("POST", "/api/assistants") => super::assistants::change(&data)?,
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
         ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
@@ -431,7 +452,8 @@ fn dispatch(
         }
         // Lets a client tell this service from another program on the same port.
         ("GET", "/api/identity") => {
-            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION")})
+            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION"),
+                   "build": acemusic::address::BUILD})
         }
         ("GET", "/api/service/config") => {
             // Keep /api/info's existing contract intact. This read-only endpoint
@@ -937,9 +959,18 @@ fn session_route(
         ("GET", "visuals") => {
             return super::visuals::model_data(app, id, job.checkpoint.as_deref(), job.elapsed);
         }
+        ("POST", "video") if query.contains_key("run") => super::visuals::tell(query),
         ("POST", "video") => super::visuals::receive(&directory, query, body)?,
+        ("POST", "video/media") => super::visuals::receive_media(&directory, query, body)?,
+        ("GET", "video/media") => return super::visuals::media(&directory, query),
+        ("GET", "video/edit") => json!({"edit": super::visuals::edit(&directory)}),
+        ("POST", "video/edit") => super::visuals::save_edit(&directory, &data)?,
         ("GET", "video") if query.contains_key("info") => {
-            json!({"video": super::visuals::exported(&directory)})
+            let mut info = json!({"video": super::visuals::exported(&directory)});
+            if let Some(run) = query.get("run") {
+                info["making"] = super::visuals::making(run);
+            }
+            info
         }
         ("GET", "video") => {
             let mut reply = super::visuals::film(&directory)?;
@@ -1139,6 +1170,8 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "visuals"
                     | "video"
                     | "encode"
+                    | "video/media"
+                    | "video/edit"
             ) =>
         {
             (id, action)

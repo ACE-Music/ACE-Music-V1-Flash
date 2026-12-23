@@ -11,6 +11,9 @@ pub const DEFAULT_PORT: u16 = 23765;
 /// How many ports from the default one a service without a given port may try.
 pub const PORT_SPAN: u16 = 20;
 
+/// The sources this program was built from, page included. Two builds of one version differ.
+pub const BUILD: &str = env!("ACEMUSIC_BUILD");
+
 pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }

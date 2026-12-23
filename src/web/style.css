@@ -76,7 +76,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
    At 1200px and below the star is an icon and the model chip is its coloured lamp (its state
    is read in the chip's menu), so every language keeps one row down to a 1000px window. */
 @media (max-width:1200px) {
-  .outside,.star span { display:none }
+  .star span { display:none }
   #model-state { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
   .top .model summary { gap:0 }
 }
@@ -114,12 +114,7 @@ body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 #model-readiness { color:var(--dim); font-size:12.5px; overflow-wrap:anywhere }
 .model[data-state=failed] #model-readiness { color:var(--alarm) }
 .top-right { margin-inline-start:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
-/* Below 1500px the bar hides the run state while it is only "idle" and tightens its gaps; below
-   1340px the model chip also drops its detail (precision, core passes, window), so the longer
-   translations still fit on one row at the default 1280px window. */
-@media (max-width:1340px) { .model-parts { display:none } }
 @media (max-width:1500px) {
-  .run-state[data-state=idle] { display:none }
   .top { column-gap:14px }
   .top-right { gap:10px }
 }
@@ -151,7 +146,9 @@ summary::-webkit-details-marker { display:none }
 /* Panels */
 .shell { display:grid; grid-template-columns:minmax(340px,1.25fr) minmax(300px,1.1fr) minmax(320px,.95fr); gap:12px; padding:10px 12px; min-height:0 }
 .shell > section { min-width:0; min-height:0; overflow:auto; padding:24px; background:var(--surface); border-radius:var(--r-panel); scrollbar-width:thin; scrollbar-color:var(--line) transparent }
-.history { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr) auto; gap:14px }
+.history { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto minmax(0,1fr) auto; gap:14px }
+#history-list { grid-row:4 }
+#history-status { grid-row:5 }
 .history .section-head { margin-bottom:0; flex-wrap:wrap; row-gap:6px }
 /* The song alone, across the window. */
 .song-full .shell { grid-template-columns:minmax(0,1fr) }
@@ -256,8 +253,6 @@ form { display:grid; gap:18px }
 #plan-fields .hint { margin:0 }
 #plan-fields .switch { white-space:normal; justify-content:space-between }
 #sampling-reset { white-space:normal; height:auto; text-align:start }
-#input-files { gap:4px }
-#input-files .quiet { height:auto; padding:4px 0; font-size:12px; white-space:normal }
 #plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
 /* Groups in the advanced settings: a quiet heading under a hairline. */
 .advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
@@ -356,7 +351,6 @@ form { display:grid; gap:18px }
 .song-byline { grid-column:2; align-self:start; display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; font-size:13px }
 #song-source { min-width:0; display:flex }
 #seed:empty { display:none }
-.song-head .song-actions { grid-column:1/-1; margin-top:12px }
 /* The song's rating shows only once given, as a quiet mark; rating itself is done in the
    library and the player bar. */
 .song-head .rate[aria-pressed=false] { display:none }
@@ -365,15 +359,28 @@ form { display:grid; gap:18px }
 .cover-button { height:auto; padding:0; background:transparent; border-radius:var(--r-card); line-height:0 }
 #song-cover { width:112px; height:112px; border-radius:var(--r-card); object-fit:cover; background:#000 }
 #frontier { font-size:12px }
-.listening-tools:has(#frontier:empty):has(#native-player[hidden]) { display:none }
+.listening-tools:has(#frontier:empty):not(:has(#native-player[open])) { display:none }
 .listening-tools { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px }
+#native-player:not([open]) { display:none }
 #native-player { font-size:12px; color:var(--dim); min-width:0; max-width:100% }
 #native-player summary { cursor:pointer }
 #native-audio { display:block; margin-top:8px; width: min(300px, 100%) }
 .song-name { display:grid; gap:6px; min-width:0 }
 #song-title { height:auto; background:transparent; border-color:transparent; padding:2px 8px; margin-left:-8px; font-size:20px; font-weight:700; border-radius:10px; text-overflow:ellipsis }
 #song-title:hover,#song-title:focus { background:#000; border-color:var(--line) }
-.song-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+/* The library's name, upload, workspace and menu stay on one line; a long workspace name gives way. */
+.history > .section-head { flex-wrap:nowrap }
+.history > .section-head > * { flex:none }
+.history > .section-head > #upload-song { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.history > .section-head > #workspace { flex:0 100000 auto; min-width:92px; width:auto; text-overflow:ellipsis }
+/* What one does with a song: the four common things as equal tiles, the rest behind More. */
+.song-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(60px,1fr)); gap:6px }
+.tile { display:grid; align-content:center; justify-items:center; gap:5px; width:100%; min-width:0; min-height:58px; height:100%; padding:6px 0; border-radius:var(--r-field); background:var(--raised); color:var(--text); font-size:11.5px; text-decoration:none; cursor:pointer }
+.tile:not(:disabled):hover { background:var(--hover) }
+/* A longer label takes a second line instead of losing its end. */
+.tile span { max-width:100%; line-height:1.15; text-align:center; white-space:normal; overflow-wrap:break-word }
+.tile svg,.menu svg,.settings-nav svg,#problem svg { flex:none; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.song-actions .menu > summary { display:grid; min-height:58px; height:100%; padding:6px 0; border-radius:var(--r-field); font-size:11.5px }
 .rate { display:inline-grid; place-items:center; width:var(--h-tool); height:var(--h-tool); padding:0; color:var(--dim) }
 .rate[aria-pressed=true] { background:var(--text); color:#000 }
 #song-dislike svg,#bar-dislike svg,.rate[data-value="-1"] svg { transform:rotate(180deg) }
@@ -386,9 +393,13 @@ button svg { pointer-events:none }
 .menu > summary { display:flex; align-items:center; height:var(--h-field); cursor:pointer; padding:0 16px; border-radius:999px; background:var(--raised); color:var(--text); font-size:13px }
 .menu > summary:hover { background:var(--hover) }
 .menu > summary::-webkit-details-marker { display:none }
-.menu-items { position:absolute; z-index:6; right:0; top:calc(100% + 6px); min-width:220px; display:grid; gap:2px; padding:8px; background:var(--raised); border-radius:var(--r-card); box-shadow:0 18px 40px rgba(0,0,0,.6) }
+.menu-items { position:absolute; z-index:6; inset-inline-end:0; top:calc(100% + 6px); min-width:220px; display:grid; gap:2px; padding:8px; background:var(--raised); border-radius:var(--r-card); box-shadow:0 18px 40px rgba(0,0,0,.6) }
 .menu-items button { background:transparent; text-align:start; border-radius:10px }
 .menu-items label { display:flex; align-items:center; gap:8px; padding:8px 10px; color:var(--text); font-size:14px }
+.menu-items button { display:flex; align-items:center; gap:10px }
+.menu-items hr,.settings-nav hr { width:calc(100% - 20px); margin:5px 10px; border:0; border-top:1px solid #3a3a3a }
+.menu > summary.glyph { width:var(--h-tool); height:var(--h-tool); padding:0; justify-content:center; background:transparent; color:var(--dim) }
+.menu > summary.glyph:hover,.menu[open] > summary.glyph { background:var(--raised); color:var(--text) }
 .menu-items p { padding:8px 10px; color:var(--dim); font-size:12.5px }
 
 /* History */
@@ -398,9 +409,32 @@ button svg { pointer-events:none }
 .library-tools > #history-query { order:1 }
 .library-tools > #select-mode { order:2 }
 .library-tools > .library-filters { order:3 }
+.library-tools > #kind-filter { grid-column:1 / -1; order:2; width:auto; overflow-x:auto; scrollbar-width:none }
+#kind-filter button { flex:1 0 auto; justify-content:center }
+.library-filters { flex-wrap:wrap }
+.library-filters .view-mode { margin-inline-start:auto }
+#model-filter { flex:1 1 128px; min-width:0 }
+#model-filter[hidden] { display:none }
+/* Pictures and films stand among the songs. */
+.media-thumb { position:relative; height:auto; padding:0; border-radius:var(--r-field); background:none; line-height:0 }
+.media-thumb .play-mark { opacity:1; background:rgb(0 0 0 / .32) }
+.media-thumb .play-mark svg:last-child { display:block }
+.media-kind { color:var(--text); font-weight:600 }
+.song.media .song-source::before { display:none }
+#media { width:min(860px,100% - 32px); max-height:calc(100dvh - 32px); padding:20px 24px 24px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text); outline:none }
+#media::backdrop { background:rgb(0 0 0 / .72) }
+#media-view { display:grid; place-items:center; border-radius:var(--r-card); background:#000; overflow:hidden }
+#media-view > * { max-width:100%; max-height:62dvh }
+#media-strip { display:flex; gap:10px; margin-top:12px }
+#media-strip:empty { display:none }
+#media-strip button { height:auto; padding:0; border-radius:10px; overflow:hidden; line-height:0 }
+#media-strip button[aria-pressed=true] { outline:2px solid var(--signal); outline-offset:2px }
+#media-strip :is(img,video) { width:64px; height:64px; object-fit:cover }
+.media-foot a { display:inline-flex; align-items:center; height:var(--h-field); padding:0 18px; border-radius:999px; background:var(--signal); color:#fff; font-weight:600; text-decoration:none }
+.media-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; margin-top:16px }
 .library-filters { display:flex; align-items:center; gap:8px }
 .library-filters select { height:var(--h-tool); font-size:13px }
-#playlist-filter { flex:1; min-width:0 }
+#playlist-filter { flex:1 1 128px; min-width:0 }
 #sort { width:auto }
 #history-query { border-radius:999px; padding:0 16px }
 #history-list { list-style:none; margin:0; padding:0; overflow:auto; display:grid; gap:4px; align-content:start; scrollbar-width:thin; scrollbar-color:var(--line) transparent }
@@ -457,6 +491,7 @@ button svg { pointer-events:none }
 #history-list[data-view=grid] .song { grid-template-columns:minmax(0,1fr); align-content:start; padding:8px 8px 10px }
 #history-list[data-view=grid] .song-open { padding:8px 2px 4px }
 #history-list[data-view=grid] .cover-play { border-radius:var(--r-card) }
+#history-list[data-view=grid] .media-thumb { border-radius:var(--r-card) }
 #history-list[data-view=grid] .cover { width:100%; height:auto; aspect-ratio:1; border-radius:var(--r-card) }
 #history-list[data-view=grid] .play-mark svg { width:44px; height:44px }
 #history-list[data-view=grid] .song-rate { padding:0 }
@@ -536,11 +571,8 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
   .top { position:relative; flex-wrap:wrap; gap:10px 14px; padding:12px 14px 4px }
   .top-right { flex-wrap:wrap; max-width:100%; gap:8px }
   .top-right > :is(button,a,select) { font-size:12.5px }
-  /* The library and the player say it too. */
-  .run-state[data-state=complete] { display:none }
   .top .model { position:static }
   .model-menu { inset-inline:14px auto; max-width:calc(100% - 28px) }
-  .model-parts { display:none }
   .shell { grid-template-columns:minmax(0,1fr); gap:10px; padding:8px }
   .shell > section { padding:20px 18px; border-radius:24px }
   .history { grid-column:auto }
@@ -588,10 +620,10 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important } }
 
-/* Download: the link and its format picker read as one control. */
-.download { display:inline-flex; align-items:center; background:var(--raised); border-radius:999px }
-.download .link { background:none; padding-right:6px }
-.download select { width:auto; height:var(--h-tool); background-color:transparent; color:var(--dim); font-size:12px; padding:0 30px 0 4px !important; background-position:right 12px center }
+/* Download: the tile takes the last format; the corner chooses another. */
+.download { position:relative; display:block; min-width:0 }
+.download select { position:absolute; top:0; inset-inline-end:0; width:26px; height:26px; padding:0 !important; border-radius:var(--r-field); background-color:transparent; background-position:center; background-size:9px 6px; color:transparent }
+.download select option { color:var(--text); background:var(--raised) }
 
 /* The musical score panel in full screen: the score takes the height the controls leave. */
 #score-panel.expanded { position:fixed; inset:0; z-index:100; margin:0; border-radius:0; background:var(--base); padding:20px 24px; overflow:auto }
@@ -602,15 +634,81 @@ body.score-expanded { overflow:hidden }
 
 /* Directory settings inside the model menu. */
 /* Settings: how the models run and where files are kept, in one dialog. */
-#settings-dialog { width:min(560px,94vw); max-height:90dvh; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
-#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) }
+#settings-dialog { width:min(860px,94vw); height:min(660px,90dvh); max-height:none; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
+#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / 214px minmax(0,1fr) }
 #settings-dialog::backdrop { background:rgb(0 0 0 / .72) }
-#settings-dialog .section-head { margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
+#settings-dialog > .section-head { grid-column:1/-1; margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
 #settings-title:focus { outline:0 }
 #settings-close { font:26px/1 system-ui }
-.settings-body { display:grid; grid-template-columns:minmax(0,1fr); gap:26px; padding:20px 22px; overflow-y:auto }
+.settings-nav { grid-row:2/4; display:flex; flex-direction:column; gap:2px; padding:14px 10px; border-inline-end:1px solid var(--line); overflow-y:auto }
+.settings-nav button { display:flex; align-items:center; gap:10px; flex:none; height:38px; padding:0 12px; border-radius:10px; background:transparent; color:var(--dim); text-align:start }
+.settings-nav button:hover { color:var(--text) }
+.settings-nav button[aria-selected=true] { background:var(--raised); color:var(--text) }
+.settings-body { padding:22px 24px; overflow-y:auto }
+.settings-pane { display:grid; grid-template-columns:minmax(0,1fr); gap:18px }
 .settings-body section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
-.settings-body h3 { margin:0; font-size:15px }
+.settings-body h3 { margin:0; font-size:17px }
+.settings-body h4 { margin:4px 0 0; color:var(--dim); font-size:12.5px; font-weight:600 }
+/* Rows of one group: a name on the left, its control on the right. */
+.set-group,#update-settings { border-radius:var(--r-card); background:var(--raised); overflow:hidden }
+.settings-body #update-settings { gap:0 }
+.settings-body .set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:50px; padding:9px 16px; color:var(--text); font-size:14px; text-decoration:none }
+.set-group > * + *,#update-settings > * + * { border-top:1px solid #333 }
+.set-row > :first-child { min-width:0 }
+.set-row > :last-child:not(:first-child) { flex:none }
+.set-row small { display:block; color:var(--dim); font-size:12.5px }
+.set-row button { background:var(--hover) }
+.set-row button:not(:disabled):hover { background:#3a3a3a }
+.set-row button.primary { background:var(--signal); font-size:13px }
+.set-row .chevron { transform:rotate(-45deg); color:var(--dim) }
+[dir=rtl] .set-row .chevron { transform:rotate(135deg) }
+a.set-row:hover { background:var(--hover) }
+.set-row #language { background-color:var(--hover) }
+#profile-row:has(#profile-open[hidden]) { display:none }
+#update-settings .update-check { margin:0; padding:11px 16px }
+#update-settings .update-check .hint { margin:0 }
+.update-check button { background:var(--hover) }
+#logs-view { height:230px; margin:0; padding:12px 14px; border-radius:var(--r-field); background:#000; color:#b9b9c0; font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; -webkit-user-select:text; user-select:text }
+#logs-view [data-error] { color:#ff8a80 }
+.logs-tools { display:flex; flex-wrap:wrap; gap:8px }
+#logs-errors { margin-inline-end:auto }
+#logs-errors[aria-pressed=true] { background:var(--text); color:#000 }
+#logs .hint { margin:0 }
+.about { display:flex; align-items:center; gap:14px }
+.about img { border-radius:14px }
+.about b { display:block; font-size:18px }
+.about small { color:var(--dim) }
+@media (max-width:700px) {
+  #settings-dialog { height:90dvh }
+  #settings-dialog[open] { grid-template:auto auto minmax(0,1fr) auto / minmax(0,1fr) }
+  .settings-nav { grid-row:auto; flex-direction:row; padding:8px 12px; border-inline-end:0; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
+  .settings-nav hr { display:none }
+  .settings-body { padding:18px 16px }
+}
+/* A failure: above the player, over any window that is open. */
+#problem { position:fixed; inset:auto 0 108px; z-index:70; display:none; align-items:center; gap:10px; width:min(620px,calc(100vw - 28px)); margin:0 auto; padding:12px 12px 12px 18px; border:1px solid var(--line); border-radius:var(--r-card); background:#292929; color:var(--text); box-shadow:0 18px 40px rgb(0 0 0 / .55) }
+#problem:popover-open { display:flex }
+#problem[data-open] { display:flex }
+#problem > svg { color:var(--alarm) }
+#problem p { flex:1; min-width:0; max-height:6em; overflow:auto; overflow-wrap:anywhere; font-size:13.5px }
+#problem button:not(.glyph) { background:#3a3a3a; font-size:13px; font-weight:500 }
+#problem .glyph { flex:none }
+@media (max-width:540px) { #problem { flex-wrap:wrap } #problem p { flex-basis:70% } }
+#report,#song-picker { width:min(38rem,94vw); max-height:calc(100dvh - 32px); padding:24px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+#report::backdrop,#song-picker::backdrop { background:rgb(0 0 0 / .72) }
+#report[open] { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+#report .hint { margin:0 }
+#report-note:empty { display:none }
+#report-details { font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+.dialog-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px }
+#song-picker-list { height:min(420px,56dvh); margin:12px 0 0; padding:0; overflow:auto; list-style:none }
+#song-picker-list li { color:var(--dim) }
+#song-picker-list button { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:12px; width:100%; height:auto; padding:7px 8px; border-radius:var(--r-field); background:transparent; text-align:start }
+#song-picker-list button:hover { background:var(--raised) }
+#song-picker-list img { grid-row:1/3; width:44px; height:44px; border-radius:9px }
+#song-picker-list :is(b,small) { overflow:hidden; text-overflow:ellipsis }
+#song-picker-list b { align-self:end; font-size:14px }
+#song-picker-list small { color:var(--dim) }
 .settings-body label { display:grid; gap:5px; color:var(--dim); font-size:13px }
 .settings-body .choice { grid-template-columns:auto 1fr; gap:10px; align-items:start; color:var(--text); font-size:14px; cursor:pointer }
 .settings-body .choice input { margin:3px 0 0; width:16px; height:16px }
@@ -641,7 +739,7 @@ body.score-expanded { overflow:hidden }
 .runtime-tools .hint { flex:1; min-width:0; margin:0 }
 .runtime-tools button { height:28px; margin-inline-start:auto }
 @media (max-width:430px) { .runtime-facts div { grid-template-columns:minmax(0,1fr); gap:2px } }
-#service-log { margin:0; overflow-wrap:anywhere; user-select:text }
+#service-log { margin:0; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
 #directories input { width:100%; font-size:12.5px }
 #service-settings button { justify-self:start; height:34px; padding:0 14px; border:1px solid var(--line); border-radius:var(--r-field); background:transparent }
 #service-settings button:not(:disabled):hover { background:var(--hover) }
@@ -673,30 +771,22 @@ body.score-expanded { overflow:hidden }
 .sampling input:not([type=checkbox]) { height:32px; padding:0 8px; border-radius:10px; font-size:13px; font-variant-numeric:tabular-nums }
 
 /* Covers: the reference song in Create, and the SheetSage2 install guide. */
-/* Reference song: one short line; a song dragged in fills it. */
-.reference { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:2px 12px; min-height:var(--h-field);
-  border:1px dashed var(--line); border-radius:var(--r-field); padding:4px 6px 4px 14px; transition:border-color .15s,background .15s }
-.reference-head { display:contents; color:var(--dim); font-size:12.5px }
-.reference-head > span { order:0; color:var(--dim); font-size:12.5px; white-space:nowrap }
-.reference-head button { order:2; height:28px }
-#reference-name { order:1; margin:0; color:var(--dim); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.reference[data-filled=true] { border-style:solid; border-color:var(--raised); background:var(--raised) }
-/* The empty-state hint wraps, so a longer translation is read in full; a song title stays on one line. */
-.reference:not([data-filled=true]) #reference-name { white-space:normal }
-.reference[data-filled=true] #reference-name { color:var(--text); font-size:13.5px; font-weight:600 }
-/* Beside the current song the box is narrow: the hint gets a line of its own. */
-@media (max-width:1180px) {
-  .reference { display:flex; flex-wrap:wrap; padding-block:8px }
-  .reference > * { flex:1 0 100%; order:3 }
-  .reference > .reference-head { order:0 }
-  #reference-name { flex:1 1 50%; order:1 }
-}
-/* A finger cannot drag a song here; its Make a cover button does the same. */
-@media (hover:none) and (pointer:coarse) { .reference:not([data-filled=true]) #reference-name { display:none } }
+/* Reference song: one line that says what is chosen and opens the ways to choose. A song can
+   also be dropped on it. */
+.reference { border:1px solid transparent; border-radius:var(--r-field); background:var(--raised); transition:border-color .15s,background .15s }
+.reference-head { display:flex; align-items:center; gap:10px; min-height:var(--h-field); padding-inline:14px 8px; font-size:13px }
+.reference-head > span { flex:none; color:var(--dim) }
+#reference-menu { flex:1; min-width:0 }
+#reference-menu > summary { justify-content:flex-end; gap:8px; height:var(--h-tool); padding:0 8px; background:transparent; color:var(--dim) }
+#reference-menu > summary:hover { color:var(--text) }
+#reference-menu .menu-items { background:#292929 }
+#reference-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.reference[data-filled=true] #reference-name { color:var(--text); font-weight:600 }
+.chevron { flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) translate(-1px,-1px) }
 .reference[data-over=true] { border-color:var(--signal); background:#0a1230 }
-.reference .hint { order:3; grid-column:1/-1; margin:0 0 4px }
+.reference .hint { margin:0; padding:0 14px 10px }
 .reference .hint:empty { display:none }
-.reference-voice { order:4; grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:2px 0 6px; color:var(--dim); font-size:12.5px }
+.reference-voice { display:flex; align-items:center; gap:10px; padding:0 14px 10px; color:var(--dim); font-size:12.5px }
 .reference-voice[hidden] { display:none }
 .reference-voice select { flex:1; min-width:0 }
 #history-list li.song[draggable=true] { cursor:grab }
@@ -709,7 +799,7 @@ body.score-expanded { overflow:hidden }
 .cover-card .close { position:absolute; top:16px; right:14px }
 .cover-card summary { cursor:pointer; font-size:13px }
 .cover-card details[open] summary { margin-bottom:12px }
-.cover-card code { user-select:all; overflow-wrap:anywhere; font-size:13px }
+.cover-card code { -webkit-user-select:all; user-select:all; overflow-wrap:anywhere; font-size:13px }
 .steps { margin:0; padding-left:20px; display:grid; gap:12px; font-size:13px; color:var(--text); min-width:0 }
 .steps li { min-width:0; overflow-wrap:anywhere }
 .steps li::marker { color:var(--dim) }
@@ -902,7 +992,7 @@ body.score-expanded { overflow:hidden }
 [dir="rtl"] select { background-position:left 15px center }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 #launch-flash, #launch-step { display:grid; gap:12px; min-width:0 }
-#step-install { white-space:normal; overflow-wrap:anywhere; user-select:text }
+#step-install { white-space:normal; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
 #plan-fields, #flash-sampling { min-width:0; margin:0; padding:0; border:0 }
 
 /* Pair the four ACE-Step recipe fields below the selected model. */
@@ -924,7 +1014,7 @@ body.score-expanded { overflow:hidden }
 #audio-engine summary { padding-block:5px }
 #audio-engine select, #audio-task-fields :is(input,select) { max-width:100% }
 #audio-builds label { margin-block:8px }
-#audio-guide { color:var(--dim); text-decoration:underline }
+#audio-guide,.setup-elsewhere a { color:var(--dim); text-decoration:underline }
 #installed-models h4 { margin:8px 0 2px; font-size:12px; color:var(--dim) }
 #audio-task-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 #audio-task-fields label { min-width:0 }
@@ -932,7 +1022,7 @@ body.score-expanded { overflow:hidden }
 /* The library and player stay in place while the writer changes tasks. */
 #create-tasks {
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   margin:-8px 0 16px;
   border-bottom:1px solid var(--line);
 }
@@ -950,6 +1040,127 @@ body.score-expanded { overflow:hidden }
 }
 #create-tasks button:is(:hover,[aria-pressed=true]) { color:var(--text) }
 #create-tasks button[aria-pressed=true] { border-color:currentColor }
+/* Artwork and music videos for the song that is open. */
+#create-visuals { display:grid; gap:16px }
+#create-visuals[hidden],#create-visuals [hidden] { display:none }
+#create-video,#create-image { display:grid; gap:14px }
+#create-visuals h3 { margin:0; color:var(--dim); font-size:13px; font-weight:500 }
+#create-visuals .hint { margin:0 }
+#create-song { display:flex; align-items:center; gap:14px; min-height:76px; padding:10px; border-radius:var(--r-card); background:var(--raised) }
+#create-song[data-over=true] { outline:2px solid var(--signal) }
+#create-song img { flex:none; width:56px; height:56px; border-radius:10px }
+#create-song div { flex:1; display:grid; gap:4px; min-width:0 }
+#create-song select { width:100%; text-overflow:ellipsis; background-color:var(--hover) }
+#create-song small:empty { display:none }
+#create-song small { color:var(--dim); font-size:12.5px }
+.create-line { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.create-line button,.create-line select { flex:none; width:auto }
+.create-tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:12px 10px }
+.create-tiles button { position:relative; display:grid; gap:6px; align-content:start; height:auto; padding:0; border-radius:10px; background:none; color:var(--dim); font-size:12px; font-weight:500; line-height:1.3; white-space:normal }
+.create-tiles button:is(:hover,[aria-pressed=true]) { background:none; color:var(--text) }
+.create-tiles i { display:block; width:100%; border-radius:10px; background-color:#000; background-repeat:no-repeat }
+#create-themes i { aspect-ratio:16/9; background-image:url("/visuals-themes.jpg"); background-size:800% 600% }
+#create-draw { display:grid; gap:14px }
+#create-looks { display:grid; gap:14px }
+/* A description of a clip in one card: the pictures it begins and ends with, the words, the guide. */
+.prompt-card { display:grid; gap:10px; padding:12px; border-radius:var(--r-card); background:var(--raised) }
+#create-visuals .prompt-card textarea { min-height:96px; padding:4px 6px; border:0; outline:none; background:none; box-shadow:none }
+.prompt-card:has(textarea:focus-visible) { outline:2px solid var(--signal) }
+.guide-open { display:inline-flex; align-items:center; gap:8px; flex:none; border-radius:999px; padding:0 14px 0 7px }
+[dir=rtl] .guide-open { padding:0 7px 0 14px }
+.guide-open i { width:26px; height:22px; border-radius:6px; background:url("/style-guide.jpg") 60% 0 / 600% 800% }
+.clip-frames { display:flex; flex-wrap:wrap; gap:8px }
+.clip-frames[hidden],.clip-frames [hidden] { display:none }
+.clip-frames > span { display:inline-flex; align-items:center }
+.clip-frames > span > button:first-child { display:inline-flex; align-items:center; gap:6px; font-size:13px }
+.clip-frames > span > button:first-child img { width:26px; height:20px; border-radius:4px; object-fit:cover }
+.clip-frames > span > .quiet { width:28px; padding:0 }
+.prompt-card .clip-frames > span > button:first-child { background:var(--hover) }
+.clip-frames > div { flex-basis:100%; display:flex; gap:10px; padding:3px; overflow-x:auto }
+.clip-frames > div button { flex:none; width:64px; height:64px; padding:0; overflow:hidden; border-radius:10px }
+.clip-frames > div img { display:block; width:100%; height:100%; object-fit:cover }
+.clip-frames > div .clip-file { width:auto; min-width:64px; max-width:110px; padding:6px 10px; white-space:normal; font-size:12px; line-height:1.3; border:1px dashed var(--dim); background:none }
+.clip-frames > div [aria-pressed=true] { outline:2px solid var(--signal); outline-offset:1px }
+#create-clips { display:grid; gap:12px }
+#create-clips summary { cursor:pointer; color:var(--dim); font-size:13px; font-weight:500 }
+#create-clips > label { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px }
+#create-clips #create-shape { margin-top:12px }
+#create-lengths input { flex:1; min-width:0; height:28px; margin:0; accent-color:var(--signal) }
+#create-lengths output { min-width:3.5em; text-align:end; color:var(--text) }
+/* The style guide: beside the create column, over the page on a phone, or within the clips window. */
+#style-guide { position:fixed; z-index:6; display:grid; grid-template-rows:auto auto minmax(0,1fr); overflow:hidden; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); box-shadow:0 12px 48px rgb(0 0 0 / .5) }
+#style-guide[hidden],#style-guide [hidden] { display:none }
+#style-guide.whole { inset:0; z-index:9; border:0; border-radius:0 }
+#style-guide.inside { position:static; max-height:min(52dvh,460px); border-radius:var(--r-card); box-shadow:none }
+#style-guide header { display:flex; align-items:center; justify-content:space-between; padding:14px 14px 6px 20px }
+[dir=rtl] #style-guide header { padding:14px 20px 6px 14px }
+#style-guide h2 { margin:0; font-size:17px }
+#style-guide header button { font:26px/1 system-ui }
+.guide-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:6px 20px 14px }
+.guide-tabs button { height:34px; padding:0 14px; border:1px solid var(--line); border-radius:999px; background:none; color:var(--text); font-size:13.5px }
+.guide-tabs [aria-pressed=true] { border-color:var(--text); background:var(--text); color:#000 }
+.guide-tabs button:not([aria-pressed=true]):hover { background:var(--hover) }
+.guide-pages { overflow-y:auto; overscroll-behavior:contain; padding:0 20px 20px; scrollbar-width:thin }
+.guide-pages h3 { margin:14px 0 10px; color:var(--dim); font-size:13px; font-weight:500 }
+.guide-pages h3:first-child { margin-top:0 }
+.guide-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:14px 12px }
+.guide-cards button { display:grid; gap:6px; align-content:start; height:auto; padding:0; border-radius:10px; background:none; color:var(--text); font-size:12.5px; font-weight:500; line-height:1.3; white-space:normal; text-align:start }
+.guide-cards button:not(:disabled):hover { background:none }
+.guide-frame { display:block; aspect-ratio:16/10; overflow:hidden; border-radius:10px; background:#000 }
+.guide-frame i { display:block; width:100%; height:100%; background:url("/style-guide.jpg") 0 0 / 600% 800% }
+.guide-cards button:hover .guide-frame { outline:2px solid var(--dim); outline-offset:2px }
+.guide-cards [aria-pressed=true] .guide-frame { outline:2px solid var(--signal); outline-offset:2px }
+/* Of the answers to one question only one holds: the others step back. */
+.guide-cards:has([aria-pressed=true]) button:not([aria-pressed=true],:hover) { opacity:.5 }
+/* The movements move: the pointer's own speed, nothing to download. */
+.guide-frame [data-motion=in] { animation:guide-in 4s ease-in-out infinite }
+.guide-frame [data-motion=out] { animation:guide-in 4s ease-in-out infinite reverse }
+.guide-frame [data-motion=orbit] { animation:guide-orbit 5s ease-in-out infinite alternate }
+.guide-frame [data-motion=rise] { animation:guide-rise 4s ease-in-out infinite alternate }
+.guide-frame [data-motion=side] { animation:guide-side 4s ease-in-out infinite alternate }
+.guide-frame [data-motion=drone] { animation:guide-in 1.6s ease-in infinite }
+.guide-frame [data-motion=slow] { animation:guide-slow 9s linear infinite alternate }
+.guide-frame [data-motion=lapse] { animation:guide-lapse 3s linear infinite }
+@keyframes guide-in { from { transform:scale(1) } 85%,to { transform:scale(1.7) } }
+@keyframes guide-orbit { from { transform:perspective(300px) rotateY(-24deg) scale(1.35) } to { transform:perspective(300px) rotateY(24deg) scale(1.35) } }
+@keyframes guide-rise { from { transform:scale(1.4) translateY(-14%) } to { transform:scale(1.4) translateY(14%) } }
+@keyframes guide-side { from { transform:scale(1.4) translateX(14%) } to { transform:scale(1.4) translateX(-14%) } }
+@keyframes guide-slow { to { transform:scale(1.15) rotate(3deg) } }
+@keyframes guide-lapse { from { transform:scale(1.7) rotate(0) } to { transform:scale(1.7) rotate(-14deg) } }
+.reduce-motion .guide-frame i { animation:none }
+@media (prefers-reduced-motion:reduce) { .guide-frame i { animation:none } }
+#create-clip-tools[hidden] { display:none }
+:is(#create-clip-tools,#pictures-clip-tools) { display:flex; align-items:flex-start; justify-content:space-between; gap:10px }
+:is(#create-clip-tools,#pictures-clip-tools) .clip-frames { flex:1; min-width:0 }
+#create-count { width:auto }
+/* The choice of a video model, with its download or the key of its service. */
+.video-models { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px 12px }
+.video-models[hidden],.video-models [hidden] { display:none }
+.video-models > :not(progress,button) { grid-column:1 / -1 }
+.video-models > label { color:var(--dim); font-size:13px; font-weight:500 }
+.video-models > select { width:100%; text-overflow:ellipsis }
+.video-models .hint { margin:0 }
+.video-models > .primary,.video-models > button:not([hidden]):nth-of-type(1) { grid-column:1 / -1; justify-self:start }
+.video-models progress { appearance:none; -webkit-appearance:none; width:100%; height:4px; border:0; border-radius:4px; background:var(--line); overflow:hidden }
+.video-models progress::-webkit-progress-bar { background:var(--line) }
+.video-models progress::-webkit-progress-value { background:var(--signal); transition:width .4s }
+.video-models progress::-moz-progress-bar { background:var(--signal) }
+.video-model-links { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px }
+.video-model-links a { color:var(--dim) }
+.video-model-links a:hover { color:var(--text) }
+.video-model-links button { height:auto; padding:0; font-size:inherit; font-weight:400; color:var(--dim); text-decoration:underline }
+.video-model-links button:not(:disabled):hover { background:none }
+.video-model-fault { margin:0; color:var(--alarm); font-size:13px; overflow-wrap:anywhere }
+#pictures-clip-model { margin-bottom:18px }
+#pictures[data-kind=video] #pictures-model { display:none }
+#create-way { justify-self:start }
+#create-styles i { aspect-ratio:1; background-image:url("/pictures-styles.jpg"); background-size:600% auto }
+.create-tiles [aria-pressed=true] i { outline:2px solid var(--signal); outline-offset:2px }
+.create-tiles b { position:absolute; inset-inline-end:6px; top:6px; min-width:20px; border-radius:999px; background:var(--signal); color:#fff; font-size:12px; line-height:20px }
+.create-tiles b:empty { display:none }
+/* What scrolls beneath it must not show through, also while it waits. */
+#create-start:disabled { opacity:1; background:var(--hover); color:var(--dim) }
+#create-start { position:sticky; bottom:0; z-index:1; box-shadow:0 22px 0 14px var(--surface),0 -18px 22px 4px var(--surface); height:44px; width:100%; font-size:15px }
 #compose-title { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
 #engine-source { font-size:13px; color:#b6b6bb; font-weight:600 }
 #compose-tools { flex-wrap:wrap; row-gap:6px }
@@ -1235,11 +1446,11 @@ body.spin-shown { overflow:hidden }
 #spin button { transition:background .2s,opacity .25s }
 #spin svg { width:18px; height:18px; fill:currentColor }
 #spin svg .line { fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
-#spin-swirl { position:absolute; inset:-30px; z-index:-1; opacity:0; transition:opacity .8s,filter .7s }
+#spin-swirl { position:absolute; inset:-30px; z-index:-1; opacity:0; transition:opacity .8s }
 #spin-swirl canvas { display:block; width:100%; height:100% }
 #spin[data-place=player] #spin-swirl { opacity:1 }
-#spin[data-waiting=true] #spin-swirl,#spin-swirl[data-changing=true] { filter:blur(26px) saturate(1.1) }
-#spin[data-sheet="spin-editor"] #spin-swirl { filter:blur(22px) brightness(.62) }
+/* Darker, not blurred: a blur is worked out anew for every frame of a moving picture, and it stutters. */
+#spin[data-place=player][data-sheet="spin-editor"] #spin-swirl { opacity:.42 }
 #spin[data-place=player]::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(rgb(5 4 8 / .72),transparent 20%,transparent 52%,rgb(5 4 8 / .88) 88%) }
 .spin-top { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:start; gap:10px; padding:calc(12px + env(safe-area-inset-top)) 16px 6px; text-align:center }
 .spin-top > button { width:44px; height:44px; padding:0; display:grid; place-items:center; background:rgb(20 18 26 / .45); backdrop-filter:blur(12px) }
@@ -1268,8 +1479,8 @@ body.spin-shown { overflow:hidden }
 .spin-table { flex:1 0 auto; display:grid; place-items:center; width:100%; padding:16px 0 }
 #spin-pills { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; max-width:340px }
 #spin .spin-pill { --level:0; position:relative; height:42px; max-width:100%; padding:0 15px; display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:600; color:#fff; overflow:hidden;
-  background:linear-gradient(90deg,rgb(255 255 255 / .22) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(24 22 32 / .52); backdrop-filter:blur(14px) saturate(1.3); border:1px solid rgb(255 255 255 / .1); touch-action:pan-y }
-[dir=rtl] #spin .spin-pill { background:linear-gradient(270deg,rgb(255 255 255 / .22) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(24 22 32 / .52) }
+  background:linear-gradient(90deg,rgb(255 255 255 / .22) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(20 18 28 / .66); border:1px solid rgb(255 255 255 / .1); touch-action:pan-y }
+[dir=rtl] #spin .spin-pill { background:linear-gradient(270deg,rgb(255 255 255 / .22) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(20 18 28 / .66) }
 #spin .spin-pill:hover { border-color:rgb(255 255 255 / .34) }
 .spin-pill span { overflow:hidden; text-overflow:ellipsis }
 #spin .spin-pill svg,#spin .spin-chip svg,#spin .spin-big svg,#spin .spin-fresh svg { flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
@@ -1286,6 +1497,14 @@ body.spin-shown { overflow:hidden }
 #spin-like[aria-pressed=true],#spin-dislike[aria-pressed=true] { background:#fff; color:#000 }
 #spin-bar { height:3px; border-radius:2px; background:linear-gradient(#fff,#fff) 0 0/var(--played,0%) 100% no-repeat rgb(255 255 255 / .2) }
 [dir=rtl] #spin-bar { background-position:100% 0 }
+/* The next song: a faint ring while it is written, a bright one when it is waited for, a dot when it is there. */
+#spin-shelf { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0; padding:8px 8px 8px 14px; border-radius:14px; font-size:13px; background:linear-gradient(90deg,rgb(255 122 80 / .2),rgb(120 70 220 / .24)) }
+[dir=rtl] #spin-shelf { padding:8px 14px 8px 8px }
+#spin-shelf[hidden] { display:none }
+#next { position:relative }
+:is(#spin-next,#next):is([data-ahead=writing],[data-ahead=due])::after { content:""; position:absolute; inset:3px; border-radius:50%; border:2px solid transparent; border-top-color:rgb(255 255 255 / .35); animation:studio-spin 1.6s linear infinite; pointer-events:none }
+:is(#spin-next,#next)[data-ahead=due]::after { border-color:rgb(255 255 255 / .22); border-top-color:#fff; animation-duration:.9s }
+:is(#spin-next,#next)[data-ahead=ready]::after { content:""; position:absolute; bottom:5px; left:50%; width:5px; height:5px; margin-left:-2.5px; border-radius:50%; background:currentColor; pointer-events:none }
 .spin-buttons { display:flex; justify-content:space-between; align-items:center }
 .spin-buttons button { position:relative; width:48px; height:48px; padding:0; display:grid; place-items:center; background:none }
 #spin .spin-buttons #spin-play { width:62px; height:62px; background:#fff; color:#000 }
@@ -1294,6 +1513,13 @@ body.spin-shown { overflow:hidden }
 [dir=rtl] #spin-back svg,[dir=rtl] #spin-next svg { transform:scaleX(-1) }
 #spin-sleep-open[aria-pressed=true] svg .line { fill:currentColor }
 #spin-left { position:absolute; bottom:2px; inset-inline-end:2px; font-size:11px }
+/* Only the picture and the music: the controls come for a moment when the pointer moves. */
+#spin :is(.spin-top,.spin-table,.spin-now,#spin-add,#spin-history) { transition:opacity .5s,visibility .5s }
+#spin[data-pure=true] :is(.spin-top,.spin-table,#spin-add,#spin-history,#spin-past-open,.spin-line button,#spin-about) { opacity:0; visibility:hidden }
+#spin[data-pure=true]:not([data-awake]) :is(.spin-top,.spin-table,.spin-now,#spin-add,#spin-history) { transition-duration:1.4s }
+#spin[data-pure=true]:not([data-awake]) .spin-now { opacity:0; visibility:hidden }
+#spin[data-pure=true]:not([data-awake]) { cursor:none }
+#spin-pure[aria-pressed=true] { background:rgb(255 255 255 / .16) }
 .spin-extra { display:none }
 #spin-note { min-height:1.5em; text-align:center; font-size:13px; color:rgb(255 255 255 / .8) }
 #spin-note:empty { display:none }
@@ -1311,7 +1537,7 @@ body.spin-shown { overflow:hidden }
 .spin-big { --level:0; width:min(320px,100%); min-height:92px; padding:14px 20px; border-radius:46px; display:grid; place-content:center; justify-items:center; gap:5px; text-align:center; background:rgb(255 255 255 / .13); backdrop-filter:blur(16px) }
 .spin-big small { display:flex; align-items:center; gap:6px; font-size:13px; color:rgb(255 255 255 / .62) }
 .spin-big strong { font-size:18px; overflow-wrap:anywhere }
-.spin-level { cursor:ew-resize; touch-action:none; user-select:none; background:linear-gradient(90deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
+.spin-level { cursor:ew-resize; touch-action:none; -webkit-user-select:none; user-select:none; background:linear-gradient(90deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
 [dir=rtl] .spin-level { background:linear-gradient(270deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
 .spin-hint { font-size:13px; color:rgb(255 255 255 / .6) }
 .spin-note { padding:0 10px; font-size:13px; text-align:center; color:rgb(255 255 255 / .72) }
@@ -1322,6 +1548,43 @@ body.spin-shown { overflow:hidden }
 .spin-dots { grid-area:2/2; position:relative; width:250px; height:250px; border-radius:16px; cursor:grab; touch-action:none;
   background:linear-gradient(rgb(255 255 255 / .22),rgb(255 255 255 / .22)) 50% 50%/1px 100% no-repeat,linear-gradient(rgb(255 255 255 / .22),rgb(255 255 255 / .22)) 50% 50%/100% 1px no-repeat,radial-gradient(circle,rgb(255 255 255 / .34) 1px,transparent 1.5px) 50% 50%/25px 25px }
 .spin-dots i { position:absolute; width:46px; height:46px; margin:0 0 -23px -23px; border-radius:50%; background:radial-gradient(circle,#000 5px,#fff 5.5px); box-shadow:0 6px 22px rgb(0 0 0 / .4) }
+/* The speed: a dial with a needle, the usual speeds of the genre marked outside it */
+.spin-tuned { display:flex; align-items:center; gap:10px; direction:ltr }
+.spin-dial { position:relative; width:min(300px,68vw); cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; border-radius:50% 50% 24px 24px }
+.spin-dial:active { cursor:grabbing }
+#spin .spin-dial svg { display:block; width:100%; height:auto; overflow:visible }
+.spin-dial path { fill:none; stroke-linecap:round }
+.spin-dial .rail { stroke:rgb(255 255 255 / .14); stroke-width:9 }
+.spin-dial .filled { stroke:#ff9a5c; stroke-width:9; filter:drop-shadow(0 0 9px rgb(255 122 80 / .7)) }
+.spin-dial .usual { stroke:rgb(255 255 255 / .6); stroke-width:2.5 }
+.spin-dial .tick { stroke:rgb(255 255 255 / .32); stroke-width:1.4 }
+.spin-dial .tick.big { stroke:#fff; stroke-width:2.2 }
+.spin-dial .number { fill:rgb(255 255 255 / .72); font-size:12.5px; font-weight:600; text-anchor:middle; dominant-baseline:central; font-variant-numeric:tabular-nums }
+.spin-dial .needle { fill:#fff; transform-origin:150px 150px; transition:transform .16s cubic-bezier(.2,.8,.3,1); filter:drop-shadow(0 1px 5px rgb(0 0 0 / .6)) }
+.spin-dial-now { position:absolute; left:50%; top:57.3%; width:36%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; display:grid; place-content:center; justify-items:center; background:rgb(14 12 20 / .82); box-shadow:inset 0 0 0 1px rgb(255 255 255 / .14); pointer-events:none }
+.spin-dial-now strong { font-size:34px; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.02em }
+.spin-dial[data-exact=false] strong { font-size:27px; color:rgb(255 255 255 / .8) }
+.spin-dial-now small { margin-top:5px; font-size:11.5px; color:rgb(255 255 255 / .6) }
+#spin .spin-nudge { flex:none; width:44px; height:44px; padding:0; font-size:22px; border-radius:50%; background:rgb(255 255 255 / .12) }
+/* The key: a circle of fifths */
+.spin-wheel { position:relative; width:min(330px,88vw); aspect-ratio:1; direction:ltr; border-radius:50%; background:radial-gradient(circle,transparent 34.5%,rgb(255 255 255 / .16) 34.7%,transparent 35.1%) rgb(14 12 20 / .6) }
+#spin .spin-wheel button { position:absolute; width:44px; height:44px; margin:-22px 0 0 -22px; padding:0; border-radius:50%; font-size:15px; font-weight:600; background:rgb(255 255 255 / .1) }
+#spin .spin-wheel .minor { width:38px; height:38px; margin:-19px 0 0 -19px; font-size:12px; font-weight:500; background:none; color:rgb(255 255 255 / .8) }
+#spin .spin-wheel button:hover { background:rgb(255 255 255 / .24) }
+#spin .spin-wheel button[aria-pressed=true] { background:#fff; color:#000 }
+#spin .spin-wheel .spin-wheel-now { left:50%; top:50%; width:30%; height:30%; margin:-15% 0 0 -15%; padding:0 4px; white-space:normal; font-size:15px; background:rgb(255 255 255 / .1) }
+.spin-rhythms { display:grid; grid-template-columns:1fr 1fr; gap:9px; width:100% }
+#spin .spin-rhythms button { height:auto; min-height:76px; padding:11px 14px; display:grid; align-content:end; gap:9px; text-align:start; white-space:normal; border-radius:16px; background:rgb(255 255 255 / .1) }
+.spin-rhythms i { display:flex; align-items:flex-end; gap:3px; height:26px; direction:ltr }
+.spin-rhythms i:empty { display:none }
+.spin-rhythms b { flex:1; border-radius:2px; background:currentColor; opacity:.75 }
+#spin .spin-rhythms button[aria-pressed=true] { background:#fff; color:#000 }
+/* The listener's own words */
+.spin-tag { width:100%; display:flex; align-items:center; gap:9px }
+.spin-tag svg { flex:none; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.spin-tag input { flex:1; min-width:0; height:40px }
+#spin .spin-tag button { flex:none; width:40px; height:40px; padding:0; background:rgb(255 255 255 / .1) }
+.spin-order { order:-1; width:100%; justify-content:flex-end; text-align:end; font-size:13px }
 .spin-choice { display:flex; flex-wrap:wrap; justify-content:center; gap:7px }
 .spin-choice button { background:rgb(255 255 255 / .1) }
 #spin .spin-choice button[aria-pressed=true],#spin .spin-chip[aria-pressed=true] { background:#fff; color:#000 }
@@ -1450,6 +1713,16 @@ body.spin-shown { overflow:hidden }
 #pictures-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0; padding:20px 24px 24px; border-top:1px solid var(--line); list-style:none }
 #pictures-list:empty { display:none }
 #pictures-list li { position:relative; aspect-ratio:1; border-radius:var(--r-card); overflow:hidden; background:var(--raised) }
+#pictures[data-kind=video] .pictures-body { grid-template-columns:minmax(0,1fr) }
+#pictures[data-kind=video] .pictures-cover,#pictures[data-kind=image] :is(#pictures-shape,#pictures-count,#pictures-seconds,#pictures-clip-tools,#pictures-guide-place),#pictures[data-kind=video] #pictures-looks,#pictures-seconds[hidden],#pictures-guide-place:empty { display:none }
+#pictures[data-kind=video] .pictures-line { flex-wrap:wrap; justify-content:flex-start }
+#pictures[data-kind=video] #pictures-draw { margin-inline-start:auto }
+#pictures[data-kind=video] #pictures-list { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#pictures[data-kind=video] #pictures-list li { aspect-ratio:16/9 }
+#pictures-film[hidden] { display:none }
+#pictures-film { position:sticky; bottom:0; z-index:1; background:var(--surface); display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 24px; border-top:1px solid var(--line) }
+#pictures-film .hint { margin:0 }
+#pictures-list video { display:block; width:100%; height:100%; object-fit:cover; background:#000 }
 #pictures-list .use { position:absolute; inset:0; width:100%; height:100%; padding:0; border-radius:inherit }
 #pictures-list img { display:block; width:100%; height:100%; object-fit:cover }
 #pictures-list .use span { position:absolute; inset:auto 0 0; padding:26px 12px 11px; background:linear-gradient(transparent,rgb(0 0 0 / .75)); font-size:13px; font-weight:600; opacity:0; transition:opacity .15s }
@@ -1470,7 +1743,35 @@ body.spin-shown { overflow:hidden }
   .pictures-cover button:only-of-type { grid-row:1 / 3 }
   #pictures-styles { display:flex; gap:10px; margin:0 -18px; padding:3px 18px; overflow-x:auto; scrollbar-width:none }
   #pictures-styles button { flex:0 0 74px }
-  #pictures-list { grid-template-columns:repeat(2,minmax(0,1fr)); padding:18px }
+  #pictures-list,#pictures[data-kind=video] #pictures-list { grid-template-columns:repeat(2,minmax(0,1fr)); padding:18px }
+  #pictures-film { padding:14px 18px; flex-wrap:wrap }
   #pictures textarea,#pictures select { font-size:16px }
 }
 #pictures-problems { white-space:pre-line; overflow-wrap:anywhere }
+
+/* ChatGPT, Claude and others: offered once above the song form */
+#assistants-offer { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 8px 10px 14px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.45 }
+#assistants-offer[hidden] { display:none }
+#assistants-offer p { flex:1; min-width:0; margin:0 }
+#assistants-offer .primary { flex:none; font-size:13px }
+.set-row code { overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
+.set-row small.error { color:var(--signal) }
+/* What is dragged is never text to select. */
+canvas,.spin-big,.spin-tuned { -webkit-user-select:none; user-select:none }
+
+/* The providers of online models, in Settings */
+#providers-wanted { margin:0 0 10px; color:var(--text); font-size:15px; font-weight:600 }
+#providers-wanted[hidden] { display:none }
+#providers-list em { margin-inline-start:8px; color:var(--signal); font-size:12px; font-style:normal; filter:brightness(1.5) }
+#providers-list small.on { color:var(--text) }
+.provider-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px }
+.settings-body .provider-key { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; margin:0; padding:2px 16px 14px; border-top:0 }
+.provider-key input { min-width:0 }
+.provider-key .hint { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:4px 16px; margin:0 }
+.provider-key .hint :is(a,button) { height:auto; padding:0; background:none; color:var(--dim); font-size:inherit; font-weight:400; text-decoration:underline }
+.provider-key .hint :is(a,button):hover { background:none; color:var(--text) }
+#providers-wanted + .hint,#settings-providers h3 + .hint { margin-top:0 }
+.video-models > .hint:first-of-type { grid-column:1 }
+.video-models > .video-model-links { grid-column:2; align-self:start; justify-content:flex-end }
+#pictures-guide-place .guide-pages h3 { margin:14px 0 10px }
+#pictures-guide-place .guide-pages h3:first-child { margin-top:0 }

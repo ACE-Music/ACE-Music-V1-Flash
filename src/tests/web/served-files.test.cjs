@@ -18,3 +18,10 @@ test('every module and worker the page loads is served', () => {
   assert.ok(wanted.has('player.js') && wanted.has('score-worker.js') && wanted.has('worklet.js'));
   for (const name of wanted) assert.equal(listed.split(`"/${name}"`).length - 1, 2, `${name} is not in web_files.rs`);
 });
+
+test('text that must not be selected says so to Safari as well, which the Mac app is drawn by', () => {
+  for (const file of fs.readdirSync(web).filter((name) => name.endsWith('.css'))) {
+    const text = fs.readFileSync(path.join(web, file), 'utf8');
+    for (const [, before, value] of text.matchAll(/(.{0,32})(?<!-)user-select:\s*(\w+)/g)) assert.ok(before.endsWith(`-webkit-user-select:${value}; `), `${file}: user-select:${value}`);
+  }
+});

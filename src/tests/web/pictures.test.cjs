@@ -6,7 +6,10 @@ const test = require('node:test');
 
 const root = path.resolve(__dirname, '../../..');
 const source = fs.readFileSync(path.join(root, 'src/web/pictures.js'), 'utf8')
-  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x,language=%27en%27;"');
+  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x,language=%27en%27;"')
+  .replace(/from "\/video-models\.js"/, 'from "data:text/javascript,export class VideoModels{}"')
+  .replace(/from "\/clip-frames\.js"/, 'from "data:text/javascript,export class ClipFrames{}"')
+  .replace(/from "\/style-guide\.js"/, 'from "data:text/javascript,export const looksOnly=()=>false,styleGuide=()=>({});"');
 const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
@@ -15,6 +18,7 @@ test('the window offers the next step that is possible', async () => {
   const overview = { supported: true, engine: true, models: [{ installed: true }], install: null };
   const idle = { status: 'idle' };
   assert.equal(stage(overview, idle), 'ready');
+  assert.equal(stage({ ...overview, models: [{ installed: true, video: {} }] }, idle), 'install', 'a video model draws no covers');
   assert.equal(stage(overview, { status: 'waiting' }), 'drawing');
   assert.equal(stage({ ...overview, engine: false }, idle), 'install');
   assert.equal(stage({ ...overview, models: [{ installed: false }] }, idle), 'install');
@@ -23,6 +27,11 @@ test('the window offers the next step that is possible', async () => {
   // A new engine version arrives beside the one in use, which goes on drawing.
   assert.equal(stage({ ...overview, install: { status: 'running', version: 'master-2' } }, idle), 'ready');
   assert.equal(stage({ ...overview, supported: false }, idle), 'unsupported');
+  // A clip can come from a service, on a computer that cannot draw at all.
+  const bare = { ...overview, supported: false, engine: false };
+  assert.equal(stage(bare, idle, { ready: true }), 'ready');
+  assert.equal(stage(bare, idle, { ready: false }), 'models');
+  assert.equal(stage(bare, { status: 'drawing' }, { ready: true }), 'drawing');
 });
 
 test('weights without their engine are not downloaded again', async () => {

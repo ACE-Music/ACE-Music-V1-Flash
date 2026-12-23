@@ -62,9 +62,9 @@ acemusic service start \
 | `--lm-backend nanovllm` | オーディオに PyTorch、言語モデルに独自実装の Qwen3.5 バックボーンとキャプチャ済みデコードグラフを使用します | ROCm 上の AMD GPU で最速の選択肢です。同じ重みのビット幅で llama.cpp の 1.2 倍、汎用ベースラインの 2 倍の速度です。1 シーケンスのみで、ドラフトモデルは使えません。`--bits` でパック時のビット幅を選びます。`--lm-device` と `ACEMUSIC_NANOVLLM_*` のスイッチが適用されます |
 | `--backend cpp` | LM、DiT、デコーダーに C++ を使用します | 対応する [C++ パッケージ](../../../acemusic/backend/README.md#run-the-c-backend)をインストールし、あらかじめ GGUF の重みを準備してください |
 | `--backend pytorch --lm-backend cpp` | DiT とデコーダーに PyTorch、音楽トークンの生成に `acemusic-lm` を使用します | `acemusic-lm` をインストールし、GGUF ファイルを変換してください。デフォルトは 4 ビットの `lm-Q4_K_M.gguf` で、投機的デコードには `drafter.gguf` も必要です。オーディオ側は公開済みの PyTorch の重みを使うため、両方の重みが必要です |
-| `--bits 4`、`8`、`16` | MLX の言語モデルとドラフトモデルの精度を指定します | デフォルトは 4 です。DiT とデコーダーは量子化しません |
+| `--bits 4`、`8`、`16` | MLX の言語モデルとドラフトモデルの精度を指定します | デフォルトは 4 です。DiT とデコーダーは量子化しません。あらかじめ MLX で量子化した言語モデル（`src/tools/quantize_lm_mlx.py`）は書き出したときのビット幅で読み込まれ、別の `--bits` は拒否されます |
 | C++ での `--bits 4`、`8`、`16` | `lm-Q4_K_M.gguf`、`lm-Q8_0.gguf`、`lm.gguf` を選びます | デフォルトは 4 です。言語モデルとオーディオモデルがグラフィックカードを共有するため、指定したファイルがなければ、インストール済みの変換済みファイルのうち最も小さいものを使います |
-| vLLM での `--bits` | 未指定または 16 を受け付けます | 量子化済みの vLLM チェックポイントは `--target` で選択します。`--bits 4` は拒否されます |
+| vLLM での `--bits 4`、`8`、`16` | `lm-int4`、`lm-int8`、`lm` を選びます | vLLM は読み込み時に量子化しないため、ビット幅でフォルダーを選びます。未指定の場合は起動構成が選びます。FP8 と MXFP8 は `--precision` または `--target` で選びます |
 | Transformers ベースラインでの `--bits` | 未指定または 16 を受け付けます | ベースラインは BF16 チェックポイントを実行します。量子化は MLX のオプションです |
 | nanovllm ランタイムでの `--bits` | 4、8、16 | デコードステップ用に線形層をパックします。デフォルトの 4 は最速かつ最小で、BF16 に対するロジットのコサイン類似度は 0.992 です。8 では 0.9998 ですが、速度は 3 分の 1 低下します。16 では BF16 を維持します |
 | `--draft-text N`、`--draft-music N` | テキスト（計画と楽譜）と音楽トークンについて、ドラフトモデルが 1 ラウンドに提案する数を指定します | 範囲は 0 から 8 で、0 はそのステージの提案を無効にします。両方を 0 にすると、MLX と C++ はドラフトモデルを読み込みません。デフォルトはバックエンドごとに異なります。使用する環境で測定してください |
@@ -88,7 +88,7 @@ acemusic download --models /path/to/models --source modelscope --precision int4
 
 | 選択する項目 | 選択方法 |
 | --- | --- |
-| 取得するフォルダー | NVIDIA GPU では、起動構成の精度に合う言語モデル（`lm`、`lm-int8`、`lm-int4`。リポジトリにない精度は、サービスと同じ規則で代替します）、`dit`、`decoder` を取得します。Apple silicon では `lm`、`drafter`、`dit`、`decoder` です。AMD GPU では `lm`、`dit`、`decoder` です。Linux の ROCm 版 vLLM は `lm` を読み込み、Windows のキャプチャしたグラフを使うランタイムは自ら 4 ビットにパックします。別の言語モデルを指定するには `--precision` を使います |
+| 取得するフォルダー | NVIDIA GPU では、起動構成の精度に合う言語モデル（`lm`、`lm-int8`、`lm-int4`。リポジトリにない精度は、サービスと同じ規則で代替します）、`dit`、`decoder` を取得します。Apple silicon では、MLX であらかじめ量子化した言語モデル `lm-mlx-4bit`（`--precision int8` では `lm-mlx-8bit`、`--precision bf16` を指定した場合やリポジトリに該当フォルダーがない場合は `lm`）に続いて、`drafter`、`dit`、`decoder` を取得します。AMD GPU では `lm`、`dit`、`decoder` です。Linux の ROCm 版 vLLM は `lm` を読み込み、Windows のキャプチャしたグラフを使うランタイムは自ら 4 ビットにパックします。別の言語モデルを指定するには `--precision` を使います |
 | ハブ | `--source huggingface`、`modelscope`、`auto`（デフォルト）で指定します。自動選択では、Hugging Face が 5 秒以内に応答すればそちらを使い、応答しなければ ModelScope を使います。ミラーは `HF_ENDPOINT` と `MODELSCOPE_DOMAIN` で指定します |
 | リポジトリ | Hugging Face では `ACE-Music/ACE-Music-V1-Flash`、ModelScope では `ACEMusic/ACE-Music-V1-Flash` です。別のリポジトリは `ACEMUSIC_MODEL_REPOSITORY` で指定します |
 | トークン | `HF_TOKEN` または Hugging Face へのログイン時に保存したトークンと、`MODELSCOPE_API_TOKEN` を使います。非公開リポジトリへのリクエストは、トークンがなければ拒否されます |
@@ -102,6 +102,8 @@ acemusic download --models /path/to/models --source modelscope --precision int4
 
 NVIDIA GPU を搭載したコンピューターでは、サービスの起動時に GPU メモリ容量に応じて言語モデルの精度、ストリーミング生成か段階生成か、メモリ関連のスイッチを選択します。Apple silicon では、チップに応じてストリーミング生成か段階生成かを選択します。`acemusic hardware` は何も起動せず、検出結果と推奨構成を表示します（`--json` で同じ内容をデータとして出力します）。実行中のサービスの `GET /api/launch` では、その起動時に適用した構成も確認できます。サービスログの冒頭にも同じ内容を記録します。
 
+NVIDIA のカードが複数ある場合は、構成の対象になるカードを、元の GPU 番号を保ったまま先頭に表示します。自動選択では、すべてのカードに UUID があれば総メモリが最も大きいカードを優先します。同容量の場合や古いドライバーでは、元の順序を保ちます。カードを選ぶには、アプリの起動前に `CUDA_VISIBLE_DEVICES` を設定してください。先頭の番号、GPU UUID、または一意に決まる GPU UUID の先頭部分で構成が決まります。空または無効な指定では、NVIDIA 向けの推奨は出ません。MIG インスタンスの指定や、UUID を報告しないドライバーでの UUID 指定では、従来のデバイス順を保ちます。サービスが、設定したマスクを置き換えたり、保存済みの手動設定を書き換えたりすることはありません。新しい推奨を使うには、自動構成に戻してください。
+
 | GPU メモリ | 言語モデル | 生成方式 | スイッチ | 確認の根拠 |
 | --- | --- | --- | --- | --- |
 | 4 GB | INT4 | 段階生成 | 低メモリモード、語彙分割、float16 デコーダー | 推定 |
@@ -114,7 +116,8 @@ NVIDIA GPU を搭載したコンピューターでは、サービスの起動時
 
 精度に対応するモデルを、モデルディレクトリ内の `lm`（BF16）、`lm-int8`、`lm-int4`、`lm-fp8`、`lm-mxfp8` から探します。選択したものがインストールされていなければ、それ以上のメモリを必要としない最も近いものを読み込み、それもなければ `lm` を使い、その旨をログに記録します。FP8 と MXFP8 は GPU 名に応じて選択しますが、インストール済みの vLLM で実行できるかどうかは、まだ確認していません。オプションの vLLM ドラフトモデルを準備するには、`acemusic setup --with-drafter` を実行します。既存のインストール先は `--models DIR` で選択します。LM またはドラフトモデルがなければ、セットアップがモデルダウンローダーを通じて必要なチェックポイントを取得します。新しいマシンでは、オーディオモデルの取得に `acemusic download` を使ってください。Python 環境と元となる両方のチェックポイントがそろえば、セットアップでオフラインでもキャッシュを準備できます。次回のサービス自動起動時に、対応する LM とともにそのキャッシュを使います。`--drafter PATH` を明示的に指定すると、キャッシュより優先されます。
 
-Apple silicon で自動選択するのは、チップ名に応じたストリーミング生成か段階生成かだけです。MLX は読み込み時に言語モデルを量子化します（`--bits` またはページ上の精度切り替えを使います）。メモリ関連のスイッチは NVIDIA ランタイム用です。
+Apple silicon で自動選択するのは、チップ名に応じたストリーミング生成か段階生成かだけです。ビット幅は `--bits` またはページ上の精度切り替えで決まります。MLX は、そのビット幅の `lm-mlx-4bit` または `lm-mlx-8bit`（`src/tools/quantize_lm_mlx.py` で書き出したもの）がインストールされていればそれを読み込み、なければ `lm` を読み込みながら量子化します。`--target` で指定したモデルはそのまま読み込みます。メモリ関連のスイッチは NVIDIA ランタイム用です。
+
 | チップ | 生成方式 | 確認の根拠 |
 | --- | --- | --- |
 | M シリーズの Max と Ultra | ストリーミング | M5 Max（同梱の参照測定結果）。ほかは推定です |
@@ -122,7 +125,7 @@ Apple silicon で自動選択するのは、チップ名に応じたストリー
 
 ストリーミングでは、前のウィンドウの再生が終わる前に、DiT とオーディオデコーダーが次のウィンドウの処理を完了する必要があります。毎回、新しいオーディオ 20.48 s 分を処理します。M2 で言語モデルを動かしながら測定した場合、768 フレームのウィンドウに対し、DiT は 41 から 68 s、デコーダーは 18 から 33 s かかり、最初のオーディオは 71 s 後に準備できました。段階生成では、まず言語モデルだけで曲全体を生成し、アンロードしてからオーディオモデルを読み込みます。段階生成の構成自体は、M2 でまだ所要時間を測定していません。
 
-各設定は、今回の起動フラグ（`--precision bf16|int8|int4|fp8|mxfp8`、`--target`、`--staged`、`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）、設定した環境変数（`ACEMUSIC_LOW_VRAM`、`ACEMUSIC_SPLIT_VOCAB`、`ACEMUSIC_DECODER_HALF`、`ACEMUSIC_AUDIO_VRAM_GIB`。`0` を含め、設定した値をそのまま使います）、保存済みの手動設定、推奨構成の順に優先されます。`--commands` を使う場合、コンピューターの通常のバックエンド以外を使う場合、NVIDIA GPU、Apple silicon、AMD GPU のいずれも搭載していない場合は、自動選択しません。通常のバックエンドは、Apple silicon では MLX、それ以外では PyTorch のオーディオモデルと vLLM の組み合わせです。`--bits` を指定した場合も自動選択しません。ROCm 上の AMD GPU では、`--backend pytorch` と、そのプラットフォーム用にサービスが固定する言語モデルで起動します。Linux では ROCm 版 vLLM wheel の `--lm-backend vllm`、Windows では `--lm-backend nanovllm` です。Windows では、公開済みの重みを読み込み時に 4 ビットにパックして PyTorch で実行します（C++ のビルドも GGUF への変換も不要です）。どちらのランタイムも、もう一方のプラットフォームで実行できます。DiT とデコーダーは引き続き ROCm 版 PyTorch で動作します。この環境は手動で準備し、`ACEMUSIC_PYTHON` にその環境のインタープリターを指定してください。`acemusic setup` は NVIDIA CUDA 用の構成をインストールするため、AMD のグラフィックカードでは処理を停止します。
+各設定は、今回の起動フラグ（`--precision bf16|int8|int4|fp8|mxfp8`、`--target`、`--staged`、`--kv-cache-memory-bytes`、`--gpu-memory-utilization`）、設定した環境変数（`ACEMUSIC_LOW_VRAM`、`ACEMUSIC_SPLIT_VOCAB`、`ACEMUSIC_DECODER_HALF`、`ACEMUSIC_AUDIO_VRAM_GIB`。`0` を含め、設定した値をそのまま使います）、保存済みの手動設定、推奨構成の順に優先されます。`--commands` を使う場合、コンピューターの通常のバックエンド以外を使う場合、NVIDIA GPU、Apple silicon、AMD GPU のいずれも搭載していない場合は、自動選択しません。通常のバックエンドは、Apple silicon では MLX、それ以外では PyTorch のオーディオモデルと vLLM の組み合わせです。`--bits` を指定した場合も自動選択しません。ROCm 上の AMD GPU では、`--backend pytorch` と、そのプラットフォーム用にサービスが固定する言語モデルで起動します。Linux では ROCm 版 vLLM wheel の `--lm-backend vllm`、Windows では `--lm-backend nanovllm` です。Windows では、公開済みの重みを読み込み時に 4 ビットにパックして PyTorch で実行します（C++ のビルドも GGUF への変換も不要です）。どちらのランタイムも、もう一方のプラットフォームで実行できます。DiT とデコーダーは引き続き ROCm 版 PyTorch で動作します。Linux では `acemusic setup` がこの環境をインストールします。Windows では AMD のグラフィックカードを検出すると停止するため、手動で環境を準備し（[インストール](../../../docs/INSTALL.md#amd-gpu-on-windows)）、`ACEMUSIC_PYTHON` にその環境のインタープリターを指定してください。
 
 手動で選んだ設定を保存するには、`settings.json` に `launch` オブジェクトを追加します。
 

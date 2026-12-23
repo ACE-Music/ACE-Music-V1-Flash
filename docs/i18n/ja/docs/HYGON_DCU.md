@@ -17,6 +17,8 @@ DTK は Hygon のコンピュートプラットフォームで、ROCm の派生�
 - **精度。** **最適な精度はバックエンドによって逆転します。これがこのページでもっとも意外な結果です。** vLLM では bfloat16 が最速で INT4 は 50% 遅く、キャプチャグラフランタイムでは INT4 が bfloat16 より 33% 速い。同じカード、同じチェックポイントで、違うのはどちらの 4 ビットカーネルが走るかだけです。**精度はバックエンドに合わせて選んでください。逆ではありません。** INT8 はここでは vLLM 経路でそもそもロードできません。
 - **音声モード。** ストリーミングは 28 秒で音が出て 77 秒で曲が仕上がり、`--whole-song` は 71 秒まで無音でそこで仕上がります。その 8% が早く音を出すための代金で、毎曲払います。払う価値があるかどうかは、レンダリング中に聴いている人がいるかどうか次第です。
 
+<a id="what-you-need"></a>
+
 ## 必要なもの
 
 このページで確認したバージョンです。1 つの経路の中では、すべての DTK ホイールを同じ PyTorch ビルドにそろえてください。ホイール名のローカルバージョン部分がそれを示しており（`...torch2130...`）、食い違っていてもインストールは通り、ずっと後になって実機で初めて失敗します。
@@ -36,6 +38,8 @@ DTK は Hygon のコンピュートプラットフォームで、ROCm の派生�
 
 `lm/`、`dit/`、`decoder/` でおよそ 10 GB、必要なら `lm-int4/`、それに環境そのものの分。
 
+<a id="1-dtk-and-the-card"></a>
+
 ## 1. DTK とカード
 
 ツールキットを読み込むかインストールし、カードが応答することを確認します。共有マシンでは DTK はたいていモジュールとして提供されます。
@@ -48,6 +52,8 @@ python -c "import torch; print(torch.version.hip, torch.cuda.get_device_properti
 
 カードは自身を `gfx936:sramecc+:xnack-` と報告し、80 コンピュートユニット、65520 MiB です。**完全なターゲット ID が重要です。** 機能ビットのない素の `gfx936` 向けにコンパイルされたカーネルは、フォールバックせずロード時に拒否されます。後述の失敗の 1 つはこれが原因です。
 
+<a id="2-a-cpython-environment"></a>
+
 ## 2. CPython 環境
 
 各経路は 1 つの CPython バージョン向けにのみ公開されています。DTK 26.10 のホイールは 3.12、DAS 26.04 のものは 3.11 です。そのバージョンで環境を作って有効化し、以下のコマンドも後のサービスも同じインタープリターを使うようにします。
@@ -59,6 +65,8 @@ python -m pip install --upgrade pip
 ```
 
 PyTorch がシステム側に入っている DTK 26.04 イメージでは、代わりに `--system-site-packages` で作り、その PyTorch を継承させます。
+
+<a id="3-the-route-with-vllm"></a>
 
 ## 3. vLLM を使う経路
 
@@ -85,6 +93,8 @@ python -m pip install --no-deps --index-url "${DTK_INDEX}" \
 
 カードが無い状態で現れるのは `llguidance` だけです。残る 3 つには実機が要ります。カードが無いと `current_platform` は `UnspecifiedPlatform` で、アダプターのランタイムは初期化されず、アテンションバックエンドも選ばれないからです。
 
+<a id="the-aillvm-shim"></a>
+
 ### `aillvm` シム
 
 Triton の HCU バックエンドは `$ROCM_PATH/aillvm` を求めます。DTK 26.10 のインストールにそれが無い場合、`path_to_rocm_llvm()` は**エラーを表示して続行し**、`$ROCM_PATH/llvm` にフォールバックします。これは別のコンパイラです（ドライバーランタイム由来の clang 17 と、AI ツールチェーン由来の clang 18）。フォールバック先は引数を受け取り 0 を返しますが `.amdgcn` を生成しないため、障害は一時ファイルが無いという形で表面化します。
@@ -100,6 +110,8 @@ export ROCM_PATH=/path/to/dtk-26.10-shim
 export HIP_PATH="$ROCM_PATH/hip"
 ```
 
+<a id="remove-causal_conv1d"></a>
+
 ### `causal_conv1d` を外す
 
 インデックスには DTK 26.10 用の `causal_conv1d` がありますが、このカードではロードできません。`.so` は `gfx936` と名乗りながら素のターゲット向けにビルドされており、カードは `gfx936:sramecc+:xnack-` なので、ローダーは `hipErrorNoBinaryForGpu` で拒否します。DiT 自身はフォールバックしますが、Transformers 5.20 の `modeling_qwen3_5.py` は `use_kernel_func_from_hub_with_fallback` デコレーター経由でこのカーネルを拾い、コードからは無効化できません。パッケージのアンインストールが唯一きれいなスイッチで、安全です。vLLM は自前の Triton 版を持っており、これを要件として宣言しているものはありません。
@@ -107,6 +119,8 @@ export HIP_PATH="$ROCM_PATH/hip"
 ```sh
 python -m pip uninstall -y causal_conv1d
 ```
+
+<a id="4-the-route-without-vllm"></a>
 
 ## 4. vLLM を使わない経路
 
@@ -150,6 +164,8 @@ pip install --no-build-isolation --no-deps .
 
 10 分で、フォールバック警告はゼロになり、240 秒の曲で music ステージが 11% 速くなります。`mamba_ssm` もまったく同じ検出を持ち、同じ方法でビルドできます。これは vLLM 経路とは逆であることに注意してください。あちらでは同じパッケージを外す必要があります。ソースビルドはカードの実際の arch を対象にしますが、公開ホイールはそうではないからです。
 
+<a id="5-this-package-and-the-weights"></a>
+
 ## 5. このパッケージと重み
 
 ソースディレクトリから依存なしでインストールし、その後に純 Python の依存を足します。`--no-deps` は pip に DTK スタックを置き換えさせないためです。
@@ -171,6 +187,8 @@ modelscope download --model acemusic/ACE-Music-V1-Flash --local_dir /path/to/mod
 
 `lm/` が 3.66 GB、`dit/` が 5.52 GB、`decoder/` が 0.67 GB です。`drafter/` はこのカードでは使いません。理由は[測定して却下したもの](#測定して却下したもの)を参照してください。
 
+<a id="6-check-the-stack"></a>
+
 ## 6. スタックの確認
 
 ```sh
@@ -180,6 +198,8 @@ pip list --format=freeze | grep -E "torch2[0-9]{3}"
 ```
 
 `torch.version.hip` が `None` であってはならず、3 つめのコマンドの各行は同じ PyTorch ビルドを指している必要があります。カードがあればプラットフォームは `HcuPlatform` と表示され、`is_rocm()` が真、`is_cuda()` が偽になります。ログインノードは代わりになりません。カードが無いとプラットフォームは `UnspecifiedPlatform`、`is_rocm()` は偽で、上記 4 つの失敗のうち 3 つは決して現れません。
+
+<a id="7-run"></a>
 
 ## 7. 実行
 
@@ -213,6 +233,8 @@ acemusic service start --models /path/to/models --out /path/to/songs \
 
 vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PAUSE_LM_FOR_CONDITION=1` に対応した修正版を使いました。配布版ではどちらの変数も無効です。修正版では DiT が条件をエンコードする間だけ言語モデルを一時停止し、プロンプトエンコーダーで時折発生する NaN を回避しました。3 回とも再試行なしで完了しました。
 
+<a id="8-precision"></a>
+
 ## 8. 精度
 
 | | vLLM 経路 | キャプチャグラフ経路 |
@@ -227,6 +249,8 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 `lm-int4` と `--bits 4` は速度だけでなく方式も異なります。`lm-int4` は入力 32 列ごとのグループ、ゼロ点つきの非対称、クリッピング範囲を MSE で探索。`--bits 4` は G64、対称、min/max です。このカードでは曲の品質比較を行っていないため、方式からの推論として、常駐サービスでは `lm-int4`、78 秒のロードが効いてくる一度きりの実行では `--bits 4` を選んでください。
 
 `lm-int8` は vLLM 経路ではそもそもロードできません。このチェックポイントは `uint8b128`、グループサイズ 32 で、このスタックのどちらの WNA16 カーネルも受け付けません。`TritonW4A16LinearKernel` は `uint4b8` と `uint4` しか扱えず、`ConchLinearKernel` はグループサイズ −1 と 128 しか扱えません。Marlin と Machete は CUDA 専用でここには存在しません。エンジンは `create_weights` で `ValueError: Failed to find a kernel that can implement the WNA16 linear layer` を出して落ち、`acemusic profile` はその行を `lm_load` エラーとして記録し、同じグループの残りをスキップします。グループサイズ 128 で量子化し直せば Conch は受け取るかもしれません。文句を言っているのは型ではなくグループサイズだからです。ただし割に合う見込みは薄いでしょう。このカードでは 4 bit の時点で bfloat16 より 50% 遅く、量子化経路はここでは勝っていないからです。
+
+<a id="9-speed"></a>
 
 ## 9. 速度
 
@@ -246,6 +270,8 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 
 テキストステージは生成時間の 28% を占め、M5 Max では 9% です。`abc` はそれに 4.9 倍の差をつけられています。差はカーネル効率であって、モデルではありません。デコードは文脈が伸びるほど遅くなります。30 秒の曲で 109.5 tok/s、240 秒で 79.8、300 秒で 78.1 とほぼ平らになります。**実際に生成する長さで調整し比較してください。** 30 秒の曲で +23% の価値があるカーネル設定は、240 秒では +11% です。
 
+<a id="streaming-costs-8"></a>
+
 ### ストリーミングのコストは 8%
 
 上の数値はすべてストリーミングです。同じ 4 曲を最後に一度だけレンダリングする、つまり `--whole-song` を付けると、4 曲とも速くなります。
@@ -264,12 +290,16 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 
 ストリーミングが買っているのは、71 秒ではなく 28 秒で最初の音が出ることです。それがこのトレードオフのすべてで、逆向きにも言っておく価値があります。**最初の一小節を待っている人がいないなら、`--whole-song` が 8% 安い。** 常駐サービスはストリーミングで、このスイッチはありません。
 
+<a id="10-what-the-code-does-on-this-card"></a>
+
 ## 10. このカードでコードが何をしているか
 
 - `lm.py` は `current_platform.is_rocm()` が真ならつねに AMD アーキテクチャを登録しますが、そのクラスは `vllm.models.qwen3_5.amd` が存在するときにしか定義されません。これは vLLM が 0.34 で初めて出すパッケージです。0.33 ビルドではアーキテクチャを解決できません。`rocm_architecture()` はネイティブアーキテクチャにフォールバックし、そちらは `vllm.model_executor.models.qwen3_5`（そのツリーには存在します）だけを必要とするので、エンジンが起動します。
 - `_rocm_attention_backend()` は、vLLM が import できる場合にかぎって AITER の unified attention を要求します。判定は `aiter/ops/triton/unified_attention` というファイルの有無です。**この判定はここでは足りません。** このスタックではモジュールが存在するため判定は `ROCM_AITER_UNIFIED_ATTN` を返し、エンジンはその後 `TypeError: unified_attention() got an unexpected keyword argument 'shuffled_kv_cache'` で失敗します。vLLM の ROCm AITER バックエンドはこの引数を無条件に渡しますが、このインデックスの PyTorch 2.13 向け `aiter` ビルドはどれもそれを宣言していません。宣言しているのは 2.14 と 2.15 向けで、ペアリング規則に反します。判定が守っているのはモジュールの移動で、ここで変わったのはシグネチャなので、シグネチャも見る必要があります。**そうなるまで、このページの数値はバックエンドを `TRITON_ATTN` に強制して測ったもの**であり、配布されているコードにそれを要求する手段はありません。AITER は vLLM が他所でキャプチャグラフランタイムに勝つ主な理由なので、これは約 2% の損失です。
 - キャプチャグラフ経路では、`device.py` が vLLM 分岐と同じように `checkpoint_bits()` を見るようになるまで、`acemusic profile` は `lm-int4` を選べませんでした。それが無いと、黙って実行時パックの重みを測ります。
 - このプラットフォームではベンチマークがデバイスメモリをサンプリングできないため、レポートにピークが出ません。重みは 64 GB に対して 10 GB 未満で、どの実行でもメモリが制約になったことはありません。
+
+<a id="11-three-kernel-patches-worth-carrying"></a>
 
 ## 11. 持ち歩く価値のある 3 つのカーネルパッチ
 
@@ -289,6 +319,8 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 
 最初の 2 つのパッチを当てた状態でデコードステップをプロファイルすると、GEMM が GPU 時間の 46.5%、要素ごとのカーネルとコピーが 27.4%、サンプリングが 9.8%、アテンションと gated delta rule を合わせてわずか 4.5% です。その 9.8% こそサンプリングパッチの出どころで、おおよそ 3 分の 1 を取り戻しています。要素ごとの部分が融合されていないのは、ROCm のバックボーンが `@support_torch_compile` の付いたバックボーンを継承して上書きしており、TorchInductor が一度も走らないためです。これが次の余地で、フラグではなくモデルの変更が必要です。
 
+<a id="12-troubleshooting"></a>
+
 ## 12. トラブルシューティング
 
 - **`--no-deps` を付けない `pip install` は静かにカードを無効化します。** pip は `+dtk` / `+das` の PyTorch が `torch>=X` を満たさないと判断し、`nvidia-*` ランタイムつきの PyPI ビルドを上書きします。例外は出ず、`torch.cuda.is_available()` が `False` になります。**入っているパッケージ名は手がかりになりません。** DAS は自前の `torchvision` も出しています。手がかりはローカルバージョン部分です。`torch.__file__`、`torch.version.hip`、`torch.cuda.is_available()` を確認し、復旧するには `torch*`、`triton`、`nvidia-*` をすべて外して DTK ホイールを `--no-deps` で入れ直してください。
@@ -303,6 +335,8 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 - **`ModuleNotFoundError: No module named 'pytest'`。** DAS の `flash_attn` は 3 つのモジュールがトップレベルで pytest を import します。
 - **DiT のロード中に `AttributeError: 'Func' object has no attribute '__name__'`。** Transformers 5.27 以降で、`causal_conv1d_fn` が kernels ライブラリの `Func` オブジェクトに解決される場合に起きます。現行リリースはクラス名へのフォールバックを持っており、古いチェックアウトには必要です。このカードとは無関係です。
 - **最初の曲が遅い。** 最初の実行ではこのカード向けに Triton カーネルをコンパイルします。いちばん最初の prefill は 60 トークンに 69 秒かかりました。このページの数値はすべてウォームキャッシュのもので、コールドとウォームを混ぜて測ると意味のない結果になります。
+
+<a id="what-we-measured-and-rejected"></a>
 
 ## 測定して却下したもの
 
@@ -319,6 +353,8 @@ vLLM の測定には、`ACEMUSIC_ATTENTION_BACKEND=TRITON_ATTN` と `ACEMUSIC_PA
 **AITER、障害が解けたあと。** 1 行の変更 2 つでロードできるようになりますが、ここでは `TRITON_ATTN` より 2% **遅い**という結果でした。
 
 **vLLM 経路での自前ビルドの `causal_conv1d`。** キャプチャグラフ経路では 11% の価値がありますが、こちらでは測定できる差が出ません。入れた対照と入れない対照の差は、実行ごとのばらつきより小さいです。
+
+<a id="reproducing-this"></a>
 
 ## 再現について
 

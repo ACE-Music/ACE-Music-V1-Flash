@@ -1,3 +1,5 @@
+<a id="moore-threads-gpus-musa"></a>
+
 # 摩尔线程 GPU（MUSA）
 
 [English](../../../MUSA.md) · 简体中文 · [日本語](../../ja/docs/MUSA.md) · [한국어](../../ko/docs/MUSA.md)
@@ -8,9 +10,11 @@ MUSA 是摩尔线程的计算平台。本指南介绍如何在 Linux x86-64 的�
 
 服务不会替你自动准备 MUSA 环境：`acemusic setup` 安装的是锁定版本的 NVIDIA CUDA 环境，遇到摩尔线程显卡时会停止并指向本页；`acemusic hardware` 会显示该显卡并给出同样说明。请先按下文准备容器或 Python 环境，再将 `ACEMUSIC_PYTHON` 指向该解释器即可使用 Rust CLI / 服务。
 
+<a id="measured-performance-on-mtt-s5000-single-gpu"></a>
+
 ## MTT S5000 单卡实测性能
 
-4 首标准曲目流式基准（`suite-v3`、`ab3` 15 步、单卡、100% 官方未修改权重 + 官方 `drafter/`）。跨机型对比详见[评测结果](RESULTS.md#speed)与[后端 README](../acemusic/backend/README.md)。
+4 首标准曲目流式基准（`suite-v3`、`ab3` 15 步、单卡、100% 官方未修改权重 + 官方 `drafter/`）。跨机型对比详见[评测结果](RESULTS.md#speed)与[后端 README](../acemusic/backend/README.md#run-the-pytorch-worker)。
 
 | 官方权重 | 权重大小 | 首段音频（去乐谱） | 首段音频（含乐谱） | 整曲耗时（平均曲长） | RTF（去乐谱）↓ | RTF（含乐谱）↓ | 音乐 token/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -25,10 +29,14 @@ MUSA 是摩尔线程的计算平台。本指南介绍如何在 Linux x86-64 的�
 - **`MusaFlashDiT`**：纯 BF16（`ACEMUSIC_DIT_FP8=none`）下 **41.20 dB**（`ab3`）/ **42.49 dB**（`midpoint`）；默认 FP8 MLP（`ACEMUSIC_DIT_FP8=mlp_only`）下 **31.11 dB**（`ab3`）/ **32.06 dB**（`midpoint`）。
 - **`MusaFlashAudioDecoder`**：对比原版 FP16 为 **42.95 dB**（对比 FP32 为 **36.71 dB**）。
 
+<a id="prerequisites"></a>
+
 ## 运行前准备
 
 - Linux x86-64 主机 + MTT S5000（80 GB），已按摩尔线程[安装指南](https://docs.mthreads.com/musa-sdk/version-5.2.0/install_guide)安装驱动（`mthreads-gmi`）与 MUSA 容器运行时（`--runtime=mthreads`）。
 - 预留约 15 GB 磁盘空间存放官方模型权重，另留出容器镜像与算子编译缓存空间。
+
+<a id="1-start-the-s5000-container-and-install-vllm-mt"></a>
 
 ## 1. 启动 S5000 容器并安装 `vLLM-MT`
 
@@ -57,6 +65,8 @@ pip install --no-deps --no-build-isolation -e .
 rm -rf /usr/local/lib/python3.10/dist-packages/vllm
 ```
 
+<a id="2-install-ace-music-v1-flash-and-download-official-weights"></a>
+
 ## 2. 安装本仓库并下载官方模型权重
 
 在容器内以 `--no-deps` 安装本仓库（避免覆盖容器自带的 MUSA PyTorch 栈），补齐轻量依赖 `py3langid`，并下载官方模型权重：
@@ -79,6 +89,8 @@ python3 -c "import vllm; from vllm import _musa_ops as m; print(vllm.__file__, m
 ```
 
 预期 `torch.musa.is_available()` 与 `m.is_mp31_available()` 均输出 `True`。
+
+<a id="3-generate-songs-or-reproduce-the-benchmark"></a>
 
 ## 3. 运行生成或复现 4 曲基准性能
 
@@ -117,18 +129,20 @@ export MUSA_VISIBLE_DEVICES=0
 
 `--gpu-memory-utilization 0.5` 和 `--kv-cache-memory-bytes 4294967296` 用于在 80 GB 显存中为常驻的 DiT 和音频解码器预留空间。服务在 MUSA 上会自动挂载 `drafter/`（设置 `ACEMUSIC_AUTO_CONFIG=0` 可关闭自动配置）。也可以直接运行 `/opt/vllm-mt/examples/ace_music_v1_flash/` 中附带的 4 曲一键评测与音频质检脚本。
 
+<a id="4-precision-and-runtime-switches"></a>
+
 ## 4. 精度选择与 MUSA 开关
 
 搭配 `vLLM-MT`（`v0.32.0_opt`）时，全部三份官方权重均无需转换即可直接运行：
 
-- **FP8（`lm-fp8`，速度图采用配置）。** 高保真与高速度兼顾，权重占 2.49 GiB（去乐谱 `2.9 s` / 含乐谱 `5.9 s`，`RTF 0.095 / 0.111`，`276 token/s`）。如需本地从 `lm/` 导出分块缩放 FP8，也可运行：
+- **FP8（`lm-fp8`，速度图采用配置）。** 高保真与高速度兼顾，权重占 2.49 GiB（去乐谱 `2.9 s` / 含乐谱 `5.9 s`，`RTF 0.095 / 0.111`，`276 tok/s`）。如需本地从 `lm/` 导出分块缩放 FP8，也可运行：
 
 ```sh
 python3 src/tools/quantize_lm.py --source /models/ACE-Music-V1-Flash/lm --out /models/ACE-Music-V1-Flash/lm-fp8 --fp8-block
 ```
 
-- **INT4（`lm-int4`）。** 走原生 MP31 W4A16 内核（`MusaMP31W4A16LinearKernel`），权重仅占 1.96 GiB（去乐谱 `3.0 s` / 含乐谱 `5.8 s`，`RTF 0.090 / 0.104`，`293 token/s`）。在不含该原生内核的构建上会回退到 `TritonW4A16LinearKernel`（约 56 token/s）。
-- **bfloat16（`lm`）。** 不依赖量化内核（权重 `3.95 GiB`；去乐谱 `3.2 s` / 含乐谱 `6.0 s`，`RTF 0.103 / 0.118`，`255 token/s`）。
+- **INT4（`lm-int4`）。** 走原生 MP31 W4A16 内核（`MusaMP31W4A16LinearKernel`），权重仅占 1.96 GiB（去乐谱 `3.0 s` / 含乐谱 `5.8 s`，`RTF 0.090 / 0.104`，`293 tok/s`）。在不含该原生内核的构建上会回退到 `TritonW4A16LinearKernel`（约 56 token/s）。
+- **bfloat16（`lm`）。** 不依赖量化内核（权重 `3.95 GiB`；去乐谱 `3.2 s` / 含乐谱 `6.0 s`，`RTF 0.103 / 0.118`，`255 tok/s`）。
 
 MUSA 可选环境变量（用于调优或 A/B 对照）：
 
@@ -140,6 +154,8 @@ MUSA 可选环境变量（用于调优或 A/B 对照）：
 | `ACEMUSIC_MUSA_FAST_ABC` | `1` | 增量 ABC 乐谱解码；设为 `0` 退回每步全量重解 |
 | `ACEMUSIC_COMPILE` | `0` | MUSA 上默认关闭 TorchInductor，设为 `1` 才启用 |
 | `MUSA_VISIBLE_DEVICES` | *（继承）* | 指定 LM 与音频工作进程使用的卡号 |
+
+<a id="5-what-the-code-does-on-this-card"></a>
 
 ## 5. 代码在 MUSA 上的适配说明
 
@@ -153,6 +169,8 @@ MUSA 可选环境变量（用于调优或 A/B 对照）：
 - `daemon/launch.rs` 和 `acemusic/profile` 识别 MUSA 平台、默认挂载 `MODELS/drafter`、通过 `mthreads-gmi` 采集显存与驱动信息并遵循 `MUSA_VISIBLE_DEVICES`。
 
 *裸机（非容器）安装参考*：按摩尔线程软件源（`https://dl.mthreads.com/repo/api/pypi/pypi/simple`）安装 MUSA SDK 5.2.0、配套 `torch`/`torch_musa`、Triton、`mate`/`mate-mubin`，再源码安装 [MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT)（`v0.32.0_opt`）或 [MooreThreads/vllm-musa](https://github.com/MooreThreads/vllm-musa)，之后执行上述第 2–3 步即可。
+
+<a id="6-troubleshooting"></a>
 
 ## 6. 常见问题排查
 

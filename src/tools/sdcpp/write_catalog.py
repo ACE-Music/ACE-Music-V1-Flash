@@ -1,4 +1,4 @@
-"""Write src/crates/acemusic/assets/pictures.json: every image model Setup offers for
+"""Write src/crates/acemusic/assets/pictures.json: every image and video model Setup offers for
 stable-diffusion.cpp, with each file pinned by revision, size and SHA-256.
 
 The families, their licenses and settings are kept by hand in families.json. This asks
@@ -123,7 +123,7 @@ def main():
                 if k in data}
         # The catalog says every setting, so an engine that changes a default changes no picture.
         settings = {"steps": data["steps"], "cfg": data["cfg"],
-                    **{k: data[k] for k in ("side", "metal_tensor") if k in data},
+                    **{k: data[k] for k in ("side", "metal_tensor", "clip") if k in data},
                     "options": {"sampling-method": "euler", **data.get("options", {})}}
         listed[family] = {**kept, "settings": settings, "page": "https://huggingface.co/" + data["original"], "ranking": ranked[family]}
     tag = args.engine or before["pin"]

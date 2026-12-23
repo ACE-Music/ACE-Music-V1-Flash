@@ -2,6 +2,7 @@
 mod args;
 mod client;
 mod daemon;
+mod mcp;
 mod profile_report;
 mod score;
 mod service;
@@ -584,6 +585,10 @@ fn run() -> anyhow::Result<i32> {
         } else if let Some(path) = report["python"].as_str() {
             println!("Python: {path}");
         }
+        return Ok(0);
+    }
+    if name == "mcp" {
+        mcp::serve()?;
         return Ok(0);
     }
     if name == "update" {

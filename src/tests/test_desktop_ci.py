@@ -54,7 +54,7 @@ def pull_request(*paths):
 
 class DesktopCI(unittest.TestCase):
     def test_docs_and_launcher(self):
-        self.assertEqual(pull_request("README.md", "docs/site/index.html"), {})
+        self.assertEqual(pull_request("README.md", "docs/site/speed/index.html"), {})
         self.assertEqual(pull_request("src/desktop/launcher/strings.js"), {"linux": {"check-desktop"}})
         self.assertEqual(pull_request("src/tests/web/launch.test.cjs"), {"linux": {"check-desktop"}})
 

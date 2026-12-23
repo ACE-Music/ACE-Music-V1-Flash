@@ -446,5 +446,26 @@
   "seconds": 4.0,
   "device": "NVIDIA H100, Vulkan",
   "date": "2026-12-23"
+ },
+ "fastwan-5b": {
+  "engine": "master-1282-96eeca1",
+  "digest": "e78c0432e8ac59eb",
+  "seconds": 28.8,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-23"
+ },
+ "fastwan-5b-720p": {
+  "engine": "master-1282-96eeca1",
+  "digest": "4e288b25e14647b9",
+  "seconds": 93.0,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-23"
+ },
+ "ltx-23": {
+  "engine": "master-1282-96eeca1",
+  "digest": "145b94ae0ac5907e",
+  "seconds": 100.6,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-23"
  }
 }

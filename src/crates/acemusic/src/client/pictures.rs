@@ -24,10 +24,23 @@ impl Client<'_> {
             return self.emit(&reply, "No more pictures are drawn for this song");
         }
         let mut body = json!({"count": self.args.get_one::<u64>("count")});
-        for name in ["style", "scene", "shape", "model"] {
+        for name in ["style", "scene", "shape", "model", "last"] {
             if let Some(value) = self.option(name) {
                 body[name] = json!(value);
             }
+        }
+        let video = self.flag("video");
+        if video {
+            body["kind"] = json!("video");
+        }
+        if let Some(names) = self.option("from") {
+            if !video {
+                bail!("--from needs --video");
+            }
+            body["from"] = names.split(',').map(str::trim).collect();
+        }
+        if let Some(seconds) = self.args.get_one::<u64>("seconds") {
+            body["seconds"] = json!(seconds);
         }
         if let Some(seed) = self.args.get_one::<i64>("seed") {
             body["seed"] = json!(seed);
@@ -82,14 +95,19 @@ impl Client<'_> {
             fs::create_dir_all(folder)
                 .with_context(|| format!("Cannot create {}", folder.display()))?;
             for (index, picture) in drawn.iter_mut().enumerate() {
-                let path = folder.join(format!("{}-{}.jpg", short(&key), index + 1));
+                let path = folder.join(format!(
+                    "{}-{}.{}",
+                    short(&key),
+                    index + 1,
+                    string(&picture["url"]).rsplit('.').next().unwrap_or("jpg")
+                ));
                 let mut file = fs::File::create(&path)
                     .with_context(|| format!("Cannot write {}", path.display()))?;
                 self.service.download(string(&picture["url"]), &mut file)?;
                 picture["file"] = json!(path.to_string_lossy());
             }
         }
-        if self.flag("use") {
+        if self.flag("use") && !video {
             let name = string(&drawn[0]["name"]);
             self.post(&format!("{route}/{name}/use"), json!({}))?;
             drawn[0]["used"] = json!(true);
@@ -108,18 +126,37 @@ impl Client<'_> {
             lines.push(reason.to_owned());
         }
         for model in value["models"].as_array().into_iter().flatten() {
-            let note = if model["installed"] == true {
+            let note = if model["online"] == true {
+                let lengths: Vec<u64> = model["video"]["lengths"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .collect();
+                let lengths = match lengths[..] {
+                    [first, .., last] if last - first + 1 == lengths.len() as u64 => {
+                        format!("{first} to {last}")
+                    }
+                    _ => lengths
+                        .iter()
+                        .map(u64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                };
+                let key = match model["installed"] == true {
+                    true => "",
+                    false => ", needs an API key",
+                };
+                format!("online, {lengths} seconds{key}")
+            } else if model["installed"] == true {
                 "installed".to_owned()
             } else {
                 let size = model["download"].as_f64().unwrap_or(0.0) / 1e9;
                 format!("{size:.1} GB to download")
             };
-            lines.push(format!(
-                "{:<24} {}  {}  {note}",
-                string(&model["id"]),
-                string(&model["name"]),
-                string(&model["license"])
-            ));
+            let parts = [string(&model["name"]), string(&model["license"]), &note];
+            let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+            lines.push(format!("{:<24} {}", string(&model["id"]), parts.join("  ")));
         }
         let styles: Vec<&str> = value["styles"]
             .as_array()

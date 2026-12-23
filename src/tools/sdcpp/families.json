@@ -27,7 +27,13 @@
     "vae-mage": "Comfy-Org/Mage-Flow::vae/mage_flow_vae_bf16.safetensors",
     "vae-ming": "Comfy-Org/Ming-Image::vae/ming_image_vae_bf16.safetensors",
     "vae-sdxl": "madebyollin/sdxl-vae-fp16-fix::sdxl_vae.safetensors",
-    "vae-pixart": "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS::vae/diffusion_pytorch_model.safetensors"
+    "vae-pixart": "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS::vae/diffusion_pytorch_model.safetensors",
+    "umt5-xxl": "city96/umt5-xxl-encoder-gguf::umt5-xxl-encoder-Q4_K_M.gguf",
+    "vae-wan-2.2": "QuantStack/Wan2.2-TI2V-5B-GGUF::VAE/Wan2.2_VAE.safetensors",
+    "gemma-3-12b": "unsloth/gemma-3-12b-it-qat-GGUF::gemma-3-12b-it-qat-Q4_K_M.gguf",
+    "ltx-2.3-connectors": "unsloth/LTX-2.3-GGUF::text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+    "vae-ltx-2.3": "unsloth/LTX-2.3-GGUF::vae/ltx-2.3-22b-distilled_video_vae.safetensors",
+    "vae-ltx-2.3-audio": "unsloth/LTX-2.3-GGUF::vae/ltx-2.3-22b-distilled_audio_vae.safetensors"
   },
   "families": {
     "flux2-klein": {
@@ -303,6 +309,33 @@
       "license": "CreativeML OpenRAIL-M", "commercial": "conditional", "terms": "license", "tags": ["photo", "art"], "steps": 25, "cfg": 7, "side": 512, "main": "model",
       "parts": {},
       "variants": {"FP32": "stable-diffusion-v1-5/stable-diffusion-v1-5::v1-5-pruned-emaonly.safetensors"}
+    },
+    "fastwan-5b": {
+      "title": "FastWan 2.2 5B", "recommended": true, "original": "FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers",
+      "about": "Five seconds of video in three steps, from words or from a picture.",
+      "license": "Apache-2.0", "commercial": "yes", "tags": [], "steps": 3, "cfg": 1,
+      "options": {"sampling-method": "lcm", "sigmas": "1,0.757,0.522,0", "vae-tile-overlap": "0.25"},
+      "clip": {"frames": 81, "fps": 16, "width": 832, "height": 480},
+      "parts": {"t5xxl": "umt5-xxl", "vae": "vae-wan-2.2"},
+      "variants": {"Q8": "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF::FastWan2.2-TI2V-5B-q8_0.gguf"}
+    },
+    "fastwan-5b-720p": {
+      "title": "FastWan 2.2 5B 720p", "original": "FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers",
+      "about": "The same model with more than twice the detail and smoother motion, at four times the wait.",
+      "license": "Apache-2.0", "commercial": "yes", "tags": [], "steps": 3, "cfg": 1,
+      "options": {"sampling-method": "lcm", "sigmas": "1,0.757,0.522,0", "vae-tile-overlap": "0.25"},
+      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704},
+      "parts": {"t5xxl": "umt5-xxl", "vae": "vae-wan-2.2"},
+      "variants": {"Q8": "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF::FastWan2.2-TI2V-5B-q8_0.gguf"}
+    },
+    "ltx-23": {
+      "title": "LTX-2.3 distilled", "original": "Lightricks/LTX-2.3",
+      "about": "The most detailed of these, at 720p, and closest to a picture it begins with; it moves less. For 16 GB of graphics memory or more.",
+      "license": "LTX-2 Community License", "commercial": "conditional", "terms": "revenue-10m", "tags": [], "steps": 8, "cfg": 1,
+      "options": {"sigmas": "1.0,0.99375,0.9875,0.98125,0.975,0.909375,0.725,0.421875,0.0"},
+      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704},
+      "parts": {"llm": "gemma-3-12b", "embeddings-connectors": "ltx-2.3-connectors", "vae": "vae-ltx-2.3", "audio-vae": "vae-ltx-2.3-audio"},
+      "variants": {"Q4": "unsloth/LTX-2.3-GGUF::distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf"}
     }
   }
 }
