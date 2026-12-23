@@ -173,6 +173,8 @@ In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cu
 
 ## Docs
 
+The same guides are easier to browse and search on the [documentation site](https://ace-music.github.io/ACE-Music-V1-Flash/).
+
 | Document | What it covers |
 | --- | --- |
 | [Install and models](docs/INSTALL.md) | every machine and precision, the 8 GB mode, installing from source, where the models go |
