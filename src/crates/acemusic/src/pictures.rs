@@ -7,7 +7,7 @@
 //! `<name>.json` recipe adds a model of the user's own. Engine versions stay side by side in
 //! a private folder of this program. A request only names a model or an installed version,
 //! never a path or a program.
-use crate::fetch::{self, Cancelled, Hub, Progress, RemoteFile, Source};
+use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
 use crate::settings::valid_audiocpp_id as valid_id;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::Deserialize;
@@ -16,13 +16,10 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     env, fs,
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        LazyLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{LazyLock, atomic::AtomicBool},
 };
 
 mod scenes;
@@ -83,6 +80,37 @@ struct Archive {
     sha256: String,
     /// The oldest macOS the published build starts on.
     macos: Option<u32>,
+    /// The oldest glibc it starts on: 38 for 2.38.
+    glibc: Option<u32>,
+}
+
+impl Archive {
+    /// The system this build needs, when this computer's is older.
+    fn needs(&self) -> Option<String> {
+        self.missing(macos_major(), glibc_minor())
+    }
+
+    fn missing(&self, macos: Option<u32>, glibc: Option<u32>) -> Option<String> {
+        let older = |needed: Option<u32>, found: Option<u32>| {
+            needed.zip(found).filter(|(needed, found)| found < needed)
+        };
+        older(self.macos, macos)
+            .map(|(needed, _)| format!("macOS {needed}"))
+            .or_else(|| {
+                older(self.glibc, glibc)
+                    .map(|(needed, _)| format!("Ubuntu 24.04 (glibc 2.{needed})"))
+            })
+    }
+}
+
+/// The glibc a Linux build made on this Ubuntu needs. The 24.04 builds ask for 2.38.
+fn ubuntu_glibc(name: &str) -> Option<u32> {
+    let (_, rest) = name.split_once("-Ubuntu-")?;
+    match rest.split('-').next()? {
+        "22.04" => Some(35),
+        "24.04" => Some(38),
+        _ => None,
+    }
 }
 
 /// How a model draws: shared by every download size of a family, and by the user's recipes.
@@ -616,6 +644,7 @@ fn release(entry: &Value, platform: &str) -> Option<Release> {
             size: asset["size"].as_u64()?,
             sha256: sha256.into(),
             macos,
+            glibc: ubuntu_glibc(asset["name"].as_str()?),
         },
     })
 }
@@ -640,6 +669,21 @@ pub fn install_version(
         found.archive
     };
     install_engine(tag, &archive, &engine_root(), cancel, progress)
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn glibc_minor() -> Option<u32> {
+    // SAFETY: returns a constant string of the C library.
+    let version = unsafe { std::ffi::CStr::from_ptr(libc::gnu_get_libc_version()) };
+    let mut parts = version.to_str().ok()?.split('.');
+    let major: u32 = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    Some(if major > 2 { u32::MAX } else { minor })
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn glibc_minor() -> Option<u32> {
+    None
 }
 
 #[cfg(target_os = "macos")]
@@ -675,11 +719,8 @@ fn archive() -> Result<&'static Archive> {
 }
 
 fn starts(archive: &Archive) -> Result<()> {
-    if let (Some(needed), Some(found)) = (archive.macos, macos_major()) {
-        ensure!(
-            found >= needed,
-            "Drawing pictures needs macOS {needed} or later. Set ACEMUSIC_SD_CLI to your own sd-cli"
-        );
+    if let Some(system) = archive.needs() {
+        bail!("Drawing pictures needs {system} or later. Set ACEMUSIC_SD_CLI to your own sd-cli");
     }
     Ok(())
 }
@@ -692,13 +733,15 @@ pub fn unsupported() -> Option<String> {
     archive().err().map(|error| error.to_string())
 }
 
-/// The macOS version the engine needs, when this Mac has an older one.
-pub fn needs_macos() -> Option<u32> {
-    let needed = CATALOG
+/// The system the engine needs, when this computer has an older one.
+pub fn needs_system() -> Option<String> {
+    if engine().is_some() {
+        return None;
+    }
+    CATALOG
         .engine
         .get(&format!("{}-{}", env::consts::OS, env::consts::ARCH))?
-        .macos?;
-    (engine().is_none() && macos_major()? < needed).then_some(needed)
+        .needs()
 }
 
 /// The models that can draw from this folder: the catalog's and the user's own.
@@ -726,7 +769,7 @@ pub fn cards() -> Value {
     json!({
         "pin": CATALOG.pin, "fetched": CATALOG.fetched,
         "version": version(), "supported": unsupported().is_none(),
-        "needs_macos": needs_macos(), "models": models,
+        "needs_system": needs_system(), "models": models,
     })
 }
 
@@ -859,6 +902,8 @@ fn install_engine(
             folder.join(EXECUTABLE).is_file(),
             "The picture engine's archive holds no {EXECUTABLE}"
         );
+        // Before gigabytes of weights are fetched for it.
+        try_start(&folder.join(EXECUTABLE))?;
         let target = root.join(tag);
         if target.exists() {
             // Left without its program, or it would have been used.
@@ -871,9 +916,41 @@ fn install_engine(
     result
 }
 
+/// Start the engine once: a missing system library shows now, with its name.
+fn try_start(program: &Path) -> Result<()> {
+    let mut command = Command::new(program);
+    crate::runtime::quiet_console(&mut command);
+    let output = command
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .context("The picture engine could not be started")?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let reason = errors
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .map_or_else(
+            || output.status.to_string(),
+            |line| {
+                // "/long/path/sd-cli: error while loading shared libraries: ..."
+                line.split_once(": ")
+                    .map_or(line, |(_, rest)| rest)
+                    .trim()
+                    .into()
+            },
+        );
+    bail!("The picture engine does not start on this computer: {reason}")
+}
+
 fn not_downloaded(error: &dyn std::error::Error) -> anyhow::Error {
     anyhow!("The picture engine could not be downloaded: {error}")
 }
+
+/// A connection that sends nothing for this long is given up.
+const STALL: std::time::Duration = std::time::Duration::from_secs(45);
 
 fn fetch_archive(
     tag: &str,
@@ -888,11 +965,10 @@ fn fetch_archive(
         .proxy(fetch::proxy())
         .build()
         .into();
-    let mut response = agent
+    let response = agent
         .get(&archive.url)
         .call()
         .map_err(|error| not_downloaded(&error))?;
-    let mut reader = response.body_mut().as_reader();
     let mut file = fs::File::create(target)?;
     let mut hash = Sha256::new();
     let mut state = Progress {
@@ -901,26 +977,21 @@ fn fetch_archive(
         bytes: archive.size,
         ..Progress::default()
     };
-    let mut buffer = vec![0; 1 << 16];
-    loop {
-        if cancel.load(Ordering::Acquire) {
-            return Err(Cancelled.into());
-        }
-        let count = reader
-            .read(&mut buffer)
-            .map_err(|error| not_downloaded(&error))?;
-        if count == 0 {
-            break;
-        }
-        state.bytes_done += count as u64;
+    fetch::pump(response, STALL, cancel, &mut |piece| {
+        state.bytes_done += piece.len() as u64;
         ensure!(
             state.bytes_done <= archive.size,
             "The picture engine is larger than published"
         );
-        hash.update(&buffer[..count]);
-        file.write_all(&buffer[..count])?;
+        hash.update(piece);
+        file.write_all(piece)?;
         progress(&state);
-    }
+        Ok(())
+    })
+    .map_err(|error| match error.downcast::<io::Error>() {
+        Ok(error) => not_downloaded(&error),
+        Err(error) => error,
+    })?;
     ensure!(
         format!("{:x}", hash.finalize()) == archive.sha256,
         "The picture engine's checksum does not match"
@@ -990,6 +1061,7 @@ pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Resul
     let engine = engine().context("Install the picture engine first")?;
     let settings = &drawing.model.settings;
     let mut command = Command::new(engine);
+    crate::runtime::quiet_console(&mut command);
     for (part, file) in &drawing.model.files {
         command.arg(format!("--{part}")).arg(file);
     }
@@ -1043,6 +1115,8 @@ pub fn step(line: &str, steps: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fetch::Cancelled;
+    use std::sync::atomic::Ordering;
 
     #[test]
     fn the_catalog_is_pinned_and_names_only_plain_files() {
@@ -1309,6 +1383,80 @@ mod tests {
         assert_eq!(memory_budget(gib(24)), Some(23.0));
         assert_eq!(memory_budget(gib(1)), Some(2.0));
         assert_eq!(memory_budget(None), None);
+    }
+
+    #[test]
+    fn an_older_system_is_told_before_the_download() {
+        let linux = &CATALOG.engine["linux-x86_64"];
+        assert_eq!(linux.glibc, Some(38));
+        assert_eq!(
+            linux.missing(None, Some(35)).unwrap(),
+            "Ubuntu 24.04 (glibc 2.38)"
+        );
+        assert!(linux.missing(None, Some(38)).is_none());
+        assert!(linux.missing(None, None).is_none());
+        let mac = &CATALOG.engine["macos-aarch64"];
+        assert_eq!(mac.missing(Some(15), None).unwrap(), "macOS 26");
+        assert!(
+            CATALOG.engine["windows-x86_64"]
+                .missing(None, None)
+                .is_none()
+        );
+        let name = "sd-master-bbbbbbb-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip";
+        assert_eq!(ubuntu_glibc(name), Some(38));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_engine_that_cannot_start_says_which_library_is_missing() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = env::temp_dir().join(format!("acemusic-start-{}", uuid::Uuid::new_v4()));
+        let write = |body: &str| {
+            fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        write("echo version 1");
+        try_start(&path).unwrap();
+        write("echo \"$0: error while loading shared libraries: libgomp.so.1\" >&2; exit 127");
+        let error = try_start(&path).unwrap_err().to_string();
+        assert!(
+            error.ends_with("computer: error while loading shared libraries: libgomp.so.1"),
+            "{error}"
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_silent_engine_download_stops_when_asked() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x.zip", server.local_addr().unwrap());
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let serving = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = io::Read::read(&mut stream, &mut [0; 4096]);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789")
+                .unwrap();
+            let _ = wait.recv();
+        });
+        let archive = Archive {
+            url,
+            size: 100,
+            sha256: String::new(),
+            macos: None,
+            glibc: None,
+        };
+        let target = env::temp_dir().join(format!("acemusic-silent-{}", uuid::Uuid::new_v4()));
+        let cancel = AtomicBool::new(false);
+        let error = fetch_archive("test", &archive, &target, &cancel, &mut |state| {
+            assert_eq!(state.bytes_done, 10);
+            cancel.store(true, Ordering::Release);
+        })
+        .unwrap_err();
+        assert!(error.is::<Cancelled>(), "{error}");
+        done.send(()).unwrap();
+        serving.join().unwrap();
+        fs::remove_file(target).unwrap();
     }
 
     #[test]

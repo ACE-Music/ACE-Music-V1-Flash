@@ -137,7 +137,8 @@ for line in sys.stdin:
             result = dict(protocol=1, info=info)
         elif op == "cover_check":
             # Status queries inspect this optional dependency without loading it.
-            result = {"ready": False, "folder": None, "python": None}
+            ready = (out / "sheetsage2").exists()
+            result = {"ready": ready, "folder": data["folder"] if ready else None, "python": None}
         elif op == "import":
             result = {"records": [], "next": None}
         elif op == "validate":
@@ -179,6 +180,12 @@ for line in sys.stdin:
             if data["id"] in active:
                 active[data["id"]].set()
             result = {"accepted": True}
+        elif op == "mixdown":
+            (root / data["target"] / "audio.f32").write_bytes(bytes(80))
+            result = {"samples": 10, "peak": 0}
+        elif op == "score":
+            time.sleep(1)
+            result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}
         else:
             raise ValueError(f"Unsupported fake operation {op}")
         send(dict(request=message["request"], result=result))

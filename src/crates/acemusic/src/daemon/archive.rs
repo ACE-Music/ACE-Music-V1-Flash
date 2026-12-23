@@ -11,11 +11,11 @@ use std::{collections::HashSet, fs, io, path::Path, time::Duration};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const MOST: usize = 200;
-/// A finished archive can be fetched again for this long; making the next one clears older ones.
+/// A finished archive can be fetched again for this long. Then it is deleted.
 const KEPT: Duration = Duration::from_secs(3600);
 
 /// Export the songs named in `ids` and answer with the archive's address. Songs without audio
-/// are left out and counted.
+/// are left out and counted, and so are songs that are gone or cannot be exported.
 pub(super) fn make(app: &App, data: &Value) -> Result<Value> {
     let format = data["format"].as_str().unwrap_or("flac");
     ensure!(EXPORT_FORMATS.contains(&format), "Unknown audio format");
@@ -27,7 +27,7 @@ pub(super) fn make(app: &App, data: &Value) -> Result<Value> {
         .collect();
     ensure!(!ids.is_empty(), "Choose songs to download");
     ensure!(ids.len() <= MOST, "Download at most {MOST} songs at once");
-    clear(&app.root);
+    clear(&app.root, KEPT);
 
     let name = format!("archive-{}.zip", new_id());
     let unfinished = app.root.join(format!("{name}.part"));
@@ -41,6 +41,11 @@ pub(super) fn make(app: &App, data: &Value) -> Result<Value> {
         }
     };
     fs::rename(&unfinished, app.root.join(&name))?;
+    let root = app.root.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(KEPT + Duration::from_secs(1));
+        clear(&root, KEPT);
+    });
     Ok(
         json!({"url": format!("/api/archives/{name}"), "songs": songs, "skipped": ids.len() - songs}),
     )
@@ -53,17 +58,27 @@ fn write(app: &App, ids: &[&str], format: &str, target: &Path) -> Result<usize> 
         .compression_method(CompressionMethod::Stored)
         .large_file(true);
     let mut names = HashSet::new();
+    let mut failed = None;
     for id in ids {
-        let job = app.get_session(id)?;
+        // Deleted in another tab since it was selected.
+        let Ok(job) = app.get_session(id) else {
+            continue;
+        };
         if job.samples == 0 {
             continue;
         }
         let file = format!("export-{}.{format}", new_id());
         let exported = app.root.join(id).join(&file);
-        app.engine().call(
+        let made = app.engine().call(
             "export",
             json!({"id": id, "samples": job.samples, "format": format, "file": file}),
-        )?;
+        );
+        if let Err(error) = made {
+            eprintln!("{id} is not in the archive: {error:#}");
+            let _ = fs::remove_file(&exported);
+            failed = Some(error);
+            continue;
+        }
         let title = file_name(job.song["title"].as_str().unwrap_or(""), &id[..8]);
         let name = (1..)
             .map(|n| match n {
@@ -79,6 +94,10 @@ fn write(app: &App, ids: &[&str], format: &str, target: &Path) -> Result<usize> 
         copied?;
     }
     archive.finish()?;
+    // With nothing to download, the reason is worth more than "no audio yet".
+    if let (true, Some(error)) = (names.is_empty(), failed) {
+        return Err(error);
+    }
     Ok(names.len())
 }
 
@@ -95,7 +114,8 @@ pub(super) fn get(app: &App, name: &str) -> Result<Reply> {
     Ok(reply)
 }
 
-fn clear(root: &Path) {
+/// Delete archives older than `kept`. The service starts by deleting them all.
+pub(super) fn clear(root: &Path, kept: Duration) {
     for entry in fs::read_dir(root).into_iter().flatten().flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
@@ -104,7 +124,7 @@ fn clear(root: &Path) {
         let old = entry
             .metadata()
             .and_then(|data| data.modified())
-            .is_ok_and(|time| time.elapsed().is_ok_and(|age| age > KEPT));
+            .is_ok_and(|time| time.elapsed().is_ok_and(|age| age >= kept));
         if ours && old {
             let _ = fs::remove_file(entry.path());
         }
@@ -156,9 +176,13 @@ mod tests {
                 .unwrap();
             file.set_modified(old).unwrap();
         }
-        clear(&folder);
+        clear(&folder, KEPT);
+        let left = names.map(|name| folder.join(name).exists());
+        assert_eq!(left, [false, true, true]);
+        // The service starts without any; the songs beside them are not touched.
+        clear(&folder, Duration::ZERO);
         let left = names.map(|name| folder.join(name).exists());
         fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(left, [false, true, true]);
+        assert_eq!(left, [false, false, true]);
     }
 }

@@ -22,6 +22,9 @@ export function stage(overview, song) {
   return song.status === "idle" ? "ready" : "drawing";
 }
 
+/** The model whose weights are here while only the engine is missing. */
+export const waiting = ({engine, model, models}) => engine ? undefined : models.find((item) => item.id === model && item.installed && !item.own);
+
 /** The families to choose among: the recommended one first, then the most liked, found by any of their words. */
 export function offered(models, query = "") {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean), families = new Map();
@@ -196,7 +199,8 @@ export class Pictures {
     $("pictures-problems").textContent = (this.overview.problems || []).join("\n");
     $("pictures-problems").hidden = !this.overview.problems?.length;
     if (now === "install") {
-      const families = offered(models.filter((model) => !model.installed), $("pictures-search").value);
+      const ready = waiting(this.overview);
+      const families = offered(models.filter((model) => !model.installed || model === ready), $("pictures-search").value);
       if (!families.flat().some((model) => model.id === this.wanted)) this.wanted = families[0]?.[0].id;
       $("pictures-models").replaceChildren(...families.map((list) => this.row(list)));
       const wanted = models.find((model) => model.id === this.wanted);
@@ -274,12 +278,13 @@ export class Pictures {
 export class Versions {
   constructor({api}) {
     this.ask = async (path, body) => (await api(path, body)).json();
+    this.fault = "";             // what went wrong last, until the next action
     $("picture-build").onchange = () => this.act({version: $("picture-build").value});
     $("picture-check").onclick = async () => {
       $("picture-check").disabled = true;
-      $("picture-build-note").textContent = "";
+      this.fault = $("picture-build-note").textContent = "";
       try { this.found = (await this.ask("/api/pictures/versions")).versions; }
-      catch (error) { $("picture-build-note").textContent = serverText(error.message); }
+      catch (error) { this.fault = serverText(error.message); }
       $("picture-check").disabled = false;
       this.show();
     };
@@ -291,12 +296,18 @@ export class Versions {
     this.show();
   }
 
+  /** Look again while a version is installed. The service may miss a question or two. */
+  follow() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => $("settings-dialog").open && this.refresh().catch(() => this.follow()), POLL);
+  }
+
   async act(body) {
     clearTimeout(this.timer);
     try {
-      $("picture-build-note").textContent = "";
+      this.fault = $("picture-build-note").textContent = "";
       this.overview = await this.ask("/api/pictures", body);
-    } catch (error) { $("picture-build-note").textContent = serverText(error.message); }
+    } catch (error) { this.fault = serverText(error.message); }
     this.show();
   }
 
@@ -321,8 +332,9 @@ export class Versions {
     const note = $("picture-build-note");
     if (running) {
       note.textContent = t("pictures.fetching", {name: `sd.cpp ${install.version}`, done: size(install.bytes_done), size: size(install.bytes)});
-      this.timer = setTimeout(() => $("settings-dialog").open && this.refresh().catch(() => {}), POLL);
-    } else if (install?.status === "failed" && install.version) note.textContent = serverText(install.error);
+      this.follow();
+    } else if (this.fault) note.textContent = this.fault;
+    else if (install?.status === "failed" && install.version) note.textContent = serverText(install.error);
     else if (!versions.length) note.textContent = t("engine.sd_none");
     else if (this.found && !fresh.length) note.textContent = t("engine.sd_newest");
     else if (note.textContent.includes("sd.cpp ")) note.textContent = "";

@@ -145,8 +145,8 @@ impl Client<'_> {
         let mut state = self.get("/api/pictures")?;
         if !ready(&state) {
             state = self.post("/api/pictures", json!({"install": model}))?;
+            state = self.follow_picture_download(state)?;
         }
-        state = self.follow_picture_download(state)?;
         if !ready(&state) {
             bail!("The download was cancelled");
         }

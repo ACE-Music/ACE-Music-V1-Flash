@@ -25,6 +25,13 @@ test('the window offers the next step that is possible', async () => {
   assert.equal(stage({ ...overview, supported: false }, idle), 'unsupported');
 });
 
+test('weights without their engine are not downloaded again', async () => {
+  const { waiting } = await module_;
+  const models = [{ id: 'a', installed: true }, { id: 'b' }, { id: 'mine', installed: true, own: true }];
+  assert.equal(waiting({ engine: false, model: 'a', models }).id, 'a');
+  for (const state of [{ engine: true, model: 'a' }, { engine: false, model: 'b' }, { engine: false, model: 'mine' }]) assert.equal(waiting({ ...state, models }), undefined);
+});
+
 test('sizes read as the hub writes them', async () => {
   const { size } = await module_;
   assert.equal(size(5293871164), '5.3 GB');

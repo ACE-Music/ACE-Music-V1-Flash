@@ -32,15 +32,10 @@ class PictureCatalogTest(unittest.TestCase):
                 self.assertLessEqual(spec[name].get("options", {}).items(), settings["options"].items())
 
     def test_every_model_was_drawn_with_these_files_settings_and_engine(self):
-        path = TOOLS / "checks.json"
-        checks = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        stale = self.tool.stale(self.book, checks)
-        self.assertEqual([model for model in stale if model in checks], [],
+        checks = json.loads((TOOLS / "checks.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.tool.stale(self.book, checks), [],
                          "draw these with src/tools/sdcpp/check_models.py and look at the pictures")
-        self.assertLessEqual(checks.keys(), self.book["models"].keys())
-        # The first record is being made; a model without one is named here until it has it.
-        if stale:
-            self.skipTest(f"no checked picture yet: {', '.join(stale)}")
+        self.assertEqual(list(checks), list(self.book["models"]))
 
     def test_a_changed_setting_file_or_engine_needs_a_new_picture(self):
         model = next(iter(self.book["models"]))

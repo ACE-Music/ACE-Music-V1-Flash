@@ -24,7 +24,7 @@ use std::{
     process::{Child, ChildStdout, Stdio},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -33,7 +33,16 @@ const FOLDER: &str = "pictures";
 const LIST: &str = "pictures.json";
 
 #[derive(Default)]
-pub(super) struct Pictures(Mutex<State>);
+pub(super) struct Pictures(Mutex<State>, AtomicUsize);
+
+/// While this lives, no picture is drawn.
+pub(super) struct Hold<'a>(&'a Pictures);
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        self.0.1.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 #[derive(Default)]
 struct State {
@@ -78,6 +87,23 @@ impl Pictures {
     /// running, so the picture is not started again before it ends.
     pub(super) fn make_way(&self) {
         if let Some(task) = &mut self.0.lock().unwrap().drawing {
+            task.interrupt();
+        }
+    }
+
+    /// Make way for work that nothing else marks as running, such as a transcription.
+    pub(super) fn hold(&self) -> Hold<'_> {
+        self.1.fetch_add(1, Ordering::AcqRel);
+        self.make_way();
+        Hold(self)
+    }
+
+    /// Stop drawing for this song: it was asked to, or the song is being deleted.
+    pub(super) fn forget(&self, song: &str) {
+        if let Some(task) = &mut self.0.lock().unwrap().drawing
+            && task.song == song
+        {
+            task.cancelled = true;
             task.interrupt();
         }
     }
@@ -355,12 +381,7 @@ pub(super) fn route(
     match rest.split_once('/').unwrap_or((rest, "")) {
         ("", "") => start(app, id, data)?,
         ("cancel", "") => {
-            if let Some(task) = &mut app.pictures.0.lock().unwrap().drawing
-                && task.song == id
-            {
-                task.cancelled = true;
-                task.interrupt();
-            }
+            app.pictures.forget(id);
         }
         ("original", "") => app.set_cover(id, None, None)?,
         (name, "use") => {
@@ -558,6 +579,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
 /// Whether nothing that comes first is using the models.
 fn idle(app: &App) -> bool {
     !app.assigned.load(Ordering::Acquire)
+        && app.pictures.1.load(Ordering::Acquire) == 0
         && app.separations.idle()
         && !app.profiles.lock().unwrap().active()
         && app.info.lock().unwrap()["readiness"] != "warming"

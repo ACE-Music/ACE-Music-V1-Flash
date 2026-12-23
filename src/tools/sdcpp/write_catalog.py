@@ -23,9 +23,12 @@ RELEASES = "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/ta
 # The end of each platform's archive name; the macOS one carries the version it was built on.
 ASSETS = {
     "macos-aarch64": r"-bin-Darwin-macOS-(\d+)[\d.]*-arm64\.zip$",
-    "linux-x86_64": r"-bin-Linux-[^/]*-x86_64-vulkan\.zip$",
+    "linux-x86_64": r"-bin-Linux-Ubuntu-([\d.]+)-x86_64-vulkan\.zip$",
     "windows-x86_64": r"-bin-win-vulkan-x64\.zip$",
 }
+# What a Linux build needs, by the Ubuntu it was built on: 38 is glibc 2.38.
+# `ubuntu_glibc` in pictures.rs says the same for versions installed later.
+GLIBC = {"22.04": 35, "24.04": 38}
 # File names several repositories use for different files: each is kept in a folder of its own.
 COMMON = {"model.safetensors", "diffusion_pytorch_model.safetensors", "tokenizer.json"}
 
@@ -43,8 +46,10 @@ def engine(tag):
             if match := re.search(pattern, asset["name"]):
                 found[platform] = {"url": asset["browser_download_url"], "size": asset["size"],
                                    "sha256": asset["digest"].removeprefix("sha256:")}
-                if match.groups():
+                if platform.startswith("macos"):
                     found[platform]["macos"] = int(match[1])
+                elif platform.startswith("linux"):
+                    found[platform]["glibc"] = GLIBC[match[1]]
     missing = ASSETS.keys() - found.keys()
     if missing:
         raise SystemExit(f"{tag} has no build for {', '.join(sorted(missing))}")

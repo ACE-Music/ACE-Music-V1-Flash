@@ -307,7 +307,7 @@ test('Setup installs picture models with their engine, and they never start the 
   const page = setup();
   const model = { name: 'FLUX.2 klein 4B', license: 'Apache-2.0', page: 'https://huggingface.co/x', recommended: true, size: 5e9 };
   const other = { ...model, name: 'FLUX.3', terms: 'revenue-5m', recommended: false };
-  page.onboarding.pictures = { pin: 'master-1', supported: true, needs_macos: null, models: { 'flux2-klein': model, 'flux3-klein': other } };
+  page.onboarding.pictures = { pin: 'master-1', supported: true, needs_system: null, models: { 'flux2-klein': model, 'flux3-klein': other } };
   const notes = [];
   page.note = (list, text) => notes.push(text);
   vm.runInContext("modelNames['flux2-klein'] = 'FLUX.2 · sd.cpp'; modelNames['flux3-klein'] = 'FLUX.3 · sd.cpp'", page);
