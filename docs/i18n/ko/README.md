@@ -181,6 +181,8 @@ Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 �
 
 ## 문서
 
+같은 가이드들은 [문서 사이트](https://ace-music.github.io/ACE-Music-V1-Flash/ko/)에서 더 쉽게 둘러보고 검색할 수 있습니다.
+
 | 문서 | 다루는 내용 |
 | --- | --- |
 | [설치와 모델](docs/INSTALL.md) | 기기별 지원 사항과 정밀도, 8 GB 모드, 소스에서 설치하는 방법, 모델 저장 위치 |

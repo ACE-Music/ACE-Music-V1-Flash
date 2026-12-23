@@ -183,6 +183,8 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 ## 文档
 
+这些文档也有[网页版](https://ace-music.github.io/ACE-Music-V1-Flash/zh/)，浏览和搜索更方便。
+
 | 文档 | 内容 |
 | --- | --- |
 | [安装与模型](docs/INSTALL.md) | 各类电脑与精度选项、8 GB 模式、从源码安装、模型存放位置 |

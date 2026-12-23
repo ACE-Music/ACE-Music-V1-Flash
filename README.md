@@ -171,6 +171,8 @@ In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/p
 
 ## Docs
 
+The same guides are easier to browse and search on the [documentation site](https://ace-music.github.io/ACE-Music-V1-Flash/).
+
 | Document | What it covers |
 | --- | --- |
 | [Install and models](docs/INSTALL.md) | every machine and precision, the 8 GB mode, installing from source, where the models go |
