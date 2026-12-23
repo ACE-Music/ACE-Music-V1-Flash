@@ -2,7 +2,7 @@
 name: acemusic
 description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等），以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
@@ -70,6 +70,12 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨。
 
 工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
+
+<a id="draw-artwork-for-a-song"></a>
+
+## 为歌曲画封面
+
+`acemusic picture ID -o covers/ --use --json` 用这台电脑上的画图模型画四张图，保存下来，并把第一张用作歌曲封面。`acemusic picture --list` 列出模型、许可和风格；`acemusic picture --install flux2-klein` 下载一个模型（5.3 GB），请先征得用户同意。风格和画面会根据歌曲选择；想自己决定时，先看歌词，再传入 `--style` 和 `--scene "用英文写的画面"`。写一个明确的主体，不要让图上出现文字，模型写出来会有错字。`--shape wide` 或 `tall` 用于音乐视频。生成歌曲时，画图会等着。
 
 <a id="change-or-reuse-songs"></a>
 

@@ -450,8 +450,10 @@ export class Studio {
     this.workspace = song.song?.workspace || "default";
     this.bpm = Number(song.options?.bpm || song.input?.bpm) || 0;
     $("studio-title").textContent = this.title;
+    this.from = document.activeElement;
     $("studio").hidden = false;
     document.body.classList.add("studio-open");
+    $("studio-close").focus?.({preventScroll: true});
     this.onOpen?.();
     if (location.hash !== `#studio=${this.id}`) history.replaceState(null, "", `#studio=${this.id}`);
     this.context ||= new AudioContext({latencyHint: "playback"});
@@ -493,6 +495,7 @@ export class Studio {
     this.status("");
     document.body.classList.remove("studio-open");
     if (notify) {
+      this.from?.focus?.({preventScroll: true});
       if (location.hash.startsWith("#studio=")) history.replaceState(null, "", location.pathname + location.search);
       this.onClose?.();
     }

@@ -2,7 +2,7 @@
 name: acemusic
 description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
@@ -70,6 +70,12 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができます。
 
 スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
+
+<a id="draw-artwork-for-a-song"></a>
+
+## 曲のアートワークを描く
+
+`acemusic picture ID -o covers/ --use --json` は、このコンピュータの画像モデルで 4 枚の絵を描いて保存し、最初の 1 枚を曲のジャケットにします。`acemusic picture --list` はモデル、ライセンス、スタイルを表示します。`acemusic picture --install flux2-klein` はモデルをダウンロードします（5.3 GB）。先にユーザーの了承を得てください。スタイルと場面は曲に合わせて選ばれます。自分で決めるときは歌詞を見て、`--style` と `--scene "英語で書いた絵の内容"` を渡します。はっきりした主役を 1 つ書き、絵に入れる文字は指定しないでください。つづりが崩れます。`--shape wide` と `tall` はミュージックビデオ用です。曲の生成中は待ちます。
 
 <a id="change-or-reuse-songs"></a>
 

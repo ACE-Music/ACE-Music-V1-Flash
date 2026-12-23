@@ -364,6 +364,23 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover` は、SheetSage2 のセットアップ状況を `ready`、`folder`、`device`、`error` で返します。`POST /api/cover/setup` に `{"folder": "/path/to/folder"}` を送ると、そのフォルダーに `SheetSage2/`、`MERT-v2-FullSong/`、`.venv/` があるかを確認し、正常に動作すれば設定を保存します。インストール方法は [COVER.md](COVER.md) を参照してください。
 
+<a id="pictures"></a>
+
+## 絵
+
+画像モデルが stable-diffusion.cpp で描くアートワークです。一度に 1 枚だけ描き、音楽モデルの動作中は描きません。
+
+| リクエスト | 動作 |
+| --- | --- |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
+| `GET /api/pictures/versions` | このコンピュータ向けに公開された最新のエンジン：`version`、`published`、`size`、`installed`。GitHub に問い合わせます |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択 |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
+| `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
+| `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
+
 <a id="music-videos"></a>
 
 ## ミュージックビデオ

@@ -12,7 +12,7 @@
 [hidden] { display:none !important }
 body { margin:0; height:100vh; overflow:hidden; display:grid; grid-template-rows:auto minmax(0,1fr) }
 h1,h2,p,ul,ol,dl,dd,fieldset { margin:0; padding:0 }
-h1,h2 { font-family:"Segoe UI Variable Display","Segoe UI","Avenir Next","PingFang SC","Microsoft YaHei UI",sans-serif; font-weight:300; letter-spacing:-.02em }
+h1,h2 { font-family:"Segoe UI Variable Display","Segoe UI","Avenir Next","PingFang SC","Microsoft YaHei UI",sans-serif; font-weight:400; letter-spacing:-.02em }
 h1 { font-size:40px; line-height:1.15; text-wrap:balance }
 h2 { font-size:26px; line-height:1.2 }
 ul,ol { list-style:none }
@@ -34,7 +34,7 @@ fieldset { border:0; min-width:0 }
 .steps button:not(:disabled):hover { color:var(--text) }
 .steps .done button { color:var(--dim) }
 .steps .current button { color:var(--text) }
-.language { flex:none; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:16px; background:var(--base); color:var(--dim); font:inherit; font-size:13px; cursor:pointer }
+.language { flex:none; height:32px; padding-block:0; padding-inline:14px 32px; border:1px solid var(--line); border-radius:16px; appearance:none; background:var(--base) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239a9aa4' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 13px center; color:var(--dim); font:inherit; font-size:13px; cursor:pointer }
 .language:hover { color:var(--text) }
 .steps .current button::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px; background:var(--text) }
 
@@ -49,8 +49,9 @@ main { min-height:0 }
 .body > .lead + * { margin-top:40px }
 .nav { display:flex; align-items:center; gap:16px; padding:16px 32px; border-top:1px solid var(--line) }
 
-.news > li { padding:20px 0; border-top:1px solid var(--line) }
+.news > li { padding:15px 0; border-top:1px solid var(--line) }
 .news > li:last-child { border-bottom:1px solid var(--line) }
+.news h2 { font-size:19px; font-weight:500; letter-spacing:-.01em }
 .news p { color:var(--dim); margin-top:6px }
 
 /* Controls: white for the way forward, an outline for everything else. */
@@ -77,7 +78,7 @@ input[type=text]:focus { border-color:var(--text); outline:none }
 .card > .headline + .dim { margin-top:6px }
 .rows { display:grid; grid-template-columns:max-content 1fr; font-size:14px }
 .rows dt,.rows dd { padding:13px 0; border-top:1px solid var(--line) }
-.rows dt { color:var(--dim); padding-right:32px }
+.rows dt { color:var(--dim); padding-inline-end:32px }
 .rows dd { text-align:end }
 .rows dd.warning { color:var(--caution) }
 .rows:empty { display:none }
@@ -89,8 +90,8 @@ input[type=text]:focus { border-color:var(--text); outline:none }
 
 .notes { display:grid; gap:10px }
 .notes:empty { display:none }
-.notes li { padding-left:14px; border-left:1px solid var(--line); color:var(--dim); font-size:14px }
-.notes li.warning { border-left-color:var(--caution); color:var(--caution) }
+.notes li { padding-inline-start:14px; border-inline-start:1px solid var(--line); color:var(--dim); font-size:14px }
+.notes li.warning { border-inline-start-color:var(--caution); color:var(--caution) }
 
 /* Choices */
 #choices { display:grid; gap:36px; padding-top:12px }
@@ -151,6 +152,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
   *,*::before,*::after { animation:none !important; transition:none !important }
 }
 
+[dir="rtl"] .language { background-position:left 13px center }
 [dir="rtl"] pre { direction:ltr; text-align:left }
 
 #components legend { margin-bottom:10px }
@@ -210,7 +212,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 /* The model page is wider than the other steps: the library shows several tiles a row. */
 #page-models .body { padding-top:30px }
 #page-models .body > * { max-width:1080px }
-#page-models .body > h1 { font-size:31px; font-weight:500 }
+#page-models .body > h1 { font-size:32px }
 #page-models .body > .lead { margin-top:6px; font-size:14px }
 #page-models .body > .lead + .card { margin-top:18px; padding-block:20px }
 #components legend { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
@@ -219,9 +221,12 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 .source-head span { font-size:12px; color:var(--dim) }
 #panel-music .source-head span { color:#a4b9ff }
 /* The audio.cpp library: one list, found by tags and sorted, below the native models. */
-#cpp-library { border-top:1px solid var(--line); margin-top:22px; padding-top:20px }
+.library { border-top:1px solid var(--line); margin-top:22px; padding-top:20px }
 .library-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:14px }
 .library-head h3 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em }
+#sd-unsupported { margin:12px 0 0 }
+.package-tile.absent { opacity:.55 }
+.package-tile.absent label, .package-tile.absent input { cursor:default }
 #catalog-count { font-size:13px; color:var(--faint) }
 .catalog-search { position:relative; flex:1 1 240px; min-width:0 }
 .catalog-search svg { position:absolute; inset-inline-start:13px; top:50%; width:15px; height:15px; translate:0 -50%;
@@ -269,7 +274,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 .active-filter button { width:17px; height:17px; padding:0; border:0; border-radius:50%; background:#2e2e35; color:var(--dim); font-size:12px; line-height:1; cursor:pointer }
 .active-filter button:hover { color:var(--text) }
 .package-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin-block:16px 10px }
-.package-tile { --tone:#8a8a94; position:relative; min-width:0; overflow:hidden; border:1px solid #29292f; border-radius:16px;
+.package-tile { --tone:#8a8a94; position:relative; display:flex; flex-direction:column; min-width:0; overflow:hidden; border:1px solid #29292f; border-radius:16px;
   background:linear-gradient(180deg,#141417,#0c0c0e); transition:border-color .2s, box-shadow .25s, transform .25s }
 .package-tile::after { content:""; position:absolute; width:200px; height:200px; inset-inline-end:-80px; top:-110px; border-radius:50%;
   background:radial-gradient(var(--tone),transparent 70%); opacity:.07; pointer-events:none; transition:opacity .3s }
@@ -277,7 +282,9 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 .package-tile:hover::after { opacity:.15 }
 .package-tile.chosen { border-color:var(--tone); box-shadow:0 0 0 1px var(--tone), 0 16px 44px -24px var(--tone) }
 .package-tile.chosen::after { opacity:.18 }
-.package-tile label { display:block; padding:15px 15px 4px; cursor:pointer }
+/* The size menus of a row line up, whatever the tags above them take. */
+.package-tile[hidden] { display:none }
+.package-tile label { flex:1; display:block; padding:15px 15px 4px; cursor:pointer }
 .tile-head { display:flex; align-items:flex-start; gap:12px; padding-inline-end:22px }
 .tile-mark { flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:11px; color:#fff; font-weight:700; font-size:16px;
   background:linear-gradient(135deg,var(--tone),color-mix(in srgb, var(--tone) 32%, #000)); box-shadow:inset 0 1px 0 rgb(255 255 255 / .25) }

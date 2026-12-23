@@ -2,7 +2,7 @@
 name: acemusic
 description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
@@ -70,6 +70,12 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sections`(초 단위의 `start`와 `label`. 같은 문자의 구간은 비슷하게 들립니다), `seconds`, `model`이 있습니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. 웹 페이지의 스튜디오에서 스템을 재생, 음소거, 내보내기할 수 있습니다.
 
 스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
+
+<a id="draw-artwork-for-a-song"></a>
+
+## 곡의 아트워크 그리기
+
+`acemusic picture ID -o covers/ --use --json`은 이 컴퓨터의 그림 모델로 그림 네 장을 그려 저장하고 첫 번째 그림을 곡의 커버로 씁니다. `acemusic picture --list`는 모델, 라이선스, 스타일을 보여 줍니다. `acemusic picture --install flux2-klein`은 모델을 다운로드하므로(5.3 GB) 먼저 사용자에게 물어보세요. 스타일과 장면은 곡에 맞춰 고릅니다. 직접 정하려면 가사를 보고 `--style`과 `--scene "영어로 쓴 그림 내용"`을 넘깁니다. 분명한 주제 하나를 쓰고, 그림에 넣을 글자는 지정하지 마세요. 철자가 틀리게 그려집니다. `--shape wide`나 `tall`은 뮤직비디오용입니다. 곡을 만드는 동안에는 기다립니다.
 
 <a id="change-or-reuse-songs"></a>
 

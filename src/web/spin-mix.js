@@ -70,6 +70,7 @@ export const PRESETS = {
   night: {parts: [g("synthwave", .75), i("synth", .6)], voice: "male", vibe: "mysterious", tempo: 2},
   soul: {parts: [g("rnb", .7), g("soul", .5), i("epiano", .6)], voice: "duet", vibe: "romantic", tempo: 1},
   rock: {parts: [g("rock", .75), i("eguitar", .7), i("drums", .6)], voice: "male", vibe: "hyped", tempo: 3},
+  jazz: {parts: [g("jazz", .75), i("sax", .6), i("piano")], voice: "female", vibe: "cozy", tempo: 1},
   focus: {parts: [g("ambient", .75), i("piano"), i("pad", .6)], voice: "none", vibe: "dreamy", tempo: 0},
 };
 
@@ -164,7 +165,7 @@ export function recipe(mix, seed, past = [], source = null) {
   ].filter(Boolean).join(", ");
   const subjects = by("subject").map((one) => one.name), chosen = subjects.length ? subjects : SUBJECTS;
   const subject = sung ? pick(fresh(chosen, past.slice(-Math.min(3, chosen.length - 1) || past.length).map((song) => song.subject))) : null;
-  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name);
+  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name, past.map((song) => song.lyrics));
   const lyrics = !sung ? "" : source?.lyrics && use !== "inspired" ? source.lyrics : written();
   return {
     seed, genre: lead, style, subject, bpm, caption, lyrics, use,

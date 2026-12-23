@@ -86,6 +86,7 @@ export class Spin {
     }
     this.on = true;
     this.due = false;
+    this.sources.clear();        // read again: a song may have been changed, or have its score by now
     this.heardFor = 0;
     this.timer = setInterval(() => this.tick(), 1000);
     this.view.show();
@@ -116,13 +117,16 @@ export class Spin {
     }
     let source = this.sources.get(id);
     if (!source) {
-      const {options = {}, song = {}} = await this.page.api(`/api/sessions/${id}`);
+      const found = await this.page.api(`/api/sessions/${id}`).catch((error) => { if (error.status !== 404) throw error; });
+      if (!found) return null;               // deleted since it was added: the rest of the mix goes on
+      const {options = {}, song = {}} = found;
       const text = (one) => typeof one === "string" ? one.trim() : "";
       this.sources.set(id, source = {title: song.title || "", caption: text(options.caption), lyrics: text(options.lyrics)});
     }
     // Only a cover needs the melody. Without it the words stay and the tune is new.
-    if (useOf(chosen.level) === "cover" && !source.abc) {
-      const score = await this.page.score(id);
+    if (useOf(chosen.level) === "cover" && !source.asked) {
+      source.asked = true;                   // once: it takes long, or asks to install something
+      const score = await this.page.score(id).catch(() => null);
       if (score) { source.abc = score.abc; source.seconds = Math.round(score.seconds * 100) / 100; }
     }
     return {...source, level: chosen.level};
@@ -149,6 +153,13 @@ export class Spin {
     this.halt(song);
     this.waste.push(song);
   }
+  /** Songs that are still stopping cannot be removed yet: look again until they can. */
+  sweepLater(times = 40) {
+    setTimeout(async () => {
+      await this.sweep();
+      if (this.waste.length && !this.on && times > 1) this.sweepLater(times - 1);
+    }, 1500);
+  }
   async sweep() {
     for (const song of [...this.waste]) {
       try {
@@ -169,7 +180,7 @@ export class Spin {
     this.discard(this.next);
     this.next = null;
     this.news = [];
-    setTimeout(() => this.sweep(), 1500);
+    this.sweepLater();
     this.view.show();
   }
 
@@ -184,8 +195,18 @@ export class Spin {
     this.discard(this.next);
     this.next = null;
     this.news = [];
-    setTimeout(() => this.sweep(), 1500);
+    this.sweepLater();
     this.view.show();
+  }
+
+  /** One of its songs was deleted somewhere else. */
+  lost(id) {
+    if (this.next?.id === id) { this.next = null; return; }
+    const index = this.songs.findIndex((song) => song.id === id), heard = index === this.at;
+    if (index < 0) return;
+    this.songs.splice(index, 1);
+    if (index <= this.at) this.at--;
+    if (this.on && heard) { this.due = true; this.advance(); } else this.view.show();
   }
 
   play(song) {
@@ -212,6 +233,7 @@ export class Spin {
     if (this.busy) return;
     this.busy = true;
     this.due = false;
+    let failure;
     try {
       // After a change, forward is a song with that change, not one from before it.
       if (this.at < this.songs.length - 1 && !this.news.length) { this.at++; this.play(this.current); return; }
@@ -219,18 +241,27 @@ export class Spin {
       let song = this.next;
       this.next = null;
       // A skipped song need not be finished: the machine is free for the next one.
-      if (leaving && !SETTLED.includes(leaving.status) && !(await this.liked(leaving))) {
+      if (leaving && !SETTLED.includes(leaving.status) && !(await this.liked(leaving)) && !SETTLED.includes(leaving.status)) {
         await this.page.api(`/api/sessions/${leaving.id}/stop`, {}).catch(() => {});
         leaving.status = "stopped";
+        // Nothing of it was made, so there is nothing to go back to.
+        if (!this.position.frontier) { this.songs.splice(this.songs.indexOf(leaving), 1); this.waste.push(leaving); }
       }
-      if (!song) { this.view.waiting(); song = await this.order(); }
-      if (!this.on) { this.discard(song); this.sweep(); return; }
+      while (!song) {
+        this.view.waiting();
+        const made = await this.order();
+        // Another mix was chosen meanwhile: the next song is made from that one.
+        if (this.on && made.edit !== this.edit) this.discard(made); else song = made;
+      }
+      if (!this.on) { this.discard(song); this.sweepLater(); return; }
+      this.due = false;            // the song before may have ended while this one was ordered
       this.taken(song);
       this.songs.push(song);
       this.at = this.songs.length - 1;
       this.play(song);
       this.tidy();
-    } catch (error) { this.fail(error); } finally { this.busy = false; }
+    } catch (error) { failure = error; } finally { this.busy = false; }
+    if (failure) this.fail(failure);      // no longer busy: the view goes back to the discs, where it says why
   }
   /** The change has reached a song. A later change, made meanwhile, is still open. */
   taken(song) {
@@ -276,7 +307,9 @@ export class Spin {
 
   async refresh(song) {
     if (!song || SETTLED.includes(song.status)) return;
-    const saved = await this.page.api(`/api/sessions/${song.id}`);
+    let saved;
+    try { saved = await this.page.api(`/api/sessions/${song.id}`); }
+    catch (error) { if (error.status !== 404) throw error; this.lost(song.id); return; }
     const before = song.status;
     song.status = saved.status;
     song.version = {...song.version, ...saved};
@@ -302,7 +335,7 @@ export class Spin {
         let next;
         try { next = await this.order(); } finally { this.busy = this.ordering = false; }
         // Changed or stopped while it was being ordered: it is out of date already.
-        if (!this.on || next.edit !== this.edit) { this.discard(next); if (!this.on) this.sweep(); }
+        if (!this.on || next.edit !== this.edit) { this.discard(next); if (!this.on) this.sweepLater(); }
         else { this.next = next; this.eager = false; }
       }
       this.view.show();
