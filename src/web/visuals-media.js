@@ -92,22 +92,29 @@ export class Media {
 
   /** Prepare what the clips show and forget what they no longer do. Resolves to the first error, or null. */
   async load(cuts) {
-    const used = cuts.filter((cut) => cut.media), ids = new Set(used.map(({id}) => id));
-    for (const [id, entry] of this.videos) if (!ids.has(id)) { this.drop(entry); this.videos.delete(id); }
+    const used = cuts.filter((cut) => cut.media), old = new Map([...this.videos.values()].map((entry) => [entry.key, entry]));
+    this.videos.clear();
+    // A browser plays only so many videos at once: clips of one file share a player, and only
+    // neighbours, which are on screen together while one dissolves into the other, have two.
+    let before = "";
     const results = await Promise.all(used.map(async ({id, media}) => {
+      const key = `${media.url} ${before === `${media.url} 0` ? 1 : 0}`;
+      before = key;
       try {
-        const facts = await this.file(media);
-        if (media.kind !== "video") return null;
-        const old = this.videos.get(id);
-        if (old?.url === media.url) { await old.ready; return null; }
-        if (old) this.drop(old);
-        const entry = {url: media.url, facts};
+        if (media.kind !== "video") { await this.file(media); return null; }
+        let entry = old.get(key);
+        if (!entry) {
+          entry = {key};
+          old.set(key, entry);
+          entry.ready = this.file(media).then(async (facts) => { entry.facts = facts; entry.video = await this.player(facts.local); });
+        }
         this.videos.set(id, entry);
-        entry.ready = this.player(facts.local).then((video) => { if (this.videos.get(id) === entry) entry.video = video; });
         await entry.ready;
         return null;
       } catch (error) { return error; }
     }));
+    const kept = new Set(this.videos.values());
+    for (const entry of old.values()) if (!kept.has(entry)) this.drop(entry);
     // What every file turned out to be, for the timeline and for a first look without waiting.
     await Promise.all(used.map(async ({media}) => { try { this.known.set(media.url, await this.file(media)); } catch { this.known.set(media.url, null); } }));
     return results.find(Boolean) || null;
@@ -127,16 +134,19 @@ export class Media {
     const facts = this.known.get(cut.media.url);
     if (!facts) return null;
     if (cut.media.kind === "image") return {element: facts.picture, width: facts.width, height: facts.height, key: cut.media.url};
-    const video = this.videos.get(cut.id)?.video;
-    return video && video.readyState >= 2 ? {element: video, width: facts.width, height: facts.height, key: cut.id, moving: true} : null;
+    const entry = this.videos.get(cut.id), video = entry?.video;
+    return video && video.readyState >= 2 ? {element: video, width: facts.width, height: facts.height, key: entry.key, moving: true} : null;
   }
 
   /** Keep the videos with the film while it is watched. */
   follow(cuts, time, playing) {
     const now = new Set(this.active(cuts, time).map(({id}) => id));
-    for (const cut of cuts) {
+    const taken = new Set();
+    // What is on screen has its player first, then what comes next.
+    for (const cut of [...cuts.filter(({id}) => now.has(id)), ...cuts.filter(({id, time: start}) => !now.has(id) && start > time), ...cuts.filter(({id, time: start}) => !now.has(id) && start <= time)]) {
       const entry = cut.media?.kind === "video" && this.videos.get(cut.id), video = entry?.video;
-      if (!video) continue;
+      if (!video || taken.has(entry)) continue;
+      taken.add(entry);
       const soon = cut.time > time && cut.time - time < 1, place = placeIn(cut, soon ? cut.time : time, entry.facts.length);
       if (!now.has(cut.id) || !playing) {
         if (!video.paused) video.pause();

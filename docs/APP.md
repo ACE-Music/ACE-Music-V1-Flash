@@ -405,7 +405,12 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 
 ## Music videos
 
-**Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs. The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song and **Image** or **Video**.
+**Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. It works for generated and uploaded songs. There are two ways, and one film can use both:
+
+- **Drawn from the sound.** Your graphics card draws the beats, the notes and the sound of the song as it plays. Nothing is downloaded and you see it at once. The rest of this section describes it.
+- **[Made by a model](#video-clips-made-by-a-model).** A video model on this computer makes clips of a few seconds from a picture you describe, and they are cut to the song.
+
+The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song, **Video**, and one of the two.
 
 <p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a ball lands on a plank for every note of the song, with the filters and themes on the right"></p>
 
@@ -440,6 +445,23 @@ The themes under **Real data** show nothing but the numbers of the song:
 In these and in **Flash writing a song**, the notes, tokens and latent are what the model wrote. The score is matched to the recording first, because a model may sing it up to a few seconds earlier or later than written. For uploads and songs of other models, and where the recording does not follow the score, they are worked out from the sound. The line at the foot of the picture gives the number of tokens, the seed and the time the song took to make; it can be switched off.
 
 The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https. On a slow graphics card the preview draws fewer pixels to stay smooth; the exported file keeps its full quality.
+
+### Video clips made by a model
+
+In **Visuals** › **Video** › **Made by a model**, or with **Make with a video model…** on the music video page:
+
+1. The first time, choose a video model and download it. In the desktop app, Setup can do it beforehand: choose the use **Video generation**.
+2. Describe what to see and what moves. Left alone, each clip shows another scene that suits the song. Choose a style, the shape and the number of clips.
+3. To set a picture in motion, choose it under **Begin with a picture**. Pictures drawn with [Artwork](#artwork) stand there.
+4. **Make a music video** lays the clips out on the sections and beats of the song and opens the timeline, where you can [cut them by hand](#cut-it-by-hand) or put themes between them.
+
+| Model | Download | A clip | Measured on an H100 | License |
+| --- | --- | --- | --- | --- |
+| **FastWan 2.2 5B** (recommended) | 10.5 GB | 5 s, 832 × 480 | 29 s, 5.3 GB | Apache-2.0 |
+| **FastWan 2.2 5B 720p** | the same files | 5 s, 1280 × 704 | 93 s, 7.4 GB | Apache-2.0 |
+| **LTX-2.3 distilled** | 25.6 GB | 5 s, 1280 × 704 | 98 s, 11.6 GB | LTX-2 Community License: free commercial use has a revenue limit |
+
+The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. They have no sound of their own.
 
 ### Cut it by hand
 

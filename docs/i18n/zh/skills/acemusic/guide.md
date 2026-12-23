@@ -110,7 +110,9 @@ curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-s
 acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
 ```
 
-画面根据歌曲自己的声音绘制，不需要图像模型。`acemusic video --list` 列出主题。主题按给出的顺序出现，在歌曲换段处切换；选两到五个适合这首歌的。不加 `--themes` 时，使用用户在网页上剪好的版本，没有就自动选主题。`still`、`gallery` 和 `blocks` 显示歌曲自己的图片，请先用 `acemusic picture ID --shape wide` 画几张（9:16 用 `tall`）。
+画面根据歌曲自己的声音绘制，不需要模型。`acemusic video --list` 列出主题。主题按给出的顺序出现，在歌曲换段处切换；选两到五个适合这首歌的。不加 `--themes` 时，使用用户在网页上剪好的版本，没有就自动选主题。`still`、`gallery` 和 `blocks` 显示歌曲自己的图片，请先用 `acemusic picture ID --shape wide` 画几张（9:16 用 `tall`）。
+
+如果想要生成出来的场景，可以用视频模型做五秒长的片段：先运行 `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`（用英文写画面和动作），再运行 `acemusic video ID --clips`。`--from NAME` 让这首歌的一张图片动起来。这需要视频模型：`acemusic picture --install fastwan-5b` 会下载 10.5 GB，请先征得用户同意。一个片段在数据中心显卡上约半分钟，在小显卡上要很多分钟。
 
 - `--ratio` 可选 `16:9`、`9:16` 或 `1:1`；`--length` 为 15、30 或 60 时取歌曲最精彩的一段，0 为整首；`--quality` 是 720、1080 或 2160 线；`--fps` 为 30 或 60。
 - 视频由 Chrome、Edge、Chromium 或 Brave 在后台绘制，不弹窗口。都没有安装时会打开用户常用的浏览器，做完前不能关闭。

@@ -39,6 +39,6 @@ Search the **Model library** in Setup by name or package ID. **More filters** na
 
 ![Kokoro on the Speech tab with a completed 49.2-second narration ready to download as FLAC](images/kokoro-speech.png)
 
-The same library holds the image models that draw artwork. See [Image models with sd.cpp](SDCPP.md).
+The same library holds the image models that draw artwork and the video models that make clips. See [Image models with sd.cpp](SDCPP.md).
 
 [audio.cpp](AUDIOCPP.md) · [Installation](INSTALL.md)

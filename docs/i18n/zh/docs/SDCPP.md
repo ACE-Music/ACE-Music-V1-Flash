@@ -4,17 +4,18 @@
 
 [English](../../../SDCPP.md) · 简体中文 · [日本語](../../ja/docs/SDCPP.md) · [한국어](../../ko/docs/SDCPP.md)
 
-[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 在你的电脑上为歌曲画[封面](APP.md#artwork)和音乐视频的画面。它是可选的，用法和 [audio.cpp 后端](AUDIOCPP.md)一致：模型在同一个模型库里，多个版本可以并存，没有你的操作就不会更新。
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 在你的电脑上为歌曲画[封面](APP.md#artwork)和音乐视频用的图，还能生成[视频片段](APP.md#video-clips-made-by-a-model)。它是可选的，用法和 [audio.cpp 后端](AUDIOCPP.md)一致：模型在同一个模型库里，多个版本可以并存，没有你的操作就不会更新。
 
 <a id="choose-a-model"></a>
 
 ## 选择模型
 
-桌面应用里，打开「模型文件」，用途选「画图」。模型库里有 39 个图像模型，共 64 种大小；搜索、能力、许可、体积、热度和发布时间的用法都和 audio.cpp 模型一样。在浏览器里，「换封面」列出的是同一批模型。在终端里：
+桌面应用里，打开「模型文件」，用途选「画图」或「视频生成」。模型库里有 39 个图像模型，共 64 种大小，还有三个视频模型；搜索、能力、许可、体积、热度和发布时间的用法都和 audio.cpp 模型一样。在浏览器里，「换封面」和「画面 › 视频」列出的是同一批模型。在终端里：
 
 ~~~sh
 acemusic picture --list
 acemusic picture --install flux2-klein
+acemusic picture --install fastwan-5b    # a video model
 ~~~
 
 下载第一个模型时会一起装好推荐的引擎。每个文件都固定了版本，并校验 SHA-256。几个模型共用的文本编码器和解码器只存一份，放在模型目录的 `sd.cpp/` 里。有些模型的发布者要求在 Hugging Face 上先接受条款，目录里用的是公开副本；原许可仍然有效，每张卡片都会标明图片能否商用。
@@ -66,7 +67,7 @@ sd.cpp 能画图的模型都可以加进来。把权重放进模型目录的 `sd
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-它会向 Hugging Face 和 GitHub 查询大小、校验值、点赞数和日期，写出编译进程序的目录。之后，凡是文件、参数或引擎有变化的模型，都要重新画一张图，并由人看过：
+它会向 Hugging Face 和 GitHub 查询大小、校验值、点赞数和日期，写出编译进程序的目录。之后，凡是文件、参数或引擎有变化的模型，都要重新画一张图（视频模型则生成一个片段），并由人看过：
 
 ~~~sh
 python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli

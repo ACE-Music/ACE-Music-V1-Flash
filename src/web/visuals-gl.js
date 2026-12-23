@@ -163,10 +163,13 @@ export class Film {
       uTune: gray(song.melody.length, 1, song.melody),
       uWave: gray(song.wave.length, 1, Uint8Array.from(song.wave, (value) => value * 255)),
       uTokens: tokens || this.tokenTexture(samples()),
+      uPeaks: this.table(song.peaks.length / 2 / Math.min(4096, this.widest), song.peaks), uNotes: this.points(song.staff, song.staff.length / 4096), uFirst: this.points(song.staffFirst, song.staffFirst.length / 4096),
       uGame: this.points(song.game), uHits: this.points(song.hits, 2), uPath: this.points(song.path), uLike: gray(Math.sqrt(song.like.length), Math.sqrt(song.like.length), song.like),
       uOrbit: this.points(new Float32Array(ORBIT * 4)),
     };
     this.real = Boolean(tokens);
+    // Tokens in the texture for each second: 25, or fewer where a card cannot hold them all.
+    this.pace = tokens ? 25 * Math.min(1, this.widest / model.tokens.length) : 25;
   }
 
   /** The song's pictures for the themes made of them: layers of one texture, each cropped to the first one's shape. */
@@ -195,6 +198,13 @@ export class Film {
   /** A texture of numbers as they are, four to a point. */
   points(data, rows = 1) {
     const gl = this.gl, texture = this.texture(data.length / 4 / rows, rows, gl.RGBA32F, gl.RGBA, gl.FLOAT, data);
+    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+    return texture;
+  }
+
+  /** Pairs of bytes in `rows` rows, read one by one. */
+  table(rows, data) {
+    const gl = this.gl, texture = this.texture(data.length / 2 / rows, rows, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, data);
     for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
     return texture;
   }
@@ -293,7 +303,7 @@ export class Film {
   use({program, at}, width, height, moment, cut, colors) {
     const gl = this.gl;
     gl.useProgram(program);
-    const values = {...moment, uCut: moment.uT - cut.time, uShot: cut.shot, uReal: this.real ? 1 : 0};
+    const values = {...moment, uCut: moment.uT - cut.time, uShot: cut.shot, uReal: this.real ? 1 : 0, uPace: this.pace, uNoteCount: this.song.staffCount};
     for (const [name, value] of Object.entries(values)) if (at[name]) gl.uniform1f(at[name], value);
     if (at.uGrid) gl.uniform2f(at.uGrid, this.song.beat, this.song.phase + driftAt(this.song, moment.uT));
     if (at.uRes) gl.uniform2f(at.uRes, width, height);

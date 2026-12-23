@@ -29,6 +29,16 @@ impl Client<'_> {
                 body[name] = json!(value);
             }
         }
+        let video = self.flag("video");
+        if video {
+            body["kind"] = json!("video");
+        }
+        if let Some(names) = self.option("from") {
+            if !video {
+                bail!("--from needs --video");
+            }
+            body["from"] = names.split(',').map(str::trim).collect();
+        }
         if let Some(seed) = self.args.get_one::<i64>("seed") {
             body["seed"] = json!(seed);
         }
@@ -82,14 +92,19 @@ impl Client<'_> {
             fs::create_dir_all(folder)
                 .with_context(|| format!("Cannot create {}", folder.display()))?;
             for (index, picture) in drawn.iter_mut().enumerate() {
-                let path = folder.join(format!("{}-{}.jpg", short(&key), index + 1));
+                let path = folder.join(format!(
+                    "{}-{}.{}",
+                    short(&key),
+                    index + 1,
+                    if video { "webm" } else { "jpg" }
+                ));
                 let mut file = fs::File::create(&path)
                     .with_context(|| format!("Cannot write {}", path.display()))?;
                 self.service.download(string(&picture["url"]), &mut file)?;
                 picture["file"] = json!(path.to_string_lossy());
             }
         }
-        if self.flag("use") {
+        if self.flag("use") && !video {
             let name = string(&drawn[0]["name"]);
             self.post(&format!("{route}/{name}/use"), json!({}))?;
             drawn[0]["used"] = json!(true);

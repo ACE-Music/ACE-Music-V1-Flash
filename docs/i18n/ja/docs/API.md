@@ -420,15 +420,15 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ## 絵
 
-画像モデルが stable-diffusion.cpp で描くアートワークです。一度に 1 枚だけ描き、音楽モデルの動作中は描きません。
+モデルが stable-diffusion.cpp で作るアートワークと動画クリップです。一度に 1 つだけ作り、音楽モデルの動作中は作りません。
 
 | リクエスト | 動作 |
 | --- | --- |
-| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`。動画モデルには `width`、`height`、`seconds` を持つ `video` もあります）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model` と `video_model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
 | `GET /api/pictures/versions` | このコンピューター向けに公開された最新のエンジン：`version`、`published`、`size`、`installed`。GitHub に問い合わせます |
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択 |
 | `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルが WebM のクリップを作り、`from` には始まりにする曲の絵の名前を渡します |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
 | `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
 | `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |

@@ -1,10 +1,11 @@
 // Music videos of a library song: choose themes, watch them with the song, save an MP4.
 // Everything is drawn from the song by the graphics card (visuals-gl.js); no video model runs.
 import {serverText, t} from "/i18n.js";
-import {SHORTEST, STILL_SECONDS, Steps, cutsOf, indexAt, insert, moveStart, planClips, readEdit, remove, reorder, replace, shown, split} from "/visuals-edit.js";
+import {SHORTEST, STILL_SECONDS, Steps, cutsOf, indexAt, insert, moveStart, planClips, planMedia, readEdit, remove, reorder, replace, shown, split} from "/visuals-edit.js";
 import {Film, PALETTES, RATIOS, frameSize} from "/visuals-gl.js";
 import {ACCEPTED, Media, addFile} from "/visuals-media.js";
-import {choose} from "/visuals-pictures.js";
+import {SHAPES} from "/pictures.js";
+import {choose, clipsOf} from "/visuals-pictures.js";
 import {clock, factsLine, highlight, megabytes, readSong, writeVideo} from "/visuals-song.js";
 import {ENDING, THEMES} from "/visuals-themes.js";
 import {Timeline} from "/visuals-timeline.js";
@@ -54,6 +55,8 @@ export class Visuals {
       this.film.drawCards();
       if (!this.playing && this.song) { this.position = this.range.from + (this.range.to - this.range.from <= 60 ? 1.2 : 2.8); this.show(); }   // where the title stands
     };
+    $("visuals-generate").onclick = () => this.setup?.(this.opened, {video: true, look: true, shape: SHAPES[this.ratio]});
+    $("visuals-fill").onclick = () => this.fill();
     $("visuals-wave").onkeydown = (event) => {
       const step = {ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5}[event.key];
       if (step && this.song) { event.preventDefault(); event.stopPropagation(); this.seek(this.now() + step); }
@@ -194,7 +197,7 @@ export class Visuals {
 
   /** `choice` is what the Visuals tab has chosen already: themes, shape and length. */
   async open(song, choice) {
-    if (choice) { this.picks = [...choice.picks]; this.ratio = choice.ratio; $("visuals-length").value = choice.length; this.mark(); }
+    if (choice) { if (choice.picks) this.picks = [...choice.picks]; this.ratio = choice.ratio; $("visuals-length").value = choice.length; this.mark(); }
     this.close(false);
     const id = this.id = song.id;
     this.opened = song;
@@ -282,6 +285,17 @@ export class Visuals {
     } catch { /* the pictures already shown stay */ }
   }
 
+  /** Lay the video model's clips out along the song, as a step that can be taken back. */
+  fill() {
+    const clips = clipsOf(this.pictures?.pictures || [], this.ratio);
+    if (!this.song || this.job || !clips.length) return;
+    this.clips = planMedia(this.song, clips, this.range);
+    this.edited = true;
+    this.selected = this.fresh = null;
+    this.commit();
+    this.seek(this.now());
+  }
+
   /** Load the pictures that suit the film's shape. Those already shown stay when one does not load. */
   async showPictures() {
     const {film, id} = this;
@@ -306,8 +320,8 @@ export class Visuals {
     $("visuals-draw").dataset.i18n = running ? "pictures.stop" : "visuals.pictures.draw";
     $("visuals-draw").textContent = t($("visuals-draw").dataset.i18n);
     delete note.dataset.i18n;
-    if (running) note.textContent = state.status === "waiting" ? t("pictures.waiting") : t("pictures.drawing", {n: Math.min(state.done + 1, state.total), total: state.total});
-    else if (state?.error) note.textContent = t("pictures.failed", {error: serverText(state.error.replace(/^The picture could not be drawn: /, ""))});
+    if (running) note.textContent = state.status === "waiting" ? t("pictures.waiting") : t(state.kind === "video" ? "clips.drawing" : "pictures.drawing", {n: Math.min(state.done + 1, state.total), total: state.total});
+    else if (state?.error) note.textContent = t("pictures.failed", {error: serverText(state.error.replace(/^The (picture|video) could not be drawn: /, ""))});
     else { note.dataset.i18n = "visuals.pictures.hint"; note.textContent = t("visuals.pictures.hint"); }
     if (!running || $("visuals").hidden) return;
     const {id} = this;
@@ -331,7 +345,7 @@ export class Visuals {
         if (!response.ok) throw new Error(t("error.request", {status: response.status}));
         const overview = await response.json();
         if (this.id !== id) return;
-        if (!overview.supported || !overview.engine || !overview.models.some((model) => model.installed)) { this.setup?.(this.opened); return; }
+        if (!overview.supported || !overview.engine || !overview.models.some((model) => model.installed && !model.video)) { this.setup?.(this.opened); return; }
         const shape = {"16:9": "wide", "9:16": "tall"}[this.ratio] || "square", style = this.pictures?.pictures[0]?.style;
         this.pictures = await this.readPictures({count: 6, shape, ...style && {style}});
         if (!this.picks.some((pick) => THEMES.find((theme) => theme.id === pick).group === "own")) { this.picks = ["still"]; this.picked("still"); }
@@ -679,8 +693,11 @@ export class Visuals {
       $("visuals-length").value = wanted;
     } else if (wanted === "custom") $("visuals-length").value = "0";
     this.cutTo();
+    const clips = choice?.clips ? clipsOf(this.pictures?.pictures || [], this.ratio) : [];
+    if (clips.length) { this.clips = planMedia(this.song, clips, this.range); this.edited = true; }
     this.steps ? this.steps.add(this.snapshot()) : this.steps = new Steps(this.snapshot());
     this.apply();
+    if (clips.length) this.save();
   }
 
   /** Keep the cuts with the song, a moment after the last change. */
@@ -805,7 +822,8 @@ export class Visuals {
 
   showShelf() {
     if (!this.media || !this.id) return;
-    const drawn = (this.pictures?.pictures || []).map(({url, scene}) => ({url, kind: "image", name: scene || t("visuals.media.drawn")}));
+    const drawn = (this.pictures?.pictures || []).map(({url, scene, kind}) => ({url, kind: kind === "video" ? "video" : "image", name: scene || t("visuals.media.drawn")}));
+    $("visuals-fill").hidden = !drawn.some(({kind}) => kind === "video");
     const cover = this.cover && !drawn.some(({url}) => url === this.cover) && this.cover.startsWith("/api/sessions/") ? [{url: this.cover, kind: "image", name: t("visuals.media.cover")}] : [];
     $("visuals-media").replaceChildren(...this.files.map((media) => this.item(media, {away: () => this.forget(media)})), ...[...drawn, ...cover].map((media) => this.item(media)));
     this.showUsed();
@@ -848,7 +866,7 @@ export class Visuals {
         if (!response.ok) throw new Error(t("error.request", {status: response.status}));
         const page = await response.json();
         library[kind] = page.more ? library[kind] + page.sessions.length : null;
-        return page.sessions.map((row) => ({media: {kind, url: kind === "video" ? `/api/sessions/${row.song.id}/video` : row.pictures[0].url, name: (kind === "image" && row.caption) || row.title || ""}, thumb: kind === "video" ? row.song.cover : row.pictures[0].url, song: row.song.id}));
+        return page.sessions.flatMap((row) => kind === "video" && row.pictures ? row.pictures.map(({url}) => ({media: {kind, url, name: row.caption || row.title || ""}, song: row.song.id})) : ({media: {kind, url: kind === "video" ? `/api/sessions/${row.song.id}/video` : row.pictures[0].url, name: (kind === "image" && row.caption) || row.title || ""}, thumb: kind === "video" ? row.song.cover : row.pictures[0].url, song: row.song.id}));
       }));
       if (this.library !== library) return;
       box.querySelector("p")?.remove();

@@ -92,7 +92,9 @@ To sing new words on the same melody, post `{"model": "soulx-svs", "reference": 
 acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
 ```
 
-The picture is drawn from the song's own sound; it needs no image model. `acemusic video --list` prints the themes. They appear in the order given and change where the song's sections do; choose two to five that suit the song. Without `--themes`, the cuts the user made on the page are used, or themes are chosen. `still`, `gallery` and `blocks` show the song's own pictures: draw some first with `acemusic picture ID --shape wide` (`tall` for 9:16).
+The picture is drawn from the song's own sound; it needs no model. `acemusic video --list` prints the themes. They appear in the order given and change where the song's sections do; choose two to five that suit the song. Without `--themes`, the cuts the user made on the page are used, or themes are chosen. `still`, `gallery` and `blocks` show the song's own pictures: draw some first with `acemusic picture ID --shape wide` (`tall` for 9:16).
+
+For a film of generated scenes instead, a video model makes clips of five seconds: `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`, then `acemusic video ID --clips`. `--from NAME` sets a picture of the song in motion. It needs a video model: `acemusic picture --install fastwan-5b` downloads 10.5 GB, so ask the user first. A clip takes about half a minute on a data-center GPU and many minutes on a small one.
 
 - `--ratio` is `16:9`, `9:16` or `1:1`; `--length` 15, 30 or 60 takes the best part of the song, 0 the whole song; `--quality` is 720, 1080 or 2160 lines; `--fps` 30 or 60.
 - Chrome, Edge, Chromium or Brave draws it without a window. When none is installed, the usual browser opens and has to stay open until the video is done.

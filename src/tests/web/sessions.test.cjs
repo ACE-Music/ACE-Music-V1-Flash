@@ -860,17 +860,19 @@ test('pictures and films stand in the library beside the songs, without a player
     return json({ models: [{ key: 'flux', name: 'FLUX' }], sessions: [
       { media: 'image', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, caption: 'A boat', updated: 2, model_name: 'FLUX', pictures: [{ name: 'p', url: '/p.jpg' }, { name: 'q', url: '/q.jpg' }] },
       { media: 'video', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, bytes: 2_500_000, updated: 1 },
+      { media: 'video', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, caption: 'A boat', updated: 0, model_name: 'FastWan', pictures: [{ name: 'c', url: '/c.webm' }] },
     ] });
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en', workspace: '', playlist: '', sort: 'liked',
     ICON: { play: '' }, THUMB: '', neighbour() {}, libraryKind: 'image', libraryModel: 'flux', showModelFilter: models => shown.push(...models),
   });
-  vm.runInContext(section('/** Drawn pictures, those of one request', 'function showMedia(') + section('let historyTimer,', '$("history-query").oninput'), ctx);
+  vm.runInContext(section('/** Drawn pictures or clips', 'function showMedia(') + section('let historyTimer,', '$("history-query").oninput'), ctx);
   await ctx.loadHistory();
   const rows = ctx.$('history-list').children;
-  assert.deepEqual(rows.map(row => row.dataset.media), ['image', 'video']);
+  assert.deepEqual(rows.map(row => row.dataset.media), ['image', 'video', 'video']);
   assert.equal(rows[0].children[0].children[0].src, '/p.jpg');
+  assert.match(rows[2].children[0].children[0].src, /^\/c\.webm/, 'a clip shows itself, a film its song');
   assert.match(rows[0].children[1].children[2].children[0].textContent, /× 2$/);
   assert.match(rows[1].children[1].children[2].children[1] || '', /2\.5 MB/);
   assert.ok(rows.every(row => !row.dataset.session), 'next and previous go over songs only');

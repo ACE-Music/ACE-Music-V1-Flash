@@ -39,6 +39,6 @@
 
 ![음성 탭에서 Kokoro로 생성한 49.2초 내레이션을 FLAC으로 다운로드하는 화면](../../../images/kokoro-speech.png)
 
-같은 라이브러리에 아트워크를 그리는 이미지 모델도 있습니다. [sd.cpp로 이미지 모델 쓰기](SDCPP.md)를 참고하세요.
+같은 라이브러리에 아트워크를 그리는 이미지 모델과 클립을 만드는 영상 모델도 있습니다. [sd.cpp로 이미지 모델 쓰기](SDCPP.md)를 참고하세요.
 
 [audio.cpp](AUDIOCPP.md) · [설치](INSTALL.md)

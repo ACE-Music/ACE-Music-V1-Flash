@@ -236,7 +236,8 @@ export const MOST = 8;
  * The pictures of a song a film shows, in order: the last ones drawn together in a shape
  * near the film's, else all in that shape, else any, else the cover.
  */
-export function choose(pictures, wide, cover) {
+export function choose(drawn, wide, cover) {
+  const pictures = drawn.filter(({kind}) => kind !== "video");
   const shape = ({width, height}) => Math.sign(Math.round(Math.log2(width / height) * 2));
   const fitting = pictures.filter((picture) => shape(picture) === wide);
   const from = fitting.length ? fitting : pictures;
@@ -245,4 +246,11 @@ export function choose(pictures, wide, cover) {
   // The list is newest first; a batch was drawn along the song.
   const chosen = batch.length > 1 ? batch : from;
   return chosen.slice(0, MOST).reverse().map((picture) => picture.url);
+}
+
+/** The song's video clips for a film of this shape, in the order they were made. */
+export function clipsOf(drawn, ratio) {
+  const videos = drawn.filter(({kind}) => kind === "video"), wide = {"16:9": 1, "9:16": -1}[ratio] || 0;
+  const fitting = videos.filter(({width, height}) => Math.sign(width - height) === wide);
+  return (fitting.length ? fitting : videos).toReversed().map(({url, scene, seconds}) => ({url, kind: "video", name: scene || "", seconds}));
 }

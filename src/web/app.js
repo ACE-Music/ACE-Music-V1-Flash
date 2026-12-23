@@ -978,6 +978,7 @@ async function openPictures(version,choice) {
         if(!response.ok) throw new Error(t("error.request",{status:response.status}));
         await pictures.moved();
       },
+      film:openVisuals,
       problem:showProblem});
     await pictures.open(version,choice);
   } catch(e) { error(e.message); }
@@ -995,46 +996,48 @@ function showModelFilter(models) {
   $("model-filter").value=libraryModel;
   $("model-filter").hidden=names.length<2&&!libraryModel;
 }
-/** Drawn pictures, those of one request together, or an exported film. */
+/** Drawn pictures or clips of a video model, those of one request together, or an exported film. */
 function mediaRow(item) {
-  const image=item.media==="image", li=document.createElement("li"), show=()=>showMedia(item);
+  const image=item.media==="image", drawn=Boolean(item.pictures), clip=drawn&&!image, li=document.createElement("li"), show=()=>showMedia(item);
   li.className="song media";
   li.dataset.media=item.media;
-  const thumb=document.createElement("button"), cover=document.createElement("img"), open=document.createElement("button");
+  const thumb=document.createElement("button"), cover=document.createElement(clip?"video":"img"), open=document.createElement("button");
   thumb.type=open.type="button";
   thumb.className="media-thumb"; open.className="song-open";
   cover.className="cover"; cover.loading="lazy"; cover.alt="";
-  cover.src=image?item.pictures[0].url:item.song.cover;
+  cover.src=image?item.pictures[0].url:clip?`${item.pictures[0].url}#t=0.1`:item.song.cover;
+  if(clip) Object.assign(cover,{muted:true,playsInline:true,preload:"metadata"});
   thumb.setAttribute("aria-label",`${t("library.kind."+item.media)}: ${item.title}`);
   thumb.append(cover);
   if(!image) { const mark=document.createElement("span"); mark.className="play-mark"; mark.innerHTML=ICON.play; thumb.append(mark); }
   const [title,caption,facts,kind]=["song-title","song-caption","song-facts","media-kind"].map((name)=>Object.assign(document.createElement("span"),{className:name}));
   title.textContent=item.title; title.dir="auto";
-  caption.textContent=image?item.caption:t("visuals.title"); caption.dir="auto";
-  kind.textContent=t("library.kind."+item.media)+(image&&item.pictures.length>1?` × ${item.pictures.length}`:"");
-  facts.append(kind,...image?[Object.assign(document.createElement("span"),{className:"song-source",dir:"ltr",textContent:item.model_name})]:[`${(item.bytes/1e6).toLocaleString(language,{maximumFractionDigits:1})} MB`]);
+  caption.textContent=drawn?item.caption:t("visuals.title"); caption.dir="auto";
+  kind.textContent=t(clip?"library.kind.clip":"library.kind."+item.media)+(drawn&&item.pictures.length>1?` × ${item.pictures.length}`:"");
+  facts.append(kind,...drawn?[Object.assign(document.createElement("span"),{className:"song-source",dir:"ltr",textContent:item.model_name})]:[`${(item.bytes/1e6).toLocaleString(language,{maximumFractionDigits:1})} MB`]);
   open.append(title,caption,facts);
   thumb.onclick=open.onclick=show;
   li.append(thumb,open);
   return li;
 }
 function showMedia(item) {
-  const image=item.media==="image", address=`/api/sessions/${item.song.id}`, name=item.title.replace(/[\\/:*?"<>|]/g," ").trim()||"ACE Music";
+  const image=item.media==="image", drawn=Boolean(item.pictures), address=`/api/sessions/${item.song.id}`, name=item.title.replace(/[\\/:*?"<>|]/g," ").trim()||"ACE Music";
   const view=(picture)=>{
     const node=document.createElement(image?"img":"video");
-    if(!image) Object.assign(node,{controls:true,autoplay:true,playsInline:true,onplay:()=>player.pause()}); else node.alt=item.caption||"";
-    node.src=image?picture.url:`${address}/video?at=${Math.round(item.updated)}`;
+    if(!image) Object.assign(node,{controls:true,autoplay:true,playsInline:true,loop:drawn,onplay:()=>player.pause()}); else node.alt=item.caption||"";
+    node.src=drawn?picture.url:`${address}/video?at=${Math.round(item.updated)}`;
     $("media-view").replaceChildren(node);
-    $("media-save").href=image?picture.url:`${address}/video`;
-    $("media-save").download=`${name}.${image?"jpg":"mp4"}`;
+    $("media-save").href=drawn?picture.url:`${address}/video`;
+    $("media-save").download=`${name}.${image?"jpg":drawn?"webm":"mp4"}`;
     for(const one of $("media-strip").children) one.setAttribute("aria-pressed",String(one.dataset.name===picture?.name));
   };
   $("media-title").textContent=item.title;
-  $("media-caption").textContent=image?item.caption:"";
-  $("media-strip").replaceChildren(...image&&item.pictures.length>1?item.pictures.map((picture,i)=>{
-    const button=document.createElement("button"), small=document.createElement("img");
+  $("media-caption").textContent=drawn?item.caption:"";
+  $("media-strip").replaceChildren(...drawn&&item.pictures.length>1?item.pictures.map((picture,i)=>{
+    const button=document.createElement("button"), small=document.createElement(image?"img":"video");
     button.type="button"; button.dataset.name=picture.name; button.setAttribute("aria-label",`${i+1}/${item.pictures.length}`);
-    small.src=picture.url; small.alt="";
+    small.src=image?picture.url:`${picture.url}#t=0.1`;
+    if(image) small.alt=""; else Object.assign(small,{muted:true,playsInline:true,preload:"metadata"});
     button.append(small); button.onclick=()=>view(picture);
     return button;
   }):[]);
@@ -3994,7 +3997,7 @@ let afterVisuals=null;      // where the page goes when the music video is left;
 async function openVisuals(song,choice,after=null) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>{ loadHistory(); const after=afterVisuals; afterVisuals=null; after?.(); }});
+    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:openPictures,onClose:()=>{ loadHistory(); const after=afterVisuals; afterVisuals=null; after?.(); }});
     afterVisuals=after;
     await visuals.open(song,choice);
   } catch(e) { afterVisuals=null; error(e.message); after?.(); }
@@ -4009,6 +4012,7 @@ async function showVisualsTab() {
       upload:()=>$("upload-song").click(),
       songs:async()=>(await (await api("/api/sessions?offset=0&sort=newest&kind=music")).json()).sessions,
       drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
+      models:async()=>(await api("/api/pictures")).json(),
       video:openVisuals, image:openPictures});
     visualsTab.offer();
   } catch(e) { error(e.message); }

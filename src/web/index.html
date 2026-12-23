@@ -102,13 +102,20 @@
         <div id="create-song"><img id="create-cover" alt="" hidden><div><select id="create-source" dir="auto" data-i18n-attr="aria-label:create.visuals.pick"></select><small id="create-hint" role="status"></small></div>
           <button type="button" id="create-upload" class="quiet" data-i18n="library.upload">上传音频</button></div>
         <div id="create-video">
+          <div id="create-way" class="segment" role="group" data-i18n-attr="aria-label:create.visuals.way">
+            <button type="button" data-way="model" aria-pressed="true" data-i18n="create.visuals.way.model">模型生成</button>
+            <button type="button" data-way="draw" aria-pressed="false" data-i18n="create.visuals.way.draw">程序绘制</button>
+          </div>
+          <p id="create-way-hint" class="hint"></p>
           <div class="create-line"><div id="create-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
             <select id="create-length" data-i18n-attr="aria-label:visuals.length;title:visuals.length">
               <option value="0" data-i18n="visuals.length.all">整首歌</option><option value="15" data-i18n="visuals.length.15">精彩 15 秒</option><option value="30" data-i18n="visuals.length.30">精彩 30 秒</option><option value="60" data-i18n="visuals.length.60">精彩 60 秒</option>
             </select></div>
-          <div class="create-line"><p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
+          <div id="create-draw" hidden><div class="create-line"><p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
             <button id="create-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button></div>
-          <div id="create-themes" class="create-tiles"></div>
+          <div id="create-themes" class="create-tiles"></div></div>
+          <div id="create-clips"><p id="create-clip-model" class="hint" dir="auto"></p>
+            <select id="create-count" data-i18n-attr="aria-label:clips.count;title:clips.count"></select></div>
         </div>
         <div id="create-image" hidden>
           <label><span data-i18n="pictures.scene">画面</span><textarea id="create-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder"></textarea></label>
@@ -811,7 +818,7 @@
     <p id="prompt-empty" class="hint" hidden></p>
   </dialog>
   <dialog id="pictures" aria-labelledby="pictures-title" tabindex="-1">
-    <div class="section-head"><h2 id="pictures-title" data-i18n="pictures.title">封面</h2>
+    <div class="section-head"><h2 id="pictures-title">封面</h2>
       <button type="button" id="pictures-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close">×</button></div>
     <div class="pictures-body">
       <div class="pictures-cover">
@@ -820,10 +827,10 @@
         <button type="button" id="pictures-original" class="quiet" hidden data-i18n="pictures.original">恢复自带封面</button>
       </div>
       <div id="pictures-panel" class="pictures-panel" data-stage="loading">
-        <section data-when="unsupported"><h3 data-i18n="pictures.ai">用 AI 画封面</h3><p id="pictures-unsupported" class="hint"></p></section>
+        <section data-when="unsupported"><h3 data-said="ai"></h3><p id="pictures-unsupported" class="hint"></p></section>
         <section data-when="install">
-          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
-          <p class="hint" data-i18n="pictures.intro">在这台电脑上画，图片不会上传。先下载一个画图模型，只需一次。</p>
+          <h3 data-said="ai"></h3>
+          <p class="hint" data-said="intro"></p>
           <input type="search" id="pictures-search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:pictures.search;aria-label:pictures.search">
           <div id="pictures-models"></div>
           <p id="pictures-problems" class="hint" dir="ltr" hidden></p>
@@ -831,7 +838,7 @@
           <button type="button" id="pictures-install" class="primary"></button>
         </section>
         <section data-when="installing">
-          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
+          <h3 data-said="ai"></h3>
           <p id="pictures-fetching" class="hint figures"></p>
           <progress id="pictures-fetched" max="1" value="0"></progress>
           <p class="hint" data-i18n="pictures.background">可以关掉这个窗口，下载会继续。</p>
@@ -842,13 +849,15 @@
           <div id="pictures-styles"></div>
           <div class="pictures-line"><h3 data-i18n="pictures.scene">画面</h3><button type="button" id="pictures-another" class="quiet" data-i18n="pictures.another">换一个</button></div>
           <textarea id="pictures-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder;aria-label:pictures.scene"></textarea>
-          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
+          <div id="pictures-from" hidden><h3 data-i18n="clips.from">从图片开始（可不选）</h3><div id="pictures-from-list"></div></div>
+          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><select id="pictures-shape" data-i18n-attr="aria-label:visuals.ratio;title:visuals.ratio"></select><select id="pictures-count" data-i18n-attr="aria-label:clips.count;title:clips.count"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
           <div id="pictures-progress" hidden><p id="pictures-status" class="hint" role="status"></p><progress id="pictures-bar" max="1" value="0"></progress></div>
         </section>
       </div>
     </div>
     <p id="pictures-note" role="alert"></p>
     <ul id="pictures-list"></ul>
+    <div id="pictures-film" hidden><p class="hint" data-i18n="clips.film.hint">片段会按这首歌的段落和节拍排好，之后还能自己剪。</p><button type="button" id="pictures-film-open" class="primary" data-i18n="clips.film">做成音乐视频</button></div>
   </dialog>
   <dialog id="cover-install">
           <div id="cover-setup" class="cover-card">
@@ -1170,11 +1179,13 @@
         <h3 data-i18n="visuals.media">图片和视频</h3>
         <p class="hint" data-i18n="visuals.media.hint">点一下放到播放位置，或拖到时间线的某一段上。</p>
         <div class="visuals-row"><button id="visuals-add" type="button" data-i18n="visuals.media.add">添加文件…</button><button id="visuals-library" type="button" aria-expanded="false" data-i18n="visuals.media.library">曲库里的…</button></div>
+        <div class="visuals-row"><button id="visuals-generate" type="button" data-i18n="visuals.clips.make">用视频模型生成…</button><button id="visuals-fill" type="button" hidden data-i18n="visuals.clips.fill">用生成的片段排满</button></div>
         <input id="visuals-files" type="file" multiple hidden>
         <div id="visuals-media" class="visuals-grid"></div>
         <div id="visuals-library-media" class="visuals-grid" hidden></div>
         <button id="visuals-library-more" type="button" hidden data-i18n="visuals.media.more">更多</button>
       </div>
+      <h2 id="visuals-drawn" data-i18n="create.visuals.way.draw">程序绘制</h2>
       <p id="visuals-pick" class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
       <div id="visuals-themes"></div>
     </aside>

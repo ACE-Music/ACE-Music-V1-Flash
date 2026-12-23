@@ -277,9 +277,11 @@ acemusic picture --engines                             # installed and newest sd
 acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-`--style`과 `--scene`을 생략하면 곡에 맞춰 고릅니다. `--shape wide`와 `--shape tall`은 뮤직비디오용 그림을 그립니다. 곡을 만드는 동안에는 기다립니다. `--cancel`은 그리기를 멈춥니다. `--json`은 그림마다 장면, 시드, 파일을 출력합니다.
+`--style`과 `--scene`을 생략하면 곡에 맞춰 고릅니다. `--shape wide`와 `--shape tall`은 뮤직비디오용 그림을 그립니다. `--video`는 대신 영상 모델로 [영상 클립](APP.md#video-clips-made-by-a-model)을 만들며, 따로 지정하지 않으면 가로형입니다. `--from NAME`은 노래의 그림을 움직이게 합니다. 곡을 만드는 동안에는 기다립니다. `--cancel`은 그리기를 멈춥니다. `--json`은 그림마다 장면, 시드, 파일을 출력합니다.
 
 <a id="music-videos"></a>
 
@@ -291,6 +293,7 @@ acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 acemusic video --list                                  # the themes
 acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
 acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
 ```
 
 `--themes`가 없으면 페이지에서 편집한 내용을 사용하거나 테마를 직접 고릅니다. Chrome, Edge, Chromium, Brave는 창 없이 동영상을 그립니다. 이 중 설치된 것이 없으면 평소 사용하는 브라우저가 열리며, 동영상이 완성될 때까지 열어 두어야 합니다.

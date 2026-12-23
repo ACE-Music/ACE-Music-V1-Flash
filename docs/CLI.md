@@ -251,9 +251,11 @@ acemusic picture --engines                             # installed and newest sd
 acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
+Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. `--video` makes [video clips](APP.md#video-clips-made-by-a-model) with a video model instead, wide unless you say otherwise; `--from NAME` sets pictures of the song in motion. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
 
 ## Music videos
 
@@ -263,6 +265,7 @@ Without `--style` and `--scene`, both are chosen from the song. `--shape wide` a
 acemusic video --list                                  # the themes
 acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
 acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
 ```
 
 Without `--themes`, it uses the cuts you made on the page, or chooses themes. Chrome, Edge, Chromium or Brave draws the video without a window; when none of them is installed, your usual browser opens and has to stay open until the video is done.

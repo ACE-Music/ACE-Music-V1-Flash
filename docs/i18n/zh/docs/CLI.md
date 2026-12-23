@@ -277,9 +277,11 @@ acemusic picture --engines                             # installed and newest sd
 acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
+不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。`--video` 改用视频模型生成[视频片段](APP.md#video-clips-made-by-a-model)，不指定比例时为横屏；`--from 名称` 让这首歌的图片动起来。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
 
 <a id="music-videos"></a>
 
@@ -291,6 +293,7 @@ acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 acemusic video --list                                  # the themes
 acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
 acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
 ```
 
 不加 `--themes` 时，会使用你在网页上剪好的版本；没有剪过就自动选主题。视频由 Chrome、Edge、Chromium 或 Brave 在后台绘制，不会弹出窗口；如果都没有安装，会打开你常用的浏览器，请等视频做完再关闭。

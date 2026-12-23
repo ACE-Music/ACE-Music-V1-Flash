@@ -37,6 +37,30 @@ export function planClips(song, picks, {from = 0, to = song.duration} = {}) {
   return clips;
 }
 
+/**
+ * The film made of video clips: each for as many bars as it lasts, a new one on every section,
+ * and none twice in a row. `media` are {url, kind, name, seconds}, in the order of the song.
+ */
+export function planMedia(song, media, {from = 0, to = song.duration} = {}) {
+  const bar = song.beat * 4, clips = [], sections = song.sections.filter((time) => time > from + 1 && time < to - 1);
+  let index = 0;
+  for (let time = from; time < to - 1;) {
+    const {seconds = 5, ...what} = media[index % media.length];
+    // On a bar line, by the beat as it is heard.
+    const even = song.phase + Math.floor((time + seconds - driftAt(song, time) - song.phase + 0.01) / bar) * bar;
+    let end = even + driftAt(song, even);
+    if (!(end > time + 1)) end = time + seconds;
+    const section = sections.find((start) => start > time + 1 && start < end + 1);
+    if (section) end = Math.min(section, time + seconds + 1);
+    clips.push({id: newId(), time, theme: "media", shot: 0, offset: 0, hard: true, media: what});
+    time = end;
+    index++;
+    // The second time round begins with another clip, so the same two do not always meet.
+    if (media.length > 2 && index % media.length === 0) media = [...media.slice(1), media[0]];
+  }
+  return clips;
+}
+
 /** The clips inside the film with where they start and end; `index` is a clip's place in `clips`. */
 export function shown(clips, {from, to}) {
   return clips.map((clip, index) => ({clip, index, start: Math.max(from, index ? clip.time : from), end: Math.min(to, clips[index + 1]?.time ?? to)}))

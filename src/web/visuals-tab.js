@@ -1,8 +1,9 @@
 // The Visuals tab beside Songs, Speech and Sounds: artwork or a music video for the song that is
-// open. What is chosen here is handed to the artwork window (pictures.js) and to the music video
+// open. A video comes from a video model on this computer, or is drawn by the page itself from the
+// song's sound: two ways that are told apart. What is chosen here is handed to the artwork window (pictures.js) and to the music video
 // page (visuals.js), which do the work.
 import {t} from "/i18n.js";
-import {STYLES, sampleOf} from "/pictures.js";
+import {COUNTS, SHAPES, STYLES, sampleOf, size} from "/pictures.js";
 import {RATIOS} from "/visuals-gl.js";
 import {THEMES} from "/visuals-themes.js";
 import {thumbOf, shuffled} from "/visuals.js";
@@ -12,9 +13,13 @@ const SHUFFLED = 5;
 
 export class VisualsTab {
   /** `song()` is the song that is open; `drop({id})` opens another, `songs()` are those to choose
-   *  from, `upload()` asks for a recording; `video` and `image` start the work. */
-  constructor({song, songs, drop, upload, video, image}) {
-    Object.assign(this, {song, songs});
+   *  from, `upload()` asks for a recording; `video` and `image` start the work, and `models()` says
+   *  which models are here. */
+  constructor({song, songs, drop, upload, video, image, models}) {
+    Object.assign(this, {song, songs, models});
+    this.way = "model";
+    for (const way of $("create-way").children) way.onclick = () => { this.way = way.dataset.way; this.show(); };
+    $("create-count").replaceChildren(...COUNTS.map((n) => new Option(`× ${n}`, n, n === 4, n === 4)));
     this.picks = [THEMES[0].id];
     this.ratio = "16:9";
     this.style = "";
@@ -46,7 +51,8 @@ export class VisualsTab {
     $("create-start").onclick = () => {
       const song = this.song();
       if (!song) return;
-      if (this.kind === "video") video(song, {picks: [...this.picks], ratio: this.ratio, length: $("create-length").value});
+      if (this.kind === "video" && this.way === "model") image(song, {video: true, style: this.style, scene: $("create-scene").value.trim(), shape: SHAPES[this.ratio], count: Number($("create-count").value), length: $("create-length").value});
+      else if (this.kind === "video") video(song, {picks: [...this.picks], ratio: this.ratio, length: $("create-length").value});
       else image(song, {style: this.style, scene: $("create-scene").value.trim()});
     };
     $("create-source").onchange = () => { if ($("create-source").value) drop({id: $("create-source").value}); };
@@ -64,16 +70,27 @@ export class VisualsTab {
 
   /** The newest songs, to choose one without leaving the tab. */
   async offer() {
-    const songs = await this.songs().catch(() => []);
+    const [songs, models] = await Promise.all([this.songs().catch(() => []), this.models().catch(() => null)]);
+    this.overview = models;
     this.listed = songs.map(({id, title}) => ({id, title}));
     this.show();
   }
 
   show() {
-    const video = this.kind === "video", song = this.song(), ready = Boolean(song) && (!video || ["complete", "stopped"].includes(song.status));
+    const video = this.kind === "video", model = video && this.way === "model", song = this.song(), ready = Boolean(song) && (!video || ["complete", "stopped"].includes(song.status));
     for (const one of $("create-kind").children) one.setAttribute("aria-pressed", String(one.dataset.kind === this.kind));
     $("create-video").hidden = !video;
-    $("create-image").hidden = video;
+    // A scene and a style are what a model needs, for a picture and for a clip.
+    $("create-image").hidden = video && !model;
+    $("create-draw").hidden = model;
+    $("create-clips").hidden = !model;
+    for (const one of $("create-way").children) one.setAttribute("aria-pressed", String(one.dataset.way === this.way));
+    $("create-way-hint").textContent = t(`create.visuals.way.${this.way}.hint`);
+    const maker = this.overview?.models.find(({id}) => id === this.overview.video_model);
+    $("create-clip-model").textContent = !maker ? "" : this.overview.reason ? t("clips.unsupported")
+      : maker.installed ? t("create.visuals.clips.model", {name: maker.title, seconds: Math.round(maker.video.seconds)})
+        : t("create.visuals.clips.none", {name: maker.title, size: size(maker.download)});
+    $("create-count").hidden = !maker?.installed;
     for (const one of $("create-ratio").children) one.setAttribute("aria-pressed", String(one.textContent === this.ratio));
     for (const tile of $("create-themes").children) {
       const place = this.picks.indexOf(tile.dataset.theme);
@@ -87,7 +104,7 @@ export class VisualsTab {
     $("create-cover").hidden = !song;
     if (song && $("create-cover").getAttribute("src") !== song.song.cover) $("create-cover").src = song.song.cover;
     $("create-hint").textContent = song && !ready ? t("create.visuals.wait") : "";
-    $("create-start").textContent = t(video ? "create.visuals.video" : "create.visuals.image");
+    $("create-start").textContent = t(!video ? "create.visuals.image" : !model ? "create.visuals.video" : maker && !maker.installed ? "create.visuals.clips.setup" : "create.visuals.clips");
     $("create-start").disabled = !ready;
   }
 }

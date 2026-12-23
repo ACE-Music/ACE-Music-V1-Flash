@@ -33,7 +33,7 @@ Commands:
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
   separate    Split a library song into stems with an audio.cpp separation model
-  picture     Draw artwork for a library song with an image model on this computer
+  picture     Draw artwork or video clips for a library song with an image or video model on this computer
   video       Make a music video of a library song, drawn from its sound
   mcp         Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
   ps          Show model and task status without starting models
@@ -522,7 +522,7 @@ Stems are kept with the song and open in the Studio page. Saved stems keep the s
 ## picture
 
 ```text
-Draw artwork for a library song with an image model on this computer
+Draw artwork or video clips for a library song with an image or video model on this computer
 
 Usage: acemusic picture [OPTIONS] [song]
 
@@ -534,14 +534,16 @@ Options:
   -q, --quiet              Suppress progress on stderr
       --style <style>      Style of the pictures; see --list. Default: one that suits the song
       --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics
-      --count <count>      How many pictures, 1 to 8 [default: 4]
-      --shape <shape>      Picture shape [default: square] [possible values: square, wide, tall]
-      --model <model>      Installed image model ID; see --list
+      --video              Make video clips of a few seconds with a video model instead of pictures
+      --from <from>        With --video: names of this song's pictures the clips begin with, separated by commas
+      --count <count>      How many, 1 to 8 [default: 4]
+      --shape <shape>      Shape; square for pictures and wide for video when left out [possible values: square, wide, tall]
+      --model <model>      Installed image or video model ID; see --list
       --seed <seed>        Seed of the first picture
-  -o, --output <output>    Folder to save the pictures in
+  -o, --output <output>    Folder to save the pictures or clips in
       --use                Make the first picture the song's artwork
-      --list               List image models, their licenses and the styles
-      --install <install>  Download an image model by ID
+      --list               List image and video models, their licenses and the styles
+      --install <install>  Download an image or video model by ID
       --engines            List the installed sd.cpp versions and the newest published ones
       --engine <engine>    Draw with this sd.cpp version from now on, installing it when it is missing
       --cancel             Stop drawing for this song
@@ -564,6 +566,7 @@ Options:
       --json               Print one JSON result
   -q, --quiet              Suppress progress on stderr
       --themes <themes>    Themes in order, separated by commas; see --list. Default: the cuts made on the page, or themes chosen for the song
+      --clips              Fill the film with the clips a video model made for this song; see picture --video
       --ratio <ratio>      Shape of the picture [default: 16:9] [possible values: 16:9, 9:16, 1:1]
       --length <length>    Only the best part, in seconds; 0 is the whole song [default: 0] [possible values: 0, 15, 30, 60]
       --quality <quality>  Lines of the picture [default: 1080] [possible values: 720, 1080, 2160]

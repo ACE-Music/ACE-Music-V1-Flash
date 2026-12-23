@@ -50,15 +50,17 @@ fn tools() -> Value {
             "song": song,
             "themes": {"type": "array", "items": {"type": "string", "enum": crate::client::THEMES.as_slice()}, "description": "Themes in the order they appear. 'still', 'gallery' and 'blocks' show the song's own pictures"},
             "shape": {"type": "string", "enum": ["16:9", "9:16", "1:1"], "default": "16:9"},
+            "clips": {"type": "boolean", "default": false, "description": "Fill the video with the clips a video model made for this song (draw_artwork with video) instead of themes"},
             "seconds": {"type": "integer", "enum": [0, 15, 30, 60], "default": 0, "description": "Only the best part of this length; 0 is the whole song"},
             "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"},
             "folder": folder}}},
-        {"name": "draw_artwork", "description": "Draw pictures for a library song with an image model on this computer and make the first one its cover. They also appear in the 'still', 'gallery' and 'blocks' video themes. Needs an installed image model.",
+        {"name": "draw_artwork", "description": "Draw pictures for a library song with an image model on this computer and make the first one its cover. They also appear in the 'still', 'gallery' and 'blocks' video themes. With 'video', a video model makes clips of a few seconds instead, for make_music_video with 'clips'; that takes minutes. Needs an installed image or video model.",
          "inputSchema": {"type": "object", "required": ["song"], "properties": {
             "song": song,
             "scene": {"type": "string", "description": "What to draw, in English: one clear subject, no words to be written on it. Chosen from the song when left out"},
             "count": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4},
-            "shape": {"type": "string", "enum": ["square", "wide", "tall"], "default": "square"},
+            "shape": {"type": "string", "enum": ["square", "wide", "tall"], "description": "Square when left out, wide for video"},
+            "video": {"type": "boolean", "default": false, "description": "Make video clips instead of pictures; the cover stays"},
             "folder": folder}}},
         {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["work"], "properties": {"work": {"type": "string"}}}},
@@ -249,6 +251,12 @@ impl Server {
         };
         let needed = |key: &str| text(key).with_context(|| format!("'{key}' is needed"));
         let mut run: Vec<String> = Vec::new();
+        // Clips of a video model: made by draw_artwork, laid out by make_music_video.
+        for (tool, key) in [("draw_artwork", "video"), ("make_music_video", "clips")] {
+            if name == tool && given[key] == true {
+                run.push(format!("--{key}"));
+            }
+        }
         // One word for each option, so that a value that starts with '-' stays a value.
         let mut add = |name: &str, value: Option<String>| {
             if let Some(value) = value {

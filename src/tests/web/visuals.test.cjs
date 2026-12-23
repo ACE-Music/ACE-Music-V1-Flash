@@ -391,3 +391,44 @@ test('steps go back and forth, and a saved edit is read only when it can be used
   // Nothing but a file kept by the service is loaded.
   assert.equal(readEdit({ version: 1, clips: [{ time: 0, media: { url: 'https://example.com/a.png', kind: 'image' } }] }, 60), null);
 });
+
+test('a film of video clips fills the song on its bars and sections, never the same clip twice in a row', async () => {
+  const { planMedia } = await load('visuals-edit.js'), { clipsOf } = await load('visuals-pictures.js');
+  const song = { duration: 60, beat: 0.5, phase: 0.2, sections: [0, 21, 40] };
+  const drawn = ['c', 'b', 'a'].map((name) => ({ kind: 'video', url: `/${name}.webm`, scene: name, seconds: 5, width: 832, height: 480 }));
+  const media = clipsOf([...drawn, { url: '/p.jpg', width: 1280, height: 720 }], '16:9');
+  assert.deepEqual(media.map(({ name }) => name), ['a', 'b', 'c'], 'in the order they were made, without pictures');
+  assert.equal(clipsOf([...drawn, { ...drawn[0], url: '/tall.webm', width: 480, height: 832 }], '9:16').length, 1);
+  const clips = planMedia(song, media);
+  assert.equal(clips[0].time, 0);
+  assert.ok(clips.every(({ theme }) => theme === 'media') && clips.some(({ time }) => time === 21) && clips.some(({ time }) => time === 40));
+  clips.slice(1).forEach((clip, i) => {
+    assert.notEqual(clip.media.url, clips[i].media.url);
+    assert.ok(clip.time - clips[i].time > 1 && clip.time - clips[i].time <= 6, 'a clip lasts no longer than its video');
+  });
+  assert.ok(60 - clips.at(-1).time <= 6);
+  assert.ok(planMedia(song, media, { from: 10, to: 25 }).every(({ time }) => time >= 10 && time < 25));
+});
+
+test('the Flash scene shows the notes on their lines and the sound as it swings', async () => {
+  const { staffNotes, peaks, hearNotes, PEAKS } = await load('visuals-analysis.js');
+  // C major written an octave low: E4, G4 and F sharp land on the treble staff.
+  const { table, first, count } = staffNotes([{ time: 0, length: 0.5, pitch: 64 }, { time: 0.5, length: 1, pitch: 67 }, { time: 2, length: 0.5, pitch: 66 }], 0.5, 4);
+  assert.equal(count, 3);
+  assert.deepEqual([0, 1, 2].map((i) => table[i * 4]), [0, 0.5, 2]);
+  assert.equal(table[5] - table[1], 2, 'a third is two places');
+  assert.deepEqual([table[2], table[6]], [1, 2], 'lengths in beats');
+  assert.deepEqual([table[3], table[11]], [0, 1], 'only F sharp has a sign');
+  assert.deepEqual([first[0], first[3 * 4], first[30 * 4]], [0, 1, 3]);
+  assert.equal(staffNotes([], 0.5, 4).count, 0);
+
+  const rate = 48000, up = new Float32Array(rate).map((_, i) => i < rate / 2 ? 0.5 : -0.25), wave = peaks(up, up, rate);
+  assert.deepEqual([...wave.slice(20, 22)], [128, 255], 'above the middle only');
+  assert.deepEqual([...wave.slice(2 * (PEAKS - 5), 2 * (PEAKS - 5) + 2)], [64, 128], 'below it, half as far');
+
+  // A4 then C5, a second each, with overtones.
+  const tone = new Float32Array(rate * 2).map((_, i) => { const f = i < rate ? 440 : 523.25; return [1, 0.5, 0.3].reduce((sum, a, k) => sum + a * 0.3 * Math.sin(2 * Math.PI * f * (k + 1) * i / rate), 0); });
+  const heard = hearNotes(tone, tone, rate, { strength: new Float32Array(200), perSecond: 100 });
+  assert.deepEqual([...new Set(heard.map(({ pitch }) => pitch))], [69, 72]);
+  assert.ok(Math.abs(heard.find(({ pitch }) => pitch === 72).time - 1) < 0.1);
+});

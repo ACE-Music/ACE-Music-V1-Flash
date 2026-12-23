@@ -2,15 +2,16 @@
 
 English · [简体中文](i18n/zh/docs/SDCPP.md) · [日本語](i18n/ja/docs/SDCPP.md) · [한국어](i18n/ko/docs/SDCPP.md)
 
-[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) draws a song's [artwork](APP.md#artwork) and the pictures of music videos on your computer. It is optional and works like the [audio.cpp backend](AUDIOCPP.md): its models are in the same library, its versions stay side by side, and nothing is updated without you.
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) draws a song's [artwork](APP.md#artwork), the pictures of music videos and [video clips](APP.md#video-clips-made-by-a-model) on your computer. It is optional and works like the [audio.cpp backend](AUDIOCPP.md): its models are in the same library, its versions stay side by side, and nothing is updated without you.
 
 ## Choose a model
 
-In the desktop app, open **Model files** and choose the use **Artwork**. The library holds 39 image models in 64 sizes; search, abilities, license, size, popularity and release date work as they do for audio.cpp. In a browser, **Change artwork** shows the same models. In a terminal:
+In the desktop app, open **Model files** and choose the use **Artwork** or **Video generation**. The library holds 39 image models in 64 sizes and three video models; search, abilities, license, size, popularity and release date work as they do for audio.cpp. In a browser, **Change artwork** and **Visuals** › **Video** show the same models. In a terminal:
 
 ~~~sh
 acemusic picture --list
 acemusic picture --install flux2-klein
+acemusic picture --install fastwan-5b    # a video model
 ~~~
 
 The first model brings the recommended engine with it. Every file has a fixed revision and is checked against its SHA-256. Text encoders and decoders that several models share are kept once, in `sd.cpp/` in the model folder. Models whose publisher asks you to accept terms on Hugging Face are listed from public copies; their licenses still apply, and each card shows whether pictures may be used commercially.
@@ -56,7 +57,7 @@ Some GPUs overflow with quantized weights and draw a black or white picture. ACE
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-It asks Hugging Face and GitHub for sizes, checksums, likes and dates, and writes the catalog that is compiled into the program. Then every model whose files, settings or engine changed has to draw a picture that somebody looks at:
+It asks Hugging Face and GitHub for sizes, checksums, likes and dates, and writes the catalog that is compiled into the program. Then every model whose files, settings or engine changed has to draw a picture that somebody looks at; a video model makes a clip:
 
 ~~~sh
 python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli

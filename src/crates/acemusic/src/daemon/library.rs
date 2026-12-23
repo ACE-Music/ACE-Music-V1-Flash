@@ -359,7 +359,12 @@ impl App {
                         row["model"].as_str().map(String::from),
                         row["model_name"].clone(),
                     );
-                    keep(row, "image", key, name);
+                    let kind = if row["media"] == "video" {
+                        "video"
+                    } else {
+                        "image"
+                    };
+                    keep(row, kind, key, name);
                 }
                 if let Some((bytes, updated)) = super::visuals::made(&directory) {
                     keep(

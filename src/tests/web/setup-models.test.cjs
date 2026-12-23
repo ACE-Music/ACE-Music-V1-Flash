@@ -343,6 +343,7 @@ test('sd.cpp models share the library, its filters and its search with audio.cpp
   const [[id, shown]] = vm.runInContext('pictureCards()', page);
   assert.deepEqual([id, shown.label, shown.backend], ['flux2-klein', 'FLUX.2 klein 4B Q4', 'sd.cpp']);
   assert.deepEqual([...page.usesOf(shown)], ['artwork']);
+  assert.deepEqual([...page.usesOf({ ...shown, video: { width: 832, height: 480, seconds: 5 } })], ['clip'], 'video models have a use of their own');
   assert.deepEqual([...page.capabilitiesOf(shown)], ['fast', 'photo', 'art']);
   const picture = { uses: ['artwork'], caps: ['photo'], langs: [], text: 'flux.2 klein sd.cpp', ranking: card.ranking, variants: [[id, shown]] };
   const speech = { uses: ['speech'], caps: [], langs: [], text: 'kokoro audio.cpp', ranking: { source: 'huggingface', likes: 900 }, variants: [['kokoro', {}]] };

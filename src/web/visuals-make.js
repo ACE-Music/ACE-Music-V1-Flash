@@ -2,10 +2,10 @@
 // the address says what to make, and how far it is goes to the service.
 import {t} from "/i18n.js";
 import {dice, shuffled} from "/spin-words.js";
-import {cutsOf, planClips, readEdit} from "/visuals-edit.js";
+import {cutsOf, planClips, planMedia, readEdit} from "/visuals-edit.js";
 import {Film, PALETTES} from "/visuals-gl.js";
 import {Media} from "/visuals-media.js";
-import {choose} from "/visuals-pictures.js";
+import {choose, clipsOf} from "/visuals-pictures.js";
 import {factsLine, highlight, readSong, writeVideo} from "/visuals-song.js";
 import {THEMES} from "/visuals-themes.js";
 
@@ -26,8 +26,9 @@ async function make() {
   const {recording, measured, model, made} = await readSong(song, film.widest);
   const wanted = (asked.get("themes") || "").split(",").filter((name) => THEMES.some((theme) => theme.id === name)), length = Number(asked.get("length")) || 0;
   // Without themes, the cuts somebody made on the page are the film.
-  const edit = wanted.length ? null : readEdit((await get("/video/edit").catch(() => ({}))).edit, measured.duration);
+  const edit = wanted.length || asked.get("clips") ? null : readEdit((await get("/video/edit").catch(() => ({}))).edit, measured.duration);
   const range = length ? highlight(measured, length) : edit?.range || {from: 0, to: measured.duration};
+  const clips = asked.get("clips") ? clipsOf((await get("/pictures")).pictures, asked.get("ratio") || "16:9") : [];
   const ratio = asked.get("ratio") || "16:9", quality = Number(asked.get("quality")) || 1080;
   if (asked.get("title") !== "0") film.title = song.song?.title?.trim() || "";
   film.facts = factsLine(made, measured.duration);
@@ -36,7 +37,7 @@ async function make() {
   film.resize(ratio, 360, 1);
   film.setSong(measured, model);
   film.range = range;
-  film.cuts = cutsOf(measured, edit?.clips || planClips(measured, wanted.length ? wanted : suggested(song.options?.seed), range), range);
+  film.cuts = cutsOf(measured, edit?.clips || (clips.length ? planMedia(measured, clips, range) : null) || planClips(measured, wanted.length ? wanted : suggested(song.options?.seed), range), range);
   if (film.cuts.some(({theme}) => THEMES.find((one) => one.id === theme)?.group === "own")) {
     const urls = choose((await get("/pictures").catch(() => ({}))).pictures || [], {"16:9": 1, "9:16": -1}[ratio] || 0, song.song?.cover);
     film.setPictures((await Promise.all(urls.map(async (url) => { const image = new Image(); image.src = url; try { await image.decode(); return image; } catch { return null; } }))).filter(Boolean));

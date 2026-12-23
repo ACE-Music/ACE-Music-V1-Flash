@@ -236,6 +236,17 @@ impl Client<'_> {
                 query.append_pair(name, value);
             }
         }
+        if self.flag("clips") {
+            let made = self.get(&format!("/api/sessions/{key}/pictures"))?;
+            let clips = made["pictures"].as_array();
+            if !clips.is_some_and(|list| list.iter().any(|one| one["kind"] == "video")) {
+                bail!(
+                    "This song has no clips yet. Make some with `acemusic picture {} --video`.",
+                    short(&key)
+                );
+            }
+            query.append_pair("clips", "1");
+        }
         if self.flag("no-title") {
             query.append_pair("title", "0");
         }

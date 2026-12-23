@@ -676,6 +676,45 @@ class NativeService(unittest.TestCase):
         self.assertFalse(list((self.root / "audio/versions" / key / "pictures").glob("*.part.jpg")))
 
     @unittest.skipIf(sys.platform == "win32", "the stand-in engine is a script")
+    def test_a_video_model_makes_clips_beside_the_pictures(self):
+        self.with_picture_engine("flux2-klein", "fastwan-5b")
+        overview = self.call("/api/pictures")
+        # Each kind has its own model in use, and choosing one leaves the other.
+        self.assertEqual((overview["model"], overview["video_model"]), ("flux2-klein", "fastwan-5b"))
+        videos = {model["id"]: model["video"] for model in overview["models"] if model.get("video")}
+        self.assertEqual((videos["fastwan-5b"]["width"], videos["fastwan-5b"]["seconds"]), (832, 81 / 16))
+        chosen = self.call("/api/pictures", dict(model="fastwan-5b"))
+        self.assertEqual((chosen["model"], chosen["video_model"]), ("flux2-klein", "fastwan-5b"))
+
+        key = self.call("/api/sessions", dict(caption="民谣", lyrics="浪花打在沙滩上", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=1, scene="A ship", seed=7, shape="wide"))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        picture = self.call(base)["pictures"][0]
+        self.call(base, {"kind": "video", "count": 1, "scene": "A ship sails", "seed": 8, "from": [picture["name"]]})
+        self.assertEqual(self.call(base)["kind"], "video")
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        state = self.call(base)
+        self.assertIsNone(state.get("error"))
+        clip = state["pictures"][0]
+        self.assertEqual((clip["kind"], clip["width"], clip["height"], clip["model"]), ("video", 832, 480, "fastwan-5b"))
+        self.assertTrue(clip["url"].endswith(".webm"))
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{clip['url']}") as reply:
+            self.assertEqual(reply.headers["Content-Type"], "video/webm")
+        arguments = self.drawn()[-1]
+        self.assertEqual(arguments[arguments.index("--mode") + 1], "vid_gen")
+        self.assertTrue(arguments[arguments.index("--init-img") + 1].endswith(picture["name"] + ".jpg"))
+        self.assertNotIn("浪花", arguments[arguments.index("--prompt") + 1])
+
+        # In the library a clip is a video, and the picture stays a picture.
+        for kind in ("video", "image"):
+            rows = self.call(f"/api/sessions?media=1&kind={kind}")["sessions"]
+            self.assertEqual([row["media"] for row in rows], [kind])
+        self.call(f"{base}/{clip['name']}/delete", {})
+        self.assertEqual(len(self.call(base)["pictures"]), 1)
+        self.assertFalse(list((self.root / "audio/versions" / key / "pictures").glob("*.webm")))
+
     def test_picture_engines_stay_side_by_side_and_own_models_draw(self):
         self.with_picture_engine()
         self.stop()
@@ -701,7 +740,8 @@ class NativeService(unittest.TestCase):
 
         overview = self.call("/api/pictures")
         self.assertEqual(overview["problems"], ['wrong.json: unknown option "steps"; known are sampling-method, '
-            "scheduler, sigmas, flow-shift, guidance, extra-sample-args, linear-scale, attn-scale"])
+            "scheduler, sigmas, flow-shift, guidance, extra-sample-args, linear-scale, attn-scale, "
+            "high-noise-steps, high-noise-cfg-scale, vae-tile-size, vae-tile-overlap"])
         self.assertEqual(overview["versions"], ["master-40-bbbbbbb", "master-5-aaaaaaa"])
         self.assertEqual((overview["version"], overview["model"]), ("master-40-bbbbbbb", "mine"))
         key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]

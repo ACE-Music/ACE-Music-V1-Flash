@@ -405,7 +405,7 @@ const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'p
 const studioKinds = ['sep', 'midi', 'svc', 'svs', 'asr'];
 const USE_COLORS = {
   music: '#ff5c8a', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
-  sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', artwork: '#c084fc', video: '#e879f9',
+  sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', artwork: '#c084fc', clip: '#fb7185', video: '#e879f9',
   other: '#71717a',
 };
 const CAPABILITIES = {
@@ -417,7 +417,7 @@ const SIZES = [['s', '< 1 GB', 0, 2 ** 30], ['m', '1–4 GB', 2 ** 30, 4 * 2 ** 
 const LICENSES = { yes: 'ok', conditional: 'conditional', no: 'nc' };
 const STATUSES = ['supported', 'experimental', 'community', 'testing'];
 // What the web page's "add a model" links ask for, as a filter.
-const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', picture: 'artwork' };
+const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', picture: 'artwork', clip: 'clip' };
 const ANALYSIS = ['classify', 'diar', 'speaker', 'vad', 'wake_word', 'turn'];
 let implicitFlash = false;
 let families = [];
@@ -467,10 +467,13 @@ function languageCodes(card) {
   }))];
 }
 
+// Families that sd.cpp runs: pictures and video clips.
+const drawsPictures = family => family.uses.some(use => use === 'artwork' || use === 'clip');
+
 // What a family is for. The package kind decides the Studio tools; the family's declared
 // tasks and capabilities decide the rest.
 function usesOf(card) {
-  if (card.kind === 'picture') return ['artwork'];
+  if (card.kind === 'picture') return [card.video ? 'clip' : 'artwork'];
   const tasks = new Set(card.tasks || []);
   const caps = card.capabilities || {};
   if (card.kind === 'other' && tasks.has('sfx') && !tasks.has('music')) return ['video'];
@@ -498,7 +501,7 @@ function capabilitiesOf(card) {
 // Hugging Face likes and GitHub stars are on different scales: rank each within its site.
 function rankPopularity(list) {
   // Image models collect far more likes than audio models, so they are ranked among themselves.
-  const scale = f => f.ranking?.likes == null ? null : f.uses.includes('artwork') ? 'pictures' : f.ranking.source;
+  const scale = f => f.ranking?.likes == null ? null : drawsPictures(f) ? 'pictures' : f.ranking.source;
   for (const site of ['huggingface', 'github', 'pictures']) {
     const ranked = list.filter(f => scale(f) === site).sort((a, b) => a.ranking.likes - b.ranking.likes);
     ranked.forEach((family, index) => { family.hot = (index + 1) / ranked.length; });
@@ -655,8 +658,8 @@ function filterCatalog() {
   $('catalog-empty').hidden = shown.length > 0;
   // Said where picture models are being looked at, not to everyone who picks a voice.
   const pictures = onboarding.pictures;
-  $('sd-unsupported').hidden = !pictures || pictures.supported || !shown.some(family => family.uses.includes('artwork'))
-    || shown.some(family => !family.uses.includes('artwork'));
+  $('sd-unsupported').hidden = !pictures || pictures.supported || !shown.some(drawsPictures)
+    || shown.some(family => !drawsPictures(family));
   if (pictures && !pictures.supported) $('sd-unsupported').textContent = pictureProblem();
 }
 
@@ -688,7 +691,7 @@ function familyCard(family, active) {
   const { variants } = family;
   const tile = element('div', 'package-tile');
   tile.style.setProperty('--tone', USE_COLORS[family.uses[0]]);
-  const picture = family.uses.includes('artwork');
+  const picture = drawsPictures(family);
   const absent = picture && !onboarding.pictures.supported;
   tile.classList.toggle('absent', absent);
   const label = element('label');
@@ -836,7 +839,7 @@ function setupAudioCards(saved, explicit) {
 function catalogText() {
   for (const family of families) {
     family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo, c.license]),
-      family.uses.includes('artwork') ? 'sd.cpp stable-diffusion.cpp' : 'audio.cpp',
+      drawsPictures(family) ? 'sd.cpp stable-diffusion.cpp' : 'audio.cpp',
       ...family.uses.map(use => t('models.use.' + use)), ...family.caps.map(cap => t('models.cap.' + cap)),
       ...family.langs.map(languageName)].join(' ').toLowerCase();
   }

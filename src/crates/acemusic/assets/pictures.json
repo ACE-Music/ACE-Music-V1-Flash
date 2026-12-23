@@ -41,7 +41,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
    "ranking": {
-    "likes": 1208,
+    "likes": 1209,
     "released": "2026-01-14",
     "source": "huggingface"
    }
@@ -87,7 +87,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B",
    "ranking": {
-    "likes": 2030,
+    "likes": 2032,
     "released": "2026-01-14",
     "source": "huggingface"
    }
@@ -111,7 +111,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
    "ranking": {
-    "likes": 2704,
+    "likes": 2706,
     "released": "2025-11-22",
     "source": "huggingface"
    }
@@ -136,7 +136,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
    "ranking": {
-    "likes": 1398,
+    "likes": 1400,
     "released": "2026-10-13",
     "source": "huggingface"
    }
@@ -161,7 +161,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein-base",
    "ranking": {
-    "likes": 330,
+    "likes": 332,
     "released": "2026-10-13",
     "source": "huggingface"
    }
@@ -184,7 +184,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
    "ranking": {
-    "likes": 7194,
+    "likes": 7198,
     "released": "2024-07-31",
     "source": "huggingface"
    }
@@ -207,7 +207,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-dev",
    "ranking": {
-    "likes": 16353,
+    "likes": 16355,
     "released": "2024-07-31",
     "source": "huggingface"
    }
@@ -231,7 +231,7 @@
    },
    "page": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo",
    "ranking": {
-    "likes": 5447,
+    "likes": 5449,
     "released": "2025-11-25",
     "source": "huggingface"
    }
@@ -281,7 +281,7 @@
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image",
    "ranking": {
-    "likes": 2709,
+    "likes": 2710,
     "released": "2025-08-02",
     "source": "huggingface"
    }
@@ -305,7 +305,7 @@
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image-2.1",
    "ranking": {
-    "likes": 3874,
+    "likes": 3875,
     "released": "2026-09-14",
     "source": "huggingface"
    }
@@ -353,7 +353,7 @@
    },
    "page": "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT",
    "ranking": {
-    "likes": 1036,
+    "likes": 1037,
     "released": "2026-10-11",
     "source": "huggingface"
    }
@@ -425,7 +425,7 @@
    },
    "page": "https://huggingface.co/krea/Krea-2-Turbo",
    "ranking": {
-    "likes": 2369,
+    "likes": 2370,
     "released": "2026-06-18",
     "source": "huggingface"
    }
@@ -471,7 +471,7 @@
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
-    "likes": 2800,
+    "likes": 2802,
     "released": "2026-01-29",
     "source": "huggingface"
    }
@@ -493,7 +493,7 @@
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
-    "likes": 2800,
+    "likes": 2802,
     "released": "2026-01-29",
     "source": "huggingface"
    }
@@ -635,7 +635,7 @@
    },
    "page": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev",
    "ranking": {
-    "likes": 1507,
+    "likes": 1515,
     "released": "2026-12-01",
     "source": "huggingface"
    }
@@ -819,7 +819,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-medium",
    "ranking": {
-    "likes": 1407,
+    "likes": 1409,
     "released": "2024-10-29",
     "source": "huggingface"
    }
@@ -843,7 +843,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-large",
    "ranking": {
-    "likes": 3965,
+    "likes": 3967,
     "released": "2024-10-22",
     "source": "huggingface"
    }
@@ -867,7 +867,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
    "ranking": {
-    "likes": 8489,
+    "likes": 8490,
     "released": "2023-07-25",
     "source": "huggingface"
    }
@@ -941,6 +941,91 @@
    "ranking": {
     "likes": 1405,
     "released": "2024-08-30",
+    "source": "huggingface"
+   }
+  },
+  "fastwan-5b": {
+   "title": "FastWan 2.2 5B",
+   "about": "Five seconds of video in three steps, from words or from a picture.",
+   "recommended": true,
+   "license": "Apache-2.0",
+   "commercial": "yes",
+   "tags": [],
+   "settings": {
+    "steps": 3,
+    "cfg": 1,
+    "clip": {
+     "frames": 81,
+     "fps": 16,
+     "width": 832,
+     "height": 480
+    },
+    "options": {
+     "sampling-method": "lcm",
+     "sigmas": "1,0.757,0.522,0",
+     "vae-tile-overlap": "0.25"
+    }
+   },
+   "page": "https://huggingface.co/FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers",
+   "ranking": {
+    "likes": 76,
+    "released": "2025-08-02",
+    "source": "huggingface"
+   }
+  },
+  "fastwan-5b-720p": {
+   "title": "FastWan 2.2 5B 720p",
+   "about": "The same model with more than twice the detail and smoother motion, at four times the wait.",
+   "license": "Apache-2.0",
+   "commercial": "yes",
+   "tags": [],
+   "settings": {
+    "steps": 3,
+    "cfg": 1,
+    "clip": {
+     "frames": 121,
+     "fps": 24,
+     "width": 1280,
+     "height": 704
+    },
+    "options": {
+     "sampling-method": "lcm",
+     "sigmas": "1,0.757,0.522,0",
+     "vae-tile-overlap": "0.25"
+    }
+   },
+   "page": "https://huggingface.co/FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers",
+   "ranking": {
+    "likes": 76,
+    "released": "2025-08-02",
+    "source": "huggingface"
+   }
+  },
+  "ltx-23": {
+   "title": "LTX-2.3 distilled",
+   "about": "The most detailed of these, at 720p, and closest to a picture it begins with; it moves less. For 16 GB of graphics memory or more.",
+   "license": "LTX-2 Community License",
+   "commercial": "conditional",
+   "terms": "revenue-10m",
+   "tags": [],
+   "settings": {
+    "steps": 8,
+    "cfg": 1,
+    "clip": {
+     "frames": 121,
+     "fps": 24,
+     "width": 1280,
+     "height": 704
+    },
+    "options": {
+     "sampling-method": "euler",
+     "sigmas": "1.0,0.99375,0.9875,0.98125,0.975,0.909375,0.725,0.421875,0.0"
+    }
+   },
+   "page": "https://huggingface.co/Lightricks/LTX-2.3",
+   "ranking": {
+    "likes": 2069,
+    "released": "2026-03-04",
     "source": "huggingface"
    }
   }
@@ -1516,6 +1601,35 @@
    "files": {
     "model": "v1-5-pruned-emaonly.safetensors"
    }
+  },
+  "fastwan-5b": {
+   "family": "fastwan-5b",
+   "variant": "Q8",
+   "files": {
+    "diffusion-model": "FastWan2.2-TI2V-5B-q8_0.gguf",
+    "t5xxl": "umt5-xxl-encoder-Q4_K_M.gguf",
+    "vae": "Wan2.2_VAE.safetensors"
+   }
+  },
+  "fastwan-5b-720p": {
+   "family": "fastwan-5b-720p",
+   "variant": "Q8",
+   "files": {
+    "diffusion-model": "FastWan2.2-TI2V-5B-q8_0.gguf",
+    "t5xxl": "umt5-xxl-encoder-Q4_K_M.gguf",
+    "vae": "Wan2.2_VAE.safetensors"
+   }
+  },
+  "ltx-23": {
+   "family": "ltx-23",
+   "variant": "Q4",
+   "files": {
+    "diffusion-model": "ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+    "llm": "gemma-3-12b-it-qat-Q4_K_M.gguf",
+    "embeddings-connectors": "ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+    "vae": "ltx-2.3-22b-distilled_video_vae.safetensors",
+    "audio-vae": "ltx-2.3-22b-distilled_audio_vae.safetensors"
+   }
   }
  },
  "files": {
@@ -1652,6 +1766,13 @@
    "size": 1389382176,
    "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
   },
+  "FastWan2.2-TI2V-5B-q8_0.gguf": {
+   "repository": "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF",
+   "revision": "3e8fe5537b1200654868aa24ea8d0f4012fb3a1e",
+   "path": "FastWan2.2-TI2V-5B-q8_0.gguf",
+   "size": 5412844128,
+   "sha256": "b62f50ff87c4dfa2910c6883d45015e05b709366581698b302e259e7f25c9208"
+  },
   "minit2i-minit2i-b-16-transformer/diffusion_pytorch_model.safetensors": {
    "repository": "MiniT2I/MiniT2I",
    "revision": "5b4da2870d1554992670d1005567e9d55b1b37bb",
@@ -1697,6 +1818,13 @@
    "path": "Qwen_Image-Q8_0.gguf",
    "size": 21761817120,
    "sha256": "43142b32778dc0568c27395abc6f8291ac53f1de0b98eed919712cf161f248de"
+  },
+  "Wan2.2_VAE.safetensors": {
+   "repository": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+   "revision": "57437632ddd08bdcbd1508c866aa22e126ed51d2",
+   "path": "VAE/Wan2.2_VAE.safetensors",
+   "size": 1409400960,
+   "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
   },
   "Qwen3VL-4B-Instruct-Q4_K_M.gguf": {
    "repository": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
@@ -1767,6 +1895,13 @@
    "path": "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
    "size": 2896123072,
    "sha256": "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4"
+  },
+  "umt5-xxl-encoder-Q4_K_M.gguf": {
+   "repository": "city96/umt5-xxl-encoder-gguf",
+   "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+   "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+   "size": 3655145312,
+   "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
   },
   "clip_l.safetensors": {
    "repository": "comfyanonymous/flux_text_encoders",
@@ -2101,6 +2236,34 @@
    "size": 8694907584,
    "sha256": "c90af9c9a2cf6f7d0404c3fb17e84391c59b240362284f702168f8d71cfeba5d"
   },
+  "ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf": {
+   "repository": "unsloth/LTX-2.3-GGUF",
+   "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+   "path": "distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+   "size": 14194441248,
+   "sha256": "5d09efdc0b8ec2054c44a05366cd7c6634ffa333b379b1f8baf018a78974b73d"
+  },
+  "ltx-2.3-22b-distilled_embeddings_connectors.safetensors": {
+   "repository": "unsloth/LTX-2.3-GGUF",
+   "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+   "path": "text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+   "size": 2312144712,
+   "sha256": "c61cbb396e2a8175d8b2da51f0fdac885a4ccd22c9f64dafa5aa2c455dc8a507"
+  },
+  "ltx-2.3-22b-distilled_audio_vae.safetensors": {
+   "repository": "unsloth/LTX-2.3-GGUF",
+   "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+   "path": "vae/ltx-2.3-22b-distilled_audio_vae.safetensors",
+   "size": 364853140,
+   "sha256": "3cd6a6eb8cb28f5ecc12f1f3126952b2a3d2b0b42ad3270e63cefafafe0d9b57"
+  },
+  "ltx-2.3-22b-distilled_video_vae.safetensors": {
+   "repository": "unsloth/LTX-2.3-GGUF",
+   "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+   "path": "vae/ltx-2.3-22b-distilled_video_vae.safetensors",
+   "size": 1452256522,
+   "sha256": "e68d6d8f8a42942ac9b862cc315beb3bc30805a8876c7ad63ba5bf7a2b8e168a"
+  },
   "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf": {
    "repository": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
    "revision": "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
@@ -2149,6 +2312,13 @@
    "path": "z-image-Q8_0.gguf",
    "size": 7224707136,
    "sha256": "a51d4e36f84caa972e0eff65e8bd2961add14374d8a7038a51eefea2fe45f2c9"
+  },
+  "gemma-3-12b-it-qat-Q4_K_M.gguf": {
+   "repository": "unsloth/gemma-3-12b-it-qat-GGUF",
+   "revision": "858acec7ec0541a46c39985c95d3b52d8f3ab183",
+   "path": "gemma-3-12b-it-qat-Q4_K_M.gguf",
+   "size": 7300778368,
+   "sha256": "5be55c72dac2e6ccaf8140bb6e793ad1c9d39f54fc4f3ccde54f2412e75cc830"
   },
   "gpt-oss-20b-Q4_K_M.gguf": {
    "repository": "unsloth/gpt-oss-20b-GGUF",
