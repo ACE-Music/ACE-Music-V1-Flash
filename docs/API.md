@@ -86,8 +86,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 Tells this service from another program on the same port.
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` names the sources the service was built from; two builds of one version differ.
 
 ### `GET /api/info`
 

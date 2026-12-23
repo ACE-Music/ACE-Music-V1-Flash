@@ -22,7 +22,7 @@
 | 요청 | 응답 |
 | --- | --- |
 | `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `busy`, `current`(생성 중인 첫 번째 곡의 ID), `running`(생성 중인 모든 곡의 ID), `queued`(ID), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
-| `GET /api/identity` | `{"service": "acemusic", "version"}`: 이 서비스와 같은 포트를 쓰는 다른 프로그램을 구별합니다 |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`: 이 서비스와 같은 포트를 쓰는 다른 프로그램을 구별합니다 |
 | `GET /api/startup` | `models`(이름/경로/백엔드별 최신 로더 상태), `models_root`, `warmup`(구성 요소별 워커 누적 실행 시간(초)과 상태), `hardware`(장치/플랫폼, GPU별 메모리 종류와 전체/사용 가능한 바이트 수. null 필드는 정보를 얻을 수 없다는 뜻이며, Apple의 사용 가능한 메모리는 시작 시 측정한 추정치입니다), `readiness`, `seconds`(보고된 로드 및 예열 소요 시간으로, 준비가 완료되면 최종 값이 됩니다). 모델 상태에는 `name`, `path`, `backend`, `status` (`loading`, `loaded`, `failed`)가 포함되며, 완료 시 측정한 `seconds`, 실패 시 `error`가 포함됩니다. 목록이 비어 있으면 아직 로더 측정값이 도착하지 않은 상태입니다. |
 | `GET /api/service/config` | 읽기 전용 실행 옵션(문자열 값), 최종 확정된 모델/오디오 디렉터리, 사용 가능한 런타임 백엔드/장치/정밀도입니다. 기존 서비스를 재사용할 때 명시적으로 지정한 `service start` 옵션을 확인하는 데 사용합니다. 응답에서 생략된 값은 확인할 수 없습니다. |
 | `POST /api/shutdown` `{}` | 서비스의 정상 종료를 요청합니다(202, `{"shutting_down":true}`). 새 생성 요청의 접수를 중지하고 Ctrl-C와 같은 실행기/워커 정리 작업을 수행합니다. 요청이 수락되어도 종료가 완료된 것은 아닙니다. 이후 설정 저장 요청은 거부하여 종료 과정이 재시작으로 바뀌지 않도록 합니다. |

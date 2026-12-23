@@ -419,7 +419,23 @@ fn main() {
             stop_download
         ])
         .setup(|app| {
-            let launcher = Arc::new(Launcher::new()?);
+            let mut launcher = Launcher::new()?;
+            // A service at an address the user named is the one they want.
+            if std::env::var_os("ACEMUSIC_HOST").is_none() {
+                let app = app.handle().clone();
+                launcher.replace = Some(Box::new(move || {
+                    let words = app.state::<Current>();
+                    app.dialog()
+                        .message(words.text("other_version", ""))
+                        .title("ACE Music")
+                        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                            words.text("other_version_restart", ""),
+                            words.text("other_version_keep", ""),
+                        ))
+                        .blocking_show()
+                }));
+            }
+            let launcher = Arc::new(launcher);
             let origin = launcher.url.origin();
             app.manage(launcher);
             app.manage(download::LastDownload::default());

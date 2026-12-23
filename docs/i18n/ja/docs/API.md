@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 同じポートを使う別のプログラムと、このサービスを識別するための情報を返します。
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` は、サービスのビルドに使われたソースを示します。同じバージョンでも、ビルドが違えば値が異なります。
 
 ### `GET /api/info`
 

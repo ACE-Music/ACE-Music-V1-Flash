@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 用于确认该端口上运行的是本服务，区分占用同一端口的其他程序。
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` 标识服务由哪份源码构建；同一版本的两次不同构建，值也不同。
 
 ### `GET /api/info`
 

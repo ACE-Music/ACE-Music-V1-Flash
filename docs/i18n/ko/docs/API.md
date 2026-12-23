@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 같은 포트를 사용하는 다른 프로그램과 이 서비스를 구별할 수 있습니다.
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build`는 서비스가 빌드된 소스를 나타내며, 같은 버전이라도 빌드마다 다릅니다.
 
 ### `GET /api/info`
 

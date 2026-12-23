@@ -22,7 +22,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | リクエスト | レスポンス |
 | --- | --- |
 | `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（生成中の最初の曲の ID）、`running`（生成中のすべての曲の ID）、`queued`（ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
-| `GET /api/identity` | `{"service": "acemusic", "version"}`：同じポートを使う別のプログラムと、このサービスを区別します。 |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：同じポートを使う別のプログラムと、このサービスを区別します。 |
 | `GET /api/startup` | `models`（名前・パス・バックエンドごとの最新のローダー状態）、`models_root`、`warmup`（コンポーネントごとのワーカーの累積処理秒数と状態）、`hardware`（デバイス・プラットフォーム、各 GPU のメモリの種類と総容量・利用可能容量のバイト数。null のフィールドは情報を取得できなかった項目です。Apple の利用可能メモリは、起動時に取得した推定値です）、`readiness`、`seconds`（報告された読み込みとウォームアップの所要時間。準備完了時に確定します）。モデルの状態には `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`）、完了時に測定した `seconds`、失敗時の `error` が含まれます。空のリストは、ローダーの測定値がまだ届いていないことを示します。 |
 | `GET /api/service/config` | 読み取り専用の起動オプション（文字列値）、解決済みのモデル・オーディオディレクトリ、実行環境で利用可能なバックエンド・デバイス・精度です。サービスを再利用する際に、明示的に指定した `service start` オプションを確認するために使用します。省略されている値は確認できません。 |
 | `POST /api/shutdown` `{}` | サービスの正常終了を要求します（202、`{"shutting_down":true}`）。新しい生成リクエストの受け付けを停止し、Ctrl-C と同じく、実行プロセスとワーカーのクリーンアップを行います。リクエストの受理は、終了の完了を意味しません。その後の設定の書き込みは拒否されるため、設定の書き込みによって終了処理が再起動に変わることはありません。 |

@@ -444,7 +444,8 @@ fn dispatch(
         }
         // Lets a client tell this service from another program on the same port.
         ("GET", "/api/identity") => {
-            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION")})
+            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION"),
+                   "build": acemusic::address::BUILD})
         }
         ("GET", "/api/service/config") => {
             // Keep /api/info's existing contract intact. This read-only endpoint

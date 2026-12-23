@@ -125,6 +125,10 @@ between requests; each song does not reinstall dependencies or reload ready mode
   models' memory, and leaves a service alone that was already running when the client
   connected (started by the CLI, for example). If the service cannot be stopped, a
   message says so and the service keeps running.
+- When the service that is already running comes from another version, for example one
+  left running before an update, the client asks whether to restart it with its own
+  version. Otherwise the window would show the earlier version's page. **Keep It** uses
+  the running service. The client does not ask when `ACEMUSIC_HOST` names the address.
 - With **Minimize to the tray when closed** (Settings on the music page, shown in the
   desktop only; saved as `close_to_tray` in `settings.json`), closing the window hides it
   instead, and the client and the service keep running.
