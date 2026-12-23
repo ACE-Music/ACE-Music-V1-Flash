@@ -121,14 +121,17 @@ The song appears in the library and becomes the current song. The model first wr
 
 1. Pick a disc to start from, or **New Spin** to choose the ingredients yourself. To start from a song you already have, press **Spin** on that song.
 2. The ingredients are in the middle of the player. Tap one to change it, or slide along it for more or less of it. **Add** brings in genres, instruments, lyrics and music from your library; type anything that is not in the list.
-3. A change never touches the song that is playing. The next song is written from the new mix right away, and **Next song** takes you to it.
+3. A change never touches the song that is playing. The next song is written from the new mix right away, and **Next song** takes you to it. The song after the current one is written ahead, so it usually starts at once. If it is not ready when you press **Next song**, the music plays on, the button shows how long it will take, and the new song takes over by itself.
 
 | Ingredient | What you can change |
 | --- | --- |
 | Genre, instrument | How strong it is. The strongest genre leads |
 | Vibe | A point between dark and bright, calm and energetic |
 | Voice | Female, male, duet or instrumental; the language of the lyrics, the pitch and the tone |
-| Speed | Five steps, within what suits the genre |
+| Speed | A dial from 50 to 200 BPM: drag the needle, or pick one of five steps and let the genre decide |
+| Key | Major, minor, or one of the 24 keys |
+| Rhythm | Steady, four on the floor, swing, syncopated, half-time, waltz or 6/8 |
+| Tags | Your own words, such as *tape warmth*. The **Mine** tab keeps up to 300; **Manage tags** renames and deletes them |
 | Lyrics | A subject, or a line of your own that opens every chorus |
 | Music | A song or playlist from your library. Low: **Inspired by**, only its style. Middle: **Loose cover**, its lyrics with a new tune. High: **Cover**, its melody and lyrics in the new style |
 
@@ -142,7 +145,7 @@ The clock opens the songs you have heard, where you can also go back to an earli
 
 The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while.
 
-Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. A song that was written ahead and replaced before you heard it is deleted. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first.
+Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. A song that was written ahead and replaced before you heard it is deleted. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first. When you return to the page, the library shows this workspace, with a button back to the one you had before. Songs you make with **Generate** still go to that one.
 
 ## Start from an example
 
@@ -374,7 +377,7 @@ The models are in the desktop app's **Model library** under **Voice change** and
 
 ## Artwork
 
-Every song comes with a cover drawn from its own sound. **Change artwork** in **Current song** replaces it with a picture of yours, or with new ones drawn by an image model on this computer; nothing is sent anywhere.
+Every song comes with a cover drawn from its own sound. **Change artwork** in **Current song** replaces it with a picture of yours, or with new ones drawn by an image model on this computer; nothing is sent anywhere. The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song and **Image** or **Video**.
 
 <p align="center"><img src="images/artwork-window.jpg" width="900" alt="The artwork window: twelve styles, the scene to draw and four pictures drawn for the song"></p>
 
@@ -395,7 +398,7 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 
 ## Music videos
 
-**Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs.
+**Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs. The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song and **Image** or **Video**.
 
 <p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a ball lands on a plank for every note of the song, with the filters and themes on the right"></p>
 
@@ -444,6 +447,8 @@ Every song you make or upload is kept here. Search, sort and group them, or down
 
 | Control | What it does |
 | --- | --- |
+| **All**, **Songs**, **Speech**, **Sounds**, **Images**, **Videos** | Shows one kind of result. Pictures drawn together are one entry; a click opens them, or plays the video |
+| **All models** | Shows what one model made. The menu appears once there are results of two models |
 | Search | Finds songs by title, description, lyrics or seed |
 | **Upload audio** | Adds an audio file of yours, up to 300 MB |
 | Workspace menu | Shows one workspace. Workspaces keep projects apart. |
