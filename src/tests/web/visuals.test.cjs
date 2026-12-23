@@ -165,6 +165,21 @@ test('an MP4 file points at every picture and sound where they were written', as
   assert.equal(of('elst')[0].getUint32(12), 2112, 'the encoder\'s silence is not played');
 });
 
+test('Opus sound without a header from the browser still makes a file', async () => {
+  const { Mp4Writer, OPUS_HEAD, join } = await load('visuals-mp4.js');
+  const pieces = [], writer = new Mp4Writer((bytes) => pieces.push(bytes));
+  writer.track('video', { clock: 30000 });
+  writer.track('audio', { clock: 48000, skip: 312 });
+  writer.add('video', new Uint8Array(9), { time: 0, length: 1000, key: true });
+  writer.add('audio', new Uint8Array(5), { time: 0, length: 960 });
+  const patch = writer.finish({ video: { codec: 'vp09.00.40.08', width: 1920, height: 1080 }, audio: { codec: 'opus', rate: 48000, channels: 2 } });
+  const file = join(pieces);
+  file.set(patch.bytes, patch.at);
+  const at = Buffer.from(file).indexOf('dOps') + 4;
+  assert.deepEqual([...file.subarray(at, at + 11)], [0, 2, 1, 56, 0, 0, 0xbb, 0x80, 0, 0, 0]);
+  assert.equal(OPUS_HEAD.length, 19);
+});
+
 test('pictures sent out of order are put back by their times', async () => {
   const { pictureLengths, runs } = await load('visuals-mp4.js');
   assert.deepEqual(pictureLengths({ times: [0, 3000, 1000, 2000], lengths: [1000, 1000, 1000, 1000] }), [1000, 1000, 1000, 1000]);

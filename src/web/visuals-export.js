@@ -1,6 +1,6 @@
 // Turns a film into an MP4 file with the browser's own encoders (WebCodecs), faster than it
 // plays. No FFmpeg and no recording of the screen: each frame is drawn for its exact time.
-import {Mp4Writer, join} from "/visuals-mp4.js";
+import {Mp4Writer, OPUS_HEAD, join} from "/visuals-mp4.js";
 
 const RATE = 48000;
 const PIECE = 4 << 20;   // bytes sent to the service at a time
@@ -124,9 +124,9 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
     await Promise.all([video.flush(), audio.flush()]);
     check();
     if (!aac) {
-      // Some browsers do not say how much of the start Opus uses up: 6.5 ms is libopus's own.
-      const head = details.audio.description;
-      writer.tracks.audio.skip = head ? new DataView(head.buffer).getUint16(10, true) : 312;
+      // The header says how much of the start Opus uses up. Some browsers leave it out.
+      const head = details.audio.description ||= OPUS_HEAD;
+      writer.tracks.audio.skip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
     }
     const patch = writer.finish(details);
     await flush();

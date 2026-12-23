@@ -498,7 +498,7 @@ export class SpinView {
     for (const minutes of SLEEPS) {
       const button = make("button", "");
       button.dataset.minutes = minutes;
-      button.onclick = () => { spin.sleep(minutes); this.dismiss(); };
+      button.onclick = () => { spin.sleep(minutes); this.cancel(); };
       $("spin-sleep").append(button);
     }
     $("spin-open").onclick = () => this.open();

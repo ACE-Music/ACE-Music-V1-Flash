@@ -356,7 +356,7 @@ export class Spin {
   }
 
   /** Stop by itself after so many minutes; 0 is never. */
-  sleep(minutes) { this.until = minutes ? Date.now() + minutes * 60000 : null; this.view.show(); }
+  sleep(minutes) { this.until = minutes && this.on ? Date.now() + minutes * 60000 : null; this.view.show(); }
 
   /** The best seconds of the song that is on, as a tall video. Listening goes on meanwhile. */
   clippable() { return !this.clipping && this.current?.status === "complete"; }

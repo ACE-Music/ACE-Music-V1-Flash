@@ -199,9 +199,9 @@ export class Visuals {
       this.film.facts = this.facts();
       this.film.drawCards();
       this.position = Math.min(this.range.from + 8, (this.range.from + this.range.to) / 2);
-      $("visuals-play").disabled = $("visuals-export").disabled = false;
+      $("visuals-play").disabled = $("visuals-export").disabled = this.lost();
       $("visuals-wave").setAttribute("aria-valuemax", Math.round(read.measured.duration));
-      this.status("");
+      this.status(this.lost() ? t("visuals.lost") : "");
       this.show();
       this.position = this.range.from;
       this.drawWave();
@@ -254,7 +254,7 @@ export class Visuals {
     $("visuals-draw").textContent = t($("visuals-draw").dataset.i18n);
     delete note.dataset.i18n;
     if (running) note.textContent = state.status === "waiting" ? t("pictures.waiting") : t("pictures.drawing", {n: Math.min(state.done + 1, state.total), total: state.total});
-    else if (state?.error) note.textContent = t("pictures.failed", {error: state.error.replace(/^The picture could not be drawn: /, "")});
+    else if (state?.error) note.textContent = t("pictures.failed", {error: serverText(state.error.replace(/^The picture could not be drawn: /, ""))});
     else { note.dataset.i18n = "visuals.pictures.hint"; note.textContent = t("visuals.pictures.hint"); }
     if (!running || $("visuals").hidden) return;
     const {id} = this;
@@ -284,7 +284,10 @@ export class Visuals {
         if (!this.picks.some((pick) => THEMES.find((theme) => theme.id === pick).group === "own")) { this.picks = ["still"]; this.picked("still"); }
       }
       if (this.id === id) await this.showPictures();
-    } catch (error) { if (this.id === id) $("visuals-draw-note").textContent = error.message; }
+    } catch (error) {
+      // A TypeError is a fetch that reached nobody.
+      if (this.id === id) $("visuals-draw-note").textContent = error instanceof TypeError ? t("error.service_gone") : error.message;
+    }
   }
 
   close(leave = true) {
@@ -316,7 +319,10 @@ export class Visuals {
     return Math.max(this.range.from, Math.min(this.range.to, this.position + heard));
   }
 
-  toggle() { if (this.song && !this.job) this.playing ? this.pause() : this.play(); }
+  /** The graphics card stopped drawing; only opening the page again helps. */
+  lost() { return Boolean(this.film?.gl.isContextLost()); }
+
+  toggle() { if (this.song && !this.job && (this.playing || !this.lost())) this.playing ? this.pause() : this.play(); }
 
   async play() {
     this.onOpen?.();   // only one player sounds at a time

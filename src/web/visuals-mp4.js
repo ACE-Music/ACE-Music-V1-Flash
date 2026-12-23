@@ -51,8 +51,11 @@ function esds(config) {
     descriptor(4, u8(0x40), u8(0x15), number(0, 3), u32(0), u32(0), descriptor(5, config)), descriptor(6, u8(2))));
 }
 
+/** The Opus header a browser did not hand over: stereo from 48 kHz, with libopus's own start of 312 samples. */
+export const OPUS_HEAD = Uint8Array.of(...text("OpusHead"), 1, 2, 312 & 255, 312 >> 8, 0x80, 0xbb, 0, 0, 0, 0, 0);
+
 /** The Opus header of an Ogg stream as MP4 stores it: big-endian and without its name. */
-function dOps(head) {
+function dOps(head = OPUS_HEAD) {
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
   return box("dOps", u8(0), u8(view.getUint8(9)), u16(view.getUint16(10, true)), u32(view.getUint32(12, true)), u16(view.getUint16(16, true)), u8(0));
 }

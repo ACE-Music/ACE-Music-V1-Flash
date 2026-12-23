@@ -63,14 +63,15 @@ function measure(recording, options) {
  */
 export async function readSong(song, widest) {
   const get = async (path) => {
-    const response = await fetch(`/api/sessions/${song.id}/${path}`);
+    const response = await fetch(`/api/sessions/${song.id}/${path}`).catch(() => { throw new Error(t("error.service_gone")); });
     if (!response.ok) throw new Error(await reason(response));
     return response;
   };
   // What the model wrote makes the Flash scene show the real thing; a film needs only the audio.
   const written = get("visuals").then((response) => response.json()).catch(() => ({}));
   const bytes = await (await get("wav")).arrayBuffer();
-  const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes);
+  const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes)
+    .catch(() => { throw new Error(t("visuals.unreadable")); });
   const data = await written, latent = latentOf(data), score = scoreOf(data.abc);
   const measured = await measure(recording, {width: widest, bpm: Number(song.options?.bpm) || 0, notes: score?.notes || [], latent});
   const samples = recording.getChannelData(0), {shift, slope} = measured, seed = song.options?.seed;

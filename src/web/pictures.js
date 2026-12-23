@@ -166,7 +166,7 @@ export class Pictures {
       $("pictures-status").textContent = song.status === "waiting" ? t("pictures.waiting")
         : t("pictures.drawing", {n: Math.min(song.done + 1, song.total), total: song.total});
     }
-    if (song.error && !$("pictures-note").textContent) $("pictures-note").textContent = t("pictures.failed", {error: song.error.replace(/^The picture could not be drawn: /, "")});
+    if (song.error && !$("pictures-note").textContent) $("pictures-note").textContent = t("pictures.failed", {error: serverText(song.error.replace(/^The picture could not be drawn: /, ""))});
     this.showList(running);
   }
 

@@ -366,6 +366,9 @@ test('a mix is kept and forgotten, the timer ends the spin', async () => {
   await spin.tick();
   assert.equal(spin.on, false);
   assert.equal(saved.get('s1').status, 'stopped');
+  // The sheet may still be up when Spin ends: a time picked then is not the next Spin's.
+  spin.sleep(15);
+  assert.equal(spin.until, null);
 });
 
 test('a clip is saved from the song that was on, which is not deleted meanwhile', async () => {
