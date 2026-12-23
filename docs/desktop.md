@@ -26,7 +26,7 @@ If a download stays at 0% on macOS, check the active network’s **Proxies** set
 
 If the models are in **Downloads**, **Documents** or **Desktop**, macOS asks once whether ACE Music may open that folder, and again after an update. The service waits for the answer; after a few seconds the loading screen says so. Click **Allow**, or turn the folder on in **System Settings → Privacy & Security → Files and Folders**.
 
-**Model files** is one page: the recommended native models at the top and one library below, with the audio.cpp models and the [sd.cpp image models](SDCPP.md) that draw [artwork](APP.md#artwork). Filter it by what a model is for (songs, speech, stems, voice change, artwork and more), then by ability, language, size, license, status or whether it is already downloaded, or search it. Sort by our picks, popularity, release date or size. Popularity is the original model's Hugging Face likes, or GitHub stars, as of the date shown under the list. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. Cards marked **Download only** can save files locally but cannot start a session in the composer.
+**Model files** is one page: the recommended native models at the top and one library below, with the audio.cpp models and the [sd.cpp models](SDCPP.md) that draw [artwork](APP.md#artwork) and make [video clips](APP.md#video-clips-made-by-a-model). Filter it by what a model is for (songs, speech, stems, voice change, artwork, video generation and more), then by ability, language, size, license, status or whether it is already downloaded, or search it. Sort by our picks, popularity, release date or size. Popularity is the original model's Hugging Face likes, or GitHub stars, as of the date shown under the list. Pick a variant on the card, such as Flash Q4 or Q8. Some packages require access from the publisher. Cards marked **Download only** can save files locally but cannot start a session in the composer.
 
 The desktop app includes the model catalog so you can browse it offline. Setup adds the pinned audio.cpp engine to the download plan once, when you select a model that uses it. Native models and download-only packages skip it. Setup verifies the engine checksum before installation and reuses the installed build across app updates with the same engine. You can switch between compatible installed builds in advanced settings.
 
@@ -125,6 +125,10 @@ between requests; each song does not reinstall dependencies or reload ready mode
   models' memory, and leaves a service alone that was already running when the client
   connected (started by the CLI, for example). If the service cannot be stopped, a
   message says so and the service keeps running.
+- When the service that is already running comes from another version, for example one
+  left running before an update, the client asks whether to restart it with its own
+  version. Otherwise the window would show the earlier version's page. **Keep It** uses
+  the running service. The client does not ask when `ACEMUSIC_HOST` names the address.
 - With **Minimize to the tray when closed** (Settings on the music page, shown in the
   desktop only; saved as `close_to_tray` in `settings.json`), closing the window hides it
   instead, and the client and the service keep running.

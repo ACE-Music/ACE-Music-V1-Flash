@@ -46,7 +46,7 @@
 - 🎚️ **스템, MIDI, 새 목소리.** audio.cpp 모델로 직접 만든 곡이든 업로드한 곡이든 보컬, 드럼, 베이스 등으로 나눌 수 있습니다. 스튜디오에서는 트랙마다 재생, 솔로, 음소거를 하고, MIDI로 채보하고, 같은 반주 위에서 보컬에 다른 목소리나 새 가사를 입히고, 결과를 새 곡으로 저장할 수 있습니다. [스튜디오 안내](docs/APP.md#the-studio)를 참고하세요.
 - 📻 **Spin.** 새 노래가 끊이지 않고 이어집니다. 들으면서 장르, 악기, 분위기, 보컬, 가사를 바꿀 수 있습니다. [Spin 안내](docs/APP.md#spin-new-songs-one-after-another)를 참고하세요.
 - 🖼️ **아트워크.** 이미지 모델 39종 중 하나로 곡의 커버를 이 컴퓨터에서 그립니다. [아트워크](docs/APP.md#artwork)를 참고하세요.
-- 🎬 **뮤직비디오.** 곡 자체로 그리는 테마 41가지가 있으며, 16:9, 9:16, 1:1 비율의 MP4로 저장합니다. [뮤직비디오](docs/APP.md#music-videos)를 참고하세요.
+- 🎬 **뮤직비디오.** 곡 자체로 그리는 테마 41가지가 있고, 클립은 이 컴퓨터 또는 온라인 서비스의 영상 모델로 만들 수 있습니다. 16:9, 9:16, 1:1 비율의 MP4로 저장합니다. [뮤직비디오](docs/APP.md#music-videos)를 참고하세요.
 - 🎛️ **Plan · JSON** 오디오를 만들기 전에 Flash 플랜을 미리 보고 설명, 언어, 템포, 조성, 박자와 길이를 편집하세요. 생성 설정을 JSON으로 저장하고 다시 불러올 수 있습니다.
 - 🧰 **하나의 프로그램을 다양한 방식으로 사용합니다.** `acemusic`은 데스크톱 앱, 웹 페이지, 명령줄, HTTP API를 제공하는 백그라운드 서비스, 에이전트 스킬로 사용할 수 있습니다.
 
@@ -176,6 +176,8 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 ```
 
 Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 실행한 다음 `/plugin install acemusic@acemusic`을 실행합니다. Gemini에서는 `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`을 사용합니다.
+
+앱에서는 **설정** › **AI 어시스턴트**에서 ChatGPT, Claude, Cursor, Gemini CLI에 대해 한 번의 클릭으로 이 작업을 합니다.
 
 <a id="docs"></a>
 

@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 같은 포트를 사용하는 다른 프로그램과 이 서비스를 구별할 수 있습니다.
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build`는 서비스가 빌드된 소스를 나타내며, 같은 버전이라도 빌드마다 다릅니다.
 
 ### `GET /api/info`
 
@@ -153,6 +155,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `GET /api/logs`
+
+**설정** › **로그 및 피드백**에 표시되는 서비스 로그의 끝부분입니다. `errors=1`은 오류를 보고하는 줄만 반환합니다. 모든 줄에서 사용자 이름, 개인 폴더, 이메일 주소, 키가 제거됩니다.
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+서비스가 터미널에서 실행되면 `available`은 false이며, 이때 로그는 터미널에 표시됩니다. `GET /api/logs/export`는 서비스, 설치 프로그램, 모델 프로세스의 더 긴 로그를 같은 방식으로 정리해 하나의 텍스트 파일로 반환합니다. `--tunnel`로 시작한 서비스에는 이러한 경로가 없습니다.
 
 ### `GET /api/service/config`
 
@@ -396,15 +412,15 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ## 그림
 
-이미지 모델이 stable-diffusion.cpp로 그리는 아트워크입니다. 한 번에 한 장만 그리며, 음악 모델이 작업하는 동안에는 그리지 않습니다.
+아트워크와 영상 클립은 stable-diffusion.cpp로 모델이 생성합니다. 한 번에 그림 하나 또는 클립 하나를 만들며, 음악 모델이 작동하는 동안에는 만들지 않습니다.
 
 | 요청 | 동작 |
 | --- | --- |
-| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`), `problems`(쓸 수 없는 사용자 레시피와 이유), `styles`, 선택된 `model`, 진행률이 담긴 `install`, 설치된 엔진 `versions`, 사용 중인 `version`, 권장 `recommended_version`, `supported`, 엔진이 없으면 그 이유 `reason` |
+| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`, 영상 모델에는 `width`, `height`, `seconds`를 가진 `video`도 있습니다. `online`([온라인 제공업체](APP.md#video-models-of-an-online-service)의 모델이면 true이며, 실행할 `provider`, 클립이 그림으로 끝날 수 있을 때 `last`, `video`의 `lengths`를 포함합니다)), `providers`(각각 `models`, 키 유무를 나타내는 `key`, 우선 사용 여부를 나타내는 `preferred`를 포함하며, 키 자체는 반환되지 않습니다), `problems`(쓸 수 없는 사용자 레시피와 이유), `styles`, 선택된 `model`과 `video_model`, 진행률이 담긴 `install`, 설치된 엔진 `versions`, 사용 중인 `version`, 권장 `recommended_version`, `supported`, 엔진이 없으면 그 이유 `reason` |
 | `GET /api/pictures/versions` | 이 컴퓨터용으로 공개된 최신 엔진 버전: `version`, `published`, `size`, `installed`. GitHub에 요청합니다 |
-| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 모델이나 엔진 버전을 다운로드하거나, 중지하거나, 설치된 것을 선택합니다 |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | 모델이나 엔진 버전을 다운로드하거나 중지하고, 설치된 것을 선택하거나, 제공업체의 키를 보관합니다(빈 키는 삭제합니다). `{"provider": ID, "prefer": true}`는 해당 제공업체를 우선 사용합니다 |
 | `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`이면 영상 모델이 클립을 만듭니다: 이 컴퓨터에서는 WebM, 온라인에서는 MP4입니다. `from`은 클립이 시작하는 그림 목록이고 `last`는 끝나는 그림이며, 각각 노래의 그림 이름이나 `data:image/jpeg;base64,` 주소입니다. `seconds`는 모델의 `lengths` 중 하나입니다. `style` 없는 `scene`은 그대로 사용되고, `look`은 스타일에 관한 단어만 담으며, 장면은 노래에서 나옵니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
 | `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
 | `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |
@@ -423,6 +439,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 끝나지 않은 영상을 버립니다. 이전에 내보낸 영상은 남습니다 |
 | `GET /api/sessions/{id}/video` | 마지막으로 내보낸 MP4 파일 |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`(파일의 바이트 수), 없으면 `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making`도 있으며, `acemusic video`가 요청한 동영상의 진행 정도를 나타냅니다. `done`은 0에서 1까지의 값, `finished` 또는 `error` |
+| `GET /api/sessions/{id}/video/edit` | 페이지에서 편집한 내용인 `{"edit": …}`, 또는 `null`. `POST`로 저장 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 영상에 사용할 사진이나 동영상을 영상 자체처럼 조각으로 추가합니다. `finish=N`은 추가를 끝내고, `cancel=1`은 취소하고, `remove=1`은 삭제합니다 |
+| `GET /api/sessions/{id}/video/media` | 추가된 파일. `?file=NAME`을 붙이면 그중 하나 |
 
 <a id="stems"></a>
 
@@ -613,6 +633,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 이 서비스가 아직 확인하지 않았으면 `checked`는 false입니다. `latest`, `available`, `notes`, `url`, `error`는 확인 결과와 함께 옵니다. `POST`는 `auto`(시작할 때 확인, `settings.json`의 `check_updates`), `auto_download`(데스크톱 클라이언트가 찾은 릴리스를 스스로 내려받음, `auto_download_updates`, 기본값은 꺼짐)와 `skip`(다시 알리지 않을 버전 또는 `null`, `skipped_update`)을 저장하고, `"check": true`가 있으면 바로 확인합니다. Release의 `latest.json`을 읽고, 없는 Release는 GitHub의 latest-release API를 읽습니다. 요청에는 컴퓨터에 관한 정보가 들어 있지 않습니다. `ACEMUSIC_UPDATE_URL`로 테스트나 미러용 다른 매니페스트를 지정할 수 있습니다.
+
+| 요청 | 결과 |
+| --- | --- |
+| `GET /api/assistants` | 이 컴퓨터에서 찾은 어시스턴트: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}`는 해당 어시스턴트에 스킬을 제공하고, `false`는 제거합니다 |
 
 <a id="performance-profile"></a>
 

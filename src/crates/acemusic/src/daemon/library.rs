@@ -107,13 +107,22 @@ fn song_source(options: &Value) -> Value {
             source[key] = json!(value);
         }
     }
-    if let Some(name) = options["lora"]["name"].as_str() {
-        source["lora"] = json!({"name":name,"scale":options["lora"]["scale"]});
+    for slot in ["lora", "dit_lora"] {
+        if let Some(name) = options[slot]["name"].as_str() {
+            source[slot] = json!({"name":name,"scale":options[slot]["scale"]});
+        }
     }
     if source["model"].is_null() {
         source["model"] = json!("flash");
     }
     source
+}
+
+/// What the library's model filter goes by: the model, or audio.cpp's model by its own name.
+/// Uploads have none.
+fn model_key(source: &Value) -> Option<String> {
+    let own = source["audiocpp"].as_str();
+    own.or(source["model"].as_str()).map(String::from)
 }
 
 /// Empty values ("", 0, false, null, [], {}) count as absent and fall back to the default.
@@ -261,6 +270,9 @@ impl App {
             get("offset").parse()?
         };
         let needle = search_fold(get("q").trim());
+        // The page also lists drawn pictures and exported films, each by its own time.
+        let (media, kind, model) = (get("media") == "1", get("kind"), get("model"));
+        let mut models: Vec<Value> = vec![];
         let store = self.store.lock().unwrap();
         let library = store.document(
             "library",
@@ -318,6 +330,51 @@ impl App {
             {
                 continue;
             }
+            let mut keep = |row: Value, of: &str, key: Option<String>, name: Value| {
+                if !kind.is_empty() && kind != of {
+                    return;
+                }
+                if let Some(key) = &key
+                    && !models.iter().any(|known| known["key"] == json!(key))
+                {
+                    let mut known = if name.is_string() {
+                        json!({"name": name})
+                    } else {
+                        row["source"].clone()
+                    };
+                    known["key"] = json!(key);
+                    models.push(known);
+                }
+                if model.is_empty() || key.as_deref() == Some(model) {
+                    rows.push(row);
+                }
+            };
+            if media {
+                let directory = self.root.join(&job.id);
+                let song = json!({"id": job.id, "title": public_song["title"], "cover": public_song["cover"]});
+                for mut row in super::pictures::drawn(&directory, &job.id) {
+                    row["title"] = song["title"].clone();
+                    row["song"] = song.clone();
+                    let (key, name) = (
+                        row["model"].as_str().map(String::from),
+                        row["model_name"].clone(),
+                    );
+                    let kind = if row["media"] == "video" {
+                        "video"
+                    } else {
+                        "image"
+                    };
+                    keep(row, kind, key, name);
+                }
+                if let Some((bytes, updated)) = super::visuals::made(&directory) {
+                    keep(
+                        json!({"media": "video", "title": song["title"], "song": song, "bytes": bytes, "updated": updated}),
+                        "video",
+                        None,
+                        Value::Null,
+                    );
+                }
+            }
             let mut row = public_song;
             row["id"] = json!(job.id);
             row["caption"] = json!(short(
@@ -334,10 +391,16 @@ impl App {
             row["updated"] = json!(job.updated);
             row["seconds"] = json!(job.saved_samples as f64 / 48000.0);
             row["seed"] = job.options["seed"].clone();
+            let source = song_source(&job.options);
+            let of = match source["audio_kind"].as_str() {
+                Some(of @ ("tts" | "sfx")) => of.to_owned(),
+                _ => "music".to_owned(),
+            };
+            let key = model_key(&source);
             if get("source") == "1" {
-                row["source"] = song_source(&job.options);
+                row["source"] = source;
             }
-            rows.push(row);
+            keep(row, &of, key, Value::Null);
         }
         let sort = get("sort");
         if !matches!(sort, "" | "newest" | "oldest" | "liked") {
@@ -367,9 +430,11 @@ impl App {
                 })
         });
         let more = rows.len() > offset.saturating_add(20);
-        Ok(
-            json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more}),
-        )
+        let mut page = json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more});
+        if media {
+            page["models"] = json!(models);
+        }
+        Ok(page)
     }
 
     pub(super) fn collections(&self, changes: Option<Value>) -> Result<Value> {

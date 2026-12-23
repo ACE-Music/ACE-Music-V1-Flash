@@ -24,7 +24,7 @@
 | 请求 | 响应 |
 | --- | --- |
 | `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
-| `GET /api/identity` | `{"service": "acemusic", "version"}`：用于区分本服务与占用同一端口的其他程序 |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：用于区分本服务与占用同一端口的其他程序 |
 | `GET /api/startup` | `models`（按名称、路径和后端记录的最新加载状态）、`models_root`、`warmup`（各组件工作进程的累计耗时，单位为秒，以及状态）、`hardware`（设备、平台，以及 GPU 的内存类型、总字节数和可用字节数；字段为 null 表示数据不可用；Apple 可用内存为启动时采样得到的估计值）、`readiness`、`seconds`（上报的加载和预热时长；就绪后为最终值）。模型状态包含 `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`），完成时包含实测耗时 `seconds`，失败时包含 `error`。空列表表示尚未收到加载测量数据。 |
 | `GET /api/service/config` | 只读的启动选项（值为字符串）、解析后的模型和音频目录，以及可用的运行时后端、设备和精度。复用服务时，用于核对显式指定的 `service start` 选项；响应中未提供的值无法确认。 |
 | `POST /api/shutdown` `{}` | 请求服务正常关闭（202，`{"shutting_down":true}`）；停止接收新的生成任务，并执行与 Ctrl-C 相同的执行器和工作进程清理。请求已受理仅表示开始关闭，关闭过程尚未完成。此后的设置写入会被拒绝，以免关闭过程变成重启。 |
@@ -32,6 +32,8 @@
 | `GET /api/settings` | `models`、`audio`：当前使用的文件夹 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 保存文件夹设置，并使用这些文件夹重启服务（202）。`launch` 为可选项，省略时保留已保存的启动配置：`{"mode": "auto"}` 使用为 GPU 选择的配置；`{"mode": "manual", ...}` 可包含 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意选项。未知字段或错误类型会被拒绝。`GET /api/launch` 返回推荐配置和实际应用的配置。 |
 | `GET /api/launch` | 检测到的硬件、为它推荐的配置，以及本次启动实际应用的配置 |
+| `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
+| `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
 | `GET /api/desktop` | `close_to_tray`：关闭桌面窗口时的行为 |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | 将该选项保存到设置文件；不会重启服务 |
 | `GET /api/update` | `current`（当前版本）、`auto`（启动时检查）、`skipped`（用户跳过的版本，或 null）、`checked`（服务启动后是否查询过）；查询过后还有 `latest`、`available`、`url`（发布页面）、`notes` 和 `error`。不会访问网络 |
@@ -112,6 +114,11 @@
 | `GET /api/sessions/{id}/visuals` | 模型写出的数据，供页面制作音乐视频：`rate`、`tokens`、`latent`（`rows`、`frames`、base64 `data`）或 `null`、`abc`、`seconds` |
 | `GET /api/sessions/{id}/video` | 页面最近一次导出的音乐视频（MP4）；`?info=1` 返回 `{"video": bytes}`（bytes 为字节数）或 `null` |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 从第 N 字节起存入新视频的一段（最多 16 MiB）、发布总长 N 字节的视频，或丢弃未完成的视频 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | 同时返回 `making`，即 `acemusic video` 所要视频的进度：`done`（0 到 1）、`finished` 或 `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`，网页上的剪辑；没有时为 `null`。用 `POST` 保存 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 添加视频里要用的图片或视频，和视频本身一样分段发送；`finish=N` 表示完成，`cancel=1` 放弃，`remove=1` 删除 |
+| `GET /api/sessions/{id}/video/media` | 已添加的文件；带 `?file=NAME` 时返回其中一个 |
+| `GET /api/assistants` | 这台电脑上找到的助手：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` 为它装上 skill，`false` 则拿掉 |
 
 歌曲的 `status` 为 `created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete` 或 `failed`。
 

@@ -4,17 +4,18 @@
 
 [English](../../../SDCPP.md) · [简体中文](../../zh/docs/SDCPP.md) · 日本語 · [한국어](../../ko/docs/SDCPP.md)
 
-[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) は、曲の[アートワーク](APP.md#artwork)とミュージックビデオの絵をこのコンピューターで描きます。導入は任意で、使い方は [audio.cpp バックエンド](AUDIOCPP.md)と同じです。モデルは同じライブラリに並び、複数のバージョンを並べて置けて、勝手に更新されることはありません。
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) は、曲の[アートワーク](APP.md#artwork)とミュージックビデオの絵をこのコンピューターで描き、[動画クリップ](APP.md#video-clips-made-by-a-model)も生成します。導入は任意で、使い方は [audio.cpp バックエンド](AUDIOCPP.md)と同じです。モデルは同じライブラリに並び、複数のバージョンを並べて置けて、勝手に更新されることはありません。
 
 <a id="choose-a-model"></a>
 
 ## モデルを選ぶ
 
-デスクトップアプリでは**モデルファイル**を開き、用途で**画像**を選びます。39 種類の画像モデルが 64 通りのサイズであり、検索、機能、ライセンス、サイズ、人気、公開日は audio.cpp のモデルと同じように使えます。ブラウザーでは**アートワークを変更**に同じモデルが並びます。ターミナルでは次のとおりです。
+デスクトップアプリでは**モデルファイル**を開き、用途で**画像**または**動画生成**を選びます。39 種類の画像モデルが 64 通りのサイズであり、動画モデルも 3 つあります。検索、機能、ライセンス、サイズ、人気、公開日は audio.cpp のモデルと同じように使えます。ブラウザーでは**アートワークを変更**と**ビジュアル** › **動画**に同じモデルが並びます。ターミナルでは次のとおりです。
 
 ~~~sh
 acemusic picture --list
 acemusic picture --install flux2-klein
+acemusic picture --install fastwan-5b    # a video model
 ~~~
 
 最初のモデルと一緒に推奨のエンジンも入ります。どのファイルもリビジョンを固定し、SHA-256 で検証します。複数のモデルが共有するテキストエンコーダーとデコーダーは、モデルフォルダーの `sd.cpp/` に 1 つだけ保存します。Hugging Face で規約への同意が必要なモデルは公開コピーから取得しますが、元のライセンスは適用されます。画像を商用に使えるかどうかは各カードに表示します。
@@ -66,7 +67,7 @@ GPU によっては量子化した重みの計算があふれ、真っ黒や真�
 python3 src/tools/sdcpp/write_catalog.py --engine master-1282-96eeca1
 ~~~
 
-Hugging Face と GitHub にサイズ、チェックサム、いいね数、日付を問い合わせ、プログラムに組み込むカタログを書き出します。そのあと、ファイル、設定、エンジンのどれかが変わったモデルは絵を描き直し、人が目で確かめます。
+Hugging Face と GitHub にサイズ、チェックサム、いいね数、日付を問い合わせ、プログラムに組み込むカタログを書き出します。そのあと、ファイル、設定、エンジンのどれかが変わったモデルは絵（動画モデルならクリップ）を作り直し、人が目で確かめます。
 
 ~~~sh
 python3 src/tools/sdcpp/check_models.py draw WORK --engine /path/to/sd-cli

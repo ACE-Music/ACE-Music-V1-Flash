@@ -47,6 +47,6 @@
 
 ![语音页使用 Kokoro 生成 49.2 秒旁白，右侧可下载 FLAC](../../../images/kokoro-speech.png)
 
-画封面用的图像模型也在同一个模型库里，见[用 sd.cpp 运行图像模型](SDCPP.md)。
+画封面用的图像模型和生成片段的视频模型也在同一个模型库里，见[用 sd.cpp 运行图像模型](SDCPP.md)。
 
 [audio.cpp](AUDIOCPP.md) · [安装和硬件要求](INSTALL.md)

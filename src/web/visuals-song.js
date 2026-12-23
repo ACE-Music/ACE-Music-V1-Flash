@@ -95,7 +95,7 @@ export function factsLine({tokens = 0, seed, seconds} = {}, duration = 0) {
 }
 
 /** Draw `range` of the film into the song's MP4, kept by the service. Returns its size in bytes. */
-export async function writeVideo({id, film, recording, ratio, short, fps, range, signal, progress}) {
+export async function writeVideo({id, film, recording, ratio, short, fps, range, signal, progress, detail = 1}) {
   const post = async (query, body) => {
     const response = await fetch(`/api/sessions/${id}/video?${query}`, {method: "POST", body, headers: {"Content-Type": "application/octet-stream"}});
     if (!response.ok) throw new Error(await reason(response));
@@ -103,7 +103,7 @@ export async function writeVideo({id, film, recording, ratio, short, fps, range,
   const [width, height] = frameSize(ratio, short);
   if (!await encoders({width, height, fps})) throw new Error(t("visuals.no_encoder"));
   try {
-    film.resize(ratio, short, 1);
+    film.resize(ratio, short, detail);
     const channels = [0, recording.numberOfChannels - 1].map((c) => recording.getChannelData(c));
     const file = await exportFilm({film, channels, fps, signal, range, send: (at, bytes) => post(`at=${at}`, bytes), progress});
     await post(`finish=${file.bytes}`);

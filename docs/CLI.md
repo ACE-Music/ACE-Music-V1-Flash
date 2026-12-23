@@ -18,6 +18,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Covers](#covers)
 - [Stems](#stems)
 - [Artwork](#artwork)
+- [Music videos](#music-videos)
 - [The service](#the-service)
 - [Models and this computer](#models-and-this-computer)
 - [Measure speed](#measure-speed)
@@ -250,9 +251,24 @@ acemusic picture --engines                             # installed and newest sd
 acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
+Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. `--video` makes [video clips](APP.md#video-clips-made-by-a-model) with a video model instead, wide unless you say otherwise; `--from NAME` sets pictures of the song in motion. With `--model` an [online model](APP.md#video-models-of-an-online-service) such as `seedance-26-flash` makes them, once a provider's key is entered in **Settings** › **Providers** or set where the service starts, and charges your account; `--seconds` sets the length of a clip and `--last NAME` the picture it ends with. A clip described with `--scene` and no `--style` is made from your words alone. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
+
+## Music videos
+
+`video` makes a music video of a finished song, drawn from its sound, as on the page. [Music videos](APP.md#music-videos) describes the themes.
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
+```
+
+Without `--themes`, it uses the cuts you made on the page, or chooses themes. Chrome, Edge, Chromium or Brave draws the video without a window; when none of them is installed, your usual browser opens and has to stay open until the video is done.
 
 ## The service
 
@@ -372,6 +388,8 @@ Keep the `id` and use it in later commands. Save audio with `-o` when you read J
 | 130 | Interrupted with Ctrl-C |
 
 The output contracts, in full, are in [CLI workflows](../skills/acemusic/references/workflows.md). The repository also carries an [agent skill](../skills/acemusic/SKILL.md) that teaches a coding agent these commands.
+
+In **Settings** › **AI assistants**, one click gives this skill to ChatGPT, Claude, Cursor or Gemini CLI. `acemusic mcp` serves the same commands as tools to assistants that support MCP.
 
 ## Without the service
 

@@ -228,11 +228,11 @@ Apple silicon에서 MLX는 전체 `drafter/`를 사용합니다. NVIDIA의 기�
 
 ## LoRA
 
-실행 중인 모델 옆의 **LoRA ＋** 를 눌러 Hugging Face 커뮤니티로 이동합니다. 호환되는 가중치를 내려받고 서비스가 실행되는 컴퓨터의 `.safetensors` 파일 또는 PEFT 폴더 절대 경로를 붙여 넣습니다. Flash와 YuE2에는 LM용, ACE-Step 1.0과 1.5에는 DiT용을 사용합니다. 1.5는 크기와 버전도 일치해야 합니다.
+실행 중인 모델 옆의 **LoRA ＋** 를 눌러 Hugging Face 커뮤니티로 이동합니다. 호환되는 가중치를 내려받고 서비스가 실행되는 컴퓨터의 `.safetensors` 파일 또는 PEFT 폴더 절대 경로를 붙여 넣습니다. Flash에는 LM용(편곡, 멜로디, 가창), DiT용(음색과 음질) 또는 둘을 하나씩 사용합니다. YuE2에는 LM용, ACE-Step 1.0과 1.5에는 DiT용을 사용합니다. 1.5는 크기와 버전도 일치해야 합니다.
 
-표준 선형 LoRA를 한 번에 하나씩 사용합니다. 강도는 0 초과 2 이하이며 기본값은 1입니다. 불러오거나 해제하면 서비스가 다시 시작되고 모델을 바꾸면 해제됩니다. 곡에는 LoRA 이름과 강도가 남습니다. 이어서 생성하려면 같은 가중치와 강도를 복원하세요.
+표준 선형 LoRA를 한 번에 하나씩 사용하며, Flash에서는 두 모델에 하나씩 쓸 수 있습니다. Flash의 DiT용 LoRA에는 PyTorch 또는 MLX 오디오 백엔드가 필요합니다. 강도는 0 초과 2 이하이며 기본값은 1입니다. 불러오거나 해제하면 서비스가 다시 시작되고 모델을 바꾸면 해제됩니다. 곡에는 LoRA 이름과 강도가 남습니다. 이어서 생성하려면 같은 가중치와 강도를 복원하세요.
 
-명령줄에서는 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 로 시작합니다. 이 설정을 바꾸려면 명령줄에서 다시 시작하세요. Flash C++ 백엔드에는 Python 패키지 `gguf` 도 필요합니다.
+명령줄에서는 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 로 시작합니다. Flash의 DiT에는 `--dit-lora /path/to/sound.safetensors --dit-lora-scale 0.75`를 추가하며, `--lora`와 함께 또는 단독으로 쓸 수 있습니다. 이 설정을 바꾸려면 명령줄에서 다시 시작하세요. Flash C++ 백엔드에는 Python 패키지 `gguf` 도 필요합니다.
 
 ## Flash 예열 실패 시
 

@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 同じポートを使う別のプログラムと、このサービスを識別するための情報を返します。
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` は、サービスのビルドに使われたソースを示します。同じバージョンでも、ビルドが違えば値が異なります。
 
 ### `GET /api/info`
 
@@ -153,6 +155,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `GET /api/logs`
+
+サービスのログの末尾を返します。**設定**の**ログと報告**に表示される内容です。`errors=1` を付けると、エラーの行だけを返します。どの行からも、ユーザー名、個人フォルダー、メールアドレス、キーが取り除かれています。
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+サービスをターミナルで実行している場合、ログはターミナルに表示され、`available` は false になります。`GET /api/logs/export` は、サービス、インストーラー、モデルプロセスのより長いログを、同じ処理をしたうえで1つのテキストファイルとして返します。`--tunnel` で起動したサービスにはこれらのルートがありません。
 
 ### `GET /api/service/config`
 
@@ -404,15 +420,15 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ## 絵
 
-画像モデルが stable-diffusion.cpp で描くアートワークです。一度に 1 枚だけ描き、音楽モデルの動作中は描きません。
+モデルが stable-diffusion.cpp で作るアートワークと動画クリップです。一度に 1 つだけ作り、音楽モデルの動作中は作りません。
 
 | リクエスト | 動作 |
 | --- | --- |
-| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`。動画モデルには `width`、`height`、`seconds` を持つ `video` もあります。`online`（true なら[オンラインプロバイダー](APP.md#video-models-of-an-online-service)のモデル。使われる `provider`、最後の画像を指定できるかを示す `last`、`video` の中に選べる長さ `lengths` も付きます））、`providers`（それぞれの `models`、キーの有無 `key`、優先して使うかを示す `preferred`。キーそのものは返しません）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model` と `video_model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
 | `GET /api/pictures/versions` | このコンピューター向けに公開された最新のエンジン：`version`、`published`、`size`、`installed`。GitHub に問い合わせます |
-| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択 |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択、プロバイダーのキーの保存（空のキーで削除）。`{"provider": ID, "prefer": true}` でそのプロバイダーを優先します |
 | `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルがクリップを作ります。このコンピューターでは WebM、オンラインでは MP4 です。`from` は最初の画像の一覧、`last` は最後の画像で、曲の絵の名前か `data:image/jpeg;base64,` のアドレスを渡します。`seconds` はモデルの `lengths` の 1 つです。`style` のない `scene` はそのまま使われます。`look` は見た目だけを書くもので、場面は曲から選ばれます |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
 | `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
 | `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
@@ -431,6 +447,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 未完成の動画を破棄します。以前に書き出した動画は残ります |
 | `GET /api/sessions/{id}/video` | 最後に書き出した MP4 ファイル |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`（バイト数）。ない場合は `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making` も返します。`acemusic video` が依頼した動画の進み具合で、`done`（0〜1）、`finished`、`error` のいずれかです |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`。ページで編集した内容で、ない場合は `null`。`POST` で保存します |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
+| `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
 
 <a id="stems"></a>
 
@@ -623,6 +643,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 このサービスがまだ問い合わせていないとき `checked` は false です。`latest`、`available`、`notes`、`url`、`error` は問い合わせの結果とともに返ります。`POST` は `auto`（起動時の確認。`settings.json` の `check_updates`）、`auto_download`（デスクトップクライアントが見つけたリリースを自分でダウンロードする。`auto_download_updates`、既定はオフ）と `skip`（再表示しないバージョン、または `null`。`skipped_update`）を保存し、`"check": true` を付けるとすぐに問い合わせます。Release の `latest.json`、それがない Release では GitHub の latest-release API を読みます。リクエストにはコンピューターの情報は含まれません。`ACEMUSIC_UPDATE_URL` でテストやミラー用の別のマニフェストを指定できます。
+
+| リクエスト | 結果 |
+| --- | --- |
+| `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
 
 <a id="performance-profile"></a>
 

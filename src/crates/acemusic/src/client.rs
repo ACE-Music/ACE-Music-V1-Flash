@@ -8,6 +8,7 @@ mod prompts;
 mod service_control;
 mod songs;
 mod stems;
+mod video;
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
 use serde_json::{Value, json};
@@ -20,6 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 use unicode_casefold::UnicodeCaseFold;
+pub(crate) use video::THEMES;
 
 const EXAMPLES: &str = include_str!("../../../../acemusic/data/examples.json");
 const FINISHED: &[&str] = &["complete", "stopped", "failed", "paused"];
@@ -61,7 +63,10 @@ fn is_combining_or_format(c: char) -> bool {
     )
 }
 fn cell_width(value: &str) -> usize {
-    value.chars().filter(|c| !is_combining_or_format(*c)).count()
+    value
+        .chars()
+        .filter(|c| !is_combining_or_format(*c))
+        .count()
 }
 fn search_fold(text: &str) -> String {
     let mut out = String::new();
@@ -77,8 +82,12 @@ fn search_fold(text: &str) -> String {
             | '\u{2066}'..='\u{2069}'
             | '\u{FEFF}' => {}
             'أ' | 'إ' | 'آ' | 'ٱ' => out.push('ا'),
-            '٠'..='٩' => out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c)),
-            '۰'..='۹' => out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c)),
+            '٠'..='٩' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c))
+            }
+            '۰'..='۹' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c))
+            }
             _ => out.push(c),
         }
     }
@@ -220,6 +229,7 @@ impl<'a> Client<'a> {
             "score" => self.score(),
             "separate" => self.separate(),
             "picture" => self.picture(),
+            "video" => self.video(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
             "export" => self.export(),

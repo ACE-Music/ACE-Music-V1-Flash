@@ -86,8 +86,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 Tells this service from another program on the same port.
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` names the sources the service was built from; two builds of one version differ.
 
 ### `GET /api/info`
 
@@ -147,6 +149,20 @@ After a failed model switch, the restored service includes `model_restored: true
   "notes": []
 }
 ```
+
+### `GET /api/logs`
+
+The end of the service's log, as **Settings** › **Logs and feedback** shows it. `errors=1` returns only the lines that report a fault. User names, personal folders, email addresses and keys are removed from every line.
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+`available` is false when the service runs in a terminal, which then shows the log. `GET /api/logs/export` returns the longer logs of the service, the installer and the model processes as one text file, cleaned the same way. A service started with `--tunnel` does not have these routes.
 
 ### `GET /api/service/config`
 
@@ -247,7 +263,7 @@ The web page exports a UTF-8 JSON file with `format` set to
 `acemusic-generation-inputs`, `version` set to 1, and two objects.
 
 - `options` holds the direct Flash inputs for one song, including edited plan fields and a numeric seed. Exporting a draft resolves a random seed and displays it in the form.
-- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A missing or null `lora` means no adapter.
+- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A Flash DiT LoRA adds `dit_lora` with the same fields. A missing or null field means no adapter.
 
 Import checks the file (up to 64 KiB) and the current adapter's digest and strength before replacing the form. The adapter can have a different local filename. Import never starts generation or switches adapters. Uploads, covers and requests with a supplied score cannot be exported in this format.
 
@@ -378,15 +394,15 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 
 ## Pictures
 
-Artwork drawn by an image model with stable-diffusion.cpp. One picture is drawn at a time, and none while the models work.
+Artwork and video clips made by a model with stable-diffusion.cpp. One picture or clip is drawn at a time, and none while the models work.
 
 | Request | Effect |
 | --- | --- |
-| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `problems` (recipes of your own that cannot be used, with the reason), `styles`, the chosen `model`, `install` with its progress, the installed engine `versions`, the `version` in use and the `recommended_version`, `supported` and, where there is no engine, the `reason` |
+| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`, and `video` with `width`, `height` and `seconds` for a video model, and `online` (true for a model of an [online provider](APP.md#video-models-of-an-online-service), with the `provider` that would run it, `last` when a clip can end with a picture, and the `lengths` in `video`)), `providers` (each with its `models`, `key`: whether there is a key, and `preferred`: used first; the key itself is never returned), `problems` (recipes of your own that cannot be used, with the reason), `styles`, the chosen `model` and `video_model`, `install` with its progress, the installed engine `versions`, the `version` in use and the `recommended_version`, `supported` and, where there is no engine, the `reason` |
 | `GET /api/pictures/versions` | The newest published engine versions for this computer: `version`, `published`, `size`, `installed`. Asks GitHub |
-| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | Downloads a model or an engine version, stops that, or chooses an installed one |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | Downloads a model or an engine version, stops that, chooses an installed one, or keeps the key of a provider (an empty key removes it). `{"provider": ID, "prefer": true}` uses that provider first |
 | `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall`. With `"kind": "video"` a video model makes clips: WebM on this computer, MP4 online. `from` lists the pictures they begin with and `last` is the one they end with, each the name of a picture of the song or a `data:image/jpeg;base64,` address. `seconds` is one of the model's `lengths`. A `scene` without `style` is used as it is; `look` holds words about the style only, and the scenes then come from the song |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |
 | `POST /api/sessions/{id}/pictures/original` | Brings back the cover the song came with |
 | `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |
@@ -403,6 +419,10 @@ The page draws and encodes music videos itself. The service hands it what the mo
 | `POST /api/sessions/{id}/video?cancel=1` | Drops an unfinished film; an earlier one stays |
 | `GET /api/sessions/{id}/video` | The last exported MP4 file |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`, or `null` when there is none |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | Also `making`, how far the video that `acemusic video` asked for is: `done` from 0 to 1, `finished` or `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`, the cuts made on the page, or `null`. `POST` saves them |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
+| `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
 
 ## Stems
 
@@ -575,6 +595,10 @@ Whether a newer release of ACE Music is published. `GET` reports what is known w
 ```
 
 `checked` is false until this service has asked; `latest`, `available`, `notes`, `url` and `error` come with the answer. `POST` saves `auto` (check at start; `check_updates` in `settings.json`), `auto_download` (the desktop client downloads a release it finds by itself; `auto_download_updates`, off unless turned on) and `skip` (a version not to offer again, or `null`; `skipped_update`), and with `"check": true` asks now: the release's `latest.json`, or GitHub's latest-release API for a release without one. The request carries no information about the computer. `ACEMUSIC_UPDATE_URL` names another manifest, for tests or a mirror.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
 
 ## Performance profile
 

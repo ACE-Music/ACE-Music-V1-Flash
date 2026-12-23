@@ -15,8 +15,10 @@ from mlx_lm.models import gated_delta
 from mlx_lm.models.qwen3_5 import DecoderLayer, TextModelArgs
 
 from ...dit_refiner import MISSING_REFINER
+from ...lora import FLASH_DIT
 from ...solver import DEFAULT_SAMPLER, ab3, evaluations, midpoint
 from ...timeline import WINDOW_FRAMES
+from .lora import merge
 
 
 def _rms(x, weight, eps):
@@ -214,6 +216,7 @@ class AceMusicFlashDiT:
         self.text_tower_config = config["text_tower"]
         self.settings = config["sampler"]
         self.weights = mx.load(str(assets / "weights.safetensors"))
+        merge(FLASH_DIT, self.weights)
 
         def tower(prefix):
             # Release each tower's checkpoint tensors once its runtime weights are ready.

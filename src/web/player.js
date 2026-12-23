@@ -234,6 +234,21 @@ export class AudioPlayer {
       if (this.pending === intent) this.pending = null;
     }
   }
+  /** The spectrum of what is playing now, before the volume, for pictures that move with it. */
+  spectrum() {
+    if (!this.requested || !this.output) return null;
+    if (!this.analyser) {
+      this.analyser = this.context.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0;
+      this.analyser.minDecibels = -85;
+      this.analyser.maxDecibels = -15;
+      (this.node instanceof BufferedOutput ? this.output : this.node).connect(this.analyser);
+      this.bins = new Uint8Array(this.analyser.frequencyBinCount);
+    }
+    this.analyser.getByteFrequencyData(this.bins);
+    return {bins: this.bins, width: this.context.sampleRate / this.analyser.fftSize};
+  }
   // The seconds the waveform spans. It stays the same while a song of known length loads.
   get duration() { return this.finished ? Math.max(1, this.frontier) : Math.max(this.length || 10, this.frontier); }
   seek(seconds) {

@@ -46,7 +46,7 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 - 🎚️ **Stems, MIDI and new voices.** Split any song, yours or uploaded, into vocals, drums, bass and more with audio.cpp models. The Studio plays, solos and mutes each track, transcribes it to MIDI, gives the vocal another voice or new words over the same accompaniment, and saves the result as a new song. See the [Studio guide](docs/APP.md#the-studio).
 - 📻 **Spin.** New songs one after another. Change the genre, instruments, mood, voice or lyrics while you listen. See the [Spin guide](docs/APP.md#spin-new-songs-one-after-another).
 - 🖼️ **Artwork.** Draw a song's cover on your computer with one of 39 image models. See [Artwork](docs/APP.md#artwork).
-- 🎬 **Music videos.** 41 themes drawn from the song itself, saved as MP4 in 16:9, 9:16 or 1:1. See [Music videos](docs/APP.md#music-videos).
+- 🎬 **Music videos.** 41 themes drawn from the song itself, or clips made by a video model on your computer or an online service, saved as MP4 in 16:9, 9:16 or 1:1. See [Music videos](docs/APP.md#music-videos).
 - 🎛️ **Plan · JSON** Preview a Flash plan before making audio. Edit the description, language, tempo, key, meter and duration. Save the inputs as JSON to reuse them later.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 
@@ -168,6 +168,8 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 ```
 
 In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/plugin install acemusic@acemusic`. For Gemini: `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`.
+
+In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click.
 
 ## Docs
 

@@ -16,7 +16,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | Request | Reply |
 | --- | --- |
 | `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `busy`, `current` (id of the first song being generated), `running` (ids of all songs being generated), `queued` (ids), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
-| `GET /api/identity` | `{"service": "acemusic", "version"}`: tells this service from another program on the same port |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`: tells this service from another program on the same port |
 | `GET /api/startup` | `models` (latest loader state per name/path/backend), `models_root`, `warmup` (per-component accumulated worker seconds and status), `hardware` (device/platform, GPUs with memory kind and total/available bytes; null fields are unavailable; Apple available memory is an estimate sampled at startup), `readiness`, `seconds` (reported loading and warmup duration; final when ready). Model states contain `name`, `path`, `backend`, `status` (`loading`, `loaded`, `failed`), measured `seconds` on completion, and `error` on failure. An empty list means no loader measurements have arrived. |
 | `GET /api/service/config` | Read-only launch options (string values), resolved model/audio directories, and available runtime backend/device/precision. Used to check explicit `service start` options when reusing a service; omitted values cannot be confirmed. |
 | `POST /api/shutdown` `{}` | Requests graceful service shutdown (202, `{"shutting_down":true}`); stops new generation admission and runs the same executor/worker cleanup as Ctrl-C. Acceptance is not completion. Subsequent settings writes are rejected so they cannot turn shutdown into a restart. |
@@ -24,6 +24,8 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | `GET /api/settings` | `models`, `audio`: the folders in use |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | Saves the folders and restarts the service on them (202). `launch` is optional and leaves the saved launch choices alone when absent: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", ...}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`. An unknown field or a wrong type is refused. `GET /api/launch` reports the recommendation and what was applied. |
 | `GET /api/launch` | The hardware that was found, the configuration recommended for it and what this launch applied |
+| `GET /api/logs?errors=1` | `lines` (`text`, `error`): the end of the service's log without user names, folders or keys, only faults with `errors=1`; `system` facts; `available` is false when the log goes to a terminal |
+| `GET /api/logs/export` | The longer logs as one text file, cleaned the same way |
 | `GET /api/desktop` | `close_to_tray`: what closing the desktop window does |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | Saves it to the settings file; the service is not restarted |
 | `GET /api/update` | `current` (this version), `auto` (check at start), `skipped` (a version the user skipped, or null), `checked` (whether this service has asked since it started); after a check also `latest`, `available`, `url` (the release page), `notes` and `error`. Does not reach the network |
@@ -100,6 +102,11 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `GET /api/sessions/{id}/visuals` | What the model wrote, for the page's music videos: `rate`, `tokens`, `latent` (`rows`, `frames`, base64 `data`) or `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | The music video last exported from the page, as MP4; `?info=1` returns `{"video": bytes}` or `null` |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | Stores a piece of a new film (up to 16 MiB) at byte N, publishes the film of N bytes, or drops an unfinished one |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | Also `making`, how far the video that `acemusic video` asked for is: `done` from 0 to 1, `finished` or `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`, the cuts made on the page, or `null`. `POST` saves them |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
+| `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
+| `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.
 

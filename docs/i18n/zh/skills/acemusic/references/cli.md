@@ -31,7 +31,9 @@ Commands:
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
   separate    Split a library song into stems with an audio.cpp separation model
-  picture     Draw artwork for a library song with an image model on this computer
+  picture     Draw artwork or video clips for a library song with an image or video model on this computer
+  video       Make a music video of a library song, drawn from its sound
+  mcp         Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
   stop        Stop a song; keep models loaded (use service stop to exit the service)
@@ -159,6 +161,10 @@ Options:
           Local LoRA .safetensors file or adapter folder
       --lora-scale <lora-scale>
           LoRA strength above 0 and up to 2 (default 1)
+      --dit-lora <dit-lora>
+          Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)
+      --dit-lora-scale <dit-lora-scale>
+          DiT LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
@@ -260,6 +266,10 @@ Options:
           Local LoRA .safetensors file or adapter folder
       --lora-scale <lora-scale>
           LoRA strength above 0 and up to 2 (default 1)
+      --dit-lora <dit-lora>
+          Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)
+      --dit-lora-scale <dit-lora-scale>
+          DiT LoRA strength above 0 and up to 2 (default 1)
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
@@ -546,7 +556,7 @@ Stems are kept with the song and open in the Studio page. Saved stems keep the s
 ## picture
 
 ```text
-Draw artwork for a library song with an image model on this computer
+Draw artwork or video clips for a library song with an image or video model on this computer
 
 Usage: acemusic picture [OPTIONS] [song]
 
@@ -557,21 +567,70 @@ Options:
       --json               Print one JSON result
   -q, --quiet              Suppress progress on stderr
       --style <style>      Style of the pictures; see --list. Default: one that suits the song
-      --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics
-      --count <count>      How many pictures, 1 to 8 [default: 4]
-      --shape <shape>      Picture shape [default: square] [possible values: square, wide, tall]
-      --model <model>      Installed image model ID; see --list
+      --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics. A clip described here without --style is made of these words alone
+      --video              Make video clips of a few seconds with a video model instead of pictures
+      --from <from>        With --video: names of this song's pictures the clips begin with, separated by commas
+      --last <last>        With --from and an online model: the picture of this song the clips end with
+      --seconds <seconds>  Length of a clip, for online models; --list shows the lengths
+      --count <count>      How many, 1 to 8 [default: 4]
+      --shape <shape>      Shape; square for pictures and wide for video when left out [possible values: square, wide, tall]
+      --model <model>      Installed image or video model ID; see --list
       --seed <seed>        Seed of the first picture
-  -o, --output <output>    Folder to save the pictures in
+  -o, --output <output>    Folder to save the pictures or clips in
       --use                Make the first picture the song's artwork
-      --list               List image models, their licenses and the styles
-      --install <install>  Download an image model by ID
+      --list               List image and video models, their licenses and the styles
+      --install <install>  Download an image or video model by ID
       --engines            List the installed sd.cpp versions and the newest published ones
       --engine <engine>    Draw with this sd.cpp version from now on, installing it when it is missing
       --cancel             Stop drawing for this song
   -h, --help               Print help
 
 Pictures stay with the song; choose among them with Change artwork in the page. Songs come first: a drawing waits while a song is made. Each model's license applies to its pictures.
+```
+
+<a id="video"></a>
+
+## video
+
+```text
+Make a music video of a library song, drawn from its sound
+
+Usage: acemusic video [OPTIONS] [song]
+
+Arguments:
+  [song]  Song ID, unique ID prefix or exact title
+
+Options:
+      --json               Print one JSON result
+  -q, --quiet              Suppress progress on stderr
+      --themes <themes>    Themes in order, separated by commas; see --list. Default: the cuts made on the page, or themes chosen for the song
+      --clips              Fill the film with the clips a video model made for this song; see picture --video
+      --ratio <ratio>      Shape of the picture [default: 16:9] [possible values: 16:9, 9:16, 1:1]
+      --length <length>    Only the best part, in seconds; 0 is the whole song [default: 0] [possible values: 0, 15, 30, 60]
+      --quality <quality>  Lines of the picture [default: 1080] [possible values: 720, 1080, 2160]
+      --fps <fps>          Pictures in a second [default: 30] [possible values: 30, 60]
+      --style <style>      Filter over the picture [possible values: ascii, dots, tube]
+      --no-title           Leave out the title at the start
+  -o, --output <output>    MP4 file; defaults to the song's title
+      --list               List the themes
+  -h, --help               Print help
+
+A browser draws the video on this computer's graphics card: Chrome, Edge, Chromium or Brave without a window, or the usual browser when none of them is installed.
+```
+
+<a id="mcp"></a>
+
+## mcp
+
+```text
+Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
+
+Usage: acemusic mcp
+
+Options:
+  -h, --help  Print help
+
+An assistant starts this by itself. Connect one in the page under Settings, Assistants.
 ```
 
 <a id="ps"></a>

@@ -2,11 +2,13 @@
 //! Model parameter validation and Session's computation operations stay in Python.
 mod api;
 mod archive;
+mod assistants;
 mod audiocpp;
 mod engine;
 mod guard;
 mod launch;
 mod library;
+mod logs;
 mod pictures;
 mod profile;
 mod proxy;
@@ -37,6 +39,11 @@ use uuid::Uuid;
 
 pub fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
+}
+
+/// The file a service started in the background writes to; one in a terminal has none.
+fn service_log() -> Option<PathBuf> {
+    std::env::var_os("ACEMUSIC_SERVICE_LOG").map(PathBuf::from)
 }
 
 pub struct App {
@@ -505,12 +512,14 @@ impl App {
             bail!("Select the original generation model before resuming this song");
         }
         let info = self.info.lock().unwrap();
-        let original = &job.options["lora"];
-        if ["sha256", "scale"]
-            .iter()
-            .any(|key| original[*key] != info["lora"][*key])
-        {
-            bail!("Select the original LoRA and strength before resuming this song");
+        for (slot, label) in [("lora", "LoRA"), ("dit_lora", "DiT LoRA")] {
+            let original = &job.options[slot];
+            if ["sha256", "scale"]
+                .iter()
+                .any(|key| original[*key] != info[slot][*key])
+            {
+                bail!("Select the original {label} and strength before resuming this song");
+            }
         }
         drop(info);
         if model == "audiocpp" {
@@ -865,7 +874,8 @@ fn serve_once(
     // Do this after acquiring the listener and library locks, so a second
     // invocation cannot undo a change while the first is warming up.
     if ![
-        "model", "audiocpp", "commands", "step-lm", "step-dit", "step-vae", "models", "out", "lora",
+        "model", "audiocpp", "commands", "step-lm", "step-dit", "step-vae", "models", "out",
+        "lora", "dit-lora",
     ]
     .iter()
     .any(|name| given(name))
@@ -1067,33 +1077,38 @@ fn serve_once(
         || given("step-dit")
         || given("step-vae")
         || given("lora")
+        || given("dit-lora")
         || flash_override
     {
         chosen.report["model_source"] = json!("cli");
     }
     // Explicit model launches are independent of the desktop's saved adapter.
-    if !given("lora")
-        && chosen.report["model_source"] != "cli"
-        && let Some(path) = saved["launch"]["lora"].as_str()
-    {
-        launch_options["lora"] = json!(path);
-        launch_options["lora-scale"] = json!(
-            saved["launch"]["lora_scale"]
-                .as_f64()
-                .unwrap_or(1.0)
-                .to_string()
-        );
-    }
-    if let Some(path) = launch_options["lora"].as_str() {
-        chosen.arguments.extend([
-            "--lora".into(),
-            path.to_owned(),
-            "--lora-scale".into(),
-            launch_options["lora-scale"]
-                .as_str()
-                .context("Missing LoRA strength")?
-                .to_owned(),
-        ]);
+    // Naming either adapter counts as a command-line model choice, so neither slot mixes
+    // with a saved one.
+    for (slot, strength) in acemusic::settings::LORA_SLOTS {
+        let (option, scale_option) = (slot.replace('_', "-"), strength.replace('_', "-"));
+        if chosen.report["model_source"] != "cli"
+            && let Some(path) = saved["launch"][slot].as_str()
+        {
+            launch_options[&option] = json!(path);
+            launch_options[&scale_option] = json!(
+                saved["launch"][strength]
+                    .as_f64()
+                    .unwrap_or(1.0)
+                    .to_string()
+            );
+        }
+        if let Some(path) = launch_options[&option].as_str() {
+            chosen.arguments.extend([
+                format!("--{option}"),
+                path.to_owned(),
+                format!("--{scale_option}"),
+                launch_options[&scale_option]
+                    .as_str()
+                    .context("Missing LoRA strength")?
+                    .to_owned(),
+            ]);
+        }
     }
     chosen.report["step10_ready"] = json!(acemusic::addons::check_step10(&models).is_ok());
     chosen.report["yue2_ready"] = json!(yue2_ready);
@@ -1105,8 +1120,8 @@ fn serve_once(
         Some(SwitchFailure::Lora(error)) => chosen.report["lora_error"] = json!(error),
         None => {}
     }
-    if let Some(log) = std::env::var_os("ACEMUSIC_SERVICE_LOG") {
-        chosen.report["log"] = json!(PathBuf::from(log));
+    if let Some(log) = service_log() {
+        chosen.report["log"] = json!(log);
     }
     launch_options["loop-depth"] = json!(loop_depth.to_string());
     if audio_cpp {
@@ -1192,6 +1207,7 @@ fn serve_once(
         arguments.push("--staged".into());
     }
     archive::clear(&app.root, std::time::Duration::ZERO);
+    assistants::refresh();
     visuals::clear(&app.root);
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(

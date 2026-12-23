@@ -1,7 +1,7 @@
-//! Pictures drawn on this computer with stable-diffusion.cpp: its versions, the models and
-//! how they are installed, and the command that draws one picture.
+//! Pictures and short video clips drawn on this computer with stable-diffusion.cpp: its
+//! versions, the models and how they are installed, and the command that draws one.
 //!
-//! `assets/pictures.json` lists every image model on offer, with each file pinned by
+//! `assets/pictures.json` lists every image and video model on offer, with each file pinned by
 //! revision, size and SHA-256 (`src/tools/sdcpp/write_catalog.py` writes it), and the
 //! recommended engine release. Weights go into `sd.cpp/` in the models folder, where a
 //! `<name>.json` recipe adds a model of the user's own. Engine versions stay side by side in
@@ -23,7 +23,7 @@ use std::{
 };
 
 mod scenes;
-pub use scenes::{STYLES, Scene, along, compose, style_for, suggest};
+pub use scenes::{STYLES, Scene, along, compose, compose_clip, style_for, suggest};
 
 /// A program to use instead of the installed versions, for a computer without a build.
 /// Read from the environment the service was started with.
@@ -39,7 +39,7 @@ const EXECUTABLE: &str = if cfg!(windows) {
     "sd-cli"
 };
 /// The files a model is made of, by the engine's option for each.
-const PARTS: [&str; 9] = [
+const PARTS: [&str; 12] = [
     "model",
     "diffusion-model",
     "llm",
@@ -49,9 +49,12 @@ const PARTS: [&str; 9] = [
     "t5xxl",
     "tokenizer",
     "llm_vision",
+    "high-noise-diffusion-model",
+    "audio-vae",
+    "embeddings-connectors",
 ];
 /// Sampling settings a model may carry. None of them names a file.
-const OPTIONS: [&str; 8] = [
+const OPTIONS: [&str; 12] = [
     "sampling-method",
     "scheduler",
     "sigmas",
@@ -60,6 +63,10 @@ const OPTIONS: [&str; 8] = [
     "extra-sample-args",
     "linear-scale",
     "attn-scale",
+    "high-noise-steps",
+    "high-noise-cfg-scale",
+    "vae-tile-size",
+    "vae-tile-overlap",
 ];
 const GIB: f64 = (1u64 << 30) as f64;
 
@@ -127,6 +134,35 @@ pub struct Settings {
     /// False for a model that draws blank pictures with Metal's tensor operations.
     #[serde(default = "yes")]
     metal_tensor: bool,
+    /// What one clip is, for a model that makes video. Without it the model draws pictures.
+    pub clip: Option<Clip>,
+}
+
+/// A clip as the model was made for it, lying on its long side.
+#[derive(Deserialize, Clone, Copy)]
+pub struct Clip {
+    pub frames: u32,
+    pub fps: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Clip {
+    pub fn seconds(&self) -> f64 {
+        f64::from(self.frames) / f64::from(self.fps)
+    }
+
+    /// Width and height for a shape: 1 is wide, -1 tall and 0 a square with as many dots.
+    pub fn fit(&self, shape: i8) -> (u32, u32) {
+        match shape {
+            0 => {
+                let side = f64::from(self.width * self.height).sqrt() as u32 / 32 * 32;
+                (side, side)
+            }
+            1.. => (self.width, self.height),
+            _ => (self.height, self.width),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -195,13 +231,16 @@ pub fn model(id: &str) -> Result<&'static Model> {
         .with_context(|| format!("Unknown picture model: {id}"))
 }
 
-pub fn recommended() -> &'static str {
+/// The recommended picture model, or the recommended video model.
+pub fn recommended(video: bool) -> &'static str {
     CATALOG
         .models
         .iter()
-        .find(|(id, model)| **id == model.family && model.family().recommended)
+        .find(|(id, model)| {
+            **id == model.family && model.family().recommended && model.video() == video
+        })
         .map(|(id, _)| id.as_str())
-        .expect("one family is recommended")
+        .expect("one family of each kind is recommended")
 }
 
 impl Weight {
@@ -239,6 +278,11 @@ impl Model {
     /// The family's name, with the download size where there is a choice.
     pub fn name(&self) -> String {
         format!("{} · {}", self.family().title, self.variant)
+    }
+
+    /// Whether it makes video clips and not pictures.
+    pub fn video(&self) -> bool {
+        self.family().settings.clip.is_some()
     }
 
     fn weights(&self) -> impl Iterator<Item = &'static Weight> {
@@ -378,6 +422,7 @@ fn recipe(id: &str, models: &Path) -> Result<Ready> {
             side: None,
             options: BTreeMap::new(),
             metal_tensor: true,
+            clip: None,
         },
     };
     settings.steps = own.steps.unwrap_or(settings.steps);
@@ -744,17 +789,19 @@ pub fn needs_system() -> Option<String> {
         .needs()
 }
 
-/// The models that can draw from this folder: the catalog's and the user's own.
-pub fn installed(models: &Path) -> Vec<String> {
+/// The models of one kind that can draw from this folder: the catalog's and the user's own.
+pub fn installed(models: &Path, video: bool) -> Vec<String> {
     CATALOG
         .models
         .iter()
-        .filter(|(_, model)| model.present(models))
+        .filter(|(_, model)| model.video() == video && model.present(models))
         .map(|(id, _)| id.clone())
         .chain(
             own(models)
                 .into_iter()
-                .filter_map(|(id, ready)| ready.ok().map(|_| id)),
+                .filter_map(|(id, ready)| Some((id, ready.ok()?)))
+                .filter(|(_, ready)| ready.settings.clip.is_some() == video)
+                .map(|(id, _)| id),
         )
         .collect()
 }
@@ -784,7 +831,13 @@ pub fn card(model: &Model) -> Value {
         "page": family.page, "terms": family.terms, "tags": family.tags,
         "recommended": family.recommended, "ranking": ranking,
         "steps": family.settings.steps, "size": model.size(),
+        "video": family.settings.clip.map(|clip| clip_card(&clip)),
     })
+}
+
+/// What one clip of a video model is, for the pages.
+pub fn clip_card(clip: &Clip) -> Value {
+    json!({"seconds": clip.seconds(), "fps": clip.fps, "width": clip.width, "height": clip.height})
 }
 
 /// Several models chosen together in Setup. Files they share are counted and kept once.
@@ -851,12 +904,16 @@ impl Selection {
 
     /// The model to draw with after the installation: the one already in use when it was
     /// chosen again, else the recommended one, else the first.
-    pub fn preferred(&self, saved: Option<&str>) -> Option<&'static str> {
-        let chosen = |id: &str| self.0.iter().copied().find(|found| *found == id);
+    pub fn preferred(&self, saved: Option<&str>, video: bool) -> Option<&'static str> {
+        let kind = || {
+            let ids = self.0.iter().copied();
+            ids.filter(|id| CATALOG.models[*id].video() == video)
+        };
+        let chosen = |id: &str| kind().find(|found| *found == id);
         saved
             .and_then(chosen)
-            .or_else(|| chosen(recommended()))
-            .or_else(|| self.0.first().copied())
+            .or_else(|| chosen(recommended(video)))
+            .or_else(|| kind().next())
     }
 }
 
@@ -1040,13 +1097,15 @@ fn unpack(zip: &Path, folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// One picture to draw.
+/// One picture or clip to draw.
 pub struct Drawing<'a> {
     pub model: &'a Ready,
     pub prompt: &'a str,
     pub width: u32,
     pub height: u32,
     pub seed: u32,
+    /// A picture that a clip begins with.
+    pub image: Option<&'a Path>,
     pub output: &'a Path,
 }
 
@@ -1080,6 +1139,16 @@ pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Resul
     ] {
         command.arg(option).arg(value.to_string());
     }
+    if let Some(clip) = &settings.clip {
+        command.args(["--mode", "vid_gen"]);
+        command.args(["--video-frames", &clip.frames.to_string()]);
+        command.args(["--fps", &clip.fps.to_string()]);
+        // All frames are decoded together: in pieces they fit an ordinary graphics card.
+        command.args(["--vae-tiling", "--diffusion-fa"]);
+        if let Some(image) = drawing.image {
+            command.arg("--init-img").arg(image);
+        }
+    }
     if !hardware.unified_memory {
         // Weights wait in system memory and visit the GPU one part at a time.
         command.arg("--offload-to-cpu");
@@ -1101,6 +1170,11 @@ pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Resul
 /// The step a progress line has reached: `|====>   | 2/4 - 3.24it/s` gives (2, 4). Loading
 /// draws the same bar over its tensors, so only a bar over `steps` counts.
 pub fn step(line: &str, steps: u32) -> Option<u32> {
+    bar(line).and_then(|(done, total)| (total == steps).then_some(done))
+}
+
+/// Any progress bar: how far it is, and out of how many.
+pub fn bar(line: &str) -> Option<(u32, u32)> {
     let (_, rest) = line.rsplit_once('|')?;
     let (done, rest) = rest.split_once('/')?;
     let total: u32 = rest
@@ -1109,7 +1183,7 @@ pub fn step(line: &str, steps: u32) -> Option<u32> {
         .parse()
         .ok()?;
     let done: u32 = done.trim().parse().ok()?;
-    (total == steps && done <= total).then_some(done)
+    (done <= total && total > 0).then_some((done, total))
 }
 
 #[cfg(test)]
@@ -1120,7 +1194,8 @@ mod tests {
 
     #[test]
     fn the_catalog_is_pinned_and_names_only_plain_files() {
-        assert_eq!(recommended(), "flux2-klein");
+        assert_eq!(recommended(false), "flux2-klein");
+        assert_eq!(recommended(true), "fastwan-5b");
         let digest = |text: &str| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
         for archive in CATALOG.engine.values() {
             assert!(digest(&archive.sha256) && archive.url.contains(&CATALOG.pin));
@@ -1203,7 +1278,7 @@ mod tests {
             "half.json",
             r#"{"files":{"model":"mine.safetensors"},"steps":25}"#,
         );
-        assert_eq!(installed(&models), ["mine"]);
+        assert_eq!(installed(&models, false), ["mine"]);
         let wrong = own(&models);
         for (id, reason) in [
             ("gone", "gone.safetensors is missing"),
@@ -1229,6 +1304,20 @@ mod tests {
             assert!(ready(id, &models).is_err(), "{id}");
         }
         fs::remove_dir_all(models).unwrap();
+    }
+
+    #[test]
+    fn a_clip_keeps_its_dots_in_every_shape_and_begins_with_a_picture() {
+        let clip = CATALOG.families["fastwan-5b"].settings.clip.unwrap();
+        assert_eq!((clip.fit(1), clip.fit(-1)), ((832, 480), (480, 832)));
+        let (side, _) = clip.fit(0);
+        assert!(side % 32 == 0 && side * side <= 832 * 480);
+        assert_eq!(clip.seconds().round(), 5.0);
+        let words = compose_clip("photo", "A tree", "", 1).unwrap();
+        assert!(
+            words.contains("A tree. One continuous shot. The camera glides"),
+            "{words}"
+        );
     }
 
     #[test]
@@ -1358,16 +1447,30 @@ mod tests {
         let sizes = both.sizes(&folder);
         let alone = CATALOG.models["z-image-turbo"].size();
         assert_eq!(sizes[1], ("z-image-turbo", alone - shared, alone - shared));
-        assert!(installed(&folder).is_empty());
+        assert!(installed(&folder, false).is_empty());
         assert!(Selection::new(&["../flux2-klein".into()]).is_err());
         // The model in use stays when it is chosen again, else the recommended one is used.
-        assert_eq!(both.preferred(Some("z-image-turbo")), Some("z-image-turbo"));
-        assert_eq!(both.preferred(Some("flux3-klein")), Some("flux2-klein"));
         assert_eq!(
-            Selection(vec!["flux3-klein"]).preferred(None),
+            both.preferred(Some("z-image-turbo"), false),
+            Some("z-image-turbo")
+        );
+        assert_eq!(
+            both.preferred(Some("flux3-klein"), false),
+            Some("flux2-klein")
+        );
+        assert_eq!(
+            Selection(vec!["flux3-klein"]).preferred(None, false),
             Some("flux3-klein")
         );
-        assert_eq!(Selection(vec![]).preferred(Some("flux2-klein")), None);
+        assert_eq!(
+            Selection(vec![]).preferred(Some("flux2-klein"), false),
+            None
+        );
+        // A picture model is not chosen for video, nor the other way round.
+        assert_eq!(both.preferred(None, true), None);
+        let mixed = Selection(vec!["ltx-23", "flux2-klein"]);
+        assert_eq!(mixed.preferred(None, true), Some("ltx-23"));
+        assert_eq!(mixed.preferred(None, false), Some("flux2-klein"));
     }
 
     #[test]

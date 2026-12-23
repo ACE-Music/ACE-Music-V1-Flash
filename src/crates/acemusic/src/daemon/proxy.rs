@@ -51,7 +51,7 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
         return Reply::http_error(404).response().await;
     }
     // A music video arrives in larger pieces than anything else.
-    let limit = if path.ends_with("/video") {
+    let limit = if path.ends_with("/video") || path.ends_with("/video/media") {
         super::visuals::PIECE_LIMIT
     } else {
         2_000_000

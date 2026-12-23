@@ -22,7 +22,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | リクエスト | レスポンス |
 | --- | --- |
 | `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（生成中の最初の曲の ID）、`running`（生成中のすべての曲の ID）、`queued`（ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
-| `GET /api/identity` | `{"service": "acemusic", "version"}`：同じポートを使う別のプログラムと、このサービスを区別します。 |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：同じポートを使う別のプログラムと、このサービスを区別します。 |
 | `GET /api/startup` | `models`（名前・パス・バックエンドごとの最新のローダー状態）、`models_root`、`warmup`（コンポーネントごとのワーカーの累積処理秒数と状態）、`hardware`（デバイス・プラットフォーム、各 GPU のメモリの種類と総容量・利用可能容量のバイト数。null のフィールドは情報を取得できなかった項目です。Apple の利用可能メモリは、起動時に取得した推定値です）、`readiness`、`seconds`（報告された読み込みとウォームアップの所要時間。準備完了時に確定します）。モデルの状態には `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`）、完了時に測定した `seconds`、失敗時の `error` が含まれます。空のリストは、ローダーの測定値がまだ届いていないことを示します。 |
 | `GET /api/service/config` | 読み取り専用の起動オプション（文字列値）、解決済みのモデル・オーディオディレクトリ、実行環境で利用可能なバックエンド・デバイス・精度です。サービスを再利用する際に、明示的に指定した `service start` オプションを確認するために使用します。省略されている値は確認できません。 |
 | `POST /api/shutdown` `{}` | サービスの正常終了を要求します（202、`{"shutting_down":true}`）。新しい生成リクエストの受け付けを停止し、Ctrl-C と同じく、実行プロセスとワーカーのクリーンアップを行います。リクエストの受理は、終了の完了を意味しません。その後の設定の書き込みは拒否されるため、設定の書き込みによって終了処理が再起動に変わることはありません。 |
@@ -30,6 +30,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/settings` | `models`、`audio`：使用中のフォルダーです。 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | フォルダーを保存し、そのフォルダーを使ってサービスを再起動します（202）。`launch` は省略可能で、省略すると保存済みの起動設定を維持します。GPU に合わせて選ばれた構成を使う場合は `{"mode": "auto"}`、手動で指定する場合は `{"mode": "manual", ...}` に `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` の任意の項目を追加します。不明なフィールドや型が正しくない値は拒否されます。`GET /api/launch` で推奨構成と実際に適用された構成を確認できます。 |
 | `GET /api/launch` | 検出したハードウェア、そのハードウェアの推奨構成、今回の起動で適用した構成です。 |
+| `GET /api/logs?errors=1` | `lines`（`text`、`error`）：サービスのログの末尾。ユーザー名、フォルダー、キーは除かれ、`errors=1` ではエラーの行だけを返す。`system`：システム情報。ログがターミナルに出力される場合、`available` は false |
+| `GET /api/logs/export` | より長いログを、同じ処理をした1つのテキストファイルで返す |
 | `GET /api/desktop` | `close_to_tray`：デスクトップウィンドウを閉じたときの動作です。 |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | 設定ファイルに保存します。サービスは再起動しません。 |
 | `GET /api/update` | `current`（このバージョン）、`auto`（起動時の確認）、`skipped`（ユーザーがスキップしたバージョン、または null）、`checked`（サービスの起動後に問い合わせたかどうか）。確認後は `latest`、`available`、`url`（リリースページ）、`notes`、`error` も返します。ネットワークにはアクセスしません。 |
@@ -110,6 +112,11 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/sessions/{id}/visuals` | ページのミュージックビデオに使う、モデルが書いたデータです。`rate`、`tokens`、`latent`（`rows`、`frames`、base64 の `data`）または `null`、`abc`、`seconds` を返します。 |
 | `GET /api/sessions/{id}/video` | ページから最後に書き出したミュージックビデオ（MP4）です。`?info=1` は `{"video": bytes}`（バイト数）または `null` を返します。 |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 新しい動画の断片（最大 16 MiB）を N バイト目に保存する、N バイトの動画を公開する、または未完成の動画を破棄します。 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making` も返します。`acemusic video` が依頼した動画の進み具合で、`done`（0〜1）、`finished`、`error` のいずれかです |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`。ページで編集した内容で、ない場合は `null`。`POST` で保存します |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
+| `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
+| `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
 
 曲の `status` は、`created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete`、`failed` のいずれかです。
 

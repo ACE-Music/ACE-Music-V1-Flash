@@ -1,0 +1,483 @@
+//! `acemusic mcp`: the commands of this program as tools for an assistant (Model Context Protocol
+//! over standard input and output). Every tool runs this same program, so what an assistant can do
+//! is what the command line does. Assistants give a call a minute or so: work that takes longer
+//! goes on by itself and is asked for again with `check_work`.
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{self, BufRead, Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{Arc, Condvar, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
+
+const WAIT: Duration = Duration::from_secs(40);
+const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const INSTRUCTIONS: &str = "Makes songs, song covers, artwork and music videos with ACE Music on this computer; nothing is uploaded. Write the description yourself in English: style, instruments, mood, voice and tempo. Write lyrics with section tags such as [Verse] and [Chorus]; leave them out for an instrumental. A song takes from under a minute to several minutes. When a tool answers with a `work` id, call check_work with it until the status is done. Give the user the path of each finished file. For a music video, make or find the song first.";
+
+#[derive(Default)]
+struct Work {
+    progress: String,
+    result: Option<Result<Value, String>>,
+}
+
+type Shared = Arc<(Mutex<Work>, Condvar)>;
+
+pub struct Server {
+    program: PathBuf,
+    folder: PathBuf,
+    works: Mutex<HashMap<String, Shared>>,
+}
+
+fn tools() -> Value {
+    let song = json!({"type": "string", "description": "Song id, unique id prefix or exact title"});
+    let folder = json!({"type": "string", "description": "Folder to save in. Default: the ACE Music folder in the user's music folder"});
+    json!([
+        {"name": "make_song", "description": "Make a new song from a description and optional lyrics, or a cover of an existing song. Saves an audio file.",
+         "inputSchema": {"type": "object", "required": ["description"], "properties": {
+            "description": {"type": "string", "description": "Style, instruments, mood, voice and tempo, in English, for example: warm indie folk, fingerpicked guitar, soft female vocal, 96 BPM"},
+            "lyrics": {"type": "string", "description": "Lyrics with section tags such as [Verse] and [Chorus]. Leave out for an instrumental"},
+            "seconds": {"type": "number", "minimum": 5, "maximum": 600, "description": "Length to aim for. The model chooses when left out"},
+            "cover": {"type": "string", "description": "Keep the melody and chords of this library song or audio file. Needs SheetSage2"},
+            "format": {"type": "string", "enum": ["flac", "mp3", "wav", "m4a", "opus"], "default": "flac"},
+            "folder": folder}}},
+        {"name": "make_music_video", "description": "Make a music video (MP4) of a finished library song, drawn from its sound in one or more themes that change with the song's sections. Without themes, the cuts the user made on the page are used, or themes are chosen.",
+         "inputSchema": {"type": "object", "required": ["song"], "properties": {
+            "song": song,
+            "themes": {"type": "array", "items": {"type": "string", "enum": crate::client::THEMES.as_slice()}, "description": "Themes in the order they appear. 'still', 'gallery' and 'blocks' show the song's own pictures"},
+            "shape": {"type": "string", "enum": ["16:9", "9:16", "1:1"], "default": "16:9"},
+            "clips": {"type": "boolean", "default": false, "description": "Fill the video with the clips a video model made for this song (draw_artwork with video) instead of themes"},
+            "seconds": {"type": "integer", "enum": [0, 15, 30, 60], "default": 0, "description": "Only the best part of this length; 0 is the whole song"},
+            "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"},
+            "folder": folder}}},
+        {"name": "draw_artwork", "description": "Draw pictures for a library song with an image model on this computer and make the first one its cover. They also appear in the 'still', 'gallery' and 'blocks' video themes. With 'video', a video model makes clips of a few seconds instead, for make_music_video with 'clips'; that takes minutes. Needs an installed image or video model.",
+         "inputSchema": {"type": "object", "required": ["song"], "properties": {
+            "song": song,
+            "scene": {"type": "string", "description": "What to draw, in English: one clear subject, no words to be written on it. Chosen from the song when left out"},
+            "count": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4},
+            "shape": {"type": "string", "enum": ["square", "wide", "tall"], "description": "Square when left out, wide for video"},
+            "video": {"type": "boolean", "default": false, "description": "Make video clips instead of pictures; the cover stays"},
+            "folder": folder}}},
+        {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "required": ["work"], "properties": {"work": {"type": "string"}}}},
+        {"name": "list_songs", "description": "The newest songs in the user's library.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}}},
+        {"name": "show_song", "description": "A song's description, lyrics, tempo, key and length.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "required": ["song"], "properties": {"song": song}}},
+        {"name": "status", "description": "Whether the music models are loaded and what is being made.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "properties": {}}}
+    ])
+}
+
+/// A name in `folder` that nothing has yet.
+fn free(folder: &Path, name: &str) -> PathBuf {
+    let path = Path::new(name);
+    let stem = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let end = path
+        .extension()
+        .map(|end| format!(".{}", end.to_string_lossy()))
+        .unwrap_or_default();
+    (1..)
+        .map(|n| {
+            folder.join(if n == 1 {
+                name.to_owned()
+            } else {
+                format!("{stem} {n}{end}")
+            })
+        })
+        .find(|path| !path.exists())
+        .unwrap()
+}
+
+/// Move what a command saved in its own folder to the user's, and name the new places in its reply.
+fn collect(from: &Path, to: &Path, reply: &mut Value) -> Result<()> {
+    let mut moved = Vec::new();
+    for entry in fs::read_dir(from)?.flatten() {
+        let target = free(to, &entry.file_name().to_string_lossy());
+        fs::rename(entry.path(), &target)?;
+        moved.push((entry.path(), target));
+    }
+    fn rename(value: &mut Value, from: &Path, moved: &[(PathBuf, PathBuf)]) {
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields.iter_mut() {
+                    if let (true, Some(file)) = (
+                        ["file", "score_file"].contains(&name.as_str()),
+                        value.as_str(),
+                    ) {
+                        let file = from.join(file);
+                        if let Some((_, target)) = moved.iter().find(|(old, _)| *old == file) {
+                            *value = json!(target.to_string_lossy());
+                        }
+                    } else {
+                        rename(value, from, moved);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| rename(item, from, moved)),
+            _ => {}
+        }
+    }
+    rename(reply, from, &moved);
+    Ok(())
+}
+
+impl Server {
+    pub fn new(program: PathBuf, folder: PathBuf) -> Self {
+        Self {
+            program,
+            folder,
+            works: Mutex::default(),
+        }
+    }
+
+    fn command(&self, arguments: &[String]) -> Command {
+        let mut command = Command::new(&self.program);
+        command
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    }
+
+    /// Run a command and give its JSON. `told` hears the lines it prints meanwhile.
+    fn run(mut command: Command, told: impl Fn(String) + Send + 'static) -> Result<Value> {
+        let mut child = command.spawn().context("Cannot start acemusic")?;
+        let errors = child.stderr.take().unwrap();
+        let reader = thread::spawn(move || {
+            let mut last = String::new();
+            for line in io::BufReader::new(errors).lines().map_while(Result::ok) {
+                if !line.trim().is_empty() {
+                    last = line.trim().to_owned();
+                    told(last.clone());
+                }
+            }
+            last
+        });
+        let mut text = String::new();
+        child.stdout.take().unwrap().read_to_string(&mut text)?;
+        let status = child.wait()?;
+        let last = reader.join().unwrap_or_default();
+        if !status.success() {
+            bail!(
+                "{}",
+                last.strip_prefix("Error: ").unwrap_or(if last.is_empty() {
+                    "The command failed"
+                } else {
+                    &last
+                })
+            );
+        }
+        serde_json::from_str(&text).context("acemusic gave an unreadable reply")
+    }
+
+    fn ask(&self, arguments: &[&str]) -> Result<Value> {
+        Self::run(
+            self.command(
+                &arguments
+                    .iter()
+                    .map(|text| (*text).to_owned())
+                    .collect::<Vec<_>>(),
+            ),
+            |_| {},
+        )
+    }
+
+    /// Begin something long. Its files are written beside each other first, then moved.
+    fn begin(&self, arguments: Vec<String>, folder: Option<&str>) -> Result<Value> {
+        let folder = folder.map_or_else(|| self.folder.clone(), PathBuf::from);
+        if !folder.is_absolute() {
+            bail!("The folder needs its full path");
+        }
+        let id = format!("{:08x}", rand::random::<u32>());
+        let own = folder.join(format!(".acemusic-{id}"));
+        fs::create_dir_all(&own)
+            .with_context(|| format!("Cannot write in {}", folder.display()))?;
+        let mut command = self.command(&arguments);
+        command.current_dir(&own);
+        let work: Shared = Arc::default();
+        self.works.lock().unwrap().insert(id.clone(), work.clone());
+        thread::spawn(move || {
+            let hears = work.clone();
+            let done = Self::run(command, move |line| hears.0.lock().unwrap().progress = line)
+                .and_then(|mut reply| collect(&own, &folder, &mut reply).map(|()| reply));
+            let _ = fs::remove_dir_all(&own);
+            work.0.lock().unwrap().result = Some(done.map_err(|error| format!("{error:#}")));
+            work.1.notify_all();
+        });
+        self.wait(&id, WAIT)
+    }
+
+    fn wait(&self, id: &str, limit: Duration) -> Result<Value> {
+        let work = self
+            .works
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .context("Nothing is being made under this id. list_songs shows finished songs")?;
+        let until = Instant::now() + limit;
+        let mut state = work.0.lock().unwrap();
+        while state.result.is_none() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(
+                    json!({"status": "working", "work": id, "progress": state.progress, "next": "Call check_work with this id"}),
+                );
+            }
+            state = work.1.wait_timeout(state, left).unwrap().0;
+        }
+        match state.result.as_ref().unwrap() {
+            Ok(result) => Ok(json!({"status": "done", "result": result})),
+            Err(error) => bail!("{error}"),
+        }
+    }
+
+    fn call(&self, name: &str, given: &Value) -> Result<Value> {
+        let text = |key: &str| {
+            given[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+        };
+        let needed = |key: &str| text(key).with_context(|| format!("'{key}' is needed"));
+        let mut run: Vec<String> = Vec::new();
+        // Clips of a video model: made by draw_artwork, laid out by make_music_video.
+        for (tool, key) in [("draw_artwork", "video"), ("make_music_video", "clips")] {
+            if name == tool && given[key] == true {
+                run.push(format!("--{key}"));
+            }
+        }
+        // One word for each option, so that a value that starts with '-' stays a value.
+        let mut add = |name: &str, value: Option<String>| {
+            if let Some(value) = value {
+                run.push(format!("--{name}={value}"))
+            }
+        };
+        let number = |key: &str| given[key].as_f64().map(|value| value.to_string());
+        let own = |key: &str| text(key).map(str::to_owned);
+        let head = |command: &str| vec![command.to_owned(), "--json".to_owned()];
+        match name {
+            "make_song" => {
+                add("lyrics", own("lyrics"));
+                add("duration", number("seconds"));
+                add("cover", own("cover"));
+                add("format", own("format"));
+                let words = [
+                    head("run"),
+                    run,
+                    vec!["--".into(), needed("description")?.into()],
+                ]
+                .concat();
+                self.begin(words, text("folder"))
+            }
+            "make_music_video" => {
+                let themes: Vec<&str> = given["themes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                add("themes", (!themes.is_empty()).then(|| themes.join(",")));
+                add("ratio", own("shape"));
+                add("length", number("seconds"));
+                add("quality", own("quality"));
+                let words = [
+                    head("video"),
+                    run,
+                    vec!["--".into(), needed("song")?.into()],
+                ]
+                .concat();
+                self.begin(words, text("folder"))
+            }
+            "draw_artwork" => {
+                add("scene", own("scene"));
+                add("count", number("count"));
+                add("shape", own("shape"));
+                let words = [
+                    head("picture"),
+                    run,
+                    vec![
+                        "--use".into(),
+                        "--output=.".into(),
+                        "--".into(),
+                        needed("song")?.into(),
+                    ],
+                ]
+                .concat();
+                self.begin(words, text("folder"))
+            }
+            "check_work" => self.wait(needed("work")?, WAIT),
+            "list_songs" => self.ask(&[
+                "list",
+                "--json",
+                "--limit",
+                &given["limit"]
+                    .as_u64()
+                    .unwrap_or(20)
+                    .clamp(1, 100)
+                    .to_string(),
+            ]),
+            "show_song" => self.ask(&["show", "--json", "--", needed("song")?]),
+            "status" => self.ask(&["ps", "--json"]),
+            _ => bail!("Unknown tool {name}"),
+        }
+    }
+
+    /// The reply to one message, or none to a notification.
+    pub fn answer(&self, message: &Value) -> Option<Value> {
+        let id = message.get("id").filter(|id| !id.is_null())?;
+        let given = &message["params"];
+        let result = match message["method"].as_str().unwrap_or_default() {
+            "initialize" => {
+                let wanted = given["protocolVersion"].as_str().unwrap_or_default();
+                let version = VERSIONS
+                    .iter()
+                    .find(|version| **version == wanted)
+                    .unwrap_or(&VERSIONS[0]);
+                json!({"protocolVersion": version, "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS,
+                    "serverInfo": {"name": "acemusic", "title": "ACE Music", "version": env!("CARGO_PKG_VERSION")}})
+            }
+            "ping" => json!({}),
+            "tools/list" => json!({"tools": tools()}),
+            "tools/call" => match self.call(
+                given["name"].as_str().unwrap_or_default(),
+                &given["arguments"],
+            ) {
+                Ok(value) => {
+                    json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap()}]})
+                }
+                Err(error) => {
+                    json!({"content": [{"type": "text", "text": format!("{error:#}")}], "isError": true})
+                }
+            },
+            method => {
+                return Some(
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("Method not found: {method}")}}),
+                );
+            }
+        };
+        Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+}
+
+fn say(value: &Value) {
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{value}").and_then(|()| out.flush());
+}
+
+/// Serve until the assistant closes the connection. What is being made then is finished anyway.
+pub fn serve() -> Result<()> {
+    let home = crate::service::home();
+    let music = [home.join("Music"), home.clone()]
+        .into_iter()
+        .find(|folder| folder.is_dir())
+        .unwrap_or(home);
+    let server = Arc::new(Server::new(
+        std::env::current_exe()?,
+        music.join("ACE Music"),
+    ));
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            say(
+                &json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}}),
+            );
+            continue;
+        };
+        let server = server.clone();
+        // A call may wait; others are answered meanwhile.
+        thread::spawn(move || {
+            if let Some(reply) = server.answer(&message) {
+                say(&reply);
+            }
+        });
+    }
+    let works: Vec<Shared> = server.works.lock().unwrap().values().cloned().collect();
+    for work in works {
+        let mut state = work.0.lock().unwrap();
+        while state.result.is_none() {
+            state = work.1.wait(state).unwrap();
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_introduces_itself_and_lists_its_tools() {
+        let server = Server::new("acemusic".into(), std::env::temp_dir());
+        let hello = server.answer(&json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})).unwrap();
+        assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+        let newer = server.answer(&json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2099-01-01"}})).unwrap();
+        assert_eq!(newer["result"]["protocolVersion"], VERSIONS[0]);
+        assert!(
+            server
+                .answer(&json!({"method": "notifications/initialized"}))
+                .is_none()
+        );
+        let list = server
+            .answer(&json!({"id": "a", "method": "tools/list"}))
+            .unwrap();
+        assert_eq!(list["id"], "a");
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(
+            server
+                .answer(&json!({"id": 2, "method": "resources/list"}))
+                .unwrap()["error"]["code"],
+            -32601
+        );
+        for call in [
+            json!({"name": "make_song", "arguments": {}}),
+            json!({"name": "rm"}),
+            json!({"name": "check_work", "arguments": {"work": "x"}}),
+        ] {
+            assert_eq!(
+                server
+                    .answer(&json!({"id": 3, "method": "tools/call", "params": call}))
+                    .unwrap()["result"]["isError"],
+                true
+            );
+        }
+    }
+
+    #[test]
+    fn finished_files_never_replace_the_users() {
+        let root = std::env::temp_dir().join(format!("acemusic-mcp-{:x}", rand::random::<u64>()));
+        let own = root.join(".own");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(root.join("Song.flac"), "theirs").unwrap();
+        fs::write(own.join("Song.flac"), "new").unwrap();
+        fs::write(own.join("a-1.jpg"), "p").unwrap();
+        let mut reply = json!({"file": "Song.flac", "pictures": [{"file": "./a-1.jpg"}]});
+        collect(&own, &root, &mut reply).unwrap();
+        assert_eq!(
+            reply["file"],
+            json!(root.join("Song 2.flac").to_string_lossy())
+        );
+        assert_eq!(
+            reply["pictures"][0]["file"],
+            json!(root.join("a-1.jpg").to_string_lossy())
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("Song.flac")).unwrap(),
+            "theirs"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+}

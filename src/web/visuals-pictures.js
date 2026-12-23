@@ -190,6 +190,45 @@ void main() {
 `,
 };
 
+/** A picture or a frame of a video from outside, as it is: filling the film, or whole over itself blurred. */
+export const MEDIA = LIB + `
+uniform sampler2D uMedia;
+uniform float uWhole,uStill,uSpan;
+// Light that the film look (GRADE) turns back into the picture: its contrast, its display curve, then its shoulder.
+vec3 light(vec2 u,float blur) {
+  vec3 y=blur<0.?texture(uMedia,vec2(u.x,1.-u.y)).rgb:textureLod(uMedia,vec2(u.x,1.-u.y),blur).rgb;
+  float g=dot(y,vec3(.3,.59,.11));
+  y=clamp(mix(vec3(g),y,1./1.04),0.,1.);
+  vec3 k=y;
+  for(int i=0;i<4;i++)k-=(mix(k,k*k*(3.-2.*k),.16)-y)/(.84+.16*6.*k*(1.-k));
+  y=min(pow(clamp(k,0.,1.),vec3(2.2)),vec3(.985));
+  vec3 a=2.35-2.2*y,b=.05-.66*y;
+  return (sqrt(b*b+.64*a*y)-b)/(2.*a);
+}
+vec2 placed(vec2 u,float zoom,bool whole) {
+  vec2 size=vec2(textureSize(uMedia,0));
+  float a=uRes.x/uRes.y,b=size.x/size.y;
+  vec2 q=u-.5;
+  if((a>b)!=whole)q.y*=b/a;
+  else q.x*=a/b;
+  return q/zoom+.5;
+}
+void main() {
+  vec2 u=gl_FragCoord.xy/uRes;
+  // A still picture comes slowly closer or moves away; a video moves by itself.
+  float way=mod(uShot,2.)<.5?uCut/uSpan:1.-uCut/uSpan,zoom=1.+uStill*.07*clamp(way,0.,1.2);
+  if(uWhole<.5) {
+    o=vec4(light(placed(u,zoom,false),-1.),1.);
+    return;
+  }
+  vec2 q=placed(u,1.,true);
+  float wide=log2(float(max(textureSize(uMedia,0).x,textureSize(uMedia,0).y)))-4.5;
+  vec3 c=light(clamp(placed(u,1.15,false),0.,1.),wide)*.32;
+  if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThanEqual(q,vec2(1.))))c=light(q,-1.);
+  o=vec4(c,1.);
+}
+`;
+
 /** Most pictures a film uses; each is a layer of the texture. */
 export const MOST = 8;
 
@@ -197,7 +236,8 @@ export const MOST = 8;
  * The pictures of a song a film shows, in order: the last ones drawn together in a shape
  * near the film's, else all in that shape, else any, else the cover.
  */
-export function choose(pictures, wide, cover) {
+export function choose(drawn, wide, cover) {
+  const pictures = drawn.filter(({kind}) => kind !== "video");
   const shape = ({width, height}) => Math.sign(Math.round(Math.log2(width / height) * 2));
   const fitting = pictures.filter((picture) => shape(picture) === wide);
   const from = fitting.length ? fitting : pictures;
@@ -206,4 +246,11 @@ export function choose(pictures, wide, cover) {
   // The list is newest first; a batch was drawn along the song.
   const chosen = batch.length > 1 ? batch : from;
   return chosen.slice(0, MOST).reverse().map((picture) => picture.url);
+}
+
+/** The song's video clips for a film of this shape, in the order they were made. */
+export function clipsOf(drawn, ratio) {
+  const videos = drawn.filter(({kind}) => kind === "video"), wide = {"16:9": 1, "9:16": -1}[ratio] || 0;
+  const fitting = videos.filter(({width, height}) => Math.sign(width - height) === wide);
+  return (fitting.length ? fitting : videos).toReversed().map(({url, scene, seconds}) => ({url, kind: "video", name: scene || "", seconds}));
 }

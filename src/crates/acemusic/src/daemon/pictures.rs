@@ -1,4 +1,4 @@
-//! Pictures for a song, drawn by a stable-diffusion.cpp process (`acemusic::pictures`).
+//! Pictures and video clips for a song, drawn by a stable-diffusion.cpp process (`acemusic::pictures`).
 //!
 //! The process exists only while it draws and one picture is drawn at a time. Songs come
 //! first: a picture waits while the models work, and when a song, a Studio task or a
@@ -7,14 +7,19 @@
 //!
 //! A song keeps its pictures in `pictures/`, listed in `pictures/pictures.json`. Drawing
 //! never changes the cover; choosing a picture copies it to where an uploaded cover goes.
+//! A clip is kept in the same list with `"kind": "video"`, for the song's music video. It can
+//! also come from an online service (`acemusic::online`), which uses nothing of this computer
+//! and waits for nothing.
 use super::{
     App, api::Reply, new_id, saved_settings, store::now, store::write_json, write_settings,
 };
 use acemusic::{
     fetch::{Cancelled, Progress},
+    online,
     pictures::{self, Drawing, Ready},
 };
 use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -64,6 +69,9 @@ struct Install {
 
 struct Task {
     song: String,
+    video: bool,
+    /// Made by an online service: it does not wait for the models here.
+    online: bool,
     total: usize,
     done: usize,
     part: f64,
@@ -77,8 +85,8 @@ impl Task {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
+            self.part = 0.0;
         }
-        self.part = 0.0;
     }
 }
 
@@ -141,6 +149,8 @@ pub(super) fn valid_action(action: &str) -> bool {
             .strip_prefix('/')
             .and_then(|rest| {
                 rest.strip_suffix(".jpg")
+                    .or_else(|| rest.strip_suffix(".webm"))
+                    .or_else(|| rest.strip_suffix(".mp4"))
                     .or_else(|| rest.strip_suffix("/use"))
                     .or_else(|| rest.strip_suffix("/delete"))
             })
@@ -149,19 +159,40 @@ pub(super) fn valid_action(action: &str) -> bool {
     }
 }
 
+/// The setting that holds the chosen model of each kind.
+fn setting(video: bool) -> &'static str {
+    if video {
+        "video_model"
+    } else {
+        "picture_model"
+    }
+}
+
 /// The model drawings use when a request names none: the chosen one while it can draw, else
 /// the recommended one, else any that can. With none, the recommended one to download.
-fn chosen(models: &Path) -> String {
-    let saved = saved_settings()["picture_model"].as_str().map(String::from);
-    let ready = |id: &str| pictures::ready(id, models).is_ok();
-    if let Some(id) = saved.filter(|id| ready(id)) {
-        return id;
+fn chosen(models: &Path, video: bool) -> String {
+    let saved = saved_settings()[setting(video)].as_str().map(String::from);
+    let ready = pictures::installed(models, video);
+    let has = |id: &str| {
+        ready.iter().any(|found| found == id)
+            || video && online::model(id).is_some_and(online::Model::ready)
+    };
+    let recommended = pictures::recommended(video);
+    match saved.filter(|id| has(id)) {
+        Some(id) => id,
+        None if has(recommended) => recommended.into(),
+        None => ready.into_iter().next().unwrap_or(recommended.into()),
     }
-    if ready(pictures::recommended()) {
-        return pictures::recommended().into();
-    }
-    let any = pictures::installed(models).into_iter().next();
-    any.unwrap_or_else(|| pictures::recommended().into())
+}
+
+/// The file of an entry of a song's list.
+fn file_of(entry: &Value) -> String {
+    let kind = match (&entry["kind"], &entry["format"]) {
+        (kind, format) if kind == "video" && format == "mp4" => "mp4",
+        (kind, _) if kind == "video" => "webm",
+        _ => "jpg",
+    };
+    format!("{}.{kind}", entry["name"].as_str().unwrap_or_default())
 }
 
 /// What this computer can draw with, for the page and the command line.
@@ -190,9 +221,11 @@ pub(super) fn overview(app: &App) -> Result<Value> {
         models.push(
             json!({"id": id, "family": id, "title": model.name, "name": model.name,
             "license": model.license, "steps": model.settings.steps, "tags": [], "own": true,
-            "recommended": false, "download": 0, "installed": true}),
+            "recommended": false, "download": 0, "installed": true,
+            "video": model.settings.clip.map(|clip| pictures::clip_card(&clip))}),
         );
     }
+    models.extend(online::cards());
     let reason = pictures::unsupported();
     let state = app.pictures.0.lock().unwrap();
     Ok(json!({
@@ -202,8 +235,13 @@ pub(super) fn overview(app: &App) -> Result<Value> {
         "versions": pictures::versions(),
         "version": pictures::version(),
         "recommended_version": pictures::catalog().pin,
-        "model": chosen(&root),
+        "model": chosen(&root, false),
+        "video_model": chosen(&root, true),
+        "video_chosen": saved_settings()[setting(true)].is_string(),
         "models": models,
+        "providers": online::providers(),
+        // Clips take too long on a Mac's GPU to suggest gigabytes for them.
+        "slow_video": cfg!(target_os = "macos"),
         "problems": problems,
         "styles": pictures::STYLES,
         "install": state.install.as_ref().map(|install| json!({
@@ -230,7 +268,9 @@ pub(super) fn published() -> Result<Value> {
 }
 
 /// `POST /api/pictures`: `install` fetches a model and `install_version` an engine version,
-/// `cancel` stops either; `model` and `version` choose among the installed ones.
+/// `cancel` stops either; `model` and `version` choose among the installed ones; `provider`
+/// and `key` keep the key of an online provider, an empty key removes it, and `provider` with
+/// `prefer` uses that one first where several have a key.
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     let root = models_root(app)?;
     if data["cancel"] == true {
@@ -245,13 +285,22 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
         start_install(app, id, false, root)?;
     } else if let Some(tag) = data["install_version"].as_str() {
         start_install(app, tag, true, root)?;
+    } else if let Some(provider) = data["provider"].as_str() {
+        if data["prefer"] == true {
+            write_settings(&online::prefer(provider)?)?;
+        } else {
+            online::save_key(provider, data["key"].as_str().context("Give the key")?)?;
+        }
+    } else if let Some(model) = data["model"].as_str().and_then(online::model) {
+        model.check()?;
+        write_settings(&json!({setting(true): model.id}))?;
     } else if let Some(id) = data["model"].as_str() {
-        pictures::ready(id, &root)?;
-        write_settings(&json!({"picture_model": id}))?;
+        let video = pictures::ready(id, &root)?.settings.clip.is_some();
+        write_settings(&json!({setting(video): id}))?;
     } else if let Some(id) = data["version"].as_str() {
         pictures::use_version(id)?;
     } else {
-        bail!("Give install, install_version, cancel, model or version");
+        bail!("Give install, install_version, cancel, model, version, or provider and key");
     }
     overview(app)
 }
@@ -292,7 +341,8 @@ fn start_install(app: &Arc<App>, id: &str, engine: bool, root: PathBuf) -> Resul
         };
         if result.is_ok()
             && !engine
-            && let Err(error) = write_settings(&json!({"picture_model": id}))
+            && let Err(error) = pictures::model(&id)
+                .and_then(|model| write_settings(&json!({setting(model.video()): id})))
         {
             eprintln!("Could not save the picture model: {error:#}");
         }
@@ -314,6 +364,37 @@ fn list(folder: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// A song's drawn pictures for the library, those asked for together in one entry.
+pub(super) fn drawn(directory: &Path, id: &str) -> Vec<Value> {
+    let mut entries: Vec<Value> = vec![];
+    for picture in list(&directory.join(FOLDER)) {
+        let Some(name) = picture["name"].as_str() else {
+            continue;
+        };
+        let one = json!({"name": name, "url": format!("/api/sessions/{id}/pictures/{}", file_of(&picture))});
+        let media = if picture["kind"] == "video" {
+            "video"
+        } else {
+            "image"
+        };
+        let batch = picture["batch"].as_str().unwrap_or(name);
+        if let Some(entry) = entries.iter_mut().find(|entry| entry["batch"] == batch) {
+            entry["pictures"].as_array_mut().unwrap().push(one);
+            continue;
+        }
+        let model = picture["model"].as_str().unwrap_or_default();
+        let known = online::model(model).map_or_else(
+            || pictures::model(model).map_or(model.to_owned(), |model| model.name()),
+            |model| model.title.clone(),
+        );
+        entries.push(
+            json!({"media": media, "batch": batch, "pictures": [one], "caption": picture["scene"],
+            "style": picture["style"], "model": model, "model_name": known, "updated": picture["created"]}),
+        );
+    }
+    entries
+}
+
 /// The song's pictures, the running drawing and a suggestion for the next one.
 fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
     let job = app.store.lock().unwrap().get(id)?;
@@ -325,8 +406,7 @@ fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
     let scene = pictures::suggest(&title, words("caption"), words("lyrics"), turn);
     let mut drawn = list(&app.root.join(id).join(FOLDER));
     for picture in &mut drawn {
-        let name = picture["name"].as_str().unwrap_or_default();
-        picture["url"] = json!(format!("/api/sessions/{id}/pictures/{name}.jpg"));
+        picture["url"] = json!(format!("/api/sessions/{id}/pictures/{}", file_of(picture)));
     }
     let mut value = json!({
         "suggestion": {
@@ -340,13 +420,14 @@ fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
     });
     let state = app.pictures.0.lock().unwrap();
     if let Some(task) = state.drawing.as_ref().filter(|task| task.song == id) {
-        value["status"] = json!(if task.child.is_some() {
+        value["status"] = json!(if task.online || task.child.is_some() {
             "drawing"
         } else {
             "waiting"
         });
         value["done"] = json!(task.done);
         value["total"] = json!(task.total);
+        value["kind"] = json!(if task.video { "video" } else { "image" });
         value["progress"] = json!((task.done as f64 + task.part) / task.total as f64);
     } else if let Some((_, error)) = state.failed.as_ref().filter(|(song, _)| song == id) {
         value["error"] = json!(error);
@@ -368,12 +449,16 @@ pub(super) fn route(
         .unwrap_or_default()
         .trim_start_matches('/');
     if method == "GET" {
-        if let Some(name) = rest.strip_suffix(".jpg") {
-            let path = folder.join(format!("{name}.jpg"));
+        if !rest.is_empty() {
+            let path = folder.join(rest);
             ensure!(path.is_file(), "Not found");
-            return Ok(Reply::file(path, "image/jpeg", false));
+            let kind = match rest.rsplit('.').next() {
+                Some("webm") => "video/webm",
+                Some("mp4") => "video/mp4",
+                _ => "image/jpeg",
+            };
+            return Ok(Reply::file(path, kind, false));
         }
-        ensure!(rest.is_empty(), "Not found");
         return Reply::json(song_state(app, id, turn)?);
     }
     // Every change below is for a song of the library.
@@ -393,7 +478,9 @@ pub(super) fn route(
             let mut drawn = list(&folder);
             drawn.retain(|picture| picture["name"] != name);
             write_json(&folder.join(LIST), &drawn)?;
-            let _ = fs::remove_file(folder.join(format!("{name}.jpg")));
+            for kind in ["jpg", "webm", "mp4"] {
+                let _ = fs::remove_file(folder.join(format!("{name}.{kind}")));
+            }
         }
         _ => bail!("Not found"),
     }
@@ -404,26 +491,139 @@ pub(super) fn route(
 struct Plan {
     scene: String,
     prompt: String,
+    image: Option<PathBuf>,
+    size: (u32, u32),
     seed: u32,
+}
+
+/// What draws a request: a model on this computer, or one of an online service.
+enum Maker {
+    Here(Ready),
+    Online(&'static online::Model),
+}
+
+impl Maker {
+    /// How long its clips are, unless another length is asked for.
+    fn seconds(&self) -> Option<f64> {
+        match self {
+            Self::Here(ready) => ready.settings.clip.map(|clip| clip.seconds()),
+            Self::Online(model) => Some(model.seconds.into()),
+        }
+    }
+}
+
+/// A picture that clips begin or end with: one of the song's, or one sent with the request.
+struct Frame {
+    path: PathBuf,
+    scene: String,
+    size: (u32, u32),
+    /// What was sent, kept as a file only while the clips are made.
+    sent: Option<Vec<u8>>,
+}
+
+const SENT: &str = "data:image/jpeg;base64,";
+
+impl Frame {
+    fn read(folder: &Path, drawn: &[Value], given: &Value) -> Result<Self> {
+        let given = given.as_str().context("Name a picture of this song")?;
+        // As large as a clip of 720 dots.
+        let clip = |w: u32, h: u32| {
+            let scale = 720.0 / f64::from(w.min(h).max(1));
+            ((f64::from(w) * scale) as u32, (f64::from(h) * scale) as u32)
+        };
+        if let Some(text) = given.strip_prefix(SENT) {
+            let bytes = BASE64_STANDARD
+                .decode(text)
+                .ok()
+                .and_then(|bytes| Some((jpeg_size(&bytes)?, bytes)));
+            let ((w, h), bytes) = bytes.context("The picture must be a JPEG file")?;
+            return Ok(Self {
+                path: folder.join(format!("{}.sent.jpg", &new_id()[..12])),
+                scene: "The scene in the picture comes to life".into(),
+                size: clip(w, h),
+                sent: Some(bytes),
+            });
+        }
+        let picture = drawn
+            .iter()
+            .find(|one| one["name"] == given && one["kind"] != "video")
+            .context("This song has no such picture")?;
+        let path = folder.join(file_of(picture));
+        ensure!(path.is_file(), "This song has no such picture");
+        let side = |key: &str| picture[key].as_u64().unwrap_or(1024) as u32;
+        Ok(Self {
+            path,
+            scene: picture["scene"].as_str().unwrap_or_default().to_owned(),
+            size: clip(side("width"), side("height")),
+            sent: None,
+        })
+    }
+}
+
+/// Width and height of a JPEG file, from its frame header.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut rest = bytes.strip_prefix(&[0xff, 0xd8])?;
+    loop {
+        let (&mark, &kind) = (rest.first()?, rest.get(1)?);
+        if mark != 0xff {
+            return None;
+        }
+        if kind == 0xff {
+            rest = &rest[1..];
+            continue;
+        }
+        let two = |at: usize| Some(u32::from(*rest.get(at)?) << 8 | u32::from(*rest.get(at + 1)?));
+        if matches!(kind, 0xc0..=0xcf) && !matches!(kind, 0xc4 | 0xc8 | 0xcc) {
+            return Some((two(7)?, two(5)?)).filter(|(w, h)| *w > 0 && *h > 0);
+        }
+        rest = rest.get(2 + two(2)? as usize..)?;
+    }
 }
 
 fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     let root = models_root(app)?;
     let job = app.store.lock().unwrap().get(id)?;
     let words = |key: &str| job.options[key].as_str().unwrap_or_default();
+    let video = match &data["kind"] {
+        Value::Null => false,
+        kind if kind == "image" => false,
+        kind if kind == "video" => true,
+        _ => bail!("kind must be image or video"),
+    };
     let model = match &data["model"] {
-        Value::Null => chosen(&root),
+        Value::Null => chosen(&root, video),
         value => value
             .as_str()
             .context("model must be the ID of a picture model")?
             .to_owned(),
     };
-    if let Some(reason) = pictures::unsupported() {
-        bail!(reason);
-    }
-    let ready = pictures::ready(&model, &root)?;
+    let maker = match online::model(&model) {
+        Some(model) => {
+            model.check()?;
+            Maker::Online(model)
+        }
+        None => {
+            if let Some(reason) = pictures::unsupported() {
+                bail!(reason);
+            }
+            Maker::Here(pictures::ready(&model, &root)?)
+        }
+    };
+    let (name, makes_video) = match &maker {
+        Maker::Here(ready) => (ready.name.clone(), ready.settings.clip.is_some()),
+        Maker::Online(model) => (model.title.clone(), true),
+    };
     ensure!(
-        pictures::engine().is_some(),
+        makes_video == video,
+        "{name} makes {}",
+        if video {
+            "pictures, not video"
+        } else {
+            "video, not pictures"
+        }
+    );
+    ensure!(
+        matches!(maker, Maker::Online(_)) || pictures::engine().is_some(),
         "Install the picture engine first"
     );
     let style = data["style"]
@@ -441,14 +641,61 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             .filter(|count| (1..=8).contains(count))
             .context("count must be a number from 1 to 8")?,
     } as usize;
-    let (width, height) = match data["shape"].as_str().unwrap_or("square") {
-        "square" => (1024, 1024),
-        "wide" => (1280, 720),
-        "tall" => (720, 1280),
+    let usual = if video { "wide" } else { "square" };
+    let (shape, width, height) = match data["shape"].as_str().unwrap_or(usual) {
+        "square" => (0, 1024, 1024),
+        "wide" => (1, 1280, 720),
+        "tall" => (-1, 720, 1280),
         other => bail!("Unknown shape: {other}"),
     };
-    let square = width == height;
-    let (width, height) = ready.fit(width, height);
+    let (width, height) = match &maker {
+        // With pictures to begin with, each clip takes the shape of its own.
+        Maker::Online(model) if data["from"].is_null() => model.fit(shape)?,
+        Maker::Online(_) => (width, height),
+        Maker::Here(ready) => match ready.settings.clip {
+            Some(clip) => clip.fit(shape),
+            None => ready.fit(width, height),
+        },
+    };
+    let seconds = match (&data["seconds"], &maker) {
+        (Value::Null, _) => maker.seconds(),
+        (value, Maker::Online(model)) => Some(
+            value
+                .as_u64()
+                .filter(|&seconds| model.lengths.iter().any(|&one| u64::from(one) == seconds))
+                .with_context(|| {
+                    let lengths: Vec<_> = model.lengths.iter().map(u32::to_string).collect();
+                    format!("{name} makes clips of {} seconds", lengths.join(", "))
+                })? as f64,
+        ),
+        _ => bail!("{name} makes clips of one length"),
+    };
+    // Pictures that the clips begin with, one after the other, and one they all end with.
+    let folder = app.root.join(id).join(FOLDER);
+    let drawn = list(&folder);
+    let begin: Vec<Frame> = match &data["from"] {
+        Value::Null => vec![],
+        from => {
+            ensure!(video, "Only a video begins with a picture");
+            from.as_array()
+                .filter(|names| (1..=8).contains(&names.len()))
+                .context("from must list 1 to 8 pictures of this song")?
+                .iter()
+                .map(|given| Frame::read(&folder, &drawn, given))
+                .collect::<Result<_>>()?
+        }
+    };
+    let last = match &data["last"] {
+        Value::Null => None,
+        given => {
+            ensure!(
+                matches!(&maker, Maker::Online(model) if model.last()),
+                "{name} cannot end with a picture"
+            );
+            ensure!(!begin.is_empty(), "Choose a picture to begin with too");
+            Some(Frame::read(&folder, &drawn, given)?)
+        }
+    };
     let described: String = data["scene"]
         .as_str()
         .unwrap_or_default()
@@ -456,9 +703,16 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     ensure!(
-        described.chars().count() <= 600,
-        "Describe the picture in 600 characters or fewer"
+        described.chars().count() <= if video { 2000 } else { 600 },
+        "Describe the {} in {} characters or fewer",
+        if video { "video" } else { "picture" },
+        if video { 2000 } else { 600 }
     );
+    // How a video is to look, for scenes that are chosen from the song.
+    let look = data["look"].as_str().unwrap_or_default().trim().to_owned();
+    ensure!(look.chars().count() <= 2000, "look is too long");
+    // A video somebody described is made of those words alone, unless they name a style too.
+    let verbatim = video && !described.trim().is_empty() && data["style"].is_null();
     let title = job.public()["song"]["title"]
         .as_str()
         .unwrap_or_default()
@@ -467,7 +721,11 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     // Square pictures are covers to choose from. The other shapes are for a music video and
     // follow the song.
     let scenes: Vec<String> = match described.trim() {
-        "" if square => (0..count)
+        "" if !begin.is_empty() => {
+            let scenes = begin.iter().map(|frame| frame.scene.clone());
+            scenes.cycle().take(count).collect()
+        }
+        "" if shape == 0 && !video => (0..count)
             .map(|turn| pictures::suggest(&title, words("caption"), words("lyrics"), turn))
             .map(|scene| scene.en.clone())
             .collect(),
@@ -483,8 +741,21 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         .enumerate()
         .map(|(index, scene)| {
             Plan {
-                prompt: pictures::compose(&style, &scene, words("caption"))
-                    .expect("the style was checked"),
+                prompt: match video {
+                    true if !verbatim && !look.is_empty() => Some(format!(
+                        "{}. {look}",
+                        scene.trim().trim_end_matches(['.', '。'])
+                    )),
+                    true if verbatim => Some(scene.trim().to_owned()),
+                    true => pictures::compose_clip(&style, &scene, words("caption"), index),
+                    false => pictures::compose(&style, &scene, words("caption")),
+                }
+                .expect("the style was checked"),
+                image: (!begin.is_empty()).then(|| begin[index % begin.len()].path.clone()),
+                size: match (&maker, begin.is_empty()) {
+                    (Maker::Online(_), false) => begin[index % begin.len()].size,
+                    _ => (width, height),
+                },
                 scene,
                 // 31 bits, which the engine reads as a positive number.
                 seed: seed.map_or_else(rand::random::<u32>, |seed| seed.wrapping_add(index as u32))
@@ -501,6 +772,8 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         state.failed = None;
         state.drawing = Some(Task {
             song: id.into(),
+            video,
+            online: matches!(maker, Maker::Online(_)),
             total: count,
             done: 0,
             part: 0.0,
@@ -516,48 +789,61 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         let folder = app.root.join(&song).join(FOLDER);
         let result = (|| -> Result<()> {
             fs::create_dir_all(&folder)?;
-            let mut ready = ready;
+            for frame in begin.iter().chain(&last) {
+                if let Some(bytes) = &frame.sent {
+                    fs::write(&frame.path, bytes)?;
+                }
+            }
+            let mut maker = maker;
             while let Some(plan) = plans.pop_front() {
                 let name = new_id()[..12].to_owned();
-                let output = folder.join(format!("{name}.part.jpg"));
-                let once = |model: &Ready| {
-                    draw(
-                        &app,
-                        &Drawing {
-                            model,
+                let kind = match (&maker, video) {
+                    (Maker::Online(_), _) => "mp4",
+                    (_, true) => "webm",
+                    (_, false) => "jpg",
+                };
+                let output = folder.join(format!("{name}.part.{kind}"));
+                let drawn = match &mut maker {
+                    Maker::Online(model) => online::make(
+                        model,
+                        &online::Request {
                             prompt: &plan.prompt,
-                            width,
-                            height,
-                            seed: plan.seed,
+                            // A clip that begins with a picture takes the picture's shape.
+                            shape: match plan.image {
+                                Some(_) => (plan.size.0 as i64 - plan.size.1 as i64).signum() as i8,
+                                None => shape,
+                            },
+                            seconds: seconds.unwrap_or_default() as u32,
+                            image: plan.image.as_deref(),
+                            last: last.as_ref().map(|frame| frame.path.as_path()),
                             output: &output,
                         },
-                    )
+                        |part| {
+                            let mut state = app.pictures.0.lock().unwrap();
+                            let Some(task) = &mut state.drawing else {
+                                return false;
+                            };
+                            task.part = part;
+                            !task.cancelled && !app.closing.load(Ordering::Acquire)
+                        },
+                    ),
+                    Maker::Here(ready) => draw_here(&app, ready, &plan, &output),
                 };
-                let mut drawn = once(&ready);
-                // This GPU overflowed: the rest of the pictures are drawn with the guard.
-                if matches!(drawn, Ok(true))
-                    && pictures::blank(&output, width, height)
-                    && let Some(guarded) = ready.guarded()
-                {
-                    eprintln!(
-                        "{} drew an empty picture; drawing it again with smaller intermediate values",
-                        ready.name
-                    );
-                    ready = guarded;
-                    drawn = once(&ready);
-                }
                 if !matches!(drawn, Ok(true)) {
                     let _ = fs::remove_file(&output);
                     return drawn.map(|_| ());
                 }
                 let _admission = app.admission.lock().unwrap();
-                fs::rename(&output, folder.join(format!("{name}.jpg")))?;
+                fs::rename(&output, folder.join(format!("{name}.{kind}")))?;
                 let mut drawn = list(&folder);
-                drawn.insert(
-                    0,
-                    json!({"name": name, "scene": plan.scene, "style": style, "model": model,
-                        "seed": plan.seed, "batch": batch, "width": width, "height": height, "created": now()}),
-                );
+                let mut entry = json!({"name": name, "scene": plan.scene, "style": (!verbatim && look.is_empty()).then_some(&style), "model": model,
+                    "seed": plan.seed, "batch": batch, "width": plan.size.0, "height": plan.size.1, "created": now()});
+                if let Some(seconds) = seconds {
+                    entry["kind"] = json!("video");
+                    entry["format"] = json!(kind);
+                    entry["seconds"] = json!(seconds);
+                }
+                drawn.insert(0, entry);
                 write_json(&folder.join(LIST), &drawn)?;
                 if let Some(task) = &mut app.pictures.0.lock().unwrap().drawing {
                     task.done += 1;
@@ -566,6 +852,9 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             }
             Ok(())
         })();
+        for frame in begin.iter().chain(&last).filter(|one| one.sent.is_some()) {
+            let _ = fs::remove_file(&frame.path);
+        }
         let mut state = app.pictures.0.lock().unwrap();
         state.drawing = None;
         if let Err(error) = result {
@@ -574,6 +863,39 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Draw one picture of a request. The model keeps the guard it turned out to need.
+fn draw_here(app: &App, ready: &mut Ready, plan: &Plan, output: &Path) -> Result<bool> {
+    let (width, height) = plan.size;
+    let once = |model: &Ready| {
+        draw(
+            app,
+            &Drawing {
+                model,
+                prompt: &plan.prompt,
+                width,
+                height,
+                seed: plan.seed,
+                image: plan.image.as_deref(),
+                output,
+            },
+        )
+    };
+    let drawn = once(ready);
+    // This GPU overflowed: the rest of the pictures are drawn with the guard.
+    if matches!(drawn, Ok(true))
+        && pictures::blank(output, width, height)
+        && let Some(guarded) = ready.guarded()
+    {
+        eprintln!(
+            "{} drew an empty picture; drawing it again with smaller intermediate values",
+            ready.name
+        );
+        *ready = guarded;
+        return once(ready);
+    }
+    drawn
 }
 
 /// Whether nothing that comes first is using the models.
@@ -587,7 +909,8 @@ fn idle(app: &App) -> bool {
 
 /// Draw one picture, as often as it takes. False when the request was cancelled.
 fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
-    let steps = drawing.model.settings.steps;
+    let settings = &drawing.model.settings;
+    let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
         // Free memory is read right before each start: a song may have changed it.
         let hardware = idle(app).then(acemusic::hardware::detect);
@@ -618,7 +941,7 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
             std::thread::sleep(Duration::from_millis(200));
             continue;
         };
-        let errors = follow(app, output, steps);
+        let errors = follow(app, output, steps, video);
         let child = {
             let mut state = app.pictures.0.lock().unwrap();
             state.drawing.as_mut().and_then(|task| task.child.take())
@@ -632,22 +955,51 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
             return Ok(true);
         }
         bail!(
-            "The picture could not be drawn: {}",
+            "The {} could not be drawn: {}",
+            if video { "video" } else { "picture" },
             errors.unwrap_or_else(|| status.to_string())
         );
     }
 }
 
+/// How much of the work the bars drawn so far stand for. Reading the text and the last
+/// decoding take a share too: for a picture a small one, for a clip about half.
+struct Share {
+    steps: u32,
+    video: bool,
+    sampled: bool,
+}
+
+impl Share {
+    fn of(&mut self, line: &str) -> Option<f64> {
+        if line.contains("sample completed") {
+            self.sampled = true;
+        }
+        let (done, total) = pictures::bar(line)?;
+        let part = f64::from(done) / f64::from(total);
+        match (self.video, self.sampled) {
+            (false, _) => (total == self.steps).then_some(0.15 + 0.7 * part),
+            (true, false) => (total == self.steps).then_some(0.05 + 0.4 * part),
+            (true, true) => Some(0.45 + 0.53 * part),
+        }
+    }
+}
+
 /// Read the process's output to its end, keeping the page's progress and the last error.
-fn follow(app: &App, mut output: ChildStdout, steps: u32) -> Option<String> {
+fn follow(app: &App, mut output: ChildStdout, steps: u32, video: bool) -> Option<String> {
+    let mut share = Share {
+        steps,
+        video,
+        sampled: false,
+    };
     let mut error = None;
     let mut line = Vec::new();
-    let mut done = None;
     let mut buffer = [0; 4096];
     while let Ok(count) = output.read(&mut buffer) {
         if count == 0 {
             break;
         }
+        let mut part = None;
         for &byte in &buffer[..count] {
             // Progress bars redraw one line. A bar can arrive without its end, so what is
             // held is also looked at after every read.
@@ -657,18 +1009,18 @@ fn follow(app: &App, mut output: ChildStdout, steps: u32) -> Option<String> {
                     let message = message.split(" --- ").next().unwrap_or(message);
                     error = Some(message.chars().take(300).collect());
                 }
-                done = pictures::step(&text, steps).or(done);
+                part = share.of(&text).or(part);
                 line.clear();
             } else if line.len() < 4096 {
                 line.push(byte);
             }
         }
-        done = pictures::step(&String::from_utf8_lossy(&line), steps).or(done);
-        if let Some(done) = done
+        part = share.of(&String::from_utf8_lossy(&line)).or(part);
+        if let Some(part) = part
             && let Some(task) = &mut app.pictures.0.lock().unwrap().drawing
         {
-            // Reading the text and the last decoding take a share of the time too.
-            task.part = 0.15 + 0.7 * f64::from(done) / f64::from(steps);
+            // A second pass over the noise begins its bar again; the page's never goes back.
+            task.part = task.part.max(part);
         }
     }
     error
@@ -679,12 +1031,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_clip_spends_half_its_time_after_the_steps() {
+        let mut clip = Share {
+            steps: 3,
+            video: true,
+            sampled: false,
+        };
+        assert_eq!(clip.of("  |==>   | 40/825 - 3.24it/s"), None);
+        assert_eq!(clip.of("  |==>   | 3/3 - 3.24it/s").unwrap(), 0.05 + 0.4);
+        assert_eq!(clip.of("[I] sample completed in 5.43 s"), None);
+        assert_eq!(clip.of("  |==>   | 9/18 - 1.1s/it").unwrap(), 0.45 + 0.265);
+        let mut picture = Share {
+            steps: 4,
+            video: false,
+            sampled: false,
+        };
+        assert_eq!(picture.of("  |==>   | 4/4 - 3.24it/s").unwrap(), 0.15 + 0.7);
+    }
+
+    #[test]
+    fn a_sent_picture_tells_its_size() {
+        // Start, an application part of 4 bytes, then the frame header: 8 bits, 720 by 1280.
+        let bytes = [
+            0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc2, 0, 17, 8, 2, 0xd0, 5, 0, 3,
+        ];
+        assert_eq!(jpeg_size(&bytes), Some((1280, 720)));
+        for end in 0..15 {
+            assert_eq!(jpeg_size(&bytes[..end]), None);
+        }
+        assert_eq!(jpeg_size(b"\x89PNG\r\n"), None);
+        assert_eq!(jpeg_size(&[0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff]), None);
+    }
+
+    #[test]
     fn only_known_picture_routes_exist() {
         for action in [
             "pictures",
             "pictures/cancel",
             "pictures/original",
             "pictures/0123456789ab.jpg",
+            "pictures/0123456789ab.webm",
+            "pictures/0123456789ab.mp4",
             "pictures/0123456789ab/use",
             "pictures/0123456789ab/delete",
         ] {

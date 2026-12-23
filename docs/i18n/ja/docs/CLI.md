@@ -20,6 +20,7 @@
 - [カバー曲](#covers)
 - [ステム](#stems)
 - [アートワーク](#artwork)
+- [ミュージックビデオ](#music-videos)
 - [サービス](#the-service)
 - [モデルとこのコンピューター](#models-and-this-computer)
 - [速度を測定する](#measure-speed)
@@ -276,9 +277,26 @@ acemusic picture --engines                             # installed and newest sd
 acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-`--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
+`--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。`--video` を付けると、代わりに動画モデルで[動画クリップ](APP.md#video-clips-made-by-a-model)を生成します。比率を省くと横長です。`--from 名前` は曲の絵を動かします。**設定** › **プロバイダー** でキーを入力するか、サービスを起動する環境に設定しておけば、`--model` で `seedance-26-flash` などの[オンラインモデル](APP.md#video-models-of-an-online-service)も使えます。料金はあなたのアカウントに請求されます。`--seconds` は 1 本の長さ、`--last 名前` は最後の画像を指定します。`--scene` だけを書いて `--style` を省いたクリップは、書いた文だけから生成されます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
+
+<a id="music-videos"></a>
+
+## ミュージックビデオ
+
+`video` は、完成した曲のミュージックビデオを作ります。映像はページと同じく曲の音から描かれます。テーマは[ミュージックビデオ](APP.md#music-videos)をご覧ください。
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
+```
+
+`--themes` を付けない場合は、ページで編集した内容を使い、編集がなければテーマを自動で選びます。映像は Chrome、Edge、Chromium、Brave のいずれかがウィンドウを出さずに描きます。どれも入っていない場合は普段のブラウザーが開くので、完成するまで閉じないでください。
 
 <a id="the-service"></a>
 
@@ -406,6 +424,8 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | 130 | Ctrl-C で中断されました。 |
 
 出力の仕様の全容は [CLI ワークフロー](../skills/acemusic/references/workflows.md) に記載されています。リポジトリには、コーディングエージェントにこれらのコマンドを教える[エージェントスキル](../skills/acemusic/guide.md) も含まれています。
+
+**設定** › **AI アシスタント**では、このスキルをワンクリックで ChatGPT、Claude、Cursor、Gemini CLI に追加できます。`acemusic mcp` は、MCP に対応したアシスタントに同じコマンドをツールとして提供します。
 
 <a id="without-the-service"></a>
 

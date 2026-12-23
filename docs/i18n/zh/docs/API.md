@@ -92,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 用于确认该端口上运行的是本服务，区分占用同一端口的其他程序。
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` 标识服务由哪份源码构建；同一版本的两次不同构建，值也不同。
 
 ### `GET /api/info`
 
@@ -153,6 +155,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `GET /api/logs`
+
+返回服务日志的末尾，也就是 **设置** › **日志与反馈** 里显示的内容。加上 `errors=1` 时只返回报错的行。每一行都会先去掉用户名、个人文件夹、邮箱地址和密钥。
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+服务在终端里运行时，日志显示在终端中，`available` 为 false。`GET /api/logs/export` 把服务、安装程序和模型进程更完整的日志合成一个文本文件返回，处理方式相同。用 `--tunnel` 启动的服务没有这两个接口。
 
 ### `GET /api/service/config`
 
@@ -400,15 +416,15 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 ## 图片
 
-由画图模型通过 stable-diffusion.cpp 画出的封面。一次只画一张，音乐模型工作时不画。
+由模型通过 stable-diffusion.cpp 画出的封面和生成的视频片段。一次只做一张或一段，音乐模型工作时不画。
 
 | 请求 | 作用 |
 | --- | --- |
-| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`）、`problems`（用不了的自定义配方及原因）、`styles`、选中的 `model`、带进度的 `install`、已安装的引擎版本 `versions`、正在使用的 `version` 和推荐的 `recommended_version`、`supported`，没有可用引擎时还有原因 `reason` |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`；视频模型还有 `video`，含 `width`、`height` 和 `seconds`；在线模型还有 `online`（为 true 表示[在线 Provider](APP.md#video-models-of-an-online-service) 的模型，并带有将要使用的 `provider`、表示能否指定尾帧的 `last`，以及 `video` 里的可选时长 `lengths`））、`providers`（每家的 `models`，`key` 表示有没有 Key，`preferred` 表示优先使用；不会返回 Key 本身）、`problems`（用不了的自定义配方及原因）、`styles`、选中的 `model` 和 `video_model`、带进度的 `install`、已安装的引擎版本 `versions`、正在使用的 `version` 和推荐的 `recommended_version`、`supported`，没有可用引擎时还有原因 `reason` |
 | `GET /api/pictures/versions` | 适合这台电脑的最新引擎版本：`version`、`published`、`size`、`installed`。会访问 GitHub |
-| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 下载模型或引擎版本、停止下载，或选择已安装的 |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | 下载模型或引擎版本、停止下载、选择已安装的，或保存 Provider 的 Key（空 Key 表示删除）。`{"provider": ID, "prefer": true}` 表示优先使用这一家 |
 | `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall` |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall`。`"kind": "video"` 时由视频模型生成片段：本机为 WebM，在线为 MP4。`from` 列出作为首帧的图片，`last` 是尾帧，写这首歌的图片名称，或 `data:image/jpeg;base64,` 地址。`seconds` 取模型 `lengths` 中的一个。只有 `scene`、没有 `style` 时按原文使用；`look` 只写画面风格，具体画面仍按歌曲来选 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
 | `POST /api/sessions/{id}/pictures/original` | 恢复歌曲自带的封面 |
 | `POST /api/sessions/{id}/pictures/cancel` | 停止画图，已画好的图保留 |
@@ -427,6 +443,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 丢弃未完成的视频，之前导出的保留 |
 | `GET /api/sessions/{id}/video` | 最近一次导出的 MP4 文件 |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`，其中 `bytes` 是文件的字节数；没有时为 `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | 同时返回 `making`，即 `acemusic video` 所要视频的进度：`done`（0 到 1）、`finished` 或 `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`，网页上的剪辑；没有时为 `null`。用 `POST` 保存 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 添加视频里要用的图片或视频，和视频本身一样分段发送；`finish=N` 表示完成，`cancel=1` 放弃，`remove=1` 删除 |
+| `GET /api/sessions/{id}/video/media` | 已添加的文件；带 `?file=NAME` 时返回其中一个 |
 
 <a id="stems"></a>
 
@@ -619,6 +639,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 服务启动后还没检查过时 `checked` 为 false；`latest`、`available`、`notes`、`url` 和 `error` 随检查结果一起返回。`POST` 保存 `auto`（启动时检查；`settings.json` 中的 `check_updates`）、`auto_download`（桌面客户端发现新版本时自己下载；`auto_download_updates`，默认关闭）和 `skip`（不再提示的版本，或 `null`；`skipped_update`），带 `"check": true` 时立即检查：读取 Release 的 `latest.json`，没有时使用 GitHub 的 latest-release API。请求不携带这台电脑的任何信息。`ACEMUSIC_UPDATE_URL` 可指定其他清单，用于测试或镜像。
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/assistants` | 这台电脑上找到的助手：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` 为它装上 skill，`false` 则拿掉 |
 
 <a id="performance-profile"></a>
 

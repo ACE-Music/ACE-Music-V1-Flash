@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), changes the singer's voice or clones a voice from a recording, draws cover art for a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, to change or clone the voice in a song, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
+description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), changes the singer's voice or clones a voice from a recording, draws cover art for a song, makes a music video (MP4) of a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, to make a music video, to change or clone the voice in a song, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
 metadata:
   version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -9,6 +9,8 @@ metadata:
 # ACE Music: make songs with the `acemusic` command
 
 `acemusic` is a client of a local service that keeps the music models loaded, as `ollama` is. `service start` explicitly starts in the background and waits for ready models. `run` and `resume` can start the local service automatically; `ps`, `pause`, `stop` and `service stop` never start it. Built-in examples work offline. The first start loads the models (tens of seconds to minutes). Results go to standard output, progress to standard error, and `--json` prints one JSON result. Operational failures exit with 1 and print `Error: …` on standard error; argument errors exit with 2.
+
+A song or a video takes from under a minute to several minutes: give the command a long timeout or run it in the background, and wait for its result. It talks to 127.0.0.1 and may start the service, so in a sandbox that blocks either, ask to run it outside. No screen or mouse control is needed.
 
 ## Before the first song
 
@@ -84,7 +86,21 @@ To sing new words on the same melody, post `{"model": "soulx-svs", "reference": 
 
 `acemusic picture ID -o covers/ --use --json` draws four pictures with an image model on this computer, saves them and makes the first one the song's cover. `acemusic picture --list` shows some sixty image models, their licenses and the styles; `acemusic picture --install flux2-klein` downloads one (5.3 GB), so ask the user first. Style and scene are chosen from the song; to decide yourself, look at the lyrics and pass `--style` and `--scene "what to draw, in English"`. Describe one clear subject and leave out words to be written on the picture, which come out misspelled. `--shape wide` or `tall` is for music videos. Pictures wait while a song is made.
 
-Spin (new songs one after another) and music videos are made in the web page; there is no command for them.
+## Make a music video
+
+```sh
+acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
+```
+
+The picture is drawn from the song's own sound; it needs no model. `acemusic video --list` prints the themes. They appear in the order given and change where the song's sections do; choose two to five that suit the song. Without `--themes`, the cuts the user made on the page are used, or themes are chosen. `still`, `gallery` and `blocks` show the song's own pictures: draw some first with `acemusic picture ID --shape wide` (`tall` for 9:16).
+
+For a film of generated scenes instead, a video model makes clips of five seconds: `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`, then `acemusic video ID --clips`. `--from NAME` sets a picture of the song in motion. It needs a video model: `acemusic picture --install fastwan-5b` downloads 10.5 GB, so ask the user first. A model that `--list` shows as online needs the user's API key, entered in Settings › Providers, and charges their account for every clip: use one only when they agreed to that, and never ask them to paste a key into the chat. `--seconds N` sets the length of its clips. A clip takes about half a minute on a data-center GPU and many minutes on a small one.
+
+- `--ratio` is `16:9`, `9:16` or `1:1`; `--length` 15, 30 or 60 takes the best part of the song, 0 the whole song; `--quality` is 720, 1080 or 2160 lines; `--fps` 30 or 60.
+- Chrome, Edge, Chromium or Brave draws it without a window. When none is installed, the usual browser opens and has to stay open until the video is done.
+- The JSON has `file` and `bytes`. The film also stays with the song in the library. To cut it by hand, the user opens the song's music video on the page.
+
+Spin (new songs one after another) runs in the web page; there is no command for it.
 
 ## Change or reuse songs
 
