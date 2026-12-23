@@ -335,7 +335,7 @@ fn model_source(command: Command) -> Command {
         ))
         .arg(flag(
             "audio-encoder",
-            "Include the audio encoder for uploaded songs and the BF16 language model",
+            "Include the audio encoder for uploaded songs and the BF16 language model (research, learning and personal use only)",
         ))
         .arg(text(
             "models",

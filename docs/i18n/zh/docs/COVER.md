@@ -74,4 +74,4 @@ acemusic rerender SONG_ID -o again.flac
 - 编码器在 Apple 芯片上使用 MLX，在其他设备上使用 PyTorch。对同一首 60 秒的歌曲，两者有 96.1% 的帧给出相同的 token。在 16 GB 内存的 M1 MacBook Air 上，编码 61.4 秒的歌曲用了 86.0 秒。内存小于 24 GiB 的 Mac 会先卸载模型再编码。
 - 分词器基于 BF16 语言模型，缺少 `lm/`（3.9 GB）时 setup 会下载它。
 
-权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) 和 [LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)，采用 ACE Music v1 Flash Community License。分词器页面另外注明仅供研究、学习和个人项目使用。
+权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) 和 [LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)，采用 ACE Music v1 Flash Community License。两个模型的页面都另外注明仅供研究、学习和个人使用。

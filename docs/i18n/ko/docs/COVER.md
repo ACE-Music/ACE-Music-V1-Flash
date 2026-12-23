@@ -74,4 +74,4 @@ acemusic rerender SONG_ID -o again.flac
 - 인코더는 Apple 실리콘에서는 MLX로, 그 밖에서는 PyTorch로 실행됩니다. 60초 길이의 한 곡에서 프레임의 96.1%가 같은 토큰을 냈습니다. 16 GB M1 MacBook Air에서 61.4초 곡을 인코딩하는 데 86.0초가 걸렸습니다. 메모리가 24 GiB보다 작은 Mac은 인코딩 전에 모델을 내립니다.
 - 토크나이저는 BF16 언어 모델을 사용하므로 `lm/`(3.9 GB)이 없으면 setup이 내려받습니다.
 
-가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)와 [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)이며 ACE Music v1 Flash Community License를 따릅니다. 토크나이저 페이지에는 연구, 학습, 개인 프로젝트 전용이라는 안내도 있습니다.
+가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)와 [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)이며 ACE Music v1 Flash Community License를 따릅니다. 두 페이지 모두 연구, 학습, 개인 용도로만 사용할 수 있다고 안내합니다.

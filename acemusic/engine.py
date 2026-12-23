@@ -226,6 +226,7 @@ class Executor:
         # Held while a song is generated or an upload is encoded: either needs the whole device.
         self.device_lock = Lock()
         self.encoder = None  # the running encoder process
+        self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
         # One separation at a time, apart from exports and transcriptions.
         self.separation_lock = Lock()
         self.separation_server = None
@@ -606,8 +607,13 @@ class Executor:
         if op == "retake":
             return self.retake(data)
         if op == "encode":
-            return self.encode(data)
-        if op in ("initialize", "profile") and self.encoder is not None:
+            # One at a time: the caller runs them on a single thread.
+            self.encoding = True
+            try:
+                return self.encode(data)
+            finally:
+                self.encoding = False
+        if op in ("initialize", "profile") and self.encoding:
             raise ValueError("Wait until the uploaded song has been encoded")
         if op == "initialize":
             return self.initialize(data)
@@ -725,8 +731,9 @@ class Executor:
         options = {key: value for key, value in source.options.items() if key != "upload"}
         # Any model can continue it, so the version records the one that is loaded.
         settings = self._normalize({**options, "abc": False, "music": True})["options"]
-        if self.info.get("lora"):
-            settings["lora"] = self.info["lora"]
+        for slot in ("lora", "dit_lora"):
+            if self.info.get(slot):
+                settings[slot] = self.info[slot]
         source.options = settings
 
     def encode(self, data):
