@@ -712,11 +712,13 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
     "retake-seed": {value: "27"},
     "cut": {value: "12.48"},
     "retake-use-duration": {checked: false},
+    "rerender": {},
     "form": {elements: {duration: field("280"), max_duration: field("600")}},
   };
   const ctx = vm.createContext({
     $: id => elements[id],
     t: key => key,
+    lastInfo: null,
     active: {options: {abc: false}},
     control: (action, payload) => calls.push([action, JSON.parse(JSON.stringify(payload))]),
     error: message => errors.push(message),

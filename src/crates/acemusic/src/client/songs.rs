@@ -394,6 +394,28 @@ impl Client<'_> {
         )
     }
 
+    fn new_seed(&self) -> i64 {
+        self.args
+            .get_one::<i64>("seed")
+            .copied()
+            .unwrap_or_else(|| (rand::random::<u32>() % (i32::MAX as u32)) as i64)
+    }
+
+    /// New audio for the same music tokens: no language model runs.
+    pub(super) fn rerender(&self) -> Result<()> {
+        let request = json!({"rerender":true,"seed":self.new_seed()});
+        self.ensure()?;
+        let source = self.song_id(self.required("song"))?;
+        let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
+        let key = id(&reply)?;
+        self.say(format!(
+            "Song {}: the audio of {} made again",
+            short(key),
+            short(&source)
+        ));
+        self.finish(key, &self.follow(key, false)?)
+    }
+
     pub(super) fn retake(&self) -> Result<()> {
         self.ensure()?;
         let source = self.song_id(self.required("song"))?;
@@ -401,15 +423,8 @@ impl Client<'_> {
         if !at.is_finite() {
             bail!("retake cut must be finite");
         }
-        let seed = self
-            .args
-            .get_one::<i64>("seed")
-            .copied()
-            .unwrap_or_else(|| (rand::random::<u32>() % (i32::MAX as u32)) as i64);
-        let reply = self.post(
-            &format!("/api/sessions/{source}/retake"),
-            json!({"seconds":at,"seed":seed}),
-        )?;
+        let request = json!({"seconds":at,"seed":self.new_seed()});
+        let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
         let key = id(&reply)?;
         self.say(format!(
             "Song {}: {} kept up to {at} s, the rest written again",

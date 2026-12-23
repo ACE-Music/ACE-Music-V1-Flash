@@ -342,6 +342,10 @@ fn model_source(command: Command) -> Command {
             "sheetsage2",
             "Include SheetSage2 and MERT for covers (non-commercial)",
         ))
+        .arg(flag(
+            "audio-encoder",
+            "Include the audio encoder for uploaded songs and the BF16 language model (research, learning and personal use only)",
+        ))
         .arg(text(
             "models",
             "Folder to download into; defaults to the saved models folder",
@@ -520,6 +524,11 @@ pub fn parser() -> Command {
         .subcommand(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
             .arg(text("at", "Seconds to keep").required(true).allow_negative_numbers(true).value_parser(value_parser!(f64)))
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
+        .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")
+            .arg(song(true))
+            .after_help("Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`."))
+        .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
+            .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
         .subcommand(audio(client("export", "Save a song's audio").arg(song(true))))
         .subcommand(client("upload", "Add an audio file to the library")
             .arg(Arg::new("file").required(true)))

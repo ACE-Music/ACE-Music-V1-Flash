@@ -51,3 +51,29 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 `acemusic run "…" --cover song.mp3` は、両方の手順をまとめて実行します。曲をアップロードし、SheetSage2 で採譜して（事前に `acemusic sheetsage2 FOLDER` で設定が必要です）、元の曲と同じ長さのカバーを生成します。
 
 `--duration` には元の曲の長さを指定してください。この方法で生成したカバーを再び採譜したところ、ボーカルの音高は 31 小節中 30 小節で、コードはすべての小節で保持されていました。画面では、インポートした楽譜や編集した楽譜からカバーを作ることもできます。**オーディオを生成** を押すと、その楽譜とフォームの内容を使って新しい曲が生成されます。HTTP では、`POST /api/library/upload` がリクエスト本文としてオーディオファイルを受け取り、ライブラリに追加します。`POST /api/sessions/{id}/score` は曲の楽譜を返し、楽譜がない場合は SheetSage2 で採譜します。返された ABC は、`/api/sessions` のほかのフィールドとともに `score` として送ります。
+
+## アップロードした曲を続ける、レンダリングし直す
+
+アップロードした曲は音声だけです。オプションの音声エンコーダーは、Flash が使う音声潜在表現と音楽トークンに変換します。これで **ある位置から再生成** と **音声をもう一度レンダリング** が使えます。
+
+デスクトップアプリでは、セットアップ画面で **音声エンコーダー** を選びます。コマンドラインでは次のとおりです。
+
+```sh
+acemusic setup --audio-encoder
+acemusic upload song.mp3
+acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
+acemusic encode SONG_ID
+acemusic retake SONG_ID --at 30 -o continued.flac
+acemusic rerender SONG_ID -o again.flac
+```
+
+ページではアップロードした曲を開き、再生成の欄で **この曲をエンコード** を選びます。先に説明を入力してください。説明がないと新しいバージョンは作れません。説明と歌詞はトークン化の助けにもなります。エンコード後も変更でき、新しいバージョンは現在のテキストを使います。
+
+- `retake` はカット位置までの録音を残し、残りを生成します。`rerender` は音楽トークンを残して音声をすべて作り直します。生成した曲にも使えます。
+- トークンは録音の推定です。レンダリングし直した音声は旋律、和声、タイミングに従いますが、複製ではなく、声や細部は変わります。テンポとキーは測定しないため、プランには書きません。
+- 最長 600 秒の曲をエンコードできます。生成中の曲があれば終わるまで待ちます。GPU に空きがなければ、サービスはモデルを降ろし、終わると読み込み直します。
+- RTX 3090 でモデルを読み込んだまま 60 秒の曲をエンコードすると 10.4 秒でした。トークン化の GPU メモリの最大値は、60 秒の潜在表現で 4.7 GiB、224 秒で 6.1 GiB でした。
+- エンコーダーは Apple シリコンでは MLX、それ以外では PyTorch で動きます。60 秒の 1 曲では、フレームの 96.1% で両者のトークンが一致しました。16 GB の M1 MacBook Air では、61.4 秒の曲のエンコードに 86.0 秒かかりました。メモリが 24 GiB 未満の Mac では、エンコードの前にモデルを降ろします。
+- トークナイザーは BF16 の言語モデルを使うため、`lm/`（3.9 GB）がなければ setup がダウンロードします。
+
+重みは [MS2 潜在エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) と [LM 音声トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) で、ACE Music v1 Flash Community License に従います。どちらのページにも、研究、学習、個人利用専用と書かれています。

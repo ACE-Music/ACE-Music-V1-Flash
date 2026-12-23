@@ -49,3 +49,29 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 `acemusic run "…" --cover song.mp3`는 두 단계를 한 번에 수행합니다. 곡을 업로드한 다음 SheetSage2로 채보하고(`acemusic sheetsage2 FOLDER`로 미리 설정해야 합니다), 원곡과 길이가 같은 커버를 만듭니다.
 
 `--duration`에는 원곡의 길이를 지정합니다. 이 방식으로 만든 커버를 다시 채보했을 때 31마디 중 30마디에서 보컬 음높이가 유지되었고, 코드는 모든 마디에서 유지되었습니다. 웹 페이지에서는 가져오거나 편집한 악보로도 커버를 만들 수 있습니다. **오디오 생성**을 누르면 입력 양식의 내용을 바탕으로 새 곡을 만듭니다. HTTP에서는 `POST /api/library/upload`가 요청 본문으로 오디오 파일을 받아 라이브러리에 추가합니다. `POST /api/sessions/{id}/score`는 곡의 악보를 반환하며, 악보가 없으면 SheetSage2로 채보합니다. 반환된 ABC는 `score` 필드에 넣어 다른 필드와 함께 `/api/sessions`로 보냅니다.
+
+## 업로드한 곡 이어 만들기, 다시 렌더링하기
+
+업로드한 곡에는 오디오만 있습니다. 선택 사항인 오디오 인코더는 이를 Flash가 쓰는 오디오 잠재 표현과 음악 토큰으로 바꿉니다. 그러면 **특정 지점부터 다시 생성**과 **오디오 다시 렌더링**을 쓸 수 있습니다.
+
+데스크톱 앱에서는 설정 화면에서 **오디오 인코더**를 선택하세요. 명령줄에서는 다음과 같습니다.
+
+```sh
+acemusic setup --audio-encoder
+acemusic upload song.mp3
+acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
+acemusic encode SONG_ID
+acemusic retake SONG_ID --at 30 -o continued.flac
+acemusic rerender SONG_ID -o again.flac
+```
+
+페이지에서 업로드한 곡을 열고 다시 생성 항목에서 **이 곡 인코딩**을 선택하세요. 먼저 설명을 입력해야 합니다. 설명이 없으면 새 버전을 만들 수 없습니다. 설명과 가사는 토큰화에도 도움이 됩니다. 인코딩 후에도 바꿀 수 있으며 새 버전은 현재 텍스트를 사용합니다.
+
+- `retake`는 자른 지점까지의 녹음을 유지하고 나머지를 생성합니다. `rerender`는 음악 토큰을 유지하고 오디오 전체를 다시 만듭니다. 생성한 곡에도 쓸 수 있습니다.
+- 토큰은 녹음의 추정치입니다. 다시 렌더링한 오디오는 선율, 화성, 타이밍을 따르지만 복제본이 아니며 목소리와 세부는 달라집니다. 템포와 조성은 측정하지 않으므로 플랜에 쓰지 않습니다.
+- 최대 600초 길이의 곡을 인코딩할 수 있습니다. 생성 중인 곡이 있으면 끝날 때까지 기다립니다. GPU에 공간이 없으면 서비스가 모델을 내렸다가 이후 다시 불러옵니다.
+- RTX 3090에서 모델을 불러온 상태로 60초 곡을 인코딩하는 데 10.4초가 걸렸습니다. 토큰화의 GPU 메모리 최댓값은 60초 잠재 표현에서 4.7 GiB, 224초에서 6.1 GiB였습니다.
+- 인코더는 Apple 실리콘에서는 MLX로, 그 밖에서는 PyTorch로 실행됩니다. 60초 길이의 한 곡에서 프레임의 96.1%가 같은 토큰을 냈습니다. 16 GB M1 MacBook Air에서 61.4초 곡을 인코딩하는 데 86.0초가 걸렸습니다. 메모리가 24 GiB보다 작은 Mac은 인코딩 전에 모델을 내립니다.
+- 토크나이저는 BF16 언어 모델을 사용하므로 `lm/`(3.9 GB)이 없으면 setup이 내려받습니다.
+
+가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)와 [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)이며 ACE Music v1 Flash Community License를 따릅니다. 두 페이지 모두 연구, 학습, 개인 용도로만 사용할 수 있다고 안내합니다.

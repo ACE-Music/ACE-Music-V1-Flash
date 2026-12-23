@@ -154,7 +154,13 @@ pub struct Addons {
     pub step10: bool,
     pub yue2: bool,
     pub sheetsage2: bool,
+    /// Encoder and tokenizer, with the BF16 language model the tokenizer adapts.
+    pub audio_encoder: bool,
     pub step: Option<Step15>,
+}
+
+fn label(directory: &'static str) -> &'static str {
+    if directory == "." { "lm" } else { directory }
 }
 
 impl Addons {
@@ -163,12 +169,19 @@ impl Addons {
             "yue2" => self.yue2,
             "step10" => self.step10,
             "sheetsage2" => self.sheetsage2,
+            "audio-encoder" => self.audio_encoder,
             id => self.step.is_some_and(|step| step.contains(id)),
         })
     }
 
     pub fn any(self) -> bool {
-        self.step10 || self.yue2 || self.sheetsage2 || self.step.is_some()
+        self.step10 || self.yue2 || self.sheetsage2 || self.audio_encoder || self.step.is_some()
+    }
+
+    /// The folders as people read them. The BF16 language model's component is the models
+    /// folder itself, because its files carry their `lm/` in the repository.
+    pub fn folders(self) -> Vec<&'static str> {
+        self.directories().into_iter().map(label).collect()
     }
 
     pub fn directories(self) -> Vec<&'static str> {
@@ -198,13 +211,13 @@ impl Addons {
                 .filter(|part| part.directory == directory)
                 .map(|part| fetch::preview_bytes(&root.join(directory), &part.files))
                 .sum();
-            sizes.push((directory, remaining));
+            sizes.push((label(directory), remaining));
         }
         sizes
     }
 
     pub fn offer(self, root: &Path, folders: &mut Vec<&'static str>) -> (u64, u64) {
-        folders.extend(self.directories());
+        folders.extend(self.folders());
         let remaining = self
             .components()
             .map(|part| fetch::remaining(&root.join(part.directory), &part.files))

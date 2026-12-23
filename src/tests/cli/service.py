@@ -139,6 +139,35 @@ class NativeService(unittest.TestCase):
             time.sleep(0.03)
         self.fail((self.root / "service.log").read_text())
 
+    def test_an_uploaded_song_is_encoded_before_it_is_retaken(self):
+        self.stop()
+        # Three passes: an upload has no recorded depth, so any loaded model continues it.
+        self.start("--loop-depth", "3")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/library/upload", data=b"audio", headers={"X-Filename": "song.wav"}
+        )
+        with urllib.request.urlopen(request, timeout=3) as response:
+            song = json.load(response)
+        self.assertNotIn("encoded", song["song"])
+        path = f"/api/sessions/{song['id']}"
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.call(path + "/retake", {"seconds": 0, "seed": 3})
+        self.assertIn("Encode the uploaded song first", refused.exception.read().decode())
+        folder = self.root / "audio" / "versions" / song["id"]
+        self.assertEqual(self.call(path + "/encode", {})["frames"], 50)
+        first = {file.name for file in folder.glob("compute-*.npz")}
+        self.call(path + "/encode", {})
+        second = {file.name for file in folder.glob("compute-*.npz")}
+        self.assertEqual((len(first), len(second)), (1, 1))
+        self.assertNotEqual(first, second)
+        self.assertTrue(self.call(path)["song"]["encoded"])
+        branch = self.call(path + "/retake", {"rerender": True, "seed": 3})
+        self.assertNotIn("encoded", branch["song"])
+        self.wait(lambda: self.call(f"/api/sessions/{branch['id']}")["status"] == "complete")
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.call(f"/api/sessions/{branch['id']}/encode", {})
+        self.assertIn("Only an uploaded song", refused.exception.read().decode())
+
     def test_logs_are_read_and_exported_without_personal_facts(self):
         self.assertFalse(self.call("/api/logs")["available"])  # its log goes to this terminal
         self.stop()

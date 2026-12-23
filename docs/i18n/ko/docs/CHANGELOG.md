@@ -10,6 +10,8 @@ ACE Music V1 Flash의 주요 변경 사항을 정리합니다. 버전은 [유의
 
 ## 출시 예정
 
+- 업로드한 곡을 이어 만들고 다시 렌더링할 수 있습니다. 선택 사항인 오디오 인코더(`acemusic setup --audio-encoder`)는 `acemusic encode` 또는 **이 곡 인코딩**으로 곡을 잠재 표현과 음악 토큰으로 바꿉니다. `acemusic rerender`는 토큰으로 오디오를 다시 만듭니다. 인코더는 PyTorch와 MLX에서 실행됩니다. [커버](COVER.md)를 참고하세요.
+
 ## 0.4.0
 
 - **이 컴퓨터에서 그리는 아트워크.** **아트워크 변경**에서 FLUX.2 klein과 Z-Image-Turbo부터 Stable Diffusion까지 이미지 모델 39종으로 곡의 새 커버를 그릴 수 있습니다. 스타일은 열두 가지이고, 장면은 제목, 설명, 가사를 바탕으로 제안합니다. 모델은 audio.cpp 모델과 같은 라이브러리에 있고 검색과 필터도 함께 씁니다. [엔진 버전](SDCPP.md#update-or-roll-back)을 나란히 둘 수 있어 업데이트하고 되돌릴 수 있으며, 내 모델도 추가할 수 있습니다. stable-diffusion.cpp로 실행되어 Python이 필요 없고, 곡 생성에 순서를 양보합니다. [뮤직비디오](APP.md#music-videos)의 세 가지 테마는 이 그림으로 만들며, 버튼 하나로 가사를 따라가는 한 세트를 그립니다. 터미널에서는 `acemusic picture`를 씁니다. [아트워크](APP.md#artwork)를 참고하세요.

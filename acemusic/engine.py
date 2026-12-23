@@ -39,6 +39,13 @@ PROTOCOL = 1
 MAX_MESSAGE = 4 * 1024 * 1024
 
 
+def small_mac():
+    """Whether this is a Mac below 24 GiB, where ACE-Step 1.5 also runs in stages."""
+    if sys.platform != "darwin":
+        return False
+    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") < 24 * 2**30
+
+
 class Computation(Session):
     """Pipeline-compatible computation state; public state and events belong to Rust.
 
@@ -216,6 +223,10 @@ class Executor:
         self.thread = None
         self.lock = Lock()
         self.media_lock = Lock()
+        # Held while a song is generated or an upload is encoded: either needs the whole device.
+        self.device_lock = Lock()
+        self.encoder = None  # the running encoder process
+        self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
         # One separation at a time, apart from exports and transcriptions.
         self.separation_lock = Lock()
         self.separation_server = None
@@ -538,10 +549,11 @@ class Executor:
             "assignment: {} song(s), seeds {}", len(sessions), [session.options.get("seed") for session in sessions]
         )
         try:
-            if len(sessions) > 1:
-                self.pipeline.run_group(sessions)
-            else:
-                self.pipeline.run(sessions[0])
+            with self.device_lock:
+                if len(sessions) > 1:
+                    self.pipeline.run_group(sessions)
+                else:
+                    self.pipeline.run(sessions[0])
         except Exception as error:
             log.opt(exception=error).error("assignment failed: {}", error)
             for session in sessions:
@@ -590,10 +602,19 @@ class Executor:
             except FileNotFoundError:
                 return {"missing": True}
             return {"missing": False}
-        if self.whole_song and op in ("initialize", "retake", "profile", "profile_options", "profile_validate"):
+        if self.whole_song and op in ("initialize", "retake", "encode", "profile", "profile_options", "profile_validate"):
             raise ValueError("This operation requires Flash")
         if op == "retake":
             return self.retake(data)
+        if op == "encode":
+            # One at a time: the caller runs them on a single thread.
+            self.encoding = True
+            try:
+                return self.encode(data)
+            finally:
+                self.encoding = False
+        if op in ("initialize", "profile") and self.encoding:
+            raise ValueError("Wait until the uploaded song has been encoded")
         if op == "initialize":
             return self.initialize(data)
         if op in ("profile_options", "profile_validate"):
@@ -677,8 +698,12 @@ class Executor:
             source = self.executions.get(data["source"]["id"])
         if source is None:
             source = self.computation(data["source"])
+        if source.options.get("upload"):
+            self.prepare_upload(source)
         source.branch_spec = (data["id"], data["attempt"])
-        if "abc_prefix" in data:
+        if data.get("rerender"):
+            branch = source.rerender(self.root, data["seed"])
+        elif "abc_prefix" in data:
             branch = source.fork_score(self.root, data["seed"], str(data["abc_prefix"]))
             if "music" in data:
                 branch.options["music"] = bool(data["music"])
@@ -695,6 +720,118 @@ class Executor:
             "checkpoint": branch.checkpoint.name,
             "samples": branch.timeline.committed,
         }
+
+    def prepare_upload(self, source):
+        """Give an encoded upload the plan and model settings a new version of it starts from."""
+        from .cover.encoded import describe
+
+        if not (source.state or {}).get("music_tokens"):
+            raise ValueError("Encode the uploaded song first")
+        source.state = describe(source.state, source.options)
+        options = {key: value for key, value in source.options.items() if key != "upload"}
+        # Any model can continue it, so the version records the one that is loaded.
+        settings = self._normalize({**options, "abc": False, "music": True})["options"]
+        for slot in ("lora", "dit_lora"):
+            if self.info.get(slot):
+                settings[slot] = self.info[slot]
+        source.options = settings
+
+    def encode(self, data):
+        """Audio latents and music tokens of an uploaded song, saved as its checkpoint."""
+        from .backend import AUDIO_ENCODER, ENCODER_FILES, encoder_backend
+        from .cover.encoded import MAX_FRAMES, encoded_state
+
+        directory = self.root / data["id"]
+        folder = self.args.models / AUDIO_ENCODER
+        language_model = self.args.models / "lm"
+        needed = [folder / name for name in ENCODER_FILES]
+        needed += [language_model / "model.safetensors", language_model / "loop" / "weights.safetensors"]
+        missing = [str(path) for path in needed if not path.is_file()]
+        if missing:
+            raise ValueError(
+                f"Install the audio encoder first: acemusic setup --audio-encoder (missing {', '.join(missing)})"
+            )
+        if data["samples"] > MAX_FRAMES * SAMPLES_PER_FRAME:
+            raise ValueError(f"A song of up to {MAX_FRAMES // FRAME_RATE} seconds can be encoded")
+        backend = encoder_backend(self.args.audio_python)
+        if backend is None:
+            raise ValueError("The audio encoder needs PyTorch or MLX, which this Python environment lacks")
+        with TemporaryDirectory(prefix="encode-", dir=directory) as temporary:
+            out = Path(temporary) / "encoded.npz"
+            text = Path(temporary) / "text.json"
+            text.write_text(
+                json.dumps({name: data["options"].get(name) or "" for name in ("caption", "lyrics")}),
+                encoding="utf-8",
+            )
+            command = [
+                str(self.args.audio_python), "-m", "acemusic.backend.song_encoder", "--backend", backend,
+                "--audio", str(directory / "audio.f32"), "--encoder", str(folder),
+                "--decoder", str(self.args.decoder or self.args.models / "decoder"),
+                "--lm", str(language_model), "--text", str(text), "--out", str(out),
+            ]  # fmt: skip
+            if self.args.audio_device:
+                command += ["--device", self.args.audio_device]
+            started = perf_counter()
+            with self.device_lock:
+                if self.info["readiness"] != "ready" or self.pipeline is None:
+                    raise ValueError("Models are not ready")
+                self.run_encoder(command)
+            with np.load(out, allow_pickle=False) as encoded:
+                latent, tokens, first = encoded["latent"], encoded["tokens"], int(encoded["first"])
+                encoder_seconds, tokenizer_seconds = (float(value) for value in encoded["seconds"])
+        frames = -(-data["samples"] // SAMPLES_PER_FRAME)
+        if latent.shape != (frames, 128) or tokens.shape != (frames,):
+            raise RuntimeError("The audio encoder returned another length than the song's")
+        # The checkpoint is read back by Retake; Rust commits its name with the song.
+        song = Computation(self.root, data["options"], data["id"], data["attempt"], lambda _: None)
+        song.timeline.latent = latent.astype(np.float32, copy=False)
+        song.timeline.committed = data["samples"]
+        song.state = encoded_state(tokens, first)
+        song.status, song.finished = "complete", True
+        song.save()
+        log.info("encoded {} frames in {:.1f} s", frames, perf_counter() - started)
+        return {
+            "checkpoint": song.checkpoint.name,
+            "frames": frames,
+            "encoder_seconds": round(encoder_seconds, 2),
+            "tokenizer_seconds": round(tokenizer_seconds, 2),
+            "seconds": round(perf_counter() - started, 2),
+        }
+
+    def run_encoder(self, command):
+        """Run the encoder beside the resident models, or in their place when the GPU is full."""
+        from .backend.song_encoder import OUT_OF_MEMORY
+
+        def attempt():
+            if self.shutting_down.is_set():
+                raise RuntimeError("The service is stopping")
+            self.encoder = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace", env=child_environment(), creationflags=NO_WINDOW,
+            )  # fmt: skip
+            try:
+                _, errors = self.encoder.communicate()
+                return self.encoder.returncode, errors.strip().splitlines()
+            finally:
+                self.encoder = None
+
+        resident = list(self.pipeline.workers)
+        # macOS swaps before Metal refuses memory, so a small Mac makes room first.
+        code, errors = (OUT_OF_MEMORY, []) if resident and small_mac() else attempt()
+        # Metal ends the process itself when a command buffer runs out.
+        if code and "Insufficient Memory" in " ".join(errors):
+            code = OUT_OF_MEMORY
+        if code == OUT_OF_MEMORY and resident:
+            log.info("the GPU has no room beside the resident models; unloading them to encode the song")
+            self.pipeline.stop(*resident)
+            try:
+                code, errors = attempt()
+            finally:
+                self.pipeline.start(*resident)
+                for worker in dict.fromkeys(self.pipeline.workers.values()):
+                    worker.wait_ready()
+        if code:
+            raise RuntimeError("Audio encoder: " + (" ".join(errors[-3:]) or f"exit status {code}"))
 
     def initialize(self, data):
         """Apply the selected MLX precision and restore the previous models on failure."""
@@ -1334,7 +1471,7 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
-            elif message["op"] in {"separate", "track_task"}:
+            elif message["op"] in {"separate", "track_task", "encode"}:
                 tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",
@@ -1364,6 +1501,9 @@ def main():
                 computation.request_cancel()
         # Quitting stops a Studio task's model process at once instead of waiting for it.
         executor.cancel_tool()
+        encoder = executor.encoder
+        if encoder is not None:
+            encoder.terminate()
         tools.shutdown(wait=True)
         playback.shutdown(wait=True)
         slow.shutdown(wait=True)

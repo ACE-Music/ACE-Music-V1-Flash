@@ -23,6 +23,8 @@ pub struct Request {
     pub source: String,
     pub token: Option<String>,
     pub sheetsage2: bool,
+    #[serde(default)]
+    pub audio_encoder: bool,
     pub addons_only: bool,
     #[serde(default)]
     pub yue2: bool,
@@ -68,6 +70,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         yue2: request.yue2,
         step10: request.step10,
         sheetsage2: request.sheetsage2,
+        audio_encoder: request.audio_encoder,
     };
     let token = request.token.clone().filter(|text| !text.trim().is_empty());
     let root = match request.path.trim() {
@@ -565,6 +568,7 @@ mod tests {
             source: "huggingface".into(),
             token: None,
             sheetsage2: true,
+            audio_encoder: false,
             addons_only: true,
             yue2: true,
             audiocpp: vec![],
@@ -631,6 +635,17 @@ mod tests {
         assert_eq!(
             offer(&request).unwrap()["folders"],
             json!(["sheetsage2/SheetSage2", "sheetsage2/MERT-v2-FullSong"])
+        );
+        request.sheetsage2 = false;
+        request.audio_encoder = true;
+        // The tokenizer adapts the BF16 language model, which comes with it.
+        assert_eq!(
+            offer(&request).unwrap()["folders"],
+            json!([
+                "audio-encoder/ms2",
+                "audio-encoder/tokenizer",
+                "lm"
+            ])
         );
     }
 }

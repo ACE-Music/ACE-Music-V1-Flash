@@ -746,6 +746,39 @@ impl App {
         Ok(job.public())
     }
 
+    /// Save an uploaded song's latents and music tokens as its checkpoint.
+    pub(super) fn encode(&self, job: &Job) -> Result<Value> {
+        self.require_ready()?;
+        if job.options.get("upload").is_none() {
+            bail!("Only an uploaded song needs to be encoded");
+        }
+        if self.info.lock().unwrap()["model"]
+            .as_str()
+            .is_some_and(|model| model != "flash")
+        {
+            bail!("The audio encoder requires Flash");
+        }
+        let result = self.engine().call(
+            "encode",
+            json!({
+                "id": job.id, "attempt": new_id(), "options": job.options,
+                "samples": job.saved_samples,
+            }),
+        )?;
+        let file = result["checkpoint"]
+            .as_str()
+            .context("Missing encoder checkpoint")?;
+        let mut store = self.store.lock().unwrap();
+        // The song can have been renamed or described while the encoder ran.
+        let mut latest = store.get(&job.id)?;
+        let previous = latest.checkpoint.replace(file.into());
+        store.save(&latest, vec![])?;
+        if let Some(previous) = previous.filter(|name| name != file) {
+            let _ = fs::remove_file(self.root.join(&job.id).join(previous));
+        }
+        Ok(result)
+    }
+
     pub(super) fn upload(&self, name: &str, workspace: &str, bytes: &[u8]) -> Result<Value> {
         let id = new_id();
         let directory = self.root.join(&id);

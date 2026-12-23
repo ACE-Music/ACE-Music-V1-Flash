@@ -51,3 +51,29 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 `acemusic run "…" --cover song.mp3` 可以一次完成以上两步：上传歌曲，用 SheetSage2 转成乐谱（需先通过 `acemusic sheetsage2 FOLDER` 完成设置），再生成与原曲时长相同的翻唱。
 
 将 `--duration` 设为原曲时长。按这种方式生成翻唱后，再将其转成乐谱，31 个小节中有 30 个保留了原曲的人声音高，所有小节都保留了和弦。在网页上，也可以用导入或编辑后的乐谱发起翻唱：点击**生成音频**，即可根据表单内容生成新歌。通过 HTTP 操作时，`POST /api/library/upload` 接收以音频文件为请求体的上传，并将其加入曲库；`POST /api/sessions/{id}/score` 返回歌曲的乐谱（如果没有乐谱，则用 SheetSage2 转谱）；然后将这份 ABC 作为 `score` 字段，与其他字段一起提交到 `/api/sessions`。
+
+## 续写或重新渲染上传的歌曲
+
+上传的歌曲只有音频。可选的音频编码器把它转换成 Flash 使用的音频潜变量和音乐 token，这样就能对它使用 **从某处重新生成** 和 **重新渲染音频**：
+
+在桌面应用中，在设置页面选择 **音频编码器**。命令行：
+
+```sh
+acemusic setup --audio-encoder
+acemusic upload song.mp3
+acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
+acemusic encode SONG_ID
+acemusic retake SONG_ID --at 30 -o continued.flac
+acemusic rerender SONG_ID -o again.flac
+```
+
+在页面上打开上传的歌曲，在 **从某处重新生成** 下选择 **编码这首歌**。请先填写描述，没有描述无法生成新版本。描述和歌词也有助于分词。编码之后仍可修改，新版本使用当前文本。
+
+- `retake` 保留切点之前的录音并生成其余部分。`rerender` 保留音乐 token，重新生成全部音频，也可用于生成的歌曲。
+- token 是对录音的估计。重新渲染会跟随旋律、和声和节奏，但不是复制，人声和细节会变化。速度和调性不会被测量，因此计划中不写。
+- 最长可编码 600 秒的歌曲。编码会等待正在生成的歌曲。如果显存放不下，服务会先卸载模型，编码后再加载。
+- 在 RTX 3090 上，模型已加载时编码 60 秒的歌曲用了 10.4 秒。60 秒潜变量分词的显存峰值为 4.7 GiB，224 秒为 6.1 GiB。
+- 编码器在 Apple 芯片上使用 MLX，在其他设备上使用 PyTorch。对同一首 60 秒的歌曲，两者有 96.1% 的帧给出相同的 token。在 16 GB 内存的 M1 MacBook Air 上，编码 61.4 秒的歌曲用了 86.0 秒。内存小于 24 GiB 的 Mac 会先卸载模型再编码。
+- 分词器基于 BF16 语言模型，缺少 `lm/`（3.9 GB）时 setup 会下载它。
+
+权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) 和 [LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)，采用 ACE Music v1 Flash Community License。两个模型的页面都另外注明仅供研究、学习和个人使用。

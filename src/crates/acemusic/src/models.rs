@@ -10,6 +10,8 @@ pub struct Weights {
     pub step10: bool,
     pub yue2: bool,
     pub sheetsage2: bool,
+    /// The encoder and tokenizer for uploads, with the BF16 language model.
+    pub audio_encoder: bool,
     pub step15: Vec<(&'static str, &'static str, &'static str)>,
 }
 
@@ -145,6 +147,11 @@ pub fn inspect(folder: &Path, wanted: Option<Precision>) -> Inspection {
         .files_present(folder),
         sheetsage2: Addons {
             sheetsage2: true,
+            ..Default::default()
+        }
+        .files_present(folder),
+        audio_encoder: Addons {
+            audio_encoder: true,
             ..Default::default()
         }
         .files_present(folder),

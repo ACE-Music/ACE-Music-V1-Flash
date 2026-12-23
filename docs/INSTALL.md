@@ -215,6 +215,7 @@ MLX and PyTorch/vLLM also accept individual `--target`, `--drafter`, `--dit` and
 | `step15/` | ACE-Step 1.5 LM, DiT, Qwen3-Embedding, VAE |
 | `yue2/` and `yue2/vae/` | the YuE2 models, tokenizer and verified inference code |
 | `sheetsage2/` | optional transcription models and environment |
+| `audio-encoder/` | optional encoder and tokenizer for uploaded songs ([Covers](COVER.md)) |
 | `gguf/` | the converted files for the C++ backend |
 
 On Apple silicon, MLX uses the full `drafter/`. On NVIDIA, the default vLLM configuration generates songs with the language model alone. To enable optional drafting, run `acemusic setup --with-drafter`. Setup prepares the music vocabulary locally from the full drafter and enables it for the matching language model at the next automatic service start. The reviewed release supplies the BF16 drafter in `drafter/` for these target precisions.

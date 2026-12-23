@@ -10,6 +10,8 @@ ACE Music V1 Flash の主な変更点をまとめています。バージョン�
 
 ## 未リリース
 
+- アップロードした曲を続けたり、レンダリングし直したりできます。オプションの音声エンコーダー（`acemusic setup --audio-encoder`）は、`acemusic encode` または **この曲をエンコード** で曲を潜在表現と音楽トークンに変換します。`acemusic rerender` はトークンから音声を作り直します。エンコーダーは PyTorch と MLX で動きます。[カバー](COVER.md)を参照してください。
+
 ## 0.4.0
 
 - **このコンピューターで描くアートワーク。** **アートワークを変更**で、FLUX.2 klein や Z-Image-Turbo から Stable Diffusion まで、39 種類の画像モデルで曲の新しいジャケットを描けます。スタイルは 12 種類で、場面は曲名、説明、歌詞から提案されます。モデルは audio.cpp のモデルと同じライブラリにあり、検索と絞り込みも共通です。[エンジンのバージョン](SDCPP.md#update-or-roll-back)は並べて置けるので更新も巻き戻しもでき、自分のモデルも加えられます。stable-diffusion.cpp で動くので Python は要らず、曲の生成に順番を譲ります。[ミュージックビデオ](APP.md#music-videos)の 3 つのテーマはこれらの絵でできていて、ボタン 1 つで歌詞をたどる一組を描けます。ターミナルでは `acemusic picture` を使います。[アートワーク](APP.md#artwork)をご覧ください。

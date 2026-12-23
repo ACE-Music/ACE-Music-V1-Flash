@@ -181,11 +181,25 @@ function planOnly(version) {
 function modelScore() {
   return Boolean(active?.options?.abc&&!active.options.upload&&!scoreTranscribed);
 }
+// An upload has no latents or music tokens until it is encoded.
+const needsEncoding=version=>Boolean(version?.options?.upload&&!version.song?.encoded);
+// Songs whose encoder is running, by ID: the user can open another song meanwhile.
+const encoding=new Set();
+function showEncoding() {
+  const raw=needsEncoding(active);
+  document.querySelector("#retake-panel .retake").hidden=raw;
+  $("encode-row").hidden=!raw;
+  const running=encoding.has(active?.id);
+  $("encode-song").disabled=!modelReady||running;
+  $("encode-song").textContent=t(running?"retake.encoding":"retake.encode");
+  $("rerender").disabled=wholeSongModel()||!modelReady||active?.status!=="complete";
+}
 function showScoreActions() {
   const whole=wholeSongModel();
   const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0","audiocpp"].includes(active?.options?.model);
   // A Flash retake needs a Flash latent even after changing the active service.
   $("retake-panel").hidden=whole||recordedWhole||planOnly(active);
+  showEncoding();
   const nonMusic=["tts","sfx"].includes(active?.options?.audio_kind);
   $("song-score").hidden=nonMusic||planOnly(active)||["audiocpp","ace-step-1.0"].includes(lastInfo?.model);
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
@@ -2131,6 +2145,24 @@ $("compare-switch").onclick=async()=>{
     $("compare-status").textContent="";
   } catch(e) { $("compare-status").textContent=t("compare.missing"); }
   syncCompare();
+};
+$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake()});
+$("encode-song").onclick=async()=>{
+  const version=active;
+  if(!needsEncoding(version)||encoding.has(version.id)) return;
+  encoding.add(version.id);
+  showEncoding();
+  try {
+    error("");
+    await api(`/api/sessions/${version.id}/encode`,{});
+    version.song={...version.song,encoded:true};
+  } catch(e) {
+    // The desktop app can install the encoder itself; elsewhere the message names the command.
+    const desktop=new URLSearchParams(location.search).get("client")==="desktop";
+    if(desktop&&e.message.startsWith("Install the audio encoder first")) return location.assign("/__desktop/setup?add=encoder");
+    if(active===version) error(e.message);
+  }
+  finally { encoding.delete(version.id); showEncoding(); }
 };
 $("score-audio").onclick=()=>{
   // A score that is not the song's own writing (edited, imported, or transcribed from audio)

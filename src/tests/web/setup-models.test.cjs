@@ -12,7 +12,7 @@ const picker = source.slice(source.indexOf('function stepChoices()'), source.ind
 function setup() {
   const fields = new Map();
   const choices = { 'step-lm':'4B', 'step-size':'4B', 'step-variant':'sft', 'step-vae':'official' };
-  const weights = { step15:[['4B','xl-sft','official']], yue2:true, step10:true, sheetsage2:true };
+  const weights = { step15:[['4B','xl-sft','official']], yue2:true, step10:true, sheetsage2:true, audio_encoder:false };
   const inspection = {
     ...weights, weights, path:'/models', exists:true, dit:true, decoder:true, drafter:true,
     precisions:[], mlx:['int4'], mlx_bits:4, sheetsage2:false,
@@ -106,8 +106,8 @@ test('both pickers order the models consistently and only Setup offers transcrip
     const markup=fs.readFileSync(path.join(launcher,file), 'utf8');
     const tiles=[...markup.matchAll(/<label class="model-tile">([\s\S]+?)<\/label>/g)];
     const names = ['V1 Flash','YuE2','ACE-Step 1.5','ACE-Step 1.0'];
-    if (type==='checkbox') names.push('SheetSage2');
-    assert.deepEqual(tiles.map(([,tile])=>tile.match(/<bdi>(.*?)<\/bdi>/)[1]),names);
+    if (type==='checkbox') names.push('SheetSage2','models.encoder');
+    assert.deepEqual(tiles.map(([,tile])=>tile.match(/<bdi(?: data-text="(.*?)")?>(.*?)<\/bdi>/)).map(([,key,name])=>key||name),names);
     for (const [,tile] of tiles) {
       assert.ok(tile.includes('type="'+type+'"'));
       const image=tile.match(/<img[^>]+src="\/?([^"]+)"/)[1];
@@ -116,11 +116,24 @@ test('both pickers order the models consistently and only Setup offers transcrip
   }
 });
 
+test('the audio encoder is an add-on to the installed Flash', () => {
+  const page = setup();
+  page.$('audio-encoder').checked = true;
+  page.showModels();
+  assert.equal(page.$('models-status').rows['models.encoder'],'models.missing');
+  assert.equal(page.$('encoder-info').hidden,false);
+  assert.equal(page.$('begin').disabled,true);
+  assert.equal(page.addonsOnly(),true);
+  page.inspection.weights.audio_encoder = true;
+  page.showModels();
+  assert.equal(page.$('begin').disabled,false);
+});
+
 test('weight links track each selection and its third-party dependencies', () => {
   const page = setup();
   const visible = () => {
     page.showModels();
-    return ['flash','step15','step10','yue2','scrag','sheet'].filter(name=>!page.$(name+'-license').hidden);
+    return ['flash','step15','step10','yue2','scrag','sheet','encoder','tokenizer'].filter(name=>!page.$(name+'-license').hidden);
   };
   assert.deepEqual(visible(), ['flash']);
   page.$('yue2').checked = true;
@@ -133,11 +146,13 @@ test('weight links track each selection and its third-party dependencies', () =>
   assert.deepEqual(visible(), ['flash','step15','step10','yue2','scrag','sheet']);
   page.$('flash').checked = page.$('yue2').checked = page.$('step15').checked = false;
   assert.deepEqual(visible(), ['step10','sheet']);
+  page.$('audio-encoder').checked = true;
+  assert.deepEqual(visible(), ['step10','sheet','encoder','tokenizer']);
   const html = fs.readFileSync(path.join(launcher,'index.html'),'utf8');
   assert.ok(html.indexOf('id="weight-licenses"') > html.indexOf('src="sheetsage.svg"'));
   assert.ok(html.indexOf('id="weight-licenses"') < html.indexOf('id="step-options"'));
   const links = [...html.matchAll(/<a id="\w+-license" href="https:\/\/[^"]+"([^>]+)>/g)];
-  assert.equal(links.length,10);
+  assert.equal(links.length,12);
   for (const link of links) assert.match(link[1],/target="_blank" rel="noopener noreferrer"/);
 });
 

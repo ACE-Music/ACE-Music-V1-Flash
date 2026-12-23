@@ -10,6 +10,8 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 
 ## 未发布
 
+- 上传的歌曲可以续写和重新渲染。可选的音频编码器（`acemusic setup --audio-encoder`）通过 `acemusic encode` 或 **编码这首歌** 把上传的歌曲转换成潜变量和音乐 token。`acemusic rerender` 用已有 token 重新生成歌曲的音频。编码器支持 PyTorch 和 MLX。见 [翻唱](COVER.md)。
+
 ## 0.4.0
 
 - **在本机画封面。** **换封面**可以用 39 个图像模型为歌曲画新封面，从 FLUX.2 klein、Z-Image-Turbo 到 Stable Diffusion 都有，有十二种风格，画面根据歌名、描述和歌词自动建议。这些模型和 audio.cpp 模型在同一个模型库里，共用搜索和筛选；它们通过 stable-diffusion.cpp 运行，不需要 Python，并且会给写歌让路。[引擎的多个版本](SDCPP.md#update-or-roll-back)可以并存，能更新也能退回，还可以添加自己的模型。[音乐视频](APP.md#music-videos)里有三个主题直接用这些图，点一下按钮就能照着歌词画出一组。终端里可以用 `acemusic picture`。参见[封面](APP.md#artwork)。

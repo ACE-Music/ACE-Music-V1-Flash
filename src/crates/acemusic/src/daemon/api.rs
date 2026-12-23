@@ -1028,6 +1028,7 @@ fn session_route(
                 true,
             ));
         }
+        ("POST", "encode") => app.encode(&job)?,
         ("POST", "score") => {
             let saved = saved_settings();
             let folder = saved["sheetsage2"].as_str().unwrap_or("");
@@ -1168,6 +1169,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "score"
                     | "visuals"
                     | "video"
+                    | "encode"
                     | "video/media"
                     | "video/edit"
             ) =>

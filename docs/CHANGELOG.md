@@ -8,6 +8,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or **Encode this song**. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).
+
 ## 0.4.0
 
 - **Artwork drawn on this computer.** **Change artwork** draws new covers for a song with one of 39 image models, from FLUX.2 klein and Z-Image-Turbo to Stable Diffusion, in twelve styles, with a scene suggested from its title, description and lyrics. The models are in the same library as the audio.cpp ones, with the same search and filters; they run through stable-diffusion.cpp, without Python, and give way to songs. [Engine versions](SDCPP.md#update-or-roll-back) stay side by side, so you can update and go back, and you can add models of your own. In [music videos](APP.md#music-videos), three themes are made of the pictures, and one button draws a set that follows the lyrics. `acemusic picture` does the same from a terminal. See [Artwork](APP.md#artwork).

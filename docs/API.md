@@ -361,8 +361,15 @@ Starts a new song that keeps the beginning of this one and writes the rest again
 | --- | --- |
 | `{"seconds": 30, "seed": 43}` | The first 30 seconds of audio. The cut is rounded down to a whole music token, 80 ms. |
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | The given opening bars of the score |
+| `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. |
 
 The reply is the new song's object. Its `fork` event names the source and the real cut.
+
+An uploaded song needs a description and one `encode` first.
+
+### `POST /api/sessions/{id}/encode`
+
+Makes the audio latent and music tokens of an uploaded song, after which its object has `song.encoded: true`. The body is `{}`. The reply comes when the song is encoded: `checkpoint`, `frames` (25 per second), `encoder_seconds`, `tokenizer_seconds` and `seconds`. A running song finishes first. Status 400 when the [audio encoder](COVER.md#continue-or-re-render-an-uploaded-song) isn't installed.
 
 ## Scores and covers
 
