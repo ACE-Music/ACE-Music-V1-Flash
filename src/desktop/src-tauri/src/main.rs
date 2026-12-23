@@ -150,7 +150,10 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
 fn setup_target(url: &tauri::Url) -> String {
     let choices: HashMap<_, _> = url.query_pairs().into_owned().collect();
     if let Some(task) = choices.get("task")
-        && matches!(task.as_str(), "music" | "tts" | "sfx" | "studio")
+        && matches!(
+            task.as_str(),
+            "music" | "tts" | "sfx" | "studio" | "picture" | "clip"
+        )
     {
         return format!("?task={task}#models");
     }
@@ -636,4 +639,28 @@ fn main() {
                 update::install_on_exit(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::setup_target;
+
+    #[test]
+    fn setup_opens_on_the_kind_of_model_the_page_asked_for() {
+        let target = |query: &str| {
+            setup_target(
+                &format!("http://127.0.0.1/__desktop/setup{query}")
+                    .parse()
+                    .unwrap(),
+            )
+        };
+        for task in ["music", "tts", "sfx", "studio", "picture", "clip"] {
+            assert_eq!(
+                target(&format!("?task={task}")),
+                format!("?task={task}#models")
+            );
+        }
+        assert_eq!(target("?task=other"), "#models");
+        assert_eq!(target(""), "#models");
+    }
 }

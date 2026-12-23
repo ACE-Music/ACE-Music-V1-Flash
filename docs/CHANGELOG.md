@@ -26,6 +26,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - On PyTorch in low-VRAM mode, new descriptions and lyrics are encoded faster when the computer has about 13 GB of free memory. With less, nothing changes.
 - The waveform of a song keeps one scale while it loads or is being made, instead of shrinking with every piece that arrives.
 - The desktop app notices when the service of an earlier version is still running and offers to restart it, instead of showing the earlier page.
+- In Setup, the button at the bottom downloads the chosen models, with their size, and becomes **Start** when they are here. Before, **Start** stayed grey and the download was below the whole library. The links from artwork and video open Setup on those models.
 
 ## 0.3.4
 

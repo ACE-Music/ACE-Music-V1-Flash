@@ -59,6 +59,30 @@ test('Setup keeps existing Flash files and expands only the selected recipes', (
   assert.equal(page.$('download-card').hidden,true);
 });
 
+test('the bottom bar offers the download until the chosen models are here', () => {
+  const page = setup();
+  Object.assign(page.onboarding, { audio_pin: 'pin', audio_models: { supertonic: { kind: 'tts', label: 'Supertonic 3' } } });
+  page.refreshStartup = () => {};
+  page.$('supertonic').checked = true;
+  page.inspection.audio_engine_ready = false;
+  page.inspection.audiocpp = [];
+  const offered = (value) => vm.runInContext(`offer=${JSON.stringify(value)}; showOffer(); showModels()`, page);
+  const shown = () => [page.$('fetch').hidden, page.$('begin').hidden];
+  // The hub has not answered: the button is there and waits.
+  offered(null);
+  assert.deepEqual(shown(), [false, true]);
+  assert.equal(page.$('fetch').disabled, true);
+  offered({ remaining_bytes: 433 * 2 ** 20, needs_install: true, folders: ['audio.cpp'] });
+  assert.deepEqual(shown(), [false, true]);
+  assert.equal(page.$('fetch').disabled, false);
+  assert.equal(page.$('fetch').textContent, 'download.install · 433 MiB');
+  page.inspection.audio_engine_ready = true;
+  page.inspection.audiocpp = ['supertonic'];
+  offered({ remaining_bytes: 0, needs_install: false });
+  assert.deepEqual(shown(), [true, false]);
+  assert.equal(page.$('begin').disabled, false);
+});
+
 test('MLX Setup reuses the scanned width and requests the saved width for empty folders', () => {
   const page = setup();
   page.onboarding.settings = { mlx_bits: 8 };
