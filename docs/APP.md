@@ -35,7 +35,7 @@ Use the desktop app, or open the same page in a browser on this computer.
 | The desktop app | Open **ACE Music**. It starts the service and shows the page when the models are ready. |
 | The command only | Run `acemusic service start`, then open `http://127.0.0.1:23765` in a browser. `acemusic ps` prints the address if it is another one. |
 
-The page is available in English, Chinese, Japanese, Korean, Spanish, French, Brazilian Portuguese, Russian, Arabic (laid out from right to left) and Hindi. It follows your preferred browser language. Use the language menu at the top right to switch languages. Your browser remembers the choice. A link can also set it: `?lang=ja` opens the page in Japanese and saves that choice.
+The page is available in English, Chinese, Japanese, Korean, Spanish, French, Brazilian Portuguese, Russian, Arabic (laid out from right to left) and Hindi. It follows your preferred browser language. Switch languages under **Settings** › **General**. Your browser remembers the choice. A link can also set it: `?lang=ja` opens the page in Japanese and saves that choice.
 
 ## The first start of the desktop app
 
@@ -72,10 +72,10 @@ The top bar shows the state of the models and of the current song:
 | Top bar | Meaning |
 | --- | --- |
 | Green dot, **Ready** | The models are loaded. While they load it says **Warming up** and **Generate** is off. |
-| **4-bit**, **8-bit**, **BF16** | The language model's precision. On a Mac, click it to choose another and press **Reload model**. |
-| **Settings** | How the models run, the folders, and stopping the service |
-| **Performance profile** | Measure how fast this computer makes songs ([PROFILE.md](PROFILE.md)) |
-| **Idle**, **Queued**, **Generating**, **Paused**, **Done** | The state of the current song |
+| **4-bit**, **8-bit**, **BF16** | The language model's precision, in the menu that opens when you click the state. On a Mac, choose another there and press **Reload model**. |
+| **Settings** | Language, models, folders, updates, the log and stopping the service: [Settings](#settings) |
+
+Whether a song is queued, being made or paused is written under its title in the player.
 
 ## Make a song
 
@@ -139,7 +139,7 @@ In a wide window the songs you have heard stand on the left and everything you c
 
 A cover needs a score. A song without one is transcribed by SheetSage2; if that is not installed, the page offers it and the song becomes a loose cover.
 
-The clock opens the songs you have heard, where you can also go back to an earlier mix. The bookmark at the top saves the mix as a disc, in this browser. The moon stops Spin after a while. The arrow at the top left returns to the page, and Spin plays on; **End this Spin** is under **More**. Playing a song that Spin did not make also ends it.
+The clock opens the songs you have heard, where you can also go back to an earlier mix. The bookmark at the top saves the mix as a disc, in this browser. The moon stops Spin after a while. After 30 seconds without a touch, everything but the picture fades, and any movement brings it back. The frame beside the moon does this at once and leaves **only the picture and the music**, on the whole screen where possible: move the pointer or tap to see the playing controls for a moment, and press Esc or the frame again to bring everything back. The arrow at the top left returns to the page, and Spin plays on; **End this Spin** is under **More**. Playing a song that Spin did not make also ends it.
 
 **More** also saves the best 15 seconds of the song as a tall video, in [themes](#music-videos) that suit it, and listening goes on meanwhile.
 
@@ -190,11 +190,15 @@ In **Current song**:
 | Control | What it does |
 | --- | --- |
 | The title | Edit it to rename the song |
-| **Download** | Saves the song as FLAC (lossless), MP3 (320 kbps), WAV (24-bit), M4A (AAC) or Opus; choose the format beside it. M4A needs FFmpeg, except on a Mac. |
+| **Download** | Saves the song in the format you chose last: FLAC (lossless), MP3 (320 kbps), WAV (24-bit), M4A (AAC) or Opus. The arrow in its corner chooses another. M4A needs FFmpeg, except on a Mac. |
+| **Make a cover** | Opens the song's score, to [cover it](#cover-a-song) |
+| **Video** | Makes a [music video](#music-videos) |
+| **Stems** | Opens the song in [the Studio](#the-studio) |
 | **Copy** | Copies the description or the lyrics |
-| **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
-| Bookmark | Saves this song's description and lyrics as a prompt |
-| **Change artwork** | Replaces the cover with a picture of yours, or [draws new ones](#artwork) on this computer |
+| **More** › **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
+| **More** › **Spin** | Starts [Spin](#spin-new-songs-one-after-another) from this song |
+| **More** › **Save this song's description and lyrics as a prompt** | Saves this song's description and lyrics as a prompt |
+| **More** › **Change artwork** | Replaces the cover with a picture of yours, or [draws new ones](#artwork) on this computer |
 | **Stage timings** | How long the language model, the DiT and the decoder took, and the log |
 
 ## Pause, stop and regenerate
@@ -262,11 +266,11 @@ A cover keeps a song's melody and chords and gives it a new arrangement.
 
 </details>
 
-1. With Flash selected, drag a song from the library onto **Reference song**. To inspect or edit its score first, click **Make a cover** in **Current song**. To cover a score you already have, press **Paste ABC** on **Reference song** and paste ABC notation with a `K:` line and complete bars, or drop an `.abc` file there; the cover lasts as long as the score plays. The reference stays when the page is reloaded.
+1. With Flash selected, click **Reference song** and pick **Choose from the library…**, or drag a song from the library there. To inspect or edit its score first, click **Make a cover** in **Current song**. To cover a score you already have, choose **Paste ABC** in the same menu and paste ABC notation with a `K:` line and complete bars, or drop an `.abc` file there; the cover lasts as long as the score plays. The reference stays when the page is reloaded.
 2. Describe the new arrangement and check the lyrics. Flash fills an empty lyrics box if the song has lyrics. Adjust the vocal register if needed.
 3. Press **Generate**.
 
-To cover a recording of your own, add it first with **Upload audio**.
+To cover a recording of your own, pick **Choose an audio file** in the same menu.
 
 A song that was generated with a score is covered directly. Any other song has to be turned into a score first, which needs SheetSage2, a separate download. The first time, the page shows the steps to install it; [COVER.md](COVER.md) has them too.
 
@@ -466,23 +470,25 @@ The songs are files in the audio folder shown in **Settings**. They stay there w
 
 ## Settings
 
-Choose how the models run, where files are kept and how updates are handled.
+Open **Settings** at the top right. The groups on the left hold one subject each.
 
-<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings dialog: How the models run, Folders, Service with a Stop the service button, and Save and restart the service"></p>
+<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings window: seven groups on the left, Models open on the right"></p>
 
-<p align="center"><b>Settings.</b> How the models run and the two folders are saved together with <b>Save and restart the service</b>. <b>Stop the service</b> shuts ACE Music's models down.</p>
+<p align="center"><b>Settings.</b> Changes under <b>Models</b> and <b>Storage</b> take effect with <b>Save and restart the service</b>. Everything else applies at once.</p>
 
-| Section | What it sets |
+| Group | What it holds |
 | --- | --- |
-| **How the models run** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
-| **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
-| **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
-| **Runtime & hardware** | Shows the graphics card, its memory, the backend, the precision and the start-up time of this service |
-| **Folders** | Where the model files are, and where songs are kept |
-| **Desktop** (desktop app only) | **Download and set up models** opens Setup; **Minimize to the tray when closed** |
-| **Reduce motion and disable smooth scrolling** | Scrolls at once and stops the glow of the player |
+| **General** | The language; **Reduce motion and disable smooth scrolling**, which scrolls at once and stops the glow of the player; in the desktop app, **Minimize to the tray when closed** |
+| **Models** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
+| **Models** · **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
+| **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
+| **Storage** | Where the model files are, and where songs are kept |
 | **Updates** | **Check for a new version at start**, **Check now** and, in the desktop app, **Download updates automatically** |
-| **Service** (browser only) | **Stop the service** |
+| **Logs and feedback** | [Report a problem](#report-a-problem); read, copy and export the log |
+| **Advanced** | **Performance profile** measures how fast this computer makes songs ([PROFILE.md](PROFILE.md)). **Runtime & hardware** shows the graphics card, its memory, the backend, the precision and the start-up time. In a browser, **Stop the service** is here. |
+| **About** | The version, and links to the website, the guide, GitHub, Hugging Face and Discord |
+
+In the desktop app, **Models** also opens Setup, to add, change or repair models.
 
 Saving restarts the service, which loads the models again. It is refused while a song is being generated.
 
@@ -493,7 +499,7 @@ While ACE Music runs, the models stay in memory so that the next song starts at 
 | You use | To stop |
 | --- | --- |
 | The desktop app | Close the window. The app stops the service it started. With **Minimize to the tray when closed** on, use **Stop service and quit** in the tray icon's menu. |
-| The page in a browser | **Settings**, then **Stop the service**, and confirm. The page then says **The service has stopped** and can be closed. |
+| The page in a browser | **Settings**, **Advanced**, then **Stop the service**, and confirm. The page then says **The service has stopped** and can be closed. |
 | A terminal | `acemusic service stop`, or Ctrl-C in the terminal that runs `acemusic serve` |
 
 A song that is being generated when the service stops ends where it is; what it has is kept.
@@ -527,9 +533,17 @@ Find the message or the symptom on the left and what to do on the right.
 | What you see | What to do |
 | --- | --- |
 | **Warming up** for a long time | The models are loading; the first load after a download is the slowest. If it does not finish, read `~/.config/acemusic/service.log`. |
-| **Warm-up failed** | Read the service log. Check in **Settings** that the model folder is the right one, then stop and start ACE Music. |
+| **Warm-up failed** | Read the log under **Settings** › **Logs and feedback**. Check under **Storage** that the model folder is the right one, then stop and start ACE Music. |
 | **Generate** is greyed out | The models are not ready yet; wait for **Ready** in the top bar |
 | "The local service was updated; this page is still the older version" | Press **Reload page** |
 | The browser cannot open the page | The service is not running. Open the desktop app or run `acemusic service start`. `acemusic ps` prints the address. |
-| The computer runs out of memory | In **Settings**, choose staged generation or a smaller language model, or close other programs that use the graphics card |
+| The computer runs out of memory | Under **Settings** › **Models**, choose staged generation or a smaller language model, or close other programs that use the graphics card |
 | **Install SheetSage2 first** | Covers of songs without a score need it; follow the steps on the page or in [COVER.md](COVER.md) |
+
+### Report a problem
+
+When a song, picture, video or separation fails, a message says why. Press **Report a problem…** on it, or open **Settings** › **Logs and feedback** at any time.
+
+The window that opens is already filled in with the error, the version, your system and the end of the log. Add what you were doing and change or delete anything you like. **Open GitHub** opens a new issue with this text, and nothing is public until you submit it there. **Copy** takes the full text, for example for Discord.
+
+Your user name, personal folders, email addresses and keys are removed before the log is shown, copied or exported. When the service runs in a terminal, its log is in that window instead.

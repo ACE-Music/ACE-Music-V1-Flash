@@ -24,6 +24,8 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | `GET /api/settings` | `models`, `audio`: the folders in use |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | Saves the folders and restarts the service on them (202). `launch` is optional and leaves the saved launch choices alone when absent: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", ...}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`. An unknown field or a wrong type is refused. `GET /api/launch` reports the recommendation and what was applied. |
 | `GET /api/launch` | The hardware that was found, the configuration recommended for it and what this launch applied |
+| `GET /api/logs?errors=1` | `lines` (`text`, `error`): the end of the service's log without user names, folders or keys, only faults with `errors=1`; `system` facts; `available` is false when the log goes to a terminal |
+| `GET /api/logs/export` | The longer logs as one text file, cleaned the same way |
 | `GET /api/desktop` | `close_to_tray`: what closing the desktop window does |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | Saves it to the settings file; the service is not restarted |
 | `GET /api/update` | `current` (this version), `auto` (check at start), `skipped` (a version the user skipped, or null), `checked` (whether this service has asked since it started); after a check also `latest`, `available`, `url` (the release page), `notes` and `error`. Does not reach the network |

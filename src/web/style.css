@@ -76,7 +76,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
    At 1200px and below the star is an icon and the model chip is its coloured lamp (its state
    is read in the chip's menu), so every language keeps one row down to a 1000px window. */
 @media (max-width:1200px) {
-  .outside,.star span { display:none }
+  .star span { display:none }
   #model-state { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
   .top .model summary { gap:0 }
 }
@@ -114,12 +114,7 @@ body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 #model-readiness { color:var(--dim); font-size:12.5px; overflow-wrap:anywhere }
 .model[data-state=failed] #model-readiness { color:var(--alarm) }
 .top-right { margin-inline-start:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
-/* Below 1500px the bar hides the run state while it is only "idle" and tightens its gaps; below
-   1340px the model chip also drops its detail (precision, core passes, window), so the longer
-   translations still fit on one row at the default 1280px window. */
-@media (max-width:1340px) { .model-parts { display:none } }
 @media (max-width:1500px) {
-  .run-state[data-state=idle] { display:none }
   .top { column-gap:14px }
   .top-right { gap:10px }
 }
@@ -258,8 +253,6 @@ form { display:grid; gap:18px }
 #plan-fields .hint { margin:0 }
 #plan-fields .switch { white-space:normal; justify-content:space-between }
 #sampling-reset { white-space:normal; height:auto; text-align:start }
-#input-files { gap:4px }
-#input-files .quiet { height:auto; padding:4px 0; font-size:12px; white-space:normal }
 #plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
 /* Groups in the advanced settings: a quiet heading under a hairline. */
 .advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
@@ -358,7 +351,6 @@ form { display:grid; gap:18px }
 .song-byline { grid-column:2; align-self:start; display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; font-size:13px }
 #song-source { min-width:0; display:flex }
 #seed:empty { display:none }
-.song-head .song-actions { grid-column:1/-1; margin-top:12px }
 /* The song's rating shows only once given, as a quiet mark; rating itself is done in the
    library and the player bar. */
 .song-head .rate[aria-pressed=false] { display:none }
@@ -367,15 +359,28 @@ form { display:grid; gap:18px }
 .cover-button { height:auto; padding:0; background:transparent; border-radius:var(--r-card); line-height:0 }
 #song-cover { width:112px; height:112px; border-radius:var(--r-card); object-fit:cover; background:#000 }
 #frontier { font-size:12px }
-.listening-tools:has(#frontier:empty):has(#native-player[hidden]) { display:none }
+.listening-tools:has(#frontier:empty):not(:has(#native-player[open])) { display:none }
 .listening-tools { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px }
+#native-player:not([open]) { display:none }
 #native-player { font-size:12px; color:var(--dim); min-width:0; max-width:100% }
 #native-player summary { cursor:pointer }
 #native-audio { display:block; margin-top:8px; width: min(300px, 100%) }
 .song-name { display:grid; gap:6px; min-width:0 }
 #song-title { height:auto; background:transparent; border-color:transparent; padding:2px 8px; margin-left:-8px; font-size:20px; font-weight:700; border-radius:10px; text-overflow:ellipsis }
 #song-title:hover,#song-title:focus { background:#000; border-color:var(--line) }
-.song-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+/* The library's name, upload, workspace and menu stay on one line; a long workspace name gives way. */
+.history > .section-head { flex-wrap:nowrap }
+.history > .section-head > * { flex:none }
+.history > .section-head > #upload-song { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.history > .section-head > #workspace { flex:0 100 auto; min-width:92px; width:auto; text-overflow:ellipsis }
+/* What one does with a song: the four common things as equal tiles, the rest behind More. */
+.song-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(60px,1fr)); gap:6px }
+.tile { display:grid; align-content:center; justify-items:center; gap:5px; width:100%; min-width:0; min-height:58px; height:100%; padding:6px 0; border-radius:var(--r-field); background:var(--raised); color:var(--text); font-size:11.5px; text-decoration:none; cursor:pointer }
+.tile:not(:disabled):hover { background:var(--hover) }
+/* A longer label takes a second line instead of losing its end. */
+.tile span { max-width:100%; line-height:1.15; text-align:center; white-space:normal; overflow-wrap:break-word }
+.tile svg,.menu svg,.settings-nav svg,#problem svg { flex:none; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.song-actions .menu > summary { display:grid; min-height:58px; height:100%; padding:6px 0; border-radius:var(--r-field); font-size:11.5px }
 .rate { display:inline-grid; place-items:center; width:var(--h-tool); height:var(--h-tool); padding:0; color:var(--dim) }
 .rate[aria-pressed=true] { background:var(--text); color:#000 }
 #song-dislike svg,#bar-dislike svg,.rate[data-value="-1"] svg { transform:rotate(180deg) }
@@ -388,9 +393,13 @@ button svg { pointer-events:none }
 .menu > summary { display:flex; align-items:center; height:var(--h-field); cursor:pointer; padding:0 16px; border-radius:999px; background:var(--raised); color:var(--text); font-size:13px }
 .menu > summary:hover { background:var(--hover) }
 .menu > summary::-webkit-details-marker { display:none }
-.menu-items { position:absolute; z-index:6; right:0; top:calc(100% + 6px); min-width:220px; display:grid; gap:2px; padding:8px; background:var(--raised); border-radius:var(--r-card); box-shadow:0 18px 40px rgba(0,0,0,.6) }
+.menu-items { position:absolute; z-index:6; inset-inline-end:0; top:calc(100% + 6px); min-width:220px; display:grid; gap:2px; padding:8px; background:var(--raised); border-radius:var(--r-card); box-shadow:0 18px 40px rgba(0,0,0,.6) }
 .menu-items button { background:transparent; text-align:start; border-radius:10px }
 .menu-items label { display:flex; align-items:center; gap:8px; padding:8px 10px; color:var(--text); font-size:14px }
+.menu-items button { display:flex; align-items:center; gap:10px }
+.menu-items hr,.settings-nav hr { width:calc(100% - 20px); margin:5px 10px; border:0; border-top:1px solid #3a3a3a }
+.menu > summary.glyph { width:var(--h-tool); height:var(--h-tool); padding:0; justify-content:center; background:transparent; color:var(--dim) }
+.menu > summary.glyph:hover,.menu[open] > summary.glyph { background:var(--raised); color:var(--text) }
 .menu-items p { padding:8px 10px; color:var(--dim); font-size:12.5px }
 
 /* History */
@@ -562,11 +571,8 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
   .top { position:relative; flex-wrap:wrap; gap:10px 14px; padding:12px 14px 4px }
   .top-right { flex-wrap:wrap; max-width:100%; gap:8px }
   .top-right > :is(button,a,select) { font-size:12.5px }
-  /* The library and the player say it too. */
-  .run-state[data-state=complete] { display:none }
   .top .model { position:static }
   .model-menu { inset-inline:14px auto; max-width:calc(100% - 28px) }
-  .model-parts { display:none }
   .shell { grid-template-columns:minmax(0,1fr); gap:10px; padding:8px }
   .shell > section { padding:20px 18px; border-radius:24px }
   .history { grid-column:auto }
@@ -614,10 +620,10 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important } }
 
-/* Download: the link and its format picker read as one control. */
-.download { display:inline-flex; align-items:center; background:var(--raised); border-radius:999px }
-.download .link { background:none; padding-right:6px }
-.download select { width:auto; height:var(--h-tool); background-color:transparent; color:var(--dim); font-size:12px; padding:0 30px 0 4px !important; background-position:right 12px center }
+/* Download: the tile takes the last format; the corner chooses another. */
+.download { position:relative; display:block; min-width:0 }
+.download select { position:absolute; top:0; inset-inline-end:0; width:26px; height:26px; padding:0 !important; border-radius:var(--r-field); background-color:transparent; background-position:center; background-size:9px 6px; color:transparent }
+.download select option { color:var(--text); background:var(--raised) }
 
 /* The musical score panel in full screen: the score takes the height the controls leave. */
 #score-panel.expanded { position:fixed; inset:0; z-index:100; margin:0; border-radius:0; background:var(--base); padding:20px 24px; overflow:auto }
@@ -628,15 +634,81 @@ body.score-expanded { overflow:hidden }
 
 /* Directory settings inside the model menu. */
 /* Settings: how the models run and where files are kept, in one dialog. */
-#settings-dialog { width:min(560px,94vw); max-height:90dvh; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
-#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) }
+#settings-dialog { width:min(860px,94vw); height:min(660px,90dvh); max-height:none; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
+#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / 214px minmax(0,1fr) }
 #settings-dialog::backdrop { background:rgb(0 0 0 / .72) }
-#settings-dialog .section-head { margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
+#settings-dialog > .section-head { grid-column:1/-1; margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
 #settings-title:focus { outline:0 }
 #settings-close { font:26px/1 system-ui }
-.settings-body { display:grid; grid-template-columns:minmax(0,1fr); gap:26px; padding:20px 22px; overflow-y:auto }
+.settings-nav { grid-row:2/4; display:flex; flex-direction:column; gap:2px; padding:14px 10px; border-inline-end:1px solid var(--line); overflow-y:auto }
+.settings-nav button { display:flex; align-items:center; gap:10px; flex:none; height:38px; padding:0 12px; border-radius:10px; background:transparent; color:var(--dim); text-align:start }
+.settings-nav button:hover { color:var(--text) }
+.settings-nav button[aria-selected=true] { background:var(--raised); color:var(--text) }
+.settings-body { padding:22px 24px; overflow-y:auto }
+.settings-pane { display:grid; grid-template-columns:minmax(0,1fr); gap:18px }
 .settings-body section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
-.settings-body h3 { margin:0; font-size:15px }
+.settings-body h3 { margin:0; font-size:17px }
+.settings-body h4 { margin:4px 0 0; color:var(--dim); font-size:12.5px; font-weight:600 }
+/* Rows of one group: a name on the left, its control on the right. */
+.set-group,#update-settings { border-radius:var(--r-card); background:var(--raised); overflow:hidden }
+.settings-body #update-settings { gap:0 }
+.settings-body .set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:50px; padding:9px 16px; color:var(--text); font-size:14px; text-decoration:none }
+.set-group > * + *,#update-settings > * + * { border-top:1px solid #333 }
+.set-row > :first-child { min-width:0 }
+.set-row > :last-child:not(:first-child) { flex:none }
+.set-row small { display:block; color:var(--dim); font-size:12.5px }
+.set-row button { background:var(--hover) }
+.set-row button:not(:disabled):hover { background:#3a3a3a }
+.set-row button.primary { background:var(--signal); font-size:13px }
+.set-row .chevron { transform:rotate(-45deg); color:var(--dim) }
+[dir=rtl] .set-row .chevron { transform:rotate(135deg) }
+a.set-row:hover { background:var(--hover) }
+.set-row #language { background-color:var(--hover) }
+#profile-row:has(#profile-open[hidden]) { display:none }
+#update-settings .update-check { margin:0; padding:11px 16px }
+#update-settings .update-check .hint { margin:0 }
+.update-check button { background:var(--hover) }
+#logs-view { height:230px; margin:0; padding:12px 14px; border-radius:var(--r-field); background:#000; color:#b9b9c0; font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; user-select:text }
+#logs-view [data-error] { color:#ff8a80 }
+.logs-tools { display:flex; flex-wrap:wrap; gap:8px }
+#logs-errors { margin-inline-end:auto }
+#logs-errors[aria-pressed=true] { background:var(--text); color:#000 }
+#logs .hint { margin:0 }
+.about { display:flex; align-items:center; gap:14px }
+.about img { border-radius:14px }
+.about b { display:block; font-size:18px }
+.about small { color:var(--dim) }
+@media (max-width:700px) {
+  #settings-dialog { height:90dvh }
+  #settings-dialog[open] { grid-template:auto auto minmax(0,1fr) auto / minmax(0,1fr) }
+  .settings-nav { grid-row:auto; flex-direction:row; padding:8px 12px; border-inline-end:0; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
+  .settings-nav hr { display:none }
+  .settings-body { padding:18px 16px }
+}
+/* A failure: above the player, over any window that is open. */
+#problem { position:fixed; inset:auto 0 108px; z-index:70; display:none; align-items:center; gap:10px; width:min(620px,calc(100vw - 28px)); margin:0 auto; padding:12px 12px 12px 18px; border:1px solid var(--line); border-radius:var(--r-card); background:#292929; color:var(--text); box-shadow:0 18px 40px rgb(0 0 0 / .55) }
+#problem:popover-open { display:flex }
+#problem[data-open] { display:flex }
+#problem > svg { color:var(--alarm) }
+#problem p { flex:1; min-width:0; max-height:6em; overflow:auto; overflow-wrap:anywhere; font-size:13.5px }
+#problem button:not(.glyph) { background:#3a3a3a; font-size:13px; font-weight:500 }
+#problem .glyph { flex:none }
+@media (max-width:540px) { #problem { flex-wrap:wrap } #problem p { flex-basis:70% } }
+#report,#song-picker { width:min(38rem,94vw); max-height:calc(100dvh - 32px); padding:24px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+#report::backdrop,#song-picker::backdrop { background:rgb(0 0 0 / .72) }
+#report[open] { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+#report .hint { margin:0 }
+#report-note:empty { display:none }
+#report-details { font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+.dialog-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px }
+#song-picker-list { height:min(420px,56dvh); margin:12px 0 0; padding:0; overflow:auto; list-style:none }
+#song-picker-list li { color:var(--dim) }
+#song-picker-list button { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:12px; width:100%; height:auto; padding:7px 8px; border-radius:var(--r-field); background:transparent; text-align:start }
+#song-picker-list button:hover { background:var(--raised) }
+#song-picker-list img { grid-row:1/3; width:44px; height:44px; border-radius:9px }
+#song-picker-list :is(b,small) { overflow:hidden; text-overflow:ellipsis }
+#song-picker-list b { align-self:end; font-size:14px }
+#song-picker-list small { color:var(--dim) }
 .settings-body label { display:grid; gap:5px; color:var(--dim); font-size:13px }
 .settings-body .choice { grid-template-columns:auto 1fr; gap:10px; align-items:start; color:var(--text); font-size:14px; cursor:pointer }
 .settings-body .choice input { margin:3px 0 0; width:16px; height:16px }
@@ -699,30 +771,22 @@ body.score-expanded { overflow:hidden }
 .sampling input:not([type=checkbox]) { height:32px; padding:0 8px; border-radius:10px; font-size:13px; font-variant-numeric:tabular-nums }
 
 /* Covers: the reference song in Create, and the SheetSage2 install guide. */
-/* Reference song: one short line; a song dragged in fills it. */
-.reference { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:2px 12px; min-height:var(--h-field);
-  border:1px dashed var(--line); border-radius:var(--r-field); padding:4px 6px 4px 14px; transition:border-color .15s,background .15s }
-.reference-head { display:contents; color:var(--dim); font-size:12.5px }
-.reference-head > span { order:0; color:var(--dim); font-size:12.5px; white-space:nowrap }
-.reference-head button { order:2; height:28px }
-#reference-name { order:1; margin:0; color:var(--dim); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.reference[data-filled=true] { border-style:solid; border-color:var(--raised); background:var(--raised) }
-/* The empty-state hint wraps, so a longer translation is read in full; a song title stays on one line. */
-.reference:not([data-filled=true]) #reference-name { white-space:normal }
-.reference[data-filled=true] #reference-name { color:var(--text); font-size:13.5px; font-weight:600 }
-/* Beside the current song the box is narrow: the hint gets a line of its own. */
-@media (max-width:1180px) {
-  .reference { display:flex; flex-wrap:wrap; padding-block:8px }
-  .reference > * { flex:1 0 100%; order:3 }
-  .reference > .reference-head { order:0 }
-  #reference-name { flex:1 1 50%; order:1 }
-}
-/* A finger cannot drag a song here; its Make a cover button does the same. */
-@media (hover:none) and (pointer:coarse) { .reference:not([data-filled=true]) #reference-name { display:none } }
+/* Reference song: one line that says what is chosen and opens the ways to choose. A song can
+   also be dropped on it. */
+.reference { border:1px solid transparent; border-radius:var(--r-field); background:var(--raised); transition:border-color .15s,background .15s }
+.reference-head { display:flex; align-items:center; gap:10px; min-height:var(--h-field); padding-inline:14px 8px; font-size:13px }
+.reference-head > span { flex:none; color:var(--dim) }
+#reference-menu { flex:1; min-width:0 }
+#reference-menu > summary { justify-content:flex-end; gap:8px; height:var(--h-tool); padding:0 8px; background:transparent; color:var(--dim) }
+#reference-menu > summary:hover { color:var(--text) }
+#reference-menu .menu-items { background:#292929 }
+#reference-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.reference[data-filled=true] #reference-name { color:var(--text); font-weight:600 }
+.chevron { flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) translate(-1px,-1px) }
 .reference[data-over=true] { border-color:var(--signal); background:#0a1230 }
-.reference .hint { order:3; grid-column:1/-1; margin:0 0 4px }
+.reference .hint { margin:0; padding:0 14px 10px }
 .reference .hint:empty { display:none }
-.reference-voice { order:4; grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:2px 0 6px; color:var(--dim); font-size:12.5px }
+.reference-voice { display:flex; align-items:center; gap:10px; padding:0 14px 10px; color:var(--dim); font-size:12.5px }
 .reference-voice[hidden] { display:none }
 .reference-voice select { flex:1; min-width:0 }
 #history-list li.song[draggable=true] { cursor:grab }
@@ -1353,6 +1417,13 @@ body.spin-shown { overflow:hidden }
 [dir=rtl] #spin-back svg,[dir=rtl] #spin-next svg { transform:scaleX(-1) }
 #spin-sleep-open[aria-pressed=true] svg .line { fill:currentColor }
 #spin-left { position:absolute; bottom:2px; inset-inline-end:2px; font-size:11px }
+/* Only the picture and the music: the controls come for a moment when the pointer moves. */
+#spin :is(.spin-top,.spin-table,.spin-now,#spin-add,#spin-history) { transition:opacity .5s,visibility .5s }
+#spin[data-pure=true] :is(.spin-top,.spin-table,#spin-add,#spin-history,#spin-past-open,.spin-line button,#spin-about) { opacity:0; visibility:hidden }
+#spin[data-pure=true]:not([data-awake]) :is(.spin-top,.spin-table,.spin-now,#spin-add,#spin-history) { transition-duration:1.4s }
+#spin[data-pure=true]:not([data-awake]) .spin-now { opacity:0; visibility:hidden }
+#spin[data-pure=true]:not([data-awake]) { cursor:none }
+#spin-pure[aria-pressed=true] { background:rgb(255 255 255 / .16) }
 .spin-extra { display:none }
 #spin-note { min-height:1.5em; text-align:center; font-size:13px; color:rgb(255 255 255 / .8) }
 #spin-note:empty { display:none }

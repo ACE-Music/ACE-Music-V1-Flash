@@ -30,6 +30,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/settings` | `models`、`audio`：使用中のフォルダーです。 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | フォルダーを保存し、そのフォルダーを使ってサービスを再起動します（202）。`launch` は省略可能で、省略すると保存済みの起動設定を維持します。GPU に合わせて選ばれた構成を使う場合は `{"mode": "auto"}`、手動で指定する場合は `{"mode": "manual", ...}` に `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` の任意の項目を追加します。不明なフィールドや型が正しくない値は拒否されます。`GET /api/launch` で推奨構成と実際に適用された構成を確認できます。 |
 | `GET /api/launch` | 検出したハードウェア、そのハードウェアの推奨構成、今回の起動で適用した構成です。 |
+| `GET /api/logs?errors=1` | `lines`（`text`、`error`）：サービスのログの末尾。ユーザー名、フォルダー、キーは除かれ、`errors=1` ではエラーの行だけを返す。`system`：システム情報。ログがターミナルに出力される場合、`available` は false |
+| `GET /api/logs/export` | より長いログを、同じ処理をした1つのテキストファイルで返す |
 | `GET /api/desktop` | `close_to_tray`：デスクトップウィンドウを閉じたときの動作です。 |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | 設定ファイルに保存します。サービスは再起動しません。 |
 | `GET /api/update` | `current`（このバージョン）、`auto`（起動時の確認）、`skipped`（ユーザーがスキップしたバージョン、または null）、`checked`（サービスの起動後に問い合わせたかどうか）。確認後は `latest`、`available`、`url`（リリースページ）、`notes`、`error` も返します。ネットワークにはアクセスしません。 |

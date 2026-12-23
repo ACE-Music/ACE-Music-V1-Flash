@@ -154,6 +154,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 }
 ```
 
+### `GET /api/logs`
+
+返回服务日志的末尾，也就是 **设置** › **日志与反馈** 里显示的内容。加上 `errors=1` 时只返回报错的行。每一行都会先去掉用户名、个人文件夹、邮箱地址和密钥。
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+服务在终端里运行时，日志显示在终端中，`available` 为 false。`GET /api/logs/export` 把服务、安装程序和模型进程更完整的日志合成一个文本文件返回，处理方式相同。用 `--tunnel` 启动的服务没有这两个接口。
+
 ### `GET /api/service/config`
 
 以字符串形式返回服务启动时使用的选项（`models`、`out`、`staged`、`bits`、`backend`、`lm-backend` 等）。`acemusic service start` 会读取这些选项，检查正在运行的服务是否与命令收到的选项一致。

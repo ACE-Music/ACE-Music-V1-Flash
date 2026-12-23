@@ -148,6 +148,20 @@ After a failed model switch, the restored service includes `model_restored: true
 }
 ```
 
+### `GET /api/logs`
+
+The end of the service's log, as **Settings** › **Logs and feedback** shows it. `errors=1` returns only the lines that report a fault. User names, personal folders, email addresses and keys are removed from every line.
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+`available` is false when the service runs in a terminal, which then shows the log. `GET /api/logs/export` returns the longer logs of the service, the installer and the model processes as one text file, cleaned the same way. A service started with `--tunnel` does not have these routes.
+
 ### `GET /api/service/config`
 
 The options this service was started with, as strings (`models`, `out`, `staged`, `bits`, `backend`, `lm-backend`, …). `acemusic service start` reads it to check that a running service matches the options it was given.

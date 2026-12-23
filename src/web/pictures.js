@@ -43,8 +43,8 @@ export function offered(models, query = "") {
 
 export class Pictures {
   /** `api(path, body)` asks the service; `changed(id)` follows a new cover; `upload(id, file)` sends one. */
-  constructor({api, changed, upload}) {
-    Object.assign(this, {changed, upload});
+  constructor({api, changed, upload, problem}) {
+    Object.assign(this, {changed, upload, problem});
     this.ask = async (path, body) => (await api(path, body)).json();
     $("pictures-close").onclick = () => $("pictures").close();
     $("pictures").onclose = () => clearTimeout(this.timer);
@@ -101,6 +101,7 @@ export class Pictures {
       await work();
     } catch (error) {
       $("pictures-note").textContent = serverText(error.message);
+      this.problem?.(serverText(error.message));
       // What was asked for may be running already, begun in another window.
       await this.refresh().catch(() => {});
     }
@@ -173,7 +174,12 @@ export class Pictures {
       $("pictures-status").textContent = song.status === "waiting" ? t("pictures.waiting")
         : t("pictures.drawing", {n: Math.min(song.done + 1, song.total), total: song.total});
     }
-    if (song.error && !$("pictures-note").textContent) $("pictures-note").textContent = t("pictures.failed", {error: serverText(song.error.replace(/^The picture could not be drawn: /, ""))});
+    if (song.error && !$("pictures-note").textContent) {
+      const said = $("pictures-note").textContent = t("pictures.failed", {error: serverText(song.error.replace(/^The picture could not be drawn: /, ""))});
+      // One that failed while this window watched is news; an older one is only written here.
+      if (this.drew) this.problem?.(said, () => this.act(() => this.draw()));
+    }
+    this.drew = running;
     this.showList(running);
   }
 

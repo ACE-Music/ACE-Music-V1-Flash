@@ -154,6 +154,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 }
 ```
 
+### `GET /api/logs`
+
+**설정** › **로그 및 피드백**에 표시되는 서비스 로그의 끝부분입니다. `errors=1`은 오류를 보고하는 줄만 반환합니다. 모든 줄에서 사용자 이름, 개인 폴더, 이메일 주소, 키가 제거됩니다.
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+서비스가 터미널에서 실행되면 `available`은 false이며, 이때 로그는 터미널에 표시됩니다. `GET /api/logs/export`는 서비스, 설치 프로그램, 모델 프로세스의 더 긴 로그를 같은 방식으로 정리해 하나의 텍스트 파일로 반환합니다. `--tunnel`로 시작한 서비스에는 이러한 경로가 없습니다.
+
 ### `GET /api/service/config`
 
 서비스를 시작할 때 사용한 옵션을 문자열로 반환합니다(`models`, `out`, `staged`, `bits`, `backend`, `lm-backend`, …). `acemusic service start`는 이 정보를 읽어 실행 중인 서비스의 옵션이 명령에 지정된 옵션과 일치하는지 확인합니다.

@@ -13,6 +13,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 1080px) and (min-height: 600px)");      // as in style.css
 const LAYERS = ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep"], DOCKED = ["spin-add", "spin-history"];
 const WRITTEN = ["en", "zh"];         // the languages there are written lines for
+const STILL = 30000;                   // nobody has touched anything for this long: only the picture stays
 const SLEEPS = [0, 15, 30, 60, 120];
 const TABS = ["genre", "subject", "instrument", "tag", "music"];
 const ICONS = {
@@ -73,7 +74,68 @@ export class SpinView {
     this.go(sheet ?? (this.spin.on ? "player" : "start"));
     $("spin-close").focus();
   }
+  // ---- Only the picture and the music ----
+  /** Everything but the picture steps aside. Moving the pointer brings the playing controls for a moment. */
+  pure(on = true, alone = false) {
+    if (Boolean(this.bare) === on || on && this.place !== "player") return;
+    const drifted = this.alone;
+    this.bare = on;
+    this.alone = on && alone;      // it came by itself, so any movement brings everything back
+    this.touched();
+    if (this.alone || drifted) {
+      if (on) $("spin").dataset.pure = "true"; else delete $("spin").dataset.pure;
+      this.stayLit(on);
+      this.show();
+      return;
+    }
+    this.dismiss();
+    if (on) { $("spin").dataset.pure = "true"; this.wake(); } else { delete $("spin").dataset.pure; delete $("spin").dataset.awake; clearTimeout(this.resting); }
+    $("spin-pure").setAttribute("aria-pressed", String(on));
+    $("spin-pure").title = t(on ? "spin.pure.leave" : "spin.pure");
+    $("spin-pure").setAttribute("aria-label", $("spin-pure").title);
+    // The space bar pauses from here on; it must not press this button again.
+    if (on) $("spin-pure").blur(); else $("spin-pure").focus();
+    // The whole screen where the browser or the desktop app allows it, the whole window elsewhere.
+    if (on) document.documentElement.requestFullscreen?.().then(() => { if (!this.bare) return document.exitFullscreen(); }).catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    this.stayLit(on);
+    this.show();
+  }
+  /** Show the controls, and hide them again once nobody has moved and music plays. */
+  wake() {
+    this.touched();
+    if (this.alone) this.pure(false);
+    if (!this.bare) return;
+    $("spin").dataset.awake = "true";
+    clearTimeout(this.resting);
+    this.resting = setTimeout(() => {
+      if (!this.bare) return;
+      if (this.sheet || !this.spin.page.playing()) { this.wake(); return; }
+      document.activeElement?.blur?.();
+      delete $("spin").dataset.awake;
+    }, 2600);
+  }
+  /** Somebody is here. After a while without a sign of anyone, everything but the picture fades. */
+  touched() {
+    clearTimeout(this.still);
+    if (this.hidden || this.bare) return;
+    this.still = setTimeout(() => {
+      // An open choice, a pause or a message is still being looked at.
+      if (this.place === "player" && !this.sheet && this.spin.page.playing() && !document.querySelector("dialog[open],#problem:popover-open")) this.pure(true, true);
+      else this.touched();
+    }, STILL);
+  }
+  /** Keep the screen from going dark while it is being watched. */
+  async stayLit(on) {
+    this.light?.release().catch(() => {});
+    this.light = null;
+    if (!on) return;
+    const light = await navigator.wakeLock?.request("screen").catch(() => null);
+    if (this.bare) this.light = light; else light?.release().catch(() => {});
+  }
   close() {
+    this.pure(false);
+    clearTimeout(this.still);
     $("spin").hidden = true;
     document.body.classList.remove("spin-shown");
     this.dismiss();
@@ -87,6 +149,8 @@ export class SpinView {
   go(place) {
     this.place = place;
     $("spin").dataset.place = place;
+    if (place !== "player") this.pure(false);
+    this.touched();
     $("spin-start").hidden = place !== "start";
     $("spin-stage").hidden = place !== "player";
     this.dismiss();
@@ -674,10 +738,26 @@ export class SpinView {
     $("spin-save").onclick = () => spin.bookmark();
     document.addEventListener("keydown", (event) => {
       if (this.hidden || document.querySelector("dialog[open]")) return;
+      // The first key only brings everything back, except the space bar, which also pauses.
+      const drifted = this.alone;
+      if (drifted) this.wake(); else this.touched();
+      if (drifted && event.key !== " ") return;
       if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("button,input,summary,a")) { event.preventDefault(); page.toggle(); return; }
+      if (event.key === "Tab") this.wake();
       if (event.key !== "Escape") return;
-      if (this.sheet) this.cancel(); else this.close();
+      if (this.sheet) this.cancel(); else if (this.bare) this.pure(false); else this.close();
     });
+    $("spin-pure").onclick = () => this.pure(!this.bare);
+    let still = "";
+    $("spin").addEventListener("pointermove", (event) => {
+      // Browsers also report a move when only the page under a resting pointer changed.
+      const at = `${event.screenX},${event.screenY}`;
+      if (at !== still) { still = at; this.wake(); }
+    });
+    for (const kind of ["pointerdown", "wheel", "input"]) $("spin").addEventListener(kind, () => this.wake(), {passive: true});
+    // Escape leaves the whole screen before the page hears of it; seen again, the screen stays lit again.
+    document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.pure(false); });
+    document.addEventListener("visibilitychange", () => { if (this.bare && !document.hidden) this.stayLit(true); });
     $("spin-shade").onclick = () => this.cancel();
     $("spin-play").onclick = () => page.toggle();
     $("spin-next").onclick = () => spin.advance();
@@ -741,7 +821,7 @@ export class SpinView {
     $("spin-save").setAttribute("aria-pressed", String(spin.bookmarked() >= 0));
     this.time();
     if (!this.plain) {
-      this.swirl.centre = wide.matches ? .46 : .42;
+      this.swirl.centre = this.bare ? .5 : wide.matches ? .46 : .42;
       if (player) this.swirl.show(lookOf(mix));
       this.swirl.run(player, calm.matches);
     }

@@ -30,6 +30,8 @@
 | `GET /api/settings` | `models`, `audio`: 사용 중인 폴더 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 폴더를 저장하고 해당 폴더를 사용하도록 서비스를 재시작합니다(202). `launch`는 선택 사항이며, 생략하면 저장된 실행 설정을 유지합니다. GPU에 맞춰 선택한 구성을 사용하려면 `{"mode": "auto"}`를, 직접 설정하려면 `{"mode": "manual", ...}`에 `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half` 중 필요한 필드를 지정합니다. 알 수 없는 필드나 잘못된 자료형은 거부합니다. `GET /api/launch`는 권장 구성과 실제 적용된 구성을 반환합니다. |
 | `GET /api/launch` | 감지한 하드웨어, 이에 맞는 권장 구성, 이번 실행에 적용된 구성 |
+| `GET /api/logs?errors=1` | `lines`(`text`, `error`): 사용자 이름, 폴더, 키가 없는 서비스 로그의 끝부분이고, `errors=1`이면 오류만 포함합니다. `system` 정보가 있습니다. 로그가 터미널로 가면 `available`은 false입니다 |
+| `GET /api/logs/export` | 같은 방식으로 정리한 더 긴 로그를 하나의 텍스트 파일로 제공합니다. |
 | `GET /api/desktop` | `close_to_tray`: 데스크톱 창을 닫을 때의 동작 |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | 설정 파일에 저장합니다. 서비스는 재시작하지 않습니다. |
 | `GET /api/update` | `current`(현재 버전), `auto`(시작할 때 확인), `skipped`(사용자가 건너뛴 버전 또는 null), `checked`(서비스가 시작된 뒤 확인한 적이 있는지). 확인한 뒤에는 `latest`, `available`, `url`(릴리스 페이지), `notes`, `error`도 포함됩니다. 네트워크에 접속하지 않습니다 |

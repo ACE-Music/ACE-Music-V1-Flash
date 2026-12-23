@@ -554,3 +554,13 @@ test('a song skipped before it had any sound leaves the history and the library'
   assert.deepEqual(removed, ['s1']);
   spin.stop();
 });
+
+test('only the picture and the music: everything else steps aside, and nothing is lost', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
+  const page = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
+  const [, hidden] = css.match(/#spin\[data-pure=true\] :is\(([^{]*)\) \{ opacity:0; visibility:hidden \}/);
+  for (const part of ['.spin-top', '.spin-table', '#spin-add', '#spin-history']) assert.ok(hidden.includes(part), part);
+  // The button that brings them back must come with the playing controls.
+  assert.ok(page.indexOf('id="spin-pure"') > page.indexOf('class="spin-buttons"'));
+  assert.ok(!hidden.includes('spin-buttons'));
+});

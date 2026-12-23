@@ -8,6 +8,7 @@ import {SpinView} from "/spin-view.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
+import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
 const STATES = ["idle","queued","running","pausing","paused","stopped","complete","failed"];
@@ -67,7 +68,15 @@ function trace(label, seconds) {
   $("trace").append(item);
 }
 
-function error(message) { $("notice").textContent = message ? serverText(message) : ""; }
+// A request the service refused or a song that failed is a fault: it is shown over the page and can
+// be reported. Everything else said here is an answer or advice and stays under Generate.
+let fault="";
+function error(message,retry) {
+  const failed=Boolean(message)&&message===fault;
+  fault="";
+  $("notice").textContent = message&&!failed ? serverText(message) : "";
+  if(failed) showProblem(serverText(message),retry);
+}
 // Browsers offer the AudioWorklet that streams the audio only to https or localhost pages;
 // elsewhere the player plays from a buffer, and the page says why.
 function secureAudioNotice() { if (!window.AudioWorkletNode) error(t("player.insecure")); }
@@ -471,6 +480,7 @@ async function api(path, data) {
     const message=(await response.json().catch(()=>({}))).error;
     const error=new Error(message||t("error.request",{status:response.status}));
     error.status=response.status;
+    fault=error.message;
     throw error;
   }
   return response;
@@ -738,7 +748,7 @@ function neighbour(step) {
 // The current song's title, rating, cover and place in the library.
 function showSong() {
   const song=active?.song;
-  $("song-head").hidden=$("song-place").hidden=!song;
+  $("song-head").hidden=$("song-place").hidden=$("song-actions").hidden=!song;
   $("no-song").hidden=Boolean(song);
   if(!song) {
     $("song-comment").value="";
@@ -862,6 +872,8 @@ $("previous").onclick=()=>{ if(spin.on) { spin.back(); return; } const id=neighb
 $("next").onclick=()=>{ if(spin.on) { spin.advance(); return; } const id=neighbour(1); if(id) playSong(id); };
 $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
+// The system player opens from the song's menu and closes by its own heading.
+$("song-silent").onclick=()=>{ $("native-player").open=true; $("native-player").scrollIntoView({block:"nearest"}); };
 $("song-workspace").onchange=()=>updateSong(active.id,{workspace:$("song-workspace").value}).catch((e)=>error(e.message));
 // In a desktop webview window.confirm can return without displaying a prompt.
 // Only the explicit confirmation button may send a deletion request.
@@ -964,7 +976,8 @@ async function openPictures(version,choice) {
         const response=await fetch(`/api/sessions/${id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
         if(!response.ok) throw new Error(t("error.request",{status:response.status}));
         await pictures.moved();
-      }});
+      },
+      problem:showProblem});
     await pictures.open(version,choice);
   } catch(e) { error(e.message); }
 }
@@ -1267,10 +1280,25 @@ $("history-list").onscroll=loadMore;
 window.addEventListener("scroll",loadMore,{passive:true});
 window.addEventListener("resize",loadMore);
 function flash(button, key) {
-  const original=button.dataset.i18n;
-  button.textContent=t(key);
-  setTimeout(()=>{ button.textContent=t(original); },1500);
+  const label=button.querySelector("span[data-i18n]")||button, original=label.dataset.i18n;
+  label.textContent=t(key);
+  setTimeout(()=>{ label.textContent=t(original); },1500);
 }
+// Menus: one is open at a time. A click elsewhere, Escape or a choice closes it; a choice that
+// answers in its own place ("Saved") is given the time to be read.
+const menus=()=>document.querySelectorAll("details.menu[open]");
+document.addEventListener("click",(event)=>{
+  const chosen=event.target.closest(".menu-items button:not([data-mode])"), here=event.target.closest("details.menu");
+  for(const menu of menus()) if(menu!==here) menu.open=false;
+  if(chosen&&here) setTimeout(()=>{ here.open=false; },["song-prompt-save","reuse-inputs"].includes(chosen.id)?1200:0);
+});
+document.addEventListener("keydown",(event)=>{
+  if(event.key!=="Escape") return;
+  for(const menu of menus()) { menu.open=false; menu.querySelector("summary").focus(); event.stopPropagation(); }
+},true);
+for(const menu of document.querySelectorAll("details.menu")) menu.addEventListener("toggle",()=>{
+  if(menu.open) menu.querySelector(".menu-items").scrollIntoView({block:"nearest"});
+});
 document.querySelectorAll("[data-copy]").forEach((button)=>button.onclick=async()=>{
   await navigator.clipboard.writeText($(button.dataset.copy).textContent);
   flash(button,"song.copied");
@@ -1278,7 +1306,8 @@ document.querySelectorAll("[data-copy]").forEach((button)=>button.onclick=async(
 setupPrompts();
 // Keep this song's description and lyrics as a prompt, named after the song.
 $("song-prompt-save").onclick=()=>{
-  if(active) savePrompt({caption:active.options.caption,lyrics:active.options.lyrics,name:$("song-title").value},$("song-prompt-save"));
+  if(active) savePrompt({caption:active.options.caption,lyrics:active.options.lyrics,name:$("song-title").value})
+    .then(()=>flash($("song-prompt-save"),"prompts.saved")).catch((e)=>error(e.message));
 };
 // A portable input file is deliberately separate from session checkpoints and
 // local references. Import fills Create; it never starts a model or submits a job.
@@ -1584,7 +1613,7 @@ function changeState(state) {
   const busy=["queued","running","pausing"].includes(state);
   showGenerate();
   $("delete-song").disabled=!active||busy;
-  $("native-player").hidden = !active || $("download-box").hidden ||
+  $("song-silent").hidden = $("native-player").hidden = !active || $("download-box").hidden ||
     !["complete","stopped"].includes(state) || !(player.frontier > 0 || active.samples > 0);
   $("initialize-model").disabled=busy||!modelReady;
   $("weight-bits").disabled=busy||!modelReady;
@@ -1787,7 +1816,11 @@ async function consume(event, version, token, replay=false) {
     windowDecoded=true;
   }
   if (event.event==="first_pcm") { firstAudio=event.elapsed; drawTimeline(); }
-  if (event.event==="error") error(event.message);
+  if (event.event==="error") {
+    // An old song that failed is opened quietly; one that fails now is news.
+    if(!replay&&submitted) fault=event.message;
+    error(event.message,()=>$("generate").click());
+  }
   if (event.event==="warning") trace(serverText(event.message));
   if (event.event==="fork") {
     compareAudition.note(event);
@@ -2971,6 +3004,7 @@ async function spinWorkspace() {
 }
 spin=new Spin({
   api:async(path,data)=>(await api(path,data)).json(),
+  problem:showProblem,
   ready:()=>modelReady&&!wholeSongModel(),
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
   play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
@@ -3257,6 +3291,29 @@ async function setReference(song) {
     $("reference-note").textContent=serverText(e.message);
   }
 }
+// Choose the song to cover from the library.
+let pickTimer;
+async function listSongs() {
+  const params=new URLSearchParams({q:$("song-picker-query").value.trim(),offset:0,sort:"newest",kind:"music"});
+  try {
+    const {sessions}=await (await api(`/api/sessions?${params}`)).json();
+    const songs=sessions.filter((song)=>!song.media&&song.status==="complete");
+    $("song-picker-list").replaceChildren(...songs.map((song)=>{
+      const item=document.createElement("li"), button=document.createElement("button"), cover=document.createElement("img"), name=document.createElement("b"), note=document.createElement("small");
+      button.type="button"; cover.src=song.cover; cover.alt=""; cover.loading="lazy";
+      name.textContent=song.title; name.dir="auto"; note.textContent=song.caption||""; note.dir="auto";
+      button.append(cover,name,note);
+      button.onclick=()=>{ $("song-picker").close(); setReference({id:song.id,title:song.title}); };
+      item.append(button);
+      return item;
+    }));
+    if(!songs.length) { const none=document.createElement("li"); none.textContent=t("history.empty"); $("song-picker-list").append(none); }
+  } catch(e) { $("song-picker").close(); error(e.message); }
+}
+$("reference-library").onclick=()=>{ $("song-picker-query").value=""; $("song-picker-list").replaceChildren(); $("song-picker").showModal(); listSongs(); };
+$("song-picker-query").oninput=()=>{ clearTimeout(pickTimer); pickTimer=setTimeout(listSongs,200); };
+$("song-picker-close").onclick=()=>$("song-picker").close();
+$("song-picker").onclick=(event)=>{ if(event.target===$("song-picker")) $("song-picker").close(); };
 $("reference-clear").onclick=()=>{ reference=null; showReference(); };
 // Choose a file instead of dragging one in: iOS Safari and other touch browsers have no drag & drop.
 $("reference-upload").onclick=()=>$("reference-file").click();
@@ -3709,6 +3766,32 @@ async function showPictureVersions() {
   await pictureVersions.refresh();
 }
 
+setupReport();
+const settingsTabs=[...document.querySelectorAll("[data-settings]")];
+function showSettingsPane(name) {
+  for(const tab of settingsTabs) {
+    const on=tab.dataset.settings===name;
+    tab.setAttribute("aria-selected",String(on));
+    tab.tabIndex=on?0:-1;
+    $("settings-"+tab.dataset.settings).hidden=!on;
+    if(on) tab.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+  document.querySelector(".settings-body").scrollTop=0;
+  // Only these two are saved with a restart; everything else applies at once.
+  document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
+  if(["feedback","about"].includes(name)) showLogs();
+}
+for(const tab of settingsTabs) {
+  tab.onclick=()=>showSettingsPane(tab.dataset.settings);
+  tab.onkeydown=(event)=>{
+    const step={ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1}[event.key];
+    if(!step) return;
+    event.preventDefault();
+    const next=settingsTabs[(settingsTabs.indexOf(tab)+step+settingsTabs.length)%settingsTabs.length];
+    showSettingsPane(next.dataset.settings); next.focus();
+  };
+}
+showSettingsPane("general");
 $("settings-open").onclick=()=>{
   $("settings-dialog").showModal();
   refreshRuntime();
@@ -3720,6 +3803,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-command").hidden=true;
   $("cover-model-setup").hidden=false;
   $("cover-model-setup").onclick=()=>location.assign("/__desktop/setup?add=sheet");
+  $("model-setup-row").hidden=false;
   $("model-setup").onclick=()=>{
     const family=$("launch-model").value;
     if(family==="audiocpp") return location.assign("/__desktop/setup");
@@ -3733,7 +3817,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
   // Saved at once: it changes only what closing the window does, not the service.
   $("close-to-tray").onchange=async(event)=>{
     try { await api("/api/desktop",{close_to_tray:event.target.checked}); }
-    catch (failure) { event.target.checked=!event.target.checked; $("directories-note").textContent=serverText(failure.message); }
+    catch (failure) { event.target.checked=!event.target.checked; error(failure.message); }
   };
 }
 $("settings-close").onclick=()=>$("settings-dialog").close();
@@ -3823,6 +3907,7 @@ $("save-directories").onclick=async()=>{
   }
   const launch=launchChoices();
   if(launch?.model==="audiocpp" && (!launch.audiocpp||!launch.audiocpp_version)) {
+    showSettingsPane("models");
     $("audio-engine").open=true;
     $("audio-missing").hidden=false;
     return;
@@ -3881,7 +3966,7 @@ $("stop-service").onclick=async()=>{
     await api("/api/shutdown",{});
   } catch (failure) {
     $("stop-service").disabled=false;
-    $("directories-note").textContent=serverText(failure.message);
+    error(failure.message);
     return;
   }
   $("settings-dialog").close();
@@ -3893,7 +3978,7 @@ $("stop-service").onclick=async()=>{
 $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
 
 // Studio: stems of the current song. Only one of the two players sounds at a time.
-const studio=new Studio({onOpen:()=>player.pause()});
+const studio=new Studio({problem:showProblem,onOpen:()=>player.pause()});
 const beforeMainPlay=player.beforePlay;
 player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
@@ -3902,7 +3987,7 @@ let visuals;
 async function openVisuals(song,choice) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>loadHistory()});
+    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:(song)=>openPictures(song),onClose:()=>loadHistory()});
     await visuals.open(song,choice);
   } catch(e) { error(e.message); }
 }

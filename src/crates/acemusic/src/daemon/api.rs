@@ -339,6 +339,19 @@ fn dispatch(
             }
             json!({"accepted":true})
         }
+        ("GET", "/api/logs") => {
+            super::logs::recent(app, query.get("errors").is_some_and(|v| v == "1"))?
+        }
+        ("GET", "/api/logs/export") => {
+            return Ok(Reply {
+                status: 200,
+                media: "text/plain; charset=utf-8".into(),
+                body: super::logs::export(app)?.into_bytes(),
+                file: None,
+                remove: false,
+                download: Some("attachment; filename=\"acemusic-log.txt\"".into()),
+            });
+        }
         ("GET", "/api/profile/options") => {
             if app.profiles.lock().unwrap().active() {
                 bail!("A performance profile is running");

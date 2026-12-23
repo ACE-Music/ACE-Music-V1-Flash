@@ -26,8 +26,8 @@ export function thumbOf(id) {
 
 export class Visuals {
   /** `setup(song)` opens the cover window, where the picture model is downloaded. */
-  constructor({onOpen, setup, onClose} = {}) {
-    Object.assign(this, {onOpen, setup, onClose});
+  constructor({onOpen, setup, onClose, problem} = {}) {
+    Object.assign(this, {onOpen, setup, onClose, problem});
     this.picks = [THEMES[0].id];
     this.position = 0;
     this.buildPanel();
@@ -454,7 +454,7 @@ export class Visuals {
       this.showSaved(bytes);
       $("visuals-saved").click();
     } catch (error) {
-      if (!signal.aborted) message = t("visuals.failed", {error: error.message});
+      if (!signal.aborted) this.problem?.(message = t("visuals.failed", {error: error.message}));
     }
     this.job = null;
     panel.inert = false;

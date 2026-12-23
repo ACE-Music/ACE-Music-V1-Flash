@@ -137,6 +137,28 @@ class NativeService(unittest.TestCase):
             time.sleep(0.03)
         self.fail((self.root / "service.log").read_text())
 
+    def test_logs_are_read_and_exported_without_personal_facts(self):
+        self.assertFalse(self.call("/api/logs")["available"])  # its log goes to this terminal
+        self.stop()
+        log = self.root / "service.log"
+        with log.open("ab") as file:
+            file.write(b"loading /Users/mona/models with hf_abcdefgh12345 for mona@example.com\n")
+            file.write(b"Error: out of memory\n")
+        self.env["ACEMUSIC_SERVICE_LOG"] = str(log)
+        self.start()
+        found = self.call("/api/logs")
+        self.assertTrue(found["available"])
+        self.assertEqual(found["system"][0][0], "ACE Music")
+        faults = self.call("/api/logs?errors=1")["lines"]
+        self.assertEqual([line["text"] for line in faults], ["Error: out of memory"])
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/logs/export", timeout=3) as response:
+            self.assertIn("acemusic-log.txt", response.headers["Content-Disposition"])
+            exported = response.read().decode()
+        for text in (exported, json.dumps(found)):
+            self.assertIn("out of memory", text)
+            for secret in ("mona", "hf_abcdefgh", str(self.root)):
+                self.assertNotIn(secret, text)
+
     def test_installed_models_rescans_only_the_active_directory(self):
         self.stop()
         models = self.root / "models"

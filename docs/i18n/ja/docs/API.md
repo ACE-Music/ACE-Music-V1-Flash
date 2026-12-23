@@ -154,6 +154,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 }
 ```
 
+### `GET /api/logs`
+
+サービスのログの末尾を返します。**設定**の**ログと報告**に表示される内容です。`errors=1` を付けると、エラーの行だけを返します。どの行からも、ユーザー名、個人フォルダー、メールアドレス、キーが取り除かれています。
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+サービスをターミナルで実行している場合、ログはターミナルに表示され、`available` は false になります。`GET /api/logs/export` は、サービス、インストーラー、モデルプロセスのより長いログを、同じ処理をしたうえで1つのテキストファイルとして返します。`--tunnel` で起動したサービスにはこれらのルートがありません。
+
 ### `GET /api/service/config`
 
 サービス起動時のオプション（`models`、`out`、`staged`、`bits`、`backend`、`lm-backend`、…）を文字列で返します。`acemusic service start` はこの情報を読み取り、実行中のサービスが指定したオプションと一致するかを確認します。

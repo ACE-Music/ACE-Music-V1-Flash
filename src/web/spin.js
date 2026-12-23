@@ -326,6 +326,7 @@ export class Spin {
 
   fail(error) {
     this.fault = serverText(error.message);
+    this.page.problem?.(this.fault);
     this.stop();
     this.view.show();
   }
