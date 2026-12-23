@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="项目页面"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="帮助文档"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,16 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3" width="100%">
+  <img src="../../images/app-page.webp" alt="写好描述和歌词，点击生成，歌还没写完就能开始听，还能看到乐谱" width="100%">
 </p>
 
-<p align="center"><a href="docs/APP.md#make-a-song">Flash 创作教程</a> · <a href="docs/APP.md#the-score">编辑乐谱</a> · <a href="docs/APP.md#cover-a-song">翻唱歌曲</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">封面</a> · <a href="docs/APP.md#music-videos">音乐视频</a></p>
+<p align="center">
+  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="分轨工作室：一首歌拆成的分轨排在同一条时间线上，下方钢琴卷帘打开了贝斯的音符" width="32%"></a>
+  <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="32%"></a>
+  <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="32%"></a>
+</p>
+
+<p align="center">📖 更多功能和使用教程见：<a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><b>帮助文档</b></a></p>
 
 <a id="models"></a>
 
@@ -45,14 +52,12 @@
 - ⚡ **边生成边听。** RTX 5090 上 4.4 秒、M5 Max 上 10.7 秒就能听到首段音频；一首 3 分 40 秒的歌只需 55 秒就能生成完毕。
 - 💻 **你的电脑就够用。** 支持 Apple 芯片（Apple silicon）、NVIDIA、AMD、Vulkan 或 CPU，最低可在配备 8 GB 显存的笔记本 GPU 上运行。
 - 🎼 **乐谱由你修改。** Flash 可以先用 ABC 记谱法写出旋律和和弦，再按你的修改生成音乐，也能翻唱你提供的歌曲。可以只升降人声八度，也可以给整份乐谱移调。
-- 🎚️ **分轨、MIDI 与新音色。** 用 audio.cpp 模型把任何歌曲（自己生成的或上传的）拆成人声、鼓、贝斯等分轨。分轨工作室可以播放、独奏、静音每条轨，把它识别为 MIDI，在同一伴奏上给人声换一个音色或换上新歌词，并把结果另存为新歌曲。见[分轨工作室说明](docs/APP.md#the-studio)。
+- 🎚️ **分轨、MIDI 与新音色。** 用 audio.cpp 模型把任何歌曲（自己生成的或上传的）拆成人声、鼓、贝斯等分轨。见[分轨工作室说明](docs/APP.md#the-studio)。
 - 📻 **Spin。** 一首接一首地写新歌，边听边改曲风、乐器、氛围、人声或歌词。见 [Spin 说明](docs/APP.md#spin-new-songs-one-after-another)。
 - 🖼️ **封面。** 用 39 个图像模型中的任意一个，在自己的电脑上为歌曲画封面。见[封面](docs/APP.md#artwork)。
 - 🎬 **音乐视频。** 41 个主题，画面根据歌曲本身绘制，也可以用本机或在线服务的视频模型生成片段，可保存为 16:9、9:16 或 1:1 的 MP4。见[音乐视频](docs/APP.md#music-videos)。
 - 🎛️ **Plan · JSON** 生成音频前可先预览 Plan，修改描述、语言、速度、调性、拍号和时长。也可以把创作参数保存为 JSON，之后再导入。
 - 🧰 **一个程序，多种用法。** `acemusic` 既是桌面应用、网页和命令行工具，也提供带 HTTP API 的后台服务和智能体技能。
-
-<p align="center"><img src="../../images/studio-page.png" alt="分轨工作室：一首歌拆成的分轨排在同一条时间线上，下方钢琴卷帘打开了贝斯的音符" width="100%"></p>
 
 <a id="install"></a>
 

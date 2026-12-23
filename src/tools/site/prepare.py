@@ -277,10 +277,10 @@ class Edition:
         shown = []
         for address in SHOWN:
             _, name, about, text = self.pages[address]
-            pictures = re.findall(r'src="([^"]+\.(?:jpg|png|gif))"', text)
+            pictures = re.findall(r'src="([^"]+\.(?:jpg|png|gif|webp))"', text)
             if not pictures:
                 raise SystemExit(f"{address} is on the front page and needs a picture in {APP}")
-            pictures.sort(key=lambda path: path.endswith(".gif"))  # a still picture first
+            pictures.sort(key=lambda path: path.endswith((".gif", ".webp")))  # a still picture first
             image = self.resolve(source_of(APP, self.language), pictures[0])
             shown.append({"title": name, "about": short(about), "image": image, "href": self.address(address)})
         parts = sections(self.read("README.md"))

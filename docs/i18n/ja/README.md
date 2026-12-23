@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="プロジェクトページ"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ja/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="ドキュメント"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,16 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash で曲を作り、テンポを調整し、楽譜を確認して、MP3 で保存する" width="100%">
+  <img src="../../images/app-page.webp" alt="説明と歌詞を書いて「生成」を押すと、曲ができあがる前に聴き始められ、楽譜も見られる" width="100%">
 </p>
 
-<p align="center"><a href="docs/APP.md#make-a-song">Flash で曲を作る</a> · <a href="docs/APP.md#the-score">楽譜を編集する</a> · <a href="docs/APP.md#cover-a-song">曲をカバーする</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">アートワーク</a> · <a href="docs/APP.md#music-videos">ミュージックビデオ</a></p>
+<p align="center">
+  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="スタジオ：ステムに分けた曲が 1 本のタイムラインに並び、下のピアノロールにベースの音符が開いている" width="32%"></a>
+  <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：ディスクを選んで始め、City Pop とサックスを加えると、次の曲に反映される" width="32%"></a>
+  <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="1 本のミュージックビデオに含まれる場面。どれも曲そのものをもとに描かれている" width="32%"></a>
+</p>
+
+<p align="center">📖 その他の機能と使い方：<a href="https://ace-music.github.io/ACE-Music-V1-Flash/ja/"><b>ドキュメントサイト</b></a></p>
 
 <a id="models"></a>
 
@@ -45,14 +52,12 @@
 - ⚡ **生成しながら聴けます。** RTX 5090 では 4.4 秒、M5 Max では 10.7 秒で最初のオーディオが出力されます。3 分 40 秒の曲が 55 秒で完成します。
 - 💻 **手元のハードウェアで動かせます。** Apple silicon、NVIDIA、AMD、Vulkan、CPU に対応し、メモリ 8 GB のノート PC 用 GPU でも動作します。
 - 🎼 **楽譜を自由に編集できます。** Flash は最初にメロディーとコードを ABC 記譜法で書き出し、編集した内容に沿って曲を生成できます。用意した曲のカバーも作れます。歌声だけをオクターブ単位で移動したり、楽譜全体を移調したりできます。
-- 🎚️ **ステム、MIDI、新しい声。** audio.cpp のモデルで、生成した曲でもアップロードした曲でも、ボーカル、ドラム、ベースなどに分けられます。スタジオでは各トラックを再生、ソロ、ミュートでき、MIDI に採譜し、同じ伴奏のままボーカルを別の声や新しい歌詞で歌わせ、その結果を新しい曲として保存できます。[スタジオの使い方](docs/APP.md#the-studio)を参照してください。
+- 🎚️ **ステム、MIDI、新しい声。** audio.cpp のモデルで、生成した曲でもアップロードした曲でも、ボーカル、ドラム、ベースなどに分けられます。[スタジオの使い方](docs/APP.md#the-studio)を参照してください。
 - 📻 **Spin。** 新しい曲が次々に流れます。聴きながらジャンル、楽器、雰囲気、声、歌詞を変えられます。[Spin の使い方](docs/APP.md#spin-new-songs-one-after-another)を参照してください。
 - 🖼️ **アートワーク。** 39 種類の画像モデルから選び、曲のジャケットを自分のコンピューターで描けます。[アートワーク](docs/APP.md#artwork)を参照してください。
 - 🎬 **ミュージックビデオ。** 曲そのものをもとに描く 41 種類のテーマがあり、このコンピューターやオンラインサービスの動画モデルでクリップを生成することもできます。16:9、9:16、1:1 の MP4 で保存できます。[ミュージックビデオ](docs/APP.md#music-videos)を参照してください。
 - 🎛️ **Plan · JSON** 音声を生成する前にプランを確認し、説明、言語、テンポ、調、拍子、長さを編集できます。生成設定は JSON で保存し、再利用できます。
 - 🧰 **1 つのプログラムであらゆる用途に対応します。** `acemusic` は、デスクトップアプリ、Web ページ、コマンドライン、HTTP API 付きのバックグラウンドサービス、エージェントスキルを兼ねています。
-
-<p align="center"><img src="../../images/studio-page.png" alt="スタジオ：ステムに分けた曲が 1 本のタイムラインに並び、下のピアノロールにベースの音符が開いている" width="100%"></p>
 
 <a id="install"></a>
 
