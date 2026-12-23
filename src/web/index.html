@@ -91,6 +91,9 @@
         <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
         <button type="button" data-task="visuals" aria-pressed="false" data-i18n="create.visuals">画面</button>
       </nav>
+      <div id="assistants-offer" hidden><p id="assistants-offer-text"></p>
+        <button type="button" id="assistants-offer-open" class="primary" data-i18n="assistants.offer.open">去连接</button>
+        <button type="button" id="assistants-offer-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close;title:cover.setup.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div id="create-visuals" hidden>
         <div id="create-kind" class="segment" role="group" data-i18n-attr="aria-label:create.visuals">
           <button type="button" data-kind="image" aria-pressed="false" data-i18n="create.visuals.kind.image">图片</button>
@@ -435,6 +438,7 @@
         <button type="button" role="tab" data-settings="models" aria-selected="false" aria-controls="settings-models"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="1.4"/></svg><span data-i18n="settings.pane.models">模型与运行</span></button>
         <button type="button" role="tab" data-settings="storage" aria-selected="false" aria-controls="settings-storage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.5 1.7H13a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span data-i18n="settings.pane.storage">存储位置</span></button>
         <button type="button" role="tab" data-settings="updates" aria-selected="false" aria-controls="settings-updates"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 13.5h10"/></svg><span data-i18n="settings.pane.updates">更新</span></button>
+        <button type="button" role="tab" data-settings="assistants" aria-selected="false" aria-controls="settings-assistants"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.5 6.500 14.200 8 9.500 9.500 8 14.200 6.500 9.500 1.800 8 6.500 6.500z"/></svg><span data-i18n="settings.pane.assistants">AI 助手</span></button>
         <hr>
         <button type="button" role="tab" data-settings="feedback" aria-selected="false" aria-controls="settings-feedback"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H8l-3 2.6V11H2.5zM8 5.2v2.4M8 9.2h.01"/></svg><span data-i18n="settings.pane.feedback">日志与反馈</span></button>
         <button type="button" role="tab" data-settings="advanced" aria-selected="false" aria-controls="settings-advanced"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.5 1.8v2M9.5 1.8v2M6.5 12.2v2M9.5 12.2v2M1.8 6.5h2M1.8 9.5h2M12.2 6.5h2M12.2 9.5h2"/></svg><span data-i18n="settings.pane.advanced">高级</span></button>
@@ -574,6 +578,23 @@
         <label class="set-row switch" id="update-download-row" hidden><span><span data-i18n="settings.updates.download">自动下载更新</span><small data-i18n="settings.updates.download.hint">在后台下载新版本并校验签名，下载好后问你是否重启安装；有歌曲正在生成时，可以等退出时再装。</small></span><input type="checkbox" role="switch" id="update-download"></label>
         <p class="update-check"><button type="button" id="update-check" data-i18n="settings.updates.check">立即检查</button> <span id="update-status" class="hint" role="status"></span></p>
       </section>
+      </div>
+      <div class="settings-pane" id="settings-assistants" role="tabpanel" hidden>
+        <h3 data-i18n="settings.pane.assistants">AI 助手</h3>
+        <p class="hint" data-i18n="assistants.intro"></p>
+        <div class="set-group" id="assistants-list"></div>
+        <p class="hint" id="assistants-none" data-i18n="assistants.none" hidden></p>
+        <p class="hint" data-i18n="assistants.keep"></p>
+        <h4 data-i18n="assistants.try">连接后可以这样说</h4>
+        <div class="set-group">
+          <div class="set-row"><span id="assistants-say-1" data-i18n="assistants.try.1"></span><button type="button" data-copy-from="assistants-say-1" data-i18n="song.copy">复制</button></div>
+          <div class="set-row"><span id="assistants-say-2" data-i18n="assistants.try.2"></span><button type="button" data-copy-from="assistants-say-2" data-i18n="song.copy">复制</button></div>
+        </div>
+        <h4 data-i18n="assistants.others">其他助手</h4>
+        <div class="set-group">
+          <div class="set-row"><span><span data-i18n="assistants.mcp"></span><small><code id="assistants-command" dir="ltr"></code></small></span><button type="button" data-copy-from="assistants-command" data-i18n="song.copy">复制</button></div>
+          <div class="set-row"><span><span data-i18n="assistants.skill"></span><small><code id="assistants-skill" dir="ltr">npx skills add ACE-Music/ACE-Music-V1-Flash</code></small></span><button type="button" data-copy-from="assistants-skill" data-i18n="song.copy">复制</button></div>
+        </div>
       </div>
       <div class="settings-pane" id="settings-feedback" role="tabpanel" hidden>
         <h3 data-i18n="settings.pane.feedback">日志与反馈</h3>

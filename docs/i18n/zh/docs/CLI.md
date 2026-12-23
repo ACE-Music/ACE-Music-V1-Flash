@@ -20,6 +20,7 @@
 - [翻唱](#covers)
 - [分轨](#stems)
 - [封面](#artwork)
+- [音乐视频](#music-videos)
 - [服务](#the-service)
 - [模型与本机配置](#models-and-this-computer)
 - [测速](#measure-speed)
@@ -280,6 +281,20 @@ acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 
 不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
 
+<a id="music-videos"></a>
+
+## 音乐视频
+
+`video` 为已完成的歌曲制作音乐视频，画面根据声音绘制，和网页里一样。主题介绍见[音乐视频](APP.md#music-videos)。
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+```
+
+不加 `--themes` 时，会使用你在网页上剪好的版本；没有剪过就自动选主题。视频由 Chrome、Edge、Chromium 或 Brave 在后台绘制，不会弹出窗口；如果都没有安装，会打开你常用的浏览器，请等视频做完再关闭。
+
 <a id="the-service"></a>
 
 ## 服务
@@ -406,6 +421,8 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | 130 | 被 Ctrl-C 中断 |
 
 完整的输出约定见 [CLI 工作流](../skills/acemusic/references/workflows.md)。仓库还提供了[智能体技能](../skills/acemusic/guide.md)，帮助编程智能体使用这些命令。
+
+在 **设置** › **AI 助手** 里，点一下就能把这个 skill 交给 ChatGPT、Claude、Cursor 或 Gemini CLI。`acemusic mcp` 会把同样的命令作为工具提供给支持 MCP 的助手。
 
 <a id="without-the-service"></a>
 

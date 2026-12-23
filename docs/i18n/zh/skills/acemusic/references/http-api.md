@@ -114,6 +114,11 @@
 | `GET /api/sessions/{id}/visuals` | 模型写出的数据，供页面制作音乐视频：`rate`、`tokens`、`latent`（`rows`、`frames`、base64 `data`）或 `null`、`abc`、`seconds` |
 | `GET /api/sessions/{id}/video` | 页面最近一次导出的音乐视频（MP4）；`?info=1` 返回 `{"video": bytes}`（bytes 为字节数）或 `null` |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 从第 N 字节起存入新视频的一段（最多 16 MiB）、发布总长 N 字节的视频，或丢弃未完成的视频 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | 同时返回 `making`，即 `acemusic video` 所要视频的进度：`done`（0 到 1）、`finished` 或 `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`，网页上的剪辑；没有时为 `null`。用 `POST` 保存 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 添加视频里要用的图片或视频，和视频本身一样分段发送；`finish=N` 表示完成，`cancel=1` 放弃，`remove=1` 删除 |
+| `GET /api/sessions/{id}/video/media` | 已添加的文件；带 `?file=NAME` 时返回其中一个 |
+| `GET /api/assistants` | 这台电脑上找到的助手：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` 为它装上 skill，`false` 则拿掉 |
 
 歌曲的 `status` 为 `created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete` 或 `failed`。
 

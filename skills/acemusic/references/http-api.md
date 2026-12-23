@@ -102,6 +102,11 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `GET /api/sessions/{id}/visuals` | What the model wrote, for the page's music videos: `rate`, `tokens`, `latent` (`rows`, `frames`, base64 `data`) or `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | The music video last exported from the page, as MP4; `?info=1` returns `{"video": bytes}` or `null` |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | Stores a piece of a new film (up to 16 MiB) at byte N, publishes the film of N bytes, or drops an unfinished one |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | Also `making`, how far the video that `acemusic video` asked for is: `done` from 0 to 1, `finished` or `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`, the cuts made on the page, or `null`. `POST` saves them |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
+| `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
+| `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.
 

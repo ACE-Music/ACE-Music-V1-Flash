@@ -14,6 +14,8 @@ metadata:
 
 `acemusic` 是本地服务的客户端；该服务与 `ollama` 类似，让音乐模型常驻内存。`service start` 会显式地在后台启动服务，并等待模型就绪。`run` 和 `resume` 可以自动启动本地服务；`ps`、`pause`、`stop` 和 `service stop` 都不会启动服务。内置示例可离线使用。首次启动需要加载模型，耗时数十秒到数分钟。结果写入标准输出，进度写入标准错误，`--json` 输出一个 JSON 结果。操作失败时，退出码为 1，并在标准错误中输出 `Error: …`；参数错误时，退出码为 2。
 
+写一首歌或做一个视频需要不到一分钟到几分钟：给命令设置较长的超时，或放到后台运行，并等它给出结果。命令会连接 127.0.0.1，也可能启动服务；如果沙盒不允许，请申请在沙盒外运行。不需要控制屏幕或鼠标。
+
 <a id="before-the-first-song"></a>
 
 ## 生成第一首歌曲前
@@ -100,7 +102,21 @@ curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-s
 
 `acemusic picture ID -o covers/ --use --json` 用这台电脑上的画图模型画四张图，保存下来，并把第一张用作歌曲封面。`acemusic picture --list` 列出约六十个画图模型及其许可，还有可用的风格；`acemusic picture --install flux2-klein` 下载一个模型（5.3 GB），请先征得用户同意。风格和画面会根据歌曲选择；想自己决定时，先看歌词，再传入 `--style` 和 `--scene "what to draw, in English"`（用英文描述画面）。写一个明确的主体，不要让图上出现文字，模型写出来会有错字。`--shape wide` 或 `tall` 用于音乐视频。生成歌曲时，画图会等着。
 
-Spin（一首接一首的新歌）和音乐视频在网页中制作，没有对应的命令。
+<a id="make-a-music-video"></a>
+
+## 音乐视频
+
+```sh
+acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
+```
+
+画面根据歌曲自己的声音绘制，不需要图像模型。`acemusic video --list` 列出主题。主题按给出的顺序出现，在歌曲换段处切换；选两到五个适合这首歌的。不加 `--themes` 时，使用用户在网页上剪好的版本，没有就自动选主题。`still`、`gallery` 和 `blocks` 显示歌曲自己的图片，请先用 `acemusic picture ID --shape wide` 画几张（9:16 用 `tall`）。
+
+- `--ratio` 可选 `16:9`、`9:16` 或 `1:1`；`--length` 为 15、30 或 60 时取歌曲最精彩的一段，0 为整首；`--quality` 是 720、1080 或 2160 线；`--fps` 为 30 或 60。
+- 视频由 Chrome、Edge、Chromium 或 Brave 在后台绘制，不弹窗口。都没有安装时会打开用户常用的浏览器，做完前不能关闭。
+- JSON 里有 `file` 和 `bytes`。视频也会和歌曲一起保存在曲库里。想手动剪辑，用户可以在网页上打开这首歌的音乐视频。
+
+Spin（一首接一首的新歌）在网页中使用，没有对应的命令。
 
 <a id="change-or-reuse-songs"></a>
 

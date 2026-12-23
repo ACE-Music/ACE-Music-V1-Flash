@@ -447,6 +447,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 未完成の動画を破棄します。以前に書き出した動画は残ります |
 | `GET /api/sessions/{id}/video` | 最後に書き出した MP4 ファイル |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`（バイト数）。ない場合は `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making` も返します。`acemusic video` が依頼した動画の進み具合で、`done`（0〜1）、`finished`、`error` のいずれかです |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`。ページで編集した内容で、ない場合は `null`。`POST` で保存します |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
+| `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
 
 <a id="stems"></a>
 
@@ -639,6 +643,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 このサービスがまだ問い合わせていないとき `checked` は false です。`latest`、`available`、`notes`、`url`、`error` は問い合わせの結果とともに返ります。`POST` は `auto`（起動時の確認。`settings.json` の `check_updates`）、`auto_download`（デスクトップクライアントが見つけたリリースを自分でダウンロードする。`auto_download_updates`、既定はオフ）と `skip`（再表示しないバージョン、または `null`。`skipped_update`）を保存し、`"check": true` を付けるとすぐに問い合わせます。Release の `latest.json`、それがない Release では GitHub の latest-release API を読みます。リクエストにはコンピューターの情報は含まれません。`ACEMUSIC_UPDATE_URL` でテストやミラー用の別のマニフェストを指定できます。
+
+| リクエスト | 結果 |
+| --- | --- |
+| `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
 
 <a id="performance-profile"></a>
 

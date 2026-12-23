@@ -408,6 +408,8 @@ fn dispatch(
         ("GET", path) if path.starts_with("/api/archives/") => {
             return super::archive::get(app, &path["/api/archives/".len()..]);
         }
+        ("GET", "/api/assistants") => super::assistants::state()?,
+        ("POST", "/api/assistants") => super::assistants::change(&data)?,
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
         ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
@@ -954,13 +956,18 @@ fn session_route(
         ("GET", "visuals") => {
             return super::visuals::model_data(app, id, job.checkpoint.as_deref(), job.elapsed);
         }
+        ("POST", "video") if query.contains_key("run") => super::visuals::tell(query),
         ("POST", "video") => super::visuals::receive(&directory, query, body)?,
         ("POST", "video/media") => super::visuals::receive_media(&directory, query, body)?,
         ("GET", "video/media") => return super::visuals::media(&directory, query),
         ("GET", "video/edit") => json!({"edit": super::visuals::edit(&directory)}),
         ("POST", "video/edit") => super::visuals::save_edit(&directory, &data)?,
         ("GET", "video") if query.contains_key("info") => {
-            json!({"video": super::visuals::exported(&directory)})
+            let mut info = json!({"video": super::visuals::exported(&directory)});
+            if let Some(run) = query.get("run") {
+                info["making"] = super::visuals::making(run);
+            }
+            info
         }
         ("GET", "video") => {
             let mut reply = super::visuals::film(&directory)?;

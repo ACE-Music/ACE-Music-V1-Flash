@@ -22,6 +22,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [Music videos](#music-videos)
 - [The library](#the-library)
 - [Settings](#settings)
+- [AI assistants](#ai-assistants)
 - [Stop ACE Music](#stop-ace-music)
 - [The desktop window and the tray](#the-desktop-window-and-the-tray)
 - [When something is wrong](#when-something-is-wrong)
@@ -142,6 +143,8 @@ A cover needs a score. A song without one is transcribed by SheetSage2; if that 
 The clock opens the songs you have heard, where you can also go back to an earlier mix. The bookmark at the top saves the mix as a disc, in this browser. The moon stops Spin after a while. After 30 seconds without a touch, everything but the picture fades, and any movement brings it back. The frame beside the moon does this at once and leaves **only the picture and the music**, on the whole screen where possible: move the pointer or tap to see the playing controls for a moment, and press Esc or the frame again to bring everything back. The arrow at the top left returns to the page, and Spin plays on; **End this Spin** is under **More**. Playing a song that Spin did not make also ends it.
 
 **More** also saves the best 15 seconds of the song as a tall video, in [themes](#music-videos) that suit it, and listening goes on meanwhile.
+
+The film button beside like and dislike, and **Video** on every song you have heard, open that song as a [music video](#music-videos), with themes that suit it. The arrow takes you back to Spin, where the song goes on from the same place.
 
 The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while.
 
@@ -411,7 +414,7 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 3. Press play to watch it with the song, or click the waveform to jump. The lines on the waveform mark the sections.
 4. **Filter** redraws any theme as ASCII characters, one-bit pixels or an old picture tube.
 5. Beside the quality, choose the whole song or its best 15, 30 or 60 seconds. The clip starts on a beat of the section that stands out most.
-6. **Export MP4** saves the film at 720p or 1080p with 30 frames per second, or at 1080p with 60. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
+6. **Export MP4** saves the film at 720p, 1080p or 4K with 30 frames per second, or at 1080p with 60. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
 
 The themes under **The song's pictures** are made of the pictures drawn for the song, or of its cover when there are none:
 
@@ -437,6 +440,17 @@ The themes under **Real data** show nothing but the numbers of the song:
 In these and in **Flash writing a song**, the notes, tokens and latent are what the model wrote. The score is matched to the recording first, because a model may sing it up to a few seconds earlier or later than written. For uploads and songs of other models, and where the recording does not follow the score, they are worked out from the sound. The line at the foot of the picture gives the number of tokens, the seed and the time the song took to make; it can be switched off.
 
 The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https. On a slow graphics card the preview draws fewer pixels to stay smooth; the exported file keeps its full quality.
+
+### Cut it by hand
+
+Choosing themes in order is enough: the film arranges itself. To decide more, use the timeline below the picture, with the video above and the sound under it. **How to edit** explains it on the page.
+
+- Click a clip, then a theme or a picture, to change what it shows. Drag the line between two clips to change their length; it catches on the beats, and holding Alt switches that off.
+- Press S to cut at the playhead, Delete to remove a clip, and drag a clip to move it. Undo with ⌘Z or Ctrl+Z. The space bar plays and pauses.
+- **Add files…** takes your own pictures and videos, also from an image or video model. You can drop them on a clip, or take pictures and videos of other songs with **From the library…**. Only the picture of a video is used.
+- Drag the ends of the sound to export a part of the song.
+
+Your cuts are saved with the song. **Arrange automatically** goes back to the order of the themes.
 
 ## The library
 
@@ -472,7 +486,7 @@ The songs are files in the audio folder shown in **Settings**. They stay there w
 
 Open **Settings** at the top right. The groups on the left hold one subject each.
 
-<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings window: seven groups on the left, Models open on the right"></p>
+<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings window: eight groups on the left, Models open on the right"></p>
 
 <p align="center"><b>Settings.</b> Changes under <b>Models</b> and <b>Storage</b> take effect with <b>Save and restart the service</b>. Everything else applies at once.</p>
 
@@ -484,6 +498,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 | **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
 | **Storage** | Where the model files are, and where songs are kept |
 | **Updates** | **Check for a new version at start**, **Check now** and, in the desktop app, **Download updates automatically** |
+| **AI assistants** | [Connect ChatGPT, Claude](#ai-assistants) and others |
 | **Logs and feedback** | [Report a problem](#report-a-problem); read, copy and export the log |
 | **Advanced** | **Performance profile** measures how fast this computer makes songs ([PROFILE.md](PROFILE.md)). **Runtime & hardware** shows the graphics card, its memory, the backend, the precision and the start-up time. In a browser, **Stop the service** is here. |
 | **About** | The version, and links to the website, the guide, GitHub, Hugging Face and Discord |
@@ -491,6 +506,16 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 In the desktop app, **Models** also opens Setup, to add, change or repair models.
 
 Saving restarts the service, which loads the models again. It is refused while a song is being generated.
+
+## AI assistants
+
+ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write songs, draw covers and make music videos on this computer when you ask them in their own window.
+
+1. Open **Settings** › **AI assistants**. The ones found on this computer are listed. The first time, a line above the song form offers it too.
+2. Press **Connect**. This puts the ACE Music [skill](../skills/acemusic/SKILL.md) into the assistant's skills folder and changes none of its settings.
+3. Start a new conversation and ask, for example, *Use ACE Music to write a folk song about going home in winter, then make a music video for it*.
+
+In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
 
 ## Stop ACE Music
 

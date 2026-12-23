@@ -18,6 +18,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Covers](#covers)
 - [Stems](#stems)
 - [Artwork](#artwork)
+- [Music videos](#music-videos)
 - [The service](#the-service)
 - [Models and this computer](#models-and-this-computer)
 - [Measure speed](#measure-speed)
@@ -254,6 +255,18 @@ acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 
 Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
 
+## Music videos
+
+`video` makes a music video of a finished song, drawn from its sound, as on the page. [Music videos](APP.md#music-videos) describes the themes.
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+```
+
+Without `--themes`, it uses the cuts you made on the page, or chooses themes. Chrome, Edge, Chromium or Brave draws the video without a window; when none of them is installed, your usual browser opens and has to stay open until the video is done.
+
 ## The service
 
 One service holds the models for the command, the page and the desktop app. A command that needs it starts it in the background.
@@ -372,6 +385,8 @@ Keep the `id` and use it in later commands. Save audio with `-o` when you read J
 | 130 | Interrupted with Ctrl-C |
 
 The output contracts, in full, are in [CLI workflows](../skills/acemusic/references/workflows.md). The repository also carries an [agent skill](../skills/acemusic/SKILL.md) that teaches a coding agent these commands.
+
+In **Settings** › **AI assistants**, one click gives this skill to ChatGPT, Claude, Cursor or Gemini CLI. `acemusic mcp` serves the same commands as tools to assistants that support MCP.
 
 ## Without the service
 

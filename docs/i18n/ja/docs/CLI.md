@@ -20,6 +20,7 @@
 - [カバー曲](#covers)
 - [ステム](#stems)
 - [アートワーク](#artwork)
+- [ミュージックビデオ](#music-videos)
 - [サービス](#the-service)
 - [モデルとこのコンピューター](#models-and-this-computer)
 - [速度を測定する](#measure-speed)
@@ -280,6 +281,20 @@ acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 
 `--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
 
+<a id="music-videos"></a>
+
+## ミュージックビデオ
+
+`video` は、完成した曲のミュージックビデオを作ります。映像はページと同じく曲の音から描かれます。テーマは[ミュージックビデオ](APP.md#music-videos)をご覧ください。
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+```
+
+`--themes` を付けない場合は、ページで編集した内容を使い、編集がなければテーマを自動で選びます。映像は Chrome、Edge、Chromium、Brave のいずれかがウィンドウを出さずに描きます。どれも入っていない場合は普段のブラウザーが開くので、完成するまで閉じないでください。
+
 <a id="the-service"></a>
 
 ## サービス
@@ -406,6 +421,8 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | 130 | Ctrl-C で中断されました。 |
 
 出力の仕様の全容は [CLI ワークフロー](../skills/acemusic/references/workflows.md) に記載されています。リポジトリには、コーディングエージェントにこれらのコマンドを教える[エージェントスキル](../skills/acemusic/guide.md) も含まれています。
+
+**設定** › **AI アシスタント**では、このスキルをワンクリックで ChatGPT、Claude、Cursor、Gemini CLI に追加できます。`acemusic mcp` は、MCP に対応したアシスタントに同じコマンドをツールとして提供します。
 
 <a id="without-the-service"></a>
 

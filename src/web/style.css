@@ -668,7 +668,7 @@ a.set-row:hover { background:var(--hover) }
 #update-settings .update-check { margin:0; padding:11px 16px }
 #update-settings .update-check .hint { margin:0 }
 .update-check button { background:var(--hover) }
-#logs-view { height:230px; margin:0; padding:12px 14px; border-radius:var(--r-field); background:#000; color:#b9b9c0; font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; user-select:text }
+#logs-view { height:230px; margin:0; padding:12px 14px; border-radius:var(--r-field); background:#000; color:#b9b9c0; font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; -webkit-user-select:text; user-select:text }
 #logs-view [data-error] { color:#ff8a80 }
 .logs-tools { display:flex; flex-wrap:wrap; gap:8px }
 #logs-errors { margin-inline-end:auto }
@@ -739,7 +739,7 @@ a.set-row:hover { background:var(--hover) }
 .runtime-tools .hint { flex:1; min-width:0; margin:0 }
 .runtime-tools button { height:28px; margin-inline-start:auto }
 @media (max-width:430px) { .runtime-facts div { grid-template-columns:minmax(0,1fr); gap:2px } }
-#service-log { margin:0; overflow-wrap:anywhere; user-select:text }
+#service-log { margin:0; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
 #directories input { width:100%; font-size:12.5px }
 #service-settings button { justify-self:start; height:34px; padding:0 14px; border:1px solid var(--line); border-radius:var(--r-field); background:transparent }
 #service-settings button:not(:disabled):hover { background:var(--hover) }
@@ -799,7 +799,7 @@ a.set-row:hover { background:var(--hover) }
 .cover-card .close { position:absolute; top:16px; right:14px }
 .cover-card summary { cursor:pointer; font-size:13px }
 .cover-card details[open] summary { margin-bottom:12px }
-.cover-card code { user-select:all; overflow-wrap:anywhere; font-size:13px }
+.cover-card code { -webkit-user-select:all; user-select:all; overflow-wrap:anywhere; font-size:13px }
 .steps { margin:0; padding-left:20px; display:grid; gap:12px; font-size:13px; color:var(--text); min-width:0 }
 .steps li { min-width:0; overflow-wrap:anywhere }
 .steps li::marker { color:var(--dim) }
@@ -992,7 +992,7 @@ a.set-row:hover { background:var(--hover) }
 [dir="rtl"] select { background-position:left 15px center }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 #launch-flash, #launch-step { display:grid; gap:12px; min-width:0 }
-#step-install { white-space:normal; overflow-wrap:anywhere; user-select:text }
+#step-install { white-space:normal; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
 #plan-fields, #flash-sampling { min-width:0; margin:0; padding:0; border:0 }
 
 /* Pair the four ACE-Step recipe fields below the selected model. */
@@ -1441,7 +1441,7 @@ body.spin-shown { overflow:hidden }
 .spin-big { --level:0; width:min(320px,100%); min-height:92px; padding:14px 20px; border-radius:46px; display:grid; place-content:center; justify-items:center; gap:5px; text-align:center; background:rgb(255 255 255 / .13); backdrop-filter:blur(16px) }
 .spin-big small { display:flex; align-items:center; gap:6px; font-size:13px; color:rgb(255 255 255 / .62) }
 .spin-big strong { font-size:18px; overflow-wrap:anywhere }
-.spin-level { cursor:ew-resize; touch-action:none; user-select:none; background:linear-gradient(90deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
+.spin-level { cursor:ew-resize; touch-action:none; -webkit-user-select:none; user-select:none; background:linear-gradient(90deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
 [dir=rtl] .spin-level { background:linear-gradient(270deg,rgb(255 255 255 / .3) calc(var(--level)*100%),transparent calc(var(--level)*100%)) rgb(255 255 255 / .12) }
 .spin-hint { font-size:13px; color:rgb(255 255 255 / .6) }
 .spin-note { padding:0 10px; font-size:13px; text-align:center; color:rgb(255 255 255 / .72) }
@@ -1454,7 +1454,7 @@ body.spin-shown { overflow:hidden }
 .spin-dots i { position:absolute; width:46px; height:46px; margin:0 0 -23px -23px; border-radius:50%; background:radial-gradient(circle,#000 5px,#fff 5.5px); box-shadow:0 6px 22px rgb(0 0 0 / .4) }
 /* The speed: a dial with a needle, the usual speeds of the genre marked outside it */
 .spin-tuned { display:flex; align-items:center; gap:10px; direction:ltr }
-.spin-dial { position:relative; width:min(300px,68vw); cursor:grab; touch-action:none; user-select:none; border-radius:50% 50% 24px 24px }
+.spin-dial { position:relative; width:min(300px,68vw); cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; border-radius:50% 50% 24px 24px }
 .spin-dial:active { cursor:grabbing }
 #spin .spin-dial svg { display:block; width:100%; height:auto; overflow:visible }
 .spin-dial path { fill:none; stroke-linecap:round }
@@ -1641,3 +1641,13 @@ body.spin-shown { overflow:hidden }
   #pictures textarea,#pictures select { font-size:16px }
 }
 #pictures-problems { white-space:pre-line; overflow-wrap:anywhere }
+
+/* ChatGPT, Claude and others: offered once above the song form */
+#assistants-offer { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 8px 10px 14px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.45 }
+#assistants-offer[hidden] { display:none }
+#assistants-offer p { flex:1; min-width:0; margin:0 }
+#assistants-offer .primary { flex:none; font-size:13px }
+.set-row code { overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
+.set-row small.error { color:var(--signal) }
+/* What is dragged is never text to select. */
+canvas,.spin-big,.spin-tuned { -webkit-user-select:none; user-select:none }

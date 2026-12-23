@@ -8,6 +8,7 @@ mod prompts;
 mod service_control;
 mod songs;
 mod stems;
+mod video;
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
 use serde_json::{Value, json};
@@ -20,6 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 use unicode_casefold::UnicodeCaseFold;
+pub(crate) use video::THEMES;
 
 const EXAMPLES: &str = include_str!("../../../../acemusic/data/examples.json");
 const FINISHED: &[&str] = &["complete", "stopped", "failed", "paused"];
@@ -227,6 +229,7 @@ impl<'a> Client<'a> {
             "score" => self.score(),
             "separate" => self.separate(),
             "picture" => self.picture(),
+            "video" => self.video(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
             "export" => self.export(),

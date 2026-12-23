@@ -112,6 +112,11 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/sessions/{id}/visuals` | ページのミュージックビデオに使う、モデルが書いたデータです。`rate`、`tokens`、`latent`（`rows`、`frames`、base64 の `data`）または `null`、`abc`、`seconds` を返します。 |
 | `GET /api/sessions/{id}/video` | ページから最後に書き出したミュージックビデオ（MP4）です。`?info=1` は `{"video": bytes}`（バイト数）または `null` を返します。 |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 新しい動画の断片（最大 16 MiB）を N バイト目に保存する、N バイトの動画を公開する、または未完成の動画を破棄します。 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making` も返します。`acemusic video` が依頼した動画の進み具合で、`done`（0〜1）、`finished`、`error` のいずれかです |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`。ページで編集した内容で、ない場合は `null`。`POST` で保存します |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
+| `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
+| `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
 
 曲の `status` は、`created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete`、`failed` のいずれかです。
 

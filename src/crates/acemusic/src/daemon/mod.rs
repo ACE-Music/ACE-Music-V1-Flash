@@ -2,6 +2,7 @@
 //! Model parameter validation and Session's computation operations stay in Python.
 mod api;
 mod archive;
+mod assistants;
 mod audiocpp;
 mod engine;
 mod guard;
@@ -1206,6 +1207,7 @@ fn serve_once(
         arguments.push("--staged".into());
     }
     archive::clear(&app.root, std::time::Duration::ZERO);
+    assistants::refresh();
     visuals::clear(&app.root);
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(

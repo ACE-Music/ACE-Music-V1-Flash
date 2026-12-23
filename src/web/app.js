@@ -8,6 +8,7 @@ import {SpinView} from "/spin-view.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
+import {Assistants} from "/assistants.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -2861,6 +2862,7 @@ function renderText() {
   showCollections();
   showServiceLog();
   if(mode==="live") loadHistory();
+  assistants?.show();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
 // --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
@@ -3768,6 +3770,8 @@ async function showPictureVersions() {
 }
 
 setupReport();
+const assistants=new Assistants({api, open(){ $("settings-open").click(); showSettingsPane("assistants"); }});
+assistants.offer().catch(()=>{ /* an older service: nothing to offer */ });
 const settingsTabs=[...document.querySelectorAll("[data-settings]")];
 function showSettingsPane(name) {
   for(const tab of settingsTabs) {
@@ -3781,6 +3785,7 @@ function showSettingsPane(name) {
   // Only these two are saved with a restart; everything else applies at once.
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
+  if(name==="assistants") assistants.refresh().catch(failure=>error(failure.message));
 }
 for(const tab of settingsTabs) {
   tab.onclick=()=>showSettingsPane(tab.dataset.settings);

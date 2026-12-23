@@ -443,6 +443,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 丢弃未完成的视频，之前导出的保留 |
 | `GET /api/sessions/{id}/video` | 最近一次导出的 MP4 文件 |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`，其中 `bytes` 是文件的字节数；没有时为 `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | 同时返回 `making`，即 `acemusic video` 所要视频的进度：`done`（0 到 1）、`finished` 或 `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`，网页上的剪辑；没有时为 `null`。用 `POST` 保存 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 添加视频里要用的图片或视频，和视频本身一样分段发送；`finish=N` 表示完成，`cancel=1` 放弃，`remove=1` 删除 |
+| `GET /api/sessions/{id}/video/media` | 已添加的文件；带 `?file=NAME` 时返回其中一个 |
 
 <a id="stems"></a>
 
@@ -635,6 +639,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 服务启动后还没检查过时 `checked` 为 false；`latest`、`available`、`notes`、`url` 和 `error` 随检查结果一起返回。`POST` 保存 `auto`（启动时检查；`settings.json` 中的 `check_updates`）、`auto_download`（桌面客户端发现新版本时自己下载；`auto_download_updates`，默认关闭）和 `skip`（不再提示的版本，或 `null`；`skipped_update`），带 `"check": true` 时立即检查：读取 Release 的 `latest.json`，没有时使用 GitHub 的 latest-release API。请求不携带这台电脑的任何信息。`ACEMUSIC_UPDATE_URL` 可指定其他清单，用于测试或镜像。
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/assistants` | 这台电脑上找到的助手：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` 为它装上 skill，`false` 则拿掉 |
 
 <a id="performance-profile"></a>
 

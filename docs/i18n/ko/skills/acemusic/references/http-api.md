@@ -112,6 +112,11 @@
 | `GET /api/sessions/{id}/visuals` | 페이지의 뮤직비디오에 쓰는, 모델이 쓴 데이터: `rate`, `tokens`, `latent`(`rows`, `frames`, base64 `data`) 또는 `null`, `abc`, `seconds` |
 | `GET /api/sessions/{id}/video` | 페이지에서 마지막으로 내보낸 뮤직비디오(MP4). `?info=1`은 `{"video": bytes}` 또는 `null`을 반환합니다 |
 | `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 새 영상의 조각(최대 16 MiB)을 N번째 바이트에 저장하거나, N바이트인 영상을 게시하거나, 완성되지 않은 영상을 버립니다 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making`도 있으며, `acemusic video`가 요청한 동영상의 진행 정도를 나타냅니다. `done`은 0에서 1까지의 값, `finished` 또는 `error` |
+| `GET /api/sessions/{id}/video/edit` | 페이지에서 편집한 내용인 `{"edit": …}`, 또는 `null`. `POST`로 저장 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 영상에 사용할 사진이나 동영상을 영상 자체처럼 조각으로 추가합니다. `finish=N`은 추가를 끝내고, `cancel=1`은 취소하고, `remove=1`은 삭제합니다 |
+| `GET /api/sessions/{id}/video/media` | 추가된 파일. `?file=NAME`을 붙이면 그중 하나 |
+| `GET /api/assistants` | 이 컴퓨터에서 찾은 어시스턴트: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}`는 해당 어시스턴트에 스킬을 제공하고, `false`는 제거합니다 |
 
 곡의 `status`는 `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete`, `failed` 중 하나입니다.
 

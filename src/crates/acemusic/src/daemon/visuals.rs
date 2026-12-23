@@ -8,6 +8,7 @@ use std::{
     fs,
     io::{ErrorKind, Seek, SeekFrom, Write},
     path::Path,
+    sync::Mutex,
 };
 
 /// The last film exported from the song, and the one being written.
@@ -62,6 +63,26 @@ pub(super) fn made(directory: &Path) -> Option<(u64, f64)> {
     let file = fs::metadata(directory.join(VIDEO)).ok()?;
     let made = file.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
     Some((file.len(), made.ok()?.as_secs_f64()))
+}
+
+/// How far the film an agent asked for is, as the browser that draws it says: its run and the state.
+static MAKING: Mutex<Option<(String, Value)>> = Mutex::new(None);
+
+/// `POST video?run=RUN&done=0.4`, `&finished=BYTES` or `&error=TEXT`.
+pub(super) fn tell(query: &HashMap<String, String>) -> Value {
+    let number = |key: &str| query.get(key).and_then(|value| value.parse::<f64>().ok());
+    let state = json!({"done": number("done"), "finished": number("finished").map(|bytes| bytes as u64), "error": query.get("error")});
+    *MAKING.lock().unwrap() = Some((query["run"].clone(), state));
+    json!({"heard": true})
+}
+
+/// The state of a run, or null before its browser has said anything.
+pub(super) fn making(run: &str) -> Value {
+    let making = MAKING.lock().unwrap();
+    making
+        .as_ref()
+        .filter(|(known, _)| known == run)
+        .map_or(Value::Null, |(_, state)| state.clone())
 }
 
 /// The size of the exported film, or null.

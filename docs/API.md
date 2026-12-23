@@ -419,6 +419,10 @@ The page draws and encodes music videos itself. The service hands it what the mo
 | `POST /api/sessions/{id}/video?cancel=1` | Drops an unfinished film; an earlier one stays |
 | `GET /api/sessions/{id}/video` | The last exported MP4 file |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`, or `null` when there is none |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | Also `making`, how far the video that `acemusic video` asked for is: `done` from 0 to 1, `finished` or `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`, the cuts made on the page, or `null`. `POST` saves them |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
+| `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
 
 ## Stems
 
@@ -591,6 +595,10 @@ Whether a newer release of ACE Music is published. `GET` reports what is known w
 ```
 
 `checked` is false until this service has asked; `latest`, `available`, `notes`, `url` and `error` come with the answer. `POST` saves `auto` (check at start; `check_updates` in `settings.json`), `auto_download` (the desktop client downloads a release it finds by itself; `auto_download_updates`, off unless turned on) and `skip` (a version not to offer again, or `null`; `skipped_update`), and with `"check": true` asks now: the release's `latest.json`, or GitHub's latest-release API for a release without one. The request carries no information about the computer. `ACEMUSIC_UPDATE_URL` names another manifest, for tests or a mirror.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
 
 ## Performance profile
 

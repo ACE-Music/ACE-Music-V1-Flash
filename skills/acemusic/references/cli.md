@@ -34,6 +34,8 @@ Commands:
   score       Read, transcribe or export a song's score
   separate    Split a library song into stems with an audio.cpp separation model
   picture     Draw artwork for a library song with an image model on this computer
+  video       Make a music video of a library song, drawn from its sound
+  mcp         Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
   stop        Stop a song; keep models loaded (use service stop to exit the service)
@@ -546,6 +548,46 @@ Options:
   -h, --help               Print help
 
 Pictures stay with the song; choose among them with Change artwork in the page. Songs come first: a drawing waits while a song is made. Each model's license applies to its pictures.
+```
+
+## video
+
+```text
+Make a music video of a library song, drawn from its sound
+
+Usage: acemusic video [OPTIONS] [song]
+
+Arguments:
+  [song]  Song ID, unique ID prefix or exact title
+
+Options:
+      --json               Print one JSON result
+  -q, --quiet              Suppress progress on stderr
+      --themes <themes>    Themes in order, separated by commas; see --list. Default: the cuts made on the page, or themes chosen for the song
+      --ratio <ratio>      Shape of the picture [default: 16:9] [possible values: 16:9, 9:16, 1:1]
+      --length <length>    Only the best part, in seconds; 0 is the whole song [default: 0] [possible values: 0, 15, 30, 60]
+      --quality <quality>  Lines of the picture [default: 1080] [possible values: 720, 1080, 2160]
+      --fps <fps>          Pictures in a second [default: 30] [possible values: 30, 60]
+      --style <style>      Filter over the picture [possible values: ascii, dots, tube]
+      --no-title           Leave out the title at the start
+  -o, --output <output>    MP4 file; defaults to the song's title
+      --list               List the themes
+  -h, --help               Print help
+
+A browser draws the video on this computer's graphics card: Chrome, Edge, Chromium or Brave without a window, or the usual browser when none of them is installed.
+```
+
+## mcp
+
+```text
+Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
+
+Usage: acemusic mcp
+
+Options:
+  -h, --help  Print help
+
+An assistant starts this by itself. Connect one in the page under Settings, Assistants.
 ```
 
 ## ps

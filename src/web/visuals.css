@@ -43,7 +43,7 @@
 #visuals-track { position:relative; min-width:100% }
 #visuals-ruler { position:sticky; left:0; display:block; height:22px; margin-bottom:6px; cursor:pointer; touch-action:none }
 #visuals-clips { position:relative; height:56px; margin-bottom:6px; border-radius:9px; background:rgb(255 255 255 / .04) }
-.clip { position:absolute; top:0; bottom:0; box-sizing:border-box; overflow:hidden; border-radius:9px; border:1px solid var(--base); background:#23252c; cursor:pointer; user-select:none; touch-action:pan-x }
+.clip { position:absolute; top:0; bottom:0; box-sizing:border-box; overflow:hidden; border-radius:9px; border:1px solid var(--base); background:#23252c; cursor:pointer; -webkit-user-select:none; user-select:none; touch-action:pan-x }
 .clip i { position:absolute; inset:0; background:center / cover no-repeat; opacity:.62 }
 .clip i[data-sheet=true] { width:98px; background-image:url("/visuals-themes.jpg"); background-size:800% 600%; mask-image:linear-gradient(90deg,#000 55%,transparent) }
 .clip span, .clip small { position:absolute; left:12px; right:6px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#fff; font-size:12px; line-height:1.3; text-shadow:0 1px 3px #000, 0 0 8px #000 }

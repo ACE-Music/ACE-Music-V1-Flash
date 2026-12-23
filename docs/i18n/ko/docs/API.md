@@ -439,6 +439,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?cancel=1` | 끝나지 않은 영상을 버립니다. 이전에 내보낸 영상은 남습니다 |
 | `GET /api/sessions/{id}/video` | 마지막으로 내보낸 MP4 파일 |
 | `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`(파일의 바이트 수), 없으면 `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making`도 있으며, `acemusic video`가 요청한 동영상의 진행 정도를 나타냅니다. `done`은 0에서 1까지의 값, `finished` 또는 `error` |
+| `GET /api/sessions/{id}/video/edit` | 페이지에서 편집한 내용인 `{"edit": …}`, 또는 `null`. `POST`로 저장 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 영상에 사용할 사진이나 동영상을 영상 자체처럼 조각으로 추가합니다. `finish=N`은 추가를 끝내고, `cancel=1`은 취소하고, `remove=1`은 삭제합니다 |
+| `GET /api/sessions/{id}/video/media` | 추가된 파일. `?file=NAME`을 붙이면 그중 하나 |
 
 <a id="stems"></a>
 
@@ -629,6 +633,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 이 서비스가 아직 확인하지 않았으면 `checked`는 false입니다. `latest`, `available`, `notes`, `url`, `error`는 확인 결과와 함께 옵니다. `POST`는 `auto`(시작할 때 확인, `settings.json`의 `check_updates`), `auto_download`(데스크톱 클라이언트가 찾은 릴리스를 스스로 내려받음, `auto_download_updates`, 기본값은 꺼짐)와 `skip`(다시 알리지 않을 버전 또는 `null`, `skipped_update`)을 저장하고, `"check": true`가 있으면 바로 확인합니다. Release의 `latest.json`을 읽고, 없는 Release는 GitHub의 latest-release API를 읽습니다. 요청에는 컴퓨터에 관한 정보가 들어 있지 않습니다. `ACEMUSIC_UPDATE_URL`로 테스트나 미러용 다른 매니페스트를 지정할 수 있습니다.
+
+| 요청 | 결과 |
+| --- | --- |
+| `GET /api/assistants` | 이 컴퓨터에서 찾은 어시스턴트: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}`는 해당 어시스턴트에 스킬을 제공하고, `false`는 제거합니다 |
 
 <a id="performance-profile"></a>
 
