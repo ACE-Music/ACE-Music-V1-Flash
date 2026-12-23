@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="项目页面"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="帮助文档"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,23 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3" width="100%">
+  <img src="../../images/app-page.webp" alt="写好描述和歌词，点击生成，歌还没写完就能开始听，还能看到乐谱" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="100%"></a></td>
+    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Spin</b><br>新歌一首接一首，边听边改配方。</td>
+    <td valign="top"><b>音乐视频</b><br>41 个主题，根据歌曲本身绘制，自己剪辑，保存为 MP4。</td>
+  </tr>
+</table>
+
 <p align="center"><a href="docs/APP.md#make-a-song">Flash 创作教程</a> · <a href="docs/APP.md#the-score">编辑乐谱</a> · <a href="docs/APP.md#cover-a-song">翻唱歌曲</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">封面</a> · <a href="docs/APP.md#music-videos">音乐视频</a></p>
+
+<p align="center">📖 更多功能和使用教程见：<a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><b>帮助文档</b></a></p>
 
 <a id="models"></a>
 

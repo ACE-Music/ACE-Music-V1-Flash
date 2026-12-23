@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="プロジェクトページ"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ja/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="ドキュメント"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,23 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash で曲を作り、テンポを調整し、楽譜を確認して、MP3 で保存する" width="100%">
+  <img src="../../images/app-page.webp" alt="説明と歌詞を書いて「生成」を押すと、曲ができあがる前に聴き始められ、楽譜も見られる" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：ディスクを選んで始め、City Pop とサックスを加えると、次の曲に反映される" width="100%"></a></td>
+    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="1 本のミュージックビデオに含まれる場面。どれも曲そのものをもとに描かれている" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Spin</b><br>新しい曲が次々に流れます。聴きながら材料を変えられます。</td>
+    <td valign="top"><b>ミュージックビデオ</b><br>曲そのものをもとに 41 種類のテーマで描き、自分で編集して MP4 で保存できます。</td>
+  </tr>
+</table>
+
 <p align="center"><a href="docs/APP.md#make-a-song">Flash で曲を作る</a> · <a href="docs/APP.md#the-score">楽譜を編集する</a> · <a href="docs/APP.md#cover-a-song">曲をカバーする</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">アートワーク</a> · <a href="docs/APP.md#music-videos">ミュージックビデオ</a></p>
+
+<p align="center">📖 その他の機能と使い方：<a href="https://ace-music.github.io/ACE-Music-V1-Flash/ja/"><b>ドキュメントサイト</b></a></p>
 
 <a id="models"></a>
 

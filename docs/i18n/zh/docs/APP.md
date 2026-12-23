@@ -95,7 +95,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 <details>
 <summary>GIF · 用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3 (36 秒)</summary>
 
-<p align="center"><img src="../../../images/app-page.gif" alt="用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3" width="100%"></p>
+<p align="center"><img src="../../../images/app-page.webp" alt="写好描述和歌词，点击生成，歌还没写完就能开始听，还能看到乐谱" width="100%"></p>
 
 </details>
 

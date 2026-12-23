@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="Project page"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="Documentation"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,23 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <img src="docs/images/app-page.gif" alt="Make a song with Flash, adjust the tempo, view the score and save an MP3" width="100%">
+  <img src="docs/images/app-page.webp" alt="Write a description and lyrics, press Generate, listen while the song is still being made and see its score" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="docs/images/spin.webp" alt="Spin: start from a disc, add City Pop and a saxophone, and the next song follows" width="100%"></a></td>
+    <td width="50%"><a href="docs/APP.md#music-videos"><img src="docs/images/music-video.webp" alt="Scenes from one music video, drawn from the song itself" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Spin</b><br>New songs one after another. Change the mix while you listen.</td>
+    <td valign="top"><b>Music videos</b><br>Drawn from the song itself in 41 themes, cut by you, saved as MP4.</td>
+  </tr>
+</table>
+
 <p align="center"><a href="docs/APP.md#make-a-song">Flash walkthrough</a> · <a href="docs/APP.md#the-score">Edit the score</a> · <a href="docs/APP.md#cover-a-song">Cover a song</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">Artwork</a> · <a href="docs/APP.md#music-videos">Music videos</a></p>
+
+<p align="center">📖 More features and step-by-step guides: <a href="https://ace-music.github.io/ACE-Music-V1-Flash/"><b>documentation site</b></a></p>
 
 <a id="models"></a>
 

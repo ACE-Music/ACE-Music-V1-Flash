@@ -85,7 +85,7 @@ Describe a song, add lyrics if you have them, and Flash writes and sings it.
 <details>
 <summary>GIF · Make a song with Flash, adjust the tempo, view the score and save an MP3 (36 s)</summary>
 
-<p align="center"><img src="images/app-page.gif" alt="Make a song with Flash, adjust the tempo, view the score and save an MP3" width="100%"></p>
+<p align="center"><img src="images/app-page.webp" alt="Write a description and lyrics, press Generate, listen while the song is still being made and see its score" width="100%"></p>
 
 </details>
 

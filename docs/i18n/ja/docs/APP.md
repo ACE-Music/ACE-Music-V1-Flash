@@ -95,7 +95,7 @@ ACE Music V1 Flashでは、1つの画面で曲を作成します。デスクト�
 <details>
 <summary>GIF · Flash で曲を作り、テンポを調整し、楽譜を確認して、MP3 で保存する (36 秒)</summary>
 
-<p align="center"><img src="../../../images/app-page.gif" alt="Flash で曲を作り、テンポを調整し、楽譜を確認して、MP3 で保存する" width="100%"></p>
+<p align="center"><img src="../../../images/app-page.webp" alt="説明と歌詞を書いて「生成」を押すと、曲ができあがる前に聴き始められ、楽譜も見られる" width="100%"></p>
 
 </details>
 

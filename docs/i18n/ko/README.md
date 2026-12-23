@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="프로젝트 페이지"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ko/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="문서"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,23 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash로 설명과 가사에서 시작해 템포를 바꾸고 악보를 확인한 뒤 MP3로 저장하기" width="100%">
+  <img src="../../images/app-page.webp" alt="설명과 가사를 작성하고 생성 버튼을 누르면, 곡이 만들어지는 동안에도 들으면서 악보를 확인할 수 있습니다" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="100%"></a></td>
+    <td width="50%"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Spin</b><br>새 노래가 잇따라 이어집니다. 들으면서 믹스를 바꿔 보십시오.</td>
+    <td valign="top"><b>뮤직비디오</b><br>곡 자체에서 41개 테마로 그려내고, 직접 컷을 편집해 MP4로 저장합니다.</td>
+  </tr>
+</table>
+
 <p align="center"><a href="docs/APP.md#make-a-song">Flash로 곡 만들기</a> · <a href="docs/APP.md#the-score">악보 편집</a> · <a href="docs/APP.md#cover-a-song">커버 만들기</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">아트워크</a> · <a href="docs/APP.md#music-videos">뮤직비디오</a></p>
+
+<p align="center">📖 더 많은 기능과 단계별 가이드: <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ko/"><b>문서 사이트</b></a></p>
 
 <a id="models"></a>
 
