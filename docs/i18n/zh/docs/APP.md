@@ -373,7 +373,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 <p align="center"><img src="../../../images/artwork-window.jpg" width="900" alt="封面窗口：十二种风格、要画的画面，以及为这首歌画的四张图"></p>
 
-1. 第一次使用时，选一个画图模型并下载。画图引擎 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 会一起装好。
+1. 第一次使用时，选一个画图模型并下载。画图引擎 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 会一起装好。桌面应用也可以在设置页的模型库里提前装好：用途选「画图」。
 2. 选风格。程序已经按曲风选好了一种。
 3. **画面**写的是要画什么，会根据歌名、描述和歌词自动建议。点**换一个**可以换别的，也可以自己写。不改的话，四张图各画一个不同的画面。
 4. 点**画 4 张**，会一张接一张地画。点一张图就用作封面。画过的图都随歌曲保存，**恢复自带封面**可以换回最初的封面。
@@ -383,6 +383,8 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 | **FLUX.2 klein 4B**（推荐） | 5.3 GB | 4 | Apache-2.0 |
 | **FLUX.3 Image Klein** | 6.3 GB | 16 | FLUX Kommunity License：免费商用有收入上限 |
 | **Z-Image-Turbo** | 6.7 GB | 8 | Apache-2.0 |
+
+以上只是 39 个图像模型中的三个。其他模型、添加自己的模型，以及引擎的更新和回退，参见[用 sd.cpp 运行图像模型](SDCPP.md)。
 
 写歌优先。正在生成歌曲时，画图会等着；画到一半时开始写歌，这张图会在歌写完后重画。音乐模型一直保持加载。用我们安装的引擎和 FLUX.2 klein 在 NVIDIA H100 上画一张 1024 × 1024 的图用了 5.4 秒，最多占用 3.4 GB 显存；限制在 2.2 GB 以内时，用时相同。我们安装的引擎支持显卡驱动带 Vulkan 的 Windows 和 Linux 电脑，以及 macOS 26 或更新版本的 Apple 芯片 Mac。其他电脑可以自己编译 `sd-cli`，再用 `ACEMUSIC_SD_CLI` 指定它的位置。
 

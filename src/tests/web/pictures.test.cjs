@@ -20,6 +20,8 @@ test('the window offers the next step that is possible', async () => {
   assert.equal(stage({ ...overview, models: [{ installed: false }] }, idle), 'install');
   assert.equal(stage({ ...overview, install: { status: 'running' } }, idle), 'installing');
   assert.equal(stage({ ...overview, install: { status: 'failed' } }, idle), 'ready');
+  // A new engine version arrives beside the one in use, which goes on drawing.
+  assert.equal(stage({ ...overview, install: { status: 'running', version: 'master-2' } }, idle), 'ready');
   assert.equal(stage({ ...overview, supported: false }, idle), 'unsupported');
 });
 
@@ -29,12 +31,38 @@ test('sizes read as the hub writes them', async () => {
   assert.equal(size(48797770), '49 MB');
 });
 
-test('every model and style of the service has a name on the page, and a sample', () => {
-  const texts = read('src/web/i18n.js');
-  const catalog = JSON.parse(read('src/crates/acemusic/assets/pictures.json'));
-  for (const [id, model] of Object.entries(catalog.models)) {
-    assert.ok(texts.includes(`"pictures.about.${id}"`), id);
-    if (model.terms) assert.ok(texts.includes(`"pictures.terms.${model.terms}"`), model.terms);
+const catalog = JSON.parse(read('src/crates/acemusic/assets/pictures.json'));
+
+test('every image model can be found by its words, its use and its license', async () => {
+  const { offered } = await module_;
+  const models = Object.entries(catalog.models).map(([id, model]) => {
+    const { about, ...family } = catalog.families[model.family];
+    return { id, ...model, ...family, description: about };
+  });
+  const names = (query) => offered(models, query).map(([model]) => model.family);
+  assert.equal(names('').length, Object.keys(catalog.families).length, 'one row a family, whatever its sizes');
+  assert.equal(names('')[0], 'flux2-klein', 'the recommended one is first');
+  assert.ok(names('flux').length >= 8);
+  assert.deepEqual(names('ANIME non-commercial'), ['anima', 'anima-turbo']);
+  assert.deepEqual(names('nothing like this'), []);
+});
+
+test('an update check offers the newest engine and the recommended one, never one that is installed', async () => {
+  const { newer } = await module_;
+  const found = ['master-3', 'master-2', 'master-1'].map((version) => ({ version }));
+  const offer = (installed) => newer(found, installed, 'master-1').map((item) => item.version);
+  assert.deepEqual(offer([]), ['master-3', 'master-1']);
+  assert.deepEqual(offer(['master-1']), ['master-3']);
+  assert.deepEqual(offer(['master-1', 'master-3']), []);
+  assert.deepEqual(offer(['external']), []);
+  assert.deepEqual(newer(undefined, [], 'master-1'), []);
+});
+
+test('every license condition and style of the service has its words, and a sample', () => {
+  const texts = read('src/web/i18n.js'), setup = read('src/desktop/launcher/strings.js');
+  for (const { terms, tags } of Object.values(catalog.families)) {
+    if (terms) assert.ok(texts.includes(`"pictures.terms.${terms}"`) && setup.includes(`"models.terms.${terms}"`), terms);
+    for (const tag of tags) assert.ok(setup.includes(`"models.cap.${tag}"`), tag);
   }
   const { styles } = JSON.parse(read('src/crates/acemusic/assets/picture-scenes.json'));
   for (const style of Object.keys(styles)) assert.ok(texts.includes(`"pictures.style.${style}"`), style);

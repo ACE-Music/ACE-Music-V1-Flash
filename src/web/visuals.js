@@ -156,8 +156,10 @@ export class Visuals {
     const id = this.id = song.id;
     this.opened = song;
     $("visuals-title").textContent = $("visuals-name").value = song.song?.title || "";
+    this.from = document.activeElement;
     $("visuals").hidden = false;
     document.body.classList.add("studio-open");
+    $("visuals-close").focus({preventScroll: true});
     this.onOpen?.();
     if (location.hash !== `#video=${id}`) history.replaceState(null, "", `#video=${id}`);
     const canvas = document.createElement("canvas");
@@ -279,6 +281,7 @@ export class Visuals {
     $("visuals").hidden = true;
     this.status("");
     document.body.classList.remove("studio-open");
+    if (leave) this.from?.focus?.({preventScroll: true});
     if (leave && location.hash.startsWith("#video=")) history.replaceState(null, "", location.pathname + location.search);
   }
 

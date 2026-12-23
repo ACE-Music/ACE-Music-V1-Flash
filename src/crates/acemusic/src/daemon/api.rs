@@ -387,7 +387,12 @@ fn dispatch(
             .stop(data["id"].as_str().context("Missing profile ID")?)?,
         ("GET", "/api/launch") => app.launch.clone(),
         ("GET", "/api/export/formats") => export_formats(),
+        ("POST", "/api/archives") => super::archive::make(app, &data)?,
+        ("GET", path) if path.starts_with("/api/archives/") => {
+            return super::archive::get(app, &path["/api/archives/".len()..]);
+        }
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
+        ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights
