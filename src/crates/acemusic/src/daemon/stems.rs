@@ -36,6 +36,12 @@ const PROGRESS: &str = "progress.json";
 #[derive(Default)]
 pub(super) struct Running(std::sync::Mutex<HashMap<String, bool>>);
 
+impl Running {
+    pub(super) fn idle(&self) -> bool {
+        self.0.lock().unwrap().is_empty()
+    }
+}
+
 /// A stem name as the executor writes it: also a file name and a URL segment.
 pub(super) fn valid_stem(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -200,6 +206,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
         }
         running.insert(id.to_owned(), false);
     }
+    app.pictures.make_way();
     let mut record = json!({
         "status": "running",
         "model": model,
@@ -323,6 +330,7 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
         bail!("Install SheetSage2 first");
     }
     let job = app.store.lock().unwrap().get(id)?;
+    let _held = app.pictures.hold();
     let result = app.engine().call(
         "score",
         json!({
@@ -654,6 +662,7 @@ fn run_task(
         }
         running.insert(id.to_owned(), false);
     }
+    app.pictures.make_way();
     let mut saved = record.clone();
     saved["job"] = job.clone();
     if let Err(error) = write_json(&directory.join(STATE), &saved) {

@@ -30,6 +30,7 @@ function element() {
 function page(api) {
   const elements = new Map();
   const ctx = vm.createContext({
+    knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
     player: {
@@ -495,6 +496,10 @@ test('plan inputs and LoRA round-trip by identity, without accepting a local pat
   const legacy = {...file, runtime:{model:'flash'}};
   assert.equal(read(legacy).seed,9);
   assert.throws(() => read(legacy,lora), /inputs.remove_lora/);
+  const both = ctx.generationInputFile({...options, lora, dit_lora:{...lora, name:'Tape'}});
+  const readBoth = (a, b) => ctx.readGenerationInputFile(JSON.stringify(both), a, b);
+  assert.equal(readBoth(lora, lora).seed, 9);
+  assert.throws(() => readBoth(lora), /inputs.lora/);
   for (const bad of [{language:'English'}, {plan_caption:'N/A'}, {plan_caption:'</think>'},
     {plan_caption_prompt:'false'}, {plan_caption:undefined}, {keyscale:'C\nbpm: 90'}]) {
     assert.throws(() => read({...legacy,options:{...options,...bad}}), /inputs.invalid/);

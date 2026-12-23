@@ -87,6 +87,15 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 指定した楽譜の冒頭の小節を保持した新しい曲です。 |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | ライブラリの登録情報を変更します。アップロードした曲では `caption` と `lyrics` も変更できます。 |
 | `GET`/`POST /api/sessions/{id}/cover` | ジャケット画像です。画像のバイト列を POST すると置き換えられます。 |
+| `POST /api/archives` `{"ids", "format"}` | 最大 200 曲の音声を 1 つの ZIP にまとめます。`url`（少なくとも 1 時間は取得できます）、`songs`、`skipped`（まだ音声がない曲の数）を返します |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
+| `GET /api/pictures/versions` | このコンピュータ向けに公開された最新のエンジン：`version`、`published`、`size`、`installed`。GitHub に問い合わせます |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択 |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
+| `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
+| `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
 | `GET /api/sessions/{id}/visuals` | ページのミュージックビデオに使う、モデルが書いたデータです。`rate`、`tokens`、`latent`（`rows`、`frames`、base64 の `data`）または `null`、`abc`, `seconds` を返します。 |
 | `GET /api/sessions/{id}/video` | ページから最後に書き出したミュージックビデオ（MP4）です。`?info=1` は `{"video": バイト数}` または `null` を返します。 |
 

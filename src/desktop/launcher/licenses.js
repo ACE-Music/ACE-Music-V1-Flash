@@ -33,6 +33,12 @@ const modelLicenses = (() => {
     return links;
   }
 
+  // The engine that draws pictures, and each chosen model's own page.
+  function pictures(cards) {
+    return [link('stable-diffusion.cpp · MIT', 'https://github.com/leejet/stable-diffusion.cpp/blob/master/LICENSE'),
+      ...cards.map(card => link(`${card.name} · ${card.license}`, card.page))];
+  }
+
   function running(info, title) {
     if (info.model === 'audiocpp') return audio([{ family: info.family, title }]);
     const repo = native[info.model || 'flash'];
@@ -41,5 +47,5 @@ const modelLicenses = (() => {
     if (info.step_vae === 'scragvae') links.push(link('ScragVAE', 'https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE'));
     return links;
   }
-  return { audio, running };
+  return { audio, pictures, running };
 })();

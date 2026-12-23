@@ -19,6 +19,7 @@
 - [暂停、继续、停止、重新生成](#pause-continue-stop-regenerate)
 - [翻唱](#covers)
 - [分轨](#stems)
+- [封面](#artwork)
 - [服务](#the-service)
 - [模型与本机配置](#models-and-this-computer)
 - [测速](#measure-speed)
@@ -261,6 +262,23 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；使用 `--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，原有分轨会保留。`--json` 输出分轨、段落和耗时。网页的[分轨工作室](APP.md#the-studio)打开的是同一组分轨。
+
+<a id="artwork"></a>
+
+## 封面
+
+`picture` 用这台电脑上的画图模型为曲库中的歌曲画封面，图片随歌曲保存。模型和要求见[封面](APP.md#artwork)。
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture --engines                             # installed and newest sd.cpp versions
+acemusic picture --engine master-1288-addada6          # switch, installing it if needed
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+```
+
+不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
 
 <a id="the-service"></a>
 

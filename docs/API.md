@@ -243,7 +243,7 @@ The web page exports a UTF-8 JSON file with `format` set to
 `acemusic-generation-inputs`, `version` set to 1, and two objects.
 
 - `options` holds the direct Flash inputs for one song, including edited plan fields and a numeric seed. Exporting a draft resolves a random seed and displays it in the form.
-- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A missing or null `lora` means no adapter.
+- `runtime` records `model` (`flash`) and available precision, loop depth and window settings. These settings stay local on import. An active LoRA adds `lora` with `name`, `sha256` and `scale`. A Flash DiT LoRA adds `dit_lora` with the same fields. A missing or null field means no adapter.
 
 Import checks the file (up to 64 KiB) and the current adapter's digest and strength before replacing the form. The adapter can have a different local filename. Import never starts generation or switches adapters. Uploads, covers and requests with a supplied score cannot be exported in this format.
 
@@ -370,6 +370,21 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 ### `GET /api/cover` and `POST /api/cover/setup`
 
 `GET /api/cover` says whether SheetSage2 is set up: `ready`, `folder`, `device`, `error`. `POST /api/cover/setup` with `{"folder": "/path/to/folder"}` checks a folder that holds `SheetSage2/`, `MERT-v2-FullSong/` and `.venv/`, and remembers it when it works. [COVER.md](COVER.md) describes the installation.
+
+## Pictures
+
+Artwork drawn by an image model with stable-diffusion.cpp. One picture is drawn at a time, and none while the models work.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `problems` (recipes of your own that cannot be used, with the reason), `styles`, the chosen `model`, `install` with its progress, the installed engine `versions`, the `version` in use and the `recommended_version`, `supported` and, where there is no engine, the `reason` |
+| `GET /api/pictures/versions` | The newest published engine versions for this computer: `version`, `published`, `size`, `installed`. Asks GitHub |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | Downloads a model or an engine version, stops that, or chooses an installed one |
+| `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |
+| `POST /api/sessions/{id}/pictures/original` | Brings back the cover the song came with |
+| `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |
 
 ## Music videos
 

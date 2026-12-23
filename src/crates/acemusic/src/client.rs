@@ -2,6 +2,7 @@
 use crate::{Interrupted, interrupted, score, service::Service, terminal};
 mod cover;
 mod output;
+mod pictures;
 mod profile;
 mod prompts;
 mod service_control;
@@ -218,6 +219,7 @@ impl<'a> Client<'a> {
             "show" => self.show(),
             "score" => self.score(),
             "separate" => self.separate(),
+            "picture" => self.picture(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
             "rerender" => self.rerender(),

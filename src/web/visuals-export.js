@@ -93,7 +93,12 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
     return made;
   };
   const video = encoder(VideoEncoder, "video", clock, 1000), audio = encoder(AudioEncoder, "audio", RATE, aac ? 1024 : 0);
-  const check = () => { signal?.throwIfAborted(); if (failure) throw failure; };
+  const check = () => {
+    signal?.throwIfAborted();
+    // Without its graphics context a film goes on in black, and must not replace a good file.
+    if (film.gl?.isContextLost()) throw new Error("WebGL context lost");
+    if (failure) throw failure;
+  };
   try {
     const frames = Math.ceil(seconds * fps), block = RATE / 10;
     let heard = 0;
@@ -108,6 +113,7 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
         sound.close();
       }
       film.draw(from + i / fps);
+      check();
       const frame = new VideoFrame(film.canvas, {timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps)});
       video.encode(frame, {keyFrame: i % (fps * 2) === 0});
       frame.close();
@@ -118,8 +124,9 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
     await Promise.all([video.flush(), audio.flush()]);
     check();
     if (!aac) {
+      // Some browsers do not say how much of the start Opus uses up: 6.5 ms is libopus's own.
       const head = details.audio.description;
-      writer.tracks.audio.skip = new DataView(head.buffer).getUint16(10, true);
+      writer.tracks.audio.skip = head ? new DataView(head.buffer).getUint16(10, true) : 312;
     }
     const patch = writer.finish(details);
     await flush();

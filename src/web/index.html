@@ -231,6 +231,7 @@
           <span id="bulk-count" role="status"></span>
           <button type="button" id="bulk-select-all" class="quiet" data-i18n="library.select_all">全选</button>
           <button type="button" id="bulk-deselect" class="quiet" data-i18n="library.deselect_all">取消全选</button>
+          <button type="button" id="bulk-download" class="quiet"></button>
           <button type="button" id="bulk-delete" class="quiet"></button>
           <button type="button" id="bulk-exit" data-i18n="library.exit_selection">完成</button>
         </div>
@@ -255,6 +256,7 @@
     <section class="stage" aria-labelledby="now-title">
       <div class="now">
         <div class="section-head"><h2 id="now-title" data-i18n="now.title">当前歌曲</h2><button id="expand-song" type="button" class="quiet glyph" aria-pressed="false" data-i18n-attr="title:now.expand;aria-label:now.expand"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-expand" d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/><path class="i-collapse" d="M13.5 6.5h-4v-4M9.5 6.5 14 2M2.5 9.5h4v4M6.5 9.5 2 14"/></svg></button></div>
+        <p id="no-song" class="hint" data-i18n="now.empty">还没有歌曲。写下描述，然后点“生成”。</p>
         <div class="song-head" id="song-head" hidden>
           <button id="song-cover-play" type="button" class="cover-button" data-i18n-attr="aria-label:now.play"><img id="song-cover" alt=""></button>
           <div class="song-name">
@@ -269,12 +271,12 @@
               <span id="download-box" class="download" hidden><a id="download" class="link" data-i18n="now.download">下载</a><select id="download-format" data-i18n-attr="aria-label:now.format;title:now.format"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="wav">WAV</option><option value="m4a">AAC (M4A)</option><option value="opus">Opus</option></select></span>
               <button id="song-studio" type="button" disabled data-i18n="studio.open" data-i18n-attr="title:studio.open.title">分轨</button>
               <button id="song-visuals" type="button" disabled data-i18n="visuals.open" data-i18n-attr="title:visuals.open.title">视频</button>
+              <button id="change-cover" type="button" data-i18n="song.cover">换封面</button>
               <button id="song-spin" type="button" disabled data-i18n="spin.from" data-i18n-attr="title:spin.from.title">Spin</button>
               <button id="song-score" type="button" data-i18n="song.make_cover" data-i18n-attr="title:song.make_cover.title">翻唱</button>
               <button id="reuse-inputs" type="button" disabled data-i18n="history.reuse">用这些输入再创作</button>
-              <button id="export-inputs" type="button" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
+              <button id="export-inputs" type="button" class="quiet" disabled data-i18n="inputs.export">导出生成参数 JSON</button>
               <button id="song-prompt-save" type="button" class="quiet glyph" data-i18n-attr="title:prompts.save_song;aria-label:prompts.save_song"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-mark" d="M4.5 2.5h7v11L8 10.6 4.5 13.5z"/><path class="i-done" d="M3.5 8.4 6.6 11.3 12.5 4.8"/></svg></button>
-              <button id="change-cover" type="button" class="quiet" data-i18n="song.cover">换封面</button><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             </div>
           </div>
         </div>
@@ -398,6 +400,14 @@
             <label><select id="audio-build" aria-label="audio.cpp"></select></label>
             <p class="hint" data-i18n="engine.help">可独立安装和切换版本。选用其他版本时，部分功能可能不可用。</p>
           </details>
+          <details id="picture-builds" class="advanced" hidden>
+            <summary data-i18n="engine.sd_version">sd.cpp 版本</summary>
+            <label><select id="picture-build" aria-label="sd.cpp"></select></label>
+            <p class="hint" data-i18n="engine.sd_help">画封面的引擎。新版本由你决定何时安装，旧版本保留，可随时换回。</p>
+            <div id="picture-updates"></div>
+            <button type="button" id="picture-check" data-i18n="engine.sd_check">检查新版本</button>
+            <p id="picture-build-note" class="hint" role="status"></p>
+          </details>
           <p id="audio-missing" class="hint" hidden data-i18n="engine.missing">请先安装 audio.cpp 和本地模型，再重新打开设置。</p>
           <a class="hint" id="audio-guide" href="https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/AUDIOCPP.md" target="_blank" rel="noopener" hidden data-i18n="engine.guide">安装、更新与回退</a>
         </details>
@@ -517,12 +527,24 @@
         <h2 id="lora-title" dir="ltr">LoRA</h2>
         <a class="link" id="lora-community" target="_blank" rel="noopener noreferrer" data-i18n="lora.community">浏览社区 ↗</a>
       </div>
-      <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
-        <input id="lora-path" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="…/my-style.safetensors">
-      </label>
-      <label><span data-i18n="lora.strength">强度</span>
-        <input id="lora-scale" type="number" required min="0" max="2" step="any" value="1">
-      </label>
+      <fieldset>
+        <legend id="lora-lm" data-i18n="lora.lm" hidden>语言模型：编曲、旋律、演唱</legend>
+        <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
+          <input id="lora-path" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="…/my-style.safetensors">
+        </label>
+        <label><span data-i18n="lora.strength">强度</span>
+          <input id="lora-scale" type="number" required min="0" max="2" step="any" value="1">
+        </label>
+      </fieldset>
+      <fieldset id="dit-lora" hidden>
+        <legend data-i18n="lora.dit">DiT：音色与音质</legend>
+        <label><span data-i18n="lora.path">本地文件或文件夹路径</span>
+          <input id="dit-lora-path" dir="ltr" autocomplete="off" spellcheck="false" placeholder="…/my-sound.safetensors">
+        </label>
+        <label><span data-i18n="lora.strength">强度</span>
+          <input id="dit-lora-scale" type="number" required min="0" max="2" step="any" value="1">
+        </label>
+      </fieldset>
       <p id="lora-notice" class="hint" role="status"></p>
       <div class="lora-actions">
         <button type="button" id="lora-remove" data-i18n="lora.remove">卸载</button>
@@ -564,7 +586,7 @@
   </dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title">
     <div class="section-head">
-      <h2 id="profile-title" tabindex="-1" autofocus>ACE Music <span class="bench-slash">/</span> <span data-i18n="profile.benchmark">本机跑分</span></h2>
+      <h2 id="profile-title" tabindex="-1">ACE Music <span class="bench-slash">/</span> <span data-i18n="profile.benchmark">本机跑分</span></h2>
       <small id="profile-badge"></small>
       <button type="button" id="profile-close" class="quiet glyph" aria-label="关闭" data-i18n-attr="aria-label:cover.setup.close">×</button>
     </div>
@@ -651,6 +673,46 @@
     </div>
     <ul id="prompt-list"></ul>
     <p id="prompt-empty" class="hint" hidden></p>
+  </dialog>
+  <dialog id="pictures" aria-labelledby="pictures-title" tabindex="-1">
+    <div class="section-head"><h2 id="pictures-title" data-i18n="pictures.title">封面</h2>
+      <button type="button" id="pictures-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close">×</button></div>
+    <div class="pictures-body">
+      <div class="pictures-cover">
+        <img id="pictures-current" alt="" data-i18n-attr="alt:pictures.current">
+        <button type="button" id="pictures-upload" data-i18n="pictures.upload">上传图片</button><input id="pictures-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button type="button" id="pictures-original" class="quiet" hidden data-i18n="pictures.original">恢复自带封面</button>
+      </div>
+      <div id="pictures-panel" class="pictures-panel" data-stage="loading">
+        <section data-when="unsupported"><h3 data-i18n="pictures.ai">用 AI 画封面</h3><p id="pictures-unsupported" class="hint"></p></section>
+        <section data-when="install">
+          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
+          <p class="hint" data-i18n="pictures.intro">在这台电脑上画，图片不会上传。先下载一个画图模型，只需一次。</p>
+          <input type="search" id="pictures-search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:pictures.search;aria-label:pictures.search">
+          <div id="pictures-models"></div>
+          <p id="pictures-problems" class="hint" dir="ltr" hidden></p>
+          <a id="pictures-library" href="/__desktop/setup?task=picture" hidden data-i18n="pictures.library">在模型库中查看全部</a>
+          <button type="button" id="pictures-install" class="primary"></button>
+        </section>
+        <section data-when="installing">
+          <h3 data-i18n="pictures.ai">用 AI 画封面</h3>
+          <p id="pictures-fetching" class="hint figures"></p>
+          <progress id="pictures-fetched" max="1" value="0"></progress>
+          <p class="hint" data-i18n="pictures.background">可以关掉这个窗口，下载会继续。</p>
+          <button type="button" id="pictures-cancel" data-i18n="pictures.stop">停止</button>
+        </section>
+        <section data-when="ready drawing">
+          <h3 data-i18n="pictures.style">风格</h3>
+          <div id="pictures-styles"></div>
+          <div class="pictures-line"><h3 data-i18n="pictures.scene">画面</h3><button type="button" id="pictures-another" class="quiet" data-i18n="pictures.another">换一个</button></div>
+          <textarea id="pictures-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder;aria-label:pictures.scene"></textarea>
+          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
+          <div id="pictures-progress" hidden><p id="pictures-status" class="hint" role="status"></p><progress id="pictures-bar" max="1" value="0"></progress></div>
+        </section>
+      </div>
+    </div>
+    <p id="pictures-note" role="alert"></p>
+    <ul id="pictures-list"></ul>
   </dialog>
   <dialog id="cover-install">
           <div id="cover-setup" class="cover-card">
@@ -764,7 +826,7 @@
         <span id="studio-license" class="studio-fine"></span>
         <span id="studio-setup-note" class="studio-setup-note" hidden><span id="studio-setup-text"></span><button id="studio-setup" type="button" class="studio-chip-button"></button></span>
       </div>
-      <span class="studio-fine" data-i18n="studio.keys">空格 播放/暂停 · Esc 返回</span>
+      <span class="studio-fine studio-keys" data-i18n="studio.keys">空格 播放/暂停 · Esc 返回</span>
     </div>
     <div class="studio-arrange">
       <div class="studio-timeline">

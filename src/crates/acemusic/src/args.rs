@@ -203,7 +203,7 @@ fn service_options(command: Command) -> Command {
         .after_help("Native Rust HTTP service, queue and library. Set ACEMUSIC_PYTHON to the existing model environment. Inference and hyperparameters remain in Python.")
         .arg(text("port", "Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765").value_parser(value_parser!(u16)))
         .arg(text("audiocpp", "Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend")
-            .conflicts_with_all(["model","lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
+            .conflicts_with_all(["model","lora","dit-lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
         .arg(text("audiocpp-version", "Installed audio.cpp build ID (default: recommended)").requires("audiocpp"))
         .arg(text("backend", "Audio backend; cpp renders audio in C++").value_parser(["mlx", "pytorch", "cpp"]))
         .arg(text("lm-backend", "Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU")
@@ -212,6 +212,14 @@ fn service_options(command: Command) -> Command {
             .conflicts_with("commands"))
         .arg(text("lora-scale", "LoRA strength above 0 and up to 2 (default 1)")
             .requires("lora")
+            .value_parser(|value: &str| {
+                value.parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 2.0)
+                    .map(|v| v.to_string()).ok_or("Expected LoRA strength in (0, 2]")
+            }))
+        .arg(text("dit-lora", "Local LoRA for the Flash DiT, next to a language model --lora (PyTorch and MLX audio)")
+            .conflicts_with_all(["commands", "step-lm", "step-dit", "step-vae"]))
+        .arg(text("dit-lora-scale", "DiT LoRA strength above 0 and up to 2 (default 1)")
+            .requires("dit-lora")
             .value_parser(|value: &str| {
                 value.parse::<f64>().ok().filter(|n| *n > 0.0 && *n <= 2.0)
                     .map(|v| v.to_string()).ok_or("Expected LoRA strength in (0, 2]")
@@ -286,7 +294,15 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             let mut value = raw.to_string_lossy().into_owned();
             if matches!(
                 name,
-                "models" | "out" | "target" | "drafter" | "dit" | "decoder" | "commands" | "lora"
+                "models"
+                    | "out"
+                    | "target"
+                    | "drafter"
+                    | "dit"
+                    | "decoder"
+                    | "commands"
+                    | "lora"
+                    | "dit-lora"
             ) || (matches!(name, "ar-python" | "audio-python")
                 && std::path::Path::new(&value).components().count() > 1)
             {
@@ -303,8 +319,10 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
             values.insert(name.into(), serde_json::Value::String(value));
         }
     }
-    if values.contains_key("lora") {
-        values.entry("lora-scale").or_insert_with(|| "1".into());
+    for (slot, strength) in [("lora", "lora-scale"), ("dit-lora", "dit-lora-scale")] {
+        if values.contains_key(slot) {
+            values.entry(strength).or_insert_with(|| "1".into());
+        }
     }
     Ok(serde_json::Value::Object(values))
 }
@@ -353,6 +371,7 @@ pub fn parser() -> Command {
                         "step-dit",
                         "step-vae",
                         "lora",
+                        "dit-lora",
                     ]),
             )
             .group(ArgGroup::new("service-mode").args(["commands", "upstream-port"]));
@@ -448,6 +467,22 @@ pub fn parser() -> Command {
             .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "format", "again"]))
             .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "format", "again", "list"]))
             .after_help("Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output."))
+        .subcommand(client("picture", "Draw artwork for a library song with an image model on this computer")
+            .arg(song(false).required_unless_present_any(["list", "install", "engines", "engine"]))
+            .arg(text("style", "Style of the pictures; see --list. Default: one that suits the song"))
+            .arg(text("scene", "What to draw. Default: a scene chosen from the title, description and lyrics"))
+            .arg(text("count", "How many pictures, 1 to 8").default_value("4").value_parser(value_parser!(u64).range(1..=8)))
+            .arg(text("shape", "Picture shape").default_value("square").value_parser(["square", "wide", "tall"]))
+            .arg(text("model", "Installed image model ID; see --list"))
+            .arg(text("seed", "Seed of the first picture").value_parser(value_parser!(i64)))
+            .arg(text("output", "Folder to save the pictures in").short('o'))
+            .arg(flag("use", "Make the first picture the song's artwork"))
+            .arg(flag("list", "List image models, their licenses and the styles").conflicts_with_all(["song", "install", "cancel"]))
+            .arg(text("install", "Download an image model by ID").conflicts_with_all(["song", "cancel"]))
+            .arg(flag("engines", "List the installed sd.cpp versions and the newest published ones").conflicts_with_all(["song", "install", "cancel", "list"]))
+            .arg(text("engine", "Draw with this sd.cpp version from now on, installing it when it is missing").conflicts_with_all(["song", "install", "cancel", "list", "engines"]))
+            .arg(flag("cancel", "Stop drawing for this song"))
+            .after_help("Pictures stay with the song; choose among them with Change artwork in the page. Songs come first: a drawing waits while a song is made. Each model's license applies to its pictures."))
         .subcommand(client("ps", "Show model and task status without starting models"))
         .subcommand(client("pause", "Pause a generation from another terminal or script; keep models loaded").arg(song(false)))
         .subcommand(client("stop", "Stop a song; keep models loaded (use service stop to exit the service)").arg(song(false)))
