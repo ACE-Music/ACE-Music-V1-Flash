@@ -19,6 +19,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Easier to use.** The page fits phones in every language, Arabic reads from right to left throughout, and the keyboard stays inside full-screen pages. When the local service stops, the page says so and reconnects by itself.
 - Studio finds the lyrics aligner for transcription again.
 - On Windows with two AMD GPUs, the larger one is chosen, and the language model precision you choose is used.
+- On PyTorch in low-VRAM mode, new descriptions and lyrics are encoded faster when the computer has about 13 GB of free memory. With less, nothing changes.
 
 ## 0.3.4
 
