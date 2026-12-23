@@ -370,8 +370,9 @@ Artwork drawn by an image model with stable-diffusion.cpp. One picture is drawn 
 
 | Request | Effect |
 | --- | --- |
-| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `styles`, the chosen `model`, `install` with its progress, `supported` and, where there is no engine, the `reason` |
-| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | Downloads a model, stops that, or chooses an installed one |
+| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `styles`, the chosen `model`, `install` with its progress, the installed engine `versions`, the `version` in use and the `recommended_version`, `supported` and, where there is no engine, the `reason` |
+| `GET /api/pictures/versions` | The newest published engine versions for this computer: `version`, `published`, `size`, `installed`. Asks GitHub |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | Downloads a model or an engine version, stops that, or chooses an installed one |
 | `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |

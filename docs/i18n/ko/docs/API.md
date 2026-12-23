@@ -370,8 +370,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 | 요청 | 동작 |
 | --- | --- |
-| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`), `styles`, 선택된 `model`, 진행률이 담긴 `install`, `supported`, 엔진이 없으면 그 이유 `reason` |
-| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | 모델을 다운로드하거나, 중지하거나, 설치된 모델을 선택합니다 |
+| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`), `styles`, 선택된 `model`, 진행률이 담긴 `install`, 설치된 엔진 `versions`, 사용 중인 `version`, 권장 `recommended_version`, `supported`, 엔진이 없으면 그 이유 `reason` |
+| `GET /api/pictures/versions` | 이 컴퓨터용으로 공개된 최신 엔진 버전: `version`, `published`, `size`, `installed`. GitHub에 요청합니다 |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 모델이나 엔진 버전을 다운로드하거나, 중지하거나, 설치된 것을 선택합니다 |
 | `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |

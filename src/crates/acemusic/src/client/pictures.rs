@@ -11,6 +11,12 @@ impl Client<'_> {
         if let Some(model) = self.option("install") {
             return self.install_picture_model(model);
         }
+        if self.flag("engines") {
+            return self.picture_engines();
+        }
+        if let Some(version) = self.option("engine") {
+            return self.use_picture_engine(version);
+        }
         let key = self.song_id(self.required("song"))?;
         let route = format!("/api/sessions/{key}/pictures");
         if self.flag("cancel") {
@@ -109,8 +115,9 @@ impl Client<'_> {
                 format!("{size:.1} GB to download")
             };
             lines.push(format!(
-                "{:<15} {}  {note}",
+                "{:<24} {}  {}  {note}",
                 string(&model["id"]),
+                string(&model["name"]),
                 string(&model["license"])
             ));
         }
@@ -136,6 +143,14 @@ impl Client<'_> {
         if !ready(&state) {
             state = self.post("/api/pictures", json!({"install": model}))?;
         }
+        state = self.follow_picture_download(state)?;
+        if !ready(&state) {
+            bail!("The download was cancelled");
+        }
+        self.emit(&state, format!("{model} is installed"))
+    }
+
+    fn follow_picture_download(&self, mut state: Value) -> Result<Value> {
         let mut told = u64::MAX;
         while state["install"]["status"] == "running" {
             let install = &state["install"];
@@ -155,9 +170,55 @@ impl Client<'_> {
         if let Some(error) = state["install"]["error"].as_str() {
             bail!("{error}");
         }
-        if !ready(&state) {
-            bail!("The download was cancelled");
+        Ok(state)
+    }
+
+    fn picture_engines(&self) -> Result<()> {
+        let state = self.get("/api/pictures")?;
+        let published = self.get("/api/pictures/versions")?;
+        let note = |id: &str| match (state["version"] == id, state["recommended_version"] == id) {
+            (true, true) => "  in use, recommended",
+            (true, false) => "  in use",
+            (false, true) => "  recommended",
+            _ => "",
+        };
+        let mut lines: Vec<String> = state["versions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|id| format!("{:<24} installed{}", string(id), note(string(id))))
+            .collect();
+        for item in published["versions"].as_array().into_iter().flatten() {
+            if item["installed"] == false {
+                let (id, size) = (
+                    string(&item["version"]),
+                    item["size"].as_f64().unwrap_or(0.0),
+                );
+                let day = string(&item["published"]);
+                lines.push(format!(
+                    "{id:<24} {day}, {:.0} MB to download{}",
+                    size / 1e6,
+                    note(id)
+                ));
+            }
         }
-        self.emit(&state, format!("{model} is installed"))
+        let value = json!({"versions": state["versions"], "version": state["version"],
+            "recommended": state["recommended_version"], "published": published["versions"]});
+        self.emit(&value, lines.join("\n"))
+    }
+
+    fn use_picture_engine(&self, version: &str) -> Result<()> {
+        let there = |state: &Value| {
+            let list = state["versions"].as_array();
+            list.is_some_and(|list| list.iter().any(|id| id == version))
+        };
+        if !there(&self.get("/api/pictures")?) {
+            let state = self.post("/api/pictures", json!({"install_version": version}))?;
+            if !there(&self.follow_picture_download(state)?) {
+                bail!("The download was cancelled");
+            }
+        }
+        let state = self.post("/api/pictures", json!({"version": version}))?;
+        self.emit(&state, format!("Pictures are drawn with sd.cpp {version}"))
     }
 }

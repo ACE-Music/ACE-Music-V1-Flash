@@ -341,7 +341,7 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 
 <p align="center"><img src="images/artwork-window.jpg" width="900" alt="The artwork window: twelve styles, the scene to draw and four pictures drawn for the song"></p>
 
-1. The first time, choose an image model and download it. The drawing engine, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), comes with it. In the desktop app, Setup can install both beforehand, under **sd.cpp**.
+1. The first time, choose an image model and download it. The drawing engine, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), comes with it. In the desktop app, the model library in Setup can install both beforehand: choose the use **Artwork**.
 2. Choose a style. One that suits the song's genre is already chosen.
 3. **Picture** says what to draw. It is suggested from the title, the description and the lyrics; **Another idea** suggests a different one, and you can write your own. Left alone, each of the four pictures shows another scene.
 4. **Draw 4** draws them one after another. Click a picture to use it as the cover. All of them stay with the song, and **Restore the original** brings the first cover back.
@@ -351,6 +351,8 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 | **FLUX.2 klein 4B** (recommended) | 5.3 GB | 4 | Apache-2.0 |
 | **FLUX.3 Image Klein** | 6.3 GB | 16 | FLUX Kommunity License: free commercial use has a revenue limit |
 | **Z-Image-Turbo** | 6.7 GB | 8 | Apache-2.0 |
+
+These are three of the 39 image models on offer. [Image models with sd.cpp](SDCPP.md) covers the others, your own models, and how to update the engine or go back.
 
 Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
 

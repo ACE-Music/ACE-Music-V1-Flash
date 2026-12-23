@@ -272,6 +272,8 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```sh
 acemusic picture --list                                # image models, their licenses and the styles
 acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture --engines                             # installed and newest sd.cpp versions
+acemusic picture --engine master-1288-addada6          # switch, installing it if needed
 acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
 acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
 ```

@@ -392,6 +392,7 @@ fn dispatch(
             return super::archive::get(app, &path["/api/archives/".len()..]);
         }
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
+        ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights

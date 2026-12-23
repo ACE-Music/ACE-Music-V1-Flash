@@ -1421,7 +1421,13 @@ body.spin-shown { overflow:hidden }
 #pictures-styles button:hover { color:var(--text) }
 #pictures-styles [aria-pressed=true] { color:var(--text) }
 #pictures-styles [aria-pressed=true] i { outline:2px solid var(--signal); outline-offset:2px }
-#pictures-models { display:grid; gap:8px }
+#pictures-models { display:grid; gap:8px; max-height:min(46dvh,440px); overflow-y:auto; overscroll-behavior:contain }
+#pictures-search { width:100% }
+#pictures-models select { grid-column:2; justify-self:start; width:auto; height:var(--h-tool); font-size:13px }
+#pictures-library { justify-self:start; color:var(--dim); font-size:13px }
+#picture-updates { display:flex; flex-wrap:wrap; gap:0 8px }
+#picture-updates:empty { display:none }
+#picture-check,#picture-updates button { margin-top:10px }
 #pictures-models label { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-card); cursor:pointer }
 #pictures-models label:has(:checked) { border-color:var(--signal) }
 #pictures-models input { width:auto; height:auto; margin:4px 0 0; accent-color:var(--signal) }

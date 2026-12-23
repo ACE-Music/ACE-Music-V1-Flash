@@ -3562,10 +3562,18 @@ async function showAudioEngines(launch) {
   changeEngine();
 }
 
+let pictureVersions;
+async function showPictureVersions() {
+  const {Versions}=await import("/pictures.js");
+  pictureVersions ||= new Versions({api});
+  await pictureVersions.refresh();
+}
+
 $("settings-open").onclick=()=>{
   $("settings-dialog").showModal();
   refreshRuntime();
   showAudioEngines(launchPlan).catch(failure=>error(failure.message));
+  showPictureVersions().catch(failure=>error(failure.message));
 };
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") {

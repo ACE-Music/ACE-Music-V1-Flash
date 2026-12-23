@@ -62,7 +62,7 @@ The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stem
 
 ## Draw artwork for a song
 
-`acemusic picture ID -o covers/ --use --json` draws four pictures with an image model on this computer, saves them and makes the first one the song's cover. `acemusic picture --list` shows the models, their licenses and the styles; `acemusic picture --install flux2-klein` downloads one (5.3 GB), so ask the user first. Style and scene are chosen from the song; to decide yourself, look at the lyrics and pass `--style` and `--scene "what to draw, in English"`. Describe one clear subject and leave out words to be written on the picture, which come out misspelled. `--shape wide` or `tall` is for music videos. Pictures wait while a song is made.
+`acemusic picture ID -o covers/ --use --json` draws four pictures with an image model on this computer, saves them and makes the first one the song's cover. `acemusic picture --list` shows some sixty image models, their licenses and the styles; `acemusic picture --install flux2-klein` downloads one (5.3 GB), so ask the user first. Style and scene are chosen from the song; to decide yourself, look at the lyrics and pass `--style` and `--scene "what to draw, in English"`. Describe one clear subject and leave out words to be written on the picture, which come out misspelled. `--shape wide` or `tall` is for music videos. Pictures wait while a song is made.
 
 ## Change or reuse songs
 

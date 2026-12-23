@@ -17,9 +17,21 @@ export function size(bytes) {
 /** What the drawing part of the window shows. */
 export function stage(overview, song) {
   if (!overview.supported) return "unsupported";
-  if (overview.install?.status === "running") return "installing";
+  if (overview.install?.status === "running" && !overview.install.version) return "installing";
   if (!overview.models.some((model) => model.installed) || !overview.engine) return "install";
   return song.status === "idle" ? "ready" : "drawing";
+}
+
+/** The families to choose among: the recommended one first, then the most liked, found by any of their words. */
+export function offered(models, query = "") {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean), families = new Map();
+  for (const model of models) if (!model.own) families.set(model.family, [...(families.get(model.family) || []), model]);
+  const likes = ([model]) => model.ranking?.likes || 0;
+  return [...families.values()].filter((list) => {
+    const [model] = list;
+    const text = [model.title, model.description, model.license, ...model.tags, ...list.map((item) => item.id)].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  }).sort((a, b) => Boolean(b[0].recommended) - Boolean(a[0].recommended) || likes(b) - likes(a));
 }
 
 export class Pictures {
@@ -43,15 +55,18 @@ export class Pictures {
     $("pictures-install").onclick = () => this.act(async () => { this.overview = await this.ask("/api/pictures", {install: this.wanted}); });
     $("pictures-model").onchange = () => {
       const id = $("pictures-model").value, model = this.overview.models.find((item) => item.id === id);
-      if (model.installed) this.act(async () => { this.overview = await this.ask("/api/pictures", {model: id}); });
-      else { this.wanted = id; this.choosing = true; this.show(); }
+      if (model) this.act(async () => { this.overview = await this.ask("/api/pictures", {model: id}); });
+      else { this.choosing = true; this.show(); $("pictures-search").focus(); }
     };
+    $("pictures-search").oninput = () => this.show();
+    $("pictures-library").hidden = new URLSearchParams(location.search).get("client") !== "desktop";
   }
 
   async open(song) {
     this.id = song.id;
     this.turn = 0;
     this.choosing = false;
+    $("pictures-search").value = "";
     this.overview = this.song = null;
     $("pictures-current").src = song.song.cover;
     $("pictures-note").textContent = "";
@@ -173,40 +188,52 @@ export class Pictures {
 
   showModels(now) {
     const {models, install, model: current} = this.overview;
-    $("pictures-model").replaceChildren(...models.map((model) => new Option(
-      model.installed ? model.name : `${model.name} · ${t("pictures.not_installed", {size: size(model.download)})}`, model.id)));
+    // Drawing chooses among the downloaded models; the last entry leads to all the others.
+    $("pictures-model").replaceChildren(...models.filter((model) => model.installed).map((model) => new Option(model.name, model.id)),
+      new Option(t("pictures.more"), ""));
     $("pictures-model").value = current;
     if (now === "install") {
-      $("pictures-models").replaceChildren(...models.filter((model) => !model.installed).map((model) => {
-        const row = document.createElement("label"), choice = document.createElement("input"), text = document.createElement("span");
-        const name = document.createElement("b"), facts = document.createElement("small"), page = document.createElement("a");
-        Object.assign(choice, {type: "radio", name: "picture-model", value: model.id, checked: model.id === this.wanted});
-        choice.onchange = () => { this.wanted = model.id; this.show(); };
-        name.textContent = model.name;
-        if (model.recommended) name.append(Object.assign(document.createElement("em"), {textContent: t("pictures.recommended")}));
-        Object.assign(page, {href: model.page, target: "_blank", rel: "noreferrer", textContent: model.license});
-        facts.append(t(`pictures.about.${model.id}`), " · ", size(model.size), " · ", page);
-        if (model.terms) facts.append(Object.assign(document.createElement("span"), {textContent: t(`pictures.terms.${model.terms}`)}));
-        text.append(name, facts);
-        row.append(choice, text);
-        return row;
-      }));
-      if (!models.some((model) => model.id === this.wanted && !model.installed)) {
-        const first = $("pictures-models").querySelector("input");
-        if (first) { first.checked = true; this.wanted = first.value; }
-      }
+      const families = offered(models.filter((model) => !model.installed), $("pictures-search").value);
+      if (!families.flat().some((model) => model.id === this.wanted)) this.wanted = families[0]?.[0].id;
+      $("pictures-models").replaceChildren(...families.map((list) => this.row(list)));
       const wanted = models.find((model) => model.id === this.wanted);
-      $("pictures-install").textContent = t("pictures.install", {size: size(wanted.download)});
-      if (install?.status === "failed" && !$("pictures-note").textContent) $("pictures-note").textContent = serverText(install.error);
+      $("pictures-install").disabled = !wanted;
+      $("pictures-install").textContent = t("pictures.install", {size: size(wanted?.download || 0)});
+      if (install?.status === "failed" && install.model && !$("pictures-note").textContent) $("pictures-note").textContent = serverText(install.error);
     }
     if (now === "installing") {
       this.choosing = false;
       $("pictures-fetched").value = install.bytes ? install.bytes_done / install.bytes : 0;
-      const name = models.find((model) => model.id === install.model).name;
+      const name = models.find((model) => model.id === install.model)?.name || `sd.cpp ${install.version}`;
       $("pictures-fetching").textContent = install.checking ? t("pictures.checking", {name})
         : t("pictures.fetching", {name, done: size(install.bytes_done), size: size(install.bytes)});
       $("pictures-cancel").onclick = () => this.act(async () => { this.overview = await this.ask("/api/pictures", {cancel: true}); });
     }
+  }
+
+  /** One family to download, with its sizes once it is chosen. */
+  row(list) {
+    const model = list.find((item) => item.id === this.wanted) || list[0], chosen = model.id === this.wanted;
+    const row = document.createElement("label"), choice = document.createElement("input"), text = document.createElement("span");
+    const name = document.createElement("b"), facts = document.createElement("small"), page = document.createElement("a");
+    Object.assign(choice, {type: "radio", name: "picture-model", value: model.id, checked: chosen});
+    choice.onchange = () => { this.wanted = model.id; this.show(); $("pictures-models").querySelector(":checked")?.focus(); };
+    name.textContent = model.title;
+    if (model.recommended) name.append(Object.assign(document.createElement("em"), {textContent: t("pictures.recommended")}));
+    Object.assign(page, {href: model.page, target: "_blank", rel: "noreferrer", dir: "ltr", textContent: model.license});
+    facts.append(Object.assign(document.createElement("bdi"), {textContent: model.description}), " · ", size(model.size), " · ", page);
+    if (chosen && model.terms) facts.append(Object.assign(document.createElement("span"), {textContent: t(`pictures.terms.${model.terms}`)}));
+    text.append(name, facts);
+    row.append(choice, text);
+    if (chosen && list.length > 1) {
+      const sizes = document.createElement("select");
+      sizes.append(...list.map((item) => new Option(`${item.variant} · ${size(item.size)}`, item.id)));
+      sizes.value = model.id;
+      sizes.setAttribute("aria-label", model.title);
+      sizes.onchange = () => { this.wanted = sizes.value; this.show(); };
+      row.append(sizes);
+    }
+    return row;
   }
 
   showList(running) {
@@ -238,4 +265,69 @@ export class Pictures {
     tile.append(use, remove);
     return tile;
   }
+}
+
+/** The engine's versions in Settings: installed side by side, looked for and switched only by hand. */
+export class Versions {
+  constructor({api}) {
+    this.ask = async (path, body) => (await api(path, body)).json();
+    $("picture-build").onchange = () => this.act({version: $("picture-build").value});
+    $("picture-check").onclick = async () => {
+      $("picture-check").disabled = true;
+      $("picture-build-note").textContent = "";
+      try { this.found = (await this.ask("/api/pictures/versions")).versions; }
+      catch (error) { $("picture-build-note").textContent = serverText(error.message); }
+      $("picture-check").disabled = false;
+      this.show();
+    };
+  }
+
+  async refresh() {
+    clearTimeout(this.timer);
+    this.overview = await this.ask("/api/pictures");
+    this.show();
+  }
+
+  async act(body) {
+    clearTimeout(this.timer);
+    try {
+      $("picture-build-note").textContent = "";
+      this.overview = await this.ask("/api/pictures", body);
+    } catch (error) { $("picture-build-note").textContent = serverText(error.message); }
+    this.show();
+  }
+
+  show() {
+    const {versions, version, recommended_version: recommended, install, reason} = this.overview;
+    $("picture-builds").hidden = Boolean(reason) && !versions.length;
+    const select = $("picture-build");
+    select.replaceChildren(...versions.map((id) => new Option(id === recommended ? `${id} · ${t("pictures.recommended")}` : id, id)));
+    select.value = version;
+    select.hidden = !versions.length;
+    const running = install?.status === "running" && install.version;
+    // The newest published version, and the recommended one when it was never installed.
+    const fresh = newer(this.found, versions, recommended);
+    $("picture-updates").replaceChildren(...(running ? [] : fresh).map((item) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = t("engine.sd_install", {version: item.version, size: size(item.size)});
+      button.onclick = () => this.act({install_version: item.version});
+      return button;
+    }));
+    $("picture-check").hidden = Boolean(running);
+    const note = $("picture-build-note");
+    if (running) {
+      note.textContent = t("pictures.fetching", {name: `sd.cpp ${install.version}`, done: size(install.bytes_done), size: size(install.bytes)});
+      this.timer = setTimeout(() => $("settings-dialog").open && this.refresh().catch(() => {}), POLL);
+    } else if (install?.status === "failed" && install.version) note.textContent = serverText(install.error);
+    else if (!versions.length) note.textContent = t("engine.sd_none");
+    else if (this.found && !fresh.length) note.textContent = t("engine.sd_newest");
+    else if (note.textContent.includes("sd.cpp ")) note.textContent = "";
+  }
+}
+
+/** What an update check offers to install: the newest version, and the recommended one when it is missing. */
+export function newer(found, installed, recommended) {
+  if (!found || installed.includes("external")) return [];
+  return found.filter((item, i) => (i === 0 || item.version === recommended) && !installed.includes(item.version));
 }

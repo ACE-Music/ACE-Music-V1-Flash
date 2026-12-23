@@ -44,7 +44,9 @@ struct State {
 }
 
 struct Install {
-    model: String,
+    /// The model, or the engine version when `engine` is set.
+    id: String,
+    engine: bool,
     progress: Progress,
     cancel: Arc<AtomicBool>,
     status: &'static str,
@@ -121,60 +123,57 @@ pub(super) fn valid_action(action: &str) -> bool {
     }
 }
 
-/// The model drawings use when a request names none: the chosen one while it is installed,
-/// else any installed one, else the recommended one.
+/// The model drawings use when a request names none: the chosen one while it can draw, else
+/// the recommended one, else any that can. With none, the recommended one to download.
 fn chosen(models: &Path) -> String {
-    let saved = saved_settings()["picture_model"]
-        .as_str()
-        .filter(|id| pictures::model(id).is_ok())
-        .map(String::from);
-    let ready = |id: &str| pictures::model(id).is_ok_and(|model| model.present(models));
-    if let Some(id) = saved.as_ref().filter(|id| ready(id)) {
-        return id.clone();
+    let saved = saved_settings()["picture_model"].as_str().map(String::from);
+    let ready = |id: &str| pictures::ready(id, models).is_ok();
+    if let Some(id) = saved.filter(|id| ready(id)) {
+        return id;
     }
     if ready(pictures::recommended()) {
         return pictures::recommended().into();
     }
-    pictures::catalog()
-        .models
-        .keys()
-        .find(|id| ready(id))
-        .cloned()
-        .or(saved)
-        .unwrap_or_else(|| pictures::recommended().into())
+    let any = pictures::installed(models).into_iter().next();
+    any.unwrap_or_else(|| pictures::recommended().into())
 }
 
 /// What this computer can draw with, for the page and the command line.
 pub(super) fn overview(app: &App) -> Result<Value> {
     let root = models_root(app)?;
-    let models = pictures::catalog()
+    let mut models = pictures::catalog()
         .models
         .iter()
         .map(|(id, model)| {
-            Ok(json!({
-                "id": id,
-                "name": model.name,
-                "license": model.license,
-                "page": model.page,
-                "terms": model.terms,
-                "recommended": model.recommended,
-                "size": model.size(),
-                "download": pictures::download_bytes(id, &root)?,
-                "installed": model.present(&root),
-            }))
+            let mut card = pictures::card(model);
+            card["id"] = json!(id);
+            card["download"] = json!(pictures::download_bytes(id, &root)?);
+            card["installed"] = json!(model.present(&root));
+            Ok(card)
         })
         .collect::<Result<Vec<_>>>()?;
+    for (id, model) in pictures::own(&root) {
+        models.push(
+            json!({"id": id, "family": id, "title": model.name, "name": model.name,
+            "license": model.license, "steps": model.settings.steps, "tags": [], "own": true,
+            "recommended": false, "download": 0, "installed": true}),
+        );
+    }
     let reason = pictures::unsupported();
     let state = app.pictures.0.lock().unwrap();
     Ok(json!({
         "supported": reason.is_none(),
         "reason": reason,
         "engine": pictures::engine().is_some(),
+        "versions": pictures::versions(),
+        "version": pictures::version(),
+        "recommended_version": pictures::catalog().pin,
         "model": chosen(&root),
         "models": models,
         "styles": pictures::STYLES,
         "install": state.install.as_ref().map(|install| json!({
-            "model": install.model,
+            "model": (!install.engine).then_some(&install.id),
+            "version": install.engine.then_some(&install.id),
             "status": install.status,
             "error": install.error,
             "checking": install.progress.checking,
@@ -185,8 +184,18 @@ pub(super) fn overview(app: &App) -> Result<Value> {
     }))
 }
 
-/// `POST /api/pictures`: `install` fetches a model, `cancel` stops that, `model` chooses
-/// among the installed ones.
+/// `GET /api/pictures/versions`: the newest published engine versions for this computer.
+/// GitHub is asked only here, when the user looks for them.
+pub(super) fn published() -> Result<Value> {
+    let list: Vec<_> = pictures::releases()?
+        .iter()
+        .map(|release| release.card())
+        .collect();
+    Ok(json!({"versions": list, "recommended": pictures::catalog().pin}))
+}
+
+/// `POST /api/pictures`: `install` fetches a model and `install_version` an engine version,
+/// `cancel` stops either; `model` and `version` choose among the installed ones.
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     let root = models_root(app)?;
     if data["cancel"] == true {
@@ -194,24 +203,25 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
             install.cancel.store(true, Ordering::Release);
         }
     } else if let Some(id) = data["install"].as_str() {
-        start_install(app, id, root)?;
+        pictures::model(id)?;
+        if let Some(reason) = pictures::unsupported() {
+            bail!(reason);
+        }
+        start_install(app, id, false, root)?;
+    } else if let Some(tag) = data["install_version"].as_str() {
+        start_install(app, tag, true, root)?;
     } else if let Some(id) = data["model"].as_str() {
-        ensure!(
-            pictures::model(id)?.present(&root),
-            "Download this model first"
-        );
+        pictures::ready(id, &root)?;
         write_settings(&json!({"picture_model": id}))?;
+    } else if let Some(id) = data["version"].as_str() {
+        pictures::use_version(id)?;
     } else {
-        bail!("Give install, cancel or model");
+        bail!("Give install, install_version, cancel, model or version");
     }
     overview(app)
 }
 
-fn start_install(app: &Arc<App>, id: &str, root: PathBuf) -> Result<()> {
-    pictures::model(id)?;
-    if let Some(reason) = pictures::unsupported() {
-        bail!(reason);
-    }
+fn start_install(app: &Arc<App>, id: &str, engine: bool, root: PathBuf) -> Result<()> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut state = app.pictures.0.lock().unwrap();
@@ -220,10 +230,11 @@ fn start_install(app: &Arc<App>, id: &str, root: PathBuf) -> Result<()> {
             .as_ref()
             .is_some_and(|install| install.status == "running")
         {
-            bail!("A picture model is already being downloaded");
+            bail!("Another picture download is running");
         }
         state.install = Some(Install {
-            model: id.into(),
+            id: id.into(),
+            engine,
             progress: Progress::default(),
             cancel: cancel.clone(),
             status: "running",
@@ -233,12 +244,19 @@ fn start_install(app: &Arc<App>, id: &str, root: PathBuf) -> Result<()> {
     let app = app.clone();
     let id = id.to_owned();
     std::thread::spawn(move || {
-        let result = pictures::install(&id, &root, &cancel, &mut |progress| {
+        let mut follow = |progress: &Progress| {
             if let Some(install) = &mut app.pictures.0.lock().unwrap().install {
                 install.progress = progress.clone();
             }
-        });
+        };
+        // A new engine version never becomes the one in use by itself.
+        let result = if engine {
+            pictures::install_version(&id, &cancel, &mut follow)
+        } else {
+            pictures::install(&id, &root, &cancel, &mut follow)
+        };
         if result.is_ok()
+            && !engine
             && let Err(error) = write_settings(&json!({"picture_model": id}))
         {
             eprintln!("Could not save the picture model: {error:#}");
@@ -373,10 +391,10 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     if let Some(reason) = pictures::unsupported() {
         bail!(reason);
     }
-    let name = &pictures::model(&model)?.name;
+    let ready = pictures::ready(&model, &root)?;
     ensure!(
-        pictures::engine().is_some() && pictures::model(&model)?.present(&root),
-        "Download {name} first"
+        pictures::engine().is_some(),
+        "Install the picture engine first"
     );
     let style = data["style"]
         .as_str()
@@ -399,6 +417,8 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         "tall" => (720, 1280),
         other => bail!("Unknown shape: {other}"),
     };
+    let square = width == height;
+    let (width, height) = ready.fit(width, height);
     let described: String = data["scene"]
         .as_str()
         .unwrap_or_default()
@@ -417,7 +437,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     // Square pictures are covers to choose from. The other shapes are for a music video and
     // follow the song.
     let scenes: Vec<String> = match described.trim() {
-        "" if width == height => (0..count)
+        "" if square => (0..count)
             .map(|turn| pictures::suggest(&title, words("caption"), words("lyrics"), turn))
             .map(|scene| scene.en.clone())
             .collect(),
@@ -469,14 +489,14 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             while let Some(plan) = plans.pop_front() {
                 let name = new_id()[..12].to_owned();
                 let drawing = Drawing {
-                    model: &model,
+                    model: &ready,
                     prompt: &plan.prompt,
                     width,
                     height,
                     seed: plan.seed,
                     output: &folder.join(format!("{name}.part.jpg")),
                 };
-                let drawn = draw(&app, &drawing, &root);
+                let drawn = draw(&app, &drawing);
                 if !matches!(drawn, Ok(true)) {
                     let _ = fs::remove_file(drawing.output);
                     return drawn.map(|_| ());
@@ -516,8 +536,8 @@ fn idle(app: &App) -> bool {
 }
 
 /// Draw one picture, as often as it takes. False when the request was cancelled.
-fn draw(app: &App, drawing: &Drawing, models: &Path) -> Result<bool> {
-    let steps = pictures::model(drawing.model)?.steps;
+fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
+    let steps = drawing.model.settings.steps;
     loop {
         // Free memory is read right before each start: a song may have changed it.
         let hardware = idle(app).then(acemusic::hardware::detect);
@@ -532,7 +552,7 @@ fn draw(app: &App, drawing: &Drawing, models: &Path) -> Result<bool> {
             match hardware.filter(|_| idle(app)) {
                 None => None,
                 Some(hardware) => {
-                    let mut child = pictures::command(drawing, models, &hardware)?
+                    let mut child = pictures::command(drawing, &hardware)?
                         .stdin(Stdio::null())
                         .stdout(Stdio::piped())
                         .stderr(Stdio::null())
