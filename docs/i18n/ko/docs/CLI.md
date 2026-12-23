@@ -57,11 +57,11 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | 오디오 저장 위치 | 명령 |
 | --- | --- |
 | 파일 | `acemusic run "…" -o song.flac` |
-| 다른 형식 | `-o song.mp3`, `-o song.wav` 또는 `--format mp3` |
+| 다른 형식 | `-o song.mp3`, `-o song.wav`, `-o song.m4a`(AAC), `-o song.opus` 또는 `--format mp3` |
 | 파이프 또는 리디렉션 | `acemusic run "…" > song.flac` 또는 `-o -` |
-| 라이브러리에만 저장 | 터미널에서 `-o` 없이 `run`을 실행하면 곡이 라이브러리에 보관됩니다. 나중에 `export`로 저장할 수 있습니다. |
+| 현재 폴더 | 터미널에서 `-o` 없이 `run`을 실행하면 곡 제목을 이름으로 한 FLAC 파일로 저장합니다. |
 
-오디오는 곡이 완성되면 파일에 기록됩니다. 생성 중에 들으려면 웹 페이지를 열고(`acemusic ps`가 주소를 출력합니다) 재생 버튼을 누릅니다.
+모든 곡은 라이브러리에도 보관됩니다. 오디오는 곡이 완성되면 파일에 기록됩니다. 생성 중에 들으려면 웹 페이지를 열고(`acemusic ps`가 주소를 출력합니다) 재생 버튼을 누릅니다.
 
 `run` 실행 중에 Ctrl-C를 누르면 해당 곡의 생성이 중지되고 서비스는 계속 실행됩니다. 그때까지 생성된 부분은 라이브러리에 남습니다.
 
@@ -98,7 +98,7 @@ Stay a little longer
 
 ## 계획 편집
 
-모델은 음악을 만들기 전에 계획을 씁니다. 계획에는 설명, 템포, 키, 박자, 길이, 언어가 들어갑니다. 음악 토큰과 DiT가 계획을 따르므로, 프롬프트를 바꾸지 않고 계획만 편집해도 곡이 달라집니다.
+모델은 음악을 만들기 전에 계획을 씁니다. 계획에는 설명, 템포, 조성, 박자, 길이, 언어가 들어갑니다. 음악 토큰과 DiT가 계획을 따르므로, 프롬프트를 바꾸지 않고 계획만 편집해도 곡이 달라집니다.
 
 ```sh
 acemusic plan "warm R&B, female vocal" --lyrics-file words.txt --seed 42 -o song.plan.yaml
@@ -108,13 +108,13 @@ acemusic run "warm R&B, female vocal" --lyrics-file words.txt --seed 42 --plan s
 
 | 옵션 | 의미 |
 | --- | --- |
-| `acemusic plan … -o FILE` | 계획만 씁니다. 한 줄에 `항목: 값`을 하나씩 씁니다. 오디오가 없는 라이브러리 항목이 하나 추가됩니다. `--score`나 `--cover`를 함께 쓰면 그 악보도 읽습니다. |
+| `acemusic plan … -o FILE` | 계획만 씁니다. 한 줄에 하나씩 `field: value` 형식으로 씁니다. 오디오가 없는 라이브러리 항목이 하나 추가됩니다. `--score`나 `--cover`를 함께 쓰면 그 악보도 읽습니다. |
 | `acemusic plan --from ID` | 이미 만든 곡의 계획을 씁니다. 아무것도 생성하지 않습니다. |
 | `--plan FILE` | 파일에 있는 항목을 고정합니다. 모델이 고르게 하려면 그 줄을 지우세요. `#`로 시작하는 줄은 주석입니다. `--duration`을 함께 주면 파일의 값보다 우선합니다. |
 | `--plan-caption TEXT`, `--plan-caption-file FILE` | 계획의 설명만 바꿉니다. 설명을 담고 있는 `--plan`과는 함께 쓸 수 없습니다. |
 | `--plan-caption-prompt` | 계획 다음의 악보와 음악 단계에서도 `run`에 준 설명 대신 편집한 설명을 읽습니다. 기본값은 꺼짐입니다. |
 
-항목은 `bpm`, `caption`, `duration`, `keyscale`(`B♭ minor`나 `F# major` 형식), `language`(`en` 같은 코드 하나), `timesignature`(`4` 같은 마디당 박 수)입니다. 설명이 너무 길면 DiT의 512토큰 텍스트 입력에서 템포, 키, 길이가 잘릴 수 있으니 몇 문장으로 줄이세요.
+항목은 `bpm`, `caption`, `duration`, `keyscale`(`B♭ minor`나 `F# major` 형식), `language`(`en` 같은 코드 하나), `timesignature`(`4` 같은 마디당 박 수)입니다. 설명이 너무 길면 DiT의 512토큰 텍스트 입력에서 템포, 조성, 길이가 잘릴 수 있으니 몇 문장으로 줄이세요.
 
 <a id="examples-and-saved-prompts"></a>
 
@@ -182,7 +182,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export`는 라이브러리의 곡을 FLAC, MP3 또는 WAV로 저장합니다. 오디오는 48 kHz 스테레오이며 라우드니스는 −16 LUFS로 맞춥니다. `--format`을 지정하지 않으면 파일 확장자에 따라 형식이 결정됩니다. 생성이 중지된 곡도 내보낼 수 있으며, 그때까지 생성된 부분이 파일에 저장됩니다.
+`export`는 라이브러리의 곡을 FLAC, MP3, WAV, AAC(`.m4a`) 또는 Opus로 저장합니다. 오디오는 48 kHz 스테레오이며 라우드니스는 −16 LUFS로 맞춥니다. `--format`을 지정하지 않으면 파일 확장자에 따라 형식이 결정됩니다. AAC에는 FFmpeg가 필요하지만 Mac에서는 없어도 됩니다. 생성이 중지된 곡도 내보낼 수 있으며, 그때까지 생성된 부분이 파일에 저장됩니다.
 
 <a id="scores"></a>
 
@@ -267,7 +267,7 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 
 ## 아트워크
 
-`picture`는 이 컴퓨터의 그림 모델로 라이브러리 곡의 아트워크를 그리고 곡과 함께 보관합니다. 모델과 요구 사항은 [아트워크](APP.md#artwork)를 참고하세요.
+`picture`는 이 컴퓨터의 이미지 모델로 라이브러리 곡의 아트워크를 그리고 곡과 함께 보관합니다. 모델과 요구 사항은 [아트워크](APP.md#artwork)를 참고하세요.
 
 ```sh
 acemusic picture --list                                # image models, their licenses and the styles
@@ -347,11 +347,15 @@ Recommended (Apple Max and Ultra class)
 | `--models DIR` | 다운로드할 폴더입니다. 모델 폴더로 설정이 저장됩니다. |
 | `--source huggingface\|modelscope\|auto` | 다운로드 소스입니다. `auto`는 Hugging Face가 응답하면 이를 사용하고, 응답하지 않으면 ModelScope를 사용합니다. |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | 이 GPU에 맞춰 선택된 값과 다른 언어 모델 정밀도를 지정합니다. |
+| `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | 다운로드할 음악 모델입니다. 지정하지 않으면 `flash`입니다. |
+| `--sheetsage2` | [커버](COVER.md)용 SheetSage2와 MERT도 다운로드합니다(비상업적 라이선스). |
 | `--dry-run` | 다운로드할 항목을 표시하고 종료합니다. |
 
 다운로드가 중단되면 명령을 다시 실행할 때 중단된 지점부터 이어서 받습니다.
 
 `acemusic setup`은 모델 실행에 필요한 Python 환경을 준비합니다. `--with-drafter`를 추가하면 NVIDIA GPU에서 언어 모델의 속도를 높이는 드래프트 모델도 준비합니다. 환경을 직접 관리하는 개발자는 `ACEMUSIC_PYTHON`에 해당 환경의 인터프리터를 지정합니다.
+
+`acemusic update`는 새 릴리스가 게시되었는지 GitHub에 묻고 설치 방법을 출력합니다. 직접 설치하지는 않습니다.
 
 <a id="measure-speed"></a>
 
@@ -429,6 +433,13 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_MODEL_REPOSITORY` | `download`에서 사용할 다른 모델 저장소 |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | 두 모델 허브의 액세스 토큰과 미러 |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 악보 변환 도구 |
+| `ACEMUSIC_AUDIOCPP_SERVER` | 직접 준비한 [audio.cpp](AUDIOCPP.md) 서버 프로그램의 절대 경로입니다. 설치된 버전 대신 사용합니다. |
+| `ACEMUSIC_SD_CLI` | [아트워크](SDCPP.md)에 쓸 직접 준비한 `sd-cli` 프로그램의 경로입니다. 설치된 버전 대신 사용합니다. |
+| `ACEMUSIC_ALLOWED_HOSTS` | 리버스 프록시를 위해 서비스가 추가로 응답할 호스트 이름을 쉼표로 구분해 적습니다. 서비스를 시작할 때 읽습니다. |
+| `ACEMUSIC_AUDIO_IPC` | `file`로 설정하면 모델 프로세스 사이에서 공유 메모리 대신 파일로 오디오를 전달합니다. 공유 메모리에 문제가 있는 컴퓨터에서 사용합니다. |
+| `ACEMUSIC_LOG_LEVEL` | 모델 프로세스의 로그 수준: `DEBUG`, `INFO`(기본값), `WARNING`, `ERROR` |
+| `ACEMUSIC_UPDATE_URL` | 미러나 테스트에 쓸 다른 업데이트 매니페스트의 주소 |
+| `ACEMUSIC_INSTALL_DIR`, `ACEMUSIC_RELEASE_BASE_URL` | [설치 스크립트](INSTALL.md)용입니다. 설치할 폴더와 릴리스 파일을 다운로드할 주소입니다. |
 | `ACEMUSIC_LOW_VRAM`, `ACEMUSIC_SPLIT_VOCAB`, `ACEMUSIC_DECODER_HALF`, `ACEMUSIC_AUDIO_VRAM_GIB`, `ACEMUSIC_AUTO_CONFIG` | NVIDIA 런타임의 메모리 관련 스위치입니다. [서비스 가이드](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu)를 참조합니다. |
 | `NO_COLOR` | 값을 지정하면 어떤 값이든 색상 표시가 꺼집니다. |
 

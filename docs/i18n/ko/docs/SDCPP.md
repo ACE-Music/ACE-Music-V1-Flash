@@ -1,5 +1,7 @@
 # sd.cpp로 이미지 모델 쓰기
 
+[English](../../../SDCPP.md) · [简体中文](../../zh/docs/SDCPP.md) · [日本語](../../ja/docs/SDCPP.md) · 한국어
+
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)는 곡의 [아트워크](APP.md#artwork)와 뮤직비디오 그림을 이 컴퓨터에서 그립니다. 선택 사항이며 [audio.cpp 백엔드](AUDIOCPP.md)와 같은 방식입니다. 모델은 같은 라이브러리에 있고, 여러 버전을 나란히 둘 수 있으며, 직접 하지 않으면 업데이트되지 않습니다.
 
 ## 모델 고르기
@@ -17,7 +19,7 @@ acemusic picture --install flux2-klein
 
 ## 업데이트와 되돌리기
 
-ACE Music은 이 모델들과 함께 시험한 엔진 버전 하나를 권장합니다. 다른 버전을 쓰려면 **설정 → 고급 → sd.cpp 버전**에서 **새 버전 확인**을 누르거나 터미널에서 실행하세요.
+ACE Music은 이 모델들과 함께 시험한 엔진 버전 하나를 권장합니다. 다른 버전을 쓰려면 **설정 → 고급 · 추론 엔진 → sd.cpp 버전**에서 **새 버전 확인**을 누르거나 터미널에서 실행하세요.
 
 ~~~sh
 acemusic picture --engines                       # installed and newest published versions
