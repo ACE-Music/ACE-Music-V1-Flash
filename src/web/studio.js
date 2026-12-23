@@ -365,8 +365,8 @@ const icon = (kind) => {
 };
 
 export class Studio {
-  constructor({onOpen, onClose} = {}) {
-    this.onOpen = onOpen; this.onClose = onClose;
+  constructor({onOpen, onClose, problem} = {}) {
+    this.onOpen = onOpen; this.onClose = onClose; this.problem = problem;
     this.tracks = []; this.source = "original"; this.offset = 0; this.playing = false;
     this.detail = null;
     this.roll = new PianoRoll($("studio-roll"), {
@@ -450,8 +450,10 @@ export class Studio {
     this.workspace = song.song?.workspace || "default";
     this.bpm = Number(song.options?.bpm || song.input?.bpm) || 0;
     $("studio-title").textContent = this.title;
+    this.from = document.activeElement;
     $("studio").hidden = false;
     document.body.classList.add("studio-open");
+    $("studio-close").focus?.({preventScroll: true});
     this.onOpen?.();
     if (location.hash !== `#studio=${this.id}`) history.replaceState(null, "", `#studio=${this.id}`);
     this.context ||= new AudioContext({latencyHint: "playback"});
@@ -493,6 +495,7 @@ export class Studio {
     this.status("");
     document.body.classList.remove("studio-open");
     if (notify) {
+      this.from?.focus?.({preventScroll: true});
       if (location.hash.startsWith("#studio=")) history.replaceState(null, "", location.pathname + location.search);
       this.onClose?.();
     }
@@ -576,7 +579,7 @@ export class Studio {
       // The task this page was waiting for has just ended.
       this.watching = null;
       if (job.status === "complete") message = t(`studio.job_${job.kind}_done`, {track: job.output || job.track, seconds: job.seconds});
-      else if (job.status === "failed") message = t("studio.failed", {error: serverText(job.error || "")});
+      else if (job.status === "failed") this.problem?.(message = t("studio.failed", {error: serverText(job.error || "")}));
       else if (job.status === "cancelled") message = t("studio.cancelled");
       if (job.kind === "midi") {
         const track = this.tracks.find((item) => item.name === job.track);

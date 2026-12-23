@@ -7,6 +7,8 @@
 //   uBass uMid uHigh uLevel uBeat   smoothed loudness, 0..1, and a pulse on each beat
 //   uSpec             64 bands of the song over its whole length (see spec() below)
 //   uTune, uWave      a melody on half beats as staff steps, and the outline of the recording
+//   uNotes, uFirst    the notes as a staff shows them, and which comes next: staffNotes()
+//   uPeaks            the waveform, 480 columns a second as its lowest and highest point
 //   uRaw              the latent the model wrote; for other recordings, the bands unsmoothed
 //   uTokens, uReal    the music tokens the model wrote, and whether this song has them
 //   uP0..uP3          the palette, dark to light
@@ -289,12 +291,33 @@ void main() {
 
 /** Fragment shaders by theme id. The city is built from boxes instead: see CITY. */
 export const SCENES = {
+  // The song itself, three times over: its notes as they are sung, every token the model wrote, and
+  // the latent with the waveform it became. One place across is one moment in all of them.
   fflow: FLASH + `
-float when(float k) {
-  return uGrid.y+k*uGrid.x*.5;
+uniform sampler2D uNotes,uFirst,uPeaks,uGlyph;
+uniform float uPace,uNoteCount;
+vec4 row(sampler2D s,int i) {
+  return texelFetch(s,ivec2(i%1024,i/1024),0);
 }
-float amp(float t) {
-  return t<0.||t>uDur?0.:clamp(.30*spec(t,.06)+.42*spec(t,.22)+.40*spec(t,.5),0.,1.);
+// one character, 'at' from the top left of its cell, as soft as the lens makes it
+float ink(int code,vec2 at,float lod) {
+  if(at.x<0.||at.x>1.||at.y<0.||at.y>1.)return 0.;
+  return textureLod(uGlyph,(vec2(code%16,code/16-2)+clamp(at,.03,.97))*vec2(1./16.,1./6.),clamp(lod,0.,4.)).r;
+}
+vec2 swing(int i) {
+  ivec2 z=textureSize(uPeaks,0);
+  if(i<0||i>=z.x*z.y)return vec2(0);
+  return (texelFetch(uPeaks,ivec2(i%z.x,i/z.x),0).rg*255.-128.)/127.;
+}
+// how much of a soft point at (t, y) the sound covers; 'soft' is in seconds
+float sound(float t,float y,float soft,float w,int n) {
+  float s=0.;
+  for(int j=0;j<n;j++) {
+    float c=(t+(float(j)-float(n-1)*.5)*2./float(n)*soft)*480.-.5,f=floor(c);
+    vec2 m=mix(swing(int(f)),swing(int(f)+1),c-f)*.36;
+    s+=E(max(y-max(m.y,.008),min(m.x,-.008)-y),w);
+  }
+  return s/float(n);
 }
 void main() {
   vec2 p=scr();
@@ -337,71 +360,90 @@ void main() {
     float ly=(y-clamp(floor(y+.5),-2.,2.))*sp;
     float wr=E(q.x-XS,w);
     c+=uP3*mix(.13,.62*old,wr)*ln(ly,.0075,w);
-    float k0=floor((tm-uGrid.y)/(uGrid.x*.5)+.5);
-    for(int i=-1;i<2;i++) {
-      float k=k0+float(i),tk=when(k);
-      if(k<0.||tk>uDur-1.)continue;
-      float no=floor(texelFetch(uTune,ivec2(int(k),0),0).r*255.+.5);
-      if(no<.5)continue;
-      float x=(tk-uT)*V,ag=(XS-x)/V;
+    float reach=.32/V;
+    int n0=tm+reach<0.?0:int(row(uFirst,int(clamp((tm-reach)*10.,0.,uDur*10.))).r);
+    for(int i=0;i<9;i++) {
+      if(n0+i>=int(uNoteCount))break;
+      vec4 note=row(uNotes,n0+i);
+      if(note.x>tm+reach)break;
+      float x=(note.x-uT)*V,ag=(XS-x)/V,ps=note.y,beats=note.z;
       if(ag<0.)continue;
       float gr=1.-exp(-ag*7.);
-      float ps=no-10.;
       vec2 u=q-vec2(x,Y+(ps-4.)*sp*.5);
       vec2 r=rot(-.38)*u;
       float hd=(length(r/vec2(.098,.070))-1.)*.075/max(gr,.05);
-      float up=ps<4.?1.:-1.;
-      float st=max(abs(u.x-up*.083)-.0085,abs(u.y-up*.27)-.27*gr);
-      float dt=min(hd,st);
-      if(ps<-.5||ps>8.5) {
-        float n=ps<0.?-2.:2.;
-        for(int j=1;j<3;j++) {
-          float L=(n+sign(n)*float(j));
-          if((sign(n)>0.&&ps>=4.+2.*L-.5)||(sign(n)<0.&&ps<=4.+2.*L+.5))dt=min(dt,max(abs(q.x-x)-.155,
-              abs(q.y-Y-L*sp)-.006));
+      // a half and a whole note are open
+      if(beats>1.7)hd=max(hd,-(length(r/vec2(.072,.040))-1.)*.045);
+      float up=ps<4.?1.:-1.,dt=hd;
+      if(beats<3.5) {
+        float tip=up*.54*gr,sx=up*.083;
+        dt=min(dt,max(abs(u.x-sx)-.0085,abs(u.y-tip*.5)-.27*gr));
+        // one flag for an eighth, two for a sixteenth
+        for(int k=0;k<2;k++) {
+          if(beats>(k==0?.72:.36))break;
+          vec2 a=u-vec2(sx,tip-up*float(k)*.13),z=vec2(.115,-up*.16);
+          float h=clamp(dot(a,z)/dot(z,z),0.,1.);
+          dt=min(dt,length(a-z*h)-.020*(1.-.75*h)*gr);
         }
       }
-      float ho=exp(-ag*1.7);
+      for(int k=0;k<4;k++) {
+        float line=ps<0.?-2.-2.*float(k):10.+2.*float(k);
+        if(ps<0.?line<ps-.5:line>ps+.5)break;
+        dt=min(dt,max(abs(u.x)-.155,abs(q.y-Y-(line-4.)*sp*.5)-.006));
+      }
+      float ho=exp(-ag*1.7),cover=E(dt,w);
+      if(abs(note.w)>.5) {
+        vec2 at=vec2((u.x+.26)/.13,.5-(u.y-(note.w<0.?.045:0.))/.27);
+        cover=max(cover,ink(note.w>0.?35:98,at,log2(max(1.,w*128./.27))));
+      }
       vec3 nc=mix(uP3*.70*old,uP3*2.1,ho);
-      c=mix(c,nc,E(dt,w));
-      c+=am*ho*.55*exp(-max(dt,0.)*11.);
+      c=mix(c,nc,cover);
+      c+=am*ho*.55*exp(-max(hd,0.)*11.);
     }
     vec2 b=vec2(abs(q.x-XS),max(abs(q.y-Y)-sp*2.35,0.));
     float bd=max(b.x-.012,0.)+b.y;
     c+=(am*1.0+uP3*1.6)*E(length(vec2(max(b.x-.013,0.),b.y))-.001,w+.003)+am*.42*exp(-length(b)*7.5);
   }
+  // tokens: every one the model wrote, in tiles of about half a beat, built from the back plane to
+  // the front one; each is its number, read downwards, and is written where its moment is
+  float many=max(3.,floor(uGrid.x*.5*uPace+.5)),span=many/uPace,half_=span*V*.5;
   {
-    float k0=floor((uT+(XT/V)-uGrid.y)/(uGrid.x*.5));
+    float k0=floor((uT+XT/V)/span);
     for(int i=0;i<4;i++) {
-      float k=k0-float(i),tk=when(k+.5),x=(tk-uT)*V,ag=(XT-x)/V+uGrid.x*.25;
-      if(ag>0.&&k>=0.)c+=vec3(1.,.42,.22)*exp(-ag*1.9)*.34*exp(-max(rb(q-vec2(x,.62),vec2(.27,.18),.03),0.)*5.);
+      float k=k0-float(i),x=((k+.5)*span-uT)*V,ag=(XT-x+half_)/V;
+      if(ag>0.&&k>=0.)c+=vec3(1.,.42,.22)*exp(-ag*1.9)*.34*exp(-max(rb(q-vec2(x,.62),vec2(half_-.04,.18),.03),0.)*5.);
     }
   }
-  // tokens: solid tiles, built from the back plane to the front one
   {
     for(int i=5;i>=0;i--) {
       float z=.17*(1.-float(i)/5.);
       float tt=(z-ro.z)/d.z;
       vec2 u=(ro+d*tt).xy;
-      float tmz=uT+u.x/V,k=floor((tmz-uGrid.y)/(uGrid.x*.5)),tk=when(k+.5),x=(tk-uT)*V,ag=(XT-x)/V+uGrid.x*.25;
-      if(ag<0.||k<0.||tk>uDur-.5)continue;
+      float k=floor((uT+u.x/V)/span),x=((k+.5)*span-uT)*V,ag=(XT-x+half_)/V;
+      if(ag<0.||k<0.||(k+.5)*span>uDur)continue;
       float gr=1.-exp(-ag*6.5)*cos(ag*9.);
       float W=px*tt+abs(tt-R)/R*.030;
       vec2 v=(u-vec2(x,.62))/max(gr,.05);
-      float sd=rb(v,vec2(.272,.185),.030)*gr;
+      float sd=rb(v,vec2(half_-.026,.205),.026)*gr;
       float ho=exp(-ag*1.9),in_=E(sd,W);
       bool fr=i==0;
       vec3 f=uP3*vec3(.62,.57,.55)*mix(old,1.,.3)*(.80+.20*smoothstep(-.18,.18,v.y));
       f=mix(f,vec3(1.,.80,.70)*1.45,ho*.85);
       if(!fr)f*=.30+.30*smoothstep(.10,-.10,v.y*sign(ro.y-.62));
       if(fr&&uReal>.5) {
-        // the token itself: sixteen bits, pressed into the face of its tile
-        vec2 g=(v+vec2(.200,.120))/vec2(.050,.080),id=floor(g),h=abs(fract(g)-.5);
-        ivec2 tok=ivec2(texelFetch(uTokens,ivec2(int(tk/uDur*float(textureSize(uTokens,0).x)),0),0).rg*255.+.5);
-        if(id.x>=0.&&id.x<8.&&id.y>=0.&&id.y<3.&&id.y!=1.) {
-          int byte_=id.y<1.?tok.r:tok.g;
-          float on=float((byte_>>int(id.x))&1),cell=E(max(h.x*.050,h.y*.080)-.017,W);
-          f*=1.-cell*mix(.16,.62,on);
+        float wide=2.*(half_-.040)/many,col=floor((v.x+half_-.040)/wide),one=k*many+col;
+        int n=int(one);
+        if(col>=0.&&col<many&&n<textureSize(uTokens,0).x) {
+          ivec2 b=ivec2(texelFetch(uTokens,ivec2(n,0),0).rg*255.+.5);
+          int id=b.x+b.y*256,places=id>9999?5:id>999?4:id>99?3:id>9?2:1;
+          float high=.074,line=(float(places)*high*.5-v.y)/high,r=floor(line);
+          if(r>=0.&&r<float(places)) {
+            int p10=1;
+            for(int j=int(r)+1;j<places;j++)p10*=10;
+            float cw=min(wide*.94,high*.72),fresh=uT+XT/V-one/uPace;
+            float g=ink(48+(id/p10)%10,vec2((v.x+half_-.040-(col+.5)*wide)/cw+.5,line-r),log2(max(1.,W*128./high)));
+            f=mix(f,mix(vec3(.035,.020,.016),uP2*vec3(1.5,.55,.25),exp(-max(fresh,0.)*3.)),g*step(0.,fresh)*.92);
+          }
         }
       }
       c=mix(c,f*fog,in_);
@@ -440,14 +482,13 @@ void main() {
     for(int i=3;i>=0;i--) {
       float z=.11*(1.-float(i)/3.);
       vec2 v=(ro+d*((z-ro.z)/d.z)).xy;
-      float tv=uT+v.x/V,av=.014+.34*pow(wav(tv),1.1);
-      float sd=max(abs(v.y+.98)-av,v.x-XW);
-      if(tv<0.)sd=1.;
-      float h2=exp(min(v.x-XW,0.)*2.6);
+      float tv=uT+v.x/V,W=max(w*.7,px*.8);
+      float cover=tv<0.?0.:sound(tv,v.y+.98,W/V,W,i==0?5:2)*E(v.x-XW,W);
+      float h2=exp(min(v.x-XW,0.)*2.6),mid=abs(v.y+.98);
       vec3 f=mix(uP3*vec3(.80,.56,.42)*old,uP3*1.7,h2);
-      f*=i==0?(.72+.40*smoothstep(-av,av,v.y+.98)):.26;
-      c=mix(c,f*fog,E(sd*.55,w*.8));
-      if(i==0)c+=am*h2*.20*exp(-max(sd,0.)*9.);
+      f*=i==0?1.08-.9*mid:.24;
+      c=mix(c,f*fog,cover);
+      if(i==0)c+=am*h2*.20*exp(-max(max(mid-.10,v.x-XW),0.)*9.);
     }
     vec2 g=vec2(abs(q.x-XW),max(abs(q.y+.62)-.76,0.));
     c+=(am+uP3*1.7)*E(length(vec2(max(g.x-.013,0.),g.y))-.001,w+.003)+am*.48*exp(-length(g)*6.5)*(.8+.5*uBeat);
@@ -1501,17 +1542,17 @@ void main() {
 `,
 
   rhythm: LIB + `
-float when(float k) {
-  return uGrid.y+k*uGrid.x*.5;
+uniform sampler2D uGame;
+// The notes the song itself plays, one place for every tenth of a second: time, lane + 1, hold, strength.
+bool note(float slot,out float tk,out float lane,out float hold) {
+  vec4 n=slot<0.?vec4(0.):texelFetch(uGame,ivec2(min(slot,float(textureSize(uGame,0).x)-1.),0),0);
+  tk=n.x;
+  lane=n.y-1.;
+  hold=n.z;
+  return n.y>.5;
 }
-bool note(float k,out float lane,out float hold) {
-  float h=hash1(k*1.37+2.);
-  lane=floor(hash1(k*2.71+5.)*5.999);
-  hold=0.;
-  float e=spec(when(k),.2);
-  bool even=mod(k,2.)<.5;
-  if(even&&h>.86)hold=1.;
-  return k>=0.&&when(k)<uDur-1.&&e>.12&&(even?h>.06:h<.52);
+float slotOf(float t) {
+  return floor(t/uDur*float(textureSize(uGame,0).x));
 }
 void main() {
   vec2 p=scr(),A=asp();
@@ -1548,14 +1589,13 @@ void main() {
       float lane=floor(x);
       float ts=uT+(z-ZJ)/SP,bk=(ts-uGrid.y)/(uGrid.x*4.),bl=abs(fract(bk+.5)-.5)*uGrid.x*4.*SP;
       fl+=uP3*.13*smoothstep(.05+aa*2.,.0,bl);
-      float k0=floor((ts-uGrid.y)/(uGrid.x*.5)+.5);
-      for(int i=-2;i<2;i++) {
-        float k=k0+float(i),L,H;
-        if(!note(k,L,H))continue;
-        float tk=when(k);
-        float dz=(ts-tk)*SP,len=H*uGrid.x*.9*SP;
+      float k0=slotOf(ts);
+      for(int i=-12;i<2;i++) {
+        float tk,L,H;
+        if(!note(k0+float(i),tk,L,H))continue;
+        float dz=(ts-tk)*SP,len=H*SP;
         float xx=abs(x-L-.5);
-        if(H>.5&&dz>0.&&dz<len&&ts>uT) {
+        if(H>0.&&dz>0.&&dz<len&&ts>uT) {
           float b=smoothstep(.34,.30,xx);
           fl=mix(fl,uP2*(.42+.25*uMid),b*.75);
           fl+=uP3*.55*smoothstep(.03,.0,abs(xx-.32));
@@ -1583,12 +1623,13 @@ void main() {
   float tj=(ZJ)/-d.z;
   vec3 q=ro+d*tj;
   if(d.z<0.) {
-    float kn=floor((uT-uGrid.y)/(uGrid.x*.5));
-    for(int i=0;i<5;i++) {
-      float k=kn-float(i),L,H;
-      if(!note(k,L,H))continue;
-      float a=uT-when(k);
-      float s=exp(-a*(H>.5&&a<uGrid.x*.9?.9:4.6));
+    float kn=slotOf(uT);
+    for(int i=0;i<13;i++) {
+      float k=kn-float(i),tk,L,H;
+      if(!note(k,tk,L,H))continue;
+      float a=uT-tk;
+      if(a<0.||a>max(H+.3,1.2))continue;
+      float s=exp(-min(a,H)*.6-max(a-H,0.)*(H>0.?9.:4.6));
       float X=(L+.5-3.)*W;
       vec3 nc=mod(L,2.)<.5?uP3:mix(uP2,uP3,.18);
       if(q.y>0.)c+=nc*s*(.62*exp(-abs(q.x-X)*9.)*exp(-q.y*2.1)+.28*smoothstep(W*.46,W*.38,abs(q.x-X))*exp(-q.y*2.6));
@@ -2749,6 +2790,9 @@ export const THEMES = [
   theme("mirror", "real", ["#0a0716", "#5b2a8c", "#ff6a3c", "#ffeeb8"], {glow: 0.7}),
   theme("orbit", "real", ["#030807", "#0f7f8a", "#4df0c0", "#f2fff4"]),
   theme("term", "real", ["#050505", "#7a5a48", "#ff7a2e", "#ffe9d2"], {glow: 0.6}),
+  theme("still", "own", ["#0b0d14", "#33507a", "#ff8f5a", "#ffe9cf"], {glow: 0.35}),
+  theme("gallery", "own", ["#07080c", "#2c4666", "#ff9340", "#fff0d2"], {glow: 0.5}),
+  theme("blocks", "own", ["#07080c", "#33507a", "#ff8f5a", "#ffe9cf"], {glow: 0.4}),
   theme("xmas", "holiday", ["#07142a", "#14523f", "#ff4438", "#ffcf7a"]),
   theme("city", "city", ["#0b1a24", "#1f5a6b", "#f0713a", "#ffd9a0"]),
   theme("rain", "city", ["#070d18", "#1c4a63", "#ff5a3c", "#ffd27a"]),
@@ -2855,7 +2899,7 @@ void main() {
 export const GRADE = COMMON + `
 uniform sampler2D uA,uB,uC,uD,uMark,uMarkDark,uCard;
 uniform vec2 uOut;
-uniform float uGlow,uDim,uBlack,uLight,uMarkOn,uCardOn,uFade;
+uniform float uGlow,uDim,uBlack,uLight,uClean,uMarkOn,uCardOn,uFade;
 out vec4 o;
 float grain(uvec3 v) {
   v=v*1664525u+1013904223u;
@@ -2890,21 +2934,22 @@ vec3 smooth_(vec2 u) {
   return r/max(1.-max(r.r,max(r.g,r.b)),.02);
 }
 void main() {
-  vec2 u0=gl_FragCoord.xy/uOut,u=(u0-.5)*(.985+.010*sin(uT*.16))+.5,c=u-.5;
+  vec2 u0=gl_FragCoord.xy/uOut,u=(u0-.5)*mix(.985+.010*sin(uT*.16),1.,uClean)+.5,c=u-.5;
   float far=dot(c,c);
   vec3 s=smooth_(u);
-  s=vec3(mix(s.r,texture(uA,u-c*.0022).r,.35),s.g,mix(s.b,texture(uA,u+c*.0022).b,.35));
+  float split=.35*smoothstep(.10,.45,far)*(1.-uClean);
+  s=vec3(mix(s.r,texture(uA,u-c*.0016).r,split),s.g,mix(s.b,texture(uA,u+c*.0016).b,split));
   vec3 b=texture(uB,u).rgb,w=texture(uC,u).rgb;
-  float soft=clamp(smoothstep(.12,.50,far)*.45*(1.-uLight)+uCardOn*.8*uDim,0.,1.);
+  float soft=clamp(smoothstep(.22,.52,far)*.22*(1.-uLight)*(1.-uClean)+uCardOn*.8*uDim,0.,1.);
   vec3 a=mix(s,w*1.35,soft);
   float glow=(1.-.75*uLight)*uGlow;
-  a+=b*.34*glow+w*vec3(1.10,.84,.74)*.52*glow;
+  a+=b*.24*glow+w*vec3(1.10,.84,.74)*.46*glow;
   a+=texture(uD,u).rgb*mix(uP2,uP3,.35)*1.5*glow;
   float leak=n2(vec2(u.x*1.3+uT*.05,uT*.07))*smoothstep(.30,1.05,length(c*vec2(1.5,1.)+vec2(.25*sin(uT*.05),.2)));
   a+=mix(uP2,uP3,.4)*leak*.045*glow*(1.-uBlack);
   a+=mix(uP0,uP1,.6)*.030*glow*(1.-uBlack)*(.6+.8*n2(u*vec2(3.,2.)+vec2(uT*.03,0.)));
   // haze lifts the blacks
-  a*=1.-far*mix(1.05,.45,uLight);
+  a*=1.-far*mix(mix(1.05,.45,uLight),.12,uClean);
   a=mix(a,a*.30+uP0*.03,uCardOn*(1.-uLight*.4)*uDim);
   a=(a*(2.35*a+.05))/(a*(2.20*a+.66)+.16);
   a=pow(clamp(a,0.,1.),vec3(1./2.2));
@@ -2914,7 +2959,7 @@ void main() {
   // quiet the picture behind the small mark and behind the end card, so both stay readable
   {
     vec2 z=vec2(u0.x,1.-u0.y)*uOut/min(uOut.x,uOut.y),q=max(abs(z-vec2(.205,.07))-vec2(.15,.012),0.)/vec2(.20,.11);
-    a*=1.-.50*exp(-dot(q,q)*2.)*uMarkOn*(1.-uLight);
+    a*=1.-(.50-.28*uClean)*exp(-dot(q,q)*2.)*uMarkOn*(1.-uLight);
     q=max(abs(z-.5*uOut/min(uOut.x,uOut.y)-vec2(0.,.04))-vec2(.33,.07),0.)/vec2(.14,.12);
     a*=1.-.80*exp(-dot(q,q)*2.)*uCardOn*(1.-uLight);
   }
@@ -2922,7 +2967,7 @@ void main() {
   a=a*(1.-m.a*uMarkOn)+m.rgb*uMarkOn;
   vec4 k=texture(uCard,vec2(u0.x,1.-u0.y));
   a=a*(1.-k.a*uCardOn)+k.rgb*uCardOn;
-  a+=(grain(uvec3(gl_FragCoord.xy,uint(max(uT,0.)*24.)))-.5)*.024;
+  a+=(grain(uvec3(gl_FragCoord.xy,uint(max(uT,0.)*24.)))-.5)*mix(.018,.008,uClean);
   a*=uFade;
   o=vec4(a,1.);
 }

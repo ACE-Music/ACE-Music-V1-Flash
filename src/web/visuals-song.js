@@ -63,14 +63,15 @@ function measure(recording, options) {
  */
 export async function readSong(song, widest) {
   const get = async (path) => {
-    const response = await fetch(`/api/sessions/${song.id}/${path}`);
+    const response = await fetch(`/api/sessions/${song.id}/${path}`).catch(() => { throw new Error(t("error.service_gone")); });
     if (!response.ok) throw new Error(await reason(response));
     return response;
   };
   // What the model wrote makes the Flash scene show the real thing; a film needs only the audio.
   const written = get("visuals").then((response) => response.json()).catch(() => ({}));
   const bytes = await (await get("wav")).arrayBuffer();
-  const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes);
+  const recording = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes)
+    .catch(() => { throw new Error(t("visuals.unreadable")); });
   const data = await written, latent = latentOf(data), score = scoreOf(data.abc);
   const measured = await measure(recording, {width: widest, bpm: Number(song.options?.bpm) || 0, notes: score?.notes || [], latent});
   const samples = recording.getChannelData(0), {shift, slope} = measured, seed = song.options?.seed;
@@ -94,7 +95,7 @@ export function factsLine({tokens = 0, seed, seconds} = {}, duration = 0) {
 }
 
 /** Draw `range` of the film into the song's MP4, kept by the service. Returns its size in bytes. */
-export async function writeVideo({id, film, recording, ratio, short, fps, range, signal, progress}) {
+export async function writeVideo({id, film, recording, ratio, short, fps, range, signal, progress, detail = 1}) {
   const post = async (query, body) => {
     const response = await fetch(`/api/sessions/${id}/video?${query}`, {method: "POST", body, headers: {"Content-Type": "application/octet-stream"}});
     if (!response.ok) throw new Error(await reason(response));
@@ -102,10 +103,10 @@ export async function writeVideo({id, film, recording, ratio, short, fps, range,
   const [width, height] = frameSize(ratio, short);
   if (!await encoders({width, height, fps})) throw new Error(t("visuals.no_encoder"));
   try {
-    film.resize(ratio, short, 1);
+    film.resize(ratio, short, detail);
     const channels = [0, recording.numberOfChannels - 1].map((c) => recording.getChannelData(c));
     const file = await exportFilm({film, channels, fps, signal, range, send: (at, bytes) => post(`at=${at}`, bytes), progress});
     await post(`finish=${file.bytes}`);
     return file.bytes;
-  } catch (error) { post("cancel=1").catch(() => {}); throw error; }
+  } catch (error) { post("cancel=1").catch(() => {}); throw film.gl.isContextLost() ? new Error(t("visuals.lost")) : error; }
 }

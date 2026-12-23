@@ -5,6 +5,8 @@ pub mod audio_install;
 pub mod fetch;
 pub mod hardware;
 pub mod models;
+pub mod online;
+pub mod pictures;
 pub mod plan;
 pub mod runtime;
 pub mod settings;

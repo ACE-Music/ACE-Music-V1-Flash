@@ -1,5 +1,7 @@
 # Choose an audio model
 
+English · [简体中文](i18n/zh/docs/MODELS.md) · [日本語](i18n/ja/docs/MODELS.md) · [한국어](i18n/ko/docs/MODELS.md)
+
 For a first song, start with **Flash**. For narration or a sound effect, choose a model in the corresponding group. The model determines which inputs you see.
 
 ## Music
@@ -26,9 +28,9 @@ The built-in C++ backend runs Flash. **audio.cpp** uses its own engine and weigh
 
 ## Install and switch
 
-Open **More models** to search by package ID or filter by language and known download size. Language tags describe a family. Check the selected variant for exact voice support. Open **Licenses** below your selection or in the running model menu to review terms. The index distinguishes generation recipes from downloads and flags unclear terms. [Model packages and licenses](catalog/models.md)
+Search the **Model library** in Setup by name or package ID. **More filters** narrows it by ability, language, size, license or status. Language tags describe a family. Check the selected variant for exact voice support. Open **Licenses** below your selection or in the running model menu to review terms. The index distinguishes generation recipes from downloads and flags unclear terms. [Model packages and licenses](catalog/models.md)
 
-1. Open **Setup → Model files**. Choose **Songs**, **Speech** or **Sounds**. The **ACE Music** group contains native models. Expand **More models** under **audio.cpp** to search its catalog. Cards marked **Download only** save files without enabling generation.
+1. Open **Setup → Model files**. The **ACE Music** group at the top contains the native models. In the **Model library** below, choose what the model is for, such as **Songs**, **Speech** or **Sound effects**. Cards marked **Download only** save files without enabling generation.
 2. For narration, select **Speech → Kokoro 82M → Q8_0 GGUF** and click **Download and install**. The first install includes the shared engine. If you selected several models, choose **Kokoro 82M** under **Start with** and click **Start**.
 3. In the editor, choose **Speech**, enter text, select a voice and click **Generate**. To switch, choose an installed model when the queue is empty and confirm the restart. Each tab keeps its draft. All three share the library.
 4. If a model is missing, check the model folder, installed build and device support. A model selected by a command-line launch flag stays locked until you restart the service without that flag.
@@ -36,5 +38,7 @@ Open **More models** to search by package ID or filter by language and known dow
 ![Kokoro selected in Setup, with the engine and model ready to download](images/setup-kokoro.png)
 
 ![Kokoro on the Speech tab with a completed 49.2-second narration ready to download as FLAC](images/kokoro-speech.png)
+
+The same library holds the image models that draw artwork and the video models that make clips. See [Image models with sd.cpp](SDCPP.md).
 
 [audio.cpp](AUDIOCPP.md) · [Installation](INSTALL.md)

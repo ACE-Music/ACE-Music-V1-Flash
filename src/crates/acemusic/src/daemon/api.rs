@@ -143,7 +143,11 @@ async fn shutdown(app: Arc<App>) {
 
     app.closing.store(true, Ordering::Release);
     // Process termination can wait for active inference; keep it off Tokio's IO threads.
-    let _ = tokio::task::spawn_blocking(move || app.engine().shutdown()).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        app.pictures.stop();
+        app.engine().shutdown();
+    })
+    .await;
 }
 
 async fn wait_for_shutdown(app: &App) {
@@ -179,8 +183,13 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         300_000_000
     } else if path.ends_with("/stems/references") {
         50_000_000
-    } else if path.ends_with("/video") {
+    } else if path.ends_with("/video/edit") {
+        super::visuals::EDIT_LIMIT
+    } else if path.ends_with("/video") || path.ends_with("/video/media") {
         super::visuals::PIECE_LIMIT
+    } else if path.ends_with("/pictures") {
+        // Pictures to begin and end clips with can come with the request.
+        20_000_000
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
         usize::MAX
@@ -293,6 +302,7 @@ fn dispatch(
     let data = if method == "POST"
         && !path.ends_with("/cover")
         && !path.ends_with("/video")
+        && !path.ends_with("/video/media")
         && !path.ends_with("/stems/references")
         && path != "/api/library/upload"
     {
@@ -327,12 +337,26 @@ fn dispatch(
             }
             if app.info.lock().unwrap()["readiness"] == "cold" {
                 app.info.lock().unwrap()["readiness"] = json!("warming");
+                app.pictures.make_way();
                 if let Err(error) = app.engine().call("wake", json!({})) {
                     app.info.lock().unwrap()["readiness"] = json!("failed");
                     return Err(error);
                 }
             }
             json!({"accepted":true})
+        }
+        ("GET", "/api/logs") => {
+            super::logs::recent(app, query.get("errors").is_some_and(|v| v == "1"))?
+        }
+        ("GET", "/api/logs/export") => {
+            return Ok(Reply {
+                status: 200,
+                media: "text/plain; charset=utf-8".into(),
+                body: super::logs::export(app)?.into_bytes(),
+                file: None,
+                remove: false,
+                download: Some("attachment; filename=\"acemusic-log.txt\"".into()),
+            });
         }
         ("GET", "/api/profile/options") => {
             if app.profiles.lock().unwrap().active() {
@@ -383,6 +407,15 @@ fn dispatch(
             .stop(data["id"].as_str().context("Missing profile ID")?)?,
         ("GET", "/api/launch") => app.launch.clone(),
         ("GET", "/api/export/formats") => export_formats(),
+        ("POST", "/api/archives") => super::archive::make(app, &data)?,
+        ("GET", path) if path.starts_with("/api/archives/") => {
+            return super::archive::get(app, &path["/api/archives/".len()..]);
+        }
+        ("GET", "/api/assistants") => super::assistants::state()?,
+        ("POST", "/api/assistants") => super::assistants::change(&data)?,
+        ("GET", "/api/pictures") => super::pictures::overview(app)?,
+        ("GET", "/api/pictures/versions") => super::pictures::published()?,
+        ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights
             // while this process is running. Never accept a path from the page.
@@ -419,7 +452,8 @@ fn dispatch(
         }
         // Lets a client tell this service from another program on the same port.
         ("GET", "/api/identity") => {
-            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION")})
+            json!({"service": "acemusic", "version": env!("CARGO_PKG_VERSION"),
+                   "build": acemusic::address::BUILD})
         }
         ("GET", "/api/service/config") => {
             // Keep /api/info's existing contract intact. This read-only endpoint
@@ -553,30 +587,35 @@ fn dispatch(
                 || step != acemusic::addons::Step15::from_launch(&app.launch)?;
             // An omitted adapter keeps the current one during unrelated settings edits.
             // Changing model drops it. Explicit null always unloads, even after file deletion.
-            let edit_lora = data["launch"].get("lora").is_some();
+            let edits = |slot: &str| data["launch"].get(slot).is_some();
+            let edit_lora = edits("lora") || edits("dit_lora");
             if edit_lora && app.launch["model_source"] == "cli" {
                 bail!("This service uses command-line model settings. Restart it with --lora");
             }
             if let Some(next) = &mut launch {
-                if !changing_model && !edit_lora {
-                    for key in ["lora", "lora_scale"] {
-                        if let Some(saved) = app.launch["saved"].get(key) {
-                            next[key] = saved.clone();
+                for (slot, strength) in acemusic::settings::LORA_SLOTS {
+                    if !changing_model && !edits(slot) {
+                        for key in [slot, strength] {
+                            if let Some(saved) = app.launch["saved"].get(key) {
+                                next[key] = saved.clone();
+                            }
                         }
+                    } else if let Some(path) = next[slot].as_str() {
+                        let path = path
+                            .strip_prefix("~/")
+                            .map(|p| crate::service::home().join(p))
+                            .unwrap_or_else(|| PathBuf::from(path));
+                        if !path.is_absolute()
+                            || !(path.is_dir()
+                                || (path.is_file()
+                                    && path.extension().is_some_and(|e| e == "safetensors")))
+                        {
+                            bail!(
+                                "Choose an existing local LoRA .safetensors file or adapter folder"
+                            );
+                        }
+                        next[slot] = json!(crate::service::canonical(path)?);
                     }
-                } else if let Some(path) = next["lora"].as_str() {
-                    let path = path
-                        .strip_prefix("~/")
-                        .map(|p| crate::service::home().join(p))
-                        .unwrap_or_else(|| PathBuf::from(path));
-                    if !path.is_absolute()
-                        || !(path.is_dir()
-                            || (path.is_file()
-                                && path.extension().is_some_and(|e| e == "safetensors")))
-                    {
-                        bail!("Choose an existing local LoRA .safetensors file or adapter folder");
-                    }
-                    next["lora"] = json!(crate::service::canonical(path)?);
                 }
             }
             if audio_cpp {
@@ -717,6 +756,7 @@ fn dispatch(
                 bail!("This service cannot change the model precision");
             }
             app.info.lock().unwrap()["readiness"] = json!("warming");
+            app.pictures.make_way();
             // 202: the reload is accepted at once; /api/info reports readiness as it changes.
             let reloading = app.clone();
             std::thread::spawn(move || {
@@ -778,6 +818,10 @@ fn session_route(
     }
     if super::stems::valid_action(action) {
         return super::stems::route(app, method, id, action, &data);
+    }
+    if super::pictures::valid_action(action) {
+        let turn = query.get("turn").and_then(|v| v.parse().ok()).unwrap_or(0);
+        return super::pictures::route(app, method, id, action, turn, &data);
     }
     if method == "POST" && matches!(action, "pause" | "stop" | "resume" | "retake") {
         return Reply::json(app.control(id, action, data)?);
@@ -848,18 +892,14 @@ fn session_route(
                 "image/webp" => "webp",
                 media => bail!("'{media}'"),
             };
-            let _admission = app.admission.lock().unwrap();
-            let filename = format!("cover-upload.{extension}");
-            fs::write(directory.join(&filename), body)?;
-            let mut store = app.store.lock().unwrap();
-            let mut job = store.get(id)?;
-            job.song["cover_upload"] = json!(filename);
-            job.song["cover_version"] = json!(job.song["cover_version"].as_u64().unwrap_or(0) + 1);
-            store.save(&job, vec![])?;
-            job.public()["song"].clone()
+            app.set_cover(id, Some((extension, body)), None)?;
+            app.store.lock().unwrap().get(id)?.public()["song"].clone()
         }
         ("GET", "cover") => {
-            if let Some(upload) = job.song["cover_upload"].as_str() {
+            // Studio versions saved before 0.4.0 name a file that was not copied for them.
+            if let Some(upload) = job.song["cover_upload"].as_str()
+                && directory.join(upload).is_file()
+            {
                 let path = directory.join(upload);
                 if std::path::Path::new(upload)
                     .file_name()
@@ -919,9 +959,18 @@ fn session_route(
         ("GET", "visuals") => {
             return super::visuals::model_data(app, id, job.checkpoint.as_deref(), job.elapsed);
         }
+        ("POST", "video") if query.contains_key("run") => super::visuals::tell(query),
         ("POST", "video") => super::visuals::receive(&directory, query, body)?,
+        ("POST", "video/media") => super::visuals::receive_media(&directory, query, body)?,
+        ("GET", "video/media") => return super::visuals::media(&directory, query),
+        ("GET", "video/edit") => json!({"edit": super::visuals::edit(&directory)}),
+        ("POST", "video/edit") => super::visuals::save_edit(&directory, &data)?,
         ("GET", "video") if query.contains_key("info") => {
-            json!({"video": super::visuals::exported(&directory)})
+            let mut info = json!({"video": super::visuals::exported(&directory)});
+            if let Some(run) = query.get("run") {
+                info["making"] = super::visuals::making(run);
+            }
+            info
         }
         ("GET", "video") => {
             let mut reply = super::visuals::film(&directory)?;
@@ -1016,6 +1065,7 @@ fn session_route(
                 {
                     bail!("Install SheetSage2 first");
                 }
+                let _held = app.pictures.hold();
                 let result = app.engine().call(
                     "score",
                     json!({
@@ -1120,11 +1170,17 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "visuals"
                     | "video"
                     | "encode"
+                    | "video/media"
+                    | "video/edit"
             ) =>
         {
             (id, action)
         }
-        Some((id, action)) if super::stems::valid_action(action) => (id, action),
+        Some((id, action))
+            if super::stems::valid_action(action) || super::pictures::valid_action(action) =>
+        {
+            (id, action)
+        }
         Some(_) => return None,
         None => (remainder, ""),
     };

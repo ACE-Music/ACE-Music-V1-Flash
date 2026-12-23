@@ -11,6 +11,8 @@ const localize = (message) => nativeText(message, t);
 const STEPS = ['computer', 'configuration', 'models', 'launch'];
 const SWITCHES = ['low_vram', 'split_vocab', 'decoder_half'];
 const PRECISIONS = ['bf16', 'int8', 'int4', 'fp8', 'mxfp8'];
+// A number and its unit keep their order inside right-to-left text.
+const ordered = (text) => (document.documentElement.dir === 'rtl' ? `\u2066${text}\u2069` : text);
 const gib = (bytes) => bytes / 2 ** 30;
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -53,7 +55,7 @@ function go(step) {
 
 // The version the texts below describe. A release with nothing to show leaves them as they
 // are, and its first start then goes straight on.
-const NEWS = { version: '0.3.4', items: ['studio', 'library', 'retake', 'playback'] };
+const NEWS = { version: '0.4.0', items: ['spin', 'video', 'artwork', 'archive'] };
 let news = null;
 
 /** The version to introduce: only after an update, never on a first setup or a second start. */
@@ -274,13 +276,14 @@ function showHardware() {
       $('vram-free-text').textContent = t('hardware.free', { free: gib(gpu.free_bytes).toFixed(1) });
       if (used > 2) note(notes, t('other.programs', { used: used.toFixed(1) }), 'warning');
     }
-    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), `${total.toFixed(1)} GiB`);
+    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), ordered(`${total.toFixed(1)} GiB`));
     if (gpu.driver) fact(facts, t('hardware.driver'), gpu.driver);
   }
   hardware.gpus.slice(1).forEach((other) =>
-    fact(facts, t('hardware.other'), `${shortName(other.name)} · ${Math.round(gib(other.total_bytes))} GiB`));
-  if (hardware.ram_bytes) fact(facts, t('hardware.memory'), `${Math.round(gib(hardware.ram_bytes))} GiB`);
-  fact(facts, t('hardware.system'), `${hardware.os} ${hardware.arch}`);
+    fact(facts, t('hardware.other'), ordered(`${shortName(other.name)} · ${Math.round(gib(other.total_bytes))} GiB`)));
+  // Shared memory is one memory: it is listed once.
+  if (hardware.ram_bytes && !(gpu && hardware.unified_memory)) fact(facts, t('hardware.memory'), ordered(`${Math.round(gib(hardware.ram_bytes))} GiB`));
+  fact(facts, t('hardware.system'), ordered(`${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[hardware.os] || hardware.os} · ${{ aarch64: 'ARM64', x86_64: 'x64' }[hardware.arch] || hardware.arch}`));
   if (recommended && !recommended.supported) note(notes, t('plan.unsupported'), 'warning');
 }
 
@@ -393,7 +396,7 @@ const modelNames = {
   'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
   supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
 };
-// One list for every audio.cpp family, found by what it is for, what it can do and how it
+// One list for every audio.cpp and sd.cpp family, found by what it is for, what it can do and how it
 // is licensed, and sorted by our picks, popularity, release date or size.
 const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts',
   'moss_soundeffect', 'stable_audio', 'htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'deformer',
@@ -403,7 +406,7 @@ const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'p
 const studioKinds = ['sep', 'midi', 'svc', 'svs', 'asr'];
 const USE_COLORS = {
   music: '#ff5c8a', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
-  sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', video: '#e879f9',
+  sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', artwork: '#c084fc', clip: '#fb7185', video: '#e879f9',
   other: '#71717a',
 };
 const CAPABILITIES = {
@@ -411,14 +414,16 @@ const CAPABILITIES = {
   style_control: 'style', long_form: 'long', lyrics: 'lyrics', instrumental: 'instrumental', multi_speaker: 'multi',
   word_timestamps: 'timestamps', partial_results: 'streaming', singing: 'singing', prompt_editing: 'editing',
 };
-const SIZES = [['s', '< 1 GB', 0, 2 ** 30], ['m', '1–4 GB', 2 ** 30, 4 * 2 ** 30], ['l', '> 4 GB', 4 * 2 ** 30, Infinity]];
+const SIZES = [['s', '< 1 GB', 0, 2 ** 30], ['m', '1–4 GB', 2 ** 30, 4 * 2 ** 30], ['l', '4–10 GB', 4 * 2 ** 30, 10 * 2 ** 30], ['xl', '> 10 GB', 10 * 2 ** 30, Infinity]];
 const LICENSES = { yes: 'ok', conditional: 'conditional', no: 'nc' };
 const STATUSES = ['supported', 'experimental', 'community', 'testing'];
 // What the web page's "add a model" links ask for, as a filter.
-const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems' };
+const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', picture: 'artwork', clip: 'clip' };
 const ANALYSIS = ['classify', 'diar', 'speaker', 'vad', 'wake_word', 'turn'];
 let implicitFlash = false;
 let families = [];
+// What an image model is good at (its tags in the catalog), and whether it draws in a few steps.
+const PICTURE_CAPS = ['fast', 'photo', 'art', 'anime', 'text'];
 // The Studio's "Install engine" opens Setup with ?task=studio; see chooseStudioModels().
 let studioRequest = false;
 const filters = { uses: new Set(), caps: new Set(), langs: new Set(), sizes: new Set(), license: new Set(), status: new Set(), local: false, query: '', sort: 'rec' };
@@ -426,6 +431,22 @@ const filters = { uses: new Set(), caps: new Set(), langs: new Set(), sizes: new
 function audioSelections() {
   return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
 }
+
+// Picture models draw artwork beside whatever makes the music; they never start the service.
+function pictureSelections() {
+  return Object.keys(onboarding.pictures?.models || {}).filter(id => $(id)?.checked);
+}
+
+// sd.cpp's models in the shape of audio.cpp's cards: one library shows both.
+function pictureCards() {
+  return Object.entries(onboarding.pictures?.models || {}).map(([id, card]) => [id, {
+    ...card, kind: 'picture', label: `${card.title} ${card.variant}`, format: card.variant, backend: 'sd.cpp',
+  }]);
+}
+
+const downloaded = id => Boolean(inspection?.audiocpp?.includes(id) || inspection?.pictures?.includes(id));
+
+const nothingChosen = () => !playableModels().length && !audioSelections().length && !pictureSelections().length;
 
 function playableModels() {
   return [
@@ -447,9 +468,13 @@ function languageCodes(card) {
   }))];
 }
 
+// Families that sd.cpp runs: pictures and video clips.
+const drawsPictures = family => family.uses.some(use => use === 'artwork' || use === 'clip');
+
 // What a family is for. The package kind decides the Studio tools; the family's declared
 // tasks and capabilities decide the rest.
 function usesOf(card) {
+  if (card.kind === 'picture') return [card.video ? 'clip' : 'artwork'];
   const tasks = new Set(card.tasks || []);
   const caps = card.capabilities || {};
   if (card.kind === 'other' && tasks.has('sfx') && !tasks.has('music')) return ['video'];
@@ -470,14 +495,16 @@ function usesOf(card) {
 }
 
 function capabilitiesOf(card) {
+  if (card.kind === 'picture') return [...(card.steps <= 8 ? ['fast'] : []), ...card.tags];
   return [...new Set(Object.values(card.capabilities || {}).flat().map(name => CAPABILITIES[name]).filter(Boolean))];
 }
 
 // Hugging Face likes and GitHub stars are on different scales: rank each within its site.
 function rankPopularity(list) {
-  for (const site of ['huggingface', 'github']) {
-    const ranked = list.filter(f => f.ranking?.source === site && f.ranking.likes != null)
-      .sort((a, b) => a.ranking.likes - b.ranking.likes);
+  // Image models collect far more likes than audio models, so they are ranked among themselves.
+  const scale = f => f.ranking?.likes == null ? null : drawsPictures(f) ? 'pictures' : f.ranking.source;
+  for (const site of ['huggingface', 'github', 'pictures']) {
+    const ranked = list.filter(f => scale(f) === site).sort((a, b) => a.ranking.likes - b.ranking.likes);
     ranked.forEach((family, index) => { family.hot = (index + 1) / ranked.length; });
   }
 }
@@ -491,7 +518,7 @@ function familyMatches(family, skip) {
     SIZES.some(([key, , low, high]) => f.sizes.has(key) && card.size >= low && card.size < high))) return false;
   if (skip !== 'license' && f.license.size && !f.license.has(family.ranking?.commercial)) return false;
   if (skip !== 'status' && f.status.size && !f.status.has(family.status)) return false;
-  if (f.local && !family.variants.some(([id]) => inspection?.audiocpp?.includes(id))) return false;
+  if (f.local && !family.variants.some(([id]) => downloaded(id))) return false;
   if (f.query && !f.query.split(/\s+/).every(word => family.text.includes(word))) return false;
   return true;
 }
@@ -545,15 +572,18 @@ function renderFilters() {
     facets.append(element('span', 'facet-label', t(label)), line);
   };
   const present = list => list.filter(([, count, on]) => count > 0 || on);
-  row('models.facet.caps', present(Object.values(CAPABILITIES).map(cap =>
+  row('models.facet.caps', present([...new Set([...Object.values(CAPABILITIES), ...PICTURE_CAPS])].map(cap =>
     [cap, counted('caps', family => family.caps.includes(cap)), filters.caps.has(cap)]))
     .map(([cap, count, on]) => chip(t('models.cap.' + cap), null, on, count, () => flip(filters.caps, cap))));
   const spoken = {};
   for (const family of families) for (const code of family.langs) spoken[code] = (spoken[code] || 0) + 1;
   const common = Object.entries(spoken).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([code]) => code);
   for (const code of filters.langs) if (!common.includes(code)) common.push(code);
-  row('models.facet.lang', common.map(code =>
-    chip(languageName(code), null, filters.langs.has(code), counted('langs', family => family.langs.includes(code)), () => flip(filters.langs, code))));
+  const languages = common.map(code => [code, counted('langs', family => family.langs.includes(code)), filters.langs.has(code)]);
+  // Nothing found speaks a language, as with picture models: no row of zeros.
+  if (languages.some(([, count, on]) => count || on)) {
+    row('models.facet.lang', languages.map(([code, count, on]) => chip(languageName(code), null, on, count, () => flip(filters.langs, code))));
+  }
   row('models.facet.size', SIZES.map(([key, label, low, high]) =>
     chip(label, null, filters.sizes.has(key), counted('sizes', family => family.variants.some(([, card]) => card.size >= low && card.size < high)), () => flip(filters.sizes, key))));
   row('models.facet.license', present(Object.keys(LICENSES).map(key =>
@@ -627,7 +657,15 @@ function filterCatalog() {
   shown.slice(24).forEach(family => family.tile.refresh());
   $('catalog-count').textContent = t('models.count', { shown: shown.length, total: families.length });
   $('catalog-empty').hidden = shown.length > 0;
+  // Said where picture models are being looked at, not to everyone who picks a voice.
+  const pictures = onboarding.pictures;
+  $('sd-unsupported').hidden = !pictures || pictures.supported || !shown.some(drawsPictures)
+    || shown.some(family => !drawsPictures(family));
+  if (pictures && !pictures.supported) $('sd-unsupported').textContent = pictureProblem();
 }
+
+const pictureProblem = () => onboarding.pictures.needs_system
+  ? t('models.sd.system', { system: onboarding.pictures.needs_system }) : t('models.sd.unsupported');
 
 function placeSortThumb() {
   const sort = $('catalog-sort');
@@ -654,9 +692,13 @@ function familyCard(family, active) {
   const { variants } = family;
   const tile = element('div', 'package-tile');
   tile.style.setProperty('--tone', USE_COLORS[family.uses[0]]);
+  const picture = drawsPictures(family);
+  const absent = picture && !onboarding.pictures.supported;
+  tile.classList.toggle('absent', absent);
   const label = element('label');
   const check = element('input');
   check.type = 'checkbox';
+  check.disabled = absent;
   const head = element('span', 'tile-head');
   const mark = element('span', 'tile-mark', (family.title.match(/[\p{L}\p{N}]/u) || ['?'])[0]);
   mark.setAttribute('aria-hidden', 'true');
@@ -679,21 +721,29 @@ function familyCard(family, active) {
     if (card.recommended) return 2;
     return id.includes('q8_0') ? 3 : 4;
   };
-  variants.sort((a, b) => rank(a) - rank(b));
+  // A picture family lists its sizes from the default up.
+  if (!picture) variants.sort((a, b) => rank(a) - rank(b));
   const first = variants[0][1];
   for (const [id, card] of variants) {
     const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
     menu.append(new Option(variant + (card.size ? ' · ' + amount(card.size) : ''), id));
-    modelNames[id] = card.label + ' · audio.cpp';
+    modelNames[id] = card.label + (picture ? ' · sd.cpp' : ' · audio.cpp');
   }
+  let picked = false;
   function updatePackage() {
-    const card = onboarding.audio_models[menu.value];
+    // The size that is here already, until another one is asked for.
+    if (!picked && !check.checked && !downloaded(menu.value)) {
+      const here = variants.find(([id]) => downloaded(id));
+      if (here) menu.value = here[0];
+    }
+    const card = variants.find(([id]) => id === menu.value)[1];
+    if (absent) tile.title = pictureProblem();
     check.id = menu.value;
     check.setAttribute('aria-label', family.title);
     menu.setAttribute('aria-label', family.title + ' · ' + t('step.models'));
     menu.title = card.label;
-    link.href = 'https://huggingface.co/' + card.repo;
-    link.title = card.repo;
+    link.href = card.page || 'https://huggingface.co/' + card.repo;
+    link.title = link.href.replace('https://huggingface.co/', '');
     link.setAttribute('aria-label', family.title + ' · Hugging Face');
     tags.replaceChildren();
     for (const use of family.uses) {
@@ -707,7 +757,7 @@ function familyCard(family, active) {
         ? t('models.languages_n', { count: family.langs.length }) : family.langs.map(languageName).join(' · ')));
     }
     const ranking = family.ranking || {};
-    const have = variants.some(([id]) => inspection?.audiocpp?.includes(id));
+    const have = variants.some(([id]) => downloaded(id));
     const badge = (text, kind) => element('span', 'badge ' + kind, text);
     badges.replaceChildren(...[
       family.fresh && badge(t('models.new'), 'new'),
@@ -721,7 +771,7 @@ function familyCard(family, active) {
       ranking.likes != null && element('span', '', (ranking.source === 'github' ? '★ ' : '♥ ') + compact(ranking.likes)),
       ranking.released && element('span', '', t('models.released', { date: month(ranking.released) })),
       card.size && element('span', '', amount(card.size)),
-      element('span', 'backend', card.download_only ? '' : card.backend.toUpperCase()),
+      element('span', 'backend', card.download_only ? '' : picture ? card.backend : card.backend.toUpperCase()),
     ].filter(Boolean));
     tile.classList.toggle('chosen', check.checked);
   }
@@ -729,6 +779,7 @@ function familyCard(family, active) {
   if (check.checked) menu.value = active;
   menu.onchange = event => {
     event.stopPropagation();
+    picked = true;
     updatePackage();
     if (check.checked) check.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -753,12 +804,11 @@ function setupAudioCards(saved, explicit) {
   if (active) $('flash').checked = false;
   $('startup-model').replaceChildren();
   const groups = new Map();
-  for (const [id, card] of Object.entries(catalog)) {
+  for (const [id, card] of [...Object.entries(catalog), ...pictureCards()]) {
     if (!card.family) continue;
     if (!groups.has(card.family)) groups.set(card.family, []);
     groups.get(card.family).push([id, card]);
   }
-  const fetched = onboarding.rankings_date ? new Date(onboarding.rankings_date) : null;
   families = [];
   [...groups].forEach(([name, variants]) => {
     const card = variants.find(([, c]) => c.recommended)?.[1] || variants[0][1];
@@ -766,10 +816,12 @@ function setupAudioCards(saved, explicit) {
       name, variants, title: card.title, description: card.description || '', status: card.status,
       ranking: card.ranking, uses: usesOf(card), caps: capabilitiesOf(card),
       langs: languageCodes(card), size: Math.min(...variants.map(([, c]) => c.size || Infinity)),
-      featured: featured.includes(name) ? featured.indexOf(name) : 100,
+      featured: featured.includes(name) ? featured.indexOf(name) : card.kind === 'picture' && card.recommended ? 99 : 100,
     };
-    // New: added to audio.cpp within a month of when the rankings were fetched.
-    family.fresh = Boolean(fetched && card.ranking?.added && (fetched - new Date(card.ranking.added)) / 864e5 <= 30);
+    // New: added to audio.cpp, or released for pictures, within a month of when the rankings were fetched.
+    const fetched = card.kind === 'picture' ? onboarding.pictures.fetched : onboarding.rankings_date;
+    const since = card.kind === 'picture' ? card.ranking.released : card.ranking?.added;
+    family.fresh = Boolean(fetched && since && (new Date(fetched) - new Date(since)) / 864e5 <= 30);
     families.push(family);
     return family;
   });
@@ -787,7 +839,8 @@ function setupAudioCards(saved, explicit) {
 // Words that depend on the page's language: search terms, placeholders and the note.
 function catalogText() {
   for (const family of families) {
-    family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo]),
+    family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo, c.license]),
+      drawsPictures(family) ? 'sd.cpp stable-diffusion.cpp' : 'audio.cpp',
       ...family.uses.map(use => t('models.use.' + use)), ...family.caps.map(cap => t('models.cap.' + cap)),
       ...family.langs.map(languageName)].join(' ').toLowerCase();
   }
@@ -802,20 +855,25 @@ function refreshStartup(preferred) {
   if (!onboarding.audio_models) return;
   const selected = playableModels();
   const list = $('startup-model');
-  const current = preferred || list.value;
+  // A model that only draws or separates is no choice here, and keeps the one that was made.
+  const current = selected.includes(preferred) ? preferred : list.value;
   list.replaceChildren(...selected.map(id => new Option(modelNames[id], id)));
   if (selected.includes(current)) list.value = current;
   $('startup-row').hidden = selected.length < 2;
   const audio = audioSelections();
+  const drawing = pictureSelections();
+  const added = [...audio, ...drawing];
   const licenses = $('package-licenses');
-  licenses.hidden = !audio.length;
-  if (audio.length) {
-    $('package-links').replaceChildren(...modelLicenses.audio(audio.map(id => onboarding.audio_models[id])));
+  licenses.hidden = !added.length;
+  if (added.length) {
+    $('package-links').replaceChildren(
+      ...(audio.length ? modelLicenses.audio(audio.map(id => onboarding.audio_models[id])) : []),
+      ...(drawing.length ? modelLicenses.pictures(drawing.map(id => onboarding.pictures.models[id])) : []));
   }
   const summary = $('selected-models');
   summary.replaceChildren();
-  summary.hidden = !audio.length;
-  for (const id of [...selected.filter(id => !audio.includes(id)), ...audio]) {
+  summary.hidden = !added.length;
+  for (const id of [...selected.filter(id => !audio.includes(id)), ...added]) {
     const item = element('button', '', modelNames[id] + '  ×');
     item.type = 'button';
     item.onclick = () => $({ 'ace-step-1.5': 'step15', 'ace-step-1.0': 'step10' }[id] || id).click();
@@ -867,11 +925,20 @@ function showModels(preferred) {
     const installed = inspection?.audiocpp?.includes(id);
     extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
   }
+  const drawing = pictureSelections();
+  if (drawing.length) {
+    const engine = inspection?.picture_engine_ready;
+    extras.push([`sd.cpp · ${onboarding.pictures.version || onboarding.pictures.pin}`, engine, engine, 'models.pending_engine']);
+  }
+  for (const id of drawing) {
+    const installed = inspection?.pictures?.includes(id);
+    extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
+  }
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
   const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
-  $('third-party').hidden = !audio.length && !sheet && !encoder && !step.step_lm && !step10 && !native;
+  $('third-party').hidden = !audio.length && !drawing.length && !sheet && !encoder && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
   $('weight-licenses').hidden = !flash && !sheet && !encoder && !step.step_lm && !step10 && !native
     && !audio.some(id => id.startsWith('flash-') || id === 'supertonic' || id === 'moss-sfx');
@@ -922,9 +989,23 @@ function showModels(preferred) {
       else fact(list, name, ...found(present, usable));
     }
   }
+  // Said before the download, not after it.
+  for (const { name, terms } of drawing.map(id => onboarding.pictures.models[id])) {
+    if (terms) note(notes, `${name} · ${t('models.terms.' + terms)}`);
+  }
   $('begin').disabled = downloading || !ready;
+  showNextAction();
   if (!playableModels().length) {
     $('begin-hint').textContent = t('models.pick_start');
+    return;
+  }
+  // Name what is missing: the rows that say so stand below the whole library.
+  const missing = [...(flashReady ? [] : ['ACE Music V1 Flash']),
+    ...extras.filter(([name, present]) => !present && !/^(audio|sd)\.cpp · /.test(name)).map(([name]) => name.replace(/ · (audio|sd)\.cpp$/, ''))];
+  const engine = extras.some(([name, present]) => !present && name.startsWith('audio.cpp · '));
+  if (inspection && missing.length) {
+    const names = missing.slice(0, 3).join(t('separator')) + (missing.length > 3 ? ` +${missing.length - 3}` : '');
+    $('begin-hint').textContent = t('begin.hint.missing', { names }) + (engine ? ' ' + t('begin.hint.engine') : '');
     return;
   }
   $('begin-hint').textContent = t(ready ? 'begin.hint.ready'
@@ -981,7 +1062,7 @@ let failure = null;         // why the last download ended, shown until somethin
 function addonsOnly() {
   if (!$('flash').checked) return true;
   if (!inspection || inspection.path !== $('models').value.trim()) return false;
-  if (!audioSelections().length && !$('sheetsage2').checked && !$('audio-encoder').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
+  if (!audioSelections().length && !pictureSelections().length && !$('sheetsage2').checked && !$('audio-encoder').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
   if (!(inspection.dit && inspection.decoder)) return false;
   if (mlx()) return inspection.drafter && Boolean(inspection.mlx_bits);
   return onboarding.recommended ? inspection.precisions.includes(formChoices().precision) : inspection.precisions.length > 0;
@@ -990,6 +1071,7 @@ function addonsOnly() {
 const downloadRequest = () => ({
   addons_only: addonsOnly(),
   audiocpp: audioSelections(),
+  pictures: pictureSelections(),
   path: $('models').value.trim(),
   precision: mlx() ? (mlxBits() === 16 ? 'bf16' : `int${mlxBits()}`) : onboarding.recommended ? formChoices().precision : null,
   yue2: $('yue2').checked,
@@ -1002,7 +1084,18 @@ const downloadRequest = () => ({
 });
 
 // Sizes as people read them: megabytes until there is a gigabyte.
-const amount = (bytes) => (bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
+const amount = (bytes) => ordered(bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
+
+// The download card stands below the whole library. While the chosen models still have to be
+// fetched, the bar at the bottom offers that download in the place of Start.
+function showNextAction() {
+  const fetching = $('begin').disabled && !downloading && !$('download-card').hidden;
+  const size = $('download-size').textContent;
+  $('fetch').hidden = !fetching;
+  $('begin').hidden = fetching;
+  $('fetch').disabled = $('download').disabled;
+  $('fetch').textContent = $('download').textContent + (size ? ` · ${size}` : '');
+}
 
 // A failure is {kind, message} from the native side, or anything else as text.
 function showOffer(error = failure) {
@@ -1027,15 +1120,17 @@ function showOffer(error = failure) {
   if (!offer) {
     $('download-size').textContent = '';
     $('download-text').textContent = error ? t('download.unavailable') : t('download.asking');
+    showNextAction();
     return;
   }
   setRadio('source', offer.source);
   $('source-choices').hidden = addonsOnly();
   // A partial size (e.g. just the engine) would understate the download.
   $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
+  showNextAction();
   const folders = (offer.folders || []).map(id => onboarding.audio_models?.[id]?.label || modelNames[id] || id).join(t('separator'));
-  if (offer.folders?.includes('audio.cpp')) {
-    // The engine is installed separately from the user's weights folder.
+  if (offer.folders?.some(name => ['audio.cpp', 'sd.cpp'].includes(name))) {
+    // An engine is installed separately from the user's weights folder.
     $('download-text').textContent = t('download.selection') + ' · ' + folders;
     return;
   }
@@ -1047,8 +1142,9 @@ function showOffer(error = failure) {
 async function askOffer() {
   if (downloading) return;
   const question = ++asked;
-  if (!playableModels().length && !audioSelections().length) {
+  if (nothingChosen()) {
     $('download-card').hidden = true;
+    showNextAction();
     return;
   }
   $('download-card').hidden = false;
@@ -1081,6 +1177,7 @@ function showDownloading(on) {
   $('download-progress').hidden = !on;
   ['models', 'browse', 'components'].forEach((id) => { $(id).disabled = on; });
   if (on) $('begin').disabled = true;
+  showNextAction();
 }
 
 let marks = [];             // (time, bytes) of the last polls, for the rate
@@ -1107,8 +1204,8 @@ async function followDownload() {
   const { progress } = status;
   if (status.running) {
     $('download-bar').style.width = `${progress.bytes ? (100 * progress.bytes_done) / progress.bytes : 0}%`;
-    const phase = progress.file?.startsWith('audio.cpp · ') ? 'audio.cpp' : t('step.models');
-    $('download-message').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
+    const phase = ['audio.cpp', 'sd.cpp'].find(name => progress.file?.startsWith(name + ' · ')) || t('step.models');
+    $('download-message').textContent = $('begin-hint').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
     setTimeout(() => followDownload().catch((error) => { showDownloading(false); showOffer(error); }), 500);
     return;
   }
@@ -1141,6 +1238,11 @@ $('download').addEventListener('click', async () => {
     showOffer(error);
   }
 });
+// The card shows the progress, a failure and the token field a private repository needs.
+$('fetch').addEventListener('click', () => {
+  $('download-card').scrollIntoView({ block: 'center' });
+  $('download').click();
+});
 $('download-stop').addEventListener('click', () => invoke('stop_download'));
 const changed = () => { failure = null; askOffer(); };
 document.querySelectorAll('input[name="source"]').forEach((input) => input.addEventListener('change', changed));
@@ -1171,12 +1273,14 @@ $('components').addEventListener('change', ({ target }) => {
   if (target.id === 'startup-model' || target.id.startsWith('catalog-')) return;
   // On first install, picking speech alone should not download Flash as well.
   if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
-  implicitFlash = false;
-  if (!playableModels().length && !audioSelections().length) {
+  // A picture model says nothing about which music model is wanted.
+  if (!onboarding.pictures?.models[target.id]) implicitFlash = false;
+  if (nothingChosen()) {
     showModels();
     ++asked;
     offer = null;
     $('download-card').hidden = true;
+    showNextAction();
     return;
   }
   const id = { step15: 'ace-step-1.5', step10: 'ace-step-1.0' }[target.id] || target.id;
@@ -1273,6 +1377,7 @@ $('models').addEventListener('input', () => {
   $('models-status').replaceChildren();
   $('models-notes').replaceChildren();
   $('download-card').hidden = true;
+  showNextAction();
   inspectTimer = setTimeout(inspect, 250);
 });
 $('browse').addEventListener('click', async () => {

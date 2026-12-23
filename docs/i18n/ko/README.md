@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="프로젝트 페이지"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ko/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="문서"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,10 +29,16 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="Flash로 설명과 가사에서 시작해 템포를 바꾸고 악보를 확인한 뒤 MP3로 저장하기" width="100%">
+  <img src="../../images/app-page.webp" alt="설명과 가사를 작성하고 생성 버튼을 누르면, 곡이 만들어지는 동안에도 들으면서 악보를 확인할 수 있습니다" width="100%">
 </p>
 
-<p align="center"><a href="docs/APP.md#make-a-song">Flash로 곡 만들기</a> · <a href="docs/APP.md#the-score">악보 편집</a> · <a href="docs/APP.md#cover-a-song">커버 만들기</a></p>
+<p align="center">
+  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="스튜디오: 스템으로 나눈 곡이 하나의 타임라인에 놓이고, 아래 피아노 롤에 베이스 음표가 열려 있음" width="32%"></a>
+  <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="32%"></a>
+  <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="32%"></a>
+</p>
+
+<p align="center">📖 더 많은 기능과 단계별 가이드: <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ko/"><b>문서 사이트</b></a></p>
 
 <a id="models"></a>
 
@@ -42,12 +49,13 @@
 - 🎤 **프롬프트 하나로 곡 전체를 만듭니다.** 설명과 선택 사항인 가사를 바탕으로, 30개 언어의 보컬 곡이나 연주곡을 최대 10분 길이의 48 kHz 스테레오로 생성합니다.
 - ⚡ **만들어지는 동안 바로 들을 수 있습니다.** RTX 5090에서는 4.4초, M5 Max에서는 10.7초 후 첫 오디오가 나오며, 3분 40초 길이의 곡은 55초 만에 완성됩니다.
 - 💻 **지금 쓰는 하드웨어로도 충분합니다.** Apple silicon, NVIDIA, AMD, Vulkan 또는 CPU를 지원하며, 8 GB 노트북 GPU에서도 실행할 수 있습니다.
-- 🎼 **악보를 직접 편집할 수 있습니다.** Flash는 먼저 ABC 표기법으로 멜로디와 코드를 작성하고, 수정한 내용을 반영하며, 제공한 곡의 커버도 만들 수 있습니다. 보컬만 옥타브 단위로 옮기거나 악보 전체를 이조할 수 있습니다.
-- 🎚️ **스템, MIDI, 새 목소리.** audio.cpp 모델로 직접 만든 곡이든 업로드한 곡이든 보컬, 드럼, 베이스 등으로 나눌 수 있습니다. 스튜디오에서는 트랙마다 재생, 솔로, 음소거를 하고, MIDI로 채보하고, 같은 반주 위에서 보컬에 다른 목소리나 새 가사를 입히고, 결과를 새 곡으로 저장할 수 있습니다. [스튜디오 안내](docs/APP.md#the-studio)를 참고하세요.
-- 🎛️ **Plan · JSON** 오디오를 만들기 전에 플랜을 미리 보고 설명, 언어, 템포, 조성, 박자와 길이를 편집하세요. 생성 설정을 JSON으로 저장하고 다시 불러올 수 있습니다.
+- 🎼 **악보를 직접 편집할 수 있습니다.** Flash는 먼저 ABC 표기법으로 멜로디와 코드를 작성하고, 수정한 내용을 반영하며, 제공한 곡의 커버도 만들 수 있습니다. 다른 목소리에 맞춰 보컬만 옥타브 단위로 옮기거나 악보 전체를 이조할 수 있습니다.
+- 🎚️ **스템, MIDI, 새 목소리.** audio.cpp 모델로 직접 만든 곡이든 업로드한 곡이든 보컬, 드럼, 베이스 등으로 나눌 수 있습니다. [스튜디오 안내](docs/APP.md#the-studio)를 참고하세요.
+- 📻 **Spin.** 새 노래가 끊이지 않고 이어집니다. 들으면서 장르, 악기, 분위기, 보컬, 가사를 바꿀 수 있습니다. [Spin 안내](docs/APP.md#spin-new-songs-one-after-another)를 참고하세요.
+- 🖼️ **아트워크.** 이미지 모델 39종 중 하나로 곡의 커버를 이 컴퓨터에서 그립니다. [아트워크](docs/APP.md#artwork)를 참고하세요.
+- 🎬 **뮤직비디오.** 곡 자체로 그리는 테마 41가지가 있고, 클립은 이 컴퓨터 또는 온라인 서비스의 영상 모델로 만들 수 있습니다. 16:9, 9:16, 1:1 비율의 MP4로 저장합니다. [뮤직비디오](docs/APP.md#music-videos)를 참고하세요.
+- 🎛️ **Plan · JSON** 오디오를 만들기 전에 Flash 플랜을 미리 보고 설명, 언어, 템포, 조성, 박자와 길이를 편집하세요. 생성 설정을 JSON으로 저장하고 다시 불러올 수 있습니다.
 - 🧰 **하나의 프로그램을 다양한 방식으로 사용합니다.** `acemusic`은 데스크톱 앱, 웹 페이지, 명령줄, HTTP API를 제공하는 백그라운드 서비스, 에이전트 스킬로 사용할 수 있습니다.
-
-<p align="center"><img src="../../images/studio-page.png" alt="스튜디오: 스템으로 나눈 곡이 하나의 타임라인에 놓이고, 아래 피아노 롤에 베이스 음표가 열려 있음" width="100%"></p>
 
 <a id="install"></a>
 
@@ -57,10 +65,10 @@
 
 **macOS에서 처음 열기**
 
-1. `.dmg`를 열고 **ACE Music**을 ‘응용 프로그램’ 폴더로 드래그한 다음 해당 폴더에서 앱을 엽니다.
-2. macOS에서 앱을 확인할 수 없다고 표시되면 다운로드 출처를 신뢰할 수 있는지 확인합니다. ‘시스템 설정’ → ‘개인정보 보호 및 보안’에서 아래로 스크롤한 다음 ‘그래도 열기’를 클릭합니다. macOS 14에서는 Finder에서 **ACE Music**을 마우스 오른쪽 버튼으로 클릭하고 ‘열기’를 선택해도 됩니다.
+1. `.dmg`를 열고 **ACE Music**을 **응용 프로그램** 폴더로 드래그한 다음 해당 폴더에서 앱을 엽니다.
+2. macOS에서 앱을 확인할 수 없다고 표시되면 다운로드 출처를 신뢰할 수 있는지 확인합니다. **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 스크롤한 다음 **그래도 열기**를 클릭합니다. macOS 14에서는 Finder에서 **ACE Music**을 마우스 오른쪽 버튼으로 클릭하고 **열기**를 선택해도 됩니다.
 
-앱이 손상되었다고 표시되면 해당 앱을 삭제하고 위의 공식 릴리스 페이지에서 다시 다운로드하세요. [Apple 안내](https://support.apple.com/ko-kr/102445)
+앱이 **손상**되었다고 표시되면 해당 앱을 삭제하고 위의 공식 릴리스 페이지에서 다시 다운로드하세요. [Apple 안내](https://support.apple.com/ko-kr/102445)
 
 **또는 터미널에서 설치합니다.** 명령 한 줄로 프로그램과 Python 환경, GPU에 맞는 모델을 설치합니다.
 
@@ -83,6 +91,8 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 📖 **[설치 가이드](docs/INSTALL.md)**: 기기별 요구 사항(디스크 공간 약 13 GB, GPU 메모리 최소 8 GB), 모든 백엔드와 정밀도 옵션, 소스에서 설치하는 방법을 안내합니다.
 
+**프롬프트**에서는 출처, 언어, 스타일로 예시를 필터링할 수 있습니다. 예시를 선택하면 설명과 가사만 바뀝니다. 재생 막대의 음량 조절은 재생에만 적용되며 내보낸 오디오는 바뀌지 않습니다.
+
 <a id="evaluation"></a>
 
 ## 평가
@@ -103,6 +113,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
   <img src="../../images/speed-light.svg" alt="기기 11대의 첫 오디오 출력까지 걸린 시간과 실시간 계수: 모든 기기에서 재생 속도보다 빠르게 생성합니다" width="100%">
 </picture>
 
+- **종합.** WildSongBench에서 Flash는 가중치 공개 모델 중 첫 오디오가 가장 빠르고 종합 지수도 83.28로 가장 높습니다. 종합 지수는 YuE2 논문의 방식으로 계산한 품질 지수와 텍스트 일치 지수의 평균입니다. 이보다 점수가 높은 시스템은 Mureka 9(83.94)뿐이며, 시작하는 데 16초가 걸립니다. 계산에 쓴 값은 [결과](docs/RESULTS.md#quality-and-speed-overview)에 있습니다.
 - **품질.** YuE2 논문의 벤치마크인 WildSongBench에서 Flash는 가중치 공개 모델 중 가장 높은 SongBench 점수인 6.582를 기록해, 6.494를 기록한 YuE2를 앞섰습니다.
 - **제어.** Flash는 프롬프트 일치도도 가장 높습니다. Qwen3-Omni가 각 곡이 설명에 얼마나 잘 맞는지 평가하는 Q3O에서 4.791을 기록했습니다. YuE2 논문의 표에 수록된 온라인 서비스와 가중치 공개 시스템 중 이보다 높은 점수를 기록한 시스템은 없습니다.
 - **속도.** 측정한 모든 기기에서 재생 속도보다 빠르게 곡을 생성합니다. RTX 5090에서는 재생 속도의 8배, 16 GB Radeon에서는 1.2배입니다.
@@ -113,7 +124,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 ## 아키텍처
 
-**루프형 트랜스포머.** 언어 모델은 Qwen3.5 2B를 기반으로 하며, 24개 레이어를 32개 레이어처럼 사용합니다. 가운데 8개 레이어인 코어는 기본적으로 토큰마다 두 번 실행됩니다. 같은 가중치로 코어를 한 번, 두 번 또는 세 번 통과할 수 있습니다. 코어에 들어갈 때마다 작은 순환 연산으로 이번에 읽을 입력과 이전 통과 때 저장한 상태를 섞으므로, 두 번째 통과에서 첫 번째 결과를 다듬습니다. Flash는 작은 모델의 가중치와 메모리 사용량으로 더 큰 모델의 연산 깊이를 구현하며, 덕분에 노트북에서도 실행할 수 있습니다.
+**루프형 트랜스포머.** 언어 모델은 Qwen3.5 2B를 기반으로 하며, 24개 레이어를 32개 레이어처럼 사용합니다. 구성은 [Towards Looped Models Done Right](https://arxiv.org/abs/2610.23036)의 진입 레이어–순환 블록–출구 레이어 배치를 따릅니다. 가운데 8개 레이어인 순환 블록(코어)은 기본적으로 토큰마다 두 번 실행됩니다. 같은 가중치로 한 번, 두 번 또는 세 번 통과할 수 있습니다. 매번 통과하기 전에 입력 쓰기 연산이 진입 레이어의 출력을 이전 통과에서 남은 상태에 섞으므로, 두 번째 통과에서 첫 번째 결과를 다듬습니다. Flash는 작은 모델의 가중치와 메모리 사용량으로 더 큰 모델의 연산 깊이를 구현하며, 덕분에 노트북에서도 실행할 수 있습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../images/loop-dark.svg">
@@ -156,9 +167,12 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 | `acemusic examples` | 30개 언어로 된 예시 프롬프트 200개 표시. `run --example ID`로 예시 사용 |
 | `acemusic list` / `show SONG` | 라이브러리와 개별 곡의 계획, 가사, 악보 확인 |
 | `acemusic retake SONG --at 30` | 처음 30초를 유지하고 나머지를 다시 생성 |
-| `acemusic export SONG -o song.mp3` | 곡을 FLAC, MP3 또는 WAV로 저장 |
+| `acemusic export SONG -o song.mp3` | 곡을 FLAC, MP3, WAV, AAC(`.m4a`) 또는 Opus로 저장 |
+| `acemusic separate SONG -o stems/` | 설치된 audio.cpp 모델로 곡을 스템으로 분리 |
+| `acemusic picture SONG` | 설치된 이미지 모델로 곡의 아트워크 그리기 |
 | `acemusic service start` / `stop` | 백그라운드에서 모델을 로드하거나 메모리에서 해제 |
 | `acemusic profile` | 이 컴퓨터의 성능 측정 |
+| `acemusic update` | 새 릴리스가 나왔는지 확인 |
 
 코딩 에이전트는 함께 제공되는 [skills/acemusic](skills/acemusic/guide.md) 스킬로 `acemusic`을 설치하고 사용할 수 있습니다.
 
@@ -168,20 +182,25 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 실행한 다음 `/plugin install acemusic@acemusic`을 실행합니다. Gemini에서는 `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`을 사용합니다.
 
+앱에서는 **설정** › **AI 어시스턴트**에서 ChatGPT, Claude, Cursor, Gemini CLI에 대해 한 번의 클릭으로 이 작업을 합니다.
+
 <a id="docs"></a>
 
 ## 문서
 
+같은 가이드들은 [문서 사이트](https://ace-music.github.io/ACE-Music-V1-Flash/ko/)에서 더 쉽게 둘러보고 검색할 수 있습니다.
+
 | 문서 | 다루는 내용 |
 | --- | --- |
 | [설치와 모델](docs/INSTALL.md) | 기기별 지원 사항과 정밀도, 8 GB 모드, 소스에서 설치하는 방법, 모델 저장 위치 |
-| [선택형 audio.cpp 백엔드](docs/AUDIOCPP.md) | 음악, 음성 합성, 효과음용 로컬 GGUF 모델과 버전 전환 |
+| [선택형 audio.cpp 백엔드](docs/AUDIOCPP.md) | 음악, 음성, 효과음용 로컬 GGUF 모델, 빌드 선택과 되돌리기 |
+| [sd.cpp로 이미지 모델 쓰기](docs/SDCPP.md) | 아트워크 모델, 내 가중치, 엔진 버전과 되돌리기 |
 | [Moore Threads GPU](docs/MUSA.md) | MUSA 환경을 직접 준비하는 방법: PyTorch, vLLM, MATE와 이 카드가 지원하는 정밀도 |
 | [명령줄](docs/CLI.md)과 [명령 참조](skills/acemusic/references/cli.md) | 작업별 전체 명령과 모든 옵션 |
-| [앱 가이드](docs/APP.md)와 [데스크톱 클라이언트](docs/desktop.md) | 웹 페이지와 데스크톱 앱: 곡 생성, 편집, 커버 만들기, 라이브러리, 설정 |
+| [앱 가이드](docs/APP.md)와 [데스크톱 클라이언트](docs/desktop.md) | 웹 페이지와 데스크톱 앱: 곡 생성, 편집, 커버 만들기, Spin, 스튜디오, 아트워크, 뮤직비디오, 라이브러리, 설정 |
 | [HTTP API](docs/API.md) | 서비스가 받는 모든 요청과 예시 |
 | [커버](docs/COVER.md) | 원곡 오디오 또는 ABC 악보를 사용한 커버 |
-| [프롬프트 작성법(영어)](../../PROMPTING.md) | 설명과 가사를 쓰는 방법, 그리고 텍스트보다 우선하는 설정 |
+| [프롬프트 작성법](docs/PROMPTING.md) | 설명과 가사를 쓰는 방법, 그리고 텍스트보다 우선하는 설정 |
 | [작동 방식](docs/HOW_IT_WORKS.md) | 세 모델, 루프형 트랜스포머, 스트리밍 |
 | [결과](docs/RESULTS.md)와 [결과 재현](docs/REPRODUCE.md) | 모든 품질·속도 표, YuE2 논문의 행, 프롬프트, 시드, 평가 도구 |
 | [컴퓨터 성능 측정](docs/PROFILE.md) | `acemusic profile` 사용법과 결과를 읽는 방법 |

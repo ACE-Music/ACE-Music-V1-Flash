@@ -200,6 +200,43 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   assert.equal(xl.searchParams.get('search'), 'acestep-1.5-xl-sft LoRA');
 });
 
+test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unloads', async () => {
+  const page = context();
+  let saved = {};
+  const requests = [];
+  Object.assign(page, {
+    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {},
+    async api(route, data) {
+      if (route === '/api/launch') return { json: () => ({saved}) };
+      if (data) requests.push({...data.launch});
+      return { json: () => ({ models: '/models', audio: '/audio' }) };
+    },
+  });
+  page.$('lora-dialog').showModal = () => {};
+  page.$('lora-path').focus = () => {};
+  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  await page.$('lora-open').onclick();
+  assert.equal(page.$('dit-lora').hidden, false);
+  assert.equal(page.$('lora-path').required, false);
+  page.$('lora-path').value = '/style.safetensors';
+  page.$('dit-lora-path').value = '/sound.safetensors';
+  page.$('dit-lora-scale').value = '0.5';
+  await page.$('lora-form').onsubmit({ preventDefault() {} });
+  saved = {mode: 'auto', lora: '/style.safetensors', lora_scale: 1, dit_lora: '/sound.safetensors', dit_lora_scale: 0.5};
+  assert.deepEqual(requests[0], saved);
+  await page.$('lora-open').onclick();
+  assert.equal(page.$('dit-lora-path').value, saved.dit_lora);
+  page.$('lora-path').value = ' ';
+  await page.$('lora-form').onsubmit({ preventDefault() {} });
+  assert.deepEqual(requests[1], {mode: 'auto', lora: null, dit_lora: saved.dit_lora, dit_lora_scale: 0.5});
+  await page.$('lora-open').onclick();
+  await page.$('lora-remove').onclick();
+  assert.deepEqual(requests[2], {mode: 'auto', lora: null, dit_lora: null});
+  page.lastInfo.audio_backend = 'cpp';
+  await page.$('lora-open').onclick();
+  assert.equal(page.$('dit-lora').hidden, true);
+});
+
 test('only ACE-Step 1.5 offers a streaming choice among additional models', () => {
   const page = context();
   const elements = {
@@ -403,6 +440,15 @@ test('task previews only offer matching models and do not restart the service', 
     assert.equal(page.$('add-task-model').hidden, false);
   }
   assert.equal(calls.length, 4);
+  // With no model installed, the desktop offers Setup and a browser says where Setup is.
+  inventory.audiocpp.models = {};
+  for (const desktop of [true, false]) {
+    page.DESKTOP_CLIENT = desktop;
+    await page.openTaskModels('tts', true);
+    assert.equal(page.$('switch-status').textContent, 'create.missing');
+    assert.equal(page.$('add-task-model').hidden, !desktop);
+    assert.equal(page.$('task-setup-elsewhere').hidden, desktop);
+  }
   assert.ok(calls.every(([path, data]) => !data && ['/api/launch', '/api/models/installed'].includes(path)));
 });
 

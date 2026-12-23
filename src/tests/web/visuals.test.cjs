@@ -83,18 +83,30 @@ test('every chosen theme appears, in order, and only a Flash film gets the V1 en
 
 test('every theme has a shader, a palette and a name', async () => {
   const { THEMES, ENDING, SCENES, CITY } = await load('visuals-themes.js');
-  const { REAL } = await load('visuals-real.js');
+  const { REAL } = await load('visuals-real.js'), { PICTURES } = await load('visuals-pictures.js');
   const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
-  assert.equal(THEMES.length, 38);
+  assert.equal(THEMES.length, 41);
   const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
   for (const theme of [...THEMES, ENDING]) {
-    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || SCENES[theme.id];
+    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || PICTURES[theme.id] || SCENES[theme.id];
     assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
     assert.equal(theme.palette.length, 4);
     if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`) && names.includes(`"visuals.group.${theme.group}"`), theme.id);
   }
   // A long comment folded over two lines once became code.
-  for (const [id, source] of Object.entries({ ...SCENES, ...REAL })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+  for (const [id, source] of Object.entries({ ...SCENES, ...REAL, ...PICTURES })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+});
+
+test('a film uses the pictures drawn for its shape, in the order of the song', async () => {
+  const { choose, MOST } = await load('visuals-pictures.js');
+  const picture = (url, width, height, batch) => ({ url, width, height, batch });
+  const wide = [3, 2, 1].map((n) => picture(`w${n}`, 1280, 720, 'b')), square = picture('s', 1024, 1024, 'c');
+  assert.deepEqual(choose([square, ...wide, picture('old', 1280, 720, 'a')], 1, 'cover'), ['w1', 'w2', 'w3']);
+  assert.deepEqual(choose([square, ...wide], 0, 'cover'), ['s']);
+  assert.deepEqual(choose([square], -1, 'cover'), ['s']);
+  assert.deepEqual(choose([], 1, 'cover'), ['cover']);
+  assert.deepEqual(choose([], 1), []);
+  assert.equal(choose(Array.from({ length: 12 }, (_, n) => picture(`${n}`, 1280, 720, 'b')), 1).length, MOST);
 });
 
 // Boxes of an MP4 file as {type, at, body}, going into those that hold others.
@@ -151,6 +163,21 @@ test('an MP4 file points at every picture and sound where they were written', as
   assert.equal(of('ctts').length, 0);
   assert.deepEqual([of('stss')[0].getUint32(4), of('stss')[0].getUint32(8)], [1, 1]);
   assert.equal(of('elst')[0].getUint32(12), 2112, 'the encoder\'s silence is not played');
+});
+
+test('Opus sound without a header from the browser still makes a file', async () => {
+  const { Mp4Writer, OPUS_HEAD, join } = await load('visuals-mp4.js');
+  const pieces = [], writer = new Mp4Writer((bytes) => pieces.push(bytes));
+  writer.track('video', { clock: 30000 });
+  writer.track('audio', { clock: 48000, skip: 312 });
+  writer.add('video', new Uint8Array(9), { time: 0, length: 1000, key: true });
+  writer.add('audio', new Uint8Array(5), { time: 0, length: 960 });
+  const patch = writer.finish({ video: { codec: 'vp09.00.40.08', width: 1920, height: 1080 }, audio: { codec: 'opus', rate: 48000, channels: 2 } });
+  const file = join(pieces);
+  file.set(patch.bytes, patch.at);
+  const at = Buffer.from(file).indexOf('dOps') + 4;
+  assert.deepEqual([...file.subarray(at, at + 11)], [0, 2, 1, 56, 0, 0, 0xbb, 0x80, 0, 0, 0]);
+  assert.equal(OPUS_HEAD.length, 19);
 });
 
 test('pictures sent out of order are put back by their times', async () => {
@@ -267,4 +294,141 @@ test('Spin picks known themes for every style and mood, the same ones for the sa
   const song = { genre: 'jazz', moods: ['mysterious', 'sad'], seed: 7 };
   assert.equal(new Set(looksOf(song)).size, 3);
   assert.deepEqual(looksOf(song), looksOf({ ...song }));
+});
+
+test('the beat grid follows a recording that drifts, and the notes of the game are hits one hears', async () => {
+  const { analyse, beatTimes, gameNotes, driftAt } = await load('visuals-analysis.js');
+  // Clicks that slow down a little all the way: a fixed grid ends up far beside them.
+  const samples = new Float32Array(RATE * 60), clicks = [];
+  for (let time = 0.3, k = 0; time < 59; time += 0.5 * (1 + 0.0035 * Math.sin(k / 18)), k++) {
+    clicks.push(time);
+    for (let i = 0; i < 2400; i++) samples[Math.round(time * RATE) + i] += 0.7 * Math.exp(-i / 400) * Math.sin(i * 0.05);
+  }
+  const song = analyse([samples], RATE), near = (time) => Math.min(...clicks.map((click) => Math.abs(click - time)));
+  const beats = beatTimes(song).filter((time) => time > 2 && time < 56);
+  assert.ok(beats.length > 90);
+  assert.ok(beats.every((time, i) => !i || time > beats[i - 1]));
+  const late = beats.map(near).sort((a, b) => a - b);
+  assert.ok(late[Math.floor(late.length * 0.9)] < 0.05, `${late[Math.floor(late.length * 0.9)]} s beside the beat`);
+  assert.equal(driftAt({}, 3), 0);
+  const notes = gameNotes(song);
+  assert.ok(notes.length > 20);
+  for (const { time, lane } of notes) {
+    assert.ok(near(time) < 0.06, `a note at ${time} where nothing sounds`);
+    assert.ok(Number.isInteger(lane) && lane >= 0 && lane < 6);
+  }
+});
+
+const film = { duration: 60, beat: 0.5, phase: 0, sections: [0, 20, 40] }, whole = { from: 0, to: 60 };
+const lengths = (shown) => shown.map(({ start, end }) => +(end - start).toFixed(3));
+
+test('cutting by hand: split, lengths, order, taking out and putting over', async () => {
+  const E = await load('visuals-edit.js');
+  const clips = E.planClips(film, ['city', 'rain', 'ocean'], whole), look = (list, range = whole) => E.shown(list, range).map(({ clip }) => clip.theme);
+  assert.deepEqual(look(clips), ['city', 'rain', 'ocean']);
+  const cut = E.split(clips, 30, whole);
+  assert.deepEqual(lengths(E.shown(cut, whole)), [20, 10, 10, 20]);
+  assert.equal(new Set(cut.map(({ id }) => id)).size, 4);
+  assert.equal(E.split(clips, 20.1, whole), null);
+  assert.equal(clips.length, 3);
+  // An edge moves between its neighbors and never past them.
+  assert.deepEqual(lengths(E.shown(E.moveStart(clips, 1, 25, whole), whole)), [25, 15, 20]);
+  assert.equal(E.moveStart(clips, 1, 99, whole)[1].time, 40 - E.SHORTEST);
+  assert.equal(E.moveStart(clips, 1, -5, whole)[1].time, E.SHORTEST);
+  assert.equal(E.moveStart(clips, 0, 5, whole), clips);
+  // Another order, the same lengths.
+  const moved = E.reorder(E.moveStart(clips, 1, 5, whole), 0, 2, whole);
+  assert.deepEqual(look(moved), ['rain', 'ocean', 'city']);
+  assert.deepEqual(lengths(E.shown(moved, whole)), [35, 20, 5]);
+  assert.deepEqual(look(E.remove(clips, 0)), ['rain', 'ocean']);
+  assert.equal(E.remove(clips, 0)[0].time, 0);
+  assert.equal(E.remove([clips[0]], 0), null);
+  // Laid over the middle of a clip: what was there goes on behind it.
+  const laid = E.insert(clips, { theme: 'fire' }, 5, 4, whole);
+  assert.deepEqual(look(laid.clips), ['city', 'fire', 'city', 'rain', 'ocean']);
+  assert.deepEqual(lengths(E.shown(laid.clips, whole)), [5, 4, 11, 20, 20]);
+  assert.equal(laid.index, 1);
+  assert.equal(new Set(laid.clips.map(({ id }) => id)).size, 5);
+  assert.deepEqual(look(E.insert(clips, { theme: 'fire' }, 0, 100, whole).clips), ['fire']);
+  // A part of the song shows only the clips in it.
+  assert.deepEqual(lengths(E.shown(clips, { from: 10, to: 30 })), [10, 10]);
+});
+
+test('a video in the film keeps its place under every cut', async () => {
+  const E = await load('visuals-edit.js');
+  const media = { url: '/api/sessions/a/video/media?file=x.mp4', kind: 'video', name: 'x' };
+  const { clips, index } = E.insert(E.planClips(film, ['city'], whole), { media }, 10, 8, whole);
+  // What is seen at a moment: how far into the video the film is.
+  const place = (list, time) => { const clip = list[E.indexAt(list, time)]; return (clip.offset || 0) + time - clip.time; };
+  assert.equal(place(clips, 14), 4);
+  assert.equal(place(E.split(clips, 13, whole), 14), 4);
+  assert.equal(place(E.moveStart(clips, index, 12, whole), 14), 4);
+  assert.equal(place(E.insert(clips, { theme: 'rain' }, 11, 2, whole).clips, 14), 4);
+  const cut = E.cutsOf(film, clips, { from: 12, to: 30 })[0];
+  assert.deepEqual([cut.theme, cut.time, cut.offset, cut.end], ['media', 12, 2, 18]);
+  const { placeIn, kindOf } = await load('visuals-media.js', PAGE);
+  assert.equal(placeIn({ time: 10, offset: 1 }, 14, 3), 2);     // a short video starts again
+  assert.deepEqual(kindOf({ name: 'A.MOV' }), { ending: 'mov', kind: 'video' });
+  assert.deepEqual(kindOf({ name: 'a', type: 'image/jpeg' }), { ending: 'jpg', kind: 'image' });
+  assert.equal(kindOf({ name: 'a.txt', type: 'text/plain' }), null);
+});
+
+test('steps go back and forth, and a saved edit is read only when it can be used', async () => {
+  const { Steps, planClips, readEdit, snap } = await load('visuals-edit.js');
+  const steps = new Steps({ n: 0 });
+  assert.equal(steps.add({ n: 0 }), false);
+  steps.add({ n: 1 }); steps.add({ n: 2 });
+  assert.deepEqual([steps.move(-1), steps.move(-1), steps.move(-1)], [{ n: 1 }, { n: 0 }, null]);
+  steps.add({ n: 3 });
+  assert.equal(steps.canRedo, false);
+  assert.equal(snap(10.1, [5, 10, 15], 0.2), 10);
+  assert.equal(snap(10.5, [5, 10, 15], 0.2), 10.5);
+  const clips = planClips(film, ['city', 'rain'], whole), edit = JSON.parse(JSON.stringify({ version: 1, clips, range: whole, picks: ['city', 'gone'], edited: true }));
+  const read = readEdit(edit, 60);
+  assert.deepEqual(read.clips.map(({ time, theme }) => [time, theme]), clips.map(({ time, theme }) => [time, theme]));
+  assert.deepEqual(read.picks, ['city']);
+  for (const bad of [null, {}, { version: 2, clips }, { version: 1, clips: [] }, { version: 1, clips: [{ time: 'a', theme: 'city' }] }]) assert.equal(readEdit(bad, 60), null);
+  // Nothing but a file kept by the service is loaded.
+  assert.equal(readEdit({ version: 1, clips: [{ time: 0, media: { url: 'https://example.com/a.png', kind: 'image' } }] }, 60), null);
+});
+
+test('a film of video clips fills the song on its bars and sections, never the same clip twice in a row', async () => {
+  const { planMedia } = await load('visuals-edit.js'), { clipsOf } = await load('visuals-pictures.js');
+  const song = { duration: 60, beat: 0.5, phase: 0.2, sections: [0, 21, 40] };
+  const drawn = ['c', 'b', 'a'].map((name) => ({ kind: 'video', url: `/${name}.webm`, scene: name, seconds: 5, width: 832, height: 480 }));
+  const media = clipsOf([...drawn, { url: '/p.jpg', width: 1280, height: 720 }], '16:9');
+  assert.deepEqual(media.map(({ name }) => name), ['a', 'b', 'c'], 'in the order they were made, without pictures');
+  assert.equal(clipsOf([...drawn, { ...drawn[0], url: '/tall.webm', width: 480, height: 832 }], '9:16').length, 1);
+  const clips = planMedia(song, media);
+  assert.equal(clips[0].time, 0);
+  assert.ok(clips.every(({ theme }) => theme === 'media') && clips.some(({ time }) => time === 21) && clips.some(({ time }) => time === 40));
+  clips.slice(1).forEach((clip, i) => {
+    assert.notEqual(clip.media.url, clips[i].media.url);
+    assert.ok(clip.time - clips[i].time > 1 && clip.time - clips[i].time <= 6, 'a clip lasts no longer than its video');
+  });
+  assert.ok(60 - clips.at(-1).time <= 6);
+  assert.ok(planMedia(song, media, { from: 10, to: 25 }).every(({ time }) => time >= 10 && time < 25));
+});
+
+test('the Flash scene shows the notes on their lines and the sound as it swings', async () => {
+  const { staffNotes, peaks, hearNotes, PEAKS } = await load('visuals-analysis.js');
+  // C major written an octave low: E4, G4 and F sharp land on the treble staff.
+  const { table, first, count } = staffNotes([{ time: 0, length: 0.5, pitch: 64 }, { time: 0.5, length: 1, pitch: 67 }, { time: 2, length: 0.5, pitch: 66 }], 0.5, 4);
+  assert.equal(count, 3);
+  assert.deepEqual([0, 1, 2].map((i) => table[i * 4]), [0, 0.5, 2]);
+  assert.equal(table[5] - table[1], 2, 'a third is two places');
+  assert.deepEqual([table[2], table[6]], [1, 2], 'lengths in beats');
+  assert.deepEqual([table[3], table[11]], [0, 1], 'only F sharp has a sign');
+  assert.deepEqual([first[0], first[3 * 4], first[30 * 4]], [0, 1, 3]);
+  assert.equal(staffNotes([], 0.5, 4).count, 0);
+
+  const rate = 48000, up = new Float32Array(rate).map((_, i) => i < rate / 2 ? 0.5 : -0.25), wave = peaks(up, up, rate);
+  assert.deepEqual([...wave.slice(20, 22)], [128, 255], 'above the middle only');
+  assert.deepEqual([...wave.slice(2 * (PEAKS - 5), 2 * (PEAKS - 5) + 2)], [64, 128], 'below it, half as far');
+
+  // A4 then C5, a second each, with overtones.
+  const tone = new Float32Array(rate * 2).map((_, i) => { const f = i < rate ? 440 : 523.25; return [1, 0.5, 0.3].reduce((sum, a, k) => sum + a * 0.3 * Math.sin(2 * Math.PI * f * (k + 1) * i / rate), 0); });
+  const heard = hearNotes(tone, tone, rate, { strength: new Float32Array(200), perSecond: 100 });
+  assert.deepEqual([...new Set(heard.map(({ pitch }) => pitch))], [69, 72]);
+  assert.ok(Math.abs(heard.find(({ pitch }) => pitch === 72).time - 1) < 0.1);
 });

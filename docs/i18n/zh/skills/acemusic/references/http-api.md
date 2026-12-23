@@ -24,15 +24,21 @@
 | 请求 | 响应 |
 | --- | --- |
 | `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
+| `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：用于区分本服务与占用同一端口的其他程序 |
 | `GET /api/startup` | `models`（按名称、路径和后端记录的最新加载状态）、`models_root`、`warmup`（各组件工作进程的累计耗时，单位为秒，以及状态）、`hardware`（设备、平台，以及 GPU 的内存类型、总字节数和可用字节数；字段为 null 表示数据不可用；Apple 可用内存为启动时采样得到的估计值）、`readiness`、`seconds`（上报的加载和预热时长；就绪后为最终值）。模型状态包含 `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`），完成时包含实测耗时 `seconds`，失败时包含 `error`。空列表表示尚未收到加载测量数据。 |
 | `GET /api/service/config` | 只读的启动选项（值为字符串）、解析后的模型和音频目录，以及可用的运行时后端、设备和精度。复用服务时，用于核对显式指定的 `service start` 选项；响应中未提供的值无法确认。 |
 | `POST /api/shutdown` `{}` | 请求服务正常关闭（202，`{"shutting_down":true}`）；停止接收新的生成任务，并执行与 Ctrl-C 相同的执行器和工作进程清理。请求已受理仅表示开始关闭，关闭过程尚未完成。此后的设置写入会被拒绝，以免关闭过程变成重启。 |
 | `GET /api/models/installed` | 在本机检查当前模型目录。`flash`、`step10` 和 `yue2` 返回是否可用。`step15` 列出已安装的 `[LM, DiT, VAE]` 组合。 |
 | `GET /api/settings` | `models`、`audio`：当前使用的文件夹 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 保存文件夹设置，并使用这些文件夹重启服务（202）。`launch` 为可选项，省略时保留已保存的启动配置：`{"mode": "auto"}` 使用为 GPU 选择的配置；`{"mode": "manual", ...}` 可包含 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意选项。未知字段或错误类型会被拒绝。`GET /api/launch` 返回推荐配置和实际应用的配置。 |
+| `GET /api/launch` | 检测到的硬件、为它推荐的配置，以及本次启动实际应用的配置 |
+| `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
+| `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
 | `GET /api/desktop` | `close_to_tray`：关闭桌面窗口时的行为 |
 | `POST /api/desktop` `{"close_to_tray": BOOL}` | 将该选项保存到设置文件；不会重启服务 |
-| `POST /api/model/initialize` `{"weight_bits": 4 \| 8 \| 16}` | 以另一种精度重新加载语言模型（仅限 MLX 后端；202） |
+| `GET /api/update` | `current`（当前版本）、`auto`（启动时检查）、`skipped`（用户跳过的版本，或 null）、`checked`（服务启动后是否查询过）；查询过后还有 `latest`、`available`、`url`（发布页面）、`notes` 和 `error`。不会访问网络 |
+| `POST /api/update` `{"auto": BOOL, "skip": VERSION \| null, "check": true}` | 将 `auto` 和 `skip` 保存到设置文件；传入 `check: true` 时向 GitHub 查询最新发布版本（先读发布中的 `latest.json`，没有则用 latest-release API），并返回新的状态 |
+| `POST /api/model/initialize` `{"weight_bits": 4 \| 8 \| 16}` | 以另一种精度重新加载语言模型（仅限 MLX 后端；202）；下次启动时沿用 |
 
 <a id="performance-profile"></a>
 
@@ -70,8 +76,13 @@
 | `abc` | `true`：先写乐谱，再生成音乐 |
 | `music` | `false`：只生成乐谱 |
 | `score` | Flash 和 YuE2 跟随的 ABC 乐谱。Flash 会把速度、调性和拍号写入构思 |
+| `score_octaves` | −2 到 2：跟随 `score` 之前，先把其中的人声旋律移动若干个八度 |
+| `score_semitones` | −12 到 12：跟随 `score` 之前，先把整份乐谱移到另一个调 |
 | `reference_id` | 仅 ACE-Step 1.5，曲库里已完成且有音频的歌曲完整 ID |
 | `bpm`, `keyscale`, `timesignature` | 替换构思中的对应值（`keyscale` 如 `B♭ major`，`timesignature` 为每小节的拍数） |
+| `language` | 构思中的演唱语言，一个语言代码，如 `en` |
+| `plan_caption` | 替换构思中的描述（最多 2048 个字符）；音乐 token 和 DiT 都会按它生成。占位符（`N/A`）和模型标记会被拒绝。 |
+| `plan_caption_prompt` | `true`：构思之后的阶段读取 `plan_caption`，不再读取 `caption`。需要同时提供 `plan_caption`；描述、歌词和标题合计不得超过 4096 个字符。默认为 `false`。 |
 | `streaming` | `false`：在最后一次性渲染音频 |
 | `batch` | 歌曲数量，各首使用的随机种子为 `seed`、`seed+1`、… |
 | `concurrency` | 1–4：允许同时生成的排队新歌曲数量（语言模型会一起解码这些歌曲）；默认值为 1，即逐首生成 |
@@ -82,21 +93,40 @@
 | 请求 | 响应 |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav` | 音频文件：响度统一为 −16 LUFS，48 kHz 立体声 |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | 音频文件：响度统一为 −16 LUFS，48 kHz 立体声。除 Mac 外，`/m4a`（AAC）需要 FFmpeg |
+| `GET /api/export/formats` | `formats`：`id`、`media`、`available`；格式不可用时还有原因 `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | 从 S 到 E 的原始采样数据（最多 32 s），float32 小端格式，立体声交错排列 |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | 歌曲的新状态 |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | 保留前 S 秒的新歌曲 |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | 保留给定乐谱开头若干小节的新歌曲 |
-| `POST /api/sessions/{id}/song` `{"title", "rating", "workspace"}` | 修改曲库条目；上传的歌曲还可修改 `caption` 和 `lyrics` |
+| `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | 修改曲库条目；`comment` 为备注，最多 4000 个字符（留空即删除）；上传的歌曲还可修改 `caption` 和 `lyrics` |
 | `GET`/`POST /api/sessions/{id}/cover` | 封面图片；通过 POST 发送图片字节即可替换 |
-| `GET /api/sessions/{id}/visuals` | 模型写出的数据，供页面制作音乐视频：`rate`、`tokens`、`latent`（`rows`、`frames`、base64 `data`）或 `null`、`abc`, `seconds` |
-| `GET /api/sessions/{id}/video` | 页面最近一次导出的音乐视频（MP4）；`?info=1` 返回 `{"video": 字节数}` 或 `null` |
+| `POST /api/archives` `{"ids", "format"}` | 把最多 200 首歌的音频打包成一个 ZIP。返回 `url`（一小时内可以下载）、`songs` 和 `skipped`（没有音频或未能导出的歌曲数） |
+| `GET /api/archives/{name}` | ZIP 文件，地址即上一行响应中的 `url` |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`）、`problems`（用不了的自定义配方及原因）、`styles`、选中的 `model`、带进度的 `install`、已安装的引擎版本 `versions`、正在使用的 `version` 和推荐的 `recommended_version`、`supported`，没有可用引擎时还有原因 `reason` |
+| `GET /api/pictures/versions` | 适合这台电脑的最新引擎版本：`version`、`published`、`size`、`installed`。会访问 GitHub |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 下载模型或引擎版本、停止下载，或选择已安装的 |
+| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall` |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
+| `POST /api/sessions/{id}/pictures/original` | 恢复歌曲自带的封面 |
+| `POST /api/sessions/{id}/pictures/cancel` | 停止画图，已画好的图保留 |
+| `GET /api/sessions/{id}/visuals` | 模型写出的数据，供页面制作音乐视频：`rate`、`tokens`、`latent`（`rows`、`frames`、base64 `data`）或 `null`、`abc`、`seconds` |
+| `GET /api/sessions/{id}/video` | 页面最近一次导出的音乐视频（MP4）；`?info=1` 返回 `{"video": bytes}`（bytes 为字节数）或 `null` |
+| `POST /api/sessions/{id}/video?at=N`, `?finish=N`, `?cancel=1` | 从第 N 字节起存入新视频的一段（最多 16 MiB）、发布总长 N 字节的视频，或丢弃未完成的视频 |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | 同时返回 `making`，即 `acemusic video` 所要视频的进度：`done`（0 到 1）、`finished` 或 `error` |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`，网页上的剪辑；没有时为 `null`。用 `POST` 保存 |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 添加视频里要用的图片或视频，和视频本身一样分段发送；`finish=N` 表示完成，`cancel=1` 放弃，`remove=1` 删除 |
+| `GET /api/sessions/{id}/video/media` | 已添加的文件；带 `?file=NAME` 时返回其中一个 |
+| `GET /api/assistants` | 这台电脑上找到的助手：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` 为它装上 skill，`false` 则拿掉 |
 
 歌曲的 `status` 为 `created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete` 或 `failed`。
 
 <a id="following-a-song"></a>
 
 ## 跟踪歌曲进度
+
+在事件 URL 中加上 `&progress=1`，可获得实时的 `progress` 快照。在每个 `stage` 内使用 `current / total` 计算进度（`first_window` 或 `music` 为 token 数，`dit` 为每轮的步数）。`total` 为 null 时只显示计数。快照可能为 null，且不会推进事件游标。
 
 `GET /api/sessions/{id}/events?since=N` 返回 `{"events": [...], "status"}`，从编号 N 开始，最多返回 256 个事件。轮询时传入你已收到的事件总数。每个事件都包含 `event`、`seq` 和 `elapsed`（从歌曲开始生成起经过的秒数），以及以下字段：
 
@@ -120,11 +150,11 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}`；每行包含 `id`、`title`、`caption`、`status`、`seconds`、`updated`、`seed`、`rating`、`workspace` 加上 `source=1` 可为每首歌返回 `source`。上传音频返回 `{"upload": true}`，不包含文件名。生成歌曲返回 `model` 和已保存的 `step_lm`、`step_dit`、`step_vae`。 |
+| `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}`；每行包含 `id`、`title`、`caption`、`status`、`seconds`、`updated`、`seed`、`rating`、`workspace`。重启后未回到队列中的排队歌曲还带有 `"orphaned": true`。加上 `source=1`，每行会包含 `source` 对象。上传音频返回 `{"upload": true}`，不包含文件名。生成歌曲返回 `model` 和已保存的 `step_lm`、`step_dit`、`step_vae`。 |
 | `POST /api/library/upload`（请求体：音频文件；请求头 `X-Filename`、`X-Workspace` 的值使用 URL 编码） | 只有音频的新歌曲；标题、描述和歌词取自文件标签 |
 | `GET /api/library` | 工作区和歌单 |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`、`rename_…` `{id, name}`、`delete_…` `{id}`、`add_song` / `remove_song` `{id, song}` |
-| `POST /api/library` `{"action":"delete_song","id":…}` | 永久删除歌曲、曲库中的相关文件及所有歌单中的对应条目。请等生成完成或暂停后再删除。 |
+| `POST /api/library` `{"action":"delete_song","id":…}` | 永久删除歌曲、曲库中的相关文件及所有歌单中的对应条目。请等生成完成或暂停后再删除。游离的歌曲（orphaned）即使无法打开详情，也可以按 ID 删除。 |
 | `GET /examples.json` | 200 条示例提示词：`id`、`language`、`family`、`style`、`caption`、`lyrics` |
 | `GET /api/prompts` | `{"prompts": [...]}`：已保存的提示词，按从新到旧排列；每条包含 `id`（`m…`）、`name`、`caption`、`lyrics`、`language`、`style`、`created` |
 | `POST /api/prompts` `{"action": …}` | `save` `{caption, lyrics, name, language, style}`（描述和歌词相同时，返回已保存的提示词）、`update` `{id, …fields}`、`delete` `{id}` |
@@ -153,7 +183,9 @@
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | 用 `tools.midi` 中的模型把该轨（`mix`：整首歌）识别为 MIDI。轮询 GET，直到 `job.status` 不再是 `running` |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, pitch, velocity]`，单位为秒） |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 识别结果的 MIDI 文件 |
-| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 对人声轨做音色转换，生成新轨 `{name}-{model}`。`reference` 为 `{"song": ID, "track": "vocals"}` 或 `{"upload": "ref-…"}`；`pitch_shift` 以半音为单位（−24 到 24） |
+| `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | 用 `tools.asr` 中的模型识别人声轨的歌词；`language` 可省略。轮询 GET，直到 `job.status` 不再是 `running` |
+| `GET /api/sessions/{id}/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end`、`text`）和 `words`（`word`、`start`、`end`） |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 对人声轨做音色转换，生成新轨 `{name}-{family}`（即 `job.output`）。`reference` 为 `{"song": ID, "track": "vocals"}` 或 `{"upload": "ref-…"}`；`pitch_shift` 以半音为单位（−24 到 24） |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | 按人声的旋律、以参考音色演唱 `lyrics`（默认：这首歌的歌词），生成新轨 `{name}-sung`。需要 ROSVOT。支持中文和 oh、la 等衬词；上传的参考使用 `reference.lyrics` |
 | `POST /api/sessions/{id}/stems/references`（请求体：一个音频文件，≤ 50 MB，< 10 分钟） | `{"upload": "ref-…"}` |
 | `POST /api/sessions/{id}/stems/{name}/delete` `{}` | 移除在工作室中生成的轨 |
@@ -161,4 +193,4 @@
 | `GET /api/sessions/{id}/stems/{name}/score` | 分轨已用 SheetSage2 识别时返回 `{"abc", "notes", "source", "stem"}`，否则返回 `{"abc": null}` |
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | 用 SheetSage2 识别该分轨并保存结果：`abc`、`notes`（`[start, end, MIDI pitch]`，单位为秒）、`transcribe_seconds` |
 
-翻唱前先查询 `GET /api/info`。调用 `POST /api/sessions` 时，ACE-Step 1.5 只传 `reference_id` 作为参考，省略 `score` 和 `abc`，服务会读取原曲和时长。Flash 和 YuE2 传 `score` 和 `duration`，YuE2 用不超过 360 秒的整数。ACE-Step 1.0 不支持翻唱。
+向 `/api/sessions` 提交前，先查询 `GET /api/info`。ACE-Step 1.5 使用 `reference_id`，省略 `score` 和 `abc`；服务会读取原曲并推断时长。Flash 和 YuE2 传入原曲的 `score` 和 `duration`（YuE2 须为整数秒，最多 360）。ACE-Step 1.0 不支持翻唱。

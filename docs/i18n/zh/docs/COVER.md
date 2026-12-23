@@ -10,11 +10,13 @@
 - **YuE2** 按原曲的 ABC 乐谱重新演唱。缺谱时用 SheetSage2 转谱。默认只跟随旋律，选择「旋律与和弦」可保留原谱的和弦标注。默认时长向上取整，最多 360 秒。填写 `-1` 可让模型决定结束位置。
 - **Flash** 跟随可编辑的 ABC 乐谱。**ACE-Step 1.0** 暂不支持翻唱。
 
+<a id="cover-from-a-score-with-flash"></a>
+
 ## 用 Flash 按谱翻唱
 
 翻唱会保留歌曲的旋律和和弦，改变其余一切：风格、乐器、人声、歌词。模型先根据你的描述构思新歌，再按你提供的乐谱继续生成音乐，省去自行编写乐谱的步骤。乐谱的速度、调性和拍号也会写入构思。
 
-**在网页上操作**：点击曲库中的**上传音频**来上传歌曲（也可以选择你生成的歌曲），打开歌曲，点击**翻唱**。如果上传文件的标签中包含标题、歌词和描述（注释），歌曲会自动读取这些内容；没有的字段则留空，你可以在歌曲视图中填写。首次使用时，页面会显示 SheetSage2 的安装方法（见下文），并要求你填写其文件夹路径；点击**检查**会试运行一次，确认能否使用。随后，SheetSage2 会将歌曲转成乐谱，与歌曲一起保存，并在乐谱面板中打开，供你播放和编辑。如果歌曲由本模型生成且带有乐谱，就直接使用它自己的乐谱。接着，将歌曲从曲库拖到创作区的**参考歌曲**上（如果歌词栏为空，会自动填入该歌曲的歌词），写好描述，再点击**生成**：翻唱会遵循乐谱，时长与参考歌曲相同。
+**在网页上操作**：点击曲库中的**上传音频**来上传歌曲（也可以选择你生成的歌曲），打开歌曲，点击**翻唱**。如果上传文件的标签中包含标题、歌词和描述（注释），歌曲会自动读取这些内容；没有的字段则留空，你可以在歌曲视图中填写。首次使用时，页面会显示 SheetSage2 的安装方法（见下文），并要求你填写其文件夹路径；点击**检查**会试运行一次，确认能否使用。随后，SheetSage2 会将歌曲转成乐谱，与歌曲一起保存，并在乐谱面板中打开，供你播放和编辑。如果歌曲由本模型生成且带有乐谱，就直接使用它自己的乐谱。接着，将歌曲从曲库拖到创作区的**参考歌曲**上（如果歌词栏为空，会自动填入该歌曲的歌词），写好描述，再点击**生成**：翻唱会遵循乐谱，时长与参考歌曲相同。每首歌只转谱一次：再次拖入或再次生成时会复用已有乐谱；刷新页面后，参考歌曲仍会保留。来自别处的乐谱，可以在**参考歌曲**上点击**粘贴 ABC** 粘贴进来，也可以把 `.abc` 文件拖到那里。
 
 本节其余部分介绍如何在命令行中完成同样的操作。
 
@@ -76,4 +78,4 @@ acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 
 **Hissyfilter** 随同一安装提供。它是音频解码器之后的可选滤波器，默认关闭，适用于任何 Flash 歌曲：使用 DiT 设置旁的开关，或用 `--hissyfilter` 指定 0 到 1 的强度。它需要 PyTorch 或 MLX 音频后端，安装后请重启服务。
 
-权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) 和 [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)，采用 ACE Music v1 Flash Community License。分词器页面另外注明仅供研究、学习和个人项目使用。
+权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) 和 [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)，采用 ACE Music v1 Flash Community License。三个模型的页面都另外注明仅供研究、学习和个人使用。

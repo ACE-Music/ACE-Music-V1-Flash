@@ -51,9 +51,25 @@ const PITCHES = ["very low register", "low register", "", "high register", "very
 const SPEEDS = ["very slow tempo", "slow tempo", "medium tempo", "fast tempo", "very fast tempo"];
 const SUNG = {zh: "sung in Mandarin", en: "sung in English"};
 export const STEPS = 5;            // of speed and pitch, the middle one is 2
-export const LIMITS = {genre: 4, instrument: 6, subject: 3, line: 1, music: 3};
+export const LIMITS = {genre: 6, instrument: 8, tag: 12, subject: 3, line: 1, music: 3};
+/** The speeds the dial goes through, in beats per minute. */
+export const BPM = {low: 50, high: 200};
+/** Keys the way the model's plan writes them, in fifths, so that neighbours on the wheel are related. */
+export const ROOTS = ["C", "G", "D", "A", "E", "B", "F#", "C#", "A♭", "E♭", "B♭", "F"];
+export const SCALES = ["major", "minor"];
+/** How the beat goes: the metre of the plan, what the description says, and its accents, drawn on the button. */
+export const RHYTHMS = {
+  any: {},
+  four: {metre: "4", say: "steady straight 4/4 beat", beats: "3111211131112111"},
+  floor: {metre: "4", say: "four-on-the-floor kick", beats: "3010301030103010"},
+  swing: {metre: "4", say: "swung, shuffling groove", beats: "300103001030"},
+  offbeat: {metre: "4", say: "syncopated, off-beat groove", beats: "3003003000300300"},
+  half: {metre: "4", say: "half-time feel, heavy backbeat on three", beats: "3010101020101010"},
+  waltz: {metre: "3", say: "3/4 waltz feel", beats: "300100100"},
+  six: {metre: "6", say: "6/8 time, swaying triplets", beats: "311211"},
+};
 const KNOWN = {genre: GENRES, instrument: INSTRUMENTS};
-const LONGEST = {genre: 60, instrument: 60, line: 60};
+const LONGEST = {genre: 60, instrument: 60, tag: 80, line: 60};
 
 const part = (kind, name, level = .5) => ({kind, name, level});
 const g = (name, level) => part("genre", name, level), i = (name, level) => part("instrument", name, level);
@@ -70,11 +86,12 @@ export const PRESETS = {
   night: {parts: [g("synthwave", .75), i("synth", .6)], voice: "male", vibe: "mysterious", tempo: 2},
   soul: {parts: [g("rnb", .7), g("soul", .5), i("epiano", .6)], voice: "duet", vibe: "romantic", tempo: 1},
   rock: {parts: [g("rock", .75), i("eguitar", .7), i("drums", .6)], voice: "male", vibe: "hyped", tempo: 3},
+  jazz: {parts: [g("jazz", .75), i("sax", .6), i("piano")], voice: "female", vibe: "cozy", tempo: 1},
   focus: {parts: [g("ambient", .75), i("piano"), i("pad", .6)], voice: "none", vibe: "dreamy", tempo: 0},
 };
 
 const words = (locale) => locale === "zh" ? "zh" : "en";
-export const emptyMix = (locale) => ({preset: "", parts: [], voice: {type: "any", words: words(locale), pitch: 2, tone: "any"}, vibe: {x: .5, y: .5}, tempo: 2});
+export const emptyMix = (locale) => ({preset: "", parts: [], voice: {type: "any", words: words(locale), pitch: 2, tone: "any"}, vibe: {x: .5, y: .5}, tempo: 2, bpm: null, key: {root: "", scale: ""}, rhythm: "any"});
 export function presetMix(name, locale) {
   const {parts, voice, vibe, tempo} = PRESETS[name], [x, y] = VIBES[vibe];
   return {...emptyMix(locale), preset: name, parts: parts.map((one) => ({...one})), voice: {...emptyMix(locale).voice, type: voice}, vibe: {x, y}, tempo};
@@ -100,6 +117,9 @@ export function readMix(saved, locale) {
   mix.voice = {type: Object.hasOwn(VOICES, voice.type) ? voice.type : "any", words: Object.hasOwn(WORDS, voice.words) ? voice.words : mix.voice.words, pitch: step(voice.pitch), tone: Object.hasOwn(TONES, voice.tone) ? voice.tone : "any"};
   mix.vibe = {x: level(vibe.x, .5), y: level(vibe.y, .5)};
   mix.tempo = step(saved.tempo);
+  mix.bpm = Number.isInteger(saved.bpm) && saved.bpm >= BPM.low && saved.bpm <= BPM.high ? saved.bpm : null;
+  mix.key = {root: ROOTS.includes(saved.key?.root) ? saved.key.root : "", scale: SCALES.includes(saved.key?.scale) ? saved.key.scale : ""};
+  mix.rhythm = Object.hasOwn(RHYTHMS, saved.rhythm) ? saved.rhythm : "any";
   mix.preset = Object.hasOwn(PRESETS, saved.preset) ? saved.preset : "";
   return mix;
 }
@@ -113,6 +133,16 @@ export const vibeAt = ({x, y}) => Object.keys(VIBES).reduce((best, name) => {
 /** How much of a song is taken: its style, its words as well, or its melody too. */
 export const useOf = (level) => level < .4 ? "inspired" : level < .75 ? "loose" : "cover";
 
+/** The speed and the key as settings with a name: "3" is a step, "128 BPM" a number; "A minor", "minor" or "any". */
+export const tempoOf = ({tempo, bpm}) => ({kind: "tempo", name: bpm ? `${bpm} BPM` : String(tempo)});
+export const keyOf = ({key: {root, scale}}) => ({kind: "key", name: [root, scale].filter(Boolean).join(" ") || "any"});
+/** The usual speeds of the genre that leads, and where a step lies among them. */
+export function usualBpm(mix) {
+  const [lead] = mix.parts.filter((one) => one.kind === "genre").sort((a, b) => b.level - a.level);
+  const [low, high] = (Object.hasOwn(GENRES, lead?.name ?? "") ? GENRES[lead.name].bpm : null) || [68, 150];
+  return {low, high, lead: lead?.name ?? "", at: Math.round(low + (high - low) * mix.tempo / (STEPS - 1))};
+}
+
 /** What differs between two mixes, as [verb, part or setting], what was added first. */
 export function changes(before, after) {
   const out = [];
@@ -124,7 +154,9 @@ export function changes(before, after) {
   }
   if (["type", "words", "pitch", "tone"].some((key) => before.voice[key] !== after.voice[key])) out.push(["change", {kind: "voice", name: after.voice.type}]);
   if (before.vibe.x !== after.vibe.x || before.vibe.y !== after.vibe.y) out.push(["change", {kind: "vibe", name: vibeAt(after.vibe)}]);
-  if (before.tempo !== after.tempo) out.push(["change", {kind: "tempo", name: String(after.tempo)}]);
+  if (before.tempo !== after.tempo || before.bpm !== after.bpm) out.push(["change", tempoOf(after)]);
+  if (before.key.root !== after.key.root || before.key.scale !== after.key.scale) out.push(["change", keyOf(after)]);
+  if (before.rhythm !== after.rhythm) out.push(["change", {kind: "rhythm", name: after.rhythm}]);
   return out;
 }
 
@@ -150,24 +182,33 @@ export function recipe(mix, seed, past = [], source = null) {
   const level = genres.find((one) => one.name === lead)?.level ?? .5;
   const base = lead == null ? null : listed ? listed.styles[style] : lead;
   const [low, high] = listed?.bpm || [68, 150];
-  // A cover keeps the time of its score.
-  const bpm = use === "cover" && source.abc ? null : Math.round(low + (high - low) * Math.min(1, Math.max(0, mix.tempo / (STEPS - 1) + (roll() - .5) * .1)));
+  // A cover keeps the time and the key of its score.
+  const scored = use === "cover" && Boolean(source.abc);
+  const bpm = scored ? null : mix.bpm ?? Math.round(low + (high - low) * Math.min(1, Math.max(0, mix.tempo / (STEPS - 1) + (roll() - .5) * .1)));
+  const rhythm = scored ? {} : RHYTHMS[mix.rhythm];
+  // A key half chosen leaves the other half open: any root in minor, or A in either.
+  const wantsKey = !scored && (mix.key.root || mix.key.scale);
+  const keyscale = wantsKey ? `${mix.key.root || pick(ROOTS)} ${mix.key.scale || pick(SCALES)}` : null;
+  const speed = mix.bpm ? SPEEDS[[70, 92, 122, 150].filter((limit) => mix.bpm >= limit).length] : SPEEDS[mix.tempo];
   const title = (name) => (Object.hasOwn(GENRES, name) ? GENRES[name].styles[0].split(",")[0] : name);
   const caption = [
     base && (level >= .85 ? `Pure ${base}` : base),
     ...genres.filter((one) => one.name !== lead).map((one) => one.level < .25 ? `a subtle hint of ${title(one.name)}` : one.level < .6 ? `a touch of ${title(one.name)}` : `strong ${title(one.name)} influence`),
     ...by("instrument").map((one) => weigh(Object.hasOwn(INSTRUMENTS, one.name) ? INSTRUMENTS[one.name] : one.name, one.level)),
+    ...by("tag").map((one) => weigh(one.name, one.level)),
     source?.caption && !(use === "cover" && base) && (base ? `in the spirit of: ${upTo(source.caption, 220)}` : upTo(source.caption, 500)),
     VIBES[vibeAt(mix.vibe)][2], mix.vibe.y < .3 ? "gentle, sparse arrangement" : mix.vibe.y < .7 ? "steady groove" : "energetic, full arrangement",
     VOICES[mix.voice.type], sung && PITCHES[mix.voice.pitch], sung && TONES[mix.voice.tone],
-    sung && !(source?.lyrics && use !== "inspired") && SUNG[mix.voice.words], SPEEDS[mix.tempo] && bpm && `${SPEEDS[mix.tempo]}, ${bpm} BPM`,
+    sung && !(source?.lyrics && use !== "inspired") && SUNG[mix.voice.words], rhythm.say, keyscale && `in ${keyscale}`, bpm && `${speed}, ${bpm} BPM`,
   ].filter(Boolean).join(", ");
   const subjects = by("subject").map((one) => one.name), chosen = subjects.length ? subjects : SUBJECTS;
   const subject = sung ? pick(fresh(chosen, past.slice(-Math.min(3, chosen.length - 1) || past.length).map((song) => song.subject))) : null;
-  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name);
+  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name, past.map((song) => song.lyrics));
   const lyrics = !sung ? "" : source?.lyrics && use !== "inspired" ? source.lyrics : written();
   return {
     seed, genre: lead, style, subject, bpm, caption, lyrics, use,
+    // What was chosen exactly goes into the song's plan, not only into its description.
+    plan: scored ? {} : {...(mix.bpm ? {bpm} : {}), ...(keyscale ? {keyscale} : {}), ...(rhythm.metre ? {timesignature: rhythm.metre} : {})},
     ...(use === "cover" && source.abc ? {score: source.abc, duration: source.seconds} : {}),
     moods: [vibeAt(mix.vibe)],
   };

@@ -148,6 +148,29 @@ class EncodedUploadTests(unittest.TestCase):
         self.assertEqual(self.encode()["frames"], FRAMES)
         self.assertEqual(self.pipeline.calls, [("stop", "lm", "dit"), ("start", "lm", "dit"), "ready"])
 
+    def test_the_models_cannot_be_replaced_until_they_are_loaded_again(self):
+        (self.executor.args.models / AUDIO_ENCODER / "full").touch()
+        refused = []
+
+        def reloading():
+            self.assertIsNone(self.executor.encoder)
+            for op in ("initialize", "profile"):
+                with self.assertRaisesRegex(ValueError, "Wait until the uploaded song has been encoded"):
+                    self.executor.handle(op, {"weight_bits": 4, "id": "p"})
+                refused.append(op)
+
+        with patch.object(self.pipeline, "wait_ready", reloading):
+            self.encode()
+        self.assertEqual(refused, ["initialize", "profile"])
+        self.assertFalse(self.executor.encoding)
+
+    def test_a_version_records_both_loras(self):
+        checkpoint = self.encode()["checkpoint"]
+        loras = {slot: {"name": slot, "sha256": "0" * 64, "scale": 0.5} for slot in ("lora", "dit_lora")}
+        self.executor.info.update(loras)
+        reply, _ = self.retake(checkpoint, seed=7, rerender=True)
+        self.assertEqual({slot: reply["options"].get(slot) for slot in loras}, loras)
+
     def test_missing_weights_name_the_command(self):
         (self.executor.args.models / AUDIO_ENCODER / ENCODER_FILES[0]).unlink()
         with self.assertRaisesRegex(ValueError, "acemusic setup --audio-encoder.*ms2_latent_encoder"):

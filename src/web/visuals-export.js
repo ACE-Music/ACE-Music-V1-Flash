@@ -1,12 +1,13 @@
 // Turns a film into an MP4 file with the browser's own encoders (WebCodecs), faster than it
 // plays. No FFmpeg and no recording of the screen: each frame is drawn for its exact time.
-import {Mp4Writer, join} from "/visuals-mp4.js";
+import {Mp4Writer, OPUS_HEAD, join} from "/visuals-mp4.js";
 
 const RATE = 48000;
 const PIECE = 4 << 20;   // bytes sent to the service at a time
 
 /** Encoders worth asking for, best first. H.264 with AAC plays everywhere. */
-const videoCodecs = (fps) => [fps > 30 ? "avc1.64002a" : "avc1.640028", fps > 30 ? "avc1.42002a" : "avc1.420028", "vp09.00.41.08"];
+const videoCodecs = (fps, pixels) => pixels > 2_100_000 ? ["avc1.640033", "avc1.640034", "vp09.00.51.08"]
+  : [fps > 30 ? "avc1.64002a" : "avc1.640028", fps > 30 ? "avc1.42002a" : "avc1.420028", "vp09.00.41.08"];
 const AUDIO_CODECS = ["mp4a.40.2", "opus"];
 
 // The AAC encoder starts with silence that is not part of the song.
@@ -25,8 +26,9 @@ async function choose(Encoder, configs) {
 /** The encoders this browser would use, or null. */
 export async function encoders({width, height, fps}) {
   if (!canExport()) return null;
-  const bitrate = Math.round(width * height * 30 * 0.15 * (fps > 30 ? 1.5 : 1));
-  const video = await choose(VideoEncoder, videoCodecs(fps).map((codec) =>
+  // Fine lines on black need more than a filmed picture does; 4K needs less for each pixel.
+  const bitrate = Math.round(width * height * 30 * (width * height > 2_100_000 ? 0.13 : 0.22) * (fps > 30 ? 1.5 : 1));
+  const video = await choose(VideoEncoder, videoCodecs(fps, width * height).map((codec) =>
     ({codec, width, height, framerate: fps, bitrate, latencyMode: "quality", ...(codec.startsWith("avc") ? {avc: {format: "avc"}} : {})})));
   const audio = await choose(AudioEncoder, AUDIO_CODECS.map((codec) => ({codec, sampleRate: RATE, numberOfChannels: 2, bitrate: 192000})));
   return video && audio ? {video, audio} : null;
@@ -93,7 +95,12 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
     return made;
   };
   const video = encoder(VideoEncoder, "video", clock, 1000), audio = encoder(AudioEncoder, "audio", RATE, aac ? 1024 : 0);
-  const check = () => { signal?.throwIfAborted(); if (failure) throw failure; };
+  const check = () => {
+    signal?.throwIfAborted();
+    // Without its graphics context a film goes on in black, and must not replace a good file.
+    if (film.gl?.isContextLost()) throw new Error("WebGL context lost");
+    if (failure) throw failure;
+  };
   try {
     const frames = Math.ceil(seconds * fps), block = RATE / 10;
     let heard = 0;
@@ -107,7 +114,9 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
         audio.encode(sound);
         sound.close();
       }
+      await film.prepare?.(from + i / fps);
       film.draw(from + i / fps);
+      check();
       const frame = new VideoFrame(film.canvas, {timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps)});
       video.encode(frame, {keyFrame: i % (fps * 2) === 0});
       frame.close();
@@ -118,8 +127,9 @@ export async function exportFilm({film, channels: whole, range, fps, send, progr
     await Promise.all([video.flush(), audio.flush()]);
     check();
     if (!aac) {
-      const head = details.audio.description;
-      writer.tracks.audio.skip = new DataView(head.buffer).getUint16(10, true);
+      // The header says how much of the start Opus uses up. Some browsers leave it out.
+      const head = details.audio.description ||= OPUS_HEAD;
+      writer.tracks.audio.skip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
     }
     const patch = writer.finish(details);
     await flush();

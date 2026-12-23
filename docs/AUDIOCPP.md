@@ -1,5 +1,7 @@
 # Optional audio.cpp backend
 
+English · [简体中文](i18n/zh/docs/AUDIOCPP.md) · [日本語](i18n/ja/docs/AUDIOCPP.md) · [한국어](i18n/ko/docs/AUDIOCPP.md)
+
 The recommended automatic backend stays selected until you change it. Use [audio.cpp](https://github.com/0xShug0/audio.cpp) for local text-to-audio models. The composer groups installed models by task. Choose a model and confirm the restart when the service is idle. Only one model runs at a time.
 
 | Task | Example | Composer |
@@ -34,7 +36,7 @@ Set `COMMIT` to a trusted full 40-character upstream Git commit. Building a revi
 python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 ~~~
 
-Builds live side by side in `~/.local/share/acemusic/audiocpp/<first 12 characters>`. In Settings, expand **Advanced → Inference backend**, choose **audio.cpp**, then expand **audio.cpp version**. Select the build and model, save and restart. To roll back, select `d6a633d1fdc0`. Use `--build-id` for a second configuration of a revision. A custom build must support the model, its device, `/v1/models?include_params=true` and the requested task endpoint. Missing capabilities can limit available controls.
+Builds live side by side in `~/.local/share/acemusic/audiocpp/<first 12 characters>`. In Settings, expand **Advanced · Inference engine**, choose **audio.cpp**, then expand **audio.cpp version**. Select the build and model, save and restart. To roll back, select `d6a633d1fdc0`. Use `--build-id` for a second configuration of a revision. A custom build must support the model, its device, `/v1/models?include_params=true` and the requested task endpoint. Missing capabilities can limit available controls.
 
 ## Add a compatible model
 

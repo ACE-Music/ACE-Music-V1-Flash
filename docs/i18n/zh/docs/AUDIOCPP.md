@@ -1,4 +1,8 @@
+<a id="optional-audiocpp-backend"></a>
+
 # 可选的 audio.cpp 后端
+
+[English](../../../AUDIOCPP.md) · 简体中文 · [日本語](../../ja/docs/AUDIOCPP.md) · [한국어](../../ko/docs/AUDIOCPP.md)
 
 应用默认沿用推荐的自动选择。接入 [audio.cpp](https://github.com/0xShug0/audio.cpp) 后，创作区按任务列出已安装模型。服务空闲时选择模型，确认重启，界面会随模型变化。一次只加载一个模型。
 
@@ -10,11 +14,15 @@
 
 三类任务分别保存草稿，共用曲库和导出功能。音频统一为 48 kHz 双声道。翻唱、LoRA、乐谱编辑、从切点重新生成等功能请切回相应的原生模型。转写和声音克隆需要不同输入，本次接入不含这些流程。[分轨分离](#stem-separation)与所选模型并行运行。
 
+<a id="desktop-setup"></a>
+
 ## 桌面安装
 
 Apple 芯片 Mac 默认提供 Metal 引擎，Windows 和 Linux 提供通用 CPU 引擎。使用 CUDA 可另外安装兼容版本。应用按安装包内的 SHA-256 校验引擎。引擎与权重各有许可。 [模型包与许可](../../../catalog/models.md)
 
-按[模型指南](MODELS.md)从卡片安装。已知大小的文件会显示合计容量，其余文件在点击下载后查询。查询失败时，检查 Hugging Face 访问权限，再点击「重试」。需要自行编译引擎时，再看下面的源码安装步骤。
+按[模型指南](MODELS.md#install-and-switch)从卡片安装。已知大小的文件会显示合计容量，其余文件在点击下载后查询。查询失败时，检查 Hugging Face 访问权限，再点击「重试」。需要自行编译引擎时，再看下面的源码安装步骤。
+
+<a id="install-from-the-project-checkout"></a>
 
 ## 从项目源码安装
 
@@ -26,6 +34,8 @@ python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/
 
 工具会编译[固定提交](https://github.com/0xShug0/audio.cpp/commit/b677fc9b75177cc4cafb23a0912c0668f74039ee)，校验模型的 SHA-256，并保留已修改的配置。Flash 还有 `flash-q8` 和 `flash-f16`，Supertonic 的预设使用 CPU。固定版带有 [Flash 时长补丁](../../../../src/tools/audiocpp/natural-duration.patch)，留空时长时，由模型自行规划并生成到结束标记。不支持这个功能的版本需要手动填写 Flash 时长。其它模型使用各自的默认值。另一个[任务进度补丁](../../../../src/tools/audiocpp/task-progress.patch)让分轨工作室能显示分离、识别和换声模型已完成多少块、窗口或片段；没有这个补丁的版本只显示已用时间，不显示百分比。
 
+<a id="update-or-roll-back"></a>
+
 ## 更新或回退
 
 将 `COMMIT` 设为你信任的上游完整 40 位提交号。编译会运行第三方代码。应用不会自动下载或更新这个后端。
@@ -34,11 +44,13 @@ python3 src/tools/audiocpp/install.py --backend metal --models "$HOME/Downloads/
 python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 ~~~
 
-各版本并排安装在 `~/.local/share/acemusic/audiocpp/<提交号前 12 位>`。打开设置，展开 **高级 · 推理后端**，选择 **audio.cpp**，再展开 **audio.cpp 版本**。选好版本和模型，保存并重启服务。回退时选 `d6a633d1fdc0`。同一提交有不同编译配置时，使用 `--build-id` 另取名称。自选版本需要支持对应模型和设备、`/v1/models?include_params=true` 以及生成接口。显示的参数会跟随版本能力变化。
+各版本并排安装在 `~/.local/share/acemusic/audiocpp/<first 12 characters>`，目录名为提交号的前 12 位。打开设置，展开 **高级 · 推理后端**，选择 **audio.cpp**，再展开 **audio.cpp 版本**。选好版本和模型，保存并重启服务。回退时选 `d6a633d1fdc0`。同一提交有不同编译配置时，使用 `--build-id` 另取名称。自选版本需要支持对应模型和设备、`/v1/models?include_params=true` 以及生成接口。显示的参数会跟随版本能力变化。
+
+<a id="add-a-compatible-model"></a>
 
 ## 添加兼容模型
 
-在模型目录下新建 `audio.cpp/<id>.json`，ID 使用 1 至 64 个英文字母、数字、短横线或下划线。模型可以是 GGUF 文件或目录，路径支持绝对路径或相对于配置文件的路径。编译时可以用 `--families` 指定上游模型家族，多个名称用英文逗号分隔。
+新建 `MODELS/audio.cpp/<id>.json`（`MODELS` 为模型目录），ID 使用 1 至 64 个英文字母、数字、短横线或下划线。模型可以是 GGUF 文件或目录，路径支持绝对路径或相对于配置文件的路径。编译时可以用 `--families` 指定上游模型家族，多个名称用英文逗号分隔。
 
 ~~~json
 {
@@ -91,7 +103,7 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 
 ## 工作室工具
 
-分轨工作室还能在歌曲的轨上运行另外三类 audio.cpp 模型。和分离一样，每个模型都在只为一项任务启动的私有 audio.cpp 服务器中运行，不会替换生成模型，而且同一时间只运行一个这样的模型。
+分轨工作室还能在歌曲的轨上运行另外四类 audio.cpp 模型。和分离一样，每个模型都在只为一项任务启动的私有 audio.cpp 服务器中运行，不会替换生成模型，而且同一时间只运行一个这样的模型。
 
 | `--add` | 家族 | 类型 | 下载量 | 许可 |
 | --- | --- | --- | --- | --- |
@@ -131,6 +143,8 @@ python3 src/tools/audiocpp/install.py --backend metal --revision "$COMMIT"
 在 Mac 上通过服务用构建 `b677fc9b7517` 实测：带人声过滤的 dettato 识别人声耗时 20.4 秒，ROSVOT 耗时 40.6 秒。用 Qwen3-ASR 1.7B 识别这首 172 秒歌曲的歌词耗时 11.6 秒；在一首 140 秒的中文歌上耗时 12.6 秒，与歌曲歌词相比字错误率为 4.6%；用 0.6B 模型耗时 6.2 秒，字错误率为 7.3%。
 
 两台机器上，同一条轨得到的音符只相差几个：ROSVOT 为 387 和 388 个，dettato 在鼓轨上为 1487 和 1490 个，SheetSage2 在两台机器上都是 326 个旋律音符和 181 个乐器音符。转换和合成的人声与原人声等长，响度随时间的变化也跟随原人声（包络相关系数：转换为 0.91 到 0.94，合成为 0.79 到 0.83）；在原人声静音的地方，它们比自身演唱时的电平低 21 到 39 dB（换新歌词时为 21 dB，因为部分音节的位置会移动）。
+
+<a id="cli-and-api"></a>
 
 ## 命令行和 API
 

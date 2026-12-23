@@ -166,11 +166,11 @@
               <a id="mert-license" href="https://huggingface.co/m-a-p/MERT-v2-FullSong"
                 title="MERT · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">MERT</a>
               <a id="encoder-license" href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder"
-                title="MS2 Latent Encoder · ACE Music v1 Flash Community License Agreement" target="_blank" rel="noopener noreferrer">MS2 Encoder</a>
+                title="MS2 Latent Encoder · ACE Music v1 Flash Community License Agreement · Research, learning and personal use only" target="_blank" rel="noopener noreferrer">MS2 Encoder</a>
               <a id="tokenizer-license" href="https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer"
-                title="LM Audio Tokenizer · ACE Music v1 Flash Community License Agreement" target="_blank" rel="noopener noreferrer">LM Audio Tokenizer</a>
+                title="LM Audio Tokenizer · ACE Music v1 Flash Community License Agreement · Research, learning and personal use only" target="_blank" rel="noopener noreferrer">LM Audio Tokenizer</a>
               <a id="hissyfilter-license" href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter"
-                title="Hissyfilter · ACE Music v1 Flash Community License Agreement" target="_blank" rel="noopener noreferrer">Hissyfilter</a>
+                title="Hissyfilter · ACE Music v1 Flash Community License Agreement · Research, learning and personal use only" target="_blank" rel="noopener noreferrer">Hissyfilter</a>
               <a id="vae-license" href="https://huggingface.co/m-a-p/YuE2-Vae"
                 title="YuE2 VAE · CC BY-NC 4.0" target="_blank" rel="noopener noreferrer">YuE2 VAE</a>
               <a id="scrag-license" href="https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE"
@@ -202,9 +202,9 @@
               <p id="sheet-info" class="hint" data-text="models.sheet" hidden></p>
               <p id="encoder-info" class="hint" data-text="models.encoder_info" hidden></p>
             </div>
-            <section id="cpp-library" hidden>
+            <section id="cpp-library" class="library" hidden>
               <div class="library-head">
-                <h3 dir="ltr">audio.cpp</h3>
+                <h3 data-text="models.library"></h3>
                 <span id="catalog-count" class="figures" aria-live="polite"></span>
                 <label class="catalog-search">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -224,6 +224,7 @@
               </button>
               <div id="catalog-facets" class="facets" hidden></div>
               <div id="catalog-active" class="active-filters"></div>
+              <p id="sd-unsupported" class="hint warning" hidden></p>
               <div id="cpp-grid" class="package-grid"></div>
               <p id="catalog-empty" class="hint" data-text="models.empty" hidden></p>
               <p id="catalog-note" class="hint"></p>
@@ -276,6 +277,7 @@
       <footer class="nav">
         <button type="button" class="secondary" data-go="configuration" data-text="back"></button>
         <p id="begin-hint" class="hint grow"></p>
+        <button id="fetch" type="button" class="primary accent" hidden></button>
         <button id="begin" type="button" class="primary accent" data-text="begin"></button>
       </footer>
     </section>

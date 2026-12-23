@@ -1,6 +1,7 @@
 // The numbers behind the "Real data" pictures: the song's path through the model's space, how
 // each moment resembles every other, the hits a ball lands on, and the text of a session.
 // Pure functions, run in visuals-worker.js; the same song always gives the same picture.
+import {driftAt} from "/visuals-analysis.js";
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 /** A repeatable number in 0..1 for an index. */
@@ -102,7 +103,7 @@ export function likeness(picture, seconds, size = 512) {
  * its loudest onsets, else on the beat where nothing else sounds. Each hit is x (the pitch), y, the
  * time and how strong it is; the ball falls a little further with every hit.
  */
-export function ballHits({notes, strength, perSecond, beat, phase, duration, melody}) {
+export function ballHits({notes, strength, perSecond, beat, phase, drift, duration, melody}) {
   const near = (time) => { let top = 0; for (let f = Math.floor((time - 0.04) * perSecond); f <= (time + 0.05) * perSecond; f++) top = Math.max(top, strength[f] || 0); return top; };
   const wanted = [];
   if (notes) {
@@ -116,11 +117,11 @@ export function ballHits({notes, strength, perSecond, beat, phase, duration, mel
   const add = (hit, room) => { if (hit.time > 0.4 && hit.time < duration - 0.3 && kept.every((other) => Math.abs(other.time - hit.time) >= room)) kept.push(hit); };
   for (const hit of wanted.filter((hit) => !hit.first).sort((a, b) => a.time - b.time || b.pitch - a.pitch)) add(hit, gap);
   for (const hit of wanted.filter((hit) => hit.first).sort((a, b) => a.time - b.time || b.pitch - a.pitch)) add(hit, Math.max(gap, beat * 0.45));
-  for (let time = phase; time < duration; time += beat) add({time, pitch: 0}, beat * 0.95);
+  for (let time = phase; time < duration; time += beat) add({time: time + driftAt({drift}, time), pitch: 0}, beat * 0.95);
   kept.sort((a, b) => a.time - b.time);
   let last = 64;
   for (const hit of kept) {
-    const step = melody[clamp(Math.round((hit.time - phase) / (beat / 2)), 0, melody.length - 1)];
+    const step = melody[clamp(Math.round((hit.time - driftAt({drift}, hit.time) - phase) / (beat / 2)), 0, melody.length - 1)];
     if (!hit.pitch) hit.pitch = step ? 58 + step * 1.7 - 8 : last + (chance(hit.time) - 0.5) * 9;
     last = hit.pitch;
   }

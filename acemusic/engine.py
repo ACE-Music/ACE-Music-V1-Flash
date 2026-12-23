@@ -232,6 +232,7 @@ class Executor:
         # Held while a song is generated or an upload is encoded: either needs the whole device.
         self.device_lock = Lock()
         self.encoder = None  # the running encoder process
+        self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
         # One separation at a time, apart from exports and transcriptions.
         self.separation_lock = Lock()
         self.separation_server = None
@@ -267,17 +268,17 @@ class Executor:
         self.publish(dict(version=PROTOCOL, kind=event["event"], data=event))
 
     def bootstrap(self):
-        warm = adapter_info = None
+        warm = adapter_info = dit_info = None
         # Detect hardware alongside loading; slow system tools must not delay inference.
         Thread(target=self.report_hardware, daemon=True).start()
         log.info("loading the models for the service")
         try:
-            from .lora import configure as configure_lora
+            from .lora import FLASH_DIT, configure as configure_lora
 
             if self.audiocpp:
                 from .backend.audiocpp import MODEL, Pipeline as AudioCppPipeline
 
-                if getattr(self.args, "lora", None):
+                if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
                     raise ValueError("audio.cpp does not support local LoRA adapters")
                 self.pipeline = AudioCppPipeline(self.args)
                 self.info.update(
@@ -295,6 +296,12 @@ class Executor:
             adapter_info = configure_lora(
                 getattr(self.args, "lora", None), getattr(self.args, "lora_scale", 1.0), model, self.step_dit
             )
+            dit_lora = getattr(self.args, "dit_lora", None)
+            if dit_lora and model != "flash":
+                raise ValueError("A separate DiT LoRA requires Flash")
+            if dit_lora and getattr(self.args, "backend", None) == "cpp":
+                raise ValueError("The C++ audio backend cannot load a DiT LoRA. Use the PyTorch or MLX backend")
+            dit_info = configure_lora(dit_lora, getattr(self.args, "dit_lora_scale", 1.0), FLASH_DIT)
             if self.whole_song:
                 mlx = getattr(self.args, "backend", None) == "mlx"
                 from .backend.whole_song import MetalOwner
@@ -374,11 +381,13 @@ class Executor:
         except Exception as error:
             log.opt(exception=error).error("model warm-up failed: {}", error)
             self.info["readiness"] = "failed"
-            if getattr(self.args, "lora", None):
+            if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
                 self.info["lora_error"] = str(error)[:500]
         finally:
             if self.info["readiness"] == "ready" and adapter_info:
                 self.info["lora"] = adapter_info
+            if self.info["readiness"] == "ready" and dit_info:
+                self.info["dit_lora"] = dit_info
             if self.pipeline is not None:
                 self.pipeline.warmup = False
             self.executions = {}
@@ -473,9 +482,12 @@ class Executor:
     def normalize(self, values):
         result = self._normalize(values)
         # The executor owns this snapshot. Never trust adapter metadata sent by a client.
-        result["options"].pop("lora", None)
-        if adapter := getattr(self, "info", {}).get("lora"):
-            result["options"]["lora"] = result["model_revision"]["lora"] = adapter
+        for slot in ("lora", "dit_lora"):
+            result["options"].pop(slot, None)
+            adapter = getattr(self, "info", {}).get(slot)
+            if not adapter:
+                continue
+            result["options"][slot] = result["model_revision"][slot] = adapter
             key = result["group_key"] + json.dumps(adapter, sort_keys=True)
             result["group_key"] = hashlib.sha256(key.encode()).hexdigest()
         return result
@@ -605,8 +617,13 @@ class Executor:
         if op == "retake":
             return self.retake(data)
         if op == "encode":
-            return self.encode(data)
-        if op in ("initialize", "profile") and self.encoder is not None:
+            # One at a time: the caller runs them on a single thread.
+            self.encoding = True
+            try:
+                return self.encode(data)
+            finally:
+                self.encoding = False
+        if op in ("initialize", "profile") and self.encoding:
             raise ValueError("Wait until the uploaded song has been encoded")
         if op == "initialize":
             return self.initialize(data)
@@ -732,8 +749,9 @@ class Executor:
         options = {key: value for key, value in source.options.items() if key != "upload"}
         # Any model can continue it, so the version records the one that is loaded.
         settings = self._normalize({**options, "abc": False, "music": True})["options"]
-        if self.info.get("lora"):
-            settings["lora"] = self.info["lora"]
+        for slot in ("lora", "dit_lora"):
+            if self.info.get(slot):
+                settings[slot] = self.info[slot]
         source.options = settings
 
     def encode(self, data):
@@ -1365,6 +1383,8 @@ def main():
     parser.add_argument("--commands", type=Path)
     parser.add_argument("--lora", type=Path)
     parser.add_argument("--lora-scale", type=float, default=1.0)
+    parser.add_argument("--dit-lora", type=Path)
+    parser.add_argument("--dit-lora-scale", type=float, default=1.0)
     parser.add_argument("--fixed-window", action="store_true")
     args = parser.parse_args()
     # The service reads this protocol as UTF-8 on every platform, and its log keeps the

@@ -1,8 +1,8 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
+description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、歌声の変更や録音からの声のクローン、曲のジャケットの描画、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、歌声の変更やクローン、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
@@ -14,6 +14,8 @@ metadata:
 
 `acemusic` は、`ollama` と同様に音楽モデルを読み込んだまま保持するローカルサービスのクライアントです。`service start` はサービスを明示的にバックグラウンドで起動し、モデルの準備が整うまで待ちます。`run` と `resume` はローカルサービスを自動起動できます。`ps`、`pause`、`stop`、`service stop` がサービスを起動することはありません。組み込みのサンプルはオフラインで使えます。初回起動時にはモデルを読み込みます（数十秒から数分）。結果は標準出力に、進行状況は標準エラー出力に書き出します。`--json` を指定すると、結果を 1 つの JSON として出力します。実行中のエラーでは終了コード 1 で終了し、標準エラー出力に `Error: …` を表示します。引数のエラーでは終了コード 2 で終了します。
 
+曲や動画の作成には、1 分未満から数分かかります。コマンドのタイムアウトを長くするかバックグラウンドで実行し、結果を待ってください。コマンドは 127.0.0.1 に接続し、サービスを起動することもあります。サンドボックスがどちらかを禁止している場合は、サンドボックスの外で実行する許可を求めてください。画面やマウスの操作は不要です。
+
 <a id="before-the-first-song"></a>
 
 ## 最初の曲を作る前に
@@ -22,11 +24,11 @@ Python 3.12+ が必要です。対応環境は、Apple silicon Mac（MLX）、NV
 
 1. `acemusic --version` でコマンドを確認します。見つからない場合は、ネイティブ CLI またはデスクトップ版をインストールしてください。Python パッケージだけではコマンドはインストールされません。開発者は `cargo build --release --locked` でビルドできます。リポジトリの README と[サービスのセットアップ](references/service.md)を参照してください。
 2. `acemusic ps --json` でサービスとモデルを確認します。`"readiness": "ready"` は曲の生成を開始できる状態、`"running": false` は次の生成時にローカルサービスが起動する状態を示します。読み込みに失敗した場合は、`~/.config/acemusic/service.log` を確認してください。
-3. モデルとオーディオのディレクトリは、コマンドラインオプション（`service start --models DIR --out DIR`、またはフォアグラウンドで実行する `serve`）、保存済みの設定、デフォルト値の順に優先されます。ソースをチェックアウトした環境では、デフォルトで `models/` と `outputs/` を使います。パッケージとしてインストールした場合は `~/.local/share/acemusic/` を使います。重みがなければサービスは生成できません。モデルのダウンロードは、現時点ではインストールに含まれていません。
+3. モデルとオーディオのディレクトリは、コマンドラインオプション（`service start --models DIR --out DIR`、またはフォアグラウンドで実行する `serve`）、保存済みの設定、デフォルト値の順に優先されます。ソースをチェックアウトした環境では、デフォルトで `models/` と `outputs/` を使います。パッケージとしてインストールした場合は `~/.local/share/acemusic/` を使います。重みがなければサービスは生成できません。`acemusic download` は、このコンピューターが読み込む重みを取得します（`--dry-run` で内容と容量を確認できます）。リポジトリの README にある 1 行のインストールコマンドは、`setup` と `download` も実行します。
 
 モデルの選択、精度、ポート、起動時の問題、メモリ使用量については、[サービスガイド](references/service.md)を参照してください。`serve` では `--target`、`--drafter`、`--dit`、`--decoder` に個別のパスを指定できます。`run` は、すでに起動しているサービスのモデルを使います。別のサービスを起動する前に、既存のサービスを確認してください。サービスごとにモデルを別々に読み込むためです。このスキルのインストールで提供されるのは手順のみで、CLI や重みは含まれません。
 
-インストールされる `acemusic` 実行ファイルと、その `serve` コマンドは Rust で実装されています。モデル、ハイパーパラメーター、オーディオの計算は引き続き Python が担当します。サービスは記録を JSON/JSONL ファイルに保存し、データベースを必要としません。モデルの選択、Python インタープリターの検出、復旧については、[サービスのセットアップ](references/service.md)を参照してください。このスキルで提供されるのは手順です。プログラムとモデルの依存関係は別途インストールしてください。ネイティブプログラムのビルドには Rust が必要ですが、ビルド済みのクライアントを使う場合は不要です。`acemusic setup` は既存の互換性のある uv を使うか、専用のコピーをインストールし、モデルを読み込まずに共通の Python 環境を準備します。デスクトップ版も同じセットアップコードを使います。初回セットアップにはネットワーク接続が必要です。モデルは別途用意します。セットアップでインストールする環境は NVIDIA CUDA 用なので、AMD GPU では処理を中止し、`ACEMUSIC_PYTHON` を使うよう案内します。そのマシンには、手動で構築した ROCm 環境が必要です（Windows ではリポジトリの README の *Windows での AMD GPU* の節、Linux では ROCm vLLM のコマンドを参照してください）。
+インストールされる `acemusic` 実行ファイルと、その `serve` コマンドは Rust で実装されています。モデル、ハイパーパラメーター、オーディオの計算は引き続き Python が担当します。サービスは記録を JSON/JSONL ファイルに保存し、データベースを必要としません。モデルの選択、Python インタープリターの検出、復旧については、[サービスのセットアップ](references/service.md)を参照してください。このスキルで提供されるのは手順です。プログラムは別途インストールし、`acemusic setup` と `acemusic download` を実行してください。ネイティブプログラムのビルドには Rust が必要ですが、ビルド済みのクライアントを使う場合は不要です。`acemusic setup` は既存の互換性のある uv を使うか、専用のコピーをインストールし、モデルを読み込まずに共通の Python 環境を準備します。デスクトップ版も同じセットアップコードを使います。初回セットアップにはネットワーク接続が必要です。NVIDIA GPU では CUDA 環境を、AMD GPU を搭載した Linux では ROCm 版の vLLM をインストールします。AMD GPU を搭載した Windows では処理を中止し、`ACEMUSIC_PYTHON` を使うよう案内します。そのマシンには、手動で構築した ROCm 環境が必要です（リポジトリの `docs/INSTALL.md` にある *AMD GPU on Windows* の節を参照）。
 
 <a id="make-a-song"></a>
 
@@ -39,12 +41,13 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 説明には、スタイル、楽器、ムード、歌声、テンポを指定します。歌詞には `[Verse]`、`[Chorus]`、`[Bridge]` などのセクションタグを使います。インストゥルメンタルの場合は歌詞を省略します。
 - `--duration` は目標の長さを秒単位で指定します。600 を超える値は 600 として扱われます。省略するとモデルが長さを決めます。指定した長さより少し早く曲が終わることもあります。
-- `-o` は出力ファイルと形式（`.flac`、`.mp3`、`.wav`）を指定します。`-o` を省略して標準出力をリダイレクトすると、オーディオそのものを出力します（`acemusic run "…" > song.flac`）。標準出力がターミナルの場合は、曲名をファイル名にして保存します。
+- `-o` は出力ファイルと形式（`.flac`、`.mp3`、`.wav`、AAC の `.m4a`、`.opus`）を指定します。`-o` を省略して標準出力をリダイレクトすると、オーディオそのものを出力します（`acemusic run "…" > song.flac`）。標準出力がターミナルの場合は、曲名をファイル名にして保存します。
 - アイデアが浮かばない場合や、ユーザーがデモを希望する場合は、`acemusic examples` で 200 件のサンプルプロンプトを一覧表示できます（`--language ja`、`--style jazz`）。`acemusic run --example 042 -o demo.flac` でそのうちの 1 つを使えます。説明や歌詞も指定すると、サンプルの説明や歌詞を置き換えます。
 - ユーザーが残しておきたいプロンプトは、`acemusic prompt save "description" --lyrics-file words.txt --name "…"` で保存します（Web ページのプロンプトライブラリにも表示されます）。`acemusic examples --mine` で一覧表示し、`acemusic run --example m1a2b3c` で使い、`acemusic prompt rm m1a2b3c` で削除します。
 - `--seed N` はサンプリングのシードを指定します。再現性はモデルの重み、バックエンド、精度、同時実行数にも依存します。同時生成したグループでは、各曲を単独で生成したときと同じトークン列は再現されません。`--abc` は音楽の生成前に楽譜（ABC 記譜法）を生成します。
 - 曲に楽譜がある場合、オーディオを保存すると、同じ名前の `.abc` ファイルも保存します。別の形式には `--score-format midi` または `--score-format musicxml` を使い、別の保存先には `--score-output FILE` を使います。これらはエクスポート形式を選ぶオプションです。楽譜の生成を依頼する場合は `--abc` も指定してください。MIDI/MusicXML には追加の変換ツールが必要です。[楽譜のエクスポート](references/workflows.md#score-exports)を参照してください。
 - `--json` の結果には、`id`、`title`、`seconds`、`file`、`format`、`plan`（モデルが計画したテンポ、調、拍子、長さ）、`seed` が含まれます。後続のコマンドで使うため、`id` を控えておいてください。ID の先頭 8 文字や、曲の正確なタイトルも使えます。
+- 音楽を生成する前に計画を変えるには、`acemusic plan "description" --lyrics-file words.txt --seed N -o song.plan.yaml` で計画を書き出し（ライブラリにはオーディオのない項目が残ります）、ユーザーがそれを編集し、`acemusic run "description" --lyrics-file words.txt --seed N --plan song.plan.yaml` でその計画に沿って生成します。`--plan-caption "…"` は計画の説明だけを置き換えます。`--plan-caption-prompt` を付けると、楽譜と音楽の段階でも元の説明の代わりにそれを読みます。
 - 楽譜ファイルを保存すると、結果には `score_file` と `score_format` も含まれます。ユーザーにはオーディオと楽譜の両方のパスを伝えてください。曲に楽譜がなければ、楽譜関連のフィールドは追加されません。
 
 生成時間はデバイス、精度、楽譜の有無、レンダリングモードによって変わります。待ち時間を見積もる際は、リポジトリのバックエンドガイドにある実測済みの構成を参考にしてください。
@@ -65,11 +68,57 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## 曲をステムに分離する
 
-`acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
+`acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
 
 JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができます。
 
-スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
+スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、歌詞の書き起こし（`…/lyrics`、`qwen3-asr` または `qwen3-asr-small`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --backend metal --models MODELS --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
+
+<a id="change-or-clone-a-voice"></a>
+
+## 声を変える・声をクローンする
+
+ライブラリの曲のボーカルを参考録音の声に変えます。メロディー、歌詞、伴奏は変わりません。専用のコマンドはまだないため、`acemusic service start` で起動したサービスを呼び出します。声をクローンする前に、ユーザーにその声を使う権利があることを確認してください。モデルはリポジトリの `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc` で一度だけインストールします（NVIDIA GPU では `--backend cuda`。初回はエンジンをビルドします）。最後のリクエストの応答では、`tools.svc` にインストール済みのモデルとライセンスが示されます。
+
+```sh
+api=http://127.0.0.1:23765
+acemusic separate ID --json
+curl -fsS --data-binary @voice.wav $api/api/sessions/ID/stems/references
+curl -fsS -H 'Content-Type: application/json' -d '{"model": "soulx-svc", "reference": {"upload": "ref-…"}, "pitch_shift": 0}' $api/api/sessions/ID/stems/vocals/convert
+curl -fsS $api/api/sessions/ID/stems
+```
+
+`references` は次のリクエストで使う `ref-…` を返します。分離済みの別の曲の声を使う場合は、代わりに `{"song": "ID2", "track": "vocals"}` を渡します。`job.status` が `running` でなくなるまで最後のリクエストを繰り返します。`job.output` が新しいトラックの名前で、ここでは `vocals-soulx-singer` です。`vocals` を除くほかのトラックと合わせて、ライブラリの新しい曲として保存します。
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-soulx-singer", "volume": 1}, {"name": "drums", "volume": 1}, {"name": "bass", "volume": 1}, {"name": "other", "volume": 1}]}' $api/api/sessions/ID/stems/save
+```
+
+同じメロディーで新しい歌詞を歌わせるには、`…/stems/vocals/sing` に `{"model": "soulx-svs", "reference": …, "lyrics": "…"}` を送ります（`soulx-svs` と `rosvot` のインストールが必要です）。歌えるのは中国語と oh、la などの掛け声です。アップロードした参考録音を使う場合は、そこで歌われている歌詞を `reference.lyrics` に指定します。新しいトラックは `vocals-sung` です。すべてのルートは [HTTP API](references/http-api.md#stems) にあります。
+
+<a id="draw-artwork-for-a-song"></a>
+
+## 曲のアートワークを描く
+
+`acemusic picture ID -o covers/ --use --json` は、このコンピューターの画像モデルで 4 枚の絵を描いて保存し、最初の 1 枚を曲のジャケットにします。`acemusic picture --list` は、およそ 60 件の画像モデルとそのライセンス、スタイルを表示します。`acemusic picture --install flux2-klein` はモデルをダウンロードします（5.3 GB）。先にユーザーの了承を得てください。スタイルと場面は曲に合わせて選ばれます。自分で決めるときは歌詞を見て、`--style` と `--scene "what to draw, in English"`（描く内容を英語で）を渡します。はっきりした主役を 1 つ書き、絵に入れる文字は指定しないでください。つづりが崩れます。`--shape wide` と `tall` はミュージックビデオ用です。曲の生成中は待ちます。
+
+<a id="make-a-music-video"></a>
+
+## ミュージックビデオ
+
+```sh
+acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
+```
+
+映像は曲そのものの音から描かれ、モデルは不要です。`acemusic video --list` でテーマの一覧を表示します。テーマは指定した順に現れ、曲の区切りで切り替わります。曲に合うものを 2〜5 個選んでください。`--themes` を付けない場合は、ユーザーがページで編集した内容を使い、なければテーマを自動で選びます。`still`、`gallery`、`blocks` は曲の画像を表示するので、先に `acemusic picture ID --shape wide`（9:16 なら `tall`）で描いておきます。
+
+生成した場面で作りたいときは、動画モデルが 5 秒のクリップを作ります。`acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`（場面と動きを英語で）を実行し、続けて `acemusic video ID --clips` を実行します。`--from NAME` は曲の絵を動かします。動画モデルが必要です。`acemusic picture --install fastwan-5b` は 10.5 GB をダウンロードするので、先にユーザーの了承を得てください。`--list` で online と表示されるモデルは、「設定 › プロバイダー」で入力するユーザー自身の API キーが必要で、クリップごとにユーザーのアカウントに請求されます。了承を得たときだけ使い、キーをチャットに貼り付けるよう求めないでください。`--seconds N` でそのクリップの長さを指定します。1 本にかかる時間は、データセンター向け GPU で約 30 秒、小さな GPU では何分もかかります。
+
+- `--ratio` は `16:9`、`9:16`、`1:1`。`--length` は 15、30、60 で曲の聴きどころ、0 で曲全体。`--quality` は 720、1080、2160 ライン。`--fps` は 30 または 60 です。
+- Chrome、Edge、Chromium、Brave のいずれかがウィンドウを出さずに描きます。どれもない場合は普段のブラウザーが開くので、完成するまで開いたままにします。
+- JSON には `file` と `bytes` が含まれます。動画は曲と一緒にライブラリにも残ります。手作業で編集するときは、ユーザーがページで曲のミュージックビデオを開きます。
+
+Spin（次々と新しい曲を流す機能）は Web ページで使います。対応するコマンドはありません。
 
 <a id="change-or-reuse-songs"></a>
 
@@ -87,6 +136,7 @@ JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`sca
 | アップロードした曲の説明や歌詞を書き込む | `acemusic edit ID --description "…" --lyrics-file words.txt` |
 | 現在の曲を一時停止・再開・停止する | `acemusic pause`、`acemusic resume ID -o song.flac`、`acemusic stop` |
 | サービスの動作状況を確認する | `acemusic ps --json` |
+| 新しいリリースが公開されているかを確認する | `acemusic update --json` |
 | 選択したバックエンドで 4 曲のベンチマークを実行する | `acemusic profile --json -o report.json` |
 | 選択したバックエンドで精度、ストリーミング、AR 同時実行数を比較する | `acemusic profile --full --json` |
 | ベンチマークレポートを取得・比較する | `acemusic profile --list` または `acemusic profile --show latest --compare ID --json` |

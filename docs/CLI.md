@@ -17,6 +17,8 @@ This guide goes through the commands by task. Every option of every command is i
 - [Pause, continue, stop, regenerate](#pause-continue-stop-regenerate)
 - [Covers](#covers)
 - [Stems](#stems)
+- [Artwork](#artwork)
+- [Music videos](#music-videos)
 - [The service](#the-service)
 - [Models and this computer](#models-and-this-computer)
 - [Measure speed](#measure-speed)
@@ -50,11 +52,11 @@ While it works, the terminal shows the plan the model wrote (caption, tempo, key
 | Where the audio goes | Command |
 | --- | --- |
 | A file | `acemusic run "…" -o song.flac` |
-| Another format | `-o song.mp3`, `-o song.wav`, or `--format mp3` |
+| Another format | `-o song.mp3`, `-o song.wav`, `-o song.m4a` (AAC), `-o song.opus`, or `--format mp3` |
 | A pipe or a redirect | `acemusic run "…" > song.flac`, or `-o -` |
-| Only the library | on a terminal, `run` without `-o` keeps the song in the library; save it later with `export` |
+| The current folder | on a terminal, `run` without `-o` saves the song as a FLAC file named after its title |
 
-The audio is written when the song is complete. To listen while it is being made, open the page (`acemusic ps` prints its address) and press play.
+Every song is also kept in the library. The audio is written when the song is complete. To listen while it is being made, open the page (`acemusic ps` prints its address) and press play.
 
 Ctrl-C during `run` stops that song and leaves the service running. What was generated so far stays in the library.
 
@@ -165,7 +167,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` saves a song from the library as FLAC, MP3 or WAV: 48 kHz stereo, loudness-matched to −16 LUFS. The format follows the file extension unless `--format` names one. A stopped song can be exported too; the file holds what was generated.
+`export` saves a song from the library as FLAC, MP3, WAV, AAC (`.m4a`) or Opus: 48 kHz stereo, loudness-matched to −16 LUFS. The format follows the file extension unless `--format` names one. AAC needs FFmpeg, except on a Mac. A stopped song can be exported too; the file holds what was generated.
 
 ## Scores
 
@@ -238,6 +240,36 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 
 With one model installed, `--model` is not needed. A song that was separated before returns its stems at once; `--again`, or another `--model`, separates it again. `--cancel` stops a running separation, and the earlier stems stay. `--json` prints the stems, the sections and the time it took. The page's [Studio](APP.md#the-studio) opens the same stems.
 
+## Artwork
+
+`picture` draws artwork for a song in the library with an image model on this computer and keeps the pictures with the song. [Artwork](APP.md#artwork) describes the models and what they need.
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture --engines                             # installed and newest sd.cpp versions
+acemusic picture --engine master-1288-addada6          # switch, installing it if needed
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
+```
+
+Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. `--video` makes [video clips](APP.md#video-clips-made-by-a-model) with a video model instead, wide unless you say otherwise; `--from NAME` sets pictures of the song in motion. With `--model` an [online model](APP.md#video-models-of-an-online-service) such as `seedance-26-flash` makes them, once a provider's key is entered in **Settings** › **Providers** or set where the service starts, and charges your account; `--seconds` sets the length of a clip and `--last NAME` the picture it ends with. A clip described with `--scene` and no `--style` is made from your words alone. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
+
+## Music videos
+
+`video` makes a music video of a finished song, drawn from its sound, as on the page. [Music videos](APP.md#music-videos) describes the themes.
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
+```
+
+Without `--themes`, it uses the cuts you made on the page, or chooses themes. Chrome, Edge, Chromium or Brave draws the video without a window; when none of them is installed, your usual browser opens and has to stay open until the video is done.
+
 ## The service
 
 One service holds the models for the command, the page and the desktop app. A command that needs it starts it in the background.
@@ -301,11 +333,15 @@ Recommended (Apple Max and Ultra class)
 | `--models DIR` | Folder to download into; it is remembered as the models folder |
 | `--source huggingface\|modelscope\|auto` | Where to download from. `auto` uses Hugging Face when it answers, else ModelScope. |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | Another language-model precision than the one chosen for this GPU |
+| `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | The music model to download; `flash` unless given |
+| `--sheetsage2` | Also download SheetSage2 and MERT for [covers](COVER.md) (non-commercial license) |
 | `--dry-run` | Show what would be downloaded and stop |
 
 A download that is interrupted continues where it stopped when the command is run again.
 
 `acemusic setup` prepares the Python environment the models run in. `--with-drafter` also prepares the draft model that speeds up the language model on NVIDIA GPUs. Developers who manage their own environment set `ACEMUSIC_PYTHON` to its interpreter instead.
+
+`acemusic update` asks GitHub whether a newer release is published and prints how to install it. It installs nothing itself.
 
 ## Measure speed
 
@@ -353,6 +389,8 @@ Keep the `id` and use it in later commands. Save audio with `-o` when you read J
 
 The output contracts, in full, are in [CLI workflows](../skills/acemusic/references/workflows.md). The repository also carries an [agent skill](../skills/acemusic/SKILL.md) that teaches a coding agent these commands.
 
+In **Settings** › **AI assistants**, one click gives this skill to ChatGPT, Claude, Cursor or Gemini CLI. `acemusic mcp` serves the same commands as tools to assistants that support MCP.
+
 ## Without the service
 
 `python -m acemusic.generate` makes one song in one process, without the service. It is for development: the models load for that song and are gone when it ends. It takes the backend options of `acemusic serve`.
@@ -375,6 +413,13 @@ The output contracts, in full, are in [CLI workflows](../skills/acemusic/referen
 | `ACEMUSIC_MODEL_REPOSITORY` | Another model repository for `download` |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | Access token and mirror for the two hubs |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | The score converters |
+| `ACEMUSIC_AUDIOCPP_SERVER` | Absolute path of your own [audio.cpp](AUDIOCPP.md) server program; used instead of the installed versions |
+| `ACEMUSIC_SD_CLI` | Path of your own `sd-cli` program for [artwork](SDCPP.md); used instead of the installed versions |
+| `ACEMUSIC_ALLOWED_HOSTS` | Host names, separated by commas, that the service also answers to, for a reverse proxy; read when the service starts |
+| `ACEMUSIC_AUDIO_IPC` | `file` passes audio between the model processes in files instead of shared memory; for a computer where shared memory causes trouble |
+| `ACEMUSIC_LOG_LEVEL` | How much the model processes log: `DEBUG`, `INFO` (default), `WARNING` or `ERROR` |
+| `ACEMUSIC_UPDATE_URL` | Address of another update manifest, for a mirror or a test |
+| `ACEMUSIC_INSTALL_DIR`, `ACEMUSIC_RELEASE_BASE_URL` | For the [install scripts](INSTALL.md): the folder to install into, and the address to download the release files from |
 | `ACEMUSIC_LOW_VRAM`, `ACEMUSIC_SPLIT_VOCAB`, `ACEMUSIC_DECODER_HALF`, `ACEMUSIC_AUDIO_VRAM_GIB`, `ACEMUSIC_AUTO_CONFIG` | Memory switches of the NVIDIA runtime; see the [service guide](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu) |
 | `NO_COLOR` | Any value turns colours off |
 

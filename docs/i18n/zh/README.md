@@ -7,6 +7,7 @@
     <a href="https://huggingface.co/spaces/ACE-Music/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/Hugging%20Face-Space-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face Space"></a>
     <a href="https://modelscope.cn/models/acemusic/ACE-Music-V1-Flash"><img src="https://img.shields.io/badge/ModelScope-model-624AFF?logo=modelscope&logoColor=white" alt="ModelScope"></a>
     <a href="https://acemusic.ai/acemusic-v1-flash/"><img src="https://img.shields.io/badge/Project-page-2EA44F" alt="项目页面"></a>
+    <a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><img src="https://img.shields.io/badge/Docs-guide-EA580C" alt="帮助文档"></a>
     <a href="https://discord.gg/PeWDxrkdj7"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -28,14 +29,22 @@
 </p>
 
 <p align="center">
-  <img src="../../images/app-page.gif" alt="用 Flash 从描述和歌词开始，调整速度、查看乐谱并导出 MP3" width="100%">
+  <img src="../../images/app-page.webp" alt="写好描述和歌词，点击生成，歌还没写完就能开始听，还能看到乐谱" width="100%">
 </p>
 
-<p align="center"><a href="docs/APP.md#make-a-song">Flash 创作教程</a> · <a href="docs/APP.md#the-score">编辑乐谱</a> · <a href="docs/APP.md#cover-a-song">翻唱歌曲</a></p>
+<p align="center">
+  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="分轨工作室：一首歌拆成的分轨排在同一条时间线上，下方钢琴卷帘打开了贝斯的音符" width="32%"></a>
+  <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="32%"></a>
+  <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="32%"></a>
+</p>
+
+<p align="center">📖 更多功能和使用教程见：<a href="https://ace-music.github.io/ACE-Music-V1-Flash/zh/"><b>帮助文档</b></a></p>
 
 <a id="models"></a>
 
 桌面应用在同一创作页支持[歌曲、语音和音效等多种音频模型](docs/MODELS.md)。
+
+<a id="what-flash-can-do"></a>
 
 ### Flash 的主要功能
 
@@ -43,11 +52,12 @@
 - ⚡ **边生成边听。** RTX 5090 上 4.4 秒、M5 Max 上 10.7 秒就能听到首段音频；一首 3 分 40 秒的歌只需 55 秒就能生成完毕。
 - 💻 **你的电脑就够用。** 支持 Apple 芯片（Apple silicon）、NVIDIA、AMD、Vulkan 或 CPU，最低可在配备 8 GB 显存的笔记本 GPU 上运行。
 - 🎼 **乐谱由你修改。** Flash 可以先用 ABC 记谱法写出旋律和和弦，再按你的修改生成音乐，也能翻唱你提供的歌曲。可以只升降人声八度，也可以给整份乐谱移调。
-- 🎚️ **分轨、MIDI 与新音色。** 用 audio.cpp 模型把任何歌曲（自己生成的或上传的）拆成人声、鼓、贝斯等分轨。分轨工作室可以播放、独奏、静音每条轨，把它识别为 MIDI，在同一伴奏上给人声换一个音色或换上新歌词，并把结果另存为新歌曲。见[分轨工作室说明](docs/APP.md#the-studio)。
+- 🎚️ **分轨、MIDI 与新音色。** 用 audio.cpp 模型把任何歌曲（自己生成的或上传的）拆成人声、鼓、贝斯等分轨。见[分轨工作室说明](docs/APP.md#the-studio)。
+- 📻 **Spin。** 一首接一首地写新歌，边听边改曲风、乐器、氛围、人声或歌词。见 [Spin 说明](docs/APP.md#spin-new-songs-one-after-another)。
+- 🖼️ **封面。** 用 39 个图像模型中的任意一个，在自己的电脑上为歌曲画封面。见[封面](docs/APP.md#artwork)。
+- 🎬 **音乐视频。** 41 个主题，画面根据歌曲本身绘制，也可以用本机或在线服务的视频模型生成片段，可保存为 16:9、9:16 或 1:1 的 MP4。见[音乐视频](docs/APP.md#music-videos)。
 - 🎛️ **Plan · JSON** 生成音频前可先预览 Plan，修改描述、语言、速度、调性、拍号和时长。也可以把创作参数保存为 JSON，之后再导入。
 - 🧰 **一个程序，多种用法。** `acemusic` 既是桌面应用、网页和命令行工具，也提供带 HTTP API 的后台服务和智能体技能。
-
-<p align="center"><img src="../../images/studio-page.png" alt="分轨工作室：一首歌拆成的分轨排在同一条时间线上，下方钢琴卷帘打开了贝斯的音符" width="100%"></p>
 
 <a id="install"></a>
 
@@ -105,6 +115,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
   <img src="../../images/speed-light.svg" alt="十一台电脑的首段音频耗时和实时因子；所有电脑的生成速度均快于播放速度" width="100%">
 </picture>
 
+- **综合。** 在 WildSongBench 上，Flash 的首段音频是开放权重模型中最快的，综合指数也最高：83.28，即按 YuE2 论文的方法算出的质量指数与文本对齐指数的平均值。只有 Mureka 9 得分更高（83.94），但它需要 16 秒才能出声。计算所用的数据见[评测结果](docs/RESULTS.md#quality-and-speed-overview)。
 - **质量。** 在 YuE2 论文采用的 WildSongBench 基准上，Flash 的 SongBench 得分在开放权重模型中最高，为 6.582，高于 YuE2 的 6.494。
 - **控制。** Flash 的提示词遵循度也最高：Q3O 得分为 4.791。Q3O 使用 Qwen3-Omni 评估每首歌与描述的匹配程度。YuE2 论文表格列出的所有系统中，无论是在线服务还是开放模型，都没有更高的得分。
 - **速度。** 所有实测电脑的歌曲生成速度都快于播放速度，从 RTX 5090 上的 8 倍速到 16 GB Radeon 上的 1.2 倍速。
@@ -115,7 +126,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 
 ## 架构
 
-**循环 Transformer。** 语言模型基于 Qwen3.5 2B，将 24 层按 32 层来运行。中间 8 层组成核心，每生成一个 token，核心默认运行两遍。同一份权重支持运行一遍、两遍或三遍。每次进入核心前，一个小型循环步骤会将核心即将读取的输入与上一遍保留的状态融合，让第二遍在第一遍的基础上继续细化。这样，Flash 用较小模型的权重规模和内存占用，就能达到较大模型的深度，因此可以在笔记本电脑上运行。
+**循环 Transformer。** 语言模型基于 Qwen3.5 2B，将 24 层按 32 层来运行，采用 [Towards Looped Models Done Right](https://arxiv.org/abs/2610.23036) 的“入口层–循环核心–出口层”结构。中间 8 层是循环核心，每生成一个 token 默认运行两遍。同一份权重支持运行一遍、两遍或三遍。每一遍开始前，一次输入写入会把入口层的输出混入上一遍保留的状态，让第二遍在第一遍的基础上继续细化。这样，Flash 用较小模型的权重规模和内存占用，就能达到较大模型的深度，因此可以在笔记本电脑上运行。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../images/loop-dark.svg">
@@ -158,9 +169,12 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 | `acemusic examples` | 查看涵盖 30 种语言的 200 条示例提示词；用 `run --example ID` 选择一条生成歌曲 |
 | `acemusic list` / `show SONG` | 查看曲库，以及一首歌的构思、歌词和乐谱 |
 | `acemusic retake SONG --at 30` | 保留前 30 秒，重新生成后续部分 |
-| `acemusic export SONG -o song.mp3` | 将歌曲保存为 FLAC、MP3 或 WAV |
+| `acemusic export SONG -o song.mp3` | 将歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）或 Opus |
+| `acemusic separate SONG -o stems/` | 用已安装的 audio.cpp 模型将歌曲分离为分轨 |
+| `acemusic picture SONG` | 用已安装的图像模型为歌曲画封面 |
 | `acemusic service start` / `stop` | 在后台加载模型，或释放模型 |
 | `acemusic profile` | 为这台电脑测速 |
+| `acemusic update` | 检查是否发布了新版本 |
 
 编程智能体可以通过随附的技能 [skills/acemusic](skills/acemusic/guide.md) 安装并调用 `acemusic`：
 
@@ -170,17 +184,22 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 在 Claude Code 中：先运行 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`，再运行 `/plugin install acemusic@acemusic`。在 Gemini 中：运行 `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`。
 
+在应用里，打开 **设置** › **AI 助手**，点一下就能为 ChatGPT、Claude、Cursor 和 Gemini CLI 装好。
+
 <a id="docs"></a>
 
 ## 文档
 
+这些文档也有[网页版](https://ace-music.github.io/ACE-Music-V1-Flash/zh/)，浏览和搜索更方便。
+
 | 文档 | 内容 |
 | --- | --- |
 | [安装与模型](docs/INSTALL.md) | 各类电脑与精度选项、8 GB 模式、从源码安装、模型存放位置 |
-| [可选的 audio.cpp 后端](docs/AUDIOCPP.md) | 按任务使用本地 GGUF 模型，安装、更新和回退推理后端 |
+| [可选的 audio.cpp 后端](docs/AUDIOCPP.md) | 用于音乐、语音和音效的本地 GGUF 模型，以及后端版本的选择和回退 |
+| [用 sd.cpp 运行图像模型](docs/SDCPP.md) | 画封面的模型、自己的权重，引擎的更新和回退 |
 | [摩尔线程 GPU](docs/MUSA.md) | 手动准备 MUSA 环境：PyTorch、vLLM 与 MATE，以及这张卡支持的精度 |
 | [命令行](docs/CLI.md)与[命令参考](skills/acemusic/references/cli.md) | 按任务介绍所有命令，并列出全部选项 |
-| [应用指南](docs/APP.md)与[桌面客户端](docs/desktop.md) | 网页和桌面应用：生成、编辑和翻唱歌曲，以及曲库和设置 |
+| [应用指南](docs/APP.md)与[桌面客户端](docs/desktop.md) | 网页和桌面应用：生成、编辑和翻唱歌曲，Spin、分轨工作室、封面、音乐视频、曲库和设置 |
 | [HTTP API](docs/API.md) | 服务接受的所有请求及示例 |
 | [翻唱](docs/COVER.md) | 跟随原曲音频或 ABC 乐谱翻唱 |
 | [提示词写法](docs/PROMPTING.md) | 描述和歌词怎么写，以及可以直接指定、优先于文字的参数 |
@@ -214,6 +233,8 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 ```
 
 Flash 基于循环 Transformer、Qwen3.5、DSpark、YuE2、εar-VAE2、SheetSage2、ACE-Step 1.5 等工作构建，详见[致谢与第三方代码](docs/ACKNOWLEDGEMENTS.md)。
+
+<a id="star-history"></a>
 
 ## Star 趋势
 

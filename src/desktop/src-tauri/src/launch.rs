@@ -59,6 +59,9 @@ pub struct Launcher {
     pub started: Mutex<Option<u32>>,
     /// The model folder a slow start is judged by; None reads the saved settings.
     pub models: Option<PathBuf>,
+    /// Asks whether a running service of another build should give way to this one's.
+    /// None keeps it, as for an address the user named.
+    pub replace: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 }
 
 pub fn service_url(value: &str) -> Result<Url> {
@@ -100,7 +103,28 @@ impl Launcher {
             cli,
             started: Mutex::new(None),
             models: None,
+            replace: None,
         })
+    }
+
+    /// Whether the running service was built from other sources than this client. It serves
+    /// its own page, so an earlier version left running would be shown in the new window.
+    /// A service too old to name its build is another one; no answer is not.
+    fn other_build(&self) -> bool {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(5)))
+            .http_status_as_error(false)
+            .proxy(None)
+            .build()
+            .into();
+        let Ok(address) = self.url.join("api/identity") else {
+            return false;
+        };
+        let Ok(mut response) = agent.get(address.as_str()).call() else {
+            return false;
+        };
+        let identity: Value = response.body_mut().read_json().unwrap_or_default();
+        identity["build"] != acemusic::address::BUILD
     }
 
     pub fn line(&self, text: &str) {
@@ -208,14 +232,26 @@ impl Launcher {
             .as_ref()
             .is_some_and(|info| info["readiness"] != "failed")
         {
-            self.line("Connected to the running service; reusing its models.");
-            self.progress.lock().unwrap().ready = true;
-            return Ok(());
+            let replace = self
+                .replace
+                .as_ref()
+                .is_some_and(|agreed| self.other_build() && agreed());
+            if !replace {
+                self.line("Connected to the running service; reusing its models.");
+                self.progress.lock().unwrap().ready = true;
+                return Ok(());
+            }
         }
         if !self.cli.is_file() {
             bail!("Missing bundled acemusic program. Build the CLI before the desktop client.");
         }
-        if running.is_some() {
+        if running
+            .as_ref()
+            .is_some_and(|info| info["readiness"] != "failed")
+        {
+            self.line("Another version's service is running; restarting with this version…");
+            self.stop()?;
+        } else if running.is_some() {
             // Its model processes ended (for example, one was closed in Task Manager) or its
             // warmup failed. It cannot load the models again by itself but keeps the port,
             // so stop it through its own shutdown path and start a fresh one.
@@ -426,6 +462,7 @@ pub fn onboarding(running: bool) -> Value {
         "version": acemusic::update::CURRENT,
         "audio_models": crate::audio_models::cards(),
         "rankings_date": crate::audio_catalog::rankings_date(),
+        "pictures": acemusic::pictures::cards(),
         "audio_pin": acemusic::audio_install::PIN,
         "saved_engine": crate::audio_models::saved_engine(&settings),
         "hardware": hardware,
@@ -580,6 +617,7 @@ mod tests {
             cli: PathBuf::from("/missing-fixture-cli"),
             started: Mutex::new(None),
             models: None,
+            replace: None,
         })
     }
 
@@ -608,6 +646,7 @@ mod tests {
             cli,
             started: Mutex::new(None),
             models: None,
+            replace: None,
         };
         let drain = Duration::from_millis(3600);
         let server = thread::spawn(move || {
@@ -656,6 +695,67 @@ mod tests {
         // A service found running belongs to whoever started it: closing leaves it alone.
         assert!(launcher.started.lock().unwrap().is_none());
         assert!(!launcher.owns_service());
+    }
+
+    /// A service that answers every request, naming the build it was made from.
+    fn service_of(identity: String) -> Launcher {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                if read == 0 {
+                    continue;
+                }
+                let body = if request.starts_with(b"GET /api/identity ") {
+                    identity.as_str()
+                } else {
+                    r#"{"readiness":"ready"}"#
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        Launcher {
+            progress: Mutex::new(Progress::default()),
+            url: format!("http://{address}/").parse().unwrap(),
+            cli: PathBuf::from("/missing-fixture-cli"),
+            started: Mutex::new(None),
+            models: None,
+            replace: None,
+        }
+    }
+
+    #[test]
+    fn a_service_of_another_version_gives_way_only_when_the_user_agrees() {
+        let same = format!(r#"{{"build":"{}"}}"#, acemusic::address::BUILD);
+        let earlier = r#"{"service":"acemusic","version":"0.3.4"}"#.to_owned();
+        let prepare = |identity: &str, agree: Option<bool>| {
+            let asked = Arc::new(Mutex::new(0));
+            let mut launcher = service_of(identity.to_owned());
+            if let Some(agree) = agree {
+                let asked = Arc::clone(&asked);
+                launcher.replace = Some(Box::new(move || {
+                    *asked.lock().unwrap() += 1;
+                    agree
+                }));
+            }
+            let result = Arc::new(launcher).prepare();
+            let asked = *asked.lock().unwrap();
+            (result.is_ok(), asked)
+        };
+        // The same build is used without a question.
+        assert_eq!(prepare(&same, Some(true)), (true, 0));
+        assert_eq!(prepare(&earlier, Some(false)), (true, 1));
+        // An address the user named is kept as it is.
+        assert_eq!(prepare(&earlier, None), (true, 0));
+        // Agreed: it is not reused. The fixture has no CLI to restart it with.
+        assert_eq!(prepare(&earlier, Some(true)), (false, 1));
     }
 
     #[test]
@@ -730,6 +830,7 @@ mod tests {
                 PathBuf::from(std::env::var_os("HOME").unwrap())
                     .join("Downloads/ace_music_weights"),
             ),
+            replace: None,
         });
         let waiting = Arc::clone(&launcher);
         let worker = thread::spawn(move || waiting.prepare());
@@ -763,6 +864,7 @@ mod tests {
             cli: PathBuf::from("/missing-fixture-cli"),
             started: Mutex::new(None),
             models: None,
+            replace: None,
         };
         assert!(!launcher.probe().unwrap());
     }

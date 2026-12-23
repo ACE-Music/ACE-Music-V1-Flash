@@ -150,7 +150,10 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
 fn setup_target(url: &tauri::Url) -> String {
     let choices: HashMap<_, _> = url.query_pairs().into_owned().collect();
     if let Some(task) = choices.get("task")
-        && matches!(task.as_str(), "music" | "tts" | "sfx" | "studio")
+        && matches!(
+            task.as_str(),
+            "music" | "tts" | "sfx" | "studio" | "picture" | "clip"
+        )
     {
         return format!("?task={task}#models");
     }
@@ -270,6 +273,12 @@ fn inspect_models(
             .and_then(acemusic::plan::Precision::parse),
     ));
     result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    result["pictures"] = serde_json::json!(
+        [false, true]
+            .map(|video| acemusic::pictures::installed(root, video))
+            .concat()
+    );
+    result["picture_engine_ready"] = serde_json::json!(acemusic::pictures::engine().is_some());
     result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
     Ok(result)
 }
@@ -417,7 +426,23 @@ fn main() {
             stop_download
         ])
         .setup(|app| {
-            let launcher = Arc::new(Launcher::new()?);
+            let mut launcher = Launcher::new()?;
+            // A service at an address the user named is the one they want.
+            if std::env::var_os("ACEMUSIC_HOST").is_none() {
+                let app = app.handle().clone();
+                launcher.replace = Some(Box::new(move || {
+                    let words = app.state::<Current>();
+                    app.dialog()
+                        .message(words.text("other_version", ""))
+                        .title("ACE Music")
+                        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                            words.text("other_version_restart", ""),
+                            words.text("other_version_keep", ""),
+                        ))
+                        .blocking_show()
+                }));
+            }
+            let launcher = Arc::new(launcher);
             let origin = launcher.url.origin();
             app.manage(launcher);
             app.manage(download::LastDownload::default());
@@ -614,4 +639,28 @@ fn main() {
                 update::install_on_exit(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::setup_target;
+
+    #[test]
+    fn setup_opens_on_the_kind_of_model_the_page_asked_for() {
+        let target = |query: &str| {
+            setup_target(
+                &format!("http://127.0.0.1/__desktop/setup{query}")
+                    .parse()
+                    .unwrap(),
+            )
+        };
+        for task in ["music", "tts", "sfx", "studio", "picture", "clip"] {
+            assert_eq!(
+                target(&format!("?task={task}")),
+                format!("?task={task}#models")
+            );
+        }
+        assert_eq!(target("?task=other"), "#models");
+        assert_eq!(target(""), "#models");
+    }
 }

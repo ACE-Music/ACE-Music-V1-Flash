@@ -11,7 +11,7 @@
 ## 품질과 속도 개요
 
 <p align="center">
-  <img src="../../../images/overview.png" alt="품질과 속도 개요" width="80%">
+  <img src="../../../images/overview.png" alt="11개 시스템의 WildSongBench 종합 지수와 첫 오디오까지 걸린 시간: Flash가 가장 빠르며, Mureka 9를 제외한 모든 시스템은 Flash보다 느리고 점수도 낮습니다" width="80%">
 </p>
 
 11개 시스템의 WildSongBench 종합 지수와 첫 오디오가 나오기까지 걸리는 시간을 비교했습니다. YuE2 부록 A.4에 따라 논문 표 1과 2에 있는 15개 시스템의 평균과 모집단 표준편차로 각 지표를 표준화했습니다. 품질은 SongBench 평균과 SongEval 평균의 z 점수를 2 대 1로 가중 평균하고, 일치도는 MuQ-MuLan, AllMusicCaps, Q3O의 z 점수를 평균합니다. Flash와 YuE2를 포함해 두 지수를 각각 10~90으로 환산한 후 평균을 내어 종합 지수를 구합니다. Flash는 지표마다 실측한 8개 설정 중 최고값을, YuE2는 공개된 기본 VAE로 측정한 값을 사용했습니다. 요청당 약 180초 길이의 한 곡을 생성하며 모델 로딩 시간은 제외합니다. 곡 전체를 한 번에 반환하는 시스템은 생성이 끝나야 재생할 수 있습니다.

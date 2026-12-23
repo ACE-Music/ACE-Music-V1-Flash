@@ -30,6 +30,7 @@ function element() {
 function page(api) {
   const elements = new Map();
   const ctx = vm.createContext({
+    knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
     player: {
@@ -239,7 +240,7 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
     changeLibrary(action, { id }) { deleted.push([action, id]); },
   });
@@ -270,7 +271,7 @@ test('a finished song is deleted from its library row; one being made has no del
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
     changeLibrary(action, { id }) { deleted.push([action, id]); },
   });
@@ -495,6 +496,10 @@ test('plan inputs and LoRA round-trip by identity, without accepting a local pat
   const legacy = {...file, runtime:{model:'flash'}};
   assert.equal(read(legacy).seed,9);
   assert.throws(() => read(legacy,lora), /inputs.remove_lora/);
+  const both = ctx.generationInputFile({...options, lora, dit_lora:{...lora, name:'Tape'}});
+  const readBoth = (a, b) => ctx.readGenerationInputFile(JSON.stringify(both), a, b);
+  assert.equal(readBoth(lora, lora).seed, 9);
+  assert.throws(() => readBoth(lora), /inputs.lora/);
   for (const bad of [{language:'English'}, {plan_caption:'N/A'}, {plan_caption:'</think>'},
     {plan_caption_prompt:'false'}, {plan_caption:undefined}, {keyscale:'C\nbpm: 90'}]) {
     assert.throws(() => read({...legacy,options:{...options,...bad}}), /inputs.invalid/);
@@ -575,7 +580,7 @@ test('the reference slot uploads a chosen audio file for browsers without drag &
       return elements.get(id);
     },
     t: (key, values) => key === 'library.uploading' ? `uploading ${values.name}` : key,
-    serverText: String, workspace: 'default', loadHistory() { refreshed++; },
+    serverText: String, workspace: 'default', ownWorkspace: () => 'default', loadHistory() { refreshed++; },
     setReference(song) { references.push(song); },
     fetch: async (url, init) => {
       requests.push([url, init.headers['X-Filename']]);
@@ -608,7 +613,7 @@ test('a WAV dropped on Reference uploads once, leaving library songs and inputs 
   const listeners = {}, requests = [], references = [];
   ctx.$('reference').addEventListener = (type, fn) => { listeners[type] = fn; };
   Object.assign(ctx, {
-    SONG_TYPE: 'application/x-ace-song', workspace: 'My workspace',
+    SONG_TYPE: 'application/x-ace-song', workspace: 'My workspace', ownWorkspace: () => 'My workspace',
     setReference: song => references.push(song.id),
     fetch: async (url, init) => {
       requests.push([url, init.body, init.headers['X-Workspace']]);
@@ -838,7 +843,7 @@ test('a library row shows the song\'s comment under its facts', async () => {
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
   });
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
@@ -849,4 +854,29 @@ test('a library row shows the song\'s comment under its facts', async () => {
     return open.children.find(child => child.className === 'song-note')?.textContent;
   });
   assert.deepEqual(notes, ['Keep the bridge', undefined]);
+});
+
+test('pictures and films stand in the library beside the songs, without a player or a selection of their own', async () => {
+  const shown = [], ctx = page(async url => {
+    assert.match(url, /media=1&kind=image&model=flux/);
+    return json({ models: [{ key: 'flux', name: 'FLUX' }], sessions: [
+      { media: 'image', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, caption: 'A boat', updated: 2, model_name: 'FLUX', pictures: [{ name: 'p', url: '/p.jpg' }, { name: 'q', url: '/q.jpg' }] },
+      { media: 'video', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, bytes: 2_500_000, updated: 1 },
+      { media: 'video', title: 'Harbour', song: { id: 'A', cover: '/a.png' }, caption: 'A boat', updated: 0, model_name: 'FastWan', pictures: [{ name: 'c', url: '/c.webm' }] },
+    ] });
+  });
+  Object.assign(ctx, {
+    document: { createElement: element }, URLSearchParams, language: 'en', workspace: '', playlist: '', sort: 'liked',
+    ICON: { play: '' }, THUMB: '', neighbour() {}, libraryKind: 'image', libraryModel: 'flux', showModelFilter: models => shown.push(...models),
+  });
+  vm.runInContext(section('/** Drawn pictures or clips', 'function showMedia(') + section('let historyTimer,', '$("history-query").oninput'), ctx);
+  await ctx.loadHistory();
+  const rows = ctx.$('history-list').children;
+  assert.deepEqual(rows.map(row => row.dataset.media), ['image', 'video', 'video']);
+  assert.equal(rows[0].children[0].children[0].src, '/p.jpg');
+  assert.match(rows[2].children[0].children[0].src, /^\/c\.webm/, 'a clip shows itself, a film its song');
+  assert.match(rows[0].children[1].children[2].children[0].textContent, /× 2$/);
+  assert.match(rows[1].children[1].children[2].children[1] || '', /2\.5 MB/);
+  assert.ok(rows.every(row => !row.dataset.session), 'next and previous go over songs only');
+  assert.equal(shown[0].key, 'flux');
 });

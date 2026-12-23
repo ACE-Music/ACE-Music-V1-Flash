@@ -19,6 +19,8 @@
 - [暂停、继续、停止、重新生成](#pause-continue-stop-regenerate)
 - [翻唱](#covers)
 - [分轨](#stems)
+- [封面](#artwork)
+- [音乐视频](#music-videos)
 - [服务](#the-service)
 - [模型与本机配置](#models-and-this-computer)
 - [测速](#measure-speed)
@@ -56,11 +58,11 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | 音频输出位置 | 命令 |
 | --- | --- |
 | 文件 | `acemusic run "…" -o song.flac` |
-| 其他格式 | `-o song.mp3`、`-o song.wav`，或 `--format mp3` |
+| 其他格式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`，或 `--format mp3` |
 | 管道或重定向 | `acemusic run "…" > song.flac`，或 `-o -` |
-| 仅保存在曲库中 | 在终端中运行 `run` 时，不加 `-o` 会将歌曲保存在曲库中；之后可用 `export` 保存到文件 |
+| 当前文件夹 | 在终端中运行 `run` 时不加 `-o`，会将歌曲保存为以标题命名的 FLAC 文件 |
 
-歌曲完成后才会写出音频。要边生成边听，打开网页（`acemusic ps` 会输出地址），然后点击播放。
+每首歌也都会保存在曲库中。歌曲完成后才会写出音频。要边生成边听，打开网页（`acemusic ps` 会输出地址），然后点击播放。
 
 在 `run` 运行期间按 Ctrl-C 会停止生成这首歌，服务仍会继续运行。已生成的部分保留在曲库中。
 
@@ -107,7 +109,7 @@ acemusic run "warm R&B, female vocal" --lyrics-file words.txt --seed 42 --plan s
 
 | 选项 | 含义 |
 | --- | --- |
-| `acemusic plan … -o FILE` | 只写出计划，每行一个 `字段: 值`。它仍会在曲库中添加一个没有音频的条目。带 `--score` 或 `--cover` 时也会读取该乐谱。 |
+| `acemusic plan … -o FILE` | 只写出计划，每行一个 `field: value`（字段: 值）。它仍会在曲库中添加一个没有音频的条目。带 `--score` 或 `--cover` 时也会读取该乐谱。 |
 | `acemusic plan --from ID` | 写出已有歌曲的计划，不生成任何内容。 |
 | `--plan FILE` | 固定文件中的字段。删除某一行即可让模型自行决定该字段；以 `#` 开头的行是注释。同时给出 `--duration` 时，它优先于文件中的值。 |
 | `--plan-caption TEXT`, `--plan-caption-file FILE` | 只替换计划中的描述。不能与自带描述的 `--plan` 同时使用。 |
@@ -181,7 +183,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` 将曲库中的歌曲保存为 FLAC、MP3 或 WAV 文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
+`export` 将曲库中的歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）或 Opus 文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。除 Mac 外，AAC 需要 FFmpeg。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
 
 <a id="scores"></a>
 
@@ -262,6 +264,40 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 
 只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；使用 `--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，原有分轨会保留。`--json` 输出分轨、段落和耗时。网页的[分轨工作室](APP.md#the-studio)打开的是同一组分轨。
 
+<a id="artwork"></a>
+
+## 封面
+
+`picture` 用这台电脑上的画图模型为曲库中的歌曲画封面，图片随歌曲保存。模型和要求见[封面](APP.md#artwork)。
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture --engines                             # installed and newest sd.cpp versions
+acemusic picture --engine master-1288-addada6          # switch, installing it if needed
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+acemusic picture --install fastwan-5b                  # download a video model
+acemusic picture 71e7e6b0 --video --count 4            # make four video clips
+```
+
+不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。`--video` 改用视频模型生成[视频片段](APP.md#video-clips-made-by-a-model)，不指定比例时为横屏；`--from 名称` 让这首歌的图片动起来。在 **设置** › **Provider** 里填好 Key，或在启动服务的环境里设置后，可以用 `--model` 指定[在线模型](APP.md#video-models-of-an-online-service)，例如 `seedance-26-flash`，费用记在你的账户上；`--seconds` 设定每段时长，`--last 名称` 指定结尾的图片。只写 `--scene`、不写 `--style` 时，片段完全按你写的内容生成。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
+
+<a id="music-videos"></a>
+
+## 音乐视频
+
+`video` 为已完成的歌曲制作音乐视频，画面根据声音绘制，和网页里一样。主题介绍见[音乐视频](APP.md#music-videos)。
+
+```sh
+acemusic video --list                                  # the themes
+acemusic video 71e7e6b0 -o song.mp4                    # the whole song, 1080p
+acemusic video 71e7e6b0 --themes aurora,rhythm --ratio 9:16 --length 30
+acemusic video 71e7e6b0 --clips                        # filled with the song's video clips
+```
+
+不加 `--themes` 时，会使用你在网页上剪好的版本；没有剪过就自动选主题。视频由 Chrome、Edge、Chromium 或 Brave 在后台绘制，不会弹出窗口；如果都没有安装，会打开你常用的浏览器，请等视频做完再关闭。
+
 <a id="the-service"></a>
 
 ## 服务
@@ -329,11 +365,15 @@ Recommended (Apple Max and Ultra class)
 | `--models DIR` | 下载目标文件夹；程序会将其记为模型文件夹 |
 | `--source huggingface\|modelscope\|auto` | 下载来源。设为 `auto` 时，优先使用能正常响应的 Hugging Face，否则使用 ModelScope。 |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | 指定其他语言模型精度，替代为当前 GPU 自动选择的精度 |
+| `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | 要下载的音乐模型；未指定时为 `flash` |
+| `--sheetsage2` | 同时下载[翻唱](COVER.md)所需的 SheetSage2 和 MERT（非商用许可） |
 | `--dry-run` | 显示将要下载的内容后退出 |
 
 下载中断后，再次运行命令会从中断处继续。
 
 `acemusic setup` 准备模型运行所需的 Python 环境。加上 `--with-drafter` 还会准备草稿模型，用于加速 NVIDIA GPU 上的语言模型。自行管理环境的开发者可将 `ACEMUSIC_PYTHON` 设为自己环境中的 Python 解释器路径。
+
+`acemusic update` 会向 GitHub 查询是否发布了新版本，并显示安装方法。它自身不会安装任何内容。
 
 <a id="measure-speed"></a>
 
@@ -385,6 +425,8 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 
 完整的输出约定见 [CLI 工作流](../skills/acemusic/references/workflows.md)。仓库还提供了[智能体技能](../skills/acemusic/guide.md)，帮助编程智能体使用这些命令。
 
+在 **设置** › **AI 助手** 里，点一下就能把这个 skill 交给 ChatGPT、Claude、Cursor 或 Gemini CLI。`acemusic mcp` 会把同样的命令作为工具提供给支持 MCP 的助手。
+
 <a id="without-the-service"></a>
 
 ## 不使用服务
@@ -411,6 +453,13 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_MODEL_REPOSITORY` | 为 `download` 指定其他模型仓库 |
 | `HF_TOKEN`、`HF_ENDPOINT`、`MODELSCOPE_API_TOKEN`、`MODELSCOPE_DOMAIN` | 两个模型平台的访问令牌和镜像地址 |
 | `ACEMUSIC_ABC2MIDI`、`ACEMUSIC_ABC2XML` | 乐谱转换工具 |
+| `ACEMUSIC_AUDIOCPP_SERVER` | 你自己的 [audio.cpp](AUDIOCPP.md) 服务器程序的绝对路径；设置后不使用已安装的版本 |
+| `ACEMUSIC_SD_CLI` | 你自己的 `sd-cli` 程序的路径，用于[画封面](SDCPP.md)；设置后不使用已安装的版本 |
+| `ACEMUSIC_ALLOWED_HOSTS` | 服务额外接受的主机名，用逗号分隔，供反向代理使用；在服务启动时读取 |
+| `ACEMUSIC_AUDIO_IPC` | 设为 `file` 时，模型进程之间用文件传递音频，不用共享内存；适用于共享内存有问题的电脑 |
+| `ACEMUSIC_LOG_LEVEL` | 模型进程的日志详细程度：`DEBUG`、`INFO`（默认）、`WARNING` 或 `ERROR` |
+| `ACEMUSIC_UPDATE_URL` | 其他更新清单的地址，用于镜像或测试 |
+| `ACEMUSIC_INSTALL_DIR`、`ACEMUSIC_RELEASE_BASE_URL` | 供[安装脚本](INSTALL.md)使用：安装目标文件夹，以及下载发布文件的地址 |
 | `ACEMUSIC_LOW_VRAM`、`ACEMUSIC_SPLIT_VOCAB`、`ACEMUSIC_DECODER_HALF`、`ACEMUSIC_AUDIO_VRAM_GIB`、`ACEMUSIC_AUTO_CONFIG` | NVIDIA 运行时的内存相关开关；见[服务指南](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu) |
 | `NO_COLOR` | 设为任意值即可关闭彩色输出 |
 

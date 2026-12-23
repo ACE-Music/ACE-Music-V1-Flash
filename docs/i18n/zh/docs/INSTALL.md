@@ -24,7 +24,7 @@
 
 使用 NVIDIA GPU 时，服务会根据显存容量自动选择精度和内存相关开关；在 Apple 芯片上，服务会自动选择流式生成，或先写完整首歌再渲染。`acemusic hardware` 可查看所选配置，[服务指南](../skills/acemusic/references/service.md#launch-configuration-chosen-for-the-gpu)介绍了如何修改。
 
-服务根据平台选择后端：Apple 芯片使用 MLX，其他平台使用 PyTorch，环境中有 vLLM 时会使用 vLLM。`--backend` 和 `--lm-backend` 可覆盖自动选择。C++ 打包流程会构建 Metal、Vulkan 和 CPU 工作进程可执行文件。`--lm-backend transformers` 使用原版 Transformers 运行语言模型，可在 Transformers 支持的任何设备上运行（通过 `--lm-device` 指定，默认依次选择 `cuda`、`mps`、`cpu`），替代 vLLM 或 MLX；这是一个速度较慢、适用范围广的基线，保留了 Transformers 自身的注意力后端选择机制。`--lm-backend nanovllm` 使用手写的 Qwen3.5 主干实现，解码步骤由单个捕获的 HIP 图执行（预填充使用 AOTriton，解码使用读取当前缓存长度的 Triton 内核），加载时将线性层权重打包为 4 位（`--bits 8` 使舍入结果更接近 bfloat16，`--bits 16` 则保留 bfloat16）；在 ROCm 下的 AMD GPU 上，这是最快的选项，在相同权重位宽下速度为 llama.cpp 的 1.2×，并保持相同的采样方案。Windows 上没有适用于 AMD GPU 的 vLLM 构建，因此服务会固定使用 `--lm-backend nanovllm`，无需编译 C++ 或转换 GGUF；Linux 上则固定使用 `--lm-backend vllm`，即下文安装的 ROCm wheel 包。设置 `ACEMUSIC_AUTO_CONFIG=0` 后，所有配置都由你决定；你也仍可按需选择 `--lm-backend nanovllm` 或 `cpp`。自动配置命令 `acemusic setup` 安装的是 CUDA 环境，因此遇到 AMD GPU 时会停止，并提示需要准备的环境（见[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)）；该安装方式已使用 CPython 3.14 x64、`torch 2.14.0+rocm10.1.0` 和 `rocm-sdk-*` 10.1.0 wheel 包验证。测量结果见后端 README。
+服务根据平台选择后端：Apple 芯片使用 MLX，其他平台使用 PyTorch，环境中有 vLLM 时会使用 vLLM。`--backend` 和 `--lm-backend` 可覆盖自动选择。C++ 打包流程会构建 Metal、Vulkan 和 CPU 工作进程可执行文件。`--lm-backend transformers` 使用原版 Transformers 运行语言模型，可在 Transformers 支持的任何设备上运行（通过 `--lm-device` 指定，默认依次选择 `cuda`、`mps`、`cpu`），替代 vLLM 或 MLX；这是一个速度较慢、适用范围广的基线，保留了 Transformers 自身的注意力后端选择机制。`--lm-backend nanovllm` 使用手写的 Qwen3.5 主干实现，解码步骤由单个捕获的 HIP 图执行（预填充使用 AOTriton，解码使用读取当前缓存长度的 Triton 内核），加载时将线性层权重打包为 4 位（`--bits 8` 使舍入结果更接近 bfloat16，`--bits 16` 则保留 bfloat16）；在 ROCm 下的 AMD GPU 上，这是最快的选项，在相同权重位宽下速度为 llama.cpp 的 1.2×，并保持相同的采样方案。Windows 上没有适用于 AMD GPU 的 vLLM 构建，因此服务会固定使用 `--lm-backend nanovllm`，无需编译 C++ 或转换 GGUF；Linux 上则固定使用 `--lm-backend vllm`，即下文安装的 ROCm wheel 包。设置 `ACEMUSIC_AUTO_CONFIG=0` 后，所有配置都由你决定；你也仍可按需选择 `--lm-backend nanovllm` 或 `cpp`。在 Linux 上，自动配置命令 `acemusic setup` 会为 AMD GPU 安装下文的 ROCm 版 vLLM；在 Windows 上，遇到 AMD GPU 时会停止，并提示需要准备的环境（见[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)）；该安装方式已使用 CPython 3.14 x64、`torch 2.14.0+rocm10.1.0` 和 `rocm-sdk-*` 10.1.0 wheel 包验证。测量结果见后端 README。
 
 摩尔线程 GPU 没有自动配置方案，也没有 `acemusic setup` 路径：服务只识别 NVIDIA、Apple 和 AMD 显卡，因此遇到摩尔线程显卡会停止并指向[摩尔线程 GPU（MUSA）](MUSA.md)。该页说明如何在你自己的环境中用 pip 安装 PyTorch 的 MUSA 构建、vLLM 的 MUSA 构建和 MATE 算子库；本页不提供对应的 uv 或 requirements 步骤。请在该环境中设置 `ACEMUSIC_PYTHON`：服务会自行启动 vLLM 和 PyTorch，并默认使用 `drafter/` 中发布的草稿模型。MTT S5000 支持 bfloat16、FP8 和 INT4（`lm-int4`）；搭配摩尔线程优化版 vLLM 构建中的原生 MP31 W4A16 内核时，INT4 速度最快且显存占用最小。
 
@@ -81,7 +81,7 @@ uv pip install "vllm==0.34.0rc1.dev1108+gf8b29fab4.rocm100" \
 uv sync --inexact
 ```
 
-命令会自动识别显卡：内核通过 `/sys/class/drm` 提供显卡信息，命令从中读取与测速相同的字段（`vendor`、`mem_info_vram_total`、`product_name`），因此无需事先将 ROCm 工具加入 `PATH`。如果你没有指定 `--backend` 或 `--lm-backend`，服务会固定使用 `--backend pytorch --lm-backend vllm`，并根据显卡容量设置 KV 缓存大小和 vLLM 的显存占用比例；`acemusic hardware` 可查看所选方案。`acemusic setup` 会主动拒绝在这类电脑上运行，因为锁定的依赖环境面向 CUDA。请将 `ACEMUSIC_PYTHON` 指向上述环境，或在 `.venv` 为该环境的源码目录中运行命令。
+命令会自动识别显卡：内核通过 `/sys/class/drm` 提供显卡信息，命令从中读取与测速相同的字段（`vendor`、`mem_info_vram_total`、`product_name`），因此无需事先将 ROCm 工具加入 `PATH`。如果你没有指定 `--backend` 或 `--lm-backend`，服务会固定使用 `--backend pytorch --lm-backend vllm`，并根据显卡容量设置 KV 缓存大小和 vLLM 的显存占用比例；`acemusic hardware` 可查看所选方案。在这类电脑上，`acemusic setup`（以及一行安装命令和桌面应用）会自动准备同样的环境；从源码运行时，请将 `ACEMUSIC_PYTHON` 指向上述环境，或在 `.venv` 为该环境的源码目录中运行命令。系统无需安装 ROCm：`ROCM_HOME` 和 `ROCM_PATH` 都未设置时，工作进程会将 `ROCM_HOME` 设为 PyTorch wheel 包内的 ROCm SDK，vLLM 导入 AITER 时会读取它。
 
 这些命令只安装 Python 推理包，不会编译或安装 Rust。请另行运行 `cargo build --release --locked` 构建命令行程序。激活 Python 环境后使用 `./target/release/acemusic`，或将 `ACEMUSIC_PYTHON` 显式设为该环境的解释器路径。Windows 上的可执行文件为 `target\release\acemusic.exe`，Python 解释器为 `.venv\Scripts\python.exe`。
 
@@ -122,7 +122,7 @@ acemusic service start --models /path/to/models --out /path/to/songs
 acemusic run "Warm jazz piano" -o piano.flac --json
 ```
 
-`acemusic setup` 使用 uv 安装匹配的推理环境，期间不会加载模型。本地启动时也会按需准备环境。`ACEMUSIC_PYTHON=/path/to/env/bin/python` 可指定由开发者自行管理的解释器。连接现有服务、查看状态和列出内置示例均不需要本地 Python，也无需配置环境。检测到 AMD GPU 时，程序会拒绝安装 CUDA 环境：Linux 请安装上文的 ROCm 版 vLLM wheel 包，Windows 请按[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)操作，两种情况都需要设置 `ACEMUSIC_PYTHON`。
+`acemusic setup` 使用 uv 安装匹配的推理环境，期间不会加载模型。本地启动时也会按需准备环境。`ACEMUSIC_PYTHON=/path/to/env/bin/python` 可指定由开发者自行管理的解释器。连接现有服务、查看状态和列出内置示例均不需要本地 Python，也无需配置环境。在 Linux 上，AMD GPU 会安装上文的 ROCm 版 vLLM，而不是 CUDA 环境。在 Windows 上，程序会拒绝为 AMD GPU 安装：请按[在 Windows 上使用 AMD GPU](#amd-gpu-on-windows)操作，并设置 `ACEMUSIC_PYTHON`。安装上述 ROCm 环境前，程序会先检查是否有 C 编译器和 C 标准库头文件，Triton 需要它们来构建语言模型的计算内核；在 Ubuntu 和 Debian 上，`sudo apt install gcc` 会同时安装这两者。如果自动安装失败，仍可按上文的手动步骤操作，并设置 `ACEMUSIC_PYTHON`。
 
 构建原生程序需要 Rust 1.89 或更高版本（[rustup](https://rustup.rs)）。最终用户可直接安装预编译程序。运行 `cargo build --release --locked` 后，用 `python src/tools/build_native_archive.py` 打包，再安装归档文件；安装时将校验和文件放在归档文件旁：
 
@@ -140,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 在源码目录中运行 `install.ps1` 且不传入 `-Archive` 时，脚本会通过 `cargo build --release --locked` 构建程序（需要 Rust 和 MSVC 构建工具），然后安装构建结果。
 
-两个脚本都会将程序写入 `~/.local/bin`（Windows 为 `%USERPROFILE%/.local/bin`；可通过 `--prefix DIR`、`-Prefix DIR` 或 `ACEMUSIC_INSTALL_DIR` 选择其他目录），保留上一版程序，且不会修改 `PATH`、shell 配置、模型或歌曲。脚本负责安装程序；`acemusic setup` 负责准备 Python 和依赖项。模型文件需另行提供。安装期间正在运行的服务会继续使用启动时的程序，直到服务停止并重新启动。
+两个脚本都会将程序写入 `~/.local/bin`（Windows 为 `%USERPROFILE%/.local/bin`；可通过 `--prefix DIR`、`-Prefix DIR` 或 `ACEMUSIC_INSTALL_DIR` 选择其他目录），保留上一版程序，且不会修改 `PATH`、shell 配置、模型或歌曲。脚本负责安装程序；`acemusic setup` 负责准备 Python 和依赖项。`acemusic download` 负责下载模型。安装期间正在运行的服务会继续使用启动时的程序，直到服务停止并重新启动。
 
 `acemusic service start` 始终启动一个脱离终端的后台进程。命令等待模型就绪后才交还终端控制权；等待期间按 Ctrl-C 只会退出客户端，服务仍会运行。使用 `acemusic serve` 可在前台查看日志，按 Ctrl-C 可关闭该前台服务。`acemusic service stop` 可停止上述任一模式的服务。
 
@@ -150,13 +150,11 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 ## 模型
 
-在 Apple 芯片的 Mac 上，Flash、ACE-Step 1.0、1.5 和 YuE2 共用 MLX 环境。源码安装只需 `--extra mlx`，下文各模型的 Torch 依赖仅用于 PyTorch 路径。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
+在 Apple 芯片的 Mac 上，Flash、ACE-Step 1.0、1.5 和 YuE2 共用 MLX 环境。从源码安装时，请安装 `mlx` 可选依赖组；下文各模型的 Torch 依赖仅用于 PyTorch 安装。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
 
-在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层。统一内存低于 24 GiB 时，1.5 分阶段运行。4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 Linux NVIDIA 上，如果已安装 vLLM 环境、可用显存至少 24 GiB，且未手动指定设备或分阶段加载，1.5 可自动使用 vLLM。其余 PyTorch 配置默认使用 Transformers。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
+在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层；统一内存至少 24 GiB 时，其他语言模型也使用 8 位。统一内存低于 24 GiB 时，1.5 分阶段运行。分阶段运行的 4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 Linux NVIDIA 上，如果已安装 vLLM 环境、可用显存至少 24 GiB，且未手动指定设备或分阶段加载，1.5 可自动使用 vLLM。其余 PyTorch 配置默认使用 Transformers。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
 
 所有后端共用一个模型目录：优先使用已保存的设置；未设置时，源码目录中使用 `models/`，软件包安装使用 `~/.local/share/acemusic/models/`。`--models` 可覆盖该设置。你也可以在页面的“文件夹”设置中指定该目录。
-
-要明确指定模型组和 LM 精度，请先启动服务，再生成歌曲：
 
 Flash 默认使用 16 步 midpoint。翻唱需要转谱时，可在首次设置中勾选 SheetSage2 和 MERT，也可运行以下命令。
 
@@ -182,7 +180,7 @@ acemusic service start --model yue2
 
 社区版 [ScragVAE](https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE) 可在 Setup 中选装。使用命令行时，在 `setup` 和 `service start` 后都加上 `--step-vae scragvae`。两个版本分目录存放，安装后可在设置页切换，也可以用 `--step-vae official` 切回官方版。
 
-Setup 从 Hugging Face 下载所选权重。使用 PyTorch 时为 1.5 的各个规格准备同一套独立环境。各环境复用 uv 缓存。用户手动指定的 Python 只做检查，不自动修改。PyTorch 源码安装可在原有同步命令中增加 `--extra step15`。以下命令可以预览下载量、安装并启动服务。
+Setup 从 Hugging Face 下载所选权重。使用 PyTorch 时为 1.5 的各个规格准备同一套独立环境。各环境复用 uv 缓存。用户手动指定的 Python 只做检查，不自动修改。从源码安装 PyTorch 环境时，使用 `step15` 可选依赖组。以下命令可以预览下载量、安装并启动服务。
 
 ```sh
 acemusic download --model ace-step-1.5 --dry-run --json
@@ -206,6 +204,8 @@ acemusic setup --model ace-step-1.0
 acemusic service start --model ace-step-1.0
 ```
 
+要明确指定模型组和 LM 精度，请先启动服务，再生成歌曲：
+
 ```sh
 acemusic service start --models /path/to/models --backend mlx --bits 4
 ```
@@ -217,9 +217,9 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 | `lm/` | 语言模型、分词器和循环权重 |
 | `drafter/` | 用于加速语言模型的 DSpark 草稿模型 |
 | `dit/` | DiT 及其文本分词器 |
-| `decoder/` | 音频解码器 |
-| `step10/` | ACE-Step 1.0 UMT5, DiT, MusicDCAE, vocoder |
-| `step15/` | ACE-Step 1.5 LM, DiT, Qwen3-Embedding, VAE |
+| `decoder/` | Flash 音频解码器 |
+| `step10/` | ACE-Step 1.0 的 UMT5、DiT、MusicDCAE 和声码器 |
+| `step15/` | ACE-Step 1.5 的 LM、DiT、Qwen3-Embedding 和 VAE |
 | `yue2/`, `yue2/vae/` | YuE2 音频模型、分词表和已校验的推理代码 |
 | `sheetsage2/` | 可选的转谱模型和环境 |
 | `gguf/` | 转换后供 C++ 后端使用的文件 |
@@ -228,11 +228,13 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 ## LoRA
 
-点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash、YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。
+点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。
 
-一次启用一个标准线性 LoRA。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
+一次启用一个标准线性 LoRA，Flash 的两个模型可各用一个。Flash 的 DiT LoRA 需要 PyTorch 或 MLX 音频后端。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
 
-命令行可用 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 启动。命令行指定的配置需通过命令行重启修改。Flash 的 C++ 后端还需安装 Python 包 `gguf`。
+命令行可用 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 启动。Flash 的 DiT 另加 `--dit-lora /path/to/sound.safetensors --dit-lora-scale 0.75`，可单独使用，也可与 `--lora` 同用。命令行指定的配置需通过命令行重启修改。Flash 的 C++ 后端还需安装 Python 包 `gguf`。
+
+<a id="if-flash-fails-to-warm-up"></a>
 
 ## Flash 预热失败时
 

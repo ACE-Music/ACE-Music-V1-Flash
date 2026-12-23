@@ -54,7 +54,7 @@ test('the system preferences, saved language and text direction agree', () => {
 
 test('each surface includes every label and substitution field in all ten languages', () => {
   const ctx = web(null, ['en']);
-  const page = read('docs/site/index.html');
+  const page = read('docs/site/speed/index.html');
   vm.runInContext(read('src/desktop/launcher/strings.js') + '\n' +
     read('src/desktop/launcher/translations.js') + '\nObject.assign(STRINGS, launcherTranslations)', ctx);
   const pageContext = context(null, []);

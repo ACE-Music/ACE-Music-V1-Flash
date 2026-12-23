@@ -12,6 +12,8 @@
 - [オーディオを取得する](#get-the-audio)
 - [曲を制御する](#control-a-song)
 - [楽譜とカバー](#scores-and-covers)
+- [絵](#pictures)
+- [ミュージックビデオ](#music-videos)
 - [ステム](#stems)
 - [ライブラリ](#library)
 - [プロンプト](#prompts)
@@ -26,7 +28,8 @@
 | | |
 | --- | --- |
 | アドレス | `http://127.0.0.1:23765`。別のプログラムがこのポートを使用している場合は、23784 までの範囲で次の空きポートを使います。使用中のアドレスは `acemusic ps` で確認できます。 |
-| 接続範囲 | サービスはこのコンピューターからの接続のみを受け付けます。ログインやキーはありません。別のマシンから使う場合は、SSH トンネルなどでポートを転送してください。 |
+| 接続範囲 | サービスはこのコンピューターからの接続のみを受け付けます。ログインやキーはありません。別のマシンから使う場合は、SSH トンネルなどでポートを転送してください。ページは AudioWorklet を使ってオーディオをストリーミング再生しますが、ブラウザーがこれを提供するのは `https` または `localhost` のページだけです。`localhost` で開いた SSH トンネルなら生成中の再生がそのまま使えます。ほかのアドレスを通常の `http` で開いた場合は、バッファからの再生だけになります。 |
+| Host と Origin | ブラウザーで開いているほかの Web ページから API を守るため、サービスが応答するのは、`Host` が `localhost`、`127.0.0.1`、`[::1]`（ポートは任意）のいずれかであるリクエストだけです。`Origin` が別のサイトである `POST` は拒否します。`curl` などのコマンドラインツールや SSH トンネル（`ssh -L`）では、追加の設定は不要です。リバースプロキシでは、ループバックの `Host` を送るか、サービスの起動時に `ACEMUSIC_ALLOWED_HOSTS`（コンマ区切り）に独自のホスト名を指定してください。 |
 | メソッド | `GET` は読み取り、`POST` は変更に使います。それ以外のメソッドは使いません。 |
 | ボディ | オーディオ、画像、アップロードを除き、リクエストとレスポンスは UTF-8 の JSON です。フィールドのない `POST` には、`{}` または空のボディを送れます。JSON リクエストの上限は 64 kB です。 |
 | 起動 | API からサービスを起動することはできません。`acemusic service start` を実行するか、デスクトップアプリを開いて起動してください。 |
@@ -89,8 +92,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 同じポートを使う別のプログラムと、このサービスを識別するための情報を返します。
 
 ```json
-{"service": "acemusic", "version": "0.1.0"}
+{"service": "acemusic", "version": "0.4.0", "build": "3f9c2a7be41d8056"}
 ```
+
+`build` は、サービスのビルドに使われたソースを示します。同じバージョンでも、ビルドが違えば値が異なります。
 
 ### `GET /api/info`
 
@@ -151,6 +156,20 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 }
 ```
 
+### `GET /api/logs`
+
+サービスのログの末尾を返します。**設定**の**ログと報告**に表示される内容です。`errors=1` を付けると、エラーの行だけを返します。どの行からも、ユーザー名、個人フォルダー、メールアドレス、キーが取り除かれています。
+
+```json
+{
+  "available": true,
+  "system": [["ACE Music", "0.4.0"], ["System", "macOS 26.3 · arm64"]],
+  "lines": [{"text": "13:03:30.439 | SUCCESS | engine | models ready", "error": false}]
+}
+```
+
+サービスをターミナルで実行している場合、ログはターミナルに表示され、`available` は false になります。`GET /api/logs/export` は、サービス、インストーラー、モデルプロセスのより長いログを、同じ処理をしたうえで1つのテキストファイルとして返します。`--tunnel` で起動したサービスにはこれらのルートがありません。
+
 ### `GET /api/service/config`
 
 サービス起動時のオプション（`models`、`out`、`staged`、`bits`、`backend`、`lm-backend`、…）を文字列で返します。`acemusic service start` はこの情報を読み取り、実行中のサービスが指定したオプションと一致するかを確認します。
@@ -208,21 +227,27 @@ curl -s -X POST $ACE/api/sessions -d '{
 | --- | --- | --- |
 | `caption` | テキスト | 曲のイメージを指定します。スタイル、楽器、ムード、歌声、テンポなどです。 |
 | `lyrics` | テキスト | `[Verse]` などのセクションタグを含む歌詞です。インストゥルメンタルの場合は空にします。 |
-| `duration` | 秒 | 目標の長さです。最小値は 0.08 です。600 を超える値は 600 として扱います。省略するとモデルが決定します。 |
+| `duration` | 秒 | 省略すると長さは自動で決まります。ACE-Step と YuE2 では `-1` も使えます。Flash は 0.08〜600 秒、YuE2 は 1〜360 の整数秒、ACE-Step 1.5 は 10〜600、1.0 は 10〜240 を受け付けます。 |
+| `yue2_cot` | テキスト | 標準の YuE2 専用です。`full` はメロディーとコードを、`melody` はメロディーだけを計画し、`off` は ABC を省きます。新しい曲では `full`、楽譜を指定した場合は `melody` が既定です。楽譜を使うには `full` または `melody` が必要です。 |
 | `max_duration` | 秒 | 長さの上限です。より短い `max_duration` を指定すると、`duration` もその値に制限されます。 |
 | `seed` | 整数 | サンプリングのシードです。省略した場合や負の値を指定した場合は、サービスがランダムに選び、`options.seed` で返します。 |
 | `abc` | ブール値 | `true` にすると、音楽の生成前に楽譜を生成します。 |
 | `music` | ブール値 | `false` にすると、楽譜のみを生成し、オーディオは生成しません。 |
 | `score` | テキスト | 新たに楽譜を生成する代わりに、生成の基にする ABC 楽譜を指定します。そのテンポ、調、拍子が計画に反映されます。 |
+| `reference_id` | テキスト | ACE-Step 1.5 専用です。録音から直接カバーする、オーディオのある完成済みのライブラリの曲の完全な ID です。`score` と `abc` は指定しないでください。 |
 | `score_octaves` | -2〜2 | `score` のボーカル声部をオクターブ単位で移動してから生成します。別の声でカバーするときに使います。`1` で男性の曲を女性が、`-1` でその逆を歌います。曲には移動後の楽譜が保存されます。 |
 | `score_semitones` | -12〜12 | `score` 全体を半音単位で移調してから生成します。調号、すべての音符、コード名が一緒に移動します。男性の曲を女性が歌うときは、4 度か 5 度上げる（5 か 7）ことがよくあります。 |
 | `bpm`, `keyscale`, `timesignature` | 数値、テキスト、数値 | 計画のテンポ、調（`"B♭ major"`）、1 小節あたりの拍数を上書きします。 |
+| `language` | テキスト | 歌唱の言語です。`en` や `ko` のようなコード 1 つで指定し、計画に書き込まれます。 |
+| `plan_caption` | テキスト | モデルが計画に書く説明を置き換える説明です。最大 2048 文字です。音楽トークンと DiT はこの説明に従い、`metadata.condition.caption_source` は `given` になります。`N/A` のような仮の値や、`</think>` のようなモデル用のマーカーは拒否されます。 |
+| `plan_caption_prompt` | ブール値 | `true` にすると、計画の後、楽譜と音楽の段階でも `caption` の代わりに `plan_caption` を読みます。`plan_caption` が必要です。説明、歌詞、それらの見出しは合わせて 4096 文字以内にしてください。デフォルトは `false` です。 |
 | `streaming` | ブール値 | Flash の既定は `true` です。ACE-Step 1.5 では `true` でストリーミングを有効にできます。YuE2 と ACE-Step 1.0 は一括生成のみです。 |
 | `batch` | 整数 | 生成を開始する曲数です。シードは `seed`、`seed + 1`、…となります。 |
 | `concurrency` | 1〜4 | キュー待ちの新しい曲を同時に生成できる数です。デフォルトは 1 です。 |
 | `workspace` | テキスト | 曲の保存先となる、ライブラリのワークスペースの ID です。 |
 | `sampling` | オブジェクト | 言語モデルのステージ別（`plan`、`abc`、`music`）サンプリング設定です。例は `{"music": {"temperature": 0.9, "top_k": 80}}` です。フィールドは `temperature`、`top_k`、`top_p`、`penalty`、`window` です。 |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | 順に、DiT ソルバー（`ab3`、`euler16`）、ステップ数、ガイダンス、ウィンドウのつなぎ目で再計算するフレーム数、楽譜を更新する間隔（小節数）です。デフォルトは評価に使った設定です。 |
+| `audiocpp_options` | オブジェクト | 選択中の audio.cpp モデルのオプションです。[CLI と API](AUDIOCPP.md#cli-and-api)を参照してください。 |
 
 曲の `status` は、次のいずれかです。
 
@@ -235,6 +260,23 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `complete` | 完了しています。 |
 | `failed` | エラーで終了しています。最後の `error` イベントに原因が記録されています。 |
 
+<a id="preview-and-edit-a-flash-plan"></a>
+
+### Flash のプランをプレビューして編集する
+
+楽譜を指定せずに、`"abc": false` と `"music": false` を付けて説明を送ります。
+オーディオのないライブラリ項目が作られるので、最後の `metadata` イベントを読み取ります。
+曲を作るには、元の `caption`、歌詞、確定したシードを付けて新しいリクエストを送ります。
+プランの説明を `plan_caption` にコピーし、必要に応じて `language`、`bpm`、`duration`、`keyscale`、`timesignature` を指定します。省略したフィールドは Flash が決めます。
+`music` は true にし、`abc` はそれとは別に選びます。
+
+Web ページは、`format` が `acemusic-generation-inputs`、`version` が 1 の UTF-8 の JSON ファイルを書き出します。中には 2 つのオブジェクトがあります。
+
+- `options` には、1 曲分の Flash への直接の入力が入ります。編集したプランのフィールドと数値のシードも含まれます。下書きを書き出すと、ランダムなシードが確定し、フォームに表示されます。
+- `runtime` には、`model`（`flash`）と、取得できる精度、コアの通過回数、ウィンドウの設定を記録します。読み込んでも、これらの設定は手元の値のままです。LoRA を使用中の場合は、`name`、`sha256`、`scale` を持つ `lora` が加わります。`lora` がないか null の場合は、アダプターを使っていないことを示します。
+
+読み込み時には、フォームを置き換える前に、ファイル（最大 64 KiB）と、現在のアダプターのダイジェストおよび強度を確認します。アダプターのファイル名は手元で違っていてもかまいません。読み込みによって生成が始まったり、アダプターが切り替わったりすることはありません。アップロードした曲、カバー、楽譜を指定したリクエストは、この形式では書き出せません。
+
 ### `GET /api/sessions/{id}`
 
 `batch` を除いた同じオブジェクトを返します。内容は `id`、`status`、`options`、`song`（`title`、`rating`、`workspace`、`cover`）です。
@@ -245,7 +287,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 
 ### `GET /api/sessions/{id}/events?since=N`
 
-最新の `progress` を取得するには `&progress=1` を追加します。計測値がない場合と完了後は `null` です。`stage` は `first_window`（最初の区間の音楽トークン）、`music`（曲全体の音楽トークン）、`dit`（今回の拡散ステップ）のいずれかです。`current` を `total` で割ると現在の段階の進捗になります。YuE2 の自動長では曲全体の長さが決まるまで `total` は `null` です。進捗はイベント番号に影響しません。
+最新の `progress` を取得するには `&progress=1` を追加します。段階の合間と完了後は `null` です。`stage` は `first_window`（ストリーミングの音楽トークン）、`music`（曲全体の音楽トークン）、`dit`（現在のパスのステップ）のいずれかです。`current` を `total` で割ると現在の段階の進捗になります。YuE2 の自動長では曲全体の長さが決まるまで `total` は `null` です。進捗はイベント番号に影響しません。
 
 番号 N より後のイベントを一度に最大 256 件と、曲のステータスを返します。
 
@@ -284,13 +326,23 @@ curl -s -X POST $ACE/api/sessions -d '{
 
 ## オーディオを取得する
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
 
-曲を 48 kHz ステレオのファイルとして取得します。ラウドネスは −16 LUFS に調整されます。完了した曲のほか、一時停止または停止した曲でも使え、その時点までに生成した内容を取得できます。オーディオがまだない曲にはステータス 400 が返ります。
+曲を 48 kHz ステレオのファイルとして取得します。ラウドネスは −16 LUFS に調整されます。完了した曲のほか、一時停止または停止した曲でも使え、その時点までに生成した内容を取得できます。オーディオがまだない曲にはステータス 400 が返ります。`/m4a` は AAC で、FFmpeg が必要です（Mac では不要）。
 
 ```sh
 curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 ```
+
+### `GET /api/export/formats`
+
+このコンピューターで使えるダウンロード形式を返します。`formats` はリストで、各項目に `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`）、`media`（コンテンツタイプ）、`available`、`reason` があります。`reason` は、`available` が `false` のときに足りないものを示し、それ以外では `null` です。
+
+<a id="post-apiarchives-and-get-apiarchivesname"></a>
+
+### `POST /api/archives` と `GET /api/archives/{name}`
+
+複数の曲のオーディオを 1 つの ZIP にまとめます。`POST` は、最大 200 件の曲の ID を入れた `ids` と、`format`（デフォルトは `flac`）を受け取ります。ZIP の準備ができると、取得先のアドレス `url`、収録した曲数 `songs`、オーディオがないか書き出せなかったために除いた曲数 `skipped` を返します。ZIP は 1 時間取得できます。
 
 ### `GET /api/sessions/{id}/pcm?start=S&end=E`
 
@@ -364,6 +416,23 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover` は、SheetSage2 のセットアップ状況を `ready`、`folder`、`device`、`error` で返します。`POST /api/cover/setup` に `{"folder": "/path/to/folder"}` を送ると、そのフォルダーに `SheetSage2/`、`MERT-v2-FullSong/`、`.venv/` があるかを確認し、正常に動作すれば設定を保存します。インストール方法は [COVER.md](COVER.md) を参照してください。
 
+<a id="pictures"></a>
+
+## 絵
+
+モデルが stable-diffusion.cpp で作るアートワークと動画クリップです。一度に 1 つだけ作り、音楽モデルの動作中は作りません。
+
+| リクエスト | 動作 |
+| --- | --- |
+| `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：残りのダウンロードバイト数、`installed`。動画モデルには `width`、`height`、`seconds` を持つ `video` もあります。`online`（true なら[オンラインプロバイダー](APP.md#video-models-of-an-online-service)のモデル。使われる `provider`、最後の画像を指定できるかを示す `last`、`video` の中に選べる長さ `lengths` も付きます））、`providers`（それぞれの `models`、キーの有無 `key`、優先して使うかを示す `preferred`。キーそのものは返しません）、`problems`（使えない自作レシピとその理由）、`styles`、選択中の `model` と `video_model`、進捗付きの `install`、インストール済みエンジンの `versions`、使用中の `version`、推奨の `recommended_version`、`supported`、エンジンがない場合はその理由 `reason` |
+| `GET /api/pictures/versions` | このコンピューター向けに公開された最新のエンジン：`version`、`published`、`size`、`installed`。GitHub に問い合わせます |
+| `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択、プロバイダーのキーの保存（空のキーで削除）。`{"provider": ID, "prefer": true}` でそのプロバイダーを優先します |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルがクリップを作ります。このコンピューターでは WebM、オンラインでは MP4 です。`from` は最初の画像の一覧、`last` は最後の画像で、曲の絵の名前か `data:image/jpeg;base64,` のアドレスを渡します。`seconds` はモデルの `lengths` の 1 つです。`style` のない `scene` はそのまま使われます。`look` は見た目だけを書くもので、場面は曲から選ばれます |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
+| `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
+| `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
+
 <a id="music-videos"></a>
 
 ## ミュージックビデオ
@@ -377,7 +446,11 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/sessions/{id}/video?finish=N` | N バイトがすべて届いていれば動画を公開し、`{"video": N}` を返します |
 | `POST /api/sessions/{id}/video?cancel=1` | 未完成の動画を破棄します。以前に書き出した動画は残ります |
 | `GET /api/sessions/{id}/video` | 最後に書き出した MP4 ファイル |
-| `GET /api/sessions/{id}/video?info=1` | `{"video": バイト数}`。ない場合は `null` |
+| `GET /api/sessions/{id}/video?info=1` | `{"video": bytes}`（バイト数）。ない場合は `null` |
+| `GET /api/sessions/{id}/video?info=1&run=RUN` | `making` も返します。`acemusic video` が依頼した動画の進み具合で、`done`（0〜1）、`finished`、`error` のいずれかです |
+| `GET /api/sessions/{id}/video/edit` | `{"edit": …}`。ページで編集した内容で、ない場合は `null`。`POST` で保存します |
+| `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
+| `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
 
 <a id="stems"></a>
 
@@ -401,13 +474,13 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
  "transcription": true}
 ```
 
-`status` は `none`、`running`、`complete`、`failed`、`cancelled` のいずれかです。ステムはクリップしないよう `scale` で Opus として保存されており、`1 / scale` を掛けて合計すると元の曲になります。`label` が同じセクションは似た響きです。後の分離が失敗またはキャンセルされた場合、以前のステムが残り、`last_attempt` に何が起きたかが入ります。`transcription` は SheetSage2 がセットアップ済みかどうかを示します。
+`status` は `none`、`running`、`complete`、`failed`、`cancelled` のいずれかです。ステムはクリップしないよう `scale` で Opus として保存されており、`1 / scale` を掛けて合計すると元の曲になります。`label` が同じセクションは似た響きです。後の分離が失敗またはキャンセルされた場合、以前のステムが残り、`last_attempt` に何が起きたかが入ります。`transcription` は SheetSage2 がセットアップ済みかどうかを示します。`engine` は audio.cpp エンジンがインストールされているかどうかを示します。`models` と `tools` の各モデルには `available` があり、false の場合は `reason` が `engine`（audio.cpp エンジンが未インストール）または `build`（インストール済みのエンジンがそのファミリーまたはデバイスに未対応）になります。重みのないモデルは一覧に出ません。低速な分離モデルには `slow: true` と `pace` が付きます。`pace` は、測定した環境（Apple Metal 上の DeFormer）でオーディオ 1 秒あたりにかかる処理時間の秒数、または `null` です。
 
 `derived` を持つトラックは、スタジオでトラック `from` から作られたものです。`kind` が `svc` なら声質変換、`svs` なら歌声合成です。`notes` はそのトラックに audio.cpp の採譜結果があるかどうかを示します。`job` はこの曲で最後に行われたトラックのタスク（`kind` は `midi`、`svc`、`svs`）で、その `status` が `running` の間は、分離や他のタスクは待機します。`tools` はタスクの種類ごとにインストール済みのモデルとライセンスを示します。各ライセンスはそのモデルが作るものに適用されます。
 
 ### `POST /api/sessions/{id}/stems`
 
-`{"model": "htdemucs"}` を送ると、完成した曲の分離を開始し、実行中の状態を返します。`status` が変わるまで GET をポーリングしてください。インストールされているモデルが 1 つだけなら `model` は省略できます。`POST /api/sessions/{id}/stems/cancel` で分離またはトラックのタスクを停止します。
+`{"model": "htdemucs"}` を送ると、完成した曲の分離を開始し、実行中の状態を返します。`status` が変わるまで GET をポーリングしてください。分離の実行中は状態に `progress` が、トラックのタスクの実行中は `job.progress` が入ります。形式は `{"kind", "steps", "step", "step_index", "stage", "done", "total", "piece", "pieces", "fraction", "started", "step_started", "unit", "advanced", "updated"}` です。`done` と `total` は、現在のステップでモデルが処理し終えたチャンク、ウィンドウ、区間の数とその総数で、audio.cpp エンジンが数えたものです。`fraction` はタスク全体のうち終わった割合で、現在のステップが作業量を数えられない間は `null` です。`piece` と `pieces` は、長いトラックを分割してモデルに送るときに設定されます。`unit` は、`done` がオーディオの断片を数えている場合は `chunk` で、断片 1 つにかかる時間はほぼ同じです。モデルの決まった段階を数えている場合（ROSVOT）は `phase` で、そこから残り時間を見積もることはできません。`advanced` は数が最後に進んだ時刻です。時刻は Unix 時間の秒です。インストールされているモデルが 1 つだけなら `model` は省略できます。`POST /api/sessions/{id}/stems/cancel` で分離またはトラックのタスクを停止します。
 
 <a id="tracks"></a>
 
@@ -420,7 +493,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | `tools.midi` の audio.cpp モデルでトラックを MIDI に採譜します。`{name}` が `mix` なら曲全体を採譜します。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
 | `GET …/stems/{name}/notes` | 保存された採譜結果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`、秒単位の `[start, end, MIDI pitch, velocity]` である `notes`） |
 | `GET …/stems/{name}/notes.mid` | 同じ採譜結果の標準 MIDI ファイル |
-| `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{model}` です |
+| `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | `tools.asr` の audio.cpp モデルでボーカルトラックの歌詞を書き起こします。任意の `language`（例：`"Chinese"`）を指定すると言語の判別を省きます。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
+| `GET …/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（秒単位の `start` と `end`、`text`）、`words`（`word`、`start`、`end`） |
+| `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{family}` です |
 | `POST …/stems/{name}/sing` | ボーカルのメロディーに乗せて別の声で歌詞を歌い直します。下記参照。結果は新しいトラック `{name}-sung` です |
 | `POST …/stems/references` | 本文は音声ファイル（50 MB 以下、10 分未満）。参考の声として使う `{"upload": "ref-…"}` を返します |
 | `POST …/stems/{name}/delete` `{}` | スタジオで作ったトラックを削除します。分離したステムはもう一度分離すると置き換わります |
@@ -428,7 +503,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `convert` は `{"model": "soulx-svc", "reference": {"song": "ID2", "track": "vocals"}, "pitch_shift": 0}` を受け取ります。参考には別の曲の分離済みトラック、または `{"upload": "ref-…"}` を指定します。`convert` はその中で最も音の大きい 30 秒を使います。`pitch_shift` は半音単位で、−24 から 24 までです。
 
-`sing` は同じフィールドに加えて、歌う歌詞 `lyrics` を受け取ります。省略すると曲自身の歌詞を使います。アップロードした参考では、`reference.lyrics` でその録音が歌っている歌詞を指定します。ボーカルと参考の音符は ROSVOT で読み取るので、ROSVOT のインストールが必要です。声は参考の中の 6〜16 秒の歌唱フレーズ 1 つで決まります。歌詞は中国語と oh、yeah、la などの掛け声です。それ以外の英単語は拒否され、書き換えが必要な単語の一覧が返ります。
+`sing` は同じフィールドに加えて、歌う歌詞 `lyrics` を受け取ります。省略すると曲自身の歌詞を使います。`reference.lyrics` では、参考の録音で歌われている歌詞を指定します。アップロードした参考では必須です。ライブラリの曲を参考にする場合は、その曲の歌詞や採譜した歌詞の代わりに使われます。ボーカルと参考の音符は ROSVOT で読み取るので、ROSVOT のインストールが必要です。声は参考の中の 6〜16 秒の歌唱フレーズ 1 つで決まります。歌詞は中国語と oh、yeah、la などの掛け声です。それ以外の英単語は拒否され、書き換えが必要な単語の一覧が返ります。
 
 ### `POST /api/sessions/{id}/stems/{name}/score`
 
@@ -467,7 +542,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 ### `POST /api/sessions/{id}/song`
 
-ライブラリに登録された曲の情報を変更します。`title`、`rating`（1 は「いいね」、−1 は「低評価」、0 はどちらでもない状態）、`workspace` を変更できます。アップロードした曲では、`caption` と `lyrics` も変更できます。変更後の登録情報を返します。
+ライブラリに登録された曲の情報を変更します。`title`、`rating`（1 は「いいね」、−1 は「低評価」、0 はどちらでもない状態）、`workspace`、`comment`（聴き手のメモ。最大 4000 文字で、空文字列または `null` を指定すると削除）を変更できます。アップロードした曲では、`caption` と `lyrics` も変更できます。変更後の登録情報を返します。メモのある曲では、`GET /api/sessions/{id}` の `song.comment` とライブラリの各行の `comment` にメモが入り、ライブラリの検索（`q`）の対象にもなります。
 
 ```sh
 curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "rating": 1}'
@@ -531,11 +606,11 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 ## 設定
 
-<a id="get-apisettings-and-post-apisettings"></a>
-
 ### `GET /api/models/installed`
 
 使用中のモデルフォルダーをローカルで確認します。`flash`、`step10`、`yue2` は利用の可否を示し、`step15` はインストール済みの `[LM, DiT, VAE]` の組み合わせを返します。
+
+<a id="get-apisettings-and-post-apisettings"></a>
 
 ### `GET /api/settings` と `POST /api/settings`
 
@@ -555,6 +630,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 `{"close_to_tray": true}` は、デスクトップウィンドウを閉じたときにトレイに格納するかどうかを指定します。この設定を保存してもサービスは再起動しません。
 
+<a id="get-apiupdate-and-post-apiupdate"></a>
+
 ### `GET /api/update` と `POST /api/update`
 
 新しい ACE Music が公開されているかどうか。`GET` はネットワークにアクセスせず、わかっていることを返します。
@@ -566,6 +643,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 ```
 
 このサービスがまだ問い合わせていないとき `checked` は false です。`latest`、`available`、`notes`、`url`、`error` は問い合わせの結果とともに返ります。`POST` は `auto`（起動時の確認。`settings.json` の `check_updates`）、`auto_download`（デスクトップクライアントが見つけたリリースを自分でダウンロードする。`auto_download_updates`、既定はオフ）と `skip`（再表示しないバージョン、または `null`。`skipped_update`）を保存し、`"check": true` を付けるとすぐに問い合わせます。Release の `latest.json`、それがない Release では GitHub の latest-release API を読みます。リクエストにはコンピューターの情報は含まれません。`ACEMUSIC_UPDATE_URL` でテストやミラー用の別のマニフェストを指定できます。
+
+| リクエスト | 結果 |
+| --- | --- |
+| `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
 
 <a id="performance-profile"></a>
 
@@ -598,6 +679,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 | ステータス | 発生する状況 |
 | --- | --- |
 | 400 | リクエストが不正な場合、または `POST` で指定した曲が存在しない場合です。 |
+| 403 | `Host` がループバックの名前ではない場合、または別のサイトのページから `POST` が送られた場合です（[基本](#basics)を参照）。 |
 | 404 | `GET` で指定した曲が存在しない場合（`{"error": "unknown session or range"}`）、またはパスが API に含まれない場合（HTML ページ）です。 |
 | 409 | SheetSage2 が必要で、インストールされていない場合です。 |
 | 502 | リクエストの処理中にモデルのプロセスが失敗した場合です。 |

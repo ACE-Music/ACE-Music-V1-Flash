@@ -72,8 +72,12 @@ pub(crate) fn search_fold(text: &str) -> String {
             | '\u{2066}'..='\u{2069}'
             | '\u{FEFF}' => {}
             'أ' | 'إ' | 'آ' | 'ٱ' => out.push('ا'),
-            '٠'..='٩' => out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c)),
-            '۰'..='۹' => out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c)),
+            '٠'..='٩' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c))
+            }
+            '۰'..='۹' => {
+                out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c))
+            }
             _ => out.push(c),
         }
     }
@@ -91,18 +95,34 @@ fn song_source(options: &Value) -> Value {
         return json!({"upload": true});
     }
     let mut source = json!({});
-    for key in ["model", "step_lm", "step_dit", "step_vae", "audiocpp", "audio_kind"] {
+    for key in [
+        "model",
+        "step_lm",
+        "step_dit",
+        "step_vae",
+        "audiocpp",
+        "audio_kind",
+    ] {
         if let Some(value) = options[key].as_str() {
             source[key] = json!(value);
         }
     }
-    if let Some(name) = options["lora"]["name"].as_str() {
-        source["lora"] = json!({"name":name,"scale":options["lora"]["scale"]});
+    for slot in ["lora", "dit_lora"] {
+        if let Some(name) = options[slot]["name"].as_str() {
+            source[slot] = json!({"name":name,"scale":options[slot]["scale"]});
+        }
     }
     if source["model"].is_null() {
         source["model"] = json!("flash");
     }
     source
+}
+
+/// What the library's model filter goes by: the model, or audio.cpp's model by its own name.
+/// Uploads have none.
+fn model_key(source: &Value) -> Option<String> {
+    let own = source["audiocpp"].as_str();
+    own.or(source["model"].as_str()).map(String::from)
 }
 
 /// Empty values ("", 0, false, null, [], {}) count as absent and fall back to the default.
@@ -250,6 +270,9 @@ impl App {
             get("offset").parse()?
         };
         let needle = search_fold(get("q").trim());
+        // The page also lists drawn pictures and exported films, each by its own time.
+        let (media, kind, model) = (get("media") == "1", get("kind"), get("model"));
+        let mut models: Vec<Value> = vec![];
         let store = self.store.lock().unwrap();
         let library = store.document(
             "library",
@@ -307,6 +330,51 @@ impl App {
             {
                 continue;
             }
+            let mut keep = |row: Value, of: &str, key: Option<String>, name: Value| {
+                if !kind.is_empty() && kind != of {
+                    return;
+                }
+                if let Some(key) = &key
+                    && !models.iter().any(|known| known["key"] == json!(key))
+                {
+                    let mut known = if name.is_string() {
+                        json!({"name": name})
+                    } else {
+                        row["source"].clone()
+                    };
+                    known["key"] = json!(key);
+                    models.push(known);
+                }
+                if model.is_empty() || key.as_deref() == Some(model) {
+                    rows.push(row);
+                }
+            };
+            if media {
+                let directory = self.root.join(&job.id);
+                let song = json!({"id": job.id, "title": public_song["title"], "cover": public_song["cover"]});
+                for mut row in super::pictures::drawn(&directory, &job.id) {
+                    row["title"] = song["title"].clone();
+                    row["song"] = song.clone();
+                    let (key, name) = (
+                        row["model"].as_str().map(String::from),
+                        row["model_name"].clone(),
+                    );
+                    let kind = if row["media"] == "video" {
+                        "video"
+                    } else {
+                        "image"
+                    };
+                    keep(row, kind, key, name);
+                }
+                if let Some((bytes, updated)) = super::visuals::made(&directory) {
+                    keep(
+                        json!({"media": "video", "title": song["title"], "song": song, "bytes": bytes, "updated": updated}),
+                        "video",
+                        None,
+                        Value::Null,
+                    );
+                }
+            }
             let mut row = public_song;
             row["id"] = json!(job.id);
             row["caption"] = json!(short(
@@ -323,10 +391,16 @@ impl App {
             row["updated"] = json!(job.updated);
             row["seconds"] = json!(job.saved_samples as f64 / 48000.0);
             row["seed"] = job.options["seed"].clone();
+            let source = song_source(&job.options);
+            let of = match source["audio_kind"].as_str() {
+                Some(of @ ("tts" | "sfx")) => of.to_owned(),
+                _ => "music".to_owned(),
+            };
+            let key = model_key(&source);
             if get("source") == "1" {
-                row["source"] = song_source(&job.options);
+                row["source"] = source;
             }
-            rows.push(row);
+            keep(row, &of, key, Value::Null);
         }
         let sort = get("sort");
         if !matches!(sort, "" | "newest" | "oldest" | "liked") {
@@ -356,9 +430,11 @@ impl App {
                 })
         });
         let more = rows.len() > offset.saturating_add(20);
-        Ok(
-            json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more}),
-        )
+        let mut page = json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more});
+        if media {
+            page["models"] = json!(models);
+        }
+        Ok(page)
     }
 
     pub(super) fn collections(&self, changes: Option<Value>) -> Result<Value> {
@@ -424,6 +500,7 @@ impl App {
                         .context("Invalid playlist")?
                         .retain(|song| song != id);
                 }
+                self.pictures.forget(id);
                 store.delete_song(&job.id, &value)?;
                 return Ok(value);
             } else if matches!(action, "add_song" | "remove_song") {
@@ -519,6 +596,30 @@ impl App {
         Ok(result)
     }
 
+    /// Give a song a picture of the user's as its cover, or with `None` the drawn one back.
+    /// Give a song its own cover, or its drawn one back. `drawn` names the picture it is.
+    pub(super) fn set_cover(
+        &self,
+        id: &str,
+        picture: Option<(&str, &[u8])>,
+        drawn: Option<&str>,
+    ) -> Result<()> {
+        let _admission = self.admission.lock().unwrap();
+        let mut store = self.store.lock().unwrap();
+        let mut job = store.get(id)?;
+        job.song["cover_upload"] = match picture {
+            Some((extension, bytes)) => {
+                let filename = format!("cover-upload.{extension}");
+                fs::write(self.root.join(id).join(&filename), bytes)?;
+                json!(filename)
+            }
+            None => Value::Null,
+        };
+        job.song["cover_picture"] = json!(drawn);
+        job.song["cover_version"] = json!(job.song["cover_version"].as_u64().unwrap_or(0) + 1);
+        store.save(&job, vec![])
+    }
+
     pub(super) fn update_song(&self, id: &str, data: Value) -> Result<Value> {
         let _admission = self.admission.lock().unwrap();
         let describe = data.get("caption").is_some() || data.get("lyrics").is_some();
@@ -608,6 +709,13 @@ impl App {
         song["title"] = json!(title);
         song["studio"] = json!({"from": source, "tracks": names});
         song["rating"] = Value::Null;
+        // The chosen cover comes along as a file of the version's own.
+        song["cover_picture"] = Value::Null;
+        if let Some(cover) = original.song["cover_upload"].as_str()
+            && fs::copy(self.root.join(source).join(cover), directory.join(cover)).is_err()
+        {
+            song["cover_upload"] = Value::Null;
+        }
         let job = Job {
             id,
             status: "complete".into(),
@@ -760,7 +868,10 @@ mod unicode_tests {
     fn arabic_harakat_do_not_reduce_base_letter_title_budget() {
         let vowelled = "أَشْرَقَ النُّورُ فِي المَدِينَةِ القَدِيمَةِ عِنْدَ الفَجْرِ البَاكِرِ";
         let truncated = short(vowelled, 15);
-        let base_count = truncated.chars().filter(|c| !is_combining_or_format(*c)).count();
+        let base_count = truncated
+            .chars()
+            .filter(|c| !is_combining_or_format(*c))
+            .count();
         assert_eq!(base_count, 15);
         assert!(truncated.starts_with("أَشْرَقَ النُّورُ"));
     }

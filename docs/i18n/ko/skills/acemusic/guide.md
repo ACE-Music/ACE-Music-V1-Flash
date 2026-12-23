@@ -1,8 +1,8 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
+description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 가수의 목소리를 바꾸거나 녹음에서 목소리 복제, 곡의 커버 아트 그리기, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나, 곡의 목소리를 바꾸거나 복제해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
@@ -14,6 +14,8 @@ metadata:
 
 `acemusic`은 `ollama`처럼 음악 모델을 로드한 상태로 유지하는 로컬 서비스의 클라이언트입니다. `service start`는 서비스를 명시적으로 백그라운드에서 시작하고 모델이 준비될 때까지 기다립니다. `run`과 `resume`은 로컬 서비스를 자동으로 시작할 수 있습니다. `ps`, `pause`, `stop`, `service stop`은 서비스를 시작하지 않습니다. 내장 예시는 오프라인에서도 사용할 수 있습니다. 처음 시작할 때 모델을 로드하며, 수십 초에서 수 분이 걸립니다. 결과는 표준 출력으로, 진행 상황은 표준 오류로 전달하며, `--json`을 지정하면 JSON 결과 하나를 출력합니다. 실행 중 오류가 발생하면 종료 코드 1로 종료하고 표준 오류에 `Error: …`를 출력합니다. 인자 오류가 발생하면 종료 코드 2로 종료합니다.
 
+곡이나 영상에는 1분 미만에서 몇 분 정도 걸립니다. 명령에 긴 타임아웃을 주거나 백그라운드에서 실행하고 결과를 기다리십시오. 127.0.0.1과 통신하며 서비스를 시작할 수 있으므로, 둘 중 하나를 차단하는 샌드박스에서는 밖에서 실행해 달라고 요청하십시오. 화면이나 마우스 제어는 필요 없습니다.
+
 <a id="before-the-first-song"></a>
 
 ## 첫 곡을 만들기 전에
@@ -22,11 +24,11 @@ Python 3.12 이상이 필요합니다. Apple silicon Mac(MLX), NVIDIA 또는 AMD
 
 1. `acemusic --version`으로 명령을 확인합니다. 명령이 없으면 네이티브 CLI 또는 데스크톱 배포판을 설치합니다. Python 패키지만 설치하면 이 명령은 설치되지 않습니다. 개발자는 `cargo build --release --locked`로 빌드할 수 있습니다. 저장소의 README와 [서비스 설정](references/service.md)을 참조합니다.
 2. `acemusic ps --json`으로 서비스와 모델을 확인합니다. `"readiness": "ready"`이면 곡 생성을 시작할 수 있습니다. `"running": false`이면 다음 생성 시 로컬 서비스가 시작됩니다. 모델 로드에 실패하면 `~/.config/acemusic/service.log`를 확인합니다.
-3. 모델 및 오디오 디렉터리는 명령줄 옵션(`service start --models DIR --out DIR` 또는 포그라운드 실행 명령인 `serve`), 저장된 설정, 기본값 순으로 결정됩니다. 소스 체크아웃의 기본 디렉터리는 `models/`와 `outputs/`이며, 패키지로 설치하면 `~/.local/share/acemusic/`를 사용합니다. 가중치가 없으면 서비스에서 곡을 생성할 수 없습니다. 아직 모델 다운로드는 설치 과정에 포함되지 않습니다.
+3. 모델 및 오디오 디렉터리는 명령줄 옵션(`service start --models DIR --out DIR` 또는 포그라운드 실행 명령인 `serve`), 저장된 설정, 기본값 순으로 결정됩니다. 소스 체크아웃의 기본 디렉터리는 `models/`와 `outputs/`이며, 패키지로 설치하면 `~/.local/share/acemusic/`를 사용합니다. 가중치가 없으면 서비스에서 곡을 생성할 수 없습니다. `acemusic download`가 이 컴퓨터에서 로드할 모델을 다운로드합니다(`--dry-run`은 무엇을 얼마나 받는지 보여 줍니다). 저장소 README의 한 줄 설치 명령은 `setup`과 `download`를 스스로 실행합니다.
 
 모델 선택, 정밀도, 포트, 시작 실패, 메모리 사용에 대해서는 [서비스 가이드](references/service.md)를 참조합니다. `serve`에는 `--target`, `--drafter`, `--dit`, `--decoder`로 개별 경로를 지정할 수 있습니다. `run`은 이미 실행 중인 서비스의 모델을 사용합니다. 서비스를 추가로 시작하기 전에 기존 서비스를 확인합니다. 서비스마다 모델을 별도로 로드합니다. 이 스킬을 설치하면 사용 지침이 제공됩니다. CLI와 가중치는 포함되지 않습니다.
 
-설치되는 `acemusic` 실행 파일과 `serve` 명령은 Rust로 구현되어 있습니다. 모델, 하이퍼파라미터, 오디오 연산은 Python이 담당합니다. 서비스는 기록을 JSON/JSONL 파일에 저장하므로 데이터베이스가 필요하지 않습니다. 모델 선택, 인터프리터 탐색, 복구에 대해서는 [서비스 설정](references/service.md)을 참조합니다. 이 스킬을 설치하면 사용 지침이 제공되며, 프로그램과 모델 의존성은 별도로 설치해야 합니다. 네이티브 프로그램을 빌드하려면 Rust가 필요합니다. 미리 빌드된 클라이언트를 사용하는 경우에는 필요하지 않습니다. `acemusic setup`은 호환되는 기존 uv를 사용하거나 전용 사본을 설치한 다음, 모델을 로드하지 않고 공용 Python 환경을 준비합니다. 데스크톱 앱도 같은 설정 코드를 사용합니다. 최초 설정에는 네트워크 연결이 필요하며, 모델은 별도로 준비해야 합니다. 이 명령은 NVIDIA CUDA 환경을 설치하므로 AMD GPU에서는 작업을 중단하고 `ACEMUSIC_PYTHON`을 사용하도록 안내합니다. AMD GPU가 있는 컴퓨터에서는 ROCm 환경을 직접 구성해야 합니다. Windows는 저장소 README의 *Windows에서 AMD GPU 사용* 절을, Linux는 ROCm vLLM 명령을 참조합니다.
+설치되는 `acemusic` 실행 파일과 `serve` 명령은 Rust로 구현되어 있습니다. 모델, 하이퍼파라미터, 오디오 연산은 Python이 담당합니다. 서비스는 기록을 JSON/JSONL 파일에 저장하므로 데이터베이스가 필요하지 않습니다. 모델 선택, 인터프리터 탐색, 복구에 대해서는 [서비스 설정](references/service.md)을 참조합니다. 이 스킬을 설치하면 사용 지침이 제공됩니다. 프로그램은 별도로 설치한 다음 `acemusic setup`과 `acemusic download`를 실행합니다. 네이티브 프로그램을 빌드하려면 Rust가 필요합니다. 미리 빌드된 클라이언트를 사용하는 경우에는 필요하지 않습니다. `acemusic setup`은 호환되는 기존 uv를 사용하거나 전용 사본을 설치한 다음, 모델을 로드하지 않고 공용 Python 환경을 준비합니다. 데스크톱 앱도 같은 설정 코드를 사용합니다. 최초 설정에는 네트워크 연결이 필요합니다. NVIDIA GPU가 있으면 CUDA 환경을, AMD GPU가 있는 Linux에서는 ROCm용 vLLM 빌드를 설치합니다. AMD GPU가 있는 Windows에서는 작업을 중단하고 `ACEMUSIC_PYTHON`을 안내합니다. 이런 컴퓨터에서는 ROCm 환경을 직접 구성해야 합니다(저장소의 `docs/INSTALL.md`에 있는 *Windows에서 AMD GPU 사용* 절 참조).
 
 <a id="make-a-song"></a>
 
@@ -39,12 +41,13 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 설명에는 스타일, 악기, 분위기, 보컬, 템포를 적습니다. 가사에는 `[Verse]`, `[Chorus]`, `[Bridge]` 같은 구간 태그를 사용합니다. 연주곡을 만들려면 가사를 생략합니다.
 - `--duration`은 목표 길이를 초 단위로 설정합니다. 600을 넘는 값은 600으로 적용됩니다. 생략하면 모델이 길이를 정합니다. 곡이 요청한 길이보다 조금 일찍 끝날 수 있습니다.
-- `-o`는 출력 파일과 형식(`.flac`, `.mp3`, `.wav`)을 지정합니다. `-o` 없이 표준 출력을 리디렉션하면 오디오 자체가 출력됩니다(`acemusic run "…" > song.flac`). 터미널에서 실행하면 곡 제목으로 파일 이름을 정합니다.
+- `-o`는 출력 파일과 형식(`.flac`, `.mp3`, `.wav`, AAC용 `.m4a`, `.opus`)을 지정합니다. `-o` 없이 표준 출력을 리디렉션하면 오디오 자체가 출력됩니다(`acemusic run "…" > song.flac`). 터미널에서 실행하면 곡 제목으로 파일 이름을 정합니다.
 - 아이디어가 필요하거나 사용자가 데모를 원하는 경우에는 `acemusic examples`로 200개의 예시 프롬프트를 확인합니다(`--language ja`, `--style jazz`). `acemusic run --example 042 -o demo.flac`로 예시 하나를 사용할 수 있습니다. 설명이나 가사를 함께 지정하면 예시의 해당 내용이 대체됩니다.
 - 사용자가 보관할 프롬프트는 `acemusic prompt save "description" --lyrics-file words.txt --name "…"`로 저장합니다. 저장한 프롬프트는 웹 페이지의 프롬프트 라이브러리에도 표시됩니다. `acemusic examples --mine`으로 목록을 확인하고, `acemusic run --example m1a2b3c`로 사용하고, `acemusic prompt rm m1a2b3c`로 삭제합니다.
 - `--seed N`은 샘플링 시드를 설정합니다. 재현성은 모델 가중치, 백엔드, 정밀도, 동시 생성 설정에도 영향을 받습니다. 여러 곡을 함께 생성하면 각 곡을 단독으로 생성했을 때의 토큰 시퀀스가 재현되지 않습니다. `--abc`는 음악을 생성하기 전에 ABC 표기법으로 악보를 작성합니다.
 - 곡에 악보가 있으면 오디오를 저장할 때 같은 이름의 `.abc` 파일도 저장합니다. 다른 형식으로 저장하려면 `--score-format midi` 또는 `--score-format musicxml`을 사용하고, 별도의 경로를 지정하려면 `--score-output FILE`을 사용합니다. 이 옵션들은 내보내기 형식을 선택하는 용도입니다. 악보 생성을 요청할 때는 `--abc`도 지정해야 합니다. MIDI/MusicXML에는 선택 사항인 변환기가 필요합니다. [악보 내보내기](references/workflows.md#score-exports)를 참조합니다.
 - `--json` 결과에는 `id`, `title`, `seconds`, `file`, `format`, `plan`(모델이 계획한 템포, 조성, 박자, 길이), `seed`가 포함됩니다. 후속 명령에 사용할 수 있도록 `id`를 보관합니다. ID의 앞 8자나 곡의 정확한 제목도 사용할 수 있습니다.
+- 음악을 만들기 전에 계획을 바꾸려면 `acemusic plan "description" --lyrics-file words.txt --seed N -o song.plan.yaml`로 계획을 파일에 씁니다(라이브러리에는 오디오 없는 항목이 남습니다). 사용자가 파일을 편집한 뒤 `acemusic run "description" --lyrics-file words.txt --seed N --plan song.plan.yaml`을 실행하면 그 계획을 따릅니다. `--plan-caption "…"`은 계획의 설명만 바꿉니다. `--plan-caption-prompt`를 추가하면 악보 단계와 음악 단계도 원래 설명 대신 그 설명을 읽습니다.
 - 악보 파일을 저장하면 결과에 `score_file`과 `score_format`도 포함됩니다. 사용자에게 오디오와 악보 경로를 모두 제공합니다. 곡에 악보가 없으면 악보 관련 필드는 추가되지 않습니다.
 
 생성 시간은 기기, 정밀도, 악보, 렌더링 모드에 따라 달라집니다. 대기 시간을 예상할 때는 저장소의 백엔드 가이드에 있는 실측 구성을 기준으로 삼습니다.
@@ -65,11 +68,57 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## 곡을 스템으로 분리
 
-`acemusic separate ID -o stems/ --json`은 audio.cpp 분리 모델로 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나누고 곡과 함께 보관합니다. 먼저 저장소의 `src/tools/audiocpp/install.py --add htdemucs`(또는 `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`)로 모델을 설치합니다. `acemusic separate ID --list`는 설치된 모델과 라이선스를 보여 줍니다. 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환하며, `--again` 또는 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하고 이전 스템을 유지합니다.
+`acemusic separate ID -o stems/ --json`은 audio.cpp 분리 모델로 라이브러리의 곡(생성한 곡 또는 업로드한 곡)을 스템으로 나누고 곡과 함께 보관합니다. 먼저 저장소의 `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs`(또는 `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`, `deformer`, `deformer-s`)로 모델을 설치합니다. `acemusic separate ID --list`는 설치된 모델과 라이선스를 보여 줍니다. 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환하며, `--again` 또는 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하고 이전 스템을 유지합니다.
 
 JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sections`(초 단위의 `start`와 `label`. 같은 문자의 구간은 비슷하게 들립니다), `seconds`, `model`이 있습니다. 스템은 클리핑되지 않도록 `scale`로 저장되며, `1 / scale`을 곱해 더하면 원곡이 됩니다. 웹 페이지의 스튜디오에서 스템을 재생, 음소거, 내보내기할 수 있습니다.
 
-스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
+스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 가사 받아쓰기(`…/lyrics`, `qwen3-asr` 또는 `qwen3-asr-small`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --backend metal --models MODELS --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
+
+<a id="change-or-clone-a-voice"></a>
+
+## 목소리 바꾸기 또는 복제
+
+라이브러리 곡의 보컬을 참고 녹음의 목소리로 바꾸고 멜로디, 가사, 반주는 그대로 유지합니다. 아직 명령은 없으며, `acemusic service start`로 시작한 서비스를 사용합니다. 목소리를 복제하기 전에 사용자가 그 목소리를 사용할 권리가 있는지 확인하세요. 모델은 저장소의 `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc`로 한 번만 설치합니다(NVIDIA GPU라면 `--backend cuda`를 쓰며, 처음 실행할 때 엔진을 빌드합니다). 마지막 응답의 `tools.svc`에 설치된 모델과 라이선스가 나옵니다.
+
+```sh
+api=http://127.0.0.1:23765
+acemusic separate ID --json
+curl -fsS --data-binary @voice.wav $api/api/sessions/ID/stems/references
+curl -fsS -H 'Content-Type: application/json' -d '{"model": "soulx-svc", "reference": {"upload": "ref-…"}, "pitch_shift": 0}' $api/api/sessions/ID/stems/vocals/convert
+curl -fsS $api/api/sessions/ID/stems
+```
+
+`references`는 다음 호출에 쓸 `ref-…`를 반환합니다. 다른 분리된 곡의 목소리를 쓰려면 대신 `{"song": "ID2", "track": "vocals"}`를 넘기세요. 마지막 호출은 `job.status`가 `running`이 아닐 때까지 반복합니다. `job.output`이 새 트랙 이름이며 여기서는 `vocals-soulx-singer`입니다. 그런 다음 `vocals`를 빼고 다른 트랙들과 함께 새 라이브러리 곡으로 저장합니다.
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-soulx-singer", "volume": 1}, {"name": "drums", "volume": 1}, {"name": "bass", "volume": 1}, {"name": "other", "volume": 1}]}' $api/api/sessions/ID/stems/save
+```
+
+같은 멜로디로 새 가사를 부르게 하려면 `…/stems/vocals/sing`에 `{"model": "soulx-svs", "reference": …, "lyrics": "…"}`를 보냅니다(`soulx-svs`와 `rosvot` 설치). 중국어와 oh, la 같은 추임새를 부르며, 업로드한 참고에는 그 녹음이 부르는 가사인 `reference.lyrics`도 필요합니다. 새 트랙은 `vocals-sung`입니다. 경로는 [HTTP API](references/http-api.md#stems)에 있습니다.
+
+<a id="draw-artwork-for-a-song"></a>
+
+## 곡의 아트워크 그리기
+
+`acemusic picture ID -o covers/ --use --json`은 이 컴퓨터의 이미지 모델로 그림 네 장을 그려 저장하고 첫 번째 그림을 곡의 커버로 씁니다. `acemusic picture --list`는 60개 남짓한 이미지 모델과 라이선스, 스타일을 보여 줍니다. `acemusic picture --install flux2-klein`은 모델을 다운로드하므로(5.3 GB) 먼저 사용자에게 물어보세요. 스타일과 장면은 곡에 맞춰 고릅니다. 직접 정하려면 가사를 보고 `--style`과 `--scene "what to draw, in English"`(그릴 내용을 영어로)을 넘깁니다. 분명한 주제 하나를 쓰고, 그림에 넣을 글자는 지정하지 마세요. 철자가 틀리게 그려집니다. `--shape wide`나 `tall`은 뮤직비디오용입니다. 곡을 만드는 동안에는 그림 작업이 기다립니다.
+
+<a id="make-a-music-video"></a>
+
+## 뮤직비디오
+
+```sh
+acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 --json
+```
+
+그림은 곡 자체의 소리에서 그려지므로 모델이 필요 없습니다. `acemusic video --list`는 테마를 출력합니다. 테마는 주어진 순서대로 나타나고 곡의 구간이 바뀌는 곳에서 바뀌므로, 곡에 맞는 테마를 두 개에서 다섯 개 고르십시오. `--themes` 없이는 사용자가 페이지에서 만든 컷이 사용되거나 테마가 선택됩니다. `still`, `gallery`, `blocks`는 곡 자체의 그림을 보여 줍니다. 먼저 `acemusic picture ID --shape wide`(`9:16`은 `tall`)로 몇 장을 그리십시오.
+
+대신 생성된 장면으로 된 영상을 만들려면 영상 모델이 5초 길이의 클립을 만듭니다: `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`, 그다음 `acemusic video ID --clips`를 실행합니다. `--from NAME`은 노래의 그림을 움직이게 합니다. 영상 모델이 필요합니다: `acemusic picture --install fastwan-5b`는 10.5 GB를 다운로드하므로 먼저 사용자에게 물어보십시오. `--list`에 온라인으로 표시되는 모델은 설정 › 제공업체에 입력한 사용자의 API 키가 필요하고 클립마다 계정에 요금이 청구됩니다. 사용자가 이에 동의한 경우에만 사용하고, 채팅에 키를 붙여 넣으라고 요청하지 마십시오. `--seconds N`은 해당 클립의 길이를 정합니다. 클립 하나는 데이터센터 GPU에서 약 30초, 작은 GPU에서는 수 분이 걸립니다.
+
+- `--ratio`는 `16:9`, `9:16`, `1:1` 중 하나입니다. `--length` 15, 30, 60은 곡의 가장 좋은 부분을, 0은 곡 전체를 사용합니다. `--quality`는 720, 1080, 2160줄이고 `--fps`는 30 또는 60입니다.
+- Chrome, Edge, Chromium, Brave가 창 없이 그립니다. 설치된 것이 없으면 기본 브라우저가 열리며 영상이 끝날 때까지 열어 두어야 합니다.
+- JSON에는 `file`과 `bytes`가 있습니다. 영상은 라이브러리의 곡과 함께도 남습니다. 직접 컷을 편집하려면 사용자가 페이지에서 곡의 뮤직비디오를 엽니다.
+
+Spin(새 곡을 연달아 생성)은 웹 페이지에서 사용하며, 해당하는 명령은 없습니다.
 
 <a id="change-or-reuse-songs"></a>
 
@@ -87,6 +136,7 @@ JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sectio
 | 업로드한 곡의 설명 또는 가사 작성 | `acemusic edit ID --description "…" --lyrics-file words.txt` |
 | 현재 곡 일시 중지, 재개, 중지 | `acemusic pause`, `acemusic resume ID -o song.flac`, `acemusic stop` |
 | 서비스의 현재 작업 확인 | `acemusic ps --json` |
+| 새 릴리스가 게시되었는지 확인 | `acemusic update --json` |
 | 선택한 백엔드에서 4곡으로 벤치마크 실행 | `acemusic profile --json -o report.json` |
 | 선택한 백엔드에서 정밀도, 스트리밍, AR 동시 생성 비교 | `acemusic profile --full --json` |
 | 벤치마크 보고서 조회 또는 비교 | `acemusic profile --list` 또는 `acemusic profile --show latest --compare ID --json` |

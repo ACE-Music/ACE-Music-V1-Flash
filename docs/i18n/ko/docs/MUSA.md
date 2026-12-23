@@ -2,7 +2,7 @@
 
 [English](../../../MUSA.md) · [简体中文](../../zh/docs/MUSA.md) · [日本語](../../ja/docs/MUSA.md) · 한국어
 
-MUSA는 Moore Threads의 연산 플랫폼입니다. 이 문서는 Linux x86-64의 단일 **MTT S5000(80 GB)**에서 사전 빌드된 MUSA 컨테이너 이미지(`registry.mthreads.com/presale/devtech/vllm_mt_s5000:v0.32.1217`)와 Moore Threads의 최적화 vLLM 빌드([MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT), `v0.32.0_opt` 브랜치)를 사용해 ACE Music V1 Flash를 구성하고 성능을 재현하는 방법을 설명합니다.
+MUSA는 Moore Threads의 연산 플랫폼입니다. 이 문서는 Linux x86-64의 단일 **MTT S5000(80 GB)** 카드에서 사전 빌드된 MUSA 컨테이너 이미지(`registry.mthreads.com/presale/devtech/vllm_mt_s5000:v0.32.1217`)와 Moore Threads의 최적화 vLLM 빌드([MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT), `v0.32.0_opt` 브랜치)를 사용해 ACE Music V1 Flash를 구성하고 성능을 재현하는 방법을 설명합니다.
 
 모든 MUSA 오디오 가속 모듈(`acemusic/backend/pytorch/musa/`)과 vLLM MUSA 연동이 이 저장소에 기본 포함되어 있어 별도의 패치나 가중치 변환이 필요 없습니다. 공식 Hugging Face 체크포인트(`lm-fp8`, `lm-int4`, `lm`, `drafter`, `dit`, `decoder`)를 그대로 실행할 수 있습니다.
 
@@ -59,7 +59,7 @@ rm -rf /usr/local/lib/python3.10/dist-packages/vllm
 
 ## 2. ACE Music V1 Flash 설치 및 공식 가중치 다운로드
 
-컨테이너의 MUSA PyTorch 스택을 덮어쓰지 않도록 `--no-deps`로 이 저장소를 설치하고, `py3langid`를 확인한 뒤 공식 가중치를 내려받습니다.
+컨테이너의 MUSA PyTorch 스택을 덮어쓰지 않도록 이 저장소를 설치하고, `py3langid`를 확인한 뒤 공식 가중치를 내려받습니다.
 
 ```sh
 cd /workspace/work
@@ -121,14 +121,14 @@ export MUSA_VISIBLE_DEVICES=0
 
 `vLLM-MT`(`v0.32.0_opt`)에서는 공식 체크포인트 세 가지 모두 변환 없이 바로 실행됩니다.
 
-- **FP8(`lm-fp8`, 속도 차트 사용 구성).** 높은 충실도와 속도를 겸비하며 가중치 크기는 2.49 GiB입니다(악보 제외 `2.9초` / 악보 포함 `5.9초`, `RTF 0.095 / 0.111`, `276 토큰/초`). 필요하면 `lm/`을 로컬에서 블록 단위 FP8로 양자화할 수도 있습니다.
+- **FP8(`lm-fp8`, 속도 차트 사용 구성).** 높은 충실도와 속도를 겸비하며 가중치 크기는 2.49 GiB입니다(악보 제외 `2.9 s` / 악보 포함 `5.9 s`, `RTF 0.095 / 0.111`, `276 tok/s`). 필요하면 `lm/`을 로컬에서 블록 단위 FP8로 양자화할 수도 있습니다.
 
 ```sh
 python3 src/tools/quantize_lm.py --source /models/ACE-Music-V1-Flash/lm --out /models/ACE-Music-V1-Flash/lm-fp8 --fp8-block
 ```
 
-- **INT4(`lm-int4`).** 네이티브 MP31 W4A16 커널(`MusaMP31W4A16LinearKernel`)을 사용하며 가중치 크기는 1.96 GiB입니다(악보 제외 `3.0초` / 악보 포함 `5.8초`, `RTF 0.090 / 0.104`, `293 토큰/초`). 네이티브 커널이 없는 빌드에서는 `TritonW4A16LinearKernel`(약 56 토큰/초)로 폴백합니다.
-- **bfloat16(`lm`).** 양자화 커널이 필요하지 않습니다(가중치 `3.95 GiB`, 악보 제외 `3.2초` / 악보 포함 `6.0초`, `RTF 0.103 / 0.118`, `255 토큰/초`).
+- **INT4(`lm-int4`).** 네이티브 MP31 W4A16 커널(`MusaMP31W4A16LinearKernel`)을 사용하며 가중치 크기는 1.96 GiB입니다(악보 제외 `3.0 s` / 악보 포함 `5.8 s`, `RTF 0.090 / 0.104`, `293 tok/s`). 네이티브 커널이 없는 빌드에서는 `TritonW4A16LinearKernel`(약 56 토큰/초)로 폴백합니다.
+- **bfloat16(`lm`).** 양자화 커널이 필요하지 않습니다(가중치 `3.95 GiB`, 악보 제외 `3.2 s` / 악보 포함 `6.0 s`, `RTF 0.103 / 0.118`, `255 tok/s`).
 
 MUSA 튜닝 및 A/B 검증용 선택 환경 변수:
 

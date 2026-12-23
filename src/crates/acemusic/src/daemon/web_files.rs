@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 45] = [
+const STATIC_PATHS: [&str; 61] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -22,10 +22,19 @@ const STATIC_PATHS: [&str; 45] = [
     "/studio-synth.js",
     "/score-worker.js",
     "/visuals.js",
+    "/visuals-tab.js",
+    "/report.js",
     "/visuals-song.js",
+    "/assistants.js",
+    "/visuals-make.js",
+    "/make-video.html",
+    "/visuals-edit.js",
+    "/visuals-media.js",
+    "/visuals-timeline.js",
     "/visuals-themes.js",
     "/visuals-gl.js",
     "/visuals-real.js",
+    "/visuals-pictures.js",
     "/visuals-data.js",
     "/visuals-analysis.js",
     "/visuals-worker.js",
@@ -33,6 +42,13 @@ const STATIC_PATHS: [&str; 45] = [
     "/visuals-export.js",
     "/visuals.css",
     "/visuals-themes.jpg",
+    "/pictures.js",
+    "/video-models.js",
+    "/providers.js",
+    "/clip-frames.js",
+    "/style-guide.js",
+    "/style-guide.jpg",
+    "/pictures-styles.jpg",
     "/player.js",
     "/compare.js",
     "/worklet.js",
@@ -79,6 +95,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/app.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/app.js"),
+        ),
+        "/report.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/report.js"),
         ),
         "/spin-film.js" => (
             "text/javascript; charset=utf-8",
@@ -148,6 +168,30 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-song.js"),
         ),
+        "/assistants.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/assistants.js"),
+        ),
+        "/visuals-make.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-make.js"),
+        ),
+        "/make-video.html" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../../../../web/make-video.html"),
+        ),
+        "/visuals-edit.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-edit.js"),
+        ),
+        "/visuals-media.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-media.js"),
+        ),
+        "/visuals-timeline.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-timeline.js"),
+        ),
         "/visuals.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals.js"),
@@ -187,6 +231,42 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../../../../web/visuals.css"),
+        ),
+        "/visuals-tab.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-tab.js"),
+        ),
+        "/visuals-pictures.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-pictures.js"),
+        ),
+        "/pictures.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/pictures.js"),
+        ),
+        "/video-models.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/video-models.js"),
+        ),
+        "/providers.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/providers.js"),
+        ),
+        "/clip-frames.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/clip-frames.js"),
+        ),
+        "/style-guide.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/style-guide.js"),
+        ),
+        "/style-guide.jpg" => (
+            "image/jpeg",
+            include_bytes!("../../../../web/style-guide.jpg"),
+        ),
+        "/pictures-styles.jpg" => (
+            "image/jpeg",
+            include_bytes!("../../../../web/pictures-styles.jpg"),
         ),
         "/visuals-themes.jpg" => (
             "image/jpeg",

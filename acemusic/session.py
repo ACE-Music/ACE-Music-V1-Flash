@@ -174,7 +174,7 @@ class Session:
         """Keep the model settings that produced the saved cursor, including for score edits."""
         options = validate_options({**self.options, **(overrides or {}), "seed": seed})
         # The executor owns these fields. Older recordings can omit them.
-        for key in ("loop_depth", "lora"):
+        for key in ("loop_depth", "lora", "dit_lora"):
             if key in self.options:
                 options[key] = deepcopy(self.options[key])
         return options
