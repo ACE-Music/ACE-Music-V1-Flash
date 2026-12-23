@@ -1061,13 +1061,36 @@ a.set-row:hover { background:var(--hover) }
 .create-tiles i { display:block; width:100%; border-radius:10px; background-color:#000; background-repeat:no-repeat }
 #create-themes i { aspect-ratio:16/9; background-image:url("/visuals-themes.jpg"); background-size:800% 600% }
 #create-draw,#create-clips { display:grid; gap:14px }
-#create-clips { grid-template-columns:minmax(0,1fr) auto; align-items:center }
+#create-counts { display:flex; align-items:center; justify-content:space-between; gap:12px }
 #create-count { width:auto }
+/* The choice of a video model, with its download or the key of its service. */
+.video-models { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px 12px }
+.video-models[hidden],.video-models [hidden] { display:none }
+.video-models > :not(progress,button) { grid-column:1 / -1 }
+.video-models > label { color:var(--dim); font-size:13px; font-weight:500 }
+.video-models > select { width:100%; text-overflow:ellipsis }
+.video-models .hint { margin:0 }
+.video-models > .primary,.video-models > button:not([hidden]):nth-of-type(1) { grid-column:1 / -1; justify-self:start }
+.video-models progress { appearance:none; -webkit-appearance:none; width:100%; height:4px; border:0; border-radius:4px; background:var(--line); overflow:hidden }
+.video-models progress::-webkit-progress-bar { background:var(--line) }
+.video-models progress::-webkit-progress-value { background:var(--signal); transition:width .4s }
+.video-models progress::-moz-progress-bar { background:var(--signal) }
+.video-models form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }
+.video-model-links { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px }
+.video-model-links a { color:var(--dim) }
+.video-model-links a:hover { color:var(--text) }
+.video-model-links button { height:auto; padding:0; font-size:inherit; font-weight:400; color:var(--dim); text-decoration:underline }
+.video-model-links button:not(:disabled):hover { background:none }
+.video-model-fault { margin:0; color:var(--alarm); font-size:13px; overflow-wrap:anywhere }
+#pictures-clip-model { margin-bottom:18px }
+#pictures[data-kind=video] #pictures-model { display:none }
 #create-way { justify-self:start }
 #create-styles i { aspect-ratio:1; background-image:url("/pictures-styles.jpg"); background-size:600% auto }
 .create-tiles [aria-pressed=true] i { outline:2px solid var(--signal); outline-offset:2px }
 .create-tiles b { position:absolute; inset-inline-end:6px; top:6px; min-width:20px; border-radius:999px; background:var(--signal); color:#fff; font-size:12px; line-height:20px }
 .create-tiles b:empty { display:none }
+/* What scrolls beneath it must not show through, also while it waits. */
+#create-start:disabled { opacity:1; background:var(--hover); color:var(--dim) }
 #create-start { position:sticky; bottom:0; z-index:1; box-shadow:0 22px 0 14px var(--surface),0 -18px 22px 4px var(--surface); height:44px; width:100%; font-size:15px }
 #compose-title { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
 #engine-source { font-size:13px; color:#b6b6bb; font-weight:600 }

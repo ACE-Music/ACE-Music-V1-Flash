@@ -255,7 +255,7 @@ acemusic picture --install fastwan-5b                  # download a video model
 acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. `--video` makes [video clips](APP.md#video-clips-made-by-a-model) with a video model instead, wide unless you say otherwise; `--from NAME` sets pictures of the song in motion. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
+Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. `--video` makes [video clips](APP.md#video-clips-made-by-a-model) with a video model instead, wide unless you say otherwise; `--from NAME` sets pictures of the song in motion. With `--model` an [online model](APP.md#video-models-of-an-online-service) such as `fal-seedance-26-flash` makes them, once its key is entered on the page or set where the service starts, and charges your account. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
 
 ## Music videos
 

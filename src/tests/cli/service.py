@@ -4,7 +4,7 @@ Run after cargo build: python src/tests/cli/service.py
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import io
 import json
 import os
@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import unittest
@@ -714,6 +715,129 @@ class NativeService(unittest.TestCase):
         self.call(f"{base}/{clip['name']}/delete", {})
         self.assertEqual(len(self.call(base)["pictures"]), 1)
         self.assertFalse(list((self.root / "audio/versions" / key / "pictures").glob("*.webm")))
+
+    def test_clips_come_from_an_online_service_with_the_users_own_key(self):
+        """Stand-ins for fal's queue and ModelArk's tasks, in the forms their documentation gives."""
+        asked, held = [], threading.Event()
+
+        class Service(BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+
+            def answer(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"null")
+                asked.append((self.command, self.path, self.headers.get("Authorization"), body))
+                base, status = f"http://{self.headers['Host']}", 200
+                if self.path == "/clip.mp4":
+                    data = b"mp4 of a clip"
+                elif self.headers.get("Authorization") not in ("Key fal-secret", "Bearer ark-secret"):
+                    status, data = 401, {"detail": "bad key fal-wrong"}
+                elif self.command in ("PUT", "DELETE"):
+                    data = {}
+                elif self.command == "POST" and "unlucky" in json.dumps(body):
+                    status, data = 422, {"detail": [{"loc": ["body", "prompt"], "msg": "not allowed"}]}
+                elif self.command == "POST" and "/contents/" in self.path:
+                    data = {"id": "cgt-1"}
+                elif self.command == "POST":
+                    data = {name + "_url": f"{base}/app/requests/1{end}" for name, end in (("response", ""), ("status", "/status"), ("cancel", "/cancel"))}
+                elif self.path.endswith("/status"):
+                    data = {"status": "IN_PROGRESS" if held.is_set() else "COMPLETED"}
+                elif "/contents/" in self.path:
+                    data = {"status": "succeeded", "content": {"video_url": base + "/clip.mp4"}}
+                else:
+                    data = {"video": {"url": base + "/clip.mp4"}}
+                data = data if isinstance(data, bytes) else json.dumps(data).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST = do_PUT = do_DELETE = answer
+
+        online = ThreadingHTTPServer(("127.0.0.1", 0), Service)
+        threading.Thread(target=online.serve_forever, daemon=True).start()
+        self.addCleanup(online.server_close)
+        self.addCleanup(online.shutdown)
+        self.with_picture_engine("flux2-klein")
+        self.stop()
+        for name in ("FAL_KEY", "ARK_API_KEY", "BYTEPLUS_ARK_API_KEY"):
+            self.env.pop(name, None)
+        self.env["ACEMUSIC_ONLINE_VIDEO"] = f"http://127.0.0.1:{online.server_port}"
+        self.start("--models", str(self.root / "models"))
+
+        def refused(path, body):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path, body)
+            with caught.exception as error:
+                return error.read().decode()
+
+        fal, ark = "fal-seedance-26-flash", "ark-seedance-26-flash"
+        self.assertIn("API key", refused("/api/pictures", dict(model=fal)))
+        self.assertIn("not an API key", refused("/api/pictures", dict(provider="fal", key="two words")))
+        for provider, key in (("fal", "fal-secret"), ("ark", "ark-secret")):
+            overview = self.call("/api/pictures", dict(provider=provider, key=key))
+            self.assertNotIn(key, json.dumps(overview))
+        self.assertEqual({row["id"]: row["key"] for row in overview["providers"]}, {"ark": True, "byteplus": False, "fal": True})
+        self.assertEqual({row["id"]: row["installed"] for row in overview["models"]}[fal], True)
+        chosen = self.call("/api/pictures", dict(model=fal))
+        self.assertEqual((chosen["model"], chosen["video_model"]), ("flux2-klein", fal))
+        [keys] = self.root.rglob("keys.json")
+        self.assertEqual(json.loads(keys.read_text()), {"fal": "fal-secret", "ark": "ark-secret"})
+        if sys.platform != "win32":
+            self.assertEqual(keys.stat().st_mode & 0o777, 0o600)
+
+        key = self.call("/api/sessions", dict(caption="民谣", lyrics="浪花打在沙滩上", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        idle = lambda: self.call(base)["status"] == "idle"
+        self.call(base, dict(kind="video", count=1, scene="A ship sails", shape="tall"))
+        self.assertEqual(self.call(base)["status"], "drawing")
+        self.wait(idle, 15)
+        clip = self.call(base)["pictures"][0]
+        self.assertEqual((clip["kind"], clip["model"], clip["width"], clip["height"], clip["seconds"]), ("video", fal, 720, 1280, 5))
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{clip['url']}") as reply:
+            self.assertEqual((reply.headers["Content-Type"], reply.read()), ("video/mp4", b"mp4 of a clip"))
+        method, path, sent, body = asked[0]
+        self.assertEqual((method, path, sent), ("POST", "/bytedance/seedance-2.6/flash/text-to-video", "Key fal-secret"))
+        self.assertEqual((body["aspect_ratio"], body["duration"], body["generate_audio"]), ("9:16", "5", False))
+        self.assertIn("A ship sails", body["prompt"])
+        self.assertNotIn("浪花", json.dumps(asked, ensure_ascii=False))
+        self.assertIsNone([entry for entry in asked if entry[1] == "/clip.mp4"][0][2], "the key goes to the service alone")
+
+        # A picture of the song begins a clip, which takes its shape.
+        if sys.platform != "win32":
+            self.call(base, dict(count=1, scene="A ship", shape="square"))
+            self.wait(idle)
+            picture = self.call(base)["pictures"][0]
+            asked.clear()
+            self.call(base, {"kind": "video", "count": 1, "model": ark, "from": [picture["name"]]})
+            self.wait(idle, 15)
+            clip = self.call(base)["pictures"][0]
+            self.assertEqual((clip["model"], clip["width"], clip["height"]), (ark, 720, 720))
+            body = asked[0][3]
+            self.assertEqual((asked[0][1], asked[0][2], body["model"]), ("/contents/generations/tasks", "Bearer ark-secret", "doubao-seedance-2-6-flash-261215"))
+            self.assertTrue(body["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
+            self.assertNotIn("ratio", body)
+
+        # A refusal is told, and stopping stops it there as well.
+        self.call(base, dict(kind="video", count=1, scene="unlucky"))
+        self.wait(idle, 15)
+        self.assertIn("not allowed", self.call(base)["error"])
+        held.set()
+        self.call(base, dict(kind="video", count=2, scene="A long way"))
+        self.wait(lambda: any(path.endswith("/status") for _, path, *_ in asked[-1:]), 15)
+        self.call(f"{base}/cancel", {})
+        self.wait(idle, 15)
+        self.wait(lambda: asked[-1][0] == "PUT" and asked[-1][1].endswith("/cancel"))
+        self.assertIn("wide and tall", refused(base, dict(kind="video", model="fal-veo-31-fast", shape="square")))
+        self.call("/api/pictures", dict(provider="fal", key="fal-wrong"))
+        self.call(base, dict(kind="video", count=1, scene="A ship"))
+        self.wait(idle, 15)
+        error = self.call(base)["error"]
+        self.assertIn("did not accept the API key", error)
+        self.assertNotIn("fal-wrong", error)
+        self.assertNotIn("fal-secret", (self.root / "service.log").read_text(errors="replace") if (self.root / "service.log").exists() else "")
+        state = self.call("/api/pictures", dict(provider="fal", key=""))
+        self.assertNotEqual(state["video_model"], fal)
 
     def test_picture_engines_stay_side_by_side_and_own_models_draw(self):
         self.with_picture_engine()

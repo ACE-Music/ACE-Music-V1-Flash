@@ -408,7 +408,7 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 **Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. It works for generated and uploaded songs. There are two ways, and one film can use both:
 
 - **Drawn from the sound.** Your graphics card draws the beats, the notes and the sound of the song as it plays. Nothing is downloaded and you see it at once. The rest of this section describes it.
-- **[Made by a model](#video-clips-made-by-a-model).** A video model on this computer makes clips of a few seconds from a picture you describe, and they are cut to the song.
+- **[Made by a model](#video-clips-made-by-a-model).** A video model, on this computer or of an online service, makes clips of a few seconds from a picture you describe, and they are cut to the song.
 
 The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song, **Video**, and one of the two.
 
@@ -450,7 +450,7 @@ The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari
 
 In **Visuals** › **Video** › **Made by a model**, or with **Make with a video model…** on the music video page:
 
-1. The first time, choose a video model and download it. In the desktop app, Setup can do it beforehand: choose the use **Video generation**.
+1. Choose a **Video model**. The list has the models that run on this computer, with a button to download the ones that are not here yet, and those of [online services](#video-models-of-an-online-service), which need your own API key. In the desktop app, Setup can download one beforehand: choose the use **Video generation**.
 2. Describe what to see and what moves. Left alone, each clip shows another scene that suits the song. Choose a style, the shape and the number of clips.
 3. To set a picture in motion, choose it under **Begin with a picture**. Pictures drawn with [Artwork](#artwork) stand there.
 4. **Make a music video** lays the clips out on the sections and beats of the song and opens the timeline, where you can [cut them by hand](#cut-it-by-hand) or put themes between them.
@@ -462,6 +462,22 @@ In **Visuals** › **Video** › **Made by a model**, or with **Make with a vide
 | **LTX-2.3 distilled** | 25.6 GB | 5 s, 1280 × 704 | 98 s, 11.6 GB | LTX-2 Community License: free commercial use has a revenue limit |
 
 The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. They have no sound of their own.
+
+#### Video models of an online service
+
+Without a strong graphics card, a service can make the clips. Choose its model, paste your API key and select **Save**. On a Mac these models come first, because one clip on a Mac's own GPU can take more than half an hour.
+
+| Service | Models | Its key |
+| --- | --- | --- |
+| **fal.ai** (recommended) | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast: one key for all | [fal.ai](https://fal.ai/dashboard/keys), or `FAL_KEY` |
+| **火山方舟** (Volcengine Ark, China) | Seedance 2.6 Flash, Seedance 2.6 | [Volcengine](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey), or `ARK_API_KEY` |
+| **BytePlus ModelArk** | Seedance 2.6 Flash, Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey), or `BYTEPLUS_ARK_API_KEY` |
+
+- **What it costs.** The service charges your account for every clip at its own prices; **See prices** leads there. Clips are made one after another, so stopping saves the ones not begun. One already begun may still be charged.
+- **What is sent.** Your description with the style, and the pictures you choose to begin with. The song and its lyrics are never sent.
+- **Your key** is kept in `keys.json` beside the settings, readable by your user account only. It is never shown again and is not in the log. **Remove key** deletes it.
+
+Clips are 720p and last five seconds, six with Veo, which makes no square ones. We wrote this from the services' documentation and tested it against stand-ins, not yet with a paid account.
 
 ### Cut it by hand
 

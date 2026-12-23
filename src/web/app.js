@@ -1028,7 +1028,7 @@ function showMedia(item) {
     node.src=drawn?picture.url:`${address}/video?at=${Math.round(item.updated)}`;
     $("media-view").replaceChildren(node);
     $("media-save").href=drawn?picture.url:`${address}/video`;
-    $("media-save").download=`${name}.${image?"jpg":drawn?"webm":"mp4"}`;
+    $("media-save").download=`${name}.${image?"jpg":drawn?picture.url.split(".").pop():"mp4"}`;
     for(const one of $("media-strip").children) one.setAttribute("aria-pressed",String(one.dataset.name===picture?.name));
   };
   $("media-title").textContent=item.title;
@@ -4012,7 +4012,8 @@ async function showVisualsTab() {
       upload:()=>$("upload-song").click(),
       songs:async()=>(await (await api("/api/sessions?offset=0&sort=newest&kind=music")).json()).sessions,
       drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
-      models:async()=>(await api("/api/pictures")).json(),
+      ask:async(path,body)=>(await api(path,body)).json(),
+      library:new URLSearchParams(location.search).get("client")==="desktop"?"/__desktop/setup?task=clip":"",
       video:openVisuals, image:openPictures});
     visualsTab.offer();
   } catch(e) { error(e.message); }

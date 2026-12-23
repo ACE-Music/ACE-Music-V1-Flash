@@ -2,6 +2,7 @@
 // this computer and choose one. The same window makes video clips with a video model, for the
 // song's music video. The service does the drawing (daemon/pictures.rs).
 import {language, serverText, t} from "/i18n.js";
+import {VideoModels} from "/video-models.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL = 700;
@@ -23,16 +24,18 @@ export function size(bytes) {
   return language === "ar" ? `\u2066${amount}\u2069` : amount;
 }
 
-/** What the drawing part of the window shows. `video` asks about clips. */
-export function stage(overview, song, video = false) {
+/** What the drawing part of the window shows. For clips, `maker` is the choice of a video model,
+ *  which stands above everything else and has its own download (video-models.js). */
+export function stage(overview, song, maker = null) {
+  if (maker) return song.status !== "idle" ? "drawing" : maker.ready ? "ready" : "models";
   if (!overview.supported) return "unsupported";
   if (overview.install?.status === "running" && !overview.install.version) return "installing";
-  if (!overview.models.some((model) => model.installed && Boolean(model.video) === video) || !overview.engine) return "install";
+  if (!overview.models.some((model) => model.installed && !model.video) || !overview.engine) return "install";
   return song.status === "idle" ? "ready" : "drawing";
 }
 
 /** The model whose weights are here while only the engine is missing. */
-export const waiting = ({engine, model, video_model, models}, video = false) => engine ? undefined : models.find((item) => item.id === (video ? video_model : model) && item.installed && !item.own);
+export const waiting = ({engine, model, models}) => engine ? undefined : models.find((item) => item.id === model && item.installed && !item.own);
 
 /** The families to choose among: the recommended one first, then the most liked, found by any of their words. */
 export function offered(models, query = "") {
@@ -79,8 +82,10 @@ export class Pictures {
       else { this.choosing = true; this.show(); $("pictures-search").focus(); }
     };
     $("pictures-search").oninput = () => this.show();
-    this.library = $("pictures-library").getAttribute("href");
-    $("pictures-library").hidden = new URLSearchParams(location.search).get("client") !== "desktop";
+    const desktop = new URLSearchParams(location.search).get("client") === "desktop", library = $("pictures-library").getAttribute("href");
+    $("pictures-library").hidden = !desktop;
+    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, library: desktop ? library.replace("picture", "clip") : "",
+      changed: (overview) => { this.overview = overview; this.show(); }});
   }
 
   /** `choice` comes from the Visuals tab: its style and scene are drawn at once when a model is here. */
@@ -91,11 +96,9 @@ export class Pictures {
     this.length = choice?.length;
     this.from = [];
     $("pictures").dataset.kind = this.video ? "video" : "image";
-    $("pictures-library").href = this.video ? this.library.replace("picture", "clip") : this.library;
     $("pictures-shape").value = choice?.shape || "wide";
     $("pictures-count").value = choice?.count || 4;
     $("pictures-title").textContent = this.say("title");
-    for (const part of $("pictures").querySelectorAll("[data-said]")) part.textContent = this.say(part.dataset.said);
     $("pictures-scene").placeholder = this.say("scene.placeholder");
     this.turn = 0;
     this.choosing = false;
@@ -110,10 +113,11 @@ export class Pictures {
     await this.act(async () => {
       await this.refresh();
       this.style = choice?.style || this.song.suggestion.style;
-      this.wanted = this.video ? this.overview.video_model : this.overview.model;
+      this.wanted = this.overview.model;
+      if (this.video) { this.maker.id = choice.model; this.maker.take(this.overview); }
       await this.suggest(this.song);
       if (choice?.scene) $("pictures-scene").value = choice.scene;
-      if (choice && !choice.look && stage(this.overview, this.song, this.video) === "ready") await this.draw();
+      if (choice && !choice.look && stage(this.overview, this.song, this.video && this.maker) === "ready") await this.draw();
     });
     // On a phone the styles are one row that scrolls sideways.
     $("pictures-styles").querySelector("[aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
@@ -147,7 +151,7 @@ export class Pictures {
   follow() {
     clearTimeout(this.timer);
     if (!$("pictures").open || !this.overview) return;
-    if (!["installing", "drawing"].includes(stage(this.overview, this.song, this.video))) return;
+    if (!["installing", "drawing"].includes(stage(this.overview, this.song, this.video && this.maker))) return;
     this.timer = setTimeout(async () => {
       try { await this.refresh(); } catch { /* the service is restarting: ask again */ }
       this.show();
@@ -165,7 +169,7 @@ export class Pictures {
     if (this.song.status !== "idle") { this.song = await this.ask(`/api/sessions/${this.id}/pictures/cancel`, {}); return; }
     const scene = $("pictures-scene").value.trim();
     // An untouched or empty description lets every picture show another scene.
-    const body = this.video ? {kind: "video", style: this.style, count: Number($("pictures-count").value), shape: $("pictures-shape").value, ...this.from.length && {from: this.from}}
+    const body = this.video ? {kind: "video", model: this.maker.id, style: this.style, count: Number($("pictures-count").value), shape: $("pictures-shape").value, ...this.from.length && {from: this.from}}
       : {style: this.style, count: 4};
     if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
     this.song = await this.ask(`/api/sessions/${this.id}/pictures`, body);
@@ -187,13 +191,19 @@ export class Pictures {
   show() {
     if (!this.overview || !this.song) return;
     const {overview, song} = this;
-    let now = stage(overview, song, this.video);
+    if (this.video) { this.maker.overview = overview; this.maker.locked = song.status !== "idle"; this.maker.show(); }
+    let now = stage(overview, song, this.video && this.maker);
     if (this.choosing && now === "ready") now = "install";
     $("pictures-panel").dataset.stage = now;
     $("pictures-original").hidden = !song.custom;
-    $("pictures-unsupported").textContent = overview.reason ? `${this.say("unsupported")} ${serverText(overview.reason)}` : "";
+    $("pictures-unsupported").textContent = overview.reason ? `${t("pictures.unsupported")} ${serverText(overview.reason)}` : "";
     this.showStyles();
-    this.showModels(now);
+    $("pictures-clip-model").hidden = !this.video;
+    if (this.video) {
+      const shape = $("pictures-shape"), square = this.maker.model?.square !== false;
+      shape.querySelector("[value=square]").disabled = !square;
+      if (!square && shape.value === "square") shape.value = "wide";
+    } else this.showModels(now);
     const running = now === "drawing";
     $("pictures-draw").textContent = running ? t("pictures.stop") : this.say("draw");
     $("pictures-draw").classList.toggle("primary", !running);
@@ -249,8 +259,7 @@ export class Pictures {
   }
 
   showModels(now) {
-    const {install} = this.overview, current = this.video ? this.overview.video_model : this.overview.model;
-    const models = this.overview.models.filter((model) => Boolean(model.video) === this.video);
+    const {install, model: current} = this.overview, models = this.overview.models.filter((model) => !model.video);
     // Drawing chooses among the downloaded models; the last entry leads to all the others.
     $("pictures-model").replaceChildren(...models.filter((model) => model.installed).map((model) => new Option(model.name, model.id)),
       new Option(t("pictures.more"), ""));
@@ -259,7 +268,7 @@ export class Pictures {
     $("pictures-problems").textContent = (this.overview.problems || []).join("\n");
     $("pictures-problems").hidden = !this.overview.problems?.length;
     if (now === "install") {
-      const ready = waiting(this.overview, this.video);
+      const ready = waiting(this.overview);
       const families = offered(models.filter((model) => !model.installed || model === ready), $("pictures-search").value);
       if (!families.flat().some((model) => model.id === this.wanted)) this.wanted = families[0]?.[0].id;
       $("pictures-models").replaceChildren(...families.map((list) => this.row(list)));

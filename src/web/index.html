@@ -114,8 +114,8 @@
           <div id="create-draw" hidden><div class="create-line"><p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
             <button id="create-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button></div>
           <div id="create-themes" class="create-tiles"></div></div>
-          <div id="create-clips"><p id="create-clip-model" class="hint" dir="auto"></p>
-            <select id="create-count" data-i18n-attr="aria-label:clips.count;title:clips.count"></select></div>
+          <div id="create-clips"><div id="create-clip-model"></div>
+            <label id="create-counts"><span data-i18n="clips.count">片段数量</span><select id="create-count"></select></label></div>
         </div>
         <div id="create-image" hidden>
           <label><span data-i18n="pictures.scene">画面</span><textarea id="create-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder"></textarea></label>
@@ -827,10 +827,11 @@
         <button type="button" id="pictures-original" class="quiet" hidden data-i18n="pictures.original">恢复自带封面</button>
       </div>
       <div id="pictures-panel" class="pictures-panel" data-stage="loading">
-        <section data-when="unsupported"><h3 data-said="ai"></h3><p id="pictures-unsupported" class="hint"></p></section>
+        <div id="pictures-clip-model"></div>
+        <section data-when="unsupported"><h3 data-i18n="pictures.ai"></h3><p id="pictures-unsupported" class="hint"></p></section>
         <section data-when="install">
-          <h3 data-said="ai"></h3>
-          <p class="hint" data-said="intro"></p>
+          <h3 data-i18n="pictures.ai"></h3>
+          <p class="hint" data-i18n="pictures.intro"></p>
           <input type="search" id="pictures-search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:pictures.search;aria-label:pictures.search">
           <div id="pictures-models"></div>
           <p id="pictures-problems" class="hint" dir="ltr" hidden></p>
@@ -838,7 +839,7 @@
           <button type="button" id="pictures-install" class="primary"></button>
         </section>
         <section data-when="installing">
-          <h3 data-said="ai"></h3>
+          <h3 data-i18n="pictures.ai"></h3>
           <p id="pictures-fetching" class="hint figures"></p>
           <progress id="pictures-fetched" max="1" value="0"></progress>
           <p class="hint" data-i18n="pictures.background">可以关掉这个窗口，下载会继续。</p>

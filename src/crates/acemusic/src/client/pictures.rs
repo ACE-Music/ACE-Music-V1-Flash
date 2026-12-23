@@ -96,7 +96,7 @@ impl Client<'_> {
                     "{}-{}.{}",
                     short(&key),
                     index + 1,
-                    if video { "webm" } else { "jpg" }
+                    string(&picture["url"]).rsplit('.').next().unwrap_or("jpg")
                 ));
                 let mut file = fs::File::create(&path)
                     .with_context(|| format!("Cannot write {}", path.display()))?;
@@ -123,7 +123,15 @@ impl Client<'_> {
             lines.push(reason.to_owned());
         }
         for model in value["models"].as_array().into_iter().flatten() {
-            let note = if model["installed"] == true {
+            let note = if model["online"].is_string() {
+                let ready = model["installed"] == true;
+                if ready {
+                    "online"
+                } else {
+                    "online, needs an API key"
+                }
+                .to_owned()
+            } else if model["installed"] == true {
                 "installed".to_owned()
             } else {
                 let size = model["download"].as_f64().unwrap_or(0.0) / 1e9;

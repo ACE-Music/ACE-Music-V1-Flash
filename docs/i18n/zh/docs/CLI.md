@@ -281,7 +281,7 @@ acemusic picture --install fastwan-5b                  # download a video model
 acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。`--video` 改用视频模型生成[视频片段](APP.md#video-clips-made-by-a-model)，不指定比例时为横屏；`--from 名称` 让这首歌的图片动起来。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
+不写 `--style` 和 `--scene` 时，两者都根据歌曲选择。`--shape wide` 和 `--shape tall` 画的是音乐视频用的图。`--video` 改用视频模型生成[视频片段](APP.md#video-clips-made-by-a-model)，不指定比例时为横屏；`--from 名称` 让这首歌的图片动起来。在页面上填好 Key，或在启动服务的环境里设置后，可以用 `--model` 指定[在线模型](APP.md#video-models-of-an-online-service)，例如 `fal-seedance-26-flash`，费用记在你的账户上。生成歌曲时，画图会等着。`--cancel` 停止画图。`--json` 会列出每张图的画面、种子和文件。
 
 <a id="music-videos"></a>
 
