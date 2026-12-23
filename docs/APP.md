@@ -530,7 +530,7 @@ The songs are files in the audio folder shown in **Settings**. They stay there w
 
 Open **Settings** at the top right. The groups on the left hold one subject each.
 
-<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings window: eight groups on the left, Models open on the right"></p>
+<p align="center"><img src="images/app-settings.png" width="900" alt="The Settings window: nine groups on the left, Models open on the right"></p>
 
 <p align="center"><b>Settings.</b> Changes under <b>Models</b> and <b>Storage</b> take effect with <b>Save and restart the service</b>. Everything else applies at once.</p>
 
@@ -540,6 +540,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 | **Models** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
 | **Models** · **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
 | **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
+| **Providers** | The API keys of the [online video models](#video-models-of-an-online-service), and which provider is used first |
 | **Storage** | Where the model files are, and where songs are kept |
 | **Updates** | **Check for a new version at start**, **Check now** and, in the desktop app, **Download updates automatically** |
 | **AI assistants** | [Connect ChatGPT, Claude](#ai-assistants) and others |
