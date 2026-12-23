@@ -36,6 +36,13 @@ pub(super) fn model_data(
     ))
 }
 
+/// Delete what an export left behind when its page was closed. Called while none can run.
+pub(super) fn clear(root: &Path) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let _ = fs::remove_file(entry.path().join(PARTIAL));
+    }
+}
+
 /// The size of the exported film, or null.
 pub(super) fn exported(directory: &Path) -> Value {
     fs::metadata(directory.join(VIDEO)).map_or(Value::Null, |file| json!(file.len()))
@@ -114,8 +121,8 @@ mod tests {
     #[test]
     fn a_film_is_published_only_when_every_piece_arrived() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let folder = root.as_path();
-        fs::create_dir(folder).unwrap();
+        let folder = &root.join("song");
+        fs::create_dir_all(folder).unwrap();
         assert!(film(folder).is_err());
         assert!(exported(folder).is_null());
         // A piece without its start, a gap and a short file are refused.
@@ -134,7 +141,11 @@ mod tests {
         receive(folder, &query("cancel", "1"), b"").unwrap();
         receive(folder, &query("cancel", "1"), b"").unwrap();
         assert!(!folder.join(PARTIAL).exists());
+        // A closed page cancels nothing; the next start does.
+        receive(folder, &query("at", "0"), b"zz").unwrap();
+        clear(&root);
+        assert!(!folder.join(PARTIAL).exists());
         assert_eq!(exported(folder), json!(6));
-        fs::remove_dir_all(folder).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 }

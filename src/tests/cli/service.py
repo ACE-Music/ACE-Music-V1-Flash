@@ -3,6 +3,7 @@
 Run after cargo build: python src/tests/cli/service.py
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
@@ -504,6 +505,9 @@ class NativeService(unittest.TestCase):
                     self.assertEqual(archive.namelist(), ["夏天_海.wav", "夏天_海 (2).wav"])
                     self.assertEqual(archive.read("夏天_海.wav"), b"wav of 4800")
         self.assertFalse(list(self.root.rglob("export-*")))
+        # One of them was deleted in another tab.
+        packed = self.call("/api/archives", {"ids": [keys[0], "0" * 32], "format": "wav"})
+        self.assertEqual((packed["songs"], packed["skipped"]), (1, 1))
         for path, data in (("/api/archives", {"ids": []}), ("/api/archives", {"ids": keys[2:]}), ("/api/archives", {"ids": keys, "format": "exe"}),
                            ("/api/archives/library.json", None), ("/api/archives/archive-..%2Fx.zip", None)):
             with self.assertRaises(urllib.error.HTTPError):
@@ -714,6 +718,50 @@ class NativeService(unittest.TestCase):
         self.call(base, dict(count=1))
         self.wait(lambda: len(self.drawn()) == 4)
         self.stop()
+
+    def test_a_transcription_comes_before_a_picture_and_a_deleted_song_stops_its_own(self):
+        self.with_picture_engine("flux2-klein")
+        keys = [self.call("/api/sessions", dict(caption="audible", duration=0.1))["id"] for _ in range(2)]
+        for key in keys:
+            self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base, other = (f"/api/sessions/{key}/pictures" for key in keys)
+        (self.root / "audio" / "sheetsage2").touch()
+        self.call("/api/cover/setup", dict(folder=str(self.root)))
+        (self.root / "hold").touch()
+        self.call(base, dict(count=2))
+        self.wait(lambda: self.call(base).get("progress", 0) > 0.1)
+        with ThreadPoolExecutor(1) as pool:
+            score = pool.submit(self.call, f"/api/sessions/{keys[1]}/score", {})
+            self.wait(lambda: self.call(base)["status"] == "waiting")
+            self.assertEqual(score.result()["abc"], "X:1")
+        self.wait(lambda: self.call(base)["status"] == "drawing")
+        # The engine is still held at its second step: only stopping it lets the next song draw.
+        self.call("/api/library", dict(action="delete_song", id=keys[0]))
+        self.wait(lambda: self.call("/api/pictures")["drawing"] is None)
+        (self.root / "hold").unlink()
+        self.call(other, dict(count=1))
+        self.wait(lambda: self.call(other)["status"] == "idle")
+        self.assertEqual(len(self.call(other)["pictures"]), 1)
+        self.assertFalse((self.root / "audio/versions" / keys[0]).exists())
+
+    def test_a_studio_version_keeps_the_chosen_cover(self):
+        self.with_picture_engine("flux2-klein")
+        key = self.call("/api/sessions", dict(caption="audible", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=1))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        self.call(f"{base}/{self.call(base)['pictures'][0]['name']}/use", {})
+        made = self.call(f"/api/sessions/{key}/stems/save", dict(tracks=[dict(name="mix")], title="Mine"))
+        address = f"http://127.0.0.1:{self.port}{made['song']['cover']}"
+        with urllib.request.urlopen(address) as reply:
+            self.assertTrue(reply.read().startswith(b"jpeg of"))
+        self.assertIsNone(self.call(f"/api/sessions/{made['id']}/pictures")["used"])
+        # Versions saved before 0.4.0 lack the file: they show the drawn cover.
+        folder = self.root / "audio/versions" / made["id"]
+        (folder / "cover-upload.jpg").rename(folder / "cover-3.png")
+        with urllib.request.urlopen(address) as reply:
+            self.assertEqual(reply.status, 200)
 
     def test_delete_song_rejects_active_queued_and_unknown_songs(self):
         keys = self.call("/api/sessions", dict(caption="Busy", batch=2, duration=5))["batch"]

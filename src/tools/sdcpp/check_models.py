@@ -63,9 +63,9 @@ def arguments(book, model, weights):
 def fetch(entry, target, room):
     if target.exists() and target.stat().st_size == entry["size"]:
         return
-    while shutil.disk_usage(target.parents[0]).free < entry["size"] + room:
-        time.sleep(5)
     target.parent.mkdir(parents=True, exist_ok=True)
+    while shutil.disk_usage(target.parent).free < entry["size"] + room:
+        time.sleep(5)
     part = target.with_name(target.name + ".part")
     url = f"https://huggingface.co/{entry['repository']}/resolve/{entry['revision']}/{entry['path']}"
     subprocess.run(["curl", "-sfL", "--retry", "5", "-C", "-", "-o", str(part), url], check=True)

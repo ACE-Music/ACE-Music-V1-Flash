@@ -147,6 +147,7 @@ export class AudioPlayer {
     this.peaks = [];
     this.position = 0;
     this.frontier = 0;
+    this.length = 0;     // how long the song will be, when known before all of it is here
     this.cut = 0;
     this.state = "paused";
     this.finished = false;
@@ -233,6 +234,8 @@ export class AudioPlayer {
       if (this.pending === intent) this.pending = null;
     }
   }
+  // The seconds the waveform spans. It stays the same while a song of known length loads.
+  get duration() { return this.finished ? Math.max(1, this.frontier) : Math.max(this.length || 10, this.frontier); }
   seek(seconds) {
     this.position = Math.max(0, Math.min(seconds, this.frontier));
     this.node?.port.postMessage({kind:"seek", position:Math.round(this.position * 48000)});
@@ -242,7 +245,7 @@ export class AudioPlayer {
   reset() {
     this.pending = null;
     this.position = 0; this.frontier = 0; this.cut = 0; this.state = "paused"; this.requested = false;
-    this.finished = false; this.data = []; this.peaks = []; this.shown = null;
+    this.finished = false; this.length = 0; this.data = []; this.peaks = []; this.shown = null;
     this.node?.port.postMessage({kind:"reset"});
     this.draw();
   }
@@ -274,7 +277,7 @@ export class AudioPlayer {
     const width = Math.round(canvas.clientWidth * devicePixelRatio);
     const height = Math.round(canvas.clientHeight * devicePixelRatio);
     const bars = Math.max(1, Math.floor(width / (3 * devicePixelRatio)));
-    const duration = this.finished ? Math.max(1,this.frontier) : Math.max(10,this.frontier);
+    const duration = this.duration;
     // The position moves on every report, but a 3-pixel bar changes colour only every few
     // hundred milliseconds: draw only when something visible has changed.
     const played = Math.floor(this.position * bars / duration);

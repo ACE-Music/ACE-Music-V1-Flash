@@ -98,6 +98,8 @@ export class SpinView {
     about.open = wide.matches;
     if (!this.hidden) this.go(this.place);
   }
+  /** Put the sheet away. Spin may have ended under it. */
+  cancel() { this.dismiss(); this.show(); }
   dismiss() {
     this.sheet = null;
     for (const id of LAYERS) {
@@ -492,7 +494,7 @@ export class SpinView {
     $("spin-search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => this.offer(), this.adding?.tab === "music" ? 250 : 0); };
     $("spin-search").onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) $("spin-offers").querySelector("button")?.click(); };
     const finish = () => { const sheet = this.sheet; sheet.done(); if (this.sheet === sheet) this.dismiss(); this.show(); };
-    for (const id of ["spin-add", "spin-editor"]) { $(`${id}-done`).onclick = finish; $(`${id}-cancel`).onclick = () => this.dismiss(); }
+    for (const id of ["spin-add", "spin-editor"]) { $(`${id}-done`).onclick = finish; $(`${id}-cancel`).onclick = () => this.cancel(); }
     for (const minutes of SLEEPS) {
       const button = make("button", "");
       button.dataset.minutes = minutes;
@@ -507,9 +509,9 @@ export class SpinView {
       if (this.hidden || document.querySelector("dialog[open]")) return;
       if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("button,input,summary,a")) { event.preventDefault(); page.toggle(); return; }
       if (event.key !== "Escape") return;
-      if (this.sheet) this.dismiss(); else this.close();
+      if (this.sheet) this.cancel(); else this.close();
     });
-    $("spin-shade").onclick = () => this.dismiss();
+    $("spin-shade").onclick = () => this.cancel();
     $("spin-play").onclick = () => page.toggle();
     $("spin-next").onclick = () => spin.advance();
     $("spin-back").onclick = () => spin.back();

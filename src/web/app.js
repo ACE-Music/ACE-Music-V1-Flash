@@ -202,6 +202,10 @@ let autoplay=false;
 let shownPlaying="";
 // A song that has finished arrives in pieces; its length is known before the last piece.
 let storedLength=0;
+function knownLength(seconds) {
+  storedLength=Math.max(storedLength,seconds);
+  player.length=Math.max(player.length,storedLength);
+}
 function showAudio(state, position, frontier) {
   audioView=[state,position,frontier];
   const isReady = frontier > 0;
@@ -231,11 +235,13 @@ function showAudio(state, position, frontier) {
   setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
-  const played=`${frontier ? (100*position/frontier).toFixed(1) : 0}%`;
+  // The slider lies over the waveform, so both span the same seconds.
+  const span = frontier ? player.duration : 0;
+  const played=`${span ? (100*position/span).toFixed(1) : 0}%`;
   if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
   setText($("frontier"), isReady && active?.status!=="complete" ? t("now.playable",{seconds:length.toFixed(1)}) : "");
   if (!seeking) {
-    if (Number($("seek").max)!==frontier) $("seek").max=frontier;
+    if (Number($("seek").max)!==span) $("seek").max=span;
     if (Number($("seek").value)!==position) $("seek").value=position;
   }
   if (Number($("cut").max)!==frontier) $("cut").max=frontier;
@@ -1616,6 +1622,9 @@ async function consume(event, version, token, replay=false) {
   if (event.event==="metadata"||event.event==="metadata_preview") setMetadata(event.metadata);
   if (event.event==="metadata") {
     version.plan=event.metadata;
+    // A song being made is drawn at its planned length and fills up from the left.
+    const planned=Number(event.metadata?.duration_seconds);
+    if(planned>0&&!["complete","stopped"].includes(version.status)) player.length=Math.max(player.length,planned);
     if(planOnly(version)) {
       $("export-inputs").disabled=false;
       $("reuse-inputs").disabled=false;
@@ -1692,7 +1701,7 @@ async function consume(event, version, token, replay=false) {
     }
   }
   if (event.event==="audio") {
-    if (event.retained) storedLength=Math.max(storedLength,event.end/48000);
+    if (event.retained) knownLength(event.end/48000);
     for(let start=Math.max(event.start,Math.round(player.frontier*48000));start<event.end;start+=480000) {
       const end=Math.min(start+480000,event.end);
       const values = await readPcm(version, token, start, end, version.mix);
@@ -1714,6 +1723,10 @@ async function watch(version, token, cursor=0, replay=false) {
       if(token!==epoch) return;
       // A different client can resume the song while we download its history.
       if(replay && version.status!==data.status) changeState(data.status);
+      // All audio of a saved song is listed here before its first piece is downloaded.
+      if(["complete","stopped"].includes(data.status)) {
+        for(const event of data.events) if(event.event==="audio") knownLength(event.end/48000);
+      }
       for(const event of data.events) {
         await consume(event,version,token,replay);
         if(token!==epoch) return;
@@ -1735,6 +1748,7 @@ async function watch(version, token, cursor=0, replay=false) {
     }
   } catch(e) {
     if (token===epoch) {
+      if(e.status===404) { error(serverText(e.message)); spin?.lost(version.id); return; }   // deleted elsewhere
       error(t("error.reconnect",{message:serverText(e.message)}));
       setTimeout(()=>{if(token===epoch) watch(version,token,cursor,replay);},1100);
     }
@@ -1920,8 +1934,7 @@ $("replay").onclick=()=>player.replay().catch((e)=>error(e.message));
 $("back-audio").onclick=()=>player.seek(player.position-10);
 $("waveform").onclick=(event)=>{
   const bounds=$("waveform").getBoundingClientRect();
-  const duration=player.finished?Math.max(1,player.frontier):Math.max(10,player.frontier);
-  const position=(event.clientX-bounds.left)*duration/bounds.width;
+  const position=(event.clientX-bounds.left)*player.duration/bounds.width;
   player.seek(position);
 };
 $("play-score").onclick=(event)=>{
@@ -1934,7 +1947,8 @@ $("seek").onpointercancel=()=>{ seeking=false; };
 $("seek").oninput=(e)=>{
   const position=Number(e.target.value);
   player.seek(position);
-  $("cut").value=(Math.floor(Number(e.target.value)*25/2)*2/25).toFixed(2);
+  // Only what has arrived can be played or cut.
+  $("cut").value=(Math.floor(player.position*25/2)*2/25).toFixed(2);
   player.cut=Number($("cut").value);
   player.draw();
 };
@@ -3772,7 +3786,7 @@ async function openStudioFromAddress() {
   const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(!id) return;
   try {
-    const song=await (await fetch(`/api/sessions/${id}`)).json();
+    const song=await (await api(`/api/sessions/${id}`)).json();
     if(page==="studio") studio.open(song);
     else if(!visuals?.shows(id)) await openVisuals(song);
   } catch(e) { error(e.message); }

@@ -660,8 +660,8 @@ function filterCatalog() {
   if (pictures && !pictures.supported) $('sd-unsupported').textContent = pictureProblem();
 }
 
-const pictureProblem = () => onboarding.pictures.needs_macos
-  ? t('models.sd.macos', { version: onboarding.pictures.needs_macos }) : t('models.sd.unsupported');
+const pictureProblem = () => onboarding.pictures.needs_system
+  ? t('models.sd.system', { system: onboarding.pictures.needs_system }) : t('models.sd.unsupported');
 
 function placeSortThumb() {
   const sort = $('catalog-sort');
@@ -725,7 +725,13 @@ function familyCard(family, active) {
     menu.append(new Option(variant + (card.size ? ' · ' + amount(card.size) : ''), id));
     modelNames[id] = card.label + (picture ? ' · sd.cpp' : ' · audio.cpp');
   }
+  let picked = false;
   function updatePackage() {
+    // The size that is here already, until another one is asked for.
+    if (!picked && !check.checked && !downloaded(menu.value)) {
+      const here = variants.find(([id]) => downloaded(id));
+      if (here) menu.value = here[0];
+    }
     const card = variants.find(([id]) => id === menu.value)[1];
     if (absent) tile.title = pictureProblem();
     check.id = menu.value;
@@ -769,6 +775,7 @@ function familyCard(family, active) {
   if (check.checked) menu.value = active;
   menu.onchange = event => {
     event.stopPropagation();
+    picked = true;
     updatePackage();
     if (check.checked) check.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -844,7 +851,8 @@ function refreshStartup(preferred) {
   if (!onboarding.audio_models) return;
   const selected = playableModels();
   const list = $('startup-model');
-  const current = preferred || list.value;
+  // A model that only draws or separates is no choice here, and keeps the one that was made.
+  const current = selected.includes(preferred) ? preferred : list.value;
   list.replaceChildren(...selected.map(id => new Option(modelNames[id], id)));
   if (selected.includes(current)) list.value = current;
   $('startup-row').hidden = selected.length < 2;

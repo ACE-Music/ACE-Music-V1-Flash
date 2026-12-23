@@ -386,7 +386,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 以上只是 39 个图像模型中的三个。其他模型、添加自己的模型，以及引擎的更新和回退，参见[用 sd.cpp 运行图像模型](SDCPP.md)。
 
-写歌优先。正在生成歌曲时，画图会等着；画到一半时开始写歌，这张图会在歌写完后重画。音乐模型一直保持加载。用我们安装的引擎和 FLUX.2 klein 在 NVIDIA H100 上画一张 1024 × 1024 的图用了 5.4 秒，最多占用 3.4 GB 显存；限制在 2.2 GB 以内时，用时相同。我们安装的引擎支持显卡驱动带 Vulkan 的 Windows 和 Linux 电脑，以及 macOS 26 或更新版本的 Apple 芯片 Mac。其他电脑可以自己编译 `sd-cli`，再用 `ACEMUSIC_SD_CLI` 指定它的位置。
+写歌优先。正在生成歌曲时，画图会等着；画到一半时开始写歌，这张图会在歌写完后重画。音乐模型一直保持加载。用我们安装的引擎和 FLUX.2 klein 在 NVIDIA H100 上画一张 1024 × 1024 的图用了 5.4 秒，最多占用 3.4 GB 显存；限制在 2.2 GB 以内时，用时相同。我们安装的引擎支持显卡驱动带 Vulkan 的 Windows 和 Linux 电脑，以及 macOS 26 或更新版本的 Apple 芯片 Mac。Linux 需要 glibc 2.38 或更高版本（Ubuntu 24.04、Debian 13），还需要 `libvulkan1` 和 `libgomp1` 两个软件包，桌面系统一般已经自带。其他电脑可以自己编译 `sd-cli`，再用 `ACEMUSIC_SD_CLI` 指定它的位置。
 
 <a id="music-videos"></a>
 

@@ -354,7 +354,7 @@ Both clone a voice zero-shot, from the reference alone, with no training. The re
 
 These are three of the 39 image models on offer. [Image models with sd.cpp](SDCPP.md) covers the others, your own models, and how to update the engine or go back.
 
-Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
+Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. Linux needs glibc 2.38 or later (Ubuntu 24.04, Debian 13) and the packages `libvulkan1` and `libgomp1`, which a desktop usually has. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
 
 ## Music videos
 
