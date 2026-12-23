@@ -1,5 +1,5 @@
 import {renderTimeline} from "/stage-timeline.js";
-import {AudioPlayer, clock, startsPlayback} from "/player.js";
+import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
@@ -351,7 +351,13 @@ function stopCompareClip() {
 function playCompareClip(samples) {
   stopCompareClip();
   if (!samples?.length) return;
-  compareClip.context ??= new AudioContext({sampleRate: 48000});
+  compareClip.context ??= playbackContext();
+  if (!compareClip.gain) {
+    compareClip.gain = compareClip.context.createGain();
+    compareClip.gain.connect(compareClip.context.destination);
+  }
+  // The song player already multiplies the listener level by the service gain.
+  compareClip.gain.gain.value = player.volume * player.playbackGain;
   const frames = samples.length / 2;
   const buffer = compareClip.context.createBuffer(2, frames, 48000);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
@@ -359,7 +365,7 @@ function playCompareClip(samples) {
   const node = compareClip.context.createBufferSource();
   node.buffer = buffer;
   node.loop = compareAudition.loop;
-  node.connect(compareClip.context.destination);
+  node.connect(compareClip.gain);
   node.start();
   compareClip.node = node;
 }
@@ -542,6 +548,7 @@ function setupVolume() {
     $("native-audio").muted = level === 0;
     $("native-audio").volume = level / 100;
     score.setVolume(level / 100);
+    if (compareClip.gain) compareClip.gain.gain.value = (level / 100) * player.playbackGain;
   }
   function change(level) {
     if (level > 0) {

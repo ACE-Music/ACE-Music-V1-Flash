@@ -70,6 +70,7 @@ test('muting before playback preserves the last level for both players across re
       document: { addEventListener() {} },
       player: { setVolume(value) { levels.audio = value; } },
       score: { setVolume(value) { levels.score = value; } },
+      compareClip: {},
     });
     return { get, levels };
   }
@@ -391,15 +392,16 @@ test('playback asks iOS to ignore the ring/silent switch, and other browsers are
 // level as the song, and the same 48 kHz fallback, or mute and some devices go wrong.
 function playOriginal(AudioContext, player, loop = false) {
   const source = read('app.js');
+  const playerSource = read('player.js').replace(/^export /gm, '');
+  const helper = playerSource.slice(playerSource.indexOf('function playbackContext('), playerSource.indexOf('function playThroughSilentSwitch'));
   const slice = source.slice(source.indexOf('function stopCompareClip('), source.indexOf('const compareAudition'));
   const compareClip = { node: null, context: null };
-  const wires = [];
   const ctx = vm.createContext({
-    compareClip, AudioContext, player, wires,
+    compareClip, AudioContext, player,
     compareAudition: { loop },
   });
-  vm.runInContext(slice, ctx);
-  return { ctx, wires, play: samples => vm.runInContext(`playCompareClip(${samples})`, ctx) };
+  vm.runInContext(helper + '\n' + slice, ctx);
+  return { ctx, play: samples => vm.runInContext(`playCompareClip(${samples})`, ctx) };
 }
 
 test('hearing the original stays at the song level, including when the listener is muted', () => {
@@ -414,7 +416,7 @@ test('hearing the original stays at the song level, including when the listener 
       return { getChannelData: channel => channelsData[channel] };
     }
     createGain() {
-      const node = { gain: { value: 1 }, connect(target) { node.target = target; } };
+      const node = { gain: { value: 1 }, links: 0, connect(target) { node.target = target; node.links += 1; } };
       return node;
     }
     createBufferSource() {
@@ -427,9 +429,13 @@ test('hearing the original stays at the song level, including when the listener 
   }
   const player = { volume: 0.4, playbackGain: 0.5 };
   const { ctx, play } = playOriginal(AudioContext, player, true);
+  play('new Float32Array([])');
+  assert.equal(ctx.compareClip.context, null);
+  play('new Float32Array([0.25, -0.25, 0.5, -0.5])');
   play('new Float32Array([0.25, -0.25, 0.5, -0.5])');
   assert.equal(ctx.compareClip.gain.gain.value, 0.2);
   assert.equal(ctx.compareClip.gain.target.id, 'speakers');
+  assert.equal(ctx.compareClip.gain.links, 1);
   assert.equal(ctx.compareClip.node.output, ctx.compareClip.gain);
   assert.equal(ctx.compareClip.node.started, true);
   assert.equal(ctx.compareClip.node.loop, true);
@@ -501,4 +507,15 @@ test('the volume slider moves the original take while it plays', () => {
   assert.equal(gain.value, 0);
   get('volume-mute').onclick();
   assert.equal(gain.value, 0.2);
+});
+
+test('a playback context still reports errors other than a rejected sample rate', () => {
+  const source = read('player.js').replace(/^export /gm, '');
+  const helper = source.slice(source.indexOf('function playbackContext('), source.indexOf('function playThroughSilentSwitch'));
+  class AudioContext {
+    constructor() { throw Object.assign(new Error('blocked'), { name: 'SecurityError' }); }
+  }
+  const ctx = vm.createContext({ AudioContext });
+  vm.runInContext(helper, ctx);
+  assert.throws(() => ctx.playbackContext(), error => error.name === 'SecurityError');
 });

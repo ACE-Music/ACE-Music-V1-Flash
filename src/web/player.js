@@ -129,6 +129,16 @@ class BufferedOutput {
   report(state) { this.port.onmessage?.({data: {state, position: this.now()}}); }
 }
 
+// Some devices reject a 48 kHz context. Playback can resample.
+export function playbackContext() {
+  try {
+    return new AudioContext({sampleRate: 48000});
+  } catch (error) {
+    if (error.name !== "NotSupportedError") throw error;
+    return new AudioContext();
+  }
+}
+
 // Safari on iPhone and iPad treats Web Audio as "ambient" sound, which the ring/silent switch
 // mutes while the clock keeps running. Music is playback, like an <audio> element. The session
 // belongs to the page, so this also covers the score, the Studio and the compared takes.
@@ -192,13 +202,7 @@ export class AudioPlayer {
 
   async initialize() {
     if (!this.context) {
-      try {
-        this.context = new AudioContext({sampleRate: 48000});
-      } catch (error) {
-        // Both playback paths can resample when the device rejects 48 kHz.
-        if (error.name !== "NotSupportedError") throw error;
-        this.context = new AudioContext();
-      }
+      this.context = playbackContext();
       this.setup = this.setupOutput();
     }
     // Resume synchronously from the click, before waiting for module loading.
