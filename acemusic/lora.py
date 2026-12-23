@@ -1,4 +1,4 @@
-"""One local LoRA per engine. Match physical layers before the Flash loop expands."""
+"""Local LoRAs: one per engine, plus one for the Flash DiT. Match physical layers before the Flash loop expands."""
 
 from dataclasses import dataclass
 import hashlib
@@ -12,7 +12,14 @@ from safetensors import safe_open
 
 # Child LM processes (including vLLM workers) must see the same bytes on every reload.
 ENV = "ACEMUSIC_ENGINE_LORA"
+# Flash runs its language model and its DiT in separate processes, and each takes its own adapter.
+DIT_ENV = "ACEMUSIC_ENGINE_DIT_LORA"
+FLASH_DIT = "flash-dit"
 FILES = ("adapter_model.safetensors", "pytorch_lora_weights.safetensors")
+
+
+def _env(model):
+    return DIT_ENV if model == FLASH_DIT else ENV
 
 
 def resolve(path):
@@ -40,7 +47,7 @@ def identity(path):
 
 def configure(path, scale, model, dit=None):
     """Called once in the executor, before spawning any model processes."""
-    os.environ.pop(ENV, None)
+    os.environ.pop(_env(model), None)
     if path is None:
         return None
     if not 0 < scale <= 2:
@@ -65,13 +72,15 @@ def configure(path, scale, model, dit=None):
         if variant and variant[1] != dit:
             raise ValueError(f"LoRA is for {variant[1]}, selected DiT is {dit}")
     if model == "flash" and metadata.get("target", "").lower() == "dit":
-        raise ValueError("Flash requires an LM LoRA")
+        raise ValueError("This is a DiT LoRA. Load it as the DiT adapter (--dit-lora)")
+    if model == FLASH_DIT and metadata.get("target", "").lower() == "lm":
+        raise ValueError("This is an LM LoRA. Load it as the language model adapter (--lora)")
     for marker, expected in (("yue2", "yue2"), ("acestep-v15", "ace-step-1.5"), ("v1-flash", "flash")):
-        if marker in base and expected != model:
+        if marker in base and expected != ("flash" if model == FLASH_DIT else model):
             raise ValueError(f"LoRA requires {expected}, selected {model}")
     name = path.parent.name if path.name in FILES else path.stem
     info = dict(name=name, scale=scale, sha256=digest)
-    os.environ[ENV] = json.dumps(dict(path=str(path), model=model, **info))
+    os.environ[_env(model)] = json.dumps(dict(path=str(path), model=model, **info))
     return info
 
 
@@ -82,6 +91,11 @@ def _target(name, model):
         name = re.sub(r"^(?:model\.language_model|language_model\.model|model)\.", "", name)
         if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
             raise ValueError(f"Unsupported Flash LM LoRA layer {name}")
+    elif model == FLASH_DIT:
+        name = re.sub(r"^(?:model\.)?(?:transformer\.)?", "", name)
+        if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
+            raise ValueError(f"Unsupported Flash DiT LoRA layer {name}")
+        name = "model.transformer." + name
     elif model == "yue2":
         if name.startswith("layers."):
             name = "model." + name
@@ -103,6 +117,11 @@ def _key(key, model):
     match = re.fullmatch(r"(.+)\.lora_([AB])(?:\.default)?(?:\.weight)?", key)
     if match:
         return _target(match[1], model), match[2]
+    if model == FLASH_DIT:
+        # ComfyUI and kohya trainers write down/up pairs and one alpha per module.
+        match = re.fullmatch(r"(.+)\.(?:lora_(down|up)\.weight|(alpha))", key)
+        if match:
+            return _target(match[1], model), {"down": "A", "up": "B"}.get(match[2], "alpha")
     if model == "flash":
         match = re.fullmatch(r"(?:layers/)?(\d+)/(.+)/([AB])", key)
         if match:
@@ -163,9 +182,9 @@ def _numpy_tensors(path):
 
 def read(model, framework):
     """Return A/B matrices keyed by physical weight. Reject partial and ambiguous adapters."""
-    if ENV not in os.environ:
+    if _env(model) not in os.environ:
         return {}
-    spec = json.loads(os.environ[ENV])
+    spec = json.loads(os.environ[_env(model)])
     if spec["model"] != model:
         raise ValueError(f"Expected a {model} LoRA")
     path = Path(spec["path"])
@@ -202,11 +221,14 @@ def read(model, framework):
     for key, value in tensors.items():
         name, side = _key(key, model)
         group = parts.setdefault(name, {})
-        if side in group or value.ndim != 2:
+        # Per-module alphas are scalars, stored with zero or one dimension.
+        valid = math.prod(value.shape) == 1 if side == "alpha" else value.ndim == 2
+        if side in group or not valid:
             raise ValueError(f"Invalid LoRA matrix {key}")
         group[side] = value
     result = {}
     for name, group in parts.items():
+        module_alpha = group.pop("alpha", None)
         if group.keys() != {"A", "B"}:
             raise ValueError(f"Incomplete LoRA pair for {name}")
         a, b = group["A"], group["B"]
@@ -214,6 +236,8 @@ def read(model, framework):
         if not rank or rank != b.shape[1]:
             raise ValueError(f"Invalid LoRA rank for {name}")
         alpha = config.get("lora_alpha", meta.get("alpha", meta.get("lora_alpha")))
+        if module_alpha is not None:
+            alpha = module_alpha.item()
         divisor = math.sqrt(rank) if config.get("use_rslora") else rank
         factor = float(alpha) / divisor if alpha is not None else float(meta.get("lora_scale", 1))
         if not math.isfinite(factor) or factor <= 0:
@@ -243,6 +267,16 @@ def merge_torch(model, module):
         # Transfer storage rather than writing through a possibly memory-mapped tensor.
         with torch.no_grad():
             weight.set_(pair.torch_weight(name, weight))
+
+
+def merge_flash_dit(tensors):
+    """Merge the DiT adapter into the checkpoint tensors before any backend builds, packs or offloads them."""
+    pairs = read(FLASH_DIT, "pt")
+    for name, pair in pairs.items():
+        if name not in tensors:
+            raise ValueError(f"Flash DiT has no LoRA target {name}")
+        tensors[name] = pair.torch_weight(name, tensors[name])
+    return len(pairs)
 
 
 def flash_weights(weights):

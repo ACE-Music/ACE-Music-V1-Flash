@@ -224,6 +224,38 @@ class NativeService(unittest.TestCase):
             self.call("/api/sessions?source=1")["sessions"][0]["source"]["lora"], {"name": adapter.stem, "scale": 0.75}
         )
 
+    def test_lm_and_dit_loras_load_together_and_unload_separately(self):
+        models = self.root / "models"
+        for folder in ("lm", "dit", "decoder"):
+            (models / folder).mkdir(parents=True)
+        settings = dict(models=str(models), audio=str(self.root / "audio"))
+        style, sound = self.root / "style.safetensors", self.root / "sound.safetensors"
+        for path in (style, sound):
+            path.touch()
+
+        def switch(launch, **names):
+            self.assertTrue(self.call("/api/settings", dict(settings, launch=launch))["restarting"])
+
+            def applied():
+                info = self.call("/api/info")
+                loaded = {slot: info[slot]["name"] for slot in ("lora", "dit_lora") if slot in info}
+                return info["readiness"] == "ready" and loaded == names
+
+            self.wait(applied)
+
+        switch(dict(lora=str(style), dit_lora=str(sound), dit_lora_scale=0.5), lora="style", dit_lora="sound")
+        self.assertEqual(self.call("/api/info")["dit_lora"]["scale"], 0.5)
+        self.call("/api/sessions", {"caption": "Jazz", "duration": 0.1})
+        self.wait(lambda: self.call("/api/sessions")["sessions"][0]["status"] == "complete")
+        # Naming one slot leaves the other as it is.
+        switch(dict(lora=None), dit_lora="sound")
+        switch(dict(dit_lora=None))
+        source = self.call("/api/sessions?source=1")["sessions"][0]["source"]
+        self.assertEqual(source["dit_lora"], {"name": "sound", "scale": 0.5})
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.call("/api/settings", dict(settings, launch=dict(model="yue2", dit_lora=str(sound))))
+        self.assertIn("requires Flash", error.exception.read().decode())
+
     def test_cli_lora_strength_must_match_to_resume(self):
         adapter = self.root / "style.safetensors"
         adapter.touch()
