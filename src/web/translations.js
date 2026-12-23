@@ -3,6 +3,8 @@
 export const translations = {
   "ja": {
     "lora.community": "コミュニティ ↗",
+    "lora.lm": "言語モデル：編曲・メロディー・歌唱",
+    "lora.dit": "DiT：音色と音質",
     "lora.path": "ローカルファイルまたはフォルダーのパス",
     "lora.strength": "強度",
     "lora.remove": "解除",
@@ -1000,6 +1002,8 @@ export const translations = {
   },
   "ko": {
     "lora.community": "커뮤니티 ↗",
+    "lora.lm": "언어 모델: 편곡, 멜로디, 가창",
+    "lora.dit": "DiT: 음색과 음질",
     "lora.path": "로컬 파일 또는 폴더 경로",
     "lora.strength": "강도",
     "lora.remove": "해제",
@@ -1997,6 +2001,8 @@ export const translations = {
   },
   "es": {
     "lora.community": "Ver comunidad ↗",
+    "lora.lm": "Modelo de lenguaje: arreglo, melodía, voz",
+    "lora.dit": "DiT: timbre y sonido",
     "lora.path": "Ruta local del archivo o carpeta",
     "lora.strength": "Intensidad",
     "lora.remove": "Quitar",
@@ -2994,6 +3000,8 @@ export const translations = {
   },
   "fr": {
     "lora.community": "Communauté ↗",
+    "lora.lm": "Modèle de langage : arrangement, mélodie, chant",
+    "lora.dit": "DiT : timbre et son",
     "lora.path": "Chemin du fichier ou dossier local",
     "lora.strength": "Intensité",
     "lora.remove": "Retirer",
@@ -3991,6 +3999,8 @@ export const translations = {
   },
   "pt-BR": {
     "lora.community": "Ver comunidade ↗",
+    "lora.lm": "Modelo de linguagem: arranjo, melodia, canto",
+    "lora.dit": "DiT: timbre e som",
     "lora.path": "Caminho local do arquivo ou pasta",
     "lora.strength": "Intensidade",
     "lora.remove": "Remover",
@@ -4988,6 +4998,8 @@ export const translations = {
   },
   "ru": {
     "lora.community": "Сообщество ↗",
+    "lora.lm": "Языковая модель: аранжировка, мелодия, вокал",
+    "lora.dit": "DiT: тембр и звучание",
     "lora.path": "Путь к локальному файлу или папке",
     "lora.strength": "Сила",
     "lora.remove": "Отключить",
@@ -5985,6 +5997,8 @@ export const translations = {
   },
   "ar": {
     "lora.community": "تصفح المجتمع ↗",
+    "lora.lm": "نموذج اللغة: التوزيع واللحن والغناء",
+    "lora.dit": "DiT: طابع الصوت وجودته",
     "lora.path": "مسار الملف أو المجلد المحلي",
     "lora.strength": "الشدة",
     "lora.remove": "إزالة",
@@ -6982,6 +6996,8 @@ export const translations = {
   },
   "hi": {
     "lora.community": "समुदाय देखें ↗",
+    "lora.lm": "भाषा मॉडल: अरेंजमेंट, धुन, गायन",
+    "lora.dit": "DiT: स्वर-रंग और ध्वनि",
     "lora.path": "स्थानीय फ़ाइल या फ़ोल्डर का पथ",
     "lora.strength": "तीव्रता",
     "lora.remove": "हटाएँ",

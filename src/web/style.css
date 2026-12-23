@@ -174,8 +174,11 @@ summary::-webkit-details-marker { display:none }
 #lora-dialog::backdrop { background:rgb(0 0 0 / .72) }
 #lora-form { display:grid; gap:15px; grid-template-columns:minmax(0,1fr) }
 #lora-form .section-head { margin:0; flex-wrap:wrap }
+#lora-form fieldset { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); min-width:0; margin:0; padding:0; border:0 }
+#lora-form fieldset[hidden] { display:none }
+#lora-form legend { margin-bottom:8px; padding:0; font-weight:600 }
 #lora-form label:last-of-type { display:flex; align-items:center; justify-content:space-between }
-#lora-form #lora-scale { width:90px }
+#lora-form :is(#lora-scale,#dit-lora-scale) { width:90px }
 .lora-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px }
 #lora-remove { margin-inline-end:auto }
 #model-switcher { margin:-6px 0 18px }
