@@ -53,7 +53,7 @@ test('earlier faults are sent with the end of the log', async () => {
 test('every settings tab has its pane, and the song keeps its everyday buttons outside the menu', () => {
   const page = read('src/web/index.html');
   const tabs = [...page.matchAll(/data-settings="(\w+)"/g)].map((match) => match[1]);
-  assert.equal(tabs.length, 8);
+  assert.equal(tabs.length, 9);
   for (const tab of tabs) assert.ok(page.includes(`id="settings-${tab}"`), tab);
   for (const id of ['random', 'prompts-open', 'prompt-save']) {
     const at = page.indexOf(`id="${id}"`);

@@ -112,7 +112,7 @@ acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 -
 
 映像は曲そのものの音から描かれ、モデルは不要です。`acemusic video --list` でテーマの一覧を表示します。テーマは指定した順に現れ、曲の区切りで切り替わります。曲に合うものを 2〜5 個選んでください。`--themes` を付けない場合は、ユーザーがページで編集した内容を使い、なければテーマを自動で選びます。`still`、`gallery`、`blocks` は曲の画像を表示するので、先に `acemusic picture ID --shape wide`（9:16 なら `tall`）で描いておきます。
 
-生成した場面で作りたいときは、動画モデルが 5 秒のクリップを作ります。`acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`（場面と動きを英語で）を実行し、続けて `acemusic video ID --clips` を実行します。`--from NAME` は曲の絵を動かします。動画モデルが必要です。`acemusic picture --install fastwan-5b` は 10.5 GB をダウンロードするので、先にユーザーの了承を得てください。`--list` で online と表示されるモデルは、ユーザー自身の API キーが必要で、クリップごとにユーザーのアカウントに請求されます。了承を得たときだけ使い、キーをチャットに貼り付けるよう求めないでください。1 本にかかる時間は、データセンター向け GPU で約 30 秒、小さな GPU では何分もかかります。
+生成した場面で作りたいときは、動画モデルが 5 秒のクリップを作ります。`acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`（場面と動きを英語で）を実行し、続けて `acemusic video ID --clips` を実行します。`--from NAME` は曲の絵を動かします。動画モデルが必要です。`acemusic picture --install fastwan-5b` は 10.5 GB をダウンロードするので、先にユーザーの了承を得てください。`--list` で online と表示されるモデルは、「設定 › プロバイダー」で入力するユーザー自身の API キーが必要で、クリップごとにユーザーのアカウントに請求されます。了承を得たときだけ使い、キーをチャットに貼り付けるよう求めないでください。`--seconds N` でそのクリップの長さを指定します。1 本にかかる時間は、データセンター向け GPU で約 30 秒、小さな GPU では何分もかかります。
 
 - `--ratio` は `16:9`、`9:16`、`1:1`。`--length` は 15、30、60 で曲の聴きどころ、0 で曲全体。`--quality` は 720、1080、2160 ライン。`--fps` は 30 または 60 です。
 - Chrome、Edge、Chromium、Brave のいずれかがウィンドウを出さずに描きます。どれもない場合は普段のブラウザーが開くので、完成するまで開いたままにします。

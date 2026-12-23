@@ -2,6 +2,8 @@
 // this computer and choose one. The same window makes video clips with a video model, for the
 // song's music video. The service does the drawing (daemon/pictures.rs).
 import {language, serverText, t} from "/i18n.js";
+import {ClipFrames} from "/clip-frames.js";
+import {looksOnly, styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
 
 const $ = (id) => document.getElementById(id);
@@ -27,7 +29,7 @@ export function size(bytes) {
 /** What the drawing part of the window shows. For clips, `maker` is the choice of a video model,
  *  which stands above everything else and has its own download (video-models.js). */
 export function stage(overview, song, maker = null) {
-  if (maker) return song.status !== "idle" ? "drawing" : maker.ready ? "ready" : "models";
+  if (maker) return song.status !== "idle" ? "drawing" : maker.ready || maker.needsKey ? "ready" : "models";
   if (!overview.supported) return "unsupported";
   if (overview.install?.status === "running" && !overview.install.version) return "installing";
   if (!overview.models.some((model) => model.installed && !model.video) || !overview.engine) return "install";
@@ -52,8 +54,8 @@ export function offered(models, query = "") {
 export class Pictures {
   /** `api(path, body)` asks the service; `changed(id)` follows a new cover; `upload(id, file)` sends one;
    *  `film(song, choice)` opens the music video. */
-  constructor({api, changed, upload, problem, film}) {
-    Object.assign(this, {changed, upload, problem, film});
+  constructor({api, changed, upload, problem, film, settings}) {
+    Object.assign(this, {changed, upload, problem, film, settings});
     $("pictures-shape").replaceChildren(...Object.entries(SHAPES).map(([ratio, shape]) => new Option(ratio, shape)));
     $("pictures-count").replaceChildren(...COUNTS.map((n) => new Option(`× ${n}`, n)));
     $("pictures-film-open").onclick = () => {
@@ -81,10 +83,13 @@ export class Pictures {
       if (model) this.act(async () => { this.overview = await this.ask("/api/pictures", {model: id}); });
       else { this.choosing = true; this.show(); $("pictures-search").focus(); }
     };
+    this.frames = new ClipFrames($("pictures-frames"), {problem: (said) => { $("pictures-note").textContent = said; }});
+    $("pictures-guide").onclick = () => styleGuide().open({field: $("pictures-scene"), button: $("pictures-guide"), inside: $("pictures-guide-place")});
+    $("pictures-seconds").onchange = () => { this.maker.length = Number($("pictures-seconds").value); this.show(); };
     $("pictures-search").oninput = () => this.show();
     const desktop = new URLSearchParams(location.search).get("client") === "desktop", library = $("pictures-library").getAttribute("href");
     $("pictures-library").hidden = !desktop;
-    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, library: desktop ? library.replace("picture", "clip") : "",
+    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: desktop ? library.replace("picture", "clip") : "",
       changed: (overview) => { this.overview = overview; this.show(); }});
   }
 
@@ -94,7 +99,10 @@ export class Pictures {
     this.opened = song;
     this.video = Boolean(choice?.video);
     this.length = choice?.length;
-    this.from = [];
+    styleGuide().close();
+    this.frames.set(choice?.frames?.from, choice?.frames?.last);
+    if (choice?.seconds) this.maker.length = choice.seconds;
+    $("pictures-scene").maxLength = this.video ? 2000 : 600;
     $("pictures").dataset.kind = this.video ? "video" : "image";
     $("pictures-shape").value = choice?.shape || "wide";
     $("pictures-count").value = choice?.count || 4;
@@ -117,7 +125,7 @@ export class Pictures {
       if (this.video) { this.maker.id = choice.model; this.maker.take(this.overview); }
       await this.suggest(this.song);
       if (choice?.scene) $("pictures-scene").value = choice.scene;
-      if (choice && !choice.look && stage(this.overview, this.song, this.video && this.maker) === "ready") await this.draw();
+      if (choice && !choice.look && !(this.video && this.maker.needsKey) && stage(this.overview, this.song, this.video && this.maker) === "ready") await this.draw();
     });
     // On a phone the styles are one row that scrolls sideways.
     $("pictures-styles").querySelector("[aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
@@ -167,11 +175,15 @@ export class Pictures {
 
   async draw() {
     if (this.song.status !== "idle") { this.song = await this.ask(`/api/sessions/${this.id}/pictures/cancel`, {}); return; }
+    if (this.video && this.maker.needsKey) { await this.maker.provide(); return; }
     const scene = $("pictures-scene").value.trim();
     // An untouched or empty description lets every picture show another scene.
-    const body = this.video ? {kind: "video", model: this.maker.id, style: this.style, count: Number($("pictures-count").value), shape: $("pictures-shape").value, ...this.from.length && {from: this.from}}
+    const body = this.video ? {kind: "video", model: this.maker.id, count: Number($("pictures-count").value), shape: $("pictures-shape").value, ...this.maker.lengths.length > 1 && {seconds: this.maker.length}, ...this.frames.body}
       : {style: this.style, count: 4};
-    if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
+    // With looks alone and no scene, the scenes still come from the song.
+    if (this.video && scene && looksOnly(scene)) body.look = scene;
+    else if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
+    styleGuide().close();
     this.song = await this.ask(`/api/sessions/${this.id}/pictures`, body);
     if (this.video) this.reveal = true;
   }
@@ -203,11 +215,15 @@ export class Pictures {
       const shape = $("pictures-shape"), square = this.maker.model?.square !== false;
       shape.querySelector("[value=square]").disabled = !square;
       if (!square && shape.value === "square") shape.value = "wide";
+      const {lengths, length} = this.maker, list = $("pictures-seconds");
+      list.hidden = lengths.length < 2;
+      if (list.dataset.of !== String(lengths)) { list.dataset.of = lengths; list.replaceChildren(...lengths.map((n) => new Option(t("clips.seconds.value", {seconds: Math.round(n)}), n))); }
+      list.value = length;
     } else this.showModels(now);
     const running = now === "drawing";
     $("pictures-draw").textContent = running ? t("pictures.stop") : this.say("draw");
     $("pictures-draw").classList.toggle("primary", !running);
-    $("pictures-scene").disabled = $("pictures-another").disabled = $("pictures-model").disabled = $("pictures-shape").disabled = $("pictures-count").disabled = running;
+    $("pictures-scene").disabled = $("pictures-another").disabled = $("pictures-model").disabled = $("pictures-shape").disabled = $("pictures-count").disabled = $("pictures-seconds").disabled = $("pictures-guide").disabled = running;
     $("pictures-progress").hidden = !running;
     if (running) {
       $("pictures-bar").value = song.progress;
@@ -220,24 +236,12 @@ export class Pictures {
       if (this.drew) this.problem?.(said, () => this.act(() => this.draw()));
     }
     this.drew = running;
-    this.showFrom(running);
+    if (this.video) {
+      Object.assign(this.frames, {locked: running, ends: Boolean(this.maker.model?.last)});
+      this.frames.take(song.pictures);
+    }
     this.showList(running);
     if (this.reveal) { this.reveal = false; $("pictures-list").scrollIntoView({block: "end", behavior: "smooth"}); }
-  }
-
-  /** The song's pictures, to begin clips with. */
-  showFrom(running) {
-    const drawn = this.video ? this.song.pictures.filter(({kind}) => kind !== "video") : [];
-    this.from = this.from.filter((name) => drawn.some((picture) => picture.name === name));
-    $("pictures-from").hidden = !drawn.length;
-    $("pictures-from-list").replaceChildren(...drawn.map(({name, url, scene}) => {
-      const button = document.createElement("button");
-      Object.assign(button, {type: "button", title: scene, disabled: running});
-      button.setAttribute("aria-pressed", String(this.from.includes(name)));
-      button.append(Object.assign(document.createElement("img"), {src: url, alt: scene, loading: "lazy"}));
-      button.onclick = () => { this.from = this.from.includes(name) ? this.from.filter((one) => one !== name) : [...this.from, name].slice(-8); this.show(); };
-      return button;
-    }));
   }
 
   showStyles() {

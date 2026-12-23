@@ -107,21 +107,24 @@
             <button type="button" data-way="draw" aria-pressed="false" data-i18n="create.visuals.way.draw">程序绘制</button>
           </div>
           <p id="create-way-hint" class="hint"></p>
-          <div class="create-line"><div id="create-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
+          <div id="create-shape"><div class="create-line"><div id="create-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
             <select id="create-length" data-i18n-attr="aria-label:visuals.length;title:visuals.length">
               <option value="0" data-i18n="visuals.length.all">整首歌</option><option value="15" data-i18n="visuals.length.15">精彩 15 秒</option><option value="30" data-i18n="visuals.length.30">精彩 30 秒</option><option value="60" data-i18n="visuals.length.60">精彩 60 秒</option>
-            </select></div>
+            </select></div></div>
           <div id="create-draw" hidden><div class="create-line"><p class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
             <button id="create-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button></div>
           <div id="create-themes" class="create-tiles"></div></div>
-          <div id="create-clips"><div id="create-clip-model"></div>
-            <label id="create-counts"><span data-i18n="clips.count">片段数量</span><select id="create-count"></select></label></div>
+          <div id="create-clip-model"></div>
         </div>
         <div id="create-image" hidden>
-          <label><span data-i18n="pictures.scene">画面</span><textarea id="create-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder"></textarea></label>
-          <h3 data-i18n="pictures.style">风格</h3>
-          <div id="create-styles" class="create-tiles"></div>
-          <p class="hint" data-i18n="create.visuals.open">画面和风格都可以不选，会按这首歌来定。</p>
+          <div class="prompt-card"><div id="create-clip-tools"><div id="create-frames"></div><button type="button" id="create-guide" class="guide-open" aria-expanded="false" aria-controls="style-guide"><i aria-hidden="true"></i><span data-i18n="guide">画面指南</span></button></div>
+            <textarea id="create-scene" dir="auto" rows="4" maxlength="600" data-i18n-attr="aria-label:pictures.scene"></textarea></div>
+          <p id="create-scene-hint" class="hint"></p>
+          <div id="create-looks"><h3 data-i18n="pictures.style">风格</h3><div id="create-styles" class="create-tiles"></div></div>
+          <details id="create-clips" open><summary data-i18n="clips.more">更多选项</summary>
+            <label><span data-i18n="clips.count">片段数量</span><select id="create-count"></select></label>
+            <label id="create-lengths"><span data-i18n="clips.seconds">每段时长</span><input id="create-seconds" type="range" min="0" step="1"><output id="create-seconds-value" class="figures"></output></label>
+          </details>
         </div>
         <button type="button" id="create-start" class="primary"></button>
       </div>
@@ -443,6 +446,7 @@
     <nav class="settings-nav" role="tablist" aria-orientation="vertical" data-i18n-attr="aria-label:settings.title">
         <button type="button" role="tab" data-settings="general" aria-selected="true" aria-controls="settings-general"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.8" cy="11.3" r="2"/></svg><span data-i18n="settings.pane.general">通用</span></button>
         <button type="button" role="tab" data-settings="models" aria-selected="false" aria-controls="settings-models"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="1.4"/></svg><span data-i18n="settings.pane.models">模型与运行</span></button>
+        <button type="button" role="tab" data-settings="providers" aria-selected="false" aria-controls="settings-providers"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="11" r="2.8"/><path d="m7 9 6-6m-2.600 2.600 1.800 1.800"/></svg><span data-i18n="settings.pane.providers">Provider</span></button>
         <button type="button" role="tab" data-settings="storage" aria-selected="false" aria-controls="settings-storage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.5 1.7H13a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span data-i18n="settings.pane.storage">存储位置</span></button>
         <button type="button" role="tab" data-settings="updates" aria-selected="false" aria-controls="settings-updates"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 13.5h10"/></svg><span data-i18n="settings.pane.updates">更新</span></button>
         <button type="button" role="tab" data-settings="assistants" aria-selected="false" aria-controls="settings-assistants"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.5 6.500 14.200 8 9.500 9.500 8 14.200 6.500 9.500 1.800 8 6.500 6.500z"/></svg><span data-i18n="settings.pane.assistants">AI 助手</span></button>
@@ -570,6 +574,13 @@
         </div>
         <p id="launch-restart" class="hint" data-i18n="settings.launch.restart">运行方式在服务启动时生效；“保存并重启服务”会立即重启。启动时给出的选项（命令行参数、ACEMUSIC_ 环境变量）仍然优先：要去掉它们，请运行 acemusic service stop &amp;&amp; acemusic service start。</p>
       </section>
+      </div>
+      <div class="settings-pane" id="settings-providers" role="tabpanel" hidden>
+        <h3 data-i18n="settings.pane.providers">Provider</h3>
+        <p id="providers-wanted" role="status" hidden></p>
+        <p class="hint" data-i18n="providers.intro"></p>
+        <div class="set-group" id="providers-list"></div>
+        <p class="hint" data-i18n="providers.keep"></p>
       </div>
       <div class="settings-pane" id="settings-storage" role="tabpanel" hidden>
         <h3 data-i18n="settings.pane.storage">存储位置</h3>
@@ -846,12 +857,13 @@
           <button type="button" id="pictures-cancel" data-i18n="pictures.stop">停止</button>
         </section>
         <section data-when="ready drawing">
-          <h3 data-i18n="pictures.style">风格</h3>
-          <div id="pictures-styles"></div>
+          <div id="pictures-looks"><h3 data-i18n="pictures.style">风格</h3>
+          <div id="pictures-styles"></div></div>
           <div class="pictures-line"><h3 data-i18n="pictures.scene">画面</h3><button type="button" id="pictures-another" class="quiet" data-i18n="pictures.another">换一个</button></div>
           <textarea id="pictures-scene" dir="auto" rows="3" maxlength="600" data-i18n-attr="placeholder:pictures.scene.placeholder;aria-label:pictures.scene"></textarea>
-          <div id="pictures-from" hidden><h3 data-i18n="clips.from">从图片开始（可不选）</h3><div id="pictures-from-list"></div></div>
-          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><select id="pictures-shape" data-i18n-attr="aria-label:visuals.ratio;title:visuals.ratio"></select><select id="pictures-count" data-i18n-attr="aria-label:clips.count;title:clips.count"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
+          <div id="pictures-clip-tools"><div id="pictures-frames"></div><button type="button" id="pictures-guide" class="guide-open" aria-expanded="false" aria-controls="style-guide"><i aria-hidden="true"></i><span data-i18n="guide">画面指南</span></button></div>
+          <div id="pictures-guide-place"></div>
+          <div class="pictures-line"><select id="pictures-model" data-i18n-attr="aria-label:pictures.model;title:pictures.model"></select><select id="pictures-shape" data-i18n-attr="aria-label:visuals.ratio;title:visuals.ratio"></select><select id="pictures-seconds" data-i18n-attr="aria-label:clips.seconds;title:clips.seconds"></select><select id="pictures-count" data-i18n-attr="aria-label:clips.count;title:clips.count"></select><button type="button" id="pictures-draw" class="primary" data-i18n="pictures.draw">画 4 张</button></div>
           <div id="pictures-progress" hidden><p id="pictures-status" class="hint" role="status"></p><progress id="pictures-bar" max="1" value="0"></progress></div>
         </section>
       </div>

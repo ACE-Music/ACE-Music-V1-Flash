@@ -567,9 +567,11 @@ Options:
       --json               Print one JSON result
   -q, --quiet              Suppress progress on stderr
       --style <style>      Style of the pictures; see --list. Default: one that suits the song
-      --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics
+      --scene <scene>      What to draw. Default: a scene chosen from the title, description and lyrics. A clip described here without --style is made of these words alone
       --video              Make video clips of a few seconds with a video model instead of pictures
       --from <from>        With --video: names of this song's pictures the clips begin with, separated by commas
+      --last <last>        With --from and an online model: the picture of this song the clips end with
+      --seconds <seconds>  Length of a clip, for online models; --list shows the lengths
       --count <count>      How many, 1 to 8 [default: 4]
       --shape <shape>      Shape; square for pictures and wide for video when left out [possible values: square, wide, tall]
       --model <model>      Installed image or video model ID; see --list

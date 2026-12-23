@@ -9,6 +9,7 @@ import {applyStatic, language, languageNames, languages, serverText, setLanguage
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
+import {Providers} from "/providers.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -978,7 +979,7 @@ async function openPictures(version,choice) {
         if(!response.ok) throw new Error(t("error.request",{status:response.status}));
         await pictures.moved();
       },
-      film:openVisuals,
+      film:openVisuals, settings:openProviders,
       problem:showProblem});
     await pictures.open(version,choice);
   } catch(e) { error(e.message); }
@@ -3775,6 +3776,16 @@ async function showPictureVersions() {
 setupReport();
 const assistants=new Assistants({api, open(){ $("settings-open").click(); showSettingsPane("assistants"); }});
 assistants.offer().catch(()=>{ /* an older service: nothing to offer */ });
+const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json(), close(){ $("settings-dialog").close(); }});
+// The keys of online models are entered in Settings alone. Answers once Settings are closed.
+function openProviders(model) {
+  return new Promise((done)=>{
+    providers.want(model,done);
+    $("settings-open").click();
+    showSettingsPane("providers");
+  });
+}
+$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); done?.(); });
 const settingsTabs=[...document.querySelectorAll("[data-settings]")];
 function showSettingsPane(name) {
   for(const tab of settingsTabs) {
@@ -3789,6 +3800,7 @@ function showSettingsPane(name) {
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
   if(name==="assistants") assistants.refresh().catch(failure=>error(failure.message));
+  if(name==="providers") providers.refresh().catch(failure=>error(failure.message));
 }
 for(const tab of settingsTabs) {
   tab.onclick=()=>showSettingsPane(tab.dataset.settings);
@@ -4014,7 +4026,7 @@ async function showVisualsTab() {
       drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
       ask:async(path,body)=>(await api(path,body)).json(),
       library:new URLSearchParams(location.search).get("client")==="desktop"?"/__desktop/setup?task=clip":"",
-      video:openVisuals, image:openPictures});
+      problem:error, settings:openProviders, video:openVisuals, image:openPictures});
     visualsTab.offer();
   } catch(e) { error(e.message); }
 }

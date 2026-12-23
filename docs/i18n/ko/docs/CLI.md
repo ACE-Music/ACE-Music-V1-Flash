@@ -281,7 +281,7 @@ acemusic picture --install fastwan-5b                  # download a video model
 acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-`--style`과 `--scene`을 생략하면 곡에 맞춰 고릅니다. `--shape wide`와 `--shape tall`은 뮤직비디오용 그림을 그립니다. `--video`는 대신 영상 모델로 [영상 클립](APP.md#video-clips-made-by-a-model)을 만들며, 따로 지정하지 않으면 가로형입니다. `--from NAME`은 노래의 그림을 움직이게 합니다. `--model`에 `fal-seedance-26-flash` 같은 [온라인 모델](APP.md#video-models-of-an-online-service)을 지정하면 클립을 만들며, 페이지에서 키를 입력했거나 서비스가 시작되는 위치에 키를 설정한 경우 작동하고 계정에 요금이 청구됩니다. 곡을 만드는 동안에는 기다립니다. `--cancel`은 그리기를 멈춥니다. `--json`은 그림마다 장면, 시드, 파일을 출력합니다.
+`--style`과 `--scene`을 생략하면 곡에 맞춰 고릅니다. `--shape wide`와 `--shape tall`은 뮤직비디오용 그림을 그립니다. `--video`는 대신 영상 모델로 [영상 클립](APP.md#video-clips-made-by-a-model)을 만들며, 따로 지정하지 않으면 가로형입니다. `--from NAME`은 노래의 그림을 움직이게 합니다. `--model`로 `seedance-26-flash` 같은 [온라인 모델](APP.md#video-models-of-an-online-service)을 지정하면 이를 만들 수 있으며, 제공업체의 키를 **설정** › **제공업체**에 입력하거나 서비스가 시작되는 곳에 설정하면 계정에 요금이 청구됩니다. `--seconds`는 클립의 길이를, `--last NAME`은 클립이 끝나는 그림을 정합니다. `--scene`만 있고 `--style`이 없는 클립은 사용자의 문장만으로 만들어집니다. 곡을 만드는 동안에는 기다립니다. `--cancel`은 그리기를 멈춥니다. `--json`은 그림마다 장면, 시드, 파일을 출력합니다.
 
 <a id="music-videos"></a>
 

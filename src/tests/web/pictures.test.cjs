@@ -7,7 +7,9 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '../../..');
 const source = fs.readFileSync(path.join(root, 'src/web/pictures.js'), 'utf8')
   .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x,language=%27en%27;"')
-  .replace(/from "\/video-models\.js"/, 'from "data:text/javascript,export class VideoModels{}"');
+  .replace(/from "\/video-models\.js"/, 'from "data:text/javascript,export class VideoModels{}"')
+  .replace(/from "\/clip-frames\.js"/, 'from "data:text/javascript,export class ClipFrames{}"')
+  .replace(/from "\/style-guide\.js"/, 'from "data:text/javascript,export const looksOnly=()=>false,styleGuide=()=>({});"');
 const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 

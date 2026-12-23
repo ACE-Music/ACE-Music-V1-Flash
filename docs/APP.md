@@ -450,10 +450,12 @@ The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari
 
 In **Visuals** › **Video** › **Made by a model**, or with **Make with a video model…** on the music video page:
 
-1. Choose a **Video model**. The list has the models that run on this computer, with a button to download the ones that are not here yet, and those of [online services](#video-models-of-an-online-service), which need your own API key. In the desktop app, Setup can download one beforehand: choose the use **Video generation**.
-2. Describe what to see and what moves. Left alone, each clip shows another scene that suits the song. Choose a style, the shape and the number of clips.
-3. To set a picture in motion, choose it under **Begin with a picture**. Pictures drawn with [Artwork](#artwork) stand there.
-4. **Make a music video** lays the clips out on the sections and beats of the song and opens the timeline, where you can [cut them by hand](#cut-it-by-hand) or put themes between them.
+1. Choose a **Video model**. The list has the [online models](#video-models-of-an-online-service), which need your own API key, and the models that run on this computer, with a button to download the ones that are not here yet. In the desktop app, Setup can download one beforehand: choose the use **Video generation**.
+2. Describe what to see and what moves. Your words are sent to the model as they are. Left empty, each clip shows another scene that suits the song.
+3. Open the **Style guide** for ideas: 48 example pictures of styles, atmosphere, camera and motion. Choosing one writes its sentence into the description, where you can change it; choosing it again takes it out. With sentences from the guide alone, the scenes still come from the song.
+4. To set a picture in motion, choose it as the **Start frame**. Take one drawn with [Artwork](#artwork) or a file of your own. An online model can also end a clip with an **End frame**.
+5. Under **More options** choose the number of clips and the shape, and for an online model the length of a clip.
+6. **Make a music video** lays the clips out on the sections and beats of the song and opens the timeline, where you can [cut them by hand](#cut-it-by-hand) or put themes between them.
 
 | Model | Download | A clip | Measured on an H100 | License |
 | --- | --- | --- | --- | --- |
@@ -465,19 +467,23 @@ The figures are for one clip with the engine we install, with a memory limit set
 
 #### Video models of an online service
 
-Without a strong graphics card, a service can make the clips. Choose its model, paste your API key and select **Save**. On a Mac these models come first, because one clip on a Mac's own GPU can take more than half an hour.
+Without a strong graphics card, a provider can make the clips with your own API key. Enter it in **Settings** › **Providers**. If you select **Make video clips** without a key, the page takes you there and back. One key is enough. On a Mac the online models come first, because one clip on a Mac's own GPU can take more than half an hour.
 
-| Service | Models | Its key |
+| Provider | Models | Its key |
 | --- | --- | --- |
-| **fal.ai** (recommended) | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast: one key for all | [fal.ai](https://fal.ai/dashboard/keys), or `FAL_KEY` |
-| **火山方舟** (Volcengine Ark, China) | Seedance 2.6 Flash, Seedance 2.6 | [Volcengine](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey), or `ARK_API_KEY` |
+| **fal.ai** (recommended) | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys), or `FAL_KEY` |
+| **OpenRouter** | Seedance 2.6 Flash, Seedance 2.6, Wan 3.0, Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys), or `OPENROUTER_API_KEY` |
+| **Replicate** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens), or `REPLICATE_API_TOKEN` |
+| **WaveSpeedAI** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey), or `WAVESPEED_API_KEY` |
+| **火山方舟 Volcengine** (China) | Seedance 2.6 Flash, Seedance 2.6 | [Volcengine](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey), or `ARK_API_KEY` |
 | **BytePlus ModelArk** | Seedance 2.6 Flash, Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey), or `BYTEPLUS_ARK_API_KEY` |
 
-- **What it costs.** The service charges your account for every clip at its own prices; **See prices** leads there. Clips are made one after another, so stopping saves the ones not begun. One already begun may still be charged.
-- **What is sent.** Your description with the style, and the pictures you choose to begin with. The song and its lyrics are never sent.
-- **Your key** is kept in `keys.json` beside the settings, readable by your user account only. It is never shown again and is not in the log. **Remove key** deletes it.
+- **Several keys.** The provider marked **Used first** makes the clips; **Use first** chooses another. A model that provider does not have goes to the next one with a key.
+- **What it costs.** The provider charges your account for every clip at its own prices; **See prices** leads there. Clips are made one after another, so stopping saves the ones not begun. One already begun may still be charged, and at OpenRouter and WaveSpeedAI it always runs to its end.
+- **What is sent.** Your description, or the scene chosen for the song, and the start and end frames. The song and its lyrics are never sent.
+- **Your key** is kept in `keys.json` beside the settings, readable by your user account only, and is sent only to its own provider. It is never shown again and is not in the log. **Remove key** deletes it.
 
-Clips are 720p and last five seconds, six with Veo, which makes no square ones. We wrote this from the services' documentation and tested it against stand-ins, not yet with a paid account.
+Clips are 720p. Seedance, Kling and Wan make up to 15 seconds here; Veo makes 4, 6 or 8 and no square ones. We wrote this from the providers' documentation and tested it against stand-ins, not yet with a paid account.
 
 ### Cut it by hand
 
