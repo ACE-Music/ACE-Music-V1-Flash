@@ -3,7 +3,9 @@
 Run after cargo build: python src/tests/cli/service.py
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ import unittest
 import urllib.error
 import urllib.request
 import venv
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = ROOT / "target/debug/acemusic"
@@ -483,6 +486,282 @@ class NativeService(unittest.TestCase):
             self.assertEqual(reply.headers["Content-Type"], "video/mp4")
             self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
             self.assertEqual(reply.read(), piece * 2)
+
+    def test_chosen_songs_download_as_one_archive(self):
+        keys = [
+            self.call("/api/sessions", dict(caption=caption, lyrics="", duration=0.1))["id"]
+            for caption in ("audible", "audible", "silent")
+        ]
+        for key in keys:
+            self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+            self.call(f"/api/sessions/{key}/song", {"title": "夏天/海"})
+        packed = self.call("/api/archives", {"ids": keys, "format": "wav"})
+        self.assertEqual((packed["songs"], packed["skipped"]), (2, 1))
+        # The desktop app fetches it twice.
+        for _ in range(2):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{packed['url']}") as reply:
+                self.assertEqual(reply.headers["Content-Type"], "application/zip")
+                with zipfile.ZipFile(io.BytesIO(reply.read())) as archive:
+                    self.assertEqual(archive.namelist(), ["夏天_海.wav", "夏天_海 (2).wav"])
+                    self.assertEqual(archive.read("夏天_海.wav"), b"wav of 4800")
+        self.assertFalse(list(self.root.rglob("export-*")))
+        # One of them was deleted in another tab.
+        packed = self.call("/api/archives", {"ids": [keys[0], "0" * 32], "format": "wav"})
+        self.assertEqual((packed["songs"], packed["skipped"]), (1, 1))
+        for path, data in (("/api/archives", {"ids": []}), ("/api/archives", {"ids": keys[2:]}), ("/api/archives", {"ids": keys, "format": "exe"}),
+                           ("/api/archives/library.json", None), ("/api/archives/archive-..%2Fx.zip", None)):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call(path, data)
+
+    def with_picture_engine(self, *installed):
+        """Restart with a stand-in for sd-cli and sparse files in place of the weights."""
+        self.stop()
+        engine = self.root / "sd-cli"
+        engine.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys, time\n"
+            "root = pathlib.Path(__file__).parent\n"
+            "options = dict(zip(sys.argv[1::2], sys.argv[2::2]))\n"
+            "with (root / 'drawn.jsonl').open('a') as log: log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            "steps = int(sys.argv[sys.argv.index('--steps') + 1])\n"
+            "prompt = sys.argv[sys.argv.index('--prompt') + 1]\n"
+            "print('  |####| 28/298 - 1.42GB/s', end='\\r', flush=True)\n"
+            "for step in range(1, steps + 1):\n"
+            "    print(f'  |==>  | {step}/{steps} - 3.2it/s', end='\\r', flush=True)\n"
+            "    while (root / 'hold').exists() and step == 2: time.sleep(0.02)\n"
+            "if 'unlucky' in prompt: sys.exit(print('\\n[E] out of memory --- main.cpp:1') or 0)\n"
+            "empty = 'overflow' in prompt and '--linear-scale' not in sys.argv\n"
+            "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(\n"
+            "    b'\\xff\\xd8' + bytes(9000) if empty else b'jpeg of ' + prompt.encode())\n"
+        )
+        engine.chmod(0o755)
+        models = self.root / "models"
+        (models / "sd.cpp").mkdir(parents=True, exist_ok=True)
+        catalog = json.loads((ROOT / "src/crates/acemusic/assets/pictures.json").read_text())
+        for name in installed:
+            for item in catalog["models"][name]["files"].values():
+                (models / "sd.cpp" / item).parent.mkdir(exist_ok=True)
+                with (models / "sd.cpp" / item).open("wb") as stream:
+                    stream.truncate(catalog["files"][item]["size"])
+        self.env["ACEMUSIC_SD_CLI"] = str(engine)
+        self.start("--models", str(models))
+
+    def drawn(self):
+        log = self.root / "drawn.jsonl"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def test_pictures_are_drawn_beside_the_cover_and_chosen(self):
+        self.with_picture_engine("flux2-klein")
+        overview = self.call("/api/pictures")
+        self.assertEqual((overview["supported"], overview["model"]), (True, "flux2-klein"))
+        installed = {model["id"]: model["installed"] for model in overview["models"]}
+        self.assertEqual([name for name, there in installed.items() if there], ["flux2-klein"])
+        self.assertGreater(len(installed), 50)
+        self.assertEqual((overview["versions"], overview["version"]), (["external"], "external"))
+        key = self.call("/api/sessions", dict(caption="民谣", lyrics="浪花打在沙滩上", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        first = self.call(base)
+        self.assertEqual((first["status"], first["pictures"], first["custom"]), ("idle", [], False))
+        self.assertEqual(first["suggestion"]["style"], "watercolor")
+        self.assertNotEqual(self.call(base + "?turn=1")["suggestion"]["scene"], first["suggestion"]["scene"])
+
+        self.call(base, dict(count=2, style="oil", scene="A ship\nat sea", seed=7, shape="wide"))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        state = self.call(base)
+        self.assertEqual([picture["seed"] for picture in state["pictures"]], [8, 7])
+        arguments = self.drawn()[0]
+        self.assertEqual(arguments[arguments.index("--width") + 1], "1280")
+        prompt = arguments[arguments.index("--prompt") + 1]
+        self.assertIn("Oil painting", prompt)
+        self.assertIn("A ship at sea.", prompt)
+        self.assertNotIn("浪花", prompt)
+
+        # Drawing leaves the cover alone; choosing sets it; the drawn one can come back.
+        cover = self.call(f"/api/sessions/{key}")["song"]["cover"]
+        self.assertIn("v=final", cover)
+        name = state["pictures"][0]["name"]
+        self.assertTrue(self.call(f"{base}/{name}/use", {})["custom"])
+        cover = self.call(f"/api/sessions/{key}")["song"]["cover"]
+        self.assertIn("v=upload", cover)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{cover}") as reply:
+            self.assertTrue(reply.read().startswith(b"jpeg of"))
+        self.call(f"{base}/{name}/delete", {})
+        self.assertEqual(len(self.call(base)["pictures"]), 1)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{cover}") as reply:
+            self.assertEqual(reply.status, 200)
+        self.assertFalse(self.call(f"{base}/original", {})["custom"])
+        self.assertIn("v=final", self.call(f"/api/sessions/{key}")["song"]["cover"])
+
+        for wrong in (dict(style="x"), dict(model="../x"), dict(model="z-image-turbo"), dict(count=9), dict(shape="x")):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                self.call(base, wrong)
+            refused.exception.close()
+            self.assertEqual(refused.exception.code, 400)
+        self.call(base, dict(count=1, scene="unlucky"))
+        self.wait(lambda: "out of memory" in self.call(base).get("error", ""))
+        self.assertFalse(list((self.root / "audio/versions" / key / "pictures").glob("*.part.jpg")))
+
+    @unittest.skipIf(sys.platform == "win32", "the stand-in engine is a script")
+    def test_picture_engines_stay_side_by_side_and_own_models_draw(self):
+        self.with_picture_engine()
+        self.stop()
+        script = Path(self.env.pop("ACEMUSIC_SD_CLI")).read_text()
+        home = self.root / "home"
+        engines = home / ".local/share/acemusic/sdcpp"
+        for name in ("master-5-aaaaaaa", "master-40-bbbbbbb"):
+            (engines / name).mkdir(parents=True)
+            program = engines / name / "sd-cli"
+            program.write_text(script.replace("pathlib.Path(__file__).parent", f"pathlib.Path({str(self.root)!r})")
+                               .replace("sys.argv[1:]", f"['{name}', *sys.argv[1:]]"))
+            program.chmod(0o755)
+        (engines / "unfinished").mkdir()
+        own = self.root / "models/sd.cpp"
+        (own / "mine.gguf").write_bytes(b"weights")
+        (own / "mine.json").write_text(json.dumps(dict(
+            name="Mine", files={"diffusion-model": "mine.gguf"}, steps=12, cfg=3.5, side=512,
+            options={"flow-shift": "3"})))
+        (own / "wrong.json").write_text(json.dumps(dict(
+            files={"model": "mine.gguf"}, steps=12, cfg=1, options={"steps": "3"})))
+        self.env["HOME"] = str(home)
+        self.start("--models", str(self.root / "models"))
+
+        overview = self.call("/api/pictures")
+        self.assertEqual(overview["problems"], ['wrong.json: unknown option "steps"; known are sampling-method, '
+            "scheduler, sigmas, flow-shift, guidance, extra-sample-args, linear-scale, attn-scale"])
+        self.assertEqual(overview["versions"], ["master-40-bbbbbbb", "master-5-aaaaaaa"])
+        self.assertEqual((overview["version"], overview["model"]), ("master-40-bbbbbbb", "mine"))
+        key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=1))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        # An older version is taken again without installing anything.
+        self.assertEqual(self.call("/api/pictures", dict(version="master-5-aaaaaaa"))["version"], "master-5-aaaaaaa")
+        self.call(base, dict(count=1, shape="wide"))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        first, second = self.drawn()
+        self.assertEqual((first[0], second[0]), ("master-40-bbbbbbb", "master-5-aaaaaaa"))
+        value = lambda name: second[second.index(name) + 1]
+        self.assertEqual([value(name) for name in ("--steps", "--cfg-scale", "--flow-shift", "--width", "--height")],
+                         ["12", "3.5", "3", "640", "368"])
+        for wrong in (dict(version="../x"), dict(version="unfinished"), dict(model="../mine"), dict(install="mine")):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                self.call("/api/pictures", wrong)
+            refused.exception.close()
+            self.assertEqual(refused.exception.code, 400)
+
+    def test_an_empty_picture_is_drawn_again_with_the_guard(self):
+        self.with_picture_engine("flux2-klein")
+        key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=2, scene="overflow"))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        # The second picture starts with it, instead of finding out again.
+        self.assertEqual(["--linear-scale" in run for run in self.drawn()], [False, True, True])
+        self.assertEqual(len(self.call(base)["pictures"]), 2)
+
+    def test_the_picture_command_draws_saves_and_chooses(self):
+        self.with_picture_engine("flux2-klein")
+        env = {**self.env, "ACEMUSIC_HOST": f"127.0.0.1:{self.port}"}
+
+        def picture(*arguments):
+            command = [str(BINARY), "picture", *arguments, "--json", "--quiet"]
+            return subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8", timeout=30)
+
+        key = self.call("/api/sessions", dict(caption="jazz", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        listed = json.loads(picture("--list").stdout)
+        self.assertIn("oil", listed["styles"])
+        self.assertEqual(json.loads(picture("--install", "flux2-klein").stdout)["model"], "flux2-klein")
+        folder = self.root / "saved"
+        reply = picture(key[:12], "--count", "2", "--seed", "5", "--style", "oil", "-o", str(folder), "--use")
+        self.assertEqual(reply.returncode, 0, reply.stderr)
+        drawn = json.loads(reply.stdout)["pictures"]
+        self.assertEqual([item["seed"] for item in drawn], [5, 6])
+        self.assertEqual(len(list(folder.glob("*.jpg"))), 2)
+        self.assertTrue(self.call(f"/api/sessions/{key}/pictures")["custom"])
+        self.assertEqual(self.call(f"/api/sessions/{key}/pictures")["used"], drawn[0]["name"])
+        failed = picture(key, "--count", "1", "--scene", "unlucky")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("out of memory", failed.stderr)
+        self.assertNotEqual(picture().returncode, 0)
+
+    def test_a_song_comes_before_a_picture(self):
+        self.with_picture_engine("flux2-klein")
+        key = self.call("/api/sessions", dict(caption="First", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        (self.root / "hold").touch()
+        self.call(base, dict(count=1))
+        self.wait(lambda: self.call(base).get("progress", 0) > 0.3)
+        with self.assertRaises(urllib.error.HTTPError) as busy:
+            self.call(base, dict(count=1))
+        busy.exception.close()
+        song = self.call("/api/sessions", dict(caption="Second", duration=1))["id"]
+        self.assertEqual(self.call(base)["status"], "waiting")
+        (self.root / "hold").unlink()
+        self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] == "complete")
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        self.assertEqual(len(self.call(base)["pictures"]), 1)
+        self.assertEqual(len(self.drawn()), 2)
+
+        (self.root / "hold").touch()
+        self.call(base, dict(count=3))
+        self.wait(lambda: self.call(base).get("progress", 0) > 0.1)
+        self.call(f"{base}/cancel", {})
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        self.assertNotIn("error", self.call(base))
+        self.assertEqual(len(self.call(base)["pictures"]), 1)
+        # Closing the service does not wait for a picture.
+        self.call(base, dict(count=1))
+        self.wait(lambda: len(self.drawn()) == 4)
+        self.stop()
+
+    def test_a_transcription_comes_before_a_picture_and_a_deleted_song_stops_its_own(self):
+        self.with_picture_engine("flux2-klein")
+        keys = [self.call("/api/sessions", dict(caption="audible", duration=0.1))["id"] for _ in range(2)]
+        for key in keys:
+            self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base, other = (f"/api/sessions/{key}/pictures" for key in keys)
+        (self.root / "audio" / "sheetsage2").touch()
+        self.call("/api/cover/setup", dict(folder=str(self.root)))
+        (self.root / "hold").touch()
+        self.call(base, dict(count=2))
+        self.wait(lambda: self.call(base).get("progress", 0) > 0.1)
+        with ThreadPoolExecutor(1) as pool:
+            score = pool.submit(self.call, f"/api/sessions/{keys[1]}/score", {})
+            self.wait(lambda: self.call(base)["status"] == "waiting")
+            self.assertEqual(score.result()["abc"], "X:1")
+        self.wait(lambda: self.call(base)["status"] == "drawing")
+        # The engine is still held at its second step: only stopping it lets the next song draw.
+        self.call("/api/library", dict(action="delete_song", id=keys[0]))
+        self.wait(lambda: self.call("/api/pictures")["drawing"] is None)
+        (self.root / "hold").unlink()
+        self.call(other, dict(count=1))
+        self.wait(lambda: self.call(other)["status"] == "idle")
+        self.assertEqual(len(self.call(other)["pictures"]), 1)
+        self.assertFalse((self.root / "audio/versions" / keys[0]).exists())
+
+    def test_a_studio_version_keeps_the_chosen_cover(self):
+        self.with_picture_engine("flux2-klein")
+        key = self.call("/api/sessions", dict(caption="audible", duration=0.1))["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base = f"/api/sessions/{key}/pictures"
+        self.call(base, dict(count=1))
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        self.call(f"{base}/{self.call(base)['pictures'][0]['name']}/use", {})
+        made = self.call(f"/api/sessions/{key}/stems/save", dict(tracks=[dict(name="mix")], title="Mine"))
+        address = f"http://127.0.0.1:{self.port}{made['song']['cover']}"
+        with urllib.request.urlopen(address) as reply:
+            self.assertTrue(reply.read().startswith(b"jpeg of"))
+        self.assertIsNone(self.call(f"/api/sessions/{made['id']}/pictures")["used"])
+        # Versions saved before 0.4.0 lack the file: they show the drawn cover.
+        folder = self.root / "audio/versions" / made["id"]
+        (folder / "cover-upload.jpg").rename(folder / "cover-3.png")
+        with urllib.request.urlopen(address) as reply:
+            self.assertEqual(reply.status, 200)
 
     def test_delete_song_rejects_active_queued_and_unknown_songs(self):
         keys = self.call("/api/sessions", dict(caption="Busy", batch=2, duration=5))["batch"]

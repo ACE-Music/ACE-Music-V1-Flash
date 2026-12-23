@@ -1,11 +1,13 @@
 //! The service core: admission, the queue and task control.
 //! Model parameter validation and Session's computation operations stay in Python.
 mod api;
+mod archive;
 mod audiocpp;
 mod engine;
 mod guard;
 mod launch;
 mod library;
+mod pictures;
 mod profile;
 mod proxy;
 mod stems;
@@ -61,6 +63,7 @@ pub struct App {
     closing: AtomicBool,
     restart: AtomicBool,
     separations: stems::Running,
+    pictures: pictures::Pictures,
 }
 
 impl App {
@@ -357,6 +360,7 @@ impl App {
         drop(store);
         *self.assigned_jobs.lock().unwrap() = group.iter().map(|job| job.id.clone()).collect();
         self.assigned.store(true, Ordering::Release);
+        self.pictures.make_way();
         let specs: Vec<_> = group
             .iter()
             .map(|job| {
@@ -1148,6 +1152,7 @@ fn serve_once(
         closing: AtomicBool::new(false),
         restart: AtomicBool::new(false),
         separations: stems::Running::default(),
+        pictures: pictures::Pictures::default(),
     });
     let mut arguments = vec![
         "--out".into(),
@@ -1186,6 +1191,8 @@ fn serve_once(
     if staged {
         arguments.push("--staged".into());
     }
+    archive::clear(&app.root, std::time::Duration::ZERO);
+    visuals::clear(&app.root);
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(
         runtime.executor,

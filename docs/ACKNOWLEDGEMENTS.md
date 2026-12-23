@@ -20,7 +20,7 @@ ACE Music V1 Flash stands on the work of others. Thank you to the people behind:
 
 ## Third-party code
 
-The C++ backend builds on [llama.cpp](https://github.com/ggml-org/llama.cpp) and its ggml library (MIT), downloaded at a fixed revision when you build. Parts of `src/cpp/src` are adapted from [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (MIT, see `src/cpp/src/acestep.cpp.LICENSE`). The page renders scores with [abcjs](https://github.com/paulrosen/abcjs) (MIT). Covers use [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) (CC BY-NC 4.0), which you install yourself.
+The C++ backend builds on [llama.cpp](https://github.com/ggml-org/llama.cpp) and its ggml library (MIT), downloaded at a fixed revision when you build. Parts of `src/cpp/src` are adapted from [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (MIT, see `src/cpp/src/acestep.cpp.LICENSE`). The page renders scores with [abcjs](https://github.com/paulrosen/abcjs) (MIT). Covers use [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) (CC BY-NC 4.0), which you install yourself. Artwork is drawn by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), downloaded at a fixed release when you install an image model.
 
 ## Composer examples
 

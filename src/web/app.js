@@ -37,6 +37,8 @@ const waits = {audio:0,abc:0};
 const metadataCells = new Map(["bpm","keyscale","timesignature","duration","language"].map((key)=>{
   const row=document.createElement("div"), dt=document.createElement("dt"), dd=document.createElement("dd");
   dt.dataset.i18n="meta."+key;
+  dt.textContent=t(dt.dataset.i18n);
+  row.hidden=true;
   row.append(dt,dd);
   $("metadata").append(row);
   return [key,dd];
@@ -237,7 +239,7 @@ function showAudio(state, position, frontier) {
   const span = frontier ? player.duration : 0;
   const played=`${span ? (100*position/span).toFixed(1) : 0}%`;
   if ($("seek").style.getPropertyValue("--played")!==played) $("seek").style.setProperty("--played",played);
-  setText($("frontier"), isReady ? t("now.playable",{seconds:length.toFixed(1)}) : "");
+  setText($("frontier"), isReady && active?.status!=="complete" ? t("now.playable",{seconds:length.toFixed(1)}) : "");
   if (!seeking) {
     if (Number($("seek").max)!==span) $("seek").max=span;
     if (Number($("seek").value)!==position) $("seek").value=position;
@@ -313,7 +315,7 @@ function onScore(model, edited) {
   if (model.limit && !edited) mark("abc_playable");
 }
 
-let spin;            // set at the end of the page, when everything it uses exists
+let spin;            // set further down, when everything it uses exists
 const player = new AudioPlayer($("waveform"), showAudio);
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
@@ -462,7 +464,7 @@ setInterval(()=>{
 async function api(path, data) {
   const response=await fetch(path,data===undefined?{}:{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),
-  });
+  }).catch(()=>{ serviceLost(); throw new Error(t("error.service_gone")); });
   notePageVersion(response);
   if (!response.ok) {
     const message=(await response.json().catch(()=>({}))).error;
@@ -472,6 +474,22 @@ async function api(path, data) {
   }
   return response;
 }
+
+// The service was stopped or is restarting: say so, and pick up again when it answers.
+let answered=false, lost=false;     // answered: it has told its state once
+async function serviceLost() {
+  if(!answered || lost) return;
+  lost=true;
+  $("model-chip").dataset.state="offline";
+  $("model-state").textContent=$("model-chip").querySelector("summary").title=t("model.offline");
+  $("model-readiness").textContent=t("error.service_gone");
+  while(lost) {
+    await new Promise((resolve)=>setTimeout(resolve,2000));
+    const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
+    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); }
+  }
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
 
 const THUMB='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M2 10h4v11H2zM8 21h9.2a2 2 0 0 0 1.9-1.4l2.6-7.5a2 2 0 0 0-1.9-2.6H14l.8-4.2a2.3 2.3 0 0 0-2.2-2.7L8 9.2z"/></svg>';
 function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -695,6 +713,7 @@ function neighbour(step) {
 function showSong() {
   const song=active?.song;
   $("song-head").hidden=$("song-place").hidden=!song;
+  $("no-song").hidden=Boolean(song);
   if(!song) {
     $("song-comment").value="";
     $("song-comment").disabled=true;
@@ -897,19 +916,32 @@ async function removeSong(id) {
     return false;
   }
 }
-$("change-cover").onclick=()=>$("cover-file").click();
-$("cover-file").onchange=async(event)=>{
-  const file=event.target.files[0];
-  const version=active;
-  if(!file||!version) return;
+// The service has a new cover for a song: show it wherever that song is shown.
+async function coverChanged(id) {
+  const {song}=await (await api(`/api/sessions/${id}`)).json();
+  const version=versions.get(id) || (active?.id===id ? active : null);
+  // Only the cover: a title being typed is newer here than in the reply.
+  if(version?.song) version.song.cover=song.cover;
+  if(active?.id===id) showSong();
+  loadHistory();
+  return song;
+}
+let pictures;
+$("change-cover").onclick=()=>openPictures(active);
+async function openPictures(version) {
+  if(!version?.song) return;
   try {
-    const response=await fetch(`/api/sessions/${version.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-    if(!response.ok) throw new Error(t("error.request",{status:response.status}));
-    version.song=await response.json();
-    if(active===version) showSong();
-    loadHistory();
+    const {Pictures}=await import("/pictures.js");
+    pictures ||= new Pictures({api,
+      changed:coverChanged,
+      upload:async(id,file)=>{
+        const response=await fetch(`/api/sessions/${id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
+        if(!response.ok) throw new Error(t("error.request",{status:response.status}));
+        await pictures.moved();
+      }});
+    await pictures.open(version);
   } catch(e) { error(e.message); }
-};
+}
 
 let historyTimer, historyRequest=0, historyOffset=0, historyDay, historyMore=false, historyLoading=false;
 
@@ -1042,7 +1074,7 @@ async function loadHistory(append=false) {
       title.className="song-title";
       title.textContent=item.title;
       caption.className="song-caption";
-      caption.textContent=item.caption;
+      caption.textContent=(item.caption||"")+([...item.caption||""].length===120?"…":"");     // the list holds the first 120
       facts.className="song-facts";
       facts.append(clock(item.seconds));
       if(item.source) facts.append(songSource(item.source,true));
@@ -1505,6 +1537,7 @@ function setMetadata(metadata) {
     const value=metadata[key];
     const next=value==null||value===""?"—":metaText(key,value);
     if(cell.textContent!==next) cell.textContent=next;
+    if(cell.parentElement) cell.parentElement.hidden=next==="—";
   }
   // The language model may rewrite the description; show what the song was made from.
   if(metadata.caption) $("song-caption").textContent=metadata.caption;
@@ -1715,6 +1748,7 @@ async function watch(version, token, cursor=0, replay=false) {
     }
   } catch(e) {
     if (token===epoch) {
+      if(e.status===404) { error(serverText(e.message)); spin?.lost(version.id); return; }   // deleted elsewhere
       error(t("error.reconnect",{message:serverText(e.message)}));
       setTimeout(()=>{if(token===epoch) watch(version,token,cursor,replay);},1100);
     }
@@ -2518,6 +2552,7 @@ function showModelReadiness(info) {
     return part;
   }));
   $("model-chip").dataset.state=readiness;
+  answered=true;
   $("model-state").textContent=t("model."+readiness);
   // In a narrow window the chip is only its lamp: the state is still there on hover.
   $("model-chip").querySelector("summary").title=t("model."+readiness);
@@ -2725,9 +2760,30 @@ function updateBulkBar() {
   $("bulk-count").textContent=t("library.selected_count",{n:songs.length});
   $("bulk-delete").textContent=t("library.delete_selected",{n:songs.length});
   $("bulk-delete").disabled=!songs.length;
+  $("bulk-download").textContent=packing?t("library.packing"):t("library.download_selected",{n:songs.length});
+  $("bulk-download").disabled=packing||!songs.length;
 }
 
 function refreshBulkLabels() { if(selecting) updateBulkBar(); }
+
+// One ZIP in the format chosen beside the song's own download link.
+let packing=false;
+async function bulkDownload() {
+  packing=true;
+  updateBulkBar();
+  try {
+    const packed=await (await api("/api/archives",{ids:selectedSongs().map(item=>item.id),format:$("download-format").value})).json();
+    const link=document.createElement("a");
+    link.href=packed.url;
+    link.download="ACE Music.zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if(packed.skipped) error(t("library.bulk_download_partial",{done:packed.songs,skipped:packed.skipped}));
+  } catch(e) { error(e.message); }
+  packing=false;
+  updateBulkBar();
+}
 
 async function bulkDelete() {
   const songs=selectedSongs();
@@ -2745,6 +2801,7 @@ $("select-mode").onclick=()=>setSelecting(!selecting);
 $("bulk-exit").onclick=()=>setSelecting(false);
 $("bulk-select-all").onclick=()=>{ for(const item of rendered.values()) selection.set(item.id,item); selectAnchor=null; syncSelectionUI(); };
 $("bulk-deselect").onclick=()=>{ selection.clear(); selectAnchor=null; syncSelectionUI(); };
+$("bulk-download").onclick=()=>bulkDownload();
 $("bulk-delete").onclick=()=>{
   const songs=selectedSongs();
   if(!songs.length) return;
@@ -2774,6 +2831,44 @@ window.addEventListener("keydown",(event)=>{
   }
 });
 // --- End bulk selection ---
+// Before the page waits for the service, so that its button answers from the start.
+// Spin: songs that keep coming, in a workspace of their own.
+async function spinWorkspace() {
+  const saved=stored("spin-workspace");
+  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
+  if(known) return known.id;
+  try { await changeLibrary("create_workspace",{name:"Spin"}); }
+  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
+  const {id}=collections.workspaces.at(-1);
+  store("spin-workspace",id);
+  return id;
+}
+spin=new Spin({
+  api:async(path,data)=>(await api(path,data)).json(),
+  ready:()=>modelReady&&!wholeSongModel(),
+  prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
+  play:(version)=>{ autoplay=true; openVersion(version); },
+  active:()=>active,
+  playing:()=>player.requested,
+  whole:()=>player.finished,          // until then the player counts only what it has fetched
+  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
+  film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
+  view:(stream)=>new SpinView(stream),
+  toggle:()=>player.toggle().catch((e)=>error(e.message)),
+  seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
+  volume:$("volume"),
+  rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
+  quiet:1500,                         // someone choosing several things is not done after the first
+  pause:()=>player.pause(),
+  workspace:spinWorkspace,
+  listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
+  playlists:()=>collections.playlists,
+  playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
+  score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
+  rate:(id,rating)=>updateSong(id,{rating}),
+  remove:deleteSong,
+});
+
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
@@ -3481,10 +3576,18 @@ async function showAudioEngines(launch) {
   changeEngine();
 }
 
+let pictureVersions;
+async function showPictureVersions() {
+  const {Versions}=await import("/pictures.js");
+  pictureVersions ||= new Versions({api});
+  await pictureVersions.refresh();
+}
+
 $("settings-open").onclick=()=>{
   $("settings-dialog").showModal();
   refreshRuntime();
   showAudioEngines(launchPlan).catch(failure=>error(failure.message));
+  showPictureVersions().catch(failure=>error(failure.message));
 };
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") {
@@ -3673,53 +3776,17 @@ let visuals;
 async function openVisuals(song) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({onOpen:()=>player.pause()});
+    visuals ||= new Visuals({onOpen:()=>player.pause(),setup:openPictures});
     await visuals.open(song);
   } catch(e) { error(e.message); }
 }
 $("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
-// Spin: songs that keep coming, in a workspace of their own.
-async function spinWorkspace() {
-  const saved=stored("spin-workspace");
-  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
-  if(known) return known.id;
-  try { await changeLibrary("create_workspace",{name:"Spin"}); }
-  catch { return workspace; }        // a service reached through a tunnel keeps its library routes to itself
-  const {id}=collections.workspaces.at(-1);
-  store("spin-workspace",id);
-  return id;
-}
-spin=new Spin({
-  api:async(path,data)=>(await api(path,data)).json(),
-  ready:()=>modelReady&&!wholeSongModel(),
-  prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
-  play:(version)=>{ autoplay=true; openVersion(version); },
-  active:()=>active,
-  playing:()=>player.requested,
-  whole:()=>player.finished,          // until then the player counts only what it has fetched
-  level:()=>player.peaks[Math.floor(player.position*50)]||0,       // a peak is 20 ms
-  film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
-  view:(stream)=>new SpinView(stream),
-  toggle:()=>player.toggle().catch((e)=>error(e.message)),
-  seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
-  volume:$("volume"),
-  rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
-  quiet:1500,                         // someone choosing several things is not done after the first
-  pause:()=>player.pause(),
-  workspace:spinWorkspace,
-  listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
-  playlists:()=>collections.playlists,
-  playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
-  score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
-  rate:(id,rating)=>updateSong(id,{rating}),
-  remove:deleteSong,
-});
 async function openStudioFromAddress() {
   const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(!id) return;
   try {
-    const song=await (await fetch(`/api/sessions/${id}`)).json();
+    const song=await (await api(`/api/sessions/${id}`)).json();
     if(page==="studio") studio.open(song);
     else if(!visuals?.shows(id)) await openVisuals(song);
   } catch(e) { error(e.message); }

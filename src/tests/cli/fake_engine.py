@@ -67,7 +67,10 @@ def run(spec):
     event.wait(spec["options"].get("duration", 0.3))
     checkpoint = f"compute-{spec['attempt']}.npz"
     (root / spec["id"] / checkpoint).write_text("fake checkpoint")
-    fact("checkpoint", file=checkpoint, samples=0)
+    samples = 4800 if spec["options"]["caption"] == "audible" else 0
+    if samples:
+        fact("progress", data=dict(event="audio", start=0, end=samples))
+    fact("checkpoint", file=checkpoint, samples=samples)
     fact("finished", outcome="paused" if event.is_set() else "complete")
 
 
@@ -134,7 +137,8 @@ for line in sys.stdin:
             result = dict(protocol=1, info=info)
         elif op == "cover_check":
             # Status queries inspect this optional dependency without loading it.
-            result = {"ready": False, "folder": None, "python": None}
+            ready = (out / "sheetsage2").exists()
+            result = {"ready": ready, "folder": data["folder"] if ready else None, "python": None}
         elif op == "import":
             result = {"records": [], "next": None}
         elif op == "validate":
@@ -165,6 +169,9 @@ for line in sys.stdin:
             threads.append(thread)
             thread.start()
             result = {"accepted": True}
+        elif op == "export":
+            (root / data["id"] / data["file"]).write_bytes(f"{data['format']} of {data['samples']}".encode())
+            result = {}
         elif op == "initialize":
             bits = data["weight_bits"]
             info["flash_precision"] = "BF16" if bits == 16 else f"{bits}-bit"
@@ -173,6 +180,12 @@ for line in sys.stdin:
             if data["id"] in active:
                 active[data["id"]].set()
             result = {"accepted": True}
+        elif op == "mixdown":
+            (root / data["target"] / "audio.f32").write_bytes(bytes(80))
+            result = {"samples": 10, "peak": 0}
+        elif op == "score":
+            time.sleep(1)
+            result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}
         else:
             raise ValueError(f"Unsupported fake operation {op}")
         send(dict(request=message["request"], result=result))

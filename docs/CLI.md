@@ -17,6 +17,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Pause, continue, stop, regenerate](#pause-continue-stop-regenerate)
 - [Covers](#covers)
 - [Stems](#stems)
+- [Artwork](#artwork)
 - [The service](#the-service)
 - [Models and this computer](#models-and-this-computer)
 - [Measure speed](#measure-speed)
@@ -237,6 +238,21 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 With one model installed, `--model` is not needed. A song that was separated before returns its stems at once; `--again`, or another `--model`, separates it again. `--cancel` stops a running separation, and the earlier stems stay. `--json` prints the stems, the sections and the time it took. The page's [Studio](APP.md#the-studio) opens the same stems.
+
+## Artwork
+
+`picture` draws artwork for a song in the library with an image model on this computer and keeps the pictures with the song. [Artwork](APP.md#artwork) describes the models and what they need.
+
+```sh
+acemusic picture --list                                # image models, their licenses and the styles
+acemusic picture --install flux2-klein                 # download a model and the engine
+acemusic picture --engines                             # installed and newest sd.cpp versions
+acemusic picture --engine master-1288-addada6          # switch, installing it if needed
+acemusic picture 71e7e6b0 -o covers/ --use             # draw four, save them, use the first as the cover
+acemusic picture 71e7e6b0 --style oil --scene "a red boat in fog" --count 2
+```
+
+Without `--style` and `--scene`, both are chosen from the song. `--shape wide` and `--shape tall` make pictures for a music video. A picture waits while a song is made. `--cancel` stops drawing. `--json` prints each picture's scene, seed and file.
 
 ## The service
 

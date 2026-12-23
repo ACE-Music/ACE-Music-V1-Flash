@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 45] = [
+const STATIC_PATHS: [&str; 48] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -26,6 +26,7 @@ const STATIC_PATHS: [&str; 45] = [
     "/visuals-themes.js",
     "/visuals-gl.js",
     "/visuals-real.js",
+    "/visuals-pictures.js",
     "/visuals-data.js",
     "/visuals-analysis.js",
     "/visuals-worker.js",
@@ -33,6 +34,8 @@ const STATIC_PATHS: [&str; 45] = [
     "/visuals-export.js",
     "/visuals.css",
     "/visuals-themes.jpg",
+    "/pictures.js",
+    "/pictures-styles.jpg",
     "/player.js",
     "/compare.js",
     "/worklet.js",
@@ -187,6 +190,18 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../../../../web/visuals.css"),
+        ),
+        "/visuals-pictures.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/visuals-pictures.js"),
+        ),
+        "/pictures.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/pictures.js"),
+        ),
+        "/pictures-styles.jpg" => (
+            "image/jpeg",
+            include_bytes!("../../../../web/pictures-styles.jpg"),
         ),
         "/visuals-themes.jpg" => (
             "image/jpeg",

@@ -15,6 +15,9 @@ const COPY = {
   'library.select': 'Select',
   'library.selected_count': '{n} selected',
   'library.delete_selected': 'Delete {n}',
+  'library.download_selected': 'Download {n}',
+  'library.packing': 'Preparing…',
+  'library.bulk_download_partial': 'Downloaded {done}. {skipped} have no audio yet.',
   'library.bulk_delete_confirm': 'Permanently delete {n} songs and their files from the library? This cannot be undone.',
   'library.bulk_delete_partial': 'Deleted {done}, but {failed} songs could not be deleted.',
 };
@@ -76,6 +79,28 @@ function click(p, rowEl, shift = false) {
     preventDefault() {}, stopPropagation() {}, shiftKey: shift,
   });
 }
+
+test('chosen songs download as one archive in the chosen format', async () => {
+  const rows = [row('a'), row('b')];
+  const p = page([{ id: 'a', status: 'complete' }, { id: 'b', status: 'complete' }], rows);
+  const calls = [], links = [];
+  p.ctx.api = async (path, data) => { calls.push([path, JSON.parse(JSON.stringify(data))]); return { json: async () => ({ url: '/api/archives/x.zip', songs: 1, skipped: 1 }) }; };
+  p.ctx.document.createElement = () => ({ click() { links.push(this.href); }, remove() {} });
+  p.ctx.document.body = { append() {} };
+  p.elements.get('select-mode').onclick();
+  assert.equal(p.elements.get('bulk-download').disabled, true);
+  p.elements.get('bulk-select-all').onclick();
+  assert.equal(p.elements.get('bulk-download').textContent, 'Download 2');
+  p.elements.get('download-format') || p.ctx.$('download-format');
+  p.elements.get('download-format').value = 'mp3';
+  const done = p.ctx.bulkDownload();
+  assert.equal(p.elements.get('bulk-download').textContent, 'Preparing…');
+  await done;
+  assert.deepEqual(calls, [['/api/archives', { ids: ['a', 'b'], format: 'mp3' }]]);
+  assert.deepEqual(links, ['/api/archives/x.zip']);
+  assert.deepEqual(p.notices, ['Downloaded 1. 1 have no audio yet.']);
+  assert.equal(p.elements.get('bulk-download').disabled, false);
+});
 
 test('selecting mode shows the bar and leaving it clears the choice', () => {
   const a = row('A');

@@ -107,5 +107,5 @@ export async function writeVideo({id, film, recording, ratio, short, fps, range,
     const file = await exportFilm({film, channels, fps, signal, range, send: (at, bytes) => post(`at=${at}`, bytes), progress});
     await post(`finish=${file.bytes}`);
     return file.bytes;
-  } catch (error) { post("cancel=1").catch(() => {}); throw error; }
+  } catch (error) { post("cancel=1").catch(() => {}); throw film.gl.isContextLost() ? new Error(t("visuals.lost")) : error; }
 }

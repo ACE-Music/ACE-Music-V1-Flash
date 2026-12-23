@@ -83,18 +83,30 @@ test('every chosen theme appears, in order, and only a Flash film gets the V1 en
 
 test('every theme has a shader, a palette and a name', async () => {
   const { THEMES, ENDING, SCENES, CITY } = await load('visuals-themes.js');
-  const { REAL } = await load('visuals-real.js');
+  const { REAL } = await load('visuals-real.js'), { PICTURES } = await load('visuals-pictures.js');
   const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
-  assert.equal(THEMES.length, 38);
+  assert.equal(THEMES.length, 41);
   const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
   for (const theme of [...THEMES, ENDING]) {
-    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || SCENES[theme.id];
+    const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || PICTURES[theme.id] || SCENES[theme.id];
     assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
     assert.equal(theme.palette.length, 4);
     if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`) && names.includes(`"visuals.group.${theme.group}"`), theme.id);
   }
   // A long comment folded over two lines once became code.
-  for (const [id, source] of Object.entries({ ...SCENES, ...REAL })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+  for (const [id, source] of Object.entries({ ...SCENES, ...REAL, ...PICTURES })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
+});
+
+test('a film uses the pictures drawn for its shape, in the order of the song', async () => {
+  const { choose, MOST } = await load('visuals-pictures.js');
+  const picture = (url, width, height, batch) => ({ url, width, height, batch });
+  const wide = [3, 2, 1].map((n) => picture(`w${n}`, 1280, 720, 'b')), square = picture('s', 1024, 1024, 'c');
+  assert.deepEqual(choose([square, ...wide, picture('old', 1280, 720, 'a')], 1, 'cover'), ['w1', 'w2', 'w3']);
+  assert.deepEqual(choose([square, ...wide], 0, 'cover'), ['s']);
+  assert.deepEqual(choose([square], -1, 'cover'), ['s']);
+  assert.deepEqual(choose([], 1, 'cover'), ['cover']);
+  assert.deepEqual(choose([], 1), []);
+  assert.equal(choose(Array.from({ length: 12 }, (_, n) => picture(`${n}`, 1280, 720, 'b')), 1).length, MOST);
 });
 
 // Boxes of an MP4 file as {type, at, body}, going into those that hold others.
