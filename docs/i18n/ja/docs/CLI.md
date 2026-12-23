@@ -281,7 +281,7 @@ acemusic picture --install fastwan-5b                  # download a video model
 acemusic picture 71e7e6b0 --video --count 4            # make four video clips
 ```
 
-`--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。`--video` を付けると、代わりに動画モデルで[動画クリップ](APP.md#video-clips-made-by-a-model)を生成します。比率を省くと横長です。`--from 名前` は曲の絵を動かします。ページでキーを入力するか、サービスを起動する環境に設定しておけば、`--model` で `fal-seedance-26-flash` などの[オンラインモデル](APP.md#video-models-of-an-online-service)も使えます。料金はあなたのアカウントに請求されます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
+`--style` と `--scene` を省くと、どちらも曲に合わせて選ばれます。`--shape wide` と `--shape tall` はミュージックビデオ用の絵を描きます。`--video` を付けると、代わりに動画モデルで[動画クリップ](APP.md#video-clips-made-by-a-model)を生成します。比率を省くと横長です。`--from 名前` は曲の絵を動かします。**設定** › **プロバイダー** でキーを入力するか、サービスを起動する環境に設定しておけば、`--model` で `seedance-26-flash` などの[オンラインモデル](APP.md#video-models-of-an-online-service)も使えます。料金はあなたのアカウントに請求されます。`--seconds` は 1 本の長さ、`--last 名前` は最後の画像を指定します。`--scene` だけを書いて `--style` を省いたクリップは、書いた文だけから生成されます。曲の生成中は待ちます。`--cancel` で描画を止めます。`--json` は各絵の場面、シード、ファイルを出力します。
 
 <a id="music-videos"></a>
 

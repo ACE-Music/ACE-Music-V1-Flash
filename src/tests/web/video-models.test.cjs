@@ -13,7 +13,7 @@ const video = { seconds: 5 };
 const overview = (change = {}) => ({
   supported: true, engine: true, video_model: 'fast',
   models: [{ id: 'picture', installed: true }, { id: 'big', video, installed: false }, { id: 'fast', video, installed: false, recommended: true },
-    { id: 'cloud', video, online: 'fal', installed: false }], ...change,
+    { id: 'cloud', video, online: true, installed: false }], ...change,
 });
 
 test('models of this computer and of services stand apart, the recommended one first', async () => {
@@ -35,9 +35,27 @@ test('models of this computer and of services stand apart, the recommended one f
 test('a model of a service needs its key and nothing of this computer', async () => {
   const { usable } = await module_;
   const bare = { supported: false, engine: false };
-  assert.equal(usable(bare, { online: 'fal', installed: true }), true);
-  assert.equal(usable(bare, { online: 'fal', installed: false }), false);
+  assert.equal(usable(bare, { online: true, installed: true }), true);
+  assert.equal(usable(bare, { online: true, installed: false }), false);
   assert.equal(usable(bare, { installed: true }), false);
   assert.equal(usable({ supported: true, engine: true }, { installed: true }), true);
   assert.equal(usable(bare, undefined), false);
+});
+
+test('an online model without a key leads to Settings, and its lengths can be chosen', async () => {
+  const { VideoModels } = await module_;
+  const maker = Object.create(VideoModels.prototype);
+  maker.overview = overview();
+  maker.id = 'cloud';
+  assert.deepEqual([maker.needsKey, maker.ready], [true, false]);
+  maker.overview.models[3].installed = true;
+  assert.deepEqual([maker.needsKey, maker.ready], [false, true]);
+  maker.id = 'big';
+  assert.equal(maker.needsKey, false, 'a model of this computer is downloaded instead');
+  assert.deepEqual([maker.lengths, maker.length], [[5], 5]);
+  maker.overview.models[1].video = { seconds: 6, lengths: [4, 6, 8] };
+  maker.length = 8;
+  assert.equal(maker.length, 8);
+  maker.length = 5;
+  assert.equal(maker.length, 6, 'a length it does not have falls back to its usual one');
 });

@@ -487,10 +487,12 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 在 **画面** › **视频** › **模型生成** 里做，或者在音乐视频页点 **用视频模型生成…**：
 
-1. 选一个 **视频模型**。列表里有能在这台电脑上运行的模型，没下载的可以直接点按钮下载；也有[在线服务](#video-models-of-an-online-service)的模型，用你自己的 API Key。桌面应用也可以提前在模型库里装好：用途选 **视频生成**。
-2. 写下想看到的画面和动作。不写的话，每个片段会各选一个适合这首歌的画面。再选风格、比例和片段数量。
-3. 想让一张图动起来，就在 **从图片开始** 里选中它。用[画封面](#artwork)画过的图都在那里。
-4. **做成音乐视频** 会按歌曲的段落和节拍排好片段，并打开时间线。你可以接着[自己剪](#cut-it-by-hand)，也可以在中间插入主题。
+1. 选一个 **视频模型**。列表里有[在线模型](#video-models-of-an-online-service)，用你自己的 API Key；也有能在这台电脑上运行的模型，没下载的可以直接点按钮下载。桌面应用也可以提前在模型库里装好：用途选 **视频生成**。
+2. 写下想看到的画面和动作。你写的内容会原样交给模型。不写的话，每个片段会各选一个适合这首歌的画面。
+3. 没有思路时打开 **画面指南**：里面有画风、氛围、镜头、运动四类共 48 张示例图。点一张，它的描述就写进提示词，可以接着改；再点一次就去掉。只用指南里的句子时，具体画面仍按这首歌来选。
+4. 想让一张图动起来，就把它选为 **首帧**。可以用[画封面](#artwork)画过的图，也可以用自己的图片。在线模型还可以选 **尾帧**，让片段在那张图结束。
+5. 在 **更多选项** 里选片段数量和比例；在线模型还能选每段时长。
+6. **做成音乐视频** 会按歌曲的段落和节拍排好片段，并打开时间线。你可以接着[自己剪](#cut-it-by-hand)，也可以在中间插入主题。
 
 | 模型 | 下载 | 每个片段 | H100 实测 | 许可 |
 | --- | --- | --- | --- | --- |
@@ -504,19 +506,23 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 #### 使用在线服务的视频模型
 
-没有好显卡时，可以让在线服务来生成。选中它的模型，粘贴 API Key，点 **保存**。Mac 上会先列出这些模型，因为用 Mac 自己的 GPU 生成一段可能要半小时以上。
+没有好显卡时，可以用自己的 API Key 让 Provider 来生成。Key 在 **设置** › **Provider** 里填写；没填就点 **生成视频片段**，页面会带你过去，填好后回到原处。填一家就能用。Mac 上会先列出在线模型，因为用 Mac 自己的 GPU 生成一段可能要半小时以上。
 
-| 服务 | 模型 | API Key |
+| Provider | 模型 | API Key |
 | --- | --- | --- |
-| **fal.ai**（推荐） | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、Veo 3.1 Fast，一个 Key 全都能用 | [fal.ai](https://fal.ai/dashboard/keys)，或环境变量 `FAL_KEY` |
-| **火山方舟** | Seedance 2.6 Flash、Seedance 2.6 | [火山引擎](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey)，或 `ARK_API_KEY` |
+| **fal.ai**（推荐） | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys)，或环境变量 `FAL_KEY` |
+| **OpenRouter** | Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys)，或 `OPENROUTER_API_KEY` |
+| **Replicate** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens)，或 `REPLICATE_API_TOKEN` |
+| **WaveSpeedAI** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey)，或 `WAVESPEED_API_KEY` |
+| **火山方舟 Volcengine** | Seedance 2.6 Flash、Seedance 2.6 | [火山引擎](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey)，或 `ARK_API_KEY` |
 | **BytePlus ModelArk**（海外） | Seedance 2.6 Flash、Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey)，或 `BYTEPLUS_ARK_API_KEY` |
 
-- **费用。** 每个片段由服务商按自己的价格从你的账户收费，点 **查看价格** 可以看到。片段一个接一个生成，中途停止，还没开始的就不会产生费用；已经开始的那一个可能仍会收费。
-- **会发送什么。** 画面描述和风格，以及你选作开头的图片。歌曲和歌词不会发送。
-- **你的 Key** 保存在设置旁边的 `keys.json` 里，只有你的系统账户能读取，不会再次显示，也不会写进日志。点 **删除 Key** 就会删掉。
+- **填了多家。** 由标着 **优先** 的那家生成，点 **优先使用** 可以换。它没有的模型，会交给下一家有 Key 的。
+- **费用。** 每个片段由 Provider 按自己的价格从你的账户收费，点 **查看价格** 可以看到。片段一个接一个生成，中途停止，还没开始的就不会产生费用；已经开始的那一个可能仍会收费，在 OpenRouter 和 WaveSpeedAI 上则一定会跑完。
+- **会发送什么。** 你写的描述或按歌曲选出的画面，以及首帧和尾帧。歌曲和歌词不会发送。
+- **你的 Key** 保存在设置旁边的 `keys.json` 里，只有你的系统账户能读取，也只发给它所属的 Provider，不会再次显示，也不会写进日志。点 **删除 Key** 就会删掉。
 
-片段为 720p，长五秒；Veo 是六秒，并且不支持 1:1。这部分按各服务的官方文档编写，用模拟服务测试过，还没有用付费账户实际跑过。
+片段为 720p。Seedance、可灵和 Wan 在这里最长 15 秒；Veo 可选 4、6、8 秒，不支持 1:1。这部分按各家的官方文档编写，用模拟服务测试过，还没有用付费账户实际跑过。
 
 <a id="cut-it-by-hand"></a>
 

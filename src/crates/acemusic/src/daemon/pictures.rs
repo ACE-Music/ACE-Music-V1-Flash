@@ -19,6 +19,7 @@ use acemusic::{
     pictures::{self, Drawing, Ready},
 };
 use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -174,7 +175,7 @@ fn chosen(models: &Path, video: bool) -> String {
     let ready = pictures::installed(models, video);
     let has = |id: &str| {
         ready.iter().any(|found| found == id)
-            || video && online::model(id).is_some_and(|model| online::has_key(&model.provider))
+            || video && online::model(id).is_some_and(online::Model::ready)
     };
     let recommended = pictures::recommended(video);
     match saved.filter(|id| has(id)) {
@@ -268,7 +269,8 @@ pub(super) fn published() -> Result<Value> {
 
 /// `POST /api/pictures`: `install` fetches a model and `install_version` an engine version,
 /// `cancel` stops either; `model` and `version` choose among the installed ones; `provider`
-/// and `key` keep the key of an online service, and an empty key removes it.
+/// and `key` keep the key of an online provider, an empty key removes it, and `provider` with
+/// `prefer` uses that one first where several have a key.
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     let root = models_root(app)?;
     if data["cancel"] == true {
@@ -284,17 +286,14 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     } else if let Some(tag) = data["install_version"].as_str() {
         start_install(app, tag, true, root)?;
     } else if let Some(provider) = data["provider"].as_str() {
-        online::save_key(provider, data["key"].as_str().context("Give the key")?)?;
-    } else if let Some((id, model)) = data["model"]
-        .as_str()
-        .and_then(|id| Some((id, online::model(id)?)))
-    {
-        ensure!(
-            online::has_key(&model.provider),
-            "Enter an API key for {} first",
-            model.provider().name
-        );
-        write_settings(&json!({setting(true): id}))?;
+        if data["prefer"] == true {
+            write_settings(&online::prefer(provider)?)?;
+        } else {
+            online::save_key(provider, data["key"].as_str().context("Give the key")?)?;
+        }
+    } else if let Some(model) = data["model"].as_str().and_then(online::model) {
+        model.check()?;
+        write_settings(&json!({setting(true): model.id}))?;
     } else if let Some(id) = data["model"].as_str() {
         let video = pictures::ready(id, &root)?.settings.clip.is_some();
         write_settings(&json!({setting(video): id}))?;
@@ -386,7 +385,7 @@ pub(super) fn drawn(directory: &Path, id: &str) -> Vec<Value> {
         let model = picture["model"].as_str().unwrap_or_default();
         let known = online::model(model).map_or_else(
             || pictures::model(model).map_or(model.to_owned(), |model| model.name()),
-            |model| model.name(),
+            |model| model.title.clone(),
         );
         entries.push(
             json!({"media": media, "batch": batch, "pictures": [one], "caption": picture["scene"],
@@ -504,11 +503,80 @@ enum Maker {
 }
 
 impl Maker {
+    /// How long its clips are, unless another length is asked for.
     fn seconds(&self) -> Option<f64> {
         match self {
             Self::Here(ready) => ready.settings.clip.map(|clip| clip.seconds()),
             Self::Online(model) => Some(model.seconds.into()),
         }
+    }
+}
+
+/// A picture that clips begin or end with: one of the song's, or one sent with the request.
+struct Frame {
+    path: PathBuf,
+    scene: String,
+    size: (u32, u32),
+    /// What was sent, kept as a file only while the clips are made.
+    sent: Option<Vec<u8>>,
+}
+
+const SENT: &str = "data:image/jpeg;base64,";
+
+impl Frame {
+    fn read(folder: &Path, drawn: &[Value], given: &Value) -> Result<Self> {
+        let given = given.as_str().context("Name a picture of this song")?;
+        // As large as a clip of 720 dots.
+        let clip = |w: u32, h: u32| {
+            let scale = 720.0 / f64::from(w.min(h).max(1));
+            ((f64::from(w) * scale) as u32, (f64::from(h) * scale) as u32)
+        };
+        if let Some(text) = given.strip_prefix(SENT) {
+            let bytes = BASE64_STANDARD
+                .decode(text)
+                .ok()
+                .and_then(|bytes| Some((jpeg_size(&bytes)?, bytes)));
+            let ((w, h), bytes) = bytes.context("The picture must be a JPEG file")?;
+            return Ok(Self {
+                path: folder.join(format!("{}.sent.jpg", &new_id()[..12])),
+                scene: "The scene in the picture comes to life".into(),
+                size: clip(w, h),
+                sent: Some(bytes),
+            });
+        }
+        let picture = drawn
+            .iter()
+            .find(|one| one["name"] == given && one["kind"] != "video")
+            .context("This song has no such picture")?;
+        let path = folder.join(file_of(picture));
+        ensure!(path.is_file(), "This song has no such picture");
+        let side = |key: &str| picture[key].as_u64().unwrap_or(1024) as u32;
+        Ok(Self {
+            path,
+            scene: picture["scene"].as_str().unwrap_or_default().to_owned(),
+            size: clip(side("width"), side("height")),
+            sent: None,
+        })
+    }
+}
+
+/// Width and height of a JPEG file, from its frame header.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut rest = bytes.strip_prefix(&[0xff, 0xd8])?;
+    loop {
+        let (&mark, &kind) = (rest.first()?, rest.get(1)?);
+        if mark != 0xff {
+            return None;
+        }
+        if kind == 0xff {
+            rest = &rest[1..];
+            continue;
+        }
+        let two = |at: usize| Some(u32::from(*rest.get(at)?) << 8 | u32::from(*rest.get(at + 1)?));
+        if matches!(kind, 0xc0..=0xcf) && !matches!(kind, 0xc4 | 0xc8 | 0xcc) {
+            return Some((two(7)?, two(5)?)).filter(|(w, h)| *w > 0 && *h > 0);
+        }
+        rest = rest.get(2 + two(2)? as usize..)?;
     }
 }
 
@@ -531,11 +599,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     };
     let maker = match online::model(&model) {
         Some(model) => {
-            ensure!(
-                online::has_key(&model.provider),
-                "Enter an API key for {} first",
-                model.provider().name
-            );
+            model.check()?;
             Maker::Online(model)
         }
         None => {
@@ -547,7 +611,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     };
     let (name, makes_video) = match &maker {
         Maker::Here(ready) => (ready.name.clone(), ready.settings.clip.is_some()),
-        Maker::Online(model) => (model.name(), true),
+        Maker::Online(model) => (model.title.clone(), true),
     };
     ensure!(
         makes_video == video,
@@ -593,33 +657,43 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             None => ready.fit(width, height),
         },
     };
-    // Pictures of this song that the clips begin with, one after the other.
-    let begin: Vec<(PathBuf, String, (u32, u32))> = match &data["from"] {
+    let seconds = match (&data["seconds"], &maker) {
+        (Value::Null, _) => maker.seconds(),
+        (value, Maker::Online(model)) => Some(
+            value
+                .as_u64()
+                .filter(|&seconds| model.lengths.iter().any(|&one| u64::from(one) == seconds))
+                .with_context(|| {
+                    let lengths: Vec<_> = model.lengths.iter().map(u32::to_string).collect();
+                    format!("{name} makes clips of {} seconds", lengths.join(", "))
+                })? as f64,
+        ),
+        _ => bail!("{name} makes clips of one length"),
+    };
+    // Pictures that the clips begin with, one after the other, and one they all end with.
+    let folder = app.root.join(id).join(FOLDER);
+    let drawn = list(&folder);
+    let begin: Vec<Frame> = match &data["from"] {
         Value::Null => vec![],
         from => {
             ensure!(video, "Only a video begins with a picture");
-            let names = from
-                .as_array()
-                .filter(|names| (1..=8).contains(&names.len()));
-            let drawn = list(&app.root.join(id).join(FOLDER));
-            names
+            from.as_array()
+                .filter(|names| (1..=8).contains(&names.len()))
                 .context("from must list 1 to 8 pictures of this song")?
                 .iter()
-                .map(|name| {
-                    let picture = drawn
-                        .iter()
-                        .find(|one| one["name"] == *name && one["kind"] != "video")
-                        .context("This song has no such picture")?;
-                    let path = app.root.join(id).join(FOLDER).join(file_of(picture));
-                    ensure!(path.is_file(), "This song has no such picture");
-                    let scene = picture["scene"].as_str().unwrap_or_default();
-                    let side = |key: &str| picture[key].as_u64().unwrap_or(1024).max(1) as f64;
-                    let (w, h) = (side("width"), side("height"));
-                    let scale = 720.0 / w.min(h);
-                    let size = ((w * scale) as u32, (h * scale) as u32);
-                    Ok((path, scene.to_owned(), size))
-                })
+                .map(|given| Frame::read(&folder, &drawn, given))
                 .collect::<Result<_>>()?
+        }
+    };
+    let last = match &data["last"] {
+        Value::Null => None,
+        given => {
+            ensure!(
+                matches!(&maker, Maker::Online(model) if model.last()),
+                "{name} cannot end with a picture"
+            );
+            ensure!(!begin.is_empty(), "Choose a picture to begin with too");
+            Some(Frame::read(&folder, &drawn, given)?)
         }
     };
     let described: String = data["scene"]
@@ -629,9 +703,16 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     ensure!(
-        described.chars().count() <= 600,
-        "Describe the picture in 600 characters or fewer"
+        described.chars().count() <= if video { 2000 } else { 600 },
+        "Describe the {} in {} characters or fewer",
+        if video { "video" } else { "picture" },
+        if video { 2000 } else { 600 }
     );
+    // How a video is to look, for scenes that are chosen from the song.
+    let look = data["look"].as_str().unwrap_or_default().trim().to_owned();
+    ensure!(look.chars().count() <= 2000, "look is too long");
+    // A video somebody described is made of those words alone, unless they name a style too.
+    let verbatim = video && !described.trim().is_empty() && data["style"].is_null();
     let title = job.public()["song"]["title"]
         .as_str()
         .unwrap_or_default()
@@ -641,7 +722,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
     // follow the song.
     let scenes: Vec<String> = match described.trim() {
         "" if !begin.is_empty() => {
-            let scenes = begin.iter().map(|(_, scene, _)| scene.clone());
+            let scenes = begin.iter().map(|frame| frame.scene.clone());
             scenes.cycle().take(count).collect()
         }
         "" if shape == 0 && !video => (0..count)
@@ -661,13 +742,18 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         .map(|(index, scene)| {
             Plan {
                 prompt: match video {
+                    true if !verbatim && !look.is_empty() => Some(format!(
+                        "{}. {look}",
+                        scene.trim().trim_end_matches(['.', '。'])
+                    )),
+                    true if verbatim => Some(scene.trim().to_owned()),
                     true => pictures::compose_clip(&style, &scene, words("caption"), index),
                     false => pictures::compose(&style, &scene, words("caption")),
                 }
                 .expect("the style was checked"),
-                image: (!begin.is_empty()).then(|| begin[index % begin.len()].0.clone()),
+                image: (!begin.is_empty()).then(|| begin[index % begin.len()].path.clone()),
                 size: match (&maker, begin.is_empty()) {
-                    (Maker::Online(_), false) => begin[index % begin.len()].2,
+                    (Maker::Online(_), false) => begin[index % begin.len()].size,
                     _ => (width, height),
                 },
                 scene,
@@ -703,6 +789,11 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         let folder = app.root.join(&song).join(FOLDER);
         let result = (|| -> Result<()> {
             fs::create_dir_all(&folder)?;
+            for frame in begin.iter().chain(&last) {
+                if let Some(bytes) = &frame.sent {
+                    fs::write(&frame.path, bytes)?;
+                }
+            }
             let mut maker = maker;
             while let Some(plan) = plans.pop_front() {
                 let name = new_id()[..12].to_owned();
@@ -717,8 +808,14 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
                         model,
                         &online::Request {
                             prompt: &plan.prompt,
-                            shape,
+                            // A clip that begins with a picture takes the picture's shape.
+                            shape: match plan.image {
+                                Some(_) => (plan.size.0 as i64 - plan.size.1 as i64).signum() as i8,
+                                None => shape,
+                            },
+                            seconds: seconds.unwrap_or_default() as u32,
                             image: plan.image.as_deref(),
+                            last: last.as_ref().map(|frame| frame.path.as_path()),
                             output: &output,
                         },
                         |part| {
@@ -739,9 +836,9 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
                 let _admission = app.admission.lock().unwrap();
                 fs::rename(&output, folder.join(format!("{name}.{kind}")))?;
                 let mut drawn = list(&folder);
-                let mut entry = json!({"name": name, "scene": plan.scene, "style": style, "model": model,
+                let mut entry = json!({"name": name, "scene": plan.scene, "style": (!verbatim && look.is_empty()).then_some(&style), "model": model,
                     "seed": plan.seed, "batch": batch, "width": plan.size.0, "height": plan.size.1, "created": now()});
-                if let Some(seconds) = maker.seconds() {
+                if let Some(seconds) = seconds {
                     entry["kind"] = json!("video");
                     entry["format"] = json!(kind);
                     entry["seconds"] = json!(seconds);
@@ -755,6 +852,9 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             }
             Ok(())
         })();
+        for frame in begin.iter().chain(&last).filter(|one| one.sent.is_some()) {
+            let _ = fs::remove_file(&frame.path);
+        }
         let mut state = app.pictures.0.lock().unwrap();
         state.drawing = None;
         if let Err(error) = result {
@@ -947,6 +1047,20 @@ mod tests {
             sampled: false,
         };
         assert_eq!(picture.of("  |==>   | 4/4 - 3.24it/s").unwrap(), 0.15 + 0.7);
+    }
+
+    #[test]
+    fn a_sent_picture_tells_its_size() {
+        // Start, an application part of 4 bytes, then the frame header: 8 bits, 720 by 1280.
+        let bytes = [
+            0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc2, 0, 17, 8, 2, 0xd0, 5, 0, 3,
+        ];
+        assert_eq!(jpeg_size(&bytes), Some((1280, 720)));
+        for end in 0..15 {
+            assert_eq!(jpeg_size(&bytes[..end]), None);
+        }
+        assert_eq!(jpeg_size(b"\x89PNG\r\n"), None);
+        assert_eq!(jpeg_size(&[0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff]), None);
     }
 
     #[test]

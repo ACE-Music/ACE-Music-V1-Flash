@@ -112,7 +112,7 @@ acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 -
 
 그림은 곡 자체의 소리에서 그려지므로 모델이 필요 없습니다. `acemusic video --list`는 테마를 출력합니다. 테마는 주어진 순서대로 나타나고 곡의 구간이 바뀌는 곳에서 바뀌므로, 곡에 맞는 테마를 두 개에서 다섯 개 고르십시오. `--themes` 없이는 사용자가 페이지에서 만든 컷이 사용되거나 테마가 선택됩니다. `still`, `gallery`, `blocks`는 곡 자체의 그림을 보여 줍니다. 먼저 `acemusic picture ID --shape wide`(`9:16`은 `tall`)로 몇 장을 그리십시오.
 
-대신 생성된 장면으로 된 영상을 만들려면 영상 모델이 5초 길이의 클립을 만듭니다: `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`, 그다음 `acemusic video ID --clips`를 실행합니다. `--from NAME`은 노래의 그림을 움직이게 합니다. 영상 모델이 필요합니다: `acemusic picture --install fastwan-5b`는 10.5 GB를 다운로드하므로 먼저 사용자에게 물어보십시오. `--list`에 온라인으로 표시되는 모델은 사용자의 API 키가 필요하며 클립마다 계정에 요금을 청구합니다. 사용자가 동의한 경우에만 사용하고, 채팅에 키를 붙여 넣도록 요청해서는 안 됩니다. 클립 하나는 데이터센터 GPU에서 약 30초, 작은 GPU에서는 수 분이 걸립니다.
+대신 생성된 장면으로 된 영상을 만들려면 영상 모델이 5초 길이의 클립을 만듭니다: `acemusic picture ID --video --count 4 --scene "what to see and what moves, in English"`, 그다음 `acemusic video ID --clips`를 실행합니다. `--from NAME`은 노래의 그림을 움직이게 합니다. 영상 모델이 필요합니다: `acemusic picture --install fastwan-5b`는 10.5 GB를 다운로드하므로 먼저 사용자에게 물어보십시오. `--list`에 온라인으로 표시되는 모델은 설정 › 제공업체에 입력한 사용자의 API 키가 필요하고 클립마다 계정에 요금이 청구됩니다. 사용자가 이에 동의한 경우에만 사용하고, 채팅에 키를 붙여 넣으라고 요청하지 마십시오. `--seconds N`은 해당 클립의 길이를 정합니다. 클립 하나는 데이터센터 GPU에서 약 30초, 작은 GPU에서는 수 분이 걸립니다.
 
 - `--ratio`는 `16:9`, `9:16`, `1:1` 중 하나입니다. `--length` 15, 30, 60은 곡의 가장 좋은 부분을, 0은 곡 전체를 사용합니다. `--quality`는 720, 1080, 2160줄이고 `--fps`는 30 또는 60입니다.
 - Chrome, Edge, Chromium, Brave가 창 없이 그립니다. 설치된 것이 없으면 기본 브라우저가 열리며 영상이 끝날 때까지 열어 두어야 합니다.

@@ -187,6 +187,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         super::visuals::EDIT_LIMIT
     } else if path.ends_with("/video") || path.ends_with("/video/media") {
         super::visuals::PIECE_LIMIT
+    } else if path.ends_with("/pictures") {
+        // Pictures to begin and end clips with can come with the request.
+        20_000_000
     } else if path.ends_with("/cover") {
         // The cover route takes images of any size.
         usize::MAX
