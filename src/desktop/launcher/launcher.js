@@ -994,6 +994,15 @@ function showModels(preferred) {
     $('begin-hint').textContent = t('models.pick_start');
     return;
   }
+  // Name what is missing: the rows that say so stand below the whole library.
+  const missing = [...(flashReady ? [] : ['ACE Music V1 Flash']),
+    ...extras.filter(([name, present]) => !present && !/^(audio|sd)\.cpp · /.test(name)).map(([name]) => name.replace(/ · (audio|sd)\.cpp$/, ''))];
+  const engine = extras.some(([name, present]) => !present && name.startsWith('audio.cpp · '));
+  if (inspection && missing.length) {
+    const names = missing.slice(0, 3).join(t('separator')) + (missing.length > 3 ? ` +${missing.length - 3}` : '');
+    $('begin-hint').textContent = t('begin.hint.missing', { names }) + (engine ? ' ' + t('begin.hint.engine') : '');
+    return;
+  }
   $('begin-hint').textContent = t(ready ? 'begin.hint.ready'
     : filesFound ? 'begin.hint.runtime' : 'begin.hint.models');
 }

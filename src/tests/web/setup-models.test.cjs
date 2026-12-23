@@ -76,6 +76,10 @@ test('the bottom bar offers the download until the chosen models are here', () =
   assert.deepEqual(shown(), [false, true]);
   assert.equal(page.$('fetch').disabled, false);
   assert.equal(page.$('fetch').textContent, 'download.install · 433 MiB');
+  // The bar names the model that is missing, and says that the engine comes with it.
+  page.t = (key, values) => values?.names ? key + ' ' + values.names : key;
+  vm.runInContext("modelNames.supertonic='Supertonic 3 · audio.cpp'; showModels()", page);
+  assert.equal(page.$('begin-hint').textContent, 'begin.hint.missing Supertonic 3 begin.hint.engine');
   page.inspection.audio_engine_ready = true;
   page.inspection.audiocpp = ['supertonic'];
   offered({ remaining_bytes: 0, needs_install: false });

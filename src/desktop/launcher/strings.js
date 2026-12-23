@@ -203,6 +203,8 @@ const STRINGS = {
     "models.oversize": "{wanted} is not installed here; the full-precision model will be loaded instead, and it needs more memory than this configuration assumes.",
     "begin": "Start",
     "begin.hint.models": "Choose a folder with the models, or download them, to continue.",
+    "begin.hint.missing": "Not downloaded yet: {names}.",
+    "begin.hint.engine": "The audio.cpp engine is installed with them.",
     "begin.hint.ready": "The first start installs the Python environment and loads the models; this takes a few minutes.",
 
     "title.preparing": "Preparing your studio",
@@ -465,6 +467,8 @@ const STRINGS = {
     "models.oversize": "这里没有安装 {wanted}，将改为加载完整精度的模型，它需要的显存超出了这个配置的假设。",
     "begin": "开始",
     "begin.hint.models": "请选择一个已有模型的文件夹，或先下载模型。",
+    "begin.hint.missing": "还没下载：{names}。",
+    "begin.hint.engine": "audio.cpp 引擎会一起装好。",
     "begin.hint.ready": "首次启动会安装 Python 环境并加载模型，需要几分钟。",
 
     "title.preparing": "正在准备工作台",
