@@ -30,6 +30,7 @@ function element() {
 function page(api) {
   const elements = new Map();
   const ctx = vm.createContext({
+    knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
     player: {

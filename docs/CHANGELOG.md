@@ -8,8 +8,6 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
-- Flash can load a LoRA for its DiT, alone or next to a language model LoRA. Choose either in the **LoRA** dialog, or start with `--dit-lora` and `--dit-lora-scale`. PyTorch and MLX audio only.
-
 ## 0.4.0
 
 - **Artwork drawn on this computer.** **Change artwork** draws new covers for a song with one of 39 image models, from FLUX.2 klein and Z-Image-Turbo to Stable Diffusion, in twelve styles, with a scene suggested from its title, description and lyrics. The models are in the same library as the audio.cpp ones, with the same search and filters; they run through stable-diffusion.cpp, without Python, and give way to songs. [Engine versions](SDCPP.md#update-or-roll-back) stay side by side, so you can update and go back, and you can add models of your own. In [music videos](APP.md#music-videos), three themes are made of the pictures, and one button draws a set that follows the lyrics. `acemusic picture` does the same from a terminal. See [Artwork](APP.md#artwork).
@@ -17,8 +15,10 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Spin.** New songs one after another, changed while you listen. Start from a disc or a song you have; the ingredients stand in the middle of the player: genres and instruments with a level, a vibe between dark and bright, calm and energetic, the voice, the speed, the lyrics, and songs of your library from inspiration to cover. The next song is written from the new mix at once. Mixes can be saved and gone back to, a timer stops it, and one button saves a song's best 15 seconds as a tall clip. Lyrics come from written lines in Chinese or English, so no other model is needed.
 - **Download several songs at once.** **Select** in the library now also downloads the chosen songs as one ZIP, in the format you download songs in.
 - **Easier to use.** The page fits phones in every language, Arabic reads from right to left throughout, and the keyboard stays inside full-screen pages. When the local service stops, the page says so and reconnects by itself.
+- Flash can load a LoRA for its DiT, alone or next to a language model LoRA. Choose either in the **LoRA** dialog, or start with `--dit-lora` and `--dit-lora-scale`. PyTorch and MLX audio only.
 - Studio finds the lyrics aligner for transcription again.
 - On Windows with two AMD GPUs, the larger one is chosen, and the language model precision you choose is used.
+- The waveform of a song keeps one scale while it loads or is being made, instead of shrinking with every piece that arrives.
 
 ## 0.3.4
 
