@@ -42,10 +42,13 @@ def take_turns(dit, decoder, device):
     """
     import torch
 
-    from .residency import Resident
+    from .residency import PinnedBudget, Resident
 
-    dit_weights = Resident(dit.model, device)
-    decoder_weights = Resident(decoder.model, device)
+    # Both upload for every window, so they are pinned whatever the budget: it only decides
+    # whether the text encoders are pinned as well (dit.encoders_fit_pinned).
+    always = PinnedBudget(sys.maxsize)
+    dit_weights = Resident(dit.model, device, budget=always)
+    decoder_weights = Resident(decoder.model, device, budget=always)
     # Until its first window the DiT waits in host memory, like the text encoders.
     dit_weights.leave()
     gpu_api(device.type).empty_cache()

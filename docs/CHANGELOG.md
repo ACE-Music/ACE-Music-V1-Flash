@@ -18,6 +18,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Flash can load a LoRA for its DiT, alone or next to a language model LoRA. Choose either in the **LoRA** dialog, or start with `--dit-lora` and `--dit-lora-scale`. PyTorch and MLX audio only.
 - Studio finds the lyrics aligner for transcription again.
 - On Windows with two AMD GPUs, the larger one is chosen, and the language model precision you choose is used.
+- On PyTorch in low-VRAM mode, new descriptions and lyrics are encoded faster when the computer has about 13 GB of free memory. With less, nothing changes.
 - The waveform of a song keeps one scale while it loads or is being made, instead of shrinking with every piece that arrives.
 
 ## 0.3.4
