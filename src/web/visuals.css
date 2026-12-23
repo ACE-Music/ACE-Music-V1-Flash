@@ -34,9 +34,9 @@
 #visuals-palettes button[aria-pressed=true] { border-color:var(--flash) }
 #visuals-themes { display:grid; gap:4px }
 #visuals-themes h3 { margin-top:10px }
-.visuals-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.visuals-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(140px,45%),1fr)); gap:10px }
 .visuals-grid button { position:relative; display:grid; gap:6px; height:auto; padding:0 0 8px; overflow:hidden; border-radius:12px; white-space:normal; text-align:start }
-.visuals-grid i { display:block; aspect-ratio:16 / 9; background:url("/visuals-themes.jpg") 0 0 / 800% 500% }
+.visuals-grid i { display:block; aspect-ratio:16 / 9; background:url("/visuals-themes.jpg") 0 0 / 800% 600% }
 .visuals-grid span { padding:0 10px; line-height:1.35 }
 .visuals-grid button[aria-pressed=true] { outline:2px solid var(--flash) }
 .visuals-grid b { position:absolute; top:7px; inset-inline-end:7px; display:grid; place-items:center; min-width:22px; height:22px;

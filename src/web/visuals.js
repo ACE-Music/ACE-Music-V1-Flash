@@ -1,7 +1,8 @@
 // Music videos of a library song: choose themes, watch them with the song, save an MP4.
 // Everything is drawn from the song by the graphics card (visuals-gl.js); no video model runs.
-import {t} from "/i18n.js";
+import {serverText, t} from "/i18n.js";
 import {Film, PALETTES, RATIOS, planCuts} from "/visuals-gl.js";
+import {choose} from "/visuals-pictures.js";
 import {clock, factsLine, highlight, megabytes, readSong, writeVideo} from "/visuals-song.js";
 import {THEMES} from "/visuals-themes.js";
 
@@ -18,8 +19,9 @@ export function shuffled(ids, count, random = Math.random) {
 }
 
 export class Visuals {
-  constructor({onOpen} = {}) {
-    this.onOpen = onOpen;
+  /** `setup(song)` opens the cover window, where the picture model is downloaded. */
+  constructor({onOpen, setup} = {}) {
+    this.onOpen = onOpen; this.setup = setup;
     this.picks = [THEMES[0].id];
     this.position = 0;
     this.buildPanel();
@@ -62,7 +64,7 @@ export class Visuals {
       return node;
     };
     $("visuals-ratio").replaceChildren(...Object.keys(RATIOS).map((ratio) => {
-      const choice = button(ratio, () => { this.ratio = ratio; this.mark(); this.resize(); });
+      const choice = button(ratio, () => { this.ratio = ratio; this.mark(); this.resize(); this.showPictures(); });
       choice.dataset.ratio = ratio; choice.dir = "ltr";
       return choice;
     }));
@@ -89,6 +91,10 @@ export class Visuals {
         const title = label("h3", `visuals.group.${theme.group}`);
         const grid = Object.assign(document.createElement("div"), {className: "visuals-grid"});
         $("visuals-themes").append(title, grid);
+        if (theme.group === "own") {
+          const draw = Object.assign(label("button", "visuals.pictures.draw"), {id: "visuals-draw", type: "button", onclick: () => this.drawPictures()});
+          $("visuals-themes").append(draw, Object.assign(label("p", "visuals.pictures.hint"), {id: "visuals-draw-note", className: "hint"}));
+        }
         groups.set(theme.group, grid);
       }
       const tile = button("", () => this.pick(theme.id)), picture = document.createElement("i"), order = document.createElement("b");
@@ -148,6 +154,7 @@ export class Visuals {
   async open(song) {
     this.close(false);
     const id = this.id = song.id;
+    this.opened = song;
     $("visuals-title").textContent = $("visuals-name").value = song.song?.title || "";
     $("visuals").hidden = false;
     document.body.classList.add("studio-open");
@@ -173,6 +180,10 @@ export class Visuals {
       this.film.setSong(read.measured, read.model);
       this.made = read.made;
       await this.film.ready;
+      this.cover = song.song?.cover;
+      this.pictures = await this.readPictures().catch(() => null);
+      if (this.id !== id) return;
+      await this.showPictures();
       if (this.id !== id) return;
       this.song = read.measured;
       this.cutTo();
@@ -189,8 +200,74 @@ export class Visuals {
     } catch (error) { if (this.id === id) this.status(error.message); }
   }
 
+  // ---- the song's own pictures, for the themes made of them ----
+
+  async readPictures(body, path = "") {
+    const response = await fetch(`/api/sessions/${this.id}/pictures${path}`, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const reply = await response.json();
+    if (!response.ok) throw new Error(serverText(reply.error));
+    return reply;
+  }
+
+  /** Load the pictures that suit the film's shape. Those already shown stay when one does not load. */
+  async showPictures() {
+    const {film, id} = this;
+    if (!film) return;
+    const urls = choose(this.pictures?.pictures || [], {"16:9": 1, "9:16": -1}[this.ratio] || 0, this.cover);
+    const key = urls.join();
+    if (key !== this.pictured) {
+      const images = (await Promise.all(urls.map(async (url) => { const image = new Image(); image.src = url; try { await image.decode(); return image; } catch { return null; } }))).filter(Boolean);
+      if (this.id !== id || this.film !== film) return;
+      this.pictured = key;
+      film.setPictures(images);
+      this.show();
+    }
+    this.followPictures();
+  }
+
+  /** The button under the picture themes, and the next look at a drawing that is running. */
+  followPictures() {
+    clearTimeout(this.drawing);
+    const state = this.pictures, running = Boolean(state && state.status !== "idle"), note = $("visuals-draw-note");
+    $("visuals-draw").dataset.i18n = running ? "pictures.stop" : "visuals.pictures.draw";
+    $("visuals-draw").textContent = t($("visuals-draw").dataset.i18n);
+    delete note.dataset.i18n;
+    if (running) note.textContent = state.status === "waiting" ? t("pictures.waiting") : t("pictures.drawing", {n: Math.min(state.done + 1, state.total), total: state.total});
+    else if (state?.error) note.textContent = t("pictures.failed", {error: state.error.replace(/^The picture could not be drawn: /, "")});
+    else { note.dataset.i18n = "visuals.pictures.hint"; note.textContent = t("visuals.pictures.hint"); }
+    if (!running || $("visuals").hidden) return;
+    const {id} = this;
+    this.drawing = setTimeout(async () => {
+      try {
+        const next = await this.readPictures();
+        if (this.id !== id) return;
+        this.pictures = next;
+        await this.showPictures();
+      } catch { this.followPictures(); }
+    }, 900);
+  }
+
+  async drawPictures() {
+    if (!this.song || this.job) return;
+    const {id} = this;
+    try {
+      if (this.pictures && this.pictures.status !== "idle") this.pictures = await this.readPictures({}, "/cancel");
+      else {
+        const overview = await (await fetch("/api/pictures")).json();
+        if (this.id !== id) return;
+        if (!overview.supported || !overview.engine || !overview.models.some((model) => model.installed)) { this.setup?.(this.opened); return; }
+        const shape = {"16:9": "wide", "9:16": "tall"}[this.ratio] || "square", style = this.pictures?.pictures[0]?.style;
+        this.pictures = await this.readPictures({count: 6, shape, ...style && {style}});
+        if (!this.picks.some((pick) => THEMES.find((theme) => theme.id === pick).group === "own")) { this.picks = ["still"]; this.picked("still"); }
+      }
+      if (this.id === id) await this.showPictures();
+    } catch (error) { if (this.id === id) $("visuals-draw-note").textContent = error.message; }
+  }
+
   close(leave = true) {
     this.job?.abort();
+    clearTimeout(this.drawing);
+    this.pictures = this.pictured = this.cover = null;
     this.pause();
     this.id = this.song = this.recording = this.range = this.made = null;
     this.position = 0;

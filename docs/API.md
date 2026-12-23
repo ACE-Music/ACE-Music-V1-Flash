@@ -364,6 +364,20 @@ Give the original's length as `duration`, and its lyrics as `lyrics` to keep the
 
 `GET /api/cover` says whether SheetSage2 is set up: `ready`, `folder`, `device`, `error`. `POST /api/cover/setup` with `{"folder": "/path/to/folder"}` checks a folder that holds `SheetSage2/`, `MERT-v2-FullSong/` and `.venv/`, and remembers it when it works. [COVER.md](COVER.md) describes the installation.
 
+## Pictures
+
+Artwork drawn by an image model with stable-diffusion.cpp. One picture is drawn at a time, and none while the models work.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/pictures` | `models` (`id`, `name`, `license`, `size`, `download`: bytes still to fetch, `installed`), `styles`, the chosen `model`, `install` with its progress, `supported` and, where there is no engine, the `reason` |
+| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | Downloads a model, stops that, or chooses an installed one |
+| `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |
+| `POST /api/sessions/{id}/pictures/original` | Brings back the cover the song came with |
+| `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |
+
 ## Music videos
 
 The page draws and encodes music videos itself. The service hands it what the model wrote and keeps the file.

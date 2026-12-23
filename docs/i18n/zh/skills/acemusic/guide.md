@@ -71,6 +71,12 @@ JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、
 
 工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
 
+<a id="draw-artwork-for-a-song"></a>
+
+## 为歌曲画封面
+
+`acemusic picture ID -o covers/ --use --json` 用这台电脑上的画图模型画四张图，保存下来，并把第一张用作歌曲封面。`acemusic picture --list` 列出模型、许可和风格；`acemusic picture --install flux2-klein` 下载一个模型（5.3 GB），请先征得用户同意。风格和画面会根据歌曲选择；想自己决定时，先看歌词，再传入 `--style` 和 `--scene "用英文写的画面"`。写一个明确的主体，不要让图上出现文字，模型写出来会有错字。`--shape wide` 或 `tall` 用于音乐视频。生成歌曲时，画图会等着。
+
 <a id="change-or-reuse-songs"></a>
 
 ## 修改或复用歌曲

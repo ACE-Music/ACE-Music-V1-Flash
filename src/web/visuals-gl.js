@@ -2,6 +2,7 @@
 // preview, a jump to any second and the exported file show the same picture.
 import {BLUR, BRIGHT, CITY, DISSOLVE, ENDING, GRADE, QUAD, SCENES, STREAK, THEMES} from "/visuals-themes.js";
 import {ballAt} from "/visuals-data.js";
+import {PICTURES} from "/visuals-pictures.js";
 import {LINES, MONO, REAL, STYLE, STYLES, glyphPage, paintTerminal} from "/visuals-real.js";
 
 export const RATIOS = {"16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1]};
@@ -114,7 +115,7 @@ export class Film {
 
   scene(id) {
     return this.programs[id] ??= id === "city" ? this.build(CITY.vertex, CITY.fragment)
-      : this.build(QUAD, id === "sky" ? CITY.sky : REAL[id] || SCENES[id]);
+      : this.build(QUAD, id === "sky" ? CITY.sky : REAL[id] || PICTURES[id] || SCENES[id]);
   }
 
   texture(width, height, internal, format, type, data = null) {
@@ -186,6 +187,29 @@ export class Film {
       uOrbit: this.points(new Float32Array(ORBIT * 4)),
     };
     this.real = Boolean(tokens);
+  }
+
+  /** The song's pictures for the themes made of them: layers of one texture, each cropped to the first one's shape. */
+  setPictures(images) {
+    const gl = this.gl;
+    gl.deleteTexture(this.pictures);
+    this.pictures = null; this.pictureCount = images.length;
+    if (!images.length) return;
+    const page = document.createElement("canvas"), most = Math.min(1280, this.widest) / Math.max(images[0].naturalWidth, images[0].naturalHeight);
+    const width = page.width = Math.round(images[0].naturalWidth * Math.min(1, most)), height = page.height = Math.round(images[0].naturalHeight * Math.min(1, most));
+    const draw = page.getContext("2d", {willReadFrequently: false});
+    this.pictures = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1 + Math.floor(Math.log2(Math.max(width, height))), gl.RGBA8, width, height, images.length);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    images.forEach((image, i) => {
+      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight), w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+      draw.fillRect(0, 0, width, height);
+      draw.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, page);
+    });
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
 
   /** A texture of numbers as they are, four to a point. */
@@ -322,6 +346,12 @@ export class Film {
     if (cut.theme === "term") this.paintPage(cut, moment, width, height);
     const at = this.use(this.scene(cut.theme), width, height, moment, cut, colors);
     this.bind(at, "uPage", 1, this.paper);
+    if (at.uPics) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures);
+      gl.uniform1i(at.uPics, 1);
+      gl.uniform1f(at.uPicCount, this.pictureCount || 0);
+    }
     if (at.uFocus) { const {plank, x, y} = ballAt(this.song.hits, moment.uT); gl.uniform2f(at.uFocus, x, y); gl.uniform1f(at.uHit, plank); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

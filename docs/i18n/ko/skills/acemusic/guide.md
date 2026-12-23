@@ -71,6 +71,12 @@ JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sectio
 
 스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
 
+<a id="draw-artwork-for-a-song"></a>
+
+## 곡의 아트워크 그리기
+
+`acemusic picture ID -o covers/ --use --json`은 이 컴퓨터의 그림 모델로 그림 네 장을 그려 저장하고 첫 번째 그림을 곡의 커버로 씁니다. `acemusic picture --list`는 모델, 라이선스, 스타일을 보여 줍니다. `acemusic picture --install flux2-klein`은 모델을 다운로드하므로(5.3 GB) 먼저 사용자에게 물어보세요. 스타일과 장면은 곡에 맞춰 고릅니다. 직접 정하려면 가사를 보고 `--style`과 `--scene "영어로 쓴 그림 내용"`을 넘깁니다. 분명한 주제 하나를 쓰고, 그림에 넣을 글자는 지정하지 마세요. 철자가 틀리게 그려집니다. `--shape wide`나 `tall`은 뮤직비디오용입니다. 곡을 만드는 동안에는 기다립니다.
+
 <a id="change-or-reuse-songs"></a>
 
 ## 곡 수정 및 재사용

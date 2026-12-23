@@ -16,6 +16,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The score](#the-score)
 - [Cover a song](#cover-a-song)
 - [The Studio](#the-studio)
+- [Artwork](#artwork)
 - [Music videos](#music-videos)
 - [The library](#the-library)
 - [Settings](#settings)
@@ -174,7 +175,7 @@ In **Current song**:
 | **Copy** | Copies the description or the lyrics |
 | **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
 | Bookmark | Saves this song's description and lyrics as a prompt |
-| **Change artwork** | Replaces the cover image with a PNG, JPEG or WebP of yours |
+| **Change artwork** | Replaces the cover with a picture of yours, or [draws new ones](#artwork) on this computer |
 | **Stage timings** | How long the language model, the DiT and the decoder took, and the log |
 
 ## Pause, stop and regenerate
@@ -334,18 +335,47 @@ Both work on the vocal track and keep the accompaniment. The result is a new row
 
 Both clone a voice zero-shot, from the reference alone, with no training. The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
 
+## Artwork
+
+**Change artwork** in **Current song** opens the cover of a song. Every song comes with one drawn from its own sound. You can upload a picture of yours, or have new ones drawn by an image model on this computer; nothing is sent anywhere.
+
+<p align="center"><img src="images/artwork-window.jpg" width="900" alt="The artwork window: twelve styles, the scene to draw and four pictures drawn for the song"></p>
+
+1. The first time, choose an image model and download it. The drawing engine, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), comes with it.
+2. Choose a style. One that suits the song's genre is already chosen.
+3. **Picture** says what to draw. It is suggested from the title, the description and the lyrics; **Another idea** suggests a different one, and you can write your own. Left alone, each of the four pictures shows another scene.
+4. **Draw 4** draws them one after another. Click a picture to use it as the cover. All of them stay with the song, and **Restore the original** brings the first cover back.
+
+| Model | Download | Steps | License |
+| --- | --- | --- | --- |
+| **FLUX.2 klein 4B** (recommended) | 5.3 GB | 4 | Apache-2.0 |
+| **FLUX.3 Image Klein** | 6.3 GB | 16 | FLUX Kommunity License: free commercial use has a revenue limit |
+| **Z-Image-Turbo** | 6.7 GB | 8 | Apache-2.0 |
+
+Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
+
 ## Music videos
 
 **Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. Your graphics card draws it from the song itself: no video model runs and nothing is downloaded. It works for generated and uploaded songs.
 
 <p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a ball lands on a plank for every note of the song, with the filters and themes on the right"></p>
 
-1. Choose a theme. There are 38, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
+1. Choose a theme. There are 41, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
 2. Set the shape (16:9, 9:16 or 1:1), the colors and the opening title. An empty title shows none.
 3. Press play to watch it with the song, or click the waveform to jump. The lines on the waveform mark the sections.
 4. **Filter** redraws any theme as ASCII characters, one-bit pixels or an old picture tube.
 5. Beside the quality, choose the whole song or its best 15, 30 or 60 seconds. The clip starts on a beat of the section that stands out most.
 6. **Export MP4** saves the film at 720p or 1080p. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
+
+The themes under **The song's pictures** are made of the pictures drawn for the song, or of its cover when there are none:
+
+| Theme | What you see |
+| --- | --- |
+| **Inside the picture** | A camera drifts into each picture; its near and far parts move apart and its lights answer the drums |
+| **Gallery** | All the pictures on the wall of a dark hall, mirrored in a wet floor |
+| **City of light** | The picture as thousands of blocks that rise with the bands of the sound |
+
+**Draw a set with AI** draws six pictures in the film's shape that follow the lyrics from beginning to end, with the image model of [Artwork](#artwork).
 
 The themes under **Real data** show nothing but the numbers of the song:
 

@@ -143,7 +143,11 @@ async fn shutdown(app: Arc<App>) {
 
     app.closing.store(true, Ordering::Release);
     // Process termination can wait for active inference; keep it off Tokio's IO threads.
-    let _ = tokio::task::spawn_blocking(move || app.engine().shutdown()).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        app.pictures.stop();
+        app.engine().shutdown();
+    })
+    .await;
 }
 
 async fn wait_for_shutdown(app: &App) {
@@ -383,6 +387,8 @@ fn dispatch(
             .stop(data["id"].as_str().context("Missing profile ID")?)?,
         ("GET", "/api/launch") => app.launch.clone(),
         ("GET", "/api/export/formats") => export_formats(),
+        ("GET", "/api/pictures") => super::pictures::overview(app)?,
+        ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights
             // while this process is running. Never accept a path from the page.
@@ -779,6 +785,10 @@ fn session_route(
     if super::stems::valid_action(action) {
         return super::stems::route(app, method, id, action, &data);
     }
+    if super::pictures::valid_action(action) {
+        let turn = query.get("turn").and_then(|v| v.parse().ok()).unwrap_or(0);
+        return super::pictures::route(app, method, id, action, turn, &data);
+    }
     if method == "POST" && matches!(action, "pause" | "stop" | "resume" | "retake") {
         return Reply::json(app.control(id, action, data)?);
     }
@@ -848,15 +858,8 @@ fn session_route(
                 "image/webp" => "webp",
                 media => bail!("'{media}'"),
             };
-            let _admission = app.admission.lock().unwrap();
-            let filename = format!("cover-upload.{extension}");
-            fs::write(directory.join(&filename), body)?;
-            let mut store = app.store.lock().unwrap();
-            let mut job = store.get(id)?;
-            job.song["cover_upload"] = json!(filename);
-            job.song["cover_version"] = json!(job.song["cover_version"].as_u64().unwrap_or(0) + 1);
-            store.save(&job, vec![])?;
-            job.public()["song"].clone()
+            app.set_cover(id, Some((extension, body)), None)?;
+            app.store.lock().unwrap().get(id)?.public()["song"].clone()
         }
         ("GET", "cover") => {
             if let Some(upload) = job.song["cover_upload"].as_str() {
@@ -1122,7 +1125,11 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
         {
             (id, action)
         }
-        Some((id, action)) if super::stems::valid_action(action) => (id, action),
+        Some((id, action))
+            if super::stems::valid_action(action) || super::pictures::valid_action(action) =>
+        {
+            (id, action)
+        }
         Some(_) => return None,
         None => (remainder, ""),
     };

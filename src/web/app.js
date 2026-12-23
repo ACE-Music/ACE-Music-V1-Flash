@@ -891,19 +891,32 @@ async function removeSong(id) {
     return false;
   }
 }
-$("change-cover").onclick=()=>$("cover-file").click();
-$("cover-file").onchange=async(event)=>{
-  const file=event.target.files[0];
-  const version=active;
-  if(!file||!version) return;
+// The service has a new cover for a song: show it wherever that song is shown.
+async function coverChanged(id) {
+  const {song}=await (await api(`/api/sessions/${id}`)).json();
+  const version=versions.get(id) || (active?.id===id ? active : null);
+  // Only the cover: a title being typed is newer here than in the reply.
+  if(version?.song) version.song.cover=song.cover;
+  if(active?.id===id) showSong();
+  loadHistory();
+  return song;
+}
+let pictures;
+$("change-cover").onclick=()=>openPictures(active);
+async function openPictures(version) {
+  if(!version?.song) return;
   try {
-    const response=await fetch(`/api/sessions/${version.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-    if(!response.ok) throw new Error(t("error.request",{status:response.status}));
-    version.song=await response.json();
-    if(active===version) showSong();
-    loadHistory();
+    const {Pictures}=await import("/pictures.js");
+    pictures ||= new Pictures({api,
+      changed:coverChanged,
+      upload:async(id,file)=>{
+        const response=await fetch(`/api/sessions/${id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
+        if(!response.ok) throw new Error(t("error.request",{status:response.status}));
+        await pictures.moved();
+      }});
+    await pictures.open(version);
   } catch(e) { error(e.message); }
-};
+}
 
 let historyTimer, historyRequest=0, historyOffset=0, historyDay, historyMore=false, historyLoading=false;
 
@@ -3660,7 +3673,7 @@ let visuals;
 async function openVisuals(song) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({onOpen:()=>player.pause()});
+    visuals ||= new Visuals({onOpen:()=>player.pause(),setup:openPictures});
     await visuals.open(song);
   } catch(e) { error(e.message); }
 }

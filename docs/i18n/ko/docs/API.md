@@ -362,6 +362,22 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 
 `GET /api/cover`는 SheetSage2의 설정 여부를 `ready`, `folder`, `device`, `error`로 알려 줍니다. `POST /api/cover/setup`에 `{"folder": "/path/to/folder"}`를 보내면 `SheetSage2/`, `MERT-v2-FullSong/`, `.venv/`가 들어 있는 폴더를 확인하고, 정상 작동하면 해당 경로를 저장합니다. 설치 방법은 [COVER.md](COVER.md)에 설명되어 있습니다.
 
+<a id="pictures"></a>
+
+## 그림
+
+그림 모델이 stable-diffusion.cpp로 그리는 아트워크입니다. 한 번에 한 장만 그리며, 음악 모델이 작업하는 동안에는 그리지 않습니다.
+
+| 요청 | 동작 |
+| --- | --- |
+| `GET /api/pictures` | `models`(`id`, `name`, `license`, `size`, `download`: 더 받아야 할 바이트 수, `installed`), `styles`, 선택된 `model`, 진행률이 담긴 `install`, `supported`, 엔진이 없으면 그 이유 `reason` |
+| `POST /api/pictures` `{"install": ID}`, `{"cancel": true}`, `{"model": ID}` | 모델을 다운로드하거나, 중지하거나, 설치된 모델을 선택합니다 |
+| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
+| `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
+| `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
+| `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |
+
 <a id="music-videos"></a>
 
 ## 뮤직비디오
