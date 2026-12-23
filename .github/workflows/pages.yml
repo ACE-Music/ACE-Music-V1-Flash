@@ -2,7 +2,8 @@ name: Documentation site
 
 # Builds the website from README.md, docs/ and the skill (src/tools/site) and publishes
 # it to GitHub Pages. A pull request only builds it: a dead link or a page without a place in
-# the menu fails there. Publishing needs Settings > Pages > Source: GitHub Actions.
+# the menu fails there. So does a push to main: the site describes the released version, so it is
+# published by hand (Actions > Documentation site > Run workflow, on main) with each release.
 
 on:
   workflow_dispatch:
@@ -48,7 +49,7 @@ jobs:
           path: src/tools/site/dist
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       pages: write
