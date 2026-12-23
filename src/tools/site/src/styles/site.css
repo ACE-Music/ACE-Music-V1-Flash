@@ -47,10 +47,11 @@ h1, h2, h3, .site-title { font-stretch: 116%; letter-spacing: -.015em; text-wrap
 .front .after a, .front .more { color: var(--sl-color-white); text-underline-offset: .3em; text-decoration-color: var(--flame); text-decoration-thickness: 2px }
 .front .after a:hover, .front .more:hover { text-decoration-color: currentcolor }
 
-/* The film shows a song being written: melody, tokens, latent and sound, up to the glowing pens.
-   They stand left of the words, over black in both themes: that is the film's own ground. */
+/* The picture shows a song being written: melody, tokens, latent and sound, up to the glowing pens.
+   They stand left of the words, over black in both themes: that is the picture's own ground. */
 .front .opening { position: relative; display: grid; align-items: center; min-height: min(44rem, calc(100svh - 4rem)); padding-block: 3rem; background: #000; color: #d9cec7; overflow: hidden }
-.film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 12% 50%; mask-image: linear-gradient(90deg, #000 52%, transparent 82%) }
+/* On a very wide window it stays at 2.4:1, so that no row is cut away. */
+.film { position: absolute; inset: 0 auto 0 0; height: 100%; aspect-ratio: 2.4; max-width: 100%; object-fit: cover; object-position: 0 46%; mask-image: linear-gradient(90deg, #000 52%, transparent 82%) }
 .opening-words { position: relative; justify-self: end; width: min(33rem, 46vw) }
 .front h1 { font-size: clamp(2.3rem, 1.1rem + 3.4vw, 4.1rem); line-height: 1.04; font-weight: 700; font-stretch: 122%; color: #fff; letter-spacing: -.025em }
 .front :is(:lang(zh), :lang(ja), :lang(ko)) h1, :is(html:lang(zh), html:lang(ja), html:lang(ko)) .front h1 { font-size: clamp(2.1rem, 1.1rem + 2.6vw, 3.4rem); line-height: 1.2; letter-spacing: 0; word-break: keep-all; overflow-wrap: anywhere }
@@ -63,6 +64,11 @@ h1, h2, h3, .site-title { font-stretch: 116%; letter-spacing: -.015em; text-wrap
 .get .long, .get[data-main] .brief { display: none }
 .get[data-main] .long { display: inline }
 .front .opening .after a { color: #fff }
+.front .online { display: grid; gap: .15rem; margin: 0 0 1.5rem; padding: .85rem 1.2rem; border-radius: .9rem; border: 1px solid var(--ember); color: #fff; text-decoration: none; background: rgb(255 140 60 / .1) }
+.front .online:hover { background: rgb(255 140 60 / .2) }
+.front .online span { color: #d9cec7; font-size: .95rem }
+.try-online { white-space: nowrap; padding: .35rem .85rem; border-radius: 999px; background: var(--ember); color: #1a0800; font-size: .875rem; font-weight: 600; text-decoration: none }
+.try-online:hover { background: #ffa566 }
 
 /* A library: the rows on the left, what is on to the right. */
 .tracks { position: relative; margin-top: 2rem !important; min-height: 37rem }
@@ -113,11 +119,14 @@ h1, h2, h3, .site-title { font-stretch: 116%; letter-spacing: -.015em; text-wrap
   .tracks > li[data-on] .track { background: none }
   .track img { display: none }
 }
+@media (max-width: 64rem) {
+  .front .opening { min-height: 0; padding: 0 0 3rem; display: block }
+  .film { position: static; width: 100%; height: min(72vw, 30rem); mask-image: linear-gradient(#000 88%, transparent) }
+  .opening-words { width: auto; max-width: 40rem; justify-self: normal; padding: 1.2rem 1.25rem 0 }
+}
+@media (min-width: 50rem) and (max-width: 64rem) { .try-online ~ a { display: none } }
 @media (max-width: 50rem) {
   .front section { padding-top: 4rem }
-  .front .opening { min-height: 0; padding: 0 0 3rem; display: block }
-  .film { position: static; width: 100%; height: 72vw; object-position: 0 50%; mask-image: linear-gradient(#000 88%, transparent) }
-  .opening-words { width: auto; padding: 1.2rem 1.25rem 0 }
   .looks-words, .figures, .measured dl { grid-template-columns: 1fr }
   .strip img { flex-basis: 16rem }
   .command { grid-template-columns: 1fr; gap: .4rem }

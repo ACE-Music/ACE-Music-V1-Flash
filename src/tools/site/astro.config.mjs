@@ -22,7 +22,7 @@ export default defineConfig({
     ],
     tableOfContents: {minHeadingLevel: 2, maxHeadingLevel: 3},
     customCss: ["@fontsource-variable/archivo/wdth.css", "./src/styles/site.css"],
-    components: {Hero: "./src/components/Home.astro"},
+    components: {Hero: "./src/components/Home.astro", SocialIcons: "./src/components/HeaderLinks.astro"},
     credits: false,
   })],
 });

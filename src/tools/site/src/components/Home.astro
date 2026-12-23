@@ -15,7 +15,7 @@ const looks = ["city", "record", "piano", "kaleido", "aurora"];
 
 <div class="front not-content">
   <section class="opening">
-    <video class="film" autoplay muted loop playsinline poster={`${film}/flash.jpg`} aria-hidden="true">
+    <video class="film" autoplay muted loop playsinline preload="auto" poster={`${film}/flash.jpg`} aria-hidden="true">
       <source src={`${film}/flash.mp4`} type="video/mp4" />
     </video>
     <div class="opening-words">
@@ -26,6 +26,7 @@ const looks = ["city", "record", "piano", "kaleido", "aurora"];
           <span class="long">{say(text.download, {system})}</span><span class="brief">{system}</span>
         </a>)}
       </div>
+      <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><b>{text.online}</b><span>{say(text.online_text, {place: "acemusic.ai"})}</span></a>
       <p class="after"><a href={links.first}>{text.guide}</a><a href={links.changelog}>{say(text.version, {version})}</a></p>
     </div>
   </section>
