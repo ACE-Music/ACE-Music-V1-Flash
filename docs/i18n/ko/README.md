@@ -32,18 +32,11 @@
   <img src="../../images/app-page.webp" alt="설명과 가사를 작성하고 생성 버튼을 누르면, 곡이 만들어지는 동안에도 들으면서 악보를 확인할 수 있습니다" width="100%">
 </p>
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="100%"></a></td>
-    <td width="50%" valign="top"><a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Spin</b><br>새 노래가 잇따라 이어집니다. 들으면서 믹스를 바꿔 보십시오.</td>
-    <td valign="top"><b>뮤직비디오</b><br>곡 자체에서 41개 테마로 그려내고, 직접 컷을 편집해 MP4로 저장합니다.</td>
-  </tr>
-</table>
-
-<p align="center"><a href="docs/APP.md#make-a-song">Flash로 곡 만들기</a> · <a href="docs/APP.md#the-score">악보 편집</a> · <a href="docs/APP.md#cover-a-song">커버 만들기</a> · <a href="docs/APP.md#spin-new-songs-one-after-another">Spin</a> · <a href="docs/APP.md#artwork">아트워크</a> · <a href="docs/APP.md#music-videos">뮤직비디오</a></p>
+<p align="center">
+  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="스튜디오: 스템으로 나눈 곡이 하나의 타임라인에 놓이고, 아래 피아노 롤에 베이스 음표가 열려 있음" width="32%"></a>
+  <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="32%"></a>
+  <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="32%"></a>
+</p>
 
 <p align="center">📖 더 많은 기능과 단계별 가이드: <a href="https://ace-music.github.io/ACE-Music-V1-Flash/ko/"><b>문서 사이트</b></a></p>
 
@@ -57,14 +50,12 @@
 - ⚡ **만들어지는 동안 바로 들을 수 있습니다.** RTX 5090에서는 4.4초, M5 Max에서는 10.7초 후 첫 오디오가 나오며, 3분 40초 길이의 곡은 55초 만에 완성됩니다.
 - 💻 **지금 쓰는 하드웨어로도 충분합니다.** Apple silicon, NVIDIA, AMD, Vulkan 또는 CPU를 지원하며, 8 GB 노트북 GPU에서도 실행할 수 있습니다.
 - 🎼 **악보를 직접 편집할 수 있습니다.** Flash는 먼저 ABC 표기법으로 멜로디와 코드를 작성하고, 수정한 내용을 반영하며, 제공한 곡의 커버도 만들 수 있습니다. 다른 목소리에 맞춰 보컬만 옥타브 단위로 옮기거나 악보 전체를 이조할 수 있습니다.
-- 🎚️ **스템, MIDI, 새 목소리.** audio.cpp 모델로 직접 만든 곡이든 업로드한 곡이든 보컬, 드럼, 베이스 등으로 나눌 수 있습니다. 스튜디오에서는 트랙마다 재생, 솔로, 음소거를 하고, MIDI로 채보하고, 같은 반주 위에서 보컬에 다른 목소리나 새 가사를 입히고, 결과를 새 곡으로 저장할 수 있습니다. [스튜디오 안내](docs/APP.md#the-studio)를 참고하세요.
+- 🎚️ **스템, MIDI, 새 목소리.** audio.cpp 모델로 직접 만든 곡이든 업로드한 곡이든 보컬, 드럼, 베이스 등으로 나눌 수 있습니다. [스튜디오 안내](docs/APP.md#the-studio)를 참고하세요.
 - 📻 **Spin.** 새 노래가 끊이지 않고 이어집니다. 들으면서 장르, 악기, 분위기, 보컬, 가사를 바꿀 수 있습니다. [Spin 안내](docs/APP.md#spin-new-songs-one-after-another)를 참고하세요.
 - 🖼️ **아트워크.** 이미지 모델 39종 중 하나로 곡의 커버를 이 컴퓨터에서 그립니다. [아트워크](docs/APP.md#artwork)를 참고하세요.
 - 🎬 **뮤직비디오.** 곡 자체로 그리는 테마 41가지가 있고, 클립은 이 컴퓨터 또는 온라인 서비스의 영상 모델로 만들 수 있습니다. 16:9, 9:16, 1:1 비율의 MP4로 저장합니다. [뮤직비디오](docs/APP.md#music-videos)를 참고하세요.
 - 🎛️ **Plan · JSON** 오디오를 만들기 전에 Flash 플랜을 미리 보고 설명, 언어, 템포, 조성, 박자와 길이를 편집하세요. 생성 설정을 JSON으로 저장하고 다시 불러올 수 있습니다.
 - 🧰 **하나의 프로그램을 다양한 방식으로 사용합니다.** `acemusic`은 데스크톱 앱, 웹 페이지, 명령줄, HTTP API를 제공하는 백그라운드 서비스, 에이전트 스킬로 사용할 수 있습니다.
-
-<p align="center"><img src="../../images/studio-page.png" alt="스튜디오: 스템으로 나눈 곡이 하나의 타임라인에 놓이고, 아래 피아노 롤에 베이스 음표가 열려 있음" width="100%"></p>
 
 <a id="install"></a>
 
