@@ -443,7 +443,7 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 | `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | Transcribes the lyrics of a vocal track with an audio.cpp model from `tools.asr`; an optional `language` (for example `"Chinese"`) skips language detection. Returns the running state; poll the GET until `job.status` changes |
 | `GET …/stems/{name}/lyrics` | The kept lyrics: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines` (`start`, `end` in seconds, `text`) and `words` (`word`, `start`, `end`) |
-| `POST …/stems/{name}/convert` | Gives a vocal track another voice and keeps the melody, words and timing; see below. The result is a new track `{name}-{model}` |
+| `POST …/stems/{name}/convert` | Gives a vocal track another voice and keeps the melody, words and timing; see below. The result is a new track `{name}-{family}` |
 | `POST …/stems/{name}/sing` | Sings the lyrics again on the vocal's melody in another voice; see below. The result is a new track `{name}-sung` |
 | `POST …/stems/references` | The body is an audio file (at most 50 MB, shorter than 10 minutes). Returns `{"upload": "ref-…"}` to use as a voice reference |
 | `POST …/stems/{name}/delete` `{}` | Removes a track made in the Studio; separated stems are replaced by separating again |

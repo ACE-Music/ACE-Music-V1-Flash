@@ -176,7 +176,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 採譜結果の MIDI ファイル |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | `tools.asr` のモデルでボーカルトラックの歌詞を書き起こします。`language` は省略できます。`job.status` が `running` でなくなるまで GET をポーリングします |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end`、`text`）、`words`（`word`、`start`、`end`） |
-| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | ボーカルトラックを声質変換し、新しいトラック `{name}-{model}` にします。`reference` は `{"song": ID, "track": "vocals"}` または `{"upload": "ref-…"}`。`pitch_shift` は半音単位（−24〜24） |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | ボーカルトラックを声質変換し、新しいトラック `{name}-{family}`（`job.output`） にします。`reference` は `{"song": ID, "track": "vocals"}` または `{"upload": "ref-…"}`。`pitch_shift` は半音単位（−24〜24） |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | ボーカルのメロディーに乗せ、参考の声で `lyrics`（既定は曲の歌詞）を歌い、新しいトラック `{name}-sung` にします。ROSVOT が必要です。中国語と oh、la などの掛け声。アップロードした参考では `reference.lyrics` を指定します |
 | `POST /api/sessions/{id}/stems/references`（本文：音声ファイル、≤ 50 MB、< 10 分） | `{"upload": "ref-…"}` |
 | `POST /api/sessions/{id}/stems/{name}/delete` `{}` | スタジオで作ったトラックを削除します |

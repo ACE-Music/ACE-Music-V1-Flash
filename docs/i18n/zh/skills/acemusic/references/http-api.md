@@ -178,7 +178,7 @@
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 识别结果的 MIDI 文件 |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | 用 `tools.asr` 中的模型识别人声轨的歌词；`language` 可省略。轮询 GET，直到 `job.status` 不再是 `running` |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end`、`text`）和 `words`（`word`、`start`、`end`） |
-| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 对人声轨做音色转换，生成新轨 `{name}-{model}`。`reference` 为 `{"song": ID, "track": "vocals"}` 或 `{"upload": "ref-…"}`；`pitch_shift` 以半音为单位（−24 到 24） |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 对人声轨做音色转换，生成新轨 `{name}-{family}`（即 `job.output`）。`reference` 为 `{"song": ID, "track": "vocals"}` 或 `{"upload": "ref-…"}`；`pitch_shift` 以半音为单位（−24 到 24） |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | 按人声的旋律、以参考音色演唱 `lyrics`（默认：这首歌的歌词），生成新轨 `{name}-sung`。需要 ROSVOT。支持中文和 oh、la 等衬词；上传的参考使用 `reference.lyrics` |
 | `POST /api/sessions/{id}/stems/references`（请求体：一个音频文件，≤ 50 MB，< 10 分钟） | `{"upload": "ref-…"}` |
 | `POST /api/sessions/{id}/stems/{name}/delete` `{}` | 移除在工作室中生成的轨 |

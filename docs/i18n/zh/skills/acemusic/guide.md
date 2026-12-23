@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等）、为歌曲画封面，以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
+description: 通过 `acemusic` 命令行，根据文字描述和可选的歌词，使用 ACE Music V1 Flash 在本地生成完整歌曲（48 kHz 立体声，最长 10 分钟）。也可翻唱现有歌曲（保留旋律与和弦，改变风格与人声）、从指定位置重新生成歌曲、将歌曲分离为分轨（人声、鼓、贝斯等）、给歌曲换声或用录音克隆人声、为歌曲画封面，以及管理本地曲库（上传、列出、查看、导出、编辑）。当用户要求制作、创作、生成或翻唱歌曲或纯音乐，给歌曲换声、克隆人声，或管理 ACE Music 歌曲时使用。不适用于编辑现有音频文件（混音、裁剪、效果处理）、语音或文本转语音。
 metadata:
   version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -66,11 +66,33 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## 将歌曲分离为分轨
 
-`acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
+`acemusic separate ID -o stems/ --json` 用 audio.cpp 分离模型把曲库中的歌曲（生成的或上传的）拆成分轨，并随歌曲保存。先用仓库中的 `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs` 安装模型（也可以是 `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）；`acemusic separate ID --list` 列出已安装的模型及其许可。只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；`--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，并保留原有分轨。
 
 JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、`sections`（以秒为单位的 `start` 和 `label`；字母相同的段落听起来相似）、`seconds` 和 `model`。分轨按 `scale` 保存，以免削波：乘以 `1 / scale` 后相加即为原曲。网页的分轨工作室可以播放、静音和导出分轨。
 
-工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），识别人声的歌词（`…/lyrics`，`qwen3-asr` 或 `qwen3-asr-small`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
+工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），识别人声的歌词（`…/lyrics`，`qwen3-asr` 或 `qwen3-asr-small`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --backend metal --models MODELS --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
+
+<a id="change-or-clone-a-voice"></a>
+
+## 换声与人声克隆
+
+把曲库中一首歌的人声换成参考录音的音色，旋律、歌词和伴奏不变。目前没有对应的命令，需要调用服务，用 `acemusic service start` 启动。克隆音色之前，先确认用户有权使用这个声音。模型只需安装一次，使用仓库中的 `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc`（NVIDIA 显卡用 `--backend cuda`；第一次会编译引擎）；最后一个请求的回复中，`tools.svc` 列出已安装的模型及其许可。
+
+```sh
+api=http://127.0.0.1:23765
+acemusic separate ID --json
+curl -fsS --data-binary @voice.wav $api/api/sessions/ID/stems/references
+curl -fsS -H 'Content-Type: application/json' -d '{"model": "soulx-svc", "reference": {"upload": "ref-…"}, "pitch_shift": 0}' $api/api/sessions/ID/stems/vocals/convert
+curl -fsS $api/api/sessions/ID/stems
+```
+
+`references` 返回下一个请求要用的 `ref-…`；如果要用另一首已分离歌曲的音色，改为传入 `{"song": "ID2", "track": "vocals"}`。重复最后一个请求，直到 `job.status` 不再是 `running`。`job.output` 是新轨的名称，这里是 `vocals-soulx-singer`。然后把它和其他轨（不含 `vocals`）一起保存为曲库中的新歌：
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-soulx-singer", "volume": 1}, {"name": "drums", "volume": 1}, {"name": "bass", "volume": 1}, {"name": "other", "volume": 1}]}' $api/api/sessions/ID/stems/save
+```
+
+要按同样的旋律唱新歌词，向 `…/stems/vocals/sing` 发送 `{"model": "soulx-svs", "reference": …, "lyrics": "…"}`（需安装 `soulx-svs` 和 `rosvot`）。它能唱中文和 oh、la 等衬词；使用上传的参考录音时，还要在 `reference.lyrics` 中给出录音所唱的歌词。新的轨名为 `vocals-sung`。全部接口见 [HTTP API](references/http-api.md#stems)。
 
 <a id="draw-artwork-for-a-song"></a>
 

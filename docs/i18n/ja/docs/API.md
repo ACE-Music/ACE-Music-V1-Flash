@@ -475,7 +475,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 同じ採譜結果の標準 MIDI ファイル |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | `tools.asr` の audio.cpp モデルでボーカルトラックの歌詞を書き起こします。任意の `language`（例：`"Chinese"`）を指定すると言語の判別を省きます。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
 | `GET …/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（秒単位の `start` と `end`、`text`）、`words`（`word`、`start`、`end`） |
-| `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{model}` です |
+| `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{family}` です |
 | `POST …/stems/{name}/sing` | ボーカルのメロディーに乗せて別の声で歌詞を歌い直します。下記参照。結果は新しいトラック `{name}-sung` です |
 | `POST …/stems/references` | 本文は音声ファイル（50 MB 以下、10 分未満）。参考の声として使う `{"upload": "ref-…"}` を返します |
 | `POST …/stems/{name}/delete` `{}` | スタジオで作ったトラックを削除します。分離したステムはもう一度分離すると置き換わります |

@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), draws cover art for a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
+description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), changes the singer's voice or clones a voice from a recording, draws cover art for a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, to change or clone the voice in a song, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
 metadata:
   version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -54,11 +54,31 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## Separate a song into stems
 
-`acemusic separate ID -o stems/ --json` splits a library song (generated or uploaded) into stems with an audio.cpp separation model and keeps them with the song. Install a model first with the repository's `src/tools/audiocpp/install.py --add htdemucs` (or `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`, `deformer`, `deformer-s`); `acemusic separate ID --list` shows the installed ones with their licences. With one model installed, `--model` is not needed. A song separated before returns its stems at once; `--again` or another `--model` separates it again. `--cancel` stops a running separation and keeps the earlier stems.
+`acemusic separate ID -o stems/ --json` splits a library song (generated or uploaded) into stems with an audio.cpp separation model and keeps them with the song. Install a model first with the repository's `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs` (or `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`, `deformer`, `deformer-s`); `acemusic separate ID --list` shows the installed ones with their licences. With one model installed, `--model` is not needed. A song separated before returns its stems at once; `--again` or another `--model` separates it again. `--cancel` stops a running separation and keeps the earlier stems.
 
 The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `sections` (`start` in seconds and a `label`; sections with the same letter sound alike), `seconds` and `model`. Stems are stored at `scale` so that none clips: multiplied by `1 / scale` they add up to the song. The web page's Studio plays, mutes and exports them.
 
-The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stems)): transcribing a track to MIDI (`POST …/stems/{name}/notes`, models `rosvot`, `muscriptor`, `dettato`), giving the vocal another voice (`…/convert`, `soulx-svc` or `seed-vc`), transcribing its lyrics (`…/lyrics`, `qwen3-asr` or `qwen3-asr-small`) and singing new words on its melody (`…/sing`, `soulx-svs` with `rosvot`). Install them with `install.py --add NAME`. Each runs as a task of the song: poll `GET …/stems` until `job.status` is not `running`. `POST …/stems/save` makes a new library song from chosen tracks. Every model's license is in `tools` and applies to its output.
+The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stems)): transcribing a track to MIDI (`POST …/stems/{name}/notes`, models `rosvot`, `muscriptor`, `dettato`), giving the vocal another voice (`…/convert`, `soulx-svc` or `seed-vc`), transcribing its lyrics (`…/lyrics`, `qwen3-asr` or `qwen3-asr-small`) and singing new words on its melody (`…/sing`, `soulx-svs` with `rosvot`). Install them with `install.py --backend metal --models MODELS --add NAME`. Each runs as a task of the song: poll `GET …/stems` until `job.status` is not `running`. `POST …/stems/save` makes a new library song from chosen tracks. Every model's license is in `tools` and applies to its output.
+
+## Change or clone a voice
+
+Gives the vocal of a library song the voice of a reference recording and keeps the melody, words and accompaniment. There is no command yet; use the service, which `acemusic service start` starts. Before cloning a voice, make sure the user has the right to use it. The models are installed once with the repository's `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc` (`--backend cuda` with an NVIDIA GPU; it builds the engine the first time); `tools.svc` in the last reply lists the installed ones with their licenses.
+
+```sh
+api=http://127.0.0.1:23765
+acemusic separate ID --json
+curl -fsS --data-binary @voice.wav $api/api/sessions/ID/stems/references
+curl -fsS -H 'Content-Type: application/json' -d '{"model": "soulx-svc", "reference": {"upload": "ref-…"}, "pitch_shift": 0}' $api/api/sessions/ID/stems/vocals/convert
+curl -fsS $api/api/sessions/ID/stems
+```
+
+`references` returns the `ref-…` for the next call; for the voice of another separated song pass `{"song": "ID2", "track": "vocals"}` instead. Repeat the last call until `job.status` is not `running`. `job.output` names the new track, here `vocals-soulx-singer`. Then save it with the other tracks, without `vocals`, as a new library song:
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-soulx-singer", "volume": 1}, {"name": "drums", "volume": 1}, {"name": "bass", "volume": 1}, {"name": "other", "volume": 1}]}' $api/api/sessions/ID/stems/save
+```
+
+To sing new words on the same melody, post `{"model": "soulx-svs", "reference": …, "lyrics": "…"}` to `…/stems/vocals/sing` (install `soulx-svs` and `rosvot`). It sings Mandarin and vocables such as oh or la; an uploaded reference also needs `reference.lyrics`, the words it sings. The new track is `vocals-sung`. The routes are in [HTTP API](references/http-api.md#stems).
 
 ## Draw artwork for a song
 

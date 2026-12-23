@@ -471,7 +471,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的 audio.cpp 模型转录人声轨的歌词；可选的 `language`（例如 `"Chinese"`）可跳过语言检测。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
 | `GET …/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end` 以秒计，`text`）和 `words`（`word`、`start`、`end`） |
-| `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{model}` |
+| `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{family}` |
 | `POST …/stems/{name}/sing` | 按人声的旋律用另一个音色重唱歌词；见下文。结果是新轨 `{name}-sung` |
 | `POST …/stems/references` | 请求体是一个音频文件（不超过 50 MB，短于 10 分钟）。返回 `{"upload": "ref-…"}`，用作参考音色 |
 | `POST …/stems/{name}/delete` `{}` | 移除在工作室中生成的轨；分离出的分轨通过重新分离来替换 |

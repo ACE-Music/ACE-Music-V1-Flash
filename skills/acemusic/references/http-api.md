@@ -162,7 +162,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | The transcription as a MIDI file |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | Transcribes the lyrics of a vocal track with a model from `tools.asr`; `language` is optional. Poll the GET until `job.status` is not `running` |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | The kept lyrics: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines` (`start`, `end`, `text`) and `words` (`word`, `start`, `end`) |
-| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | Voice conversion of a vocal track into the new track `{name}-{model}`. `reference` is `{"song": ID, "track": "vocals"}` or `{"upload": "ref-…"}`; `pitch_shift` in semitones (−24 to 24) |
+| `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | Voice conversion of a vocal track into the new track `{name}-{family}` (`job.output`). `reference` is `{"song": ID, "track": "vocals"}` or `{"upload": "ref-…"}`; `pitch_shift` in semitones (−24 to 24) |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | Sings `lyrics` (default: the song's) on the vocal's melody in the reference voice, as the new track `{name}-sung`. Needs ROSVOT. Mandarin and vocables such as oh or la; an uploaded reference takes `reference.lyrics` |
 | `POST /api/sessions/{id}/stems/references` (body: an audio file, ≤ 50 MB, < 10 min) | `{"upload": "ref-…"}` |
 | `POST /api/sessions/{id}/stems/{name}/delete` `{}` | Removes a track made in the Studio |

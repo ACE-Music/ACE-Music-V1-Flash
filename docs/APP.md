@@ -17,6 +17,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The score](#the-score)
 - [Cover a song](#cover-a-song)
 - [The Studio](#the-studio)
+- [Change or clone a voice](#change-or-clone-a-voice)
 - [Artwork](#artwork)
 - [Music videos](#music-videos)
 - [The library](#the-library)
@@ -344,7 +345,11 @@ On a vocal track only the voice is kept: when the model names several instrument
 
 A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics model and click **Transcribe lyrics**: the words come back as timed lines, the line being sung is marked while the song plays, and clicking a line moves there. Qwen3-ASR hears 30 languages and Chinese dialects; on an M5 Max it took about 12 s for a three-minute song. **Sing these lyrics with a new voice** opens **Replace with synthesized singing** with these lines as the words, and a song without lyrics of its own starts from them too.
 
-### A new voice or new words
+<a id="a-new-voice-or-new-words"></a>
+
+## Change or clone a voice
+
+Give the vocal of any song another voice, or have it sing new words. A short recording is enough to clone a voice: nothing is trained, and it all runs on this computer.
 
 <details>
 <summary>GIF · Transcribe the vocal's lyrics, then give it the voice of another song (31 s)</summary>
@@ -353,12 +358,19 @@ A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics mod
 
 </details>
 
-Both work on the vocal track and keep the accompaniment. The result is a new row under the original, labelled with where it came from, so you can compare them with solo and mute and then **Save as a new version**.
+1. In the **Studio**, separate the song, so that its vocal is a track of its own.
+2. In the menu of the vocal track, choose **Change the voice…** or **Replace with synthesized singing…**.
+3. Under **Reference voice**, choose another song you have separated, or **Upload a recording**, and press **Start**.
+4. Compare the new row with the original using solo and mute, then **Save as a new version**.
+
+Both keep the accompaniment. The result is a new row under the original, labelled with where it came from, so you can compare them with solo and mute and then **Save as a new version**.
 
 - **Change the voice** keeps the melody, the words and the timing and gives the vocal the voice of a reference. SoulX-Singer SVC is the default; Seed-VC is the other choice.
 - **Replace with synthesized singing** sings the lyrics again on the vocal's melody with SoulX-Singer SVS, in the reference's voice. The lyrics start as the song's and can be edited. For now it sings Mandarin and vocables such as oh, yeah or la; other English words are listed so you can change them. It also needs ROSVOT, which reads the notes.
 
 Both clone a voice zero-shot, from the reference alone, with no training. The reference voice is the vocal of another song you have separated, or a recording you upload. For an uploaded recording, singing synthesis also asks for the words it sings. **Pitch shift** moves the new voice by semitones. On an M5 Max, for a 172 s song, a new voice took about 170 s with SoulX-Singer and 437 s with Seed-VC, and new singing about 165 s. The page shows each step while it runs, and **Cancel** stops it.
+
+The models are in the desktop app's **Model library** under **Voice change** and **Singing synthesis**; from a checkout, see [Studio tools](AUDIOCPP.md#studio-tools). Use a voice only when the person it belongs to has agreed.
 
 ## Artwork
 

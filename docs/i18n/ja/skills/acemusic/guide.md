@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、曲のジャケットの描画、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
+description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、歌声の変更や録音からの声のクローン、曲のジャケットの描画、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、歌声の変更やクローン、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
 metadata:
   version: "0.4.0"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -66,11 +66,33 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 ## 曲をステムに分離する
 
-`acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
+`acemusic separate ID -o stems/ --json` は、ライブラリの曲（生成した曲またはアップロードした曲）を audio.cpp の分離モデルでステムに分け、曲とともに保存します。先にリポジトリの `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs`（または `htdemucs-6s`、`bs-roformer-sw`、`bs-roformer`、`mel-roformer`、`dbs`、`deformer`、`deformer-s`）でモデルをインストールしてください。`acemusic separate ID --list` はインストール済みのモデルとそのライセンスを表示します。モデルが 1 つだけなら `--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` または別の `--model` で再分離します。`--cancel` は実行中の分離を停止し、以前のステムを残します。
 
 JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`scale`、`sections`（秒単位の `start` と `label`。同じ文字のセクションは似た響きです）、`seconds`、`model` が含まれます。ステムはクリップしないよう `scale` で保存されており、`1 / scale` を掛けて合計すると元の曲になります。Web ページのスタジオでは、ステムの再生、ミュート、書き出しができます。
 
-スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、歌詞の書き起こし（`…/lyrics`、`qwen3-asr` または `qwen3-asr-small`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
+スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、歌詞の書き起こし（`…/lyrics`、`qwen3-asr` または `qwen3-asr-small`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --backend metal --models MODELS --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
+
+<a id="change-or-clone-a-voice"></a>
+
+## 声を変える・声をクローンする
+
+ライブラリの曲のボーカルを参考録音の声に変えます。メロディー、歌詞、伴奏は変わりません。専用のコマンドはまだないため、`acemusic service start` で起動したサービスを呼び出します。声をクローンする前に、ユーザーにその声を使う権利があることを確認してください。モデルはリポジトリの `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc` で一度だけインストールします（NVIDIA GPU では `--backend cuda`。初回はエンジンをビルドします）。最後のリクエストの応答では、`tools.svc` にインストール済みのモデルとライセンスが示されます。
+
+```sh
+api=http://127.0.0.1:23765
+acemusic separate ID --json
+curl -fsS --data-binary @voice.wav $api/api/sessions/ID/stems/references
+curl -fsS -H 'Content-Type: application/json' -d '{"model": "soulx-svc", "reference": {"upload": "ref-…"}, "pitch_shift": 0}' $api/api/sessions/ID/stems/vocals/convert
+curl -fsS $api/api/sessions/ID/stems
+```
+
+`references` は次のリクエストで使う `ref-…` を返します。分離済みの別の曲の声を使う場合は、代わりに `{"song": "ID2", "track": "vocals"}` を渡します。`job.status` が `running` でなくなるまで最後のリクエストを繰り返します。`job.output` が新しいトラックの名前で、ここでは `vocals-soulx-singer` です。`vocals` を除くほかのトラックと合わせて、ライブラリの新しい曲として保存します。
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"tracks": [{"name": "vocals-soulx-singer", "volume": 1}, {"name": "drums", "volume": 1}, {"name": "bass", "volume": 1}, {"name": "other", "volume": 1}]}' $api/api/sessions/ID/stems/save
+```
+
+同じメロディーで新しい歌詞を歌わせるには、`…/stems/vocals/sing` に `{"model": "soulx-svs", "reference": …, "lyrics": "…"}` を送ります（`soulx-svs` と `rosvot` のインストールが必要です）。歌えるのは中国語と oh、la などの掛け声です。アップロードした参考録音を使う場合は、そこで歌われている歌詞を `reference.lyrics` に指定します。新しいトラックは `vocals-sung` です。すべてのルートは [HTTP API](references/http-api.md#stems) にあります。
 
 <a id="draw-artwork-for-a-song"></a>
 
