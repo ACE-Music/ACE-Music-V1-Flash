@@ -8,6 +8,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- The waveform of a song keeps one scale while it loads or is being made, instead of shrinking with every piece that arrives.
+
 ## 0.4.0
 
 - **Artwork drawn on this computer.** **Change artwork** draws new covers for a song with one of 39 image models, from FLUX.2 klein and Z-Image-Turbo to Stable Diffusion, in twelve styles, with a scene suggested from its title, description and lyrics. The models are in the same library as the audio.cpp ones, with the same search and filters; they run through stable-diffusion.cpp, without Python, and give way to songs. [Engine versions](SDCPP.md#update-or-roll-back) stay side by side, so you can update and go back, and you can add models of your own. In [music videos](APP.md#music-videos), three themes are made of the pictures, and one button draws a set that follows the lyrics. `acemusic picture` does the same from a terminal. See [Artwork](APP.md#artwork).
@@ -17,6 +19,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Easier to use.** The page fits phones in every language, Arabic reads from right to left throughout, and the keyboard stays inside full-screen pages. When the local service stops, the page says so and reconnects by itself.
 - Studio finds the lyrics aligner for transcription again.
 - On Windows with two AMD GPUs, the larger one is chosen, and the language model precision you choose is used.
+- On PyTorch in low-VRAM mode, new descriptions and lyrics are encoded faster when the computer has about 13 GB of free memory. With less, nothing changes.
 
 ## 0.3.4
 
