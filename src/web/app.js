@@ -3369,7 +3369,7 @@ $("reference").addEventListener("drop",async(e)=>{
   }
   const file=e.dataTransfer.files[0];
   if(!file) return;
-  if(file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(file.name)) {
+  if(file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(file.name)) {
     e.preventDefault();
     uploadReference(file);
     return;
