@@ -15,7 +15,7 @@ if not importlib.util.find_spec("torch"):
 import torch  # noqa: E402
 from torch import nn  # noqa: E402
 
-from acemusic.backend.pytorch.dit import AceMusicFlashDiT  # noqa: E402
+from acemusic.backend.pytorch.dit import AceMusicFlashDiT, DECODER_BYTES, encoders_fit_pinned  # noqa: E402
 from acemusic.backend.pytorch.residency import GIB, PinnedBudget, Resident  # noqa: E402
 
 
@@ -48,6 +48,47 @@ class _Tower(nn.Module):
 
 
 class PinnedBudgetTests(unittest.TestCase):
+    def test_encoders_are_pinned_only_when_every_parked_model_fits(self):
+        mib = 1024**2
+        tensors = {
+            "prompt_encoder.transformer.w": torch.empty(mib, dtype=torch.uint8, device="meta"),
+            "prompt_encoder.embed_tokens.weight": torch.empty(100 * mib, dtype=torch.uint8, device="meta"),
+            "lyrics_encoder.norm.weight": torch.empty(mib, dtype=torch.uint8, device="meta"),
+            "model.transformer.w": torch.empty(3 * mib, dtype=torch.uint8, device="meta"),
+        }
+        everything = 5 * mib + DECODER_BYTES
+        for limit, take_turns, fits in (
+            (everything, True, True),
+            (everything - 1, True, False),  # enough for the encoders, but not next to the DiT
+            (2 * mib, False, True),  # the DiT and decoder stay on the GPU
+            (2 * mib - 1, False, False),
+        ):
+            with (
+                self.subTest(limit=limit, take_turns=take_turns),
+                patch("acemusic.backend.pytorch.dit.default_budget", return_value=PinnedBudget(limit)),
+            ):
+                self.assertEqual(encoders_fit_pinned(tensors, take_turns=take_turns), fits)
+
+    def test_dit_and_decoder_are_pinned_whatever_the_budget(self):
+        from acemusic.backend.pytorch.worker import take_turns
+
+        budgets = []
+
+        def resident(module, device, *, budget=None):
+            budgets.append(budget)
+            return Mock()
+
+        models = SimpleNamespace(model=Mock()), SimpleNamespace(model=Mock())
+        with (
+            patch.dict(os.environ, {"ACEMUSIC_PINNED_RAM_GIB": "0"}),
+            patch("acemusic.backend.pytorch.residency.Resident", resident),
+            patch("acemusic.backend.pytorch.worker.gpu_api"),
+        ):
+            take_turns(*models, torch.device("cuda"))
+        self.assertEqual(len(budgets), 2)
+        for budget in budgets:
+            self.assertTrue(budget.try_claim(64 * GIB))
+
     def test_auto_budget_leaves_os_headroom_and_enforces_claims(self):
         with patch("acemusic.backend.pytorch.residency.available_host_memory_bytes", return_value=12 * GIB):
             with patch.dict(os.environ, {"ACEMUSIC_PINNED_RAM_GIB": "auto"}, clear=False):

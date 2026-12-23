@@ -28,9 +28,12 @@ from .dit_noise import seeded_noise
 from ...solver import DEFAULT_SAMPLER, evaluations
 from .dit_sampling import flow_sample
 from .dit_tower import Tower, kernel_name, load_kernels
-from .residency import Resident
+from .residency import GIB, Resident, default_budget
 
 log = get_logger("dit")
+
+# The audio decoder's weights in float32 (0.67 GiB); float16 takes half.
+DECODER_BYTES = int(0.7 * GIB)
 
 
 def map_tensors(path):
@@ -99,6 +102,31 @@ def release_pages(tensors):
             kernel32.VirtualUnlock(tensor.data_ptr(), tensor.numel() * tensor.element_size())
 
 
+def encoders_fit_pinned(tensors, *, take_turns):
+    """Whether both text encoders may be pinned: only when the budget holds every parked model.
+
+    The encoders upload once per new text, but in low-VRAM mode the DiT and the audio decoder
+    upload for every window, and they are always pinned. With less RAM than all of them need,
+    the encoders stay in their file mapping, which the OS can page out.
+    """
+    encoders = others = 0
+    for key, tensor in tensors.items():
+        size = tensor.numel() * tensor.element_size()
+        if not key.startswith(("prompt_encoder.", "lyrics_encoder.")):
+            others += size
+        elif ".embed_tokens." not in key:  # the token tables never leave the host
+            encoders += size
+    needed = encoders + (others + DECODER_BYTES if take_turns else 0)
+    limit = default_budget().limit_bytes
+    if needed > limit:
+        log.info(
+            "text encoders stay unpinned: pinning every parked model takes {:.1f} GiB, the budget is {:.1f} GiB",
+            needed / GIB,
+            limit / GIB,
+        )
+    return needed <= limit
+
+
 class AceMusicFlashDiT:
     """Encode text conditions and predict a whole song or one streaming window."""
 
@@ -155,6 +183,12 @@ class AceMusicFlashDiT:
         # keeps ``mlp.down_proj`` wide), the token tables never quantized and always on the
         # host (encoder_quant.py).
         encoder_bits = encoder_quant.requested_bits() if encoder_quant.available() else 0
+        pin_encoders = (
+            self.park_encoders
+            and not self.shared
+            and os.environ.get("ACEMUSIC_PIN_ENCODERS", "1") == "1"
+            and encoders_fit_pinned(tensors, take_turns=self.low_vram)
+        )
         for name, prefix in (("prompt", "prompt_encoder"), ("lyric", "lyrics_encoder")):
             # Low-VRAM mode: the encoders (2.8 GiB) run once per song. Their host copy is the
             # read-only file mapping itself, so they take no anonymous RAM. On this 16 GB
@@ -173,7 +207,6 @@ class AceMusicFlashDiT:
             embedding = nn.Embedding.from_pretrained(tensors.pop(f"{prefix}.embed_tokens.weight"))
             self.encoders[name] = (embedding, tower)
             if self.park_encoders:
-                pin_encoders = (not self.shared) and os.environ.get("ACEMUSIC_PIN_ENCODERS", "1") == "1"
                 self._residents[name] = Resident(tower, self.device, pin=pin_encoders, slab=pin_encoders)
             if encoder_bits and not self.park_encoders:
                 # Parking already frees the whole tower, and bitsandbytes modules do not move
