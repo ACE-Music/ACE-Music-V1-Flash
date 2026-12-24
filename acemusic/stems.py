@@ -30,7 +30,7 @@ def features(audio, rate=RATE):
     pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
     groups = [np.flatnonzero(band == b) for b in range(32)]
     pitches = [np.flatnonzero(valid & (pitch == p)) for p in range(12)]
-    rows = []
+    data = np.empty((len(frames), 44), dtype=np.float32)
     for start in range(0, len(frames), 256):
         # Downmix only samples used by this batch, not the entire recording.
         block = frames[start : start + 256].astype(np.float32, copy=False)
@@ -43,11 +43,15 @@ def features(audio, rate=RATE):
             mono = block.mean(axis=1)
         power = np.abs(np.fft.rfft(mono * window, axis=1))
         np.square(power, out=power)
-        bands = np.stack([power[:, bins].sum(axis=1) for bins in groups], axis=1)
-        chroma = np.stack([power[:, bins].sum(axis=1) for bins in pitches], axis=1)
+        batch = data[start : start + len(block)]
+        for column, bins in enumerate(groups):
+            batch[:, column] = power[:, bins].sum(axis=1)
+        batch[:, :32] = np.log10(batch[:, :32] + 1e-10)
+        chroma = batch[:, 32:]
+        for column, bins in enumerate(pitches):
+            chroma[:, column] = power[:, bins].sum(axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
-        rows.append(np.concatenate([np.log10(bands + 1e-10), 4 * chroma], axis=1))
-    data = np.concatenate(rows)
+        chroma *= 4
     # Two seconds of smoothing keep note changes from looking like new sections.
     kernel = np.ones(8) / 8
     data = np.stack([np.convolve(column, kernel, mode="same") for column in data.T], axis=1)
