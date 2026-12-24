@@ -173,6 +173,18 @@ class SectionAnalysisTest(unittest.TestCase):
         self.assertLess(peak, len(data) ** 2 * data.itemsize)
 
 
+    def test_section_length_cutoff_respects_the_last_complete_frame(self):
+        # At 48 kHz the 128th frame ends before the 32-second mark.
+        end = 127 * 12000 + 8192
+        audio = np.zeros(end, dtype=np.float32)
+        with patch.object(stems, "novelty", wraps=stems.novelty) as score:
+            self.assertEqual(stems.sections(audio[:0]), [])
+            self.assertEqual(stems.sections(audio[:-1]), [{"start": 0.0, "label": "A"}])
+            score.assert_not_called()
+            stems.sections(audio)
+            score.assert_called_once()
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
