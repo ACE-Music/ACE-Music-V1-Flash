@@ -32,7 +32,13 @@ def features(audio, rate=RATE):
     for start in range(0, len(frames), 256):
         # Downmix only samples used by this batch, not the entire recording.
         block = frames[start : start + 256].astype(np.float32, copy=False)
-        mono = block.mean(axis=1) if block.ndim == 3 else block
+        if block.ndim == 2:
+            mono = block
+        elif block.shape[1] == 2:
+            mono = block[:, 0] + block[:, 1]
+            mono *= 0.5
+        else:
+            mono = block.mean(axis=1)
         power = np.abs(np.fft.rfft(mono * window, axis=1)) ** 2
         bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
         chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
