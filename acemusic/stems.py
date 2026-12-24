@@ -28,6 +28,8 @@ def features(audio, rate=RATE):
     valid = (frequencies >= 55) & (frequencies <= 5000)
     pitch = np.zeros_like(frequencies, dtype=int)
     pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
+    groups = [np.flatnonzero(band == b) for b in range(32)]
+    pitches = [np.flatnonzero(valid & (pitch == p)) for p in range(12)]
     rows = []
     for start in range(0, len(frames), 256):
         # Downmix only samples used by this batch, not the entire recording.
@@ -40,8 +42,8 @@ def features(audio, rate=RATE):
         else:
             mono = block.mean(axis=1)
         power = np.abs(np.fft.rfft(mono * window, axis=1)) ** 2
-        bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
-        chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
+        bands = np.stack([power[:, bins].sum(axis=1) for bins in groups], axis=1)
+        chroma = np.stack([power[:, bins].sum(axis=1) for bins in pitches], axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
         rows.append(np.concatenate([np.log10(bands + 1e-10), 4 * chroma], axis=1))
     data = np.concatenate(rows)
