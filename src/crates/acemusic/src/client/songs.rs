@@ -86,6 +86,11 @@ impl Client<'_> {
             request["seed"] = json!(value);
         }
         self.add_hissyfilter(&mut request)?;
+        // `plan` shares these inputs but has no --no-think.
+        let no_think = self.args.try_get_one::<bool>("no-think").ok().flatten() == Some(&true);
+        if no_think {
+            request["think"] = json!(false);
+        }
         if let Some(value) = duration {
             request["duration"] = json!(value);
         }
@@ -116,6 +121,9 @@ impl Client<'_> {
                 .is_some_and(|model| model != "flash")
         {
             bail!("Plan editing requires Flash");
+        }
+        if no_think && self.get("/api/info")?["model"].as_str() != Some("ace-step-1.5") {
+            bail!("--no-think requires ACE-Step 1.5");
         }
         if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;

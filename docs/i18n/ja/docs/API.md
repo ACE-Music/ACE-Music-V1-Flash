@@ -242,6 +242,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `plan_caption` | テキスト | モデルが計画に書く説明を置き換える説明です。最大 2048 文字です。音楽トークンと DiT はこの説明に従い、`metadata.condition.caption_source` は `given` になります。`N/A` のような仮の値や、`</think>` のようなモデル用のマーカーは拒否されます。 |
 | `plan_caption_prompt` | ブール値 | `true` にすると、計画の後、楽譜と音楽の段階でも `caption` の代わりに `plan_caption` を読みます。`plan_caption` が必要です。説明、歌詞、それらの見出しは合わせて 4096 文字以内にしてください。デフォルトは `false` です。 |
 | `streaming` | ブール値 | Flash の既定は `true` です。ACE-Step 1.5 では `true` でストリーミングを有効にできます。YuE2 と ACE-Step 1.0 は一括生成のみです。 |
+| `think` | 真偽値 | ACE-Step 1.5 のみ。`false`：言語モデルは音楽トークンを作らずにプランだけを書き、DiT がそこから曲全体を生成します。ストリーミングと `reference_id` は使えません。既定は `true`。 |
 | `batch` | 整数 | 生成を開始する曲数です。シードは `seed`、`seed + 1`、…となります。 |
 | `concurrency` | 1〜4 | キュー待ちの新しい曲を同時に生成できる数です。デフォルトは 1 です。 |
 | `workspace` | テキスト | 曲の保存先となる、ライブラリのワークスペースの ID です。 |

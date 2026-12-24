@@ -74,6 +74,7 @@ acemusic run "synth pop, bright female vocal, 118 BPM" \
 | `--duration SECONDS` | Target length, up to 600. Without it the model decides. A song can end before the target; the result reports the real length. |
 | `--seed N` | Sampling seed. The same seed gives the same song only with the same models, backend, precision and concurrency. |
 | `--whole-song` | Render the audio once after all music tokens, instead of in windows as they arrive |
+| `--no-think` | ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens |
 | `--concurrency N` | 1 to 4. Lets the service generate this song together with other queued songs that ask for the same number. It does not make N songs. |
 
 Lyrics use section tags on their own lines. Leave the lyrics out for an instrumental.

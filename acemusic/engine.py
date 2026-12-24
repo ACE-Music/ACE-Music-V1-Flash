@@ -501,6 +501,8 @@ class Executor:
             raise ValueError("Plan editing requires Flash")
         if "reference_id" in values and not self.step_dit:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
+        if values.get("think") is False and not self.step_dit:
+            raise ValueError("Generation without thinking requires ACE-Step 1.5")
         if getattr(self, "audiocpp", None):
             return self.pipeline.normalize(values)
         if self.step10:

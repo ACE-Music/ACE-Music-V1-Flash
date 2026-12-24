@@ -337,7 +337,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
   const ctx = vm.createContext({
-    $, t: key => key, serverText: String, applyStatic() {}, showGenerate() {}, wholeSongModel: () => false,
+    $, t: key => key, serverText: String, applyStatic() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
     // Flash reports no model name; a score is anything with a K: line here.

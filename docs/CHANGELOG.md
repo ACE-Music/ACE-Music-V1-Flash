@@ -12,6 +12,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 - Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or **Encode this song**. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).
 - The Hissyfilter is an optional filter after the audio decoder, off by default, for any Flash song. `acemusic setup --audio-encoder` installs it. Use the switch next to the DiT settings, or `--hissyfilter`. PyTorch and MLX audio only. See [Covers](COVER.md).
+- ACE-Step 1.5 songs no longer get stuck repeating one sound or a short passage as often. Before the music, its language model now writes a full plan: a description of its own, tempo, key, meter, language and length, as in the original ACE-Step 1.5. Values you enter are kept. A song made without streaming that still gets stuck is written again from an earlier point or from the start.
+- ACE-Step 1.5 can make songs without thinking: turn off **Thinking** on the page, or use `--no-think` or `"think": false`. The language model then writes only the plan, and the DiT makes the whole song from it.
 
 ## 0.4.0
 

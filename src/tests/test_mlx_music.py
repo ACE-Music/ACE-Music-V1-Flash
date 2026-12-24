@@ -101,6 +101,25 @@ class NativeMathTest(unittest.TestCase):
             np.testing.assert_array_equal(old[: second.locked], new[: second.locked])
             self.assertFalse(np.array_equal(old[-1], new[len(old) - 1]))
 
+    def test_without_codes_the_dit_starts_from_the_silence_latent(self):
+        silence = mx.arange(400 * 64).reshape(1, 400, 64)
+        seen = []
+
+        def predict(state, src, condition, t):
+            seen.append(src)
+            return mx.zeros_like(state)
+
+        pipe = SimpleNamespace(
+            condition=lambda request: None,
+            velocity=predict,
+            w={"silence_latent": silence},
+            staged=False,
+            vae=SimpleNamespace(decode=lambda latent: latent),
+        )
+        params = dict(num_inference_steps=1, guidance_scale=1, shift=3)
+        Decoder(pipe, params, dict(metadata=dict(duration=12), seed=7), None)(None, None)
+        np.testing.assert_array_equal(seen[0], silence[:, :300])
+
 
 class ReferenceMathTest(unittest.TestCase):
     def test_yue_penalizes_each_occurrence_in_the_window(self):
