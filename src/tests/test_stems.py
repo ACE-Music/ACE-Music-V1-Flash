@@ -185,6 +185,18 @@ class SectionAnalysisTest(unittest.TestCase):
             score.assert_called_once()
 
 
+    def test_distinct_section_labels_saturate_at_z(self):
+        # Orthogonal profiles cannot match one another. Repeat the first one
+        # after exhausting the alphabet to check reuse still takes priority.
+        profiles = np.eye(44, dtype=np.float32)[[*range(27), 0]]
+        data = np.repeat(profiles, 32, axis=0)
+        curve = np.zeros(len(data))
+        curve[32::32] = 1
+        with patch.object(stems, "features", return_value=data), patch.object(stems, "novelty", return_value=curve):
+            markers = stems.sections(range(len(data) * 12000))
+        self.assertEqual("".join(row["label"] for row in markers), stems.LETTERS + "ZA")
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
