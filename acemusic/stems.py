@@ -106,6 +106,7 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
     starts = sorted({round(s, 3) for s in starts if shortest / 2 < s < seconds - shortest / 2})
     bounds = [0.0, *starts, seconds]
     profiles = []
+    next_label = 0
     result = []
     for begin, end in zip(bounds, bounds[1:]):
         frames = data[int(begin / HOP) : max(int(begin / HOP) + 1, int(end / HOP))]
@@ -117,7 +118,8 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
         if best >= 0 and scores[best] > 0.8:
             label = result[best]["label"]
         else:
-            label = LETTERS[min(len({r["label"] for r in result}), len(LETTERS) - 1)]
+            label = LETTERS[next_label]
+            next_label = min(next_label + 1, len(LETTERS) - 1)
         profiles.append(profile)
         result.append({"start": round(begin, 3), "label": label})
     return result
