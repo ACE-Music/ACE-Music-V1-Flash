@@ -31,9 +31,10 @@ def features(audio, rate=RATE):
     groups = [np.flatnonzero(band == b) for b in range(32)]
     pitches = [np.flatnonzero(valid & (pitch == p)) for p in range(12)]
     data = np.empty((len(frames), 44), dtype=np.float32)
-    for start in range(0, len(frames), 256):
+    batch_size = 32  # 1 MiB of mono float32 samples per FFT batch.
+    for start in range(0, len(frames), batch_size):
         # Downmix only samples used by this batch, not the entire recording.
-        block = frames[start : start + 256].astype(np.float32, copy=False)
+        block = frames[start : start + batch_size].astype(np.float32, copy=False)
         if block.ndim == 2:
             mono = block
         elif block.shape[1] == 2:
