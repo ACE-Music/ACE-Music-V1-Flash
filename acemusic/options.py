@@ -109,6 +109,12 @@ def validate_options(values: dict) -> dict:
         # Each override is placed on one line of the model's plan.
         if out[name] and re.search(r"[\r\n]|</?think>|<\|[^|]*\|>", out[name]):
             raise ValueError(f"{name} must be a single value without model markers")
+    # The page types a fraction such as 3/4. The plan stores the beats per bar.
+    # A score header and a plan file already keep that numerator.
+    if out["timesignature"]:
+        metre = re.fullmatch(r"(\d+)\s*(?:/\s*\d+)?", out["timesignature"])
+        if metre:
+            out["timesignature"] = str(int(metre[1]))
     # The plan's vocal language, a code such as "en". Only kept when given, like plan_caption.
     language = str(values.get("language") or "").strip().lower()
     if language:

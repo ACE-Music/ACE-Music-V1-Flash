@@ -182,6 +182,19 @@ class PromptTest(unittest.TestCase):
         # The music stage reads the plan with those values.
         self.assertIn("bpm: 120", lm.prompts[-1])
 
+    def test_a_typed_fraction_is_the_beats_per_bar_in_the_plan(self):
+        """Issue #287: the page asks for 3/4. The plan stores 3, which the score follows."""
+        for typed, beats in (("3/4", "3"), ("6/8", "6"), ("4", "4"), ("3 / 4", "3")):
+            stored = validate_options({"caption": "A waltz", "timesignature": typed, "abc": False, "music": False})
+            self.assertEqual(stored["timesignature"], beats, typed)
+        lm = ScriptedLM()
+        events = run_job(
+            lm, validate_options({"caption": "A waltz", "timesignature": "3/4", "abc": False, "music": False})
+        )
+        plan = next(v["metadata"] for e, v in events if e == "metadata")
+        self.assertEqual(str(plan["timesignature"]), "3")
+        self.assertTrue(lm.starts[-1].endswith("timesignature: 3\n"))
+
     def test_the_plan_follows_the_metre_tempo_and_key_of_its_own_score(self):
         """Issue #188: the model writes the plan before the score and the two can disagree.
         Values the request left to the model follow the score's header; a given value stays."""
