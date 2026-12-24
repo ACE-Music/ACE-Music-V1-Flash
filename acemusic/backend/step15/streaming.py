@@ -6,13 +6,18 @@ import numpy as np
 
 from ...timeline import FRAME_RATE, SAMPLES_PER_FRAME, Timeline, Window
 from .. import step15
-from .audio import decode_latents, run_diffusion, torch_cover
+from .audio import decode_latents, run_diffusion, torch_cover, whole_length
 
 # All starts align with both the five-frame detokenizer and two-frame DiT patches.
 FRAMES_PER_CODE = FRAME_RATE // step15.RATE
 # A fixed gain leaves headroom for peaks that arrive after playback starts.
 OUTPUT_GAIN = 0.45
-FIRST, HOP, CONTEXT, HISTORY = 14, 20, 8, 60
+# The DiT sees the song from its start: see ``Decoder``. 600 seconds is the longest song.
+FIRST, HOP, CONTEXT, HISTORY = 14, 20, 8, 600
+# The last words of a window are sung without knowing what follows, so the next window
+# makes them again. They are inside CONTEXT, which is not published before that.
+REDO = 4 * FRAME_RATE
+FADE = 16
 
 
 @dataclass(frozen=True)
@@ -37,7 +42,7 @@ class StepTimeline(Timeline):
     codec_tails = (0,)
 
     def __init__(self, first=FIRST, hop=HOP, context=CONTEXT, history=HISTORY):
-        super().__init__(redo=16)
+        super().__init__()
         if not 2 <= context < first or hop <= 0 or any(n % 2 for n in (first, hop, context)):
             raise ValueError("Use even seconds, with 2 <= context < first and hop > 0")
         if history < context or history % 2:
@@ -46,12 +51,14 @@ class StepTimeline(Timeline):
         self.hop = hop * FRAME_RATE
         self.context = context * FRAME_RATE
         self.history = history * FRAME_RATE
+        self.redo = min(REDO, self.context // 2)
 
     def next_window(self, available, closed):
         """Count received 5 Hz codes, but use 25 Hz coordinates throughout the timeline."""
         frames = available * FRAMES_PER_CODE
         previous = len(self.latent)
-        target = previous + self.hop if previous else self.first
+        # Every window costs as much as the whole song, so each one doubles what is made.
+        target = previous + max(self.hop, previous) if previous else self.first
         if frames <= previous or (frames < target and not closed):
             return None
         end = min(frames, target)
@@ -68,7 +75,7 @@ class StepTimeline(Timeline):
 
     def fade_weights(self, window, samples):
         # Blend where both VAE calls have matching left and right neighbours.
-        # The new window owns the editable tail, including the 16 regenerated frames.
+        # The new window owns the editable tail, including the regenerated frames.
         locked = window.locked - window.skip
         margin = locked // 3
         start, stop = margin * SAMPLES_PER_FRAME, (locked - margin) * SAMPLES_PER_FRAME
@@ -79,6 +86,15 @@ class StepTimeline(Timeline):
 
 
 class Decoder:
+    """Make a window as part of the whole song.
+
+    The text names the song's length and holds all of its lyrics. Given only the frames
+    whose codes exist, the DiT sings the rest of the lyrics in them too. So it always gets
+    the full length: codes as far as they exist, then silence, which is what the release
+    puts where it has no codes (text to music) or makes a passage again (repaint).
+    A request that already holds all ``codes`` needs no silence.
+    """
+
     def __init__(self, pipe, params, request, cancelled=None, *, progress=None):
         self.progress = progress
         import torch
@@ -127,23 +143,31 @@ class Decoder:
                 old = self.history[index]
                 state[:, : window.locked] = old[:, : window.locked]
                 if index == self.params["num_inference_steps"] - 1:
-                    fade = torch.linspace(0, 1, window.redo, device=state.device, dtype=state.dtype)
-                    tail = state[:, window.locked : window.overlap]
-                    tail.copy_(torch.lerp(old[:, window.locked :], tail, fade[:, None]))
+                    seam = slice(window.locked, min(window.overlap, window.locked + FADE))
+                    tail = state[:, seam]
+                    fade = torch.linspace(0, 1, tail.shape[1], device=state.device, dtype=state.dtype)
+                    tail.copy_(torch.lerp(old[:, seam], tail, fade[:, None]))
             if not window.final:
-                following.append(state[:, -window.history :].clone())
+                following.append(state[:, max(0, length - window.history) : length].clone())
             if self.progress:
                 self.progress(index + 1, self.params["num_inference_steps"])
             return values
 
-        if len(codes) * FRAMES_PER_CODE != window.end - window.start:
+        length = window.end - window.start
+        if len(codes) * FRAMES_PER_CODE != length:
             raise ValueError("Music codes do not cover the window")
-        latent = run_diffusion(
-            self.pipe, self.params, keep_context,
-            **step15.audio_conditions(self.request, codes),
-            latents=self.noise[:, window.start : window.end].clone(),
-            output_type="latent",
-        ).audios
+        if "codes" in self.request:
+            codes = self.request["codes"][window.start // FRAMES_PER_CODE :]
+        noise = self.noise[:, window.start :].clone()
+        with whole_length(self.pipe, noise.shape[1]):
+            latent = run_diffusion(
+                self.pipe,
+                self.params,
+                keep_context,
+                **step15.audio_conditions(self.request, codes),
+                latents=noise,
+                output_type="latent",
+            ).audios[:, :length]
         self.history = following
         return latent[0].float().cpu().numpy(), self.decode(latent[:, window.skip :])
 

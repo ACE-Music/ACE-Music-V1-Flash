@@ -4,6 +4,7 @@ import gc
 import hashlib
 import json
 import math
+from contextlib import contextmanager
 from pathlib import Path
 
 from ...timeline import SAMPLE_RATE, SAMPLES_PER_FRAME
@@ -228,6 +229,28 @@ def torch_cover(params, request, noise):
     source = torch.as_tensor(request["source_latent"], device=noise.device)[None]
     start = initial_state(noise.float(), source, grid[0]).to(noise.dtype)
     return dict(latents=start, timesteps=grid[:-1].tolist())
+
+
+@contextmanager
+def whole_length(pipe, frames):
+    """Put the release's silence latent after the frames whose codes exist."""
+    prepare = pipe.prepare_src_latents
+
+    def extend(*args, **kwargs):
+        import torch
+
+        source, known = prepare(*args, **kwargs)
+        if known >= frames:
+            return source, known
+        rest = pipe.condition_encoder.silence_latent[:, known:frames].to(source)
+        return torch.cat([source, rest.expand(len(source), -1, -1)], dim=1), frames
+
+    pipe.prepare_src_latents = extend
+    try:
+        yield
+    finally:
+        # Only the instance was changed. Remove that, so the class method shows again.
+        del pipe.prepare_src_latents
 
 
 def run_diffusion(pipe, params, callback, **kwargs):
