@@ -93,6 +93,28 @@ class SeparationTest(unittest.TestCase):
             self.run_separation([], audio)
 
 
+class SectionAnalysisTest(unittest.TestCase):
+    @staticmethod
+    def dense_novelty(data, half):
+        # Reference: the original 2-D checkerboard on the full cosine matrix.
+        unit = data / (np.linalg.norm(data, axis=1, keepdims=True) + 1e-9)
+        padded = np.pad(unit @ unit.T, half, mode="edge")
+        width = 2 * half
+        taper = np.exp(-0.5 * np.linspace(-2, 2, width) ** 2)
+        kernel = np.outer(taper, taper) * np.kron([[1, -1], [-1, 1]], np.ones((half, half)))
+        return np.maximum([(padded[i : i + width, i : i + width] * kernel).sum() for i in range(len(data))], 0)
+
+    def test_novelty_matches_dense_checkerboard(self):
+        rng = np.random.default_rng(31)
+        for length, half in [(1, 1), (9, 16), (129, 4), (513, 16)]:
+            with self.subTest(length=length, half=half):
+                data = rng.standard_normal((length, 44), dtype=np.float32)
+                data[::7] = 0
+                curve = stems.novelty(data, half)
+                self.assertEqual(curve.shape, (length,))
+                np.testing.assert_allclose(curve, self.dense_novelty(data, half), rtol=2e-6, atol=2e-6)
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
