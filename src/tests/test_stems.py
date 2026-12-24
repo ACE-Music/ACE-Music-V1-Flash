@@ -149,6 +149,15 @@ class SectionAnalysisTest(unittest.TestCase):
             np.testing.assert_array_equal(stems.features(audio), stems.features(mono))
 
 
+    def test_peak_spacing_includes_exact_gap_and_rejects_neighbours(self):
+        data = np.zeros((256, 44), dtype=np.float32)
+        curve = np.zeros(len(data))
+        curve[[31, 32, 63, 64, 96, 224, 225]] = [10, 9, 8, 7, 6, 5, 11]
+        with patch.object(stems, "features", return_value=data), patch.object(stems, "novelty", return_value=curve):
+            markers = stems.sections(range(64 * 48000))
+        self.assertEqual([round(marker["start"]) for marker in markers], [0, 8, 16, 24, 56])
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
