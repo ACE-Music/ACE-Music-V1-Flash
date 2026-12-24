@@ -154,7 +154,7 @@ pub struct Addons {
     pub step10: bool,
     pub yue2: bool,
     pub sheetsage2: bool,
-    /// Encoder and tokenizer, with the BF16 language model the tokenizer adapts.
+    /// Encoder, tokenizer and Hissyfilter, with the BF16 language model the tokenizer adapts.
     pub audio_encoder: bool,
     pub step: Option<Step15>,
 }

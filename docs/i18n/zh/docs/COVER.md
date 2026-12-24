@@ -64,7 +64,7 @@ acemusic upload song.mp3
 acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
 acemusic encode SONG_ID
 acemusic retake SONG_ID --at 30 -o continued.flac
-acemusic rerender SONG_ID -o again.flac
+acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 ```
 
 在页面上打开上传的歌曲，在 **从某处重新生成** 下选择 **编码这首歌**。请先填写描述，没有描述无法生成新版本。描述和歌词也有助于分词。编码之后仍可修改，新版本使用当前文本。
@@ -76,4 +76,6 @@ acemusic rerender SONG_ID -o again.flac
 - 编码器在 Apple 芯片上使用 MLX，在其他设备上使用 PyTorch。对同一首 60 秒的歌曲，两者有 96.1% 的帧给出相同的 token。在 16 GB 内存的 M1 MacBook Air 上，编码 61.4 秒的歌曲用了 86.0 秒。内存小于 24 GiB 的 Mac 会先卸载模型再编码。
 - 分词器基于 BF16 语言模型，缺少 `lm/`（3.9 GB）时 setup 会下载它。
 
-权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) 和 [LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)，采用 ACE Music v1 Flash Community License。两个模型的页面都另外注明仅供研究、学习和个人使用。
+**Hissyfilter** 随同一安装提供。它是音频解码器之后的可选滤波器，默认关闭，适用于任何 Flash 歌曲：使用 DiT 设置旁的开关，或用 `--hissyfilter` 指定 0 到 1 的强度。它需要 PyTorch 或 MLX 音频后端，安装后请重启服务。
+
+权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) 和 [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)，采用 ACE Music v1 Flash Community License。三个模型的页面都另外注明仅供研究、学习和个人使用。

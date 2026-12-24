@@ -35,8 +35,9 @@ def draft_length(value):
 
 # Sub-directories of the models directory, by command-line option.
 MODEL_DIRECTORIES = {"target": "lm", "drafter": "drafter", "dit": "dit", "decoder": "decoder"}
-# The optional audio encoder (``acemusic setup --audio-encoder``).
+# The optional audio encoder (``acemusic setup --audio-encoder``) and the filter that comes with it.
 AUDIO_ENCODER = "audio-encoder"
+HISSYFILTER = Path(AUDIO_ENCODER, "hissyfilter", "hissyfilter.safetensors")
 ENCODER_FILES = (
     Path("ms2", "ms2_latent_encoder.safetensors"),
     Path("tokenizer", "flash-audiotok-lm-lora.safetensors"),
@@ -488,6 +489,9 @@ def worker_commands(args):
             "--decoder",
             str(args.decoder),
         ]
+    post_filter = args.models / HISSYFILTER
+    if audio != "cpp" and post_filter.is_file():
+        audio_worker.extend(["--hissyfilter", str(post_filter)])
     # Metal has no device choice: the MLX worker takes no --device.
     if args.audio_device and audio != "mlx":
         audio_worker.extend(["--device", args.audio_device])

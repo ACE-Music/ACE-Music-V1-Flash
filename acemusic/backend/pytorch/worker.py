@@ -219,6 +219,7 @@ def serve(args):
     _configure_allocator()
     import torch
 
+    from . import hissyfilter
     from .dit import shared_memory
 
     device = select_device(args.device)
@@ -284,6 +285,7 @@ def serve(args):
             backend="pytorch",
             to_array=lambda values: torch.from_numpy(values).to(device),
             to_numpy=lambda values: torch.as_tensor(values).float().cpu().numpy(),
+            post_filter=hissyfilter.loader(args.hissyfilter, device) if args.hissyfilter else None,
         )
     )
     ready = {"ready": "audio", "backend": "pytorch", "device": str(device)}
@@ -294,6 +296,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dit", type=Path, required=True)
     parser.add_argument("--decoder", type=Path, required=True)
+    parser.add_argument("--hissyfilter", type=Path, help="weights of the optional filter after the decoder")
     parser.add_argument("--device", help="PyTorch audio device, for example cuda, mps or cpu")
     serve(parser.parse_args())
 

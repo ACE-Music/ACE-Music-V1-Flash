@@ -60,7 +60,7 @@ acemusic upload song.mp3
 acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
 acemusic encode SONG_ID
 acemusic retake SONG_ID --at 30 -o continued.flac
-acemusic rerender SONG_ID -o again.flac
+acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 ```
 
 On the page, open the uploaded song and choose **Encode this song** under **Regenerate from a point**. Fill in the description first: a new version cannot be made without one. The description and lyrics also help the tokenizer. They can change after encoding, and new versions use the current text.
@@ -72,4 +72,6 @@ On the page, open the uploaded song and choose **Encode this song** under **Rege
 - The encoder runs with MLX on Apple silicon and with PyTorch elsewhere. On one 60-second song the two gave the same token for 96.1% of the frames. On an M1 MacBook Air with 16 GB, encoding a 61.4-second song took 86.0 seconds. A Mac with less than 24 GiB of memory unloads the models before it encodes.
 - The tokenizer adapts the BF16 language model, so setup downloads `lm/` (3.9 GB) when it's missing.
 
-The weights are the [MS2 latent encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and the [LM audio tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer), under the ACE Music v1 Flash Community License. Their pages add that both are for research, learning and personal use only.
+**Hissyfilter** comes with the same setup. It's an optional filter behind the audio decoder, off by default, for any Flash song: use the switch next to the DiT settings, or `--hissyfilter` with a strength from 0 to 1. It needs the PyTorch or MLX audio backend. Restart the service after installing it.
+
+The weights are the [MS2 latent encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder), the [LM audio tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) and the [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter), under the ACE Music v1 Flash Community License. Their pages add that all three are for research, learning and personal use only.

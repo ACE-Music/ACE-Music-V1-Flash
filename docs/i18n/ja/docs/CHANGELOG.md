@@ -11,6 +11,7 @@ ACE Music V1 Flash の主な変更点をまとめています。バージョン�
 ## 未リリース
 
 - アップロードした曲を続けたり、レンダリングし直したりできます。オプションの音声エンコーダー（`acemusic setup --audio-encoder`）は、`acemusic encode` または **この曲をエンコード** で曲を潜在表現と音楽トークンに変換します。`acemusic rerender` はトークンから音声を作り直します。エンコーダーは PyTorch と MLX で動きます。[カバー](COVER.md)を参照してください。
+- Hissyfilter は、音声デコーダーの後に働くオプションのフィルターです。既定ではオフで、どの Flash の曲にも使えます。`acemusic setup --audio-encoder` でインストールし、DiT 設定の横のスイッチか `--hissyfilter` を使います。PyTorch と MLX のオーディオのみ対応します。[カバー](COVER.md)を参照してください。
 
 ## 0.4.0
 

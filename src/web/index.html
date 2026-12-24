@@ -224,6 +224,7 @@
           <label><span data-i18n="compose.sampler">DiT 求解器</span><select name="sampler"><option value="midpoint">Midpoint</option><option value="ab3">AB3</option><option value="euler16">Euler</option></select></label>
           <label><span data-i18n="compose.steps">DiT 推理步数</span><input name="steps" type="number" min="1" max="100" step="1" value="16" required></label>
           <label><span data-i18n="compose.cfg">DiT 引导强度</span><input name="cfg_scale" type="number" min="1" max="20" step="0.1" value="1" required></label>
+          <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" name="hissyfilter" value="1" disabled></label>
           <label><span data-i18n="compose.redo">重算末段</span><select name="redo">
             <option value="16" data-i18n="compose.frames" data-i18n-values='{"n":16}'>16 帧</option>
             <option value="32" data-i18n="compose.frames" data-i18n-values='{"n":32}'>32 帧</option>
@@ -369,6 +370,7 @@
             <label><input id="retake-use-duration" type="checkbox"><span data-i18n="retake.use_duration">使用左侧时长</span></label>
             <button id="retake" disabled data-i18n="retake.button">从切点重新生成</button>
             <button id="rerender" disabled data-i18n="retake.rerender">重新渲染音频</button>
+            <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" id="retake-hissyfilter"></label>
           </div>
           <div id="encode-row" hidden>
             <p class="hint" data-i18n="retake.encode.note">上传的歌曲只有音频。编码后才能重新生成。</p>

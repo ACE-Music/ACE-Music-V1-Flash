@@ -11,6 +11,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 ## 未发布
 
 - 上传的歌曲可以续写和重新渲染。可选的音频编码器（`acemusic setup --audio-encoder`）通过 `acemusic encode` 或 **编码这首歌** 把上传的歌曲转换成潜变量和音乐 token。`acemusic rerender` 用已有 token 重新生成歌曲的音频。编码器支持 PyTorch 和 MLX。见 [翻唱](COVER.md)。
+- Hissyfilter 是音频解码器之后的可选滤波器，默认关闭，适用于任何 Flash 歌曲。用 `acemusic setup --audio-encoder` 安装，再使用 DiT 设置旁的开关或 `--hissyfilter`。仅支持 PyTorch 和 MLX 音频后端。见 [翻唱](COVER.md)。
 
 ## 0.4.0
 

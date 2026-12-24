@@ -248,6 +248,18 @@
   },
   {
     "id": "audio-encoder",
+    "repository": "mcnameface/ACE-Music-v1-Flash-hissyfilter",
+    "revision": "514702c059ac71b1518a768dda3e0cf0bf7fe771",
+    "directory": "audio-encoder/hissyfilter",
+    "files": [
+      {"path": "hissyfilter.safetensors", "size": 952200, "sha256": "74f58da31229bf72b22a19006f5ce66076ae7c3e74aabccc6726f52b1a1ec1ee"},
+      {"path": "LICENSE", "size": 11357, "git_oid": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"},
+      {"path": "LICENSE-ACE-Music-v1-Flash", "size": 14145, "git_oid": "4ea9ab62f103705c740649634144bb37dbcfd033"},
+      {"path": "NOTICE", "size": 145, "git_oid": "cc1eca88329fdb6a8d5b9050d84c9d5d84f5bf82"}
+    ]
+  },
+  {
+    "id": "audio-encoder",
     "repository": "ACE-Music/ACE-Music-V1-Flash",
     "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
     "directory": ".",

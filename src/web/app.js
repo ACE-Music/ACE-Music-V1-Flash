@@ -1377,7 +1377,7 @@ function portableInputs(source) {
   }
   if(!out.abc&&!out.music) invalid();
   const ranges={seed:[0,Number.MAX_SAFE_INTEGER],concurrency:[1,4],duration:[.08,600],
-    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],
+    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],hissyfilter:[0,1],
     redo:[12,32],score_batch:[4,8]};
   for(const [key,[min,max]] of Object.entries(ranges)) {
     if(!Object.hasOwn(source,key)) continue;
@@ -1451,6 +1451,7 @@ function applyGenerationInputs(options) {
     form.elements[name].value="";
   }
   form.elements.plan_caption_prompt.checked=false;
+  if(form.elements.hissyfilter) form.elements.hissyfilter.checked=false;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
@@ -1959,6 +1960,7 @@ function displayVersion(version, fresh=false) {
   $("play-score").disabled=true;
   $("score-retake").disabled=true;
   $("cut").value=0;
+  $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
   rawABC="";
   scoreShown=false;
   scoreTranscribed=false;
@@ -2123,8 +2125,10 @@ function seedForRetake() {
   const value=$("retake-seed").value;
   return value===""?crypto.getRandomValues(new Uint32Array(1))[0] % (2**31-1):Number(value);
 }
+// The switch only takes part when the service has the filter; a song otherwise keeps its own setting.
+const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:{};
 $("retake").onclick=()=>{
-  const payload={seconds:Number($("cut").value),seed:seedForRetake()};
+  const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeFilter()};
   if($("retake-use-duration").checked) {
     if(active?.options.abc) { error(t("retake.audio_only")); return; }
     for(const key of ["duration","max_duration"]) {
@@ -2153,7 +2157,7 @@ $("compare-switch").onclick=async()=>{
   } catch(e) { $("compare-status").textContent=t("compare.missing"); }
   syncCompare();
 };
-$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake()});
+$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake(),...retakeFilter()});
 $("encode-song").onclick=async()=>{
   const version=active;
   if(!needsEncoding(version)||encoding.has(version.id)) return;
@@ -2768,6 +2772,10 @@ function showModelReadiness(info) {
   const guidance=document.querySelector('input[name="cfg_scale"]');
   guidance.disabled=info.audio_backend==="pytorch";
   guidance.closest("label").hidden=guidance.disabled;
+  document.querySelectorAll(".hissyfilter").forEach((row)=>{
+    row.hidden=!info.hissyfilter;
+    row.querySelector("input").disabled=row.hidden;
+  });
   $("wake-models").hidden=readiness!=="cold";
   $("model-readiness").textContent=modelReady?parts.join(t("list.separator")):
     t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note")+

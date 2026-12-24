@@ -133,7 +133,7 @@ test('weight links track each selection and its third-party dependencies', () =>
   const page = setup();
   const visible = () => {
     page.showModels();
-    return ['flash','step15','step10','yue2','scrag','sheet','encoder','tokenizer'].filter(name=>!page.$(name+'-license').hidden);
+    return ['flash','step15','step10','yue2','scrag','sheet','encoder','tokenizer','hissyfilter'].filter(name=>!page.$(name+'-license').hidden);
   };
   assert.deepEqual(visible(), ['flash']);
   page.$('yue2').checked = true;
@@ -147,12 +147,12 @@ test('weight links track each selection and its third-party dependencies', () =>
   page.$('flash').checked = page.$('yue2').checked = page.$('step15').checked = false;
   assert.deepEqual(visible(), ['step10','sheet']);
   page.$('audio-encoder').checked = true;
-  assert.deepEqual(visible(), ['step10','sheet','encoder','tokenizer']);
+  assert.deepEqual(visible(), ['step10','sheet','encoder','tokenizer','hissyfilter']);
   const html = fs.readFileSync(path.join(launcher,'index.html'),'utf8');
   assert.ok(html.indexOf('id="weight-licenses"') > html.indexOf('src="sheetsage.svg"'));
   assert.ok(html.indexOf('id="weight-licenses"') < html.indexOf('id="step-options"'));
   const links = [...html.matchAll(/<a id="\w+-license" href="https:\/\/[^"]+"([^>]+)>/g)];
-  assert.equal(links.length,12);
+  assert.equal(links.length,13);
   for (const link of links) assert.match(link[1],/target="_blank" rel="noopener noreferrer"/);
 });
 

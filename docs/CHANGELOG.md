@@ -11,6 +11,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Download and `acemusic export` can save a song, or one stem, as Ogg Vorbis (`.ogg`). It is 48 kHz stereo, like FLAC, MP3, WAV, M4A and Opus.
 
 - Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or **Encode this song**. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).
+- The Hissyfilter is an optional filter after the audio decoder, off by default, for any Flash song. `acemusic setup --audio-encoder` installs it. Use the switch next to the DiT settings, or `--hissyfilter`. PyTorch and MLX audio only. See [Covers](COVER.md).
 
 ## 0.4.0
 
