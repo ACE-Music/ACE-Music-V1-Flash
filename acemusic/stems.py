@@ -48,12 +48,15 @@ def features(audio, rate=RATE):
 def novelty(data, half):
     """Foote's checkerboard novelty over the cosine self-similarity matrix."""
     unit = data / (np.linalg.norm(data, axis=1, keepdims=True) + 1e-9)
-    similarity = unit @ unit.T
-    taper = np.exp(-0.5 * (np.linspace(-2, 2, 2 * half) ** 2))
-    kernel = np.outer(taper, taper) * np.kron([[1, -1], [-1, 1]], np.ones((half, half)))
-    padded = np.pad(similarity, half, mode="edge")
-    curve = np.array([(padded[i : i + 2 * half, i : i + 2 * half] * kernel).sum() for i in range(len(data))])
-    return np.maximum(curve, 0)
+    # The checkerboard is w w.T for a signed Gaussian w. For each local
+    # feature window X, w.T (X X.T) w = ||w.T X||². Never form the song-wide
+    # similarity matrix. The even window ends at i + half - 1, inclusive.
+    weights = np.exp(-0.5 * np.linspace(-2, 2, 2 * half) ** 2)
+    weights[half:] *= -1
+    padded = np.pad(unit, ((half, half - 1), (0, 0)), mode="edge")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, 2 * half, axis=0)
+    contrast = np.einsum("ijk,k->ij", windows, weights)
+    return np.einsum("ij,ij->i", contrast, contrast)
 
 
 def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
