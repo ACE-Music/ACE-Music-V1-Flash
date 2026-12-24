@@ -129,6 +129,18 @@ class SectionAnalysisTest(unittest.TestCase):
                 self.assertEqual(stems.sections(audio, bpm=bpm), expected)
 
 
+    def test_feature_batches_preserve_frame_positions(self):
+        rng = np.random.default_rng(12)
+        rate = 16000  # Overlapping frames, with a partial final batch.
+        stereo = rng.standard_normal((8192 + 258 * 4000 + 33, 2), dtype=np.float32)
+        mono = stereo.mean(axis=1)
+        actual = stems.features(stereo, rate)
+        self.assertEqual(actual.shape, (259, 44))
+        np.testing.assert_array_equal(actual, stems.features(mono, rate))
+        np.testing.assert_array_equal(actual, stems.features(stereo[:-33], rate))
+        self.assertEqual(stems.features(stereo[:8191], rate).shape, (0, 44))
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
