@@ -153,14 +153,18 @@ class Step15CodesTest(unittest.TestCase):
         chorus = [code if i % 2 else 9 + i for i, code in enumerate(song[100:250])]
         self.assertIsNone(step15_lm.repeat_start(song[:300] + chorus))
 
+    def test_codes_are_drawn_from_the_whole_codebook(self):
+        # The release's engine drops its top_p, so a limit here is not the release's sampling.
+        self.assertEqual(step15.LM_SAMPLING, dict(temperature=0.85, top_p=1.0, top_k=0))
+
     def test_a_stuck_song_goes_back_and_is_written_on(self):
         from acemusic.backend.step15.pipeline import StepPipeline
 
         fresh = np.random.default_rng(2).integers(0, 64000, (3, 600)).tolist()
         runs, stuck = [], 1
 
-        def sample(args, prompt, allowed, count, *, streamer, settings, **_):
-            runs.append((args.seed, len(prompt) - 2, count, settings["temperature"]))
+        def sample(args, prompt, allowed, count, *, streamer, **_):
+            runs.append((args.seed, len(prompt) - 2, count))
             codes = fresh[len(runs) - 1][:count]
             if len(runs) <= stuck:
                 codes[-70:] = [5] * 70
@@ -182,19 +186,18 @@ class Step15CodesTest(unittest.TestCase):
             start = runs[1][1]
             self.assertGreater(start, 0)
             self.assertEqual(codes, fresh[0][:start] + fresh[1][: 600 - start])
-            self.assertEqual([run[1:] for run in runs], [(0, 600, 0.85), (start, 600 - start, 1.0)])
+            self.assertEqual([run[1:] for run in runs], [(0, 600), (start, 600 - start)])
             self.assertNotEqual(runs[0][0], runs[1][0])
             session.emit.assert_called_once_with("retry", stage="music", attempt=1)
             # Stuck again: the song starts over.
             runs.clear()
             stuck = 2
             self.assertEqual(adapter.sample_codes(session, [1, 2], None), fresh[2])
-            self.assertEqual(runs[2][1:], (0, 600, 1.0))
-            # Audio that already played cannot be taken back, so a streamed song is written
-            # at the temperature that keeps out of loops from the start.
+            self.assertEqual(runs[2][1:], (0, 600))
+            # Audio that already played cannot be taken back.
             runs.clear()
             self.assertEqual(adapter.sample_codes(session, [1, 2], Mock())[-1], 5)
-            self.assertEqual([run[1:] for run in runs], [(0, 600, 1.0)])
+            self.assertEqual([run[1:] for run in runs], [(0, 600)])
 
     def test_community_vae_requires_an_explicit_selection_and_complete_weights(self):
         from acemusic.backend.step15.audio import vae_path

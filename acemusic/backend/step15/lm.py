@@ -13,7 +13,11 @@ from ...lm.contract import cot_retry_seed, usable_caption
 
 FORMAT = "ace-step-1.5-5hz-v1"
 RATE = 5
-LM_SAMPLING = dict(temperature=0.85, top_p=0.9, top_k=0)
+# The release asks for top_p 0.9, but its vLLM engine never applies it: prepare_sample in
+# nanovllm/engine/model_runner.py passes top_p on only when a request sets it to 1. Its songs
+# are drawn from every code. With one prompt, cutting at 0.9 made 9 of our 12 songs get stuck,
+# against 2 of 12 without it and 1 of 12 in the release.
+LM_SAMPLING = dict(temperature=0.85, top_p=1.0, top_k=0)
 CODEBOOK = 64_000
 LM_INSTRUCTION = "Generate audio semantic tokens based on the given conditions:"
 
