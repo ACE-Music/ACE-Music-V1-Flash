@@ -141,6 +141,14 @@ class SectionAnalysisTest(unittest.TestCase):
         self.assertEqual(stems.features(stereo[:8191], rate).shape, (0, 44))
 
 
+    def test_downmix_matches_float32_mean_on_strided_inputs(self):
+        rng = np.random.default_rng(74)
+        for channels in (1, 2, 3):
+            audio = rng.integers(-32768, 32768, size=(120000, channels), dtype=np.int16)[::-1]
+            mono = audio.astype(np.float32).mean(axis=1)
+            np.testing.assert_array_equal(stems.features(audio), stems.features(mono))
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
