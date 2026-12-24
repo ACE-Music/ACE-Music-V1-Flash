@@ -61,6 +61,8 @@ def features(audio, rate=RATE):
 
 def novelty(data, half):
     """Foote's checkerboard novelty over the cosine self-similarity matrix."""
+    if half == 0:
+        return np.zeros(len(data))
     unit = data / (np.linalg.norm(data, axis=1, keepdims=True) + 1e-9)
     # The checkerboard is w w.T for a signed Gaussian w. For each local
     # feature window X, w.T (X X.T) w = ||w.T X||². Never form the song-wide

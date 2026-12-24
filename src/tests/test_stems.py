@@ -106,7 +106,7 @@ class SectionAnalysisTest(unittest.TestCase):
 
     def test_novelty_matches_dense_checkerboard(self):
         rng = np.random.default_rng(31)
-        for length, half in [(1, 1), (9, 16), (129, 4), (513, 16)]:
+        for length, half in [(8, 0), (1, 1), (9, 16), (129, 4), (513, 16)]:
             with self.subTest(length=length, half=half):
                 data = rng.standard_normal((length, 44), dtype=np.float32)
                 data[::7] = 0
