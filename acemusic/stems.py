@@ -22,7 +22,7 @@ def features(audio, rate=RATE):
     size, hop = 8192, int(rate * HOP)
     if len(mono) < size:
         return np.zeros((0, 44), dtype="float32")
-    count = 1 + (len(mono) - size) // hop
+    frames = np.lib.stride_tricks.sliding_window_view(mono, size)[::hop]
     window = np.hanning(size).astype("float32")
     frequencies = np.fft.rfftfreq(size, 1 / rate)
     edges = np.geomspace(40, min(16000, rate / 2 - 1), 33)
@@ -31,9 +31,8 @@ def features(audio, rate=RATE):
     pitch = np.zeros_like(frequencies, dtype=int)
     pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
     rows = []
-    for start in range(0, count, 256):
-        index = np.arange(start, min(count, start + 256))[:, None] * hop + np.arange(size)
-        power = np.abs(np.fft.rfft(mono[index] * window, axis=1)) ** 2
+    for start in range(0, len(frames), 256):
+        power = np.abs(np.fft.rfft(frames[start : start + 256] * window, axis=1)) ** 2
         bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
         chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
