@@ -87,11 +87,16 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
     gap = int(shortest / HOP)
     threshold = curve.mean() + 0.5 * curve.std()
     peaks = []
+    limit = max(1, int(seconds // shortest))
+    eligible = np.zeros(len(curve), dtype=bool)
+    eligible[gap : len(curve) - gap + 1] = True
     for i in np.argsort(curve)[::-1]:
-        if curve[i] < threshold or len(peaks) >= max(1, int(seconds // shortest)):
+        if curve[i] < threshold or len(peaks) >= limit:
             break
-        if gap <= i <= len(curve) - gap and all(abs(i - p) >= gap for p in peaks):
+        if eligible[i]:
             peaks.append(int(i))
+            # Exclude only closer peaks; exactly one gap away is allowed.
+            eligible[i - gap + 1 : i + gap] = False
     starts = [p * HOP + 8192 / rate / 2 for p in sorted(peaks)]
     if bpm and 30 <= bpm <= 300:
         bar = 60 / bpm * max(1, int(beats))
