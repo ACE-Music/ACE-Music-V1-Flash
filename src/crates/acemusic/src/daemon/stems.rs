@@ -1101,6 +1101,7 @@ mod tests {
             "stems/bass/audio.m4a",
             "stems/bass/audio.wav",
             "stems/bass/audio.opus",
+            "stems/bass/audio.ogg",
             "stems/references",
             "stems/save",
             "stems/vocals/notes",

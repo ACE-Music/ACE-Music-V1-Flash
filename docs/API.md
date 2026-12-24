@@ -312,7 +312,7 @@ Other events may appear; ignore the ones you do not know. The length of the audi
 
 ## Get the audio
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg`
 
 The song as a file: 48 kHz stereo, loudness-matched to −16 LUFS. It works for a finished song and for a paused or stopped one, which gives what was generated. A song with no audio yet answers 400. `/m4a` is AAC and needs FFmpeg, except on a Mac.
 
@@ -322,7 +322,7 @@ curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 
 ### `GET /api/export/formats`
 
-The download formats of this computer: `formats`, a list with `id` (`flac`, `mp3`, `wav`, `m4a`, `opus`), `media` (the content type), `available` and `reason`, which says what is missing when `available` is `false` and is `null` otherwise.
+The download formats of this computer: `formats`, a list with `id` (`flac`, `mp3`, `wav`, `m4a`, `opus`, `ogg`), `media` (the content type), `available` and `reason`, which says what is missing when `available` is `false` and is `null` otherwise.
 
 ### `POST /api/archives` and `GET /api/archives/{name}`
 
@@ -464,7 +464,7 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 | Request | What it does |
 | --- | --- |
 | `GET …/stems/{name}.opus` | The stored track, Opus at `scale` |
-| `GET …/stems/{name}/audio.{format}` | The track at the song's level in a download format: `flac`, `mp3`, `wav`, `m4a` (AAC) or `opus` |
+| `GET …/stems/{name}/audio.{format}` | The track at the song's level in a download format: `flac`, `mp3`, `wav`, `m4a` (AAC), `opus` or `ogg` (Vorbis) |
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | Transcribes the track to MIDI with an audio.cpp model from `tools.midi`. `{name}` `mix` transcribes the whole song. Returns the running state; poll the GET until `job.status` changes |
 | `GET …/stems/{name}/notes` | The kept transcription: `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, MIDI pitch, velocity]` in seconds) |
 | `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |

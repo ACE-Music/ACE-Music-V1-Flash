@@ -24,8 +24,8 @@ impl Client<'_> {
         } else {
             kind
         };
-        if !["flac", "mp3", "wav", "m4a", "opus"].contains(&kind.as_str()) {
-            bail!("Unknown audio format '{kind}': use flac, mp3, wav, m4a or opus");
+        if !["flac", "mp3", "wav", "m4a", "opus", "ogg"].contains(&kind.as_str()) {
+            bail!("Unknown audio format '{kind}': use flac, mp3, wav, m4a, opus or ogg");
         }
         if let Some(output) = self.option("output") {
             return Ok((output.into(), kind));

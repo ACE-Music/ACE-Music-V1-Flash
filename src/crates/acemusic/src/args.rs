@@ -47,7 +47,7 @@ fn audio(command: Command) -> Command {
                 "format",
                 "Audio format; defaults to output extension, otherwise flac",
             )
-            .value_parser(["flac", "mp3", "wav", "m4a", "opus"]),
+            .value_parser(["flac", "mp3", "wav", "m4a", "opus", "ogg"]),
         )
 }
 
@@ -477,7 +477,7 @@ pub fn parser() -> Command {
         .subcommand(client("separate", "Split a library song into stems with an audio.cpp separation model").arg(song(true))
             .arg(text("model", "Installed separation model ID; see --list"))
             .arg(text("output", "Folder for one file per stem").short('o'))
-            .arg(text("format", "Stem file format with -o (default flac)").value_parser(["flac", "mp3", "wav", "m4a", "opus"]))
+            .arg(text("format", "Stem file format with -o (default flac)").value_parser(["flac", "mp3", "wav", "m4a", "opus", "ogg"]))
             .arg(flag("again", "Separate again even if this song already has stems from the model"))
             .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "format", "again"]))
             .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "format", "again", "list"]))

@@ -3121,7 +3121,7 @@ $("download-format").addEventListener("change",(event)=>{
 {
   let saved=null;
   try { saved=localStorage.getItem("download-format"); } catch (error) {}
-  setDownloadFormat(["flac","mp3","wav","m4a","opus"].includes(saved) ? saved : "flac");
+  setDownloadFormat(["flac","mp3","wav","m4a","opus","ogg"].includes(saved) ? saved : "flac");
   // AAC needs an encoder this computer may not have; say why instead of failing on download.
   fetch("/api/export/formats").then((r)=>r.ok ? r.json() : null).then((reply)=>{
     for (const format of reply?.formats || []) {
