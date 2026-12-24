@@ -16,13 +16,11 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 def features(audio, rate=RATE):
     """Log band energies and a chroma per frame, standardized per dimension."""
-    mono = np.asarray(audio, dtype="float32")
-    if mono.ndim == 2:
-        mono = mono.mean(axis=1)
+    audio = np.asarray(audio)
     size, hop = 8192, int(rate * HOP)
-    if len(mono) < size:
+    if len(audio) < size:
         return np.zeros((0, 44), dtype="float32")
-    frames = np.lib.stride_tricks.sliding_window_view(mono, size)[::hop]
+    frames = np.lib.stride_tricks.sliding_window_view(audio, size, axis=0)[::hop]
     window = np.hanning(size).astype("float32")
     frequencies = np.fft.rfftfreq(size, 1 / rate)
     edges = np.geomspace(40, min(16000, rate / 2 - 1), 33)
@@ -32,7 +30,10 @@ def features(audio, rate=RATE):
     pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
     rows = []
     for start in range(0, len(frames), 256):
-        power = np.abs(np.fft.rfft(frames[start : start + 256] * window, axis=1)) ** 2
+        # Downmix only samples used by this batch, not the entire recording.
+        block = frames[start : start + 256].astype(np.float32, copy=False)
+        mono = block.mean(axis=1) if block.ndim == 3 else block
+        power = np.abs(np.fft.rfft(mono * window, axis=1)) ** 2
         bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
         chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
