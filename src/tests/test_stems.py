@@ -158,6 +158,21 @@ class SectionAnalysisTest(unittest.TestCase):
         self.assertEqual([round(marker["start"]) for marker in markers], [0, 8, 16, 24, 56])
 
 
+    def test_novelty_workspace_stays_below_one_dense_matrix(self):
+        import tracemalloc
+
+        if tracemalloc.is_tracing():
+            self.skipTest("an external profiler owns tracemalloc")
+        data = np.ones((2048, 44), dtype=np.float32)
+        tracemalloc.start()
+        try:
+            stems.novelty(data, 16)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, len(data) ** 2 * data.itemsize)
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
