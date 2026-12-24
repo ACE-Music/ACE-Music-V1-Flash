@@ -192,7 +192,7 @@ acemusic service start --model ace-step-1.5
 
 翻唱时，把曲库里的歌拖到「参考歌曲」，或运行 `acemusic run "jazz" --cover song.wav`。ACE-Step 1.5 直接从原曲提取 5 Hz 音乐码，跳过 LM，无需转谱。Flash 和 YuE2 跟随原曲的 ABC 乐谱。如果原曲没有乐谱，可在安装向导中选装 SheetSage2 转谱。ACE-Step 1.0 暂不支持翻唱。
 
-ACE-Step 1.5 可在创作页打开流式试听。CLI 默认流式，使用 `--whole-song` 可改为整曲解码。短歌可能只有一包。1.5 选择 `--staged` 后会先生成全部音乐码，再加载 DiT 分窗解码。
+ACE-Step 1.5 可在创作页打开流式试听。CLI 默认流式，使用 `--whole-song` 可改为整曲解码。流式的每个窗口都要花整首歌的 DiT 时间，所以流式建议配 Turbo；在 Mac 上用 SFT 时，整曲解码反而更快。短歌可能只有一包。1.5 选择 `--staged` 后会先生成全部音乐码，再加载 DiT 分窗解码。
 
 **ACE-Step 1.0（可选）**
 

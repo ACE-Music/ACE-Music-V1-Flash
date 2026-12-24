@@ -81,13 +81,15 @@ class NativeMathTest(unittest.TestCase):
 
             def predict(state, src, condition, t):
                 # Use different velocities in each window to make a missing lock observable.
-                delta = mx.ones_like(state) * (1 if state.shape[1] == 350 else 2)
+                # Only the first has silence after its codes.
+                delta = mx.ones_like(state) * (1 if mx.any(src).item() else 2)
                 return delta if turbo else mx.concatenate([delta, mx.zeros_like(delta)])
 
             pipe = SimpleNamespace(
                 condition=lambda request: None,
                 velocity=predict,
                 unpack=lambda codes: mx.zeros((1, len(codes) * 5, 64)),
+                w={"silence_latent": mx.ones((1, 15000, 64))},
                 vae=SimpleNamespace(decode=lambda latent: latent),
             )
             params = dict(num_inference_steps=3, guidance_scale=1 if turbo else 7, shift=3)

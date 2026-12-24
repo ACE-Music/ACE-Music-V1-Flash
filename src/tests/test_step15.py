@@ -190,10 +190,11 @@ class Step15CodesTest(unittest.TestCase):
             stuck = 2
             self.assertEqual(adapter.sample_codes(session, [1, 2], None), fresh[2])
             self.assertEqual(runs[2][1:], (0, 600, 1.0))
-            # Audio that already played cannot be taken back.
+            # Audio that already played cannot be taken back, so a streamed song is written
+            # at the temperature that keeps out of loops from the start.
             runs.clear()
             self.assertEqual(adapter.sample_codes(session, [1, 2], Mock())[-1], 5)
-            self.assertEqual(len(runs), 1)
+            self.assertEqual([run[1:] for run in runs], [(0, 600, 1.0)])
 
     def test_community_vae_requires_an_explicit_selection_and_complete_weights(self):
         from acemusic.backend.step15.audio import vae_path
