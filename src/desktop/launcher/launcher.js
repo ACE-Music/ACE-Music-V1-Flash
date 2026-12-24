@@ -14,6 +14,10 @@ const PRECISIONS = ['bf16', 'int8', 'int4', 'fp8', 'mxfp8'];
 // A number and its unit keep their order inside right-to-left text.
 const ordered = (text) => (document.documentElement.dir === 'rtl' ? `\u2066${text}\u2069` : text);
 const gib = (bytes) => bytes / 2 ** 30;
+function decimal(value, digits) {
+  const text = value.toFixed(digits);
+  return language === 'de' ? text.replace('.', ',') : text;
+}
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -272,11 +276,11 @@ function showHardware() {
       const used = gib(gpu.total_bytes - gpu.free_bytes);
       $('vram').hidden = false;
       $('vram-used').style.width = `${Math.min(100, (used / total) * 100)}%`;
-      $('vram-used-text').textContent = t('hardware.used', { used: used.toFixed(1) });
-      $('vram-free-text').textContent = t('hardware.free', { free: gib(gpu.free_bytes).toFixed(1) });
-      if (used > 2) note(notes, t('other.programs', { used: used.toFixed(1) }), 'warning');
+      $('vram-used-text').textContent = t('hardware.used', { used: decimal(used, 1) });
+      $('vram-free-text').textContent = t('hardware.free', { free: decimal(gib(gpu.free_bytes), 1) });
+      if (used > 2) note(notes, t('other.programs', { used: decimal(used, 1) }), 'warning');
     }
-    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), ordered(`${total.toFixed(1)} GiB`));
+    fact(facts, t(hardware.unified_memory ? 'hardware.unified' : 'hardware.vram'), ordered(`${decimal(total, 1)} GiB`));
     if (gpu.driver) fact(facts, t('hardware.driver'), gpu.driver);
   }
   hardware.gpus.slice(1).forEach((other) =>
@@ -707,7 +711,7 @@ function familyCard(family, active) {
   const badges = element('span', 'badges');
   names.append(title, badges);
   head.append(mark, names, check);
-  const description = element('span', 'tile-description', family.description);
+  const description = element('span', 'tile-description');
   const tags = element('span', 'tags');
   const stats = element('span', 'stats figures');
   const menu = element('select');
@@ -726,17 +730,22 @@ function familyCard(family, active) {
   const first = variants[0][1];
   for (const [id, card] of variants) {
     const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
-    menu.append(new Option(variant + (card.size ? ' · ' + amount(card.size) : ''), id));
+    menu.append(new Option(variant, id));
     modelNames[id] = card.label + (picture ? ' · sd.cpp' : ' · audio.cpp');
   }
   let picked = false;
   function updatePackage() {
+    variants.forEach(([, item], index) => {
+      const option = menu.options[index];
+      option.label = option.text + (item.size ? ' · ' + amount(item.size) : '');
+    });
     // The size that is here already, until another one is asked for.
     if (!picked && !check.checked && !downloaded(menu.value)) {
       const here = variants.find(([id]) => downloaded(id));
       if (here) menu.value = here[0];
     }
     const card = variants.find(([id]) => id === menu.value)[1];
+    description.textContent = picture ? pictureDescription(family.description, language) : family.description;
     if (absent) tile.title = pictureProblem();
     check.id = menu.value;
     check.setAttribute('aria-label', family.title);
@@ -841,6 +850,7 @@ function catalogText() {
   for (const family of families) {
     family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo, c.license]),
       drawsPictures(family) ? 'sd.cpp stable-diffusion.cpp' : 'audio.cpp',
+      drawsPictures(family) && language === 'de' ? pictureDescription(family.description, language) : '',
       ...family.uses.map(use => t('models.use.' + use)), ...family.caps.map(cap => t('models.cap.' + cap)),
       ...family.langs.map(languageName)].join(' ').toLowerCase();
   }
@@ -1084,7 +1094,7 @@ const downloadRequest = () => ({
 });
 
 // Sizes as people read them: megabytes until there is a gigabyte.
-const amount = (bytes) => ordered(bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${gib(bytes).toFixed(2)} GiB`);
+const amount = (bytes) => ordered(bytes < 2 ** 30 ? `${Math.round(bytes / 2 ** 20)} MiB` : `${decimal(gib(bytes), 2)} GiB`);
 
 // The download card stands below the whole library. While the chosen models still have to be
 // fetched, the bar at the bottom offers that download in the place of Start.
@@ -1191,9 +1201,9 @@ function downloadMessage(progress) {
   const [then, before] = marks[0];
   const rate = now > then ? ((progress.bytes_done - before) * 1000) / (now - then) : 0;
   const values = {
-    percent: ((100 * progress.bytes_done) / progress.bytes).toFixed(1),
+    percent: decimal((100 * progress.bytes_done) / progress.bytes, 1),
     done: amount(progress.bytes_done), total: amount(progress.bytes),
-    rate: `${(rate / 2 ** 20).toFixed(1)} MiB/s`, file: progress.file, retries: progress.retries,
+    rate: `${decimal(rate / 2 ** 20, 1)} MiB/s`, file: progress.file, retries: progress.retries,
   };
   if (progress.retries) return t('download.retrying', values);
   return t(progress.checking ? 'download.checking' : 'download.progress', values);

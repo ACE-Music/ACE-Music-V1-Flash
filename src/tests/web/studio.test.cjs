@@ -95,7 +95,7 @@ test('the Studio page ships its controls and every string in all languages', () 
     .map((m) => m[1]).concat([...html.matchAll(/(?:data-i18n="|:)(studio\.[\w.]+)/g)].map((m) => m[1])));
   const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
   for (const key of used) {
-    assert.equal(catalogs.split(`"${key}":`).length - 1, 10, key);
+    assert.equal(catalogs.split(`"${key}":`).length - 1, 11, key);
   }
 });
 
@@ -184,7 +184,7 @@ test('progress shows chunks done, and a time left only once some work is timed',
   assert.equal(clock(0), '0:00');
 });
 
-test('a missing engine or model is named, with an install action, in all ten languages', async () => {
+test('a missing engine or model is named, with an install action, in all eleven languages', async () => {
   const { readiness, readinessKey, modelLabel, MENU_REASONS } = await load();
   const runs = { family: 'htdemucs', available: true, reason: null };
   const noEngine = { family: 'htdemucs', available: false, reason: 'engine' };
@@ -215,8 +215,8 @@ test('a missing engine or model is named, with an install action, in all ten lan
   const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
   for (const key of keys) {
     const values = [...catalogs.matchAll(new RegExp(`"${key.replace('.', '\\.')}": ("(?:[^"\\\\]|\\\\.)*")`, 'g'))].map((m) => JSON.parse(m[1]));
-    assert.equal(values.length, 10, key);
-    // zh and en are in i18n.js, in that order; the other eight are translations of the English.
+    assert.equal(values.length, 11, key);
+    // zh and en are in i18n.js, in that order; the other nine are translations of the English.
     const english = values[1];
     assert.ok(values.filter((value) => value === english).length === 1, `${key} is translated in every language`);
   }
@@ -245,7 +245,7 @@ test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with
   for (const key of ['studio.slow', 'studio.slow_about', 'studio.voice_reference_lyrics_hint']) {
     const found = (fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8'))
       .split(`"${key}":`).length - 1;
-    assert.equal(found, 10, `${key} in all ten languages`);
+    assert.equal(found, 11, `${key} in all eleven languages`);
   }
 });
 

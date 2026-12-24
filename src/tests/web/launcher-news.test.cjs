@@ -50,11 +50,11 @@ for (const [button, next] of [['news-continue', 'begin_setup'], ['news-setup', '
   });
 }
 
-test('the news and the setup failure are written in all ten languages', () => {
+test('the news and the setup failure are written in all eleven languages', () => {
   const text = read('strings.js') + read('translations.js');
   const keys = ['title', 'lead', 'hint', 'setup'].concat(['spin', 'video', 'artwork', 'archive'].flatMap((item) => [`${item}.title`, `${item}.text`])).map((key) => `news.${key}`);
   for (const key of [...keys, 'download.error.setup']) {
     const values = [...text.matchAll(new RegExp(`"${key.replaceAll('.', '\\.')}": (".*"),`, 'g'))].map((match) => JSON.parse(match[1]));
-    assert.equal(new Set(values).size, 10, key);
+    assert.equal(new Set(values).size, 11, key);
   }
 });

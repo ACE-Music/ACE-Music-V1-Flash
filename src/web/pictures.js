@@ -46,7 +46,7 @@ export function offered(models, query = "") {
   const likes = ([model]) => model.ranking?.likes || 0;
   return [...families.values()].filter((list) => {
     const [model] = list;
-    const text = [model.title, model.description, model.license, ...model.tags, ...list.map((item) => item.id)].join(" ").toLowerCase();
+    const text = [model.title, model.description, language === "de" ? pictureDescription(model.description, language) : "", model.license, ...model.tags, ...list.map((item) => item.id)].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   }).sort((a, b) => Boolean(b[0].recommended) - Boolean(a[0].recommended) || likes(b) - likes(a));
 }
@@ -301,7 +301,7 @@ export class Pictures {
     name.textContent = model.title;
     if (model.recommended) name.append(Object.assign(document.createElement("em"), {textContent: t("pictures.recommended")}));
     Object.assign(page, {href: model.page, target: "_blank", rel: "noreferrer", dir: "ltr", textContent: model.license});
-    facts.append(Object.assign(document.createElement("bdi"), {textContent: model.description}), " · ", size(model.size), " · ", page);
+    facts.append(Object.assign(document.createElement("bdi"), {textContent: model.own ? model.description : pictureDescription(model.description, language)}), " · ", size(model.size), " · ", page);
     if (chosen && model.terms) facts.append(Object.assign(document.createElement("span"), {textContent: t(`pictures.terms.${model.terms}`)}));
     text.append(name, facts);
     row.append(choice, text);

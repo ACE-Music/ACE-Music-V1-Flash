@@ -2744,6 +2744,21 @@ export function serverText(message) {
 
 Object.assign(TEXT, translations);
 for (const [locale, labels] of Object.entries({
+  "de": {
+    "plan.required": "Gib eine Beschreibung für den Plan ein oder deaktiviere das Ersetzen der ursprünglichen Beschreibung.",
+    "plan.edit": "Plan bearbeiten",
+    "plan.preview": "Planvorschau",
+    "plan.clear": "Plan leeren",
+    "plan.hint": "Die Vorschau speichert den Plan ohne Audio in deiner Bibliothek. Bearbeite ihn und klicke dann auf „Generieren“, um den Song zu erstellen.",
+    "plan.prompt": "In den nächsten Schritten diese Beschreibung anstelle der ursprünglichen verwenden",
+    "inputs.lora": "Lade zuerst die passende LoRA „{name}“ mit der Stärke {scale}.",
+    "inputs.remove_lora": "Diese Datei enthält keine LoRA-Angabe. Entlade zuerst die aktive LoRA.",
+    "inputs.import": "Eingaben aus JSON importieren",
+    "inputs.export": "Eingaben als JSON exportieren",
+    "inputs.invalid": "Die Datei mit den Eingaben für die Generierung ist ungültig oder wird nicht unterstützt.",
+    "inputs.direct_only": "Unterstützt werden nur Originalsongs aus Flash ohne Referenzaudio oder vorgegebene Partitur.",
+    "inputs.imported": "Die Eingaben wurden in „Komponieren“ geladen. Laufzeiteinstellungen wie die Präzision bleiben unverändert."
+  },
   "zh": {
     "plan.required": "请填写 Plan 描述，或关闭替换提示词。",
     "plan.edit": "编辑 Plan",
