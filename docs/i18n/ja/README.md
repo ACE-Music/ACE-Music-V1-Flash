@@ -169,7 +169,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 | `acemusic examples` | 30 言語、200 件のプロンプト例を表示します。`run --example ID` で使用できます |
 | `acemusic list` / `show SONG` | ライブラリの一覧と、1 曲の計画、歌詞、楽譜を表示します |
 | `acemusic retake SONG --at 30` | 最初の 30 秒を残して、残りを生成し直します |
-| `acemusic export SONG -o song.mp3` | 曲を FLAC、MP3、WAV、AAC（`.m4a`）、Opus 形式で保存します |
+| `acemusic export SONG -o song.mp3` | 曲を FLAC、MP3、WAV、AAC（`.m4a`）、Opus、Ogg Vorbis（`.ogg`）形式で保存します |
 | `acemusic separate SONG -o stems/` | インストール済みの audio.cpp モデルで曲をステムに分けます |
 | `acemusic picture SONG` | インストール済みの画像モデルで曲のアートワークを描きます |
 | `acemusic service start` / `stop` | バックグラウンドでモデルを読み込むか、解放します |

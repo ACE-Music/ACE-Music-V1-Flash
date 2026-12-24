@@ -327,7 +327,7 @@ Web ページは、`format` が `acemusic-generation-inputs`、`version` が 1 �
 
 ## オーディオを取得する
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg`
 
 曲を 48 kHz ステレオのファイルとして取得します。ラウドネスは −16 LUFS に調整されます。完了した曲のほか、一時停止または停止した曲でも使え、その時点までに生成した内容を取得できます。オーディオがまだない曲にはステータス 400 が返ります。`/m4a` は AAC で、FFmpeg が必要です（Mac では不要）。
 
@@ -337,7 +337,7 @@ curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 
 ### `GET /api/export/formats`
 
-このコンピューターで使えるダウンロード形式を返します。`formats` はリストで、各項目に `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`）、`media`（コンテンツタイプ）、`available`、`reason` があります。`reason` は、`available` が `false` のときに足りないものを示し、それ以外では `null` です。
+このコンピューターで使えるダウンロード形式を返します。`formats` はリストで、各項目に `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`、`ogg`）、`media`（コンテンツタイプ）、`available`、`reason` があります。`reason` は、`available` が `false` のときに足りないものを示し、それ以外では `null` です。
 
 <a id="post-apiarchives-and-get-apiarchivesname"></a>
 
@@ -490,7 +490,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | リクエスト | 機能 |
 | --- | --- |
 | `GET …/stems/{name}.opus` | 保存されたトラック。`scale` で保存された Opus |
-| `GET …/stems/{name}/audio.{format}` | 曲のレベルに戻したトラックをダウンロード形式で返します：`flac`、`mp3`、`wav`、`m4a`（AAC）、`opus` |
+| `GET …/stems/{name}/audio.{format}` | 曲のレベルに戻したトラックをダウンロード形式で返します：`flac`、`mp3`、`wav`、`m4a`（AAC）、`opus`、`ogg`（Vorbis） |
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | `tools.midi` の audio.cpp モデルでトラックを MIDI に採譜します。`{name}` が `mix` なら曲全体を採譜します。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
 | `GET …/stems/{name}/notes` | 保存された採譜結果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`、秒単位の `[start, end, MIDI pitch, velocity]` である `notes`） |
 | `GET …/stems/{name}/notes.mid` | 同じ採譜結果の標準 MIDI ファイル |

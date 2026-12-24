@@ -58,7 +58,7 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | 音频输出位置 | 命令 |
 | --- | --- |
 | 文件 | `acemusic run "…" -o song.flac` |
-| 其他格式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`，或 `--format mp3` |
+| 其他格式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`、`-o song.ogg`（Vorbis），或 `--format mp3` |
 | 管道或重定向 | `acemusic run "…" > song.flac`，或 `-o -` |
 | 当前文件夹 | 在终端中运行 `run` 时不加 `-o`，会将歌曲保存为以标题命名的 FLAC 文件 |
 
@@ -184,7 +184,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` 将曲库中的歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）或 Opus 文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。除 Mac 外，AAC 需要 FFmpeg。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
+`export` 将曲库中的歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）、Opus 或 Ogg Vorbis（`.ogg`）文件，音频为 48 kHz 立体声，响度统一到 −16 LUFS。默认根据文件扩展名确定格式，也可用 `--format` 指定。除 Mac 外，AAC 需要 FFmpeg。已停止生成的歌曲同样可以导出，文件中包含已生成的部分。
 
 <a id="scores"></a>
 

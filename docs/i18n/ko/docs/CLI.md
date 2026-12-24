@@ -58,7 +58,7 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | 오디오 저장 위치 | 명령 |
 | --- | --- |
 | 파일 | `acemusic run "…" -o song.flac` |
-| 다른 형식 | `-o song.mp3`, `-o song.wav`, `-o song.m4a`(AAC), `-o song.opus` 또는 `--format mp3` |
+| 다른 형식 | `-o song.mp3`, `-o song.wav`, `-o song.m4a`(AAC), `-o song.opus`, `-o song.ogg`(Vorbis) 또는 `--format mp3` |
 | 파이프 또는 리디렉션 | `acemusic run "…" > song.flac` 또는 `-o -` |
 | 현재 폴더 | 터미널에서 `-o` 없이 `run`을 실행하면 곡 제목을 이름으로 한 FLAC 파일로 저장합니다. |
 
@@ -184,7 +184,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export`는 라이브러리의 곡을 FLAC, MP3, WAV, AAC(`.m4a`) 또는 Opus로 저장합니다. 오디오는 48 kHz 스테레오이며 라우드니스는 −16 LUFS로 맞춥니다. `--format`을 지정하지 않으면 파일 확장자에 따라 형식이 결정됩니다. AAC에는 FFmpeg가 필요하지만 Mac에서는 없어도 됩니다. 생성이 중지된 곡도 내보낼 수 있으며, 그때까지 생성된 부분이 파일에 저장됩니다.
+`export`는 라이브러리의 곡을 FLAC, MP3, WAV, AAC(`.m4a`), Opus 또는 Ogg Vorbis(`.ogg`)로 저장합니다. 오디오는 48 kHz 스테레오이며 라우드니스는 −16 LUFS로 맞춥니다. `--format`을 지정하지 않으면 파일 확장자에 따라 형식이 결정됩니다. AAC에는 FFmpeg가 필요하지만 Mac에서는 없어도 됩니다. 생성이 중지된 곡도 내보낼 수 있으며, 그때까지 생성된 부분이 파일에 저장됩니다.
 
 <a id="scores"></a>
 
