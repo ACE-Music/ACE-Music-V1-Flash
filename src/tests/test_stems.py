@@ -115,6 +115,20 @@ class SectionAnalysisTest(unittest.TestCase):
                 np.testing.assert_allclose(curve, self.dense_novelty(data, half), rtol=2e-6, atol=2e-6)
 
 
+    def test_section_markers_match_dense_reference(self):
+        # Repeated material, a silent passage and changes off the bar grid.
+        rng = np.random.default_rng(83)
+        a, b = rng.standard_normal((2, 44), dtype=np.float32)
+        data = np.repeat([a, b, np.zeros_like(a), a, b], [81, 90, 47, 83, 91], axis=0)
+        with patch.object(stems, "features", return_value=data):
+            for bpm in (None, 113):
+                audio = range(len(data) * 12000)
+                with patch.object(stems, "novelty", self.dense_novelty):
+                    expected = stems.sections(audio, bpm=bpm)
+                self.assertGreater(len(expected), 2)
+                self.assertEqual(stems.sections(audio, bpm=bpm), expected)
+
+
 class StoredStemsTest(unittest.TestCase):
     def test_loud_stems_share_one_scale_and_read_back_at_the_song_level(self):
         t = np.arange(48000) / 48000
