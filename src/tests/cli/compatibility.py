@@ -240,7 +240,8 @@ class Compatibility(unittest.TestCase):
         (self.folder / "原曲.flac").write_bytes(AUDIO)
         self.golden = GOLDEN / f"Compatibility.{self._testMethodName}.json"
         self.calls = 0
-        self.reference = json.loads(self.golden.read_text())
+        # A test of later commands, which the original did not have, states its expectations itself.
+        self.reference = json.loads(self.golden.read_text()) if self.golden.exists() else []
 
     def invoke(self, args, data=b"", setup=None, env=None):
         fixture = Fixture()
@@ -437,6 +438,33 @@ class Compatibility(unittest.TestCase):
             setup=lambda f: setattr(f, "status", "stopped"),
             expected=1,
         )
+
+    def test_replacing_a_section_and_variation_strength(self):
+        for args, body in (
+            (["replace", "--from", "28.5", "--to", "33", "--lyrics-file", "lyrics.txt"], dict(seconds=28.5, until=33)),
+            (["replace", "--from", "46", "--to", "46", "--length", "8"], dict(seconds=46, until=46, length=8)),
+            (["replace", "--from", "30", "--to", "46", "--length", "0"], dict(seconds=30, until=46, length=0)),
+            (["retake", "--at", "12", "--description", "Jazz"], dict(seconds=12, caption="Jazz")),
+            (["rerender", "--strength", "0.3"], dict(rerender=True, strength=0.3)),
+        ):
+            with self.subTest(args):
+                result, writes = self.invoke([args[0], FIRST, *args[1:], "--seed", "43", "-o", "song.flac", "--json"], b"")
+                self.assertEqual(result.returncode, 0, result.stderr.decode())
+                sent = next(body for route, body in writes if route.endswith("/retake"))
+                self.assertEqual("lyrics" in sent, "--lyrics-file" in args)
+                sent.pop("lyrics", None)
+                self.assertEqual(sent, {**body, "seed": 43})
+        for args, message in (
+            (["replace", "--from", "5", "--to", "2"], b"ends before it starts"),
+            (["replace", "--from", "0", "--to", "0", "--length", "8"], b"needs some of the song before it"),
+            (["replace", "--from", "nan", "--to", "2"], b"zero or more seconds"),
+            (["rerender", "--strength", "0"], b"above 0"),
+        ):
+            with self.subTest(args):
+                result, writes = self.invoke([args[0], FIRST, *args[1:]], b"")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(writes)
 
     def test_prompts_upload_edit_and_transcription(self):
         for args in (

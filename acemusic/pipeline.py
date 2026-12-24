@@ -13,7 +13,8 @@ import numpy as np
 from .backend.audio_ipc import ShmBufferPool, fused_supported, shm_supported
 from .host.logging_setup import get_logger
 from .process import Worker
-from .session import Session
+from .section import FILE as SECTION_FILE, join, render_plan, soften
+from .session import SOURCE_FILE, Session
 from .timeline import CODEC_TAIL, CONTEXT, FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
 
 log = get_logger("pipeline")
@@ -22,6 +23,12 @@ log = get_logger("pipeline")
 def report_music(session, *, finished=False):
     state = session.state or {}
     count = len(state.get("music_tokens") or ())
+    section = state.get("section")
+    if section:
+        # Only the new part is written; the kept music behind it is not counted.
+        if not finished:
+            session._report_progress("music", count - section["start"], section["frames"])
+        return
     if count and not session.timeline.committed:
         seconds = (state.get("condition") or {}).get("duration_seconds") or session.options.get("duration")
         target = int(seconds * FRAME_RATE) if seconds else None
@@ -244,7 +251,15 @@ class Pipeline:
         if not session.options["music"] or not state.get("condition"):
             return
         timeline = session.timeline
-        if not session.options.get("streaming", True) and not len(timeline.latent) and not timeline.retake:
+        if state.get("section"):
+            # The kept music behind a section conditions its audio, so no window can start early.
+            if closed and state.get("lm_complete") and not session.cancelled.is_set():
+                if collect_condition is not None:
+                    collect_condition()
+                self.render_section(session)
+            return
+        fresh = not len(timeline.latent) and not timeline.retake and not timeline.committed
+        if fresh and not session.options.get("streaming", True):
             if closed and state["music_tokens"] and not session.cancelled.is_set():
                 self.render_whole(session, collect_condition)
             return
@@ -253,6 +268,7 @@ class Pipeline:
             window = session.timeline.next_window(len(state["music_tokens"]), closed)
             if not window:
                 if closed:
+                    self.drop_variation(session)
                     # A live Retake snapshots both the committed cursor and the PCM under this lock.
                     with session.lock:
                         session.append(*session.timeline.finish())
@@ -274,6 +290,91 @@ class Pipeline:
             finally:
                 if hold:
                     lm.send({"control": "resume"})
+
+    @staticmethod
+    def variation(session: Session, start: int, end: int) -> dict:
+        """Request fields that start frames ``[start, end)`` from the source song's latent."""
+        strength = session.state.get("variation_strength")
+        if strength is None:
+            return {}
+        path = session.directory / "variation-window.npy"
+        source = np.load(session.directory / SOURCE_FILE, mmap_mode="r", allow_pickle=False)[start:end]
+        np.save(path, source, allow_pickle=False)
+        return {"base": str(path), "strength": strength}
+
+    @staticmethod
+    def drop_variation(session: Session):
+        """The source's latent is only needed until the song is rendered."""
+        if session.state.pop("variation_strength", None) is not None:
+            for name in (SOURCE_FILE, "variation-window.npy"):
+                (session.directory / name).unlink(missing_ok=True)
+
+    def render_section(self, session: Session):
+        """Render a replaced section in one pass between the kept audio before and after it."""
+        state, work, timeline = session.state, session.directory, session.timeline
+        section, seed = state["section"], session.options["seed"]
+        path = work / SECTION_FILE
+        with np.load(path, allow_pickle=False) as saved:
+            files = {name: saved[name] for name in saved.files}
+        start, frames = section["start"], section["frames"]
+        after = files["latent"]
+        if section["before"] or section["after"] or frames:
+            plan = render_plan(section, timeline.latent, after)
+            begin, end = plan["begin"], plan["end"]
+            names = ("overlap.npy", "tail.npy", "window.npy", "decoded.npy")
+            ref, tail, latent, pcm = (str(work / name) for name in names)
+            np.save(ref, plan["reference"], allow_pickle=False)
+            np.save(tail, plan["tail"], allow_pickle=False)
+            dit = self.call_audio(
+                "dit",
+                dict(
+                    music_tokens=state["music_tokens"][begin:end],
+                    condition=state["condition"],
+                    seed=seed,
+                    reference=ref,
+                    redo=section["before"],
+                    tail=tail,
+                    tail_redo=section["after"],
+                    out=latent,
+                    sampler=session.options["sampler"],
+                    steps=session.options.get("steps"),
+                    cfg_scale=session.options.get("cfg_scale"),
+                    full_context=True,
+                ),
+            )
+            session.emit("dit", start=begin, end=end, locked=start - begin, redo=section["before"], **dit)
+            if session.cancelled.is_set():
+                return
+            self.workers["decoder"].wait_ready()
+            decoded = self.call_audio(
+                "decoder", dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
+            )
+            session.emit("decoder", start=begin, end=end, **decoded)
+            log.info(
+                "section {}-{}: {} frames rendered in {:.2f} s, decoded in {:.2f} s",
+                start, start + frames, end - begin, dit.get("seconds", 0.0), decoded.get("seconds", 0.0),
+            )  # fmt: skip
+            if session.cancelled.is_set():
+                return
+            rendered = np.load(latent, allow_pickle=False)
+            audio = join(section, np.load(pcm, allow_pickle=False), begin, files)
+            if not np.isfinite(rendered).all() or not np.isfinite(audio).all():
+                raise ValueError("non-finite latent or PCM")
+            joined = (timeline.latent[:begin], rendered, after[len(plan["tail"]) :])
+        else:
+            audio = np.empty((0, 2), np.float32)
+            joined = (timeline.latent, after)
+        rest = files["rest"] if start or frames else soften(files["rest"], start=True)
+        with session.lock:
+            session.append(timeline.committed, audio)
+            timeline.committed += len(audio)
+            session.append(timeline.committed, rest, retained=True)
+            timeline.committed += len(rest)
+            timeline.latent = np.concatenate(joined).astype(np.float32, copy=False)
+            timeline.validate_latent()
+            del state["section"]
+        path.unlink()
+        (work / "tail.npy").unlink(missing_ok=True)
 
     def render_window(self, session: Session, window):
         """Denoise and decode one window, then accept it into the timeline."""
@@ -301,6 +402,7 @@ class Pipeline:
                 sampler=session.options["sampler"],
                 steps=session.options.get("steps"),
                 cfg_scale=session.options.get("cfg_scale"),
+                **self.variation(session, window.start, window.end),
                 hissyfilter=session.options.get("hissyfilter"),
             ),
         )
@@ -394,6 +496,7 @@ class Pipeline:
             sampler=session.options["sampler"],
             steps=session.options.get("steps"),
             cfg_scale=session.options.get("cfg_scale"),
+            **self.variation(session, window.start, window.end),
             hissyfilter=session.options.get("hissyfilter"),
         )
         shm_inputs = (("shm_ref", "ref", ref_array, "reference", ref),)
@@ -543,6 +646,7 @@ class Pipeline:
                     cfg_scale=session.options.get("cfg_scale"),
                     hissyfilter=session.options.get("hissyfilter"),
                     full_context=True,
+                    **self.variation(session, 0, frames),
                     fused_decode=True,
                     pcm_start=0,
                 ),
@@ -574,6 +678,7 @@ class Pipeline:
                 session.timeline.validate_latent()
                 session.append(0, audio)
                 session.timeline.committed = len(audio)
+                self.drop_variation(session)
             return
         np.save(ref, empty_ref, allow_pickle=False)
         dit = self.call_audio(
@@ -590,6 +695,7 @@ class Pipeline:
                 cfg_scale=session.options.get("cfg_scale"),
                 hissyfilter=session.options.get("hissyfilter"),
                 full_context=True,
+                **self.variation(session, 0, frames),
             ),
         )
         session.emit("dit", start=0, end=frames, locked=0, redo=0, **dit)
@@ -616,6 +722,7 @@ class Pipeline:
             session.timeline.validate_latent()
             session.append(0, audio)
             session.timeline.committed = len(audio)
+            self.drop_variation(session)
 
     def run_group(self, sessions):
         """Several new songs at once. The language model decodes their stages together (its

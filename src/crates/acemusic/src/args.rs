@@ -336,6 +336,14 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::Value::Object(values))
 }
 
+/// Text for the parts of a song a new version still has to make.
+fn new_text(command: Command) -> Command {
+    lyrics(command).arg(text(
+        "description",
+        "New description for the music to be made; default: the song's",
+    ))
+}
+
 fn hissyfilter() -> Arg {
     text(
         "hissyfilter",
@@ -537,15 +545,24 @@ pub fn parser() -> Command {
         .subcommand(client("pause", "Pause a generation from another terminal or script; keep models loaded").arg(song(false)))
         .subcommand(client("stop", "Stop a song; keep models loaded (use service stop to exit the service)").arg(song(false)))
         .subcommand(audio(client("resume", "Resume a paused song").arg(song(false))))
-        .subcommand(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
+        .subcommand(new_text(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
             .arg(text("at", "Seconds to keep").required(true).allow_negative_numbers(true).value_parser(value_parser!(f64)))
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(hissyfilter())))
+        .subcommand(new_text(audio(client("replace", "Write part of a finished song again, insert music or cut a part out").arg(song(true)))
+            .arg(text("from", "Start of the section in seconds").required(true).value_parser(value_parser!(f64)))
+            .arg(text("to", "End of the section in seconds; the same as --from inserts music there").required(true).value_parser(value_parser!(f64)))
+            .arg(text("next-line", "Number of the lyrics line sung right after the section; default: the line after the changed words, 0 to not use it").value_parser(value_parser!(u32)))
+            .arg(text("length", "Seconds of new music; default: as long as the section, 0 cuts it out").value_parser(value_parser!(f64)))
+            .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .arg(hissyfilter()))
+            .after_help("Give all of the song's lyrics with --lyrics or --lyrics-file, with the section's words changed. The song outside the section keeps its audio, except for up to 0.64 seconds next to each join."))
         .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")
             .arg(song(true))
             .after_help("Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`."))
         .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
             .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(text("strength", "How far the audio may move from the song's, above 0 and up to 1 (default 1: made from noise alone)").value_parser(value_parser!(f64)))
             .arg(hissyfilter()))
         .subcommand(audio(client("export", "Save a song's audio").arg(song(true))))
         .subcommand(client("upload", "Add an audio file to the library")

@@ -10,9 +10,13 @@ from uuid import uuid4
 
 import numpy as np
 
-from .lm.contract import MAX_DURATION_SECONDS, code_generation_budget
+from .lm.contract import MAX_DURATION_SECONDS, code_generation_budget, finish_section_tokens, music_id_count
 from .options import validate_options
+from .section import FILE as SECTION_FILE, Section, soften
 from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, Timeline
+
+
+SOURCE_FILE = "variation.npy"
 
 
 class Session:
@@ -206,51 +210,119 @@ class Session:
             branch.timeline = self.timeline.fork(frame, pcm)
             branch.append(0, pcm[: branch.timeline.committed], retained=True)
             del pcm
-            branch.state = deepcopy(self.state)
+            branch.state = self._music_state()
             if overrides and options["duration"] is not None:
                 branch.state["retake_plan_duration"] = options["duration"]
             raw = branch.state["music_tokens"][:frame]
             # Preserve actual token IDs, including any non-music separators in the prefix.
-            first, last = branch.state["music_id_range"]
-            if frame:
-                position = 0
-                count = 0
-                for position, token in enumerate(branch.state["ids"], 1):
-                    count += first <= token <= last
-                    if count == frame:
-                        break
-                if count != frame:
-                    raise ValueError("cut is outside the retained music-token ID prefix")
-            else:
-                position = 0
+            position = music_id_count(branch.state["ids"], *branch.state["music_id_range"], frame)
             branch.state["ids"] = branch.state["ids"][:position]
             branch.state["music_tokens"] = raw
             branch.state.pop("lm_complete", None)
-            branch.emit("plan", text=branch.state.get("plan", ""))
-            branch.emit("metadata", metadata=branch.state.get("metadata", {}))
-            if branch.state.get("abc"):
-                branch.emit("abc", text=branch.state["abc"])
-                branch.emit("stage_end", stage="abc", reason="retained")
+            branch._announce()
             branch.emit(
                 "fork", source=self.id, cut_frame=frame, seconds=frame / FRAME_RATE, seed=branch.options["seed"]
             )
             branch.save()
             return branch
 
-    def rerender(self, root: Path, seed: int):
-        """Start a version with this song's music tokens and all of its audio made again."""
+    def _music_state(self) -> dict:
+        """A copy of the state without what only this version's own rendering needed."""
+        own = ("section", "section_retries", "variation_strength")
+        return {key: deepcopy(value) for key, value in self.state.items() if key not in own}
+
+    def _announce(self):
+        """Report the plan and score a new version keeps."""
+        self.emit("plan", text=self.state.get("plan", ""))
+        self.emit("metadata", metadata=self.state.get("metadata", {}))
+        if self.state.get("abc"):
+            self.emit("abc", text=self.state["abc"])
+            self.emit("stage_end", stage="abc", reason="retained")
+
+    def _whole_latent(self) -> np.ndarray:
+        """The latent of a finished song, one row for every music token."""
+        state, latent = self.state or {}, self.timeline.latent
+        finished = state.get("stage") == "music" and state.get("lm_complete") and not state.get("section")
+        if not finished or not len(latent) or len(latent) != len(state["music_tokens"]):
+            raise ValueError("This needs a finished song")
+        return latent
+
+    def replace(
+        self, root: Path, seed: int, seconds: float, until: float, length: float | None, next_line: int | None = None
+    ):
+        """Start a version with the music between two times replaced, lengthened or left out.
+
+        ``next_line`` is the line of the lyrics, from 1, that the kept music after the section
+        starts with. The language model then reads that music and its words too.
+        """
+        with self.lock:
+            latent = self._whole_latent()
+            samples = self.timeline.committed
+            if self.pcm.stat().st_size != samples * 8:
+                raise ValueError("stored PCM length does not match the saved cursor")
+            section = Section.at(seconds, until, length, len(latent), MAX_DURATION_SECONDS * FRAME_RATE)
+            branch = self.new_branch(root, self._retake_options(seed))
+            state = branch.state = self._music_state()
+            tokens, ids, span = state["music_tokens"], state["ids"], state["music_id_range"]
+            head, rest = (music_id_count(ids, *span, frame) for frame in (section.start, section.end))
+            state["section"] = dict(
+                start=section.start, frames=section.frames, before=section.before, after=section.after,
+                ids=ids[rest:], tokens=tokens[section.end :], next_line=next_line,
+            )  # fmt: skip
+            state.update(ids=ids[:head], music_tokens=tokens[: section.start])
+            total = section.start + section.frames + section.total - section.end
+            if state.get("condition"):
+                state["condition"]["duration_seconds"] = total / FRAME_RATE
+            if branch.options.get("duration"):
+                branch.options["duration"] = total / FRAME_RATE
+            state.pop("lm_complete", None)
+            if not section.frames:
+                # Nothing to write: the kept tokens are the whole song.
+                finish_section_tokens(state)
+                state["lm_complete"] = True
+            pcm = np.memmap(self.pcm, mode="r", dtype="<f4", shape=(samples, 2))
+            np.savez(branch.directory / SECTION_FILE, **section.files(latent, pcm))
+            kept = pcm[: (section.start - section.before) * SAMPLES_PER_FRAME]
+            if section.cut_edge and section.start:
+                kept = soften(kept, start=False)
+            branch.append(0, kept, retained=True)
+            branch.timeline.committed = len(kept)
+            branch.timeline.latent = latent[: section.start].copy()
+            del pcm, kept
+            branch._announce()
+            branch.emit(
+                "fork",
+                source=self.id,
+                cut_frame=section.start,
+                seconds=section.start / FRAME_RATE,
+                until=section.end / FRAME_RATE,
+                length=section.frames / FRAME_RATE,
+                seed=branch.options["seed"],
+            )
+            branch.save()
+            return branch
+
+    def rerender(self, root: Path, seed: int, strength: float | None = None):
+        """Start a version with this song's music tokens and all of its audio made again.
+
+        A ``strength`` below 1 starts from this song's latent with that share of noise.
+        """
+        if strength is not None and not 0 < strength <= 1:
+            raise ValueError("Variation strength must be above 0 and at most 1")
         with self.lock:
             state = self.state or {}
             if state.get("stage") != "music" or not state.get("lm_complete") or not state.get("music_tokens"):
                 raise ValueError("Rendering again requires a song whose music tokens are complete")
             branch = self.new_branch(root, self._retake_options(seed))
-            branch.state = deepcopy(state)
-            branch.emit("plan", text=state.get("plan", ""))
-            branch.emit("metadata", metadata=state.get("metadata", {}))
-            if state.get("abc"):
-                branch.emit("abc", text=state["abc"])
-                branch.emit("stage_end", stage="abc", reason="retained")
-            branch.emit("fork", source=self.id, cut_frame=0, seconds=0.0, seed=branch.options["seed"], rerender=True)
+            branch.state = self._music_state()
+            if strength is not None and strength < 1:
+                np.save(branch.directory / SOURCE_FILE, self._whole_latent(), allow_pickle=False)
+                branch.state["variation_strength"] = strength
+            branch._announce()
+            extra = {} if strength is None else {"strength": strength}
+            branch.emit(
+                "fork", source=self.id, cut_frame=0, seconds=0.0, seed=branch.options["seed"], rerender=True, **extra
+            )
             branch.save()
             return branch
 
@@ -259,7 +331,7 @@ class Session:
         with self.lock:
             if not self.state or not self.state.get("condition") or not self.options["abc"]:
                 raise ValueError("ABC Retake requires an existing score")
-            state = deepcopy(self.state)
+            state = self._music_state()
             latest = next((e["text"] for e in reversed(self.events) if e["event"] == "abc"), "")
             source = state.get("abc") or latest
             ends_at_boundary = prefix.rstrip().endswith(("|", "]", ":")) or re.search(r"^K:[^\n]*\n\s*\Z", prefix, re.M)

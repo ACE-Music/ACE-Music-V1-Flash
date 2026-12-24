@@ -30,7 +30,7 @@ test('seeking and replaying a finished preview reuse the buffered audio', async 
   const open = source.slice(source.indexOf('function openVersion('), source.indexOf('function displayVersion('));
   const ctx = vm.createContext({
     $: get, player, active, epoch: 1, mark() {}, secureAudioNotice() {},
-    versions: new Map(), SETTLED: ['complete', 'stopped'], displayVersion() {}, watch() {},
+    versions: new Map(), SETTLED: ['complete', 'stopped'], displayVersion() {}, watch() {}, showSection() {}, editPoint: () => true, snap: seconds => seconds, playUntil: 0,
     api(url) { requests.push(url); }, error: assert.fail,
   });
   vm.runInContext(open + handlers, ctx);

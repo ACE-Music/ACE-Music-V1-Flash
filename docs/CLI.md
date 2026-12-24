@@ -216,6 +216,33 @@ acemusic retake 71e7e6b0 --at 30 --seed 43 -o variation.flac
 
 The cut is rounded down to a whole music token, 80 ms: `--at 5` cuts at 4.96 s.
 
+`retake --lyrics-file` and `--description` change the text for the part that is written again.
+
+`replace` writes one part of a finished song again and keeps the rest, also as a new song:
+
+```sh
+acemusic replace 71e7e6b0 --from 28.5 --to 33 --lyrics-file changed.txt -o new-line.flac
+acemusic replace 71e7e6b0 --from 46 --to 46 --length 8 -o with-a-break.flac
+acemusic replace 71e7e6b0 --from 30 --to 46 --length 0 -o shorter.flac
+```
+
+The first command replaces 4.5 seconds, the second inserts 8 seconds and the third cuts 16 seconds out. Notes:
+
+- To change words, pass the whole song's lyrics with that line changed, and start the section where the line starts. A section that starts in an instrumental break can stay instrumental.
+- Times are rounded to 80 ms. Up to 0.64 seconds next to each join is rendered again to blend the parts. All other audio is the original's, sample for sample.
+- The model reads the music and the words that follow the section when it knows which line they start with. It takes the line after the words you changed. `--next-line` gives another one, as the line's number in the lyrics, and 0 turns this off. Without a line, the new part can run ahead into the words that follow, most often on uploaded songs.
+- A section can't start at 0, because the model needs music to continue from. Only cutting the start works there.
+- New lyrics or a new description drop the score from the new song, because it holds the old ones.
+- It needs the PyTorch or MLX audio backend. An uploaded song has to be [encoded](COVER.md#continue-or-re-render-an-uploaded-song) first.
+
+`rerender` makes all of the audio again from the same music tokens. `--strength` below 1 starts from the song's own latent, so lower values stay closer to it:
+
+```sh
+acemusic rerender 71e7e6b0 --strength 0.3 -o close.flac
+```
+
+On an RTX 3090, replacing 15 seconds of a 90-second song took 5.2 seconds with the models loaded.
+
 ## Covers
 
 A cover keeps a song's melody and chords and writes a new arrangement from your description. The melody comes from the song's score; for an uploaded song, SheetSage2 transcribes it first.

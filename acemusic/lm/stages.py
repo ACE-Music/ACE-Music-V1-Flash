@@ -144,6 +144,10 @@ REPEAT_LIMIT = 16
 REPEAT_LIMIT_UNPENALIZED = 10 * contract.MUSIC_TOKEN_RATE_HZ
 # How often a song's music stage starts again from before such a run before it fails.
 REPEAT_RECOVERIES = 3
+# How often a section starts again after the model ended the song inside it.
+SECTION_RETRIES = 5
+# How much longer than the song the plan says it is, while a section is written with what follows.
+SECTION_PLAN_LENGTH = 1.5
 
 
 def repeat_limit(sampling):
@@ -472,8 +476,27 @@ class LMStages:
         state["music_limit"] = contract.code_generation_budget(o.get("duration") or maximum)
         state["music_id_range"] = [self.first, self.last]
         if state.get("prefix") is None:
-            # An encoded upload: its music tokens did not come from this model's own prompt.
+            # An encoded upload or changed lyrics: the music tokens did not come from this prompt.
             state["prefix"] = self.encode(later_chat + state["plan"] + "\n\n")
+        section = state.get("section") or {}
+        if section.get("next_line") and section["tokens"] and "prefix" not in section:
+            # The model only goes on from music. To know what follows the new section, it reads that
+            # first: the kept music after the section, then the music before it, with the lyrics in
+            # the same order. The words of the section end the prompt, so it stops after them.
+            around = contract.lyrics_around_section(o["lyrics"], section["next_line"])
+            caption = (o.get("plan_caption") if o.get("plan_caption_prompt") else None) or o["caption"]
+            try:
+                text = contract.prepare_user_prompt(caption, around, strict=True)
+            except ValueError:
+                log.warning("the lyrics are too long to show the music after the section to the language model")
+            else:
+                length = contract.inferred_duration_seconds(contract.parse_cot_metadata(state["plan"]), units_per_second=1)
+                # With its planned length used up and all words sung, the model would end the song.
+                longer = max(length, min(round(length * SECTION_PLAN_LENGTH), contract.MAX_DURATION_SECONDS))
+                plan = contract.replace_cot_duration(state["plan"], longer, units_per_second=1)
+                chat = contract.build_chat_prompt(text + "\n\n# Reference\nnone\nuse_abc: false")
+                section["prefix"] = state["prefix"]
+                state["prefix"] = self.encode(chat + plan + "\n\n") + [self.first + token for token in section["tokens"]]
         target = state.get("retake_plan_duration")
         if target is not None and state["stage"] == "music":
             old_plan = state["plan"]
@@ -601,6 +624,11 @@ class LMStages:
                         last=self.last,
                         emitted=len(state["ids"]),
                     )
+                    section = state.get("section")
+                    if section:
+                        # The kept music follows a new section, so its length is exact.
+                        wanted = section["start"] + section["frames"]
+                        limit = wanted - len(state["music_tokens"]) + len(state["ids"])
                 recoveries = state.get("repeat_recoveries", 0)
                 try:
                     reason, stop = self.sample(
@@ -609,7 +637,7 @@ class LMStages:
                             contract.cot_retry_seed(seed, state.get("attempt", 0))
                             if stage == "plan"
                             # A music stage started again after a stuck run samples anew.
-                            else seed + int(stage == "music") + recoveries
+                            else seed + int(stage == "music") + recoveries + state.get("section_retries", 0)
                         ),
                         limit=limit,
                         cancel=guard or cancel,
@@ -802,6 +830,21 @@ class LMStages:
                 else:
                     if not state["music_tokens"]:
                         raise ValueError("The language model emitted no music tokens")
+                    if section:
+                        if len(state["music_tokens"]) < wanted:
+                            # The model ended the song inside the section: go back and sample anew.
+                            retries = state["section_retries"] = state.get("section_retries", 0) + 1
+                            if retries > SECTION_RETRIES:
+                                raise RuntimeError(
+                                    "The language model keeps ending the song inside this section. "
+                                    "Try another seed or a shorter section"
+                                )
+                            kept = max(section["start"], len(state["music_tokens"]) - 50 * retries)
+                            del state["ids"][contract.music_id_count(state["ids"], self.first, self.last, kept) :]
+                            del state["music_tokens"][kept:]
+                            emit("checkpoint", state=state)
+                            continue
+                        contract.finish_section_tokens(state)
                     break
                 emit("checkpoint", state=state)
         except Paused:

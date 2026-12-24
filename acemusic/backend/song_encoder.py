@@ -18,7 +18,7 @@ import numpy as np
 
 from ..host.encoding import utf8_streams
 from ..lm.audio_prompt import LOOP_DEPTH
-from ..lora import ENV
+from ..lora import DIT_ENV, ENV
 
 # The exit status that asks the engine to free the GPU and try again.
 OUT_OF_MEMORY = 75
@@ -83,7 +83,8 @@ def encode(args):
     # Read when the language model is built; generation may use another depth.
     os.environ["ACEMUSIC_LOOP_DEPTH"] = str(LOOP_DEPTH)
     # The tokenizer adapts the released language model, not one with the user's LoRA.
-    os.environ.pop(ENV, None)
+    for name in (ENV, DIT_ENV):
+        os.environ.pop(name, None)
     load_encoder, tokenize, free, out_of_memory = {"pytorch": pytorch, "mlx": mlx}[args.backend](args.device)
     text = json.loads(args.text.read_text(encoding="utf-8")) if args.text else {}
     try:

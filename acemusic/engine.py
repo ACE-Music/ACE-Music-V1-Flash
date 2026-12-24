@@ -26,6 +26,8 @@ from .backend import add_model_arguments, worker_commands
 from .host.encoding import child_environment, utf8_streams
 from .host.logging_setup import configure, get_logger
 from .host.worker_startup import noninteractive_dll_errors
+from .lm.conditions import dit_language
+from .lm.contract import is_instrumental_lyric, line_after_edit, replace_cot_caption
 from .options import SAMPLING_DEFAULTS, resolve_seed, validate_options
 from .pipeline import Pipeline
 from .process import NO_WINDOW
@@ -710,13 +712,36 @@ class Executor:
             source = self.executions.get(data["source"]["id"])
         if source is None:
             source = self.computation(data["source"])
+        # The lock keeps a running source still. Changes go into a copy: its own render goes on.
+        with source.lock:
+            return self.new_version(copy(source), data)
+
+    def new_version(self, source, data):
+        """Make the requested version of ``source``, a song's computation or a copy of it."""
         if source.options.get("upload"):
             self.prepare_upload(source)
+        if "abc_prefix" not in data:
+            written = source.options["lyrics"]
+            self.describe_again(source, data.get("caption"), data.get("lyrics"))
         if data.get("hissyfilter") is not None:
             source.options = self.with_hissyfilter(source.options, data["hissyfilter"])
         source.branch_spec = (data["id"], data["attempt"])
+        strength = data.get("strength")
+        edits = "until" in data or (strength is not None and float(strength) != 1)
+        if edits and self.info.get("audio_backend") == "cpp":
+            raise ValueError("Replacing a section and variation strength need the PyTorch or MLX audio backend")
         if data.get("rerender"):
-            branch = source.rerender(self.root, data["seed"])
+            branch = source.rerender(self.root, data["seed"], None if strength is None else float(strength))
+        elif "until" in data:
+            length = data.get("length")
+            branch = source.replace(
+                self.root,
+                data["seed"],
+                float(data["seconds"]),
+                float(data["until"]),
+                None if length is None else float(length),
+                self.next_line(data.get("next_line"), written, source.options["lyrics"]),
+            )
         elif "abc_prefix" in data:
             branch = source.fork_score(self.root, data["seed"], str(data["abc_prefix"]))
             if "music" in data:
@@ -734,6 +759,44 @@ class Executor:
             "checkpoint": branch.checkpoint.name,
             "samples": branch.timeline.committed,
         }
+
+    @staticmethod
+    def next_line(given, old, new):
+        """The line sung after a section: as given, else the one after the changed words."""
+        if given is None:
+            return 1 if is_instrumental_lyric(new) else line_after_edit(old, new)
+        if isinstance(given, bool) or not float(given).is_integer() or not 0 <= int(given) <= len(new.splitlines()) + 1:
+            raise ValueError("next_line must be the number of a line of the lyrics, or 0")
+        return int(given)
+
+    @staticmethod
+    def describe_again(source, caption, lyrics):
+        """Give ``source`` another description or lyrics for the music and audio still to be made."""
+        options, state = source.options, source.state or {}
+        caption = options["caption"] if caption is None else str(caption).strip()
+        lyrics = options["lyrics"] if lyrics is None else str(lyrics).strip()
+        described = caption != options["caption"]
+        if not described and lyrics == options["lyrics"]:
+            return
+        if not state.get("condition"):
+            raise ValueError("This song has no plan to change")
+        # The score holds the old words and style, so the new music goes on from the audio alone.
+        options = {**options, "caption": caption, "lyrics": lyrics, "abc": False}
+        condition = {**state["condition"], "lyrics": lyrics}
+        condition["vocal_language"] = dit_language(condition.get("vocal_language"), lyrics)
+        # The language model's prompt is written again from the new text.
+        state = {**state, "prefix": None}
+        for name in ("abc", "abc_prompt_ids", "abc_tokens"):
+            state.pop(name, None)
+        options.pop("score", None)
+        if described:
+            for name in ("plan_caption", "plan_caption_prompt"):
+                options.pop(name, None)
+            condition.update(caption=caption, caption_source="given")
+            state["plan"] = replace_cot_caption(state["plan"], caption)
+            state["metadata"] = {**state["metadata"], "caption": caption}
+        validate_options(options)
+        source.options, source.state = options, {**state, "condition": condition}
 
     def with_hissyfilter(self, options, strength):
         """A copy of the options with another filter strength; the source song keeps its own."""
