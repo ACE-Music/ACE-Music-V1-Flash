@@ -165,6 +165,13 @@ def validate_options(values: dict) -> dict:
     out["cfg_scale"] = 1.0 if raw_cfg in (None, "") else float(raw_cfg)  # evaluated: no guidance
     if not 1 <= out["cfg_scale"] <= 20:
         raise ValueError("DiT guidance scale must be between 1 and 20")
+    # The optional filter after the audio decoder; kept only when on.
+    strength = values.get("hissyfilter")
+    strength = 0.0 if strength in (None, "", False) else float(strength)
+    if not 0 <= strength <= 1:
+        raise ValueError("Hissyfilter strength must be between 0 and 1")
+    if strength:
+        out["hissyfilter"] = strength
     out["sampling"] = validate_sampling(values)
     # A given musical score (ABC), for a cover: the language model writes its plan, then takes
     # this score in place of writing one, and goes on to the music tokens.

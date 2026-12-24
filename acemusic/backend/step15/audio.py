@@ -4,6 +4,7 @@ import gc
 import hashlib
 import json
 import math
+from contextlib import contextmanager
 from pathlib import Path
 
 from ...timeline import SAMPLE_RATE, SAMPLES_PER_FRAME
@@ -163,8 +164,14 @@ def load_audio(root, dit, device_name, *, vae="official"):
 
 
 # Upstream routes both LM codes and tokenized source audio through the
-# cover task. A bare text2music DiT (no codes) uses the mask instruction.
+# cover task. A bare text2music DiT (no codes) uses the mask instruction,
+# and the release's silence latent stands where the decoded codes would be.
 COVER_INSTRUCTION = "Generate audio semantic tokens based on the given conditions:"
+TEXT_INSTRUCTION = "Fill the audio semantic mask based on the given conditions:"
+
+
+def instruction(data):
+    return COVER_INSTRUCTION if data.get("think", True) else TEXT_INSTRUCTION
 
 
 def cover_prompts(data):
@@ -172,7 +179,7 @@ def cover_prompts(data):
     meta = data["metadata"]
     fields = "".join(f"- {key}: {meta.get(key) or 'N/A'}\n" for key in ("bpm", "timesignature", "keyscale"))
     caption = (
-        f"# Instruction\n{COVER_INSTRUCTION}\n\n"
+        f"# Instruction\n{instruction(data)}\n\n"
         f"# Caption\n{meta['caption']}\n\n# Metas\n{fields}- duration: {meta['duration']} seconds\n<|endoftext|>\n"
     )
     lyrics = f"# Languages\n{meta['language']}\n\n# Lyric\n{data['lyrics']}<|endoftext|>"
@@ -183,8 +190,8 @@ def audio_conditions(data, codes):
     """Keep song metadata fixed when the available code span changes."""
     meta = data["metadata"]
     return dict(
-        task_type="cover",
-        instruction=COVER_INSTRUCTION,
+        task_type="cover" if codes is not None else "text2music",
+        instruction=instruction(data),
         prompt=meta["caption"],
         lyrics=data["lyrics"],
         vocal_language=meta["language"],
@@ -193,7 +200,7 @@ def audio_conditions(data, codes):
         keyscale=meta.get("keyscale"),
         # The LM uses a YAML integer and the DiT uses text for the same meter.
         timesignature=str(meta["timesignature"]) if "timesignature" in meta else None,
-        audio_codes="".join(f"<|audio_code_{i}|>" for i in codes),
+        audio_codes="".join(f"<|audio_code_{i}|>" for i in codes) if codes is not None else None,
     )
 
 
@@ -222,6 +229,28 @@ def torch_cover(params, request, noise):
     source = torch.as_tensor(request["source_latent"], device=noise.device)[None]
     start = initial_state(noise.float(), source, grid[0]).to(noise.dtype)
     return dict(latents=start, timesteps=grid[:-1].tolist())
+
+
+@contextmanager
+def whole_length(pipe, frames):
+    """Put the release's silence latent after the frames whose codes exist."""
+    prepare = pipe.prepare_src_latents
+
+    def extend(*args, **kwargs):
+        import torch
+
+        source, known = prepare(*args, **kwargs)
+        if known >= frames:
+            return source, known
+        rest = pipe.condition_encoder.silence_latent[:, known:frames].to(source)
+        return torch.cat([source, rest.expand(len(source), -1, -1)], dim=1), frames
+
+    pipe.prepare_src_latents = extend
+    try:
+        yield
+    finally:
+        # Only the instance was changed. Remove that, so the class method shows again.
+        del pipe.prepare_src_latents
 
 
 def run_diffusion(pipe, params, callback, **kwargs):
@@ -329,7 +358,7 @@ def decode(pipe, params, data, seed, cancelled=None, *, progress=None, staged=Fa
         pipe,
         params,
         step_end if cancelled or progress else None,
-        **audio_conditions(data, data["codes"]),
+        **audio_conditions(data, data.get("codes")),
         generator=generator,
         **extra,
         output_type="latent",

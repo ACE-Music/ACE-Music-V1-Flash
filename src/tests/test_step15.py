@@ -13,26 +13,191 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from acemusic.backend import step15
-from acemusic.backend.step15 import weights as step15_weights
+from acemusic.backend.step15 import lm as step15_lm, weights as step15_weights
 
 
 class Step15CodesTest(unittest.TestCase):
-    def test_length_is_planned_before_the_5hz_codes(self):
-        from acemusic.backend.step15.lm import plan_duration
+    def plan(self, answers, **given):
+        """Write a plan with an LM that answers with these texts, one for each call."""
+        from acemusic.backend.step15.lm import write_plan
 
         tokenizer = Mock()
         tokenizer.apply_chat_template.return_value = "song"
-        tokenizer.encode.side_effect = lambda text, **_: list(map(ord, text))
+        end = 999
+        tokenizer.encode.side_effect = lambda text, **_: [end] if text == "</think>" else list(map(ord, text))
+        tokenizer.decode.side_effect = lambda ids: "".join(map(chr, ids))
         model = Mock()
-        meta = dict(caption="Jazz", language="en", duration=None)
-        for answer, cap, expected in [("86", None, 86), ("152", None, 152), ("182", 115, 115)]:
-            model.sample.return_value = list(map(ord, answer))
-            actual = plan_duration(tokenizer, model, "mlx", meta, "My lyrics", cap, lambda: False)
-            self.assertEqual(actual, expected)
-            prompt = "".join(map(chr, model.sample.call_args.args[0]))
-            self.assertTrue(prompt.endswith("caption: Jazz\nduration: "))
-        with self.assertRaises(InterruptedError):
-            plan_duration(tokenizer, model, "mlx", meta, "My lyrics", None, lambda: True)
+        model.sample.side_effect = [
+            iter([*map(ord, text.removesuffix("</think>")), *([end] if text.endswith("</think>") else [])])
+            for text in answers
+        ]
+        self.calls = model.sample.call_args_list
+        args = SimpleNamespace(backend="mlx", seed=7)
+        return write_plan(args, tokenizer, model, range(1000, 1010), "Jazz", "My lyrics", given, lambda: False)[0]
+
+    def prompt(self, call):
+        return "".join(map(chr, self.calls[call].args[0]))
+
+    PLAN = (
+        "bpm: 92\ncaption: A slow piano piece\n  with brushes.\nduration: 152\n"
+        "keyscale: F# minor\nlanguage: en\ntimesignature: 3\n</think>"
+    )
+
+    def test_lm_writes_the_whole_plan_before_the_codes(self):
+        plan = self.plan([self.PLAN])
+        self.assertEqual(
+            plan,
+            dict(
+                bpm=92,
+                caption="A slow piano piece with brushes.",
+                duration=152,
+                keyscale="F# minor",
+                language="en",
+                timesignature=3,
+            ),
+        )
+        self.assertEqual(self.prompt(0), "song<think>\n")
+        # Only text can be written in the plan, never an audio code.
+        self.assertEqual(self.calls[0].args[1], range(1000))
+        tokenizer = Mock()
+        tokenizer.apply_chat_template.return_value = "song"
+        step15.prompt_ids(tokenizer, "Jazz", "My lyrics", plan)
+        self.assertEqual(
+            tokenizer.encode.call_args.args[0],
+            "song<think>\nbpm: 92\ncaption: A slow piano piece with brushes.\nduration: 152\n"
+            "keyscale: F# minor\nlanguage: en\ntimesignature: 3\n</think>\n\n",
+        )
+
+    def test_given_values_stand_in_the_plan_and_the_rest_follows_them(self):
+        rest = "keyscale: C major\nlanguage: en\ntimesignature: 4\n</think>"
+        plan = self.plan([self.PLAN.split("\n", 1)[1], rest], bpm=120, duration=60)
+        self.assertEqual((plan["bpm"], plan["duration"], plan["keyscale"]), (120, 60, "C major"))
+        self.assertEqual(self.prompt(0), "song<think>\nbpm: 120\n")
+        self.assertTrue(self.prompt(1).endswith("with brushes.\nduration: 60\n"))
+        plan = self.plan([self.PLAN], timesignature=6)
+        self.assertEqual((plan["timesignature"], len(self.calls)), (6, 1))
+
+    def test_unusable_plan_fields_are_written_again(self):
+        rest = self.PLAN[self.PLAN.index("keyscale") :]
+        plan = self.plan([self.PLAN.replace("152", "9999"), "duration: 86\n" + rest])
+        self.assertEqual((plan["duration"], len(self.calls)), (86, 2))
+        self.assertTrue(self.prompt(1).endswith("with brushes.\n"))
+        self.assertNotEqual(self.calls[0].args[3], self.calls[1].args[3])
+        # An unfinished field is not read, and an unquoted colon does not spoil a description.
+        plan = self.plan(["bpm: 92\ncaption: A slow", self.PLAN.split("\n", 1)[1].replace("A slow", "Mood: slow")])
+        self.assertEqual(plan["caption"], "Mood: slow piano piece with brushes.")
+        with self.assertRaisesRegex(ValueError, "usable plan .bpm"):
+            self.plan(["bpm: N/A\n</think>"] * 8)
+
+    def test_no_is_norwegian(self):
+        self.assertEqual(self.plan([self.PLAN.replace("language: en", "language: no")])["language"], "no")
+
+    def step_plan(self, written, **values):
+        from acemusic.backend.step15 import pipeline
+
+        options = pipeline.normalize({"caption": "Jazz", **values}, "4B", "xl-sft")["options"]
+        pipe = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
+        pipe.backend, pipe.tokenizer, pipe.lm, pipe.allowed = "mlx", Mock(), Mock(), range(1)
+        session = SimpleNamespace(options=options, emit=Mock(), cancelled=Mock())
+        with patch.object(pipeline, "write_plan", return_value=(dict(written), 9)) as write:
+            return pipe.plan(session, options["lyrics"] or "[Instrumental]"), write
+
+    def test_song_request_reaches_the_plan(self):
+        written = dict(caption="Piano", duration=182, language="zxx")
+        meta, write = self.step_plan(written, bpm="120", timesignature="3/4", keyscale="C major", max_duration=115)
+        self.assertEqual(write.call_args.args[6], dict(bpm=120, timesignature=3, keyscale="C major"))
+        self.assertIs(type(write.call_args.args[6]["bpm"]), int)
+        self.assertEqual(meta, dict(caption="Piano", duration=115, language="unknown"))
+
+    def test_without_thinking_the_dit_starts_from_the_plan_alone(self):
+        from acemusic.backend.step15 import audio, pipeline
+
+        values = dict(caption="Jazz", streaming=True, think=False)
+        options = pipeline.normalize(values, "4B", "xl-sft")["options"]
+        self.assertEqual((options["think"], options["streaming"]), (False, False))
+        self.assertNotIn("think", pipeline.normalize(dict(values, think=True), "4B", "xl-sft")["options"])
+        with (
+            patch.object(pipeline, "source_seconds", return_value=60),
+            self.assertRaisesRegex(ValueError, "cover"),
+        ):
+            pipeline.normalize(dict(values, reference_id="a" * 32), "4B", "xl-sft", "songs")
+
+        adapter = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
+        adapter.backend, adapter.staged, adapter.pipe, adapter.params = "transformers", False, object(), {}
+        adapter.plan = Mock(return_value=dict(caption="Smoky jazz", duration=12, bpm=90, language="en"))
+        adapter.sample_codes = Mock(side_effect=AssertionError("No music tokens without thinking"))
+        session = SimpleNamespace(
+            options=dict(options, seed=3), state=None, emit=Mock(), save=Mock(), cancelled=Mock(), dit_progress=Mock()
+        )
+        with patch.object(step15, "decode", return_value="pcm") as decode:
+            self.assertEqual(adapter.render(session), "pcm")
+            # A resumed song goes straight to the DiT with the plan it has.
+            adapter.render(session)
+        adapter.plan.assert_called_once()
+        data = decode.call_args.args[2]
+        self.assertNotIn("codes", data)
+        args = audio.audio_conditions(data, data.get("codes"))
+        self.assertEqual(args["task_type"], "text2music")
+        self.assertEqual(args["instruction"], "Fill the audio semantic mask based on the given conditions:")
+        self.assertIsNone(args["audio_codes"])
+        self.assertIn(args["instruction"], audio.cover_prompts(data)[0])
+
+    def test_repeating_codes_are_found_and_changing_ones_are_not(self):
+        rng = np.random.default_rng(1)
+        song = rng.integers(0, 64000, 1000).tolist()
+        self.assertIsNone(step15_lm.repeat_start(song))
+        # The same two codes for 20 seconds, then a 20-second passage played again and again.
+        self.assertEqual(step15_lm.repeat_start(song[:300] + [7, 8] * 50), 300)
+        self.assertEqual(step15_lm.repeat_start(song[:300] + song[200:300] * 2), 350)
+        # A chorus that comes back with small differences is music.
+        chorus = [code if i % 2 else 9 + i for i, code in enumerate(song[100:250])]
+        self.assertIsNone(step15_lm.repeat_start(song[:300] + chorus))
+
+    def test_codes_are_drawn_from_the_whole_codebook(self):
+        # The release's engine drops its top_p, so a limit here is not the release's sampling.
+        self.assertEqual(step15.LM_SAMPLING, dict(temperature=0.85, top_p=1.0, top_k=0))
+
+    def test_a_stuck_song_goes_back_and_is_written_on(self):
+        from acemusic.backend.step15.pipeline import StepPipeline
+
+        fresh = np.random.default_rng(2).integers(0, 64000, (3, 600)).tolist()
+        runs, stuck = [], 1
+
+        def sample(args, prompt, allowed, count, *, streamer, **_):
+            runs.append((args.seed, len(prompt) - 2, count))
+            codes = fresh[len(runs) - 1][:count]
+            if len(runs) <= stuck:
+                codes[-70:] = [5] * 70
+            for code in codes:
+                streamer.put_tokens([allowed.start + code])
+
+        adapter = StepPipeline.__new__(StepPipeline)
+        adapter.backend, adapter.allowed, adapter.lm = "mlx", range(1000, 65000), object()
+        session = SimpleNamespace(
+            options=dict(seed=3),
+            state=dict(metadata=dict(duration=120)),
+            music_progress=Mock(),
+            emit=Mock(),
+            cancelled=SimpleNamespace(is_set=lambda: False),
+        )
+        with patch.object(step15, "sample", side_effect=sample):
+            stuck = 1
+            codes = adapter.sample_codes(session, [1, 2], None)
+            start = runs[1][1]
+            self.assertGreater(start, 0)
+            self.assertEqual(codes, fresh[0][:start] + fresh[1][: 600 - start])
+            self.assertEqual([run[1:] for run in runs], [(0, 600), (start, 600 - start)])
+            self.assertNotEqual(runs[0][0], runs[1][0])
+            session.emit.assert_called_once_with("retry", stage="music", attempt=1)
+            # Stuck again: the song starts over.
+            runs.clear()
+            stuck = 2
+            self.assertEqual(adapter.sample_codes(session, [1, 2], None), fresh[2])
+            self.assertEqual(runs[2][1:], (0, 600))
+            # Audio that already played cannot be taken back.
+            runs.clear()
+            self.assertEqual(adapter.sample_codes(session, [1, 2], Mock())[-1], 5)
+            self.assertEqual([run[1:] for run in runs], [(0, 600)])
 
     def test_community_vae_requires_an_explicit_selection_and_complete_weights(self):
         from acemusic.backend.step15.audio import vae_path

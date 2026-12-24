@@ -81,13 +81,15 @@ class NativeMathTest(unittest.TestCase):
 
             def predict(state, src, condition, t):
                 # Use different velocities in each window to make a missing lock observable.
-                delta = mx.ones_like(state) * (1 if state.shape[1] == 350 else 2)
+                # Only the first has silence after its codes.
+                delta = mx.ones_like(state) * (1 if mx.any(src).item() else 2)
                 return delta if turbo else mx.concatenate([delta, mx.zeros_like(delta)])
 
             pipe = SimpleNamespace(
                 condition=lambda request: None,
                 velocity=predict,
                 unpack=lambda codes: mx.zeros((1, len(codes) * 5, 64)),
+                w={"silence_latent": mx.ones((1, 15000, 64))},
                 vae=SimpleNamespace(decode=lambda latent: latent),
             )
             params = dict(num_inference_steps=3, guidance_scale=1 if turbo else 7, shift=3)
@@ -100,6 +102,25 @@ class NativeMathTest(unittest.TestCase):
             new, _ = decode(second, [0] * 160)
             np.testing.assert_array_equal(old[: second.locked], new[: second.locked])
             self.assertFalse(np.array_equal(old[-1], new[len(old) - 1]))
+
+    def test_without_codes_the_dit_starts_from_the_silence_latent(self):
+        silence = mx.arange(400 * 64).reshape(1, 400, 64)
+        seen = []
+
+        def predict(state, src, condition, t):
+            seen.append(src)
+            return mx.zeros_like(state)
+
+        pipe = SimpleNamespace(
+            condition=lambda request: None,
+            velocity=predict,
+            w={"silence_latent": silence},
+            staged=False,
+            vae=SimpleNamespace(decode=lambda latent: latent),
+        )
+        params = dict(num_inference_steps=1, guidance_scale=1, shift=3)
+        Decoder(pipe, params, dict(metadata=dict(duration=12), seed=7), None)(None, None)
+        np.testing.assert_array_equal(seen[0], silence[:, :300])
 
 
 class ReferenceMathTest(unittest.TestCase):

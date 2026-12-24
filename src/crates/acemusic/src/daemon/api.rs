@@ -947,7 +947,7 @@ fn session_route(
             return Ok(Reply::file(path, media, false));
         }
         ("GET", "lyrics.mp4") => return super::lyrics_video::export(app, id, &job, &directory),
-        ("GET", format @ ("flac" | "mp3" | "wav" | "opus" | "m4a")) => {
+        ("GET", format @ ("flac" | "mp3" | "wav" | "opus" | "m4a" | "ogg")) => {
             if job.samples == 0 {
                 bail!("This version has no audio yet");
             }
@@ -1108,13 +1108,13 @@ fn session_route(
 }
 
 /// Download formats in menu order. Every one keeps 48 kHz stereo.
-pub(super) const EXPORT_FORMATS: [&str; 5] = ["flac", "mp3", "wav", "m4a", "opus"];
+pub(super) const EXPORT_FORMATS: [&str; 6] = ["flac", "mp3", "wav", "m4a", "opus", "ogg"];
 
 pub(super) fn export_media(format: &str) -> &'static str {
     match format {
         "wav" => "audio/wav",
         "mp3" => "audio/mpeg",
-        "opus" => "audio/ogg",
+        "opus" | "ogg" => "audio/ogg",
         "m4a" => "audio/mp4",
         _ => "audio/flac",
     }
@@ -1171,6 +1171,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "flac"
                     | "mp3"
                     | "opus"
+                    | "ogg"
                     | "m4a"
                     | "pause"
                     | "stop"

@@ -232,10 +232,12 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `plan_caption` | text | A description that replaces the one the model writes in its plan, up to 2048 characters. The music tokens and the DiT follow it; `metadata.condition.caption_source` is then `given`. Placeholders such as `N/A` and model markers such as `</think>` are refused. |
 | `plan_caption_prompt` | boolean | `true`: after the plan, the score and music stages also read `plan_caption` in place of `caption`. Needs `plan_caption`; the description, lyrics and their headings must fit 4096 characters. Default `false`. |
 | `streaming` | boolean | Flash defaults to `true`. For ACE-Step 1.5, set `true` to stream. YuE2 and ACE-Step 1.0 always render the whole song. |
+| `think` | boolean | ACE-Step 1.5 only. `false`: the language model writes only the plan, without music tokens, and the DiT makes the whole song from it. No streaming, no `reference_id`. Default `true`. |
 | `batch` | integer | Number of songs to start, with seeds `seed`, `seed + 1`, … |
 | `concurrency` | 1 to 4 | How many queued new songs may be generated together. Default 1. |
 | `workspace` | text | ID of the library workspace the song goes to |
 | `sampling` | object | Language-model sampling per stage (`plan`, `abc`, `music`), for example `{"music": {"temperature": 0.9, "top_k": 80}}`. Fields: `temperature`, `top_k`, `top_p`, `penalty`, `window`. |
+| `hissyfilter` | 0 to 1 | Strength of the optional [filter after the audio decoder](COVER.md#continue-or-re-render-an-uploaded-song). Default 0, off. Status 400 when `/api/info` has no `hissyfilter: true` |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | DiT solver (`ab3`, `euler16`), steps, guidance, frames recomputed at a window seam, and bars per score update. The defaults are the evaluated recipe. |
 | `audiocpp_options` | object | Options of the selected audio.cpp model; see [CLI and API](AUDIOCPP.md#cli-and-api) |
 
@@ -312,7 +314,7 @@ Other events may appear; ignore the ones you do not know. The length of the audi
 
 ## Get the audio
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg`
 
 The song as a file: 48 kHz stereo, loudness-matched to −16 LUFS. It works for a finished song and for a paused or stopped one, which gives what was generated. A song with no audio yet answers 400. `/m4a` is AAC and needs FFmpeg, except on a Mac.
 
@@ -322,7 +324,7 @@ curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 
 ### `GET /api/export/formats`
 
-The download formats of this computer: `formats`, a list with `id` (`flac`, `mp3`, `wav`, `m4a`, `opus`), `media` (the content type), `available` and `reason`, which says what is missing when `available` is `false` and is `null` otherwise.
+The download formats of this computer: `formats`, a list with `id` (`flac`, `mp3`, `wav`, `m4a`, `opus`, `ogg`), `media` (the content type), `available` and `reason`, which says what is missing when `available` is `false` and is `null` otherwise.
 
 ### `POST /api/archives` and `GET /api/archives/{name}`
 
@@ -367,7 +369,7 @@ Starts a new song that keeps the beginning of this one and writes the rest again
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | The given opening bars of the score |
 | `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. |
 
-The reply is the new song's object. Its `fork` event names the source and the real cut.
+The reply is the new song's object. Its `fork` event names the source and the real cut. `hissyfilter` changes the filter's strength for the new song; without it the source's setting stays.
 
 An uploaded song needs a description and one `encode` first.
 
@@ -468,7 +470,7 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 | Request | What it does |
 | --- | --- |
 | `GET …/stems/{name}.opus` | The stored track, Opus at `scale` |
-| `GET …/stems/{name}/audio.{format}` | The track at the song's level in a download format: `flac`, `mp3`, `wav`, `m4a` (AAC) or `opus` |
+| `GET …/stems/{name}/audio.{format}` | The track at the song's level in a download format: `flac`, `mp3`, `wav`, `m4a` (AAC), `opus` or `ogg` (Vorbis) |
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | Transcribes the track to MIDI with an audio.cpp model from `tools.midi`. `{name}` `mix` transcribes the whole song. Returns the running state; poll the GET until `job.status` changes |
 | `GET …/stems/{name}/notes` | The kept transcription: `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, MIDI pitch, velocity]` in seconds) |
 | `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |

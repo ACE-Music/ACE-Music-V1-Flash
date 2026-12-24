@@ -51,7 +51,14 @@ def serve(args):
         with model_load("Audio decoder", args.decoder):
             decoder = AceMusicFlashAudioDecoder(args.decoder)
     mx.clear_cache()
-    handle = audio_handler(dit, decoder, backend="mlx", to_array=mx.array, to_numpy=np.asarray, measure=memory)
+    post_filter = None
+    if args.hissyfilter:
+        from .hissyfilter import loader
+
+        post_filter = loader(args.hissyfilter)
+    handle = audio_handler(
+        dit, decoder, backend="mlx", to_array=mx.array, to_numpy=np.asarray, measure=memory, post_filter=post_filter
+    )
     serve_requests(
         output,
         {"ready": "audio", "backend": "mlx", "device": "gpu", "text_encoder_bits": dit.text_encoder_bits},
@@ -64,6 +71,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dit", type=Path, required=True)
     parser.add_argument("--decoder", type=Path, required=True, help="audio decoder model directory")
+    parser.add_argument(
+        "--hissyfilter", type=Path, help="Hissyfilter weights, loaded for the first song that uses them"
+    )
     serve(parser.parse_args())
 
 

@@ -64,7 +64,7 @@ acemusic upload song.mp3
 acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
 acemusic encode SONG_ID
 acemusic retake SONG_ID --at 30 -o continued.flac
-acemusic rerender SONG_ID -o again.flac
+acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 ```
 
 ページではアップロードした曲を開き、再生成の欄で **この曲をエンコード** を選びます。先に説明を入力してください。説明がないと新しいバージョンは作れません。説明と歌詞はトークン化の助けにもなります。エンコード後も変更でき、新しいバージョンは現在のテキストを使います。
@@ -76,4 +76,6 @@ acemusic rerender SONG_ID -o again.flac
 - エンコーダーは Apple シリコンでは MLX、それ以外では PyTorch で動きます。60 秒の 1 曲では、フレームの 96.1% で両者のトークンが一致しました。16 GB の M1 MacBook Air では、61.4 秒の曲のエンコードに 86.0 秒かかりました。メモリが 24 GiB 未満の Mac では、エンコードの前にモデルを降ろします。
 - トークナイザーは BF16 の言語モデルを使うため、`lm/`（3.9 GB）がなければ setup がダウンロードします。
 
-重みは [MS2 潜在エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) と [LM 音声トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) で、ACE Music v1 Flash Community License に従います。どちらのページにも、研究、学習、個人利用専用と書かれています。
+**Hissyfilter** も同じセットアップに含まれます。音声デコーダーの後に働くオプションのフィルターで、既定ではオフです。どの Flash の曲にも使えます。DiT 設定の横のスイッチか、0 から 1 の強さを指定する `--hissyfilter` を使います。PyTorch か MLX の音声バックエンドが必要です。インストール後はサービスを再起動してください。
+
+重みは [MS2 潜在エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音声トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)、[Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter) で、ACE Music v1 Flash Community License に従います。いずれのページにも、研究、学習、個人利用専用と書かれています。

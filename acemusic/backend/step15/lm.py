@@ -1,14 +1,23 @@
-"""ACE-Step 1.5 prompt, single-pass LM sampling and the 5 Hz code format."""
+"""ACE-Step 1.5 prompt, the LM's plan, code sampling and the 5 Hz code format."""
 
 import json
 import math
+import re
+from types import SimpleNamespace
 
+import numpy as np
 import yaml
+
+from ...lm.contract import cot_retry_seed, usable_caption
 
 
 FORMAT = "ace-step-1.5-5hz-v1"
 RATE = 5
-LM_SAMPLING = dict(temperature=0.85, top_p=0.9, top_k=0)
+# The release asks for top_p 0.9, but its vLLM engine never applies it: prepare_sample in
+# nanovllm/engine/model_runner.py passes top_p on only when a request sets it to 1. Its songs
+# are drawn from every code. With one prompt, cutting at 0.9 made 9 of our 12 songs get stuck,
+# against 2 of 12 without it and 1 of 12 in the release.
+LM_SAMPLING = dict(temperature=0.85, top_p=1.0, top_k=0)
 CODEBOOK = 64_000
 LM_INSTRUCTION = "Generate audio semantic tokens based on the given conditions:"
 
@@ -39,69 +48,93 @@ def prompt_ids(tokenizer, caption, lyrics, metadata):
     return tokenizer.encode(f"{prompt}<think>\n{plan}\n</think>\n\n", add_special_tokens=False)
 
 
-def plan_duration(tokenizer, model, backend, metadata, lyrics, maximum, cancelled):
-    """Complete only the duration field in the LM's sorted YAML plan.
+# The plan's fields in the order the LM was trained to write them, with the values the
+# original release lets it write (acestep/constants.py).
+PLAN_FIELDS = {
+    "bpm": lambda v: type(v) is int and 30 <= v <= 300,
+    "caption": lambda v: usable_caption(v) is not None,
+    "duration": lambda v: type(v) is int and 10 <= v <= 600,
+    "keyscale": lambda v: isinstance(v, str) and re.fullmatch(r"[A-G][#b♯♭]? (major|minor)", v),
+    "language": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{2,3}|unknown", v),
+    "timesignature": lambda v: v in (2, 3, 4, 6),
+}
+PLAN_TOKENS = 1024
+PLAN_ATTEMPTS = 8
 
-    The 5 Hz decoder needs its length before it can publish the first window.
-    Keep the supplied caption and controls, and never sample audio in this step.
+
+def plan_line(key, value):
+    return yaml.safe_dump({key: value}, allow_unicode=True, width=math.inf)
+
+
+def read_plan(text, given):
+    """Read complete fields up to the first one that is missing, invalid or not as given.
+
+    Returns the values read, the text they were read from, and the key to write next
+    (None for a complete plan).
     """
-    if cancelled():
-        raise InterruptedError
-    chat = chat_prompt(tokenizer, metadata["caption"], lyrics)
-    before = {key: metadata[key] for key in ("bpm", "caption") if key in metadata}
-    plan = yaml.safe_dump(before, allow_unicode=True, sort_keys=True).strip()
-    prompt = tokenizer.encode(f"{chat}<think>\n{plan}\nduration: ", add_special_tokens=False)
-    digits = tokenizer.encode("0123456789", add_special_tokens=False)
-    (newline,) = tokenizer.encode("\n", add_special_tokens=False)
-    if len(digits) != 10 or digits != list(range(digits[0], digits[0] + 10)):
-        raise ValueError("Expected single digit tokens for ACE-Step duration planning")
+    found = list(re.finditer(rf"(?m)^({'|'.join(PLAN_FIELDS)}):", text))
+    values, end = {}, 0
+    for i, (key, valid) in enumerate(PLAN_FIELDS.items()):
+        if i >= len(found) or found[i][1] != key or found[i].start() != end:
+            return values, text[:end], key
+        stop = found[i + 1].start() if i + 1 < len(found) else len(text)
+        body = text[found[i].end() : stop]
+        if not body.endswith("\n"):
+            return values, text[:end], key
+        try:
+            value = yaml.safe_load(text[end:stop])[key]
+        except yaml.YAMLError:
+            # A description may hold a colon the LM did not quote.
+            value = " ".join(body.split())
+        # YAML reads the code for Norwegian as a boolean.
+        value = "no" if key == "language" and value is False else value
+        if key == "caption":
+            value = usable_caption(value)
+        if value != given[key] if key in given else not valid(value):
+            return values, text[:end], key
+        values[key] = value
+        end = stop
+    return values, text[:end], None
 
-    # Two or three decimal digits, with a newline after a two-digit answer.
-    if backend == "mlx":
-        settings = dict(temperature=1.0, top_p=1.0, top_k=1)
-        tokens = list(
-            model.sample(
-                prompt,
-                range(digits[0], digits[-1] + 1),
-                3,
-                0,
-                settings,
-                cancelled,
-                stop=newline,
-                minimum=2,
-            )
-        )
-    elif backend == "vllm":
-        from vllm import SamplingParams
 
-        params = SamplingParams(
-            temperature=0,
-            allowed_token_ids=digits + [newline],
-            stop_token_ids=[newline],
-            min_tokens=2,
-            max_tokens=3,
-            detokenize=False,
-        )
-        tokens = stream_vllm(model.llm_engine, {"prompt_token_ids": prompt}, params, None, cancelled)
-    else:
-        import torch
+def write_plan(args, tokenizer, model, allowed, caption, lyrics, given, cancelled):
+    """Let the LM write its plan before the codes, as the original release does.
 
-        output = model.generate(
-            torch.tensor([prompt], device=model.device),
-            do_sample=False,
-            max_new_tokens=3,
-            eos_token_id=newline,
-            prefix_allowed_tokens_fn=lambda _, ids: digits if len(ids) < len(prompt) + 2 else digits + [newline],
+    Codes written after a plan with fields left out often fall into a loop. Values the user
+    gave are put in their place in the plan, so everything after them follows them. The LM
+    writes the rest, including its own description of the song. A field with a value the
+    release does not allow is written again. Returns the plan and the number of tokens.
+    """
+    chat = chat_prompt(tokenizer, caption, lyrics) + "<think>\n"
+    (end,) = tokenizer.encode("</think>", add_special_tokens=False)
+    text, count = "", 0
+    for attempt in range(PLAN_ATTEMPTS + len(given)):
+        values, text, key = read_plan(text, given)
+        while key in given:
+            values, text, key = read_plan(text + plan_line(key, given[key]), given)
+        if key is None:
+            return values, count
+        prompt = tokenizer.encode(chat + text, add_special_tokens=False)
+        # Audio codes follow the text vocabulary, so the plan cannot contain any.
+        ids = sample(
+            SimpleNamespace(backend=args.backend, seed=cot_retry_seed(args.seed, attempt) % 2**63),
+            prompt,
+            range(allowed.start),
+            PLAN_TOKENS,
+            model=model,
+            cancelled=cancelled,
+            stop=end,
         )
-        tokens = output[0, len(prompt) :].tolist()
-    if cancelled():
-        raise InterruptedError
-    if tokens and tokens[-1] == newline:
-        tokens = tokens[:-1]
-    if len(tokens) not in (2, 3) or any(token not in digits for token in tokens):
-        raise ValueError("ACE-Step LM did not return a duration")
-    seconds = int("".join(str(token - digits[0]) for token in tokens))
-    return min(maximum or 600, max(10, seconds))
+        if cancelled():
+            raise InterruptedError
+        count += len(ids)
+        closed = end in ids
+        written = tokenizer.decode(ids[: ids.index(end)] if closed else ids)
+        text += written.rstrip("\n") + "\n" if closed else written
+    values, text, key = read_plan(text, given)
+    if key is None:
+        return values, count
+    raise ValueError(f"The language model did not write a usable plan ({key})")
 
 
 def conditioning(args):
@@ -185,14 +218,16 @@ def stream_vllm(engine, prompt, params, streamer, cancelled=None):
             engine.abort_request([request_id])
 
 
-def sample(args, prompt, allowed, count, *, model=None, streamer=None, cancelled=None):
-    settings = LM_SAMPLING
+def sample(args, prompt, allowed, count, *, model=None, streamer=None, cancelled=None, stop=None, settings=LM_SAMPLING):
+    """Sample ``count`` tokens of ``allowed``, or fewer when one of them is ``stop``."""
     if args.backend == "mlx":
         tokens = []
         for token in model.sample(prompt, allowed, count, args.seed, settings, cancelled):
             tokens.append(token)
             if streamer is not None:
                 streamer.put_tokens([token])
+            if token == stop:
+                break
         if streamer is not None:
             streamer.end()
         return tokens
@@ -208,6 +243,7 @@ def sample(args, prompt, allowed, count, *, model=None, streamer=None, cancelled
             extra_args={"ace_audio_range": [allowed.start, allowed.stop]},
             seed=args.seed,
             max_tokens=count,
+            stop_token_ids=[stop] if stop is not None else None,
             detokenize=False,
         )
         inputs = {"prompt_token_ids": prompt}
@@ -229,15 +265,34 @@ def sample(args, prompt, allowed, count, *, model=None, streamer=None, cancelled
         max_new_tokens=count,
         do_sample=True,
         **settings,
+        **({"eos_token_id": stop} if stop is not None else {}),
     )
     return output[0, len(prompt) :].tolist()
+
+
+def repeat_start(codes):
+    """Where the codes got stuck, or None while the song still moves on.
+
+    Stuck means 20 seconds made of a few codes, or 30 seconds that repeat an earlier
+    passage code by code. In songs that move on, 20 seconds have over 60 different codes
+    of 100, and at most about half of the codes match any earlier passage.
+    """
+    codes = np.asarray(codes)
+    if len(codes) >= 100 and len(np.unique(codes[-100:])) < 40:
+        return len(codes) - 100
+    start = len(codes) - 150
+    for lag in range(1, start + 1):
+        if np.mean(codes[start:] == codes[start - lag : -lag]) >= 0.8:
+            return start
+    return None
 
 
 def validate(data):
     if data["format"] != FORMAT:
         raise ValueError("Expected ACE-Step 1.5 codes, not a Flash or YuE2 checkpoint")
     seconds = data["metadata"]["duration"]
-    codes = data["codes"]
+    # Without thinking the LM writes only the plan, and the DiT makes the song without codes.
+    codes = data["codes"] if data.get("think", True) else [0] * RATE * int(seconds)
     if type(seconds) is not int or not 10 <= seconds <= 600 or len(codes) != seconds * RATE:
         raise ValueError("Expected exactly five codes per second for 10–600 seconds")
     if any(type(code) is not int or not 0 <= code < CODEBOOK for code in codes):

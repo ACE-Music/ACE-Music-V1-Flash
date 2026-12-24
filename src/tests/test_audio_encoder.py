@@ -1,4 +1,4 @@
-"""Encoded uploads: the state made from tokens, and versions made from it."""
+"""Encoded uploads: the state made from tokens, versions made from it, and the Hissyfilter's seams."""
 
 from pathlib import Path
 import sys
@@ -125,8 +125,10 @@ class EncodedUploadTests(unittest.TestCase):
     def test_rendering_again_keeps_every_token_and_no_audio(self):
         checkpoint = self.encode()["checkpoint"]
         self.options["caption"] = "Jazz"  # described again after the encoding
-        reply, branch = self.retake(checkpoint, seed=7, rerender=True)
+        self.executor.info["hissyfilter"] = True
+        reply, branch = self.retake(checkpoint, seed=7, rerender=True, hissyfilter=0.5)
         self.assertEqual(reply["samples"], 0)
+        self.assertEqual(reply["options"]["hissyfilter"], 0.5)
         self.assertTrue(branch.state["lm_complete"])
         self.assertEqual(len(branch.state["music_tokens"]), FRAMES)
         self.assertEqual(branch.state["condition"]["caption"], "Jazz")
@@ -135,6 +137,8 @@ class EncodedUploadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Encode the uploaded song first"):
             self.retake(None, seed=1, seconds=0)
         checkpoint = self.encode()["checkpoint"]
+        with self.assertRaisesRegex(ValueError, "acemusic setup --audio-encoder"):
+            self.retake(checkpoint, seed=1, rerender=True, hissyfilter=1)
         self.options["caption"] = " "
         with self.assertRaisesRegex(ValueError, "Describe the uploaded song first"):
             self.retake(checkpoint, seed=1, rerender=True)
@@ -208,6 +212,14 @@ class EncodedStateTests(unittest.TestCase):
         self.assertTrue(model.text.endswith(state["plan"] + "\n\n"))
         self.assertIn("use_abc: false", model.text)
 
+    def test_hissyfilter_is_stored_only_when_on(self):
+        for value in (None, "", False, 0):
+            self.assertNotIn("hissyfilter", validate_options({"caption": "x", "hissyfilter": value}))
+        self.assertEqual(validate_options({"caption": "x", "hissyfilter": "1"})["hissyfilter"], 1.0)
+        for value in (-0.1, 1.1, float("nan")):
+            with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+                validate_options({"caption": "x", "hissyfilter": value})
+
 
 class TorchTests(unittest.TestCase):
     def setUp(self):
@@ -227,6 +239,36 @@ class TorchTests(unittest.TestCase):
         before, after = prompt("Folk", "")
         self.assertTrue(before.endswith("<|im_start|>user\n# Caption\nFolk\n\n# Audio\n"))
         self.assertEqual(after, "<|im_end|>\n<|im_start|>assistant\n\n")
+
+    def test_the_streamed_filter_equals_the_whole_song(self):
+        from acemusic.backend.post_filter import FRAME, FilteredDecoder
+        from acemusic.backend.pytorch.hissyfilter import Hissyfilter
+
+        torch = self.torch
+        torch.manual_seed(1)
+        model = Hissyfilter(8).eval().requires_grad_(False)
+        audio = torch.randn(150 * FRAME, 2) * 0.1
+
+        class Decoder:
+            def iter_pcm(self, latent, *, start_sample=0):
+                for start in range(0, len(audio), 112 * FRAME):
+                    piece = audio[max(start, start_sample) : start + 112 * FRAME]
+                    if len(piece):
+                        yield piece
+
+            def decode(self, latent, *, start_sample=0):
+                return audio[start_sample:]
+
+        decoder = FilteredDecoder(Decoder(), model, 0.5)
+        latent = torch.zeros(150, 128)
+        whole = decoder.decode(latent)
+        first = next(decoder.iter_pcm(latent))
+        self.assertEqual(len(first) % FRAME, 0)
+        joined = torch.cat([first, decoder.decode(latent, start_sample=len(first))])
+        self.assertEqual(joined.shape, audio.shape)
+        self.assertGreater(float((whole - audio).abs().max()), 1e-3)
+        self.assertLess(float((joined - whole).abs().max()), 1e-5)
+        self.assertEqual(len(decoder.decode(latent, start_sample=len(audio))), 0)
 
 
 if __name__ == "__main__":

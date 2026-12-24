@@ -1,5 +1,5 @@
 import {renderTimeline} from "/stage-timeline.js";
-import {AudioPlayer, clock, startsPlayback} from "/player.js";
+import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
@@ -351,7 +351,13 @@ function stopCompareClip() {
 function playCompareClip(samples) {
   stopCompareClip();
   if (!samples?.length) return;
-  compareClip.context ??= new AudioContext({sampleRate: 48000});
+  compareClip.context ??= playbackContext();
+  if (!compareClip.gain) {
+    compareClip.gain = compareClip.context.createGain();
+    compareClip.gain.connect(compareClip.context.destination);
+  }
+  // The song player already multiplies the listener level by the service gain.
+  compareClip.gain.gain.value = player.volume * player.playbackGain;
   const frames = samples.length / 2;
   const buffer = compareClip.context.createBuffer(2, frames, 48000);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
@@ -359,7 +365,7 @@ function playCompareClip(samples) {
   const node = compareClip.context.createBufferSource();
   node.buffer = buffer;
   node.loop = compareAudition.loop;
-  node.connect(compareClip.context.destination);
+  node.connect(compareClip.gain);
   node.start();
   compareClip.node = node;
 }
@@ -542,6 +548,7 @@ function setupVolume() {
     $("native-audio").muted = level === 0;
     $("native-audio").volume = level / 100;
     score.setVolume(level / 100);
+    if (compareClip.gain) compareClip.gain.gain.value = (level / 100) * player.playbackGain;
   }
   function change(level) {
     if (level > 0) {
@@ -1418,7 +1425,7 @@ function portableInputs(source) {
   }
   if(!out.abc&&!out.music) invalid();
   const ranges={seed:[0,Number.MAX_SAFE_INTEGER],concurrency:[1,4],duration:[.08,600],
-    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],
+    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],hissyfilter:[0,1],
     redo:[12,32],score_batch:[4,8]};
   for(const [key,[min,max]] of Object.entries(ranges)) {
     if(!Object.hasOwn(source,key)) continue;
@@ -1492,6 +1499,8 @@ function applyGenerationInputs(options) {
     form.elements[name].value="";
   }
   form.elements.plan_caption_prompt.checked=false;
+  if(form.elements.hissyfilter) form.elements.hissyfilter.checked=false;
+  if(form.elements.think) form.elements.think.checked=true;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
@@ -2001,6 +2010,7 @@ function displayVersion(version, fresh=false) {
   $("play-score").disabled=true;
   $("score-retake").disabled=true;
   $("cut").value=0;
+  $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
   rawABC="";
   scoreShown=false;
   scoreTranscribed=false;
@@ -2076,6 +2086,9 @@ function formRequest(form) {
   if(!values.language) delete values.language;
   if(values.plan_caption_prompt) values.plan_caption_prompt=true;
   values.streaming=!form.elements.streaming.disabled&&form.elements.streaming.checked;
+  delete values.think;
+  const think=form.elements.think;
+  if(think&&!think.disabled&&!think.checked) values.think=false;
   return values;
 }
 
@@ -2165,8 +2178,10 @@ function seedForRetake() {
   const value=$("retake-seed").value;
   return value===""?crypto.getRandomValues(new Uint32Array(1))[0] % (2**31-1):Number(value);
 }
+// The switch only takes part when the service has the filter; a song otherwise keeps its own setting.
+const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:{};
 $("retake").onclick=()=>{
-  const payload={seconds:Number($("cut").value),seed:seedForRetake()};
+  const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeFilter()};
   if($("retake-use-duration").checked) {
     if(active?.options.abc) { error(t("retake.audio_only")); return; }
     for(const key of ["duration","max_duration"]) {
@@ -2195,7 +2210,7 @@ $("compare-switch").onclick=async()=>{
   } catch(e) { $("compare-status").textContent=t("compare.missing"); }
   syncCompare();
 };
-$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake()});
+$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake(),...retakeFilter()});
 $("encode-song").onclick=async()=>{
   const version=active;
   if(!needsEncoding(version)||encoding.has(version.id)) return;
@@ -2810,6 +2825,10 @@ function showModelReadiness(info) {
   const guidance=document.querySelector('input[name="cfg_scale"]');
   guidance.disabled=info.audio_backend==="pytorch";
   guidance.closest("label").hidden=guidance.disabled;
+  document.querySelectorAll(".hissyfilter").forEach((row)=>{
+    row.hidden=!info.hissyfilter;
+    row.querySelector("input").disabled=row.hidden;
+  });
   $("wake-models").hidden=readiness!=="cold";
   $("model-readiness").textContent=modelReady?parts.join(t("list.separator")):
     t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note")+
@@ -2873,12 +2892,16 @@ async function connectToModel() {
   }
 }
 
-// Streaming is about audio; a score alone has nothing to stream.
+// Streaming is about audio; a score alone has nothing to stream. Neither has ACE-Step 1.5
+// without thinking: its DiT makes the whole song at once from the plan. A cover has its music
+// tokens from the recording, so there is nothing to choose.
 function showOutput() {
   const fields=$("form").elements;
-  fields.streaming.disabled=!supportsStreaming(lastInfo) || fields.output.value==="score";
+  fields.think.disabled=$("think-choice").hidden=lastInfo?.model!=="ace-step-1.5" || Boolean(reference);
+  fields.streaming.disabled=!supportsStreaming(lastInfo) || fields.output.value==="score" ||
+    (!fields.think.disabled && !fields.think.checked);
 }
-$("form").querySelectorAll("input[name=output]").forEach((input)=>{ input.onchange=showOutput; });
+$("form").querySelectorAll("input[name=output],input[name=think]").forEach((input)=>{ input.onchange=showOutput; });
 
 // The song column can take the whole window and go back.
 function showSongFull(full) {
@@ -3171,7 +3194,7 @@ $("download-format").addEventListener("change",(event)=>{
 {
   let saved=null;
   try { saved=localStorage.getItem("download-format"); } catch (error) {}
-  setDownloadFormat(["flac","mp3","wav","m4a","opus"].includes(saved) ? saved : "flac");
+  setDownloadFormat(["flac","mp3","wav","m4a","opus","ogg"].includes(saved) ? saved : "flac");
   // AAC needs an encoder this computer may not have; say why instead of failing on download.
   fetch("/api/export/formats").then((r)=>r.ok ? r.json() : null).then((reply)=>{
     for (const format of reply?.formats || []) {
@@ -3292,6 +3315,7 @@ function showReference() {
   }
   $("yue2-direct").disabled=cover;
   slot.dataset.filled=String(Boolean(reference));
+  showOutput();
   $("reference-clear").hidden=!reference;
   // Touch browsers have no drag & drop: the button is the only way in there.
   $("reference-upload").hidden=Boolean(reference);
@@ -3451,7 +3475,7 @@ $("reference").addEventListener("drop",async(e)=>{
   }
   const file=e.dataTransfer.files[0];
   if(!file) return;
-  if(file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(file.name)) {
+  if(file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(file.name)) {
     e.preventDefault();
     uploadReference(file);
     return;

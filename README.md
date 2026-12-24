@@ -159,7 +159,7 @@ In **Prompts**, filter examples by source, language or style. Selecting an examp
 | `acemusic examples` | 200 example prompts in 30 languages; use one with `run --example ID` |
 | `acemusic list` / `show SONG` | the library, and one song's plan, lyrics and score |
 | `acemusic retake SONG --at 30` | keep the first 30 s and write the rest again |
-| `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3, WAV, AAC (`.m4a`) or Opus |
+| `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3, WAV, AAC (`.m4a`), Opus or Ogg Vorbis (`.ogg`) |
 | `acemusic separate SONG -o stems/` | split a song into stems with an installed audio.cpp model |
 | `acemusic picture SONG` | draw artwork for a song with an installed image model |
 | `acemusic service start` / `stop` | load the models in the background, or release them |

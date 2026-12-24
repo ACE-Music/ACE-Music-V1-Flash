@@ -10,6 +10,7 @@ import numpy as np
 from . import audio_path, recipe, check_pcm
 from .audio import cover_prompts, turbo_correction, vae_path
 from .cover import initial_state, schedule
+from .streaming import FADE
 from .weights import PROJECTIONS
 from ..mlx.oobleck import Oobleck
 from ..mlx.weights import Qwen, Weights, sinusoid, tensors
@@ -69,6 +70,23 @@ class SourceEncoder(Oobleck):
             x = mx.conv1d(x, kernel, stride=stride, padding=stride // 2) + self.w[block + "conv1.bias"]
         x = self.conv(self.snake(x, "encoder.snake1"), "encoder.conv2")
         return np.asarray(x[0])
+
+
+class CodeModel(Qwen):
+    """The LM that writes the 5 Hz codes.
+
+    With 4-bit weights in the first layers its codes have little to do with the prompt: the
+    4B LM gives its own 16-bit codes a loss of 10.0 to 12.5 instead of 3.5 to 8.4, where
+    chance is 11.1. With 8 bits in six layers the loss is within 0.2 of 16-bit, for 0.3 GB.
+    """
+
+    CAREFUL = 6
+
+    def quantize_ar(self, bits):
+        if bits == 4:
+            first = tuple(f"{self.prefix}layers.{i}." for i in range(self.CAREFUL))
+            self.quantize(8, lambda key: key.startswith(first))
+        super().quantize_ar(bits)
 
 
 class Audio(Weights):
@@ -182,7 +200,7 @@ class Audio(Weights):
 
     def offline(self, data, seed, cancelled, *, progress=None):
         decoder = Decoder(self, self.params, dict(data, seed=seed), cancelled, progress=progress)
-        _, pcm = decoder(None, data["codes"])
+        _, pcm = decoder(None, data.get("codes"))
         check_pcm(pcm, data["metadata"]["duration"])
         return pcm * (10 ** (-1 / 20) / np.max(np.abs(pcm)))
 
@@ -195,17 +213,26 @@ class Decoder:
         self.pipe, self.params, self.cancelled = pipe, params, cancelled
         self.condition = pipe.condition(request)
         self.source = request.get("source_latent")
+        # Codes after the window, when the whole song's codes are known before the first one.
+        self.codes = request.get("codes")
         self.grid = schedule(params, request.get("cover_noise_strength", 0))
         frames = request["metadata"]["duration"] * 25
         self.noise = np.random.default_rng(request["seed"]).standard_normal((1, frames, 64), dtype=np.float32)
         self.history = []
 
     def __call__(self, window, codes):
-        src = self.pipe.unpack(codes)
-        span = slice(window.start, window.end) if window else slice(None)
+        # A window is made as part of the whole song, with silence where codes are still
+        # missing. See streaming.Decoder.
+        span = slice(window.start if window else 0, None)
         state = mx.array(self.noise[:, span], mx.bfloat16)
-        if src.shape != state.shape:
+        length = window.end - window.start if window else state.shape[1]
+        silence = self.pipe.w["silence_latent"][:, : state.shape[1]]
+        src = silence if codes is None else self.pipe.unpack(codes)
+        if src.shape != (1, length, state.shape[2]):
             raise ValueError("Music codes do not cover the window")
+        if length < state.shape[1]:
+            ahead = self.pipe.unpack(self.codes[window.end // 5 :]) if self.codes else silence[:, length:]
+            src = mx.concatenate([src, ahead], axis=1)
         grid = self.grid
         if self.source is not None:
             clean = mx.array(self.source[None, span])
@@ -233,16 +260,16 @@ class Decoder:
                 old = self.history[index]
                 state[:, : window.locked] = old[:, : window.locked]
                 if end == 0:
-                    fade = mx.linspace(0, 1, window.redo)[:, None]
-                    tail = slice(window.locked, window.overlap)
+                    tail = slice(window.locked, min(window.overlap, window.locked + FADE))
+                    fade = mx.linspace(0, 1, tail.stop - tail.start)[:, None]
                     state[:, tail] = (1 - fade) * old[:, tail] + fade * state[:, tail]
             if window and not window.final:
-                following.append(mx.contiguous(state[:, -window.history :]))
+                following.append(mx.contiguous(state[:, max(0, length - window.history) : length]))
             mx.eval(state)
             if self.progress:
                 self.progress(index + 1, len(grid) - 1)
         self.history = following
-        latent = np.asarray(state[0].astype(mx.float32))
+        latent = np.asarray(state[0, :length].astype(mx.float32))
         if window is None and self.pipe.staged:
             # Offline decode has no later windows. Free the DiT before upsampling.
             self.pipe.w.clear()

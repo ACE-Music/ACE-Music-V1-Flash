@@ -25,6 +25,9 @@ def saved_codes(path, options):
     if header["id"] != options["reference_id"] or header["options"].get("model") != "ace-step-1.5":
         raise ValueError("Unexpected source model or song")
     state = header["state"]
+    if not state.get("think", True):
+        # The DiT made this song without codes, so they come from its recording.
+        return None
     validate(state)
     count = options["duration"] * RATE
     if len(state["codes"]) < count:

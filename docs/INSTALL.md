@@ -185,7 +185,7 @@ Choose `--step-lm 0.6B` for the smaller LM. Repeat `--step-dit` with `turbo`, `s
 
 To make a cover, drag a library song into **Reference song** or use `acemusic run "jazz" --cover song.wav`. ACE-Step 1.5 encodes the recording into 5 Hz music codes and skips the LM. It needs no transcription. Flash and YuE2 follow the song's ABC score. If none is available, install SheetSage2 in Setup to transcribe it. ACE-Step 1.0 does not support covers.
 
-On ACE-Step 1.5, enable streaming in the composer to listen before the song finishes. The CLI streams by default. Use `--whole-song` for a single render. Short songs may fit in one window. With `--staged`, 1.5 finishes generating codes before loading the DiT.
+On ACE-Step 1.5, enable streaming in the composer to listen before the song finishes. The CLI streams by default. Use `--whole-song` for a single render. Every streamed window costs as much DiT time as the whole song, so stream with a Turbo DiT; with SFT on a Mac a whole song is finished sooner. Short songs may fit in one window. With `--staged`, 1.5 finishes generating codes before loading the DiT.
 
 **ACE-Step 1.0 (optional)**
 
@@ -215,7 +215,7 @@ MLX and PyTorch/vLLM also accept individual `--target`, `--drafter`, `--dit` and
 | `step15/` | ACE-Step 1.5 LM, DiT, Qwen3-Embedding, VAE |
 | `yue2/` and `yue2/vae/` | the YuE2 models, tokenizer and verified inference code |
 | `sheetsage2/` | optional transcription models and environment |
-| `audio-encoder/` | optional encoder and tokenizer for uploaded songs ([Covers](COVER.md)) |
+| `audio-encoder/` | optional encoder and tokenizer for uploaded songs, and the Hissyfilter ([Covers](COVER.md)) |
 | `gguf/` | the converted files for the C++ backend |
 
 On Apple silicon, MLX uses the full `drafter/`. On NVIDIA, the default vLLM configuration generates songs with the language model alone. To enable optional drafting, run `acemusic setup --with-drafter`. Setup prepares the music vocabulary locally from the full drafter and enables it for the matching language model at the next automatic service start. The reviewed release supplies the BF16 drafter in `drafter/` for these target precisions.

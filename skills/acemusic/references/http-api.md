@@ -72,6 +72,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `plan_caption` | Replaces the plan's description (up to 2048 characters); the music tokens and the DiT follow it. Placeholders (`N/A`) and model markers are refused. |
 | `plan_caption_prompt` | `true`: the stages after the plan read `plan_caption` in place of `caption`. Needs `plan_caption`; description, lyrics and headings must fit 4096 characters. Default `false`. |
 | `streaming` | `false`: render the audio once at the end |
+| `think` | ACE-Step 1.5 only. `false`: the language model writes only the plan and the DiT makes the whole song from it, without music tokens, streaming or `reference_id` |
 | `batch` | Number of songs, with seeds `seed`, `seed+1`, … |
 | `concurrency` | 1–4: how many queued new songs may be generated at once (the language model decodes them together); default 1, one after another |
 | `workspace` | Library workspace id |
@@ -81,12 +82,12 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | Request | Reply |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo. `/m4a` (AAC) needs FFmpeg, except on a Mac |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg` | The audio file: loudness-matched to −16 LUFS, 48 kHz stereo. `/m4a` (AAC) needs FFmpeg, except on a Mac |
 | `GET /api/export/formats` | `formats`: `id`, `media`, `available` and, when a format is not available, the `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | Raw samples S to E (at most 32 s), float32 little-endian, stereo interleaved |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | The song's new state |
 | `POST /api/sessions/{id}/retake` `{"seconds": S, "seed": N}` | A new song that keeps the first S seconds |
-| `POST /api/sessions/{id}/retake` `{"rerender": true, "seed": N}` | A new song with the same music tokens and new audio |
+| `POST /api/sessions/{id}/retake` `{"rerender": true, "seed": N}` | A new song with the same music tokens and new audio. Either form takes `hissyfilter` (0 to 1) |
 | `POST /api/sessions/{id}/encode` `{}` | Latents and music tokens for an uploaded song, so it can be retaken: `{"frames", "seconds", ...}`. Its `song.encoded` is then `true` |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
@@ -165,7 +166,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | Starts a separation and returns the running state; `model` may be omitted when exactly one is installed. Poll the GET until `status` is not `running` |
 | `POST /api/sessions/{id}/stems/cancel` `{}` | `{"cancelled": true}` when a separation or a track task was running |
 | `GET /api/sessions/{id}/stems/{name}.opus` | One track, 48 kHz stereo Opus stored at `scale` |
-| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | One track at the song's level as `flac`, `mp3`, `wav`, `m4a` or `opus` |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | One track at the song's level as `flac`, `mp3`, `wav`, `m4a`, `opus` or `ogg` |
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | Transcribes the track (`mix`: the whole song) to MIDI with a model from `tools.midi`. Poll the GET until `job.status` is not `running` |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`, `family`, `license`, `seconds`, `parts` (`name`, `program`, `drums`, `notes` as `[start, end, pitch, velocity]` in seconds) |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | The transcription as a MIDI file |

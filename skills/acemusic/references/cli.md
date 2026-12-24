@@ -70,7 +70,7 @@ Options:
       --step-vae <step-vae>    ACE-Step 1.5 VAE (default official) [possible values: official, scragvae]
       --step-dit <step-dit>    ACE-Step 1.5 DiT (default xl-sft). Repeat to install multiple weights [possible values: turbo, sft, xl-turbo, xl-sft]
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
-      --audio-encoder          Include the audio encoder for uploaded songs and the BF16 language model (research, learning and personal use only)
+      --audio-encoder          Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model (research, learning and personal use only)
       --models <models>        Folder to download into; defaults to the saved models folder
       --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
@@ -119,7 +119,7 @@ Options:
       --step-vae <step-vae>    ACE-Step 1.5 VAE (default official) [possible values: official, scragvae]
       --step-dit <step-dit>    ACE-Step 1.5 DiT (default xl-sft). Repeat to install multiple weights [possible values: turbo, sft, xl-turbo, xl-sft]
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
-      --audio-encoder          Include the audio encoder for uploaded songs and the BF16 language model (research, learning and personal use only)
+      --audio-encoder          Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model (research, learning and personal use only)
       --models <models>        Folder to download into; defaults to the saved models folder
       --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
@@ -339,7 +339,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
       --example <example>            Built-in example number or saved prompt ID
       --duration <duration>          Seconds, capped at 600 (model decides when omitted)
       --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
@@ -350,6 +350,8 @@ Options:
       --plan <file>                  Plan file from `acemusic plan`; fixes its fields
       --cover <cover>                Library song or audio file to cover
       --whole-song                   Render once after all music tokens
+      --no-think                     ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
+      --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
       --plan-caption-prompt          After the plan, use its given description in place of the prompt's
       --concurrency <concurrency>    Allow grouping with other requests; does not create N songs
   -h, --help                         Print help
@@ -514,7 +516,7 @@ Options:
   -q, --quiet            Suppress progress on stderr
       --model <model>    Installed separation model ID; see --list
   -o, --output <output>  Folder for one file per stem
-      --format <format>  Stem file format with -o (default flac) [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>  Stem file format with -o (default flac) [possible values: flac, mp3, wav, m4a, opus, ogg]
       --again            Separate again even if this song already has stems from the model
       --list             List installed separation models and their licenses
       --cancel           Cancel this song's running separation
@@ -660,7 +662,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
   -h, --help                         Print help
 ```
 
@@ -680,9 +682,10 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
       --at <at>                      Seconds to keep
       --seed <seed>                  New sampling seed
+      --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
   -h, --help                         Print help
 ```
 
@@ -720,8 +723,9 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
       --seed <seed>                  New DiT seed
+      --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
   -h, --help                         Print help
 ```
 
@@ -741,7 +745,7 @@ Options:
       --score-output <score-output>  Score file; defaults to the audio filename with a score extension
       --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
   -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus]
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
   -h, --help                         Print help
 ```
 

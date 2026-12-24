@@ -47,7 +47,7 @@ fn audio(command: Command) -> Command {
                 "format",
                 "Audio format; defaults to output extension, otherwise flac",
             )
-            .value_parser(["flac", "mp3", "wav", "m4a", "opus"]),
+            .value_parser(["flac", "mp3", "wav", "m4a", "opus", "ogg"]),
         )
 }
 
@@ -336,6 +336,14 @@ pub fn launch_options(options: &ArgMatches) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::Value::Object(values))
 }
 
+fn hissyfilter() -> Arg {
+    text(
+        "hissyfilter",
+        "Filter strength after the audio decoder, 0 to 1 (0 turns it off)",
+    )
+    .value_parser(value_parser!(f64))
+}
+
 fn model_source(command: Command) -> Command {
     model_options(command, true)
         .arg(flag(
@@ -344,7 +352,7 @@ fn model_source(command: Command) -> Command {
         ))
         .arg(flag(
             "audio-encoder",
-            "Include the audio encoder for uploaded songs and the BF16 language model (research, learning and personal use only)",
+            "Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model (research, learning and personal use only)",
         ))
         .arg(text(
             "models",
@@ -406,6 +414,14 @@ pub fn parser() -> Command {
         true,
     )
     .arg(flag("whole-song", "Render once after all music tokens"))
+    .arg(
+        flag(
+            "no-think",
+            "ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens",
+        )
+        .conflicts_with("cover"),
+    )
+    .arg(hissyfilter())
     .arg(
         flag(
             "plan-caption-prompt",
@@ -477,7 +493,7 @@ pub fn parser() -> Command {
         .subcommand(client("separate", "Split a library song into stems with an audio.cpp separation model").arg(song(true))
             .arg(text("model", "Installed separation model ID; see --list"))
             .arg(text("output", "Folder for one file per stem").short('o'))
-            .arg(text("format", "Stem file format with -o (default flac)").value_parser(["flac", "mp3", "wav", "m4a", "opus"]))
+            .arg(text("format", "Stem file format with -o (default flac)").value_parser(["flac", "mp3", "wav", "m4a", "opus", "ogg"]))
             .arg(flag("again", "Separate again even if this song already has stems from the model"))
             .arg(flag("list", "List installed separation models and their licenses").conflicts_with_all(["model", "output", "format", "again"]))
             .arg(flag("cancel", "Cancel this song's running separation").conflicts_with_all(["model", "output", "format", "again", "list"]))
@@ -523,12 +539,14 @@ pub fn parser() -> Command {
         .subcommand(audio(client("resume", "Resume a paused song").arg(song(false))))
         .subcommand(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
             .arg(text("at", "Seconds to keep").required(true).allow_negative_numbers(true).value_parser(value_parser!(f64)))
-            .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
+            .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(hissyfilter()))
         .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")
             .arg(song(true))
             .after_help("Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`."))
         .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
-            .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64))))
+            .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
+            .arg(hissyfilter()))
         .subcommand(audio(client("export", "Save a song's audio").arg(song(true))))
         .subcommand(client("upload", "Add an audio file to the library")
             .arg(Arg::new("file").required(true)))

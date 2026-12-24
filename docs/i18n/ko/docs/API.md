@@ -240,6 +240,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `plan_caption` | 텍스트 | 모델이 계획에 쓰는 설명을 대신할 설명으로, 최대 2048자입니다. 음악 토큰과 DiT가 이 설명을 따르며, 이때 `metadata.condition.caption_source`는 `given`입니다. `N/A` 같은 자리 표시자와 `</think>` 같은 모델 표시는 거부됩니다. |
 | `plan_caption_prompt` | 불리언 | `true`: 계획 이후의 악보와 음악 단계도 `caption` 대신 `plan_caption`을 읽습니다. `plan_caption`이 필요하며, 설명과 가사, 그 제목을 합쳐 4096자 이내여야 합니다. 기본값은 `false`입니다. |
 | `streaming` | 불리언 | Flash의 기본값은 `true`입니다. ACE-Step 1.5는 `true`로 설정하면 스트리밍할 수 있습니다. YuE2와 ACE-Step 1.0은 전체 곡 생성만 지원합니다. |
+| `think` | 불리언 | ACE-Step 1.5 전용. `false`: 언어 모델은 음악 토큰 없이 계획만 쓰고, DiT가 그 계획으로 곡 전체를 만듭니다. 스트리밍과 `reference_id`는 쓸 수 없습니다. 기본값 `true`. |
 | `batch` | 정수 | 생성을 시작할 곡 수입니다. 시드는 `seed`, `seed + 1`, …로 지정됩니다. |
 | `concurrency` | 1~4 | 대기열에 있는 새 곡을 동시에 몇 곡까지 생성할지 지정합니다. 기본값은 1입니다. |
 | `workspace` | 텍스트 | 곡을 저장할 라이브러리 워크스페이스의 ID입니다. |

@@ -240,6 +240,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `plan_caption` | 文本 | 用来替换模型在构思中所写描述的文本，最多 2048 个字符。音乐 token 和 DiT 都按它生成；此时 `metadata.condition.caption_source` 为 `given`。`N/A` 等占位内容和 `</think>` 等模型标记会被拒绝。 |
 | `plan_caption_prompt` | 布尔值 | `true`：构思完成后，乐谱和音乐阶段也读取 `plan_caption`，不再读取 `caption`。需要同时提供 `plan_caption`；描述、歌词及其标题合计不得超过 4096 个字符。默认为 `false`。 |
 | `streaming` | 布尔值 | Flash 默认开启流式。ACE-Step 1.5 设为 `true` 可开启流式。YuE2 和 ACE-Step 1.0 仅支持整曲生成。 |
+| `think` | 布尔值 | 仅 ACE-Step 1.5。`false`：语言模型只写规划，不生成音乐 token，由 DiT 直接生成整首歌。不支持流式和 `reference_id`。默认 `true`。 |
 | `batch` | 整数 | 要开始生成的歌曲数量，随机种子依次为 `seed`、`seed + 1`、…… |
 | `concurrency` | 1 到 4 | 队列中可同时生成的新歌曲数量。默认为 1。 |
 | `workspace` | 文本 | 歌曲存入的曲库工作区 ID |

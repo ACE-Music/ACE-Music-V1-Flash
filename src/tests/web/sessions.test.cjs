@@ -337,7 +337,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
   const ctx = vm.createContext({
-    $, t: key => key, serverText: String, applyStatic() {}, showGenerate() {}, wholeSongModel: () => false,
+    $, t: key => key, serverText: String, applyStatic() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
     // Flash reports no model name; a score is anything with a K: line here.
@@ -675,10 +675,17 @@ test('Reference takes a dropped score and audio, and leaves inputs JSON to the p
 
   assert.equal(await drop(text('Tune.ABC', 'X:1\nK:C\nCDEF|')), true);
   assert.equal(await drop({ name: 'Demo.wav', type: 'audio/wav' }), true);
+  // An exported Opus file often has no MIME type. It is audio, not generation inputs.
+  assert.equal(await drop({ name: 'song.opus', type: '' }), true);
   assert.equal(await drop(text('inputs.json', '{}', 'application/json')), true);
   assert.deepEqual(scores, [['X:1\nK:C\nCDEF|', 'Tune']]);
-  assert.deepEqual(uploads, ['Demo.wav']);
+  assert.deepEqual(uploads, ['Demo.wav', 'song.opus']);
   assert.deepEqual(imported, ['inputs.json']);
+  const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
+  for (const id of ['reference-file', 'upload-file']) {
+    const accept = html.match(new RegExp(`id="${id}"[^>]*accept="([^"]*)"`));
+    assert.ok(accept && accept[1].split(',').includes('.opus'), id);
+  }
 
   // 1.5 covers the recording: a score dropped there is not taken as a reference.
   ctx.lastInfo = { model: 'ace-step-1.5' };

@@ -37,6 +37,9 @@ MAX_GAP = RATE // 10
 # its separated vocal, 192 kbps stays within 0.5 dB of the source per band on average (p99
 # 4.6 dB), while 128 kbps and below lose the top band of a full mix.
 OPUS = dict(format="OGG", subtype="OPUS", compression_level=0.625)
+# Vorbis uses the same 0 to 1 compression level, and 0 compresses least. On 8 seconds
+# of stereo noise, 0.45 is 198 kbps, next to Opus at 0.625 (202 kbps of that noise).
+VORBIS = dict(format="OGG", subtype="VORBIS", compression_level=0.45)
 AAC_BITRATE = 256000
 # Download formats: media type and the libsndfile settings. All keep 48 kHz stereo. FLAC is
 # lossless 24-bit; MP3 is 320 kbps constant bitrate, the highest the format has (libsndfile
@@ -47,6 +50,7 @@ FORMATS = {
     "mp3": ("audio/mpeg", dict(format="MP3", subtype="MPEG_LAYER_III", bitrate_mode="CONSTANT", compression_level=0.0)),
     "wav": ("audio/wav", None),
     "opus": ("audio/ogg", OPUS),
+    "ogg": ("audio/ogg", VORBIS),
     "m4a": ("audio/mp4", "aac"),
 }
 NO_AAC = "AAC needs FFmpeg; install it (on macOS the system's afconvert is used when FFmpeg is missing)"

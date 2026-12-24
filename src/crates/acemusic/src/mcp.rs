@@ -43,7 +43,7 @@ fn tools() -> Value {
             "lyrics": {"type": "string", "description": "Lyrics with section tags such as [Verse] and [Chorus]. Leave out for an instrumental"},
             "seconds": {"type": "number", "minimum": 5, "maximum": 600, "description": "Length to aim for. The model chooses when left out"},
             "cover": {"type": "string", "description": "Keep the melody and chords of this library song or audio file. Needs SheetSage2"},
-            "format": {"type": "string", "enum": ["flac", "mp3", "wav", "m4a", "opus"], "default": "flac"},
+            "format": {"type": "string", "enum": ["flac", "mp3", "wav", "m4a", "opus", "ogg"], "default": "flac"},
             "folder": folder}}},
         {"name": "make_music_video", "description": "Make a music video (MP4) of a finished library song, drawn from its sound in one or more themes that change with the song's sections. Without themes, the cuts the user made on the page are used, or themes are chosen.",
          "inputSchema": {"type": "object", "required": ["song"], "properties": {

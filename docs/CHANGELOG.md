@@ -8,7 +8,14 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- Download and `acemusic export` can save a song, or one stem, as Ogg Vorbis (`.ogg`). It is 48 kHz stereo, like FLAC, MP3, WAV, M4A and Opus.
+
 - Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or **Encode this song**. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).
+- The Hissyfilter is an optional filter after the audio decoder, off by default, for any Flash song. `acemusic setup --audio-encoder` installs it. Use the switch next to the DiT settings, or `--hissyfilter`. PyTorch and MLX audio only. See [Covers](COVER.md).
+- ACE-Step 1.5 songs no longer get stuck repeating one sound or a short passage as often. Before the music, its language model now writes a full plan: a description of its own, tempo, key, meter, language and length, as in the original ACE-Step 1.5. Values you enter are kept. A song made without streaming that still gets stuck is written again from an earlier point or from the start. It also draws the music codes the way the original does in practice, without a top-p limit: that limit was what got many songs stuck.
+- ACE-Step 1.5 can make songs without thinking: turn off **Thinking** on the page, or use `--no-think` or `"think": false`. The language model then writes only the plan, and the DiT makes the whole song from it.
+- Streamed ACE-Step 1.5 songs sing their lyrics in order. The DiT used to get only the music codes of the current window together with all of the lyrics, and sang later lines too early. Every window is now made as part of the whole song.
+- ACE-Step 1.5 on a Mac that uses 4-bit weights (4B language model, less than 24 GB of memory) follows the description and lyrics again: the first six layers of the language model stay at 8 bits, for 0.3 GB more memory.
 
 ## 0.4.0
 

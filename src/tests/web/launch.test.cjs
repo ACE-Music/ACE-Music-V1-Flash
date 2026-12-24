@@ -240,11 +240,12 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
 test('only ACE-Step 1.5 offers a streaming choice among additional models', () => {
   const page = context();
   const elements = {
-    output: {}, streaming: { checked: true, dataset: {} }, duration: {}, max_duration: {},
+    output: {}, streaming: { checked: true, dataset: {} }, think: { checked: true }, duration: {}, max_duration: {},
     namedItem: () => ({ closest: () => ({}) }),
   };
   page.$('form').elements = elements;
   page.t = () => 'Auto';
+  page.reference = null;
   const controls = source.slice(source.indexOf('const wholeSongModel='), source.indexOf('function showModelReadiness'));
   const output = source.slice(source.indexOf('function showOutput()'),source.indexOf('\n}',source.indexOf('function showOutput()'))+2);
   vm.runInContext(controls + '\n' + output, page);
@@ -264,7 +265,17 @@ test('only ACE-Step 1.5 offers a streaming choice among additional models', () =
       elements.streaming.checked = true;
       page.showGenerationControls(page.lastInfo);
       assert.equal(elements.streaming.checked,true);
+      // Without thinking the DiT makes the whole song at once; a cover has its tokens already.
+      elements.think.checked = false;
+      page.showOutput();
+      assert.deepEqual([elements.think.disabled, elements.streaming.disabled], [false, true]);
+      page.reference = { id: 'a' };
+      page.showOutput();
+      assert.deepEqual([elements.think.disabled, elements.streaming.disabled], [true, false]);
+      page.reference = null;
+      page.showOutput();
     }
+    assert.equal(page.$('think-choice').hidden, !streaming);
     assert.equal(page.$('output-choice').hidden,true);
   }
   page.lastInfo = { model:'ace-step-1.0', streaming:false };
@@ -297,7 +308,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   let lookups = 0;
   Object.assign(page, {
     reference: null, lastInfo: { model: 'ace-step-1.5' },
-    t: key => key, showGenerate() {}, wholeSongModel: () => true,
+    t: key => key, showGenerate() {}, showOutput() {}, wholeSongModel: () => true,
     store() {}, localStorage: { removeItem() {} },
     async songScore() {
       lookups++;

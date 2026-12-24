@@ -949,7 +949,7 @@ function showModels(preferred) {
   $('step10-license').hidden = !step10;
   $('scrag-license').hidden = step.step_vae !== 'scragvae';
   $('sheet-license').hidden = $('mert-license').hidden = !sheet;
-  $('encoder-license').hidden = $('tokenizer-license').hidden = !encoder;
+  $('encoder-license').hidden = $('tokenizer-license').hidden = $('hissyfilter-license').hidden = !encoder;
   $('vae-license').hidden = !native;
   $('sheet-info').hidden = !sheet;
   $('encoder-info').hidden = !encoder;

@@ -85,6 +85,12 @@ impl Client<'_> {
         if let Some(value) = self.args.get_one::<i64>("seed") {
             request["seed"] = json!(value);
         }
+        self.add_hissyfilter(&mut request)?;
+        // `plan` shares these inputs but has no --no-think.
+        let no_think = self.args.try_get_one::<bool>("no-think").ok().flatten() == Some(&true);
+        if no_think {
+            request["think"] = json!(false);
+        }
         if let Some(value) = duration {
             request["duration"] = json!(value);
         }
@@ -115,6 +121,9 @@ impl Client<'_> {
                 .is_some_and(|model| model != "flash")
         {
             bail!("Plan editing requires Flash");
+        }
+        if no_think && self.get("/api/info")?["model"].as_str() != Some("ace-step-1.5") {
+            bail!("--no-think requires ACE-Step 1.5");
         }
         if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;
@@ -401,9 +410,22 @@ impl Client<'_> {
             .unwrap_or_else(|| (rand::random::<u32>() % (i32::MAX as u32)) as i64)
     }
 
+    fn add_hissyfilter(&self, request: &mut Value) -> Result<()> {
+        // `plan` shares the inputs of `run` but renders no audio.
+        let strength = self.args.try_get_one::<f64>("hissyfilter").ok().flatten();
+        if let Some(strength) = strength {
+            if !(0.0..=1.0).contains(strength) {
+                bail!("Hissyfilter strength must be between 0 and 1");
+            }
+            request["hissyfilter"] = json!(strength);
+        }
+        Ok(())
+    }
+
     /// New audio for the same music tokens: no language model runs.
     pub(super) fn rerender(&self) -> Result<()> {
-        let request = json!({"rerender":true,"seed":self.new_seed()});
+        let mut request = json!({"rerender":true,"seed":self.new_seed()});
+        self.add_hissyfilter(&mut request)?;
         self.ensure()?;
         let source = self.song_id(self.required("song"))?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
@@ -423,7 +445,8 @@ impl Client<'_> {
         if !at.is_finite() {
             bail!("retake cut must be finite");
         }
-        let request = json!({"seconds":at,"seed":self.new_seed()});
+        let mut request = json!({"seconds":at,"seed":self.new_seed()});
+        self.add_hissyfilter(&mut request)?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
         let key = id(&reply)?;
         self.say(format!(

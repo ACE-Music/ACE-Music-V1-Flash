@@ -7,15 +7,18 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...lm.conditions import dit_language
+from ...lm.contract import cot_retry_seed
 from ...timeline import FRAME_RATE
 from ...host.loading import model_load, report_model_loads
 from .cover import cover_codes, source_seconds
-from .lm import MusicTokens, plan_duration
+from .lm import MusicTokens, repeat_start, write_plan
 from .streaming import FIRST, OUTPUT_GAIN, CodeStream, Decoder, LiveCodes, StepTimeline
 from ..whole_song import WholeSong, assignment, audio_options
 from .. import step15
 
 MODEL = "ace-step-1.5"
+# How often a song that got stuck is written again, each time with another seed.
+REPEAT_RETRIES = 4
 
 
 def normalize(values, lm, dit, root=None, *, vae="official"):
@@ -23,7 +26,13 @@ def normalize(values, lm, dit, root=None, *, vae="official"):
         seconds = source_seconds(root, values["reference_id"])
         if values.get("duration") in ("", None) or float(values["duration"]) == -1:
             values = dict(values, duration=seconds)
-    options = audio_options(values, 10, 600, streaming=values.get("streaming", False))
+    think = values.get("think", True) not in (False, "false", "off", "0", 0)
+    if not think and "reference_id" in values:
+        raise ValueError("A cover takes its music codes from the recording. Leave thinking on")
+    # Without codes there is nothing to stream: the DiT makes the whole song at once.
+    options = audio_options(values, 10, 600, streaming=think and values.get("streaming", False))
+    if not think:
+        options["think"] = False
     if "reference_id" in values:
         if options["duration"] > seconds:
             raise ValueError("Cover duration exceeds the reference song")
@@ -59,6 +68,10 @@ class StepStream(LiveCodes):
     def __init__(self, session, pipe, params):
         super().__init__(session, session.state["metadata"]["duration"] * step15.RATE)
         request = dict(decode_request(session), seed=session.options["seed"])
+        if session.timeline.committed:
+            # Audio already sent was made without the codes after its window. Make those
+            # windows the same way again, or the rest would not continue it.
+            request.pop("codes", None)
         decoder_class = getattr(pipe, "decoder_class", Decoder)
         decoder = decoder_class(pipe, params, request, session.cancelled.is_set, progress=session.dit_progress)
         self.windows = CodeStream(self.total, StepTimeline(), decoder, self.packet)
@@ -77,18 +90,34 @@ class StepStream(LiveCodes):
         self.windows.finish()
 
 
+class Repeats(Exception):
+    """The LM got stuck; ``start`` is the first code that only repeats."""
+
+    def __init__(self, start):
+        super().__init__(start)
+        self.start = start
+
+
 class LiveMusic(MusicTokens):
-    def __init__(self, prompt, allowed, stream, session):
+    def __init__(self, prompt, allowed, stream, session, kept=(), watch=False):
         super().__init__(prompt, allowed)
+        self.codes = list(kept)
+        self.watch = watch
         self.stream = stream
         self.session = session
         self.total = session.state["metadata"]["duration"] * step15.RATE
 
     def on_codes(self, codes):
-        self.session.music_progress(len(self.tokens), self.total, FIRST * step15.RATE)
+        before = len(self.codes)
+        self.codes.extend(codes)
+        self.session.music_progress(len(self.codes), self.total, FIRST * step15.RATE)
         if self.stream:
             for code in codes:
                 self.stream.push(code)
+        if self.watch and len(self.codes) // 25 > before // 25:
+            start = repeat_start(self.codes)
+            if start is not None:
+                raise Repeats(start)
 
 
 class StepPipeline(WholeSong):
@@ -135,9 +164,9 @@ class StepPipeline(WholeSong):
     def load_lm(self, args=None):
         with report_model_loads(self.on_load, self.backend), model_load("Language model", self.path):
             if self.backend == "mlx":
-                from ..mlx.weights import Qwen
+                from .mlx import CodeModel
 
-                self.lm = Qwen(self.path, self.bits)
+                self.lm = CodeModel(self.path, self.bits)
                 return
             if self.backend != "vllm":
                 self.lm = step15.load_lm(self.path, self.lm_device)
@@ -184,33 +213,82 @@ class StepPipeline(WholeSong):
         elif torch.backends.mps.is_available():
             torch.mps.empty_cache()
 
+    def plan(self, session, lyrics):
+        """The song's description, tempo, key, meter, language and length."""
+        options = session.options
+        given = {key: options[key] for key in ("duration", "keyscale") if options[key] is not None}
+        if options["bpm"] is not None:
+            # The LM and the DiT were trained with whole numbers.
+            given["bpm"] = round(options["bpm"])
+        if options["timesignature"]:
+            given["timesignature"] = int(options["timesignature"].split("/")[0])
+        if options.get("reference_id"):
+            # A cover takes its codes from the recording, so there is nothing to plan.
+            meta = dict(given, caption=options["caption"])
+        else:
+            if self.lm is None:
+                self.load_lm()
+            start = perf_counter()
+            meta, count = write_plan(
+                SimpleNamespace(backend=self.backend, seed=options["seed"]),
+                self.tokenizer,
+                self.lm,
+                self.allowed,
+                options["caption"],
+                lyrics,
+                given,
+                session.cancelled.is_set,
+            )
+            session.emit("stage_end", stage="plan", seconds=perf_counter() - start, tokens=count, reason="stop")
+            meta["duration"] = min(meta["duration"], options["max_duration"] or 600)
+        meta["language"] = dit_language(meta.get("language"), lyrics)
+        if meta["language"] == "zxx":
+            meta["language"] = "unknown"
+        return meta
+
+    def sample_codes(self, session, prompt, live):
+        """Sample the song's codes. When they get stuck, go back and write on, or start over.
+
+        A streamed song has already played the codes it would take back, so it keeps
+        them.
+        """
+        total = session.state["metadata"]["duration"] * step15.RATE
+        kept = []
+        for attempt in range(REPEAT_RETRIES + 1):
+            ids = prompt + [self.allowed.start + code for code in kept]
+            watch = live is None and attempt < REPEAT_RETRIES
+            music = LiveMusic(ids, self.allowed, live, session, kept, watch)
+            seed = cot_retry_seed(session.options["seed"], attempt) % 2**63
+            try:
+                step15.sample(
+                    SimpleNamespace(backend=self.backend, seed=seed),
+                    ids,
+                    self.allowed,
+                    total - len(kept),
+                    model=self.lm,
+                    streamer=music,
+                    cancelled=session.cancelled.is_set,
+                )
+            except Repeats as stuck:
+                # Go back 40 seconds first. If that was not enough, the start leads there too.
+                kept = [] if attempt else music.codes[: max(0, stuck.start - 200)]
+                session.emit("retry", stage="music", attempt=attempt + 1)
+                continue
+            if session.cancelled.is_set():
+                raise InterruptedError
+            return music.codes
+
     def write_codes(self, session):
         options = session.options
         lyrics = options["lyrics"] or "[Instrumental]"
-        meta = dict(caption=options["caption"], duration=options["duration"], language=dit_language(None, lyrics))
-        if meta["language"] == "zxx":
-            meta["language"] = "unknown"
-        for key in ("bpm", "keyscale"):
-            if options[key] is not None:
-                meta[key] = options[key]
-        if options["timesignature"]:
-            meta["timesignature"] = int(options["timesignature"].split("/")[0])
-        if meta["duration"] is None:
-            # A resumed stream must use exactly the plan that produced its prefix.
-            meta["duration"] = (session.state or {}).get("metadata", {}).get("duration")
-            if meta["duration"] is None:
-                if self.lm is None:
-                    self.load_lm()
-                meta["duration"] = plan_duration(
-                    self.tokenizer,
-                    self.lm,
-                    self.backend,
-                    meta,
-                    lyrics,
-                    options["max_duration"],
-                    session.cancelled.is_set,
-                )
+        # A resumed stream must use exactly the plan that produced its prefix.
+        meta = (session.state or {}).get("metadata") or self.plan(session, lyrics)
         session.emit("metadata", metadata=meta)
+        if not options.get("think", True):
+            session.state = dict(format=step15.FORMAT, metadata=meta, lyrics=lyrics, think=False)
+            step15.validate(session.state)
+            session.save()
+            return None
         if options.get("reference_id"):
             # A cover uses the source's 5 Hz codes instead of composing a new
             # sequence with the LM. Persist them before the first audio window.
@@ -232,29 +310,19 @@ class StepPipeline(WholeSong):
         if options["streaming"] and not self.staged:
             live = StepStream(session, self.pipe, self.params)
         start = perf_counter()
-        tokens = step15.sample(
-            SimpleNamespace(backend=self.backend, seed=options["seed"]),
-            prompt,
-            self.allowed,
-            meta["duration"] * step15.RATE,
-            model=self.lm,
-            streamer=LiveMusic(prompt, self.allowed, live, session),
-            cancelled=session.cancelled.is_set,
-        )
-        if session.cancelled.is_set():
-            raise InterruptedError
-        data = dict(format=step15.FORMAT, metadata=meta, lyrics=lyrics, codes=[i - self.allowed.start for i in tokens])
+        codes = self.sample_codes(session, prompt, live)
+        data = dict(format=step15.FORMAT, metadata=meta, lyrics=lyrics, codes=codes)
         step15.validate(data)
         # A paused DiT can reuse the exact 5 Hz sequence, independent of Flash's timeline.
         elapsed = perf_counter() - start - (live.decode_seconds if live else 0)
-        session.emit("stage_end", stage="music", seconds=elapsed, tokens=len(tokens), reason="length")
+        session.emit("stage_end", stage="music", seconds=elapsed, tokens=len(codes), reason="length")
         session.state = data
         session.save()
         return live
 
     def render(self, session):
         live = None
-        if not session.state or "codes" not in session.state:
+        if not session.state or ("codes" not in session.state and session.state.get("think", True)):
             live = self.write_codes(session)
             if self.staged and not session.options.get("reference_id"):
                 self.close()

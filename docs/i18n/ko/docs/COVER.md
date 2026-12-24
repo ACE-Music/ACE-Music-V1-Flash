@@ -62,7 +62,7 @@ acemusic upload song.mp3
 acemusic edit SONG_ID --description "Folk, male vocal, acoustic guitar" --lyrics-file words.txt
 acemusic encode SONG_ID
 acemusic retake SONG_ID --at 30 -o continued.flac
-acemusic rerender SONG_ID -o again.flac
+acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 ```
 
 페이지에서 업로드한 곡을 열고 다시 생성 항목에서 **이 곡 인코딩**을 선택하세요. 먼저 설명을 입력해야 합니다. 설명이 없으면 새 버전을 만들 수 없습니다. 설명과 가사는 토큰화에도 도움이 됩니다. 인코딩 후에도 바꿀 수 있으며 새 버전은 현재 텍스트를 사용합니다.
@@ -74,4 +74,6 @@ acemusic rerender SONG_ID -o again.flac
 - 인코더는 Apple 실리콘에서는 MLX로, 그 밖에서는 PyTorch로 실행됩니다. 60초 길이의 한 곡에서 프레임의 96.1%가 같은 토큰을 냈습니다. 16 GB M1 MacBook Air에서 61.4초 곡을 인코딩하는 데 86.0초가 걸렸습니다. 메모리가 24 GiB보다 작은 Mac은 인코딩 전에 모델을 내립니다.
 - 토크나이저는 BF16 언어 모델을 사용하므로 `lm/`(3.9 GB)이 없으면 setup이 내려받습니다.
 
-가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)와 [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)이며 ACE Music v1 Flash Community License를 따릅니다. 두 페이지 모두 연구, 학습, 개인 용도로만 사용할 수 있다고 안내합니다.
+**Hissyfilter**도 같은 설치에 포함됩니다. 오디오 디코더 뒤에서 동작하는 선택적 필터이며 기본값은 꺼짐이고 모든 Flash 곡에 쓸 수 있습니다. DiT 설정 옆의 스위치나 0에서 1 사이의 강도를 지정하는 `--hissyfilter`를 사용하세요. PyTorch 또는 MLX 오디오 백엔드가 필요합니다. 설치 후 서비스를 다시 시작하세요.
+
+가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder), [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer), [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)이며 ACE Music v1 Flash Community License를 따릅니다. 세 페이지 모두 연구, 학습, 개인 용도로만 사용할 수 있다고 안내합니다.
