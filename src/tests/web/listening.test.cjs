@@ -70,6 +70,7 @@ test('muting before playback preserves the last level for both players across re
       document: { addEventListener() {} },
       player: { setVolume(value) { levels.audio = value; } },
       score: { setVolume(value) { levels.score = value; } },
+      compareClip: {},
     });
     return { get, levels };
   }
@@ -385,4 +386,136 @@ test('playback asks iOS to ignore the ring/silent switch, and other browsers are
   ctx.playThroughSilentSwitch({});
   ctx.playThroughSilentSwitch(undefined);
   ctx.playThroughSilentSwitch({ get audioSession() { throw new Error('blocked'); } });
+});
+
+// The original take around a cut is a second player. It has to follow the same
+// level as the song, and the same 48 kHz fallback, or mute and some devices go wrong.
+function playOriginal(AudioContext, player, loop = false) {
+  const source = read('app.js');
+  const playerSource = read('player.js').replace(/^export /gm, '');
+  const helper = playerSource.slice(playerSource.indexOf('function playbackContext('), playerSource.indexOf('function playThroughSilentSwitch'));
+  const slice = source.slice(source.indexOf('function stopCompareClip('), source.indexOf('const compareAudition'));
+  const compareClip = { node: null, context: null };
+  const ctx = vm.createContext({
+    compareClip, AudioContext, player,
+    compareAudition: { loop },
+  });
+  vm.runInContext(helper + '\n' + slice, ctx);
+  return { ctx, play: samples => vm.runInContext(`playCompareClip(${samples})`, ctx) };
+}
+
+test('hearing the original stays at the song level, including when the listener is muted', () => {
+  const buffers = [];
+  class AudioContext {
+    constructor() { this.destination = { id: 'speakers' }; }
+    createBuffer(channels, frames, rate) {
+      assert.equal(channels, 2);
+      assert.equal(rate, 48000);
+      const channelsData = [new Float32Array(frames), new Float32Array(frames)];
+      buffers.push(channelsData);
+      return { getChannelData: channel => channelsData[channel] };
+    }
+    createGain() {
+      const node = { gain: { value: 1 }, links: 0, connect(target) { node.target = target; node.links += 1; } };
+      return node;
+    }
+    createBufferSource() {
+      const source = {
+        connect(node) { source.output = node; },
+        start() { source.started = true; },
+      };
+      return source;
+    }
+  }
+  const player = { volume: 0.4, playbackGain: 0.5 };
+  const { ctx, play } = playOriginal(AudioContext, player, true);
+  play('new Float32Array([])');
+  assert.equal(ctx.compareClip.context, null);
+  play('new Float32Array([0.25, -0.25, 0.5, -0.5])');
+  play('new Float32Array([0.25, -0.25, 0.5, -0.5])');
+  assert.equal(ctx.compareClip.gain.gain.value, 0.2);
+  assert.equal(ctx.compareClip.gain.target.id, 'speakers');
+  assert.equal(ctx.compareClip.gain.links, 1);
+  assert.equal(ctx.compareClip.node.output, ctx.compareClip.gain);
+  assert.equal(ctx.compareClip.node.started, true);
+  assert.equal(ctx.compareClip.node.loop, true);
+  assert.deepEqual([...buffers[0][0]], [0.25, 0.5]);
+  assert.deepEqual([...buffers[0][1]], [-0.25, -0.5]);
+
+  player.volume = 0;
+  const muted = playOriginal(AudioContext, player);
+  muted.play('new Float32Array([0.1, -0.1])');
+  assert.equal(muted.ctx.compareClip.gain.gain.value, 0);
+});
+
+test('a device that rejects 48 kHz can still play the original take', () => {
+  class AudioContext {
+    constructor(options) {
+      if (options?.sampleRate) throw Object.assign(new Error('unsupported rate'), { name: 'NotSupportedError' });
+      this.fallback = true;
+      this.destination = { id: 'speakers' };
+    }
+    createBuffer(channels, frames, rate) {
+      assert.equal(rate, 48000);
+      return { getChannelData: () => new Float32Array(frames) };
+    }
+    createGain() {
+      return { gain: { value: 1 }, connect() {} };
+    }
+    createBufferSource() {
+      return { connect() {}, start() { this.started = true; } };
+    }
+  }
+  const { ctx, play } = playOriginal(AudioContext, { volume: 1, playbackGain: 1 });
+  play('new Float32Array([0.2, -0.2])');
+  assert.equal(ctx.compareClip.context.fallback, true);
+  assert.equal(ctx.compareClip.node.started, true);
+});
+
+test('the volume slider moves the original take while it plays', () => {
+  const source = read('app.js');
+  const volume = source.slice(source.indexOf('function setupVolume()'), source.indexOf('\nsetupVolume();'));
+  const gain = { value: 1 };
+  const player = {
+    volume: 1,
+    playbackGain: 0.5,
+    setVolume(value) { this.volume = value; },
+  };
+  const fields = new Map();
+  const get = id => {
+    if (!fields.has(id)) fields.set(id, {
+      dataset: {}, setAttribute() {},
+      get valueAsNumber() { return Number(this.value); },
+    });
+    return fields.get(id);
+  };
+  vm.runInNewContext(volume + '\nsetupVolume();', {
+    $: get,
+    stored: () => null,
+    store() {},
+    document: { addEventListener() {} },
+    player,
+    score: { setVolume() {} },
+    compareClip: { gain: { gain } },
+  });
+  assert.equal(gain.value, 0.5);
+  const slider = get('volume');
+  slider.value = 40;
+  slider.oninput();
+  assert.equal(gain.value, 0.2);
+  get('volume-mute').onclick();
+  assert.equal(gain.value, 0);
+  get('volume-mute').onclick();
+  assert.equal(gain.value, 0.2);
+});
+
+test('a playback context still reports errors other than a rejected sample rate', () => {
+  const source = read('player.js').replace(/^export /gm, '');
+  const helper = source.slice(source.indexOf('function playbackContext('), source.indexOf('function playThroughSilentSwitch'));
+  class AudioContext {
+    constructor() { throw Object.assign(new Error('blocked'), { name: 'SecurityError' }); }
+  }
+  const ctx = vm.createContext({ AudioContext });
+  vm.runInContext(helper, ctx);
+  assert.throws(() => ctx.playbackContext(), error => error.name === 'SecurityError');
 });
