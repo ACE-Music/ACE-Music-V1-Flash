@@ -366,6 +366,7 @@ Options:
       --plan <file>                  Plan file from `acemusic plan`; fixes its fields
       --cover <cover>                Library song or audio file to cover
       --whole-song                   Render once after all music tokens
+      --no-think                     ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
       --plan-caption-prompt          After the plan, use its given description in place of the prompt's
       --concurrency <concurrency>    Allow grouping with other requests; does not create N songs

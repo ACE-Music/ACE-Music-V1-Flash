@@ -84,6 +84,7 @@
 | `plan_caption` | 替换构思中的描述（最多 2048 个字符）；音乐 token 和 DiT 都会按它生成。占位符（`N/A`）和模型标记会被拒绝。 |
 | `plan_caption_prompt` | `true`：构思之后的阶段读取 `plan_caption`，不再读取 `caption`。需要同时提供 `plan_caption`；描述、歌词和标题合计不得超过 4096 个字符。默认为 `false`。 |
 | `streaming` | `false`：在最后一次性渲染音频 |
+| `think` | 仅 ACE-Step 1.5。`false`：语言模型只写规划，由 DiT 直接生成整首歌，没有音乐 token，不支持流式和 `reference_id` |
 | `batch` | 歌曲数量，各首使用的随机种子为 `seed`、`seed+1`、… |
 | `concurrency` | 1–4：允许同时生成的排队新歌曲数量（语言模型会一起解码这些歌曲）；默认值为 1，即逐首生成 |
 | `workspace` | 曲库工作区 ID |

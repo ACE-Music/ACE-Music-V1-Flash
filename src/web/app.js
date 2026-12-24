@@ -1452,6 +1452,7 @@ function applyGenerationInputs(options) {
   }
   form.elements.plan_caption_prompt.checked=false;
   if(form.elements.hissyfilter) form.elements.hissyfilter.checked=false;
+  if(form.elements.think) form.elements.think.checked=true;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
@@ -2036,6 +2037,9 @@ function formRequest(form) {
   if(!values.language) delete values.language;
   if(values.plan_caption_prompt) values.plan_caption_prompt=true;
   values.streaming=!form.elements.streaming.disabled&&form.elements.streaming.checked;
+  delete values.think;
+  const think=form.elements.think;
+  if(think&&!think.disabled&&!think.checked) values.think=false;
   return values;
 }
 
@@ -2839,12 +2843,16 @@ async function connectToModel() {
   }
 }
 
-// Streaming is about audio; a score alone has nothing to stream.
+// Streaming is about audio; a score alone has nothing to stream. Neither has ACE-Step 1.5
+// without thinking: its DiT makes the whole song at once from the plan. A cover has its music
+// tokens from the recording, so there is nothing to choose.
 function showOutput() {
   const fields=$("form").elements;
-  fields.streaming.disabled=!supportsStreaming(lastInfo) || fields.output.value==="score";
+  fields.think.disabled=$("think-choice").hidden=lastInfo?.model!=="ace-step-1.5" || Boolean(reference);
+  fields.streaming.disabled=!supportsStreaming(lastInfo) || fields.output.value==="score" ||
+    (!fields.think.disabled && !fields.think.checked);
 }
-$("form").querySelectorAll("input[name=output]").forEach((input)=>{ input.onchange=showOutput; });
+$("form").querySelectorAll("input[name=output],input[name=think]").forEach((input)=>{ input.onchange=showOutput; });
 
 // The song column can take the whole window and go back.
 function showSongFull(full) {
@@ -3257,6 +3265,7 @@ function showReference() {
   }
   $("yue2-direct").disabled=cover;
   slot.dataset.filled=String(Boolean(reference));
+  showOutput();
   $("reference-clear").hidden=!reference;
   // Touch browsers have no drag & drop: the button is the only way in there.
   $("reference-upload").hidden=Boolean(reference);

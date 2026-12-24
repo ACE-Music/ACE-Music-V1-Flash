@@ -182,7 +182,7 @@ class Audio(Weights):
 
     def offline(self, data, seed, cancelled, *, progress=None):
         decoder = Decoder(self, self.params, dict(data, seed=seed), cancelled, progress=progress)
-        _, pcm = decoder(None, data["codes"])
+        _, pcm = decoder(None, data.get("codes"))
         check_pcm(pcm, data["metadata"]["duration"])
         return pcm * (10 ** (-1 / 20) / np.max(np.abs(pcm)))
 
@@ -201,9 +201,9 @@ class Decoder:
         self.history = []
 
     def __call__(self, window, codes):
-        src = self.pipe.unpack(codes)
         span = slice(window.start, window.end) if window else slice(None)
         state = mx.array(self.noise[:, span], mx.bfloat16)
+        src = self.pipe.w["silence_latent"][:, : state.shape[1]] if codes is None else self.pipe.unpack(codes)
         if src.shape != state.shape:
             raise ValueError("Music codes do not cover the window")
         grid = self.grid

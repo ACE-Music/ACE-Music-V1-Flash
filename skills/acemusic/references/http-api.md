@@ -72,6 +72,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `plan_caption` | Replaces the plan's description (up to 2048 characters); the music tokens and the DiT follow it. Placeholders (`N/A`) and model markers are refused. |
 | `plan_caption_prompt` | `true`: the stages after the plan read `plan_caption` in place of `caption`. Needs `plan_caption`; description, lyrics and headings must fit 4096 characters. Default `false`. |
 | `streaming` | `false`: render the audio once at the end |
+| `think` | ACE-Step 1.5 only. `false`: the language model writes only the plan and the DiT makes the whole song from it, without music tokens, streaming or `reference_id` |
 | `batch` | Number of songs, with seeds `seed`, `seed+1`, … |
 | `concurrency` | 1–4: how many queued new songs may be generated at once (the language model decodes them together); default 1, one after another |
 | `workspace` | Library workspace id |

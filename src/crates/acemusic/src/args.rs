@@ -414,6 +414,13 @@ pub fn parser() -> Command {
         true,
     )
     .arg(flag("whole-song", "Render once after all music tokens"))
+    .arg(
+        flag(
+            "no-think",
+            "ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens",
+        )
+        .conflicts_with("cover"),
+    )
     .arg(hissyfilter())
     .arg(
         flag(
