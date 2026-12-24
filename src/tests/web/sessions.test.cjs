@@ -449,6 +449,36 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
   assert.equal(ctx.modelScore(), false);
 });
 
+test('input export explains unsupported versions and resets on the next selection', () => {
+  const buttons = { 'reuse-inputs': element(), 'export-inputs': element() };
+  const ctx = vm.createContext({ $: id => buttons[id], t: key => key });
+  vm.runInContext(section('function planOnly(', 'function modelScore(') +
+    section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const select = section('  $("reuse-inputs").disabled=!version;', '  if(planOnly(version)) $("reuse-inputs")');
+  const button = buttons['export-inputs'];
+  for (const options of [{ score: 'supplied' }, { upload: true }, { reference_id: 'ref' }, { model: 'other' }]) {
+    ctx.version = { options };
+    vm.runInContext(select, ctx);
+    assert.equal(button.disabled, true);
+    assert.equal(button.title, 'inputs.direct_only');
+  }
+  ctx.version = { options: { model: 'flash', abc: true, music: true } };
+  vm.runInContext(select, ctx);
+  assert.equal(button.disabled, false);
+  assert.equal(button.title, '');
+  ctx.version = { options: { abc: false, music: false } };
+  vm.runInContext(select, ctx);
+  assert.equal(button.disabled, true);
+  assert.equal(button.title, '');
+  ctx.version.plan = { caption: "Preview" };
+  vm.runInContext(select, ctx);
+  assert.equal(button.disabled, false);
+  ctx.version = null;
+  vm.runInContext(select, ctx);
+  assert.equal(button.disabled, true);
+  assert.equal(button.title, '');
+});
+
 test('portable generation inputs round-trip without local paths or automatic generation', () => {
   const ctx = vm.createContext({t: key => key});
   vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
