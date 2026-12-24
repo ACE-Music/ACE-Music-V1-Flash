@@ -503,6 +503,19 @@ class Executor:
             raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
         if values.get("think") is False and not self.step_dit:
             raise ValueError("Generation without thinking requires ACE-Step 1.5")
+        # Those models never run the Flash decoder. A stored strength would not filter the song.
+        not_flash = bool(self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None))
+        strength = values.get("hissyfilter")
+        if strength not in (None, "", False):
+            try:
+                number = float(strength)
+            except (TypeError, ValueError):
+                number = 0
+            loaded = getattr(self, "info", {}).get("hissyfilter")
+            if 0 < number <= 1 and (not_flash or not loaded):
+                if not_flash:
+                    raise ValueError("The Hissyfilter runs only on Flash, after its audio decoder")
+                raise ValueError(NO_HISSYFILTER)
         if getattr(self, "audiocpp", None):
             return self.pipeline.normalize(values)
         if self.step10:
@@ -518,8 +531,6 @@ class Executor:
 
             return normalize(values, self.args.step_lm, self.step_dit, self.root, vae=self.step_vae)
         normalized = validate_options({**values, "fixed_window": self.args.fixed_window})
-        if normalized.get("hissyfilter") and not self.info.get("hissyfilter"):
-            raise ValueError(NO_HISSYFILTER)
         # Custom workers can supply the depth they actually loaded in the ready message.
         depth = self.info.get("loop_depth")
         if depth is None and not self.args.commands:
