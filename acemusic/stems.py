@@ -41,7 +41,8 @@ def features(audio, rate=RATE):
             mono *= 0.5
         else:
             mono = block.mean(axis=1)
-        power = np.abs(np.fft.rfft(mono * window, axis=1)) ** 2
+        power = np.abs(np.fft.rfft(mono * window, axis=1))
+        np.square(power, out=power)
         bands = np.stack([power[:, bins].sum(axis=1) for bins in groups], axis=1)
         chroma = np.stack([power[:, bins].sum(axis=1) for bins in pitches], axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
