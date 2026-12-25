@@ -418,6 +418,16 @@ class PromptTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_options(values)
 
+    def test_a_long_description_is_not_reported_missing(self):
+        """A description that is present and too long says so. A blank one keeps the old refusal."""
+        with self.assertRaises(ValueError) as too_long:
+            validate_options({"caption": "A song", "lyrics": "y" * 4091})
+        self.assertEqual(str(too_long.exception), "The description and lyrics must fit 4096 characters together")
+        with self.assertRaises(ValueError) as missing:
+            validate_options({"caption": "   ", "lyrics": "words"})
+        self.assertEqual(str(missing.exception), "caption is required and combined text must fit 4096 characters")
+        validate_options({"caption": "A song", "lyrics": "y" * (4096 - len("A song"))})
+
     def test_the_caption_splice_keeps_the_plan_valid(self):
         """The given description replaces the model's whatever form it wrote it in."""
         new = "New: words #1, 'quoted'"

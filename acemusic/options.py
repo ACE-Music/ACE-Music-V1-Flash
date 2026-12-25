@@ -119,8 +119,11 @@ def validate_options(values: dict) -> dict:
         "abc": bool(values.get("abc", True)),
         "music": bool(values.get("music", True)),
     }
-    if not out["caption"] or len(out["caption"]) + len(out["lyrics"]) > 4096:
+    # One sentence for each fault. A filled description that is too long is not "missing".
+    if not out["caption"]:
         raise ValueError("caption is required and combined text must fit 4096 characters")
+    if len(out["caption"]) + len(out["lyrics"]) > 4096:
+        raise ValueError("The description and lyrics must fit 4096 characters together")
     for name in ("duration", "max_duration"):
         value = values.get(name)
         if value is None or value == "":
