@@ -8,9 +8,10 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.4.1
+
 - **Songs made online by ACE Music V1 and V1.1 Preview.** The [ACE Music API](APP.md#songs-made-online) runs both with your own API key, without a model or graphics card on your computer. Enter the key in **Settings** › **Providers** and choose the model in the model menu. Songs play while they are made and are kept in the library like any other. Spin works with them too, and is careful with what it orders. From a terminal: `acemusic service start --model acemusic-api`. Without a model on the computer, the page and Setup now show this way in, and assistants connected through `acemusic mcp` ask before they order a song. Each song is billed to your key.
 - Download and `acemusic export` can save a song, or one stem, as Ogg Vorbis (`.ogg`). It is 48 kHz stereo, like FLAC, MP3, WAV, M4A and Opus.
-
 - Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or on its first edit in the page. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).
 - Part of a finished song can be replaced, with new lyrics if you like. Music can also be inserted, or a part cut out. Use `acemusic replace` or **Edit this song**, where you select the part on the waveform. All audio outside the joins stays the original's. `acemusic rerender --strength` and **Variation strength** set how far a new rendering moves from the song, and `retake` takes new lyrics. PyTorch and MLX audio only. See [the CLI guide](CLI.md).
 - The Hissyfilter is an optional filter after the audio decoder, off by default, for any Flash song. `acemusic setup --audio-encoder` installs it. Use the switch next to the DiT settings, or `--hissyfilter`. PyTorch and MLX audio only. See [Covers](COVER.md).
@@ -20,6 +21,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Streamed ACE-Step 1.5 songs sing their lyrics in order. The DiT used to get only the music codes of the current window together with all of the lyrics, and sang later lines too early. Every window is now made as part of the whole song.
 - ACE-Step 1.5 on a Mac that uses 4-bit weights (4B language model, less than 24 GB of memory) follows the description and lyrics again: the first six layers of the language model stay at 8 bits, for 0.3 GB more memory.
 - With a score, Flash keeps to the time signature, tempo and key you enter. They now stand in the header of the score as well as in the plan. Before, only the plan had them, and the score could still be written in the time signature, tempo or key usual for the style.
+- Smaller fixes. An exported `.opus` file dropped on the page is taken as audio. The desktop app asks where to save M4A, Opus and Ogg files before it makes them, as it does for the other formats. Hearing the original around a cut follows the volume and mute of the player. The button that exports the inputs of a song is off, and says why, for versions whose inputs cannot be exported. Studio finds the sections of long songs with far less memory.
 
 ## 0.4.0
 

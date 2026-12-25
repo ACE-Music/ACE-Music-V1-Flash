@@ -2,7 +2,7 @@
 name: acemusic
 description: Generates full songs (48 kHz stereo, up to 10 minutes) on the local machine with ACE Music V1 Flash, from a text description and optional lyrics, through the `acemusic` command line. Also covers an existing song (keeps its melody and chords, changes style and voice), regenerates a song from a point, separates a song into stems (vocals, drums, bass and others), changes the singer's voice or clones a voice from a recording, draws cover art for a song, makes a music video (MP4) of a song, and manages the local song library (upload, list, show, export, edit). Use when the user asks to make, compose, generate or cover a song or instrumental, to make a music video, to change or clone the voice in a song, or to manage ACE Music songs. Not for editing existing audio files (mixing, trimming, effects), speech or text to speech.
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
 ---
 
