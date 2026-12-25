@@ -73,6 +73,39 @@ def score_metas(abc: str) -> dict:
     return metas
 
 
+def metre_fraction(text) -> tuple[int, int] | None:
+    """A time signature as beats and note value: "3/4", or "6" alone, which is 6/8.
+
+    None for anything a score's header could not hold.
+    """
+    written = re.fullmatch(r"\s*(\d{1,2})\s*(?:/\s*(\d{1,2})\s*)?", str(text or ""))
+    if not written:
+        return None
+    beats = int(written[1])
+    value = int(written[2]) if written[2] else 8 if beats in (6, 9, 12) else 4
+    return (beats, value) if beats and value in (1, 2, 4, 8, 16) else None
+
+
+def score_header(options: dict) -> dict:
+    """The lines of a score's header that the request's metre, tempo and key fix (M, Q, K).
+
+    The reverse of ``score_metas``. A value a header has no spelling for is left out.
+    """
+    lines = {}
+    metre = metre_fraction(options.get("timesignature"))
+    if metre:
+        lines["M"] = f"{metre[0]}/{metre[1]}"
+    if options.get("bpm"):
+        lines["Q"] = f"1/4={format(float(options['bpm']), '.15g')}"
+    key = re.fullmatch(
+        r"([A-Ga-g])\s*([#♯b♭]?)\s*(m|min|minor|maj|major)?", str(options.get("keyscale") or "").strip(), re.I
+    )
+    if key:
+        minor = key[3] and (key[3] == "m" or key[3].lower() in ("min", "minor"))
+        lines["K"] = key[1].upper() + key[2].replace("♯", "#").replace("♭", "b") + ("m" if minor else "")
+    return lines
+
+
 def resolve_seed(seed):
     """Draw a missing or negative seed once so the saved inputs are reproducible."""
     return secrets.randbits(32) if seed is None or seed == "" or int(seed) < 0 else int(seed)

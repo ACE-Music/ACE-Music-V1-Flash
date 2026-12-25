@@ -77,7 +77,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `score_octaves` | −2〜2：`score` のボーカル声部をオクターブ単位で移動してから、その楽譜に従います。 |
 | `score_semitones` | −12〜12：`score` 全体を別の調に移してから、その楽譜に従います。 |
 | `reference_id` | ACE-Step 1.5 専用。音声のある完成済みの曲の完全な ID |
-| `bpm`, `keyscale`, `timesignature` | 計画内の値を置き換えます（`keyscale` は `B♭ major` など、`timesignature` は 1 小節あたりの拍数です）。 |
+| `bpm`, `keyscale`, `timesignature` | 計画内の値を置き換えます（`keyscale` は `B♭ major` など、`timesignature` は `3/4` など、または 1 小節あたりの拍数です）。モデルが書く楽譜のヘッダーも同じ値になります。 |
 | `language` | 計画に書き込む歌唱の言語です。`en` のようなコード 1 つで指定します。 |
 | `plan_caption` | 計画の説明を置き換えます（最大 2048 文字）。音楽トークンと DiT はこの説明に従います。仮の値（`N/A`）やモデル用のマーカーは拒否されます。 |
 | `plan_caption_prompt` | `true`：計画の後の段階が、`caption` の代わりに `plan_caption` を読みます。`plan_caption` が必要です。説明、歌詞、見出しは合わせて 4096 文字以内にしてください。デフォルトは `false` です。 |

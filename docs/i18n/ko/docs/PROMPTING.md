@@ -142,7 +142,7 @@ Hey hey hey hey
 | 길이 | `--duration 180`(초, 최대 600) | `duration`, `max_duration` |
 | 템포 | | `bpm` |
 | 조성 | | `keyscale`. `"B♭ major"` 또는 `"F# minor"`처럼 씁니다 |
-| 박자 | | `timesignature`. 한 마디의 박 수(`3`, `4`, `6`) |
+| 박자 | | `timesignature`. `3/4`, `6/8` 또는 한 마디의 박 수만(`3`, `4`, `6`) |
 | 악보 먼저 생성 | `--abc` | `abc: true` |
 | 악보 지정 | `--score song.abc` | `score` |
 | 시드 | `--seed 42` | `seed` |
