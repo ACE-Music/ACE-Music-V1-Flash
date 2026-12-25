@@ -136,6 +136,38 @@ class PromptTest(unittest.TestCase):
                 with self.subTest(model=model, values=values), self.assertRaisesRegex(ValueError, "Flash"):
                     Executor._normalize(session, values)
 
+    def test_hissyfilter_is_refused_when_the_flash_decoder_does_not_run(self):
+        import re
+        from types import SimpleNamespace
+
+        from acemusic.engine import NO_HISSYFILTER, Executor
+
+        song = {"caption": "Guitar", "hissyfilter": 0.4}
+        for model in ("step10", "step_dit", "yue2", "audiocpp"):
+            session = SimpleNamespace(step10=False, step_dit=None, yue2=False, audiocpp=None)
+            setattr(session, model, True)
+            with self.subTest(model=model), self.assertRaisesRegex(ValueError, "only on Flash"):
+                Executor._normalize(session, song)
+        flash = SimpleNamespace(step10=False, step_dit=None, yue2=False)
+        with self.assertRaisesRegex(ValueError, re.escape(NO_HISSYFILTER)):
+            Executor._normalize(flash, song)
+        # Zero is off. The request is still a plan, so that error stays.
+        preview = SimpleNamespace(step10=False, step_dit=True, yue2=False)
+        with self.assertRaisesRegex(ValueError, "Plan editing requires Flash"):
+            Executor._normalize(preview, {"abc": False, "music": False, "hissyfilter": 0})
+        out_of_range = SimpleNamespace(step10=True, step_dit=None, yue2=False)
+        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+            Executor._normalize(out_of_range, {"caption": "Guitar", "hissyfilter": 2})
+        ready = SimpleNamespace(
+            step10=False,
+            step_dit=None,
+            yue2=False,
+            args=SimpleNamespace(fixed_window=False, commands=True),
+            info={"hissyfilter": True, "max_batch": 1},
+        )
+        kept = Executor._normalize(ready, song)
+        self.assertEqual(kept["options"]["hissyfilter"], 0.4)
+
     def test_a_planner_that_ignores_the_edited_prefix_stops_retrying(self):
         class IgnoresPrefix(ScriptedLM):
             def sample(self, state, **args):
