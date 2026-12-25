@@ -60,7 +60,9 @@ class ApiTest(unittest.TestCase):
         plain = old.body(old.normalize(dict(caption="Pop", lyrics="[Instrumental]", streaming=False))["options"])["params"]
         self.assertEqual(plain, {"model": "acemusic1.0", "caption": "Pop", "formats": ["flac"], "instrumental": True})
         score = 'X:1\nM:4/4\nL:1/8\nK:C\n"C"CDEF GABc|'
-        self.assertEqual(new.body(new.normalize(dict(caption="Pop", score=score, abc=True))["options"])["params"]["abc"], score)
+        made = new.normalize(dict(caption="Pop", score=score, abc=True))["options"]
+        self.assertEqual(made["score"], score)
+        self.assertEqual(new.body(made)["params"]["abc"], online.two_voices(score))
         for wrong in (dict(score=score), dict(bpm=90), dict(keyscale="C"), dict(duration=20), dict(duration=361),
                       dict(max_duration=60), dict(caption="x" * 2001), dict(abc=True), dict(music=False)):
             with self.subTest(wrong), self.assertRaises(ValueError):
@@ -119,6 +121,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(api.tasks), 1)
         self.assertGreaterEqual(len(api.requests), 3)
         self.assertEqual(len({json.dumps(request) for request in api.requests}), 1)
+
+    def test_an_ordinary_score_is_sent_with_the_two_voices(self):
+        plain = 'T:Waltz\nM:3/4\nL:1/8\nQ:1/4=100\nK:G\nP:Verse\n"G"G2 B2 d2|"D/F#"d6||\nw:Snow falls down\n[P:Chorus]\nM:4/4\nc8|d8|]'
+        self.assertEqual(online.two_voices(plain).splitlines(), [
+            "X:1", "T:", "M:3/4", "L:1/8", "Q:1/4=100", "V: Vocal", "V: Ins", "K:G",
+            "% verse", "V: Vocal", '"G"G2 B2 d2|"D/F#"d6|', "V: Ins", "Z2|",
+            "% chorus", "V: Vocal", "M:4/4", "c8|d8|", "V: Ins", "M:4/4", "Z2|"])
+        self.assertIn("M:4/4\nL:1/8\nV: Vocal", online.two_voices("M:C\nK:C\nC8|"))
+        self.assertIn("L:1/16", online.two_voices("M:2/4\nK:C\nC8|"))
+        two = "X:1\nM:4/4\nL:1/8\nV: Vocal\nV: Ins\nK:C\nV: Vocal\nC8|\nV: Ins\nZ|\n"
+        self.assertEqual(online.two_voices(two), two)
 
     def test_a_refusal_fails_in_the_words_of_the_service_without_the_key(self):
         api = self.service(refusals=[(402, "Insufficient balance", {})])

@@ -3,6 +3,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
+import re
 from threading import Thread
 from time import monotonic, sleep
 
@@ -65,6 +66,10 @@ class SongApi:
                 if not self.allowed():
                     return
                 key = self.headers["Idempotency-Key"]
+                # The real service fails a score without its two voices. Nothing is charged.
+                score = json.loads(body)["params"].get("abc")
+                if score and not re.search(r"^V: Vocal\nV: Ins\nK:.*\n(% .*\n)?V: ", score.replace(' clef=treble name="Vocal Melody" snm="Vocal"', "").replace(' clef=treble name="Ins Melody" snm="Inst."', ""), re.M):
+                    return self.refuse(400, "abc: bars come before any voice")
                 if key not in api.keys:
                     api.keys[key] = f"t_{len(api.keys) + 1}"
                     api.tasks[api.keys[key]] = (monotonic(), json.loads(body)["params"], api.failures and api.failures.pop(0))

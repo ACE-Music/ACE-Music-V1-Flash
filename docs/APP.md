@@ -166,6 +166,8 @@ The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on 
 
 Put the tempo, key and meter in the description: the API has no fields for them. It has no seed either, so the same request gives another song. LoRA, plan editing, retakes and editing part of a song need a model on this computer.
 
+The length is a target: a song with few lyrics can end earlier. An ordinary ABC score with one melody is sent as the vocal line. A score with several voices needs the names `Vocal` and `Ins`, as the scores of covers and of V1 Flash have. A score that cannot be read is refused with the line in question and is not billed.
+
 **What is sent.** The description, the lyrics and, for a cover, the score go to the ACE Music API, whose [terms](https://acemusic.ai/api-terms/) apply. Uploaded recordings and the rest of your library stay on this computer: for a cover, the recording is turned into a score here.
 
 **What is billed.** A song is ordered once. **Pause**, a lost connection or a restart of the service never orders it again: continue the song, and the finished one is fetched. **Stop** cannot take an order back, so a song you stop is still billed. A song that fails on the server is not. A batch of four is billed as four songs.
