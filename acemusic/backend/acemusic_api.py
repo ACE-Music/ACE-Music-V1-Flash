@@ -160,11 +160,30 @@ def two_voices(score):
 
     Covers and the scores of Flash are written that way already. An ordinary score that names no
     voice becomes the vocal melody over a resting Ins voice. One with other voices stays as it
-    is, and the service says which line it cannot read, at no cost.
+    is, and the service says which line it cannot read, at no cost. A melody with no K: line is
+    sent in C. A note length or tempo written after the key stays on both voices.
     """
     if re.search(r"(?m)^V:|\[V:", score):
         return score
-    header, key, body = re.split(r"(?m)^(K:.*)$", score, maxsplit=1)
+    # Notes pasted on their own have no key line. ABC reads that melody in C.
+    parts = re.split(r"(?m)^(K:.*)$", score, maxsplit=1)
+    if len(parts) == 1:
+        header, key, body = "", "K:C", parts[0]
+    else:
+        header, key, body = parts
+    # Metre, unit and tempo before the first note belong in the header, even when they
+    # were written after the key. Leaving them out would play the notes in the wrong unit.
+    prelude, tune = [], []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not tune and (not stripped or re.match(r"[MLKQ]:", stripped)):
+            if stripped:
+                prelude.append(stripped)
+            continue
+        tune.append(line)
+    if prelude:
+        header = f"{header}\n" + "\n".join(prelude)
+    body = "\n".join(tune)
     fields = {m[1]: m[2].strip() for m in re.finditer(r"(?m)^([MLQ]):(.*)$", header)}
     metre = {"C": "4/4", "C|": "2/2"}.get(fields.get("M", "C"), fields.get("M"))
     beats = re.fullmatch(r"(\d+)/(\d+)", metre)
@@ -187,7 +206,7 @@ def two_voices(score):
         if section:
             close()
             lines.append(f"% {(section[1] or section[2]).lower()}")
-        elif re.match(r"[MK]:", line):
+        elif re.match(r"[MLKQ]:", line):
             vocal.append(line)
             rests.append(line)
         elif line and not re.match(r"[A-Za-z]:|%", line):
