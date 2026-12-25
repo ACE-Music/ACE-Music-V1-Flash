@@ -10,6 +10,7 @@ ACE Music V1 Flash の主な変更点をまとめています。バージョン�
 
 ## 未リリース
 
+- **ACE Music V1 と V1.1 Preview でオンライン生成。** [ACE Music API](APP.md#songs-made-online) が、自分の API キーでこの 2 つのモデルを実行します。コンピューターにモデルも GPU も必要ありません。**設定** › **プロバイダー** でキーを入力し、モデルメニューから選びます。曲は生成中から再生でき、ほかの曲と同じようにライブラリに残ります。Spin でも使え、余分な曲は注文しません。コマンドラインでは `acemusic service start --model acemusic-api` を使います。モデルがないコンピューターでは、ページとセットアップからこの方法を選べます。`acemusic mcp` で接続したアシスタントは、曲を注文する前に確認します。料金は 1 曲ごとにキーへ請求されます。
 - ダウンロードと `acemusic export` は、曲または 1 つのステムを Ogg Vorbis（`.ogg`）で保存できます。FLAC、MP3、WAV、M4A、Opus と同じく、48 kHz ステレオです。
 - アップロードした曲を続けたり、レンダリングし直したりできます。オプションの音声エンコーダー（`acemusic setup --audio-encoder`）は、`acemusic encode` またはページでの最初の編集時に曲を潜在表現と音楽トークンに変換します。`acemusic rerender` はトークンから音声を作り直します。エンコーダーは PyTorch と MLX で動きます。[カバー](COVER.md)を参照してください。
 - 完成した曲の一部を置き換えられます。歌詞も変えられます。音楽の挿入や一部の切り取りもできます。`acemusic replace` または **この曲を編集** の波形で範囲を選びます。つなぎ目以外の音声は元のままです。`acemusic rerender --strength` と **変化の強さ** で元の曲からの変化の大きさを決め、`retake` には新しい歌詞を渡せます。PyTorch と MLX のオーディオのみ対応します。[CLI ガイド](CLI.md)を参照してください。

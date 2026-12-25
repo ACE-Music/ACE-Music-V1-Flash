@@ -50,7 +50,7 @@
 
 - 🎤 **一条提示词，生成一整首歌。** 根据描述和可选的歌词，生成最长 10 分钟的 48 kHz 立体声歌曲，支持 30 种语言演唱，也可以生成纯音乐。
 - ⚡ **边生成边听。** RTX 5090 上 4.4 秒、M5 Max 上 10.7 秒就能听到首段音频；一首 3 分 40 秒的歌只需 55 秒就能生成完毕。
-- 💻 **你的电脑就够用。** 支持 Apple 芯片（Apple silicon）、NVIDIA、AMD、Vulkan 或 CPU，最低可在配备 8 GB 显存的笔记本 GPU 上运行。
+- 💻 **你的电脑就够用。** 支持 Apple 芯片（Apple silicon）、NVIDIA、AMD、Vulkan 或 CPU，最低可在配备 8 GB 显存的笔记本 GPU 上运行。没有合适的显卡，也可以[用 API Key 在线制作](docs/APP.md#songs-made-online)。
 - 🎼 **乐谱由你修改。** Flash 可以先用 ABC 记谱法写出旋律和和弦，再按你的修改生成音乐，也能翻唱你提供的歌曲。可以只升降人声八度，也可以给整份乐谱移调。
 - 🎚️ **分轨、MIDI 与新音色。** 用 audio.cpp 模型把任何歌曲（自己生成的或上传的）拆成人声、鼓、贝斯等分轨。见[分轨工作室说明](docs/APP.md#the-studio)。
 - 📻 **Spin。** 一首接一首地写新歌，边听边改曲风、乐器、氛围、人声或歌词。见 [Spin 说明](docs/APP.md#spin-new-songs-one-after-another)。

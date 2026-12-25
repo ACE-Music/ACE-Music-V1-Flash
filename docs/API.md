@@ -584,7 +584,7 @@ Checks the active models directory locally. Returns availability flags for `flas
 
 `POST` with `{"models": DIR, "audio": DIR}` saves the folders and restarts the service on them; the reply is status 202 with `{"restarting": true}`. The service checks the files required by the selected model. It is refused while a song is being generated.
 
-To switch models, keep the current folders and saved tuning. Set `launch.model` to `flash`, `yue2`, `ace-step-1.5` or `ace-step-1.0`. For 1.5 copy one installed combination into `step_lm`, `step_dit` and `step_vae` in that order.
+To switch models, keep the current folders and saved tuning. Set `launch.model` to `flash`, `yue2`, `ace-step-1.5` or `ace-step-1.0`. For the [ACE Music API](APP.md#songs-made-online) set `acemusic-api`, with `launch.api_model` as `acemusic1.0` or `acemusic1.1-preview`; it needs an API key first. For 1.5 copy one installed combination into `step_lm`, `step_dit` and `step_vae` in that order.
 
 An optional `launch` object in the same request saves how the models run: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", …}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`.
 

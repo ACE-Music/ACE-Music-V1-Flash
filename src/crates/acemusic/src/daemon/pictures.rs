@@ -289,7 +289,9 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
         if data["prefer"] == true {
             write_settings(&online::prefer(provider)?)?;
         } else {
-            online::save_key(provider, data["key"].as_str().context("Give the key")?)?;
+            let key = data["key"].as_str().context("Give the key")?;
+            online::check_key(provider, key)?;
+            online::save_key(provider, key)?;
         }
     } else if let Some(model) = data["model"].as_str().and_then(online::model) {
         model.check()?;

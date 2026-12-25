@@ -5,7 +5,8 @@
     {"id": "replicate", "name": "Replicate", "env": "REPLICATE_API_TOKEN", "keys": "https://replicate.com/account/api-tokens", "url": "https://api.replicate.com/v1", "prices": "https://replicate.com/pricing"},
     {"id": "wavespeed", "name": "WaveSpeedAI", "env": "WAVESPEED_API_KEY", "keys": "https://wavespeed.ai/accesskey", "url": "https://api.wavespeed.ai/api/v3", "prices": "https://wavespeed.ai/pricing"},
     {"id": "ark", "name": "火山方舟 Volcengine", "env": "ARK_API_KEY", "keys": "https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "url": "https://ark.cn-beijing.volces.com/api/v3", "prices": "https://www.volcengine.com/docs/82379/1544106"},
-    {"id": "byteplus", "name": "BytePlus ModelArk", "env": "BYTEPLUS_ARK_API_KEY", "keys": "https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey", "url": "https://ark.ap-southeast.bytepluses.com/api/v3", "prices": "https://docs.byteplus.com/en/docs/ModelArk/1544106"}
+    {"id": "byteplus", "name": "BytePlus ModelArk", "env": "BYTEPLUS_ARK_API_KEY", "keys": "https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey", "url": "https://ark.ap-southeast.bytepluses.com/api/v3", "prices": "https://docs.byteplus.com/en/docs/ModelArk/1544106"},
+    {"id": "acemusic", "name": "ACE Music API", "env": "ACE_API_KEY", "keys": "https://acemusic.ai/developer/keys/", "url": "https://api.acemusic.ai", "prices": "https://acemusic.ai/api-docs/pricing/", "songs": true}
   ],
   "models": [
     {"id": "seedance-26-flash", "title": "Seedance 2.6 Flash", "seconds": 5, "lengths": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "recommended": true, "at": {

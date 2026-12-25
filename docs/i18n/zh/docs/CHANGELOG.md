@@ -10,6 +10,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 
 ## 未发布
 
+- **在线使用 ACE Music V1 和 V1.1 Preview。** [ACE Music API](APP.md#songs-made-online) 用你自己的 API Key 运行这两个模型，电脑上不需要模型，也不需要显卡。在 **设置** › **Provider** 填写 Key，再从模型菜单选择模型。歌曲边生成边播放，和其他歌一样存进曲库。Spin 也能用，而且会控制花费。命令行用 `acemusic service start --model acemusic-api`。电脑上没有模型时，页面和安装向导会直接引导到这里；通过 `acemusic mcp` 连接的助手会先征得同意再下单。每首歌都计入你的 Key。
 - 下载和 `acemusic export` 可以把一首歌或一条分轨存成 Ogg Vorbis（`.ogg`）。和 FLAC、MP3、WAV、M4A、Opus 一样，是 48 kHz 立体声。
 - 上传的歌曲可以续写和重新渲染。可选的音频编码器（`acemusic setup --audio-encoder`）通过 `acemusic encode` 或在页面上第一次编辑时把上传的歌曲转换成潜变量和音乐 token。`acemusic rerender` 用已有 token 重新生成歌曲的音频。编码器支持 PyTorch 和 MLX。见 [翻唱](COVER.md)。
 - 可以替换已完成歌曲中的一段，也可同时换歌词；还可以插入音乐或剪掉一段。使用 `acemusic replace` 或在 **编辑这首歌** 的波形上选择片段。接缝以外的音频保持原样。`acemusic rerender --strength` 和 **变化强度** 设置重新渲染与原曲的差异程度，`retake` 可使用新歌词。仅支持 PyTorch 和 MLX 音频后端。见 [命令行指南](CLI.md)。

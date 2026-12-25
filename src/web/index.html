@@ -91,6 +91,8 @@
         <button type="button" data-task="sfx" aria-pressed="false" data-i18n="create.sfx">音效</button>
         <button type="button" data-task="visuals" aria-pressed="false" data-i18n="create.visuals">画面</button>
       </nav>
+      <div id="start-guide" role="status" hidden><h3 id="start-title"></h3><p id="start-text"></p>
+        <div><button type="button" id="start-online" class="primary"></button><a id="start-add" data-i18n="start.add">下载模型</a></div></div>
       <div id="assistants-offer" hidden><p id="assistants-offer-text"></p>
         <button type="button" id="assistants-offer-open" class="primary" data-i18n="assistants.offer.open">去连接</button>
         <button type="button" id="assistants-offer-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close;title:cover.setup.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
@@ -215,7 +217,7 @@
             <label><span data-i18n="compose.time">拍号</span><input name="timesignature" data-i18n-attr="placeholder:compose.time.placeholder"></label>
           </div>
         </details>
-        <details class="advanced"><summary data-i18n="compose.settings">高级设置</summary>
+        <details class="advanced" id="compose-more"><summary data-i18n="compose.settings">高级设置</summary>
         <div class="fields">
           <label><span data-i18n="compose.seed">Seed（-1 为随机）</span><input name="seed" type="number" min="-1" value="-1"></label>
           <label><span data-i18n="compose.concurrency">并发</span><input name="concurrency" type="number" min="1" max="4" step="1" value="1"></label>
@@ -606,7 +608,11 @@
       <div class="settings-pane" id="settings-providers" role="tabpanel" hidden>
         <h3 data-i18n="settings.pane.providers">Provider</h3>
         <p id="providers-wanted" role="status" hidden></p>
-        <p class="hint" data-i18n="providers.intro"></p>
+        <div id="providers-music">
+          <p class="hint" data-i18n="online.songs"></p>
+          <div class="set-group" id="providers-songs"></div>
+        </div>
+        <p class="hint" id="providers-video" data-i18n="providers.intro"></p>
         <div class="set-group" id="providers-list"></div>
         <p class="hint" data-i18n="providers.keep"></p>
       </div>
@@ -635,6 +641,11 @@
         <div class="set-group">
           <div class="set-row"><span id="assistants-say-1" data-i18n="assistants.try.1"></span><button type="button" data-copy-from="assistants-say-1" data-i18n="song.copy">复制</button></div>
           <div class="set-row"><span id="assistants-say-2" data-i18n="assistants.try.2"></span><button type="button" data-copy-from="assistants-say-2" data-i18n="song.copy">复制</button></div>
+        </div>
+        <h4 data-i18n="assistants.online">ACE Music MCP（在线）</h4>
+        <p class="hint"><span data-i18n="assistants.online.text"></span> <a href="https://acemusic.ai/mcp/" target="_blank" rel="noopener" data-i18n="assistants.online.how">连接方法</a></p>
+        <div class="set-group">
+          <div class="set-row"><span><span data-i18n="assistants.online.address"></span><small><code id="assistants-online" dir="ltr">https://acemusic.ai/mcp</code></small></span><button type="button" data-copy-from="assistants-online" data-i18n="song.copy">复制</button></div>
         </div>
         <h4 data-i18n="assistants.others">其他助手</h4>
         <div class="set-group">

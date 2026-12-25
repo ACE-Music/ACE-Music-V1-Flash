@@ -100,7 +100,22 @@ class Computation(Session):
                 data=dict(event=event, elapsed=perf_counter() - self.started, **fields),
             )
 
-    def save(self):
+    def deliver(self, values):
+        """Put a finished recording in place of what was played while it was made.
+
+        Positions already published stay valid: a shorter recording ends in silence."""
+        with self.lock:
+            missing = self.timeline.committed - len(values)
+            if missing > 0:
+                values = np.concatenate([values, np.zeros((missing, 2), "<f4")])
+            with self.pcm.open("r+b") as stream:
+                stream.write(np.ascontiguousarray(values, dtype="<f4"))
+                stream.truncate()
+            self.timeline.committed = len(values)
+        self.emit("audio", start=0, end=len(values), sample_rate=48000, retained=False, replaced=True)
+
+    def save(self, status=None):
+        """``status`` is what the song returns to if this process ends before the next save."""
         with self.lock:
             temporary = self.checkpoint.with_suffix(".tmp.npz")
             metadata = dict(
@@ -137,7 +152,7 @@ class Computation(Session):
                 "checkpoint",
                 file=self.checkpoint.name,
                 samples=self.timeline.committed,
-                status=self.status,
+                status=status or self.status,
             )
             if self.status in ("paused", "complete", "failed") and not self.finished:
                 # A member can pause while the rest of its assigned group is still computing.
@@ -158,7 +173,7 @@ class Computation(Session):
             return
         with np.load(self.directory / filename, allow_pickle=False) as saved:
             metadata = json.loads(saved["metadata"].item())
-            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0", "audiocpp")
+            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0", "audiocpp", "acemusic-api")
             self.state = metadata["state"]
             if "cover_latent" in saved:
                 self.cover_latent = saved["cover_latent"]
@@ -218,7 +233,8 @@ class Executor:
         self.yue2 = getattr(args, "yue2", False)
         self.step10 = getattr(args, "step10", False)
         self.audiocpp = getattr(args, "audiocpp", None)
-        self.whole_song = bool(self.step_dit or self.yue2 or self.step10 or self.audiocpp)
+        self.api_model = getattr(args, "api_model", None)
+        self.whole_song = bool(self.step_dit or self.yue2 or self.step10 or self.audiocpp or self.api_model)
         # worker_commands resolves defaults in-place. Preserve the explicit launch options
         # when probing another backend, whose default drafter and device may differ.
         self.launch_args = copy(args)
@@ -277,6 +293,14 @@ class Executor:
         try:
             from .lora import FLASH_DIT, configure as configure_lora
 
+            if self.api_model:
+                from .backend.acemusic_api import MODEL, Pipeline as ApiPipeline
+
+                if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
+                    raise ValueError("The ACE Music API does not take local LoRA adapters")
+                self.pipeline = ApiPipeline(self.api_model)
+                self.info.update(readiness="ready", model=MODEL, dit_window_frames=None, **self.pipeline.describe())
+                return
             if self.audiocpp:
                 from .backend.audiocpp import MODEL, Pipeline as AudioCppPipeline
 
@@ -495,9 +519,11 @@ class Executor:
         return result
 
     def _normalize(self, values):
+        # Another program or service makes the songs: audio.cpp or the ACE Music API.
+        outside = getattr(self, "audiocpp", None) or getattr(self, "api_model", None)
         # A plan-only request must never start an expensive whole-song generation.
         plan_only = values.get("music") is False and values.get("abc") is False
-        if (self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None)) and (
+        if (self.step10 or self.yue2 or self.step_dit or outside) and (
             plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
         ):
             raise ValueError("Plan editing requires Flash")
@@ -506,7 +532,7 @@ class Executor:
         if values.get("think") is False and not self.step_dit:
             raise ValueError("Generation without thinking requires ACE-Step 1.5")
         # Those models never run the Flash decoder. A stored strength would not filter the song.
-        not_flash = bool(self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None))
+        not_flash = bool(self.step10 or self.yue2 or self.step_dit or outside)
         strength = values.get("hissyfilter")
         if strength not in (None, "", False):
             try:
@@ -518,7 +544,7 @@ class Executor:
                 if not_flash:
                     raise ValueError("The Hissyfilter runs only on Flash, after its audio decoder")
                 raise ValueError(NO_HISSYFILTER)
-        if getattr(self, "audiocpp", None):
+        if outside:
             return self.pipeline.normalize(values)
         if self.step10:
             from .backend.step10.pipeline import normalize
@@ -1450,6 +1476,7 @@ def main():
     add_model_arguments(parser)
     model = parser.add_mutually_exclusive_group()
     model.add_argument("--audiocpp")
+    model.add_argument("--api-model")
     model.add_argument("--step10", action="store_true")
     model.add_argument("--yue2", action="store_true")
     parser.add_argument("--step-lm", choices=("4B", "0.6B"), default="4B")

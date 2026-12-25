@@ -615,7 +615,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 向 `POST` 发送 `{"models": DIR, "audio": DIR}`，会保存文件夹设置，并重启服务以使用这些文件夹；响应状态码为 202，内容为 `{"restarting": true}`。服务会按所选模型检查必需文件。正在生成歌曲时，此请求会被拒绝。
 
-切换时保留当前目录和已保存的参数。`launch.model` 可选 `flash`、`yue2`、`ace-step-1.5` 或 `ace-step-1.0`。1.5 从已安装列表选一组，依次填入 `step_lm`、`step_dit` 和 `step_vae`。
+切换时保留当前目录和已保存的参数。`launch.model` 可选 `flash`、`yue2`、`ace-step-1.5` 或 `ace-step-1.0`。使用 [ACE Music API](APP.md#songs-made-online) 时填 `acemusic-api`，`launch.api_model` 为 `acemusic1.0` 或 `acemusic1.1-preview`，需要先填写 API Key。1.5 从已安装列表选一组，依次填入 `step_lm`、`step_dit` 和 `step_vae`。
 
 同一请求还可通过可选的 `launch` 对象保存模型运行方式：`{"mode": "auto"}` 使用针对 GPU 自动选择的配置；也可使用 `{"mode": "manual", …}`，并指定 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意字段。
 

@@ -48,6 +48,9 @@ pub struct Provider {
     url: String,
     #[serde(default)]
     recommended: bool,
+    /// It makes songs, not video: the ACE Music API, whose requests the engine sends.
+    #[serde(default)]
+    songs: bool,
 }
 
 #[derive(Deserialize)]
@@ -116,7 +119,7 @@ fn keyed() -> Vec<&'static Provider> {
     let mut found: Vec<_> = CATALOG
         .providers
         .iter()
-        .filter(|provider| key(provider).is_some())
+        .filter(|provider| !provider.songs && key(provider).is_some())
         .collect();
     found.sort_by_key(|provider| Some(&provider.id) != preferred.as_ref());
     found
@@ -167,7 +170,21 @@ impl Model {
     }
 }
 
-fn keys_path() -> PathBuf {
+/// Whether a key opens the ACE Music API.
+pub fn songs_ready() -> bool {
+    provider("acemusic").is_some_and(|provider| key(provider).is_some())
+}
+
+/// The models of the ACE Music API, and where its prices are.
+pub fn songs() -> Value {
+    json!({
+        "models": crate::addons::API_VERSIONS,
+        "key": songs_ready(),
+        "prices": provider("acemusic").map(|provider| &provider.prices),
+    })
+}
+
+pub fn keys_path() -> PathBuf {
     config_dir().join("keys.json")
 }
 
@@ -206,9 +223,42 @@ pub fn save_key(id: &str, key: &str) -> Result<()> {
     write_private(&keys_path(), &serde_json::to_vec(&keys)?).context("The key could not be saved")
 }
 
+/// Ask the ACE Music API whether it knows a key, which costs nothing, so that a mistyped one is
+/// found here and not with the first song. Without an answer the key is taken as it is.
+pub fn check_key(id: &str, key: &str) -> Result<()> {
+    let Some(provider) = provider(id).filter(|provider| provider.songs) else {
+        return Ok(());
+    };
+    let key = key.trim();
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return Ok(());
+    }
+    let base = env::var("ACE_API_BASE_URL").unwrap_or_default();
+    let base = match base.trim().trim_end_matches('/') {
+        "" => provider.url.trim_end_matches('/'),
+        base => base,
+    };
+    let local = ["http://127.0.0.1:", "http://localhost:"];
+    if !base.starts_with("https://") && !local.iter().any(|host| base.starts_with(host)) {
+        return Ok(());
+    }
+    let answer = agent(10)
+        .get(format!("{base}/v1/tasks?limit=1"))
+        .header("Authorization", format!("Bearer {key}"))
+        .call();
+    ensure!(
+        !answer.is_ok_and(|reply| matches!(reply.status().as_u16(), 401 | 403)),
+        "The ACE Music API does not accept this key"
+    );
+    Ok(())
+}
+
 /// The setting that makes a provider the preferred one, where several have a key.
 pub fn prefer(id: &str) -> Result<Value> {
-    ensure!(provider(id).is_some(), "Unknown provider: {id}");
+    ensure!(
+        provider(id).is_some_and(|provider| !provider.songs),
+        "Unknown provider: {id}"
+    );
     Ok(json!({PREFERRED: id}))
 }
 
@@ -240,11 +290,12 @@ pub fn providers() -> Value {
                 .models
                 .iter()
                 .filter(|model| model.at.contains_key(&provider.id))
-                .map(|model| &model.title)
+                .map(|model| model.title.as_str())
+                .chain(provider.songs.then_some(["V1", "V1.1 Preview"]).into_iter().flatten())
                 .collect();
             json!({"id": provider.id, "name": provider.name, "keys": provider.keys, "prices": provider.prices,
-                "env": provider.env, "recommended": provider.recommended, "models": models,
-                "key": keyed.iter().any(|one| one.id == provider.id), "saved": saved[&provider.id].is_string(),
+                "env": provider.env, "recommended": provider.recommended, "models": models, "songs": provider.songs,
+                "key": key(provider).is_some(), "saved": saved[&provider.id].is_string(),
                 "preferred": keyed.first().is_some_and(|one| one.id == provider.id)})
         })
         .collect()
@@ -719,6 +770,15 @@ mod tests {
         assert_eq!(CATALOG.providers[0].id, "fal");
         for provider in &CATALOG.providers {
             assert_eq!(provider.recommended, provider.id == "fal");
+            assert_eq!(provider.songs, provider.id == "acemusic");
+            // A key for songs never opens a video model.
+            assert!(
+                !provider.songs
+                    || CATALOG
+                        .models
+                        .iter()
+                        .all(|model| !model.at.contains_key(&provider.id))
+            );
             for url in [&provider.url, &provider.keys, &provider.prices] {
                 assert!(url.starts_with("https://"), "{url}");
             }

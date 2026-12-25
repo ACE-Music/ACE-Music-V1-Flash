@@ -12,6 +12,7 @@ For a first song, start with **Flash**. For narration or a sound effect, choose 
 | **YuE2** | Try Mandarin pop with melody and chords, melody alone or no ABC score. |
 | **ACE-Step 1.5** | For covers or new arrangements. Start with the 4B LM and XL SFT, or choose Turbo for fewer steps. |
 | **ACE-Step 1.0** | Generate directly from tags and lyrics, without a music language model. |
+| **ACE Music V1, V1.1 Preview** | [Made online](APP.md#songs-made-online) with your own API key and billed per song. No download or graphics card. |
 
 For a [cover](COVER.md), choose **ACE-Step 1.5** to work directly from a recording. Choose **Flash** to edit the melody or chords before generating, or **YuE2** to follow the melody and let the model choose new chords. Flash and YuE2 can use SheetSage2 to transcribe a recording if you have no ABC score. SheetSage2 is a transcription tool. ACE-Step 1.0 generates new music only.
 

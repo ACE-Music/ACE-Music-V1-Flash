@@ -52,6 +52,19 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 생성 시간은 기기, 정밀도, 악보, 렌더링 모드에 따라 달라집니다. 대기 시간을 예상할 때는 저장소의 백엔드 가이드에 있는 실측 구성을 기준으로 삼습니다.
 
+<a id="make-a-song-online"></a>
+
+## 온라인에서 노래 만들기
+
+적합한 GPU가 없거나 ACE Music V1과 V1.1 Preview를 쓰려면 서비스에서 ACE Music API를 사용할 수 있습니다. **노래마다 사용자에게 요금이 청구되므로** 전환하기 전과 여러 곡을 만들기 전에 먼저 물어보세요. 다시 시도하려고 주문을 반복하지 마세요. 이미 주문한 노래는 `acemusic resume ID`로 받아 옵니다. 정지한 노래도 청구됩니다.
+
+```sh
+acemusic service stop
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+```
+
+키는 사용자가 **설정** › **제공업체**에서 입력하거나 `ACE_API_KEY`로 설정합니다. 대화에서 키를 묻지 마세요. 그다음 위와 같이 `acemusic run`을 쓰며 제한은 다음과 같습니다. 길이는 30~360초, 템포·조성·박자는 설명에 적기, `--score`와 `--cover`는 `acemusic1.1-preview`만 지원, 계획·다시 만들기·LoRA·시드는 미지원.
+
 <a id="cover-a-song"></a>
 
 ## 커버 만들기

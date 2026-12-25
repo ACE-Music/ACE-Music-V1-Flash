@@ -371,6 +371,16 @@ A download that is interrupted continues where it stopped when the command is ru
 
 `acemusic update` asks GitHub whether a newer release is published and prints how to install it. It installs nothing itself.
 
+### Songs made online
+
+```sh
+export ACE_API_KEY=…
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+acemusic run "Upbeat synth pop, bright female vocal, 120 BPM" --lyrics-file words.txt -o song.flac
+```
+
+The [ACE Music API](APP.md#songs-made-online) makes the songs and bills each one to your key. Nothing is downloaded. `--api-model` is `acemusic1.0` (the default) or `acemusic1.1-preview`; only the second follows `--score` and `--cover`. A key entered in **Settings** › **Providers** is used before `ACE_API_KEY`. `--duration` takes 30 to 360 seconds. Write the tempo, key and meter in the description. `pause` and `resume` never order a song twice. A song you `stop` is still billed.
+
 ## Measure speed
 
 ```sh
@@ -439,6 +449,7 @@ In **Settings** › **AI assistants**, one click gives this skill to ChatGPT, Cl
 | `ACEMUSIC_RUNTIME_DIR` | Where the managed Python environment lives |
 | `ACEMUSIC_UV` | The `uv` program `setup` uses |
 | `ACEMUSIC_MODEL_REPOSITORY` | Another model repository for `download` |
+| `ACE_API_KEY` | Key for [songs made online](APP.md#songs-made-online), used when none is entered in Settings; read when the service starts |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | Access token and mirror for the two hubs |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | The score converters |
 | `ACEMUSIC_AUDIOCPP_SERVER` | Absolute path of your own [audio.cpp](AUDIOCPP.md) server program; used instead of the installed versions |

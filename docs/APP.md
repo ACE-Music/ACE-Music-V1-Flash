@@ -46,7 +46,7 @@ The first time, the app goes through four steps:
 
 1. **This computer.** The graphics card, its memory and the system memory.
 2. **How the models will run.** The configuration chosen for that card. **Choose my own** opens the choices; **Back to the recommendation** drops yours.
-3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads.
+3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
 On the page, choose **Songs**, **Speech** or **Sounds** above the editor. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
@@ -116,7 +116,7 @@ The song appears in the library and becomes the current song. The model first wr
 
 ## Spin: new songs one after another
 
-**Spin**, the card right under **Songs**, keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model and nothing else.
+**Spin**, the card right under **Songs**, keeps writing and playing new songs, and you change what they are made of while you listen. It needs the Flash model or an [online model](#songs-made-online).
 
 <p align="center"><img src="images/spin-page.jpg" width="900" alt="A song playing in Spin: the ingredients in the middle, the songs played so far on the left, everything that can be added on the right"></p>
 
@@ -149,6 +149,28 @@ The film button beside like and dislike, and **Video** on every song you have he
 The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while.
 
 Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. A song that was written ahead and replaced before you heard it is deleted. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first. When you return to the page, the library shows this workspace, with a button back to the one you had before. Songs you make with **Generate** still go to that one.
+
+## Songs made online
+
+The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on its own servers. You need no model and no graphics card, only an API key. Each song is billed to that key at the [current price](https://acemusic.ai/api-docs/pricing/).
+
+1. Get a key on the [ACE Music developer page](https://acemusic.ai/developer/keys/).
+2. Open the model menu beside **ACE Music** and choose **V1** or **V1.1 Preview**. The first time, the page asks for the key. It is kept on this computer only and can be changed in **Settings** › **Providers**.
+3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Streaming** on, it plays while it is being made.
+
+| | V1 | V1.1 Preview |
+| --- | --- | --- |
+| Description, lyrics | Yes | Yes |
+| Length | 30 to 360 seconds, or left to the model | 30 to 360 seconds, or left to the model |
+| Follows a [score](#cover-a-song) | No | Yes |
+
+Put the tempo, key and meter in the description: the API has no fields for them. It has no seed either, so the same request gives another song. LoRA, plan editing, retakes and editing part of a song need a model on this computer.
+
+**What is sent.** The description, the lyrics and, for a cover, the score go to the ACE Music API, whose [terms](https://acemusic.ai/api-terms/) apply. Uploaded recordings and the rest of your library stay on this computer: for a cover, the recording is turned into a score here.
+
+**What is billed.** A song is ordered once. **Pause**, a lost connection or a restart of the service never orders it again: continue the song, and the finished one is fetched. **Stop** cannot take an order back, so a song you stop is still billed. A song that fails on the server is not. A batch of four is billed as four songs.
+
+**In Spin**, every song you hear is one order. Spin asks for the next one only near the end of the current one, or when you press **Next song**. A next song that is already ordered is played even if you change the mix; the change is heard in the song after it. After an hour Spin stops by itself. Use the moon to choose another time.
 
 ## Start from an example
 
@@ -552,7 +574,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 | **Models** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
 | **Models** · **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
 | **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
-| **Providers** | The API keys of the [online video models](#video-models-of-an-online-service), and which provider is used first |
+| **Providers** | The API keys of the [ACE Music API](#songs-made-online) and of the [online video models](#video-models-of-an-online-service), and which provider is used first |
 | **Storage** | Where the model files are, and where songs are kept |
 | **Updates** | **Check for a new version at start**, **Check now** and, in the desktop app, **Download updates automatically** |
 | **AI assistants** | [Connect ChatGPT, Claude](#ai-assistants) and others |
@@ -573,6 +595,19 @@ ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write son
 3. Start a new conversation and ask, for example, *Use ACE Music to write a folk song about going home in winter, then make a music video for it*.
 
 In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
+
+### With the ACE Music API or the online MCP
+
+There are two ways to let an assistant make songs with ACE Music V1 and V1.1 Preview:
+
+| | This program with the [ACE Music API](#songs-made-online) | [ACE Music MCP](https://acemusic.ai/mcp/) |
+| --- | --- | --- |
+| Set up | Choose the online model here, then **Connect** or `acemusic mcp` | Add `https://acemusic.ai/mcp` in the assistant and sign in |
+| Runs in | Assistants on this computer | Also chats on the web and on a phone |
+| Pays with | Your API key, per song | The credits of your acemusic.ai plan |
+| Songs are kept | On this computer, with artwork, Studio and music videos | In your library on acemusic.ai |
+
+While an online model is chosen, `acemusic mcp` orders nothing until the assistant confirms that you agreed to pay for the song. A paused song is fetched, not ordered again.
 
 ## Stop ACE Music
 

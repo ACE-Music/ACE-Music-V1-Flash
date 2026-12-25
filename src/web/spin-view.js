@@ -833,7 +833,7 @@ export class SpinView {
     $("spin-name").textContent = player ? titleOf(mix) : t("spin.pick");
     const news = spin.news.length ? this.tell(spin.news[Math.floor(Date.now() / 2500) % spin.news.length]) : "";
     $("spin-sub").dataset.fault = String(Boolean(spin.fault) && !player);
-    $("spin-sub").textContent = !player ? spin.fault || (!spin.on && !page.ready() ? t("spin.unready") : t("spin.intro"))
+    $("spin-sub").textContent = !player ? spin.fault || (!spin.on && !page.ready() ? t("spin.unready") : t(spin.paid ? "spin.intro.paid" : "spin.intro"))
       : coming ? coming : news ? (spin.next?.audible ? t("spin.next.ready") : news) : !frontier ? t("spin.remixing") : clock(spin.heardFor);
     $("spin-save").hidden = !player;
     $("spin-save").setAttribute("aria-pressed", String(spin.bookmarked() >= 0));

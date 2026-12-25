@@ -403,6 +403,18 @@ Recommended (Apple Max and Ultra class)
 
 `acemusic update` は、新しいリリースが公開されているかを GitHub に問い合わせ、インストール方法を表示します。コマンド自体は何もインストールしません。
 
+<a id="songs-made-online"></a>
+
+### オンラインで曲を作る
+
+```sh
+export ACE_API_KEY=…
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+acemusic run "Upbeat synth pop, bright female vocal, 120 BPM" --lyrics-file words.txt -o song.flac
+```
+
+曲は [ACE Music API](APP.md#songs-made-online) が作り、1 曲ごとにキーへ請求されます。ダウンロードは不要です。`--api-model` は `acemusic1.0`（既定）か `acemusic1.1-preview` で、`--score` と `--cover` に対応するのは後者だけです。**設定** › **プロバイダー** で入力したキーは `ACE_API_KEY` より優先されます。`--duration` は 30～360 秒です。テンポ、キー、拍子は説明に書いてください。`pause` と `resume` で注文が重なることはありません。`stop` で止めた曲にも料金がかかります。
+
 <a id="measure-speed"></a>
 
 ## 速度を測定する
@@ -479,6 +491,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_RUNTIME_DIR` | 管理対象の Python 環境の保存先です。 |
 | `ACEMUSIC_UV` | `setup` が使う `uv` プログラムです。 |
 | `ACEMUSIC_MODEL_REPOSITORY` | `download` で使う別のモデルリポジトリです。 |
+| `ACE_API_KEY` | [オンライン生成](APP.md#songs-made-online)のキーです。設定で入力していないときに使われ、サービスの起動時に読み込まれます。 |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | 2 つのモデルハブのアクセストークンとミラーです。 |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 楽譜の変換ツールです。 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 自分で用意した [audio.cpp](AUDIOCPP.md) サーバープログラムの絶対パスです。インストール済みの版の代わりに使われます。 |

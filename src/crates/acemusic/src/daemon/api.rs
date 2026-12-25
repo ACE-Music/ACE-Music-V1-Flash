@@ -446,6 +446,7 @@ fn dispatch(
                 "yue2": yue2,
                 "step10": step10,
                 "step15": step15,
+                "api": acemusic::online::songs(),
             });
             super::audiocpp::inventory(&mut inventory, &root);
             inventory
@@ -555,6 +556,7 @@ fn dispatch(
                     "step_vae",
                     "audiocpp",
                     "audiocpp_version",
+                    "api_model",
                 ] {
                     if next.get(key).is_none()
                         && let Some(saved) = app.launch["saved"].get(key)
@@ -574,7 +576,16 @@ fn dispatch(
             let native = requested["model"] == "yue2";
             let step10 = requested["model"] == acemusic::addons::STEP10_MODEL;
             let audio_cpp = requested["model"] == "audiocpp";
-            let changed_backend = audio_cpp != (app.launch["model"] == "audiocpp")
+            let api = requested["model"] == acemusic::addons::API_MODEL;
+            let api_model = |launch: &Value| {
+                launch["api_model"]
+                    .as_str()
+                    .unwrap_or(acemusic::addons::API_VERSIONS[0])
+                    .to_owned()
+            };
+            let changed_backend = api != (app.launch["model"] == acemusic::addons::API_MODEL)
+                || (api && api_model(requested) != api_model(&app.launch))
+                || audio_cpp != (app.launch["model"] == "audiocpp")
                 || (audio_cpp
                     && (requested["audiocpp"] != app.launch["audiocpp"]
                         || requested["audiocpp_version"]
@@ -618,7 +629,12 @@ fn dispatch(
                     }
                 }
             }
-            if audio_cpp {
+            if api {
+                // Nothing to look for in the folder of the models.
+                if changing_model && !acemusic::online::songs_ready() {
+                    bail!("Enter an ACE Music API key first");
+                }
+            } else if audio_cpp {
                 super::audiocpp::resolve(
                     &models,
                     requested["audiocpp"]

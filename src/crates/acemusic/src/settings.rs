@@ -41,6 +41,7 @@ fn is_launch_field(name: &str) -> bool {
             | "model"
             | "audiocpp"
             | "audiocpp_version"
+            | "api_model"
             | "step_lm"
             | "step_dit"
             | "step_vae"
@@ -204,11 +205,13 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             &[
                 "flash",
                 "audiocpp",
+                crate::addons::API_MODEL,
                 crate::addons::STEP_MODEL,
                 "yue2",
                 crate::addons::STEP10_MODEL,
             ][..],
         ),
+        ("api_model", &crate::addons::API_VERSIONS[..]),
         ("step_lm", &crate::addons::STEP_LMS[..]),
         ("step_dit", &crate::addons::STEP_DITS[..]),
         ("step_vae", &crate::addons::STEP_VAES[..]),
@@ -239,6 +242,13 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             }
             checked.insert("audiocpp_version".into(), version.clone());
         }
+    }
+    if checked.get("model").and_then(Value::as_str) == Some(crate::addons::API_MODEL)
+        && LORA_SLOTS
+            .iter()
+            .any(|(slot, _)| fields.get(*slot).is_some_and(|v| !v.is_null()))
+    {
+        bail!("The ACE Music API does not take local LoRA adapters");
     }
     for (slot, strength) in LORA_SLOTS {
         if let Some(path) = fields.get(slot).filter(|v| !v.is_null()) {

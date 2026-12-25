@@ -524,6 +524,37 @@ test('tags of one\'s own are kept, renamed and deleted, and reach the descriptio
   assert.match(recipe(await mixOf([part('tag', 'tape warmth', 0.7)]), 1).caption, /prominent tape warmth/);
 });
 
+test('songs that cost money are begun late, are never thrown away, and end after an hour', async () => {
+  const { spin, page, saved, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  page.paid = () => true;
+  page.scores = () => false;
+  await spin.begin({ ...spin.mix, bpm: 120 });
+  try {
+    assert.ok(Math.abs(spin.until - Date.now() - 3600000) < 5000);
+    const { sent } = saved.get('s1');
+    assert.ok(!('bpm' in sent) && sent.caption.includes('120 BPM'), 'the speed is asked for in words');
+    saved.get('s1').events = [{ seq: 1, event: 'audio' }];
+    spin.current.version.options = { model: 'acemusic-api' };
+    await spin.tick();
+    assert.ok(spin.current.audible, 'it is heard while it is made');
+    finish('s1');
+    spin.heard('playing', 10, 200);
+    await spin.tick(); await settle();
+    assert.equal(saved.size, 1, 'nothing is ordered while there is plenty to hear');
+    spin.apply({ ...spin.mix, tempo: 0, bpm: null });
+    await spin.tick(); await settle();
+    assert.equal(saved.size, 1, 'nor because of a change');
+    spin.heard('playing', 150, 200);
+    await spin.tick(); await settle();
+    assert.equal(spin.next.id, 's2');
+    spin.apply({ ...spin.mix, tempo: 4 });
+    await spin.tick(); await settle();
+    assert.equal(spin.next.id, 's2', 'a song that is paid for is heard');
+    assert.equal(spin.waste.length, 0);
+    assert.equal(saved.size, 2);
+  } finally { spin.stop(); }
+});
+
 test('the picture hears the drums: hits on the beat, and the count falls in with them', async () => {
   const { Pulse } = await load('spin-swirl.mjs');
   const pulse = new Pulse(), width = 48000 / 2048, bins = new Uint8Array(1024), hits = [];
