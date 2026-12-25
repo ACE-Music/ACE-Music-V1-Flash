@@ -169,7 +169,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 | `acemusic examples` | 查看涵盖 30 种语言的 200 条示例提示词；用 `run --example ID` 选择一条生成歌曲 |
 | `acemusic list` / `show SONG` | 查看曲库，以及一首歌的构思、歌词和乐谱 |
 | `acemusic retake SONG --at 30` | 保留前 30 秒，重新生成后续部分 |
-| `acemusic export SONG -o song.mp3` | 将歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）或 Opus |
+| `acemusic export SONG -o song.mp3` | 将歌曲保存为 FLAC、MP3、WAV、AAC（`.m4a`）、Opus 或 Ogg Vorbis（`.ogg`） |
 | `acemusic separate SONG -o stems/` | 用已安装的 audio.cpp 模型将歌曲分离为分轨 |
 | `acemusic picture SONG` | 用已安装的图像模型为歌曲画封面 |
 | `acemusic service start` / `stop` | 在后台加载模型，或释放模型 |

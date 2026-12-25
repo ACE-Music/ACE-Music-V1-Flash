@@ -41,7 +41,7 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 描述用于指定风格、乐器、情绪、人声和速度。歌词使用 `[Verse]`、`[Chorus]`、`[Bridge]` 等段落标签；生成纯音乐时不提供歌词。
 - `--duration` 设置目标时长，单位为秒。超过 600 的值按 600 处理。不指定时由模型决定。模型可能会比要求的时长稍早结束歌曲。
-- `-o` 指定文件及其格式（`.flac`、`.mp3`、`.wav`、AAC 用 `.m4a`、`.opus`）。不指定 `-o` 时，如果标准输出被重定向，音频本身会写入标准输出（`acemusic run "…" > song.flac`）；如果在终端中运行，文件会以歌曲标题命名。
+- `-o` 指定文件及其格式（`.flac`、`.mp3`、`.wav`、AAC 用 `.m4a`、`.opus`、Vorbis 用 `.ogg`）。不指定 `-o` 时，如果标准输出被重定向，音频本身会写入标准输出（`acemusic run "…" > song.flac`）；如果在终端中运行，文件会以歌曲标题命名。
 - 缺少灵感，或用户想要演示时：`acemusic examples` 可列出 200 条示例提示词（可用 `--language ja`、`--style jazz` 筛选），`acemusic run --example 042 -o demo.flac` 可使用其中一条；同时提供的描述或歌词会替换示例中的对应内容。
 - 用户想保留的提示词：用 `acemusic prompt save "description" --lyrics-file words.txt --name "…"` 保存（网页的提示词库也会显示），用 `acemusic examples --mine` 列出，用 `acemusic run --example m1a2b3c` 使用，用 `acemusic prompt rm m1a2b3c` 删除。
 - `--seed N` 设置采样随机种子。能否复现还取决于模型权重、后端、精度和并发情况；并发生成的一组歌曲不会复现各首单独生成时的 token 序列。`--abc` 会先生成乐谱（ABC 记谱法），再生成音乐。

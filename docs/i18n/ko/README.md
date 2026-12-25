@@ -167,7 +167,7 @@ acemusic run "your description of the song" --lyrics-file lyrics.txt -o song.fla
 | `acemusic examples` | 30개 언어로 된 예시 프롬프트 200개 표시. `run --example ID`로 예시 사용 |
 | `acemusic list` / `show SONG` | 라이브러리와 개별 곡의 계획, 가사, 악보 확인 |
 | `acemusic retake SONG --at 30` | 처음 30초를 유지하고 나머지를 다시 생성 |
-| `acemusic export SONG -o song.mp3` | 곡을 FLAC, MP3, WAV, AAC(`.m4a`) 또는 Opus로 저장 |
+| `acemusic export SONG -o song.mp3` | 곡을 FLAC, MP3, WAV, AAC(`.m4a`), Opus 또는 Ogg Vorbis(`.ogg`)로 저장 |
 | `acemusic separate SONG -o stems/` | 설치된 audio.cpp 모델로 곡을 스템으로 분리 |
 | `acemusic picture SONG` | 설치된 이미지 모델로 곡의 아트워크 그리기 |
 | `acemusic service start` / `stop` | 백그라운드에서 모델을 로드하거나 메모리에서 해제 |

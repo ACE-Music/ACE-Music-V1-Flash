@@ -10,6 +10,8 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 
 ## 未发布
 
+- 下载和 `acemusic export` 可以把一首歌或一条分轨存成 Ogg Vorbis（`.ogg`）。和 FLAC、MP3、WAV、M4A、Opus 一样，是 48 kHz 立体声。
+
 - 上传的歌曲可以续写和重新渲染。可选的音频编码器（`acemusic setup --audio-encoder`）通过 `acemusic encode` 或 **编码这首歌** 把上传的歌曲转换成潜变量和音乐 token。`acemusic rerender` 用已有 token 重新生成歌曲的音频。编码器支持 PyTorch 和 MLX。见 [翻唱](COVER.md)。
 - Hissyfilter 是音频解码器之后的可选滤波器，默认关闭，适用于任何 Flash 歌曲。用 `acemusic setup --audio-encoder` 安装，再使用 DiT 设置旁的开关或 `--hissyfilter`。仅支持 PyTorch 和 MLX 音频后端。见 [翻唱](COVER.md)。
 - ACE-Step 1.5 生成的歌曲不再那么容易卡住、反复重复同一个声音或同一小段。与 ACE-Step 1.5 原版一样，语言模型现在会先写出完整规划，再生成音乐：自己写的描述、速度、调性、拍号、语言和时长。你填写的值会保留。不用流式生成时，如果歌曲仍然卡住，会退回到更早的位置重写，必要时从头重写。音乐码的采样也与原版的实际行为一致，不再用 top-p 截断；很多歌正是因为这个截断才卡住的。

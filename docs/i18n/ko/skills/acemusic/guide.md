@@ -41,7 +41,7 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 설명에는 스타일, 악기, 분위기, 보컬, 템포를 적습니다. 가사에는 `[Verse]`, `[Chorus]`, `[Bridge]` 같은 구간 태그를 사용합니다. 연주곡을 만들려면 가사를 생략합니다.
 - `--duration`은 목표 길이를 초 단위로 설정합니다. 600을 넘는 값은 600으로 적용됩니다. 생략하면 모델이 길이를 정합니다. 곡이 요청한 길이보다 조금 일찍 끝날 수 있습니다.
-- `-o`는 출력 파일과 형식(`.flac`, `.mp3`, `.wav`, AAC용 `.m4a`, `.opus`)을 지정합니다. `-o` 없이 표준 출력을 리디렉션하면 오디오 자체가 출력됩니다(`acemusic run "…" > song.flac`). 터미널에서 실행하면 곡 제목으로 파일 이름을 정합니다.
+- `-o`는 출력 파일과 형식(`.flac`, `.mp3`, `.wav`, AAC용 `.m4a`, `.opus`, Vorbis용 `.ogg`)을 지정합니다. `-o` 없이 표준 출력을 리디렉션하면 오디오 자체가 출력됩니다(`acemusic run "…" > song.flac`). 터미널에서 실행하면 곡 제목으로 파일 이름을 정합니다.
 - 아이디어가 필요하거나 사용자가 데모를 원하는 경우에는 `acemusic examples`로 200개의 예시 프롬프트를 확인합니다(`--language ja`, `--style jazz`). `acemusic run --example 042 -o demo.flac`로 예시 하나를 사용할 수 있습니다. 설명이나 가사를 함께 지정하면 예시의 해당 내용이 대체됩니다.
 - 사용자가 보관할 프롬프트는 `acemusic prompt save "description" --lyrics-file words.txt --name "…"`로 저장합니다. 저장한 프롬프트는 웹 페이지의 프롬프트 라이브러리에도 표시됩니다. `acemusic examples --mine`으로 목록을 확인하고, `acemusic run --example m1a2b3c`로 사용하고, `acemusic prompt rm m1a2b3c`로 삭제합니다.
 - `--seed N`은 샘플링 시드를 설정합니다. 재현성은 모델 가중치, 백엔드, 정밀도, 동시 생성 설정에도 영향을 받습니다. 여러 곡을 함께 생성하면 각 곡을 단독으로 생성했을 때의 토큰 시퀀스가 재현되지 않습니다. `--abc`는 음악을 생성하기 전에 ABC 표기법으로 악보를 작성합니다.

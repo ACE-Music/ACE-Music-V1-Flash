@@ -94,7 +94,7 @@
 | 请求 | 响应 |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | 音频文件：响度统一为 −16 LUFS，48 kHz 立体声。除 Mac 外，`/m4a`（AAC）需要 FFmpeg |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg` | 音频文件：响度统一为 −16 LUFS，48 kHz 立体声。除 Mac 外，`/m4a`（AAC）需要 FFmpeg |
 | `GET /api/export/formats` | `formats`：`id`、`media`、`available`；格式不可用时还有原因 `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | 从 S 到 E 的原始采样数据（最多 32 s），float32 小端格式，立体声交错排列 |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | 歌曲的新状态 |
@@ -180,7 +180,7 @@
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | 开始分离并返回运行中的状态；只安装了一个模型时可省略 `model`。轮询 GET，直到 `status` 不再是 `running` |
 | `POST /api/sessions/{id}/stems/cancel` `{}` | 有分离或轨任务正在运行时返回 `{"cancelled": true}` |
 | `GET /api/sessions/{id}/stems/{name}.opus` | 单条轨，48 kHz 立体声 Opus，按 `scale` 保存 |
-| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 按歌曲的电平返回单条轨，格式为 `flac`、`mp3`、`wav`、`m4a` 或 `opus` |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 按歌曲的电平返回单条轨，格式为 `flac`、`mp3`、`wav`、`m4a`、`opus` 或 `ogg` |
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | 用 `tools.midi` 中的模型把该轨（`mix`：整首歌）识别为 MIDI。轮询 GET，直到 `job.status` 不再是 `running` |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, pitch, velocity]`，单位为秒） |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 识别结果的 MIDI 文件 |
