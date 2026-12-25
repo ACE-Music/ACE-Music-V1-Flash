@@ -16,13 +16,11 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 def features(audio, rate=RATE):
     """Log band energies and a chroma per frame, standardized per dimension."""
-    mono = np.asarray(audio, dtype="float32")
-    if mono.ndim == 2:
-        mono = mono.mean(axis=1)
+    audio = np.asarray(audio)
     size, hop = 8192, int(rate * HOP)
-    if len(mono) < size:
+    if len(audio) < size:
         return np.zeros((0, 44), dtype="float32")
-    count = 1 + (len(mono) - size) // hop
+    frames = np.lib.stride_tricks.sliding_window_view(audio, size, axis=0)[::hop]
     window = np.hanning(size).astype("float32")
     frequencies = np.fft.rfftfreq(size, 1 / rate)
     edges = np.geomspace(40, min(16000, rate / 2 - 1), 33)
@@ -30,15 +28,31 @@ def features(audio, rate=RATE):
     valid = (frequencies >= 55) & (frequencies <= 5000)
     pitch = np.zeros_like(frequencies, dtype=int)
     pitch[valid] = np.round(12 * np.log2(frequencies[valid] / 440)).astype(int) % 12
-    rows = []
-    for start in range(0, count, 256):
-        index = np.arange(start, min(count, start + 256))[:, None] * hop + np.arange(size)
-        power = np.abs(np.fft.rfft(mono[index] * window, axis=1)) ** 2
-        bands = np.stack([power[:, band == b].sum(axis=1) for b in range(32)], axis=1)
-        chroma = np.stack([power[:, valid & (pitch == p)].sum(axis=1) for p in range(12)], axis=1)
+    groups = [np.flatnonzero(band == b) for b in range(32)]
+    pitches = [np.flatnonzero(valid & (pitch == p)) for p in range(12)]
+    data = np.empty((len(frames), 44), dtype=np.float32)
+    batch_size = 32  # 1 MiB of mono float32 samples per FFT batch.
+    for start in range(0, len(frames), batch_size):
+        # Downmix only samples used by this batch, not the entire recording.
+        block = frames[start : start + batch_size].astype(np.float32, copy=False)
+        if block.ndim == 2:
+            mono = block
+        elif block.shape[1] == 2:
+            mono = block[:, 0] + block[:, 1]
+            mono *= 0.5
+        else:
+            mono = block.mean(axis=1)
+        power = np.abs(np.fft.rfft(mono * window, axis=1))
+        np.square(power, out=power)
+        batch = data[start : start + len(block)]
+        for column, bins in enumerate(groups):
+            batch[:, column] = power[:, bins].sum(axis=1)
+        batch[:, :32] = np.log10(batch[:, :32] + 1e-10)
+        chroma = batch[:, 32:]
+        for column, bins in enumerate(pitches):
+            chroma[:, column] = power[:, bins].sum(axis=1)
         chroma /= chroma.sum(axis=1, keepdims=True) + 1e-12
-        rows.append(np.concatenate([np.log10(bands + 1e-10), 4 * chroma], axis=1))
-    data = np.concatenate(rows)
+        chroma *= 4
     # Two seconds of smoothing keep note changes from looking like new sections.
     kernel = np.ones(8) / 8
     data = np.stack([np.convolve(column, kernel, mode="same") for column in data.T], axis=1)
@@ -47,13 +61,18 @@ def features(audio, rate=RATE):
 
 def novelty(data, half):
     """Foote's checkerboard novelty over the cosine self-similarity matrix."""
+    if half == 0:
+        return np.zeros(len(data))
     unit = data / (np.linalg.norm(data, axis=1, keepdims=True) + 1e-9)
-    similarity = unit @ unit.T
-    taper = np.exp(-0.5 * (np.linspace(-2, 2, 2 * half) ** 2))
-    kernel = np.outer(taper, taper) * np.kron([[1, -1], [-1, 1]], np.ones((half, half)))
-    padded = np.pad(similarity, half, mode="edge")
-    curve = np.array([(padded[i : i + 2 * half, i : i + 2 * half] * kernel).sum() for i in range(len(data))])
-    return np.maximum(curve, 0)
+    # The checkerboard is w w.T for a signed Gaussian w. For each local
+    # feature window X, w.T (X X.T) w = ||w.T X||². Never form the song-wide
+    # similarity matrix. The even window ends at i + half - 1, inclusive.
+    weights = np.exp(-0.5 * np.linspace(-2, 2, 2 * half) ** 2)
+    weights[half:] *= -1
+    padded = np.pad(unit, ((half, half - 1), (0, 0)), mode="edge")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, 2 * half, axis=0)
+    contrast = np.einsum("ijk,k->ij", windows, weights)
+    return np.einsum("ij,ij->i", contrast, contrast)
 
 
 def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
@@ -70,11 +89,16 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
     gap = int(shortest / HOP)
     threshold = curve.mean() + 0.5 * curve.std()
     peaks = []
+    limit = max(1, int(seconds // shortest))
+    eligible = np.zeros(len(curve), dtype=bool)
+    eligible[gap : len(curve) - gap + 1] = True
     for i in np.argsort(curve)[::-1]:
-        if curve[i] < threshold or len(peaks) >= max(1, int(seconds // shortest)):
+        if curve[i] < threshold or len(peaks) >= limit:
             break
-        if gap <= i <= len(curve) - gap and all(abs(i - p) >= gap for p in peaks):
+        if eligible[i]:
             peaks.append(int(i))
+            # Exclude only closer peaks; exactly one gap away is allowed.
+            eligible[i - gap + 1 : i + gap] = False
     starts = [p * HOP + 8192 / rate / 2 for p in sorted(peaks)]
     if bpm and 30 <= bpm <= 300:
         bar = 60 / bpm * max(1, int(beats))
@@ -82,6 +106,7 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
     starts = sorted({round(s, 3) for s in starts if shortest / 2 < s < seconds - shortest / 2})
     bounds = [0.0, *starts, seconds]
     profiles = []
+    next_label = 0
     result = []
     for begin, end in zip(bounds, bounds[1:]):
         frames = data[int(begin / HOP) : max(int(begin / HOP) + 1, int(end / HOP))]
@@ -93,7 +118,8 @@ def sections(audio, rate=RATE, bpm=None, beats=4, shortest=8.0):
         if best >= 0 and scores[best] > 0.8:
             label = result[best]["label"]
         else:
-            label = LETTERS[min(len({r["label"] for r in result}), len(LETTERS) - 1)]
+            label = LETTERS[next_label]
+            next_label = min(next_label + 1, len(LETTERS) - 1)
         profiles.append(profile)
         result.append({"start": round(begin, 3), "label": label})
     return result
