@@ -1427,11 +1427,18 @@ $("song-prompt-save").onclick=()=>{
 // A portable input file is deliberately separate from session checkpoints and
 // local references. Import fills Create; it never starts a model or submits a job.
 const INPUT_FILE_FORMAT="acemusic-generation-inputs";
+function directInputs(source) {
+  return source && typeof source==="object" && !Array.isArray(source) &&
+    (!source.model||source.model==="flash") && !source.upload && !source.score && !source.reference_id;
+}
+function showInputExport(version) {
+  const button=$("export-inputs");
+  const unsupported=version&&!directInputs(version.options);
+  button.disabled=!version||unsupported||(planOnly(version)&&!version.plan);
+  button.title=unsupported?t("inputs.direct_only"):"";
+}
 function portableInputs(source) {
-  if(!source||typeof source!=="object"||Array.isArray(source)||
-     (source.model&&source.model!=="flash")||source.upload||source.score||source.reference_id) {
-    throw new Error(t("inputs.direct_only"));
-  }
+  if(!directInputs(source)) throw new Error(t("inputs.direct_only"));
   const invalid=()=>{ throw new Error(t("inputs.invalid")); };
   const out={};
   for(const key of ["caption","lyrics","keyscale","timesignature","sampler"]) {
@@ -1873,7 +1880,7 @@ async function consume(event, version, token, replay=false) {
     const planned=Number(event.metadata?.duration_seconds);
     if(planned>0&&!["complete","stopped"].includes(version.status)) player.length=Math.max(player.length,planned);
     if(planOnly(version)) {
-      $("export-inputs").disabled=false;
+      showInputExport(version);
       $("reuse-inputs").disabled=false;
     }
     const preview=version.planPreview;
@@ -2073,7 +2080,7 @@ function displayVersion(version, fresh=false) {
   submitted=fresh?performance.now():0;
   changeState(version?.status||"idle");
   $("reuse-inputs").disabled=!version;
-  $("export-inputs").disabled=!version||planOnly(version);
+  showInputExport(version);
   if(planOnly(version)) $("reuse-inputs").disabled=true;
 }
 
@@ -3117,6 +3124,7 @@ function renderText() {
   refreshBulkLabels();
   fitLanguageMenu();
   showSongSource(active?.options);
+  showInputExport(active);
   showGenerationProgress();
   // Text that depends on state is set by the code that owns the state.
   if(lastInfo) showModelReadiness(lastInfo); else changeState(currentState);
