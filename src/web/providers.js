@@ -1,5 +1,6 @@
-// The providers that run the online video models, in Settings: one key each, entered, changed and
-// removed here alone. Somebody who asked for a clip without a key is led here, and back.
+// The providers that run the online models, in Settings: one key each, entered, changed and
+// removed here alone. The ACE Music API, which makes songs, stands apart from those that make
+// video. Somebody who asked for a song or a clip without a key is led here, and back.
 import {language, serverText, t} from "/i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -13,25 +14,28 @@ export class Providers {
   want(model, done) { Object.assign(this, {wanted: model, done, editing: ""}); }
 
   /** Forget what was wanted: Settings were closed, or opened for something else. */
-  leave() { this.wanted = this.done = null; this.editing = ""; this.note = {}; $("providers-list").replaceChildren(); }
+  leave() { this.wanted = this.done = null; this.editing = ""; this.note = {}; $("providers-list").replaceChildren(); $("providers-songs").replaceChildren(); }
 
   async refresh() {
     ({providers: this.list} = await this.ask("/api/pictures"));
     // Without any key the recommended one is open already.
-    if (!this.editing && !this.list.some(({key}) => key)) this.editing = this.shown().find(({recommended}) => recommended)?.id || "";
+    const shown = this.shown();
+    if (!this.editing && !shown.some(({key}) => key)) this.editing = (shown.find(({recommended}) => recommended) || (shown.length === 1 && shown[0]))?.id || "";
     this.show();
   }
 
   /** Those that have the wanted model, or all. */
-  shown() { return this.list.filter(({models}) => !this.wanted || models.includes(this.wanted)); }
+  shown() { return this.list.filter(({models, name}) => !this.wanted || name === this.wanted || models.includes(this.wanted)); }
 
   /** Draw again, also after the language was changed. */
   show() {
     if (!this.list) return;
     $("providers-wanted").hidden = !this.wanted;
-    $("providers-wanted").textContent = this.wanted ? t("providers.wanted", {name: this.wanted}) : "";
-    const several = this.list.filter(({key}) => key).length > 1;
-    $("providers-list").replaceChildren(...this.shown().flatMap((one) => this.row(one, several)));
+    $("providers-wanted").textContent = this.wanted ? t(this.shown().length > 1 ? "providers.wanted" : "providers.wanted.one", {name: this.wanted}) : "";
+    const several = this.list.filter(({key, songs}) => key && !songs).length > 1;
+    const draw = (id, list, several) => { $(id).replaceChildren(...list.flatMap((one) => this.row(one, several))); return !list.length; };
+    $("providers-music").hidden = draw("providers-songs", this.shown().filter(({songs}) => songs), false);
+    $("providers-video").hidden = $("providers-list").hidden = draw("providers-list", this.shown().filter(({songs}) => !songs), several);
   }
 
   row(one, several) {
@@ -74,7 +78,7 @@ export class Providers {
     return form;
   }
 
-  focus(id) { ($("providers-list").querySelector("input") || $("providers-list").querySelector(`[data-provider="${id}"] button:last-child`))?.focus(); }
+  focus(id) { ($("settings-providers").querySelector(".provider-key input") || $("settings-providers").querySelector(`[data-provider="${id}"] button:last-child`))?.focus(); }
 
   /** Keep, remove or prefer. The page forgets a key at once. */
   async change(one, body) {

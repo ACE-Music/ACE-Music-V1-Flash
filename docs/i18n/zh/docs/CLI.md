@@ -403,6 +403,18 @@ Recommended (Apple Max and Ultra class)
 
 `acemusic update` 会向 GitHub 查询是否发布了新版本，并显示安装方法。它自身不会安装任何内容。
 
+<a id="songs-made-online"></a>
+
+### 在线制作歌曲
+
+```sh
+export ACE_API_KEY=…
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+acemusic run "Upbeat synth pop, bright female vocal, 120 BPM" --lyrics-file words.txt -o song.flac
+```
+
+歌曲由 [ACE Music API](APP.md#songs-made-online) 制作，每首都计入你的 Key，不用下载任何东西。`--api-model` 可选 `acemusic1.0`（默认）或 `acemusic1.1-preview`，只有后者支持 `--score` 和 `--cover`。在 **设置** › **Provider** 填写的 Key 优先于 `ACE_API_KEY`。`--duration` 为 30 到 360 秒。速度、调性和拍号请写进描述。`pause` 和 `resume` 不会重复下单，`stop` 停掉的歌仍然计费。
+
 <a id="measure-speed"></a>
 
 ## 测速
@@ -479,6 +491,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_RUNTIME_DIR` | 程序管理的 Python 环境所在位置 |
 | `ACEMUSIC_UV` | `setup` 使用的 `uv` 程序 |
 | `ACEMUSIC_MODEL_REPOSITORY` | 为 `download` 指定其他模型仓库 |
+| `ACE_API_KEY` | [在线制作歌曲](APP.md#songs-made-online)的 Key，设置里没有填写时使用；服务启动时读取 |
 | `HF_TOKEN`、`HF_ENDPOINT`、`MODELSCOPE_API_TOKEN`、`MODELSCOPE_DOMAIN` | 两个模型平台的访问令牌和镜像地址 |
 | `ACEMUSIC_ABC2MIDI`、`ACEMUSIC_ABC2XML` | 乐谱转换工具 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 你自己的 [audio.cpp](AUDIOCPP.md) 服务器程序的绝对路径；设置后不使用已安装的版本 |

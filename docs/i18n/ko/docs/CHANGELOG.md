@@ -10,6 +10,7 @@ ACE Music V1 Flash의 주요 변경 사항을 정리합니다. 버전은 [유의
 
 ## 출시 예정
 
+- **ACE Music V1과 V1.1 Preview로 온라인 생성.** [ACE Music API](APP.md#songs-made-online)가 내 API 키로 두 모델을 실행합니다. 컴퓨터에 모델도 GPU도 필요 없습니다. **설정** › **제공업체**에서 키를 입력하고 모델 메뉴에서 선택하세요. 노래는 만들어지는 동안 재생되고 다른 노래처럼 보관함에 남습니다. Spin에서도 쓸 수 있으며 불필요한 곡은 주문하지 않습니다. 명령줄에서는 `acemusic service start --model acemusic-api`를 씁니다. 컴퓨터에 모델이 없으면 페이지와 설정 화면이 이 방법을 안내하며, `acemusic mcp`로 연결한 어시스턴트는 노래를 주문하기 전에 먼저 묻습니다. 요금은 곡마다 키에 청구됩니다.
 - 다운로드와 `acemusic export`로 곡이나 스템 하나를 Ogg Vorbis(`.ogg`)로 저장할 수 있습니다. FLAC, MP3, WAV, M4A, Opus와 같이 48 kHz 스테레오입니다.
 - 업로드한 곡을 이어 만들고 다시 렌더링할 수 있습니다. 선택 사항인 오디오 인코더(`acemusic setup --audio-encoder`)는 `acemusic encode` 또는 페이지에서 처음 편집할 때 곡을 잠재 표현과 음악 토큰으로 바꿉니다. `acemusic rerender`는 토큰으로 오디오를 다시 만듭니다. 인코더는 PyTorch와 MLX에서 실행됩니다. [커버](COVER.md)를 참고하세요.
 - 완성된 곡의 일부를 바꿀 수 있으며 가사도 바꿀 수 있습니다. 음악을 삽입하거나 일부를 잘라낼 수도 있습니다. `acemusic replace` 또는 **이 곡 편집**의 파형에서 구간을 고릅니다. 이음매를 제외한 오디오는 원본 그대로입니다. `acemusic rerender --strength`와 **변화 강도**로 원본에서 얼마나 달라질지 정하고, `retake`에 새 가사를 넘길 수 있습니다. PyTorch와 MLX 오디오만 지원합니다. [CLI 안내](CLI.md)를 참고하세요.

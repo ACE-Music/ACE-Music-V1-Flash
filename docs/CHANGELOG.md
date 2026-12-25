@@ -8,6 +8,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **Songs made online by ACE Music V1 and V1.1 Preview.** The [ACE Music API](APP.md#songs-made-online) runs both with your own API key, without a model or graphics card on your computer. Enter the key in **Settings** › **Providers** and choose the model in the model menu. Songs play while they are made and are kept in the library like any other. Spin works with them too, and is careful with what it orders. From a terminal: `acemusic service start --model acemusic-api`. Without a model on the computer, the page and Setup now show this way in, and assistants connected through `acemusic mcp` ask before they order a song. Each song is billed to your key.
 - Download and `acemusic export` can save a song, or one stem, as Ogg Vorbis (`.ogg`). It is 48 kHz stereo, like FLAC, MP3, WAV, M4A and Opus.
 
 - Uploaded songs can be continued and rendered again. The optional audio encoder (`acemusic setup --audio-encoder`) turns an upload into latents and music tokens with `acemusic encode` or on its first edit in the page. `acemusic rerender` makes a finished song's audio again from its tokens. The encoder runs on PyTorch and on MLX. See [Covers](COVER.md).

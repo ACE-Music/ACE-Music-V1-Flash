@@ -41,6 +41,7 @@ const modelLicenses = (() => {
 
   function running(info, title) {
     if (info.model === 'audiocpp') return audio([{ family: info.family, title }]);
+    if (info.model === 'acemusic-api') return [link('ACE Music API', 'https://acemusic.ai/api-terms/')];
     const repo = native[info.model || 'flash'];
     const links = [link(title, repo ? 'https://huggingface.co/' + repo : catalog)];
     if (info.model === 'yue2') links.push(link('VAE', 'https://huggingface.co/m-a-p/YuE2-Vae'));

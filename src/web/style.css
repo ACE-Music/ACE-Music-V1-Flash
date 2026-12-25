@@ -186,6 +186,8 @@ summary::-webkit-details-marker { display:none }
 #installed-models button[aria-current=true] { background:#1b2343; color:white; opacity:1 }
 #installed-models button[aria-current=true]::after { content:"✓"; margin-inline-start:auto; color:#9db3ff }
 #installed-models img { width:28px; height:28px; object-fit:contain; border-radius:7px; background:black }
+#installed-models button small { margin-inline-start:auto; color:var(--dim); font-size:12px }
+#installed-models p { margin:0 0 4px }
 #installed-models .legacy-mark { filter:invert(1) }
 #installed-models .yue-mark { background:#fff0e1; padding:3px }
 #switch-notice:not(:empty),#switch-status:not(:empty) { margin-top:8px }
@@ -1775,20 +1777,27 @@ body.spin-shown { overflow:hidden }
 #pictures-problems { white-space:pre-line; overflow-wrap:anywhere }
 
 /* ChatGPT, Claude and others: offered once above the song form */
+#start-guide { margin:0 0 14px; padding:16px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.5 }
+#start-guide[hidden], #start-guide:not([hidden]) ~ #assistants-offer { display:none }
+#start-guide h3 { margin:0 0 4px; font-size:15px }
+#start-guide p { margin:0 0 12px; color:var(--dim) }
+#start-guide div { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px }
 #assistants-offer { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 8px 10px 14px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.45 }
 #assistants-offer[hidden] { display:none }
 #assistants-offer p { flex:1; min-width:0; margin:0 }
 #assistants-offer .primary { flex:none; font-size:13px }
 .set-row code { overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
-.set-row small.error { color:var(--signal) }
+.set-row small.error { color:var(--alarm) }
 /* What is dragged is never text to select. */
 canvas,.spin-big,.spin-tuned { -webkit-user-select:none; user-select:none }
 
 /* The providers of online models, in Settings */
 #providers-wanted { margin:0 0 10px; color:var(--text); font-size:15px; font-weight:600 }
 #providers-wanted[hidden] { display:none }
-#providers-list em { margin-inline-start:8px; color:var(--signal); font-size:12px; font-style:normal; filter:brightness(1.5) }
-#providers-list small.on { color:var(--text) }
+#providers-music + .hint { margin-top:24px }
+#providers-songs { margin-top:16px }
+#settings-providers em { margin-inline-start:8px; color:var(--signal); font-size:12px; font-style:normal; filter:brightness(1.5) }
+#settings-providers small.on { color:var(--text) }
 .provider-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px }
 .settings-body .provider-key { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; margin:0; padding:2px 16px 14px; border-top:0 }
 .provider-key input { min-width:0 }

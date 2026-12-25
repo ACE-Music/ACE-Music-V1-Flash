@@ -44,6 +44,17 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 Generation time depends on the device, precision, score and rendering mode. Use the measured configurations in the repository's backend guide when estimating a wait.
 
+## Make a song online
+
+Without a suitable GPU, or for ACE Music V1 and V1.1 Preview, the service can use the ACE Music API. **Every song costs the user money**, so ask before switching to it and before making several songs, and never repeat an order to try again: `acemusic resume ID` fetches a song that was already ordered. A stopped song is still billed.
+
+```sh
+acemusic service stop
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+```
+
+The user enters the key in **Settings** › **Providers** or sets `ACE_API_KEY`; never ask for it in the conversation. Then use `acemusic run` as above, with these limits: length 30 to 360 seconds; tempo, key and meter go in the description; `--score` and `--cover` only with `acemusic1.1-preview`; no plan, retake, LoRA or seed.
+
 ## Cover a song
 
 A cover keeps the melody and chords of a song and makes everything else new. It needs SheetSage2, which turns audio into a score. Check it with `acemusic sheetsage2`; when it is not installed the command prints the install steps. The user must request access to two Hugging Face models and accept their non-commercial licence, so leave that step to them.

@@ -137,7 +137,7 @@ Usage: acemusic serve [OPTIONS]
 
 Options:
       --model <model>
-          Generation model (default flash) [possible values: flash, ace-step-1.5, yue2, ace-step-1.0]
+          Generation model (default flash) [possible values: flash, ace-step-1.5, yue2, ace-step-1.0, acemusic-api]
       --step-lm <step-lm>
           ACE-Step 1.5 LM size (default 4B) [possible values: 0.6B, 4B]
       --step-vae <step-vae>
@@ -150,6 +150,8 @@ Options:
           Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend
       --audiocpp-version <audiocpp-version>
           Installed audio.cpp build ID (default: recommended)
+      --api-model <api-model>
+          Model of the ACE Music API, with --model acemusic-api (default acemusic1.0); needs an API key from Settings or ACE_API_KEY [possible values: acemusic1.0, acemusic1.1-preview]
       --backend <backend>
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>
@@ -238,7 +240,7 @@ Options:
   -q, --quiet
           Suppress progress on stderr
       --model <model>
-          Generation model (default flash) [possible values: flash, ace-step-1.5, yue2, ace-step-1.0]
+          Generation model (default flash) [possible values: flash, ace-step-1.5, yue2, ace-step-1.0, acemusic-api]
       --step-lm <step-lm>
           ACE-Step 1.5 LM size (default 4B) [possible values: 0.6B, 4B]
       --step-vae <step-vae>
@@ -251,6 +253,8 @@ Options:
           Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend
       --audiocpp-version <audiocpp-version>
           Installed audio.cpp build ID (default: recommended)
+      --api-model <api-model>
+          Model of the ACE Music API, with --model acemusic-api (default acemusic1.0); needs an API key from Settings or ACE_API_KEY [possible values: acemusic1.0, acemusic1.1-preview]
       --backend <backend>
           Audio backend; cpp renders audio in C++ [possible values: mlx, pytorch, cpp]
       --lm-backend <lm-backend>

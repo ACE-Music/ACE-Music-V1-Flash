@@ -619,7 +619,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 `POST` に `{"models": DIR, "audio": DIR}` を送ると、フォルダーの設定を保存し、そのフォルダーを使ってサービスを再起動します。レスポンスはステータス 202 で、`{"restarting": true}` を返します。サービスは選択したモデルに必要なファイルを確認します。曲を生成中の場合、このリクエストは拒否されます。
 
-切り替えるときは現在のフォルダーと保存済みの設定を維持し、`launch.model` に `flash`、`yue2`、`ace-step-1.5`、`ace-step-1.0` のいずれかを指定します。1.5 ではインストール済みの組み合わせを順に `step_lm`、`step_dit`、`step_vae` に指定します。
+切り替えるときは現在のフォルダーと保存済みの設定を維持し、`launch.model` に `flash`、`yue2`、`ace-step-1.5`、`ace-step-1.0` のいずれかを指定します。[ACE Music API](APP.md#songs-made-online) では `acemusic-api` と、`launch.api_model` に `acemusic1.0` か `acemusic1.1-preview` を指定します。先に API キーが必要です。1.5 ではインストール済みの組み合わせを順に `step_lm`、`step_dit`、`step_vae` に指定します。
 
 同じリクエストにオプションの `launch` オブジェクトを含めると、モデルの実行方法も保存できます。GPU に合わせて選ばれる設定を使う場合は `{"mode": "auto"}` を指定します。手動で設定する場合は `{"mode": "manual", …}` に `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` の任意の項目を指定します。
 

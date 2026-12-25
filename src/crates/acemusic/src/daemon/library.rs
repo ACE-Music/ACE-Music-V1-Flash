@@ -101,6 +101,7 @@ fn song_source(options: &Value) -> Value {
         "step_dit",
         "step_vae",
         "audiocpp",
+        "api_model",
         "audio_kind",
     ] {
         if let Some(value) = options[key].as_str() {
@@ -118,11 +119,14 @@ fn song_source(options: &Value) -> Value {
     source
 }
 
-/// What the library's model filter goes by: the model, or audio.cpp's model by its own name.
+/// What the library's model filter goes by: the model, or the model of audio.cpp or of the
+/// ACE Music API by its own name.
 /// Uploads have none.
 fn model_key(source: &Value) -> Option<String> {
     let own = source["audiocpp"].as_str();
-    own.or(source["model"].as_str()).map(String::from)
+    own.or(source["api_model"].as_str())
+        .or(source["model"].as_str())
+        .map(String::from)
 }
 
 /// Empty values ("", 0, false, null, [], {}) count as absent and fall back to the default.

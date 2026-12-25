@@ -611,7 +611,7 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 `POST`에 `{"models": DIR, "audio": DIR}`를 보내면 폴더 설정을 저장하고 해당 폴더를 사용하도록 서비스를 재시작합니다. 응답의 상태 코드는 202이며 본문은 `{"restarting": true}`입니다. 서비스가 선택한 모델에 필요한 파일을 확인합니다. 곡을 생성 중이면 요청이 거부됩니다.
 
-모델을 바꿀 때는 현재 폴더와 저장된 설정을 유지하고 `launch.model`을 `flash`, `yue2`, `ace-step-1.5`, `ace-step-1.0` 중 하나로 지정합니다. 1.5는 설치된 조합 하나를 순서대로 `step_lm`, `step_dit`, `step_vae`에 지정합니다.
+모델을 바꿀 때는 현재 폴더와 저장된 설정을 유지하고 `launch.model`을 `flash`, `yue2`, `ace-step-1.5`, `ace-step-1.0` 중 하나로 지정합니다. [ACE Music API](APP.md#songs-made-online)는 `acemusic-api`로 지정하고 `launch.api_model`을 `acemusic1.0` 또는 `acemusic1.1-preview`로 둡니다. 먼저 API 키가 필요합니다. 1.5는 설치된 조합 하나를 순서대로 `step_lm`, `step_dit`, `step_vae`에 지정합니다.
 
 같은 요청에 선택 사항인 `launch` 객체를 넣어 모델 실행 방식을 저장할 수 있습니다. `{"mode": "auto"}`는 GPU에 맞춰 선택된 구성을 사용합니다. 직접 설정하려면 `{"mode": "manual", …}`에 `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half` 중 원하는 항목을 지정합니다.
 

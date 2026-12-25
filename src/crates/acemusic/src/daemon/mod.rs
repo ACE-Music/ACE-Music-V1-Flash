@@ -527,6 +527,10 @@ impl App {
             }
         }
         drop(info);
+        if model == acemusic::addons::API_MODEL {
+            // The task was submitted with its own version; any key of the account can fetch it.
+            return Ok(());
+        }
         if model == "audiocpp" {
             if self.launch["audiocpp"] != job.options["audiocpp"]
                 || self.launch["audiocpp_version"] != job.options["audiocpp_version"]
@@ -865,9 +869,37 @@ fn serve_once(
     } else {
         None
     };
+    let api_model = if acemusic::runtime::uses_api(&launch_options, &saved["launch"]) {
+        if launch_options.as_object().unwrap().keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "models" | "out" | "model" | "api-model" | "fixed-window"
+            )
+        }) {
+            bail!("The ACE Music API loads no local model; use --model flash with these options");
+        }
+        Some(
+            launch_options["api-model"]
+                .as_str()
+                .or_else(|| saved["launch"]["api_model"].as_str())
+                .unwrap_or(acemusic::addons::API_VERSIONS[0])
+                .to_owned(),
+        )
+    } else if given("api-model") {
+        bail!(
+            "--api-model requires --model {}",
+            acemusic::addons::API_MODEL
+        );
+    } else {
+        None
+    };
     let selection = crate::args::model_selection(
         options,
-        if flash_override || audio_cpp || saved["launch"]["model"] == "audiocpp" {
+        if flash_override
+            || audio_cpp
+            || api_model.is_some()
+            || saved["launch"]["model"] == "audiocpp"
+        {
             &Value::Null
         } else {
             &saved["launch"]
@@ -971,6 +1003,7 @@ fn serve_once(
             // The plan describes MLX on Apple silicon, and elsewhere vLLM with the PyTorch
             // audio models.
             other_runtime: audio_cpp
+                || api_model.is_some()
                 || given("commands")
                 || if hardware.unified_memory {
                     other("backend", "mlx") || other("lm-backend", "mlx")
@@ -1076,6 +1109,20 @@ fn serve_once(
         launch_options["audiocpp"] = json!(id);
         launch_options["audiocpp-version"] = json!(version);
     }
+    if let Some(version) = &api_model {
+        chosen.arguments = vec!["--api-model".into(), version.clone()];
+        chosen.environment = vec![(
+            "ACEMUSIC_KEYS".into(),
+            acemusic::online::keys_path().to_string_lossy().into_owned(),
+        )];
+        chosen.staged = false;
+        chosen.report["applied"] = json!({});
+        chosen.report["model"] = json!(acemusic::addons::API_MODEL);
+        chosen.report["api_model"] = json!(version);
+        chosen.report["notes"] = json!([]);
+        launch_options["model"] = json!(acemusic::addons::API_MODEL);
+        launch_options["api-model"] = json!(version);
+    }
     if given("model")
         || given("audiocpp")
         || given("step-lm")
@@ -1134,6 +1181,8 @@ fn serve_once(
             "audio.cpp · {} · {}",
             chosen.report["audiocpp"], chosen.report["audiocpp_version"]
         );
+    } else if let Some(version) = &api_model {
+        eprintln!("ACE Music API · {version} · songs are made online and billed to your key");
     } else if selection.step10 {
         eprintln!("ACE-Step 1.0 · UMT5 + DiT + MusicDCAE");
     } else if selection.yue2 {

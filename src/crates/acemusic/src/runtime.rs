@@ -424,8 +424,37 @@ pub fn uses_audiocpp(options: &serde_json::Value, saved: &serde_json::Value) -> 
             .all(|name| options[*name].is_null()))
 }
 
+/// The ACE Music API makes the songs: asked for, or saved and not overridden.
+pub fn uses_api(options: &serde_json::Value, saved: &serde_json::Value) -> bool {
+    use crate::addons::API_MODEL;
+    options["model"] == API_MODEL
+        || (saved["model"] == API_MODEL
+            && [
+                "model",
+                "audiocpp",
+                "commands",
+                "step-lm",
+                "step-dit",
+                "step-vae",
+                "backend",
+                "lm-backend",
+            ]
+            .iter()
+            .all(|name| options[*name].is_null()))
+}
+
 impl Launch {
     pub fn resolve(options: &serde_json::Value, saved: &serde_json::Value) -> Self {
+        if uses_api(options, saved) {
+            // It loads nothing, so any environment will do; where there is none, the light
+            // one without PyTorch is prepared, also on a computer without a GPU.
+            let executor = if Profile::Flash.python().is_some() {
+                Profile::Flash
+            } else {
+                Profile::AudioCpp
+            };
+            return Self { executor };
+        }
         if uses_audiocpp(options, saved) {
             return Self {
                 executor: Profile::AudioCpp,
@@ -1601,5 +1630,23 @@ mod tests {
         assert!(names.iter().any(|n| n == "acemusic/data/examples.json"));
         // The page is compiled into this program; the Python environment does not need it.
         assert!(!names.iter().any(|n| n.starts_with("web/")));
+    }
+
+    #[test]
+    fn the_api_is_chosen_unless_a_local_model_is_asked_for() {
+        use serde_json::json;
+        let api = json!({"model": "acemusic-api"});
+        assert!(uses_api(&api, &json!({})));
+        assert!(uses_api(&json!({}), &api));
+        for option in [
+            json!({"model": "flash"}),
+            json!({"audiocpp": "flash-q4"}),
+            json!({"backend": "mlx"}),
+        ] {
+            assert!(!uses_api(&option, &api), "{option}");
+        }
+        // It never brings the accelerator packages of another model with it.
+        let executor = Launch::resolve(&api, &json!({})).executor;
+        assert!(matches!(executor, Profile::Flash | Profile::AudioCpp));
     }
 }

@@ -403,6 +403,18 @@ Recommended (Apple Max and Ultra class)
 
 `acemusic update`는 새 릴리스가 게시되었는지 GitHub에 묻고 설치 방법을 출력합니다. 직접 설치하지는 않습니다.
 
+<a id="songs-made-online"></a>
+
+### 온라인에서 노래 만들기
+
+```sh
+export ACE_API_KEY=…
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+acemusic run "Upbeat synth pop, bright female vocal, 120 BPM" --lyrics-file words.txt -o song.flac
+```
+
+노래는 [ACE Music API](APP.md#songs-made-online)가 만들고 곡마다 키에 청구됩니다. 내려받을 것은 없습니다. `--api-model`은 `acemusic1.0`(기본값) 또는 `acemusic1.1-preview`이며, `--score`와 `--cover`는 후자만 지원합니다. **설정** › **제공업체**에 입력한 키가 `ACE_API_KEY`보다 우선합니다. `--duration`은 30~360초입니다. 템포, 조성, 박자는 설명에 적으세요. `pause`와 `resume`은 노래를 두 번 주문하지 않습니다. `stop`으로 멈춘 노래도 청구됩니다.
+
 <a id="measure-speed"></a>
 
 ## 속도 측정
@@ -479,6 +491,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_RUNTIME_DIR` | 관리형 Python 환경의 위치 |
 | `ACEMUSIC_UV` | `setup`에서 사용할 `uv` 프로그램 |
 | `ACEMUSIC_MODEL_REPOSITORY` | `download`에서 사용할 다른 모델 저장소 |
+| `ACE_API_KEY` | [온라인 생성](APP.md#songs-made-online)용 키. 설정에 입력한 키가 없을 때 쓰이며 서비스가 시작될 때 읽습니다 |
 | `HF_TOKEN`, `HF_ENDPOINT`, `MODELSCOPE_API_TOKEN`, `MODELSCOPE_DOMAIN` | 두 모델 허브의 액세스 토큰과 미러 |
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 악보 변환 도구 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 직접 준비한 [audio.cpp](AUDIOCPP.md) 서버 프로그램의 절대 경로입니다. 설치된 버전 대신 사용합니다. |

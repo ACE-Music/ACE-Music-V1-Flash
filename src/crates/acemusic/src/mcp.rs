@@ -17,7 +17,7 @@ use std::{
 
 const WAIT: Duration = Duration::from_secs(40);
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
-const INSTRUCTIONS: &str = "Makes songs, song covers, artwork and music videos with ACE Music on this computer; nothing is uploaded. Write the description yourself in English: style, instruments, mood, voice and tempo. Write lyrics with section tags such as [Verse] and [Chorus]; leave them out for an instrumental. A song takes from under a minute to several minutes. When a tool answers with a `work` id, call check_work with it until the status is done. Give the user the path of each finished file. For a music video, make or find the song first.";
+const INSTRUCTIONS: &str = "Makes songs, song covers, artwork and music videos with ACE Music on this computer, with the music model the user chose there. When that is a model of the ACE Music API (status then says billed), songs are made online and each one costs the user money: tell the user so, get a clear yes, and only then call make_song with paid. Never order a song again because it is slow or paused; continue_song gets one that was already ordered. Do not ask for an API key in the conversation: the user enters it in Settings > Providers on the ACE Music page. Write the description yourself in English: style, instruments, mood, voice and tempo. Write lyrics with section tags such as [Verse] and [Chorus]; leave them out for an instrumental. A song takes from under a minute to several minutes. When a tool answers with a `work` id, call check_work with it until the status is done. Give the user the path of each finished file. For a music video, make or find the song first.";
 
 #[derive(Default)]
 struct Work {
@@ -44,6 +44,11 @@ fn tools() -> Value {
             "seconds": {"type": "number", "minimum": 5, "maximum": 600, "description": "Length to aim for. The model chooses when left out"},
             "cover": {"type": "string", "description": "Keep the melody and chords of this library song or audio file. Needs SheetSage2"},
             "format": {"type": "string", "enum": ["flac", "mp3", "wav", "m4a", "opus", "ogg"], "default": "flac"},
+            "paid": {"type": "boolean", "description": "Needed when the model runs online and songs are billed. Set it only after the user was told and agreed to pay for this song"},
+            "folder": folder}}},
+        {"name": "continue_song", "description": "Continue a paused song and save its audio file. A song ordered online is fetched, not ordered and billed again.",
+         "inputSchema": {"type": "object", "required": ["song"], "properties": {"song": song,
+            "format": {"type": "string", "enum": ["flac", "mp3", "wav", "m4a", "opus", "ogg"], "default": "flac"},
             "folder": folder}}},
         {"name": "make_music_video", "description": "Make a music video (MP4) of a finished library song, drawn from its sound in one or more themes that change with the song's sections. Without themes, the cuts the user made on the page are used, or themes are chosen.",
          "inputSchema": {"type": "object", "required": ["song"], "properties": {
@@ -68,7 +73,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}}},
         {"name": "show_song", "description": "A song's description, lyrics, tempo, key and length.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["song"], "properties": {"song": song}}},
-        {"name": "status", "description": "Whether the music models are loaded and what is being made.", "annotations": {"readOnlyHint": true},
+        {"name": "status", "description": "Whether the music models are loaded, what is being made, and whether songs are made online and billed.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "properties": {}}}
     ])
 }
@@ -242,6 +247,14 @@ impl Server {
         }
     }
 
+    /// Whether a song made now costs the user money: by the running service, else by the saved model.
+    fn billed(&self) -> bool {
+        match self.ask(&["ps", "--json"]) {
+            Ok(state) if state["running"] == true => state["billed"] == true,
+            _ => acemusic::settings::read()["launch"]["model"] == acemusic::addons::API_MODEL,
+        }
+    }
+
     fn call(&self, name: &str, given: &Value) -> Result<Value> {
         let text = |key: &str| {
             given[key]
@@ -276,6 +289,21 @@ impl Server {
                     head("run"),
                     run,
                     vec!["--".into(), needed("description")?.into()],
+                ]
+                .concat();
+                if given["paid"] != true && self.billed() {
+                    bail!(
+                        "Nothing was ordered. This song would be made online by the ACE Music API and billed to the user's key (prices: https://acemusic.ai/api-docs/pricing/). Ask the user, and after a clear yes call make_song again with paid: true"
+                    );
+                }
+                self.begin(words, text("folder"))
+            }
+            "continue_song" => {
+                add("format", own("format"));
+                let words = [
+                    head("resume"),
+                    run,
+                    vec!["--".into(), needed("song")?.into()],
                 ]
                 .concat();
                 self.begin(words, text("folder"))
@@ -435,7 +463,7 @@ mod tests {
             .answer(&json!({"id": "a", "method": "tools/list"}))
             .unwrap();
         assert_eq!(list["id"], "a");
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 8);
         assert_eq!(
             server
                 .answer(&json!({"id": 2, "method": "resources/list"}))

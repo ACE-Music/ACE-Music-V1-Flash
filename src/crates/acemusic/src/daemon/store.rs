@@ -494,7 +494,10 @@ impl Store {
                 if event["event"] == "audio" {
                     let start = event["start"].as_u64().unwrap_or(u64::MAX);
                     let end = event["end"].as_u64().unwrap_or(0);
-                    if start != job.samples || end < start {
+                    // A finished recording can take the place of what was played while it was
+                    // made; it is never shorter.
+                    let replaced = event["replaced"] == true && start == 0 && end >= job.samples;
+                    if !replaced && (start != job.samples || end < start) {
                         bail!("Invalid committed audio range");
                     }
                     job.samples = end;
@@ -559,6 +562,15 @@ impl Store {
                 job.status.as_str(),
                 "running" | "pausing" | "dispatching" | "preparing"
             ) {
+                // The song goes on at the ACE Music API and is paid for: resuming fetches it.
+                if job.saved_status == "paused"
+                    && job.options["model"] == acemusic::addons::API_MODEL
+                {
+                    job.samples = job.saved_samples;
+                    job.intent = None;
+                    self.transition(&mut job, "paused")?;
+                    continue;
+                }
                 self.transition(&mut job, "failed")?;
                 self.save(
                     &job,
@@ -808,5 +820,39 @@ mod tests {
             first.song
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_finished_recording_replaces_what_was_played_and_a_crash_keeps_a_paid_song() {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0).unwrap();
+        let mut song = job();
+        song.options = json!({"model": "acemusic-api"});
+        let (id, attempt) = (song.id.clone(), song.attempt.clone());
+        store.save(&song, vec![]).unwrap();
+        let mut sequence = 0;
+        let mut send = |store: &mut Store, mut fact: Value| {
+            sequence += 1;
+            fact["job"] = json!(id);
+            fact["attempt"] = json!(attempt);
+            fact["sequence"] = json!(sequence);
+            store.fact(&fact)
+        };
+        let audio = |start: u64, end: u64, replaced: bool| {
+            json!({"kind": "progress", "data":
+                {"event": "audio", "start": start, "end": end, "replaced": replaced}})
+        };
+        assert!(send(&mut store, json!({"kind": "started"})).unwrap());
+        assert!(send(&mut store, audio(0, 96000, false)).unwrap());
+        let checkpoint = json!({"kind": "checkpoint", "file": format!("compute-{attempt}.npz"),
+            "samples": 96000, "status": "paused"});
+        assert!(send(&mut store, checkpoint).unwrap());
+        assert!(send(&mut store, audio(0, 100000, true)).unwrap());
+        assert_eq!(store.get(&id).unwrap().samples, 100000);
+        // A recording is never replaced by a shorter one.
+        assert!(send(&mut store, audio(0, 1000, true)).is_err());
+        store.recover().unwrap();
+        let kept = store.get(&id).unwrap();
+        assert_eq!((kept.status.as_str(), kept.samples), ("paused", 96000));
     }
 }

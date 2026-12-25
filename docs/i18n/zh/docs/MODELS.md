@@ -16,6 +16,7 @@
 | **YuE2** | 推荐中文流行。可选旋律与和弦、仅旋律或不使用 ABC 乐谱。 |
 | **ACE-Step 1.5** | 适合翻唱和重新编曲。默认采用 4B 语言模型和 XL SFT，也可选步数更少的 Turbo。 |
 | **ACE-Step 1.0** | 直接根据风格标签和歌词生成，无需音乐语言模型。 |
+| **ACE Music V1、V1.1 Preview** | [在线制作](APP.md#songs-made-online)，用你自己的 API Key，按首计费。不用下载，也不需要显卡。 |
 
 做[翻唱](COVER.md)时，想直接使用原录音，选 **ACE-Step 1.5**。想先编辑旋律或和弦，选 **Flash**。想保留旋律、重新配和弦，选 **YuE2** 的「仅旋律」。如果没有 ABC 乐谱，Flash 和 YuE2 可以用 SheetSage2 从录音转谱。SheetSage2 负责转谱，ACE-Step 1.0 只支持原创生成。
 

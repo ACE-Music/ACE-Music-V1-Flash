@@ -62,15 +62,13 @@ fn model_options(command: Command, multiple: bool) -> Command {
         },
     )
     .value_parser(STEP_DITS);
+    let mut models = vec!["flash", STEP_MODEL, "yue2", acemusic::addons::STEP10_MODEL];
+    // The ACE Music API has nothing to install.
+    if !multiple {
+        models.push(acemusic::addons::API_MODEL);
+    }
     command
-        .arg(
-            text("model", "Generation model (default flash)").value_parser([
-                "flash",
-                STEP_MODEL,
-                "yue2",
-                acemusic::addons::STEP10_MODEL,
-            ]),
-        )
+        .arg(text("model", "Generation model (default flash)").value_parser(models))
         .arg(text("step-lm", "ACE-Step 1.5 LM size (default 4B)").value_parser(STEP_LMS))
         .arg(
             text("step-vae", "ACE-Step 1.5 VAE (default official)")
@@ -118,7 +116,7 @@ pub fn model_selection(
     if model == "audiocpp" {
         anyhow::bail!("Use the audio.cpp installer for GGUF weights, or choose a native --model");
     }
-    if model == "flash" && !explicit {
+    if !explicit && (model == "flash" || model == acemusic::addons::API_MODEL) {
         return Ok(Default::default());
     }
     if options.contains_id("precision") {
@@ -212,8 +210,11 @@ fn service_options(command: Command) -> Command {
         .after_help("Native Rust HTTP service, queue and library. Set ACEMUSIC_PYTHON to the existing model environment. Inference and hyperparameters remain in Python.")
         .arg(text("port", "Listen port; defaults to ACEMUSIC_HOST's, else the first free one from 23765").value_parser(value_parser!(u16)))
         .arg(text("audiocpp", "Run a local audio.cpp recipe (MODELS/audio.cpp/ID.json) instead of the recommended backend")
-            .conflicts_with_all(["model","lora","dit-lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
+            .conflicts_with_all(["model","api-model","lora","dit-lora","commands","step-lm","step-dit","step-vae","backend","lm-backend","target","decoder","drafter","dit","bits","precision","loop-depth","staged","audio-device","lm-device","draft-text","draft-music","ar-python","audio-python","kv-cache-memory-bytes","gpu-memory-utilization"]))
         .arg(text("audiocpp-version", "Installed audio.cpp build ID (default: recommended)").requires("audiocpp"))
+        .arg(text("api-model", "Model of the ACE Music API, with --model acemusic-api (default acemusic1.0); needs an API key from Settings or ACE_API_KEY")
+            .value_parser(acemusic::addons::API_VERSIONS)
+            .requires("model"))
         .arg(text("backend", "Audio backend; cpp renders audio in C++").value_parser(["mlx", "pytorch", "cpp"]))
         .arg(text("lm-backend", "Language model runtime; vLLM where installed, else the captured-graph runtime on an AMD GPU")
             .value_parser(["mlx", "vllm", "transformers", "cpp", "nanovllm"]))

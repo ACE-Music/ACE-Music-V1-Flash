@@ -52,6 +52,19 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 生成耗时取决于设备、精度、乐谱和渲染模式。估计等待时间时，请参考仓库后端指南中实测过的配置。
 
+<a id="make-a-song-online"></a>
+
+## 在线生成歌曲
+
+没有合适的 GPU，或者想用 ACE Music V1 和 V1.1 Preview 时，服务可以使用 ACE Music API。**每首歌都要用户付费**，所以切换之前、一次做多首之前都要先问用户。不要靠重新下单来重试：`acemusic resume ID` 会取回已经下单的歌。停止的歌仍然计费。
+
+```sh
+acemusic service stop
+acemusic service start --model acemusic-api --api-model acemusic1.1-preview
+```
+
+Key 由用户在 **设置** › **Provider** 填写，或设置 `ACE_API_KEY`；不要在对话里索要。之后照上文使用 `acemusic run`，限制如下：长度 30 到 360 秒；速度、调性和拍号写进描述；只有 `acemusic1.1-preview` 支持 `--score` 和 `--cover`；不支持规划、重新生成、LoRA 和种子。
+
 <a id="cover-a-song"></a>
 
 ## 翻唱歌曲

@@ -38,6 +38,9 @@ static COMPONENTS: LazyLock<Vec<Component>> = LazyLock::new(|| {
         .expect("built-in model inventory")
 });
 
+/// Songs made by the ACE Music API, with the user's own key. It has no weights here.
+pub const API_MODEL: &str = "acemusic-api";
+pub const API_VERSIONS: [&str; 2] = ["acemusic1.0", "acemusic1.1-preview"];
 pub const STEP10_MODEL: &str = "ace-step-1.0";
 pub const STEP_MODEL: &str = "ace-step-1.5";
 pub const STEP_DITS: [&str; 4] = ["turbo", "sft", "xl-turbo", "xl-sft"];

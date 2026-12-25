@@ -248,6 +248,7 @@ test('only ACE-Step 1.5 offers a streaming choice among additional models', () =
   page.reference = null;
   const controls = source.slice(source.indexOf('const wholeSongModel='), source.indexOf('function showModelReadiness'));
   const output = source.slice(source.indexOf('function showOutput()'),source.indexOf('\n}',source.indexOf('function showOutput()'))+2);
+  Object.assign(page, { onlineModel: info => info.model === 'acemusic-api', coverable: info => info.model !== 'ace-step-1.0' });
   vm.runInContext(controls + '\n' + output, page);
   for (const model of ['ace-step-1.5', 'yue2']) {
     const streaming = model === 'ace-step-1.5';
@@ -291,6 +292,7 @@ test('ACE-Step 1.5 playback starts at the end of the first packet without a Flas
   const { startsPlayback } = await import('data:text/javascript;base64,' + Buffer.from(player).toString('base64'));
   assert.equal(startsPlayback({}, false, false, 'ace-step-1.5'), false);
   assert.equal(startsPlayback({}, false, true, 'ace-step-1.5'), true);
+  assert.equal(startsPlayback({}, false, true, 'acemusic-api'), true);
   for (const model of ['flash', undefined]) {
     assert.equal(startsPlayback({}, false, true, model), false);
     assert.equal(startsPlayback({}, true, true, model), true);

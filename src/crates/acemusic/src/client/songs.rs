@@ -134,6 +134,10 @@ impl Client<'_> {
             if model == "ace-step-1.0" {
                 bail!("ACE-Step 1.0 does not support covers");
             }
+            let api = model == acemusic::addons::API_MODEL;
+            if api && info["supports_score"] != true {
+                bail!("Covers with the ACE Music API require its V1.1 Preview model");
+            }
             let source = if Path::new(reference).is_file() {
                 id(&self.service.upload(reference)?)?.to_string()
             } else {
@@ -148,7 +152,9 @@ impl Client<'_> {
                 request["score"] = score["abc"].clone();
                 if request.get("duration").is_none() {
                     let seconds = score["seconds"].as_f64().unwrap_or(0.0);
-                    request["duration"] = if model == "yue2" {
+                    request["duration"] = if api {
+                        json!(seconds.ceil().clamp(30.0, 360.0))
+                    } else if model == "yue2" {
                         json!(seconds.ceil().clamp(1.0, 360.0))
                     } else {
                         json!((seconds * 100.0).round_ties_even() / 100.0)

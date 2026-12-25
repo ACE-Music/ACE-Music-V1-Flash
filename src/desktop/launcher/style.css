@@ -71,6 +71,11 @@ input[type=text]:focus { border-color:var(--text); outline:none }
 /* A card: a headline, then lines of what was found. */
 .card { padding:28px; background:var(--panel); border:1px solid var(--line); border-radius:20px }
 .card > * + * { margin-top:20px }
+.card.online { display:flex; flex-wrap:wrap; align-items:center; gap:16px 24px; padding:20px 28px; margin-bottom:20px }
+.card.online > * { margin:0 }
+.card.online > div { flex:1 1 320px }
+.card.online h2 { font-size:16px }
+.card.online p { margin-top:4px; font-size:14px }
 .headline { display:flex; align-items:baseline; gap:16px }
 .headline h2 { flex:1; min-width:0 }
 .tag { flex:none; font-size:13px; color:var(--dim) }

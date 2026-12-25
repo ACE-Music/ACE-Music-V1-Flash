@@ -36,7 +36,7 @@ OVERVIEW = "app"
 MENU = {
     "start": [("install", "docs/INSTALL.md"), "app/open-it", "app/the-first-start-of-the-desktop-app", "app/the-screen",
               ("changelog", "docs/CHANGELOG.md")],
-    "make": ["app/make-a-song", "app/spin-new-songs-one-after-another", "app/start-from-an-example", "app/cover-a-song",
+    "make": ["app/make-a-song", "app/spin-new-songs-one-after-another", "app/songs-made-online", "app/start-from-an-example", "app/cover-a-song",
              ("prompting", "docs/PROMPTING.md"), ("covers", "docs/COVER.md")],
     "finish": ["app/listen-and-download", "app/pause-stop-and-regenerate", "app/the-score", "app/the-studio", "app/change-or-clone-a-voice"],
     "show": ["app/artwork", "app/music-videos"],

@@ -4,11 +4,15 @@
 // The next song is begun as soon as the one that is on is made, so that it is there when it is
 // wanted; one at most is made ahead. A change to the mix never touches the song that is on: what
 // was made ahead is thrown away, and the next song is begun again from the new mix at once.
+// Songs that cost money are not made for nothing: the next one is begun only when the song that
+// is on nears its end, one that is begun is played whatever changes, and the stream ends by
+// itself after an hour unless that is changed.
 // Going on never stops the music: the song that is on plays until the next one can be heard.
 import {t, language, serverText} from "/i18n.js";
 import {changes, emptyMix, readMix, recipe, same, useOf} from "/spin-mix.js";
 
 const SETTLED = ["complete", "stopped", "failed"];
+const PAID_MINUTES = 60;             // how long a stream of paid songs goes on by itself
 const KEPT = 12;                     // mixes that can be saved
 const TAGS = 300;                    // and ingredients in the listener's own words
 
@@ -17,7 +21,8 @@ const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(v
 
 export class Spin {
   /**
-   * What it needs of the page: api(path, data), ready(), prepare(), play(version), active(),
+   * What it needs of the page: api(path, data), ready(), paid() (each song costs money),
+   * scores() (the model follows a score), prepare(), play(version), active(),
    * playing(), toggle(), pause(), workspace(), listed(id), playlist(id), score(id),
    * rate(id, rating), remove(id), film() (the module that saves clips) and view(spin).
    */
@@ -47,6 +52,7 @@ export class Spin {
   get current() { return this.songs[this.at] ?? null; }
   /** There is music to go on with: the page has some of this song, or is fetching it. */
   get sounding() { return this.position.frontier > 0 || Boolean(this.loading); }
+  get paid() { return Boolean(this.page.paid?.()); }
   /** Seconds until the next song can be heard, going by the last one; null when unknown. */
   get soon() {
     if (!this.next || this.next.audible || !this.wait) return null;
@@ -63,10 +69,12 @@ export class Spin {
     if (this.on) {
       this.news = changes(this.used, mix);     // against the last song that was heard, however many steps it took
       this.edit++;
-      this.eager = true;
-      this.touched = performance.now();
-      this.discard(this.next);
-      this.next = null;
+      if (!this.paid) {
+        this.eager = true;
+        this.touched = performance.now();
+        this.discard(this.next);
+        this.next = null;
+      }
       this.tick();
     }
     this.view.show();
@@ -94,6 +102,7 @@ export class Spin {
       return;
     }
     this.on = true;
+    if (this.paid && !this.until) this.until = Date.now() + PAID_MINUTES * 60000;
     this.due = this.loading = false;
     this.position = {state: "paused", position: 0, frontier: 0};     // what was heard last is not of this spin
     this.sources.clear();        // read again: a song may have been changed, or have its score by now
@@ -148,7 +157,7 @@ export class Spin {
       this.sources.set(id, source = {title: song.title || "", caption: text(options.caption), lyrics: text(options.lyrics)});
     }
     // Only a cover needs the melody. Without it the words stay and the tune is new.
-    if (useOf(chosen.level) === "cover" && !source.asked) {
+    if (useOf(chosen.level) === "cover" && !source.asked && this.page.scores?.() !== false) {
       source.asked = true;                   // once: it takes long, or asks to install something
       const score = await this.page.score(id).catch(() => null);
       if (score) { source.abc = score.abc; source.seconds = Math.round(score.seconds * 100) / 100; }
@@ -159,7 +168,9 @@ export class Spin {
   async order() {
     const begun = performance.now(), mix = structuredClone(this.mix), {news, edit} = this;
     const made = recipe(mix, Math.floor(Math.random() * 2 ** 31), this.past, await this.source());
-    const {caption, lyrics, seed, score, duration, plan} = made;
+    const {caption, lyrics, seed, score} = made, {paid} = this;
+    // The API reads speed, key and metre in the description, where they are too, and takes whole seconds.
+    const plan = paid ? {} : made.plan, duration = paid ? Math.min(360, Math.max(30, Math.ceil(made.duration))) : made.duration;
     const version = await this.page.api("/api/sessions", {caption, lyrics, seed, abc: Boolean(score), music: true, streaming: true, batch: 1,
       ...plan, ...(score ? {score, duration} : {}), workspace: await this.page.workspace()});
     // Without words a song would be called by the start of its description, as would the one after it.
@@ -302,7 +313,7 @@ export class Spin {
       await this.release(this.current);
       const made = await this.order();
       // Changed or stopped while it was being ordered: it is out of date already.
-      if (!this.on || made.edit !== this.edit) { this.discard(made); if (!this.on) this.sweepLater(); }
+      if (!this.on || (made.edit !== this.edit && !this.paid)) { this.discard(made); if (!this.on) this.sweepLater(); }
       else { this.next = made; this.eager = false; }
     } finally { this.ordering = false; }
   }
@@ -375,7 +386,7 @@ export class Spin {
         song.cursor = event.seq;
         if (event.event === "metadata" && event.metadata?.bpm) song.bpm = Number(event.metadata.bpm);
         if (event.event === "decoder") song.decoded = true;
-        if (event.event === "audio" && song.decoded) song.first = true;
+        if (event.event === "audio" && (song.decoded || song.version.options?.model === "acemusic-api")) song.first = true;
       }
       more = events.length >= 256 && !song.first;
     }
@@ -393,7 +404,9 @@ export class Spin {
       if ([song, this.next].some((one) => one?.status === "failed")) throw new Error(t("spin.failed"));
       const newest = this.at === this.songs.length - 1;
       const choosing = this.eager && performance.now() - this.touched < (this.page.quiet ?? 0);
-      if (!this.due && !choosing && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
+      // Early enough for the next one to be there in time, going by how long the last one took.
+      const near = !this.paid || this.position.frontier - this.position.position < Math.max(60, 1.5 * (this.wait ?? 60));
+      if (!this.due && !choosing && near && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
         this.busy = true;
         try { await this.prepare(); } finally { this.busy = false; }
       }

@@ -1301,7 +1301,8 @@ async function showWizard() {
   $('step10').checked = request.get('add') === 'step10' || (!explicit && launch.model === 'ace-step-1.0');
   $('step15').checked = request.has('step_lm') || (!explicit && launch.model === 'ace-step-1.5');
   $('yue2').checked = request.get('add') === 'yue2' || (!explicit && launch.model === 'yue2');
-  $('flash').checked = !$('step15').checked && !$('step10').checked && !$('yue2').checked;
+  $('flash').checked = !$('step15').checked && !$('step10').checked && !$('yue2').checked
+    && (explicit || launch.model !== 'acemusic-api');
   setupAudioCards(launch, explicit);
   setRadio('step-lm', request.get('step_lm') || launch.step_lm || '4B');
   setRadio('step-vae', request.get('step_vae') || launch.step_vae || 'official');
@@ -1389,6 +1390,12 @@ $('browse').addEventListener('click', async () => {
 });
 $('begin').addEventListener('click', () =>
   begin('apply_setup', { models: $('models').value.trim() || null, sheetsage2: $('sheetsage2').checked, launch: launchChoices() }));
+// The ACE Music API needs no model files; its key is asked for on the page that opens next.
+$('online-start').addEventListener('click', () => {
+  const saved = onboarding.settings.launch || {};
+  begin('apply_setup', { models: $('models').value.trim() || null, sheetsage2: Boolean(onboarding.settings.managed_sheet),
+    launch: { mode: 'auto', ...saved, model: 'acemusic-api', api_model: saved.api_model || 'acemusic1.0' } });
+});
 $('retry').addEventListener('click', () => begin('begin_setup'));
 $('change').addEventListener('click', () => showWizard().catch((error) => showError(String(error))));
 

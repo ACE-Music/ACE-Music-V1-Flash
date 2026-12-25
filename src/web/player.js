@@ -14,10 +14,10 @@ export const clock = (value) => {
 // window is complete gives the second window that much more time. `windowDecoded` says
 // that a decoder event has been seen for this song, `last` that the stretch just
 // appended ends the event.
-// ACE-Step 1.5 publishes complete window packets without a separate
+// ACE-Step 1.5 and the ACE Music API publish whole packets without a separate
 // Flash decoder event. Use the song's model even when replaying on another service.
 export const startsPlayback = (event, windowDecoded, last, model) =>
-  Boolean(event.retained) || (last && (windowDecoded || model==="ace-step-1.5"));
+  Boolean(event.retained) || (last && (windowDecoded || ["ace-step-1.5","acemusic-api"].includes(model)));
 
 // Plain HTTP and browsers that cannot load the worklet use scheduled Web Audio
 // buffers. Store each range once so seeking never copies the rest of the song.

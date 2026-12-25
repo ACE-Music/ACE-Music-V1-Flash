@@ -32,6 +32,7 @@ and in Claude Code, `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then
 | `acemusic/host/` | Hardware facts, UTF-8 streams, the PATH for tools such as FFmpeg, logging and load reports |
 | `acemusic/pipeline.py`, `timeline.py` | Workers and streaming windows |
 | `acemusic/backend/{mlx,pytorch,cpp}` | The three backends; `backend/README.md` covers PyTorch, vLLM, Windows, low memory and C++ |
+| `acemusic/backend/acemusic_api.py` | Songs made by the ACE Music API with the user's key. The order is written to the song's folder before it is sent, so that a restart never orders twice; `tests/fake_song_api.py` stands in for the API |
 | `acemusic/cover/library.py`, `sheetsage2_runner.py` | Uploads and SheetSage2 scores for covers |
 | `src/web/` | The page, compiled into the `acemusic` program by `daemon/web_files.rs`; `acemusic/data/examples.json` is the example list it shows |
 | `src/web/spin*.js` | Spin: `spin-mix.js` holds the ingredients and turns a mix into a song request, `spin.js` is the stream (when the next song is begun, what a change does), `spin-view.js` the screen, `spin-swirl.js` its picture, `spin-words.js` the written lines the lyrics are made of, `spin-film.js` saves clips with the music videos' film. It uses only the page's player and the ordinary song routes |
