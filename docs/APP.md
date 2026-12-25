@@ -172,7 +172,7 @@ The length is a target: a song with few lyrics can end earlier. An ordinary ABC 
 
 **What is billed.** A song is ordered once. **Pause**, a lost connection or a restart of the service never orders it again: continue the song, and the finished one is fetched. **Stop** cannot take an order back, so a song you stop is still billed. A song that fails on the server is not. A batch of four is billed as four songs.
 
-**In Spin**, every song you hear is one order. Spin asks for the next one only near the end of the current one, or when you press **Next song**. A next song that is already ordered is played even if you change the mix; the change is heard in the song after it. After an hour Spin stops by itself. Use the moon to choose another time.
+**In Spin**, every song you hear is one order. Spin asks for the next one only near the end of the current one, or when you press **Next song**. A next song that is already ordered is played even if you change the mix; the change is heard in the song after it. If you close the Spin screen, the current song plays on, and Spin ends with it or with the one already ordered: nothing is ordered out of sight. After an hour Spin stops by itself. Use the moon to choose another time.
 
 ## Start from an example
 

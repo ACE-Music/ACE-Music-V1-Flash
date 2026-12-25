@@ -53,6 +53,8 @@ export class Spin {
   /** There is music to go on with: the page has some of this song, or is fetching it. */
   get sounding() { return this.position.frontier > 0 || Boolean(this.loading); }
   get paid() { return Boolean(this.page.paid?.()); }
+  /** Songs that cost money are ordered only while Spin is on the screen, or when Next is pressed. */
+  get unseen() { return this.paid && Boolean(this.view.hidden); }
   /** Seconds until the next song can be heard, going by the last one; null when unknown. */
   get soon() {
     if (!this.next || this.next.audible || !this.wait) return null;
@@ -406,7 +408,7 @@ export class Spin {
       const choosing = this.eager && performance.now() - this.touched < (this.page.quiet ?? 0);
       // Early enough for the next one to be there in time, going by how long the last one took.
       const near = !this.paid || this.position.frontier - this.position.position < Math.max(60, 1.5 * (this.wait ?? 60));
-      if (!this.due && !choosing && near && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
+      if (!this.due && !choosing && near && !this.unseen && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
         this.busy = true;
         try { await this.prepare(); } finally { this.busy = false; }
       }
@@ -427,6 +429,7 @@ export class Spin {
     this.position = {state, position, frontier};
     if (frontier) this.loading = false;
     this.view.time();
+    if (ended && this.unseen && !this.next && !this.ordering && this.at === this.songs.length - 1) { this.stop(); return; }
     if (ended) { this.due = true; this.advance(); }
   }
 
