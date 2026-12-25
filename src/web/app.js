@@ -1,6 +1,7 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
+import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {Spin} from "/spin.js";
@@ -185,21 +186,12 @@ function modelScore() {
 const needsEncoding=version=>Boolean(version?.options?.upload&&!version.song?.encoded);
 // Songs whose encoder is running, by ID: the user can open another song meanwhile.
 const encoding=new Set();
-function showEncoding() {
-  const raw=needsEncoding(active);
-  document.querySelector("#retake-panel .retake").hidden=raw;
-  $("encode-row").hidden=!raw;
-  const running=encoding.has(active?.id);
-  $("encode-song").disabled=!modelReady||running;
-  $("encode-song").textContent=t(running?"retake.encoding":"retake.encode");
-  $("rerender").disabled=wholeSongModel()||!modelReady||active?.status!=="complete";
-}
 function showScoreActions() {
   const whole=wholeSongModel();
   const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0","audiocpp"].includes(active?.options?.model);
   // A Flash retake needs a Flash latent even after changing the active service.
-  $("retake-panel").hidden=whole||recordedWhole||planOnly(active);
-  showEncoding();
+  $("retake-panel").hidden=!active||whole||recordedWhole||planOnly(active);
+  showSection();
   const nonMusic=["tts","sfx"].includes(active?.options?.audio_kind);
   $("song-score").hidden=nonMusic||planOnly(active)||["audiocpp","ace-step-1.0"].includes(lastInfo?.model);
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
@@ -214,6 +206,103 @@ function showScoreActions() {
   $("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
   $("song-spin").disabled=active?.status!=="complete"||!modelReady||wholeSongModel();
   showGenerate();
+}
+// What the edit panel does: one mode at a time, each with only the controls it needs.
+const editMode=()=>document.querySelector('#edit-mode input:checked').value;
+const editPoint=()=>["continue","insert"].includes(editMode());
+// The length slider follows a selected part until it is moved.
+let ownLength=false;
+let playUntil=0;
+const editor=new RegionPicker($("edit-wave"),{
+  onSelect({start,end}) {
+    // The first steps of a song cannot be replaced; only its continuation from 0 can.
+    $("cut").value=(editMode()==="rewrite"?Math.max(start,.08):start).toFixed(2);
+    $("retake-until").value=end.toFixed(2);
+    showSection();
+  },
+  onPoint(at) { at=snap(at,compareDuration()); $("cut").value=at.toFixed(2); player.seek(at); showSection(); },
+  onSeek(at) { player.seek(at); },
+});
+function listenEnd() {
+  return editPoint()?Math.min(Number($("cut").value)+4,compareDuration()):Number($("retake-until").value);
+}
+function drawEditor() {
+  if(playUntil&&player.position>=playUntil) { playUntil=0; player.pause(); }
+  const icon=playUntil&&player.requested?"pause":"play";
+  if($("edit-listen").dataset.icon!==icon) {
+    $("edit-listen").dataset.icon=icon;
+    $("edit-listen").innerHTML=ICON[icon];
+    labelGlyph($("edit-listen"),icon==="pause"?"edit.pause":"edit.listen");
+  }
+  editor.show({peaks:player.peaks,duration:player.frontier>0?player.duration:0,position:player.position});
+}
+function showSection() {
+  // A changed selection plays to its new end, or from its start if it was paused.
+  if(playUntil) playUntil=player.requested?listenEnd():0;
+  const mode=editMode(), point=editPoint(), region=mode==="rewrite"||mode==="cut";
+  const from=Number($("cut").value), until=Number($("retake-until").value)||0, picked=until>from;
+  const running=encoding.has(active?.id), finished=active?.status==="complete";
+  const able=!wholeSongModel()&&modelReady&&!running, cpp=lastInfo?.audio_backend==="cpp";
+  for(const [id,modes] of Object.entries({
+    "edit-length":["rewrite","insert"],"edit-lyrics":["rewrite","continue","insert"],"variation":["vary"],"edit-next":["rewrite","insert"],
+    "replace-section":["rewrite","insert","cut"],"retake":["continue"],"rerender":["vary"],
+    "cut-row":["rewrite","continue","insert","cut"],"until-row":["rewrite","cut"],"duration-row":["continue"],
+  })) $(id).hidden=!modes.includes(mode);
+  if(mode==="rewrite"&&!picked) $("edit-length").hidden=true;
+  // An insertion needs a length; a rewritten part keeps its own unless the options change it.
+  if(mode==="insert") $("edit-lyrics").before($("edit-length"));
+  else $("edit-next").before($("edit-length"));
+  if(cpp) $("variation").hidden=true;
+  showNextLine();
+  const length=$("retake-length");
+  length.max=Math.max(60,Math.ceil(until-from));
+  if(!ownLength) length.value=mode==="rewrite"&&picked?Math.round(until-from):8;
+  $("edit-length-value").textContent=t("edit.seconds",{n:mode==="rewrite"&&!ownLength&&picked?(until-from).toFixed(1):length.value});
+  // The line under the waveform says what to do until something is chosen, then what is chosen.
+  const chosen=region?picked:point&&from>0;
+  const blocked=!finished&&mode!=="continue"?"edit.unfinished":cpp&&mode!=="continue"&&mode!=="vary"?"edit.cpp":"";
+  $("edit-hint").textContent=t(blocked||`edit.hint.${mode}`);
+  $("edit-hint").hidden=chosen&&!blocked;
+  $("edit-wave").hidden=mode==="vary";
+  $("replace-section").textContent=t(`edit.${mode}`);
+  $("replace-section").disabled=!able||!finished||cpp||(region?!picked:!from);
+  $("retake").disabled=!able||!(player.frontier>0);
+  $("rerender").disabled=!able||!finished;
+  $("variation-value").textContent=`${$("variation-strength").value}%`;
+  $("edit-span").textContent=!chosen?"":region?`${clock(from)}–${clock(until)} · ${t("edit.seconds",{n:(until-from).toFixed(1)})}`:clock(from);
+  $("edit-span").hidden=$("edit-listen").hidden=!chosen;
+  player.cut=mode==="vary"?0:from;
+  player.until=region?until:0;
+  player.draw();
+  editor.show({mode,start:from,end:region?until:0});
+}
+document.querySelectorAll("#edit-mode input").forEach((input)=>input.onchange=()=>{
+  // A point starts at the playhead; a part that was selected stays selected.
+  if(editPoint()&&!Number($("cut").value)) $("cut").value=snap(player.position,player.frontier).toFixed(2);
+  ownLength=false;
+  showSection();
+});
+// While the selection plays, the button pauses it; the next press goes on from there.
+$("edit-listen").onclick=()=>{
+  if(playUntil&&player.requested) { player.pause(); return; }
+  if(playUntil&&player.position<playUntil) { player.setPlaying(true).catch((e)=>error(e.message)); return; }
+  const from=Number($("cut").value);
+  // Before a point, what leads up to it; a part from its start to its end.
+  player.seek(editPoint()?Math.max(0,from-4):from);
+  playUntil=listenEnd();
+  player.setPlaying(true).catch((e)=>error(e.message));
+};
+function editStatus(message, working=false) {
+  $("edit-status").textContent=message?serverText(message):"";
+  $("edit-status").classList.toggle("working",working);
+}
+// Every edit goes through here. An uploaded song is encoded before its first one.
+async function editSong(payload) {
+  const version=active;
+  editStatus("");
+  if(needsEncoding(version)&&!await encodeSong(version)) return;
+  if(active!==version) return;
+  await control("retake",payload,editStatus);
 }
 // Only score-based covers wait for transcription.
 function showGenerate() {
@@ -270,8 +359,8 @@ function showAudio(state, position, frontier) {
     if (Number($("seek").max)!==span) $("seek").max=span;
     if (Number($("seek").value)!==position) $("seek").value=position;
   }
-  if (Number($("cut").max)!==frontier) $("cut").max=frontier;
-  setFlag($("retake"),"disabled",wholeSongModel()||!modelReady||!isReady);
+  if (Number($("cut").max)!==length) { $("cut").max=$("retake-until").max=length; showSection(); }
+  drawEditor();
   buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);
@@ -1853,12 +1942,14 @@ async function consume(event, version, token, replay=false) {
   if (event.event==="fork") {
     compareAudition.note(event);
     syncCompare();
-    trace(event.seconds===undefined?t("trace.retake.bar",{seed:event.seed}):t("trace.retake.seconds",{seconds:event.seconds.toFixed(2),seed:event.seed}));
+    trace(event.seconds===undefined?t("trace.retake.bar",{seed:event.seed}):event.until!==undefined?t("trace.retake.section",{seconds:event.seconds.toFixed(2),until:event.until.toFixed(2),length:event.length.toFixed(2),seed:event.seed}):t("trace.retake.seconds",{seconds:event.seconds.toFixed(2),seed:event.seed}));
     if (event.seconds!==undefined) {
       player.seek(event.seconds);
       $("cut").value=event.seconds.toFixed(2);
       player.cut=event.seconds;
-      player.draw();
+      // The new part stays selected, to try it once more.
+      if (event.length) $("retake-until").value=(event.seconds+event.length).toFixed(2);
+      showSection();
       showAudio(player.state,player.position,player.frontier);
     }
   }
@@ -1961,6 +2052,11 @@ function displayVersion(version, fresh=false) {
   $("play-score").disabled=true;
   $("score-retake").disabled=true;
   $("cut").value=0;
+  $("retake-until").value="";
+  ownLength=ownNext=false; playUntil=0;
+  editStatus("");
+  $("retake-lyrics").value=version?.options?.lyrics||"";
+  $("variation-strength").value=100;
   $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
   rawABC="";
   scoreShown=false;
@@ -1981,7 +2077,7 @@ function displayVersion(version, fresh=false) {
   if(planOnly(version)) $("reuse-inputs").disabled=true;
 }
 
-async function control(action, payload={}) {
+async function control(action, payload={}, report=error) {
   if(!active||(!modelReady&&(action==="resume"||action==="retake"))) return;
   const token=epoch;
   try {
@@ -1996,7 +2092,7 @@ async function control(action, payload={}) {
       watch(active,++epoch,active.cursor,true);
     }
   } catch(e) {
-    if(token===epoch) error(e.message);
+    if(token===epoch) report(e.message);
   }
 }
 
@@ -2114,34 +2210,59 @@ $("seek").onpointercancel=()=>{ seeking=false; };
 $("seek").oninput=(e)=>{
   const position=Number(e.target.value);
   player.seek(position);
-  // Only what has arrived can be played or cut.
-  $("cut").value=(Math.floor(player.position*25/2)*2/25).toFixed(2);
-  player.cut=Number($("cut").value);
-  player.draw();
+  followSeek(player.position);
 };
-$("cut").oninput=()=>{
-  player.cut=Number($("cut").value);
-  player.draw();
-};
+// A point goes with the playhead. A selected part stays where it is.
+function followSeek(position) {
+  playUntil=0;
+  if(!editPoint()) return;
+  $("cut").value=snap(position).toFixed(2);
+  showSection();
+}
+$("cut").oninput=$("retake-until").oninput=$("variation-strength").oninput=()=>showSection();
+$("retake-length").oninput=()=>{ ownLength=true; showSection(); };
 $("seek-score").oninput=(e)=>score.seek(Number(e.target.value));
 
 function seedForRetake() {
   const value=$("retake-seed").value;
   return value===""?crypto.getRandomValues(new Uint32Array(1))[0] % (2**31-1):Number(value);
 }
+// Words that were changed for the new music; the source song keeps its own.
+// The model reads the music and words behind a new part if it knows which line they start with.
+// After an edit that is the next line, until the user picks another one.
+let ownNext=false;
+function showNextLine() {
+  const select=$("retake-next"), text=$("retake-lyrics").value, lines=sungLines(text);
+  if(!lines.length) $("edit-next").hidden=true;
+  if(document.activeElement===select) return;
+  const last=text.trim().split("\n").length+1;
+  const chosen=ownNext?select.value:String(lineAfterEdit(active?.options.lyrics||"",text));
+  const options=[["0",t("edit.next.none")],...lines,[last,t("edit.next.end")]];
+  const key=JSON.stringify(options);
+  if(select.dataset.lines!==key) {
+    select.dataset.lines=key;
+    select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+  }
+  select.value=chosen;
+  if(select.selectedIndex<0) select.value="0";
+}
+const nextLine=()=>$("edit-next").hidden?{}:{next_line:Number($("retake-next").value)};
+$("retake-next").onchange=()=>{ ownNext=true; };
+$("retake-lyrics").addEventListener("input",()=>{ ownNext=false; showNextLine(); });
+const retakeLyrics=()=>$("retake-lyrics").value.trim()===(active.options.lyrics||"").trim()?{}:{lyrics:$("retake-lyrics").value.trim()};
 // The switch only takes part when the service has the filter; a song otherwise keeps its own setting.
 const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:{};
 $("retake").onclick=()=>{
-  const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeFilter()};
+  const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeLyrics(),...retakeFilter()};
   if($("retake-use-duration").checked) {
-    if(active?.options.abc) { error(t("retake.audio_only")); return; }
+    if(active?.options.abc) { editStatus(t("retake.audio_only")); return; }
     for(const key of ["duration","max_duration"]) {
       const field=$("form").elements[key];
       if(!field.reportValidity()) return;
       if(field.value!=="") payload[key]=Number(field.value);
     }
   }
-  control("retake",payload);
+  editSong(payload);
 };
 $("compare-loop").onclick=()=>{
   compareAudition.loop=!compareAudition.loop;
@@ -2161,24 +2282,35 @@ $("compare-switch").onclick=async()=>{
   } catch(e) { $("compare-status").textContent=t("compare.missing"); }
   syncCompare();
 };
-$("rerender").onclick=()=>control("retake",{rerender:true,seed:seedForRetake(),...retakeFilter()});
-$("encode-song").onclick=async()=>{
-  const version=active;
-  if(!needsEncoding(version)||encoding.has(version.id)) return;
+$("replace-section").onclick=()=>{
+  const mode=editMode(), from=Number($("cut").value), length=Number($("retake-length").value);
+  editSong({seconds:from,until:mode==="insert"?from:Number($("retake-until").value),seed:seedForRetake(),
+    ...(mode==="cut"?{length:0}:mode==="insert"||ownLength?{length}:{}),
+    ...(mode==="cut"?{}:{...retakeLyrics(),...nextLine()}),...retakeFilter()});
+};
+$("rerender").onclick=()=>{
+  const strength=Number($("variation-strength").value)/100;
+  editSong({rerender:true,...(strength===1?{}:{strength}),seed:seedForRetake(),...retakeFilter()});
+};
+async function encodeSong(version) {
+  if(encoding.has(version.id)) return false;
   encoding.add(version.id);
-  showEncoding();
+  editStatus(t("retake.encoding"),true);
+  showSection();
   try {
-    error("");
     await api(`/api/sessions/${version.id}/encode`,{});
     version.song={...version.song,encoded:true};
+    if(active===version) editStatus("");
+    return true;
   } catch(e) {
     // The desktop app can install the encoder itself; elsewhere the message names the command.
     const desktop=new URLSearchParams(location.search).get("client")==="desktop";
-    if(desktop&&e.message.startsWith("Install the audio encoder first")) return location.assign("/__desktop/setup?add=encoder");
-    if(active===version) error(e.message);
+    if(desktop&&e.message.startsWith("Install the audio encoder first")) location.assign("/__desktop/setup?add=encoder");
+    else if(active===version) editStatus(e.message);
+    return false;
   }
-  finally { encoding.delete(version.id); showEncoding(); }
-};
+  finally { encoding.delete(version.id); showSection(); }
+}
 $("score-audio").onclick=()=>{
   // A score that is not the song's own writing (edited, imported, or transcribed from audio)
   // makes a new song from the form: a cover.

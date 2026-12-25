@@ -236,6 +236,33 @@ acemusic retake 71e7e6b0 --at 30 --seed 43 -o variation.flac
 
 切点会向下对齐到完整的音乐 token 边界，每个 token 为 80 ms。例如，`--at 5` 的实际切点是 4.96 s。
 
+`retake --lyrics-file` 和 `--description` 可以修改重新生成部分所用的文本。
+
+`replace` 重新生成已完成歌曲中的一段，其余部分保留，同样保存为一首新歌：
+
+```sh
+acemusic replace 71e7e6b0 --from 28.5 --to 33 --lyrics-file changed.txt -o new-line.flac
+acemusic replace 71e7e6b0 --from 46 --to 46 --length 8 -o with-a-break.flac
+acemusic replace 71e7e6b0 --from 30 --to 46 --length 0 -o shorter.flac
+```
+
+第一条命令替换 4.5 秒，第二条插入 8 秒，第三条剪掉 16 秒。说明：
+
+- 要改歌词，请传入整首歌的歌词并只改那一句，片段从这句开始的位置起。从器乐间奏开始的片段可能仍是器乐。
+- 时间按 80 毫秒取整。每个接缝旁最多 0.64 秒会重新渲染以便衔接，其余音频与原曲逐采样一致。
+- 知道片段之后从哪一句歌词开始时，模型会同时读取后面的音乐和歌词。默认是所改歌词的下一句，但改的是段落第一句时默认关闭，因为模型先读了后文往往会漏唱新词；`--next-line` 用歌词行号指定另一句，0 表示关闭。没有指定时，新段落可能提前唱到后面的歌词，上传的歌曲尤其如此。
+- 片段不能从 0 秒开始，因为模型需要有前面的音乐可以接续。开头只能剪掉。
+- 使用新歌词或新描述时，新歌不再带有乐谱，因为乐谱包含旧内容。
+- 需要 PyTorch 或 MLX 音频后端。上传的歌曲须先[编码](COVER.md)。
+
+`rerender` 用相同的音乐 token 重新生成全部音频。`--strength` 小于 1 时从歌曲自身的潜变量开始，数值越小越接近原曲：
+
+```sh
+acemusic rerender 71e7e6b0 --strength 0.3 -o close.flac
+```
+
+在 RTX 3090 上，模型已加载时，替换 90 秒歌曲中的 15 秒用了 5.2 秒。
+
 <a id="covers"></a>
 
 ## 翻唱

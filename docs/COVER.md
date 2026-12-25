@@ -50,7 +50,7 @@ Give `--duration` the length of the original song. A cover made this way and tra
 
 ## Continue or re-render an uploaded song
 
-An upload is audio only. The optional audio encoder turns it into what Flash works with, an audio latent and music tokens, so **Regenerate from a point** and **Render the audio again** work on it:
+An upload is audio only. The optional audio encoder turns it into what Flash works with, an audio latent and music tokens, so **Edit this song** works on it:
 
 In the desktop app, select **Audio encoder** on the setup screen. On the command line:
 
@@ -63,7 +63,7 @@ acemusic retake SONG_ID --at 30 -o continued.flac
 acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 ```
 
-On the page, open the uploaded song and choose **Encode this song** under **Regenerate from a point**. Fill in the description first: a new version cannot be made without one. The description and lyrics also help the tokenizer. They can change after encoding, and new versions use the current text.
+On the page, open the uploaded song and use **Edit this song**: the first edit encodes it. Fill in the description first: a new version cannot be made without one. The description and lyrics also help the tokenizer. They can change after encoding, and new versions use the current text.
 
 - `retake` keeps the recording up to the cut and generates the rest. `rerender` keeps the music tokens and makes all of the audio again. It also works on generated songs.
 - The tokens are an estimate of the recording. A re-render follows its melody, harmony and timing but isn't a copy, and voices and details change. Its tempo and key aren't measured, so the plan leaves them out.

@@ -284,11 +284,36 @@ form { display:grid; gap:18px }
 .song-text p:empty::before { content:"—"; color:var(--dim) }
 .song-comment textarea { width:100%; max-width:72ch; min-height:4.5em; resize:vertical; line-height:1.6 }
 #song-comment-state { font-size:12px }
-.retake { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:end; margin-top:12px }
-.compare { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px }
+/* Editing a finished song: a mode, the waveform to point at, the words and one button.
+   What few people change is in the options below. */
+.editor > * + * { margin-top:14px }
+.editor[open] > summary { margin-bottom:0 }
+.editor .segment { width:auto; display:grid; grid-template-columns:repeat(5,auto) }
+.editor .segment span { justify-content:center; padding:0 6px }
+.edit-wave { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:28px }
+#edit-wave { width:100%; height:88px; background:#000; border-radius:var(--r-field); touch-action:none; cursor:crosshair }
+#edit-listen { width:28px; height:28px; padding:0; margin-inline-start:-6px }
+#edit-listen svg { width:15px; height:15px }
+#edit-span { font-size:13px }
+#edit-hint { min-height:28px; margin:0; align-content:center }
+.edit-slider > span { display:flex; justify-content:space-between }
+/* A thin grey track: blue is for the button and the selection. */
+.edit-slider input { width:100%; height:20px; margin:0; background:transparent; appearance:none; -webkit-appearance:none; cursor:pointer }
+.edit-slider input::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:#4a4a4a }
+.edit-slider input::-moz-range-track { height:4px; border-radius:4px; background:#4a4a4a }
+.edit-slider input::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; margin-top:-6px; border-radius:50%; background:var(--text) }
+.edit-slider input::-moz-range-thumb { width:16px; height:16px; border:0; border-radius:50%; background:var(--text) }
+.editor output.figures { color:var(--text) }
+.editor > .primary { width:100%; height:var(--h-field); font-size:14px }
+#edit-status { color:var(--alarm); font-size:12.5px; overflow-wrap:anywhere }
+#edit-status.working { color:var(--dim) }
+#edit-status:empty { display:none }
+#edit-options { align-items:end }
+#edit-options :is(#edit-length,#edit-next) { grid-column:1/-1 }
+#edit-next select { text-overflow:ellipsis; background-color:var(--hover) }
+.compare { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
 .compare button[aria-pressed=true] { color:var(--text); background:var(--hover) }
 #compare-status { color:var(--dim); font-size:12.5px }
-.retake button { grid-column:1/-1 }
 
 /* Folding panels */
 .fold { background:var(--raised); border-radius:var(--r-card); padding:14px 16px }

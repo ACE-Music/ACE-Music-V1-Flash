@@ -363,9 +363,10 @@ Starts a new song that keeps the beginning of this one and writes the rest again
 | --- | --- |
 | `{"seconds": 30, "seed": 43}` | The first 30 seconds of audio. The cut is rounded down to a whole music token, 80 ms. |
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | The given opening bars of the score |
-| `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. |
+| `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. `strength` (above 0, up to 1) below 1 starts from the song's own latent; lower stays closer to it. |
+| `{"seconds": 30, "until": 45, "seed": 43}` | Everything outside 30 to 45 seconds. `length` sets the seconds of new music: without it the part keeps its length, 0 cuts it out, and with `until` equal to `seconds` the music is inserted. `next_line` is the number, from 1, of the line of the lyrics sung right after the part, which lets the model read what follows; the default is the line after the changed words, or 0, which turns it off, when they begin a verse. The song must be complete. Times are rounded to 80 ms, and up to 0.64 seconds next to each join is rendered again. |
 
-The reply is the new song's object. Its `fork` event names the source and the real cut. `hissyfilter` changes the filter's strength for the new song; without it the source's setting stays.
+The reply is the new song's object. Its `fork` event names the source and the real cut. `lyrics` and `caption` replace the song's text for whatever is made again, except with `abc_prefix`; the new song then has no score. `until` and `strength` need the PyTorch or MLX audio backend. `hissyfilter` changes the filter's strength for the new song; without it the source's setting stays.
 
 An uploaded song needs a description and one `encode` first.
 

@@ -7,7 +7,9 @@ tensors. The requests, the files they read and write and the replies are the sam
   when a song begins, and replies at once;
 - ``{"prepare_condition": condition}`` encodes the text condition ahead of the first window;
 - ``{"music_tokens": ..., "condition": ..., "reference": path, "out": path, ...}`` runs the DiT and saves
-  the latent;
+  the latent.
+  ``tail`` (path) with ``tail_redo`` holds the latent after the generated part, and ``base`` (path)
+  with ``strength`` starts from an existing latent instead of noise alone;
 - ``{"latent": path, "out": path, ...}`` runs the audio decoder and saves stereo PCM.
 """
 
@@ -107,6 +109,10 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, po
             ev0.record()
         t_dit = perf_counter()
         extra_kwargs = {"skip_final_sync": True} if use_skip_sync else {}
+        for name, amount in (("tail", "tail_redo"), ("base", "strength")):
+            if name in request:
+                extra_kwargs[name] = to_array(np.load(request[name], allow_pickle=False))
+                extra_kwargs[amount] = request[amount]
         latent, metrics = dit.generate(
             request["music_tokens"],
             request["condition"],

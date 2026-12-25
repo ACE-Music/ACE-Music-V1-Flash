@@ -872,8 +872,10 @@ class MusaFlashDiT(AceMusicFlashDiT):
         full_context=False,
         noise=None,
         skip_final_sync=False,
+        **edit,
     ):
-        if not self._fast_enabled:
+        # A replaced section or a partial re-render (``edit``) runs the shared path.
+        if edit or not self._fast_enabled:
             return super().generate(
                 music_tokens,
                 condition,
@@ -885,6 +887,7 @@ class MusaFlashDiT(AceMusicFlashDiT):
                 sampler=sampler,
                 full_context=full_context,
                 noise=noise,
+                **edit,
             )
         started = perf_counter()
         device = self.device

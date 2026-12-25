@@ -159,6 +159,7 @@ export class AudioPlayer {
     this.frontier = 0;
     this.length = 0;     // how long the song will be, when known before all of it is here
     this.cut = 0;
+    this.until = 0;
     this.state = "paused";
     this.finished = false;
     this.requested = false;
@@ -263,7 +264,7 @@ export class AudioPlayer {
   }
   reset() {
     this.pending = null;
-    this.position = 0; this.frontier = 0; this.cut = 0; this.state = "paused"; this.requested = false;
+    this.position = 0; this.frontier = 0; this.cut = 0; this.until = 0; this.state = "paused"; this.requested = false;
     this.finished = false; this.length = 0; this.data = []; this.peaks = []; this.shown = null;
     this.node?.port.postMessage({kind:"reset"});
     this.draw();
@@ -300,7 +301,7 @@ export class AudioPlayer {
     // The position moves on every report, but a 3-pixel bar changes colour only every few
     // hundred milliseconds: draw only when something visible has changed.
     const played = Math.floor(this.position * bars / duration);
-    const view = [width, height, devicePixelRatio, bars, duration, played, this.peaks.length, this.cut].join();
+    const view = [width, height, devicePixelRatio, bars, duration, played, this.peaks.length, this.cut, this.until].join();
     if (view === this.shown) return;
     this.shown = view;
     if (width !== canvas.width || height !== canvas.height) { canvas.width = width; canvas.height = height; }
@@ -315,8 +316,9 @@ export class AudioPlayer {
       ctx.fillStyle = i <= played ? "#f6f6f6" : "#3d3d3d";
       ctx.fillRect(i * width / bars, (height - h) / 2, Math.max(1, devicePixelRatio), h);
     }
-    if (this.cut > 0 && this.cut <= this.frontier) {
-      const x = Math.min(width - 1, this.cut / duration * width);
+    for (const mark of [this.cut, this.until]) {
+      if (!(mark > 0 && mark <= this.frontier)) continue;
+      const x = Math.min(width - 1, mark / duration * width);
       ctx.fillStyle = "#2f5bff";
       ctx.fillRect(x, 0, Math.max(1,devicePixelRatio), height);
     }

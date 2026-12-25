@@ -719,7 +719,8 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
     "retake-seed": {value: "27"},
     "cut": {value: "12.48"},
     "retake-use-duration": {checked: false},
-    "rerender": {},
+    "retake-lyrics": {value: "", addEventListener() {}}, "retake-next": {},
+    "replace-section": {}, "rerender": {},
     "form": {elements: {duration: field("280"), max_duration: field("600")}},
   };
   const ctx = vm.createContext({
@@ -727,8 +728,8 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
     t: key => key,
     lastInfo: null,
     active: {options: {abc: false}},
-    control: (action, payload) => calls.push([action, JSON.parse(JSON.stringify(payload))]),
-    error: message => errors.push(message),
+    editSong: payload => calls.push(["retake", JSON.parse(JSON.stringify(payload))]),
+    editStatus: message => errors.push(message),
   });
   vm.runInContext(section("function seedForRetake()", '$("compare-loop").onclick'), ctx);
   elements.retake.onclick();

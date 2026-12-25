@@ -425,6 +425,12 @@ impl Client<'_> {
     /// New audio for the same music tokens: no language model runs.
     pub(super) fn rerender(&self) -> Result<()> {
         let mut request = json!({"rerender":true,"seed":self.new_seed()});
+        if let Some(strength) = self.args.get_one::<f64>("strength") {
+            if !(*strength > 0.0 && *strength <= 1.0) {
+                bail!("Variation strength must be above 0 and at most 1");
+            }
+            request["strength"] = json!(strength);
+        }
         self.add_hissyfilter(&mut request)?;
         self.ensure()?;
         let source = self.song_id(self.required("song"))?;
@@ -446,6 +452,7 @@ impl Client<'_> {
             bail!("retake cut must be finite");
         }
         let mut request = json!({"seconds":at,"seed":self.new_seed()});
+        self.add_text(&mut request)?;
         self.add_hissyfilter(&mut request)?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
         let key = id(&reply)?;
@@ -454,6 +461,60 @@ impl Client<'_> {
             short(key),
             short(&source)
         ));
+        self.finish(key, &self.follow(key, false)?)
+    }
+
+    /// A description and lyrics for the new music, when given.
+    fn add_text(&self, request: &mut Value) -> Result<()> {
+        if let Some(value) = self.option("description") {
+            request["caption"] = json!(value);
+        }
+        if self.option("lyrics-file").is_some() || self.option("lyrics").is_some() {
+            request["lyrics"] = json!(self.lyrics(None, false)?);
+        }
+        Ok(())
+    }
+
+    /// New music between two times of a finished song; the rest keeps its audio.
+    pub(super) fn replace(&self) -> Result<()> {
+        let seconds = |name| self.args.get_one::<f64>(name).copied();
+        let from = seconds("from").context("Missing --from")?;
+        let to = seconds("to").context("Missing --to")?;
+        let length = seconds("length");
+        if [Some(from), Some(to), length]
+            .iter()
+            .flatten()
+            .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            bail!("Section times must be zero or more seconds");
+        }
+        if from > to {
+            bail!("The section ends before it starts");
+        }
+        if from == 0.0 && length != Some(0.0) {
+            bail!(
+                "New music needs some of the song before it. The start can only be cut (--length 0)"
+            );
+        }
+        let mut request = json!({"seconds":from,"until":to,"seed":self.new_seed()});
+        if let Some(length) = length {
+            request["length"] = json!(length);
+        }
+        if let Some(line) = self.args.get_one::<u32>("next-line") {
+            request["next_line"] = json!(line);
+        }
+        self.add_text(&mut request)?;
+        self.add_hissyfilter(&mut request)?;
+        self.ensure()?;
+        let source = self.song_id(self.required("song"))?;
+        let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
+        let key = id(&reply)?;
+        let (new, old) = (short(key), short(&source));
+        self.say(match length {
+            Some(0.0) => format!("Song {new}: {old} without {from} to {to} s"),
+            _ if from == to => format!("Song {new}: {old} with new music at {from} s"),
+            _ => format!("Song {new}: {from} to {to} s of {old} written again"),
+        });
         self.finish(key, &self.follow(key, false)?)
     }
 

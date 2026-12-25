@@ -366,8 +366,15 @@ class AceMusicFlashDiT:
         return self._linear(expanded.reshape(latent.shape[0], -1), "flow_head")
 
     def generate(
-        self, ids, condition, reference, *, seed, redo, steps, scale, sampler=DEFAULT_SAMPLER, noise=None, full_context=False
-    ):
+        self, ids, condition, reference, *, seed, redo, steps, scale, sampler=DEFAULT_SAMPLER, noise=None, full_context=False,
+        tail=None, tail_redo=0, base=None, strength=1.0,
+    ):  # fmt: skip
+        """Denoise a single music-token sequence. Session steps count solver intervals.
+
+        ``tail`` holds the latent after the generated part, as ``reference`` holds the one before
+        it; its first ``tail_redo`` rows are generated too and blended into it. ``base`` is a
+        latent of the whole window to start from: ``strength`` is the share of noise it gets.
+        """
         frames = len(ids)
         # The live streaming path keeps its original padded 768-frame shape; the rows past the
         # song are left out of attention. A whole song follows the full-song recipe, as the
@@ -379,8 +386,15 @@ class AceMusicFlashDiT:
         else:
             model_frames = WINDOW_FRAMES
             patches = (frames + self.patch - 1) // self.patch
-        if not 0 < frames <= model_frames or not 0 <= redo <= len(reference) < frames:
+        if not 0 < frames <= model_frames or not 0 <= redo <= len(reference):
             raise ValueError("invalid DiT window")
+        tail = reference[:0] if tail is None else tail
+        locked, after = len(reference) - redo, frames - len(tail) + tail_redo
+        # The latents may meet without a gap only when their margins are generated again.
+        if not 0 <= tail_redo <= len(tail) or len(reference) + len(tail) > frames or locked >= after:
+            raise ValueError("invalid DiT window")
+        if base is not None and (base.shape != (frames, 128) or not 0 < strength <= 1):
+            raise ValueError("invalid base latent")
         if any(type(code) is not int or not 0 <= code < 32768 for code in ids):
             raise ValueError("invalid music token")
         started = perf_counter()
@@ -430,15 +444,21 @@ class AceMusicFlashDiT:
             noise = mx.random.normal((model_frames, 128), key=mx.random.key(seed))
         elif len(noise) == frames and frames < model_frames:
             noise = mx.pad(noise, [(0, model_frames - frames), (0, 0)])
-        locked = len(reference) - redo
+        initial = noise
+        if base is not None:
+            base = mx.concatenate((base, source[frames:].astype(base.dtype)))
+            initial = (1 - strength) * base + strength * noise
         momentum = mx.zeros((model_frames, 128), dtype=mx.bfloat16)
         opts = self.settings
-        mx.eval(static, music, text, null, attention, reverse, noise)
+        mx.eval(static, music, text, null, attention, reverse, noise, initial)
 
         def velocity(x, time, step, midpoint):
             nonlocal momentum
             if locked:
                 x = mx.concatenate(((1 - time) * reference[:locked] + time * noise[:locked], x[locked:]))
+            if after < frames:
+                held = (1 - time) * tail[tail_redo:] + time * noise[after:frames]
+                x = mx.concatenate((x[:after], held, x[frames:]))
             t = mx.array(time, dtype=mx.float32)
             pred = self.forward(x, static, music, text, t, attention, reverse)
             if scale == 1 or not opts["cfg_interval_start"] <= step / steps < opts["cfg_interval_end"]:
@@ -460,13 +480,13 @@ class AceMusicFlashDiT:
 
         grid = mx.linspace(1, 0, steps + 1)
         shift = opts["shift"]
-        grid = (shift * grid / (1 + (shift - 1) * grid)).tolist()
+        grid = (shift * grid / (1 + (shift - 1) * grid) * strength).tolist()
         if sampler == "midpoint":
-            result = midpoint(noise, grid, velocity, update)
+            result = midpoint(initial, grid, velocity, update)
         elif sampler == "ab3":
-            result = ab3(noise, grid, velocity, update)
+            result = ab3(initial, grid, velocity, update)
         else:
-            result = noise
+            result = initial
             for index, (start, end) in enumerate(zip(grid, grid[1:])):
                 result = update(result, velocity(result, start, index, False), start - end)
         if redo:
@@ -480,6 +500,11 @@ class AceMusicFlashDiT:
             )
         else:
             result = mx.concatenate((reference, result[locked:frames]))
+        if len(tail):
+            blend = mx.linspace(1, 0, tail_redo)[:, None] if tail_redo else mx.zeros((0, 1))
+            begin = frames - len(tail)
+            edge = tail[:tail_redo] * (1 - blend) + result[begin:after] * blend
+            result = mx.concatenate((result[:begin], edge, tail[tail_redo:]))
         mx.eval(result)
         return result, {
             "frames": frames,

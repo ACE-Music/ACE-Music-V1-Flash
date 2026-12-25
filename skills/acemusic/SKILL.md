@@ -111,6 +111,8 @@ Spin (new songs one after another) runs in the web page; there is no command for
 | A song's score (transcribed when it has none) | `acemusic score ID -o song.abc` |
 | Export MIDI or MusicXML | `acemusic score ID -o song.mid`, or `-o song.musicxml` |
 | Keep the first 30 s, write the rest again | `acemusic retake ID --at 30 -o new.flac` |
+| Write 28 to 33 s again, with changed words | `acemusic replace ID --from 28 --to 33 --lyrics-file words.txt -o new.flac` |
+| Insert 8 s of music, or cut a part out | `acemusic replace ID --from 46 --to 46 --length 8`, `acemusic replace ID --from 30 --to 46 --length 0` |
 | Save audio again, another format | `acemusic export ID -o song.mp3` |
 | Add an audio file to the library | `acemusic upload song.mp3 --json` (title and lyrics come from its tags) |
 | Write an uploaded song's description or lyrics | `acemusic edit ID --description "…" --lyrics-file words.txt` |

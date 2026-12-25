@@ -255,6 +255,62 @@ def replace_cot_duration(cot_text: str, duration_seconds: float, *, units_per_se
     return replace_cot_field(cot_text, "duration", format(duration_seconds * units_per_second, ".15g"))
 
 
+def music_id_count(ids: list[int], first: int, last: int, frames: int) -> int:
+    """How many of ``ids`` hold the first ``frames`` music tokens, with any separators between them."""
+
+    if not frames:
+        return 0
+    count = 0
+    for position, token in enumerate(ids, 1):
+        count += first <= token <= last
+        if count == frames:
+            return position
+    raise ValueError("cut is outside the retained music-token ID prefix")
+
+
+def line_after_edit(old: str, new: str) -> int | None:
+    """The number, from 1, of the line of ``new`` that follows its last changed line.
+
+    One more than there are lines when nothing follows. None when no line changed, and when the
+    first changed one begins a verse: a model that has read what follows then plays on through the
+    break before the verse and leaves the new words out.
+    """
+    before, after = ([_strip_line_marks(line) for line in text.splitlines()] for text in (old, new))
+    if before == after:
+        return None
+    kept = 0
+    while kept < min(len(before), len(after)) and before[-1 - kept] == after[-1 - kept]:
+        kept += 1
+    changed = len(after) - kept
+    same = 0
+    while same < min(changed, len(before)) and before[same] == after[same]:
+        same += 1
+    first = next((i for i in range(same, changed) if not is_instrumental_lyric(after[i])), None)
+    if first is not None and (first == 0 or is_instrumental_lyric(after[first - 1])):
+        return None
+    return changed + 1
+
+
+def lyrics_around_section(lyrics: str, next_line: int) -> str:
+    """The lyrics with the lines that follow a section first, and the section's own lines last."""
+    lines = lyrics.splitlines()
+    split = max(0, min(next_line - 1, len(lines)))
+    # The heading of the next verse goes with it.
+    while 0 < split < len(lines) and is_instrumental_lyric(lines[split - 1]):
+        split -= 1
+    parts = ("\n".join(part).strip() for part in (lines[split:], lines[:split]))
+    return "\n\n".join(part for part in parts if part)
+
+
+def finish_section_tokens(state: dict):
+    """Put the kept music after a new section back behind it, and the song's own prompt."""
+    section = state["section"]
+    if "prefix" in section:
+        state["prefix"] = section.pop("prefix")
+    state["ids"] = state["ids"] + section.pop("ids")
+    state["music_tokens"] = state["music_tokens"] + section.pop("tokens")
+
+
 def cot_retry_seed(actual_seed: int, retry_index: int) -> int:
     if retry_index < 0:
         raise ValueError(f"retry_index must be non-negative, got {retry_index}")

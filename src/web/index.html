@@ -344,6 +344,43 @@
             <button type="button" id="song-silent" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.2v3.6h2.4L8.2 12.5v-9L4.9 6.2zM10.8 6.2l3 3.6M13.8 6.2l-3 3.6"/></svg><span data-i18n="player.silent">没有声音？</span></button>
           </div></details>
         </div>
+        <details class="fold editor" id="retake-panel"><summary data-i18n="edit.title">编辑这首歌</summary>
+          <div class="segment" id="edit-mode" role="radiogroup" data-i18n-attr="aria-label:edit.title">
+            <label data-i18n-attr="title:edit.hint.rewrite"><input type="radio" name="edit-mode" value="rewrite" checked><span data-i18n="edit.rewrite">重写</span></label>
+            <label data-i18n-attr="title:edit.hint.continue"><input type="radio" name="edit-mode" value="continue"><span data-i18n="edit.continue">续写</span></label>
+            <label data-i18n-attr="title:edit.hint.insert"><input type="radio" name="edit-mode" value="insert"><span data-i18n="edit.insert">插入</span></label>
+            <label data-i18n-attr="title:edit.hint.cut"><input type="radio" name="edit-mode" value="cut"><span data-i18n="edit.cut">剪掉</span></label>
+            <label data-i18n-attr="title:edit.hint.vary"><input type="radio" name="edit-mode" value="vary"><span data-i18n="edit.vary">变化</span></label>
+          </div>
+          <div class="edit-wave">
+            <canvas id="edit-wave" tabindex="0" role="group" data-i18n-attr="aria-label:edit.wave"></canvas>
+            <button type="button" id="edit-listen" class="quiet glyph" data-i18n-attr="title:edit.listen;aria-label:edit.listen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L12.8 8z"/></svg></button>
+            <output id="edit-span" class="figures"></output>
+            <p id="edit-hint" class="hint"></p>
+          </div>
+          <label id="edit-length" class="edit-slider"><span><span data-i18n="edit.length">新段落的长度</span> <output id="edit-length-value" class="figures"></output></span><input id="retake-length" type="range" min="2" max="60" step="1" value="8"></label>
+          <label id="variation" class="edit-slider"><span><span data-i18n="retake.strength">变化强度</span> <output id="variation-value" class="figures" for="variation-strength">100%</output></span><input id="variation-strength" type="range" min="5" max="100" step="5" value="100"></label>
+          <label id="edit-lyrics"><span data-i18n="retake.lyrics">新版本的歌词</span><textarea id="retake-lyrics" dir="auto" rows="5"></textarea></label>
+          <button type="button" id="replace-section" class="primary" disabled></button>
+          <button type="button" id="retake" class="primary" disabled data-i18n="edit.continue">续写</button>
+          <button type="button" id="rerender" class="primary" disabled data-i18n="edit.do.vary">生成变化版本</button>
+          <p id="edit-status" role="status"></p>
+          <details class="advanced"><summary data-i18n="edit.more">精确时间与选项</summary>
+            <div class="fields" id="edit-options">
+              <label id="cut-row"><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
+              <label id="until-row"><span data-i18n="retake.until">终点（秒）</span><input id="retake-until" type="number" min="0" step=".08"></label>
+              <label id="edit-next" data-i18n-attr="title:edit.next.why"><span data-i18n="edit.next">这一段之后接着唱</span><select id="retake-next" dir="auto"></select></label>
+              <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
+              <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" id="retake-hissyfilter"></label>
+              <label class="switch" id="duration-row"><span data-i18n="retake.use_duration">使用左侧时长</span><input id="retake-use-duration" type="checkbox" role="switch"></label>
+            </div>
+          </details>
+        </details>
+        <div id="compare" class="compare" hidden>
+          <button type="button" id="compare-loop" class="quiet" aria-pressed="false" data-i18n="compare.loop">循环切点</button>
+          <button type="button" id="compare-switch" data-i18n="compare.this">这一版</button>
+          <span id="compare-status" role="status"></span>
+        </div>
         <div class="listening-tools">
           <span id="frontier" class="figures"></span>
           <details id="native-player" hidden>
@@ -363,25 +400,6 @@
           <section><div class="text-head"><h3 data-i18n="meta.caption">描述</h3><button type="button" class="quiet copy" data-copy="song-caption" data-i18n="song.copy">复制</button></div><p id="song-caption" dir="auto"></p></section>
           <section><div class="text-head"><h3 data-i18n="compose.lyrics">歌词</h3><button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button></div><p id="song-lyrics" dir="auto"></p></section>
           <section class="song-comment"><div class="text-head"><h3 id="song-comment-title" data-i18n="song.comment">备注</h3><span id="song-comment-state" class="hint" role="status"></span></div><textarea id="song-comment" dir="auto" rows="3" maxlength="4000" aria-labelledby="song-comment-title" disabled data-i18n-attr="placeholder:song.comment.placeholder"></textarea></section>
-        </div>
-        <details class="fold" id="retake-panel"><summary data-i18n="retake.title">从某处重新生成</summary>
-          <div class="retake">
-            <label><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
-            <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
-            <label><input id="retake-use-duration" type="checkbox"><span data-i18n="retake.use_duration">使用左侧时长</span></label>
-            <button id="retake" disabled data-i18n="retake.button">从切点重新生成</button>
-            <button id="rerender" disabled data-i18n="retake.rerender">重新渲染音频</button>
-            <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" id="retake-hissyfilter"></label>
-          </div>
-          <div id="encode-row" hidden>
-            <p class="hint" data-i18n="retake.encode.note">上传的歌曲只有音频。编码后才能重新生成。</p>
-            <button type="button" id="encode-song" data-i18n="retake.encode">编码这首歌</button>
-          </div>
-        </details>
-        <div id="compare" class="compare" hidden>
-          <button type="button" id="compare-loop" class="quiet" aria-pressed="false" data-i18n="compare.loop">循环切点</button>
-          <button type="button" id="compare-switch" data-i18n="compare.this">这一版</button>
-          <span id="compare-status" role="status"></span>
         </div>
       </div>
 

@@ -446,14 +446,34 @@ class AceMusicFlashDiT:
         sampler=DEFAULT_SAMPLER,
         full_context=False,
         noise=None,
+        tail=None,
+        tail_redo=0,
+        base=None,
+        strength=1.0,
     ):
-        """Denoise a single music-token sequence. Session steps count solver intervals."""
+        """Denoise a single music-token sequence. Session steps count solver intervals.
+
+        ``tail`` holds the latent after the generated part, as ``reference`` holds the one before
+        it; its first ``tail_redo`` rows are generated too and blended into it. ``base`` is a
+        latent of the whole window to start from: ``strength`` is the share of noise it gets.
+        """
         started = perf_counter()
         device = self.device
         frames = len(music_tokens)
         reference = torch.as_tensor(reference, device=device, dtype=torch.float32)
-        if reference.ndim != 2 or reference.shape[1] != 128 or not 0 <= redo <= len(reference) < frames:
+        if reference.ndim != 2 or reference.shape[1] != 128 or not 0 <= redo <= len(reference):
             raise ValueError("Invalid reference or overlap for DiT generation")
+        tail = reference[:0] if tail is None else torch.as_tensor(tail, device=device, dtype=torch.float32)
+        if tail.ndim != 2 or tail.shape[1] != 128 or not 0 <= tail_redo <= len(tail):
+            raise ValueError("Invalid tail for DiT generation")
+        locked, after = len(reference) - redo, frames - len(tail) + tail_redo
+        # The latents may meet without a gap only when their margins are generated again.
+        if len(reference) + len(tail) > frames or locked >= after:
+            raise ValueError("Invalid reference or overlap for DiT generation")
+        if base is not None:
+            base = torch.as_tensor(base, device=device, dtype=torch.float32)
+            if base.shape != (frames, 128) or not 0 < strength <= 1:
+                raise ValueError("Invalid base latent for DiT generation")
         if not full_context and frames > WINDOW_FRAMES:
             raise ValueError("music-token input exceeds one streaming window")
         if scale != 1.0:
@@ -484,7 +504,8 @@ class AceMusicFlashDiT:
         initial = torch.cat((noise, source[frames:]))
         mask = torch.arange(padded, device=device) < frames
         chunk_mask = mask.long()
-        locked = len(reference) - redo
+        if base is not None:
+            base = torch.cat((base, source[frames:]))
         window = self.model.prepare_window(source, chunk_mask, codes, prompt, lyric)
 
         def velocity(x0, eps, raw_t):
@@ -492,6 +513,8 @@ class AceMusicFlashDiT:
             state = (1 - raw_t) * x0 + raw_t * eps
             if locked:
                 state[:locked] = (1 - raw_t) * reference[:locked] + raw_t * noise[:locked]
+            if after < frames:
+                state[after:frames] = (1 - raw_t) * tail[tail_redo:] + raw_t * noise[after:]
             value = torch.where(mask[:, None], state, source)
             time = torch.tensor([raw_t], device=device)
             return self.forward(value, source, chunk_mask, codes, time, prompt, lyric, prepared=window).float()
@@ -499,11 +522,17 @@ class AceMusicFlashDiT:
         nfe = evaluations(sampler, steps)
         native_sampler = "euler" if sampler in ("euler16", "euler50") else sampler
         shift = self.settings["shift"]
-        result = flow_sample(native_sampler, velocity, initial, nfe, shift)[:frames]
+        result = flow_sample(native_sampler, velocity, initial, nfe, shift, base, strength)[:frames]
         result[:locked] = reference[:locked]
         if redo:
             blend = torch.linspace(0, 1, redo, device=device)[:, None]
             result[locked : len(reference)] = torch.lerp(reference[locked:], result[locked : len(reference)], blend)
+        if len(tail):
+            result[after:] = tail[tail_redo:]
+        if tail_redo:
+            blend = torch.linspace(1, 0, tail_redo, device=device)[:, None]
+            begin = frames - len(tail)
+            result[begin:after] = torch.lerp(tail[:tail_redo], result[begin:after], blend)
         self._sync()
         return result, {
             "frames": frames,
