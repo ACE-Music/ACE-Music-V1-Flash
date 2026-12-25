@@ -1181,6 +1181,7 @@ function songSource(options, compact=false) {
   const model=options.model || "flash";
   const info=generationModel({...options, model});
   tag.dataset.model=model;
+  if(options.api_model) tag.dataset.api=options.api_model;
   tag.dir="ltr";
   tag.textContent=compact && info?.brief ? info.brief : info?.label || model;
   const details=[info?.label || model];
@@ -2675,7 +2676,7 @@ async function openTaskModels(requested,preview) {
       row.dir="ltr";
       const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
       if(logo) row.append(logo.cloneNode());
-      else if(online) row.append(Object.assign(new Image(),{src:"/acemusic-api.png",alt:""}));
+      else if(online) row.append(Object.assign(new Image(),{src:choice.api_model==="acemusic1.1-preview"?"/v1.1.webp":"/v1.webp",alt:""}));
       row.append(choice.model==="audiocpp"?generationModel(choice).label:online?switchLabel(choice).replace(/ API$/,""):switchLabel(choice));
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
         row.setAttribute("aria-current","true");
