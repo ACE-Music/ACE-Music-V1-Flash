@@ -221,16 +221,16 @@ Beside **Generate**, the pause button pauses the song being made and turns into 
 
 | Mode | What to point at | What it does |
 | --- | --- | --- |
-| **Rewrite** | Drag across a part | Writes that part again and keeps the rest. **Length of the new part** can make it shorter or longer |
+| **Rewrite** | Drag across a part | Writes that part again and keeps the rest |
 | **Continue** | Click a point | Keeps the song up to there and writes everything after it again. Also works on a stopped song |
-| **Insert** | Click a point | Adds new music there |
+| **Insert** | Click a point | Adds new music there, as long as **Length of the new part** |
 | **Cut** | Drag across a part | Takes it out and joins the ends |
 | **Vary** | Nothing | Makes all of the audio again with the same melody and words. Lower **Variation strength** to stay closer to the song |
 
 - Drag an edge of a selection to adjust it, or drag its middle to move it. The play button below the waveform plays the selection, or four seconds before and after a point.
 - To change words, edit that line in **Lyrics for the new version** and start the part where the line starts.
-- **The song goes on with** is the line sung right after the part. The model then reads what follows, so the new part ends where the next words begin. It's set when you change words; without changed words, choose the line yourself. This matters most on uploaded songs.
-- **Exact times and options** has the times in seconds and **New seed**. A part can't be rewritten from the first instant of a song, because the model needs music to go on from.
+- **Exact times and options** has the times in seconds, the length of a rewritten part and **New seed**. **The song goes on with** is the line sung right after the part: the model then reads what follows, so the new part ends where the next words begin. It's set when you change words inside a verse; otherwise choose the line yourself. This matters most on uploaded songs.
+- A part can't be rewritten from the first instant of a song, because the model needs music to go on from.
 - An uploaded song needs a description and the audio encoder. It's analyzed before its first edit.
 
 Two buttons under **Edit this song** compare them once the new song is current:

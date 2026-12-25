@@ -230,7 +230,7 @@ The first command replaces 4.5 seconds, the second inserts 8 seconds and the thi
 
 - To change words, pass the whole song's lyrics with that line changed, and start the section where the line starts. A section that starts in an instrumental break can stay instrumental.
 - Times are rounded to 80 ms. Up to 0.64 seconds next to each join is rendered again to blend the parts. All other audio is the original's, sample for sample.
-- The model reads the music and the words that follow the section when it knows which line they start with. It takes the line after the words you changed. `--next-line` gives another one, as the line's number in the lyrics, and 0 turns this off. Without a line, the new part can run ahead into the words that follow, most often on uploaded songs.
+- The model reads the music and the words that follow the section when it knows which line they start with. It takes the line after the words you changed, unless they begin a verse: there the new words were often left out when the model had read ahead. `--next-line` gives another one, as the line's number in the lyrics, and 0 turns this off. Without a line, the new part can run ahead into the words that follow, most often on uploaded songs.
 - A section can't start at 0, because the model needs music to continue from. Only cutting the start works there.
 - New lyrics or a new description drop the score from the new song, because it holds the old ones.
 - It needs the PyTorch or MLX audio backend. An uploaded song has to be [encoded](COVER.md#continue-or-re-render-an-uploaded-song) first.

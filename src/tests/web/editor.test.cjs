@@ -60,7 +60,11 @@ test('the line after an edit is found, past headings and at the end', async () =
   assert.deepEqual(sungLines(old), [[2, 'one'], [3, 'two'], [6, 'three'], [7, 'three']]);
   assert.equal(lineAfterEdit(old, old + '\n'), 0);
   assert.equal(lineAfterEdit(old, old.replace('two', 'new')), 6);
-  assert.equal(lineAfterEdit(old, old.replace('one', 'new')), 3);
+  // The first line of a verse: reading ahead would leave the new words out.
+  assert.equal(lineAfterEdit(old, old.replace('one', 'new')), 0);
+  assert.equal(lineAfterEdit(old, old.replace('one\ntwo', 'new\nwords')), 0);
+  assert.equal(lineAfterEdit('one\ntwo', 'new\ntwo'), 0);
+  assert.equal(lineAfterEdit(old, old.replace('one\n', '')), 2);
   assert.equal(lineAfterEdit(old, old.replace(/three$/, 'new')), 8);
   assert.equal(lineAfterEdit(old, old.replace('two', 'two\nadded')), 7);
 });

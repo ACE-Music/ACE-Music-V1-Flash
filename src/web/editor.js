@@ -18,12 +18,18 @@ export function sungLines(lyrics) {
 }
 
 /** The number of the first line after the changed ones; one past the last line when nothing
- * follows them, and 0 when no line changed. */
+ * follows them. 0 when no line changed or the first changed one begins a verse, as in
+ * line_after_edit of lm/contract.py. */
 export function lineAfterEdit(old, now) {
   const [before, after] = [old, now].map((text) => text.trim().split("\n").map((line) => line.trim()));
   if (before.join("\n") === after.join("\n")) return 0;
   let kept = 0;
   while (kept < Math.min(before.length, after.length) && before.at(-1 - kept) === after.at(-1 - kept)) kept++;
+  const changed = after.length - kept;
+  let first = 0;
+  while (first < Math.min(changed, before.length) && before[first] === after[first]) first++;
+  while (first < changed && !sung(after[first])) first++;
+  if (first < changed && !sung(after[first - 1])) return 0;
   const next = sungLines(after.join("\n")).find(([number]) => number > after.length - kept);
   return next ? next[0] : after.length + 1;
 }

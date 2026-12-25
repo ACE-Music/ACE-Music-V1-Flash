@@ -271,7 +271,9 @@ def music_id_count(ids: list[int], first: int, last: int, frames: int) -> int:
 def line_after_edit(old: str, new: str) -> int | None:
     """The number, from 1, of the line of ``new`` that follows its last changed line.
 
-    One more than there are lines when nothing follows, and None when no line changed.
+    One more than there are lines when nothing follows. None when no line changed, and when the
+    first changed one begins a verse: a model that has read what follows then plays on through the
+    break before the verse and leaves the new words out.
     """
     before, after = ([_strip_line_marks(line) for line in text.splitlines()] for text in (old, new))
     if before == after:
@@ -279,7 +281,14 @@ def line_after_edit(old: str, new: str) -> int | None:
     kept = 0
     while kept < min(len(before), len(after)) and before[-1 - kept] == after[-1 - kept]:
         kept += 1
-    return len(after) - kept + 1
+    changed = len(after) - kept
+    same = 0
+    while same < min(changed, len(before)) and before[same] == after[same]:
+        same += 1
+    first = next((i for i in range(same, changed) if not is_instrumental_lyric(after[i])), None)
+    if first is not None and (first == 0 or is_instrumental_lyric(after[first - 1])):
+        return None
+    return changed + 1
 
 
 def lyrics_around_section(lyrics: str, next_line: int) -> str:

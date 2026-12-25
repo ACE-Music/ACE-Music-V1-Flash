@@ -552,7 +552,7 @@ pub fn parser() -> Command {
         .subcommand(new_text(audio(client("replace", "Write part of a finished song again, insert music or cut a part out").arg(song(true)))
             .arg(text("from", "Start of the section in seconds").required(true).value_parser(value_parser!(f64)))
             .arg(text("to", "End of the section in seconds; the same as --from inserts music there").required(true).value_parser(value_parser!(f64)))
-            .arg(text("next-line", "Number of the lyrics line sung right after the section; default: the line after the changed words, 0 to not use it").value_parser(value_parser!(u32)))
+            .arg(text("next-line", "Number of the lyrics line sung right after the section; default: the line after the changed words, or 0 (not used) when they begin a verse").value_parser(value_parser!(u32)))
             .arg(text("length", "Seconds of new music; default: as long as the section, 0 cuts it out").value_parser(value_parser!(f64)))
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .arg(hissyfilter()))

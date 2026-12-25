@@ -1,7 +1,7 @@
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
-import {RegionPicker, snap,lineAfterEdit,sungLines} from "/editor.js";
+import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {Spin} from "/spin.js";
@@ -249,24 +249,28 @@ function showSection() {
     "cut-row":["rewrite","continue","insert","cut"],"until-row":["rewrite","cut"],"duration-row":["continue"],
   })) $(id).hidden=!modes.includes(mode);
   if(mode==="rewrite"&&!picked) $("edit-length").hidden=true;
+  // An insertion needs a length; a rewritten part keeps its own unless the options change it.
+  if(mode==="insert") $("edit-lyrics").before($("edit-length"));
+  else $("edit-next").before($("edit-length"));
   if(cpp) $("variation").hidden=true;
   showNextLine();
   const length=$("retake-length");
   length.max=Math.max(60,Math.ceil(until-from));
   if(!ownLength) length.value=mode==="rewrite"&&picked?Math.round(until-from):8;
   $("edit-length-value").textContent=t("edit.seconds",{n:mode==="rewrite"&&!ownLength&&picked?(until-from).toFixed(1):length.value});
-  const at=clock(from), span=`${clock(from)}–${clock(until)}`;
-  $("edit-hint").textContent=t(!finished&&mode!=="continue"?"edit.unfinished":cpp&&mode!=="continue"&&mode!=="vary"?"edit.cpp":`edit.hint.${mode}`)
-    +(needsEncoding(active)?" "+t("edit.upload"):"");
-  $("replace-section").textContent=mode==="insert"?t("edit.do.insert",{n:length.value,at})
-    :picked?t(`edit.do.${mode==="cut"?"cut":"rewrite"}`,{span}):t("edit.pick");
+  // The line under the waveform says what to do until something is chosen, then what is chosen.
+  const chosen=region?picked:point&&from>0;
+  const blocked=!finished&&mode!=="continue"?"edit.unfinished":cpp&&mode!=="continue"&&mode!=="vary"?"edit.cpp":"";
+  $("edit-hint").textContent=t(blocked||`edit.hint.${mode}`);
+  $("edit-hint").hidden=chosen&&!blocked;
+  $("edit-wave").hidden=mode==="vary";
+  $("replace-section").textContent=t(`edit.${mode}`);
   $("replace-section").disabled=!able||!finished||cpp||(region?!picked:!from);
-  $("retake").textContent=t("edit.do.continue",{at});
   $("retake").disabled=!able||!(player.frontier>0);
   $("rerender").disabled=!able||!finished;
   $("variation-value").textContent=`${$("variation-strength").value}%`;
-  $("edit-span").textContent=mode==="vary"?"":region?(picked?`${span} · ${t("edit.seconds",{n:(until-from).toFixed(1)})}`:""):at;
-  $("edit-listen").hidden=mode==="vary"||(region&&!picked);
+  $("edit-span").textContent=!chosen?"":region?`${clock(from)}–${clock(until)} · ${t("edit.seconds",{n:(until-from).toFixed(1)})}`:clock(from);
+  $("edit-span").hidden=$("edit-listen").hidden=!chosen;
   player.cut=mode==="vary"?0:from;
   player.until=region?until:0;
   player.draw();
@@ -288,7 +292,10 @@ $("edit-listen").onclick=()=>{
   playUntil=listenEnd();
   player.setPlaying(true).catch((e)=>error(e.message));
 };
-function editStatus(message) { $("edit-status").textContent=message?serverText(message):""; }
+function editStatus(message, working=false) {
+  $("edit-status").textContent=message?serverText(message):"";
+  $("edit-status").classList.toggle("working",working);
+}
 // Every edit goes through here. An uploaded song is encoded before its first one.
 async function editSong(payload) {
   const version=active;
@@ -2288,7 +2295,7 @@ $("rerender").onclick=()=>{
 async function encodeSong(version) {
   if(encoding.has(version.id)) return false;
   encoding.add(version.id);
-  editStatus(t("retake.encoding"));
+  editStatus(t("retake.encoding"),true);
   showSection();
   try {
     await api(`/api/sessions/${version.id}/encode`,{});

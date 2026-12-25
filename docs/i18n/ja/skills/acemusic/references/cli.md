@@ -764,7 +764,7 @@ Options:
       --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
       --from <from>                  Start of the section in seconds
       --to <to>                      End of the section in seconds; the same as --from inserts music there
-      --next-line <next-line>        Number of the lyrics line sung right after the section; default: the line after the changed words, 0 to not use it
+      --next-line <next-line>        Number of the lyrics line sung right after the section; default: the line after the changed words, or 0 (not used) when they begin a verse
       --length <length>              Seconds of new music; default: as long as the section, 0 cuts it out
       --seed <seed>                  New sampling seed
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)

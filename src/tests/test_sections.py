@@ -253,6 +253,12 @@ class SectionTests(unittest.TestCase):
         self.assertEqual(version.state["prefix"], [2, 3])
         self.assertIn("duration: 40", version.state["plan"])
         self.assertEqual(len(version.state["music_tokens"]), FRAMES)
+        # New words that begin a verse are sung only if the model has not read what follows.
+        first = old.replace("one", "new")
+        self.assertIsNone(self.version(seconds=12, until=20, lyrics=first).state["section"]["next_line"])
+        whole = old.replace("one\ntwo", "new\nwords")
+        self.assertIsNone(self.version(seconds=12, until=20, lyrics=whole).state["section"]["next_line"])
+        self.assertEqual(self.version(seconds=12, until=20, lyrics=first, next_line=3).state["section"]["next_line"], 3)
         # Without changed words the line has to be given.
         self.assertIsNone(self.version(seconds=12, until=20).state["section"]["next_line"])
         self.assertEqual(self.version(seconds=12, until=20, next_line=5).state["section"]["next_line"], 5)
