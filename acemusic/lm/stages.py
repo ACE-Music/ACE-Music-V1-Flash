@@ -18,7 +18,7 @@ from . import contract
 from ..host.encoding import utf8_streams
 from ..host.loading import WarmupTimer, model_load, report_model_loads
 from ..host.logging_setup import configure, get_logger
-from ..options import SAMPLING_DEFAULTS, score_metas
+from ..options import SAMPLING_DEFAULTS, metre_fraction, score_header, score_metas
 from ..host.triton_debug import install as install_triton_debug
 
 log = get_logger("lm")
@@ -281,6 +281,39 @@ def plan_following_score(plan, score, given):
     return None if followed == plan else followed
 
 
+# The voices every score declares between its tempo and its key.
+SCORE_VOICES = (
+    'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nV: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+)
+# Tokens to sample for the header lines the request leaves open, and how often to try.
+HEADER_TOKENS, HEADER_TRIES = 24, 4
+
+
+def score_opening(text, header):
+    """A score's first lines, with those in ``header`` (M, Q, K) as given and the others as written.
+
+    The model often writes the metre, tempo or key usual for the style, whatever the plan says,
+    and the notes follow the header. Returns the opening and whether it holds every given line;
+    while it does not, the model writes the next one.
+    """
+    written = {m[1]: m[0] for m in re.finditer(r"(?m)^([MLQ]):.*\n", text)}
+    left = set(header)
+    opening = "X:1\nT:\n"
+    for name in "MLQ":
+        if not left:
+            return opening, True
+        if name in header:
+            opening += f"{name}:{header[name]}\n"
+            left.remove(name)
+        elif name in written:
+            opening += written[name]
+        else:
+            return opening, False
+    if left:
+        opening += f"{SCORE_VOICES}K:{header['K']}\n"
+    return opening, True
+
+
 def completed_metadata(text, parse):
     """Preview only complete YAML fields from the private planning pass."""
     text = text.removeprefix("<think>")
@@ -519,6 +552,7 @@ class LMStages:
         if "abc_cut" in state:
             # Keep original model IDs. An ABC boundary may fall inside a text token.
             cut = state.pop("abc_cut")
+            state.pop("score_opening", None)
             tokens = state["ids"]
             left, right = 0, len(tokens)
             while left < right:
@@ -550,6 +584,10 @@ class LMStages:
                     given[key] = contract.plan_language_text(value)
                     continue
                 given[key] = str(int(value) if isinstance(value, float) and value.is_integer() else value)
+        # The plan holds the beats per bar; the score's header takes the whole fraction.
+        metre = metre_fraction(o.get("timesignature"))
+        if metre:
+            given["timesignature"] = str(metre[0])
         if o.get("duration"):
             given["duration"] = format(min(o["duration"], maximum), ".15g")
         preview = {}
@@ -615,6 +653,15 @@ class LMStages:
                     "stage {}: sampling at most {} tokens from {} in the prefix", stage, limit, len(state["prefix"])
                 )
                 guard = None
+                if state.get("score_opening"):
+                    # The request's metre, tempo and key stand in the score as they do in the plan.
+                    opening, ready = score_opening(self.decode(state["ids"]), score_header(o))
+                    state["ids"] = self.encode(opening)
+                    state["score_opening"] = 0 if ready else state["score_opening"] - 1
+                    if state["score_opening"]:
+                        limit = len(state["ids"]) + HEADER_TOKENS
+                    emit("abc_prefix", text=opening)
+                    emit("checkpoint", state=state)
                 if stage == "music":
                     guard = RepeatGuard(
                         cancel,
@@ -670,6 +717,8 @@ class LMStages:
                     continue
                 if guard is not None:
                     guard.flush(stage)
+                if state.get("score_opening"):
+                    continue
                 ended = perf_counter()
                 # Capture the LM's own clock. The coordinator may still be rendering audio
                 # when it reads this packet, especially when several songs share a worker.
@@ -787,6 +836,8 @@ class LMStages:
                     next_stage = "abc" if o["abc"] else "music"
                     suffix = "\n<abc>\n" if o["abc"] else "\n\n"
                     state.update(stage=next_stage, prefix=self.encode(later_chat + plan + suffix), ids=[])
+                    if o["abc"] and score_header(o):
+                        state["score_opening"] = HEADER_TRIES
                 elif stage == "abc":
                     score = self.decode(state["ids"])
                     if stop == "</abc>" and "</abc>" in score and not score.endswith("</abc>"):

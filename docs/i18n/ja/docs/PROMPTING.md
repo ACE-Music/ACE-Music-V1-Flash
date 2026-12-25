@@ -142,7 +142,7 @@ Hey hey hey hey
 | 長さ | `--duration 180`（秒、最大 600） | `duration`、`max_duration` |
 | テンポ | | `bpm` |
 | 調 | | `keyscale`。`"B♭ major"` や `"F# minor"` のように書きます |
-| 拍子 | | `timesignature`。1 小節の拍数（`3`、`4`、`6`） |
+| 拍子 | | `timesignature`。`3/4`、`6/8`、または 1 小節の拍数だけ（`3`、`4`、`6`） |
 | 楽譜を先に生成 | `--abc` | `abc: true` |
 | 楽譜に従う | `--score song.abc` | `score` |
 | シード | `--seed 42` | `seed` |

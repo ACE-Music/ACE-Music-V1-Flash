@@ -142,7 +142,7 @@ Hey hey hey hey
 | 时长 | `--duration 180`（秒，最多 600） | `duration`、`max_duration` |
 | 速度 | | `bpm` |
 | 调性 | | `keyscale`，写成 `"B♭ major"` 或 `"F# minor"` |
-| 拍号 | | `timesignature`，每小节拍数（`3`、`4`、`6`） |
+| 拍号 | | `timesignature`：`3/4`、`6/8`，或只写每小节拍数（`3`、`4`、`6`） |
 | 先写乐谱 | `--abc` | `abc: true` |
 | 按乐谱生成 | `--score song.abc` | `score` |
 | 种子 | `--seed 42` | `seed` |

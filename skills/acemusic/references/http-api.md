@@ -67,7 +67,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `score_octaves` | −2 to 2: moves the vocal line of `score` by octaves before following it |
 | `score_semitones` | −12 to 12: moves the whole `score` to another key before following it |
 | `reference_id` | ACE-Step 1.5 only. Full ID of a completed library recording with audio |
-| `bpm`, `keyscale`, `timesignature` | Replace the plan's values (`keyscale` like `B♭ major`, `timesignature` the beats per bar) |
+| `bpm`, `keyscale`, `timesignature` | Replace the plan's values (`keyscale` like `B♭ major`, `timesignature` like `3/4`, or the beats per bar), and in the header of the score the model writes |
 | `language` | The plan's vocal language, one code such as `en` |
 | `plan_caption` | Replaces the plan's description (up to 2048 characters); the music tokens and the DiT follow it. Placeholders (`N/A`) and model markers are refused. |
 | `plan_caption_prompt` | `true`: the stages after the plan read `plan_caption` in place of `caption`. Needs `plan_caption`; description, lyrics and headings must fit 4096 characters. Default `false`. |

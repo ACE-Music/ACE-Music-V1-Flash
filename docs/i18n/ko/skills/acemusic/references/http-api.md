@@ -77,7 +77,7 @@
 | `score_octaves` | −2~2: `score`의 보컬 성부를 옥타브 단위로 옮긴 뒤 그 악보를 따릅니다 |
 | `score_semitones` | −12~12: `score` 전체를 다른 조로 옮긴 뒤 그 악보를 따릅니다 |
 | `reference_id` | ACE-Step 1.5 전용입니다. 오디오가 있는 완성된 라이브러리 녹음의 전체 ID입니다 |
-| `bpm`, `keyscale`, `timesignature` | 계획의 해당 값을 덮어씁니다(`keyscale`은 `B♭ major` 같은 값이며, `timesignature`는 마디당 박 수입니다). |
+| `bpm`, `keyscale`, `timesignature` | 계획의 해당 값을 덮어씁니다(`keyscale`은 `B♭ major` 같은 값이며, `timesignature`는 `3/4` 같은 값 또는 마디당 박 수입니다). 모델이 쓰는 악보의 헤더도 같은 값입니다. |
 | `language` | 계획의 보컬 언어입니다. `en` 같은 코드 하나를 지정합니다 |
 | `plan_caption` | 계획의 설명을 대신합니다(최대 2048자). 음악 토큰과 DiT가 이 설명을 따릅니다. 자리 표시자(`N/A`)와 모델 표시는 거부됩니다. |
 | `plan_caption_prompt` | `true`: 계획 이후의 단계가 `caption` 대신 `plan_caption`을 읽습니다. `plan_caption`이 필요하며, 설명과 가사, 그 제목을 합쳐 4096자 이내여야 합니다. 기본값은 `false`입니다. |
