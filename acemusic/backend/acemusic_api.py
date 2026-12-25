@@ -180,6 +180,10 @@ def two_voices(score):
             if stripped:
                 prelude.append(stripped)
             continue
+        # X: and T: come before the metre in a normal file. They are not notes, and they
+        # must not hide an M: or L: when the key line is missing.
+        if not tune and re.match(r"[A-Za-z]:", stripped) and not stripped.startswith("P:"):
+            continue
         tune.append(line)
     if prelude:
         header = f"{header}\n" + "\n".join(prelude)

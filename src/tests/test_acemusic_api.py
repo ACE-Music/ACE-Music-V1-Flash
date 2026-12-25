@@ -137,6 +137,10 @@ class ApiTest(unittest.TestCase):
         self.assertIn("K:C\n", bare)
         self.assertIn("V: Vocal\nCDEF GABc|\n", bare)
         self.assertIn("V: Ins\nZ1|\n", bare)
+        filed = online.two_voices("X:1\nT:Waltz\nM:3/4\nL:1/8\nCDEF|")
+        self.assertIn("M:3/4\nL:1/8\n", filed)
+        self.assertIn("K:C\n", filed)
+        self.assertIn("V: Vocal\nCDEF|\n", filed)
         # L: and Q: after the key are the unit the notes were written in, not the 1/8 default.
         timed = online.two_voices("X:1\nM:4/4\nK:C\nL:1/16\nQ:1/4=90\nC16|")
         self.assertIn("L:1/16\nQ:1/4=90\nV: Vocal\nV: Ins\nK:C\n", timed)
