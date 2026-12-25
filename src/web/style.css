@@ -492,7 +492,8 @@ button svg { pointer-events:none }
 .song-source { display:inline-flex; align-items:center; gap:5px; color:#bdbdbd; font-weight:500; overflow-wrap:anywhere }
 .song-source::before { content:""; flex:none; width:1.25em; height:1.25em; border-radius:4px; background:center / cover no-repeat }
 .song-source[data-model=flash]::before { background-image:url(/logo.jpg) }
-.song-source[data-model=acemusic-api]::before { background-image:url(/acemusic-api.png) }
+.song-source[data-model=acemusic-api]::before { background-image:url(/v1.webp) }
+.song-source[data-api="acemusic1.1-preview"]::before { background-image:url(/v1.1.webp) }
 .song-source[data-model=yue2]::before { background:#fff0e1 url(/yue-mark.svg) center / 82% no-repeat }
 .song-source[data-model^="ace-step-"]::before { background-image:url(/ace-step.png) }
 .song-source[data-model="ace-step-1.0"]::before { filter:invert(1) }

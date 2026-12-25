@@ -55,7 +55,7 @@ function go(step) {
 
 // The version the texts below describe. A release with nothing to show leaves them as they
 // are, and its first start then goes straight on.
-const NEWS = { version: '0.4.0', items: ['spin', 'video', 'artwork', 'archive'] };
+const NEWS = { version: '0.4.1', items: ['online', 'edit', 'upload', 'step15'] };
 let news = null;
 
 /** The version to introduce: only after an update, never on a first setup or a second start. */

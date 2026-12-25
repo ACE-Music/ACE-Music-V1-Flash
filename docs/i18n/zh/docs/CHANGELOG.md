@@ -10,6 +10,8 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 
 ## 未发布
 
+## 0.4.1
+
 - **在线使用 ACE Music V1 和 V1.1 Preview。** [ACE Music API](APP.md#songs-made-online) 用你自己的 API Key 运行这两个模型，电脑上不需要模型，也不需要显卡。在 **设置** › **Provider** 填写 Key，再从模型菜单选择模型。歌曲边生成边播放，和其他歌一样存进曲库。Spin 也能用，而且会控制花费。命令行用 `acemusic service start --model acemusic-api`。电脑上没有模型时，页面和安装向导会直接引导到这里；通过 `acemusic mcp` 连接的助手会先征得同意再下单。每首歌都计入你的 Key。
 - 下载和 `acemusic export` 可以把一首歌或一条分轨存成 Ogg Vorbis（`.ogg`）。和 FLAC、MP3、WAV、M4A、Opus 一样，是 48 kHz 立体声。
 - 上传的歌曲可以续写和重新渲染。可选的音频编码器（`acemusic setup --audio-encoder`）通过 `acemusic encode` 或在页面上第一次编辑时把上传的歌曲转换成潜变量和音乐 token。`acemusic rerender` 用已有 token 重新生成歌曲的音频。编码器支持 PyTorch 和 MLX。见 [翻唱](COVER.md)。
@@ -21,6 +23,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - ACE-Step 1.5 流式生成的歌会按顺序唱歌词了。以前每个窗口只给 DiT 当前这一段的音乐码，却带着整首歌词，后面的词会被提前唱出来。现在每个窗口都作为整首歌的一部分来生成。
 - 在使用 4-bit 权重的 Mac 上（4B 语言模型，内存小于 24 GB），ACE-Step 1.5 重新会按描述和歌词生成：语言模型的前六层保持 8-bit，多占 0.3 GB 内存。
 - 带乐谱生成时，Flash 会遵守你填写的拍号、速度和调性：它们现在同时写进构思和乐谱头。以前只写进构思，乐谱仍可能用该风格常见的拍号、速度或调性。
+- 其他修复：把导出的 `.opus` 文件拖进页面时，会当作音频上传。桌面应用保存 M4A、Opus 和 Ogg 时，和其他格式一样先问保存位置再生成文件。试听剪辑处的原曲时，跟随播放器的音量和静音。生成参数无法导出的版本，导出按钮会停用并说明原因。Studio 为长歌划分段落时，占用的内存大幅减少。
 
 ## 0.4.0
 
