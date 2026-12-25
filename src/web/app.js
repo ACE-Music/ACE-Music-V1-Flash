@@ -2675,6 +2675,7 @@ async function openTaskModels(requested,preview) {
       row.dir="ltr";
       const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
       if(logo) row.append(logo.cloneNode());
+      else if(online) row.append(Object.assign(new Image(),{src:"/acemusic-api.png",alt:""}));
       row.append(choice.model==="audiocpp"?generationModel(choice).label:online?switchLabel(choice).replace(/ API$/,""):switchLabel(choice));
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
         row.setAttribute("aria-current","true");

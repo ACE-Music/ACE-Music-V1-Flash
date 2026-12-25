@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 62] = [
+const STATIC_PATHS: [&str; 63] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -63,6 +63,7 @@ const STATIC_PATHS: [&str; 62] = [
     "/model-picker.css",
     "/ace-step.png",
     "/yue-mark.svg",
+    "/acemusic-api.png",
     "/logo.jpg",
 ];
 
@@ -332,6 +333,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/yue-mark.svg" => (
             "image/svg+xml",
             include_bytes!("../../../../desktop/launcher/yue-mark.svg"),
+        ),
+        "/acemusic-api.png" => (
+            "image/png",
+            include_bytes!("../../../../desktop/launcher/acemusic-api.png"),
         ),
         "/logo.jpg" => ("image/jpeg", include_bytes!("../../../../web/logo.jpg")),
         _ => return None,
