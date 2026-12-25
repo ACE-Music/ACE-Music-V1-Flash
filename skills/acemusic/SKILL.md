@@ -33,7 +33,7 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - The description is style, instruments, mood, voice and tempo. Lyrics use section tags such as `[Verse]`, `[Chorus]`, `[Bridge]`; leave them out for an instrumental.
 - `--duration` sets the target in seconds. Values over 600 use 600. Without it the model chooses. The model may end a song a little earlier than asked.
-- `-o` sets the file and its format (`.flac`, `.mp3`, `.wav`, `.m4a` for AAC, `.opus`). Without `-o`, a redirected standard output receives the audio itself (`acemusic run "…" > song.flac`); on a terminal the file is named after the song.
+- `-o` sets the file and its format (`.flac`, `.mp3`, `.wav`, `.m4a` for AAC, `.opus`, `.ogg` for Vorbis). Without `-o`, a redirected standard output receives the audio itself (`acemusic run "…" > song.flac`); on a terminal the file is named after the song.
 - Short of ideas, or the user wants a demo: `acemusic examples` lists 200 example prompts (`--language ja`, `--style jazz`), and `acemusic run --example 042 -o demo.flac` uses one; a description or lyrics given as well replace the example's.
 - Prompts the user keeps: `acemusic prompt save "description" --lyrics-file words.txt --name "…"` saves one (the page's prompt library shows it too), `acemusic examples --mine` lists them, `acemusic run --example m1a2b3c` uses one, `acemusic prompt rm m1a2b3c` deletes it.
 - `--seed N` sets the sampling seed. Reproduction also depends on model weights, backend, precision and concurrency; a concurrent group does not reproduce each song's standalone token sequence. `--abc` writes a musical score (ABC notation) before the music.

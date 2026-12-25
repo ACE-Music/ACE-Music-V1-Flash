@@ -58,7 +58,7 @@ acemusic run "warm indie folk, fingerpicked guitar, soft female vocal" -o folk.f
 | オーディオの出力先 | コマンド |
 | --- | --- |
 | ファイル | `acemusic run "…" -o song.flac` |
-| 別の形式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`、または `--format mp3` |
+| 別の形式 | `-o song.mp3`、`-o song.wav`、`-o song.m4a`（AAC）、`-o song.opus`、`-o song.ogg`（Vorbis）、または `--format mp3` |
 | パイプまたはリダイレクト | `acemusic run "…" > song.flac`、または `-o -` |
 | 現在のフォルダー | ターミナルで `-o` を付けずに `run` を実行すると、曲はタイトルを名前にした FLAC ファイルとして保存されます。 |
 
@@ -184,7 +184,7 @@ acemusic export 71e7e6b0 -o song.mp3
 acemusic export 71e7e6b0 --format wav > song.wav
 ```
 
-`export` は、ライブラリの曲を FLAC、MP3、WAV、AAC（`.m4a`）、Opus 形式で保存します。オーディオは 48 kHz ステレオで、ラウドネスは −16 LUFS にそろえられます。形式はファイルの拡張子で決まり、`--format` を指定した場合はそちらが優先されます。AAC には FFmpeg が必要です（Mac では不要）。生成を停止した曲も書き出せます。その場合、ファイルには生成済みの内容が保存されます。
+`export` は、ライブラリの曲を FLAC、MP3、WAV、AAC（`.m4a`）、Opus、Ogg Vorbis（`.ogg`）形式で保存します。オーディオは 48 kHz ステレオで、ラウドネスは −16 LUFS にそろえられます。形式はファイルの拡張子で決まり、`--format` を指定した場合はそちらが優先されます。AAC には FFmpeg が必要です（Mac では不要）。生成を停止した曲も書き出せます。その場合、ファイルには生成済みの内容が保存されます。
 
 <a id="scores"></a>
 

@@ -17,11 +17,8 @@ from ..whole_song import WholeSong, assignment, audio_options
 from .. import step15
 
 MODEL = "ace-step-1.5"
-# How often a song that got stuck is written again. The release's temperature of 0.85 keeps
-# the LM in the loop it fell into; at 1.0 it leaves. Measured on the 4B LM with 10 songs that
-# stayed stuck: 6 of 10 got stuck again from the start at 0.85, none at 1.0.
+# How often a song that got stuck is written again, each time with another seed.
 REPEAT_RETRIES = 4
-RETRY_SAMPLING = dict(step15.LM_SAMPLING, temperature=1.0)
 
 
 def normalize(values, lm, dit, root=None, *, vae="official"):
@@ -71,6 +68,10 @@ class StepStream(LiveCodes):
     def __init__(self, session, pipe, params):
         super().__init__(session, session.state["metadata"]["duration"] * step15.RATE)
         request = dict(decode_request(session), seed=session.options["seed"])
+        if session.timeline.committed:
+            # Audio already sent was made without the codes after its window. Make those
+            # windows the same way again, or the rest would not continue it.
+            request.pop("codes", None)
         decoder_class = getattr(pipe, "decoder_class", Decoder)
         decoder = decoder_class(pipe, params, request, session.cancelled.is_set, progress=session.dit_progress)
         self.windows = CodeStream(self.total, StepTimeline(), decoder, self.packet)
@@ -163,9 +164,9 @@ class StepPipeline(WholeSong):
     def load_lm(self, args=None):
         with report_model_loads(self.on_load, self.backend), model_load("Language model", self.path):
             if self.backend == "mlx":
-                from ..mlx.weights import Qwen
+                from .mlx import CodeModel
 
-                self.lm = Qwen(self.path, self.bits)
+                self.lm = CodeModel(self.path, self.bits)
                 return
             if self.backend != "vllm":
                 self.lm = step15.load_lm(self.path, self.lm_device)
@@ -248,7 +249,8 @@ class StepPipeline(WholeSong):
     def sample_codes(self, session, prompt, live):
         """Sample the song's codes. When they get stuck, go back and write on, or start over.
 
-        A streamed song has already played the codes it would take back, so it keeps them.
+        A streamed song has already played the codes it would take back, so it keeps
+        them.
         """
         total = session.state["metadata"]["duration"] * step15.RATE
         kept = []
@@ -266,7 +268,6 @@ class StepPipeline(WholeSong):
                     model=self.lm,
                     streamer=music,
                     cancelled=session.cancelled.is_set,
-                    settings=RETRY_SAMPLING if attempt else step15.LM_SAMPLING,
                 )
             except Repeats as stuck:
                 # Go back 40 seconds first. If that was not enough, the start leads there too.

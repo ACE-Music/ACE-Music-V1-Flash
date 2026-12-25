@@ -321,7 +321,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 
 ## 오디오 가져오기
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg`
 
 곡을 48 kHz 스테레오 파일로 반환하며, 라우드니스를 −16 LUFS로 맞춥니다. 완료된 곡뿐 아니라 일시 중지되거나 중지된 곡도 지금까지 생성된 오디오를 가져올 수 있습니다. 아직 오디오가 없는 곡은 400으로 응답합니다. `/m4a`는 AAC이며 FFmpeg가 필요하지만 Mac에서는 없어도 됩니다.
 
@@ -331,7 +331,7 @@ curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 
 ### `GET /api/export/formats`
 
-이 컴퓨터에서 쓸 수 있는 다운로드 형식입니다. `formats` 목록의 각 항목에는 `id`(`flac`, `mp3`, `wav`, `m4a`, `opus`), `media`(콘텐츠 유형), `available`, `reason`이 있습니다. `reason`은 `available`이 `false`일 때 무엇이 없는지 알려 주며, 그 밖에는 `null`입니다.
+이 컴퓨터에서 쓸 수 있는 다운로드 형식입니다. `formats` 목록의 각 항목에는 `id`(`flac`, `mp3`, `wav`, `m4a`, `opus`, `ogg`), `media`(콘텐츠 유형), `available`, `reason`이 있습니다. `reason`은 `available`이 `false`일 때 무엇이 없는지 알려 주며, 그 밖에는 `null`입니다.
 
 ### `POST /api/archives` 및 `GET /api/archives/{name}`
 
@@ -482,7 +482,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | 요청 | 기능 |
 | --- | --- |
 | `GET …/stems/{name}.opus` | 저장된 트랙. `scale`로 저장된 Opus |
-| `GET …/stems/{name}/audio.{format}` | 곡의 레벨로 되돌린 트랙을 다운로드 형식으로 반환합니다: `flac`, `mp3`, `wav`, `m4a`(AAC), `opus` |
+| `GET …/stems/{name}/audio.{format}` | 곡의 레벨로 되돌린 트랙을 다운로드 형식으로 반환합니다: `flac`, `mp3`, `wav`, `m4a`(AAC), `opus`, `ogg`(Vorbis) |
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | `tools.midi`의 audio.cpp 모델로 트랙을 MIDI로 채보합니다. `{name}`이 `mix`면 곡 전체를 채보합니다. 실행 중 상태를 반환하므로 `job.status`가 바뀔 때까지 GET을 폴링하세요 |
 | `GET …/stems/{name}/notes` | 보관된 채보 결과: `model`, `family`, `license`, `seconds`, `parts`(`name`, `program`, `drums`, 초 단위 `[start, end, MIDI pitch, velocity]`인 `notes`) |
 | `GET …/stems/{name}/notes.mid` | 같은 채보 결과의 표준 MIDI 파일 |

@@ -41,7 +41,7 @@ acemusic run "warm indie folk, fingerpicked acoustic guitar, soft female vocal, 
 
 - 説明には、スタイル、楽器、ムード、歌声、テンポを指定します。歌詞には `[Verse]`、`[Chorus]`、`[Bridge]` などのセクションタグを使います。インストゥルメンタルの場合は歌詞を省略します。
 - `--duration` は目標の長さを秒単位で指定します。600 を超える値は 600 として扱われます。省略するとモデルが長さを決めます。指定した長さより少し早く曲が終わることもあります。
-- `-o` は出力ファイルと形式（`.flac`、`.mp3`、`.wav`、AAC の `.m4a`、`.opus`）を指定します。`-o` を省略して標準出力をリダイレクトすると、オーディオそのものを出力します（`acemusic run "…" > song.flac`）。標準出力がターミナルの場合は、曲名をファイル名にして保存します。
+- `-o` は出力ファイルと形式（`.flac`、`.mp3`、`.wav`、AAC の `.m4a`、`.opus`、Vorbis の `.ogg`）を指定します。`-o` を省略して標準出力をリダイレクトすると、オーディオそのものを出力します（`acemusic run "…" > song.flac`）。標準出力がターミナルの場合は、曲名をファイル名にして保存します。
 - アイデアが浮かばない場合や、ユーザーがデモを希望する場合は、`acemusic examples` で 200 件のサンプルプロンプトを一覧表示できます（`--language ja`、`--style jazz`）。`acemusic run --example 042 -o demo.flac` でそのうちの 1 つを使えます。説明や歌詞も指定すると、サンプルの説明や歌詞を置き換えます。
 - ユーザーが残しておきたいプロンプトは、`acemusic prompt save "description" --lyrics-file words.txt --name "…"` で保存します（Web ページのプロンプトライブラリにも表示されます）。`acemusic examples --mine` で一覧表示し、`acemusic run --example m1a2b3c` で使い、`acemusic prompt rm m1a2b3c` で削除します。
 - `--seed N` はサンプリングのシードを指定します。再現性はモデルの重み、バックエンド、精度、同時実行数にも依存します。同時生成したグループでは、各曲を単独で生成したときと同じトークン列は再現されません。`--abc` は音楽の生成前に楽譜（ABC 記譜法）を生成します。

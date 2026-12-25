@@ -323,7 +323,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 
 ## 获取音频
 
-### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`
+### `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg`
 
 以文件形式获取歌曲：48 kHz 立体声，响度统一到 −16 LUFS。适用于已完成、已暂停或已停止的歌曲；后两种情况返回已生成的部分。歌曲尚无音频时，返回状态码 400。`/m4a` 为 AAC 格式，除 Mac 外需要 FFmpeg。
 
@@ -333,7 +333,7 @@ curl -s $ACE/api/sessions/$ID/mp3 -o song.mp3
 
 ### `GET /api/export/formats`
 
-返回这台电脑支持的下载格式：`formats` 是一个列表，每项包含 `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`）、`media`（内容类型）、`available` 和 `reason`；`available` 为 `false` 时，`reason` 说明缺少什么，否则为 `null`。
+返回这台电脑支持的下载格式：`formats` 是一个列表，每项包含 `id`（`flac`、`mp3`、`wav`、`m4a`、`opus`、`ogg`）、`media`（内容类型）、`available` 和 `reason`；`available` 为 `false` 时，`reason` 说明缺少什么，否则为 `null`。
 
 <a id="post-apiarchives-and-get-apiarchivesname"></a>
 
@@ -486,7 +486,7 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | 请求 | 作用 |
 | --- | --- |
 | `GET …/stems/{name}.opus` | 保存的轨，按 `scale` 保存的 Opus |
-| `GET …/stems/{name}/audio.{format}` | 按歌曲的电平、以下载格式返回该轨：`flac`、`mp3`、`wav`、`m4a`（AAC）或 `opus` |
+| `GET …/stems/{name}/audio.{format}` | 按歌曲的电平、以下载格式返回该轨：`flac`、`mp3`、`wav`、`m4a`（AAC）、`opus` 或 `ogg`（Vorbis） |
 | `POST …/stems/{name}/notes` `{"model": "rosvot"}` | 用 `tools.midi` 中的 audio.cpp 模型把该轨识别为 MIDI。`{name}` 为 `mix` 时识别整首歌。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
 | `GET …/stems/{name}/notes` | 保存的识别结果：`model`、`family`、`license`、`seconds`、`parts`（`name`、`program`、`drums`，以及 `notes`，格式为 `[start, end, MIDI pitch, velocity]`，时间单位为秒） |
 | `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |

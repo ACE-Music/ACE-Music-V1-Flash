@@ -1,5 +1,6 @@
 """Exercise the 5 Hz -> 25 Hz boundary without downloading or loading a model."""
 
+import importlib.util
 from queue import SimpleQueue
 import sys
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ import numpy as np
 
 from acemusic.timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME
 from acemusic.backend.step15 import FORMAT, RATE, sample, stream_vllm
+from acemusic.backend.step15.streaming import Decoder
 from src.tools.dev.step15_stream import FRAMES_PER_CODE, StepTimeline, live_codes, parse_request, stream
 from src.tools.dev.step15_stream_lm import MusicEvents
 
@@ -58,7 +60,7 @@ class StepStreamTest(unittest.TestCase):
                 self.assertEqual(timeline.committed, count * SAMPLE_RATE // RATE)
                 self.assertEqual(len(timeline.pending), 0)
                 if count == 160:
-                    self.assertEqual([n / SAMPLE_RATE for n in offsets], [4, 8, 8, 12])
+                    self.assertEqual([n / SAMPLE_RATE for n in offsets], [4, 10, 18])
 
     def test_different_suffix_cannot_change_first_packet(self):
         def first(suffix):
@@ -74,20 +76,80 @@ class StepStreamTest(unittest.TestCase):
 
         np.testing.assert_array_equal(first(2), first(222))
 
-    def test_bounded_history_does_not_extend_the_vae_or_republish(self):
+    def test_windows_double_and_do_not_extend_the_vae_or_republish(self):
         windows = []
 
         def publish(window, start, pcm):
             span = window.start // FRAME_RATE, window.end // FRAME_RATE
             windows.append((*span, start // SAMPLE_RATE, len(pcm) // SAMPLE_RATE))
-            self.assertLessEqual(window.end - window.start, 80 * FRAME_RATE)
-            self.assertLessEqual(window.end - window.start - window.skip, 28 * FRAME_RATE)
+            # The VAE gets the retained overlap and the new frames, not the DiT's history.
+            self.assertLessEqual(window.overlap - window.skip, 8 * FRAME_RATE)
+            # Everything that is made again is still unpublished.
+            self.assertLessEqual(window.redo, window.hold)
 
-        stream(range(500), 500, StepTimeline(), self.render, publish)
+        stream(range(1000), 1000, StepTimeline(), self.render, publish)
         self.assertEqual(
             windows,
-            [(0, 14, 0, 6), (0, 34, 6, 20), (0, 54, 26, 20), (0, 74, 46, 20), (14, 94, 66, 20), (34, 100, 86, 14)],
+            [(0, 14, 0, 6), (0, 34, 6, 20), (0, 68, 26, 34), (0, 136, 60, 68), (0, 200, 128, 72)],
         )
+
+    def decoder(self, request, calls):
+        """The PyTorch decoder around a pipeline that returns its input codes as the latent."""
+        import torch
+
+        class Pipe:
+            condition_encoder = SimpleNamespace(silence_latent=torch.full((1, 15000, 64), -1.0))
+            transformer = SimpleNamespace(dtype=torch.float32, device=torch.device("cpu"))
+            vae = None
+
+            def prepare_latents(self, batch, seconds, dtype, device, generator):
+                return torch.zeros(batch, seconds * FRAME_RATE, 64)
+
+            def prepare_src_latents(self, codes):
+                values = torch.tensor(codes, dtype=torch.float32).repeat_interleave(FRAMES_PER_CODE)
+                return values[None, :, None].expand(1, -1, 64), len(values)
+
+        def diffusion(pipe, params, callback, *, codes, latents, output_type):
+            source, frames = pipe.prepare_src_latents(codes)
+            calls.append(source[0, :, 0])
+            self.assertEqual(latents.shape, source.shape)
+            state = callback(pipe, 0, 0, dict(latents=source.clone()))["latents"]
+            return SimpleNamespace(audios=state)
+
+        patches = [
+            patch("acemusic.backend.step15.streaming.run_diffusion", side_effect=diffusion),
+            patch("acemusic.backend.step15.audio_conditions", side_effect=lambda data, codes: dict(codes=codes)),
+            patch(
+                "acemusic.backend.step15.streaming.decode_latents",
+                side_effect=lambda vae, z, cancelled: np.zeros((z.shape[1] * SAMPLES_PER_FRAME, 2), np.float32),
+            ),
+        ]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        return Decoder(Pipe(), dict(num_inference_steps=1), dict(request, seed=1))
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "requires PyTorch")
+    def test_every_window_is_made_at_the_length_of_the_song(self):
+        codes = list(range(1, 201))
+        request = dict(metadata=dict(duration=40))
+        calls = []
+        stream(codes, 200, StepTimeline(), self.decoder(request, calls), lambda *args: None)
+        # The text holds all lyrics and the song's length, so the DiT always gets that length.
+        self.assertEqual([len(source) for source in calls], [1000] * 3)
+        for source, seconds in zip(calls, (14, 34, 40)):
+            known = seconds * FRAME_RATE
+            self.assertEqual(source[:known:FRAMES_PER_CODE].tolist(), codes[: seconds * RATE])
+            self.assertTrue((source[known:] == -1).all())
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "requires PyTorch")
+    def test_codes_that_are_already_known_are_used_after_the_window(self):
+        codes = list(range(1, 201))
+        calls = []
+        decoder = self.decoder(dict(metadata=dict(duration=40), codes=codes), calls)
+        stream(codes, 200, StepTimeline(), decoder, lambda *args: None)
+        for source in calls:
+            self.assertEqual(source[::FRAMES_PER_CODE].tolist(), codes)
 
     def test_worker_protocol_excludes_prompt_and_preserves_order(self):
         worker = Mock()

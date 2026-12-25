@@ -92,7 +92,7 @@
 | 요청 | 응답 |
 | --- | --- |
 | `GET /api/sessions/{id}` | `{"id", "status", "options", "song": {"title", "rating", "workspace", "cover"}}` |
-| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus` | 라우드니스를 −16 LUFS로 맞춘 48 kHz 스테레오 오디오 파일입니다. `/m4a`(AAC)에는 Mac을 제외하고 FFmpeg가 필요합니다 |
+| `GET /api/sessions/{id}/flac`, `/mp3`, `/wav`, `/m4a`, `/opus`, `/ogg` | 라우드니스를 −16 LUFS로 맞춘 48 kHz 스테레오 오디오 파일입니다. `/m4a`(AAC)에는 Mac을 제외하고 FFmpeg가 필요합니다 |
 | `GET /api/export/formats` | `formats`: `id`, `media`, `available`, 사용할 수 없는 형식이면 그 이유인 `reason` |
 | `GET /api/sessions/{id}/pcm?start=S&end=E` | S부터 E까지의 원시 샘플(최대 32초)입니다. float32 리틀 엔디언 형식이며, 스테레오 샘플이 인터리브되어 있습니다. |
 | `POST /api/sessions/{id}/pause`, `/stop`, `/resume` `{}` | 곡의 새 상태 |
@@ -178,7 +178,7 @@
 | `POST /api/sessions/{id}/stems` `{"model": ID}` | 분리를 시작하고 실행 중 상태를 반환합니다. 설치된 모델이 정확히 하나면 `model`을 생략할 수 있습니다. `status`가 `running`이 아닐 때까지 GET을 폴링합니다 |
 | `POST /api/sessions/{id}/stems/cancel` `{}` | 분리나 트랙 작업이 실행 중이었으면 `{"cancelled": true}` |
 | `GET /api/sessions/{id}/stems/{name}.opus` | 트랙 하나. `scale`로 저장된 48 kHz 스테레오 Opus |
-| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 곡의 레벨로 되돌린 트랙 하나. `flac`, `mp3`, `wav`, `m4a`, `opus` |
+| `GET /api/sessions/{id}/stems/{name}/audio.{format}` | 곡의 레벨로 되돌린 트랙 하나. `flac`, `mp3`, `wav`, `m4a`, `opus`, `ogg` |
 | `POST /api/sessions/{id}/stems/{name}/notes` `{"model": ID}` | `tools.midi`의 모델로 트랙(`mix`: 곡 전체)을 MIDI로 채보합니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다 |
 | `GET /api/sessions/{id}/stems/{name}/notes` | `model`, `family`, `license`, `seconds`, `parts`(`name`, `program`, `drums`, 초 단위 `[start, end, pitch, velocity]`인 `notes`) |
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 채보 결과의 MIDI 파일 |
