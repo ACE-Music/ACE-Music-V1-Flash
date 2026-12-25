@@ -6,7 +6,7 @@ import {Score, inspectABC} from "/score.js";
 import {Studio} from "/studio.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
-import {applyStatic, language, languageNames, languages, serverText, setLanguage, t} from "/i18n.js";
+import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
@@ -77,6 +77,7 @@ let fault="";
 function error(message,retry) {
   const failed=Boolean(message)&&message===fault;
   fault="";
+  if(message && unloaded(message)) serviceLost();      // which takes this back when the service answers
   $("notice").textContent = message&&!failed ? serverText(message) : "";
   if(failed) showProblem(serverText(message),retry);
 }
@@ -608,7 +609,7 @@ async function serviceLost() {
   while(lost) {
     await new Promise((resolve)=>setTimeout(resolve,2000));
     const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
-    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); }
+    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); if($("settings-dialog").open && !$("settings-providers").hidden) providers.refresh(); }
   }
 }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
@@ -2645,7 +2646,8 @@ async function openTaskModels(requested,preview) {
     const task=choice=>choice.model==="audiocpp"?found.audiocpp.models[choice.audiocpp]:"music";
     const matching=choices.filter(choice=>task(choice)===requested);
     // Without a model on this computer there may still be those that run online.
-    if(!matching.some(choice=>!onlineModel(choice))) {
+    const bare=!matching.some(choice=>!onlineModel(choice));
+    if(bare) {
       status.textContent=matching.length?"":t("create.missing");
       // Setup belongs to the desktop client. In a browser, say where it is.
       $("task-setup-elsewhere").hidden=DESKTOP_CLIENT;
@@ -2671,8 +2673,7 @@ async function openTaskModels(requested,preview) {
       const row=document.createElement("button");
       row.type="button";
       row.dir="ltr";
-      const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img')
-        || (online && document.querySelector('input[name="generation-model"][value="flash"] + .model-face img'));
+      const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
       if(logo) row.append(logo.cloneNode());
       row.append(choice.model==="audiocpp"?generationModel(choice).label:online?switchLabel(choice).replace(/ API$/,""):switchLabel(choice));
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
@@ -2696,6 +2697,14 @@ async function openTaskModels(requested,preview) {
         row.onclick=()=>confirmSwitch(choice,launch);
       }
       list.append(row);
+    }
+    if(bare && matching.length) {
+      // The way back to this computer stands right above the button that adds a model.
+      const heading=document.createElement("h4"), note=document.createElement("p");
+      heading.textContent=t("create.local");
+      note.className="hint";
+      note.textContent=t("create.missing");
+      list.append(heading,note);
     }
   } catch (failure) {
     if (scan===modelScan) status.textContent=failure.status===404 ? t("settings.upstream") : serverText(failure.message);
@@ -2994,7 +3003,7 @@ function showModelReadiness(info) {
     row.querySelector("input").disabled=row.hidden;
   });
   $("wake-models").hidden=readiness!=="cold";
-  $("model-readiness").textContent=modelReady?parts.join(t("list.separator")):
+  $("model-readiness").textContent=modelReady?parts.join(t("list.separator"))||(onlineModel(info)?t("online.songs"):generationModel(info)?.label||""):
     t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note")+
     (readiness==="failed" && serviceLog ? " "+t("model.failed.log",{path:serviceLog}) : "");
   changeState(active?.status||"idle");
@@ -4086,7 +4095,7 @@ function showSettingsPane(name) {
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
   if(name==="assistants") assistants.refresh().catch(failure=>error(failure.message));
-  if(name==="providers") providers.refresh().catch(failure=>error(failure.message));
+  if(name==="providers") providers.refresh();
 }
 for(const tab of settingsTabs) {
   tab.onclick=()=>showSettingsPane(tab.dataset.settings);

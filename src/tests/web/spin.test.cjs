@@ -555,6 +555,28 @@ test('songs that cost money are begun late, are never thrown away, and end after
   } finally { spin.stop(); }
 });
 
+test('songs that cost money are not ordered while Spin is closed: it ends with the song that is on', async () => {
+  const { spin, page, saved, finish, settle } = await stream({ parts: [part('genre', 'pop')] });
+  page.paid = () => true;
+  await spin.begin(spin.mix);
+  finish('s1');
+  await spin.tick();
+  spin.view.hidden = true;
+  spin.heard('playing', 190, 200);
+  await spin.tick(); await settle();
+  assert.equal(saved.size, 1, 'closed: nothing is ordered');
+  spin.view.hidden = false;
+  await spin.tick(); await settle();
+  assert.equal(saved.size, 2, 'open again: it goes on');
+  finish('s2');
+  await spin.tick();
+  spin.view.hidden = true;
+  spin.heard('ended', 200, 200); await settle();
+  assert.equal(spin.current.id, 's2', 'what is ordered is still heard');
+  spin.heard('playing', 199, 200); spin.heard('ended', 200, 200); await settle();
+  assert.deepEqual([spin.on, saved.size], [false, 2]);
+});
+
 test('the picture hears the drums: hits on the beat, and the count falls in with them', async () => {
   const { Pulse } = await load('spin-swirl.mjs');
   const pulse = new Pulse(), width = 48000 / 2048, bins = new Uint8Array(1024), hits = [];

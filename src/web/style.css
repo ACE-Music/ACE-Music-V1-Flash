@@ -180,6 +180,7 @@ summary::-webkit-details-marker { display:none }
 #lora-remove { margin-inline-end:auto }
 #model-switcher { margin:-6px 0 18px }
 #installed-models { display:grid; gap:4px; max-height:224px; overflow:auto; border-radius:14px }
+#installed-models button:not(:has(img)) { padding-inline-start:14px; min-height:42px }
 #installed-models button { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 8px;
   height:auto; border-radius:12px; text-align:start; white-space:normal }
 #installed-models button:focus-visible { outline-offset:-2px }

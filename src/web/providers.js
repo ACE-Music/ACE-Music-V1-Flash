@@ -17,7 +17,15 @@ export class Providers {
   leave() { this.wanted = this.done = null; this.editing = ""; this.note = {}; $("providers-list").replaceChildren(); $("providers-songs").replaceChildren(); }
 
   async refresh() {
-    ({providers: this.list} = await this.ask("/api/pictures"));
+    try { ({providers: this.list} = await this.ask("/api/pictures")); }
+    catch (failure) {
+      // An empty page would not say why there is nothing to enter.
+      this.list = null;
+      for (const id of ["providers-music", "providers-video", "providers-list"]) $(id).hidden = true;
+      $("providers-wanted").hidden = false;
+      $("providers-wanted").textContent = serverText(failure.message);
+      return;
+    }
     // Without any key the recommended one is open already.
     const shown = this.shown();
     if (!this.editing && !shown.some(({key}) => key)) this.editing = (shown.find(({recommended}) => recommended) || (shown.length === 1 && shown[0]))?.id || "";

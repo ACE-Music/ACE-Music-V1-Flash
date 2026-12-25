@@ -735,6 +735,7 @@ const TEXT = {
     "create.tts_hint": "输入或粘贴朗读文稿",
     "create.sfx_hint": "描述你想要的声音",
     "create.missing": "尚未安装此类生成模型。",
+    "create.local": "在这台电脑上",
     "create.tone": "语气和表达方式",
     "task.music": "音乐",
     "task.tts": "语音合成",
@@ -2067,6 +2068,7 @@ const TEXT = {
     "create.tts_hint": "Write or paste your script",
     "create.sfx_hint": "Describe the sound you want",
     "create.missing": "No model installed for this task.",
+    "create.local": "On this computer",
     "create.tone": "Tone and delivery",
     "task.music": "Music",
     "task.tts": "Text to speech",
@@ -2800,7 +2802,10 @@ function pattern(template) {
   return patterns.get(template);
 }
 
+/** A part of the page could not be loaded: every browser words it its own way. */
+export const unloaded = (message) => /dynamically imported module|importing a module script failed/i.test(message);
 export function serverText(message) {
+  if (unloaded(message)) return t("error.service_gone");
   if (Object.hasOwn(CLIENT_MESSAGES, message)) return t(CLIENT_MESSAGES[message]);
   const table = SERVER_TEXT[language];
   if (!table) return message;
