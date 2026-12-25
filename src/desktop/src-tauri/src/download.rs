@@ -17,7 +17,7 @@ pub fn audio_export(url: &url::Url, origin: &url::Origin) -> Option<(url::Url, S
     let (id, format) = url.path().strip_prefix("/api/sessions/")?.split_once('/')?;
     if id.len() != 32
         || !id.bytes().all(|b| b.is_ascii_hexdigit())
-        || !matches!(format, "flac" | "mp3" | "wav")
+        || !matches!(format, "flac" | "mp3" | "wav" | "m4a" | "opus" | "ogg")
     {
         return None;
     }
@@ -243,7 +243,7 @@ mod tests {
             .unwrap();
         let labels = crate::menu_text::for_languages(["en".into()]);
         let directory = tempfile::tempdir().unwrap();
-        for format in ["flac", "wav", "mp3"] {
+        for format in ["flac", "wav", "mp3", "m4a", "opus", "ogg"] {
             let link = session
                 .join(&format!("{format}#title=Test+%2F+%E6%AD%8C"))
                 .unwrap();
