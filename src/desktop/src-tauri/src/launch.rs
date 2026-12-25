@@ -337,12 +337,27 @@ impl Launcher {
     /// Whether the service has a song being generated or waiting in its queue. An update
     /// stops the service, so it is installed only when this is false or the user agrees.
     pub fn activity(&self) -> Result<bool> {
-        Ok(self.running()?.is_some_and(|info| {
-            info["busy"] == true
-                || info["queued"]
-                    .as_array()
-                    .is_some_and(|queue| !queue.is_empty())
-        }))
+        Ok(self.running()?.is_some_and(|info| song_in_progress(&info)))
+    }
+
+    /// Drop the service's read lease on the model folder before a download replaces files.
+    ///
+    /// The setup page cannot stop the service, and activation fails while that lease is
+    /// held. An idle service is stopped. A song that is generating or waiting is left
+    /// running, and the download does not start. Nothing listening is left alone.
+    pub fn release_for_models(&self, mut announce: impl FnMut(&str)) -> Result<()> {
+        match self.answer()? {
+            Answer::Down | Answer::Silent => Ok(()),
+            Answer::Up(info) if song_in_progress(&info) => bail!(
+                "A song is being generated or is waiting. Let it finish, or stop the service from the page, then download again."
+            ),
+            Answer::Up(_) => {
+                let text = "Stopping the running service so the model files can be replaced…";
+                announce(text);
+                self.line(text);
+                self.stop()
+            }
+        }
     }
 
     /// Whether closing the window should stop the service: this client started it, and the
@@ -427,6 +442,14 @@ impl Launcher {
         }
         Ok(())
     }
+}
+
+/// A song the page is generating, or one still waiting in the queue.
+fn song_in_progress(info: &Value) -> bool {
+    info["busy"] == true
+        || info["queued"]
+            .as_array()
+            .is_some_and(|queue| !queue.is_empty())
 }
 
 fn stop_detail(stderr: &str) -> String {
@@ -880,6 +903,80 @@ mod tests {
                 .contains("unrecognized")
         );
         assert!(!launcher.progress.lock().unwrap().ready);
+    }
+
+    #[test]
+    fn an_idle_service_is_stopped_before_model_files_are_replaced() {
+        for body in [
+            r#"{"readiness":"ready","busy":false,"queued":[]}"#,
+            r#"{"readiness":"warming","busy":false,"queued":[]}"#,
+            r#"{"readiness":"failed"}"#,
+        ] {
+            let launcher = fixture(body);
+            let mut announced = false;
+            let error = format!(
+                "{:#}",
+                launcher
+                    .release_for_models(|_| announced = true)
+                    .unwrap_err()
+            );
+            assert!(announced, "{body}: {error}");
+            assert!(
+                error.contains("acemusic service stop"),
+                "{body}: stop was not attempted: {error}"
+            );
+            assert!(
+                launcher
+                    .progress
+                    .lock()
+                    .unwrap()
+                    .lines
+                    .iter()
+                    .any(|line| line.contains("model files")),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_song_in_progress_keeps_the_service() {
+        for body in [
+            r#"{"readiness":"ready","busy":true,"queued":[]}"#,
+            r#"{"readiness":"ready","busy":false,"queued":["song"]}"#,
+        ] {
+            let launcher = fixture(body);
+            let mut announced = false;
+            let error = format!(
+                "{:#}",
+                launcher
+                    .release_for_models(|_| announced = true)
+                    .unwrap_err()
+            );
+            assert!(!announced, "{body}: {error}");
+            assert!(error.contains("being generated"), "{body}: {error}");
+            assert!(
+                !error.contains("acemusic service stop"),
+                "{body}: the service was stopped: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_service_leaves_the_download_to_replace_model_files() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let launcher = Launcher {
+            progress: Mutex::new(Progress::default()),
+            url: format!("http://{address}/").parse().unwrap(),
+            cli: PathBuf::from("/missing-fixture-cli"),
+            started: Mutex::new(None),
+            models: None,
+            replace: None,
+        };
+        launcher
+            .release_for_models(|_| panic!("nothing is listening"))
+            .unwrap();
     }
 
     #[test]

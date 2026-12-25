@@ -317,10 +317,14 @@ async fn models_offer(
 fn download_models(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<models::Downloads>>,
+    launcher: tauri::State<'_, Arc<Launcher>>,
     request: models::Request,
 ) -> Result<(), String> {
     require_launcher(&window)?;
-    state.start(request);
+    let launcher = Arc::clone(&launcher);
+    state.start(request, move |announce| {
+        launcher.release_for_models(announce)
+    });
     Ok(())
 }
 

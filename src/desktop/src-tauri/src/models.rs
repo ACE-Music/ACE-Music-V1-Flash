@@ -320,7 +320,14 @@ pub struct Downloads {
 
 impl Downloads {
     /// Start a download unless one is running.
-    pub fn start(self: &Arc<Self>, request: Request) {
+    ///
+    /// `release` runs first. The service holds a read lease on the model folder, and
+    /// replacing a verified file fails until that lease is gone.
+    pub fn start(
+        self: &Arc<Self>,
+        request: Request,
+        release: impl FnOnce(&mut dyn FnMut(&str)) -> Result<()> + Send + 'static,
+    ) {
         {
             let mut status = self.status.lock().unwrap();
             if status.running {
@@ -334,7 +341,14 @@ impl Downloads {
         self.cancel.store(false, Ordering::Relaxed);
         let downloads = self.clone();
         std::thread::spawn(move || {
-            let result = wanted(&request).and_then(|wanted| {
+            let result = (|| {
+                release(&mut |text| {
+                    downloads.status.lock().unwrap().installing = Some(text.to_owned());
+                })?;
+                downloads.status.lock().unwrap().installing = None;
+                wanted(&request)
+            })()
+            .and_then(|wanted| {
                 downloads.status.lock().unwrap().path = Some(wanted.root.clone());
                 let mut progress =
                     |state: &Progress| downloads.status.lock().unwrap().progress = state.clone();
@@ -410,6 +424,52 @@ impl Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_song_in_progress_is_reported_and_the_download_does_not_finish() {
+        let downloads = Arc::new(Downloads::default());
+        let request = Request {
+            path: "unused".into(),
+            precision: None,
+            source: "huggingface".into(),
+            token: None,
+            sheetsage2: false,
+            audio_encoder: true,
+            addons_only: true,
+            yue2: false,
+            audiocpp: vec![],
+            pictures: vec![],
+            step10: false,
+            step_lm: None,
+            step_dit: None,
+            step_vae: None,
+        };
+        downloads.start(request, |_announce| {
+            anyhow::bail!(
+                "A song is being generated or is waiting. Let it finish, or stop the service from the page, then download again."
+            )
+        });
+        let started = std::time::Instant::now();
+        let status = loop {
+            let status = downloads.status.lock().unwrap().clone();
+            if !status.running {
+                break status;
+            }
+            assert!(
+                started.elapsed().as_secs() < 5,
+                "download thread did not finish"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert!(!status.done);
+        assert!(!status.stopped);
+        let message = status.error.unwrap()["message"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(message.contains("being generated"), "{message}");
+        assert!(status.installing.is_none());
+    }
 
     #[test]
     fn a_failed_setup_command_reports_its_last_lines() {
@@ -540,7 +600,7 @@ mod tests {
                 .any(|name| name == id)
         );
         let downloads = Arc::new(Downloads::default());
-        downloads.start(request.clone());
+        downloads.start(request.clone(), |_| Ok(()));
         loop {
             std::thread::sleep(std::time::Duration::from_millis(500));
             let status = downloads.status.lock().unwrap().clone();
