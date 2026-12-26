@@ -312,6 +312,21 @@ pub struct Status {
     pub installing: Option<String>,
 }
 
+/// Do `work`, and once more after `release` when the running service was in the way. What was
+/// fetched and verified the first time is kept, so the second time only puts it in place.
+fn freeing_models(
+    mut work: impl FnMut() -> Result<()>,
+    release: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    match work() {
+        Err(error) if error.is::<fetch::ModelsInUse>() => {
+            release()?;
+            work()
+        }
+        result => result,
+    }
+}
+
 #[derive(Default)]
 pub struct Downloads {
     pub status: Mutex<Status>,
@@ -321,8 +336,10 @@ pub struct Downloads {
 impl Downloads {
     /// Start a download unless one is running.
     ///
-    /// `release` runs first. The service holds a read lease on the model folder, and
-    /// replacing a verified file fails until that lease is gone.
+    /// The service holds a read lease on the model folder, so files it may be using cannot be
+    /// replaced. New ones are added beside it. `release` frees the folder, and is asked only
+    /// when a verified file is to replace one that is there: most downloads leave the
+    /// service, and a song it is making, alone.
     pub fn start(
         self: &Arc<Self>,
         request: Request,
@@ -341,66 +358,69 @@ impl Downloads {
         self.cancel.store(false, Ordering::Relaxed);
         let downloads = self.clone();
         std::thread::spawn(move || {
-            let result = (|| {
-                release(&mut |text| {
-                    downloads.status.lock().unwrap().installing = Some(text.to_owned());
-                })?;
-                downloads.status.lock().unwrap().installing = None;
-                wanted(&request)
-            })()
-            .and_then(|wanted| {
-                downloads.status.lock().unwrap().path = Some(wanted.root.clone());
-                let mut progress =
-                    |state: &Progress| downloads.status.lock().unwrap().progress = state.clone();
-                if let Some(engine) = wanted.engine()? {
-                    crate::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
-                }
-                if !wanted.files.is_empty() {
-                    fetch::download(
-                        &wanted.hub,
-                        &wanted.files,
+            let result = wanted(&request).and_then(|wanted| {
+                let work = || {
+                    downloads.status.lock().unwrap().path = Some(wanted.root.clone());
+                    let mut progress = |state: &Progress| {
+                        downloads.status.lock().unwrap().progress = state.clone()
+                    };
+                    if let Some(engine) = wanted.engine()? {
+                        crate::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
+                    }
+                    if !wanted.files.is_empty() {
+                        fetch::download(
+                            &wanted.hub,
+                            &wanted.files,
+                            &wanted.root,
+                            &downloads.cancel,
+                            &mut progress,
+                        )?;
+                    }
+                    // A token entered for ModelScope is never sent to Hugging Face.
+                    let token = if wanted.hub.source == Source::HuggingFace {
+                        wanted.hub.token.clone()
+                    } else {
+                        None
+                    };
+                    for model in &wanted.audio {
+                        model.install(token.clone(), &downloads.cancel, &mut progress)?;
+                    }
+                    for package in &wanted.packages {
+                        package.install(token.clone(), &downloads.cancel, &mut progress)?;
+                    }
+                    wanted
+                        .pictures
+                        .install(&wanted.root, &downloads.cancel, &mut progress)?;
+                    let saved = acemusic::settings::read();
+                    for (key, video) in [("picture_model", false), ("video_model", true)] {
+                        if let Some(id) = wanted.pictures.preferred(saved[key].as_str(), video) {
+                            acemusic::settings::merge(&json!({key: id}))?;
+                        }
+                    }
+                    if wanted.audio.iter().any(|model| model.sings())
+                        || wanted.packages.iter().any(|package| package.sings())
+                    {
+                        acemusic::runtime::add_singing(|line| {
+                            downloads.status.lock().unwrap().installing = Some(line.to_owned());
+                        })?;
+                    }
+                    wanted.extra.setup(
                         &wanted.root,
+                        token,
                         &downloads.cancel,
                         &mut progress,
-                    )?;
-                }
-                // A token entered for ModelScope is never sent to Hugging Face.
-                let token = if wanted.hub.source == Source::HuggingFace {
-                    wanted.hub.token
-                } else {
-                    None
+                        |line| {
+                            downloads.status.lock().unwrap().installing = Some(line.to_owned());
+                        },
+                    )
                 };
-                for model in &wanted.audio {
-                    model.install(token.clone(), &downloads.cancel, &mut progress)?;
-                }
-                for package in &wanted.packages {
-                    package.install(token.clone(), &downloads.cancel, &mut progress)?;
-                }
-                wanted
-                    .pictures
-                    .install(&wanted.root, &downloads.cancel, &mut progress)?;
-                let saved = acemusic::settings::read();
-                for (key, video) in [("picture_model", false), ("video_model", true)] {
-                    if let Some(id) = wanted.pictures.preferred(saved[key].as_str(), video) {
-                        acemusic::settings::merge(&json!({key: id}))?;
-                    }
-                }
-                if wanted.audio.iter().any(|model| model.sings())
-                    || wanted.packages.iter().any(|package| package.sings())
-                {
-                    acemusic::runtime::add_singing(|line| {
-                        downloads.status.lock().unwrap().installing = Some(line.to_owned());
+                freeing_models(work, || {
+                    release(&mut |text| {
+                        downloads.status.lock().unwrap().installing = Some(text.to_owned());
                     })?;
-                }
-                wanted.extra.setup(
-                    &wanted.root,
-                    token,
-                    &downloads.cancel,
-                    &mut progress,
-                    |line| {
-                        downloads.status.lock().unwrap().installing = Some(line.to_owned());
-                    },
-                )
+                    downloads.status.lock().unwrap().installing = None;
+                    Ok(())
+                })
             });
             let mut status = downloads.status.lock().unwrap();
             status.running = false;
@@ -426,49 +446,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_song_in_progress_is_reported_and_the_download_does_not_finish() {
-        let downloads = Arc::new(Downloads::default());
-        let request = Request {
-            path: "unused".into(),
-            precision: None,
-            source: "huggingface".into(),
-            token: None,
-            sheetsage2: false,
-            audio_encoder: true,
-            addons_only: true,
-            yue2: false,
-            audiocpp: vec![],
-            pictures: vec![],
-            step10: false,
-            step_lm: None,
-            step_dit: None,
-            step_vae: None,
-        };
-        downloads.start(request, |_announce| {
-            anyhow::bail!(
-                "A song is being generated or is waiting. Let it finish, or stop the service from the page, then download again."
-            )
-        });
-        let started = std::time::Instant::now();
-        let status = loop {
-            let status = downloads.status.lock().unwrap().clone();
-            if !status.running {
-                break status;
-            }
-            assert!(
-                started.elapsed().as_secs() < 5,
-                "download thread did not finish"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        assert!(!status.done);
-        assert!(!status.stopped);
-        let message = status.error.unwrap()["message"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        assert!(message.contains("being generated"), "{message}");
-        assert!(status.installing.is_none());
+    fn the_service_is_stopped_only_when_it_holds_a_file_to_be_replaced() {
+        use anyhow::Context as _;
+        let held = || Err(anyhow::Error::new(fetch::ModelsInUse)).context("Preparing the encoder");
+        let mut tries = 0;
+        let mut released = false;
+        let result = freeing_models(
+            || {
+                tries += 1;
+                if tries == 1 { held() } else { Ok(()) }
+            },
+            || {
+                released = true;
+                Ok(())
+            },
+        );
+        assert!(result.is_ok() && released);
+        assert_eq!(tries, 2);
+
+        // Nothing in the way, or another fault: the service goes on.
+        let kept = || panic!("the service was stopped");
+        freeing_models(|| Ok(()), kept).unwrap();
+        assert!(freeing_models(|| anyhow::bail!("no space left"), kept).is_err());
+
+        // A song in progress keeps the service, and the page is told why.
+        let error = freeing_models(held, || anyhow::bail!("A song is being generated"));
+        let shown = failure(&error.unwrap_err());
+        assert!(
+            shown["message"]
+                .as_str()
+                .unwrap()
+                .contains("being generated")
+        );
     }
 
     #[test]
