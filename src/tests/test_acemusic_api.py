@@ -132,6 +132,20 @@ class ApiTest(unittest.TestCase):
         self.assertIn("L:1/16", online.two_voices("M:2/4\nK:C\nC8|"))
         two = "X:1\nM:4/4\nL:1/8\nV: Vocal\nV: Ins\nK:C\nV: Vocal\nC8|\nV: Ins\nZ|\n"
         self.assertEqual(online.two_voices(two), two)
+        # A pasted melody often has no key line. It used to raise while unpacking the split.
+        bare = online.two_voices("CDEF GABc|")
+        self.assertIn("K:C\n", bare)
+        self.assertIn("V: Vocal\nCDEF GABc|\n", bare)
+        self.assertIn("V: Ins\nZ1|\n", bare)
+        filed = online.two_voices("X:1\nT:Waltz\nM:3/4\nL:1/8\nCDEF|")
+        self.assertIn("M:3/4\nL:1/8\n", filed)
+        self.assertIn("K:C\n", filed)
+        self.assertIn("V: Vocal\nCDEF|\n", filed)
+        # L: and Q: after the key are the unit the notes were written in, not the 1/8 default.
+        timed = online.two_voices("X:1\nM:4/4\nK:C\nL:1/16\nQ:1/4=90\nC16|")
+        self.assertIn("L:1/16\nQ:1/4=90\nV: Vocal\nV: Ins\nK:C\n", timed)
+        self.assertIn("V: Vocal\nC16|\n", timed)
+        self.assertNotIn("L:1/8", timed)
 
     def test_a_refusal_fails_in_the_words_of_the_service_without_the_key(self):
         api = self.service(refusals=[(402, "Insufficient balance", {})])
