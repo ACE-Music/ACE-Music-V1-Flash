@@ -163,7 +163,6 @@ def musa_options(*, max_num_seqs, context, speculative=False):
     return options
 
 
-
 def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
     """Give each core visit a native cache slot before vLLM allocates its caches."""
     from .lm_loop import configure_loop
@@ -352,9 +351,7 @@ class AceMusicFlashLoopLM(LMStages):
             # Applied last: eager model code, a full decode graph, FlashAttention and one
             # prefill batch. Each value is overridable, see ``musa_options``.
             options.update(
-                musa_options(
-                    max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None
-                )
+                musa_options(max_num_seqs=MAX_NUM_SEQS, context=self.context, speculative=drafter is not None)
             )
             self._vocab_slice = (
                 os.environ.get("ACEMUSIC_MUSA_VOCAB_SLICE", "1") != "0"
@@ -375,9 +372,8 @@ class AceMusicFlashLoopLM(LMStages):
                 )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
-            # The split embedding follows the stage of the request admitted last, so its
-            # requests must not share a batch with another stage's.
-            self.max_batch = 1
+            if os.environ.get("ACEMUSIC_SPLIT_VOCAB_SINGLE") == "1":
+                self.max_batch = 1
         self.loop = None
         # Read by `dead` while the engine is still starting.
         self.engine = None
@@ -568,9 +564,7 @@ class AceMusicFlashLoopLM(LMStages):
         # The window penalty and the text stages' vocabulary limits are the two logits processors.
         extra = {}
         if chosen["window"]:
-            extra.update(
-                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history
-            )
+            extra.update(ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history)
         if stage == "plan":
             # As on MLX and C++: the plan may write any token but a music token.
             extra.update(ace_vocab_block=[self.first, self.last])
