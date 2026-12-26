@@ -117,6 +117,16 @@ impl Service {
         Ok(response)
     }
 
+    /// Send bytes, a piece of a file.
+    pub fn send(&self, path: &str, body: &[u8]) -> Result<Value> {
+        let response = self
+            .agent
+            .post(format!("{}{path}", self.host))
+            .header("Content-Type", "application/octet-stream")
+            .send(body)?;
+        Ok(self.check(response, "POST", path)?.body_mut().read_json()?)
+    }
+
     /// A path of the service as an address for a browser.
     pub fn address(&self, path: &str) -> String {
         format!("{}{path}", self.host)

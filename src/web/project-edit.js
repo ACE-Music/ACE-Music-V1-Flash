@@ -13,7 +13,7 @@ export const KINDS = ["text", "picture", "sound"];   // the order of the tracks 
 
 /** What a source is, by its kind: the track it goes on, and whether it has an end of its own. */
 export const SOURCES = {
-  text: {track: "text"}, theme: {track: "picture"}, image: {track: "picture"}, video: {track: "picture", ends: true},
+  text: {track: "text"}, theme: {track: "picture"}, image: {track: "picture"}, code: {track: "picture"}, video: {track: "picture", ends: true},
   song: {track: "sound", ends: true}, stem: {track: "sound", ends: true}, audio: {track: "sound", ends: true},
 };
 

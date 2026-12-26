@@ -8,7 +8,7 @@
 //! to a log with who made it, why, and what was there before.
 use super::{
     api::Reply,
-    new_id,
+    new_id, project_edits, stage,
     store::{self, now},
     valid_id, visuals,
 };
@@ -20,16 +20,18 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
 const FILE: &str = "project.json";
 const LOG: &str = "changes.jsonl";
+const FILES: &str = "files.json";
 /// A patch of a long film stays far below this.
 pub(super) const PATCH_LIMIT: usize = 8 << 20;
 /// Samples at 48 kHz; the page's SHORTEST.
 const SHORTEST: u64 = 2400;
 /// Fields of a project that a patch may set.
-const FIELDS: [&str; 5] = ["name", "width", "height", "fps", "volume"];
+pub(super) const FIELDS: [&str; 5] = ["name", "width", "height", "fps", "volume"];
 
 /// One writer at a time reads a project, checks the patch against it and writes it.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -38,12 +40,27 @@ static WRITING: Mutex<()> = Mutex::new(());
 pub(super) fn project_path(path: &str) -> Option<(&str, &str)> {
     let rest = path.strip_prefix("/api/projects/")?;
     let (id, action) = rest.split_once('/').unwrap_or((rest, ""));
-    (valid_id(id) && matches!(action, "" | "changes" | "delete" | "media" | "film"))
-        .then_some((id, action))
+    (valid_id(id)
+        && matches!(
+            action,
+            "" | "changes"
+                | "delete"
+                | "media"
+                | "film"
+                | "outline"
+                | "edits"
+                | "undo"
+                | "agents"
+                | "files"
+                | "look"
+                | "export"
+        ))
+    .then_some((id, action))
 }
 
 pub(super) fn route(
     root: &Path,
+    resolve: project_edits::Resolve,
     method: &str,
     path: &str,
     query: &HashMap<String, String>,
@@ -61,18 +78,38 @@ pub(super) fn route(
     ensure!(folder.join(FILE).is_file(), "Not found");
     Reply::json(match (method, action) {
         ("GET", "") => read(&folder)?,
-        ("POST", "") => {
-            let reply = change(&folder, data)?;
-            if !reply["conflicts"].is_null() {
-                let mut reply = Reply::json(reply)?;
-                reply.status = 409;
-                return Ok(reply);
-            }
-            reply
+        ("POST", "") => return answer(change(&folder, data)?),
+        ("POST", "edits") => return answer(edits(&folder, id, data, resolve)?),
+        ("POST", "undo") => return answer(undo(&folder, data)?),
+        ("GET", "outline") => {
+            let saved = read(&folder)?;
+            let mut view = project_edits::outline(&saved["project"]);
+            view["id"] = json!(id);
+            view["revision"] = saved["revision"].clone();
+            view["agents"] = present(id);
+            view["files"] = files(&folder);
+            view
         }
+        ("POST", "agents") => {
+            greet(id, &writer(data), data["doing"].as_str());
+            json!({"agents": present(id)})
+        }
+        ("GET", "agents") => json!({"agents": present(id)}),
+        ("POST", "files") => add_file(&folder, id, data)?,
+        ("GET", "look") => {
+            if let Some(by) = query.get("by") {
+                greet(id, by, None);
+            }
+            let saved = read(&folder)?;
+            return stage::look(id, &saved, query);
+        }
+        ("POST", "export") => stage::export(id, &read(&folder)?, data)?,
+        ("GET", "export") => stage::exporting(id),
         ("GET", "changes") => {
             let since = query.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
-            changes(&folder, since)?
+            let mut found = changes(&folder, since)?;
+            found["agents"] = present(id);
+            found
         }
         ("POST", "delete") => {
             let _writing = WRITING.lock().unwrap();
@@ -150,16 +187,6 @@ fn end(clip: &Value) -> Option<u64> {
         .checked_add(clip["length"].as_u64()?)
 }
 
-/// What a clip's source is decides the kind of track it lies on.
-fn kind_of(source: &Value) -> Option<&'static str> {
-    Some(match source["kind"].as_str()? {
-        "text" => "text",
-        "theme" | "image" | "video" => "picture",
-        "song" | "stem" | "audio" => "sound",
-        _ => return None,
-    })
-}
-
 /// Refuse a project no page could show: whoever wrote it learns what is wrong with it.
 fn check(project: &Value) -> Result<()> {
     ensure!(project["version"] == 1, "The project needs version 1");
@@ -212,7 +239,7 @@ fn check(project: &Value) -> Result<()> {
             .get(track)
             .with_context(|| format!("Clip {id} is on a track that does not exist"))?;
         ensure!(
-            kind_of(&clip["source"]) == Some(*kind),
+            project_edits::track_kind(&clip["source"]) == Some(*kind),
             "Clip {id} does not belong on a {kind} track"
         );
         // A page plays what it finds here, so only this service's own files are allowed.
@@ -268,11 +295,238 @@ fn merge(
     Ok(())
 }
 
+fn answer(value: Value) -> Result<Reply> {
+    let refused = !value["conflicts"].is_null();
+    let mut reply = Reply::json(value)?;
+    if refused {
+        reply.status = 409;
+    }
+    Ok(reply)
+}
+
+/// Who works on which project now, and at what: name, words, last seen.
+type Crew = BTreeMap<String, (String, Instant)>;
+static CREWS: Mutex<BTreeMap<String, Crew>> = Mutex::new(BTreeMap::new());
+/// An agent that has done nothing for so long has gone.
+const GONE: Duration = Duration::from_secs(600);
+
+fn greet(id: &str, by: &str, doing: Option<&str>) {
+    let mut crews = CREWS.lock().unwrap();
+    let crew = crews.entry(id.to_owned()).or_default();
+    let name: String = by.trim().chars().take(60).collect();
+    if name.is_empty() || matches!(name.as_str(), "page" | "cli") {
+        return;
+    }
+    if doing == Some("") {
+        crew.remove(&name);
+        return;
+    }
+    let entry = crew
+        .entry(name)
+        .or_insert_with(|| (String::new(), Instant::now()));
+    entry.1 = Instant::now();
+    if let Some(doing) = doing {
+        entry.0 = doing.chars().take(200).collect();
+    }
+}
+
+fn present(id: &str) -> Value {
+    let mut crews = CREWS.lock().unwrap();
+    let Some(crew) = crews.get_mut(id) else {
+        return json!([]);
+    };
+    crew.retain(|_, (_, seen)| seen.elapsed() < GONE);
+    crew.iter()
+        .map(|(name, (doing, seen))| json!({"name": name, "doing": doing, "idle": seen.elapsed().as_secs()}))
+        .collect()
+}
+
+/// The files added to a project, also those that lie on no track yet.
+fn files(folder: &Path) -> Value {
+    fs::read(folder.join(FILES))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_else(|| json!([]))
+}
+
+/// Note what a sent file is, so that a change can name it. Its length and size are read by the
+/// stage when the writer does not know them.
+fn add_file(folder: &Path, id: &str, data: &Value) -> Result<Value> {
+    let file = data["file"].as_str().context("Name the file")?;
+    let kind = visuals::media_kind(file).context("Choose a picture, a video or a sound")?;
+    ensure!(
+        visuals::media_path(folder, file).is_file(),
+        "The file is not here yet"
+    );
+    let url = format!("/api/projects/{id}/media?file={file}");
+    let mut entry =
+        json!({"kind": kind, "url": url, "name": data["name"].as_str().unwrap_or(file)});
+    if kind != "image" {
+        let facts = stage::probe(&url)?;
+        let length = facts["seconds"].as_f64().unwrap_or(0.0) * 48000.0;
+        ensure!(length >= SHORTEST as f64, "This file cannot be played");
+        entry["length"] = json!(length.round() as u64);
+        if facts["width"].as_u64().is_some_and(|width| width > 0) {
+            entry["width"] = facts["width"].clone();
+            entry["height"] = facts["height"].clone();
+            entry["sound"] = facts["sound"].clone();
+        } else {
+            entry["kind"] = json!("audio");
+        }
+    }
+    let _writing = WRITING.lock().unwrap();
+    let mut list = files(folder);
+    let known = list.as_array_mut().context("The files cannot be read")?;
+    known.retain(|other| other["url"] != entry["url"]);
+    known.push(entry.clone());
+    store::write_json(&folder.join(FILES), &list)?;
+    Ok(entry)
+}
+
+/// The source of a file by its name, address or the beginning of its stored name.
+pub(super) fn find_file(root: &Path, id: &str, wanted: &str) -> Result<Value> {
+    let list = files(&root.join(id));
+    let found: Vec<&Value> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|file| {
+            file["name"] == wanted
+                || file["url"] == wanted
+                || file["url"]
+                    .as_str()
+                    .and_then(|url| url.split_once("?file="))
+                    .is_some_and(|(_, name)| name == wanted)
+        })
+        .collect();
+    // Two files of one name: the one added last.
+    found
+        .last()
+        .map(|file| (*file).clone())
+        .with_context(|| format!("The project has no file '{wanted}'; add it first"))
+}
+
+/// Several changes in the words of an editor, all made or none. See project_edits.rs.
+fn edits(folder: &Path, id: &str, data: &Value, resolve: project_edits::Resolve) -> Result<Value> {
+    let by = writer(data);
+    greet(id, &by, data["doing"].as_str());
+    let _writing = WRITING.lock().unwrap();
+    let saved = read(folder)?;
+    let revision = saved["revision"].as_u64().unwrap_or(1);
+    // The same request sent again, because its answer was lost, is not done twice.
+    let request = data["request"]
+        .as_str()
+        .filter(|request| !request.is_empty());
+    if let Some(done) = request.and_then(|request| saved["requests"].get(request)) {
+        return Ok(done.clone());
+    }
+    let base = data["base"].as_u64().unwrap_or(revision);
+    ensure!(base <= revision, "The project has no revision {base}");
+    let mut project = saved["project"].clone();
+    let done = project_edits::run(&mut project, &data["ops"], resolve)?;
+    let touched = |name: &&String| saved["touched"][*name].as_u64().is_some_and(|at| at > base);
+    let conflicts: Vec<&String> = done.named.iter().filter(touched).collect();
+    if !conflicts.is_empty() {
+        let now: Vec<Value> = conflicts
+            .iter()
+            .filter_map(|name| name.strip_prefix("clips/"))
+            .filter_map(|id| {
+                saved["project"]["clips"]
+                    .as_array()?
+                    .iter()
+                    .find(|clip| clip["id"] == id)
+            })
+            .map(project_edits::row)
+            .collect();
+        return Ok(
+            json!({"error": format!("Somebody else changed this since revision {base}. Nothing was changed. Now, at revision {revision}: {}", json!(now)), "conflicts": conflicts, "now": now, "revision": revision}),
+        );
+    }
+    let mut patch = project_edits::diff(&saved["project"], &project);
+    let mut reply = json!({"revision": revision, "notes": done.notes, "made": done.made, "changed": [], "removed": []});
+    let clips = project["clips"].as_array().unwrap();
+    for (id, clip) in patch["clips"].as_object().into_iter().flatten() {
+        if clip.is_null() {
+            reply["removed"].as_array_mut().unwrap().push(json!(id));
+        } else if let Some(clip) = clips.iter().find(|clip| clip["id"] == id.as_str()) {
+            let mut row = project_edits::row(clip);
+            row["track"] = clip["track"].clone();
+            reply["changed"].as_array_mut().unwrap().push(row);
+        }
+    }
+    let length = project_edits::outline(&project);
+    reply["length"] = length["length"].clone();
+    for note in length["notes"].as_array().into_iter().flatten() {
+        reply["notes"].as_array_mut().unwrap().push(note.clone());
+    }
+    if patch.is_null() {
+        return Ok(reply);
+    }
+    if data["dry_run"] == true {
+        check(&project)?;
+        reply["dry_run"] = json!(true);
+        return Ok(reply);
+    }
+    patch["base"] = json!(revision);
+    patch["by"] = json!(by);
+    patch["note"] = data["note"].clone();
+    reply["revision"] = json!(revision + 1);
+    let mut saved = saved;
+    if let Some(request) = request {
+        if !saved["requests"].is_object()
+            || saved["requests"]
+                .as_object()
+                .is_some_and(|known| known.len() >= 64)
+        {
+            saved["requests"] = json!({});
+        }
+        saved["requests"][request] = reply.clone();
+    }
+    commit(folder, saved, &patch)?;
+    Ok(reply)
+}
+
+/// Take back a change: the one named, or the last of this writer that still stands.
+fn undo(folder: &Path, data: &Value) -> Result<Value> {
+    let by = writer(data);
+    let log = changes(folder, 0)?;
+    let log = log["changes"].as_array().context("Nothing to take back")?;
+    let undone: Vec<&Value> = log.iter().map(|entry| &entry["undoes"]).collect();
+    let entry = log
+        .iter()
+        .rev()
+        .find(|entry| match data["revision"].as_u64() {
+            Some(revision) => entry["revision"] == revision,
+            None => {
+                entry["by"] == by.as_str()
+                    && entry["undoes"].is_null()
+                    && !undone.contains(&&entry["revision"])
+            }
+        })
+        .context("There is no change to take back")?;
+    let mut patch = json!({"base": entry["revision"], "by": by, "undoes": entry["revision"],
+        "note": format!("Took back: {}", entry["note"].as_str().unwrap_or("a change"))});
+    for name in ["set", "tracks", "order", "clips"] {
+        if !entry["before"][name].is_null() {
+            patch[name] = entry["before"][name].clone();
+        }
+    }
+    let mut done = change(folder, &patch)?;
+    if done["conflicts"].is_null() {
+        done["undone"] = entry["revision"].clone();
+    }
+    Ok(done)
+}
+
 /// Apply a patch: `{base, by, note, set, tracks, order, clips}`. `base` is the revision the
 /// writer read. Replies with the new revision, or with the ids somebody else changed since.
 fn change(folder: &Path, patch: &Value) -> Result<Value> {
     let _writing = WRITING.lock().unwrap();
-    let mut saved = read(folder)?;
+    commit(folder, read(folder)?, patch)
+}
+
+/// Write a patch over the project just read. The writer holds the lock.
+fn commit(folder: &Path, mut saved: Value, patch: &Value) -> Result<Value> {
     let revision = saved["revision"].as_u64().unwrap_or(1);
     let base = patch["base"]
         .as_u64()
@@ -346,6 +600,9 @@ fn change(folder: &Path, patch: &Value) -> Result<Value> {
     let mut entry = json!({"revision": next, "time": updated, "by": writer(patch), "patch": {}, "before": before});
     if let Some(note) = patch["note"].as_str() {
         entry["note"] = json!(note.chars().take(300).collect::<String>());
+    }
+    if !patch["undoes"].is_null() {
+        entry["undoes"] = patch["undoes"].clone();
     }
     for name in ["set", "tracks", "order", "clips"] {
         if !patch[name].is_null() {

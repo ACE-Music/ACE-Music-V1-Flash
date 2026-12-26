@@ -1,5 +1,6 @@
 //! Native CLI. Model execution stays in the existing resident service.
 mod args;
+mod browser;
 mod client;
 mod daemon;
 mod mcp;

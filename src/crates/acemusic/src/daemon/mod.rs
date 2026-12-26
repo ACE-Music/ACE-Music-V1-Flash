@@ -12,8 +12,10 @@ mod library;
 mod logs;
 mod pictures;
 mod profile;
+mod project_edits;
 mod projects;
 mod proxy;
+mod stage;
 mod stems;
 mod store;
 mod visuals;
@@ -1327,8 +1329,10 @@ fn serve_once(
         false
     });
     eprintln!("acemusic Rust service at {}", address::url(port));
+    stage::set_port(port);
     let result = api::serve(listener, app.clone());
     app.closing.store(true, Ordering::Release);
+    stage::close();
     if matches!(scheduler.join(), Ok(true)) {
         *switch_failure = Some(
             app.info.lock().unwrap()["lora_error"]

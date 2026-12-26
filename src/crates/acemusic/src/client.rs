@@ -4,6 +4,7 @@ mod cover;
 mod output;
 mod pictures;
 mod profile;
+mod project;
 mod prompts;
 mod service_control;
 mod songs;
@@ -233,6 +234,7 @@ impl<'a> Client<'a> {
             "separate" => self.separate(),
             "picture" => self.picture(),
             "video" => self.video(),
+            "project" => self.project(),
             "pause" | "stop" | "resume" => self.control(name),
             "retake" => self.retake(),
             "replace" => self.replace(),

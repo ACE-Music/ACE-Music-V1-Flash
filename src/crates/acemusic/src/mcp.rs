@@ -3,6 +3,7 @@
 //! is what the command line does. Assistants give a call a minute or so: work that takes longer
 //! goes on by itself and is asked for again with `check_work`.
 use anyhow::{Context, Result, bail};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -18,6 +19,14 @@ use std::{
 const WAIT: Duration = Duration::from_secs(40);
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const INSTRUCTIONS: &str = "Makes songs, song covers, artwork and music videos with ACE Music on this computer, with the music model the user chose there. When that is a model of the ACE Music API (status then says billed), songs are made online and each one costs the user money: tell the user so, get a clear yes, and only then call make_song with paid. Never order a song again because it is slow or paused; continue_song gets one that was already ordered. Do not ask for an API key in the conversation: the user enters it in Settings > Providers on the ACE Music page. Write the description yourself in English: style, instruments, mood, voice and tempo. Write lyrics with section tags such as [Verse] and [Chorus]; leave them out for an instrumental. A song takes from under a minute to several minutes. When a tool answers with a `work` id, call check_work with it until the status is done. Give the user the path of each finished file. For a music video, make or find the song first.";
+
+const EDITING: &str = "Change a project. Times are seconds, or 'end', 'after:CLIP', 'before:CLIP'. A clip is named by its id, or by '$name' when an earlier op of the same request made it 'as' that name. \
+Ops: \
+place {source, start, length?, from?, track?, as?, and any look}: source is {kind:'song', id}, {kind:'stem', id, stem}, {kind:'video'|'image'|'audio', file}, {kind:'theme', id}, {kind:'text', text, style?} or {kind:'code', code, name?}. Without a track it goes where there is room. \
+split {clip, at, as?}: 'as' names the right half. move {clip, to | by, track?}. trim {clip, start?, end?, ripple?}. remove {clip | clips, ripple?}: with ripple what follows closes the gap. \
+set {clip | clips, ...looks}: volume, fadeIn, fadeOut, speed, x, y (parts of the frame from its middle), scale, angle, opacity, fit fill|whole, behind, crop, bright, contrast, color, enter dissolve|slide|rise|wipe|zoom (over the clip before, for the time of fadeIn), keys {scale:[[seconds, value],...]}, text, style title|caption|outline|sing|neon|serif|type, align, code, source. \
+gap {at, length, tracks?}: open or, when negative, close time. track {add:'picture'|'sound'|'text', name?, as?} or {track, name, volume, pan, mute, solo, hidden, eq, squeeze, space, remove}. project {name, shape, fps, volume}. \
+A code clip is JavaScript with function draw(canvas, at) that draws the frame for at.time: at has time, seconds, progress, frame, fps, width, height and sound {level, bass, mid, high, beat} of the song under it; it has no network.";
 
 #[derive(Default)]
 struct Work {
@@ -36,6 +45,8 @@ pub struct Server {
 fn tools() -> Value {
     let song = json!({"type": "string", "description": "Song id, unique id prefix or exact title"});
     let folder = json!({"type": "string", "description": "Folder to save in. Default: the ACE Music folder in the user's music folder"});
+    let project = json!({"type": "string", "description": "Project id or exact name"});
+    let by = json!({"type": "string", "description": "Your name in this project, the same each time. Agents that work together each have their own"});
     json!([
         {"name": "make_song", "description": "Make a new song from a description and optional lyrics, or a cover of an existing song. Saves an audio file.",
          "inputSchema": {"type": "object", "required": ["description"], "properties": {
@@ -67,6 +78,29 @@ fn tools() -> Value {
             "shape": {"type": "string", "enum": ["square", "wide", "tall"], "description": "Square when left out, wide for video"},
             "video": {"type": "boolean", "default": false, "description": "Make video clips instead of pictures; the cover stays"},
             "folder": folder}}},
+        {"name": "list_projects", "description": "The film projects: many tracks of songs, stems, speech, sounds, pictures, videos, themes, texts and code.", "annotations": {"readOnlyHint": true}, "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "new_project", "description": "Begin a film project, empty or with a library song. The user can watch it grow in the ACE Music page.",
+         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "song": song, "shape": {"type": "string", "enum": ["16:9", "9:16", "1:1"], "default": "16:9"}}}},
+        {"name": "read_project", "description": "The tracks and clips of a project, times in seconds, with its revision, its files, and the agents at work on it and what each does.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project}}},
+        {"name": "edit_project", "description": EDITING,
+         "inputSchema": {"type": "object", "required": ["project", "by", "ops"], "properties": {"project": project, "by": by,
+            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "split", "move", "trim", "remove", "set", "gap", "track", "project"]}}}, "description": "The changes in order; all are made or none"},
+            "base": {"type": "integer", "description": "The revision you decided on. A clip somebody else has changed since is then not overwritten"},
+            "note": {"type": "string", "description": "What the change is for, in a few words; the user sees it"},
+            "doing": {"type": "string", "description": "Your part of the work, shown to the user and the other agents"},
+            "dry_run": {"type": "boolean", "default": false, "description": "Say what would happen and change nothing"}}}},
+        {"name": "look_at_project", "description": "See the film: one picture with its frames at some times, each with its time written on it. Every agent sees the same picture the user sees. Look after a group of changes, at the times they touch.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "by": by,
+            "at": {"type": "array", "items": {"type": "number"}, "description": "Times in seconds, at most 48"},
+            "from": {"type": "number"}, "to": {"type": "number"}, "count": {"type": "integer", "minimum": 1, "maximum": 48, "description": "Frames spread evenly from 'from' to 'to'; 12 when left out"},
+            "width": {"type": "integer", "minimum": 80, "maximum": 1920, "description": "Width of each frame"}}}},
+        {"name": "add_file_to_project", "description": "Add a picture, video or sound file of this computer to a project. Then place it with edit_project by its name.",
+         "inputSchema": {"type": "object", "required": ["project", "file"], "properties": {"project": project, "file": {"type": "string", "description": "Full path"}}}},
+        {"name": "undo_project_change", "description": "Take back your last change to a project, or the one of a revision. What others did stays.",
+         "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "revision": {"type": "integer"}}}},
+        {"name": "export_project", "description": "Write a project as an MP4 file.",
+         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"}, "from": {"type": "number"}, "to": {"type": "number"}, "folder": folder}}},
         {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["work"], "properties": {"work": {"type": "string"}}}},
         {"name": "list_songs", "description": "The newest songs in the user's library.", "annotations": {"readOnlyHint": true},
@@ -344,6 +378,75 @@ impl Server {
                 .concat();
                 self.begin(words, text("folder"))
             }
+            "list_projects" => self.ask(&["project", "--json", "list"]),
+            "new_project" => {
+                add("name", own("name"));
+                add("song", own("song"));
+                add("shape", own("shape"));
+                Self::run(
+                    self.command(&[head("project"), run, vec!["new".into()]].concat()),
+                    |_| {},
+                )
+            }
+            "read_project"
+            | "edit_project"
+            | "undo_project_change"
+            | "add_file_to_project"
+            | "export_project" => {
+                for key in ["by", "note", "doing", "quality"] {
+                    add(key, own(key));
+                }
+                for key in ["base", "revision", "from", "to"] {
+                    add(key, number(key));
+                }
+                if given["dry_run"] == true {
+                    run.push("--dry-run".into());
+                }
+                let (action, last) = match name {
+                    "read_project" => ("show", None),
+                    "edit_project" => {
+                        if !given["ops"].is_array() {
+                            bail!("'ops' is a list of changes");
+                        }
+                        ("edit", Some(given["ops"].to_string()))
+                    }
+                    "undo_project_change" => ("undo", None),
+                    "add_file_to_project" => ("add", Some(needed("file")?.to_owned())),
+                    _ => ("export", None),
+                };
+                let mut words = vec!["--".into(), action.into(), needed("project")?.into()];
+                words.extend(last);
+                let words = [head("project"), run, words].concat();
+                if name == "export_project" {
+                    self.begin(words, text("folder"))
+                } else {
+                    Self::run(self.command(&words), |_| {})
+                }
+            }
+            "look_at_project" => {
+                let times: Vec<String> = given["at"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(Value::to_string)
+                    .collect();
+                add("at", (!times.is_empty()).then(|| times.join(",")));
+                add("by", own("by"));
+                for key in ["from", "to", "count", "width"] {
+                    add(key, number(key));
+                }
+                let file = std::env::temp_dir()
+                    .join(format!("acemusic-look-{:016x}.jpg", rand::random::<u64>()));
+                add("output", Some(file.to_string_lossy().into_owned()));
+                let words = vec!["--".into(), "look".into(), needed("project")?.into()];
+                Self::run(
+                    self.command(&[head("project"), run, words].concat()),
+                    |_| {},
+                )?;
+                let picture = fs::read(&file);
+                let _ = fs::remove_file(&file);
+                Ok(json!({"picture": BASE64_STANDARD.encode(picture?)}))
+            }
             "check_work" => self.wait(needed("work")?, WAIT),
             "list_songs" => self.ask(&[
                 "list",
@@ -381,6 +484,9 @@ impl Server {
                 given["name"].as_str().unwrap_or_default(),
                 &given["arguments"],
             ) {
+                Ok(value) if value["picture"].is_string() => {
+                    json!({"content": [{"type": "image", "data": value["picture"], "mimeType": "image/jpeg"}]})
+                }
                 Ok(value) => {
                     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap()}]})
                 }
@@ -463,7 +569,7 @@ mod tests {
             .answer(&json!({"id": "a", "method": "tools/list"}))
             .unwrap();
         assert_eq!(list["id"], "a");
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 8);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 16);
         assert_eq!(
             server
                 .answer(&json!({"id": 2, "method": "resources/list"}))

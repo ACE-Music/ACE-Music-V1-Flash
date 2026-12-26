@@ -955,6 +955,30 @@ fn save(app: &App, id: &str, directory: &Path, data: &Value) -> Result<Value> {
     )
 }
 
+/// The address of one stem of a song, and how loud it is played beside the others.
+pub(super) fn playable(app: &App, id: &str, name: &str) -> Result<(String, f64)> {
+    let state = state(app, id, &app.root.join(id));
+    let none = Vec::new();
+    let stems = state["stems"].as_array().unwrap_or(&none);
+    let found = stems.iter().find(|stem| stem["name"] == name);
+    let Some(url) = found.and_then(|stem| stem["url"].as_str()) else {
+        let names: Vec<&str> = stems
+            .iter()
+            .filter_map(|stem| stem["name"].as_str())
+            .collect();
+        bail!(
+            "This song has no stem '{name}'{}",
+            if names.is_empty() {
+                "; separate it first".to_owned()
+            } else {
+                format!("; it has {}", names.join(", "))
+            }
+        );
+    };
+    let scale = state["scale"].as_f64().filter(|scale| *scale > 0.0);
+    Ok((url.to_owned(), 1.0 / scale.unwrap_or(1.0)))
+}
+
 /// `/api/sessions/{id}/stems...` for a song in the library.
 pub(super) fn route(
     app: &Arc<App>,

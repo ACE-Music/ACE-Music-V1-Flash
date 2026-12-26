@@ -187,12 +187,20 @@ export class Files {
   }
 
   reader(clip) {
+    // A program is its own address: when it is changed, another one runs.
+    const url = clip.source.url || clip.source.code;
     let entry = this.readers.get(clip.id);
-    if (entry) return entry;
-    const {url} = clip.source;
+    if (entry?.url === url) return entry;
+    if (entry) this.drop(clip.id, entry);
     // The next clip of the same video goes on with the reader of the one that has ended.
     for (const [id, old] of this.readers) if (old.url === url && old.idle) { this.readers.delete(id); old.idle = false; this.readers.set(clip.id, old); return old; }
     entry = {url, idle: false, reader: null};
+    if (clip.source.kind === "code") {
+      entry.ready = import("/project-code.js").then(({Program}) => { if (!entry.closed) { entry.reader = new Program(url, this.arrived); this.arrived(); } });
+      entry.ready.catch((error) => { entry.error = error; });
+      this.readers.set(clip.id, entry);
+      return entry;
+    }
     entry.ready = this.video(url).then((facts) => {
       if (entry.closed) return;
       entry.reader = facts.sink ? new Frames(Promise.resolve(facts.sink()), this.arrived) : new Player(url, this.arrived);
@@ -242,10 +250,10 @@ void main() {
   color = vec4(clamp(rgb, 0., 1.) * c.a, c.a) * uOpacity;
 }`;
 
-/** Draws a project into a canvas. `theme(clip, time)` gives the canvas of a theme at a time, or null. */
+/** Draws a project into a canvas. `scene` has what is made while drawing: themes, and the sound programs move to. */
 export class Screen {
-  constructor(canvas, {files, theme = () => null} = {}) {
-    this.canvas = canvas; this.files = files; this.theme = theme; this.textures = new Map(); this.pages = new Map();
+  constructor(canvas, {files, scene = null} = {}) {
+    this.canvas = canvas; this.files = files; this.scene = scene; this.textures = new Map(); this.pages = new Map();
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => { this.textures.clear(); this.prepare(); files.arrived(); });
     this.prepare();
@@ -274,7 +282,7 @@ export class Screen {
     const height = Math.max(2, Math.round(width * project.height / project.width / 2) * 2);
     width = Math.max(2, Math.round(width / 2) * 2);
     if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height; }
-    [this.width, this.height] = [width, height];
+    [this.width, this.height] = [width, height]; this.fps = project.fps;
   }
 
   /** What a layer shows: {element, width, height, key, stamp, turn}, or null while it is on its way. */
@@ -291,7 +299,11 @@ export class Screen {
       }
       return {element: page, width: page.width, height: page.height, key: `text ${clip.id}`, stamp: key};
     }
-    if (source.kind === "theme") { const element = this.theme(clip, at); return element && {element, width: element.width, height: element.height, key: `theme ${clip.id}`, stamp: element.stamp ?? at}; }
+    if (source.kind === "theme") { const element = this.scene?.theme(clip, at, this); return element && {element, width: element.width, height: element.height, key: `theme ${clip.id}`, stamp: element.stamp ?? at}; }
+    if (source.kind === "code") {
+      const told = !this.exactFrames && this.scene?.moment(clip, at, this, this.fps), frame = this.exactFrames?.get(clip.id) ?? (told && this.files.reader(clip).reader?.want(told));
+      return frame && this.frameSource(clip, frame);
+    }
     const frame = this.exactFrames?.get(clip.id) ?? this.files.reader(clip).reader?.want(placeOf(clip, at), playing);
     return frame && this.frameSource(clip, frame);
   }
@@ -364,9 +376,15 @@ export class Screen {
     this.files.tend(project, time, true, layers);
     await Promise.all(layers.map(async ({clip, at}) => {
       if (clip.source.kind === "image") { const entry = this.files.image(clip.source.url); await entry.ready; }
-      if (clip.source.kind !== "video") return;
+      if (!["video", "code"].includes(clip.source.kind)) return;
+      if (clip.source.kind === "code" && this.scene.songOf(clip)) await this.scene.entry(clip).ready;
       const entry = this.files.reader(clip);
       await entry.ready;
+      if (clip.source.kind === "code") {
+        try { frames.set(clip.id, await entry.reader.exact(this.scene.moment(clip, at, this, project.fps))); }
+        catch (error) { throw new Error(`Clip ${clip.id}${clip.source.name ? ` (${clip.source.name})` : ""}: ${error.message}`); }
+        return;
+      }
       frames.set(clip.id, await entry.reader.exact(placeOf(clip, at)));
     }));
     if (!this.draw(project, time, {exact: frames})) throw new Error("incomplete");

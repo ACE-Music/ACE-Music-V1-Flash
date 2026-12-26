@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 76] = [
+const STATIC_PATHS: [&str; 81] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -25,6 +25,11 @@ const STATIC_PATHS: [&str; 76] = [
     "/project-edit.js",
     "/project-sound.js",
     "/project-picture.js",
+    "/project-stage.html",
+    "/project-stage.js",
+    "/project-crew.js",
+    "/project-scene.js",
+    "/project-code.js",
     "/project-text.js",
     "/project-lanes.js",
     "/project-panel.js",
@@ -195,6 +200,10 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/html; charset=utf-8",
             include_bytes!("../../../../web/make-video.html"),
         ),
+        "/project-stage.html" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../../../../web/project-stage.html"),
+        ),
         "/visuals-edit.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-edit.js"),
@@ -222,6 +231,22 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/project-picture.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-picture.js"),
+        ),
+        "/project-stage.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-stage.js"),
+        ),
+        "/project-crew.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-crew.js"),
+        ),
+        "/project-scene.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-scene.js"),
+        ),
+        "/project-code.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-code.js"),
         ),
         "/project-text.js" => (
             "text/javascript; charset=utf-8",

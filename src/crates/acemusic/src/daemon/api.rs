@@ -226,10 +226,19 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     // Bound request bodies and the number buffered at once; audio exports stream from disk.
     static REQUESTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
     static UPLOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-    let _permit = REQUESTS
-        .acquire()
-        .await
-        .expect("request semaphore stays open");
+    // Who waits for a picture of a project must not keep out the browser that draws it.
+    let waits =
+        request.uri().path() == "/api/stage/next" || request.uri().path().ends_with("/look");
+    let _permit = if waits {
+        None
+    } else {
+        Some(
+            REQUESTS
+                .acquire()
+                .await
+                .expect("request semaphore stays open"),
+        )
+    };
     let (parts, body) = request.into_parts();
     if let Some(refused) = super::guard::check(&parts) {
         return refused;
@@ -251,7 +260,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         50_000_000
     } else if path.ends_with("/video/edit") {
         super::visuals::EDIT_LIMIT
-    } else if super::projects::project_path(&path).is_some_and(|(_, action)| !action.is_empty())
+    } else if super::projects::project_path(&path)
+        .is_some_and(|(_, action)| matches!(action, "media" | "film"))
+        || path.starts_with("/api/stage/")
         || path.ends_with("/video")
         || path.ends_with("/video/media")
     {
@@ -352,6 +363,56 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     }
 }
 
+/// What a source named in a change needs to be played: a song by its id, a file by its name.
+fn project_source(app: &App, path: &str, wanted: &serde_json::Value) -> Result<serde_json::Value> {
+    let text = |name: &str| {
+        wanted[name]
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .with_context(|| format!("The source needs '{name}'"))
+    };
+    Ok(match text("kind")? {
+        kind @ ("song" | "stem") => {
+            let id = text("id")?;
+            let job = app.store.lock().unwrap().get(id)?;
+            if job.samples == 0 {
+                bail!("Song {id} has no sound yet");
+            }
+            let name = job.public()["song"]["title"].clone();
+            if kind == "song" {
+                json!({"kind": "song", "id": id, "name": name, "length": job.samples})
+            } else {
+                let stem = text("stem")?;
+                let (url, gain) = super::stems::playable(app, id, stem)?;
+                json!({"kind": "stem", "id": id, "stem": stem, "name": name, "url": url, "gain": gain, "length": job.samples})
+            }
+        }
+        "video" | "audio" | "image" => {
+            let id = path.split('/').nth(3).unwrap_or("");
+            let wanted_file = text("file")
+                .or_else(|_| text("name"))
+                .or_else(|_| text("url"))?;
+            let mut found = super::projects::find_file(&app.projects(), id, wanted_file)?;
+            // The sound of a video can be used alone.
+            if wanted["kind"] == "audio" && found["sound"] == true {
+                found["kind"] = json!("audio");
+            }
+            if found["kind"] != wanted["kind"] {
+                bail!("'{wanted_file}' is of kind {}", found["kind"]);
+            }
+            found
+        }
+        "theme" => json!({"kind": "theme", "id": text("id")?}),
+        "text" => {
+            json!({"kind": "text", "text": text("text")?, "style": wanted["style"].as_str().unwrap_or("title")})
+        }
+        "code" => {
+            json!({"kind": "code", "code": text("code")?, "name": wanted["name"].as_str().unwrap_or("")})
+        }
+        _ => bail!("'kind' is one of song, stem, audio, video, image, theme, text, code"),
+    })
+}
+
 fn dispatch(
     app: &Arc<App>,
     method: &str,
@@ -383,6 +444,7 @@ fn dispatch(
         && !super::projects::project_path(path)
             .is_some_and(|(_, action)| matches!(action, "media" | "film"))
         && path != "/api/library/upload"
+        && !path.starts_with("/api/stage/")
     {
         if body.is_empty() {
             json!({})
@@ -398,8 +460,20 @@ fn dispatch(
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
     };
+    if path.starts_with("/api/stage/") {
+        return super::stage::route(method, path, &query, body);
+    }
     if path == "/api/projects" || path.starts_with("/api/projects/") {
-        return super::projects::route(&app.projects(), method, path, &query, body, &data);
+        let resolve = |source: &serde_json::Value| project_source(app, path, source);
+        return super::projects::route(
+            &app.projects(),
+            &resolve,
+            method,
+            path,
+            &query,
+            body,
+            &data,
+        );
     }
     let json = match (method, path) {
         ("GET", "/api/info") => app.info()?,

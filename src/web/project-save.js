@@ -27,7 +27,7 @@ export function rebase(base, now, patches) {
 
 export class Keeper {
   /** `changed(project, changes)` is called when others have changed the project; `state` is saving, saved or failed. */
-  constructor(id, {changed = () => {}, state = () => {}, by = "page"} = {}) { Object.assign(this, {id, changed, tell: state, by}); }
+  constructor(id, {changed = () => {}, state = () => {}, crew = () => {}, by = "page"} = {}) { Object.assign(this, {id, changed, tell: state, crew, by}); }
 
   async open() {
     const saved = await json(`/api/projects/${this.id}`), project = readProject(saved.project);
@@ -67,8 +67,10 @@ export class Keeper {
 
   /** Take in the changes made since the revision this page knows. */
   async pull() {
-    const {revision, changes} = await json(`/api/projects/${this.id}/changes?since=${this.revision}`);
-    if (revision === this.revision || this.closed) return;
+    const {revision, changes, agents} = await json(`/api/projects/${this.id}/changes?since=${this.revision}`);
+    if (this.closed) return;
+    if (agents) this.crew(agents);
+    if (revision === this.revision) return;
     const others = changes.filter(({by}) => by !== this.by), {base, now, lost} = rebase(this.base, this.now, changes.map(({patch}) => patch));
     this.revision = revision; this.base = base;
     const differs = diff(this.now, now);

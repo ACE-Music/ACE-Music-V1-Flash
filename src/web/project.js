@@ -5,6 +5,8 @@ import {serverText, t} from "/i18n.js";
 import {History, RATE, SHAPES, addTrack, clipOf, endOf, lengthOf, newId, newProject, onTrack, paste, place, remove, removeTrack, setClips, setSpeed, setTrack, split, together, trackOf, unlink} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
+import {Scene, writeFilm} from "/project-scene.js";
+import {Crew} from "/project-crew.js";
 import {lyricClips} from "/project-text.js";
 import {Lanes, clock} from "/project-lanes.js";
 import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
@@ -40,7 +42,7 @@ export class Editor {
     this.state = el("span", {className: "project-state", role: "status"});
     this.undo = button("undo", t("visuals.undo"), () => this.step(-1)); this.redo = button("redo", t("visuals.redo"), () => this.step(1));
     this.save = el("button", {type: "button", className: "primary", textContent: t("project.export"), onclick: () => this.askExport()});
-    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.undo, this.redo, this.save);
+    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), this.undo, this.redo, this.save);
     this.stage = el("div", {className: "project-stage"});
     this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
     this.frame = el("i", {className: "project-frame", hidden: true}); this.stage.append(this.frame);
@@ -76,13 +78,14 @@ export class Editor {
     this.say(t("project.opening"), true);
     try {
       this.id = id;
-      this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
+      this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
       const project = await this.keeper.open();
       this.sounds = new Sounds();
-      this.files = new Files(() => this.redraw());
+      this.files = new Files((error) => { if (error) this.fail(error); this.redraw(); });
       this.playback = new Playback(this.sounds, {ended: () => this.show(), failed: (error) => this.fail(error), waiting: (on) => this.root.toggleAttribute("data-waiting", on)});
-      this.themes = new Map();
-      this.screen = new Screen(this.canvas, {files: this.files, theme: (clip, at) => this.theme(clip, at)});
+      this.scene = new Scene({project: () => this.project, arrived: () => this.redraw(), failed: (error) => this.fail(error)});
+      this.screen = new Screen(this.canvas, {files: this.files, scene: this.scene});
+      this.crew = new Crew(this);
       this.lanes = new Lanes(this.time, {
         state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap}),
         act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track)},
@@ -105,7 +108,7 @@ export class Editor {
     this.playback?.close();
     await this.keeper?.close();
     this.screen?.close(); this.files?.close(); this.lanes?.close();
-    for (const {film} of this.themes?.values() || []) film?.close();
+    this.scene?.close(); this.crew?.close();
     // A lost context stays lost on its canvas.
     const fresh = el("canvas", {ariaLabel: t("project.picture")});
     fresh.onpointerdown = (event) => this.hold(event);
@@ -144,13 +147,14 @@ export class Editor {
 
   /** Others have changed the project. */
   taken(project, changes, lost) {
+    const before = this.project;
     this.kept = this.project = project;
     this.show();
+    this.crew.act(changes, before);
     const last = changes.at(-1);
     if (lost) this.say(t("project.lost"));
     else if (last) {
       this.say(t("project.changed", {name: last.by, note: last.note || t("project.note.other")}));
-      for (const id of Object.keys(last.patch.clips || {})) this.lanes.nodes.get(id)?.animate?.([{outline: "2px solid #4ade80"}, {outline: "2px solid transparent"}], 1800);
     }
   }
 
@@ -326,45 +330,6 @@ export class Editor {
     else if (event.dataTransfer.files.length) this.addFiles([...event.dataTransfer.files], {start, track});
   }
 
-  // ---- themes ----
-
-  /** The song a theme moves to: the one it names, or the first that plays while it is seen. */
-  songOf(clip) {
-    const songs = this.project.clips.filter(({source}) => source.kind === "song" || source.kind === "stem");
-    return songs.find((one) => one.start < endOf(clip) && endOf(one) > clip.start) || songs[0] || null;
-  }
-
-  theme(clip, at) {
-    const song = this.songOf(clip), key = song?.source.id || "";
-    let entry = this.themes.get(key);
-    if (!entry) {
-      this.themes.set(key, entry = {film: null});
-      entry.ready = (async () => {
-        const [{Film}, {readSong, silentSong}] = await Promise.all([import("/visuals-gl.js"), import("/visuals-song.js")]);
-        const film = new Film(document.createElement("canvas"));
-        try {
-          const read = key ? await readSong({id: key, options: (await get(`/api/sessions/${key}`)).options}, film.widest) : await silentSong(film.widest);
-          film.setSong(read.measured, read.model);
-          await film.ready;
-          entry.film = film;
-          this.redraw();
-        } catch (error) { film.close(); throw error; }
-      })();
-      entry.ready.catch((error) => { entry.error = error; this.fail(error); });
-    }
-    const {film} = entry;
-    if (!film) return null;
-    const ratio = Object.keys(SHAPES).find((name) => SHAPES[name][0] === this.project.width) || "16:9", short = Math.min(this.screen.width, this.screen.height);
-    if (film.ratio !== ratio || Math.abs(film.short - short) > 1) film.resize(ratio, Math.round(short / 2) * 2);
-    const seconds = (time) => Math.max(0, song ? (time - song.start) * (song.speed || 1) + song.from : time) / RATE, start = seconds(clip.start);
-    film.palette = clip.source.palette || null;
-    film.cuts = [{time: start, theme: clip.source.id, shot: clip.source.shot || 0, hard: true, end: seconds(endOf(clip))}];
-    film.draw(Math.min(seconds(clip.start + at), film.song.duration - 0.01), {plain: true});
-    // One film draws every theme, so what it shows is told from what it showed for another clip.
-    film.canvas.stamp = `${clip.id} ${at} ${film.width}`;
-    return film.canvas;
-  }
-
   // ---- small pictures on the timeline ----
 
   strip(clip, draw, {left, right, from, to, height, zoom, again}) {
@@ -376,6 +341,7 @@ export class Editor {
       for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(sheet, index % 8 * w, Math.floor(index / 8) * h, w, h, x, 0, wide, height);
       return;
     }
+    if (source.kind === "code") { this.sketch(clip, draw, {left, from, to, height, zoom, again}); return; }
     if (source.kind === "image") {
       const {element} = this.files.image(source.url);
       if (!element) return;
@@ -394,6 +360,29 @@ export class Editor {
     }
   }
 
+  /** A program on the timeline: a few of its frames, drawn once for each version of it. */
+  sketch(clip, draw, {left, from, to, height, zoom, again}) {
+    const key = `${clip.id} ${clip.length} ${clip.source.code}`, wide = Math.round(height * this.project.width / this.project.height);
+    let strip = this.strips.get(key);
+    if (!strip) {
+      this.strips.set(key, strip = {shots: []});
+      (async () => {
+        const {Program} = await import("/project-code.js"), program = new Program(clip.source.code, () => {}), size = {width: Math.max(2, wide * 2), height: height * 2};
+        if (this.scene.songOf(clip)) await this.scene.entry(clip).ready;
+        try {
+          for (const share of [0.08, 0.3, 0.52, 0.74, 0.95]) {
+            const {element} = await program.draw(this.scene.moment(clip, Math.round(clip.length * share), size, this.project.fps)), page = new OffscreenCanvas(size.width, size.height);
+            page.getContext("2d").drawImage(element, 0, 0);
+            strip.shots.push(page.transferToImageBitmap());
+          }
+        } finally { program.close(); again(); }
+      })().catch(() => {});
+    }
+    if (!strip.shots.length) return;
+    const count = Math.max(1, Math.round(clip.length / RATE * zoom / wide));
+    for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(strip.shots[Math.min(strip.shots.length - 1, Math.max(0, Math.floor((x - left) / wide / count * strip.shots.length)))], x, 0, wide, height);
+  }
+
   shoot(source, strip, second, again) {
     strip.queue = (strip.queue || Promise.resolve()).then(async () => {
       if (!this.files) return;
@@ -402,10 +391,10 @@ export class Editor {
       if (!strip.sink) return;
       const sample = await strip.sink.getSample(second);
       if (!sample) return;
-      const page = Object.assign(document.createElement("canvas"), {height: 104, width: Math.round(104 * sample.displayWidth / sample.displayHeight)});
+      const page = new OffscreenCanvas(Math.round(104 * sample.displayWidth / sample.displayHeight), 104);
       sample.draw(page.getContext("2d"), 0, 0, page.width, page.height);
       sample.close();
-      strip.shots.set(second, page);
+      strip.shots.set(second, page.transferToImageBitmap());
       if (strip.shots.size > 240) strip.shots.delete(strip.shots.keys().next().value);
       again();
     }).catch(() => {});
@@ -462,27 +451,12 @@ export class Editor {
     this.playback.pause(); this.bar();
     const abort = this.making = new AbortController(), {signal} = abort, project = this.project, from = range?.from || 0, to = range?.to || lengthOf(project);
     const says = (part, share) => this.panel.progress(t(part), share);
-    let film = null, files = null;
     try {
-      const channels = await render(project, this.sounds, {from, to, signal, progress: (share) => says("project.export.sound", kind === "wav" ? share : share * 0.08)});
-      if (kind === "wav") { const {encodeWav} = await import("/studio.js"); this.give(URL.createObjectURL(new Blob([encodeWav(channels, RATE)], {type: "audio/wav"})), `${project.name || "mix"}.wav`); return true; }
-      const {encoders, exportFilm} = await import("/visuals-export.js"), scale = short / Math.min(project.width, project.height), even = (value) => Math.round(value * scale / 2) * 2;
-      const width = even(project.width), height = even(project.height), {fps} = project;
-      if (!await encoders({width, height, fps})) throw new Error(t("visuals.no_encoder"));
-      files = new Files(() => {});
-      const canvas = document.createElement("canvas"), screen = new Screen(canvas, {files, theme: (clip, at) => this.theme(clip, at)}), held = this.screen;
-      this.screen = screen;
-      screen.resize(project, width);
-      for (const clip of project.clips) if (clip.source.kind === "theme") { this.theme(clip, 0); await this.themes.get(this.songOf(clip)?.source.id || "")?.ready; }
-      film = {canvas, width: screen.width, height: screen.height, gl: screen.gl, prepare: (seconds) => screen.drawExact(project, from + Math.round(seconds * RATE)), draw() {}, close: () => { screen.close(); this.screen = held; }};
-      const post = async (query, body) => { const response = await fetch(`/api/projects/${this.id}/film?${query}`, {method: "POST", body}); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText); };
-      try {
-        const made = await exportFilm({film, channels, fps, signal, send: (at, bytes) => post(`at=${at}`, bytes), progress: (share) => says("project.export.picture", 0.08 + share * 0.92)});
-        await post(`finish=${made.bytes}`);
-      } catch (error) { post("cancel=1").catch(() => {}); throw error; }
+      if (kind === "wav") { const channels = await render(project, this.sounds, {from, to, signal, progress: (share) => says("project.export.sound", share)}); const {encodeWav} = await import("/studio.js"); this.give(URL.createObjectURL(new Blob([encodeWav(channels, RATE)], {type: "audio/wav"})), `${project.name || "mix"}.wav`); return true; }
+      await writeFilm({id: this.id, project, sounds: this.sounds, short, from, to, signal, progress: (part, share) => says(`project.export.${part}`, share)});
       this.give(`/api/projects/${this.id}/film`, `${project.name || "video"}.mp4`);
       return true;
-    } catch (error) { this.fail(error); return false; } finally { film?.close(); files?.close(); this.making = null; this.redraw(true); }
+    } catch (error) { this.fail(error); return false; } finally { this.making = null; this.redraw(true); }
   }
 
   give(url, name) { const link = el("a", {href: url, download: name}); document.body.append(link); link.click(); link.remove(); if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000); }

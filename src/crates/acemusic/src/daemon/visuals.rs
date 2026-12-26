@@ -163,6 +163,18 @@ pub(super) fn receive_media(
     Ok(done)
 }
 
+pub(super) fn media_path(directory: &Path, name: &str) -> std::path::PathBuf {
+    directory.join(MEDIA).join(name)
+}
+
+/// Whether an added file is an image, a video or a sound.
+pub(super) fn media_kind(name: &str) -> Option<&'static str> {
+    let media = media_type(name)?;
+    ["image", "video", "audio"]
+        .into_iter()
+        .find(|kind| media.starts_with(kind))
+}
+
 /// A file the person added.
 pub(super) fn media(directory: &Path, query: &HashMap<String, String>) -> Result<Reply> {
     let name = query.get("file").context("Not found")?;

@@ -22,6 +22,20 @@ const decibels = (value) => value <= 0.001 ? "−∞" : `${value >= 1 ? "+" : "�
 // The middle of a volume slider is full level, its end twice that.
 const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
 const ENTER = ["dissolve", "slide", "rise", "wipe", "zoom"];
+/** What a program looks like: rings that open on the beat. */
+const SAMPLE = `function draw(canvas, at) {
+  const page = canvas.getContext("2d"), {width, height, sound} = at;
+  page.fillStyle = "#0b0d14";
+  page.fillRect(0, 0, width, height);
+  for (let i = 0; i < 9; i++) {
+    const open = (i + at.time * 0.6) % 9;
+    page.beginPath();
+    page.arc(width / 2, height / 2, open * height * (0.07 + 0.03 * sound.bass), 0, 7);
+    page.lineWidth = height * (0.004 + 0.02 * sound.beat);
+    page.strokeStyle = \`hsl(\${210 + i * 14} 90% 65% / \${1 - open / 9})\`;
+    page.stroke();
+  }
+}`;
 const TABS = ["songs", "files", "text", "themes"];
 
 export class Panel {
@@ -93,7 +107,7 @@ export class Panel {
   themesTab(body) {
     const grid = el("div", {className: "project-grid"});
     for (const {id} of THEMES) grid.append(this.item({title: t(`visuals.theme.${id}`), source: {kind: "theme", id}, className: "theme", picture: el("i", {style: `background-position:${this.themeIndex(id) % 8 / 7 * 100}% ${Math.floor(this.themeIndex(id) / 8) / 5 * 100}%`})}));
-    body.append(grid);
+    body.append(el("button", {type: "button", className: "project-add", textContent: t("project.code.add"), onclick: () => this.put({kind: "code", code: SAMPLE, name: ""})}), grid);
   }
   themeIndex(id) { return THEMES.findIndex((theme) => theme.id === id); }
 
@@ -157,6 +171,11 @@ export class Panel {
       const styles = el("div", {className: "project-grid two"});
       for (const style of Object.keys(STYLES)) styles.append(el("button", {type: "button", className: `project-item style ${style}`, ariaPressed: (clip.source.style || "title") === style, onclick: () => put({style})}, el("em", {textContent: "Aa"}), el("span", {}, el("b", {textContent: t(`project.style.${style}`)}))));
       out.push(text, this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles);
+    }
+    if (kind === "code") {
+      const code = el("textarea", {value: clip.source.code, rows: 10, ariaLabel: t("project.code"), spellcheck: false, dir: "ltr", className: "code"});
+      code.onchange = () => { const {source} = clipOf(editor.project, clip.id); editor.commit({...editor.project, clips: editor.project.clips.map((other) => other.id === clip.id ? {...other, source: {...source, code: code.value}} : other)}, t("project.code")); };
+      out.push(code, el("p", {className: "hint", textContent: t("project.code.hint")}));
     }
     if (sound) {
       out.push(this.group(t("project.sound"), this.volume(t("project.volume"), clip.volume ?? 1, change("volume")), ...fades, speed()));
