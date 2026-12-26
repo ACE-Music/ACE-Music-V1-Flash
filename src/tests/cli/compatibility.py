@@ -52,6 +52,7 @@ class Fixture:
         self.active = False
         self.error = None
         self.large_audio = False
+        self.music_tokens = None
 
     def song(self, key):
         return {
@@ -93,7 +94,7 @@ class Fixture:
         if self.error and route != "/api/info":
             return 409, {"error": self.error}
         if route == "/api/info":
-            return 200, {
+            info = {
                 "readiness": "ready",
                 "busy": self.active,
                 "current": FIRST if self.active else None,
@@ -104,6 +105,9 @@ class Fixture:
                 "audio_backend": "mlx",
                 "audio_device": "gpu",
             }
+            if self.music_tokens and query.get("music_token_references") == ["1"]:
+                info["music_token_references"] = True
+            return 200, info
         if route == "/api/cover" or route == "/api/cover/setup":
             return 200, {
                 "ready": self.ready,
@@ -157,6 +161,8 @@ class Fixture:
                 }
             if action in ("flac", "wav", "mp3"):
                 return 200, AUDIO * (800000 if self.large_audio else 1)
+            if action == "tokens" and self.music_tokens:
+                return 200, self.music_tokens
             if action == "score":
                 return 200, {
                     "abc": "X:1\nM:4/4\nK:C\nCDEF|",
@@ -365,6 +371,40 @@ class Compatibility(unittest.TestCase):
         self.compare(["show", FIRST, "--json"], setup=lambda f: setattr(f, "long_events", True))
         self.compare(["show", FIRST])
         self.compare(["show", "STRASSE", "--json"], setup=lambda f: setattr(f, "title", "Straße"))
+
+    def test_music_token_flags_check_service_and_output_before_generation(self):
+        tokens = self.folder / "clip.tokens.json"
+        tokens.write_text('{"tokens_per_sec":25,"token_ids":[7]}', encoding="utf-8")
+        for flags, error in (
+            (["--save-tokens", "-o", "-"], b"Set --output FILE"),
+            (["--save-tokens"], b"Set --output FILE"),
+            (["--save-tokens", "-o", "song.flac"], b"does not support Flash music-token references"),
+            (["--reference-tokens", str(tokens)], b"does not support Flash music-token references"),
+        ):
+            with self.subTest(flags=flags):
+                result, writes = self.invoke(["run", "A song", *flags])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(writes, [])
+
+    def test_music_token_run_slices_reference_and_exports_accepted_codes(self):
+        tokens = self.folder / "clip.tokens.json"
+        tokens.write_text('{"tokens_per_sec":25,"token_ids":[7,8,9,10]}', encoding="utf-8")
+        generated = {"tokens_per_sec": 25, "token_ids": [11, 12, 13]}
+        result, writes = self.invoke(
+            [
+                "run", "A song", "--reference-tokens", str(tokens),
+                "--reference-start", "0.04", "--reference-end", "0.12",
+                "--save-tokens", "-o", "song.flac", "--json",
+            ],
+            setup=lambda fixture: setattr(fixture, "music_tokens", generated),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertEqual(writes[0][0], "/api/sessions")
+        self.assertEqual(writes[0][1]["reference_tokens"], [8, 9])
+        sidecar = Path(json.loads(result.stdout)["tokens_file"])
+        self.assertEqual(sidecar, self.folder / "song.tokens.json")
+        self.assertEqual(json.loads(sidecar.read_text(encoding="utf-8")), generated)
 
     def test_run_modes(self):
         base = ["run", "Folk", "--seed", "42", "-o", "song.flac", "--json", "--quiet"]

@@ -259,6 +259,10 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `complete` | 완료되었습니다. |
 | `failed` | 오류로 종료되었습니다. 마지막 `error` 이벤트에 이유가 있습니다. |
 
+### `GET /api/sessions/{id}/tokens`
+
+완성된 Flash 곡 또는 Flash 오디오 인코더로 처리한 업로드의 음악 토큰을 반환합니다. 응답의 `token_ids`는 25 Hz 정수 배열입니다. `/api/info?music_token_references=1`가 `music_token_references: true`를 반환하면, 배열에서 원하는 구간을 골라 새 생성 요청의 `reference_tokens`로 전달할 수 있습니다.
+
 <a id="preview-and-edit-a-flash-plan"></a>
 
 ### Flash 플랜 미리보기와 편집

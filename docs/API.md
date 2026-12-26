@@ -224,6 +224,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `abc` | boolean | `true`: write a score before the music |
 | `music` | boolean | `false`: write the score only, no audio |
 | `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
+| `reference_tokens` | integer array | Optional Flash music codes at 25 Hz, for the language model's Reference field. Available when `/api/info?music_token_references=1` reports `music_token_references: true`. Pass 1 to 15,000 codes in the range 0–32,767. With automatic duration, the music budget is capped at the remaining context. An explicit duration must fit alongside the prompt. |
 | `reference_id` | text | ACE-Step 1.5 only. The full ID of a finished library song with audio, to cover it directly from the recording. Leave out `score` and `abc`. |
 | `score_octaves` | -2 to 2 | Move the vocal line of `score` by whole octaves before following it, for a cover sung by another voice: `1` lets a woman sing a man's song, `-1` the reverse. The moved score is what the song keeps. |
 | `score_semitones` | -12 to 12 | Move the whole of `score` to another key by semitones before following it: the key, every note and the chord names. A man's song is often sung by a woman a fourth or fifth higher (5 or 7). |
@@ -251,6 +252,10 @@ A song's `status` is one of:
 | `stopped` | Ended early; what was generated is kept |
 | `complete` | Finished |
 | `failed` | An error ended it; the last `error` event says why |
+
+### `GET /api/sessions/{id}/tokens`
+
+Returns the accepted music codes of a completed Flash song or a library upload that has been encoded with the Flash audio encoder. The response includes `token_ids`, `tokens_per_sec` (25), `duration_sec`, `token_text` (concatenated five-digit code markers), `format_version` (1), `token_id_space` (`music_code`), and source song metadata. Slice the `token_ids` array before passing it as `reference_tokens` on a new request.
 
 ### Preview and edit a Flash plan
 
@@ -303,6 +308,7 @@ Poll with `since` set to the `seq` of the last event you have. Every event carri
 | `abc` | `text` | The score so far |
 | `abc_final` | `text` | The finished score |
 | `lm_progress` | `stage`, `tokens`, `seconds` | Tokens written so far in the current stage (`plan`, `abc` or `music`). Each one replaces the one before; do not add them up. |
+| `reference_prompt` | `stage`, `reference_tokens`, `reference_seconds`, `prompt_tokens`, `context_tokens` | Tokenized Reference and full prompt sizes for a conditioned Flash stage |
 | `stage_end` | `stage`, `reason`, `seconds`, `tokens` | A stage is finished |
 | `dit`, `decoder` | `start`, `end`, `seconds` | One window is through the DiT or the audio decoder. `start` and `end` are frames, 25 per second. |
 | `audio` | `start`, `end`, `sample_rate` | Samples `start` to `end` can now be fetched |

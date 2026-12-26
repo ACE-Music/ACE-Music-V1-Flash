@@ -422,6 +422,18 @@ pub fn parser() -> Command {
         audio(lyrics(client("run", "Make a song and save its audio"))),
         true,
     )
+    .arg(text("reference-tokens", "Use a Flash music-token JSON reference").value_name("path"))
+    .arg(
+        text("reference-start", "Start of Reference in seconds (inclusive)")
+            .value_parser(value_parser!(f64))
+            .requires("reference-tokens"),
+    )
+    .arg(
+        text("reference-end", "End of Reference in seconds (exclusive)")
+            .value_parser(value_parser!(f64))
+            .requires("reference-tokens"),
+    )
+    .arg(flag("save-tokens", "Save Flash music codes beside the audio as .tokens.json"))
     .arg(flag("whole-song", "Render once after all music tokens"))
     .arg(
         flag(

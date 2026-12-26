@@ -261,6 +261,10 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `complete` | 完了しています。 |
 | `failed` | エラーで終了しています。最後の `error` イベントに原因が記録されています。 |
 
+### `GET /api/sessions/{id}/tokens`
+
+完成したFlash曲やFlash音声エンコーダーで処理したアップロードのMusic Tokensを返します。応答の `token_ids` は25 Hzの整数列です。`/api/info?music_token_references=1` が `music_token_references: true` を返す場合、新規生成の `reference_tokens` にその整数列から選んだ区間を渡せます。
+
 <a id="preview-and-edit-a-flash-plan"></a>
 
 ### Flash のプランをプレビューして編集する

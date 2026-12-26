@@ -274,6 +274,8 @@ class Executor:
             "can_initialize": False,
             "dit_window_frames": WINDOW_FRAMES if args.fixed_window else None,
         }
+        if not self.whole_song:
+            self.info["music_token_references"] = True
 
     def report_hardware(self):
         """Publish best-effort device facts independently from model readiness."""
@@ -523,6 +525,8 @@ class Executor:
         outside = getattr(self, "audiocpp", None) or getattr(self, "api_model", None)
         # A plan-only request must never start an expensive whole-song generation.
         plan_only = values.get("music") is False and values.get("abc") is False
+        if "reference_tokens" in values and (self.step10 or self.yue2 or self.step_dit or outside):
+            raise ValueError("Music-token Reference requires Flash")
         if (self.step10 or self.yue2 or self.step_dit or outside) and (
             plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
         ):
@@ -640,6 +644,14 @@ class Executor:
             return self.cancel_assignment(data)
         if op == "import":
             return self.legacy_metadata(data)
+        if op == "music_tokens":
+            from .lm.music_codes import export_music_codes
+
+            name = data["checkpoint"]
+            if Path(name).name != name:
+                raise ValueError("Invalid checkpoint name")
+            saved = Session.saved_metadata(self.root / data["id"] / name)
+            return export_music_codes(saved)
         if op == "validate":
             # Restore on first access; a malformed PCM file or latent is reported as an error.
             try:
