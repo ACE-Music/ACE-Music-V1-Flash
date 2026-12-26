@@ -255,7 +255,7 @@ Beside **Generate**, the pause button pauses the song being made and turns into 
 - To change words, edit that line in **Lyrics for the new version** and start the part where the line starts.
 - **Exact times and options** has the times in seconds, the length of a rewritten part and **New seed**. **The song goes on with** is the line sung right after the part: the model then reads what follows, so the new part ends where the next words begin. It's set when you change words inside a verse; otherwise choose the line yourself. This matters most on uploaded songs.
 - A part can't be rewritten from the first instant of a song, because the model needs music to go on from.
-- An uploaded song needs a description and the audio encoder. It's analyzed before its first edit.
+- An uploaded song needs a description and the audio encoder, which the page offers to download with the first edit. The song is analyzed before that edit.
 
 Two buttons under **Edit this song** compare them once the new song is current:
 

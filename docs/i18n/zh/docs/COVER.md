@@ -56,7 +56,7 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 
 上传的歌曲只有音频。可选的音频编码器把它转换成 Flash 使用的音频潜变量和音乐 token，这样就能对它使用 **编辑这首歌**：
 
-在桌面应用中，在设置页面选择 **音频编码器**。命令行：
+在页面上第一次编辑时，会提示下载它（4.4 GB），下载完就接着编辑。也可以在桌面应用的设置页面选择 **音频编码器**。命令行：
 
 ```sh
 acemusic setup --audio-encoder

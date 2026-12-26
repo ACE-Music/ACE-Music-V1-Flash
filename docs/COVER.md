@@ -52,7 +52,7 @@ Give `--duration` the length of the original song. A cover made this way and tra
 
 An upload is audio only. The optional audio encoder turns it into what Flash works with, an audio latent and music tokens, so **Edit this song** works on it:
 
-In the desktop app, select **Audio encoder** on the setup screen. On the command line:
+The first edit on the page offers to download it (4.4 GB) and goes on when it is there. It can also be selected as **Audio encoder** on the setup screen of the desktop app. On the command line:
 
 ```sh
 acemusic setup --audio-encoder

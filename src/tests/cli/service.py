@@ -1516,6 +1516,26 @@ class NativeService(unittest.TestCase):
 
         self.wait(gone)
 
+    def test_the_audio_encoder_is_downloaded_beside_the_running_service(self):
+        self.stop()
+        # Nothing answers there: the download goes on trying until it is stopped.
+        self.env["HF_ENDPOINT"] = "http://127.0.0.1:9"
+        self.start("--models", str(self.root / "models"))
+        state = self.call("/api/encoder")
+        self.assertFalse(state["installed"])
+        self.assertGreater(state["download"], 4_000_000_000)
+        self.assertIsNone(state["install"])
+        for _ in range(2):  # a second page that asks follows the same download
+            state = self.call("/api/encoder", dict(install=True))
+            self.assertEqual(state["install"]["status"], "running")
+        self.assertEqual(state["install"]["bytes"], state["download"])
+        self.assertEqual(self.call("/api/info")["readiness"], "ready")
+        self.call("/api/encoder", dict(cancel=True))
+        self.wait(lambda: self.call("/api/encoder")["install"]["status"] == "cancelled")
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.call("/api/encoder", {})
+        self.assertEqual(error.exception.code, 400)
+
     def test_errors_limits_static_and_invalid_metrics(self):
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.call("/api/sessions", dict(caption="test", batch=-1))

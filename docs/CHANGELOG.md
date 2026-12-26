@@ -8,6 +8,11 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- Uploaded songs: the first edit on the page offers to download the audio encoder and goes on when it is there. Before, a browser named only a command.
+- Models can be added in Setup while the service runs. Before, every new file waited for the service to stop, and the audio encoder could not be installed on Windows (error 33). The service is stopped only when a file it uses is replaced, and never while it makes a song.
+- Without a key for the ACE Music API, Spin, covers and edits lead to the place where it is entered instead of showing an error to report.
+- A description and lyrics that are too long together are no longer called a missing description. A melody without a key line can be sent to the ACE Music API.
+
 ## 0.4.1
 
 - **Songs made online by ACE Music V1 and V1.1 Preview.** The [ACE Music API](APP.md#songs-made-online) runs both with your own API key, without a model or graphics card on your computer. Enter the key in **Settings** › **Providers** and choose the model in the model menu. Songs play while they are made and are kept in the library like any other. Spin works with them too, and is careful with what it orders. From a terminal: `acemusic service start --model acemusic-api`. Without a model on the computer, the page and Setup now show this way in, and assistants connected through `acemusic mcp` ask before they order a song. Each song is billed to your key.

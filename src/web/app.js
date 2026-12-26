@@ -11,6 +11,7 @@ import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
 import {Providers} from "/providers.js";
+import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -79,7 +80,12 @@ function error(message,retry) {
   fault="";
   if(message && unloaded(message)) serviceLost();      // which takes this back when the service answers
   $("notice").textContent = message&&!failed ? serverText(message) : "";
-  if(failed) showProblem(serverText(message),retry);
+  if(failed) problem(serverText(message),retry);
+}
+// An online model without its key is not a fault to report: the way on is to enter the key.
+function problem(message,retry) {
+  if(message===serverText("Enter an ACE Music API key first")) { needsKey=true; enterSongKey(); return; }
+  showProblem(message,retry);
 }
 // Browsers offer the AudioWorklet that streams the audio only to https or localhost pages;
 // elsewhere the player plays from a buffer, and the page says why.
@@ -298,10 +304,12 @@ function editStatus(message, working=false) {
   $("edit-status").classList.toggle("working",working);
 }
 // Every edit goes through here. An uploaded song is encoded before its first one.
-async function editSong(payload) {
+async function editSong(payload,again=true) {
   const version=active;
   editStatus("");
-  if(needsEncoding(version)&&!await encodeSong(version)) return;
+  // After the encoder has been downloaded the edit goes on once, unless another song is open.
+  const next=again?()=>{ if(active===version) editSong(payload,false); }:null;
+  if(needsEncoding(version)&&!await encodeSong(version,next)) return;
   if(active!==version) return;
   await control("retake",payload,editStatus);
 }
@@ -2064,6 +2072,7 @@ function displayVersion(version, fresh=false) {
   $("retake-until").value="";
   ownLength=ownNext=false; playUntil=0;
   editStatus("");
+  encoder.leave();
   $("retake-lyrics").value=version?.options?.lyrics||"";
   $("variation-strength").value=100;
   $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
@@ -2107,7 +2116,6 @@ async function control(action, payload={}, report=error) {
 
 $("form").addEventListener("submit",(e)=>{
   e.preventDefault();
-  if(needsKey) { enterSongKey(); return; }
   // 1.5 reads the recording by ID. Only score-based covers need the
   // transcribed duration here, since they never send the original ID.
   if(!reference) { startSong(); return; }
@@ -2164,6 +2172,7 @@ $("plan-preview").onclick=()=>{
 // A preview overrides the output mode for this request only.
 async function startSong(extra={},preview=false) {
   if(!modelReady) return;
+  if(needsKey) { enterSongKey(); return; }
   const form=$("form");
   // Cap long requests before the browser checks the rest of the form.
   for (const field of [form.elements.duration, form.elements.max_duration]) {
@@ -2303,7 +2312,8 @@ $("rerender").onclick=()=>{
   const strength=Number($("variation-strength").value)/100;
   editSong({rerender:true,...(strength===1?{}:{strength}),seed:seedForRetake(),...retakeFilter()});
 };
-async function encodeSong(version) {
+const encoder=new EncoderSetup({ask:async(path,body)=>(await api(path,body)).json()});
+async function encodeSong(version,again) {
   if(encoding.has(version.id)) return false;
   encoding.add(version.id);
   editStatus(t("retake.encoding"),true);
@@ -2314,10 +2324,10 @@ async function encodeSong(version) {
     if(active===version) editStatus("");
     return true;
   } catch(e) {
-    // The desktop app can install the encoder itself; elsewhere the message names the command.
-    const desktop=new URLSearchParams(location.search).get("client")==="desktop";
-    if(desktop&&e.message.startsWith("Install the audio encoder first")) location.assign("/__desktop/setup?add=encoder");
-    else if(active===version) editStatus(e.message);
+    if(active!==version) return false;
+    const offered=again&&encoderMissing(e.message);
+    editStatus(offered?"":e.message);
+    if(offered) encoder.offer(again);
     return false;
   }
   finally { encoding.delete(version.id); showSection(); }
@@ -3296,7 +3306,7 @@ async function spinWorkspace() {
 }
 spin=new Spin({
   api:async(path,data)=>(await api(path,data)).json(),
-  problem:showProblem,
+  problem,
   ready:spinReady,
   paid:()=>lastInfo?.model==="acemusic-api",   // each song costs the listener money
   scores:()=>scoreCovers(),

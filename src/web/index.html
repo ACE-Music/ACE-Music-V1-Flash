@@ -367,6 +367,17 @@
           <button type="button" id="retake" class="primary" disabled data-i18n="edit.continue">续写</button>
           <button type="button" id="rerender" class="primary" disabled data-i18n="edit.do.vary">生成变化版本</button>
           <p id="edit-status" role="status"></p>
+          <div id="encoder-setup" class="fetch-card" hidden>
+            <p data-i18n="encoder.needed">编辑上传的歌曲，需要先把音频编码器下载到这台电脑。</p>
+            <p class="hint"><span data-i18n="encoder.terms">编码器、分词器和滤波器仅供研究、学习和个人使用：</span>
+              <a href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder" target="_blank" rel="noopener noreferrer">MS2 Encoder</a> ·
+              <a href="https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer" target="_blank" rel="noopener noreferrer">LM Audio Tokenizer</a> ·
+              <a href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter" target="_blank" rel="noopener noreferrer">Hissyfilter</a></p>
+            <p id="encoder-note" class="hint figures" role="status"></p>
+            <progress id="encoder-progress" max="1" value="0" hidden></progress>
+            <button type="button" id="encoder-install"></button>
+            <button type="button" id="encoder-stop" hidden data-i18n="pictures.stop">停止</button>
+          </div>
           <details class="advanced"><summary data-i18n="edit.more">精确时间与选项</summary>
             <div class="fields" id="edit-options">
               <label id="cut-row"><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
