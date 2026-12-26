@@ -942,6 +942,18 @@ pub fn download_from<'a>(
     download_patiently(hub, files, source_paths, root, STALL, cancel, progress)
 }
 
+/// Lock a file for this process alone, waiting up to a second. A program started at the moment
+/// the holder before this one let go has a copy of the lock until that program runs.
+fn exclusive(file: &fs::File) -> std::io::Result<()> {
+    for _ in 0..20 {
+        if fs2::FileExt::try_lock_exclusive(file).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    fs2::FileExt::try_lock_exclusive(file)
+}
+
 fn download_patiently<'a>(
     hub: &Hub,
     files: &[RemoteFile],
@@ -961,8 +973,7 @@ fn download_patiently<'a>(
         .truncate(false)
         .write(true)
         .open(root.join(".acemusic-download.lock"))?;
-    fs2::FileExt::try_lock_exclusive(&lock)
-        .context("Another model download is using this folder")?;
+    exclusive(&lock).context("Another model download is using this folder")?;
     let mut staged = Vec::new();
     let mut required = Vec::with_capacity(files.len());
     let mut needed = 0u64;
@@ -1071,9 +1082,7 @@ fn download_patiently<'a>(
         .open(root.join(".acemusic-models.lock"))?;
     // A running service reads what was there when it started. Files that are all new to the
     // folder change nothing for it, so they are added beside it; replacing one needs the lease.
-    if fs2::FileExt::try_lock_exclusive(&activation).is_err()
-        && staged.iter().any(|(_, target)| target.exists())
-    {
+    if exclusive(&activation).is_err() && staged.iter().any(|(_, target)| target.exists()) {
         return Err(ModelsInUse.into());
     }
     for (part, target) in staged {

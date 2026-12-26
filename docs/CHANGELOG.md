@@ -14,6 +14,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - A description and lyrics that are too long together are no longer called a missing description. A melody without a key line can be sent to the ACE Music API.
 - YuE2 fits on 8 GB graphics cards. Its language model and its acoustic model now take turns on cards with less than 12 GB, with the same result. Before, both were loaded at once and an 8 GB card ran out of memory at the first song. Smaller cards are told so before anything is loaded.
 - On Linux, FFmpeg and other programs of the system no longer load a library of the AppImage after an update, or when ACE Music was started from another AppImage. Covers could fail there with an undefined symbol in `libcurl`.
+- The page, the desktop app and Setup are available in German, translated by [@bapcules](https://github.com/bapcules).
 
 ## 0.4.1
 

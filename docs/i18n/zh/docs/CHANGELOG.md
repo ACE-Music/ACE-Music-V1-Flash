@@ -16,6 +16,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - 描述和歌词加起来太长时，不再提示缺少描述。没有调号行的旋律也可以发给 ACE Music API。
 - YuE2 现在放得进 8 GB 显卡了。显存不到 12 GB 时，它的语言模型和声学模型轮流上显卡，结果不变。以前两个一起加载，8 GB 显卡做第一首歌就会显存不足。显存更小的显卡会在加载前直接说明。
 - Linux 上，更新之后，或者从另一个 AppImage 里启动 ACE Music 时，FFmpeg 等系统程序不会再误用 AppImage 自带的库。以前翻唱可能因此失败，报 `libcurl` 缺少符号。
+- 页面、桌面应用和设置向导有了德语界面，由 [@bapcules](https://github.com/bapcules) 翻译。
 
 ## 0.4.1
 

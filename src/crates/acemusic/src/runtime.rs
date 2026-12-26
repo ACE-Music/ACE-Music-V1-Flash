@@ -1350,7 +1350,10 @@ mod tests {
         assert_eq!(
             changes(
                 "/opt/ace-music",
-                &[("LD_LIBRARY_PATH", "/opt/ace-music/usr/lib:/tmp/.mount_a/usr/lib")]
+                &[(
+                    "LD_LIBRARY_PATH",
+                    "/opt/ace-music/usr/lib:/tmp/.mount_a/usr/lib"
+                )]
             ),
             [("LD_LIBRARY_PATH".to_string(), None)]
         );
