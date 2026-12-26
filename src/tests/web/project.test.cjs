@@ -64,7 +64,7 @@ test('a cut, a trim and a speed keep the picture where it was in its source', as
   sound(m, project);
 });
 
-test('clips move together, and a clip without room gets a track', async () => {
+test('clips move together and never cover what lies in the way', async () => {
   const m = await model;
   let project = m.newProject(), a, b, c;
   ({project, clip: a} = m.place(project, video(4), {start: 0, link: 'x'}));
@@ -75,9 +75,15 @@ test('clips move together, and a clip without room gets a track', async () => {
   let next = m.move(project, pair, S, {lead: a.id});
   assert.deepEqual([m.clipOf(next, a.id).start, m.clipOf(next, b.id).start], [S, S]);
   assert.equal(m.clipOf(m.move(project, pair, -9 * S), a.id).start, 0);
-  next = m.move(project, pair, 5 * S, {lead: a.id});            // onto c
-  assert.equal(next.tracks.length, project.tracks.length + 1);
-  assert.notEqual(m.clipOf(next, a.id).track, a.track);
+  // c lies in the way: on its own track a clip stops beside it, on the nearer side.
+  assert.deepEqual([3, 5, 9].map((by) => m.clipOf(m.move(project, pair, by * S, {lead: a.id}), a.id).start / S), [2, 2, 10]);
+  assert.equal(m.clipOf(m.move(project, pair, 5 * S, {lead: a.id}), b.id).start, 2 * S);
+  // Taken to another track that is full there, it gets one of its own.
+  const {project: more, track: upper} = m.addTrack(project, 'picture'), full = m.place(more, video(9), {start: 0, track: upper.id}).project;
+  next = m.move(full, pair, S, {lead: a.id, to: upper.id});
+  assert.equal(next.tracks.length, full.tracks.length + 1);
+  assert.ok(![a.track, upper.id].includes(m.clipOf(next, a.id).track) && m.clipOf(next, a.id).start === S);
+  assert.equal(m.clipOf(m.move(more, pair, S, {lead: a.id, to: upper.id}), a.id).track, upper.id);
   assert.equal(m.move(project, new Set([c.id]), 0, {lead: c.id, to: b.track}).clips.find(({id}) => id === c.id).track, c.track);   // a video is no sound
   // Changing places inside a group is no collision.
   assert.equal(m.clipOf(m.move(project, new Set([a.id, c.id]), 5 * S, {lead: a.id}), c.id).start, 11 * S);
@@ -122,17 +128,58 @@ test('solo wins over mute, and an edge catches the nearest time', async () => {
   assert.deepEqual(m.catchOn([0], 30, [0, 50], 5), {by: 30, at: null});
 });
 
-test('steps are taken back and made again', async () => {
+test('taking a step back leaves alone what somebody else did since', async () => {
   const m = await model;
-  const first = m.newProject(), second = m.place(first, video()).project, history = new m.History(first);
-  assert.equal(history.add(first), false);
-  history.add(second);
-  assert.equal(history.move(-1), first);
-  assert.equal(history.move(-1), null);
-  assert.equal(history.move(1), second);
-  history.move(-1);
-  history.add({...first, name: 'x'});
-  assert.ok(!history.canRedo && history.canUndo);
+  const history = new m.History(), first = m.newProject();
+  const {project: second, clip} = m.place(first, video(4));
+  assert.equal(history.add(first, first), false);
+  history.add(first, second);
+  const {project: agents, clip: other} = m.place(second, song(9));       // not a step of this person
+  const back = history.move(agents, -1);
+  assert.deepEqual(back.clips.map(({id}) => id), [other.id]);
+  assert.deepEqual(history.move(back, 1).clips.map(({id}) => id).sort(), [other.id, clip.id].sort());
+  // Somebody put a clip where this one was: the step does not fit any more and is dropped.
+  history.move(agents, -1);
+  assert.equal(history.move(m.place(back, video(4), {track: clip.track}).project, 1), null);
+  assert.ok(!history.canUndo && !history.canRedo);
+});
+
+test('dragging a slider is one step', async () => {
+  const m = await model;
+  const history = new m.History(), first = m.place(m.newProject(), video(4)).project, id = first.clips[0].id;
+  let now = first;
+  for (const volume of [0.9, 0.7, 0.5]) { const next = m.setClips(now, new Set([id]), {volume}); history.add(now, next, 'volume'); now = next; }
+  assert.equal(history.steps.length, 1);
+  assert.deepEqual(history.move(now, -1), first);
+  assert.deepEqual(history.move(first, 1), now);
+});
+
+test('a patch makes one project out of another', async () => {
+  const m = await model;
+  let a = m.place(m.newProject(), video(4)).project;
+  a = m.place(a, song(9)).project;
+  let b = m.addTrack(m.remove(a, new Set([a.clips[0].id])), 'text').project;
+  b = {...m.place(b, video(2), {start: S}).project, name: 'New'};
+  assert.equal(m.diff(a, a), null);
+  assert.equal(m.diff(a, JSON.parse(JSON.stringify(a))), null);
+  const patch = m.diff(a, b);
+  assert.deepEqual(m.diff(m.apply(a, patch), b), null);
+  assert.deepEqual(m.diff(m.apply(b, m.diff(b, a)), a), null);
+  assert.equal(patch.clips[a.clips[1].id], undefined);   // what did not change is not sent
+});
+
+test('a value moves between its keys, and keys stay with the picture when a clip is cut', async () => {
+  const m = await model;
+  let {project, clip} = m.place(m.newProject(), video(10), {keys: {scale: [[0, 1], [4 * S, 2]], volume: [[0, 0], [4 * S, 1]]}});
+  assert.equal(m.valueAt(clip, 'scale', 2 * S), 1.5);
+  assert.ok(m.valueAt(clip, 'scale', S) < 1.25);
+  assert.equal(m.valueAt(clip, 'volume', S), 0.25);
+  assert.deepEqual([m.valueAt(clip, 'scale', 9 * S), m.valueAt(clip, 'x', 0, 0)], [2, 0]);
+  ({project} = m.split(project, 3 * S));
+  const [, right] = m.onTrack(project, clip.track);
+  assert.equal(m.valueAt(right, 'scale', S / 2), m.valueAt(clip, 'scale', 3.5 * S));
+  project = m.trim(project, right.id, 'start', 4 * S);
+  assert.equal(m.valueAt(m.clipOf(project, right.id), 'scale', 0), m.valueAt(clip, 'scale', 4 * S));
 });
 
 test('a saved project comes back the same, and a damaged one safely', async () => {

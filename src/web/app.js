@@ -4323,7 +4323,7 @@ $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefa
 // Studio: stems of the current song. Only one of the two players sounds at a time.
 const studio=new Studio({problem:showProblem,onOpen:()=>player.pause()});
 const beforeMainPlay=player.beforePlay;
-player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); };
+player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); projects?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
 // Music videos: the page and its shaders load when someone first asks for one.
 let visuals;
@@ -4353,7 +4353,18 @@ async function showVisualsTab() {
   } catch(e) { error(e.message); }
 }
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
+// The editor of many tracks loads when a project is opened.
+let projects;
+async function openProject(id,song=null) {
+  try {
+    const {Editor,startProject}=await import("/project.js");
+    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory()});
+    await projects.open(id||await startProject(song));
+  } catch(e) { error(e.message); }
+}
 async function openStudioFromAddress() {
+  const [,project]=/^#project=([0-9a-f]{32})$/.exec(location.hash)||[];
+  if(project) { if(projects?.id!==project||!projects.project) await openProject(project); return; }
   const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(!id) return;
   try {

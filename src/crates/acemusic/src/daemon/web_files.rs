@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 66] = [
+const STATIC_PATHS: [&str; 76] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -21,6 +21,16 @@ const STATIC_PATHS: [&str; 66] = [
     "/studio-roll.js",
     "/studio-synth.js",
     "/score-worker.js",
+    "/project.js",
+    "/project-edit.js",
+    "/project-sound.js",
+    "/project-picture.js",
+    "/project-text.js",
+    "/project-lanes.js",
+    "/project-panel.js",
+    "/project-save.js",
+    "/project.css",
+    "/mediabunny.js",
     "/visuals.js",
     "/visuals-tab.js",
     "/report.js",
@@ -196,6 +206,46 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals-timeline.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-timeline.js"),
+        ),
+        "/project.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project.js"),
+        ),
+        "/project-edit.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-edit.js"),
+        ),
+        "/project-sound.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-sound.js"),
+        ),
+        "/project-picture.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-picture.js"),
+        ),
+        "/project-text.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-text.js"),
+        ),
+        "/project-lanes.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-lanes.js"),
+        ),
+        "/project-panel.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-panel.js"),
+        ),
+        "/project-save.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-save.js"),
+        ),
+        "/project.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/project.css"),
+        ),
+        "/mediabunny.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/vendor/mediabunny-read.min.js"),
         ),
         "/visuals.js" => (
             "text/javascript; charset=utf-8",
