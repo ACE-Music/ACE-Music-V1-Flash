@@ -163,7 +163,7 @@ acemusic download --sheetsage2
 acemusic setup --sheetsage2
 ```
 
-YuE2 整曲生成后即可播放。创作时可选择旋律与和弦、仅旋律，或跳过 ABC 直接生成。速度、调性和拍号可以写在描述里。
+YuE2 整曲生成后即可播放。用显卡运行需要 8 GB 显存。显存不到 12 GB 时，它的两个模型轮流上显卡，等待的那个放在内存里，请留出约 7 GB 空闲内存。创作时可选择旋律与和弦、仅旋律，或跳过 ABC 直接生成。速度、调性和拍号可以写在描述里。
 
 ```sh
 acemusic setup --model yue2

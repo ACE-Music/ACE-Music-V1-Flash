@@ -32,13 +32,13 @@ test('a silent start in a guarded folder shows the permission note, and clears i
   assert.match(fs.readFileSync(path.join(launcher, 'index.html'), 'utf8'), /id="permission-hint"/);
 });
 
-test('the permission note is written in all ten setup languages', () => {
+test('the permission note is written in all eleven setup languages', () => {
   const text = fs.readFileSync(path.join(launcher, 'strings.js'), 'utf8') + fs.readFileSync(path.join(launcher, 'translations.js'), 'utf8');
   for (const key of ['permission.prompt', 'permission.downloads', 'permission.documents', 'permission.desktop']) {
-    assert.equal(text.split(`"${key}":`).length - 1, 10, key);
+    assert.equal(text.split(`"${key}":`).length - 1, 11, key);
   }
   const prompts = [...text.matchAll(/"permission\.prompt": (".*"),/g)].map((m) => JSON.parse(m[1]));
-  assert.equal(prompts.length, 10);
+  assert.equal(prompts.length, 11);
   for (const prompt of prompts) assert.ok(prompt.includes('{folder}'), prompt);
-  assert.equal(new Set(prompts).size, 10, 'each language has its own text');
+  assert.equal(new Set(prompts).size, 11, 'each language has its own text');
 });

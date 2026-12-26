@@ -154,7 +154,7 @@ acemusic download --sheetsage2
 acemusic setup --sheetsage2
 ```
 
-YuE2 renders the full song before playback. Choose melody and chords, melody only or direct generation without ABC. Include tempo, key and meter in the description.
+YuE2 renders the full song before playback. On a graphics card it needs 8 GB. Below 12 GB its two models take turns there, and the one that waits stays in your computer's memory; keep about 7 GB of that free. Choose melody and chords, melody only or direct generation without ABC. Include tempo, key and meter in the description.
 
 ```sh
 acemusic setup --model yue2

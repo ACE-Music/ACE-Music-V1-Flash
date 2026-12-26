@@ -549,21 +549,21 @@ pub fn quiet_console(command: &mut Command) {
 const APPIMAGE_VARIABLES: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
 /// Start a system program with the system's environment when this program runs from an
-/// AppImage.
+/// AppImage, or was started from one.
 ///
 /// The AppImage's start script points `LD_LIBRARY_PATH`, `PATH`, `XDG_DATA_DIRS`, the GTK,
 /// GIO and GStreamer module paths and similar variables into its mounted folder, so the
 /// bundled libraries are found first. Programs started from here (uv, its installer's curl,
 /// Python, the service and its workers) would load those libraries instead of their own and
 /// fail, for example curl with an older bundled libnghttp2. Every entry inside the mount is
-/// dropped; what the variables held before stays.
+/// dropped; what the variables held before stays. So is every entry inside the mount of
+/// another AppImage: an updated app inherits the folder of the version that restarted it, and
+/// a terminal or launcher that is an AppImage itself passes its own on.
 pub fn host_environment(command: &mut Command) {
     if !cfg!(target_os = "linux") {
         return;
     }
-    let Some(appdir) = env::var("APPDIR").ok().filter(|dir| !dir.is_empty()) else {
-        return;
-    };
+    let appdir = env::var("APPDIR").unwrap_or_default();
     let variables = env::vars_os()
         .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)));
     for (key, value) in outside_appimage(&appdir, variables) {
@@ -580,18 +580,20 @@ fn outside_appimage(
     variables: impl IntoIterator<Item = (String, String)>,
 ) -> Vec<(String, Option<String>)> {
     let appdir = appdir.trim_end_matches('/');
-    if appdir.is_empty() {
-        return Vec::new();
-    }
     let inside = |entry: &str| {
-        entry
-            .strip_prefix(appdir)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        // The AppImage runtime mounts an image at `.mount_` and a few letters of its name.
+        entry.split('/').any(|part| part.starts_with(".mount_"))
+            || !appdir.is_empty()
+                && entry
+                    .strip_prefix(appdir)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
     let mut changes = Vec::new();
     for (key, value) in variables {
         if APPIMAGE_VARIABLES.contains(&key.as_str()) {
-            changes.push((key, None));
+            if !appdir.is_empty() {
+                changes.push((key, None));
+            }
             continue;
         }
         if !value.split(':').any(inside) {
@@ -1296,7 +1298,7 @@ mod tests {
                 ("OWD", "/home/user"),
                 // Untouched: nothing inside the mount, or only a name that starts alike.
                 ("HOME", "/home/user"),
-                ("OTHER", "/tmp/.mount_ACE_Mu1x2y3-other/lib"),
+                ("OTHER", "/tmp/mount_ACE_Mu1x2y3/lib"),
                 ("GDK_BACKEND", "x11"),
             ],
         );
@@ -1327,6 +1329,33 @@ mod tests {
                 "LD_LIBRARY_PATH".to_string(),
                 Some("/opt/cuda/lib64".to_string())
             )]
+        );
+    }
+
+    #[test]
+    fn the_folders_of_another_appimage_are_dropped_too() {
+        // The version before an update restarted this one: its libraries come second.
+        let updated = (
+            "LD_LIBRARY_PATH",
+            "/tmp/.mount_ACE_MuNew/usr/lib:/tmp/.mount_ACE_MuOld/usr/lib:/opt/cuda/lib64",
+        );
+        let kept = [(
+            "LD_LIBRARY_PATH".to_string(),
+            Some("/opt/cuda/lib64".to_string()),
+        )];
+        assert_eq!(changes("/tmp/.mount_ACE_MuNew", &[updated]), kept);
+        // The command line, in a terminal that is an AppImage; its own name is not ours to hide.
+        assert_eq!(changes("", &[updated, ("OWD", "/home/user")]), kept);
+        // An unpacked AppImage has an ordinary folder.
+        assert_eq!(
+            changes(
+                "/opt/ace-music",
+                &[(
+                    "LD_LIBRARY_PATH",
+                    "/opt/ace-music/usr/lib:/tmp/.mount_a/usr/lib"
+                )]
+            ),
+            [("LD_LIBRARY_PATH".to_string(), None)]
         );
     }
 
