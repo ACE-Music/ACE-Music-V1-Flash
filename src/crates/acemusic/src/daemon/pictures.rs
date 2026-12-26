@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     fs,
-    io::Read,
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Stdio},
     sync::{
@@ -930,20 +930,23 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
                     let mut child = pictures::command(drawing, &hardware)?
                         .stdin(Stdio::null())
                         .stdout(Stdio::piped())
-                        .stderr(Stdio::null())
+                        .stderr(Stdio::piped())
                         .spawn()
                         .context("The picture engine could not be started")?;
-                    let output = child.stdout.take();
+                    let output = child.stdout.take().zip(child.stderr.take());
                     task.child = Some(child);
                     output
                 }
             }
         };
-        let Some(output) = output else {
+        let Some((output, log)) = output else {
             std::thread::sleep(Duration::from_millis(200));
             continue;
         };
-        let errors = follow(app, output, steps, video);
+        // Read beside the progress: a process whose log nobody reads stops when it is full.
+        let log = std::thread::spawn(move || complaint(log));
+        follow(app, output, steps, video);
+        let errors = log.join().ok().flatten();
         let child = {
             let mut state = app.pictures.0.lock().unwrap();
             state.drawing.as_mut().and_then(|task| task.child.take())
@@ -987,14 +990,32 @@ impl Share {
     }
 }
 
-/// Read the process's output to its end, keeping the page's progress and the last error.
-fn follow(app: &App, mut output: ChildStdout, steps: u32, video: bool) -> Option<String> {
+/// What the engine says went wrong. The first error names the cause (a buffer that did not
+/// fit, a file it cannot read), the last one the work that failed because of it.
+fn complaint(log: impl Read) -> Option<String> {
+    let mut errors = BufReader::new(log)
+        .split(b'\n')
+        .map_while(Result::ok)
+        .filter_map(|line| {
+            let line = String::from_utf8_lossy(&line);
+            let message = line.trim_end().strip_prefix("[E] ")?;
+            let message = message.split(" --- ").next().unwrap_or(message);
+            Some(message.chars().take(300).collect::<String>())
+        });
+    let first = errors.next()?;
+    Some(match errors.last() {
+        Some(last) if last != first => format!("{first}; {last}"),
+        _ => first,
+    })
+}
+
+/// Read the process's output to its end, keeping the page's progress.
+fn follow(app: &App, mut output: ChildStdout, steps: u32, video: bool) {
     let mut share = Share {
         steps,
         video,
         sampled: false,
     };
-    let mut error = None;
     let mut line = Vec::new();
     let mut buffer = [0; 4096];
     while let Ok(count) = output.read(&mut buffer) {
@@ -1007,10 +1028,6 @@ fn follow(app: &App, mut output: ChildStdout, steps: u32, video: bool) -> Option
             // held is also looked at after every read.
             if matches!(byte, b'\n' | b'\r') {
                 let text = String::from_utf8_lossy(&line);
-                if let Some(message) = text.strip_prefix("[E] ") {
-                    let message = message.split(" --- ").next().unwrap_or(message);
-                    error = Some(message.chars().take(300).collect());
-                }
                 part = share.of(&text).or(part);
                 line.clear();
             } else if line.len() < 4096 {
@@ -1025,12 +1042,29 @@ fn follow(app: &App, mut output: ChildStdout, steps: u32, video: bool) -> Option
             task.part = task.part.max(part);
         }
     }
-    error
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_names_its_cause_and_what_failed() {
+        // Printed by sd-cli master-1282 on stderr, among the lines of its backends.
+        let log = "load_backend: loaded CPU backend from /x/libggml-cpu.so\n\
+            [E] cannot inspect model source 'a': No such file or directory --- model_loader_files.cpp:32\n\
+            [E] generate failed: cannot read model family from 'a' --- main.cpp:835\r\n";
+        assert_eq!(
+            complaint(log.as_bytes()).unwrap(),
+            "cannot inspect model source 'a': No such file or directory; \
+             generate failed: cannot read model family from 'a'"
+        );
+        assert_eq!(
+            complaint(&b"[E] one --- a.cpp:1\n[E] one --- a.cpp:1\n"[..]).unwrap(),
+            "one"
+        );
+        assert_eq!(complaint(&b"ggml_vulkan: 0 = GPU\n"[..]), None);
+    }
 
     #[test]
     fn a_clip_spends_half_its_time_after_the_steps() {
