@@ -1507,6 +1507,7 @@ body.spin-shown { overflow:hidden }
 #spin .spin-fresh svg { width:30px; height:30px }
 .spin-disc-button b { font-size:15px; max-width:100%; overflow:hidden; text-overflow:ellipsis }
 .spin-disc-button b + span { max-width:100%; font-size:12px; color:var(--dim); overflow:hidden; text-overflow:ellipsis }
+html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:anywhere }
 .spin-forget { position:absolute; top:0; inset-inline-end:4px; width:30px; height:30px; padding:0; background:rgb(0 0 0 / .6) }
 /* The player */
 #spin-stage { min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; padding:0 18px calc(18px + env(safe-area-inset-bottom)) }
