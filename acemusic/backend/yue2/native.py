@@ -7,9 +7,11 @@ import numpy as np
 
 from . import TAIL, load_yue2
 from ..whole_song import WholeSong, assignment, audio_options
+from ...host.logging_setup import get_logger
 from ...timeline import FRAME_RATE, SAMPLES_PER_FRAME
 
 MODEL = "yue2"
+log = get_logger("yue2")
 
 
 def normalize(values):
@@ -84,6 +86,72 @@ def finish_codes(session, codes, sampling):
     session.save()
 
 
+# The language model (4.0 GiB) and the acoustic model (2.6 GiB) never compute together. A card
+# that cannot hold both beside the key/value cache takes them in turn, with the same weights.
+WHOLE_MODEL_GIB = 11.5
+SMALLEST_GPU_GIB = 7.5
+
+
+def place(model, device, stage):
+    """Keep on ``device`` the weights ``stage`` reads ("ar" or "nar") and those both share."""
+    arriving = []
+    for name, module in model.named_modules():
+        if not (module._parameters or module._buffers):
+            continue
+        if ".nar_" in name:
+            wanted = stage == "nar"
+        elif name.startswith(("model.layers.", "model.embed_tokens", "lm_head")):
+            wanted = stage == "ar"
+        else:
+            wanted = True
+        if wanted:
+            arriving.append(module)
+        else:
+            module.to("cpu")
+    if device.type == "cuda":
+        import torch
+
+        torch.cuda.empty_cache()
+    for module in arriving:
+        module.to(device)
+
+
+def staged_pipeline():
+    """YuE2's pipeline for a small GPU. Defined on demand, for the package is loaded late."""
+    import torch
+    from yue2.modeling_yue2 import YuE2ForCausalLM
+    from yue2.nar import CachedNAR, song_chunks
+    from yue2.pipeline import YuE2Pipeline
+
+    class StagedPipeline(YuE2Pipeline):
+        def _load_model(self, for_nar=False):
+            if self._model is None:
+                self._model = YuE2ForCausalLM.from_pretrained(
+                    self.model_dir, local_files_only=True, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True
+                ).eval()
+            place(self._model, self.device, "nar" if for_nar else "ar")
+            return self._model
+
+        def synthesize(self, semantic, *, cancelled=None):
+            config = self.generation_config
+            request = semantic.plan.request
+            latents = []
+            for chunk in song_chunks(semantic.plan.prefix, semantic.tokens, request.seed, config.context):
+                if cancelled is not None and cancelled():
+                    raise InterruptedError
+                # The language model reads the song once into the cache; from there on only
+                # the acoustic model runs.
+                solver = CachedNAR(self._load_model(), chunk)
+                try:
+                    self._load_model(for_nar=True)
+                    latents.append(solver.solve(config.ode_steps, cancelled))
+                finally:
+                    solver.close()
+            return torch.cat(latents).numpy()
+
+    return StagedPipeline
+
+
 class NativePipeline(WholeSong):
     backend = "pytorch"
 
@@ -105,14 +173,32 @@ class NativePipeline(WholeSong):
         if cuda and not torch.backends.cuda.is_flash_attention_available():
             backend = "torch-eager"
 
-        self.pipe = YuE2Pipeline(
+        pipeline, budget = YuE2Pipeline, {}
+        if cuda:
+            index = torch.device(device).index if device != "auto" else None
+            total = torch.cuda.get_device_properties(index or 0).total_memory / 2**30
+            if total < SMALLEST_GPU_GIB:
+                raise RuntimeError(
+                    f"YuE2 needs a GPU with at least 8 GB of memory; this one has {total:.1f} GB. "
+                    "Choose Flash or ACE-Step 1.5, which run on smaller cards."
+                )
+            if total < WHOLE_MODEL_GIB:
+                log.info("{:.1f} GiB GPU: YuE2's language model and acoustic model take turns on it", total)
+                # The package also decodes in smaller pieces when it knows the card is small.
+                pipeline, budget = staged_pipeline(), {"memory_budget_gib": total}
+
+        self.pipe = pipeline(
             root,
             root / "vae",
             device=device,
             backend=backend,
             generation_config=GenerationConfig(ode_steps=16),
             progress=False,
+            **budget,
         )
+        if budget:
+            # The package leaves 2 GiB of the card alone. Long lyrics need part of that.
+            torch.cuda.set_per_process_memory_fraction(1 - 1 / total, self.pipe.device)
         self.device = str(self.pipe.device)
         if getattr(args, "lora", None):
             from ...lora import merge_torch
