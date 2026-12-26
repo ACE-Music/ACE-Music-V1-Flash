@@ -735,6 +735,54 @@ $("download").addEventListener("click",event=>{
     link.hash=new URLSearchParams({title:active?.song?.title||""}).toString();
   }
 });
+let lyricsVideoToken=0;
+function showLyricsVideo(version) {
+  const button=$("lyrics-video");
+  const label=button.querySelector("span")||button;
+  const token=++lyricsVideoToken;
+  button.hidden=!version||planOnly(version);
+  button.disabled=true;
+  label.textContent=t("song.lyrics_video");
+  button.title=t("song.lyrics_video.need");
+  if (button.hidden) return;
+  api(`/api/sessions/${version.id}/stems`).then(async(response)=>{
+    const state=await response.json();
+    if (token!==lyricsVideoToken||active?.id!==version.id) return;
+    const ready=Boolean(state.lyrics_video);
+    button.disabled=!ready;
+    button.title=t(ready?"song.lyrics_video.title":"song.lyrics_video.need");
+  }).catch(()=>{
+    if (token===lyricsVideoToken) button.disabled=true;
+  });
+}
+$("lyrics-video").onclick=async()=>{
+  if (!active||$("lyrics-video").disabled) return;
+  const button=$("lyrics-video");
+  const label=button.querySelector("span")||button;
+  const id=active.id;
+  button.disabled=true;
+  label.textContent=t("song.lyrics_video.working");
+  try {
+    const response=await fetch(`/api/sessions/${id}/lyrics.mp4`);
+    notePageVersion(response);
+    if (!response.ok) {
+      const message=(await response.json().catch(()=>({}))).error;
+      throw new Error(message||t("error.request",{status:response.status}));
+    }
+    const blob=await response.blob();
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    const title=($("song-title").value||active?.song?.title||"song");
+    link.href=url;
+    link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".mp4";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    nudge("star","song");
+  } catch(e) { error(e.message); }
+  finally { if (active) showLyricsVideo(active); }
+};
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
@@ -2044,6 +2092,7 @@ function displayVersion(version, fresh=false) {
   if(version) setDownloadFormat($("download-format").value);
   else $("download").removeAttribute("href");
   $("download-box").hidden=!version||planOnly(version);
+  showLyricsVideo(version);
   showSongSource(version?.options);
   showTaskDetails(version?.options,lastInfo);
   $("trace").replaceChildren();
@@ -3149,6 +3198,7 @@ function renderText() {
   showScore(score.wanted?"playing":"paused",score.position,score.model?.limit||0);
   drawTimeline();
   showLyrics();
+  showLyricsVideo(active);
   showCollections();
   showServiceLog();
   if(mode==="live") loadHistory();

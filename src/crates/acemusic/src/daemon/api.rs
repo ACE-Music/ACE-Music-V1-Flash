@@ -812,6 +812,53 @@ fn mlx_bits(precision: &Value) -> Option<u8> {
     }
 }
 
+/// The cover the page shows: an upload, or the generated PNG for this stage of the song.
+pub(super) fn cover_file(
+    app: &App,
+    id: &str,
+    job: &super::store::Job,
+    directory: &std::path::Path,
+) -> Result<(std::path::PathBuf, &'static str)> {
+    if let Some(upload) = job.song["cover_upload"].as_str() {
+        if std::path::Path::new(upload)
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(upload)
+        {
+            bail!("Invalid cover path");
+        }
+        let path = directory.join(upload);
+        // Studio versions saved before 0.4.0 name a file that was not copied for them.
+        if path.is_file() {
+            let media = match path.extension().and_then(|name| name.to_str()) {
+                Some("jpg") => "image/jpeg",
+                Some("webp") => "image/webp",
+                _ => "image/png",
+            };
+            return Ok((path, media));
+        }
+    }
+    let finished = matches!(job.status.as_str(), "complete" | "stopped");
+    let filename = if finished {
+        "cover-3.png"
+    } else {
+        "cover-draft.png"
+    };
+    let path = directory.join(filename);
+    if !path.is_file() {
+        app.engine().call(
+            "cover",
+            json!({
+                "id": id,
+                "samples": if finished { job.samples } else { 0 },
+                "seed": job.options["seed"],
+                "file": filename,
+            }),
+        )?;
+    }
+    Ok((path, "image/png"))
+}
+
 /// Session routes follow server.handler; model-only operations delegate to the executor.
 fn session_route(
     app: &Arc<App>,
@@ -912,44 +959,10 @@ fn session_route(
             app.store.lock().unwrap().get(id)?.public()["song"].clone()
         }
         ("GET", "cover") => {
-            // Studio versions saved before 0.4.0 name a file that was not copied for them.
-            if let Some(upload) = job.song["cover_upload"].as_str()
-                && directory.join(upload).is_file()
-            {
-                let path = directory.join(upload);
-                if std::path::Path::new(upload)
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    != Some(upload)
-                {
-                    bail!("Invalid cover path");
-                }
-                let media = match path.extension().and_then(|s| s.to_str()) {
-                    Some("jpg") => "image/jpeg",
-                    Some("webp") => "image/webp",
-                    _ => "image/png",
-                };
-                return Ok(Reply::file(path, media, false));
-            }
-            let finished = matches!(job.status.as_str(), "complete" | "stopped");
-            let filename = if finished {
-                "cover-3.png"
-            } else {
-                "cover-draft.png"
-            };
-            if !directory.join(filename).is_file() {
-                app.engine().call(
-                    "cover",
-                    json!({
-                        "id": id,
-                        "samples": if finished { job.samples } else { 0 },
-                        "seed": job.options["seed"],
-                        "file": filename,
-                    }),
-                )?;
-            }
-            return Ok(Reply::file(directory.join(filename), "image/png", false));
+            let (path, media) = cover_file(app, id, &job, &directory)?;
+            return Ok(Reply::file(path, media, false));
         }
+        ("GET", "lyrics.mp4") => return super::lyrics_video::export(app, id, &job, &directory),
         ("GET", format @ ("flac" | "mp3" | "wav" | "opus" | "m4a" | "ogg")) => {
             if job.samples == 0 {
                 bail!("This version has no audio yet");
@@ -1184,6 +1197,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "song"
                     | "cover"
                     | "score"
+                    | "lyrics.mp4"
                     | "visuals"
                     | "video"
                     | "encode"

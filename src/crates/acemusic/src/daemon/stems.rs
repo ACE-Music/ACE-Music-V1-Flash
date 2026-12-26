@@ -85,7 +85,7 @@ fn export_format(rest: &str) -> Option<(&str, &str)> {
         .then_some((name, format))
 }
 
-fn read_state(directory: &Path) -> Value {
+pub(super) fn read_state(directory: &Path) -> Value {
     fs::read(directory.join(STATE))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -139,6 +139,7 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
             );
         }
     }
+    value["lyrics_video"] = json!(super::lyrics_video::ready(directory, &value));
     value
 }
 
@@ -763,7 +764,7 @@ fn run_task(
 }
 
 /// Whether a track is a voice: a vocal stem, or a voice made from one.
-fn vocal(record: &Value, track: &str) -> bool {
+pub(super) fn vocal(record: &Value, track: &str) -> bool {
     let sung = |name: &str| {
         ["vocal", "singing", "lead"]
             .iter()
@@ -778,7 +779,7 @@ fn vocal(record: &Value, track: &str) -> bool {
 }
 
 /// The lyrics a recognizer heard in one track, with the time of each line and word.
-fn lyrics(directory: &Path, name: &str) -> Result<Value> {
+pub(super) fn lyrics(directory: &Path, name: &str) -> Result<Value> {
     let path = directory.join(LYRICS).join(format!("{name}.json"));
     let bytes =
         fs::read(&path).with_context(|| format!("No lyrics for {name}. Transcribe them first"))?;
