@@ -145,6 +145,7 @@ async fn shutdown(app: Arc<App>) {
     // Process termination can wait for active inference; keep it off Tokio's IO threads.
     let _ = tokio::task::spawn_blocking(move || {
         app.pictures.stop();
+        app.encoder.stop();
         app.engine().shutdown();
     })
     .await;
@@ -416,6 +417,8 @@ fn dispatch(
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
         ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
+        ("GET", "/api/encoder") => super::encoder::overview(app)?,
+        ("POST", "/api/encoder") => super::encoder::configure(app, &data)?,
         ("GET", "/api/models/installed") => {
             // Recheck the service's directory on demand. A user can add weights
             // while this process is running. Never accept a path from the page.

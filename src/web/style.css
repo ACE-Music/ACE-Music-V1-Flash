@@ -310,6 +310,13 @@ form { display:grid; gap:18px }
 #edit-status { color:var(--alarm); font-size:12.5px; overflow-wrap:anywhere }
 #edit-status.working { color:var(--dim) }
 #edit-status:empty { display:none }
+/* Something to download first, offered where it is needed. */
+.fetch-card { display:grid; gap:8px; justify-items:start; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-field); font-size:13px }
+.fetch-card button { background:var(--line) }
+.fetch-card button:not(:disabled):hover { background:#383838 }
+.fetch-card[hidden],.fetch-card [hidden],.fetch-card p:empty { display:none }
+.fetch-card p { margin:0 }
+.fetch-card a { color:inherit }
 #edit-options { align-items:end }
 #edit-options :is(#edit-length,#edit-next) { grid-column:1/-1 }
 #edit-next select { text-overflow:ellipsis; background-color:var(--hover) }
@@ -1170,10 +1177,10 @@ a.set-row:hover { background:var(--hover) }
 .video-models > select { width:100%; text-overflow:ellipsis }
 .video-models .hint { margin:0 }
 .video-models > .primary,.video-models > button:not([hidden]):nth-of-type(1) { grid-column:1 / -1; justify-self:start }
-.video-models progress { appearance:none; -webkit-appearance:none; width:100%; height:4px; border:0; border-radius:4px; background:var(--line); overflow:hidden }
-.video-models progress::-webkit-progress-bar { background:var(--line) }
-.video-models progress::-webkit-progress-value { background:var(--signal); transition:width .4s }
-.video-models progress::-moz-progress-bar { background:var(--signal) }
+:is(.video-models,.fetch-card) progress { appearance:none; -webkit-appearance:none; width:100%; height:4px; border:0; border-radius:4px; background:var(--line); overflow:hidden }
+:is(.video-models,.fetch-card) progress::-webkit-progress-bar { background:var(--line) }
+:is(.video-models,.fetch-card) progress::-webkit-progress-value { background:var(--signal); transition:width .4s }
+:is(.video-models,.fetch-card) progress::-moz-progress-bar { background:var(--signal) }
 .video-model-links { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px }
 .video-model-links a { color:var(--dim) }
 .video-model-links a:hover { color:var(--text) }
@@ -1784,6 +1791,9 @@ body.spin-shown { overflow:hidden }
 #start-guide h3 { margin:0 0 4px; font-size:15px }
 #start-guide p { margin:0 0 12px; color:var(--dim) }
 #start-guide div { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px }
+#start-local,#providers-local { background:var(--line); font-size:13px }
+#start-local[hidden],#providers-local[hidden] { display:none }
+#providers-local { justify-self:start; align-self:start; margin:0 0 14px }
 #assistants-offer { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 8px 10px 14px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.45 }
 #assistants-offer[hidden] { display:none }
 #assistants-offer p { flex:1; min-width:0; margin:0 }

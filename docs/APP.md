@@ -46,7 +46,7 @@ The first time, the app goes through four steps:
 
 1. **This computer.** The graphics card, its memory and the system memory.
 2. **How the models will run.** The configuration chosen for that card. **Choose my own** opens the choices; **Back to the recommendation** drops yours.
-3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
+3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top, which is there while the folder has no music model: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
 On the page, choose **Songs**, **Speech** or **Sounds** above the editor. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
@@ -158,6 +158,8 @@ The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on 
 2. Open the model menu beside **ACE Music** and choose **V1** or **V1.1 Preview**. The first time, the page asks for the key. It is kept on this computer only and can be changed in **Settings** › **Providers**.
 3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Streaming** on, it plays while it is being made.
 
+Models on this computer never need a key. To go back to one, choose it in the same menu. Without a key, the page also offers **Use a model on this computer**.
+
 | | V1 | V1.1 Preview |
 | --- | --- | --- |
 | Description, lyrics | Yes | Yes |
@@ -255,7 +257,7 @@ Beside **Generate**, the pause button pauses the song being made and turns into 
 - To change words, edit that line in **Lyrics for the new version** and start the part where the line starts.
 - **Exact times and options** has the times in seconds, the length of a rewritten part and **New seed**. **The song goes on with** is the line sung right after the part: the model then reads what follows, so the new part ends where the next words begin. It's set when you change words inside a verse; otherwise choose the line yourself. This matters most on uploaded songs.
 - A part can't be rewritten from the first instant of a song, because the model needs music to go on from.
-- An uploaded song needs a description and the audio encoder. It's analyzed before its first edit.
+- An uploaded song needs a description and the audio encoder, which the page offers to download with the first edit. The song is analyzed before that edit.
 
 Two buttons under **Edit this song** compare them once the new song is current:
 

@@ -107,6 +107,8 @@
 | `GET /api/pictures` | `models`（`id`、`name`、`license`、`size`、`download`：还需下载的字节数、`installed`）、`problems`（用不了的自定义配方及原因）、`styles`、选中的 `model`、带进度的 `install`、已安装的引擎版本 `versions`、正在使用的 `version` 和推荐的 `recommended_version`、`supported`，没有可用引擎时还有原因 `reason` |
 | `GET /api/pictures/versions` | 适合这台电脑的最新引擎版本：`version`、`published`、`size`、`installed`。会访问 GitHub |
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 下载模型或引擎版本、停止下载，或选择已安装的 |
+| `GET /api/encoder` | 上传歌曲所用的音频编码器：`installed`、`download`（还需下载的字节数）和 `install`，即下载任务的 `status`（`running`、`complete`、`cancelled` 或 `failed`）、`error`、`bytes` 和 `bytes_done` |
+| `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | 开始或停止这个下载，期间服务照常工作 |
 | `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall` |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |

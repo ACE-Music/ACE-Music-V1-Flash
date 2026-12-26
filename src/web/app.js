@@ -11,6 +11,7 @@ import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
 import {Providers} from "/providers.js";
+import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -79,7 +80,12 @@ function error(message,retry) {
   fault="";
   if(message && unloaded(message)) serviceLost();      // which takes this back when the service answers
   $("notice").textContent = message&&!failed ? serverText(message) : "";
-  if(failed) showProblem(serverText(message),retry);
+  if(failed) problem(serverText(message),retry);
+}
+// An online model without its key is not a fault to report: the way on is to enter the key.
+function problem(message,retry) {
+  if(message===serverText("Enter an ACE Music API key first")) { needsKey=true; enterSongKey(); return; }
+  showProblem(message,retry);
 }
 // Browsers offer the AudioWorklet that streams the audio only to https or localhost pages;
 // elsewhere the player plays from a buffer, and the page says why.
@@ -298,10 +304,12 @@ function editStatus(message, working=false) {
   $("edit-status").classList.toggle("working",working);
 }
 // Every edit goes through here. An uploaded song is encoded before its first one.
-async function editSong(payload) {
+async function editSong(payload,again=true) {
   const version=active;
   editStatus("");
-  if(needsEncoding(version)&&!await encodeSong(version)) return;
+  // After the encoder has been downloaded the edit goes on once, unless another song is open.
+  const next=again?()=>{ if(active===version) editSong(payload,false); }:null;
+  if(needsEncoding(version)&&!await encodeSong(version,next)) return;
   if(active!==version) return;
   await control("retake",payload,editStatus);
 }
@@ -2064,6 +2072,7 @@ function displayVersion(version, fresh=false) {
   $("retake-until").value="";
   ownLength=ownNext=false; playUntil=0;
   editStatus("");
+  encoder.leave();
   $("retake-lyrics").value=version?.options?.lyrics||"";
   $("variation-strength").value=100;
   $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
@@ -2107,7 +2116,6 @@ async function control(action, payload={}, report=error) {
 
 $("form").addEventListener("submit",(e)=>{
   e.preventDefault();
-  if(needsKey) { enterSongKey(); return; }
   // 1.5 reads the recording by ID. Only score-based covers need the
   // transcribed duration here, since they never send the original ID.
   if(!reference) { startSong(); return; }
@@ -2164,6 +2172,7 @@ $("plan-preview").onclick=()=>{
 // A preview overrides the output mode for this request only.
 async function startSong(extra={},preview=false) {
   if(!modelReady) return;
+  if(needsKey) { enterSongKey(); return; }
   const form=$("form");
   // Cap long requests before the browser checks the rest of the form.
   for (const field of [form.elements.duration, form.elements.max_duration]) {
@@ -2303,7 +2312,8 @@ $("rerender").onclick=()=>{
   const strength=Number($("variation-strength").value)/100;
   editSong({rerender:true,...(strength===1?{}:{strength}),seed:seedForRetake(),...retakeFilter()});
 };
-async function encodeSong(version) {
+const encoder=new EncoderSetup({ask:async(path,body)=>(await api(path,body)).json()});
+async function encodeSong(version,again) {
   if(encoding.has(version.id)) return false;
   encoding.add(version.id);
   editStatus(t("retake.encoding"),true);
@@ -2314,10 +2324,10 @@ async function encodeSong(version) {
     if(active===version) editStatus("");
     return true;
   } catch(e) {
-    // The desktop app can install the encoder itself; elsewhere the message names the command.
-    const desktop=new URLSearchParams(location.search).get("client")==="desktop";
-    if(desktop&&e.message.startsWith("Install the audio encoder first")) location.assign("/__desktop/setup?add=encoder");
-    else if(active===version) editStatus(e.message);
+    if(active!==version) return false;
+    const offered=again&&encoderMissing(e.message);
+    editStatus(offered?"":e.message);
+    if(offered) encoder.offer(again);
     return false;
   }
   finally { encoding.delete(version.id); showSection(); }
@@ -2580,17 +2590,26 @@ $("task-preview").oninput=()=>{
   storeDraft(previewTask,draft.caption,draft.lyrics,"-1");
 };
 // What is missing before the first song, and the way to it: a model, or the key of an online one.
-let needsKey=false, startState="";
+// With a model on this computer the key is never the only way on: that model can be used instead.
+let needsKey=false, localSongs=false, startState="";
+const madeHere=(found)=>installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice)&&
+  (choice.model!=="audiocpp"||found.audiocpp.models[choice.audiocpp]==="music"));
+async function chooseModel() {
+  if($("model-switcher").hidden) await openTaskModels("music",false);
+  $("model-switcher").scrollIntoView({block:"center"});
+  $("installed-models").querySelector("button:not(:disabled)")?.focus({preventScroll:true});
+}
 async function showStart(again=false) {
   const info=lastInfo, box=$("start-guide"), online=onlineModel(info);
   const state=online||info?.readiness==="failed" ? info.readiness+info.model : "";
-  if(!state) { startState=""; needsKey=false; box.hidden=true; return; }
+  if(!state) { startState=""; needsKey=localSongs=false; box.hidden=true; return; }
   if(state===startState && !again) return;
   startState=state;
   let found;
   try { found=await (await api("/api/models/installed")).json(); } catch { startState=""; return; }
   if(state!==startState) return;
   needsKey=online && found.api?.key===false;
+  localSongs=needsKey && madeHere(found);
   const none=!online && found.api && !installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice));
   box.hidden=!needsKey && !none;
   if(box.hidden) return;
@@ -2598,18 +2617,23 @@ async function showStart(again=false) {
   say("start-title",needsKey?"start.key.title":"start.title");
   say("start-text",needsKey?"start.key.text":"start.text");
   say("start-online",needsKey?"providers.enter":"start.online");
-  $("start-online").onclick=needsKey?enterSongKey:async()=>{
-    if($("model-switcher").hidden) await openTaskModels("music",false);
-    $("model-switcher").scrollIntoView({block:"center"});
-    $("installed-models").querySelector("button")?.focus({preventScroll:true});
-  };
+  $("start-online").onclick=needsKey?enterSongKey:chooseModel;
+  $("start-local").hidden=!localSongs;
+  $("start-local").onclick=chooseModel;
   const add=$("start-add");
-  add.hidden=needsKey;
+  add.hidden=localSongs;
   add.href=DESKTOP_CLIENT?"/__desktop/setup?task=music":"https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md";
   add.target=DESKTOP_CLIENT?"":"_blank";
   add.rel="noopener";
 }
-function enterSongKey() { return openProviders("ACE Music API"); }
+async function enterSongKey() {
+  await showStart(true);                    // which knows whether there is a model here to go back to
+  const local=$("providers-local");
+  const closed=openProviders("ACE Music API");
+  local.hidden=!localSongs;
+  local.onclick=()=>{ $("settings-dialog").close(); if(!$("spin").hidden) spin.view.close(); chooseModel(); };
+  return closed;
+}
 $("generation-model").onclick=()=>openTaskModels(lastInfo?.audio_kind||"music",false);
 async function openTaskModels(requested,preview) {
   const panel=$("model-switcher");
@@ -3296,7 +3320,7 @@ async function spinWorkspace() {
 }
 spin=new Spin({
   api:async(path,data)=>(await api(path,data)).json(),
-  problem:showProblem,
+  problem,
   ready:spinReady,
   paid:()=>lastInfo?.model==="acemusic-api",   // each song costs the listener money
   scores:()=>scoreCovers(),
@@ -4082,7 +4106,7 @@ function openProviders(model) {
     showSettingsPane("providers");
   });
 }
-$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); done?.(); showStart(true); });
+$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); $("providers-local").hidden=true; done?.(); showStart(true); });
 const settingsTabs=[...document.querySelectorAll("[data-settings]")];
 function showSettingsPane(name) {
   for(const tab of settingsTabs) {

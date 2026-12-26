@@ -4,6 +4,7 @@ mod api;
 mod archive;
 mod assistants;
 mod audiocpp;
+mod encoder;
 mod engine;
 mod guard;
 mod launch;
@@ -71,6 +72,7 @@ pub struct App {
     restart: AtomicBool,
     separations: stems::Running,
     pictures: pictures::Pictures,
+    encoder: encoder::Encoder,
 }
 
 impl App {
@@ -1222,6 +1224,7 @@ fn serve_once(
         restart: AtomicBool::new(false),
         separations: stems::Running::default(),
         pictures: pictures::Pictures::default(),
+        encoder: encoder::Encoder::default(),
     });
     let mut arguments = vec![
         "--out".into(),

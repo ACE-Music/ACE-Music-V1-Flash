@@ -916,6 +916,19 @@ pub fn download(
     )
 }
 
+/// The verified files would replace some that a running service holds. They are kept, so the
+/// same download finishes at once when the service has stopped.
+#[derive(Debug)]
+pub struct ModelsInUse;
+
+impl std::fmt::Display for ModelsInUse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The verified model update is ready. Stop the running service and repeat the download to activate it")
+    }
+}
+
+impl std::error::Error for ModelsInUse {}
+
 /// Download a package whose repository paths differ from its installed layout.
 /// Paths are in file order. Verification, resuming and activation use the local names.
 pub fn download_from<'a>(
@@ -1056,9 +1069,13 @@ fn download_patiently<'a>(
         .truncate(false)
         .write(true)
         .open(root.join(".acemusic-models.lock"))?;
-    fs2::FileExt::try_lock_exclusive(&activation).context(
-        "The verified model update is ready. Stop the running service and repeat the download to activate it"
-    )?;
+    // A running service reads what was there when it started. Files that are all new to the
+    // folder change nothing for it, so they are added beside it; replacing one needs the lease.
+    if fs2::FileExt::try_lock_exclusive(&activation).is_err()
+        && staged.iter().any(|(_, target)| target.exists())
+    {
+        return Err(ModelsInUse.into());
+    }
     for (part, target) in staged {
         fs::rename(part, target)?;
     }
@@ -1569,6 +1586,52 @@ Connection: close
             &mut |_| {},
         )
         .unwrap();
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_running_service_gets_new_files_and_keeps_those_it_holds() {
+        let content = b"new weights".to_vec();
+        let (endpoint, _) = serve(content.clone(), false);
+        let root = folder("held");
+        let named = |path: &str| {
+            [RemoteFile {
+                sha256: Some(checksum(&content)),
+                ..file(path, content.len() as u64)
+            }]
+        };
+        let get = |files: &[RemoteFile]| {
+            download(
+                &hub(endpoint.clone()),
+                files,
+                &root,
+                &AtomicBool::new(false),
+                &mut |_| {},
+            )
+        };
+        let old = root.join("dit/model.safetensors");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, b"old weights").unwrap();
+        let service = model_read_lease(&root).unwrap();
+        get(&named("audio-encoder/model.safetensors")).unwrap();
+        assert_eq!(
+            fs::read(root.join("audio-encoder/model.safetensors")).unwrap(),
+            content
+        );
+        let files = named("dit/model.safetensors");
+        assert!(get(&files).unwrap_err().is::<ModelsInUse>());
+        assert_eq!(fs::read(&old).unwrap(), b"old weights");
+        drop(service);
+        // The verified file waited beside the old one: nothing is fetched again.
+        download(
+            &hub("http://127.0.0.1:9".into()),
+            &files,
+            &root,
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(fs::read(&old).unwrap(), content);
         fs::remove_dir_all(&root).unwrap();
     }
 

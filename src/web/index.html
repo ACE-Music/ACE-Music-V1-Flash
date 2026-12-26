@@ -92,7 +92,7 @@
         <button type="button" data-task="visuals" aria-pressed="false" data-i18n="create.visuals">画面</button>
       </nav>
       <div id="start-guide" role="status" hidden><h3 id="start-title"></h3><p id="start-text"></p>
-        <div><button type="button" id="start-online" class="primary"></button><a id="start-add" data-i18n="start.add">下载模型</a></div></div>
+        <div><button type="button" id="start-online" class="primary"></button><button type="button" id="start-local" data-i18n="start.local">改用本机模型</button><a id="start-add" data-i18n="start.add">下载模型</a></div></div>
       <div id="assistants-offer" hidden><p id="assistants-offer-text"></p>
         <button type="button" id="assistants-offer-open" class="primary" data-i18n="assistants.offer.open">去连接</button>
         <button type="button" id="assistants-offer-close" class="quiet glyph" data-i18n-attr="aria-label:cover.setup.close;title:cover.setup.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
@@ -367,6 +367,17 @@
           <button type="button" id="retake" class="primary" disabled data-i18n="edit.continue">续写</button>
           <button type="button" id="rerender" class="primary" disabled data-i18n="edit.do.vary">生成变化版本</button>
           <p id="edit-status" role="status"></p>
+          <div id="encoder-setup" class="fetch-card" hidden>
+            <p data-i18n="encoder.needed">编辑上传的歌曲，需要先把音频编码器下载到这台电脑。</p>
+            <p class="hint"><span data-i18n="encoder.terms">编码器、分词器和滤波器仅供研究、学习和个人使用：</span>
+              <a href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder" target="_blank" rel="noopener noreferrer">MS2 Encoder</a> ·
+              <a href="https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer" target="_blank" rel="noopener noreferrer">LM Audio Tokenizer</a> ·
+              <a href="https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter" target="_blank" rel="noopener noreferrer">Hissyfilter</a></p>
+            <p id="encoder-note" class="hint figures" role="status"></p>
+            <progress id="encoder-progress" max="1" value="0" hidden></progress>
+            <button type="button" id="encoder-install"></button>
+            <button type="button" id="encoder-stop" hidden data-i18n="pictures.stop">停止</button>
+          </div>
           <details class="advanced"><summary data-i18n="edit.more">精确时间与选项</summary>
             <div class="fields" id="edit-options">
               <label id="cut-row"><span data-i18n="retake.cut">切点（秒）</span><input id="cut" type="number" min="0" value="0" step=".08"></label>
@@ -608,6 +619,7 @@
       <div class="settings-pane" id="settings-providers" role="tabpanel" hidden>
         <h3 data-i18n="settings.pane.providers">Provider</h3>
         <p id="providers-wanted" role="status" hidden></p>
+        <button type="button" id="providers-local" data-i18n="start.local" hidden>改用本机模型</button>
         <div id="providers-music">
           <p class="hint" data-i18n="online.songs"></p>
           <div class="set-group" id="providers-songs"></div>
