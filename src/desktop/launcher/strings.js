@@ -267,7 +267,9 @@ const STRINGS = {
     "error.no_gpu.windows": "nvidia-smi did not answer and no AMD adapter is among the display adapters",
     "error.no_gpu.linux": "nvidia-smi did not answer and no AMD card is in /sys/class/drm",
     "error.verify": "Checking the Python environment failed: {detail}",
-    "error.cause": "{message}: {cause}"
+    "error.cause": "{message}: {cause}",
+    "studio.export_diag": "Export Diagnostics",
+    "studio.diag_saved": "Diagnostics saved: {path}"
   },
   zh: {
     "step.computer": "这台电脑",
@@ -536,6 +538,8 @@ const STRINGS = {
     "error.no_gpu.windows": "nvidia-smi 没有响应，显示适配器里也没有 AMD 显卡",
     "error.no_gpu.linux": "nvidia-smi 没有响应，/sys/class/drm 里也没有 AMD 显卡",
     "error.verify": "Python 环境验证失败：{detail}",
-    "error.cause": "{message}：{cause}"
+    "error.cause": "{message}：{cause}",
+    "studio.export_diag": "导出诊断信息",
+    "studio.diag_saved": "诊断信息已导出：{path}"
   }
 };
