@@ -280,7 +280,7 @@ mod tests {
         let before = crate::models::offer(&request).unwrap();
         assert_eq!(before["bytes"], cards()["supertonic"]["size"]);
         let downloads = std::sync::Arc::new(crate::models::Downloads::default());
-        downloads.start(request.clone());
+        downloads.start(request.clone(), |_| Ok(()));
         loop {
             let status = downloads.status.lock().unwrap().clone();
             if !status.running {
