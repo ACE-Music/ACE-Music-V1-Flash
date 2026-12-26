@@ -1415,6 +1415,18 @@ $('online-start').addEventListener('click', () => {
 $('retry').addEventListener('click', () => begin('begin_setup'));
 $('change').addEventListener('click', () => showWizard().catch((error) => showError(String(error))));
 
+const opsStatus = $('studio-ops-status');
+$('studio-clean-cache')?.addEventListener('click', async () => {
+  opsStatus.textContent = t('studio.cleaning');
+  try {
+    const res = await invoke('clean_cache');
+    const gb = (res.freed_bytes / (1024 * 1024 * 1024)).toFixed(2);
+    opsStatus.textContent = t('studio.cleaned', { gb, count: res.removed_paths.length });
+  } catch (err) {
+    opsStatus.textContent = String(err);
+  }
+});
+
 // The steps are shown the first time, and whenever the menu asks for them ("#setup").
 // Afterwards, and when a service is already running, the page goes straight to it.
 applyLanguage();
