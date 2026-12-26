@@ -614,7 +614,7 @@ class NativeService(unittest.TestCase):
             "for step in range(1, steps + 1):\n"
             "    print(f'  |==>  | {step}/{steps} - 3.2it/s', end='\\r', flush=True)\n"
             "    while (root / 'hold').exists() and step == 2: time.sleep(0.02)\n"
-            "if 'unlucky' in prompt: sys.exit(print('\\n[E] out of memory --- main.cpp:1') or 0)\n"
+            "if 'unlucky' in prompt: sys.exit('[E] out of memory --- main.cpp:1')\n"
             "empty = 'overflow' in prompt and '--linear-scale' not in sys.argv\n"
             "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(\n"
             "    b'\\xff\\xd8' + bytes(9000) if empty else b'jpeg of ' + prompt.encode())\n"
