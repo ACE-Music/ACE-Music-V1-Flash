@@ -1,0 +1,534 @@
+//! The editor's projects: tracks of clips made of songs, speech, sounds, pictures and videos.
+//!
+//! A project belongs to no song and lives in a folder of its own. It is changed by patches: the
+//! clips and tracks that are new or different, by their ids, with the revision the writer had
+//! read. Several writers, a person in the page and agents beside them, can so work on one
+//! project: changes to different clips are both kept, and a writer whose clip somebody else has
+//! changed in the meantime is told which one, instead of overwriting it. Every patch is written
+//! to a log with who made it, why, and what was there before.
+use super::{
+    api::Reply,
+    new_id,
+    store::{self, now},
+    valid_id, visuals,
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    sync::Mutex,
+};
+
+const FILE: &str = "project.json";
+const LOG: &str = "changes.jsonl";
+/// A patch of a long film stays far below this.
+pub(super) const PATCH_LIMIT: usize = 8 << 20;
+/// Samples at 48 kHz; the page's SHORTEST.
+const SHORTEST: u64 = 2400;
+/// Fields of a project that a patch may set.
+const FIELDS: [&str; 5] = ["name", "width", "height", "fps", "volume"];
+
+/// One writer at a time reads a project, checks the patch against it and writes it.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// `/api/projects/{id}` and what is under it.
+pub(super) fn project_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("/api/projects/")?;
+    let (id, action) = rest.split_once('/').unwrap_or((rest, ""));
+    (valid_id(id) && matches!(action, "" | "changes" | "delete" | "media" | "film"))
+        .then_some((id, action))
+}
+
+pub(super) fn route(
+    root: &Path,
+    method: &str,
+    path: &str,
+    query: &HashMap<String, String>,
+    body: &[u8],
+    data: &Value,
+) -> Result<Reply> {
+    if path == "/api/projects" {
+        return Reply::json(match method {
+            "GET" => list(root),
+            _ => create(root, data)?,
+        });
+    }
+    let (id, action) = project_path(path).context("Not found")?;
+    let folder = root.join(id);
+    ensure!(folder.join(FILE).is_file(), "Not found");
+    Reply::json(match (method, action) {
+        ("GET", "") => read(&folder)?,
+        ("POST", "") => {
+            let reply = change(&folder, data)?;
+            if !reply["conflicts"].is_null() {
+                let mut reply = Reply::json(reply)?;
+                reply.status = 409;
+                return Ok(reply);
+            }
+            reply
+        }
+        ("GET", "changes") => {
+            let since = query.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
+            changes(&folder, since)?
+        }
+        ("POST", "delete") => {
+            let _writing = WRITING.lock().unwrap();
+            fs::remove_dir_all(&folder)?;
+            json!({"deleted": id})
+        }
+        ("POST", "media") => visuals::receive_media(&folder, query, body)?,
+        ("GET", "media") => return visuals::media(&folder, query),
+        ("POST", "film") => visuals::receive(&folder, query, body)?,
+        ("GET", "film") => {
+            let name = read(&folder)?["project"]["name"].clone();
+            let mut reply = visuals::film(&folder)?;
+            let name = name.as_str().filter(|name| !name.is_empty());
+            let name = percent_encoding::utf8_percent_encode(
+                name.unwrap_or("video"),
+                percent_encoding::NON_ALPHANUMERIC,
+            );
+            reply.download = Some(format!(
+                "attachment; filename=\"acemusic-{}.mp4\"; filename*=UTF-8''{name}.mp4",
+                &id[..8]
+            ));
+            return Ok(reply);
+        }
+        _ => bail!("Not found"),
+    })
+}
+
+/// The projects, the one changed last first.
+fn list(root: &Path) -> Value {
+    let mut found: Vec<Value> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let saved = valid_id(&id).then(|| read(&entry.path()).ok()).flatten()?;
+            let project = &saved["project"];
+            let clips = project["clips"].as_array()?;
+            Some(
+                json!({"id": id, "revision": saved["revision"], "updated": saved["updated"],
+                "name": project["name"], "width": project["width"], "height": project["height"],
+                "length": clips.iter().filter_map(end).max().unwrap_or(0), "clips": clips.len()}),
+            )
+        })
+        .collect();
+    found.sort_by(|a, b| {
+        let at = |v: &Value| v["updated"].as_f64().unwrap_or(0.0);
+        at(b).total_cmp(&at(a))
+    });
+    json!({ "projects": found })
+}
+
+fn create(root: &Path, data: &Value) -> Result<Value> {
+    let project = &data["project"];
+    check(project)?;
+    let id = new_id();
+    let folder = root.join(&id);
+    fs::create_dir_all(&folder)?;
+    let saved = json!({"revision": 1, "updated": now(), "touched": {}, "project": project});
+    write(&folder, &saved)?;
+    Ok(json!({"id": id, "revision": 1, "project": project}))
+}
+
+fn write(folder: &Path, saved: &Value) -> Result<()> {
+    store::write_json(&folder.join(FILE), saved)
+}
+
+fn read(folder: &Path) -> Result<Value> {
+    serde_json::from_slice(&fs::read(folder.join(FILE))?).context("The project cannot be read")
+}
+
+fn end(clip: &Value) -> Option<u64> {
+    clip["start"]
+        .as_u64()?
+        .checked_add(clip["length"].as_u64()?)
+}
+
+/// What a clip's source is decides the kind of track it lies on.
+fn kind_of(source: &Value) -> Option<&'static str> {
+    Some(match source["kind"].as_str()? {
+        "text" => "text",
+        "theme" | "image" | "video" => "picture",
+        "song" | "stem" | "audio" => "sound",
+        _ => return None,
+    })
+}
+
+/// Refuse a project no page could show: whoever wrote it learns what is wrong with it.
+fn check(project: &Value) -> Result<()> {
+    ensure!(project["version"] == 1, "The project needs version 1");
+    for (field, high) in [("width", 7680.0), ("height", 7680.0), ("fps", 120.0)] {
+        let value = project[field].as_f64().unwrap_or(0.0);
+        ensure!(
+            value >= 1.0 && value <= high,
+            "The project's {field} is out of range"
+        );
+    }
+    let mut tracks = HashMap::new();
+    for track in project["tracks"]
+        .as_array()
+        .context("The project has no tracks")?
+    {
+        let id = track["id"].as_str().context("A track has no id")?;
+        let kind = track["kind"].as_str().unwrap_or("");
+        ensure!(
+            matches!(kind, "text" | "picture" | "sound"),
+            "Track {id} has an unknown kind"
+        );
+        ensure!(
+            tracks.insert(id, kind).is_none(),
+            "Two tracks have the id {id}"
+        );
+    }
+    let mut rows: BTreeMap<&str, Vec<(u64, u64, &str)>> = BTreeMap::new();
+    let mut seen = std::collections::HashSet::new();
+    for clip in project["clips"]
+        .as_array()
+        .context("The project has no clips")?
+    {
+        let id = clip["id"].as_str().context("A clip has no id")?;
+        ensure!(seen.insert(id), "Two clips have the id {id}");
+        let start = clip["start"]
+            .as_u64()
+            .with_context(|| format!("Clip {id} needs a start in whole samples"))?;
+        ensure!(
+            clip["length"]
+                .as_u64()
+                .is_some_and(|length| length >= SHORTEST),
+            "Clip {id} needs a length of at least {SHORTEST} samples"
+        );
+        ensure!(
+            clip["from"].is_null() || clip["from"].is_u64(),
+            "Clip {id} needs its place in the source in whole samples"
+        );
+        let track = clip["track"].as_str().unwrap_or("");
+        let kind = tracks
+            .get(track)
+            .with_context(|| format!("Clip {id} is on a track that does not exist"))?;
+        ensure!(
+            kind_of(&clip["source"]) == Some(*kind),
+            "Clip {id} does not belong on a {kind} track"
+        );
+        // A page plays what it finds here, so only this service's own files are allowed.
+        if let Some(url) = clip["source"]["url"].as_str() {
+            ensure!(
+                (url.starts_with("/api/sessions/") || url.starts_with("/api/projects/"))
+                    && !url.contains(".."),
+                "Clip {id} shows a file from elsewhere"
+            );
+        }
+        rows.entry(track)
+            .or_default()
+            .push((start, end(clip).context("Clip is too long")?, id));
+    }
+    for row in rows.values_mut() {
+        row.sort_unstable();
+        for pair in row.windows(2) {
+            ensure!(
+                pair[1].0 >= pair[0].1,
+                "Clips {} and {} overlap on one track",
+                pair[0].2,
+                pair[1].2
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Put the new and changed `items` in a list of things with ids; null takes one out. What was
+/// there before is noted in `before`.
+fn merge(
+    list: &mut Vec<Value>,
+    items: &Map<String, Value>,
+    before: &mut Map<String, Value>,
+) -> Result<()> {
+    for (id, item) in items {
+        let at = list.iter().position(|other| other["id"] == id.as_str());
+        before.insert(id.clone(), at.map_or(Value::Null, |at| list[at].clone()));
+        match (at, item.is_null()) {
+            (Some(at), true) => {
+                list.remove(at);
+            }
+            (None, true) => {}
+            (at, false) => {
+                ensure!(item["id"] == id.as_str(), "The id inside {id} differs");
+                match at {
+                    Some(at) => list[at] = item.clone(),
+                    None => list.push(item.clone()),
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Apply a patch: `{base, by, note, set, tracks, order, clips}`. `base` is the revision the
+/// writer read. Replies with the new revision, or with the ids somebody else changed since.
+fn change(folder: &Path, patch: &Value) -> Result<Value> {
+    let _writing = WRITING.lock().unwrap();
+    let mut saved = read(folder)?;
+    let revision = saved["revision"].as_u64().unwrap_or(1);
+    let base = patch["base"]
+        .as_u64()
+        .context("Say which revision the change is made to")?;
+    ensure!(base <= revision, "The project has no revision {base}");
+    let none = Map::new();
+    let part = |name: &str| patch[name].as_object().unwrap_or(&none);
+    let (set, tracks, clips) = (part("set"), part("tracks"), part("clips"));
+    let order = patch["order"].as_array();
+    // Ids are the project's own names, so a field and a clip can share one table.
+    let mut names: Vec<String> = [("set", set), ("tracks", tracks), ("clips", clips)]
+        .iter()
+        .flat_map(|(name, items)| items.keys().map(move |key| format!("{name}/{key}")))
+        .collect();
+    if order.is_some() {
+        names.push("order".into());
+    }
+    ensure!(!names.is_empty(), "The change is empty");
+    let changed = |name: &String| saved["touched"][name].as_u64().is_some_and(|at| at > base);
+    let conflicts: Vec<&String> = names.iter().filter(|name| changed(name)).collect();
+    if !conflicts.is_empty() {
+        return Ok(
+            json!({"error": "Somebody else changed this in the meantime", "conflicts": conflicts, "revision": revision}),
+        );
+    }
+    let project = &mut saved["project"];
+    let mut before = json!({});
+    for (field, value) in set {
+        ensure!(FIELDS.contains(&field.as_str()), "A project has no {field}");
+        before["set"][field] = project[field].clone();
+        project[field] = value.clone();
+    }
+    for (name, items) in [("tracks", tracks), ("clips", clips)] {
+        if items.is_empty() {
+            continue;
+        }
+        let mut was = Map::new();
+        merge(
+            project[name]
+                .as_array_mut()
+                .context("The project cannot be read")?,
+            items,
+            &mut was,
+        )?;
+        before[name] = Value::Object(was);
+    }
+    if let Some(order) = order {
+        let list = project["tracks"]
+            .as_array_mut()
+            .context("The project cannot be read")?;
+        before["order"] = list.iter().map(|track| track["id"].clone()).collect();
+        // A track the writer had not heard of keeps its place at the end.
+        list.sort_by_key(|track| {
+            order
+                .iter()
+                .position(|id| *id == track["id"])
+                .unwrap_or(usize::MAX)
+        });
+    }
+    // Two changes that are fine alone can still put two clips on one place.
+    if let Err(error) = check(project) {
+        if base < revision {
+            return Ok(
+                json!({"error": error.to_string(), "conflicts": names, "revision": revision}),
+            );
+        }
+        return Err(error);
+    }
+    let next = revision + 1;
+    let updated = now();
+    let mut entry = json!({"revision": next, "time": updated, "by": writer(patch), "patch": {}, "before": before});
+    if let Some(note) = patch["note"].as_str() {
+        entry["note"] = json!(note.chars().take(300).collect::<String>());
+    }
+    for name in ["set", "tracks", "order", "clips"] {
+        if !patch[name].is_null() {
+            entry["patch"][name] = patch[name].clone();
+        }
+    }
+    if !saved["touched"].is_object() {
+        saved["touched"] = json!({});
+    }
+    for name in &names {
+        saved["touched"][name] = json!(next);
+    }
+    saved["revision"] = json!(next);
+    saved["updated"] = json!(updated);
+    // The log first: a revision without its entry could not be followed by another writer.
+    let mut log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join(LOG))?;
+    writeln!(log, "{entry}")?;
+    write(folder, &saved)?;
+    Ok(json!({"revision": next, "merged": base < revision}))
+}
+
+fn writer(patch: &Value) -> String {
+    let by = patch["by"].as_str().unwrap_or("").trim();
+    if by.is_empty() {
+        "page".into()
+    } else {
+        by.chars().take(60).collect()
+    }
+}
+
+/// The changes after a revision, for a page or an agent that follows the project.
+fn changes(folder: &Path, since: u64) -> Result<Value> {
+    let revision = read(folder)?["revision"].as_u64().unwrap_or(1);
+    let mut found = Vec::new();
+    if since < revision
+        && let Ok(file) = fs::File::open(folder.join(LOG))
+    {
+        for line in BufReader::new(file).lines() {
+            // An entry whose project was not written, or half an entry, is not a change.
+            let Ok(entry) = serde_json::from_str::<Value>(&line?) else {
+                continue;
+            };
+            let at = entry["revision"].as_u64().unwrap_or(0);
+            if at > since && at <= revision {
+                found.retain(|other: &Value| other["revision"] != entry["revision"]);
+                found.push(entry);
+            }
+        }
+    }
+    Ok(json!({"revision": revision, "changes": found}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn clip(id: &str, track: &str, start: u64, length: u64) -> Value {
+        json!({"id": id, "track": track, "start": start, "length": length, "from": 0, "source": {"kind": "video", "url": "/api/projects/x/media?file=y.mp4"}})
+    }
+
+    fn project() -> Value {
+        json!({"version": 1, "name": "Film", "width": 1920, "height": 1080, "fps": 30, "volume": 1,
+            "tracks": [{"id": "p", "kind": "picture"}, {"id": "s", "kind": "sound"}],
+            "clips": [clip("a", "p", 0, 48000), clip("b", "p", 48000, 48000)]})
+    }
+
+    struct Folder(PathBuf);
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn started() -> (Folder, PathBuf) {
+        let root = Folder(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
+        let made = create(&root.0, &json!({"project": project()})).unwrap();
+        let folder = root.0.join(made["id"].as_str().unwrap());
+        (root, folder)
+    }
+
+    #[test]
+    fn two_writers_keep_both_changes_unless_they_touch_the_same_clip() {
+        let (root, folder) = started();
+        let done = change(&folder, &json!({"base": 1, "by": "agent", "note": "later", "clips": {"b": clip("b", "p", 96000, 48000)}})).unwrap();
+        assert_eq!(done, json!({"revision": 2, "merged": false}));
+        // The other writer has only read revision 1.
+        let done = change(
+            &folder,
+            &json!({"base": 1, "clips": {"a": clip("a", "p", 0, 24000)}}),
+        )
+        .unwrap();
+        assert_eq!(done, json!({"revision": 3, "merged": true}));
+        let refused = change(&folder, &json!({"base": 1, "clips": {"b": null}})).unwrap();
+        assert_eq!(refused["conflicts"], json!(["clips/b"]));
+        // Alone each is fine; together they would lie on each other.
+        let refused = change(
+            &folder,
+            &json!({"base": 2, "clips": {"c": clip("c", "p", 100000, 48000)}}),
+        )
+        .unwrap();
+        assert_eq!(refused["conflicts"], json!(["clips/c"]));
+        let saved = read(&folder).unwrap();
+        assert_eq!(saved["revision"], 3);
+        assert_eq!(
+            saved["project"]["clips"],
+            json!([clip("a", "p", 0, 24000), clip("b", "p", 96000, 48000)])
+        );
+        let log = changes(&folder, 1).unwrap();
+        assert_eq!(log["changes"].as_array().unwrap().len(), 2);
+        assert_eq!(log["changes"][0]["by"], "agent");
+        assert_eq!(
+            log["changes"][0]["before"]["clips"]["b"],
+            clip("b", "p", 48000, 48000)
+        );
+        assert_eq!(changes(&folder, 3).unwrap()["changes"], json!([]));
+        assert_eq!(list(&root.0)["projects"][0]["length"], 144000);
+    }
+
+    #[test]
+    fn a_project_nobody_could_show_is_refused_and_nothing_is_written() {
+        let (_root, folder) = started();
+        let mut outside = clip("c", "p", 200000, 48000);
+        outside["source"]["url"] = json!("https://example.com/a.mp4");
+        for bad in [
+            json!({"base": 1}),
+            json!({"clips": {"a": null}}),
+            json!({"base": 9, "clips": {"a": null}}),
+            json!({"base": 1, "clips": {"c": clip("c", "p", 10, 48000)}}),
+            json!({"base": 1, "clips": {"c": clip("c", "s", 200000, 48000)}}),
+            json!({"base": 1, "clips": {"c": clip("c", "none", 200000, 48000)}}),
+            json!({"base": 1, "clips": {"c": clip("d", "p", 200000, 48000)}}),
+            json!({"base": 1, "clips": {"c": clip("c", "p", 200000, 5)}}),
+            json!({"base": 1, "clips": {"c": outside}}),
+            json!({"base": 1, "tracks": {"p": null}}),
+            json!({"base": 1, "set": {"path": "x"}}),
+            json!({"base": 1, "set": {"fps": 0}}),
+        ] {
+            assert!(change(&folder, &bad).is_err(), "{bad}");
+        }
+        assert_eq!(read(&folder).unwrap()["revision"], 1);
+        assert!(!folder.join(LOG).exists());
+        assert!(create(&folder, &json!({"project": {"version": 1}})).is_err());
+    }
+
+    #[test]
+    fn tracks_can_be_added_and_put_in_order() {
+        let (_root, folder) = started();
+        change(&folder, &json!({"base": 1, "tracks": {"q": {"id": "q", "kind": "picture"}}, "order": ["q", "p", "s"], "set": {"name": "New"}})).unwrap();
+        let saved = read(&folder).unwrap();
+        let ids: Vec<_> = saved["project"]["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|track| track["id"].clone())
+            .collect();
+        assert_eq!(ids, ["q", "p", "s"]);
+        assert_eq!(saved["project"]["name"], "New");
+        assert!(
+            change(&folder, &json!({"base": 1, "order": ["p"]})).unwrap()["conflicts"].is_array()
+        );
+    }
+
+    #[test]
+    fn only_known_paths_reach_a_project() {
+        let id = new_id();
+        assert_eq!(
+            project_path(&format!("/api/projects/{id}/media")),
+            Some((id.as_str(), "media"))
+        );
+        assert_eq!(
+            project_path(&format!("/api/projects/{id}")),
+            Some((id.as_str(), ""))
+        );
+        for bad in [
+            "/api/projects/../x",
+            "/api/projects/",
+            &format!("/api/projects/{id}/project.json"),
+        ] {
+            assert_eq!(project_path(bad), None);
+        }
+    }
+}

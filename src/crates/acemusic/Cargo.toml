@@ -20,7 +20,7 @@ url = "2.5"
 unicode-casefold = "0.2"
 serde = { version = "1", features = ["derive"] }
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "time", "fs"] }
+tokio = { version = "1", features = ["io-util", "rt-multi-thread", "net", "signal", "time", "fs"] }
 tokio-util = { version = "0.7", features = ["io"] }
 uuid = { version = "1", features = ["v4"] }
 fs2 = "0.4"

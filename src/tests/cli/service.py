@@ -572,6 +572,42 @@ class NativeService(unittest.TestCase):
             self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
             self.assertEqual(reply.read(), piece * 2)
 
+    def test_a_project_is_changed_by_two_writers_and_keeps_its_files(self):
+        project = dict(version=1, name="Film 夜", width=1920, height=1080, fps=30, volume=1, clips=[],
+                       tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])
+        key = self.call("/api/projects", dict(project=project))["id"]
+        clip = lambda name, start: dict(id=name, track="p", start=start, length=48000, source=dict(kind="theme", id="x"))
+        self.assertEqual(self.call(f"/api/projects/{key}", dict(base=1, by="agent", clips=dict(a=clip("a", 0))))["revision"], 2)
+        # The page has not seen the agent's change; another clip is no conflict, the same one is.
+        self.assertEqual(self.call(f"/api/projects/{key}", dict(base=1, clips=dict(b=clip("b", 48000)))), dict(revision=3, merged=True))
+        with self.assertRaises(urllib.error.HTTPError) as late:
+            self.call(f"/api/projects/{key}", dict(base=1, clips=dict(a=None)))
+        with late.exception as reply:
+            self.assertEqual(reply.code, 409)
+            self.assertEqual(json.load(reply)["conflicts"], ["clips/a"])
+        self.assertEqual([change["by"] for change in self.call(f"/api/projects/{key}/changes?since=1")["changes"]], ["agent", "page"])
+
+        base = f"http://127.0.0.1:{self.port}/api/projects/{key}"
+        name, piece = "0a" * 16 + ".mp4", bytes(range(256)) * 1024
+        for query, body in (("at=0", piece), (f"finish={len(piece)}", b"")):
+            urllib.request.urlopen(urllib.request.Request(f"{base}/media?file={name}&{query}", body), timeout=5).close()
+        ask = lambda span: urllib.request.Request(f"{base}/media?file={name}", headers={"Range": span})
+        with urllib.request.urlopen(ask("bytes=250-259"), timeout=5) as reply:
+            self.assertEqual((reply.status, reply.headers["Content-Range"], reply.headers["Content-Length"]),
+                             (206, f"bytes 250-259/{len(piece)}", "10"))
+            self.assertEqual(reply.read(), piece[250:260])
+        with self.assertRaises(urllib.error.HTTPError) as beyond:
+            urllib.request.urlopen(ask(f"bytes={len(piece)}-"), timeout=5)
+        with beyond.exception as reply:
+            self.assertEqual(reply.code, 416)
+
+        self.stop()
+        self.start()
+        saved = self.call("/api/projects")["projects"]
+        self.assertEqual([(one["id"], one["name"], one["length"], one["clips"]) for one in saved], [(key, "Film 夜", 96000, 2)])
+        self.call(f"/api/projects/{key}/delete", {})
+        self.assertEqual(self.call("/api/projects"), {"projects": []})
+
     def test_chosen_songs_download_as_one_archive(self):
         keys = [
             self.call("/api/sessions", dict(caption=caption, lyrics="", duration=0.1))["id"]

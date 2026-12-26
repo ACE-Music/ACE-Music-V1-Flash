@@ -12,6 +12,7 @@ mod library;
 mod logs;
 mod pictures;
 mod profile;
+mod projects;
 mod proxy;
 mod stems;
 mod store;
@@ -76,6 +77,11 @@ pub struct App {
 }
 
 impl App {
+    /// The editor's projects, beside the songs.
+    fn projects(&self) -> PathBuf {
+        self.root.with_file_name("projects")
+    }
+
     fn engine(&self) -> &Engine {
         self.engine
             .get()
@@ -1266,6 +1272,7 @@ fn serve_once(
     archive::clear(&app.root, std::time::Duration::ZERO);
     assistants::refresh();
     visuals::clear(&app.root);
+    visuals::clear(&app.projects());
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(
         runtime.executor,
