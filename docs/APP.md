@@ -46,7 +46,7 @@ The first time, the app goes through four steps:
 
 1. **This computer.** The graphics card, its memory and the system memory.
 2. **How the models will run.** The configuration chosen for that card. **Choose my own** opens the choices; **Back to the recommendation** drops yours.
-3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
+3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top, which is there while the folder has no music model: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
 On the page, choose **Songs**, **Speech** or **Sounds** above the editor. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
@@ -157,6 +157,8 @@ The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on 
 1. Get a key on the [ACE Music developer page](https://acemusic.ai/developer/keys/).
 2. Open the model menu beside **ACE Music** and choose **V1** or **V1.1 Preview**. The first time, the page asks for the key. It is kept on this computer only and can be changed in **Settings** › **Providers**.
 3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Streaming** on, it plays while it is being made.
+
+Models on this computer never need a key. To go back to one, choose it in the same menu. Without a key, the page also offers **Use a model on this computer**.
 
 | | V1 | V1.1 Preview |
 | --- | --- | --- |

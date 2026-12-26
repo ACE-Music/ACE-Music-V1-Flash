@@ -72,6 +72,7 @@ input[type=text]:focus { border-color:var(--text); outline:none }
 .card { padding:28px; background:var(--panel); border:1px solid var(--line); border-radius:20px }
 .card > * + * { margin-top:20px }
 .card.online { display:flex; flex-wrap:wrap; align-items:center; gap:16px 24px; padding:20px 28px; margin-bottom:20px }
+.card.online[hidden] { display:none }
 .card.online > * { margin:0 }
 .card.online > img { flex:none; border-radius:11px }
 .card.online > div { flex:1 1 320px }

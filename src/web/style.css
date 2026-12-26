@@ -1791,6 +1791,9 @@ body.spin-shown { overflow:hidden }
 #start-guide h3 { margin:0 0 4px; font-size:15px }
 #start-guide p { margin:0 0 12px; color:var(--dim) }
 #start-guide div { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px }
+#start-local,#providers-local { background:var(--line); font-size:13px }
+#start-local[hidden],#providers-local[hidden] { display:none }
+#providers-local { justify-self:start; align-self:start; margin:0 0 14px }
 #assistants-offer { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 8px 10px 14px; border-radius:var(--r-card); background:var(--raised); font-size:13px; line-height:1.45 }
 #assistants-offer[hidden] { display:none }
 #assistants-offer p { flex:1; min-width:0; margin:0 }

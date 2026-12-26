@@ -405,3 +405,19 @@ test('sd.cpp models share the library, its filters and its search with audio.cpp
   assert.deepEqual(found(), [true, false], 'a downloaded picture model counts as downloaded');
   filters.local = false;
 });
+
+test('Setup offers songs made online only without a music model in the folder', () => {
+  const here = source.slice(source.indexOf('const makesSongsHere ='), source.indexOf('const nothingChosen ='));
+  const empty = { step15: [], precisions: [], audiocpp: [] };
+  const makes = (inspection, mlx = false) => vm.runInNewContext(`${here}\nmakesSongsHere()`,
+    { inspection, mlx: () => mlx, onboarding: { audio_models: { song: { kind: 'music' }, voice: { kind: 'tts' } } } });
+  assert.equal(makes(null), false);
+  assert.equal(makes(empty), false);
+  assert.equal(makes({ ...empty, audiocpp: ['voice'] }), false);
+  assert.equal(makes({ ...empty, dit: true, precisions: ['int8'] }), false, 'half of Flash makes nothing');
+  assert.equal(makes({ ...empty, dit: true, decoder: true, precisions: ['int8'] }), true);
+  assert.equal(makes({ ...empty, dit: true, decoder: true, mlx_bits: 4, drafter: true }, true), true);
+  assert.equal(makes({ ...empty, audiocpp: ['song'] }), true);
+  assert.equal(makes({ ...empty, step15: [['4B', 'xl-sft', 'official']] }), true);
+  assert.match(source, /\$\('online-card'\)\.hidden = makesSongsHere\(\);/);
+});

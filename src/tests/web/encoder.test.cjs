@@ -92,3 +92,35 @@ test('a missing API key is entered, not reported', () => {
   // Spin says its problems through the same door.
   assert.match(app.slice(app.indexOf('spin=new Spin({')).slice(0, 200), /\n {2}problem,\n/);
 });
+
+test('with a model on this computer the missing key is not the only way on', async () => {
+  const app = read('app.js');
+  const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
+  const source = slice('const madeHere=', 'async function chooseModel') + slice('async function showStart(', '$("generation-model").onclick');
+  async function start(info, found) {
+    const boxes = {}, $ = (id) => (boxes[id] ??= { dataset: {}, close() {} });
+    const context = vm.createContext({ $, found, lastInfo: info, DESKTOP_CLIENT: true, t: (key) => key, chooseModel: () => 'local',
+      onlineModel: (one) => one?.model === 'acemusic-api', openProviders: async () => 'closed',
+      api: async () => ({ json: async () => found }),
+      installedChoices: (all) => [...all.local, { model: 'acemusic-api' }] });
+    vm.runInContext(`let needsKey = false, localSongs = false, startState = "";\n${source}\nthis.key = enterSongKey; this.show = showStart; this.needs = () => needsKey;`, context);
+    await context.show();
+    return { $, context };
+  }
+  const audiocpp = { models: { 'flash-q4': 'music', kokoro: 'tts' } };
+  const online = { model: 'acemusic-api', readiness: 'ready' };
+  for (const [local, offered] of [[[{ model: 'flash' }], true], [[{ model: 'audiocpp', audiocpp: 'flash-q4' }], true], [[{ model: 'audiocpp', audiocpp: 'kokoro' }], false], [[], false]]) {
+    const { $, context } = await start(online, { api: { key: false }, local, audiocpp });
+    assert.equal($('start-guide').hidden, false);
+    assert.equal($('start-local').hidden, !offered);
+    assert.equal($('start-add').hidden, offered, 'without one, a model can be downloaded');
+    await context.key();
+    assert.equal($('providers-local').hidden, !offered);
+  }
+  // A model on this computer asks for no key, with or without one saved.
+  for (const key of [false, true]) {
+    const { $, context } = await start({ model: 'flash', readiness: 'ready' }, { api: { key }, local: [{ model: 'flash' }], audiocpp });
+    assert.equal(context.needs(), false);
+    assert.equal($('start-guide').hidden, true);
+  }
+});

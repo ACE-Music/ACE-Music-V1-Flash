@@ -2590,17 +2590,26 @@ $("task-preview").oninput=()=>{
   storeDraft(previewTask,draft.caption,draft.lyrics,"-1");
 };
 // What is missing before the first song, and the way to it: a model, or the key of an online one.
-let needsKey=false, startState="";
+// With a model on this computer the key is never the only way on: that model can be used instead.
+let needsKey=false, localSongs=false, startState="";
+const madeHere=(found)=>installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice)&&
+  (choice.model!=="audiocpp"||found.audiocpp.models[choice.audiocpp]==="music"));
+async function chooseModel() {
+  if($("model-switcher").hidden) await openTaskModels("music",false);
+  $("model-switcher").scrollIntoView({block:"center"});
+  $("installed-models").querySelector("button:not(:disabled)")?.focus({preventScroll:true});
+}
 async function showStart(again=false) {
   const info=lastInfo, box=$("start-guide"), online=onlineModel(info);
   const state=online||info?.readiness==="failed" ? info.readiness+info.model : "";
-  if(!state) { startState=""; needsKey=false; box.hidden=true; return; }
+  if(!state) { startState=""; needsKey=localSongs=false; box.hidden=true; return; }
   if(state===startState && !again) return;
   startState=state;
   let found;
   try { found=await (await api("/api/models/installed")).json(); } catch { startState=""; return; }
   if(state!==startState) return;
   needsKey=online && found.api?.key===false;
+  localSongs=needsKey && madeHere(found);
   const none=!online && found.api && !installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice));
   box.hidden=!needsKey && !none;
   if(box.hidden) return;
@@ -2608,18 +2617,23 @@ async function showStart(again=false) {
   say("start-title",needsKey?"start.key.title":"start.title");
   say("start-text",needsKey?"start.key.text":"start.text");
   say("start-online",needsKey?"providers.enter":"start.online");
-  $("start-online").onclick=needsKey?enterSongKey:async()=>{
-    if($("model-switcher").hidden) await openTaskModels("music",false);
-    $("model-switcher").scrollIntoView({block:"center"});
-    $("installed-models").querySelector("button")?.focus({preventScroll:true});
-  };
+  $("start-online").onclick=needsKey?enterSongKey:chooseModel;
+  $("start-local").hidden=!localSongs;
+  $("start-local").onclick=chooseModel;
   const add=$("start-add");
-  add.hidden=needsKey;
+  add.hidden=localSongs;
   add.href=DESKTOP_CLIENT?"/__desktop/setup?task=music":"https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md";
   add.target=DESKTOP_CLIENT?"":"_blank";
   add.rel="noopener";
 }
-function enterSongKey() { return openProviders("ACE Music API"); }
+async function enterSongKey() {
+  await showStart(true);                    // which knows whether there is a model here to go back to
+  const local=$("providers-local");
+  const closed=openProviders("ACE Music API");
+  local.hidden=!localSongs;
+  local.onclick=()=>{ $("settings-dialog").close(); if(!$("spin").hidden) spin.view.close(); chooseModel(); };
+  return closed;
+}
 $("generation-model").onclick=()=>openTaskModels(lastInfo?.audio_kind||"music",false);
 async function openTaskModels(requested,preview) {
   const panel=$("model-switcher");
@@ -4092,7 +4106,7 @@ function openProviders(model) {
     showSettingsPane("providers");
   });
 }
-$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); done?.(); showStart(true); });
+$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); $("providers-local").hidden=true; done?.(); showStart(true); });
 const settingsTabs=[...document.querySelectorAll("[data-settings]")];
 function showSettingsPane(name) {
   for(const tab of settingsTabs) {

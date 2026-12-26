@@ -446,6 +446,11 @@ function pictureCards() {
 
 const downloaded = id => Boolean(inspection?.audiocpp?.includes(id) || inspection?.pictures?.includes(id));
 
+// A model that makes songs is in the folder. Making them online is offered only without one:
+// pressing it would take somebody away from the model they have, to one that asks for a key.
+const makesSongsHere = () => Boolean(inspection && (inspection.yue2 || inspection.step10 || inspection.step15.length
+  || inspection.audiocpp?.some(id => onboarding.audio_models?.[id]?.kind === 'music')
+  || (inspection.dit && inspection.decoder && (mlx() ? inspection.mlx_bits && inspection.drafter : inspection.precisions.length))));
 const nothingChosen = () => !playableModels().length && !audioSelections().length && !pictureSelections().length;
 
 function playableModels() {
@@ -1027,6 +1032,7 @@ async function inspect() {
   fillPrecisions();
   if (onboarding.recommended) showPlan();
   showModels();
+  $('online-card').hidden = makesSongsHere();
   askOffer();
 }
 
