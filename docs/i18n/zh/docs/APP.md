@@ -539,8 +539,13 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 | **FastWan 2.2 5B** （推荐） | 10.5 GB | 5 秒， 832 × 480 | 29 秒，5.3 GB | Apache-2.0 |
 | **FastWan 2.2 5B 720p** | 与上面相同的文件 | 5 秒， 1280 × 704 | 93 秒，7.4 GB | Apache-2.0 |
 | **LTX-2.3 distilled** | 25.6 GB | 5 秒， 1280 × 704 | 98 秒，11.6 GB | LTX-2 Community License: 免费商用有营收上限 |
+| **MiniMax H3 Flash** | 33.1 GB | 5 秒， 864 × 480，带声音 | 96 秒，11.8 GB | MiniMax H3 Community License：见下文 |
+| **MiniMax H3 Flash 768p** | 与上面相同的文件 | 5 秒， 1344 × 768，带声音 | 426 秒，23.7 GB | 同上 |
+| **MiniMax H3** | 35.5 GB | 5 秒， 864 × 480，带声音 | 268 秒，11.6 GB | 同上 |
 
-数字是用我们安装的引擎、限制显存后生成一个片段的时间和显存占用。显卡越慢等得越久，一个片段可能要很多分钟；其他电脑我们还没有测过。LTX-2.3 细节最多，也最忠于起始图片，但动得比较少。写歌时片段会等着；生成的片段跟着歌曲保存，在曲库的 **视频** 里也能找到。片段本身没有声音。
+数字是用我们安装的引擎、限制显存后生成一个片段的时间和显存占用。显卡越慢等得越久，一个片段可能要很多分钟；其他电脑我们还没有测过。LTX-2.3 细节最多，也最忠于起始图片，但动得比较少。写歌时片段会等着；生成的片段跟着歌曲保存，在曲库的 **视频** 里也能找到。MiniMax H3 会连声音一起生成，保存在片段文件里，音乐视频只用它的画面；其他模型不生成声音。
+
+**MiniMax H3** 开放了权重，可以在这台电脑上运行，下面的在线服务也提供它。它的许可不包括欧盟、英国、韩国和美国：在这些地区使用要先取得 MiniMax 授权，年收入超过 2000 万美元的企业也一样。**MiniMax H3 Flash** 是 Video Rebirth 做的小型版本，只需六步。
 
 <a id="video-models-of-an-online-service"></a>
 
@@ -550,10 +555,10 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 | Provider | 模型 | API Key |
 | --- | --- | --- |
-| **fal.ai**（推荐） | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys)，或环境变量 `FAL_KEY` |
-| **OpenRouter** | Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys)，或 `OPENROUTER_API_KEY` |
-| **Replicate** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens)，或 `REPLICATE_API_TOKEN` |
-| **WaveSpeedAI** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey)，或 `WAVESPEED_API_KEY` |
+| **fal.ai**（推荐） | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、MiniMax H3、MiniMax H3 Max、Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys)，或环境变量 `FAL_KEY` |
+| **OpenRouter** | Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、MiniMax H3、MiniMax H3 Max、Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys)，或 `OPENROUTER_API_KEY` |
+| **Replicate** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、MiniMax H3、Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens)，或 `REPLICATE_API_TOKEN` |
+| **WaveSpeedAI** | Seedance 2.6 Flash、Seedance 2.6、可灵 4.0、Wan 3.0、MiniMax H3、Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey)，或 `WAVESPEED_API_KEY` |
 | **火山方舟 Volcengine** | Seedance 2.6 Flash、Seedance 2.6 | [火山引擎](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey)，或 `ARK_API_KEY` |
 | **BytePlus ModelArk**（海外） | Seedance 2.6 Flash、Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey)，或 `BYTEPLUS_ARK_API_KEY` |
 

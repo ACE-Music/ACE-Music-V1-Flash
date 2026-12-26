@@ -8,6 +8,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **MiniMax H3**, an open video model that makes sound along with the picture, runs on this computer in three sizes of work: H3 Flash at 480p or 768p, and the full model. It is also offered online through fal, OpenRouter, Replicate and WaveSpeed, with H3 Max at the first two. Its license leaves out the EU, the UK, South Korea and the United States without MiniMax's permission; the page says so before the download.
 - Uploaded songs: the first edit on the page offers to download the audio encoder and goes on when it is there. Before, a browser named only a command.
 - Models can be added in Setup while the service runs. Before, every new file waited for the service to stop, and the audio encoder could not be installed on Windows (error 33). The service is stopped only when a file it uses is replaced, and never while it makes a song.
 - Without a key for the ACE Music API, Spin, covers and edits lead to the place where it is entered instead of showing an error to report. With a music model on the computer, the same place leads back to it, and Setup no longer offers **Use online**, which switched to the online model without asking. Models on this computer never need a key.

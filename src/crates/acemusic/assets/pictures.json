@@ -1,7 +1,7 @@
 {
  "pin": "master-1282-96eeca1",
  "license": "MIT",
- "fetched": "2026-12-23",
+ "fetched": "2026-12-26",
  "engine": {
   "macos-aarch64": {
    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1282-96eeca1/sd-master-96eeca1-bin-Darwin-macOS-26.7.3-arm64.zip",
@@ -41,7 +41,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
    "ranking": {
-    "likes": 1209,
+    "likes": 1217,
     "released": "2026-01-14",
     "source": "huggingface"
    }
@@ -64,7 +64,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B",
    "ranking": {
-    "likes": 215,
+    "likes": 218,
     "released": "2026-01-14",
     "source": "huggingface"
    }
@@ -87,7 +87,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B",
    "ranking": {
-    "likes": 2032,
+    "likes": 2038,
     "released": "2026-01-14",
     "source": "huggingface"
    }
@@ -111,7 +111,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
    "ranking": {
-    "likes": 2706,
+    "likes": 2715,
     "released": "2025-11-22",
     "source": "huggingface"
    }
@@ -136,7 +136,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
    "ranking": {
-    "likes": 1400,
+    "likes": 1420,
     "released": "2026-10-13",
     "source": "huggingface"
    }
@@ -161,7 +161,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein-base",
    "ranking": {
-    "likes": 332,
+    "likes": 335,
     "released": "2026-10-13",
     "source": "huggingface"
    }
@@ -184,7 +184,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
    "ranking": {
-    "likes": 7198,
+    "likes": 7225,
     "released": "2024-07-31",
     "source": "huggingface"
    }
@@ -207,7 +207,7 @@
    },
    "page": "https://huggingface.co/black-forest-labs/FLUX.1-dev",
    "ranking": {
-    "likes": 16355,
+    "likes": 16384,
     "released": "2024-07-31",
     "source": "huggingface"
    }
@@ -231,7 +231,7 @@
    },
    "page": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo",
    "ranking": {
-    "likes": 5449,
+    "likes": 5448,
     "released": "2025-11-25",
     "source": "huggingface"
    }
@@ -256,7 +256,7 @@
    },
    "page": "https://huggingface.co/Tongyi-MAI/Z-Image",
    "ranking": {
-    "likes": 1300,
+    "likes": 1296,
     "released": "2026-01-23",
     "source": "huggingface"
    }
@@ -281,7 +281,7 @@
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image",
    "ranking": {
-    "likes": 2710,
+    "likes": 2708,
     "released": "2025-08-02",
     "source": "huggingface"
    }
@@ -305,7 +305,7 @@
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image-2.1",
    "ranking": {
-    "likes": 3875,
+    "likes": 3903,
     "released": "2026-09-14",
     "source": "huggingface"
    }
@@ -330,7 +330,7 @@
    },
    "page": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo",
    "ranking": {
-    "likes": 1130,
+    "likes": 1132,
     "released": "2026-10-09",
     "source": "huggingface"
    }
@@ -377,7 +377,7 @@
    },
    "page": "https://huggingface.co/baidu/ERNIE-Image-Turbo",
    "ranking": {
-    "likes": 343,
+    "likes": 339,
     "released": "2026-04-02",
     "source": "huggingface"
    }
@@ -401,7 +401,7 @@
    },
    "page": "https://huggingface.co/baidu/ERNIE-Image",
    "ranking": {
-    "likes": 618,
+    "likes": 612,
     "released": "2026-04-07",
     "source": "huggingface"
    }
@@ -425,7 +425,7 @@
    },
    "page": "https://huggingface.co/krea/Krea-2-Turbo",
    "ranking": {
-    "likes": 2370,
+    "likes": 2390,
     "released": "2026-06-18",
     "source": "huggingface"
    }
@@ -449,7 +449,7 @@
    },
    "page": "https://huggingface.co/lodestones/Chroma1-HD",
    "ranking": {
-    "likes": 495,
+    "likes": 494,
     "released": "2025-08-08",
     "source": "huggingface"
    }
@@ -471,7 +471,7 @@
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
-    "likes": 2802,
+    "likes": 2811,
     "released": "2026-01-29",
     "source": "huggingface"
    }
@@ -493,7 +493,7 @@
    },
    "page": "https://huggingface.co/circlestone-labs/Anima",
    "ranking": {
-    "likes": 2802,
+    "likes": 2811,
     "released": "2026-01-29",
     "source": "huggingface"
    }
@@ -612,7 +612,7 @@
    },
    "page": "https://huggingface.co/HiDream-ai/HiDream-O1-Image",
    "ranking": {
-    "likes": 562,
+    "likes": 558,
     "released": "2026-05-08",
     "source": "huggingface"
    }
@@ -635,7 +635,7 @@
    },
    "page": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev",
    "ranking": {
-    "likes": 1515,
+    "likes": 1532,
     "released": "2026-12-01",
     "source": "huggingface"
    }
@@ -658,7 +658,7 @@
    },
    "page": "https://huggingface.co/Comfy-Org/Fibo-2.0",
    "ranking": {
-    "likes": 222,
+    "likes": 223,
     "released": "2026-10-20",
     "source": "huggingface"
    }
@@ -703,7 +703,7 @@
    },
    "page": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design",
    "ranking": {
-    "likes": 439,
+    "likes": 434,
     "released": "2026-09-17",
     "source": "huggingface"
    }
@@ -726,7 +726,7 @@
    },
    "page": "https://huggingface.co/NucleusAI/Nucleus-Image",
    "ranking": {
-    "likes": 264,
+    "likes": 263,
     "released": "2026-03-17",
     "source": "huggingface"
    }
@@ -749,7 +749,7 @@
    },
    "page": "https://huggingface.co/speridlabs/iris-3b",
    "ranking": {
-    "likes": 323,
+    "likes": 322,
     "released": "2026-10-05",
     "source": "huggingface"
    }
@@ -819,7 +819,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-medium",
    "ranking": {
-    "likes": 1409,
+    "likes": 1410,
     "released": "2024-10-29",
     "source": "huggingface"
    }
@@ -843,7 +843,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-3.5-large",
    "ranking": {
-    "likes": 3967,
+    "likes": 3972,
     "released": "2024-10-22",
     "source": "huggingface"
    }
@@ -867,7 +867,7 @@
    },
    "page": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
    "ranking": {
-    "likes": 8490,
+    "likes": 8499,
     "released": "2023-07-25",
     "source": "huggingface"
    }
@@ -891,7 +891,7 @@
    },
    "page": "https://huggingface.co/stabilityai/sdxl-turbo",
    "ranking": {
-    "likes": 2661,
+    "likes": 2663,
     "released": "2023-11-27",
     "source": "huggingface"
    }
@@ -939,7 +939,7 @@
    },
    "page": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
    "ranking": {
-    "likes": 1405,
+    "likes": 1407,
     "released": "2024-08-30",
     "source": "huggingface"
    }
@@ -1024,8 +1024,91 @@
    },
    "page": "https://huggingface.co/Lightricks/LTX-2.3",
    "ranking": {
-    "likes": 2069,
+    "likes": 2068,
     "released": "2026-03-04",
+    "source": "huggingface"
+   }
+  },
+  "h3-flash": {
+   "title": "MiniMax H3 Flash",
+   "about": "MiniMax H3 made smaller and quicker by Video Rebirth: video with its own sound in six steps, from words or from a picture.",
+   "license": "MiniMax H3 Community License",
+   "commercial": "conditional",
+   "terms": "minimax-h3",
+   "tags": [],
+   "settings": {
+    "steps": 6,
+    "cfg": 1,
+    "clip": {
+     "frames": 124,
+     "fps": 24,
+     "width": 864,
+     "height": 480
+    },
+    "options": {
+     "sampling-method": "euler",
+     "sigmas": "hyperflow-h3-flash-6"
+    }
+   },
+   "page": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash",
+   "ranking": {
+    "likes": 357,
+    "released": "2026-11-04",
+    "source": "huggingface"
+   }
+  },
+  "h3-flash-768p": {
+   "title": "MiniMax H3 Flash 768p",
+   "about": "The same model with more than twice the detail, at four times the wait. For 24 GB of graphics memory.",
+   "license": "MiniMax H3 Community License",
+   "commercial": "conditional",
+   "terms": "minimax-h3",
+   "tags": [],
+   "settings": {
+    "steps": 6,
+    "cfg": 1,
+    "clip": {
+     "frames": 124,
+     "fps": 24,
+     "width": 1344,
+     "height": 768
+    },
+    "options": {
+     "sampling-method": "euler",
+     "sigmas": "hyperflow-h3-flash-6"
+    }
+   },
+   "page": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash",
+   "ranking": {
+    "likes": 357,
+    "released": "2026-11-04",
+    "source": "huggingface"
+   }
+  },
+  "h3": {
+   "title": "MiniMax H3",
+   "about": "The full model: video with its own sound, from words or from a picture. Slow without a large graphics card.",
+   "license": "MiniMax H3 Community License",
+   "commercial": "conditional",
+   "terms": "minimax-h3",
+   "tags": [],
+   "settings": {
+    "steps": 20,
+    "cfg": 1,
+    "clip": {
+     "frames": 124,
+     "fps": 24,
+     "width": 864,
+     "height": 480
+    },
+    "options": {
+     "sampling-method": "euler"
+    }
+   },
+   "page": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+   "ranking": {
+    "likes": 7708,
+    "released": "2026-07-28",
     "source": "huggingface"
    }
   }
@@ -1630,6 +1713,36 @@
     "vae": "ltx-2.3-22b-distilled_video_vae.safetensors",
     "audio-vae": "ltx-2.3-22b-distilled_audio_vae.safetensors"
    }
+  },
+  "h3-flash": {
+   "family": "h3-flash",
+   "variant": "Q4",
+   "files": {
+    "diffusion-model": "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+    "llm": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    "vae": "minimax_h3_video_vae_fp16.safetensors",
+    "audio-vae": "minimax_h3_audio_vae_fp32.safetensors"
+   }
+  },
+  "h3-flash-768p": {
+   "family": "h3-flash-768p",
+   "variant": "Q4",
+   "files": {
+    "diffusion-model": "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+    "llm": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    "vae": "minimax_h3_video_vae_fp16.safetensors",
+    "audio-vae": "minimax_h3_audio_vae_fp32.safetensors"
+   }
+  },
+  "h3": {
+   "family": "h3",
+   "variant": "Q4",
+   "files": {
+    "diffusion-model": "minimax_h3_fl2va_pruned-Q4_K.gguf",
+    "llm": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    "vae": "minimax_h3_video_vae_fp16.safetensors",
+    "audio-vae": "minimax_h3_audio_vae_fp32.safetensors"
+   }
   }
  },
  "files": {
@@ -1846,6 +1959,13 @@
    "path": "hidream_o1_image_dev_q5_0_akv.gguf",
    "size": 6980825216,
    "sha256": "9e91b24cd8727abee258d43ae256c2f374215e02ae73c2b066be07c813e86b77"
+  },
+  "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf": {
+   "repository": "VideoRebirthAI/hyperflow-h3-flash",
+   "revision": "6834923e1a9ca4d15a2349a622b6677bea1404cb",
+   "path": "fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+   "size": 9053456480,
+   "sha256": "ee251661dffdebfa4a8c2555d2967b642f0efe9f2e350830a6e5c691935e23c3"
   },
   "anima-aesthetic-v1.1.safetensors": {
    "repository": "circlestone-labs/Anima",
@@ -2263,6 +2383,34 @@
    "path": "vae/ltx-2.3-22b-distilled_video_vae.safetensors",
    "size": 1452256522,
    "sha256": "e68d6d8f8a42942ac9b862cc315beb3bc30805a8876c7ad63ba5bf7a2b8e168a"
+  },
+  "minimax_h3_fl2va_pruned-Q4_K.gguf": {
+   "repository": "unsloth/MiniMax-H3-GGUF",
+   "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+   "path": "minimax_h3_fl2va_pruned-Q4_K.gguf",
+   "size": 11420663904,
+   "sha256": "dd948e08ad0ba3c71bd42f368e283dd82e790f5122a63b276e22a3e0283d0c10"
+  },
+  "qwen3vl_32b_minimax_h3-Q4_K_M.gguf": {
+   "repository": "unsloth/MiniMax-H3-GGUF",
+   "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+   "path": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+   "size": 18218065024,
+   "sha256": "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc"
+  },
+  "minimax_h3_audio_vae_fp32.safetensors": {
+   "repository": "unsloth/MiniMax-H3-GGUF",
+   "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+   "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+   "size": 605254808,
+   "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+  },
+  "minimax_h3_video_vae_fp16.safetensors": {
+   "repository": "unsloth/MiniMax-H3-GGUF",
+   "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+   "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+   "size": 5207808496,
+   "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
   },
   "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf": {
    "repository": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",

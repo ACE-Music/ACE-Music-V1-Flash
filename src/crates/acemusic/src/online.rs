@@ -78,6 +78,8 @@ struct Offer {
     /// Where the pictures go: a field, or a role in a list.
     image_field: Option<String>,
     last_field: Option<String>,
+    /// What the shape is called, where it has a name of its own.
+    ratio_field: Option<String>,
     /// The shape to ask for when a picture begins the clip: `shape` for the picture's own, or a
     /// word of the service. Without it none is sent, and the clip follows the picture.
     image_ratio: Option<String>,
@@ -488,8 +490,9 @@ impl Service {
         let mut body = offer.input.clone();
         body["duration"] = duration(&body["duration"], request.seconds);
         // ModelArk calls the shape by another name.
-        let field = match service {
-            "ark" | "byteplus" => "ratio",
+        let field = match (service, &offer.ratio_field) {
+            (_, Some(name)) => name.as_str(),
+            ("ark" | "byteplus", _) => "ratio",
             _ => "aspect_ratio",
         };
         if let Some(ratio) = ratio {

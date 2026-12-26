@@ -500,8 +500,13 @@ In **Visuals** › **Video** › **Made by a model**, or with **Make with a vide
 | **FastWan 2.2 5B** (recommended) | 10.5 GB | 5 s, 832 × 480 | 29 s, 5.3 GB | Apache-2.0 |
 | **FastWan 2.2 5B 720p** | the same files | 5 s, 1280 × 704 | 93 s, 7.4 GB | Apache-2.0 |
 | **LTX-2.3 distilled** | 25.6 GB | 5 s, 1280 × 704 | 98 s, 11.6 GB | LTX-2 Community License: free commercial use has a revenue limit |
+| **MiniMax H3 Flash** | 33.1 GB | 5 s, 864 × 480, with sound | 96 s, 11.8 GB | MiniMax H3 Community License: see below |
+| **MiniMax H3 Flash 768p** | the same files | 5 s, 1344 × 768, with sound | 426 s, 23.7 GB | the same |
+| **MiniMax H3** | 35.5 GB | 5 s, 864 × 480, with sound | 268 s, 11.6 GB | the same |
 
-The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. They have no sound of their own.
+The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. MiniMax H3 makes sound along with the picture and keeps it in the clip's file; a music video uses the picture only. The other models make no sound.
+
+**MiniMax H3** has open weights and runs on this computer; it is also offered online below. Its license leaves out the EU, the UK, South Korea and the United States: there you need MiniMax's permission first, as does a company with more than $20 million in yearly revenue. **MiniMax H3 Flash** is a smaller version by Video Rebirth that needs six steps.
 
 #### Video models of an online service
 
@@ -509,10 +514,10 @@ Without a strong graphics card, a provider can make the clips with your own API 
 
 | Provider | Models | Its key |
 | --- | --- | --- |
-| **fal.ai** (recommended) | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys), or `FAL_KEY` |
-| **OpenRouter** | Seedance 2.6 Flash, Seedance 2.6, Wan 3.0, Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys), or `OPENROUTER_API_KEY` |
-| **Replicate** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens), or `REPLICATE_API_TOKEN` |
-| **WaveSpeedAI** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey), or `WAVESPEED_API_KEY` |
+| **fal.ai** (recommended) | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, MiniMax H3, MiniMax H3 Max, Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys), or `FAL_KEY` |
+| **OpenRouter** | Seedance 2.6 Flash, Seedance 2.6, Wan 3.0, MiniMax H3, MiniMax H3 Max, Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys), or `OPENROUTER_API_KEY` |
+| **Replicate** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, MiniMax H3, Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens), or `REPLICATE_API_TOKEN` |
+| **WaveSpeedAI** | Seedance 2.6 Flash, Seedance 2.6, Kling 4.0, Wan 3.0, MiniMax H3, Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey), or `WAVESPEED_API_KEY` |
 | **火山方舟 Volcengine** (China) | Seedance 2.6 Flash, Seedance 2.6 | [Volcengine](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey), or `ARK_API_KEY` |
 | **BytePlus ModelArk** | Seedance 2.6 Flash, Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey), or `BYTEPLUS_ARK_API_KEY` |
 

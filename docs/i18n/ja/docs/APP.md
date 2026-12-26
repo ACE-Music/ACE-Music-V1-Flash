@@ -539,8 +539,13 @@ ACE Music V1 Flashでは、1つの画面で曲を作成します。デスクト�
 | **FastWan 2.2 5B** （おすすめ） | 10.5 GB | 5 秒、 832 × 480 | 29 秒、5.3 GB | Apache-2.0 |
 | **FastWan 2.2 5B 720p** | 上と同じファイル | 5 秒、 1280 × 704 | 93 秒、7.4 GB | Apache-2.0 |
 | **LTX-2.3 distilled** | 25.6 GB | 5 秒、 1280 × 704 | 98 秒、11.6 GB | LTX-2 Community License: 無料の商用利用には売上の上限があります |
+| **MiniMax H3 Flash** | 33.1 GB | 5 秒、 864 × 480、音声付き | 96 秒、11.8 GB | MiniMax H3 Community License: 下記を参照 |
+| **MiniMax H3 Flash 768p** | 上と同じファイル | 5 秒、 1344 × 768、音声付き | 426 秒、23.7 GB | 同上 |
+| **MiniMax H3** | 35.5 GB | 5 秒、 864 × 480、音声付き | 268 秒、11.6 GB | 同上 |
 
-数値は、付属のエンジンでメモリに上限を設けて 1 本を生成したときのものです。GPU が遅いほど時間がかかり、1 本に何分もかかることがあります。ほかのコンピューターではまだ測っていません。LTX-2.3 は最も細かく、元の絵にも最も忠実ですが、動きは控えめです。曲の生成中は待ちます。クリップは曲とともに保存され、ライブラリの **動画** にも並びます。クリップ自体に音はありません。
+数値は、付属のエンジンでメモリに上限を設けて 1 本を生成したときのものです。GPU が遅いほど時間がかかり、1 本に何分もかかることがあります。ほかのコンピューターではまだ測っていません。LTX-2.3 は最も細かく、元の絵にも最も忠実ですが、動きは控えめです。曲の生成中は待ちます。クリップは曲とともに保存され、ライブラリの **動画** にも並びます。MiniMax H3 は映像と一緒に音も生成し、クリップのファイルに保存します。ミュージックビデオでは映像だけを使います。ほかのモデルは音を生成しません。
+
+**MiniMax H3** は重みが公開されていて、このコンピューターで動きます。下のオンラインサービスでも使えます。ライセンスは EU、英国、韓国、米国を対象外としており、これらの地域では先に MiniMax の許可が必要です。年間売上が 2,000 万ドルを超える企業も同様です。**MiniMax H3 Flash** は Video Rebirth による小型版で、6 ステップで生成します。
 
 <a id="video-models-of-an-online-service"></a>
 
@@ -550,10 +555,10 @@ ACE Music V1 Flashでは、1つの画面で曲を作成します。デスクト�
 
 | プロバイダー | モデル | API キー |
 | --- | --- | --- |
-| **fal.ai**（おすすめ） | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、Wan 3.0、Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys)、または `FAL_KEY` |
-| **OpenRouter** | Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys)、または `OPENROUTER_API_KEY` |
-| **Replicate** | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens)、または `REPLICATE_API_TOKEN` |
-| **WaveSpeedAI** | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、Wan 3.0、Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey)、または `WAVESPEED_API_KEY` |
+| **fal.ai**（おすすめ） | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、Wan 3.0、MiniMax H3、MiniMax H3 Max、Veo 3.1 Fast | [fal.ai](https://fal.ai/dashboard/keys)、または `FAL_KEY` |
+| **OpenRouter** | Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、MiniMax H3、MiniMax H3 Max、Veo 3.1 Fast | [OpenRouter](https://openrouter.ai/settings/keys)、または `OPENROUTER_API_KEY` |
+| **Replicate** | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、MiniMax H3、Veo 3.1 Fast | [Replicate](https://replicate.com/account/api-tokens)、または `REPLICATE_API_TOKEN` |
+| **WaveSpeedAI** | Seedance 2.6 Flash、Seedance 2.6、Kling 4.0、Wan 3.0、MiniMax H3、Veo 3.1 Fast | [WaveSpeedAI](https://wavespeed.ai/accesskey)、または `WAVESPEED_API_KEY` |
 | **火山方舟 Volcengine**（中国） | Seedance 2.6 Flash、Seedance 2.6 | [Volcengine](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey)、または `ARK_API_KEY` |
 | **BytePlus ModelArk** | Seedance 2.6 Flash、Seedance 2.6 | [BytePlus](https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey)、または `BYTEPLUS_ARK_API_KEY` |
 
