@@ -212,6 +212,9 @@ impl<'a> Client<'a> {
             }
             let binary_stdout = self.option("output") == Some("-")
                 || (self.option("output").is_none() && !io::stdout().is_terminal() && !self.json);
+            if binary_stdout && self.flag("save-tokens") {
+                bail!("Set --output FILE when using --save-tokens");
+            }
             if binary_stdout
                 && self.option("score-format").is_some()
                 && self.option("score-output").is_none()

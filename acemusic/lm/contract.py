@@ -18,6 +18,8 @@ def usable_caption(value: Any) -> str | None:
 
 
 SYSTEM_PROMPT = "# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n"
+REFERENCE_HEADER = "\n\n# Reference\n"
+ASSISTANT_TURN = "<|im_end|>\n<|im_start|>assistant\n"
 MUSIC_TOKEN_RATE_HZ = 25
 MUSIC_TOKEN_VOCAB = 32_768
 UNCONDITIONAL_USER_PROMPT = "NO USER INPUT"
@@ -25,6 +27,7 @@ MIN_AUTOMATIC_DURATION_SECONDS = 30
 MAX_DURATION_SECONDS = 600
 MAX_CODE_NEW_TOKENS = MAX_DURATION_SECONDS * MUSIC_TOKEN_RATE_HZ
 DEFAULT_MAX_CODE_NEW_TOKENS = MAX_CODE_NEW_TOKENS
+LM_CONTEXT_TOKENS = 24576
 COT_RETRY_SEED_STRIDE = 1_000_003
 
 
@@ -88,11 +91,27 @@ def build_chat_prompt(user_prompt: str, *, system_prompt: str = SYSTEM_PROMPT) -
     trained prompt reads "...conditions:<|im_end|>"; the system prompt is stripped here the same way.
     """
 
-    return (
-        f"<|im_start|>system\n{system_prompt.rstrip()}<|im_end|>\n"
-        f"<|im_start|>user\n{user_prompt}<|im_end|>\n"
-        "<|im_start|>assistant\n"
-    )
+    return f"<|im_start|>system\n{system_prompt.rstrip()}<|im_end|>\n<|im_start|>user\n{user_prompt}{ASSISTANT_TURN}"
+
+
+def validate_music_codes(codes: Any) -> list[int]:
+    """Raw codebook IDs, independent of the tokenizer's vocabulary offset."""
+    if not isinstance(codes, list) or not codes:
+        raise ValueError("reference_tokens must be a non-empty array of integer music codes")
+    if len(codes) > MAX_CODE_NEW_TOKENS:
+        raise ValueError(f"reference_tokens exceeds {MAX_CODE_NEW_TOKENS} music codes")
+    if any(type(code) is not int or not 0 <= code < MUSIC_TOKEN_VOCAB for code in codes):
+        raise ValueError("reference_tokens must contain integer music codes in 0..32767")
+    return codes.copy()
+
+
+def music_code_text(codes: list[int]) -> str:
+    return "".join(f"<|{code:05d}|>" for code in codes)
+
+
+def reference_chat(user_prompt: str, abc: bool, codes: list[int] | None = None) -> str:
+    reference = "none" if codes is None else music_code_text(validate_music_codes(codes))
+    return build_chat_prompt(user_prompt + f"{REFERENCE_HEADER}{reference}\nuse_abc: {str(abc).lower()}")
 
 
 def validate_music_tokenizer(tokenizer: TokenizerLike) -> tuple[int, int]:

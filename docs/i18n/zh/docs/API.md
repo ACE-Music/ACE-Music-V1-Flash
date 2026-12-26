@@ -259,6 +259,10 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `complete` | 已完成 |
 | `failed` | 因错误而结束；最后一个 `error` 事件会说明原因 |
 
+### `GET /api/sessions/{id}/tokens`
+
+返回已完成的 Flash 歌曲或经 Flash 音频编码器处理的上传片段的音乐标记。响应中的 `token_ids` 是以 25 Hz 采样的整数数组。如果 `/api/info?music_token_references=1` 返回 `music_token_references: true`，可截取数组中的一段，用作新生成请求的 `reference_tokens`。
+
 <a id="preview-and-edit-a-flash-plan"></a>
 
 ### 预览和编辑 Flash 的构思

@@ -337,29 +337,60 @@ Arguments:
   [description]  Style, instruments, mood, voice and tempo
 
 Options:
-      --json                         Print one JSON result
-  -q, --quiet                        Suppress progress on stderr
-      --lyrics <lyrics>              Lyrics text
-      --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
-      --score-output <score-output>  Score file; defaults to the audio filename with a score extension
-      --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
-  -o, --output <output>              Audio file; '-' writes binary stdout
-      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
-      --example <example>            Built-in example number or saved prompt ID
-      --duration <duration>          Seconds, capped at 600 (model decides when omitted)
-      --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
-      --abc                          Write an ABC score before the music
-      --score <score>                ABC file to follow
-      --plan-caption <plan-caption>  Replace the plan's description
-      --plan-caption-file <file>     UTF-8 file for --plan-caption
-      --plan <file>                  Plan file from `acemusic plan`; fixes its fields
-      --cover <cover>                Library song or audio file to cover
-      --whole-song                   Render once after all music tokens
-      --no-think                     ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
-      --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
-      --plan-caption-prompt          After the plan, use its given description in place of the prompt's
-      --concurrency <concurrency>    Allow grouping with other requests; does not create N songs
-  -h, --help                         Print help
+      --json
+          Print one JSON result
+  -q, --quiet
+          Suppress progress on stderr
+      --lyrics <lyrics>
+          Lyrics text
+      --lyrics-file <lyrics-file>
+          UTF-8 lyrics file; '-' reads stdin
+      --score-output <score-output>
+          Score file; defaults to the audio filename with a score extension
+      --score-format <score-format>
+          Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
+  -o, --output <output>
+          Audio file; '-' writes binary stdout
+      --format <format>
+          Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
+      --example <example>
+          Built-in example number or saved prompt ID
+      --duration <duration>
+          Seconds, capped at 600 (model decides when omitted)
+      --seed <seed>
+          Sampling seed; replay also depends on backend and concurrency
+      --abc
+          Write an ABC score before the music
+      --score <score>
+          ABC file to follow
+      --plan-caption <plan-caption>
+          Replace the plan's description
+      --plan-caption-file <file>
+          UTF-8 file for --plan-caption
+      --plan <file>
+          Plan file from `acemusic plan`; fixes its fields
+      --cover <cover>
+          Library song or audio file to cover
+      --reference-tokens <path>
+          Use a Flash music-token JSON reference
+      --reference-start <reference-start>
+          Start of Reference in seconds (inclusive)
+      --reference-end <reference-end>
+          End of Reference in seconds (exclusive)
+      --save-tokens
+          Save Flash music codes beside the audio as .tokens.json
+      --whole-song
+          Render once after all music tokens
+      --no-think
+          ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
+      --hissyfilter <hissyfilter>
+          Filter strength after the audio decoder, 0 to 1 (0 turns it off)
+      --plan-caption-prompt
+          After the plan, use its given description in place of the prompt's
+      --concurrency <concurrency>
+          Allow grouping with other requests; does not create N songs
+  -h, --help
+          Print help
 ```
 
 ## plan

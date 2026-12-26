@@ -4,7 +4,7 @@ import math
 import re
 import secrets
 
-from .lm.contract import MAX_DURATION_SECONDS, prepare_user_prompt, usable_caption
+from .lm.contract import MAX_DURATION_SECONDS, prepare_user_prompt, usable_caption, validate_music_codes
 from .solver import DEFAULT_SAMPLER, default_steps
 
 
@@ -119,6 +119,8 @@ def validate_options(values: dict) -> dict:
         "abc": bool(values.get("abc", True)),
         "music": bool(values.get("music", True)),
     }
+    if "reference_tokens" in values:
+        out["reference_tokens"] = validate_music_codes(values["reference_tokens"])
     # One sentence for each fault. A filled description that is too long is not "missing".
     if not out["caption"]:
         raise ValueError("caption is required and combined text must fit 4096 characters")

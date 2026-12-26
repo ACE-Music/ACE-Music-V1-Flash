@@ -9,6 +9,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Before the first song](#before-the-first-song)
 - [Make a song](#make-a-song)
 - [Lyrics, length and seed](#lyrics-length-and-seed)
+- [Reuse a Flash music-token reference](#reuse-a-flash-music-token-reference)
 - [Edit the plan](#edit-the-plan)
 - [Examples and saved prompts](#examples-and-saved-prompts)
 - [The library](#the-library)
@@ -87,6 +88,22 @@ Coffee steam and an open door
 [Chorus]
 Stay a little longer
 ```
+
+## Reuse a Flash music-token reference
+
+`--save-tokens` saves a completed Flash song's music codes beside the audio. Use the JSON file in another run and select a short passage in seconds.
+
+```sh
+acemusic run "Close-miked solo vocal, sparse arrangement" \
+  --lyrics-file source.txt --seed 42 --save-tokens -o source.flac
+acemusic run "Quiet piano ballad, close solo vocal" \
+  --lyrics-file new.txt --seed 43 --reference-tokens source.tokens.json \
+  --reference-start 7.04 --reference-end 17.04 -o new.flac
+```
+
+The range includes its start and excludes its end. Both boundaries round down to the 25 Hz token grid. Omit both boundaries to use the full file. A long reference can exceed the language model's context budget. The codes carry the sound of the passage, including any melody, accompaniment or effects. A reference can influence the sound of a new song, and the result varies with the passage.
+
+To tokenize a passage of audio on its own, trim the recording first, then upload and [encode the clip](COVER.md#continue-or-re-render-an-uploaded-song). Download its token file through [the session API](API.md#get-apisessionsidtokens) and pass it to `--reference-tokens` without time bounds. This encodes only the clip. Time bounds on a full-song token file instead select codes that were already computed for the whole song.
 
 ## Edit the plan
 

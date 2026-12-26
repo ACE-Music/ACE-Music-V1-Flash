@@ -73,6 +73,16 @@ impl Client<'_> {
                 "--plan-caption-prompt needs a description from --plan-caption, --plan-caption-file or the plan file"
             );
         }
+        let reference = self
+            .option("reference-tokens")
+            .map(|path| {
+                read_reference(
+                    path,
+                    self.args.get_one::<f64>("reference-start").copied(),
+                    self.args.get_one::<f64>("reference-end").copied(),
+                )
+            })
+            .transpose()?;
         self.ensure()?;
         let mut request = json!({
             "caption": description,
@@ -90,6 +100,9 @@ impl Client<'_> {
         let no_think = self.args.try_get_one::<bool>("no-think").ok().flatten() == Some(&true);
         if no_think {
             request["think"] = json!(false);
+        }
+        if let Some(codes) = reference {
+            request["reference_tokens"] = json!(codes);
         }
         if let Some(value) = duration {
             request["duration"] = json!(value);
@@ -115,6 +128,11 @@ impl Client<'_> {
             request["plan_caption_prompt"] = json!(true);
         }
         // Reject unsupported requests before uploading a cover or starting a song.
+        if (request.get("reference_tokens").is_some() || self.flag("save-tokens"))
+            && self.get("/api/info?music_token_references=1")?["music_token_references"] != true
+        {
+            bail!("The service does not support Flash music-token references");
+        }
         if (!music || self.option("plan").is_some() || has_caption)
             && self.get("/api/info")?["model"]
                 .as_str()
@@ -599,6 +617,59 @@ fn plan_text(song: &Value) -> String {
     text
 }
 
+/// Read a portable Flash music-code document and optionally take a time slice.
+fn read_reference(path: &str, start: Option<f64>, end: Option<f64>) -> Result<Vec<u64>> {
+    let data: Value = serde_json::from_str(&read_text(path)?)
+        .with_context(|| format!("Invalid music-token JSON: {path}"))?;
+    if data["tokens_per_sec"] != 25
+        || data.get("format_version").is_some_and(|v| v != 1)
+        || data
+            .get("token_id_space")
+            .is_some_and(|v| v != "music_code")
+    {
+        bail!("Expected a version 1 Flash music-code file at 25 tokens/sec");
+    }
+    let codes = data["token_ids"]
+        .as_array()
+        .filter(|v| !v.is_empty() && v.len() <= 15000)
+        .context("reference_tokens must contain 1..15000 integer music codes")?;
+    let codes: Vec<u64> = codes
+        .iter()
+        .map(|v| {
+            v.as_u64()
+                .filter(|v| *v < 32768)
+                .context("reference_tokens must contain integer music codes in 0..32767")
+        })
+        .collect::<Result<_>>()?;
+    if let Some(value) = data.get("token_text") {
+        let expected: String = codes.iter().map(|code| format!("<|{code:05}|>")).collect();
+        if value.as_str() != Some(&expected) {
+            bail!("token_text must exactly match token_ids in <|XXXXX|> format");
+        }
+    }
+    let duration = codes.len() as f64 / 25.0;
+    let start = start.unwrap_or(0.0);
+    let end = end.unwrap_or(duration);
+    if !(start.is_finite() && end.is_finite() && 0.0 <= start && start < end && end <= duration) {
+        bail!("Reference range must satisfy 0 <= start < end <= {duration} s");
+    }
+    // Keep decimal boundaries on the 25 Hz grid stable against binary rounding.
+    let index = |seconds: f64| {
+        let frames = seconds * 25.0;
+        let rounded = frames.round();
+        if (frames - rounded).abs() <= frames.abs() * f64::EPSILON {
+            rounded as usize
+        } else {
+            frames.floor() as usize
+        }
+    };
+    let (first, last) = (index(start), index(end));
+    if first == last {
+        bail!("Reference range contains no complete token interval");
+    }
+    Ok(codes[first..last].to_vec())
+}
+
 /// Read a plan file into request values. Also reads the model's wrapped YAML: an indented line
 /// continues the value above it, and a quoted value loses its quotes.
 fn read_plan(path: &str) -> Result<Vec<(String, Value)>> {
@@ -721,6 +792,29 @@ fn keyscale(value: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_file_checks_codes_and_slices() {
+        let path =
+            std::env::temp_dir().join(format!("acemusic-reference-{}.json", uuid::Uuid::new_v4()));
+        let filename = path.to_str().unwrap();
+        fs::write(&path, r#"{"tokens_per_sec":25,"token_ids":[1332,8665,0,32767],"token_text":"<|01332|><|08665|><|00000|><|32767|>"}"#).unwrap();
+        assert_eq!(
+            read_reference(filename, Some(0.04), Some(0.12)).unwrap(),
+            vec![8665, 0]
+        );
+        assert!(read_reference(filename, Some(0.0), Some(1.0)).is_err());
+        assert!(read_reference(filename, Some(0.01), Some(0.02)).is_err());
+        fs::write(&path, r#"{"tokens_per_sec":25,"token_ids":[32768]}"#).unwrap();
+        assert!(read_reference(filename, None, None).is_err());
+        fs::write(
+            &path,
+            r#"{"tokens_per_sec":25,"token_ids":[1],"token_text":"<|00002|>"}"#,
+        )
+        .unwrap();
+        assert!(read_reference(filename, None, None).is_err());
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn plan_file_reads_written_and_wrapped_plans() {

@@ -388,6 +388,7 @@ class LMStages:
     """
 
     sampling = SAMPLING_DEFAULTS
+    context = contract.LM_CONTEXT_TOKENS
     # How many jobs a runtime can decode together (``run_group``); 1 runs them one at a time.
     max_batch = 1
     # A runtime whose engine batches requests from several threads by itself (vLLM's AsyncLLM)
@@ -494,8 +495,17 @@ class LMStages:
         # Songs saved before sampling became adjustable carry none: they used the defaults.
         self.sampling = o.get("sampling") or SAMPLING_DEFAULTS
         seed = o["seed"]
+        reference = o.get("reference_tokens")
+        reference_text = None
+        reference_ids = None
+        if "reference_tokens" in o:
+            reference = contract.validate_music_codes(reference)
+            reference_text = contract.music_code_text(reference)
+            reference_ids = [self.first + code for code in reference]
+            if self.encode(reference_text) != reference_ids:
+                raise ValueError("Reference music codes did not encode as the expected single model IDs")
         user = contract.prepare_user_prompt(o["caption"], o["lyrics"])
-        chat = contract.build_chat_prompt(user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
+        chat = contract.reference_chat(user, o["abc"], reference)
         state = job.get("state") or {"stage": "plan", "prefix": self.encode(chat), "ids": [], "music_tokens": []}
         # The prompt for every stage after the plan. With plan_caption_prompt the given
         # description stands in for the caption there, so the score and music tokens see
@@ -503,7 +513,7 @@ class LMStages:
         later_user = user
         if o.get("plan_caption_prompt") and o.get("plan_caption"):
             later_user = contract.prepare_user_prompt(o["plan_caption"], o["lyrics"])
-        later_chat = contract.build_chat_prompt(later_user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
+        later_chat = contract.reference_chat(later_user, o["abc"], reference)
         # Recompute on resume as well: older sessions stored the planner's estimate as a limit.
         maximum = o.get("max_duration") or contract.MAX_DURATION_SECONDS
         state["music_limit"] = contract.code_generation_budget(o.get("duration") or maximum)
@@ -527,7 +537,7 @@ class LMStages:
                 # With its planned length used up and all words sung, the model would end the song.
                 longer = max(length, min(round(length * SECTION_PLAN_LENGTH), contract.MAX_DURATION_SECONDS))
                 plan = contract.replace_cot_duration(state["plan"], longer, units_per_second=1)
-                chat = contract.build_chat_prompt(text + "\n\n# Reference\nnone\nuse_abc: false")
+                chat = contract.reference_chat(text, False, reference)
                 section["prefix"] = state["prefix"]
                 state["prefix"] = self.encode(chat + plan + "\n\n") + [self.first + token for token in section["tokens"]]
         target = state.get("retake_plan_duration")
@@ -649,9 +659,6 @@ class LMStages:
                 sampling_active = True
                 emit("lm_progress", stage=stage, tokens=0, seconds=0.0)
                 limit = {"plan": 1024, "abc": 8192, "music": state.get("music_limit", 0)}[stage]
-                log.debug(
-                    "stage {}: sampling at most {} tokens from {} in the prefix", stage, limit, len(state["prefix"])
-                )
                 guard = None
                 if state.get("score_opening"):
                     # The request's metre, tempo and key stand in the score as they do in the plan.
@@ -676,6 +683,54 @@ class LMStages:
                         # The kept music follows a new section, so its length is exact.
                         wanted = section["start"] + section["frames"]
                         limit = wanted - len(state["music_tokens"]) + len(state["ids"])
+                if reference_ids is not None:
+                    prefix = state["prefix"]
+                    # Other parts of the prefix may contain music IDs, including retained
+                    # section audio and literal code markers in the caption or lyrics.
+                    chat, turn, _ = self.decode(prefix).partition(contract.ASSISTANT_TURN)
+                    before, heading, slot = chat.rpartition(contract.REFERENCE_HEADER)
+                    codes, _, use_abc = slot.partition("\nuse_abc: ")
+                    offset = len(self.encode(before + heading))
+                    embedded = prefix[offset : offset + len(reference_ids)]
+                    if not (
+                        turn
+                        and heading
+                        and codes == reference_text
+                        and use_abc in ("true", "false")
+                        and embedded == reference_ids
+                    ):
+                        raise ValueError(f"Reference music codes missing or altered in the {stage} prompt")
+                    input_count = len(prefix) + len(state["ids"])
+                    if stage == "music" and not o.get("duration") and not section:
+                        # Automatic length uses up to the configured ceiling or available context.
+                        limit = min(limit, self.context - len(prefix))
+                    required = max(input_count, len(prefix) + limit)
+                    if required > self.context:
+                        raise ValueError(
+                            f"Reference {stage} prompt and generation budget exceed context: "
+                            f"{required} > {self.context} IDs. Shorten the reference or song."
+                        )
+                    if stage == "music" and limit < 2:
+                        raise ValueError("Reference music prompt leaves fewer than two IDs for music. Shorten it.")
+                    summary = dict(
+                        stage=stage,
+                        reference_tokens=len(reference_ids),
+                        reference_seconds=len(reference_ids) / contract.MUSIC_TOKEN_RATE_HZ,
+                        prompt_tokens=input_count,
+                        context_tokens=self.context,
+                    )
+                    log.info(
+                        "Reference {}: {} IDs ({:.2f} s), prompt {} IDs / {}",
+                        stage,
+                        summary["reference_tokens"],
+                        summary["reference_seconds"],
+                        input_count,
+                        self.context,
+                    )
+                    emit("reference_prompt", **summary)
+                log.debug(
+                    "stage {}: sampling at most {} tokens from {} in the prefix", stage, limit, len(state["prefix"])
+                )
                 recoveries = state.get("repeat_recoveries", 0)
                 try:
                     reason, stop = self.sample(
@@ -854,7 +909,7 @@ class LMStages:
                         if not complete:
                             if not o["music"]:
                                 raise ValueError("The score has no playable bar")
-                            without_abc = contract.build_chat_prompt(later_user + "\n\n# Reference\nnone\nuse_abc: false")
+                            without_abc = contract.reference_chat(later_user, False, reference)
                             state.update(
                                 stage="music", prefix=self.encode(without_abc + state["plan"] + "\n\n"), ids=[]
                             )

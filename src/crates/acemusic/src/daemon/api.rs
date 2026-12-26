@@ -321,7 +321,17 @@ fn dispatch(
             .unwrap_or("")
     };
     let json = match (method, path) {
-        ("GET", "/api/info") => app.info()?,
+        ("GET", "/api/info") => {
+            let mut info = app.info()?;
+            if query
+                .get("music_token_references")
+                .is_none_or(|value| value != "1")
+                && let Some(fields) = info.as_object_mut()
+            {
+                fields.remove("music_token_references");
+            }
+            info
+        }
         ("GET", "/api/startup") => {
             let info = app.info()?;
             json!({"models": app.startup_models.lock().unwrap().clone(),
@@ -853,6 +863,16 @@ fn session_route(
     let directory = app.root.join(id);
     let json = match (method, action) {
         ("GET", "") => job.public(),
+        ("GET", "tokens") => {
+            if job.status != "complete" {
+                bail!("Choose a completed Flash song");
+            }
+            let checkpoint = job
+                .checkpoint
+                .context("This song has no Flash token checkpoint")?;
+            app.engine()
+                .call("music_tokens", json!({"id":id,"checkpoint":checkpoint}))?
+        }
         ("GET", "events") => {
             let since = query
                 .get("since")
@@ -1169,6 +1189,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
             if matches!(
                 action,
                 "events"
+                    | "tokens"
                     | "pcm"
                     | "wav"
                     | "flac"
