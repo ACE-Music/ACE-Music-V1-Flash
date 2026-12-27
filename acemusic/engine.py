@@ -1379,6 +1379,9 @@ class Executor:
                 "samples": len(audio),
                 "title": tags["title"] or Path(data["name"]).stem,
             }
+        if op == "mixdown":
+            # A new version of a song: chosen tracks at their volumes, written as a library recording.
+            return self._mixdown(directory, data)
         recording = directory / "audio.f32"
         audio = (
             committed_pcm(recording)[: data.get("samples", 0)] if recording.exists() else np.empty((0, 2), dtype="<f4")
@@ -1399,9 +1402,6 @@ class Executor:
                 raise ValueError("A voice reference must be shorter than 10 minutes")
             pcm.astype("<f4").tofile(folder / f"{data['file']}.f32")
             return {"samples": len(pcm), "seconds": round(len(pcm) / 48000, 2)}
-        if op == "mixdown":
-            # A new version of a song: chosen tracks at their volumes, written as a library recording.
-            return self._mixdown(directory, data)
         if op == "track_export":
             # One stored track at the song's level, through the song's own listening gain.
             from . import stems as stem_files
