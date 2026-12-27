@@ -169,8 +169,8 @@ def read(path, scale=1.0, length=None):
     return np.ascontiguousarray(pcm, dtype="float32")
 
 
-def mix_blocks(tracks, samples):
-    """Mix open (SoundFile, scale, volume) triples in order, padding short stems with silence."""
+def _mix_blocks(tracks, samples):
+    """Yield a borrowed stereo buffer valid until the next iteration; short stems add silence."""
     from .audio_output import BLOCK
 
     for source, _, _ in tracks:
@@ -178,9 +178,11 @@ def mix_blocks(tracks, samples):
     # Decoder scratch is shared across tracks, including repeated copies of a stem.
     size = min(samples, BLOCK)
     scratch = np.empty(size * max((source.channels for source, _, _ in tracks), default=2), dtype=np.float32)
+    accumulator = np.empty((size, 2), dtype=np.float32)
     for start in range(0, samples, BLOCK):
         count = min(BLOCK, samples - start)
-        mix = np.zeros((count, 2), dtype=np.float32)
+        mix = accumulator[:count]
+        mix.fill(0)
         for source, scale, volume in tracks:
             buffer = scratch[: count * source.channels].reshape(count, source.channels)
             pcm = source.read(out=buffer)[:, :2]
@@ -202,7 +204,7 @@ def write_mix(tracks, samples, destination):
     try:
         peak = 0.0
         with output:
-            for block in mix_blocks(tracks, samples):
+            for block in _mix_blocks(tracks, samples):
                 peak = max(peak, float(np.abs(block).max()))
                 block.astype("<f4", copy=False).tofile(output)
         temporary.replace(destination)
