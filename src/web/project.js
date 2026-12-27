@@ -17,6 +17,7 @@ import {heardAs, filmProject, splitStems, videosOf} from "/project-convert.js";
 import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
 import {ENDING} from "/visuals-themes.js";
 import {Maker} from "/project-make.js";
+import {Pen} from "/project-pen.js";
 import {Panel, icon} from "/project-panel.js";
 import {Mixer} from "/project-mixer.js";
 import {Studio} from "/project-studio.js";
@@ -68,7 +69,7 @@ export class Editor {
     const hand = (name) => { const node = el("b"); node.dataset.hand = name; return node; };
     this.frame = el("div", {className: "project-frame", hidden: true}, ...["nw", "ne", "sw", "se", "turn"].map(hand));
     this.veil = el("div", {className: "project-veil", hidden: true}, ...["at", "w", "h", "turn"].map(hand));
-    this.stage.append(this.frame, this.veil);
+    this.pen = new Pen(this); this.stage.append(this.frame, this.veil, this.pen.root); this.pen.hide();
     this.frame.onpointerdown = (event) => this.handle(event, "clip"); this.veil.onpointerdown = (event) => this.handle(event, "mask");
     // Lines that show what a picture has caught on while it is dragged.
     this.lines = ["x", "y"].map((way) => { const node = el("i", {className: "project-line", hidden: true}); node.dataset.way = way; return node; }); this.stage.append(...this.lines);
@@ -426,7 +427,7 @@ export class Editor {
     if (!this.project) return;
     const playback = new Playback(this.sounds, {failed: () => {}}), seen = !project.clips.length || project.clips.some((clip) => trackOf(project, clip.track).kind !== "sound");
     playback.set(project); playback.setLoop({from, to});
-    this.trial = {key, project, playback, seen}; this.glance = null; this.frame.hidden = this.veil.hidden = true; this.guide.hidden = this.guide.hidden || seen;
+    this.trial = {key, project, playback, seen}; this.glance = null; this.frame.hidden = this.veil.hidden = true; this.pen.hide(); this.guide.hidden = this.guide.hidden || seen;
     this.panel.tried();
     await playback.play(from).catch((error) => this.fail(error));
   }
@@ -435,7 +436,7 @@ export class Editor {
     this.endTrial();
     if (this.playback.playing || this.shuttle) this.halt();
     const {project} = this, playback = new Playback(this.sounds, {failed: () => {}}), trial = this.trial = {key: "", project, playback, seen: true};
-    playback.set(project); this.glance = null; this.frame.hidden = this.veil.hidden = true;
+    playback.set(project); this.glance = null; this.frame.hidden = this.veil.hidden = true; this.pen.hide();
     from = Math.max(0, from);
     await playback.play(from).catch((error) => this.fail(error));
     setTimeout(() => { if (this.trial === trial) this.endTrial(); }, (to - from) / RATE * 1000);
@@ -506,7 +507,7 @@ export class Editor {
     this.commit(remove(project, side < 0 ? left : right), t("project.note.split"));
     if (Number.isFinite(start) && start !== false) this.seek(start);
   }
-  remove() {
+  remove() { if (this.pen.remove()) return;
     if (this.join) { this.commit(setJoin(this.project, new Set([this.join]), null), t("project.note.remove")); return; }
     if (this.selected.size) this.commit(remove(this.project, together(this.project, this.selected)), t("project.note.remove"));
   }
@@ -859,7 +860,7 @@ export class Editor {
   outline() {
     const [id] = this.selected, box = !this.trial && (this.glance ?? null) === null && this.selected.size === 1 && !this.playback?.playing && this.screen?.boxes?.find((one) => one.id === id);
     this.box = box || null;
-    this.frame.hidden = !box || Boolean(box.effect); this.veil.hidden = true;
+    this.frame.hidden = !box || Boolean(box.effect); this.veil.hidden = true; this.pen.hide();
     if (!box) return;
     const scale = this.canvas.clientWidth / this.screen.width, clip = clipOf(this.project, id), {mask} = clip, still = Boolean(trackOf(this.project, clip.track).locked);
     const lay = (node, x, y, width, height, angle) => { Object.assign(node.style, {left: `${this.canvas.offsetLeft + x * scale}px`, top: `${this.canvas.offsetTop + y * scale}px`, width: `${width * scale}px`, height: `${height * scale}px`, transform: `translate(-50%,-50%) rotate(${angle}rad)`}); node.toggleAttribute("data-still", still); };
@@ -868,6 +869,12 @@ export class Editor {
     if (!mask) return;
     const side = Math.min(box.width, box.height), s = Math.sin(box.angle), c = Math.cos(box.angle), x = mask.x * box.width, y = mask.y * box.height, long = ["linear", "band"].includes(mask.shape);
     this.veil.hidden = false; this.veil.dataset.shape = mask.shape;
+    if (mask.shape === "pen") {
+      this.pen.show(box, still); this.veil.hidden = !mask.closed;
+      const reach = (n, by) => mask.points.reduce((most, one) => Math.max(most, Math.abs(one[n])), 0.1) * 2 * by * side;
+      lay(this.veil, box.x + x * c - y * s, box.y + x * s + y * c, reach(0, mask.w), reach(1, mask.h), box.angle + mask.angle * Math.PI / 180);
+      return;
+    }
     lay(this.veil, box.x + x * c - y * s, box.y + x * s + y * c, long ? side : mask.w * side, mask.shape === "linear" ? 0 : mask.h * side, box.angle + mask.angle * Math.PI / 180);
   }
 

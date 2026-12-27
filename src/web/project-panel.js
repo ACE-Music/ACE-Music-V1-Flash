@@ -39,7 +39,7 @@ export const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${PAT
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 /** The masks as small pictures. */
 const SHAPE = {none: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', linear: '<path class="solid" d="M2.5 3h11v5h-11z"/><path d="M2 8h12"/>', band: '<path class="solid" d="M2.5 5.5h11v5h-11z"/>', circle: '<circle class="solid" cx="8" cy="8" r="5.5"/>', box: '<rect class="solid" x="2.5" y="4" width="11" height="8" rx="1"/>',
-  heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>'};
+  heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>', pen: '<path d="M3 13l.9-3.4 7-7 2.5 2.5-7 7zM9.3 4.2l2.5 2.5"/>'};
 /** What a program looks like: rings that open on the beat. */
 const SAMPLE = `function draw(canvas, at) {
   const page = canvas.getContext("2d"), {width, height, sound} = at;
@@ -427,12 +427,13 @@ export class Panel {
       shapes.append(el("button", {type: "button", title, ariaLabel: title, ariaPressed: shape === (mask?.shape || null), onclick: () => editor.change({mask: shape ? {...newMask(shape), ...mask && {x: mask.x, y: mask.y, angle: mask.angle, feather: mask.feather, invert: mask.invert}} : undefined}), innerHTML: `<svg viewBox="0 0 16 16" aria-hidden="true">${SHAPE[shape || "none"]}</svg>`}));
     }
     if (!mask) return this.group(t("project.mask"), shapes);
-    const side = (name) => this.slider(t(`project.mask.${name}`), mask[name], {min: 0.02, max: 3, reset: 0.7, shown: part, on: (value) => put({[name]: value}, name)}), turned = el("input", {type: "checkbox", checked: mask.invert, onchange: () => put({invert: turned.checked})});
+    if (mask.shape === "pen" && !mask.closed) return this.group(t("project.mask"), shapes, el("p", {className: "hint", textContent: t("project.mask.pen.hint")}));
+    const side = (name) => this.slider(t(`project.mask.${name}`), mask[name], {min: 0.02, max: 3, reset: mask.shape === "pen" ? 1 : 0.7, shown: part, on: (value) => put({[name]: value}, name)}), turned = el("input", {type: "checkbox", checked: mask.invert, onchange: () => put({invert: turned.checked})});
     return this.group(t("project.mask"), shapes, ...["linear", "band"].includes(mask.shape) ? [] : [side("w")], ...mask.shape === "linear" ? [] : [side("h")],
       this.slider(t("project.angle"), mask.angle, {min: -180, max: 180, step: 1, reset: 0, shown: (v) => `${Math.round(v)}°`, on: (angle) => put({angle}, "angle")}),
       this.slider(t("project.mask.feather"), mask.feather, {reset: 0, shown: part, on: (feather) => put({feather}, "feather")}),
       mask.shape === "box" ? this.slider(t("project.mask.round"), mask.round, {reset: 0, shown: part, on: (round) => put({round}, "round")}) : null,
-      el("label", {className: "check"}, turned, el("span", {textContent: t("project.mask.invert")})), el("p", {className: "hint", textContent: t("project.mask.hint")}));
+      el("label", {className: "check"}, turned, el("span", {textContent: t("project.mask.invert")})), mask.shape === "pen" ? el("div", {className: "project-row"}, this.act(t("project.mask.pen.again"), () => put({points: [], closed: false, x: 0, y: 0, w: 1, h: 1, angle: 0}))) : null, el("p", {className: "hint", textContent: t(mask.shape === "pen" ? "project.mask.pen.change" : "project.mask.hint")}));
   }
 
   // ---- menus ----

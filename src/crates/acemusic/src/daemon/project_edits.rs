@@ -40,7 +40,7 @@ const EFFECTS: [&str; 21] = [
     "kaleido",
 ];
 const MOVING: [&str; 3] = ["shake", "pulse", "flash"];
-const MASKS: [&str; 6] = ["linear", "band", "circle", "box", "heart", "star"];
+const MASKS: [&str; 7] = ["linear", "band", "circle", "box", "heart", "star", "pen"];
 /// What a sound has no use for.
 const PICTURE_ONLY: [&str; 20] = [
     "x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "fit", "enter", "leave",
@@ -727,6 +727,27 @@ impl Desk<'_> {
                 let (curve, mean) = project_pace::curve(value)?;
                 clip[name] = curve;
                 pace(&mut clip, mean);
+            } else if name == "beats" {
+                ensure!(
+                    total(&clip).is_some(),
+                    "Clip {id} has no beats: only songs, sounds and videos do"
+                );
+                // They are told in seconds of the film and kept as places of the source.
+                let run = Pace::of(&clip);
+                let mut beats = value
+                    .as_array()
+                    .filter(|list| list.len() <= 5000)
+                    .context("'beats' is a list of seconds of the film")?
+                    .iter()
+                    .map(|time| {
+                        let at = time.as_f64()? * RATE - whole(&clip, "start") as f64;
+                        Some((whole(&clip, "from") as f64 + run.source_at(at)).max(0.0) as u64)
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .context("'beats' is a list of seconds of the film")?;
+                beats.sort_unstable();
+                beats.dedup();
+                clip[name] = json!(beats);
             } else if name == "join" {
                 ensure!(
                     track_kind(&clip["source"]) == Some("picture"),
@@ -1501,6 +1522,7 @@ fn mask(value: &Value) -> Result<Value> {
     let (wide, high) = match shape {
         "box" => (1.0, 0.6),
         "band" => (0.7, 0.4),
+        "pen" => (1.0, 1.0),
         _ => (0.7, 0.7),
     };
     let mut out = json!({"shape": shape, "x": 0, "y": 0, "w": wide, "h": high, "angle": 0, "feather": 0, "round": 0, "invert": false});
@@ -1511,6 +1533,25 @@ fn mask(value: &Value) -> Result<Value> {
                 out["invert"] = json!(value == true);
                 continue;
             }
+            "points" if shape == "pen" => {
+                out["points"] = value
+                    .as_array()
+                    .filter(|list| (3..=40).contains(&list.len()))
+                    .filter(|list| {
+                        list.iter().all(|point| {
+                            point.as_array().is_some_and(|point| {
+                                matches!(point.len(), 2 | 6)
+                                    && point.iter().all(|value| {
+                                        value.as_f64().is_some_and(|value| value.abs() <= 8.0)
+                                    })
+                            })
+                        })
+                    })
+                    .map(|list| json!(list))
+                    .context("'points' of a pen mask are 3 to 40 of [x, y] or [x, y, arm in x, y, arm out x, y], in parts of the clip's shorter side from its middle")?;
+                continue;
+            }
+            "closed" if shape == "pen" => continue,
             "x" | "y" => (-4.0, 4.0),
             "w" | "h" => (0.02, 8.0),
             "angle" => (-3600.0, 3600.0),
@@ -1524,6 +1565,10 @@ fn mask(value: &Value) -> Result<Value> {
             "'{name}' of a mask is a number from {low} to {high}"
         );
         out[name] = value.clone();
+    }
+    if shape == "pen" {
+        ensure!(!out["points"].is_null(), "A pen mask needs its 'points'");
+        out["closed"] = json!(true);
     }
     Ok(out)
 }
@@ -1726,6 +1771,17 @@ pub(super) fn row(clip: &Value) -> Value {
     if !clip["curve"].is_null() {
         out["curve"] = project_pace::name_of(clip);
     }
+    if let Some(beats) = clip["beats"].as_array() {
+        let (run, from) = (Pace::of(clip), whole(clip, "from") as f64);
+        let seen: Vec<_> = beats
+            .iter()
+            .filter_map(Value::as_f64)
+            .map(|beat| run.played_at(beat - from))
+            .filter(|at| *at >= 0.0 && *at <= whole(clip, "length") as f64)
+            .map(|at| seconds(whole(clip, "start") + at as u64))
+            .collect();
+        out["beats"] = json!(seen);
+    }
     for name in LOOKS.iter().map(|(name, ..)| *name).chain([
         "fit", "enter", "leave", "own", "group", "behind", "crop", "link", "mask", "blend",
         "flipX", "flipY", "off", "pitch",
@@ -1911,6 +1967,23 @@ mod tests {
         .unwrap();
         assert!(project["clips"][0]["curve"].is_null());
         assert_eq!(whole(&project["clips"][0], "length"), samples(0.16));
+        // Beats and a mask drawn by its points.
+        run(&mut project, &json!([
+            {"op": "set", "clip": "sea1", "speed": 2, "beats": [1.5, 0.5, 99], "mask": {"shape": "pen", "points": [[0, -0.4], [0.4, 0.4, 0.1, 0, -0.1, 0], [-0.4, 0.4]]}},
+        ]), &resolve).unwrap();
+        let view = outline(&project);
+        assert_eq!(view["tracks"][0]["clips"][0]["beats"], json!([0.5, 1.5]));
+        assert_eq!(project["clips"][0]["mask"]["closed"], true);
+        assert_eq!(
+            project["clips"][0]["mask"]["points"][1]
+                .as_array()
+                .unwrap()
+                .len(),
+            6
+        );
+        let few =
+            json!([{"op": "set", "clip": "sea1", "mask": {"shape": "pen", "points": [[0, 0]]}}]);
+        assert!(run(&mut project, &few, &resolve).is_err());
     }
 
     #[test]

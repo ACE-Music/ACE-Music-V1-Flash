@@ -8,18 +8,32 @@ export const EFFECTS = [
   {id: "shake", beat: true}, {id: "pulse", beat: true}, {id: "flash", beat: true}, {id: "radial"}, {id: "wave"}, {id: "mirror", plain: true}, {id: "kaleido"},
 ];
 export const effectOf = (id) => EFFECTS.find((effect) => effect.id === id);
-export const MASKS = ["linear", "band", "circle", "box", "heart", "star"];
+export const MASKS = ["linear", "band", "circle", "box", "heart", "star", "pen"];
 export const BLENDS = ["normal", "screen", "add", "lighten", "multiply", "darken", "overlay", "soft", "difference"];
 
 /**
  * A mask as it is at first. x and y are its middle, in parts of the clip from the clip's middle;
- * w and h are parts of the clip's shorter side, so that a circle is round.
+ * w and h are parts of the clip's shorter side, so that a circle is round. The shape of the
+ * pen has `points` in the same measure, [x, y] or [x, y, arm in, arm out], and w and h stretch it.
  */
-export const newMask = (shape) => ({shape, x: 0, y: 0, w: shape === "box" ? 1 : 0.7, h: shape === "band" ? 0.4 : shape === "box" ? 0.6 : 0.7, angle: 0, feather: 0, round: 0, invert: false});
+export const newMask = (shape) => shape === "pen" ? {shape, x: 0, y: 0, w: 1, h: 1, angle: 0, feather: 0, round: 0, invert: false, points: [], closed: false} : ({shape, x: 0, y: 0, w: shape === "box" ? 1 : 0.7, h: shape === "band" ? 0.4 : shape === "box" ? 0.6 : 0.7, angle: 0, feather: 0, round: 0, invert: false});
+
+const CORNERS = 80;                    // of the shape as the graphics card gets it
+/** A place on the line from one point of the pen to the next. */
+export function bent(a, b, t) {
+  const [ax, ay, , , aox = 0, aoy = 0] = a, [bx, by, bix = 0, biy = 0] = b, s = 1 - t, w = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t];
+  return [w[0] * ax + w[1] * (ax + aox) + w[2] * (bx + bix) + w[3] * bx, w[0] * ay + w[1] * (ay + aoy) + w[2] * (by + biy) + w[3] * by];
+}
+/** The shape of the pen as corners alone. */
+export function cornersOf(points) {
+  const round = points.map((one, i) => { const next = points[(i + 1) % points.length]; return Boolean(one[4] || one[5] || next[2] || next[3]); }), count = round.filter(Boolean).length;
+  const steps = count ? Math.max(1, Math.min(24, Math.floor((CORNERS - points.length) / count) + 1)) : 1;
+  return points.flatMap((one, i) => round[i] ? Array.from({length: steps}, (_, k) => bent(one, points[(i + 1) % points.length], k / steps)) : [[one[0], one[1]]]).slice(0, CORNERS);
+}
 
 /** Part of a fragment shader: how much of a clip a mask shows at a pixel of the frame. */
 export const MASK = `
-uniform int uMask; uniform vec4 uMaskBox; uniform vec2 uMaskTurn; uniform vec4 uMaskAt; uniform vec3 uMaskLook;
+uniform int uMask; uniform vec4 uMaskBox; uniform vec2 uMaskTurn; uniform vec4 uMaskAt; uniform vec3 uMaskLook; uniform int uMaskCount; uniform vec2 uMaskPath[80];
 vec2 back(vec2 p, float a) { float s = sin(a), c = cos(a); return vec2(p.x * c + p.y * s, p.y * c - p.x * s); }
 float heart(vec2 p) {
   p.x = abs(p.x);
@@ -35,6 +49,16 @@ float star(vec2 p) {
   float h = clamp(dot(p, ba) / dot(ba, ba), 0., 1.);
   return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
 }
+float drawn(vec2 p, vec2 r) {
+  float d = 1e9; bool inside = false; vec2 b = uMaskPath[uMaskCount - 1] * r;
+  for (int i = 0; i < uMaskCount; i++) {
+    vec2 a = uMaskPath[i] * r, e = b - a, w = p - a, q = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-9), 0., 1.);
+    d = min(d, dot(q, q));
+    if ((a.y > p.y) != (b.y > p.y) && p.x < e.x * w.y / e.y + a.x) inside = !inside;
+    b = a;
+  }
+  return inside ? -sqrt(d) : sqrt(d);
+}
 float masked(vec2 pixel) {
   if (uMask == 0) return 1.;
   float side = max(1., min(uMaskBox.z, uMaskBox.w)), d;
@@ -44,19 +68,23 @@ float masked(vec2 pixel) {
   else if (uMask == 3) { float a = length(p / r), b = length(p / (r * r)); d = b > 0. ? a * (a - 1.) / b : -min(r.x, r.y); }
   else if (uMask == 4) { float o = uMaskLook.y * min(r.x, r.y); vec2 q = abs(p) - r + o; d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - o; }
   else if (uMask == 5) d = heart(vec2(p.x / r.x * .604, .55 - p.y / r.y * .55)) * min(r.x, r.y) / .6;
+  else if (uMask == 7) d = drawn(p, uMaskAt.zw);
   else d = star(p / r * vec2(1., -1.)) * min(r.x, r.y);
   float soft = max(uMaskLook.x * .5, .75 / side), seen = 1. - smoothstep(-soft, soft, d);
   return uMaskLook.z > .5 ? 1. - seen : seen;
 }`;
-export const MASK_NAMES = ["uMask", "uMaskBox", "uMaskTurn", "uMaskAt", "uMaskLook"];
+export const MASK_NAMES = ["uMask", "uMaskBox", "uMaskTurn", "uMaskAt", "uMaskLook", "uMaskCount", "uMaskPath"];
 
 /** Give a program the mask of a clip that lies in `box`. */
 export function setMask(gl, at, mask, box) {
+  // A shape that is not closed yet hides nothing.
+  if (mask?.shape === "pen" && (!mask.closed || mask.points.length < 3)) mask = null;
   gl.uniform1i(at.uMask, mask ? MASKS.indexOf(mask.shape) + 1 : 0);
   if (!mask) return;
   gl.uniform4f(at.uMaskBox, box.x, box.y, box.width, box.height);
   gl.uniform2f(at.uMaskTurn, box.angle || 0, (mask.angle || 0) * Math.PI / 180);
   gl.uniform4f(at.uMaskAt, mask.x || 0, mask.y || 0, mask.w ?? 0.7, mask.h ?? 0.7);
+  if (mask.shape === "pen") { const corners = cornersOf(mask.points); gl.uniform1i(at.uMaskCount, corners.length); gl.uniform2fv(at.uMaskPath, new Float32Array(corners.flat())); }
   gl.uniform3f(at.uMaskLook, mask.feather || 0, mask.round || 0, mask.invert ? 1 : 0);
 }
 

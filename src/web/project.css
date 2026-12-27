@@ -103,6 +103,18 @@ b[data-hand=ne] { left:100%; top:0; cursor:nesw-resize } b[data-hand=sw] { left:
 .project-veil b[data-hand=w] { left:100%; top:50%; cursor:ew-resize }
 .project-veil b[data-hand=h] { left:50%; top:100%; cursor:ns-resize }
 .project-veil b[data-hand=turn] { left:100%; top:0; cursor:grab }
+.project-veil[data-shape=pen] { border:0 }
+.project-veil[data-shape=pen] :is([data-hand=w],[data-hand=h]) { display:none }
+#project .project-pen { position:absolute; overflow:visible; pointer-events:none; fill:none; stroke:none; touch-action:none }
+#project .project-pen[data-open] { pointer-events:all; cursor:crosshair }
+#project .project-pen .line { stroke:var(--flash); stroke-width:1.5 }
+#project .project-pen .rest { stroke:var(--flash); stroke-width:1.2; stroke-dasharray:4 4 }
+#project .project-pen .wide { stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:copy }
+#project .project-pen .arms { stroke:#fff; stroke-width:1 }
+#project .project-pen :is(rect,circle) { fill:#fff; stroke:var(--flash); stroke-width:1.5; pointer-events:all; cursor:move }
+#project .project-pen [data-on] { fill:var(--flash) }
+#project .project-pen [data-first] { cursor:pointer; stroke-width:3 }
+#project .project-pen[data-still] * { pointer-events:none }
 .project-veil:is([data-shape=linear],[data-shape=band]) b[data-hand=w], .project-veil[data-shape=linear] b[data-hand=h] { display:none }
 .project-toast { position:absolute; left:50%; bottom:16px; max-width:88%; transform:translateX(-50%); padding:8px 16px; border-radius:999px; background:rgb(24 24 24 / .94); font-size:13px }
 .project-toast:empty { display:none }
