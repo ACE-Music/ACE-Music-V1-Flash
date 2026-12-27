@@ -227,12 +227,12 @@ class SongTests(Sections):
         self.assertTrue((song.timeline.latent == 9).all())
         self.assertTrue((self.samples(song) == 9).all())
 
-    def test_the_style_is_read_only_while_the_music_is_written(self):
+    def test_the_style_is_read_for_the_plan_and_the_music(self):
         song = self.new_song(style=SONG, style_turn=True)
         model, _ = self.compose(song)
         clip = "<|20000|><|20001|>"
-        self.assertNotIn(clip, model.decode(model.prefixes["plan"]) + model.decode(model.prefixes["abc"]))
-        self.assertEqual(model.decode(model.prefixes["music"]).count(clip), 2)
+        counts = [model.decode(model.prefixes[stage]).count(clip) for stage in ("plan", "abc", "music")]
+        self.assertEqual(counts, [2, 0, 2])
         self.assertIn("abc", song.state)
 
     def test_a_new_version_has_its_own_copy(self):

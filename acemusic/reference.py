@@ -8,8 +8,8 @@ the start of the song it writes and the new music has the clip's singer. The cli
 singing pauses: after a cut note, the new song would first finish that note. The model also needs
 the words of the clip; without them it does not sing the new ones.
 
-A style clip is the whole mix. Its tokens go into the prompt of the music stage, in the reference
-slot, in an earlier chat turn, or both. The clip's words stay out: the model would sing them.
+A style clip is the whole mix. Its tokens go into the prompt of the plan and music stages, in the
+reference slot, in an earlier chat turn, or both. The clip's words stay out: the model would sing them.
 """
 
 import json

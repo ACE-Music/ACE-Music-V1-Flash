@@ -509,6 +509,9 @@ class LMStages:
             clip_seconds = len(voice["tokens"]) / contract.MUSIC_TOKEN_RATE_HZ
         user = contract.prepare_user_prompt(o["caption"], lyrics, strict=bool(voice))
         chat = contract.build_chat_prompt(user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
+        if style:
+            # Without the clip here, the plan describes another style and the music follows the plan.
+            chat = contract.add_style(chat, style["tokens"], slot=style["slot"], turn=style["turn"])
         state = job.get("state") or {"stage": "plan", "prefix": self.encode(chat), "ids": [], "music_tokens": []}
         # The prompt for every stage after the plan. With plan_caption_prompt the given
         # description stands in for the caption there, so the score and music tokens see
