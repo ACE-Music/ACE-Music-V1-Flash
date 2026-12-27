@@ -1176,6 +1176,34 @@ class Executor:
             return stem_files.read(path, source.get("scale") or 1.0, length)
         return np.array(committed_pcm(directory / "audio.f32")[:length])
 
+    def _mixdown(self, directory, data):
+        """Open each Studio track once and advance the decoders together."""
+        from contextlib import ExitStack
+
+        import soundfile as sf
+
+        from .stems import RATE, write_mix
+
+        samples = int(data["samples"])
+        with ExitStack() as stack:
+            tracks = []
+            for part in data["tracks"]:
+                source = part["source"]
+                path = self._track_path(source) if source.get("file") else directory / "audio.f32"
+                if path.suffix == ".f32":
+                    handle = sf.SoundFile(
+                        path, format="RAW", subtype="FLOAT", endian="LITTLE", channels=2, samplerate=RATE
+                    )
+                    stack.enter_context(handle)
+                    if len(handle) < samples:
+                        raise ValueError("Recording is shorter than the Studio mix")
+                    scale = 1.0
+                else:
+                    handle = stack.enter_context(sf.SoundFile(path))
+                    scale = source.get("scale") or 1.0
+                tracks.append((handle, scale, part["volume"]))
+            return write_mix(tracks, samples, self.root / data["target"] / "audio.f32")
+
     def track_task(self, data):
         """Transcription, lyrics or a new voice for one track through a private audio.cpp server."""
         from .backend import audiocpp as cpp
@@ -1373,12 +1401,7 @@ class Executor:
             return {"samples": len(pcm), "seconds": round(len(pcm) / 48000, 2)}
         if op == "mixdown":
             # A new version of a song: chosen tracks at their volumes, written as a library recording.
-            mix = np.zeros((int(data["samples"]), 2), dtype="float32")
-            for part in data["tracks"]:
-                mix += self.track_audio(directory, part["source"], len(mix)) * np.float32(part["volume"])
-            target = self.root / data["target"]
-            mix.astype("<f4").tofile(target / "audio.f32")
-            return {"samples": len(mix), "peak": round(float(np.abs(mix).max()) if len(mix) else 0.0, 4)}
+            return self._mixdown(directory, data)
         if op == "track_export":
             # One stored track at the song's level, through the song's own listening gain.
             from . import stems as stem_files
