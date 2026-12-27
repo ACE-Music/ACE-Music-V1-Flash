@@ -1,7 +1,7 @@
 // The picture of a project at any time: its tracks of pictures, texts and effects laid over each
 // other, from the lowest to the topmost. An effect changes everything under it. Watching it and writing the file draw with the same
 // code; the file waits for the exact frame of every video, the screen shows the last one read.
-import {RATE, endOf, onTrack, valueAt} from "/project-edit.js";
+import {RATE, endOf, onTrack, sourceAt, valueAt} from "/project-edit.js";
 import {paintText, textKey} from "/project-text.js";
 import {BLENDS, Below, Effects, MASK, MASK_NAMES, effectOf, programOf, setMask} from "/project-effects.js";
 import {Joins} from "/project-joins.js";
@@ -74,7 +74,7 @@ export function layersAt(project, time) {
 
 /** The second of its source a clip shows `at` samples after its start; before its first frame and after its last, that one stays. */
 export function placeOf(clip, at) {
-  const {length} = clip.source, place = Math.max(0, (clip.from || 0) + at * (clip.speed || 1));
+  const {length} = clip.source, place = Math.max(0, (clip.from || 0) + sourceAt(clip, at));
   return (length ? Math.min(place, length - 1) : place) / RATE;
 }
 

@@ -1,7 +1,7 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, SHORTEST, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, span, together, trackOf, trim, valueAt} from "/project-edit.js";
+import {RATE, SHORTEST, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
@@ -200,7 +200,7 @@ export class Lanes {
       node.setAttribute("aria-pressed", on);
       node.setAttribute("aria-label", `${name}, ${clock(clip.start)} – ${clock(endOf(clip))}`);
       node.classList.toggle("small", width < 26);
-      node.firstChild.textContent = name;
+      node.firstChild.textContent = clip.curve || (clip.speed && Math.abs(clip.speed - 1) > 0.02) ? `${clip.speed.toFixed(clip.speed < 1 ? 2 : 1)}x  ${name}` : name;
       const [, rise, fall] = node.children, most = Math.max(0, width - 12);
       rise.style.left = `${Math.min(most, this.x(clip.fadeIn || 0))}px`;
       fall.style.right = `${Math.min(most, this.x(clip.fadeOut || 0))}px`;
@@ -273,11 +273,11 @@ export class Lanes {
   }
 
   paintSound(draw, clip, left, a, b, height, hue, middle = height / 2 + 5) {
-    const {data} = this.shape(clip.source, () => this.draw()), speed = clip.speed || 1, size = height - middle - 2, level = Math.min(2, clip.volume ?? 1);
+    const {data} = this.shape(clip.source, () => this.draw()), size = height - middle - 2, level = Math.min(2, clip.volume ?? 1);
     draw.fillStyle = hue;
     draw.beginPath();
     for (let x = Math.floor(a); x < b; x++) {
-      const first = Math.floor((clip.from + (x - left) / this.zoom * RATE * speed) / 480), last = Math.max(first + 1, Math.ceil((clip.from + (x + 1 - left) / this.zoom * RATE * speed) / 480));
+      const first = Math.floor((clip.from + sourceAt(clip, (x - left) / this.zoom * RATE)) / 480), last = Math.max(first + 1, Math.ceil((clip.from + sourceAt(clip, (x + 1 - left) / this.zoom * RATE)) / 480));
       // Zoomed far out, a few places of each pixel are enough to see the shape.
       const hop = Math.max(1, Math.floor((last - first) / 12));
       let low = 0, high = 0;

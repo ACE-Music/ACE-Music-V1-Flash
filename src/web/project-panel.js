@@ -5,6 +5,7 @@ import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, clipOf, closeGap, eas
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {JOINS, JoinShow} from "/project-joins.js";
 import {COMMANDS, SETS, chooseSet, chosenSet, keysOf} from "/project-keys.js";
+import {paceFacts} from "/project-pace.js";
 import {STYLES, styleOf} from "/project-text.js";
 import {clock, fromSlider, hueOf, toSlider} from "/project-lanes.js";
 import {decibels} from "/project-mixer.js";
@@ -344,7 +345,7 @@ export class Panel {
     if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, clips.every(({source}) => source.kind === "text") ? aloud() : null, clips[0].group && clips.every(({group}) => group === clips[0].group) ? this.act(t("project.do.ungroup"), () => editor.group(false)) : this.act(t("project.do.group"), () => editor.group(true)), this.act(t("project.remove"), () => editor.remove()))), ...clips.every(({source}) => source.kind === "theme") ? this.looks(clips) : []];
     const track = trackOf(editor.project, clip.track), sound = track.kind === "sound", longest = Math.min(10, clip.length / RATE);
     const fades = (names) => names.map((name, i) => this.slider(t(i ? "project.fade.out" : "project.fade.in"), (clip[name] || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: (value) => editor.change({[name]: Math.round(value * RATE)}, name)}));
-    const speed = () => this.slider(t("project.speed"), clip.speed || 1, {min: 0.25, max: 4, step: 0.05, reset: 1, shown: (v) => `${v.toFixed(2)}×`, on: (value) => editor.speed(value)}), pace = () => [this.group(t("project.page.speed"), speed(), el("div", {className: "project-choice"}, el("span", {textContent: t("project.length")}), el("span", {className: "figures", textContent: seconds(clip.length / RATE)})))];
+    const pace = () => [this.group(t("project.page.speed"), ...paceFacts(this, clip))];
     const loud = () => this.moving(clip, "volume", t("project.volume"), {to: toSlider, of: fromSlider, step: 0.005, reset: 0.75, shown: (at) => `${decibels(fromSlider(at))} dB`}), eased = clip.keys ? this.group(t("project.keys.group"), this.easing(clip)) : null;
     const part = (v) => `${Math.round(v * 100)}%`, turn = (v) => `${Math.round(v)}°`, light = () => this.group(t("project.light"), ...["bright", "contrast", "color"].map((name) => this.moving(clip, name, t(`project.${name}`), {max: 2, reset: 1, shown: part})));
     const title = el("h3", {className: "project-what", textContent: editor.label(clip)}), out = [], first = [];

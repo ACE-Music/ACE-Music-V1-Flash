@@ -5,6 +5,7 @@
 //! These are the operations of the page (`src/web/project-edit.js`). Where the page would quietly
 //! find another place for a clip under a person's hand, an agent hears what is in the way.
 use super::new_id;
+use super::project_pace::{self, Pace};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -29,7 +30,7 @@ const LOOKS: [(&str, f64, f64); 11] = [
     ("bright", 0.0, 4.0),
     ("contrast", 0.0, 4.0),
     ("color", 0.0, 4.0),
-    ("speed", 0.25, 4.0),
+    ("speed", project_pace::SPEEDS.0, project_pace::SPEEDS.1),
     ("amount", 0.0, 1.0),
 ];
 /// The effects, as in `src/web/project-effects.js`. The last list is of those that move to the beat.
@@ -127,6 +128,17 @@ fn end(clip: &Value) -> u64 {
 }
 fn speed(clip: &Value) -> f64 {
     clip["speed"].as_f64().unwrap_or(1.0)
+}
+/// Play a clip at another mean speed: it shows the same part of its source in less or more time.
+fn pace(clip: &mut Value, mean: f64) {
+    let shown = whole(clip, "length") as f64 * speed(clip);
+    let length = ((shown / mean).round() as u64).max(SHORTEST);
+    clip["length"] = json!(length);
+    clip["speed"] = json!(if clip["curve"].is_null() {
+        mean
+    } else {
+        shown / length as f64
+    });
 }
 fn seconds(samples: u64) -> f64 {
     (samples as f64 / RATE * 1000.0).round() / 1000.0
@@ -361,11 +373,14 @@ impl Desk<'_> {
             .find(|at| at.abs_diff(stop) <= NEAR);
         let mut length = after.map_or(whole(&clip, "length"), |at| at.saturating_sub(start));
         if let Some(total) = total(&clip) {
-            let left = total.saturating_sub(whole(&clip, "from")) as f64 / speed(&clip);
+            let left = Pace::of(&clip).played_at(total.saturating_sub(whole(&clip, "from")) as f64);
             length = length.min(left as u64);
         }
         if length >= SHORTEST {
             let clip = self.clip_mut(id);
+            if total(clip).is_some() {
+                Pace::of(clip).cut(clip, 0, length as i64);
+            }
             clip["start"] = json!(start);
             clip["length"] = json!(length);
         }
@@ -488,6 +503,11 @@ impl Desk<'_> {
         let mut below = json!({"id": other, "track": home, "start": start, "length": length, "from": whole(&clip, "from"), "source": heard, "link": link});
         if speed(&clip) != 1.0 {
             below["speed"] = clip["speed"].clone();
+        }
+        for name in ["curve", "pitch"] {
+            if !clip[name].is_null() {
+                below[name] = clip[name].clone();
+            }
         }
         self.clips_mut().push(below);
         other
@@ -666,6 +686,9 @@ impl Desk<'_> {
             }
             if value.is_null() {
                 clip.as_object_mut().unwrap().remove(name);
+                if name == "curve" {
+                    pace(&mut clip, 1.0);
+                }
                 continue;
             }
             ensure!(
@@ -684,11 +707,9 @@ impl Desk<'_> {
                     .filter(|value| value >= low && value <= high)
                     .with_context(|| format!("'{name}' is a number from {low} to {high}"))?;
                 if name == "speed" {
-                    // It shows the same part of its source in less or more time.
-                    clip["length"] = json!(
-                        ((whole(&clip, "length") as f64 * speed(&clip) / number) as u64)
-                            .max(SHORTEST)
-                    );
+                    clip.as_object_mut().unwrap().remove("curve");
+                    pace(&mut clip, number);
+                    continue;
                 }
                 clip[name] = json!(number);
             } else if let Some((_, words)) = CHOICES.iter().find(|(field, _)| *field == name) {
@@ -698,6 +719,14 @@ impl Desk<'_> {
                     words.join(", ")
                 );
                 clip[name] = value.clone();
+            } else if name == "curve" {
+                ensure!(
+                    total(&clip).is_some(),
+                    "Clip {id} has no speed: only songs, sounds and videos do"
+                );
+                let (curve, mean) = project_pace::curve(value)?;
+                clip[name] = curve;
+                pace(&mut clip, mean);
             } else if name == "join" {
                 ensure!(
                     track_kind(&clip["source"]) == Some("picture"),
@@ -723,7 +752,7 @@ impl Desk<'_> {
                     MOVING.join(", ")
                 );
                 clip["source"]["beat"] = json!(value == true);
-            } else if matches!(name, "behind" | "flipX" | "flipY" | "off") {
+            } else if matches!(name, "behind" | "flipX" | "flipY" | "off" | "pitch") {
                 clip[name] = json!(value == true);
             } else if name == "crop" {
                 let sides = value.as_array().filter(|sides| {
@@ -840,7 +869,10 @@ impl Desk<'_> {
             &op["start"]
         })?;
         let from = op["from"].as_f64().map_or(0, samples);
-        let speed = op["speed"].as_f64().unwrap_or(1.0).clamp(0.25, 4.0);
+        let speed = op["speed"]
+            .as_f64()
+            .unwrap_or(1.0)
+            .clamp(project_pace::SPEEDS.0, project_pace::SPEEDS.1);
         let left = source["length"]
             .as_u64()
             .map(|total| (total.saturating_sub(from) as f64 / speed) as u64);
@@ -960,9 +992,8 @@ impl Desk<'_> {
             let other = new_id()[..12].to_owned();
             second["id"] = json!(other);
             second["start"] = json!(at);
-            second["length"] = json!(stop - at);
-            second["from"] =
-                json!(whole(&clip, "from") + (done as f64 * speed(&clip)).round() as u64);
+            let run = Pace::of(&clip);
+            run.cut(&mut second, done as i64, (stop - start) as i64);
             for name in ["fadeIn", "enter", "soundIn", "join"] {
                 second.as_object_mut().unwrap().remove(name);
             }
@@ -974,7 +1005,7 @@ impl Desk<'_> {
             }
             shift_keys(&mut second, -(done as i64));
             let first = self.clip_mut(id);
-            first["length"] = json!(done);
+            run.cut(first, 0, done as i64);
             for name in ["fadeOut", "leave", "soundOut"] {
                 first.as_object_mut().unwrap().remove(name);
             }
@@ -1067,25 +1098,28 @@ impl Desk<'_> {
             }
             let moved = new_start as i64 - whole(&clip, "start") as i64;
             if let Some(total) = total(&clip) {
+                let run = Pace::of(&clip);
                 let place =
-                    whole(&clip, "from") as i64 + (moved as f64 * speed(&clip)).round() as i64;
+                    whole(&clip, "from") as i64 + run.source_at(moved as f64).round() as i64;
                 ensure!(
                     place >= -(NEAR as i64),
                     "The source of clip {id} begins at {} s of the film; it cannot start earlier",
                     seconds(
-                        whole(&clip, "start")
-                            .saturating_sub((whole(&clip, "from") as f64 / speed(&clip)) as u64)
+                        whole(&clip, "start").saturating_sub(
+                            (-run.played_at(-(whole(&clip, "from") as f64))) as u64
+                        )
                     )
                 );
-                clip["from"] = json!(place.max(0));
-                let last = new_start
-                    + ((total.saturating_sub(place.max(0) as u64)) as f64 / speed(&clip)) as u64;
+                let last = (whole(&clip, "start") as f64
+                    + run.played_at(total.saturating_sub(whole(&clip, "from")) as f64))
+                    as u64;
                 ensure!(
                     new_end <= last + NEAR,
                     "The source of clip {id} ends at {} s of the film; it cannot last longer",
                     seconds(last)
                 );
-                clip["length"] = json!(new_end.min(last) - new_start);
+                let was = whole(&clip, "start") as i64;
+                run.cut(&mut clip, moved, new_end.min(last) as i64 - was);
             } else {
                 clip["length"] = json!(new_end - new_start);
             }
@@ -1366,7 +1400,11 @@ impl Desk<'_> {
     fn set(&mut self, op: &Value) -> Result<()> {
         // A look belongs to the clips named, not to the sound linked to them.
         let mut own = op.clone();
-        own["alone"] = json!(op["speed"].is_null());
+        own["alone"] = json!(
+            ["speed", "curve", "pitch"]
+                .iter()
+                .all(|name| op.get(*name).is_none())
+        );
         let ids = self.chosen(&own)?;
         for id in &ids {
             if !op["source"].is_null() {
@@ -1685,9 +1723,12 @@ pub(super) fn row(clip: &Value) -> Value {
                 json!({"id": clip[name]["id"], "length": seconds(whole(&clip[name], "length"))});
         }
     }
+    if !clip["curve"].is_null() {
+        out["curve"] = project_pace::name_of(clip);
+    }
     for name in LOOKS.iter().map(|(name, ..)| *name).chain([
         "fit", "enter", "leave", "own", "group", "behind", "crop", "link", "mask", "blend",
-        "flipX", "flipY", "off",
+        "flipX", "flipY", "off", "pitch",
     ]) {
         let usual = matches!(
             name,
@@ -1837,6 +1878,39 @@ mod tests {
     }
     fn made(kind: &str, group: &str, length: f64) -> Value {
         json!({"kind": kind, "url": format!("/{group}"), "name": group, "group": group, "length": samples(length)})
+    }
+
+    #[test]
+    fn a_clip_gets_a_speed_that_changes_and_keeps_its_moments() {
+        let mut project = start();
+        run(&mut project, &json!([
+            {"op": "place", "id": "sea1", "source": {"kind": "video", "name": "a"}, "start": 0, "from": 1, "length": 8, "silent": true},
+            {"op": "set", "clip": "sea1", "curve": "hero", "pitch": true},
+        ]), &resolve).unwrap();
+        let clip = project["clips"][0].clone();
+        assert!(
+            (Pace::of(&clip).source_at(whole(&clip, "length") as f64) - 8.0 * RATE).abs() < 2.0
+        );
+        assert_eq!(project_pace::name_of(&clip), "hero");
+        assert_eq!(clip["pitch"], true);
+        let mut cut = project.clone();
+        run(
+            &mut cut,
+            &json!([{"op": "split", "clip": "sea1", "at": 2}]),
+            &resolve,
+        )
+        .unwrap();
+        let second = &cut["clips"][1];
+        let there = 48000.0 + Pace::of(&clip).source_at(96000.0);
+        assert!((whole(second, "from") as f64 - there).abs() < 2.0);
+        run(
+            &mut project,
+            &json!([{"op": "set", "clip": "sea", "speed": 50}]),
+            &resolve,
+        )
+        .unwrap();
+        assert!(project["clips"][0]["curve"].is_null());
+        assert_eq!(whole(&project["clips"][0], "length"), samples(0.16));
     }
 
     #[test]

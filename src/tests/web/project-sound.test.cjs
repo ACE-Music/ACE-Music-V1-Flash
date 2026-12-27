@@ -46,7 +46,7 @@ test('ends without a fade are softened, silence is not mixed', async () => {
 test('a faster clip reaches further into its source, on the same line', async () => {
   const m = await model, {mixBlock} = await sound;
   let {project, clip} = m.place(m.newProject(), source, {start: 0, from: 48000, length: 96000});
-  project = m.setSpeed(project, clip.id, 1.5);
+  project = m.setSpeed(project, clip.id, 1.5); project = m.setClips(project, new Set([clip.id]), {pitch: true});
   const row = m.onTrack(project, clip.track), [left, right] = await mixBlock(row, 24000, 12000, ramp);
   for (const i of [0, 777, 11999]) assert.ok(Math.abs(left[i] * 1e6 - (48000 + (24000 + i) * 1.5)) < 0.1 && Math.abs(left[i] + right[i]) < 1e-9);
 });

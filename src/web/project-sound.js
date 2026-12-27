@@ -1,7 +1,7 @@
 // The sound of a project: many tracks mixed while they play, and the same mix written to a file.
 // Sound is read in short stretches just ahead of the playhead, so an hour of it needs no more
 // memory than a minute, and a change made while it plays is heard in a quarter of a second.
-import {RATE, endOf, heard, lengthOf, onTrack, valueAt} from "/project-edit.js";
+import {RATE, endOf, heard, lengthOf, onTrack, partOf, sourceAt, valueAt} from "/project-edit.js";
 
 const BLOCK = RATE / 4;          // the stretch mixed at a time
 const AHEAD = 1.2, HIDDEN = 3;   // seconds prepared ahead; a page in the background is woken less often
@@ -21,7 +21,7 @@ export function withOwn(project) {
   const heardOf = (clip, before, after) => {
     // Half of the transition lies on either side of the cut. A clip that was only split goes on as it was.
     const half = (join) => join ? Math.floor(join.length / 2) : 0, first = half(before && !goesOn(before, clip) && clip.join), last = half(!goesOn(clip, after) && after?.join), keys = clip.keys?.volume;
-    return {id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start - first, length: clip.length + first + last, from: clip.from - Math.round(first * (clip.speed || 1)), speed: clip.speed, volume: clip.volume, off: clip.off,
+    return {id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start - first, speed: clip.speed, curve: clip.curve, pitch: clip.pitch, ...partOf(clip, -first, clip.length + last), volume: clip.volume, off: clip.off,
       fadeIn: first ? 2 * first : clip.soundIn, fadeOut: last ? 2 * last : clip.soundOut, ...keys && {keys: {volume: first ? keys.map(([time, ...key]) => [time + first, ...key]) : keys}}, source: {...clip.source, kind: "audio"}};
   };
   const clips = ids.flatMap((id) => {
@@ -36,7 +36,7 @@ export const sourceKey = (source) => source.url || `${source.kind}:${source.id}$
 
 /** Whether `next` goes on exactly where `clip` ends: the cut between them is not heard. */
 export const goesOn = (clip, next) => Boolean(clip && next) && endOf(clip) === next.start && sourceKey(clip.source) === sourceKey(next.source)
-  && (clip.speed || 1) === (next.speed || 1) && Math.abs(clip.from + clip.length * (clip.speed || 1) - next.from) <= 1;
+  && !clip.curve && !next.curve && Boolean(clip.pitch) === Boolean(next.pitch) && (clip.speed || 1) === (next.speed || 1) && Math.abs(clip.from + clip.length * (clip.speed || 1) - next.from) <= 1;
 
 /** How loud a clip is `at` samples after its start; `rise` and `fall` are the lengths of its fades. */
 export function loudness(clip, at, rise, fall) {
@@ -44,6 +44,75 @@ export function loudness(clip, at, rise, fall) {
   if (at < rise) gain *= Math.sin(at / rise * HALF_PI);
   if (clip.length - at < fall) gain *= Math.sin((clip.length - at) / fall * HALF_PI);
   return gain;
+}
+
+/** Beyond this a voice played faster cannot keep its pitch. */
+export const PITCHED = 4;
+/** Whether a clip that is faster or slower sounds as high as its source. A hair of speed is not heard. */
+const keepsPitch = (clip) => !clip.pitch && (clip.curve || (Math.abs((clip.speed || 1) - 1) > 0.03 && clip.speed <= PITCHED));
+
+/** `length` samples of a clip from `at` after its start, as fast as it is played and before its volume. */
+function played(clip, at, length, read) {
+  const speed = clip.speed || 1;
+  if (speed === 1 && !clip.curve) return read(clip.source, Math.floor(clip.from + at), length);
+  return keepsPitch(clip) ? stretched(clip, at, length, read) : wound(clip, at, length, read);
+}
+
+/** Faster and higher, or slower and lower, as a tape is: a curve through four samples. */
+async function wound(clip, at, length, read) {
+  const place = (k) => clip.from + sourceAt(clip, at + k), first = Math.floor(place(0)) - 1, sound = await read(clip.source, first, Math.ceil(place(length)) - first + 4);
+  if (!sound) return null;
+  const out = [new Float32Array(length), new Float32Array(length)];
+  for (let k = 0; k < length; k++) {
+    const x = place(k) - first, n = Math.floor(x), t = x - n;
+    for (let c = 0; c < 2; c++) {
+      const data = sound[c], a = data[n - 1], b = data[n], d = data[n + 1], e = data[n + 2];
+      out[c][k] = b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)));
+    }
+  }
+  return out;
+}
+
+// Faster or slower at the same pitch: short pieces of the source are laid over each other at the
+// new speed, each moved a little to where it goes on best from the one before it. How far they are
+// moved depends on the pieces before, so these moves are worked out in runs that begin anew every
+// few seconds: any stretch of the sound can be made alone and is always the same.
+const HOP = 960, SHIFT = 576, RUN = 400;
+const CHAINS = new Map();
+async function stretched(clip, at, length, read) {
+  const {source, curve, from} = clip, speed = clip.speed || 1, base = curve ? 0 : Math.round(from / speed);
+  // At one speed the pieces lie at the same places of the source however the clip is cut.
+  const centre = (k) => Math.round(curve ? from + sourceAt(clip, k * HOP) : k * HOP * speed), time = at + base, first = Math.floor(time / HOP), last = Math.floor((time + length - 1) / HOP) + 1;
+  const key = `${sourceKey(source)} ${speed}${curve ? ` ${from} ${clip.length} ${JSON.stringify(curve.points)}` : ""}`, chains = CHAINS.get(key) || new Map();
+  CHAINS.delete(key); CHAINS.set(key, chains);
+  if (CHAINS.size > 60) CHAINS.delete(CHAINS.keys().next().value);
+  const chain = (k) => { const run = Math.floor(k / RUN); return chains.get(run) || chains.set(run, [0]).get(run); };
+  // The first piece whose place is not known yet; what it goes on from has to be read as well.
+  let start = first;
+  for (let k = last; k >= first; k--) { const known = chain(k), i = k - Math.floor(k / RUN) * RUN; if (known.length <= i) start = Math.min(start, Math.floor(k / RUN) * RUN + known.length - 1); }
+  const low = centre(start) - HOP - SHIFT, sound = await read(source, low, centre(last) + HOP + SHIFT + 1 - low);
+  if (!sound) return null;
+  const [left, right] = sound, mono = (i) => left[i] + right[i];
+  for (let k = start + 1; k <= last; k++) {
+    const run = Math.floor(k / RUN), i = k - run * RUN, known = chain(k);
+    if (known.length !== i) continue;
+    const goal = centre(k - 1) + known[i - 1] - low, usual = centre(k) - HOP - low;
+    const fits = (by, step) => { let sum = 0, power = 1e-9; for (let n = 0; n < HOP; n += step) { const value = mono(usual + by + n); sum += value * mono(goal + n); power += value * value; } return sum / Math.sqrt(power); };
+    let best = 0, most = fits(0, 4) + 1e-9;
+    for (let by = -SHIFT; by <= SHIFT; by += 6) { const value = fits(by, 4); if (value > most) { most = value; best = by; } }
+    const near = best; most = fits(near, 2);
+    for (let by = Math.max(-SHIFT, near - 5); by <= Math.min(SHIFT, near + 5); by++) { const value = fits(by, 2); if (value > most) { most = value; best = by; } }
+    known.push(best);
+  }
+  const out = [new Float32Array(length), new Float32Array(length)];
+  for (let k = first; k <= last; k++) {
+    const place = centre(k) - HOP + chain(k)[k - Math.floor(k / RUN) * RUN] - low, begin = (k - 1) * HOP - time;
+    for (let n = Math.max(0, -begin); n < 2 * HOP && begin + n < length; n++) {
+      const weight = 0.5 - 0.5 * Math.cos(Math.PI * n / HOP);
+      out[0][begin + n] += left[place + n] * weight; out[1][begin + n] += right[place + n] * weight;
+    }
+  }
+  return out;
 }
 
 /**
@@ -55,10 +124,9 @@ export async function mixBlock(row, start, count, read) {
   for (let i = 0; i < row.length; i++) {
     const clip = row[i];
     if (clip.start >= start + count || endOf(clip) <= start || clip.off || clip.source.missing || clip.source.kind === "pending") continue;
-    const from = Math.max(start, clip.start), length = Math.min(start + count, endOf(clip)) - from, at = from - clip.start, speed = clip.speed || 1;
+    const from = Math.max(start, clip.start), length = Math.min(start + count, endOf(clip)) - from, at = from - clip.start;
     const rise = clip.fadeIn || (goesOn(row[i - 1], clip) ? 0 : EDGE), fall = clip.fadeOut || (goesOn(clip, row[i + 1]) ? 0 : EDGE);
-    const place = clip.from + at * speed, first = Math.floor(place) - (speed === 1 ? 0 : 1);
-    const sound = await read(clip.source, first, speed === 1 ? length : Math.ceil(length * speed) + 4);
+    const sound = await played(clip, at, length, read);
     if (!sound) continue;
     out ||= [new Float32Array(count), new Float32Array(count)];
     const flat = !clip.keys?.volume?.length, level = clip.volume ?? 1, quiet = clip.length - fall;
@@ -66,14 +134,7 @@ export async function mixBlock(row, start, count, read) {
       const to = out[c], data = sound[c], offset = from - start;
       for (let k = 0; k < length; k++) {
         const gain = flat && at + k >= rise && at + k <= quiet ? level : loudness(clip, at + k, rise, fall);
-        let value;
-        if (speed === 1) value = data[k];
-        else {
-          // A curve through four samples, for a clip played faster or slower.
-          const x = place + k * speed - first, n = Math.floor(x), t = x - n, a = data[n - 1], b = data[n], d = data[n + 1], e = data[n + 2];
-          value = b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)));
-        }
-        to[offset + k] += value * gain;
+        to[offset + k] += data[k] * gain;
       }
     }
   }
@@ -267,7 +328,7 @@ export class Desk {
 
 const bufferOf = (channels) => { const buffer = new AudioBuffer({length: channels[0].length, numberOfChannels: 2, sampleRate: RATE}); channels.forEach((data, c) => buffer.copyToChannel(data, c)); return buffer; };
 /** What of a project changes the sound of a track's clips; the rest is changed on the desk. */
-const soundOf = (row) => JSON.stringify(row.map(({start, length, from, source, volume, fadeIn, fadeOut, speed, keys, off}) => [start, length, from, sourceKey(source), source.gain, volume, fadeIn, fadeOut, speed, keys?.volume, off]));
+const soundOf = (row) => JSON.stringify(row.map(({start, length, from, source, volume, fadeIn, fadeOut, speed, curve, pitch, keys, off}) => [start, length, from, sourceKey(source), source.gain, volume, fadeIn, fadeOut, speed, curve?.points, pitch, keys?.volume, off]));
 
 /** Plays a project. Its time is that of the sound card, and the picture follows it. */
 export class Playback {

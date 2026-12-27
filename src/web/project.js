@@ -2,7 +2,7 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {serverText, t} from "/i18n.js";
-import {History, RATE, SHORTEST, SIZES, SOURCES, addTrack, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, putSound, remove, removeTrack, setAt, setClips, setGroup, setJoin, setMarks, setSpeed, setTrack, split, swap, takeSound, tidy, together, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
+import {History, RATE, SHORTEST, SIZES, SOURCES, addTrack, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, putSound, remove, removeTrack, setAt, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
@@ -523,16 +523,16 @@ export class Editor {
   /** To the next cut or mark, or the one before. */
   hop(by) { const {time} = this.playback, list = edges(this.project), next = by > 0 ? list.find((at) => at > time + 48) : list.findLast((at) => at < time - 48); if (next !== undefined) this.seek(next); }
   /** Keep how a clip looks, to give it to others. */
-  copyLook() { const [id] = this.selected, clip = clipOf(this.project, id); if (!clip) return; this.lookOf = trackOf(this.project, clip.track).kind; this.look = {...Object.fromEntries(["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind", "crop", "opacity", "blend", "mask", "bright", "contrast", "color", "enter", "leave", "loop", "fadeIn", "fadeOut", "amount", "volume"].map((name) => [name, clip[name]])), speed: clip.speed, keys: clip.keys, ...clip.source.kind === "text" && {text: {style: clip.source.style, look: clip.source.look, align: clip.source.align}}}; }
+  copyLook() { const [id] = this.selected, clip = clipOf(this.project, id); if (!clip) return; this.lookOf = trackOf(this.project, clip.track).kind; this.look = {...Object.fromEntries(["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind", "crop", "opacity", "blend", "mask", "bright", "contrast", "color", "enter", "leave", "loop", "fadeIn", "fadeOut", "amount", "volume"].map((name) => [name, clip[name]])), speed: clip.speed, curve: clip.curve, pitch: clip.pitch, keys: clip.keys, ...clip.source.kind === "text" && {text: {style: clip.source.style, look: clip.source.look, align: clip.source.align}}}; }
   /** The parts of the look that is kept, by what they are, for the window that asks which to give. */
   lookParts() {
-    const {text, keys, speed, ...look} = this.look || {}, sound = this.lookOf === "sound", some = (names) => names.some((name) => look[name] !== undefined);
+    const {text, keys, speed, curve, pitch, ...look} = this.look || {}, sound = this.lookOf === "sound", some = (names) => names.some((name) => look[name] !== undefined);
     const parts = sound ? {volume: ["volume"], fades: ["fadeIn", "fadeOut"]} : {place: ["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind"], crop: ["crop"], mix: ["opacity", "blend"], mask: ["mask"], light: ["bright", "contrast", "color"], motion: ["enter", "leave", "loop", "fadeIn", "fadeOut"], effect: ["amount"], volume: ["volume"]};
     return {...Object.fromEntries(Object.entries(parts).filter(([, names]) => some(names))), ...keys && {keys: []}, ...text && {text: []}, ...speed !== undefined && {speed: []}};
   }
   pasteLook(parts = this.lookParts()) {
     if (!this.look) return;
-    const names = new Set(Object.values(parts).flat()), {speed} = this.look, text = parts.text && this.look.text, keys = parts.keys && this.look.keys, look = Object.fromEntries(Object.entries(this.look).filter(([name]) => names.has(name))), sound = ["volume", "fadeIn", "fadeOut"];
+    const names = new Set(Object.values(parts).flat()), {speed, curve, pitch} = this.look, text = parts.text && this.look.text, keys = parts.keys && this.look.keys, look = Object.fromEntries(Object.entries(this.look).filter(([name]) => names.has(name))), sound = ["volume", "fadeIn", "fadeOut"];
     const clips = this.project.clips.map((clip) => {
       if (!this.selected.has(clip.id)) return clip;
       const own = trackOf(this.project, clip.track).kind === "sound", next = {...clip};
@@ -545,14 +545,14 @@ export class Editor {
       return next;
     });
     let next = {...this.project, clips};
-    if (parts.speed) for (const id of together(next, this.selected)) if (["video", "audio", "song", "stem"].includes(clipOf(next, id).source.kind)) next = this.sped(next, id, speed);
+    if (parts.speed) for (const id of together(next, this.selected)) if (["video", "audio", "song", "stem"].includes(clipOf(next, id).source.kind)) next = setClips(this.sped(next, id, speed, curve), new Set([id]), {pitch});
     this.commit(next, t("project.note.look"));
   }
   /** Hold the picture at the playhead for three seconds. */
   async freeze(id) {
     const clip = clipOf(this.project, id), {time} = this.playback, {source} = clip;
     try {
-      const {sink} = await this.files.video(source.url), sample = await sink?.().getSample(((clip.from || 0) + (time - clip.start) * (clip.speed || 1)) / RATE);
+      const {sink} = await this.files.video(source.url), sample = await sink?.().getSample(((clip.from || 0) + sourceAt(clip, time - clip.start)) / RATE);
       if (!sample) throw new Error(t("visuals.media.unreadable"));
       const page = new OffscreenCanvas(sample.displayWidth, sample.displayHeight);
       sample.draw(page.getContext("2d"), 0, 0, page.width, page.height); sample.close();
@@ -616,7 +616,11 @@ export class Editor {
   }
   /** Where a value moves over time, it is changed at the playhead. */
   change(change, merge) { this.commit(setAt(this.project, this.selected, change, this.playback.time), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
-  sped(project, id, value) { return setSpeed(project, id, value || 1, {loose: this.magnet && clipOf(project, id).track === mainOf(project).id}); }
+  sped(project, id, value, curve = null) { const loose = {loose: this.magnet && clipOf(project, id).track === mainOf(project).id}; return curve ? setCurve(project, id, curve, loose) : setSpeed(project, id, value || 1, loose); }
+  /** A speed that changes, or null for none. The sound that belongs to a video follows it. */
+  curve(curve, merge) { let next = this.project; for (const id of together(this.project, this.selected)) next = this.sped(next, id, 1, curve); this.commit(next, t("project.note.speed"), merge && `curve ${[...this.selected].join()}`); }
+  /** Whether what is faster also sounds higher. */
+  pitch(on) { this.commit(setClips(this.project, together(this.project, this.selected), {pitch: on || undefined}), t("project.speed.pitch")); }
   speed(value) { let next = this.project; for (const id of together(this.project, this.selected)) next = this.sped(next, id, value); this.commit(next, t("project.note.speed"), `speed ${[...this.selected].join()}`); }
   /** Take the sound of the selected videos out as clips of their own, or put it back. */
   sound() {
@@ -784,7 +788,7 @@ export class Editor {
     if (!strip) this.strips.set(source.url, strip = {shots: new Map(), asked: new Set()});
     const speed = clip.speed || 1, step = Math.max(1, 2 ** Math.round(Math.log2(wide / zoom * speed)));
     for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) {
-      const second = Math.floor((clip.from / RATE + Math.max(0, x - left) / zoom * speed) / step) * step, shot = strip.shots.get(second) || [...strip.shots.entries()].filter(([at]) => Math.abs(at - second) <= step * 4).sort((a, b) => Math.abs(a[0] - second) - Math.abs(b[0] - second))[0]?.[1];
+      const second = Math.floor((clip.from / RATE + sourceAt(clip, Math.max(0, x - left) / zoom * RATE) / RATE) / step) * step, shot = strip.shots.get(second) || [...strip.shots.entries()].filter(([at]) => Math.abs(at - second) <= step * 4).sort((a, b) => Math.abs(a[0] - second) - Math.abs(b[0] - second))[0]?.[1];
       if (shot) draw.drawImage(shot, x, 0, wide, height);
       if (!strip.asked.has(second)) { strip.asked.add(second); this.shoot(source, strip, second, again); }
     }

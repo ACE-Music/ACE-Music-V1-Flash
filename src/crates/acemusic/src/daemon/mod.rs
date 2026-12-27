@@ -14,6 +14,7 @@ mod pictures;
 mod profile;
 mod project_edits;
 mod project_make;
+mod project_pace;
 mod projects;
 mod proxy;
 mod stage;

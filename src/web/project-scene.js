@@ -1,7 +1,7 @@
 // What the clips of a project need that is made here, not read from a file: the themes, which move
 // to the song under them, and the sound of that song as numbers for a program. The editor, the
 // stage that draws for agents and the export all use it, so all of them show the same picture.
-import {RATE, SHAPES, endOf, lengthOf} from "/project-edit.js";
+import {RATE, SHAPES, endOf, lengthOf, playedAt, sourceAt} from "/project-edit.js";
 import {effectOf} from "/project-effects.js";
 import {cutsOf, marks} from "/visuals-edit.js";
 import {choose} from "/visuals-pictures.js";
@@ -56,7 +56,7 @@ export class Scene {
     for (const clip of this.project().clips.filter(({id}) => !but.has(id))) {
       const known = ["song", "stem"].includes(clip.source.kind) && this.songs.get(clip.source.id)?.marks;
       if (!known) continue;
-      for (const name of ["beats", "sections"]) for (const second of known[name]) { const at = Math.round(clip.start + (second * RATE - clip.from) / (clip.speed || 1)); if (at >= clip.start && at <= endOf(clip)) found[name].push(at); }
+      for (const name of ["beats", "sections"]) for (const second of known[name]) { const at = Math.round(clip.start + playedAt(clip, second * RATE - clip.from)); if (at >= clip.start && at <= endOf(clip)) found[name].push(at); }
     }
     for (const name of ["beats", "sections"]) found[name] = [...new Set(found[name])].sort((a, b) => a - b);
     return found;
@@ -91,7 +91,7 @@ export class Scene {
   ratio() { const {width, height} = this.project(); return Object.keys(SHAPES).find((name) => SHAPES[name][0] === width && SHAPES[name][1] === height) || (width >= height ? "16:9" : "9:16"); }
 
   /** The second of its song at a time of the project. */
-  second(clip, time) { const song = this.songOf(clip); return Math.max(0, song ? (time - song.start) * (song.speed || 1) + song.from : time) / RATE; }
+  second(clip, time) { const song = this.songOf(clip); return Math.max(0, song ? sourceAt(song, time - song.start) + song.from : time) / RATE; }
 
   /** The canvas of a theme, or null while its song is read. `size` is that of the drawing. */
   theme(clip, at, size) {
