@@ -81,6 +81,13 @@ class MusaSamplingParamsTests(unittest.TestCase):
             music = lm.sampling_params("music", 1, 10)
         self.assertNotIn("extra_args", music)
 
+    def test_a_section_that_may_not_end_blocks_everything_below_the_music_tokens(self):
+        for sliced in (False, True):
+            lm = self._worker(musa=sliced, vocab_slice=sliced)
+            with mock.patch("acemusic.lm.contract.stop_token_ids", return_value={24, 25}):
+                music = lm.sampling_params("music", 1, 10, no_end=True)
+            self.assertEqual(music["extra_args"], {"ace_vocab_block": [0, 29]})
+
 
 class SlicedVocabProcessorTests(unittest.TestCase):
     def setUp(self):

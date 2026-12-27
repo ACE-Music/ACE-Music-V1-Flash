@@ -32,7 +32,9 @@ pub fn pending() -> Result<Option<Asset>> {
         return Ok(None);
     };
     let binary = audio_install::executable(PIN);
-    if binary.parent().is_some_and(|path| installed(&asset, path)) {
+    if audio_install::check(&asset, &binary).is_ok()
+        || binary.parent().is_some_and(|path| installed(&asset, path))
+    {
         return Ok(None);
     }
     Ok(Some(asset))
@@ -153,6 +155,10 @@ fn stage(
     let standard = root.join(PIN);
     let alternate = asset.alternate(root);
     if installed(asset, &alternate) || (!alternate.exists() && installed(asset, &standard)) {
+        return Ok(());
+    }
+    // An engine of an earlier version that does the same is kept: nothing to download.
+    if !alternate.exists() && audio_install::earlier_engine(root, catalog).is_some() {
         return Ok(());
     }
     // The default location also serves the standalone CLI. Leave any preexisting

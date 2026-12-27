@@ -707,7 +707,19 @@ fn read_json(path: &Path) -> Result<Value> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 fn saved_settings() -> Value {
-    acemusic::settings::read()
+    with_installed_sheetsage(acemusic::settings::read())
+}
+
+/// Setup installs the score reader for covers beside the models. A models folder that is
+/// chosen again brings it along, although no setting names it yet.
+fn with_installed_sheetsage(mut saved: Value) -> Value {
+    if saved["sheetsage2"].as_str().unwrap_or("").is_empty()
+        && let Some(models) = saved["models"].as_str().map(PathBuf::from)
+        && acemusic::addons::sheet_ready(&models)
+    {
+        saved["sheetsage2"] = json!(models.join("sheetsage2"));
+    }
+    saved
 }
 fn write_settings(values: &Value) -> Result<()> {
     Ok(acemusic::settings::merge(values)?)

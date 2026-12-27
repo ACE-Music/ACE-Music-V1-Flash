@@ -93,8 +93,187 @@ fn ready_named(root: &Path, name: &str) -> Option<PathBuf> {
             revision.join("ready"),
         )
     };
-    (python.is_file() && fs::read_to_string(marker).ok().as_deref() == Some(REVISION))
-        .then_some(python)
+    (python.is_file()
+        && fs::read_to_string(&marker).ok().as_deref() == Some(REVISION)
+        && shared_packages(marker.parent()?).is_none_or(|packages| packages.is_dir()))
+    .then_some(python)
+}
+
+/// Names the packages of an earlier version's environment that this one uses.
+const SHARED: &str = "shared-packages";
+
+fn shared_packages(directory: &Path) -> Option<PathBuf> {
+    let stored = fs::read_to_string(directory.join(SHARED)).ok()?;
+    Some(PathBuf::from(stored.trim()))
+}
+
+/// `uv.lock` or `pyproject.toml` without the version of ACE Music itself, which every
+/// release changes while the packages it needs mostly stay the same.
+fn without_own_version(text: &str) -> String {
+    let mut own = false;
+    let mut kept = String::new();
+    for line in text.lines() {
+        if line.starts_with('[') {
+            own = line == "[project]";
+        } else if line.starts_with("name = ") {
+            own |= line == "name = \"acemusic\"";
+        }
+        if !(own && line.starts_with("version = ")) {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
+/// Installed environments of earlier versions that need exactly the packages `project`
+/// needs, the newest first: each with the folder of its `ready` marker.
+fn earlier_environments(base: &Path, own: &Path, project: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let needs = |project: &Path| -> Option<[String; 2]> {
+        let read = |name| fs::read_to_string(project.join(name)).ok();
+        Some([
+            without_own_version(&read("uv.lock")?),
+            without_own_version(&read("pyproject.toml")?),
+        ])
+    };
+    let Some(wanted) = needs(project) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in fs::read_dir(base).into_iter().flatten().flatten() {
+        let revision = entry.path();
+        if revision == own || needs(&revision.join("project")).as_ref() != Some(&wanted) {
+            continue;
+        }
+        let directory = match fs::read_to_string(revision.join("active")) {
+            Ok(id) => match uuid::Uuid::parse_str(&id) {
+                Ok(id) => revision.join(id.to_string()),
+                Err(_) => continue,
+            },
+            Err(_) => revision,
+        };
+        let marker = directory.join("ready");
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // The marker holds the whole revision; the folder's name can be its beginning.
+        if !fs::read_to_string(&marker).is_ok_and(|ready| ready.starts_with(&name)) {
+            continue;
+        }
+        let python = interpreter(&directory.join("venv"));
+        if python.is_file() {
+            let time = marker.metadata().and_then(|meta| meta.modified()).ok();
+            found.push((time, python, directory));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found
+        .into_iter()
+        .map(|(_, python, directory)| (python, directory))
+        .collect()
+}
+
+/// Where an environment keeps its packages.
+fn packages_of(python: &Path) -> Result<PathBuf> {
+    let mut ask = Command::new(python);
+    isolate(&mut ask);
+    quiet_console(&mut ask);
+    let output = ask
+        .args([
+            "-I",
+            "-c",
+            "import sysconfig; print(sysconfig.get_path('purelib'))",
+        ])
+        .stdin(Stdio::null())
+        .output()?;
+    let folder = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    if !output.status.success() || !folder.is_dir() {
+        bail!("{} does not name its packages", python.display());
+    }
+    Ok(folder)
+}
+
+fn copy_sources(from: &Path, to: &Path, name: &str, record: &mut String) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let file = entry.file_name();
+        let name = format!("{name}/{}", file.to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            copy_sources(&entry.path(), &to.join(&file), &name, record)?;
+        } else {
+            fs::copy(entry.path(), to.join(&file))?;
+            record.push_str(&format!("{name},,\n"));
+        }
+    }
+    Ok(())
+}
+
+/// After an update that needs the same packages, use those that are installed: a new, small
+/// environment holds only this version's own code and finds everything else in the earlier
+/// one. That one is not changed, so a service still running from it goes on undisturbed.
+fn share_packages(
+    uv: &Path,
+    earlier: &Path,
+    earlier_directory: &Path,
+    project: &Path,
+    directory: &Path,
+    extras: &[&str],
+) -> Result<PathBuf> {
+    // Go to the packages themselves rather than through every version in between.
+    let packages = match shared_packages(earlier_directory) {
+        Some(packages) if packages.is_dir() => packages,
+        Some(_) => bail!("The packages of the earlier version are gone"),
+        None => packages_of(earlier)?,
+    };
+    let venv = directory.join("venv");
+    let mut create = Command::new(uv);
+    isolate(&mut create);
+    managed_python(&mut create);
+    quiet_console(&mut create);
+    let output = create
+        .args(["venv", "--clear", "--no-project", "--offline", "--python"])
+        .arg(earlier)
+        .arg(&venv)
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    let python = interpreter(&venv);
+    let own = packages_of(&python)?;
+    let version = env!("CARGO_PKG_VERSION");
+    let info = format!("acemusic-{version}.dist-info");
+    let mut record = String::new();
+    copy_sources(
+        &project.join("acemusic"),
+        &own.join("acemusic"),
+        "acemusic",
+        &mut record,
+    )?;
+    fs::create_dir_all(own.join(&info))?;
+    fs::write(
+        own.join(&info).join("METADATA"),
+        format!("Metadata-Version: 2.1\nName: acemusic\nVersion: {version}\n"),
+    )?;
+    fs::write(own.join(&info).join("INSTALLER"), "acemusic\n")?;
+    record.push_str(&format!(
+        "{info}/METADATA,,\n{info}/INSTALLER,,\n{info}/RECORD,,\n"
+    ));
+    fs::write(own.join(&info).join("RECORD"), record)?;
+    // addsitedir also reads the .pth files there. Its folder comes after this environment's
+    // own, so this version's code is found first.
+    fs::write(
+        own.join("acemusic-shared.pth"),
+        format!(
+            "import site; site.addsitedir({})\n",
+            serde_json::to_string(packages.to_str().context("Folder name is not Unicode")?)?
+        ),
+    )?;
+    validate_python(&python, directory, extras)?;
+    fs::write(
+        directory.join(SHARED),
+        packages.to_string_lossy().as_bytes(),
+    )?;
+    Ok(python)
 }
 
 pub fn ready_python() -> Option<PathBuf> {
@@ -924,6 +1103,20 @@ pub fn ensure(progress: impl FnMut(&str)) -> Result<PathBuf> {
     ensure_profile(Profile::Flash, progress)
 }
 
+/// Only successful installs are reusable. A failed or interrupted setup is retried.
+fn publish(directory: &Path, revision: &Path) -> Result<()> {
+    fs::write(directory.join("ready"), REVISION)?;
+    if directory != revision {
+        let temporary = revision.join("active.tmp");
+        fs::write(
+            &temporary,
+            directory.file_name().unwrap().to_string_lossy().as_bytes(),
+        )?;
+        fs::rename(temporary, revision.join("active"))?;
+    }
+    Ok(())
+}
+
 fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<PathBuf> {
     let root = root();
     let base = profile.base(&root);
@@ -1027,6 +1220,35 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let project = revision.join("project");
     fs::create_dir_all(&project)?;
     tar::Archive::new(GzDecoder::new(ARCHIVE)).unpack(&project)?;
+    // The ROCm packages are not in uv.lock, so an earlier environment says nothing about them.
+    if !rocm {
+        for (earlier, earlier_directory) in earlier_environments(&base, &revision, &project) {
+            match share_packages(
+                &uv,
+                &earlier,
+                &earlier_directory,
+                &project,
+                &directory,
+                &extras,
+            ) {
+                Ok(python) => {
+                    publish(&directory, &revision)?;
+                    progress(
+                        "The packages of the earlier version are still right; nothing to install.",
+                    );
+                    return Ok(python);
+                }
+                Err(error) => {
+                    // Never leave half of it: the full installation below starts afresh.
+                    let _ = fs::remove_file(directory.join(SHARED));
+                    if venv_path.exists() {
+                        fs::remove_dir_all(&venv_path)?;
+                    }
+                    progress(&format!("Installing the packages again: {error:#}"));
+                }
+            }
+        }
+    }
     let python_version = if rocm { ROCM_PYTHON } else { MANAGED_PYTHON };
     if rocm {
         // The ROCm route of docs/INSTALL.md: an interpreter of the wheel's Python version,
@@ -1108,16 +1330,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let python = interpreter(&venv_path);
     validate_python(&python, &directory, &extras)?;
     progress("Python environment verified.");
-    // Only successful installs are reusable. A failed/interrupted setup is retried.
-    fs::write(directory.join("ready"), REVISION)?;
-    if directory != revision {
-        let temporary = revision.join("active.tmp");
-        fs::write(
-            &temporary,
-            directory.file_name().unwrap().to_string_lossy().as_bytes(),
-        )?;
-        fs::rename(temporary, revision.join("active"))?;
-    }
+    publish(&directory, &revision)?;
     progress("Environment ready. Models will load when the service starts.");
     Ok(python)
 }
@@ -1262,6 +1475,34 @@ fn validate_python(python: &Path, directory: &Path, extras: &[&str]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_version_of_ace_music_may_differ() {
+        let lock = |own: &str, other: &str| {
+            format!(
+                "version = 1\n[[package]]\nname = \"acemusic\"\nversion = \"{own}\"\n\
+                 [[package]]\nname = \"numpy\"\nversion = \"{other}\"\n"
+            )
+        };
+        assert_eq!(
+            without_own_version(&lock("0.4.1", "2")),
+            without_own_version(&lock("0.4.2", "2"))
+        );
+        assert_ne!(
+            without_own_version(&lock("0.4.1", "2")),
+            without_own_version(&lock("0.4.1", "3"))
+        );
+        let project = |version: &str| {
+            format!(
+                "[project]\nname = \"acemusic\"\nversion = \"{version}\"\n[tool.x]\nversion = \"1\"\n"
+            )
+        };
+        assert_eq!(
+            without_own_version(&project("0.4.1")),
+            without_own_version(&project("0.4.2"))
+        );
+        assert!(without_own_version(&project("0.4.1")).contains("version = \"1\""));
+    }
 
     fn changes(appdir: &str, variables: &[(&str, &str)]) -> Vec<(String, Option<String>)> {
         outside_appimage(

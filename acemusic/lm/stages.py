@@ -144,7 +144,8 @@ REPEAT_LIMIT = 16
 REPEAT_LIMIT_UNPENALIZED = 10 * contract.MUSIC_TOKEN_RATE_HZ
 # How often a song's music stage starts again from before such a run before it fails.
 REPEAT_RECOVERIES = 3
-# How often a section starts again after the model ended the song inside it.
+# How often a section starts again after the model ended the song inside it, before
+# ``state["no_end"]`` forbids the end tokens; every runtime's ``sample`` follows it.
 SECTION_RETRIES = 5
 # How much longer than the song the plan says it is, while a section is written with what follows.
 SECTION_PLAN_LENGTH = 1.5
@@ -886,15 +887,17 @@ class LMStages:
                             # The model ended the song inside the section: go back and sample anew.
                             retries = state["section_retries"] = state.get("section_retries", 0) + 1
                             if retries > SECTION_RETRIES:
-                                raise RuntimeError(
-                                    "The language model keeps ending the song inside this section. "
-                                    "Try another seed or a shorter section"
-                                )
+                                if state.get("no_end"):
+                                    raise RuntimeError("The language model ended the song inside this section")
+                                # It means to end here whatever the seed: the end tokens are taken
+                                # from it for the rest of the section, whose length is known.
+                                state["no_end"] = True
                             kept = max(section["start"], len(state["music_tokens"]) - 50 * retries)
                             del state["ids"][contract.music_id_count(state["ids"], self.first, self.last, kept) :]
                             del state["music_tokens"][kept:]
                             emit("checkpoint", state=state)
                             continue
+                        state.pop("no_end", None)
                         contract.finish_section_tokens(state)
                     break
                 emit("checkpoint", state=state)

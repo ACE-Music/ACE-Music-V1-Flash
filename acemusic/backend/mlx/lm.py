@@ -117,6 +117,7 @@ class AceMusicFlashLoopLM(LMStages):
             seed=seed,
             stream=stream,
             history=state["ids"],
+            no_end=stage == "music" and bool(state.get("no_end")),
             sampling=tuple(chosen[k] for k in ("temperature", "top_k", "top_p", "penalty", "window")),
         )
         group = getattr(self.rows, "group", None)
@@ -144,7 +145,9 @@ class AceMusicFlashLoopLM(LMStages):
         stage = requests[0]["stage"]
         temperature, top_k, top_p, penalty, window = requests[0]["sampling"]
         rule = (penalty, window) if window else None
-        self.runtime.select_head(stage)
+        if any(r.get("no_end", False) for r in requests) and len(requests) > 1:
+            return [self.decode_rows([r])[0] for r in requests]
+        self.runtime.select_head(stage, requests[0].get("no_end", False))
         try:
             if len(requests) == 1 or any(r["history"] for r in requests):
                 # A request that resumes inside a stage carries its earlier tokens for the window
@@ -160,6 +163,7 @@ class AceMusicFlashLoopLM(LMStages):
                         self.draft_tokens(stage, 1),
                         streamer=r["stream"],
                         history=r["history"],
+                        no_end=r.get("no_end", False),
                     )
                     for r in requests
                 ]

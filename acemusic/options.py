@@ -73,6 +73,24 @@ def score_metas(abc: str) -> dict:
     return metas
 
 
+def with_tempo(abc: str, bpm: float) -> str:
+    """The score at another tempo: every tempo it states, a change inside it included, moves with
+    the first one. The notes stay as written, and the music model plays them at the tempo of the
+    score, whatever the plan says (issue #319)."""
+    own = score_metas(abc).get("bpm")
+    if own is None:
+        header = re.search(r"^K:", abc, re.M)
+        unwritten = header and not re.search(r"^Q:", abc[: header.start()], re.M)
+        return f"{abc[: header.start()]}Q:1/4={bpm:.15g}\n{abc[header.start() :]}" if unwritten else abc
+    if abs(own - bpm) < 0.1:
+        return abc
+
+    def moved(line):
+        return f"{line[1]}{round(float(line[2]) * bpm / own, 1):.15g}"
+
+    return re.sub(r"((?:^|\[)Q:\s*(?:\d+/\d+\s*=\s*)?)(\d+(?:\.\d+)?)", moved, abc, flags=re.M)
+
+
 def metre_fraction(text) -> tuple[int, int] | None:
     """A time signature as beats and note value: "3/4", or "6" alone, which is 6/8.
 
@@ -232,6 +250,8 @@ def validate_options(values: dict) -> dict:
             raise ValueError("The musical score needs a K: header and at least one complete bar")
         out["score"] = complete
         out["abc"] = True
+        if out.get("bpm"):
+            out["score"] = complete = with_tempo(complete, float(out["bpm"]))
         # The plan is written before the score, with the score's key, metre and tempo as its
         # values, as given values are; values the request gives itself win.
         for name, value in score_metas(complete).items():

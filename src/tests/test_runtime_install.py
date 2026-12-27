@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,9 @@ with (root / "calls.jsonl").open("a") as out:
 if "--managed-python" in sys.argv and "UV_PYTHON_PREFERENCE" in os.environ:
     print("error: the argument `--managed-python` cannot be used with `--python-preference`", file=sys.stderr)
     sys.exit(2)
+if sys.argv[1] == "venv":
+    import subprocess
+    sys.exit(subprocess.call([sys.executable, "-m", "venv", "--without-pip", sys.argv[-1]]))
 print("fixture dependency progress", file=sys.stderr, flush=True)
 time.sleep(0.15)
 if os.environ.get("FIXTURE_FAIL"):
@@ -39,6 +43,9 @@ if os.environ.get("FIXTURE_FAIL"):
     sys.exit(2)
 python = pathlib.Path(os.environ["UV_PROJECT_ENVIRONMENT"]) / "bin/python"
 python.parent.mkdir(parents=True, exist_ok=True)
+# The interpreter of a real environment is a link: writing through it would replace the
+# Python this test runs with.
+python.unlink(missing_ok=True)
 # Setup runs a dependency probe and, for vLLM, a separate drafter conversion.
 python.write_text(
     f"#!{sys.executable}\n"
@@ -165,6 +172,72 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(json.loads(again), result)
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(keep.read_bytes(), b"existing song")
+
+    def earlier_version(self, change=lambda lock: lock):
+        """The environment an update finds: this version's packages under an earlier version."""
+        name = "ab" * 32
+        folder = self.root / "runtime" / name
+        project = folder / "project"
+        project.mkdir(parents=True)
+        for file in ("uv.lock", "pyproject.toml"):
+            text = (ROOT / file).read_text(encoding="utf-8")
+            current = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+            text = text.replace(f'name = "acemusic"\nversion = "{current}"', 'name = "acemusic"\nversion = "0.0.1"')
+            (project / file).write_text(change(text) if file == "uv.lock" else text, encoding="utf-8")
+        venv = folder / "venv"
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+        packages = next(venv.glob("lib/python*/site-packages"))
+        # What setup checks, plus one package that a .pth file adds, as editable installs do.
+        for package in (
+            "numpy", "scipy", "soundfile", "transformers", "loguru", "yaml", "torch", "vllm", "mlx", "mlx_lm", "mlx_dspark",
+            "pypinyin", "tiktoken",
+        ):  # fmt: skip
+            (packages / package).mkdir()
+            (packages / package / "__init__.py").write_text(
+                "from unittest.mock import MagicMock\n"
+                "def __getattr__(name):\n"
+                "    if name.startswith('__'):\n"
+                "        raise AttributeError(name)\n"
+                "    return MagicMock()\n"
+            )
+        (packages / "acemusic").mkdir()
+        (packages / "acemusic/__init__.py").write_text("raise RuntimeError('the code of the earlier version')")
+        (folder / "ready").write_text(name)
+        return folder
+
+    def test_an_update_uses_the_packages_that_are_installed(self):
+        earlier = self.earlier_version()
+        before = sorted(str(p) for p in earlier.rglob("*") if "__pycache__" not in str(p))
+        stdout, stderr = self.complete(self.command())
+        python = json.loads(stdout)["python"]
+        self.assertIn("nothing to install", stderr)
+        self.assertEqual([call["args"][0] for call in self.calls()], ["venv"])
+        self.assertNotIn(earlier.name, python)
+        code = "import acemusic, numpy, importlib.metadata as m; print(acemusic.__file__, numpy.__file__, m.version('acemusic'), sep='\\n')"
+        found = subprocess.run([python, "-I", "-c", code], capture_output=True, text=True, check=True).stdout.split("\n")
+        self.assertNotIn(earlier.name, found[0])
+        self.assertIn(earlier.name, found[1])
+        self.assertNotEqual(found[2], "0.0.1")
+        self.assertEqual(before, sorted(str(p) for p in earlier.rglob("*") if "__pycache__" not in str(p)))
+        # Ready from now on, and no longer once the packages it uses are gone.
+        self.complete(self.command())
+        self.assertEqual(len(self.calls()), 1)
+        shutil.rmtree(earlier)
+        self.complete(self.command())
+        self.assertEqual(self.calls()[-1]["args"][0], "sync")
+
+    def test_other_packages_are_installed(self):
+        self.earlier_version(lambda lock: lock.replace('name = "numpy"', 'name = "numpy-other"', 1))
+        self.complete(self.command())
+        self.assertEqual([call["args"][0] for call in self.calls()], ["sync"])
+
+    def test_packages_that_cannot_be_shared_are_installed(self):
+        earlier = self.earlier_version()
+        shutil.rmtree(next(earlier.glob("venv/lib/python*/site-packages")) / "transformers")
+        stdout, stderr = self.complete(self.command())
+        self.assertIn("Installing the packages again", stderr)
+        self.assertEqual([call["args"][0] for call in self.calls()], ["venv", "sync"])
+        self.assertTrue(json.loads(stdout)["ready"])
 
     def test_native_cli_ignores_unrelated_sibling_python(self):
         directory = self.root / "native bin"

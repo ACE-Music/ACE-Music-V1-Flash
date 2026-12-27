@@ -97,6 +97,36 @@ pub fn asset() -> Result<Option<Asset>> {
     Ok(Some(asset))
 }
 
+/// Whether `folder` holds an engine that does what the app's own does. Every release compiles
+/// the same revision again and gets another checksum; its description, its notices (which
+/// name the patches) and its model specs say whether anything about it has changed.
+pub fn same_engine(folder: &Path, catalog: &Path) -> bool {
+    let same = |name: &str| {
+        fs::read(folder.join(name))
+            .is_ok_and(|bytes| fs::read(catalog.join(name)).is_ok_and(|own| own == bytes))
+    };
+    let server = folder.join(SERVER);
+    !folder.is_symlink()
+        && !server.is_symlink()
+        && server.is_file()
+        && ["build.json", "NOTICES.audio.cpp"].into_iter().all(same)
+        && fs::read_dir(catalog.join("model_specs")).is_ok_and(|specs| {
+            specs.flatten().all(|spec| {
+                let name = spec.file_name();
+                !name.to_string_lossy().ends_with(".json")
+                    || same(&format!("model_specs/{}", name.to_string_lossy()))
+            })
+        })
+}
+
+/// An engine installed by an earlier version, or built here, that this app can go on using.
+pub fn earlier_engine(root: &Path, catalog: &Path) -> Option<PathBuf> {
+    let managed = fs::read_dir(root.join(".managed").join(PIN));
+    std::iter::once(root.join(PIN))
+        .chain(managed.into_iter().flatten().flatten().map(|e| e.path()))
+        .find(|folder| same_engine(folder, catalog))
+}
+
 pub fn executable(version: &str) -> PathBuf {
     let root = directory();
     if version == PIN {
@@ -104,6 +134,9 @@ pub fn executable(version: &str) -> PathBuf {
             let alternate = asset.alternate(&root).join(SERVER);
             if alternate.is_file() {
                 return alternate;
+            }
+            if let Some(folder) = resources().and_then(|own| earlier_engine(&root, &own)) {
+                return folder.join(SERVER);
             }
         } else if let Ok(exe) = env::current_exe()
             && exe
@@ -140,6 +173,17 @@ pub fn vad_model(server: &Path) -> Option<PathBuf> {
     .find(|folder| folder.join(weights).is_file())
 }
 
+/// Whether the pinned engine at `server` may run: the app's own, or one that does the same.
+pub fn check(asset: &Asset, server: &Path) -> Result<()> {
+    if let (Some(folder), Some(own)) = (server.parent(), resources())
+        && folder != asset.alternate(&directory())
+        && same_engine(folder, &own)
+    {
+        return Ok(());
+    }
+    asset.verify(server)
+}
+
 /// Setup must work before any executable has been installed.
 pub fn catalog_path() -> Option<PathBuf> {
     if let Some(folder) = resources()
@@ -148,4 +192,37 @@ pub fn catalog_path() -> Option<PathBuf> {
         return Some(folder.join("build.json"));
     }
     executable(PIN).is_file().then(|| manifest_path(PIN))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_engine_of_an_earlier_release_is_kept_until_something_about_it_changes() {
+        let folder = env::temp_dir().join(format!("acemusic-engine-{}", uuid::Uuid::new_v4()));
+        let (root, own) = (folder.join("engines"), folder.join("own"));
+        let earlier = root.join(".managed").join(PIN).join("a".repeat(64));
+        for place in [&own, &earlier] {
+            fs::create_dir_all(place.join("model_specs")).unwrap();
+            fs::write(place.join("build.json"), "{\"revision\": \"1\"}").unwrap();
+            fs::write(place.join("NOTICES.audio.cpp"), "patch 1").unwrap();
+            fs::write(place.join("model_specs/a.json"), "{}").unwrap();
+        }
+        assert_eq!(earlier_engine(&root, &own), None, "no program yet");
+        fs::write(earlier.join(SERVER), "compiled another time").unwrap();
+        assert_eq!(earlier_engine(&root, &own), Some(earlier.clone()));
+        for name in ["build.json", "NOTICES.audio.cpp", "model_specs/a.json"] {
+            let text = fs::read(own.join(name)).unwrap();
+            fs::write(own.join(name), "changed").unwrap();
+            assert_eq!(earlier_engine(&root, &own), None, "{name}");
+            fs::write(own.join(name), text).unwrap();
+        }
+        fs::write(own.join("model_specs/new.json"), "{}").unwrap();
+        assert_eq!(
+            earlier_engine(&root, &own),
+            None,
+            "a model it does not know"
+        );
+    }
 }

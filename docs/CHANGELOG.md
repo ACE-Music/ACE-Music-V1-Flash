@@ -23,6 +23,11 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - The page, the desktop app and Setup are available in German, translated by [@bapcules](https://github.com/bapcules).
 - When a picture or a video clip cannot be drawn, the page says why, for example that a buffer did not fit in memory. Before, it showed only `exit status: 1`.
 - A download started right after another one or right after the service ended no longer says now and then that the models folder is in use.
+- Updates keep what is already installed. The audio.cpp engine and the Python packages are used again when the new version needs the same ones, so an update takes seconds and works offline. Before, every version installed both again.
+- Replacing or inserting a part no longer fails with "The language model keeps ending the song inside this section". When new attempts end early again and again, the part is written to its full length anyway.
+- A cover follows the tempo you enter. The score it sings from is moved to that tempo, and its length with it. Before, only the plan had the new tempo and the music kept the original one.
+- A picture or video model that needs more memory than a Mac has is refused before the download, with both numbers.
+- A song that was deleted elsewhere is closed with a clear message, instead of “unknown session or range”. Covers find the SheetSage2 add-on in the models folder without another setup. Closing the program during the warm-up is no longer logged as a failure.
 
 ## 0.4.1
 
