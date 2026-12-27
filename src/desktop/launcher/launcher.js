@@ -59,13 +59,15 @@ function go(step) {
 
 // The version the texts below describe. A release with nothing to show leaves them as they
 // are, and its first start then goes straight on.
-const NEWS = { version: '0.4.1', items: ['online', 'edit', 'upload', 'step15'] };
+// A release of fixes introduces nothing of its own: it shows this page to those who skipped the
+// release before it, and to nobody who has read it.
+const NEWS = { version: '0.4.1', releases: ['0.4.1', '0.4.2'], items: ['online', 'edit', 'upload', 'step15'] };
 let news = null;
 
 /** The version to introduce: only after an update, never on a first setup or a second start. */
 function newsFor(state) {
-  return state.settings.onboarded && state.version === NEWS.version && state.settings.news_seen !== state.version
-    ? state.version : null;
+  return state.settings.onboarded && NEWS.releases.includes(state.version) && !NEWS.releases.includes(state.settings.news_seen)
+    ? NEWS.version : null;
 }
 
 function showNews(version = news) {

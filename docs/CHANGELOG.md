@@ -8,6 +8,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.4.2
+
 - **One editor for sound and picture.** **Editor** opens a timeline with as many tracks as you need: songs, stems, speech, sounds, videos, pictures, texts and the 41 themes. Cut, move, fade, change speed and color, mix with tone, compression and reverb, and export MP4 or WAV. Music videos and the mix of the Studio open there too, and earlier cuts are carried over. See [The editor](APP.md#the-editor).
 - **Make clips on the timeline.** Speech, sounds, music, pictures and videos are made where you need them, with the model you choose. A video can go on from the last one.
 - **Agents can edit with you.** `acemusic project` lets several agents work on one project at the same time while you watch and edit along. They see the picture, draw with code and take back only their own changes. The commands are in [the agent skill](../skills/acemusic/SKILL.md#edit-a-film-on-many-tracks).
@@ -19,6 +21,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - YuE2 fits on 8 GB graphics cards. Its language model and its acoustic model now take turns on cards with less than 12 GB, with the same result. Before, both were loaded at once and an 8 GB card ran out of memory at the first song. Smaller cards are told so before anything is loaded.
 - On Linux, FFmpeg and other programs of the system no longer load a library of the AppImage after an update, or when ACE Music was started from another AppImage. Covers could fail there with an undefined symbol in `libcurl`.
 - The page, the desktop app and Setup are available in German, translated by [@bapcules](https://github.com/bapcules).
+- When a picture or a video clip cannot be drawn, the page says why, for example that a buffer did not fit in memory. Before, it showed only `exit status: 1`.
+- A download started right after another one or right after the service ended no longer says now and then that the models folder is in use.
 
 ## 0.4.1
 
