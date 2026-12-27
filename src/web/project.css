@@ -138,8 +138,10 @@
 .lanes-line { z-index:3; background:var(--flash) }
 .lanes-box { position:absolute; z-index:3; border:1px solid var(--signal); border-radius:4px; background:rgb(47 91 255 / .15); pointer-events:none }
 
-.project-export { width:min(440px,calc(100vw - 32px)) }
-.project-export[open] { display:grid; gap:18px }
+.project-export { width:min(440px,calc(100vw - 32px)); padding:20px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+.project-export::backdrop { background:rgb(0 0 0 / .72) }
+.project-export h2 { margin:0; font-size:18px }
+.project-export[open] { display:grid; align-content:start; gap:18px }
 .project-choices { display:grid; gap:12px }
 .project-export progress { width:100% }
 
