@@ -41,10 +41,29 @@ const EFFECTS: [&str; 21] = [
 const MOVING: [&str; 3] = ["shake", "pulse", "flash"];
 const MASKS: [&str; 6] = ["linear", "band", "circle", "box", "heart", "star"];
 /// What a sound has no use for.
-const PICTURE_ONLY: [&str; 17] = [
-    "x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "fit", "enter", "crop",
-    "behind", "mask", "blend", "flipX", "flipY", "amount",
+const PICTURE_ONLY: [&str; 20] = [
+    "x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "fit", "enter", "leave",
+    "loop", "join", "crop", "behind", "mask", "blend", "flipX", "flipY", "amount",
 ];
+/// The transitions, as in `src/web/project-joins.js`.
+const JOINS: [&str; 19] = [
+    "dissolve", "black", "white", "blur", "near", "far", "left", "right", "up", "down", "spin",
+    "cover", "coverup", "wipe", "wipeleft", "circle", "blinds", "tear", "cells",
+];
+/// How a clip comes and goes, and how it moves while it is there, as in `src/web/project-edit.js`.
+const MOVES: [&str; 10] = [
+    "fade", "soft", "grow", "shrink", "toleft", "toright", "toup", "todown", "spin", "pop",
+];
+const LOOPS: [&str; 6] = ["sway", "breathe", "shake", "turn", "float", "blink"];
+/// The transitions that were ways to begin a clip before.
+const BEFORE: [(&str, &str); 5] = [
+    ("dissolve", "dissolve"),
+    ("slide", "cover"),
+    ("rise", "coverup"),
+    ("wipe", "wipe"),
+    ("zoom", "near"),
+];
+const LONGEST_JOIN: u64 = 5 * RATE as u64;
 /// The shapes of a project, as in `src/web/project-edit.js`.
 const SHAPES: [(&str, u64, u64); 7] = [
     ("16:9", 1920, 1080),
@@ -58,9 +77,10 @@ const SHAPES: [(&str, u64, u64); 7] = [
 /// How a value goes from one key to the next, as in the page.
 const EASES: [&str; 5] = ["smooth", "line", "in", "out", "hold"];
 /// Words a clip may have.
-const CHOICES: [(&str, &[&str]); 3] = [
+const CHOICES: [(&str, &[&str]); 4] = [
     ("fit", &["fill", "whole"]),
-    ("enter", &["dissolve", "slide", "rise", "wipe", "zoom"]),
+    ("enter", &MOVES),
+    ("leave", &MOVES),
     (
         "blend",
         &[
@@ -485,7 +505,9 @@ impl Desk<'_> {
             track_kind(&old["source"]).unwrap_or("different")
         );
         let sound = source["kind"] == "video" && source["sound"] == true;
-        source.as_object_mut().unwrap().remove("sound");
+        if sound {
+            source.as_object_mut().unwrap().remove("sound");
+        }
         let pending = old["source"]["kind"] == "pending";
         let batch = old["source"]["batch"].clone();
         if !batch.is_null() {
@@ -530,6 +552,12 @@ impl Desk<'_> {
         ensure!(length >= SHORTEST, "This is too short to be shown");
         clip["from"] = json!(from);
         clip["length"] = json!(length);
+        // A video that is made plays its own sound, as one that a person adds does.
+        if sound && pending {
+            clip["own"] = json!(true);
+        } else if !sound {
+            clip.as_object_mut().unwrap().remove("own");
+        }
         fit_fades(&mut clip);
         *self.clip_mut(id) = clip;
         let by = length as i64 - was as i64;
@@ -575,8 +603,6 @@ impl Desk<'_> {
                     self.clips_mut().retain(|clip| clip["id"] != other.as_str());
                 }
             }
-        } else if pending && sound {
-            self.bring_sound(id);
         }
         // Longer than there is room: it goes on a track of its own rather than over another.
         let touched: Vec<String> = std::iter::once(id.to_owned())
@@ -612,7 +638,28 @@ impl Desk<'_> {
     fn dress(&mut self, id: &str, op: &Map<String, Value>, known: &[&str]) -> Result<()> {
         let mut clip = self.clip(id).clone();
         let is_text = clip["source"]["kind"] == "text";
-        for (name, value) in op {
+        let seen = track_kind(&clip["source"]) != Some("sound");
+        let mut op = op.clone();
+        if seen && !known.contains(&"enter") {
+            let was = op
+                .get("enter")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if let Some((_, join)) = BEFORE.iter().find(|(name, _)| *name == was) {
+                // What came over the clip before is a transition now; where there is none, a fade.
+                let time = op.get("fadeIn").and_then(Value::as_f64).unwrap_or(0.5);
+                if self.before(id).is_some() {
+                    op.remove("enter");
+                    op.remove("fadeIn");
+                    op.insert("join".into(), json!({"id": join, "length": time}));
+                } else {
+                    op.insert("enter".into(), json!("fade"));
+                    op.insert("fadeIn".into(), json!(time));
+                }
+            }
+        }
+        for (name, value) in &op {
             let name = name.as_str();
             if known.contains(&name) {
                 continue;
@@ -651,7 +698,17 @@ impl Desk<'_> {
                     words.join(", ")
                 );
                 clip[name] = value.clone();
-            } else if matches!(name, "fadeIn" | "fadeOut") {
+            } else if name == "join" {
+                ensure!(
+                    track_kind(&clip["source"]) == Some("picture"),
+                    "Only clips on a picture track have a transition"
+                );
+                let (id, time) = named(value, "join", &JOINS, 0.5)?;
+                clip[name] = json!({"id": id, "length": samples(time)});
+            } else if name == "loop" && seen {
+                let (id, time) = named(value, "loop", &LOOPS, 1.0)?;
+                clip[name] = json!({"id": id, "length": samples(time)});
+            } else if matches!(name, "fadeIn" | "fadeOut" | "soundIn" | "soundOut") {
                 let time = value
                     .as_f64()
                     .filter(|time| (0.0..=600.0).contains(time))
@@ -712,9 +769,52 @@ impl Desk<'_> {
                 bail!("A clip of {} has no '{name}'", clip["source"]["kind"]);
             }
         }
+        if seen {
+            for (time, way) in [("fadeIn", "enter"), ("fadeOut", "leave")] {
+                if whole(&clip, time) > 0 && clip[way].is_null() {
+                    clip[way] = json!("fade");
+                } else if whole(&clip, time) == 0 && op.contains_key(way) && !clip[way].is_null() {
+                    clip[time] = json!(samples(0.5).min(whole(&clip, "length") / 2));
+                }
+            }
+        }
         fit_fades(&mut clip);
         *self.clip_mut(id) = clip;
         Ok(())
+    }
+
+    /// The clip that ends where this one begins, on the same track.
+    fn before(&self, id: &str) -> Option<&Value> {
+        let clip = self.clip(id);
+        self.clips()
+            .iter()
+            .find(|other| other["track"] == clip["track"] && end(other) == whole(clip, "start"))
+    }
+
+    /// A transition is only where two clips meet, and no longer than they allow.
+    fn tidy(&mut self) {
+        let joined: Vec<String> = self
+            .clips()
+            .iter()
+            .filter(|clip| !clip["join"].is_null())
+            .filter_map(|clip| clip["id"].as_str().map(str::to_owned))
+            .collect();
+        for id in joined {
+            let room = self.before(&id).map_or(0, |before| {
+                whole(before, "length")
+                    .min(whole(self.clip(&id), "length"))
+                    .min(LONGEST_JOIN)
+            });
+            let length = whole(&self.clip(&id)["join"], "length").min(room);
+            if length >= SHORTEST {
+                self.clip_mut(&id)["join"]["length"] = json!(length);
+            } else {
+                self.clip_mut(&id).as_object_mut().unwrap().remove("join");
+                self.done.notes.push(format!(
+                    "Clip {id} has no transition: it does not follow another clip without a gap"
+                ));
+            }
+        }
     }
 
     fn place(&mut self, op: &Value) -> Result<()> {
@@ -863,8 +963,9 @@ impl Desk<'_> {
             second["length"] = json!(stop - at);
             second["from"] =
                 json!(whole(&clip, "from") + (done as f64 * speed(&clip)).round() as u64);
-            second.as_object_mut().unwrap().remove("fadeIn");
-            second.as_object_mut().unwrap().remove("enter");
+            for name in ["fadeIn", "enter", "soundIn", "join"] {
+                second.as_object_mut().unwrap().remove(name);
+            }
             if let Some(link) = clip["link"].as_str() {
                 let link = links
                     .entry(link.to_owned())
@@ -874,7 +975,9 @@ impl Desk<'_> {
             shift_keys(&mut second, -(done as i64));
             let first = self.clip_mut(id);
             first["length"] = json!(done);
-            first.as_object_mut().unwrap().remove("fadeOut");
+            for name in ["fadeOut", "leave", "soundOut"] {
+                first.as_object_mut().unwrap().remove(name);
+            }
             fit_fades(first);
             fit_fades(&mut second);
             self.clips_mut().push(second);
@@ -1317,6 +1420,23 @@ impl Desk<'_> {
     }
 }
 
+/// Something with a name and a time: `"wipe"`, or `{"id": "wipe", "length": 0.5}` in seconds.
+fn named<'a>(value: &Value, what: &str, names: &[&'a str], usual: f64) -> Result<(&'a str, f64)> {
+    let wanted = value.as_str().or_else(|| value["id"].as_str());
+    let id = names
+        .iter()
+        .find(|name| Some(**name) == wanted)
+        .with_context(|| format!("'{what}' is one of {}", names.join(", ")))?;
+    let time = match value.get("length") {
+        None | Some(Value::Null) => usual,
+        Some(length) => length
+            .as_f64()
+            .filter(|time| (0.05..=600.0).contains(time))
+            .with_context(|| format!("The length of '{what}' is a number of seconds"))?,
+    };
+    Ok((id, time))
+}
+
 fn code(value: &Value) -> Result<Value> {
     let text = value
         .as_str()
@@ -1444,6 +1564,7 @@ pub(super) fn run(project: &mut Value, ops: &Value, resolve: Resolve) -> Result<
             );
         }
     }
+    desk.tidy();
     let done = desk.done;
     *project = next;
     Ok(done)
@@ -1553,13 +1674,20 @@ pub(super) fn row(clip: &Value) -> Value {
     if whole(clip, "from") > 0 {
         out["from"] = json!(seconds(whole(clip, "from")));
     }
-    for name in ["fadeIn", "fadeOut"] {
+    for name in ["fadeIn", "fadeOut", "soundIn", "soundOut"] {
         if whole(clip, name) > 0 {
             out[name] = json!(seconds(whole(clip, name)));
         }
     }
+    for name in ["join", "loop"] {
+        if !clip[name].is_null() {
+            out[name] =
+                json!({"id": clip[name]["id"], "length": seconds(whole(&clip[name], "length"))});
+        }
+    }
     for name in LOOKS.iter().map(|(name, ..)| *name).chain([
-        "fit", "enter", "behind", "crop", "link", "mask", "blend", "flipX", "flipY", "off",
+        "fit", "enter", "leave", "own", "group", "behind", "crop", "link", "mask", "blend",
+        "flipX", "flipY", "off",
     ]) {
         let usual = matches!(
             name,
@@ -1761,7 +1889,7 @@ mod tests {
             &resolve,
         )
         .unwrap();
-        // A video cut in two while it was made is there in both halves, each with its sound.
+        // A video cut in two while it was made is there in both halves, and each plays its sound.
         run(&mut project, &json!([
             {"op": "place", "id": "film", "source": wish("video", "v"), "start": 0, "length": 5, "track": "pic"},
             {"op": "split", "clip": "film", "at": 2},
@@ -1776,7 +1904,7 @@ mod tests {
         let heard = project["clips"].as_array().unwrap().iter();
         assert_eq!(
             heard
-                .filter(|clip| clip["source"]["url"] == "/v" && clip["source"]["kind"] == "audio")
+                .filter(|clip| clip["source"]["url"] == "/v" && clip["own"] == true)
                 .count(),
             2
         );
@@ -1818,7 +1946,7 @@ mod tests {
             {"op": "split", "clip": a, "at": 1, "as": "rest"},
             {"op": "split", "clip": "$rest", "at": 2, "as": "tail"},
             {"op": "remove", "clip": "$rest", "ripple": true},
-            {"op": "set", "clip": "$tail", "fadeIn": 0.5, "enter": "slide", "keys": {"scale": [[0, 1], [1, 1.2]]}},
+            {"op": "set", "clip": "$tail", "join": {"id": "wipe", "length": 0.5}, "keys": {"scale": [[0, 1], [1, 1.2]]}},
         ]), &resolve).unwrap();
         assert_eq!(done.made["tail"].len(), 2);
         for track in ["pic", "snd"] {
@@ -1830,10 +1958,69 @@ mod tests {
         let view = outline(&project);
         assert_eq!(view["length"], 7.0);
         assert_eq!(view["tracks"][0]["clips"][0]["text"], "Hello");
-        assert_eq!(view["tracks"][1]["clips"][1]["fadeIn"], 0.5);
+        assert_eq!(
+            view["tracks"][1]["clips"][1]["join"],
+            json!({"id": "wipe", "length": 0.5})
+        );
         assert_eq!(
             view["tracks"][1]["clips"][1]["keys"]["scale"],
             json!([[0.0, 1.0], [1.0, 1.2]])
+        );
+    }
+
+    #[test]
+    fn a_transition_is_where_two_clips_meet() {
+        let (mut project, done) = film();
+        let (a, b) = (&done.made["a"][0], &done.made["b"][0]);
+        let shown = |project: &Value, id: &String| {
+            let view = outline(project);
+            view["tracks"][1]["clips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|clip| clip["id"] == id.as_str())
+                .unwrap()
+                .clone()
+        };
+        let mut change =
+            |ops: Value| run(&mut project, &ops, &resolve).map(|done| (project.clone(), done));
+        // By its name alone it takes half a second; it is never longer than the clips.
+        let (now, _) = change(json!([{"op": "set", "clip": b, "join": "circle"}])).unwrap();
+        assert_eq!(
+            shown(&now, b)["join"],
+            json!({"id": "circle", "length": 0.5})
+        );
+        let (now, _) =
+            change(json!([{"op": "set", "clip": b, "join": {"id": "near", "length": 30}}]))
+                .unwrap();
+        assert_eq!(shown(&now, b)["join"]["length"], 4.0);
+        // The words of before mean the same: over the clip before, or a fade where there is none.
+        let (now, _) = change(json!([{"op": "set", "clip": b, "enter": "slide", "fadeIn": 1}, {"op": "set", "clip": a, "enter": "dissolve", "fadeIn": 1}])).unwrap();
+        assert_eq!(
+            shown(&now, b)["join"],
+            json!({"id": "cover", "length": 1.0})
+        );
+        assert!(shown(&now, b)["fadeIn"].is_null());
+        assert_eq!(shown(&now, a)["enter"], "fade");
+        assert_eq!(shown(&now, a)["fadeIn"], 1.0);
+        // Apart from the other there is none, and it is said.
+        let (now, done) = change(json!([{"op": "move", "clip": b, "by": 2}])).unwrap();
+        assert!(shown(&now, b)["join"].is_null());
+        assert!(done.notes[0].contains("no transition"), "{:?}", done.notes);
+        let (now, _) = change(
+            json!([{"op": "set", "clip": b, "leave": "pop", "loop": {"id": "float", "length": 2}}]),
+        )
+        .unwrap();
+        assert_eq!(shown(&now, b)["fadeOut"], 0.5);
+        assert_eq!(
+            shown(&now, b)["loop"],
+            json!({"id": "float", "length": 2.0})
+        );
+        assert!(
+            change(json!([{"op": "set", "clip": b, "join": "swirl"}]))
+                .unwrap_err()
+                .to_string()
+                .contains("one of dissolve")
         );
     }
 
@@ -1981,9 +2168,15 @@ mod tests {
         };
         assert_eq!(words(line("export const EFFECTS = [")), EFFECTS);
         assert_eq!(words(line("export const MASKS = [")), MASKS);
-        assert_eq!(words(line("export const BLENDS = [")), CHOICES[2].1);
+        assert_eq!(words(line("export const BLENDS = [")), CHOICES[3].1);
+        // The transitions stand in their groups, whose names have no quotes.
+        let joins = include_str!("../../../../web/project-joins.js");
+        let list = joins.split("export const JOINS = {").nth(1).unwrap();
+        assert_eq!(words(list.split("};").next().unwrap()), JOINS);
         let model = include_str!("../../../../web/project-edit.js");
         assert!(model.contains(&format!("export const EASES = {:?};", EASES)));
+        assert!(model.contains(&format!("export const MOVES = {:?};", MOVES)));
+        assert!(model.contains(&format!("export const LOOPS = {:?};", LOOPS)));
         for (name, width, height) in SHAPES {
             assert!(
                 model.contains(&format!("\"{name}\": [{width}, {height}]")),

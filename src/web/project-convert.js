@@ -1,7 +1,7 @@
 // What was made on the older pages, as a project of the editor: the cuts of a music video, and the
 // mix of a song's stems. Everything here takes what was saved and gives a new project; what was
 // saved is only read and never changed.
-import {RATE, SHAPES, SHORTEST, addTrack, newProject, onTrack, place, remove, trackOf} from "/project-edit.js";
+import {RATE, SHAPES, SHORTEST, addTrack, newProject, onTrack, place, remove, tidy, trackOf} from "/project-edit.js";
 import {shown} from "/visuals-edit.js";
 
 const DISSOLVE = 1.8;      // seconds one picture of a music video takes to dissolve into the next
@@ -27,6 +27,7 @@ export function filmProject(song, edit, {files = new Map(), title = song.name} =
     if (length < SHORTEST) return;
     const rise = i ? clip.hard ? 0 : Math.min(DISSOLVE * RATE, length * 0.6) : short ? 0 : 1.2 * RATE, fall = i === clips.length - 1 ? 0.8 * RATE : 0;
     const fades = {fadeIn: Math.round(Math.min(rise, length / 2)), fadeOut: Math.round(Math.min(fall, length / 2))};
+    if (i && fades.fadeIn) { fades.join = {id: "dissolve", length: fades.fadeIn}; fades.fadeIn = 0; } else if (fades.fadeIn) fades.enter = "fade";
     const {media} = clip, more = {track, ...clip.fit && {fit: clip.fit}};
     if (!media) { put({kind: "theme", id: clip.theme, shot: clip.shot || 0, ...look}, {start, length, track, ...fades}); return; }
     if (media.kind === "image") { put({kind: "image", url: media.url, name: media.name}, {start, length, ...more, ...fades}); return; }
@@ -37,13 +38,13 @@ export function filmProject(song, edit, {files = new Map(), title = song.name} =
     for (let done = 0; length - done >= SHORTEST;) {
       if (file.length - into < SHORTEST) into = 0;
       const piece = Math.min(length - done, file.length - into);
-      put({kind: "video", url: media.url, name: media.name, length: file.length, width: file.width, height: file.height}, {start: start + done, length: piece, from: into, ...more, fadeIn: done ? 0 : Math.min(fades.fadeIn, piece / 2 | 0), fadeOut: done + piece >= length ? Math.min(fades.fadeOut, piece / 2 | 0) : 0});
+      put({kind: "video", url: media.url, name: media.name, length: file.length, width: file.width, height: file.height}, {start: start + done, length: piece, from: into, ...more, ...!done && fades.join && {join: fades.join}, fadeIn: done ? 0 : Math.min(fades.fadeIn, piece / 2 | 0), ...!done && fades.enter && {enter: fades.enter}, fadeOut: done + piece >= length ? Math.min(fades.fadeOut, piece / 2 | 0) : 0});
       done += piece; into = 0;
     }
   });
   // The title the film opened with, as a text that can be changed.
   if (title && end > 12 * RATE) put({kind: "text", text: title, style: "title"}, short ? {start: whole(0.1), length: whole(2.5), fadeIn: whole(0.4), fadeOut: whole(0.7)} : {start: whole(0.5), length: whole(5.1), fadeIn: whole(1.2), fadeOut: whole(1.4)});
-  return project;
+  return tidy(project);
 }
 
 /**

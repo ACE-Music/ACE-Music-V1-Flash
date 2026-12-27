@@ -10,6 +10,14 @@ const KEPT = 96 << 20;           // bytes of read sound kept in memory
 const EDGE = 96;                 // two milliseconds, so that a cut does not click
 const HALF_PI = Math.PI / 2;
 
+/** The project with the sound of its videos beside them: each track of pictures plays it as a track of its own. */
+export function withOwn(project) {
+  const kinds = new Map(project.tracks.map((track) => [track.id, track])), own = project.clips.filter((clip) => clip.own && clip.source.kind === "video" && kinds.get(clip.track)?.kind === "picture");
+  if (!own.length) return project;
+  const tracks = [...new Set(own.map(({track}) => track))].map((id) => ({id: `${id}~`, kind: "sound", volume: 1, pan: 0, mute: Boolean(kinds.get(id).mute), solo: false}));
+  return {...project, tracks: [...project.tracks, ...tracks], clips: [...project.clips, ...own.map((clip) => ({id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start, length: clip.length, from: clip.from, speed: clip.speed, volume: clip.volume, off: clip.off, fadeIn: clip.soundIn, fadeOut: clip.soundOut, ...clip.keys?.volume && {keys: {volume: clip.keys.volume}}, source: {...clip.source, kind: "audio"}}))]};
+}
+
 /** What tells one recording from another. */
 export const sourceKey = (source) => source.url || `${source.kind}:${source.id}${source.stem ? `/${source.stem}` : ""}`;
 
@@ -257,6 +265,7 @@ export class Playback {
 
   /** The project as it is now. What is already playing goes on; only what changed is prepared again. */
   set(project) {
+    project = withOwn(project);
     this.project = project; this.length = lengthOf(project);
     let changed = false;
     const rows = new Map();
@@ -394,6 +403,7 @@ export class Playback {
 
 /** The mix of a project, or a part of it, as two channels: exactly what playing it gives. */
 export async function render(project, sounds, {from = 0, to = lengthOf(project), progress = () => {}, signal} = {}) {
+  project = withOwn(project);
   const length = Math.max(1, to - from), context = new OfflineAudioContext(2, length, RATE), desk = new Desk(context);
   desk.set(project);
   const rows = heard(project).map(({id}) => [id, onTrack(project, id)]), stretch = 20 * BLOCK;

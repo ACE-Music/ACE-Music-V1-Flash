@@ -281,7 +281,7 @@ test('a music video becomes a project with every cut where it was', async () => 
   // The video is shorter than its clip, so it starts again; the last cut lies behind the end.
   assert.deepEqual(row('picture').map(({source, start, length, from}) => [source.kind, start / S, length / S, from / S]),
     [['theme', 0, 20.5, 0], ['theme', 20.5, 19.5, 0], ['video', 40, 8, 4], ['video', 48, 12, 0], ['image', 60, 20, 0]]);
-  assert.deepEqual(row('picture').map(({fadeIn, fadeOut}) => [fadeIn / S, fadeOut / S]), [[1.2, 0], [1.8, 0], [0, 0], [0, 0], [1.8, 0.8]]);
+  assert.deepEqual(row('picture').map(({fadeIn, fadeOut, join}) => [fadeIn / S, fadeOut / S, join ? join.length / S : 0]), [[1.2, 0, 0], [0, 0, 1.8], [0, 0, 0], [0, 0, 0], [0, 0.8, 1.8]]);
   assert.deepEqual(row('picture')[0].source, {kind: 'theme', id: 'ocean', shot: 2, palette: 'pine', filter: 'tube'});
   assert.equal(row('picture')[4].fit, 'whole');
   assert.deepEqual(row('text').map(({source}) => source.text), ['Sea']);

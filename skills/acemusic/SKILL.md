@@ -131,7 +131,7 @@ acemusic project export PROJECT -o film.mp4
 
 ```json
 [{"op": "place", "source": {"kind": "video", "file": "clip.mp4"}, "start": 0, "length": 6, "as": "a"},
- {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "enter": "dissolve", "fadeIn": 0.5},
+ {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "join": {"id": "dissolve", "length": 0.5}},
  {"op": "place", "source": {"kind": "text", "text": "First light", "style": "title"}, "start": 1, "length": 3},
  {"op": "split", "clip": "$a", "at": 3.2, "as": "b"},
  {"op": "set", "clip": "$b", "scale": 1.2, "contrast": 1.1}]
@@ -142,7 +142,8 @@ acemusic project export PROJECT -o film.mp4
 - `swap` (`source`), `split`, `move` (`to` or `by`, `track`), `trim` (`start`, `end`), `remove` (`ripple` closes the gap), `gap` (opens or closes time), `track` (`add`: text, effect, picture or sound; `above` or `below` another track; or change `volume`, `pan`, `mute`, `solo`, `hidden`, `eq`, `squeeze`, `space`), `project` (`name`, `shape`, `fps`, `volume`).
 - Tracks are listed from the topmost layer down. An `effect` clip changes every layer under its track while it lasts: grade, blur, mosaic, glow, sharpen, vignette, mono, negative, film, vhs, leak, halftone, split, glitch, shake, pulse, flash, radial, wave, mirror, kaleido. `amount` (0 to 1) is its strength; shake, pulse and flash follow the song unless `beat` is false.
 - Any clip or effect takes a `mask`: `{"shape": "circle", "x": 0, "y": 0, "w": 0.7, "h": 0.7, "feather": 0.1, "invert": false}`. Shapes: linear, band, circle, box, heart, star; `x` and `y` are parts of the clip from its middle, `w` and `h` parts of its shorter side. `blend` is one of screen, add, lighten, multiply, darken, overlay, soft, difference. `flipX` and `flipY` mirror a picture.
-- `set` changes looks and sound: `volume`, `fadeIn`, `fadeOut`, `speed`, `x`, `y`, `scale`, `angle`, `opacity`, `fit`, `crop`, `bright`, `contrast`, `color`, `enter` (dissolve, slide, rise, wipe, zoom), `keys` for movement (`{"scale": [[0, 1], [4, 1.3]]}`).
+- `set` changes looks and sound: `volume`, `fadeIn`, `fadeOut`, `speed`, `x`, `y`, `scale`, `angle`, `opacity`, `fit`, `crop`, `bright`, `contrast`, `color`, `enter` and `leave` (how a clip comes and goes for the time of `fadeIn` and `fadeOut`: fade, soft, grow, shrink, toleft, toright, toup, todown, spin, pop), `loop` (`id`: sway, breathe, shake, turn, float, blink; `length`), `keys` for movement (`{"scale": [[0, 1], [4, 1.3]]}`).
+- `join` is the transition from the clip that ends where this one begins: `{"id": "dissolve", "length": 0.5}`. Half of it lies on each clip and neither gets shorter. Ids: dissolve, black, white, blur, near, far, left, right, up, down, spin, cover, coverup, wipe, wipeleft, circle, blinds, tear, cells. Where there is a gap there is no transition.
 - Look after each group of changes, at the times they touch (`--at 3.1,3.3,6`). `--dry-run` says what would happen. `undo --by NAME` takes back your own last change and leaves the others' work.
 
 ### Speech, sounds, music, pictures and videos made on the timeline

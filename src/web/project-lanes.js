@@ -1,11 +1,14 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, catchOn, clipOf, edges, endOf, lengthOf, marksOf, move, moveKeys, moveTrack, onTrack, setClips, setKeys, setMarks, span, together, trackOf, trim, valueAt} from "/project-edit.js";
+import {RATE, SHORTEST, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
-export const HEIGHTS = {text: 34, effect: 34, picture: 58, sound: 54};
+const USUAL = {text: 34, effect: 34, picture: 58, sound: 54};
+export const HEIGHTS = {...USUAL};
+/** Make every track higher or lower. Gives how much, within what can be used. */
+export function tall(scale) { scale = Math.max(0.7, Math.min(2.4, scale)); for (const [kind, height] of Object.entries(USUAL)) HEIGHTS[kind] = Math.round(height * scale); return scale; }
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8", effect: "#b6e36a"};
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
@@ -15,8 +18,9 @@ export const clock = (samples, parts = 1) => { const seconds = Math.max(0, sampl
 
 /** The middle of a volume slider is full level, its end twice that; the line on a sound is as high as its slider is far. */
 export const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
-const TOP = 5, HIGH = HEIGHTS.sound - 6 - 2 * TOP, NEAR = 6;
-const lineAt = (value) => TOP + (1 - Math.min(1, toSlider(value))) * HIGH, levelAt = (y) => Math.round(fromSlider(Math.max(0, Math.min(1, 1 - (y - TOP) / HIGH))) * 1000) / 1000;
+const JOIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="solid" d="M2 3.5 8 8l-6 4.5zM14 3.5 8 8l6 4.5z"/></svg>';
+const TOP = 5, NEAR = 6, high = () => HEIGHTS.sound - 6 - 2 * TOP;
+const lineAt = (value) => TOP + (1 - Math.min(1, toSlider(value))) * high(), levelAt = (y) => Math.round(fromSlider(Math.max(0, Math.min(1, 1 - (y - TOP) / high()))) * 1000) / 1000;
 /** The times of a clip's keys that are drawn along its lower edge; those of loudness lie on its line. */
 const keyTimes = (clip, sound) => [...new Set(Object.entries(clip.keys || {}).flatMap(([name, list]) => sound && name === "volume" ? [] : list.map(([at]) => at)))];
 /** Whether the line of a sound's loudness is there to be pulled. */
@@ -24,19 +28,22 @@ const lined = (clip, on) => on || Boolean(clip.keys?.volume?.length) || (clip.vo
 
 export class Lanes {
   /**
-   * `state()` gives {project, selected, time, loop, snap, ripple, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
-   * seek(time), loop(range), head(track, element), corner(element), menu(event, clip, track, key), flag(event, mark) and drop(event, time, track). `label(clip)` names a
+   * `state()` gives {project, selected, join, time, loop, snap, magnet, linked, axis, mode, playing, marks}: `join` is the clip whose transition is
+   * selected, `mode` is "cut" while a click cuts; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
+   * seek(time), peek(time or null), cut(id, time), join(id), copy(ids, by, track), loop(range), head(track, element), corner(element), menu(event, clip, track, key), flag(event, mark) and drop(event, time, track). `label(clip)` names a
    * clip, `shape(source)` gives its sound and `strip(clip)` its pictures.
    */
   constructor(root, {state, act, label, shape, strip}) {
-    Object.assign(this, {root, state, act, label, shape, strip, zoom: 20, nodes: new Map(), rows: new Map()});
-    root.innerHTML = '<div class="lanes-inner"><div class="lanes-ruler"><span></span><canvas></canvas></div><div class="lanes-rows"></div><i class="lanes-line" hidden></i><i class="lanes-head"></i><i class="lanes-box" hidden></i><i class="lanes-slot" hidden></i></div>';
-    [this.inner, this.ruler, this.list, this.line, this.head, this.box, this.slot] = ["-inner", "-ruler canvas", "-rows", "-line", "-head", "-box", "-slot"].map((name) => root.querySelector(`.lanes${name}`));
+    Object.assign(this, {root, state, act, label, shape, strip, zoom: 20, nodes: new Map(), joins: new Map(), rows: new Map()});
+    root.innerHTML = '<div class="lanes-inner"><div class="lanes-ruler"><span></span><canvas></canvas></div><div class="lanes-rows"></div><i class="lanes-line" hidden></i><i class="lanes-peek" hidden></i><i class="lanes-head"></i><i class="lanes-box" hidden></i><i class="lanes-slot" hidden></i></div>';
+    [this.inner, this.ruler, this.list, this.line, this.head, this.box, this.slot, this.glass] = ["-inner", "-ruler canvas", "-rows", "-line", "-head", "-box", "-slot", "-peek"].map((name) => root.querySelector(`.lanes${name}`));
     act.corner?.(root.querySelector(".lanes-ruler span"));
     this.list.oncontextmenu = (event) => {
       const clip = event.target.closest(".piece")?.dataset.clip, track = event.target.closest(".tl")?.dataset.track;
       if (!track || event.target.closest("input")) return;
       event.preventDefault();
+      const join = event.target.closest(".tl-join")?.dataset.join;
+      if (join) { act.join(join, event); return; }
       act.menu(event, clip, track, clip && this.under(event, clipOf(this.state().project, clip))?.at);
     };
     this.list.ondblclick = (event) => this.twice(event);
@@ -44,9 +51,17 @@ export class Lanes {
       const node = event.target.closest(".piece"), clip = node && !event.buttons && clipOf(this.state().project, node.dataset.clip);
       if (clip) node.style.cursor = {key: "ew-resize", dot: "move", line: "ns-resize"}[!event.target.dataset.side && !event.target.dataset.fade && this.under(event, clip)?.what] || "";
     });
+    // With the preview axis on, the picture is that under the pointer.
+    this.inner.addEventListener("pointermove", (event) => {
+      const {axis, mode, playing} = this.state(), {left} = root.getBoundingClientRect();
+      if (event.pointerType === "touch" || event.buttons || playing || !axis && mode !== "cut" || event.clientX < left + this.side) { this.look(null); return; }
+      this.look(mode === "cut" ? this.caught([0], this.timeAt(event.clientX), new Set(), false) : this.timeAt(event.clientX), axis);
+    });
+    this.inner.addEventListener("pointerleave", () => this.look(null)); this.inner.addEventListener("pointerdown", () => this.look(null), true);
     this.ruler.oncontextmenu = (event) => { const mark = this.flagAt(event); if (mark) { event.preventDefault(); act.flag(event, mark); } };
     root.addEventListener("scroll", () => this.draw(), {passive: true});
     root.addEventListener("wheel", (event) => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); root.scrollLeft += event.deltaY || event.deltaX; return; }
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       this.zoomTo(this.zoom * Math.exp(-event.deltaY * 0.008), event.clientX);
@@ -54,9 +69,15 @@ export class Lanes {
     this.ruler.onpointerdown = (event) => this.scrub(event);
     this.list.onpointerdown = (event) => this.press(event);
     this.list.onkeydown = (event) => this.key(event);
-    root.ondragover = (event) => { if (!event.dataTransfer.types.includes("Files") && !event.dataTransfer.types.includes("application/x-ace-source")) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; this.aim(this.caught([0], this.timeAt(event.clientX), new Set())); };
+    root.ondragover = (event) => {
+      if (!event.dataTransfer.types.includes("Files") && !event.dataTransfer.types.includes("application/x-ace-source")) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = "copy";
+      // A transition is held over the cut it would go to.
+      if (event.dataTransfer.types.includes("application/x-ace-join")) { const cut = this.cutAt(event); this.aim(cut && cut.time); return; }
+      this.aim(this.caught([0], this.timeAt(event.clientX), new Set()));
+    };
     root.ondragleave = (event) => { if (!root.contains(event.relatedTarget)) this.aim(null); };
-    root.ondrop = (event) => { event.preventDefault(); this.aim(null); this.act.drop(event, this.caught([0], this.timeAt(event.clientX), new Set()), this.trackAt(event.clientY)); };
+    root.ondrop = (event) => { event.preventDefault(); this.aim(null); if (event.dataTransfer.types.includes("application/x-ace-join")) { this.act.drop(event, null, null, this.cutAt(event)); return; } this.act.drop(event, this.caught([0], this.timeAt(event.clientX), new Set()), this.trackAt(event.clientY)); };
     this.watch = new ResizeObserver(() => this.draw());
     this.watch.observe(root);
   }
@@ -66,6 +87,16 @@ export class Lanes {
   x(time) { return time / RATE * this.zoom; }
   timeAt(clientX) { return Math.max(0, Math.round((clientX - this.root.getBoundingClientRect().left - this.side + this.root.scrollLeft) / this.zoom * RATE)); }
   trackAt(clientY) { for (const [id, {row}] of this.rows) { const {top, bottom} = row.getBoundingClientRect(); if (clientY >= top && clientY < bottom) return id; } return null; }
+
+  /** The cut nearest to the pointer, on the track under it when that has any. */
+  cutAt(event) { const {project} = this.state(), time = this.timeAt(event.clientX); return nearestCut(project, time, {track: this.trackAt(event.clientY)}) || nearestCut(project, time); }
+  /** A thin line under the pointer, and the picture there; null takes it away. */
+  look(time, shown = true) {
+    if (time === null && this.glass.hidden) return;
+    this.glass.hidden = time === null;
+    if (time !== null) this.glass.style.transform = `translateX(${this.side + this.x(time)}px)`;
+    if (shown || time === null) this.act.peek?.(time);
+  }
 
   /** Where a track would go that is let go at a height: its place among the others of `kind`, but `but`, and the line there. */
   placeAt(clientY, kind, but) {
@@ -95,6 +126,9 @@ export class Lanes {
     this.root.scrollLeft = this.x(time) - at;
     this.draw();
   }
+  /** How near the timeline is, from 0 for all of it to 1 for single frames, as its slider shows it. */
+  get near() { return Math.log(this.zoom / LEAST) / Math.log(MOST / LEAST); }
+  zoomAt(near) { this.zoomTo(LEAST * (MOST / LEAST) ** near, this.root.getBoundingClientRect().left + this.side + Math.max(0, Math.min(this.width, this.x(this.state().time) - this.root.scrollLeft))); }
   fit() { const length = lengthOf(this.state().project) || 30 * RATE; this.zoom = Math.max(LEAST, Math.min(MOST, this.width * 0.94 / (length / RATE))); this.root.scrollLeft = 0; this.draw(); }
 
   /** Keep the playhead in sight while it moves. */
@@ -105,11 +139,12 @@ export class Lanes {
   draw() { if (this.closed) return; this.wanted ||= requestAnimationFrame(() => { this.wanted = 0; if (this.root.isConnected) this.paint(); }); }
 
   paint() {
-    const {project, selected, time, loop} = this.state(), {side, width} = this, from = this.root.scrollLeft, to = from + width;
+    const {project, selected, time, loop, join, mode} = this.state(), {side, width} = this, from = this.root.scrollLeft, to = from + width;
     this.root.style.setProperty("--side", `${side}px`);
     this.inner.style.width = `${side + Math.max(width, this.x(lengthOf(project)) + width * 0.5)}px`;
     this.paintRuler(from, width, loop);
-    const seen = new Set(), shown = new Set();
+    const seen = new Set(), shown = new Set(), joins = new Set();
+    this.root.toggleAttribute("data-cutting", mode === "cut");
     let place = null;
     for (const track of project.tracks) {
       seen.add(track.id);
@@ -121,16 +156,31 @@ export class Lanes {
         this.rows.set(track.id, entry = {row, head, body, canvas});
       }
       if (place ? place.nextSibling !== entry.row : this.list.firstChild !== entry.row) this.list.insertBefore(entry.row, place ? place.nextSibling : this.list.firstChild);
-      place = entry.row;
+      place = entry.row; entry.row.style.height = `${HEIGHTS[track.kind]}px`;
       entry.row.toggleAttribute("data-off", Boolean(track.hidden)); entry.row.toggleAttribute("data-locked", Boolean(track.locked));
       if (entry.track !== track || entry.of !== project.tracks) { entry.track = track; entry.of = project.tracks; this.act.head(track, entry.head); }
       const clips = onTrack(project, track.id).filter((clip) => this.x(endOf(clip)) >= from - 20 && this.x(clip.start) <= to + 20);
       this.paintLane(entry, track, clips, from, width, selected);
-      for (const clip of clips) { shown.add(clip.id); this.place(entry.body, clip, selected.has(clip.id), from, to); }
+      for (const clip of clips) { shown.add(clip.id); this.place(entry.body, clip, selected.has(clip.id), from, to); if (clip.join) { joins.add(clip.id); this.placeJoin(entry.body, clip, join === clip.id); } }
     }
     for (const [id, {row}] of this.rows) if (!seen.has(id)) { row.remove(); this.rows.delete(id); }
     for (const [id, node] of this.nodes) if (!shown.has(id) && id !== this.dragging) { node.remove(); this.nodes.delete(id); }
+    for (const [id, node] of this.joins) if (!joins.has(id)) { node.remove(); this.joins.delete(id); }
     this.mark(time);
+  }
+
+  /** The sign of a transition on its cut. It is as wide as the transition is long. */
+  placeJoin(body, clip, on) {
+    let node = this.joins.get(clip.id);
+    if (!node) {
+      node = Object.assign(document.createElement("div"), {className: "tl-join", tabIndex: 0, innerHTML: `<i data-side="start"></i>${JOIN}<i data-side="end"></i>`});
+      node.dataset.join = clip.id; node.setAttribute("role", "button");
+      this.joins.set(clip.id, node);
+    }
+    if (node.parentNode !== body) body.append(node);
+    const name = this.label({source: {kind: "join", id: clip.join.id}}), width = Math.max(18, this.x(clip.join.length));
+    node.style.left = `${this.x(clip.start) - width / 2}px`; node.style.width = `${width}px`;
+    node.title = `${name} · ${(clip.join.length / RATE).toFixed(1)} s`; node.setAttribute("aria-label", node.title); node.setAttribute("aria-pressed", on);
   }
 
   place(body, clip, on, from, to) {
@@ -182,7 +232,11 @@ export class Lanes {
       draw.fillRect(a, 0, b - a, height);
       if (clip.source.kind === "pending") { /* nothing to show yet; the page moves a light over it */ }
       else if (sound) this.paintSound(draw, clip, left, a, b, height, hue);
-      else if (track.kind === "picture") this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
+      else if (track.kind === "picture") {
+        this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
+        // A video with its own sound has that along its lower edge.
+        if (clip.own) { draw.save(); draw.fillStyle = "rgba(12,13,16,.72)"; draw.fillRect(a, height - 16, b - a, 16); draw.translate(0, height - 16); this.paintSound(draw, {...clip, source: {...clip.source, kind: "audio"}}, left, a, b, 16, HUES.audio, 8); draw.restore(); }
+      }
       if (sound && lined(clip, selected.has(clip.id))) this.paintLevel(draw, clip, left, a, b);
       if (clip.keys) {
         draw.fillStyle = "#fff";
@@ -192,7 +246,13 @@ export class Lanes {
           draw.beginPath(); draw.moveTo(x, y - 4); draw.lineTo(x + 4, y); draw.lineTo(x, y + 4); draw.lineTo(x - 4, y); draw.fill();
         }
       }
-      if (clip.fadeIn || clip.fadeOut) {
+      if (!sound && (clip.fadeIn || clip.fadeOut)) {
+        // The movements in and out, as bars along the lower edge.
+        draw.fillStyle = "rgba(255,255,255,.85)";
+        if (clip.fadeIn) draw.fillRect(left, height - 3, this.x(clip.fadeIn), 3);
+        if (clip.fadeOut) draw.fillRect(right - this.x(clip.fadeOut), height - 3, this.x(clip.fadeOut), 3);
+      }
+      if (sound && (clip.fadeIn || clip.fadeOut)) {
         draw.fillStyle = "rgba(0,0,0,.5)";
         const rise = this.x(clip.fadeIn || 0), fall = this.x(clip.fadeOut || 0);
         draw.beginPath(); draw.moveTo(left, 0); draw.lineTo(left + rise, 0); draw.quadraticCurveTo(left + rise * 0.35, height * 0.2, left, height); draw.fill();
@@ -212,8 +272,8 @@ export class Lanes {
     for (const [time, value] of keys) { const x = left + this.x(time); if (x > a - 5 && x < b + 5) { draw.beginPath(); draw.arc(x, lineAt(value), 3.5, 0, 7); draw.fill(); } }
   }
 
-  paintSound(draw, clip, left, a, b, height, hue) {
-    const {data} = this.shape(clip.source, () => this.draw()), speed = clip.speed || 1, middle = height / 2 + 5, size = height / 2 - 7, level = Math.min(2, clip.volume ?? 1);
+  paintSound(draw, clip, left, a, b, height, hue, middle = height / 2 + 5) {
+    const {data} = this.shape(clip.source, () => this.draw()), speed = clip.speed || 1, size = height - middle - 2, level = Math.min(2, clip.volume ?? 1);
     draw.fillStyle = hue;
     draw.beginPath();
     for (let x = Math.floor(a); x < b; x++) {
@@ -288,7 +348,7 @@ export class Lanes {
   // ---- hands ----
 
   /** The nearest edge, else a section or beat of the song where there is room between them, else the time itself. */
-  caught(points, by, but) {
+  caught(points, by, but, aim = true) {
     const {project, snap, time, marks} = this.state();
     if (!snap || this.free) return by;
     const reach = REACH / this.zoom * RATE;
@@ -299,7 +359,7 @@ export class Lanes {
       // Between two beats there is always a place that holds neither.
       if (found.at === null && apart > 1.5 * reach) found = catchOn(points, by, beats, Math.min(reach, apart / 4));
     }
-    this.aim(found.at);
+    if (aim) this.aim(found.at);
     return found.by;
   }
 
@@ -307,7 +367,7 @@ export class Lanes {
   drag(event, moved, done = () => {}, along = true) {
     const {pointerId} = event, startX = event.clientX, startY = event.clientY, scrolled = this.root.scrollLeft;
     let far = false, last = event, timer;
-    const run = () => { this.free = last.altKey || last.ctrlKey || last.metaKey; if (far) moved((last.clientX - startX + this.root.scrollLeft - scrolled) / this.zoom * RATE, last); };
+    const run = () => { this.free = last.ctrlKey || last.metaKey; if (far) moved((last.clientX - startX + this.root.scrollLeft - scrolled) / this.zoom * RATE, last); };
     const on = (next) => { if (next.pointerId !== pointerId) return; last = next; far ||= Math.hypot(next.clientX - startX, next.clientY - startY) > 3; run(); };
     const off = (next) => {
       if (next.pointerId !== pointerId) return;
@@ -343,11 +403,14 @@ export class Lanes {
 
   press(event) {
     if (event.button) return;
-    const node = event.target.closest(".piece"), {project, selected, ripple = false} = this.state();
+    const node = event.target.closest(".piece"), {project, selected, magnet = false, linked = true, mode} = this.state();
+    const sign = event.target.closest(".tl-join");
+    if (sign) { this.pressJoin(event, sign.dataset.join, event.target.dataset.side); return; }
     if (event.target.closest(".tl-head")) { if (event.target.closest(".tl-name,.tl-grip")) this.lift(event); return; }
     if (!node) { this.sweep(event); return; }
     const id = node.dataset.clip, clip = clipOf(project, id);
     if (!clip) return;
+    if (mode === "cut") { event.preventDefault(); this.act.cut(id, Math.round(this.caught([0], this.timeAt(event.clientX), new Set(), false))); return; }
     node.focus({preventScroll: true});
     if (event.shiftKey || event.metaKey || event.ctrlKey) { const next = new Set(selected); if (!next.delete(id)) next.add(id); this.act.select(next); return; }
     if (!selected.has(id)) this.act.select(new Set([id]));
@@ -355,11 +418,13 @@ export class Lanes {
     event.preventDefault();
     this.dragging = id;
     const {side} = event.target.dataset, {fade} = event.target.dataset;
-    let next = null, gap = null;
+    let next = null, gap = null, twin = null;
+    const main = mainOf(project)?.id, close = (made, order) => magnet ? pack(project, made, {linked, order}) : made;
     const show = (made) => { next = made; this.act.change(made, false); };
     const end = (kept) => {
       this.dragging = null; this.sorting = false; this.showSlot(null);
       if (kept && gap) next = gap();
+      if (kept && twin) { this.act.change(project, false); twin(); return; }
       this.act.change(kept && next ? next : project, Boolean(kept && next));
     };
     const held = !side && !fade && this.under(event, clip), only = new Set([id]);
@@ -377,7 +442,7 @@ export class Lanes {
       }, end, false);
     } else if (side) {
       const pair = together(project, new Set([id])), edge = side === "start" ? clip.start : endOf(clip);
-      this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); show([...pair].reduce((made, one) => trim(made, one, side, to, {ripple}), project)); }, end);
+      this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); const loose = magnet && clip.track === main; show(close([...pair].reduce((made, one) => trim(made, one, side, to, {loose}), project))); }, end);
     } else if (fade) {
       const name = fade === "in" ? "fadeIn" : "fadeOut", was = clip[name] || 0;
       this.drag(event, (by) => { const length = Math.max(0, Math.min(clip.length, Math.round(was + (fade === "in" ? by : -by)))); show(setClips(project, new Set([id]), {[name]: length < RATE / 50 ? 0 : length})); }, end);
@@ -388,11 +453,27 @@ export class Lanes {
       this.sorting = true;
       this.drag(event, (by, last) => {
         const step = this.caught(points, by, moving), between = this.gapAt(last.clientY, clip), to = between ? null : this.trackAt(last.clientY);
+        // With Alt it is a copy that is put there.
+        twin = last.altKey ? () => this.act.copy(moving, step, to) : null;
         this.showSlot(between);
-        gap = between && (() => move(project, moving, step, {lead: id, at: between.at}));
-        show(move(project, moving, step, {lead: id, ...to && to !== clip.track && {to}}));
+        gap = between && (() => close(move(project, moving, step, {lead: id, at: between.at})));
+        const pictures = new Set(project.clips.filter((one) => moving.has(one.id) && trackOf(project, one.track).kind === "picture").map((one) => one.id)), onMain = magnet && !between && trackOf(project, clip.track).kind === "picture" && (to || clip.track) === main;
+        // On the main track the others make room for it, and it lies at a cut.
+        if (onMain && [...pictures].every((one) => one === id || clipOf(project, one).track === main)) { show(insert(project, pictures, this.timeAt(last.clientX), {linked})); return; }
+        show(close(move(project, moving, step, {lead: id, ...to && to !== clip.track && {to}})));
       }, end);
     }
+  }
+
+  /** A transition is chosen with a click, and longer or shorter with a drag at its sides. */
+  pressJoin(event, id, side) {
+    const {project} = this.state(), clip = clipOf(project, id);
+    event.preventDefault();
+    this.act.join(id);
+    if (!side || trackOf(project, clip.track).locked) return;
+    const before = onTrack(project, clip.track).findLast((one) => endOf(one) === clip.start), room = joinRoom(before, clip);
+    let next = null;
+    this.drag(event, (by) => { next = setJoin(project, new Set([id]), {length: Math.max(SHORTEST * 2, Math.min(room, Math.round(clip.join.length + 2 * (side === "start" ? -by : by))))}); this.act.change(next, false); }, (kept) => this.act.change(kept && next ? next : project, Boolean(kept && next)), false);
   }
 
   /** Carry a track by its name to another place among the others. */
@@ -421,6 +502,8 @@ export class Lanes {
 
   /** Arrow keys on a clip: move it by a frame, with Shift by a second; with Alt change its end. */
   key(event) {
+    const sign = event.target.closest?.(".tl-join");
+    if (sign && ["Enter", " "].includes(event.key)) { event.preventDefault(); event.stopPropagation(); this.act.join(sign.dataset.join); return; }
     const id = event.target.closest?.(".piece")?.dataset.clip, {project} = this.state(), head = event.target.closest?.(".tl-name");
     if (head && event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
       const track = head.closest(".tl").dataset.track;

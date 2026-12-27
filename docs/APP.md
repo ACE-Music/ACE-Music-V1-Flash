@@ -431,33 +431,46 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 
 <p align="center"><img src="images/editor.jpg" width="900" alt="The editor: a title over a theme, with the vocals and the instrumental of the song on tracks of their own"></p>
 
-1. Put things on the timeline. On the left, **Songs** has your library, **Files** takes your own videos, pictures and sounds, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click puts one at the playhead; you can also drag it to its place.
-2. Arrange them. Drag a clip to move it and its ends to trim it. The round handles fade it in and out. Clips catch on each other and on the beats; hold Alt to switch that off.
-3. Select a clip to change it on the right: volume, speed, tone, position and size, color, and how it appears. In a video, **Separate from its sound** gives you the sound as a clip of its own.
+1. Put things on the timeline. On the left, **Media** takes your own videos, pictures and sounds, **Audio** has your library, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click plays a thing in the player. Drag it to its place, or press **+** on it to put it at the playhead.
+2. Arrange them. The first video track is the main track: its clips lie one after another without gaps, and a clip dragged elsewhere makes the others move over. Drag the ends of a clip to trim it. Clips catch on each other, on markers and on the beats; hold ⌘ or Ctrl to switch that off.
+3. Select a clip to change it on the right, under **Video**, **Audio**, **Speed**, **Animation** and **Adjust**. A video keeps its sound; **Extract audio** in its right-click menu makes it a clip of its own.
 4. Select nothing to set the picture's shape (16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9), its background color, the frames per second and the master volume. Select the name of a track for its volume, pan, tone, compression and reverb.
-5. **Export** writes an MP4 at 720p, 1080p or 4K, a WAV of the sound alone, or puts the sound into your library as a **New song**. With **Loop** on, it can write just that part.
+5. **Export** writes an MP4 at 720p, 1080p or 4K, a WAV of the sound alone, or puts the sound into your library as a **New song**. With a range selected (I and O), it can write just that part.
 
 | Key | What it does |
 | --- | --- |
 | Space | Play or pause |
-| S | Cut at the playhead |
-| Q / W | Drop what is before or after the playhead |
-| Delete | Remove; with Shift, close the gap |
-| ← → | One frame; with Shift, 5 seconds |
-| J / K / L | Back a second, play or pause, on a second |
-| ↑ ↓ | To the cut or marker before or after |
-| D | Duplicate |
+| ⌘B or Ctrl+B | Split at the playhead; with Shift, on all tracks |
+| Q / W | Delete what is left or right of the playhead |
+| Delete | Remove; on the main track the gap closes |
+| A / B | Select / split mode |
+| ← → | One frame; with Shift, a large step |
+| ↑ ↓ | To the cut before or after |
+| J / K / L | Play backward, stop, play forward |
+| ⌘C, ⌘X, ⌘V | Copy, cut, paste; with Shift, ⌘C and ⌘V copy a look |
+| ⌘G | Group; with Shift, ungroup |
+| ⌘⇧S | Extract or restore the audio |
 | V | Turn a clip off or on |
 | M | Marker |
-| R | Ripple |
-| O / N | Loop / snapping |
-| F | Full screen |
+| I / O | Start and end of a range |
+| P / N / S | Main track magnet / snapping / preview axis |
 | ⌘Z or Ctrl+Z | Undo |
+
+These are the shortcuts of CapCut. The keyboard button at the top shows all of them and switches to the set named after Premiere Pro. On Windows and Linux, Ctrl takes the place of ⌘.
+
+### Transitions
+
+1. Put two clips next to each other on the same track, or split one with ⌘B.
+2. Open **Transitions** on the left. Rest the pointer on one to see it, then drag it onto the cut, or press **+** to put it on the cut nearest to the playhead.
+3. A badge on the cut shows it. Drag its sides to change how long it takes, or select it to set the **Duration** on the right, press **Apply to all** or delete it.
+
+There are 19: dissolves and fades, camera moves, slides and wipes, and glitches. How a single clip comes, goes and moves in between is under **Animation**. In a transition, the sound of the two videos fades over as well.
 
 ### Cut and arrange
 
-- **Ripple** makes what follows move along when you trim or remove a clip.
-- Right-click a clip to **Freeze frame**, **Replace the file**, turn it off without removing it, or copy its look to other clips.
+- **Main track magnet** keeps the main track without gaps, and **Linkage** moves texts and sounds along with the clip they lie over. Both are switches at the right of the toolbar.
+- **Reverse**, **Mirror**, **Rotate**, **Crop** and **Freeze** are in the toolbar. A freeze frame takes three seconds.
+- Right-click a clip to **Replace** its file, group it, extract its audio, turn it off without removing it, or copy its look to other clips.
 - **Marker** keeps a place on the ruler. Drag it, name it on the right, and clips catch on it.
 - Drag the line on a selected sound to change its volume; a double click adds a point to it.
 - Drag the diamonds of a clip to move its keyframes. Right-click one to choose how the value goes on: smooth, even, slow start, slow end or hold.
@@ -476,7 +489,7 @@ A higher track lies over a lower one: pictures, videos, texts and effects in any
 
 ### Make clips on the timeline
 
-The **Make** tab asks a model for speech, a sound, music, a picture or a video, and puts the result on the timeline. Choose the **Model** at the top: those on this computer, or an online one with your own API key.
+The **AI** tab asks a model for speech, a sound, music, a picture or a video, and puts the result on the timeline. Choose the **Model** at the top: those on this computer, or an online one with your own API key.
 
 - **Add a part** makes several at once. A video can **Go on from the last part**, so that people and places stay alike.
 - You can go on editing while it works. The clip has its place already.
