@@ -2,7 +2,7 @@
 // lies there at once as a clip that can be moved, and the service puts the finished thing into it.
 // A clip that was made keeps its words, so that it can be made again, and its earlier tries.
 import {language, serverText, t} from "/i18n.js";
-import {chooseModel} from "/project-models.js";
+import {chooseModel, licenseLink} from "/project-models.js";
 import {size} from "/pictures.js";
 import {RATE, clipOf, endOf, swap, trackOf} from "/project-edit.js";
 
@@ -180,8 +180,8 @@ export class Maker {
       get.hidden = mine; get.disabled = busy; bar.hidden = stop.hidden = !mine;
       bar.value = mine && install.bytes ? install.bytes_done / install.bytes : 0;
       hint.classList.toggle("project-fault", install?.status === "failed" && install.model === model.id);
-      hint.textContent = mine ? install.checking ? t("pictures.checking", {name: model.name}) : t("pictures.fetching", {name: model.name, done: size(install.bytes_done), size: size(install.bytes)})
-        : install?.status === "failed" && install.model === model.id ? serverText(install.error) : kind === "video" && slow ? t("clips.model.slow") : model.license || "";
+      hint.replaceChildren(mine ? install.checking ? t("pictures.checking", {name: model.name}) : t("pictures.fetching", {name: model.name, done: size(install.bytes_done), size: size(install.bytes)})
+        : install?.status === "failed" && install.model === model.id ? serverText(install.error) : kind === "video" && slow ? t("clips.model.slow") : licenseLink(model));
     };
     this.loading();
     box.append(hint, get, bar, stop);

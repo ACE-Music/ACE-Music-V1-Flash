@@ -16,6 +16,9 @@ export function families(list) {
   return [...found.values()].map((family) => family.items.length > 1 ? family : {...family, title: family.items[0].name});
 }
 
+/** Where the license of a model is read: the program does not retell it. */
+export const licenseLink = ({license, page}) => license && page ? el("a", {className: "project-license", href: page, target: "_blank", rel: "noreferrer", title: license, textContent: `${t("project.license")} ↗`}) : "";
+
 /** The families in which every word that is looked for occurs. */
 export function matching(list, wanted) {
   const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
@@ -23,7 +26,7 @@ export function matching(list, wanted) {
 }
 
 /**
- * Ask for one of `list`: `{id, name, title?, variant?, family?, group, description?, license?, terms?, usable, state?}`.
+ * Ask for one of `list`: `{id, name, title?, variant?, family?, group, description?, license?, page?, usable, state?}`.
  * `state` is what stands beside it, `more` leads to further models. Answers with an id, or with nothing.
  */
 export function chooseModel({root, title, list, current, more, language}) {
@@ -33,11 +36,11 @@ export function chooseModel({root, title, list, current, more, language}) {
     const done = (id) => { resolve(id); dialog.close(); };
     const row = ({title: name, items}) => {
       const chosen = items.find(({id}) => id === current), first = chosen || items[0], node = el("div", {className: "project-model"});
-      const about = [first.description && (globalThis.pictureDescription?.(first.description, language) || first.description), first.license].filter(Boolean).join(" · ");
+      const about = first.description && (globalThis.pictureDescription?.(first.description, language) || first.description);
       node.toggleAttribute("data-on", Boolean(chosen));
       node.append(el("button", {type: "button", className: "project-model-main", onclick: () => done(first.id)},
-        el("span", {}, el("b", {textContent: name, dir: "auto"}), about && el("small", {textContent: about, dir: "auto"}), first.terms && el("small", {className: "terms", textContent: t(`pictures.terms.${first.terms}`)})),
-        items.length === 1 && el("em", {textContent: chosen ? t("project.models.used") : first.state || ""})));
+        el("span", {}, el("b", {textContent: name, dir: "auto"}), about && el("small", {textContent: about, title: about, dir: "auto"})),
+        items.length === 1 && el("em", {textContent: chosen ? t("project.models.used") : first.state || ""})), licenseLink(first));
       if (items.length > 1) node.append(el("div", {className: "project-model-sizes"}, ...items.map(({id, variant, state}) => el("button", {type: "button", ariaPressed: id === current, onclick: () => done(id)}, el("b", {textContent: variant}), ` ${state || "✓"}`))));
       return node;
     };

@@ -1004,10 +1004,6 @@ function showModels(preferred) {
       else fact(list, name, ...found(present, usable));
     }
   }
-  // Said before the download, not after it.
-  for (const { name, terms } of drawing.map(id => onboarding.pictures.models[id])) {
-    if (terms) note(notes, `${name} · ${t('models.terms.' + terms)}`);
-  }
   $('begin').disabled = downloading || !ready;
   showNextAction();
   if (!playableModels().length) {
