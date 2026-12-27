@@ -20,7 +20,7 @@ export const LOOK = {x: 0, y: 0, scale: 1, angle: 0, opacity: 1};
 export function layersAt(project, time) {
   const layers = [], tracks = project.tracks.filter(({kind, hidden}) => kind !== "sound" && !hidden);
   for (const track of tracks.reverse()) {
-    const row = onTrack(project, track.id).filter(({source}) => source.kind !== "pending"), i = row.findIndex((clip) => clip.start <= time && time < endOf(clip));
+    const row = onTrack(project, track.id).filter(({source, off}) => !off && source.kind !== "pending"), i = row.findIndex((clip) => clip.start <= time && time < endOf(clip));
     if (i < 0) continue;
     const clip = row[i], at = time - clip.start, before = row[i - 1], joined = track.kind !== "effect" && before && endOf(before) === clip.start && at < (clip.fadeIn || 0);
     let shown = clip.fadeIn && at < clip.fadeIn ? at / clip.fadeIn : 1;
@@ -359,6 +359,8 @@ export class Screen {
     this.exactFrames = exact;
     if (!exact) this.files.tend(project, time, playing, layers);
     gl.viewport(0, 0, frame.width, frame.height);
+    const ground = parseInt((project.background || "#000000").slice(1), 16);
+    gl.clearColor((ground >> 16) / 255, (ground >> 8 & 255) / 255, (ground & 255) / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     let whole = true;
     this.boxes = [];

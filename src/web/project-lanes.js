@@ -1,7 +1,7 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, catchOn, clipOf, edges, endOf, lengthOf, move, moveTrack, onTrack, setClips, span, together, trackOf, trim} from "/project-edit.js";
+import {RATE, catchOn, clipOf, edges, endOf, lengthOf, marksOf, move, moveKeys, moveTrack, onTrack, setClips, setKeys, setMarks, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
@@ -13,10 +13,19 @@ const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image",
 export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
 export const clock = (samples, parts = 1) => { const seconds = Math.max(0, samples) / RATE; return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
 
+/** The middle of a volume slider is full level, its end twice that; the line on a sound is as high as its slider is far. */
+export const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
+const TOP = 5, HIGH = HEIGHTS.sound - 6 - 2 * TOP, NEAR = 6;
+const lineAt = (value) => TOP + (1 - Math.min(1, toSlider(value))) * HIGH, levelAt = (y) => Math.round(fromSlider(Math.max(0, Math.min(1, 1 - (y - TOP) / HIGH))) * 1000) / 1000;
+/** The times of a clip's keys that are drawn along its lower edge; those of loudness lie on its line. */
+const keyTimes = (clip, sound) => [...new Set(Object.entries(clip.keys || {}).flatMap(([name, list]) => sound && name === "volume" ? [] : list.map(([at]) => at)))];
+/** Whether the line of a sound's loudness is there to be pulled. */
+const lined = (clip, on) => on || Boolean(clip.keys?.volume?.length) || (clip.volume ?? 1) !== 1;
+
 export class Lanes {
   /**
-   * `state()` gives {project, selected, time, loop, snap, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
-   * seek(time), loop(range), head(track, element), corner(element), menu(event, clip, track) and drop(event, time, track). `label(clip)` names a
+   * `state()` gives {project, selected, time, loop, snap, ripple, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
+   * seek(time), loop(range), head(track, element), corner(element), menu(event, clip, track, key), flag(event, mark) and drop(event, time, track). `label(clip)` names a
    * clip, `shape(source)` gives its sound and `strip(clip)` its pictures.
    */
   constructor(root, {state, act, label, shape, strip}) {
@@ -28,8 +37,14 @@ export class Lanes {
       const clip = event.target.closest(".piece")?.dataset.clip, track = event.target.closest(".tl")?.dataset.track;
       if (!track || event.target.closest("input")) return;
       event.preventDefault();
-      act.menu(event, clip, track);
+      act.menu(event, clip, track, clip && this.under(event, clipOf(this.state().project, clip))?.at);
     };
+    this.list.ondblclick = (event) => this.twice(event);
+    this.list.addEventListener("pointermove", (event) => {
+      const node = event.target.closest(".piece"), clip = node && !event.buttons && clipOf(this.state().project, node.dataset.clip);
+      if (clip) node.style.cursor = {key: "ew-resize", dot: "move", line: "ns-resize"}[!event.target.dataset.side && !event.target.dataset.fade && this.under(event, clip)?.what] || "";
+    });
+    this.ruler.oncontextmenu = (event) => { const mark = this.flagAt(event); if (mark) { event.preventDefault(); act.flag(event, mark); } };
     root.addEventListener("scroll", () => this.draw(), {passive: true});
     root.addEventListener("wheel", (event) => {
       if (!event.ctrlKey && !event.metaKey) return;
@@ -110,7 +125,7 @@ export class Lanes {
       entry.row.toggleAttribute("data-off", Boolean(track.hidden)); entry.row.toggleAttribute("data-locked", Boolean(track.locked));
       if (entry.track !== track || entry.of !== project.tracks) { entry.track = track; entry.of = project.tracks; this.act.head(track, entry.head); }
       const clips = onTrack(project, track.id).filter((clip) => this.x(endOf(clip)) >= from - 20 && this.x(clip.start) <= to + 20);
-      this.paintLane(entry, track, clips, from, width);
+      this.paintLane(entry, track, clips, from, width, selected);
       for (const clip of clips) { shown.add(clip.id); this.place(entry.body, clip, selected.has(clip.id), from, to); }
     }
     for (const [id, {row}] of this.rows) if (!seen.has(id)) { row.remove(); this.rows.delete(id); }
@@ -131,7 +146,7 @@ export class Lanes {
       node.key = key; node.clip = clip;
       const name = this.label(clip);
       node.style.cssText = `left:${left}px;width:${width}px;--hue:${hueOf(clip)}`;
-      node.dataset.kind = clip.source.kind;
+      node.dataset.kind = clip.source.kind; node.toggleAttribute("data-off", Boolean(clip.off));
       node.setAttribute("aria-pressed", on);
       node.setAttribute("aria-label", `${name}, ${clock(clip.start)} – ${clock(endOf(clip))}`);
       node.classList.toggle("small", width < 26);
@@ -154,22 +169,24 @@ export class Lanes {
     return draw;
   }
 
-  paintLane({canvas}, track, clips, from, width) {
+  paintLane({canvas}, track, clips, from, width, selected) {
     const height = HEIGHTS[track.kind] - 6, draw = this.canvasOf(canvas, width, height);
     canvas.style.left = `${this.side}px`;
     for (const clip of clips) {
       const left = this.x(clip.start) - from, right = this.x(endOf(clip)) - from, a = Math.max(0, left), b = Math.min(width, right);
       draw.save();
       draw.beginPath(); draw.roundRect(left, 0, Math.max(3, right - left), height, Math.min(8, (right - left) / 3)); draw.clip();
-      const hue = hueOf(clip);
+      const hue = hueOf(clip), sound = track.kind === "sound";
+      if (clip.off) draw.globalAlpha = 0.3;
       draw.fillStyle = `color-mix(in srgb, ${hue} 24%, #101114)`;
       draw.fillRect(a, 0, b - a, height);
       if (clip.source.kind === "pending") { /* nothing to show yet; the page moves a light over it */ }
-      else if (track.kind === "sound") this.paintSound(draw, clip, left, a, b, height, hue);
+      else if (sound) this.paintSound(draw, clip, left, a, b, height, hue);
       else if (track.kind === "picture") this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
+      if (sound && lined(clip, selected.has(clip.id))) this.paintLevel(draw, clip, left, a, b);
       if (clip.keys) {
         draw.fillStyle = "#fff";
-        for (const time of new Set(Object.values(clip.keys).flatMap((list) => list.map(([at]) => at)))) {
+        for (const time of keyTimes(clip, sound)) {
           const x = left + this.x(time), y = height - 7;
           if (time < 0 || time > clip.length || x < a - 5 || x > b + 5) continue;
           draw.beginPath(); draw.moveTo(x, y - 4); draw.lineTo(x + 4, y); draw.lineTo(x, y + 4); draw.lineTo(x - 4, y); draw.fill();
@@ -183,6 +200,16 @@ export class Lanes {
       }
       draw.restore();
     }
+  }
+
+  /** How loud a sound is, as a line over it, with a point for each key. */
+  paintLevel(draw, clip, left, a, b) {
+    const keys = clip.keys?.volume || [], y = (x) => lineAt(valueAt(clip, "volume", (x - left) / this.zoom * RATE, 1));
+    draw.strokeStyle = "#fff"; draw.lineWidth = 1.25; draw.beginPath(); draw.moveTo(a, y(a));
+    if (keys.length) for (let x = a; x < b; x += 2) draw.lineTo(x, y(x));
+    draw.lineTo(b, y(b)); draw.stroke();
+    draw.fillStyle = "#fff";
+    for (const [time, value] of keys) { const x = left + this.x(time); if (x > a - 5 && x < b + 5) { draw.beginPath(); draw.arc(x, lineAt(value), 3.5, 0, 7); draw.fill(); } }
   }
 
   paintSound(draw, clip, left, a, b, height, hue) {
@@ -212,7 +239,50 @@ export class Lanes {
       draw.fillRect(x, whole ? 17 : 21, 1, whole ? 9 : 5);
       if (whole) draw.fillText(clock(n * fine * RATE, step < 1 ? 1 : 0), x + 4, 10);
     }
+    // The beats of the songs, where there is room between them.
+    const {project, marks} = this.state(), {beats = [], sections = []} = marks?.(new Set()) || {}, apart = beats.length > 1 ? this.x((beats.at(-1) - beats[0]) / (beats.length - 1)) : 0;
+    draw.fillStyle = "#7c9cff"; draw.globalAlpha = 0.7;
+    if (apart > 7) for (const time of beats) { const x = this.x(time) - from; if (x >= 0 && x <= width) draw.fillRect(x, 23, 1, 3); }
     draw.globalAlpha = 1;
+    for (const time of sections) { const x = this.x(time) - from; if (x >= 0 && x <= width) draw.fillRect(x - 0.5, 19, 2, 7); }
+    for (const {time, name} of marksOf(project)) {
+      const x = this.x(time) - from;
+      if (x < -200 || x > width) continue;
+      draw.fillStyle = "#ff8f3f"; draw.beginPath(); draw.moveTo(x - 5, 1); draw.lineTo(x + 5, 1); draw.lineTo(x + 5, 8); draw.lineTo(x, 14); draw.lineTo(x - 5, 8); draw.fill(); draw.fillRect(x - 0.5, 12, 1, 14);
+      if (!name) continue;
+      draw.font = '600 10.5px "Avenir Next","Segoe UI",sans-serif';
+      const text = name.length > 28 ? `${name.slice(0, 27)}…` : name, wide = draw.measureText(text).width;
+      draw.fillStyle = "#101010"; draw.fillRect(x + 7, 1, wide + 6, 14); draw.fillStyle = "#ffb27d"; draw.fillText(text, x + 10, 8.5);
+    }
+  }
+
+  /** The mark of the ruler under the pointer. */
+  flagAt(event) {
+    const {top} = this.ruler.getBoundingClientRect(), at = this.timeAt(event.clientX), near = 7 / this.zoom * RATE;
+    return event.clientY - top > 16 ? null : marksOf(this.state().project).filter(({time}) => Math.abs(time - at) <= near).sort((a, b) => Math.abs(a.time - at) - Math.abs(b.time - at))[0] || null;
+  }
+
+  /** What of a clip is under the pointer: a key along its edge, a point of its loudness, or the line of it. */
+  under(event, clip) {
+    if (!clip) return null;
+    const {project, selected} = this.state(), {kind} = trackOf(project, clip.track), sound = kind === "sound", {top} = this.rows.get(clip.track).body.getBoundingClientRect(), y = event.clientY - top - 3, at = this.timeAt(event.clientX) - clip.start, near = NEAR / this.zoom * RATE;
+    const closest = (times) => times.filter((time) => Math.abs(time - at) <= near).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
+    if (sound && lined(clip, selected.has(clip.id))) {
+      const dot = closest((clip.keys?.volume || []).filter(([, value]) => Math.abs(lineAt(value) - y) <= NEAR + 2).map(([time]) => time));
+      if (dot !== undefined) return {what: "dot", at: dot};
+      if (Math.abs(lineAt(valueAt(clip, "volume", at, 1)) - y) <= 4 && clip.source.kind !== "pending") return {what: "line", y};
+    }
+    const key = Math.abs(y - (HEIGHTS[kind] - 13)) <= NEAR ? closest(keyTimes(clip, sound)) : undefined;
+    return key === undefined ? null : {what: "key", at: key};
+  }
+
+  /** Two clicks put a point on the line of a sound's loudness, or take one away. */
+  twice(event) {
+    const node = event.target.closest(".piece"), {project} = this.state(), clip = node && clipOf(project, node.dataset.clip);
+    if (!clip || trackOf(project, clip.track).kind !== "sound" || trackOf(project, clip.track).locked) return;
+    const found = this.under(event, clip), at = this.timeAt(event.clientX) - clip.start;
+    if (found?.what === "dot") this.act.change(setKeys(project, clip.id, (list) => list.filter(([time]) => time !== found.at), ["volume"]), true);
+    if (found?.what === "line") this.act.change(setKeys(project, clip.id, (list) => [...list, [at, valueAt(clip, "volume", at, 1)]], ["volume"]), true);
   }
 
   // ---- hands ----
@@ -259,7 +329,13 @@ export class Lanes {
 
   scrub(event) {
     if (event.button) return;
-    const start = this.timeAt(event.clientX);
+    const start = this.timeAt(event.clientX), flag = this.flagAt(event);
+    if (flag) {
+      const {project} = this.state();
+      let next = null;
+      this.drag(event, (by) => { const time = Math.max(0, flag.time + this.caught([flag.time], by, new Set())); next = setMarks(project, marksOf(project).map((mark) => mark.id === flag.id ? {...mark, time: Math.round(time)} : mark)); this.act.change(next, false); }, (kept) => { this.act.change(kept && next ? next : project, Boolean(kept && next)); if (!kept) this.act.seek(flag.time); });
+      return;
+    }
     if (event.shiftKey) { this.drag(event, (by) => { const end = Math.max(0, start + by); this.act.loop({from: Math.round(Math.min(start, end)), to: Math.round(Math.max(start, end))}, false); }, (moved) => this.act.loop(moved ? this.state().loop : null, true)); return; }
     this.act.seek(start);
     this.drag(event, (_, last) => this.act.seek(this.timeAt(last.clientX)));
@@ -267,7 +343,7 @@ export class Lanes {
 
   press(event) {
     if (event.button) return;
-    const node = event.target.closest(".piece"), {project, selected} = this.state();
+    const node = event.target.closest(".piece"), {project, selected, ripple = false} = this.state();
     if (event.target.closest(".tl-head")) { if (event.target.closest(".tl-name,.tl-grip")) this.lift(event); return; }
     if (!node) { this.sweep(event); return; }
     const id = node.dataset.clip, clip = clipOf(project, id);
@@ -286,9 +362,22 @@ export class Lanes {
       if (kept && gap) next = gap();
       this.act.change(kept && next ? next : project, Boolean(kept && next));
     };
-    if (side) {
+    const held = !side && !fade && this.under(event, clip), only = new Set([id]);
+    if (held?.what === "key") {
+      this.drag(event, (by) => { const to = this.caught([clip.start + held.at], by, new Set()); show(moveKeys(project, id, held.at, held.at + to, Object.keys(clip.keys).filter((name) => name !== "volume" || trackOf(project, clip.track).kind !== "sound"))); }, (kept) => { end(kept); if (!kept) this.act.seek(clip.start + held.at); });
+    } else if (held?.what === "dot") {
+      const {top} = this.rows.get(clip.track).body.getBoundingClientRect();
+      this.drag(event, (by, last) => show(setKeys(moveKeys(project, id, held.at, held.at + by, ["volume"]), id, (list) => list.map((key) => key[0] === Math.max(0, Math.min(clip.length, Math.round(held.at + by))) ? [key[0], levelAt(last.clientY - top - 3), ...key.slice(2)] : key), ["volume"])), end, false);
+    } else if (held?.what === "line") {
+      const {top} = this.rows.get(clip.track).body.getBoundingClientRect(), keys = clip.keys?.volume;
+      this.drag(event, (_, last) => {
+        const y = last.clientY - top - 3;
+        if (!keys) { const value = levelAt(y); show(setClips(project, only, {volume: Math.abs(value - 1) < 0.04 ? 1 : value})); }
+        else show(setKeys(project, id, (list) => list.map(([time, value, ...more]) => [time, levelAt(lineAt(value) + y - held.y), ...more]), ["volume"]));
+      }, end, false);
+    } else if (side) {
       const pair = together(project, new Set([id])), edge = side === "start" ? clip.start : endOf(clip);
-      this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); show([...pair].reduce((made, one) => trim(made, one, side, to), project)); }, end);
+      this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); show([...pair].reduce((made, one) => trim(made, one, side, to, {ripple}), project)); }, end);
     } else if (fade) {
       const name = fade === "in" ? "fadeIn" : "fadeOut", was = clip[name] || 0;
       this.drag(event, (by) => { const length = Math.max(0, Math.min(clip.length, Math.round(was + (fade === "in" ? by : -by)))); show(setClips(project, new Set([id]), {[name]: length < RATE / 50 ? 0 : length})); }, end);

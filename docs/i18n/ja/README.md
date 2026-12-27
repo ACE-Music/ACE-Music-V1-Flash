@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="スタジオ：ステムに分けた曲が 1 本のタイムラインに並び、下のピアノロールにベースの音符が開いている" width="32%"></a>
+  <a href="docs/APP.md#the-studio"><img src="../../images/editor-stems.jpg" alt="編集画面で分離した曲。上に映像、各ステムがそれぞれのトラックに並び、下にボーカルの音符と歌詞がある" width="32%"></a>
   <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：ディスクを選んで始め、City Pop とサックスを加えると、次の曲に反映される" width="32%"></a>
   <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="1 本のミュージックビデオに含まれる場面。どれも曲そのものをもとに描かれている" width="32%"></a>
 </p>

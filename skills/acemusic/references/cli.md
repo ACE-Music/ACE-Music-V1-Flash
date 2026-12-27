@@ -528,7 +528,7 @@ Options:
       --cancel           Cancel this song's running separation
   -h, --help             Print help
 
-Stems are kept with the song and open in the Studio page. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output.
+Stems are kept with the song and open in the editor. Saved stems keep the song's loudness, so they add up to the exported song. Each model's license applies to its output.
 ```
 
 ## picture
@@ -611,7 +611,7 @@ Options:
   -q, --quiet                Suppress progress on stderr
       --name <name>          new: name of the project
       --song <song>          new: begin with this library song
-      --shape <shape>        new: shape of the picture [possible values: 16:9, 9:16, 1:1]
+      --shape <shape>        new: shape of the picture [possible values: 16:9, 9:16, 1:1, 4:5, 3:4, 4:3, 21:9]
       --by <by>              Who makes the change. Give each agent its own name [default: cli]
       --note <note>          edit: what the change is for, in a few words
       --doing <doing>        edit, join: what this agent works on, shown to the others

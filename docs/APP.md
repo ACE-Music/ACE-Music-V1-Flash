@@ -318,47 +318,32 @@ A song that was generated with a score is covered directly. Any other song has t
 
 ## The Studio
 
-The Studio splits a song into stems (vocals, drums, bass and others), lets you listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
+The Studio is the part of [the editor](#the-editor) that works on the stems of a song (vocals, drums, bass and others): listen to them, transcribe them to MIDI, sing the vocal in another voice or with new words, and save the result as a new song. It works for every song in the library, generated or uploaded, once it has finished.
 
-<p align="center"><img src="images/studio-page.png" width="900" alt="The Studio: the song and its drums and bass stems on one timeline, with the bass track's notes open in the piano roll below"></p>
+<p align="center"><img src="images/editor-stems.jpg" width="900" alt="The editor with a song taken apart: its picture above, the stems on tracks of their own, and the notes and words of the vocal below"></p>
 
 1. Install a separation model: in the desktop app's Setup, choose **Stems** in the **Model library** (**To MIDI**, **Voice change**, **Singing synthesis** and **Speech to text** list the other Studio models); from a checkout, see [Stem separation](AUDIOCPP.md#stem-separation) and [Studio tools](AUDIOCPP.md#studio-tools). Each model shows its license, and the license applies to what it makes.
 2. In **Current song**, click **Stems**. Choose a **Separation model** and click **Separate**. HTDemucs is chosen first, then BS-RoFormer. HTDemucs takes about 8 s for a three-minute song on an M5 Max. DeFormer gives 12 stems (guitars, keys, strings, wind and more) but is slow on a Mac: on the same M5 Max it works through about one second of audio every 7.3 s, some 22 minutes for that song, and DeFormer-S about 9 minutes (3.1 s per second). It is meant for a GPU, and the model list marks it slow with its estimate for the song. The stems are kept with the song as Opus, so the next visit opens them at once. While a model works, a bar at the bottom counts the chunks it has finished and, after a few, estimates the time left. The estimate only counts down; a step the model cannot count, or one whose count has stopped moving, shows the time so far instead.
+3. The stems then lie on tracks of their own under the song, which stays there turned off. Your work is kept as a project: **Stems** opens the same one the next time.
 
-<details>
-<summary>GIF · Separate a song with HTDemucs, then solo, mute and compare with the original (25 s)</summary>
-
-<p align="center"><img src="images/studio-separate.gif" alt="Separate a song with HTDemucs, then solo, mute and compare with the original" width="100%"></p>
-
-</details>
-
-Each track has a row on one timeline, with its waveform and the song's sections marked above (sections with the same letter sound alike).
+Select the song or a stem to see on the right what can be done with it.
 
 | Control | What it does |
 | --- | --- |
-| **Original** / **Stems mix** | Plays the song itself, or the stems mixed at their volumes, leaving out muted ones. Switching keeps playing at the same place. |
-| **S** / **M** | Solo and mute |
-| **Audio** / **MIDI** | What the track plays: its recording, or its notes on an instrument that suits it (a voice for vocals, a kit for drums, bass, guitar, piano, keys or a pad). **MIDI** appears once the track has notes, and choosing it switches to **Stems mix**. |
-| Slider | The track's volume |
-| **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC, Opus or Ogg Vorbis) |
-| **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Transcribe lyrics**, **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
-| A track's row | Opens its piano roll under the timeline (see below) |
-| **Editor** | Goes on with the mix you hear in [the editor](#the-editor), each stem on its own track |
-| **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |
-| **Save as a new version** | Mixes what you hear into a new library song. Tracks set to MIDI are rendered with their instrument. The other saves mix the recordings on the service. |
+| **Listen to**: **Original** / **Stems mix** | Plays the song itself, or its stems as you mixed them, from the same place |
+| **S** / **M** and the slider | Solo, mute and volume, beside the name of each track |
+| Mixer button over the timeline | Opens a strip for each sound track, with fader, pan and level, and one for the whole mix |
+| **Edit notes** | Opens the piano roll under the timeline (see below) |
+| **Transcribe lyrics** | Opens the words of the vocal beside its notes |
+| **Change the voice…** / **Replace with synthesized singing…** | See [Change or clone a voice](#change-or-clone-a-voice) |
+| **Download** | Saves the stem in the song's download format (FLAC, MP3, WAV, AAC, Opus or Ogg Vorbis) |
+| **Export** | **WAV** saves the mix as a file, **New song** puts it into your library |
 
-A track with notes shows them in a thin lane under its waveform, never on top of it.
+Stems are cut, moved, faded and changed like any other clip.
 
 ### The piano roll
 
-<details>
-<summary>GIF · Transcribe the bass to MIDI, move a note, add one, save and play it as MIDI (24 s)</summary>
-
-<p align="center"><img src="images/studio-midi.gif" alt="Transcribe the bass to MIDI, move a note, add one, save and play it as MIDI" width="100%"></p>
-
-</details>
-
-Clicking a track opens its notes in a piano roll at the bottom of the Studio; drag its top edge to make it taller. Drums get one row per drum (kick, snare, hi-hat and so on) instead of a keyboard. When a transcription found several instruments, buttons by the title choose which one to edit.
+**Edit notes** opens the notes of a stem in a piano roll under the timeline; drag its top edge to make it taller. Drums get one row per drum (kick, snare, hi-hat and so on) instead of a keyboard. When a transcription found several instruments, buttons by the title choose which one to edit.
 
 | Do this | To |
 | --- | --- |
@@ -374,7 +359,9 @@ Clicking a track opens its notes in a piano roll at the bottom of the Studio; dr
 
 **Save notes** keeps your edits with the track; the transcriber's own notes are kept too, and **Revert** goes back to them. **Transcribe to MIDI** starts again from the recording. **Export MIDI** and **Export ABC** save the notes as they are now.
 
-Click the timeline to move the play position. Space plays and pauses, Esc goes back. **Separate** again with another model to replace the stems; if that fails or you cancel it, the earlier stems stay.
+**Audio** / **MIDI** plays the recording or the notes as they are now, on the instrument chosen beside it. **Put on a track** turns the notes into sound on a track of its own and turns the recording off; when you save changed notes, that track changes too.
+
+**Separate again** with another model replaces the stems; if that fails or you cancel it, the earlier stems stay.
 
 ### Transcribe to MIDI
 
@@ -401,19 +388,14 @@ A vocal track's piano roll has a **Lyrics** panel beside it. Choose a lyrics mod
 
 Give the vocal of any song another voice, or have it sing new words. A short recording is enough to clone a voice: nothing is trained, and it all runs on this computer.
 
-<details>
-<summary>GIF · Transcribe the vocal's lyrics, then give it the voice of another song (31 s)</summary>
+<p align="center"><img src="images/editor-voice.jpg" width="900" alt="Changing the voice of a vocal in the editor: the model, the reference recording and the pitch"></p>
 
-<p align="center"><img src="images/studio-vocals.gif" alt="Transcribe the vocal's lyrics, then give it the voice of another song" width="100%"></p>
-
-</details>
-
-1. In the **Studio**, separate the song, so that its vocal is a track of its own.
-2. In the menu of the vocal track, choose **Change the voice…** or **Replace with synthesized singing…**.
+1. In **Current song**, click **Stems** and separate the song, so that its vocal is a track of its own.
+2. Select the vocal and choose **Change the voice…** or **Replace with synthesized singing…** on the right.
 3. Under **Reference voice**, choose another song you have separated, or **Upload a recording**, and press **Start**.
-4. Compare the new row with the original using solo and mute, then **Save as a new version**.
+4. The new voice gets a track of its own and the earlier one is turned off. Compare them by turning clips on and off (V), then choose **Export** and **New song**.
 
-Both keep the accompaniment. The result is a new row under the original, labelled with where it came from, so you can compare them with solo and mute and then **Save as a new version**.
+Both keep the accompaniment.
 
 - **Change the voice** keeps the melody, the words and the timing and gives the vocal the voice of a reference. SoulX-Singer SVC is the default; Seed-VC is the other choice.
 - **Replace with synthesized singing** sings the lyrics again on the vocal's melody with SoulX-Singer SVS, in the reference's voice. The lyrics start as the song's and can be edited. For now it sings Mandarin and vocables such as oh, yeah or la; other English words are listed so you can change them. It also needs ROSVOT, which reads the notes.
@@ -452,8 +434,8 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 1. Put things on the timeline. On the left, **Songs** has your library, **Files** takes your own videos, pictures and sounds, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click puts one at the playhead; you can also drag it to its place.
 2. Arrange them. Drag a clip to move it and its ends to trim it. The round handles fade it in and out. Clips catch on each other and on the beats; hold Alt to switch that off.
 3. Select a clip to change it on the right: volume, speed, tone, position and size, color, and how it appears. In a video, **Separate from its sound** gives you the sound as a clip of its own.
-4. Select nothing to set the picture's shape (16:9, 9:16 or 1:1), the frames per second and the master volume. Select the name of a track for its volume, pan, tone, compression and reverb.
-5. **Export** writes an MP4 at 720p, 1080p or 4K, or a WAV of the sound alone. With **Loop** on, it can write just that part.
+4. Select nothing to set the picture's shape (16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9), its background color, the frames per second and the master volume. Select the name of a track for its volume, pan, tone, compression and reverb.
+5. **Export** writes an MP4 at 720p, 1080p or 4K, a WAV of the sound alone, or puts the sound into your library as a **New song**. With **Loop** on, it can write just that part.
 
 | Key | What it does |
 | --- | --- |
@@ -462,8 +444,24 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 | Q / W | Drop what is before or after the playhead |
 | Delete | Remove; with Shift, close the gap |
 | ← → | One frame; with Shift, 5 seconds |
-| L / N | Loop / snapping |
+| J / K / L | Back a second, play or pause, on a second |
+| ↑ ↓ | To the cut or marker before or after |
+| D | Duplicate |
+| V | Turn a clip off or on |
+| M | Marker |
+| R | Ripple |
+| O / N | Loop / snapping |
+| F | Full screen |
 | ⌘Z or Ctrl+Z | Undo |
+
+### Cut and arrange
+
+- **Ripple** makes what follows move along when you trim or remove a clip.
+- Right-click a clip to **Freeze frame**, **Replace the file**, turn it off without removing it, or copy its look to other clips.
+- **Marker** keeps a place on the ruler. Drag it, name it on the right, and clips catch on it.
+- Drag the line on a selected sound to change its volume; a double click adds a point to it.
+- Drag the diamonds of a clip to move its keyframes. Right-click one to choose how the value goes on: smooth, even, slow start, slow end or hold.
+- Texts have size, spacing, line height, bold, italic, underline, outline, plate and shadow.
 
 ### Tracks, masks and effects
 
@@ -486,8 +484,8 @@ The **Make** tab asks a model for speech, a sound, music, a picture or a video, 
 
 ### Songs, stems and lyrics
 
-- Select a song and choose **Split into stems** to get every stem on its own track. The song needs its stems first: see [The Studio](#the-studio). There, **Editor** goes on with the mix you hear.
-- **Add lyrics** puts the words on the timeline, line by line. They need their times first: transcribe them in the Studio.
+- Select a song and choose **Separate** on the right to get every stem on its own track. Notes, new voices and the mixer are described in [The Studio](#the-studio).
+- **Add lyrics** puts the words on the timeline, line by line. They need their times first: select the vocal and choose **Transcribe lyrics**.
 
 ### Work with agents
 

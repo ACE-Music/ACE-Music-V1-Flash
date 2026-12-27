@@ -433,6 +433,10 @@ impl Client<'_> {
         let (width, height) = match self.option("shape") {
             Some("9:16") => (1080, 1920),
             Some("1:1") => (1080, 1080),
+            Some("4:5") => (1080, 1350),
+            Some("3:4") => (1080, 1440),
+            Some("4:3") => (1440, 1080),
+            Some("21:9") => (2520, 1080),
             _ => (1920, 1080),
         };
         let name = self.option("name").unwrap_or("");

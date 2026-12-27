@@ -31,7 +31,15 @@ pub(super) const PATCH_LIMIT: usize = 8 << 20;
 /// Samples at 48 kHz; the page's SHORTEST.
 const SHORTEST: u64 = 2400;
 /// Fields of a project that a patch may set.
-pub(super) const FIELDS: [&str; 5] = ["name", "width", "height", "fps", "volume"];
+pub(super) const FIELDS: [&str; 7] = [
+    "name",
+    "width",
+    "height",
+    "fps",
+    "volume",
+    "background",
+    "marks",
+];
 
 /// One writer at a time reads a project, checks the patch against it and writes it.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -161,7 +169,7 @@ fn list(root: &Path) -> Value {
                 json!({"id": id, "revision": saved["revision"], "updated": saved["updated"],
                 "name": project["name"], "width": project["width"], "height": project["height"],
                 "length": clips.iter().filter_map(end).max().unwrap_or(0), "clips": clips.len(),
-                "face": face(clips), "film": saved["film"]}),
+                "face": face(clips), "film": saved["film"], "stems": saved["stems"]}),
             )
         })
         .collect();
@@ -198,8 +206,11 @@ fn create(root: &Path, data: &Value) -> Result<Value> {
     fs::create_dir_all(&folder)?;
     let mut saved = json!({"revision": 1, "updated": now(), "touched": {}, "project": project});
     // The song whose music video this is, so that the song finds it again.
-    if let Some(film) = data["film"].as_str().filter(|film| valid_id(film)) {
-        saved["film"] = json!(film);
+    // The same for the project its stems are worked on in.
+    for name in ["film", "stems"] {
+        if let Some(song) = data[name].as_str().filter(|song| valid_id(song)) {
+            saved[name] = json!(song);
+        }
     }
     write(&folder, &saved)?;
     Ok(json!({"id": id, "revision": 1, "project": project}))
@@ -227,6 +238,16 @@ fn check(project: &Value) -> Result<()> {
         ensure!(
             value >= 1.0 && value <= high,
             "The project's {field} is out of range"
+        );
+    }
+    ensure!(
+        project["background"].is_null() || project_edits::is_color(&project["background"]),
+        "The project's background is a color such as #101010"
+    );
+    for mark in project["marks"].as_array().into_iter().flatten() {
+        ensure!(
+            mark["id"].is_string() && mark["time"].is_u64(),
+            "A mark needs an id and a time in whole samples"
         );
     }
     let mut tracks = HashMap::new();

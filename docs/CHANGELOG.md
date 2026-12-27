@@ -10,6 +10,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 - **Tracks as in a video editor.** The editor's timeline has an **Add track** button for video, text, effects and sound. Tracks are dragged up and down by their names, texts, pictures and effects lie in any order, and a clip dropped between two tracks gets one of its own. See [Tracks, masks and effects](APP.md#tracks-masks-and-effects).
 - **Effects, masks and keyframes.** 21 effects on tracks of their own, six shapes of masks for every clip, nine blend modes, flip and crop, and keyframes for position, size, rotation, opacity, volume, color and the strength of an effect. Clips and masks are scaled and turned with handles on the picture. Agents can use all of it through `acemusic project edit`.
+- **Stems, notes and voices in the editor.** The Studio is no longer a page of its own. Separate a song, edit the notes of a stem, transcribe its words and change its voice under the same timeline as your videos and texts, with a mixer, and save the mix as a new song. See [The Studio](APP.md#the-studio).
+- **The basics of cutting.** Ripple, markers, freeze frame, replacing a file, turning clips off, copying a look, volume drawn on the clip, five ways to go from key to key, guides on the picture, four more shapes, a background color, full screen, and outline, spacing and more for texts. See [Cut and arrange](APP.md#cut-and-arrange).
 
 ## 0.4.2
 

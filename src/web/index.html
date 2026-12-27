@@ -1010,53 +1010,26 @@
       <button id="spin-stop" type="button" data-i18n="spin.end">结束 Spin</button>
     </div>
   </section>
-  <section id="studio" aria-labelledby="studio-title" hidden>
-    <header class="studio-top">
-      <button id="studio-close" type="button" class="studio-back" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div class="studio-name-block">
-        <span class="studio-kicker" data-i18n="studio.title">分轨工作室</span>
-        <h2 id="studio-title"></h2>
+  <dialog id="studio-voice" aria-labelledby="studio-voice-title">
+    <form id="studio-voice-form">
+      <h2 id="studio-voice-title"></h2>
+      <p id="studio-voice-intro" class="hint"></p>
+      <label><span data-i18n="studio.voice_model">模型</span><select id="studio-voice-model"></select></label>
+      <label><span data-i18n="studio.voice_reference">参考音色</span><select id="studio-voice-song"></select></label>
+      <label id="studio-voice-upload-row" hidden><span data-i18n="studio.voice_upload">参考录音</span><input id="studio-voice-file" type="file" accept="audio/*"></label>
+      <label id="studio-voice-reference-lyrics-row" hidden><span data-i18n="studio.voice_reference_lyrics">参考录音的歌词</span><textarea id="studio-voice-reference-lyrics" rows="3"></textarea></label>
+      <label id="studio-voice-lyrics-row" hidden><span data-i18n="studio.voice_lyrics">要唱的歌词</span><textarea id="studio-voice-lyrics" rows="6"></textarea></label>
+      <label><span data-i18n="studio.voice_pitch">移调（半音）</span><input id="studio-voice-pitch" type="number" min="-24" max="24" step="1" value="0"></label>
+      <p id="studio-voice-note" class="hint" role="status"></p>
+      <div class="lora-actions">
+        <button type="button" id="studio-voice-cancel" data-i18n="song.cancel">取消</button>
+        <button type="submit" class="primary" id="studio-voice-run" data-i18n="studio.voice_run">开始</button>
       </div>
-      <div class="studio-transport">
-        <button id="studio-rewind" type="button" class="studio-icon" data-i18n-attr="title:studio.rewind;aria-label:studio.rewind"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h1.8v9H3.5zM13 3.6v8.8L6.4 8z"/></svg></button>
-        <button id="studio-play" type="button" class="studio-play" data-icon="play" data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4.5 3.5h2.2v9H4.5zM9.3 3.5h2.2v9H9.3z"/></svg></button>
-        <span id="studio-clock" class="studio-clock"><b>0:00.0</b><small>/ 0:00</small></span>
-      </div>
-      <div id="studio-source" class="studio-seg" role="group" data-i18n-attr="aria-label:studio.source" hidden>
-        <button type="button" data-source="original" aria-pressed="true" data-i18n="studio.source_original">原曲</button>
-        <button type="button" data-source="stems" aria-pressed="false" data-i18n="studio.source_stems">分轨混音</button>
-      </div>
-      <div id="studio-exports" class="studio-actions" hidden>
-        <button id="studio-edit" type="button" class="studio-ghost" data-i18n="project.open">剪辑</button>
-        <button id="studio-export-mix" type="button" class="studio-ghost" data-i18n="studio.export_mix">导出混音 WAV</button>
-        <button id="studio-save-version" type="button" class="studio-primary" data-i18n="studio.save_version">另存为新版本</button>
-      </div>
-    </header>
-    <div class="studio-bar">
-      <div class="studio-separation">
-        <span class="studio-bar-label" data-i18n="studio.model">分离模型</span>
-        <select id="studio-model"></select>
-        <button id="studio-separate" type="button" class="studio-chip-button" data-i18n="studio.separate">分离</button>
-        <button id="studio-cancel" type="button" class="studio-chip-button quiet" hidden data-i18n="studio.cancel">取消</button>
-        <span id="studio-license" class="studio-fine"></span>
-        <span id="studio-setup-note" class="studio-setup-note" hidden><span id="studio-setup-text"></span><button id="studio-setup" type="button" class="studio-chip-button"></button></span>
-      </div>
-      <span class="studio-fine studio-keys" data-i18n="studio.keys">空格 播放/暂停 · Esc 返回</span>
-    </div>
-    <div class="studio-arrange">
-      <div class="studio-timeline">
-        <div class="studio-ruler-row"><span class="studio-ruler-head"></span><canvas id="studio-ruler" aria-hidden="true"></canvas></div>
-        <div id="studio-tracks"></div>
-        <div id="studio-cursor" aria-hidden="true"></div>
-      </div>
-      <div id="studio-empty" class="studio-empty" hidden>
-        <div class="studio-empty-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        <p id="studio-empty-text" data-i18n="studio.empty">选择一个分离模型，把这首歌拆成人声、鼓、贝斯等分轨。</p>
-        <button id="studio-empty-setup" type="button" class="studio-primary" hidden></button>
-      </div>
-    </div>
-    <section id="studio-detail" class="studio-dock" hidden>
-      <div id="studio-dock-handle" class="studio-dock-handle" role="separator" aria-orientation="horizontal" data-i18n-attr="aria-label:studio.resize"></div>
+    </form>
+  </dialog>
+  <!-- The notes and words of a stem: the editor puts this under its tracks. -->
+  <div id="studio" class="project-notes" hidden>
+    <section class="studio-dock">
       <div class="studio-dock-head">
         <span class="studio-dock-title"><i class="studio-dot"></i><strong id="studio-detail-name"></strong><span id="studio-parts" class="studio-seg small" role="group" data-i18n-attr="aria-label:studio.parts" hidden></span><span id="studio-detail-note" class="studio-fine" role="status"></span></span>
         <div class="studio-dock-tools">
@@ -1076,6 +1049,12 @@
           <button id="studio-transcribe" type="button" class="studio-chip-button" data-i18n="studio.transcribe">识别为 MIDI</button>
           <button id="studio-revert" type="button" class="studio-ghost" hidden data-i18n="studio.revert">还原</button>
           <button id="studio-save-notes" type="button" class="studio-primary" disabled data-i18n="studio.save_notes">保存音符</button>
+          <div id="studio-listen" class="studio-seg small" role="group" data-i18n-attr="aria-label:studio.play">
+            <button type="button" data-listen="audio" aria-pressed="true" data-i18n="studio.monitor_audio">录音</button>
+            <button type="button" data-listen="midi" aria-pressed="false" data-i18n="studio.monitor_midi">MIDI</button>
+          </div>
+          <select id="studio-instrument" data-i18n-attr="aria-label:project.instrument;title:project.instrument"></select>
+          <button id="studio-notes-track" type="button" class="studio-ghost" disabled data-i18n="project.notes.track">放到轨道</button>
           <button id="studio-export-midi" type="button" class="studio-ghost" disabled data-i18n="studio.export_midi">导出 MIDI</button>
           <button id="studio-export-abc" type="button" class="studio-ghost" disabled hidden data-i18n="studio.export_abc">导出 ABC</button>
           <button id="studio-dock-close" type="button" class="studio-icon" data-i18n-attr="title:studio.close_editor;aria-label:studio.close_editor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
@@ -1095,33 +1074,14 @@
           </div>
           <ol id="studio-lyrics-lines" class="studio-lyrics-lines"></ol>
           <div class="studio-lyrics-foot">
-            <span id="studio-lyrics-note" class="studio-fine"></span>
+            <button id="studio-lyrics-clips" type="button" class="studio-ghost" disabled data-i18n="project.lyrics.add">添加歌词</button>
             <button id="studio-lyrics-use" type="button" class="studio-ghost" disabled data-i18n="studio.lyrics_use">用这些歌词合成歌声</button>
           </div>
         </aside>
       </div>
-      <div class="studio-roll-foot"><span id="studio-midi-license" class="studio-fine"></span><p class="studio-fine studio-roll-help" data-i18n="studio.roll_help">拖动移动 · 拖右边缘改时长 · 双击添加或删除 · 框选 · ⌫ 删除 · ↑↓ 移调 · ⌘Z 撤销 · ⌘滚轮缩放</p></div>
+      <div class="studio-roll-foot"><p class="studio-fine studio-roll-help" data-i18n="studio.roll_help">拖动移动 · 拖右边缘改时长 · 双击添加或删除 · 框选 · ⌫ 删除 · ↑↓ 移调 · ⌘Z 撤销 · ⌘滚轮缩放</p></div>
     </section>
-    <div id="studio-status" class="studio-toast" role="status" hidden></div>
-    <dialog id="studio-voice" aria-labelledby="studio-voice-title">
-      <form id="studio-voice-form">
-        <h2 id="studio-voice-title"></h2>
-        <p id="studio-voice-intro" class="hint"></p>
-        <label><span data-i18n="studio.voice_model">模型</span><select id="studio-voice-model"></select></label>
-        <p id="studio-voice-license" class="hint"></p>
-        <label><span data-i18n="studio.voice_reference">参考音色</span><select id="studio-voice-song"></select></label>
-        <label id="studio-voice-upload-row" hidden><span data-i18n="studio.voice_upload">参考录音</span><input id="studio-voice-file" type="file" accept="audio/*"></label>
-        <label id="studio-voice-reference-lyrics-row" hidden><span data-i18n="studio.voice_reference_lyrics">参考录音的歌词</span><textarea id="studio-voice-reference-lyrics" rows="3"></textarea></label>
-        <label id="studio-voice-lyrics-row" hidden><span data-i18n="studio.voice_lyrics">要唱的歌词</span><textarea id="studio-voice-lyrics" rows="6"></textarea></label>
-        <label><span data-i18n="studio.voice_pitch">移调（半音）</span><input id="studio-voice-pitch" type="number" min="-24" max="24" step="1" value="0"></label>
-        <p id="studio-voice-note" class="hint" role="status"></p>
-        <div class="lora-actions">
-          <button type="button" id="studio-voice-cancel" data-i18n="song.cancel">取消</button>
-          <button type="submit" class="primary" id="studio-voice-run" data-i18n="studio.voice_run">开始</button>
-        </div>
-      </form>
-    </dialog>
-  </section>
+  </div>
 
   <footer class="playbar">
     <div class="bar-song">

@@ -34,7 +34,7 @@ English · [简体中文](docs/i18n/zh/README.md) · [日本語](docs/i18n/ja/RE
 </p>
 
 <p align="center">
-  <a href="docs/APP.md#the-studio"><img src="docs/images/studio-page.png" alt="The Studio: a song split into stems on one timeline, with the bass notes open in the piano roll" width="32%"></a>
+  <a href="docs/APP.md#the-studio"><img src="docs/images/editor-stems.jpg" alt="The editor with a song taken apart: its picture above, the stems on tracks of their own, and the notes and words of the vocal below" width="32%"></a>
   <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="docs/images/spin.webp" alt="Spin: start from a disc, add City Pop and a saxophone, and the next song follows" width="32%"></a>
   <a href="docs/APP.md#music-videos"><img src="docs/images/music-video.webp" alt="Scenes from one music video, drawn from the song itself" width="32%"></a>
 </p>

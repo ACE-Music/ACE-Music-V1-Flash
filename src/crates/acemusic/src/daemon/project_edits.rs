@@ -45,6 +45,18 @@ const PICTURE_ONLY: [&str; 17] = [
     "x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "fit", "enter", "crop",
     "behind", "mask", "blend", "flipX", "flipY", "amount",
 ];
+/// The shapes of a project, as in `src/web/project-edit.js`.
+const SHAPES: [(&str, u64, u64); 7] = [
+    ("16:9", 1920, 1080),
+    ("9:16", 1080, 1920),
+    ("1:1", 1080, 1080),
+    ("4:5", 1080, 1350),
+    ("3:4", 1080, 1440),
+    ("4:3", 1440, 1080),
+    ("21:9", 2520, 1080),
+];
+/// How a value goes from one key to the next, as in the page.
+const EASES: [&str; 5] = ["smooth", "line", "in", "out", "hold"];
 /// Words a clip may have.
 const CHOICES: [(&str, &[&str]); 3] = [
     ("fit", &["fill", "whole"]),
@@ -654,7 +666,7 @@ impl Desk<'_> {
                     MOVING.join(", ")
                 );
                 clip["source"]["beat"] = json!(value == true);
-            } else if matches!(name, "behind" | "flipX" | "flipY") {
+            } else if matches!(name, "behind" | "flipX" | "flipY" | "off") {
                 clip[name] = json!(value == true);
             } else if name == "crop" {
                 let sides = value.as_array().filter(|sides| {
@@ -1181,12 +1193,15 @@ impl Desk<'_> {
             match name.as_str() {
                 "op" => {}
                 "shape" => {
-                    let (width, height) = match value.as_str() {
-                        Some("16:9") => (1920, 1080),
-                        Some("9:16") => (1080, 1920),
-                        Some("1:1") => (1080, 1080),
-                        _ => bail!("'shape' is one of 16:9, 9:16, 1:1"),
-                    };
+                    let (_, width, height) = SHAPES
+                        .iter()
+                        .find(|(name, ..)| *value == **name)
+                        .with_context(|| {
+                            format!(
+                                "'shape' is one of {}",
+                                SHAPES.map(|(name, ..)| name).join(", ")
+                            )
+                        })?;
                     self.project["width"] = json!(width);
                     self.project["height"] = json!(height);
                 }
@@ -1207,6 +1222,37 @@ impl Desk<'_> {
                         "'volume' is a number from 0 to 4"
                     );
                     self.project["volume"] = value.clone();
+                }
+                "background" => {
+                    ensure!(
+                        value.is_null() || is_color(value),
+                        "'background' is a color such as #101010"
+                    );
+                    self.project["background"] = value.clone();
+                }
+                "marks" => {
+                    let mut marks = Vec::new();
+                    for (i, mark) in value
+                        .as_array()
+                        .filter(|marks| marks.len() <= 1000)
+                        .context("'marks' is a list of {time, name}")?
+                        .iter()
+                        .enumerate()
+                    {
+                        let at = self.time(&mark["time"])?;
+                        let text: String = mark["name"]
+                            .as_str()
+                            .unwrap_or("")
+                            .chars()
+                            .take(200)
+                            .collect();
+                        let id = mark["id"]
+                            .as_str()
+                            .map_or_else(|| format!("mark-{at}-{i}"), str::to_owned);
+                        marks.push(json!({"id": id, "time": at, "name": text}));
+                    }
+                    marks.sort_by_key(|mark| mark["time"].as_u64());
+                    self.project["marks"] = json!(marks);
                 }
                 _ => bail!("A project has no '{name}'"),
             }
@@ -1324,7 +1370,14 @@ fn mask(value: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// `{"scale": [[0, 1], [2.5, 1.2]]}` with seconds after the start of the clip.
+pub(super) fn is_color(value: &Value) -> bool {
+    value.as_str().is_some_and(|text| {
+        text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    })
+}
+
+/// `{"scale": [[0, 1], [2.5, 1.2]]}` with seconds after the start of the clip; a third part says
+/// how the value goes on from there.
 fn keys(value: &Value) -> Result<Value> {
     let mut out = Map::new();
     for (name, list) in value
@@ -1352,10 +1405,19 @@ fn keys(value: &Value) -> Result<Value> {
                         "A key of '{name}' is [seconds, value] with a value from {low} to {high}"
                     )
                 })?;
-            row.push((samples(time), value));
+            let mut made = json!([samples(time), value]);
+            if !key[2].is_null() {
+                ensure!(
+                    EASES.iter().any(|ease| key[2] == *ease),
+                    "The third part of a key of '{name}' is one of {}",
+                    EASES.join(", ")
+                );
+                made.as_array_mut().unwrap().push(key[2].clone());
+            }
+            row.push(made);
         }
-        row.sort_by_key(|(time, _)| *time);
-        row.dedup_by_key(|(time, _)| *time);
+        row.sort_by_key(|key| key[0].as_u64());
+        row.dedup_by_key(|key| key[0].as_u64());
         out.insert(name.clone(), json!(row));
     }
     Ok(Value::Object(out))
@@ -1497,7 +1559,7 @@ pub(super) fn row(clip: &Value) -> Value {
         }
     }
     for name in LOOKS.iter().map(|(name, ..)| *name).chain([
-        "fit", "enter", "behind", "crop", "link", "mask", "blend", "flipX", "flipY",
+        "fit", "enter", "behind", "crop", "link", "mask", "blend", "flipX", "flipY", "off",
     ]) {
         let usual = matches!(
             name,
@@ -1516,7 +1578,11 @@ pub(super) fn row(clip: &Value) -> Value {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|key| json!([key[0].as_i64().unwrap_or(0) as f64 / RATE, key[1]]))
+                .map(|key| {
+                    let mut shown = key.clone();
+                    shown[0] = json!(key[0].as_i64().unwrap_or(0) as f64 / RATE);
+                    shown
+                })
                 .collect();
         }
     }
@@ -1544,7 +1610,11 @@ pub(super) fn outline(project: &Value) -> Value {
                 .collect();
             own.sort_by_key(|clip| whole(clip, "start"));
             if track["kind"] == "picture" && track["hidden"] != true {
-                shown.extend(own.iter().map(|clip| (whole(clip, "start"), end(clip))));
+                shown.extend(
+                    own.iter()
+                        .filter(|clip| clip["off"] != true)
+                        .map(|clip| (whole(clip, "start"), end(clip))),
+                );
             }
             let mut out = track.clone();
             out.as_object_mut().unwrap().retain(|name, value| {
@@ -1574,8 +1644,21 @@ pub(super) fn outline(project: &Value) -> Value {
             at = at.max(stop);
         }
     }
-    json!({"name": project["name"], "width": project["width"], "height": project["height"], "fps": project["fps"],
-        "volume": project["volume"], "length": seconds(length), "tracks": tracks, "notes": notes})
+    let mut out = json!({"name": project["name"], "width": project["width"], "height": project["height"], "fps": project["fps"],
+        "volume": project["volume"], "length": seconds(length), "tracks": tracks, "notes": notes});
+    if project["background"].is_string() {
+        out["background"] = project["background"].clone();
+    }
+    if let Some(marks) = project["marks"]
+        .as_array()
+        .filter(|marks| !marks.is_empty())
+    {
+        out["marks"] = marks
+            .iter()
+            .map(|mark| json!({"id": mark["id"], "time": seconds(whole(mark, "time")), "name": mark["name"]}))
+            .collect();
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1827,6 +1910,56 @@ mod tests {
             assert_eq!(project, before);
         }
     }
+    #[test]
+    fn marks_eases_the_ground_and_clips_that_are_off() {
+        let (mut project, done) = film();
+        let b = json!(
+            project["clips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|clip| clip["source"]["kind"] != "text"
+                    && track_kind(&clip["source"]) == Some("picture"))
+                .unwrap()["id"]
+        );
+        assert!(!done.made.is_empty());
+        run(&mut project, &json!([
+            {"op": "project", "background": "#102030", "shape": "4:5", "marks": [{"time": 5, "name": "drop"}, {"time": 1}]},
+            {"op": "set", "clip": b, "off": true, "keys": {"scale": [[0, 1, "hold"], [1, 2]]}},
+        ]), &resolve).unwrap();
+        let view = outline(&project);
+        assert_eq!(view["background"], "#102030");
+        assert_eq!(
+            (&view["width"], &view["height"]),
+            (&json!(1080), &json!(1350))
+        );
+        assert_eq!(
+            (&view["marks"][0]["time"], &view["marks"][1]["name"]),
+            (&json!(1.0), &json!("drop"))
+        );
+        let clip = project["clips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|clip| clip["id"] == b)
+            .unwrap();
+        assert_eq!(clip["off"], true);
+        assert_eq!(
+            clip["keys"]["scale"],
+            json!([[0, 1.0, "hold"], [48_000, 2.0]])
+        );
+        for (bad, why) in [
+            (json!({"op": "project", "background": "red"}), "a color"),
+            (
+                json!({"op": "set", "clip": b, "keys": {"scale": [[0, 1, "bounce"]]}}),
+                "is one of smooth",
+            ),
+        ] {
+            let error = run(&mut project, &json!([bad]), &resolve).unwrap_err();
+            assert!(format!("{error:#}").contains(why), "{error:#}");
+        }
+    }
+
     /// The page and this program know the same effects, masks and blends.
     #[test]
     fn the_page_has_the_same_effects() {
@@ -1849,6 +1982,14 @@ mod tests {
         assert_eq!(words(line("export const EFFECTS = [")), EFFECTS);
         assert_eq!(words(line("export const MASKS = [")), MASKS);
         assert_eq!(words(line("export const BLENDS = [")), CHOICES[2].1);
+        let model = include_str!("../../../../web/project-edit.js");
+        assert!(model.contains(&format!("export const EASES = {:?};", EASES)));
+        for (name, width, height) in SHAPES {
+            assert!(
+                model.contains(&format!("\"{name}\": [{width}, {height}]")),
+                "{name}"
+            );
+        }
     }
 
     #[test]

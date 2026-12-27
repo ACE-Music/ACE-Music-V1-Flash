@@ -49,21 +49,35 @@ export function filmProject(song, edit, {files = new Map(), title = song.name} =
 /**
  * Put the stems of a song, each on a track of its own, in the place of its clip. `mix` is how the
  * Stems page plays them, as {name, volume, mute, solo} in the order of the tracks; without it every
- * separated stem is heard as it is.
+ * separated stem is heard as it is. With `keep` the clip stays, turned off, to compare the stems with.
  */
-export function splitStems(project, clip, {stems, scale = 1}, {name = (stem) => stem, mix = null} = {}) {
+export function splitStems(project, clip, {stems, scale = 1}, {name = (stem) => stem, mix = null, keep = false} = {}) {
   const at = project.tracks.findIndex(({id}) => id === clip.track), made = [];
   const list = mix ? mix.map((one) => ({...one, stem: stems.find((other) => other.name === one.name)})).filter(({stem}) => stem) : stems.filter(({derived}) => !derived).map((stem) => ({stem}));
   let next = project;
   for (const {stem, volume = 1, mute = false, solo = false} of list) {
-    const {id, start, length, from, source, track: home, link, ...more} = clip, added = addTrack(next, "sound", {name: name(stem.name), volume, mute, solo});
+    const {id, start, length, from, source, track: home, link, off, ...more} = clip, added = addTrack(next, "sound", {name: name(stem.name), volume, mute, solo});
     made.push(added.track.id);
     next = place(added.project, {kind: "stem", id: source.id, stem: stem.name, name: source.name, url: stem.url, gain: 1 / (scale || 1), length: source.length}, {...more, start, length, from, track: added.track.id}).project;
   }
   if (!made.length) return project;
-  next = remove(next, new Set([clip.id]));
+  next = keep ? {...next, clips: next.clips.map((other) => other.id === clip.id ? {...other, off: true} : other)} : remove(next, new Set([clip.id]));
   // The stems lie where the song was; its own track goes when nothing else is on it.
   const rest = next.tracks.filter(({id}) => !made.includes(id));
-  rest.splice(at, 0, ...made.map((id) => trackOf(next, id)));
+  rest.splice(keep ? at + 1 : at, 0, ...made.map((id) => trackOf(next, id)));
   return {...next, tracks: rest.filter(({id}) => id !== clip.track || onTrack(next, id).length)};
+}
+
+/** The clips a new voice of a stem takes the place of: those that are heard, or else the ones that are off. */
+export function madeFrom(project, song, stem) {
+  const all = project.clips.filter(({source}) => source.kind === "stem" && source.id === song && source.stem === stem), on = all.filter(({off}) => !off);
+  return on.length ? on : all;
+}
+
+/** The project as it is heard: with `compare` the songs that were taken apart play instead of their stems and notes, and a clip in `silent` is left out. */
+export function heardAs(project, {compare = false, silent = null} = {}) {
+  const whole = new Set(compare ? project.clips.filter(({source, off}) => source.kind === "song" && off).map(({source}) => source.id) : []);
+  if (!whole.size && !silent) return project;
+  const part = ({source}) => source.kind === "stem" ? whole.has(source.id) : whole.has(source.notes?.song);
+  return {...project, clips: project.clips.map((clip) => clip.id === silent || part(clip) ? {...clip, off: true} : clip.off && clip.source.kind === "song" && whole.has(clip.source.id) ? {...clip, off: false} : clip)};
 }

@@ -12,8 +12,8 @@ const json = async (path, body, signal) => {
 };
 
 export const listProjects = async () => (await json("/api/projects")).projects;
-/** `film` is the song whose music video the project is. */
-export const createProject = async (project, film) => (await json("/api/projects", {project, film})).id;
+/** `film` is the song whose music video the project is, `stems` the song it takes apart. */
+export const createProject = async (project, film, stems) => (await json("/api/projects", {project, film, stems})).id;
 export const deleteProject = (id) => json(`/api/projects/${id}/delete`, {});
 
 /** `mine` on top of `base` with the changes of others: {base, now, lost, missed} — lost when they do not fit together, missed when one of the others' cannot be followed. */

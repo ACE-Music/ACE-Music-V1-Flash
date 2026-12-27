@@ -3,7 +3,6 @@ import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Score, inspectABC} from "/score.js";
-import {Studio} from "/studio.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
@@ -3468,7 +3467,7 @@ $("score-fullscreen").onclick=event=>{
   setScoreExpanded(!$("score-panel").classList.contains("expanded"));
 };
 // Leaving native full screen (Esc) also restores the panel.
-// A song saved from the Studio joins the library list.
+// A song saved from the editor joins the library list.
 document.addEventListener("library-changed",()=>{ void loadLibrary(); });
 document.addEventListener("fullscreenchange",()=>{
   if (!document.fullscreenElement && $("score-panel").classList.contains("expanded")) setScoreExpanded(false);
@@ -4360,11 +4359,11 @@ $("stop-service").onclick=async()=>{
 
 $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
 
-// Studio: stems of the current song. Only one of the two players sounds at a time.
-const studio=new Studio({problem:showProblem,onOpen:()=>player.pause(),edit:(song,mix)=>chooseProject(song,mix)});
+// Only one player sounds at a time.
 const beforeMainPlay=player.beforePlay;
-player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); projects?.pause(); };
-$("song-studio").onclick=()=>{ if(active) studio.open(active); };
+player.beforePlay=()=>{ beforeMainPlay?.(); visuals?.pause(); projects?.pause(); };
+// The stems of a song are worked on in the editor: in the project that has them, or in a new one.
+$("song-studio").onclick=()=>{ if(active) openStems(active); };
 // A song's music video is a project of the editor. The older page is still there at #video=.
 let afterProject=null;      // where the page goes when the project is left; null is the library
 async function openFilm(song,choice,after=null) {
@@ -4405,21 +4404,22 @@ async function editorPage() {
   const {Editor}=await import("/project.js");
   return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
 }
-/** `mix` is how the Stems page plays the song's stems, to go on with them instead of the whole song. */
-async function openProject(id,song=null,mix=null) {
+async function openProject(id,song=null) {
   try {
     const {startProject}=await import("/project.js"), editor=await editorPage();
-    if(mix) { studio.close(); if(!$("studio").hidden) return; }      // notes that are not saved were kept
-    await editor.open(id||startProject(song,mix));
-    if(id && song) {
-      // Stems take the place of the song when the project has it already.
-      const clip=mix&&editor.project.clips.find(({source})=>source.kind==="song"&&source.id===song.id)||await editor.addSong(song);
-      if(mix) await editor.stems(clip,mix);
-    }
+    await editor.open(id||startProject(song));
+    if(id && song) await editor.addSong(song);
   } catch(e) { error(e.message); }
 }
-async function chooseProject(song=null,mix=null) {
-  try { await (await import("/project-list.js")).showProjects({open:(id,one)=>openProject(id,one,mix),song}); } catch(e) { error(e.message); }
+async function openStems(song) {
+  try {
+    const {startStems}=await import("/project.js"), editor=await editorPage();
+    await editor.open(startStems(song));
+    editor.showStems(song.id);
+  } catch(e) { error(e.message); }
+}
+async function chooseProject(song=null) {
+  try { await (await import("/project-list.js")).showProjects({open:(id,one)=>openProject(id,one),song}); } catch(e) { error(e.message); }
 }
 $("projects-open").onclick=()=>chooseProject();
 $("song-project").onclick=()=>{ if(active) chooseProject(active); };
@@ -4430,7 +4430,7 @@ async function openStudioFromAddress() {
   if(!id) return;
   try {
     const song=await (await api(`/api/sessions/${id}`)).json();
-    if(page==="studio") studio.open(song);
+    if(page==="studio") await openStems(song);
     else if(!visuals?.shows(id)) await openVisuals(song);
   } catch(e) { error(e.message); }
 }

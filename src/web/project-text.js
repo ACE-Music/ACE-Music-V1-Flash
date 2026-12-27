@@ -19,7 +19,7 @@ export const STYLES = {
 /** Words without spaces between them are cut by character. */
 const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 
-const styleOf = (clip) => ({...STYLES[clip.source.style] || STYLES.title, ...clip.source.look});
+export const styleOf = (clip) => ({...STYLES[clip.source.style] || STYLES.title, ...clip.source.look});
 /** How many of a line's words are sung `at` samples after the clip's start, or null for a text without times. */
 export function sung(clip, at) {
   const {words} = clip.source;
@@ -53,12 +53,14 @@ export function wrap(text, width, measure) {
 export function paintText(clip, at, width, height) {
   const style = styleOf(clip), size = style.size * Math.min(width, height), text = clip.source.text || " ";
   const page = Object.assign(document.createElement("canvas"), {width: 1, height: 1}), draw = page.getContext("2d");
-  const font = `${style.weight} ${size}px ${FACES[style.face] || FACES.sans}`;
-  draw.font = font;
+  const font = `${style.italic ? "italic " : ""}${style.bold === undefined ? style.weight : style.bold ? 800 : 400} ${size}px ${FACES[style.face] || FACES.sans}`;
+  // Letters stand apart by a part of their size.
+  const apart = `${(style.spacing || 0) * size}px`;
+  draw.font = font; draw.letterSpacing = apart;
   const lines = wrap(text, width * 0.86, (part) => draw.measureText(part).width), widths = lines.map((line) => draw.measureText(line.map(([part]) => part).join("").trimEnd()).width);
-  const high = size * 1.28, pad = size * (style.plate ? 0.42 : 0.6), align = clip.source.align || "center";
+  const high = size * (style.leading || 1.28), pad = size * (style.plate ? 0.42 : 0.6), align = clip.source.align || "center";
   page.width = Math.ceil(Math.max(...widths, 2) + pad * 2); page.height = Math.ceil(high * lines.length + pad * 2 - (high - size) / 2);
-  draw.font = font; draw.textBaseline = "middle"; draw.lineJoin = "round";
+  draw.font = font; draw.letterSpacing = apart; draw.textBaseline = "middle"; draw.lineJoin = "round";
   if (style.plate) { draw.fillStyle = style.plate; draw.beginPath(); draw.roundRect(0, 0, page.width, page.height, size * 0.3); draw.fill(); }
   // The characters sung so far: words are found in the text one after the other.
   const count = sung(clip, at), words = clip.source.words || [];
@@ -69,10 +71,12 @@ export function paintText(clip, at, width, height) {
     const y = pad + high * (i + 0.5) - (high - size) / 4;
     for (const [part, index] of line) {
       draw.shadowColor = "transparent";
-      if (style.outline) { draw.strokeStyle = style.outline; draw.lineWidth = size * 0.16; draw.strokeText(part, x, y); }
+      if (style.outline) { draw.strokeStyle = style.outline; draw.lineWidth = size * (style.stroke ?? 0.16); draw.strokeText(part, x, y); }
       if (style.shadow) { draw.shadowColor = style.glow || `rgba(0,0,0,${style.shadow})`; draw.shadowBlur = size * (style.glow ? 0.5 : 0.28); draw.shadowOffsetY = style.glow ? 0 : size * 0.04; }
       draw.fillStyle = lit >= 0 && count !== null && index < lit && style.lit ? style.lit : style.color;
       draw.fillText(part, x, y);
+      draw.shadowColor = "transparent";
+      if (style.under) draw.fillRect(x, y + size * 0.48, draw.measureText(part).width, Math.max(1, size * 0.06));
       x += draw.measureText(part).width;
     }
   });
