@@ -164,7 +164,7 @@ fn earlier_environments(base: &Path, own: &Path, project: &Path) -> Vec<(PathBuf
             found.push((time, python, directory));
         }
     }
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|one| std::cmp::Reverse(one.0));
     found
         .into_iter()
         .map(|(_, python, directory)| (python, directory))
