@@ -150,13 +150,17 @@ def write(stems, folder):
     return written, round(scale, 6)
 
 
+def _check_rate(rate):
+    if rate != RATE:
+        raise ValueError(f"Expected a 48 kHz stem, got {rate} Hz")
+
+
 def read(path, scale=1.0, length=None):
     """A stored stem back at the song's level, trimmed or padded to the song's length."""
     import soundfile as sf
 
     pcm, rate = sf.read(str(path), dtype="float32", always_2d=True)
-    if rate != RATE:
-        raise ValueError(f"Expected a 48 kHz stem, got {rate} Hz")
+    _check_rate(rate)
     if pcm.shape[1] == 1:
         pcm = np.repeat(pcm, 2, axis=1)
     pcm = pcm[:, :2] / np.float32(scale or 1.0)
