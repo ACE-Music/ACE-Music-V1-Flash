@@ -120,6 +120,19 @@ class MixdownTest(unittest.TestCase):
             tracemalloc.stop()
         self.assertLess(peak, samples * 8)
 
+    def test_mid_mix_raw_truncation_is_not_stem_padding(self):
+        class Truncated:
+            samplerate = stems.RATE
+            channels = 2
+            format = "RAW"
+
+            def read(self, *, out):
+                return out[:0]
+
+        with self.assertRaisesRegex(ValueError, "Recording ended"):
+            stems.write_mix([(Truncated(), 1, 1)], 10, self.result)
+        self.assertFalse(self.result.exists())
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
