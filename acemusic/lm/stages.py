@@ -19,6 +19,7 @@ from ..host.encoding import utf8_streams
 from ..host.loading import WarmupTimer, model_load, report_model_loads
 from ..host.logging_setup import configure, get_logger
 from ..options import SAMPLING_DEFAULTS, metre_fraction, score_header, score_metas
+from ..reference import voice_lyrics
 from ..host.triton_debug import install as install_triton_debug
 
 log = get_logger("lm")
@@ -149,6 +150,9 @@ REPEAT_RECOVERIES = 3
 SECTION_RETRIES = 5
 # How much longer than the song the plan says it is, while a section is written with what follows.
 SECTION_PLAN_LENGTH = 1.5
+# A song that ends this soon after its voice clip has not begun; how often it is sampled anew.
+VOICE_SHORTEST = contract.MUSIC_TOKEN_RATE_HZ
+VOICE_RETRIES = 5
 
 
 def repeat_limit(sampling):
@@ -495,7 +499,15 @@ class LMStages:
         # Songs saved before sampling became adjustable carry none: they used the defaults.
         self.sampling = o.get("sampling") or SAMPLING_DEFAULTS
         seed = o["seed"]
-        user = contract.prepare_user_prompt(o["caption"], o["lyrics"])
+        references = job.get("references") or {}
+        voice, style = references.get("voice"), references.get("style")
+        lyrics = o["lyrics"]
+        clip_seconds = 0.0
+        if voice:
+            # The voice clip opens the song the model writes, so the model reads its words first.
+            lyrics = voice_lyrics(voice["lyrics"], lyrics)
+            clip_seconds = len(voice["tokens"]) / contract.MUSIC_TOKEN_RATE_HZ
+        user = contract.prepare_user_prompt(o["caption"], lyrics, strict=bool(voice))
         chat = contract.build_chat_prompt(user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
         state = job.get("state") or {"stage": "plan", "prefix": self.encode(chat), "ids": [], "music_tokens": []}
         # The prompt for every stage after the plan. With plan_caption_prompt the given
@@ -503,15 +515,32 @@ class LMStages:
         # only it; the plan itself is still written from the user's caption.
         later_user = user
         if o.get("plan_caption_prompt") and o.get("plan_caption"):
-            later_user = contract.prepare_user_prompt(o["plan_caption"], o["lyrics"])
+            later_user = contract.prepare_user_prompt(o["plan_caption"], lyrics, strict=bool(voice))
         later_chat = contract.build_chat_prompt(later_user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
+
+        def music_prefix(text, use_abc=o["abc"]):
+            """The music stage's prompt: the chat, ``text`` with the plan and score, and the clips."""
+            prompt = later_user + f"\n\n# Reference\nnone\nuse_abc: {str(use_abc).lower()}"
+            chat = contract.build_chat_prompt(prompt)
+            if style:
+                chat = contract.add_style(chat, style["tokens"], slot=style["slot"], turn=style["turn"])
+            # The song's own music tokens go on from the voice clip's.
+            return self.encode(chat + text) + [self.first + token for token in (voice["tokens"] if voice else ())]
+
         # Recompute on resume as well: older sessions stored the planner's estimate as a limit.
         maximum = o.get("max_duration") or contract.MAX_DURATION_SECONDS
         state["music_limit"] = contract.code_generation_budget(o.get("duration") or maximum)
+        # The plan's length includes the voice clip.
+        maximum = min(maximum + clip_seconds, contract.MAX_DURATION_SECONDS)
         state["music_id_range"] = [self.first, self.last]
         if state.get("prefix") is None:
             # An encoded upload or changed lyrics: the music tokens did not come from this prompt.
-            state["prefix"] = self.encode(later_chat + state["plan"] + "\n\n")
+            # Its own music carries the voice and style, so the clips stay out.
+            plain = contract.prepare_user_prompt(o["caption"], o["lyrics"])
+            if o.get("plan_caption_prompt") and o.get("plan_caption"):
+                plain = contract.prepare_user_prompt(o["plan_caption"], o["lyrics"])
+            chat = contract.build_chat_prompt(plain + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
+            state["prefix"] = self.encode(chat + state["plan"] + "\n\n")
         section = state.get("section") or {}
         if section.get("next_line") and section["tokens"] and "prefix" not in section:
             # The model only goes on from music. To know what follows the new section, it reads that
@@ -590,7 +619,14 @@ class LMStages:
         if metre:
             given["timesignature"] = str(metre[0])
         if o.get("duration"):
-            given["duration"] = format(min(o["duration"], maximum), ".15g")
+            given["duration"] = format(min(o["duration"] + clip_seconds, maximum), ".15g")
+
+        def song_only(metadata):
+            """The plan's values for the song itself: its length without the voice clip."""
+            if not clip_seconds or not isinstance(metadata.get("duration"), (int, float)):
+                return metadata
+            return {**metadata, "duration": round(max(metadata["duration"] - clip_seconds, 0), 2)}
+
         preview = {}
         preview_lines = 0
         plan_corrections = 0
@@ -619,7 +655,7 @@ class LMStages:
                     metadata = completed_metadata(text, contract.parse_cot_metadata)
                     if metadata != preview:
                         preview = metadata
-                        fields["metadata"] = metadata
+                        fields["metadata"] = song_only(metadata)
             # Measure accepted tokens at the sampler, before the repetition guard
             # buffers the trailing run. The coordinator only sees released tokens.
             if guard is None:
@@ -678,6 +714,7 @@ class LMStages:
                         wanted = section["start"] + section["frames"]
                         limit = wanted - len(state["music_tokens"]) + len(state["ids"])
                 recoveries = state.get("repeat_recoveries", 0)
+                kept_ids, kept_tokens = len(state["ids"]), len(state["music_tokens"])
                 try:
                     reason, stop = self.sample(
                         state,
@@ -686,6 +723,7 @@ class LMStages:
                             if stage == "plan"
                             # A music stage started again after a stuck run samples anew.
                             else seed + int(stage == "music") + recoveries + state.get("section_retries", 0)
+                            + state.get("voice_retries", 0)
                         ),
                         limit=limit,
                         cancel=guard or cancel,
@@ -800,7 +838,7 @@ class LMStages:
                         meta = contract.parse_cot_metadata(plan)
                     condition = {
                         "caption": meta.get("caption") or o["caption"],
-                        "lyrics": o["lyrics"],
+                        "lyrics": lyrics,
                         "duration_seconds": duration,
                         "bpm": meta.get("bpm"),
                         "timesignature": meta.get("timesignature"),
@@ -812,10 +850,10 @@ class LMStages:
                     }
                     state.update(
                         plan=plan,
-                        metadata=meta,
+                        metadata=song_only(meta),
                         condition=condition,
                     )
-                    emit("metadata", metadata=meta, condition=condition)
+                    emit("metadata", metadata=song_only(meta), condition=condition)
                     if not (o["abc"] or o["music"]):
                         break
                     if o.get("score"):
@@ -830,13 +868,13 @@ class LMStages:
                         if not o["music"]:
                             break
                         state.update(
-                            stage="music", prefix=self.encode(later_chat + plan + "\n<abc>\n" + score + "\n\n"), ids=[]
+                            stage="music", prefix=music_prefix(plan + "\n<abc>\n" + score + "\n\n"), ids=[]
                         )
                         emit("checkpoint", state=state)
                         continue
                     next_stage = "abc" if o["abc"] else "music"
-                    suffix = "\n<abc>\n" if o["abc"] else "\n\n"
-                    state.update(stage=next_stage, prefix=self.encode(later_chat + plan + suffix), ids=[])
+                    prefix = self.encode(later_chat + plan + "\n<abc>\n") if o["abc"] else music_prefix(plan + "\n\n")
+                    state.update(stage=next_stage, prefix=prefix, ids=[])
                     if o["abc"] and score_header(o):
                         state["score_opening"] = HEADER_TRIES
                 elif stage == "abc":
@@ -855,9 +893,8 @@ class LMStages:
                         if not complete:
                             if not o["music"]:
                                 raise ValueError("The score has no playable bar")
-                            without_abc = contract.build_chat_prompt(later_user + "\n\n# Reference\nnone\nuse_abc: false")
                             state.update(
-                                stage="music", prefix=self.encode(without_abc + state["plan"] + "\n\n"), ids=[]
+                                stage="music", prefix=music_prefix(state["plan"] + "\n\n", use_abc=False), ids=[]
                             )
                             emit("checkpoint", state=state)
                             continue
@@ -871,15 +908,29 @@ class LMStages:
                     if followed is not None:
                         meta = contract.parse_cot_metadata(followed)
                         condition = {**state["condition"], **{key: meta.get(key) for key in SCORE_FIELDS}}
-                        state.update(plan=followed, metadata=meta, condition=condition)
+                        state.update(plan=followed, metadata=song_only(meta), condition=condition)
                         # The DiT condition prepared from the first plan is encoded again.
-                        emit("metadata", metadata=meta, condition=condition, source="score")
+                        emit("metadata", metadata=song_only(meta), condition=condition, source="score")
                     if not o["music"]:
                         break
-                    state.update(
-                        stage="music", prefix=self.encode(later_chat + state["plan"] + "\n<abc>\n" + score + "\n\n"), ids=[]
-                    )
+                    state.update(stage="music", prefix=music_prefix(state["plan"] + "\n<abc>\n" + score + "\n\n"), ids=[])
+                    if voice:
+                        # This score begins with the clip's bars: it is not the song's own.
+                        for name in ("abc", "abc_prompt_ids", "abc_tokens"):
+                            state.pop(name)
                 else:
+                    if voice and reason == "stop" and len(state["music_tokens"]) < VOICE_SHORTEST:
+                        # The model took the end of the clip for the end of the song.
+                        retries = state["voice_retries"] = state.get("voice_retries", 0) + 1
+                        if retries > VOICE_RETRIES:
+                            raise RuntimeError(
+                                "The language model keeps ending the song right after the voice clip. "
+                                "Try another seed or another passage of the voice"
+                            )
+                        del state["ids"][kept_ids:]
+                        del state["music_tokens"][kept_tokens:]
+                        emit("checkpoint", state=state)
+                        continue
                     if not state["music_tokens"]:
                         raise ValueError("The language model emitted no music tokens")
                     if section:

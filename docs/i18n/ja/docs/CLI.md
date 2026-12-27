@@ -300,6 +300,30 @@ RTX 3090 では、モデルを読み込んだ状態で 60 秒の曲のリミッ�
 
 スタイルを保ったまま音だけを変えるには、`rerender --strength` を使います。
 
+<a id="voice-and-style-references"></a>
+
+## 声とスタイルの参照
+
+新しい曲に、ある曲の歌手と別の曲のスタイルを使えます。どちらもライブラリの曲か音声ファイルを指定でき、Flash、PyTorch または MLX の音声バックエンド、[音声エンコーダー](COVER.md)が必要です。
+
+```sh
+acemusic run "Synthwave, gated drums, clear male vocal" --lyrics-file words.txt --voice 71e7e6b0 -o same-singer.flac
+acemusic run "Mid-tempo indie pop" --lyrics-file words.txt --style mix.flac --style-as both -o same-style.flac
+acemusic remix 71e7e6b0 "Synthwave, retro analog synths" --style 0c425714 -o styled.flac
+acemusic reference 71e7e6b0 --as voice --start 48           # choose another passage
+```
+
+`--voice` は曲のボーカルから最大 20 秒を使います。言語モデルと DiT がそのクリップから続けて作るので、新しい曲は似た声で歌われます。クリップ自体は曲の始まる前に切り落とされます。声質変換は使いません。
+
+- 最初に audio.cpp のモデルでボーカルを分離し、audio.cpp の認識モデルで歌詞を読み取ります。結果は保存されるので、1 曲につき 1 回だけです。認識モデルがない場合は `acemusic reference SONG --as voice --lyrics "..."` でその部分の歌詞を渡します。
+- 歌詞はクリップと一致している必要があります。違っていると、モデルはあなたの歌詞ではなくクリップの歌詞を歌います。
+- 新しい曲には歌詞が必要です。指定した楽譜には従えないため、`--voice` は `--score` や `--cover` と併用できず、完成した曲に楽譜はありません。
+- 結果は似た声であって複製ではなく、シードによって変わります。声や歌詞が合わないときは別のシードを試してください。
+
+`--style` はミックス全体の最も音量の大きい 20 秒を使います。`--style-as` は言語モデルへの渡し方です。`slot` はプロンプトの参照スロット（既定）、`turn` は前のチャットターン、`both` は両方です。`both` では新しい歌詞が抜けることが増えます。説明文も有効なので、同じスタイルを書いてください。
+
+`acemusic reference` は曲を作らずにクリップだけを用意します。`--start` で開始位置を選びます。参照を使う曲は全体をまとめてレンダリングするため、生成中は再生できません。
+
 <a id="stems"></a>
 
 ## ステム

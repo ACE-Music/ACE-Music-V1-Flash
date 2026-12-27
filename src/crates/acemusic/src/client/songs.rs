@@ -175,6 +175,7 @@ impl Client<'_> {
         if !string(&request["score"]).is_empty() {
             request["abc"] = json!(true);
         }
+        self.add_references(&mut request)?;
         Ok(request)
     }
 
@@ -528,6 +529,7 @@ impl Client<'_> {
         if string(&request["lyrics"]).trim().is_empty() {
             self.say("This song has no lyrics, so the remix is made without words. Add them with --lyrics-file.");
         }
+        self.add_references(&mut request)?;
         let reply = self.post("/api/sessions", request)?;
         let key = id(&reply)?;
         self.say(format!("Song {}: {} remixed", short(key), short(&source)));

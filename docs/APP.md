@@ -279,6 +279,15 @@ The [CLI guide](CLI.md) lists the limits.
 
 The [CLI guide](CLI.md#remixes) has more on what to expect.
 
+## Voice and style from other songs
+
+**Singer** and **Style** in Create take the voice and the style of a new song from other songs. Drop a library song or an audio file on them, or choose one from their lists. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
+
+- **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
+- **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
+
+Both need Flash and the audio encoder. The [CLI guide](CLI.md#voice-and-style-references) has more on what to expect.
+
 ## The score
 
 Read, edit and export the melody and chords of a song, and make a new song from your changes.

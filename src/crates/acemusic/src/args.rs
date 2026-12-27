@@ -345,6 +345,16 @@ fn new_text(command: Command) -> Command {
     ))
 }
 
+fn style_reference(command: Command) -> Command {
+    command
+        .arg(text("style", "Library song or audio file whose sound the new song follows"))
+        .arg(
+            text("style-as", "Where the model finds the style: the prompt's reference slot, an earlier chat turn, or both")
+                .value_parser(["slot", "turn", "both"])
+                .default_value("slot"),
+        )
+}
+
 fn hissyfilter() -> Arg {
     text(
         "hissyfilter",
@@ -418,9 +428,16 @@ pub fn parser() -> Command {
         .subcommand(start)
         .subcommand(client("stop", "Stop the service and release model memory"));
 
-    let run = song_inputs(
+    let run = style_reference(song_inputs(
         audio(lyrics(client("run", "Make a song and save its audio"))),
         true,
+    ))
+    .arg(
+        text(
+            "voice",
+            "Library song or audio file whose singer sings the new lyrics",
+        )
+        .conflicts_with_all(["score", "cover"]),
     )
     .arg(flag("whole-song", "Render once after all music tokens"))
     .arg(
@@ -589,7 +606,7 @@ pub fn parser() -> Command {
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .arg(hissyfilter()))
             .after_help("Give all of the song's lyrics with --lyrics or --lyrics-file, with the section's words changed. The song outside the section keeps its audio, except for up to 0.64 seconds next to each join."))
-        .subcommand(audio(lyrics(client("remix", "Make a song again in another style, with its melody and words").arg(song(true))))
+        .subcommand(style_reference(audio(lyrics(client("remix", "Make a song again in another style, with its melody and words").arg(song(true)))))
             .arg(Arg::new("description").required(true).help("The new style; the song follows it word for word"))
             .arg(text("bpm", "New tempo, 30 to 300; the melody keeps the nearest pace").value_parser(value_parser!(f64)))
             .arg(text("speed", "How many times faster the song plays, 0.5 to 2; 1.2 is 20% faster").value_parser(value_parser!(f64)).conflicts_with("bpm"))
@@ -599,6 +616,11 @@ pub fn parser() -> Command {
         .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")
             .arg(song(true))
             .after_help("Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`."))
+        .subcommand(lyrics(client("reference", "Prepare a song as the voice or the style of new songs"))
+            .arg(Arg::new("song").required(true).help("Song ID, unique ID prefix, exact title, or an audio file"))
+            .arg(text("as", "What new songs take from it").required(true).value_parser(["voice", "style"]))
+            .arg(text("start", "Where the clip starts, in seconds; default: the passage with the most singing or sound").value_parser(value_parser!(f64)))
+            .after_help("Needs `acemusic setup --audio-encoder`. A clip has up to 20 seconds. A voice is separated from its song first, and its words are transcribed unless --lyrics or --lyrics-file gives them. `acemusic run --voice SONG` and `--style SONG` prepare a song that has no clip yet."))
         .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
             .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .arg(text("strength", "How far the audio may move from the song's, above 0 and up to 1 (default 1: made from noise alone)").value_parser(value_parser!(f64)))

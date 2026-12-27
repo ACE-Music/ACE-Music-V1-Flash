@@ -541,3 +541,70 @@ test('a restored model reports the failed switch and the available service log',
   vm.runInContext('showLaunch({})', page);
   assert.deepEqual(notices, ['model.restored /tmp/service.log', 'model.restored']);
 });
+
+test('a voice is separated and read before its clip is made', async () => {
+  const page = context();
+  const code = source.slice(source.indexOf('async function fillClips()'), source.indexOf('// The reference slot in Create'));
+  const song = 'a'.repeat(32);
+  page.$('form').reportValidity = () => true;
+  Object.assign(page.$('clip-voice'), { value: song, selectedOptions: [], options: [] });
+  Object.assign(page.$('clip-style'), { value: song, selectedOptions: [], options: [] });
+  const slot = { dataset: {}, querySelector: () => ({}), addEventListener() {} };
+  page.$('clip-voice').closest = page.$('clip-style').closest = () => slot;
+  Object.assign(page.$('clip-words'), { value: '', focus() {} });
+  page.$('clip-style-slot').checked = false;
+  page.$('clip-style-turn').checked = false;
+  const posts = [];
+  let state, clips, refuse;
+  const usable = { available: true };
+  Object.assign(page, {
+    reference: null, active: null, preparingClips: false, t: key => key, serverText: text => text,
+    showGenerate() {}, wholeSongModel: () => false,
+    async api(path, data) {
+      const route = path.slice(`/api/sessions/${song}/`.length);
+      if (data !== undefined) posts.push([route, data]);
+      if (route === 'reference' && data) {
+        if (refuse) throw new Error('Give the words sung from 21 to 40 s');
+        clips[data.kind] = {};
+      }
+      if (route === 'stems' && data) Object.assign(state, { status: 'complete', stems: [{ name: 'vocals' }] });
+      if (route === 'stems/vocals/lyrics') Object.assign(state, { job: { status: 'complete' } });
+      return { json: async () => route === 'reference' ? clips : state };
+    },
+  });
+  const reset = asr => {
+    posts.length = 0; clips = {}; refuse = false;
+    state = { status: 'none', models: { other: usable, htdemucs: usable }, tools: { asr } };
+  };
+  vm.runInContext(code, page);
+
+  // A style needs one of its two ways, or both.
+  reset({ 'qwen3-asr-small': usable });
+  assert.equal(await page.clipOptions(), null);
+  assert.equal(page.$('clip-note').textContent, 'clips.way');
+  page.$('clip-style-slot').checked = page.$('clip-style-turn').checked = true;
+  assert.deepEqual({ ...await page.clipOptions() }, { voice: song, style: song, style_slot: true, style_turn: true });
+  assert.deepEqual(posts.map(([route, data]) => [route, data.model || data.kind]), [
+    ['stems', 'htdemucs'], ['stems/vocals/lyrics', 'qwen3-asr-small'], ['reference', 'voice'], ['reference', 'style'],
+  ]);
+  // Clips that exist are used as they are.
+  posts.length = 0;
+  await page.clipOptions();
+  assert.equal(posts.length, 0);
+
+  // Without a recognizer the words are asked for, then sent.
+  page.$('clip-style').value = '';
+  reset({});
+  refuse = true;
+  assert.equal(await page.clipOptions(), null);
+  assert.equal(page.$('clip-words-row').hidden, false);
+  assert.equal(page.preparingClips, false);
+  refuse = false;
+  page.$('clip-words').value = 'la la';
+  assert.deepEqual({ ...await page.clipOptions() }, { voice: song });
+  assert.equal(posts.at(-1)[1].lyrics, 'la la');
+
+  // A cover follows a score, which a voice cannot.
+  page.reference = {};
+  assert.deepEqual({ ...await page.clipOptions() }, {});
+});

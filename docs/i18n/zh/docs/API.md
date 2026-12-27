@@ -236,6 +236,9 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `reference_id` | 文本 | 仅 ACE-Step 1.5 使用。填入曲库中一首已完成且有音频的歌曲的完整 ID，直接根据录音翻唱。不要同时使用 `score` 和 `abc`。 |
 | `score_octaves` | -2 到 2 | 先把 `score` 的人声声部整体移动若干个八度，再按它生成，用于换一种嗓音翻唱：`1` 让女声唱男声的歌，`-1` 反过来。歌曲保存的是移动后的乐谱。 |
 | `score_semitones` | -12 到 12 | 先把整份 `score` 移调若干个半音再按它生成：调号、所有音符和和弦名一起移动。女声唱男声的歌，常见的是升四度或五度（5 或 7）。 |
+| `voice` | 歌曲 ID | 仅 Flash。用这首歌的嗓音演唱，需先为它准备声音片段（见[参考片段](#post-apisessionsidreference)）。需要 `lyrics` 和 `music`，不接受 `score`，并会开启 `abc`。 |
+| `style` | 歌曲 ID | 仅 Flash。跟随这首歌的风格，需先准备风格片段 |
+| `style_slot`、`style_turn` | 布尔值 | 把风格片段放入提示的参考位（默认 `true`）、作为上一轮对话（默认 `false`），或两者都用 |
 | `bpm`, `keyscale`, `timesignature` | 数值、文本、文本或数值 | 覆盖构思中的速度、调性（`"B♭ major"`）和拍号（`"3/4"`，或每小节拍数；只写 `6` 表示 6/8）。模型写的乐谱以同样的值开头；自带 `score` 时，乐谱会改成给定的 `bpm` |
 | `language` | 文本 | 演唱语言，用一个代码表示，例如 `en` 或 `ko`，会写入构思 |
 | `plan_caption` | 文本 | 用来替换模型在构思中所写描述的文本，最多 2048 个字符。音乐 token 和 DiT 都按它生成；此时 `metadata.condition.caption_source` 为 `given`。`N/A` 等占位内容和 `</think>` 等模型标记会被拒绝。 |
@@ -379,6 +382,16 @@ ffplay -f f32le -ar 48000 -ch_layout stereo first-10s.f32
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | 提供的乐谱开头若干小节 |
 
 响应为新歌曲的对象。其 `fork` 事件会给出来源歌曲和实际切点。
+
+### `POST /api/sessions/{id}/reference`
+
+为已完成的歌曲制作片段，供新歌的 `voice` 或 `style` 使用。对同一路径发送 `GET` 会返回已有的片段。
+
+```json
+{"kind": "voice", "start": 48, "lyrics": "the words sung in the clip"}
+```
+
+`kind` 为 `voice` 或 `style`。不给 `start` 时由服务选择段落。声音片段需要先分离人声，还需要歌词：来自 `lyrics`，或来自人声的识别结果。响应包含 `start`、`end` 和 `seconds`（编码用时），声音片段还有 `lyrics`。缺少条件时返回状态 400 并说明原因。
 
 <a id="scores-and-covers"></a>
 

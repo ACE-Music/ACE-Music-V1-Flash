@@ -837,6 +837,22 @@ a.set-row:hover { background:var(--hover) }
 .reference-remix[hidden] { display:none }
 .reference-remix label:not(.edit-slider) { display:flex; align-items:center; gap:10px }
 .reference-remix select { flex:1; min-width:0 }
+/* A new song's singer and style: slots like the reference song's, each with a song of the library. */
+.clips { display:grid; gap:8px; color:var(--dim); font-size:12.5px }
+.source-clip { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 4px; border:1px dashed var(--line); border-radius:var(--r-field); padding:0 6px 0 14px; transition:border-color .15s,background .15s }
+.source-clip > label:first-child { display:flex; align-items:center; gap:12px; min-width:0 }
+.source-clip > label:first-child > span { min-width:3.2em; white-space:nowrap }
+.source-clip select { flex:1; min-width:0; background-color:transparent; padding:0 4px; color:var(--dim); font-size:12.5px; text-overflow:ellipsis }
+.source-clip select:not(:disabled):hover { background-color:transparent; color:var(--text) }
+.source-clip option { background:var(--raised); color:var(--text) }
+.source-clip[data-filled=true] { border-style:solid; border-color:var(--raised); background:var(--raised) }
+.source-clip[data-filled=true] select { color:var(--text); font-size:13.5px; font-weight:600 }
+.source-clip[data-over=true] { border-color:var(--signal); background:#0a1230 }
+.source-clip:has(select:disabled) { opacity:.6 }
+.source-clip > .hint,.source-clip > .switches,.source-clip > label:not(:first-child) { grid-column:1/-1; margin:0 8px 10px 0 }
+.clip-clear { width:28px; height:28px; padding:0; font-size:17px }
+#clip-note { margin:0 }
+#clip-note:empty { display:none }
 #history-list li.song[draggable=true] { cursor:grab }
 #cover-install { width:min(560px,calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow:auto; padding:0; border:0; border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
 #cover-install::backdrop { background:rgba(0,0,0,.7) }

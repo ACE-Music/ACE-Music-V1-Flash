@@ -1,6 +1,8 @@
 //! HTTP compatibility adapter. Blocking storage/model work never blocks Tokio's IO threads.
 use super::{
-    App, new_id, saved_settings, valid_id,
+    App,
+    library::read_references,
+    new_id, saved_settings, valid_id,
     web_files::{page_version, static_file},
     write_settings,
 };
@@ -1205,6 +1207,8 @@ fn session_route(
             ));
         }
         ("POST", "encode") => app.encode(&job)?,
+        ("GET", "reference") => read_references(&directory),
+        ("POST", "reference") => app.make_reference(&job, &data)?,
         ("POST", "score") => {
             let saved = saved_settings();
             let folder = saved["sheetsage2"].as_str().unwrap_or("");
@@ -1347,6 +1351,7 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
                     | "visuals"
                     | "video"
                     | "encode"
+                    | "reference"
                     | "video/media"
                     | "video/edit"
             ) =>

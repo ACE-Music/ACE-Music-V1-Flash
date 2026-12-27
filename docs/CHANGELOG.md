@@ -14,6 +14,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **The basics of cutting.** Ripple, markers, freeze frame, replacing a file, turning clips off, copying a look, volume drawn on the clip, five ways to go from key to key, guides on the picture, four more shapes, a background color, full screen, and outline, spacing and more for texts. See [Cut and arrange](APP.md#cut-and-arrange).
 - **The editor works like CapCut.** Transitions lie on the cut and are dragged there; the main track closes its gaps; videos carry their own sound; reverse, mirror, rotate, animations, groups, ranges, split mode and preview axis are new; menus, panels and shortcuts are where CapCut has them, with its Final Cut Pro X and Premiere Pro sets. See [Transitions](APP.md#transitions).
 - `acemusic remix` and **Remix** under **More** make a song again in another style, with its melody and words, a new tempo and, if you like, new chords. See [the CLI guide](CLI.md#remixes).
+- A new song can take its singer from one song and its style from another: `acemusic run --voice` and `--style`, or **Singer** and **Style** in Create. `acemusic reference` chooses the passage. See [the CLI guide](CLI.md#voice-and-style-references).
 
 ## 0.4.2
 

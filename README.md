@@ -163,6 +163,7 @@ In **Prompts**, filter examples by source, language or style. Selecting an examp
 | `acemusic retake SONG --at 30` | keep the first 30 s and write the rest again |
 | `acemusic replace SONG --from 28 --to 33` | write only that part again |
 | `acemusic remix SONG "deep house" --bpm 124` | make it again in another style |
+| `acemusic run DESCRIPTION --voice SONG --style SONG` | take the singer or the style from another song |
 | `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3, WAV, AAC (`.m4a`), Opus or Ogg Vorbis (`.ogg`) |
 | `acemusic separate SONG -o stems/` | split a song into stems with an installed audio.cpp model |
 | `acemusic picture SONG` | draw artwork for a song with an installed image model |

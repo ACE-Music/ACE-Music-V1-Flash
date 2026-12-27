@@ -927,6 +927,8 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
         .context("Could not download the official uv installer")?
         .body_mut()
         .read_to_string()?;
+    // With ACEMUSIC_PYTHON set, nothing has made the runtime folder yet.
+    fs::create_dir_all(root)?;
     let installer = root.join(format!("install-uv.{extension}"));
     fs::write(&installer, script)?;
     let mut command = if cfg!(windows) {

@@ -6,6 +6,7 @@ mod pictures;
 mod profile;
 mod project;
 mod prompts;
+mod reference;
 mod service_control;
 mod songs;
 mod stems;
@@ -241,6 +242,7 @@ impl<'a> Client<'a> {
             "remix" => self.remix(),
             "rerender" => self.rerender(),
             "encode" => self.encode(),
+            "reference" => self.reference(),
             "export" => self.export(),
             "upload" => self.upload(),
             "edit" => self.edit(),

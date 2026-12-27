@@ -300,6 +300,30 @@ acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 12
 
 如果想保持风格、只改变声音，请使用 `rerender --strength`。
 
+<a id="voice-and-style-references"></a>
+
+## 声音与风格参考
+
+新歌可以使用一首歌的演唱者，以及另一首歌的风格。两者都接受曲库中的歌曲或音频文件，需要 Flash、PyTorch 或 MLX 音频后端，以及[音频编码器](COVER.md)。
+
+```sh
+acemusic run "Synthwave, gated drums, clear male vocal" --lyrics-file words.txt --voice 71e7e6b0 -o same-singer.flac
+acemusic run "Mid-tempo indie pop" --lyrics-file words.txt --style mix.flac --style-as both -o same-style.flac
+acemusic remix 71e7e6b0 "Synthwave, retro analog synths" --style 0c425714 -o styled.flac
+acemusic reference 71e7e6b0 --as voice --start 48           # choose another passage
+```
+
+`--voice` 使用歌曲人声中最多 20 秒的片段。语言模型和 DiT 从该片段续写，因此新歌的嗓音与之相似；片段本身会在新歌开始前切掉。不使用声音转换。
+
+- 先用 audio.cpp 模型分离人声，再用 audio.cpp 识别模型读取歌词。结果会保留，每首歌只需一次。没有识别模型时，用 `acemusic reference SONG --as voice --lyrics "..."` 提供该段歌词。
+- 歌词必须与片段一致，否则模型会唱片段中的词，而不是你的词。
+- 新歌必须有歌词，且不能使用指定乐谱，因此 `--voice` 不能与 `--score` 或 `--cover` 同用，成品也没有乐谱。
+- 结果是相似而非复制，并随种子变化。嗓音或歌词不对时请换一个种子。
+
+`--style` 使用完整混音中最响的 20 秒。`--style-as` 决定语言模型如何读取：`slot` 放入提示的参考位（默认），`turn` 作为上一轮对话，`both` 两者都用。使用 `both` 时，模型更容易漏唱新歌词。描述仍然有效，请写明同样的风格。
+
+`acemusic reference` 只准备片段，`--start` 选择起点。使用参考的歌曲会整首渲染，因此生成过程中不能播放。
+
 <a id="stems"></a>
 
 ## 分轨

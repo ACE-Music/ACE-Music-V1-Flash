@@ -4,7 +4,7 @@ import math
 import re
 import secrets
 
-from .lm.contract import MAX_DURATION_SECONDS, prepare_user_prompt, usable_caption
+from .lm.contract import MAX_DURATION_SECONDS, is_instrumental_lyric, prepare_user_prompt, usable_caption
 from .solver import DEFAULT_SAMPLER, default_steps
 
 
@@ -275,6 +275,31 @@ def validate_options(values: dict) -> dict:
         for name, value in score_metas(complete).items():
             if out.get(name) is None:
                 out[name] = value
+    # Reference clips of library songs, by song ID; kept only when given. The voice sings the new
+    # song. The style clip can stand in the prompt's reference slot, in an earlier turn, or both.
+    for name in ("voice", "style"):
+        song = str(values.get(name) or "").strip()
+        if song:
+            if not re.fullmatch(r"[0-9a-f]{32}", song):
+                raise ValueError(f"{name} must be the ID of a song in the library")
+            if not out["music"]:
+                raise ValueError(f"A {name} reference needs music")
+            out[name] = song
+    if out.get("voice"):
+        if is_instrumental_lyric(out["lyrics"]):
+            raise ValueError("A voice reference needs lyrics to sing")
+        if out.get("score"):
+            raise ValueError("A voice reference cannot be combined with a given score")
+        # The new words are followed reliably only with a score.
+        out["abc"] = True
+    if out.get("style"):
+        for name, default in (("style_slot", True), ("style_turn", False)):
+            value = values.get(name, default)
+            if not isinstance(value, bool):
+                raise ValueError(f"{name} must be true or false")
+            out[name] = value
+        if not (out["style_slot"] or out["style_turn"]):
+            raise ValueError("Use the style reference in the reference slot, as a chat turn, or both")
     # Concurrency: how many queued new songs may be generated at once (the language model
     # decodes them together); 1 makes them one after another.
     out["concurrency"] = int(values.get("concurrency") or 1)
