@@ -196,22 +196,19 @@ def _mix_blocks(tracks, samples):
 
 def write_mix(tracks, samples, destination):
     """Publish a library recording only after every decoder and output block succeeds."""
-    from tempfile import NamedTemporaryFile
+    from tempfile import TemporaryDirectory
 
     destination = Path(destination)
-    output = NamedTemporaryFile(dir=destination.parent, delete=False)
-    temporary = Path(output.name)
-    try:
+    with TemporaryDirectory(dir=destination.parent) as folder:
+        temporary = Path(folder) / destination.name
         peak = 0.0
-        with output:
+        with temporary.open("wb") as output:
             for block in _mix_blocks(tracks, samples):
                 # Preserve NaNs like the full-array reduction without allocating abs(block).
                 magnitude = np.maximum(block.max(), -block.min())
                 peak = float(np.maximum(peak, magnitude))
                 block.astype("<f4", copy=False).tofile(output)
         temporary.replace(destination)
-    finally:
-        temporary.unlink(missing_ok=True)
     return {"samples": samples, "peak": round(peak, 4)}
 
 
