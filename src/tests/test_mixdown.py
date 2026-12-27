@@ -38,6 +38,18 @@ class MixdownTest(unittest.TestCase):
         self.assertEqual(self.mix(tracks, length), {"samples": length, "peak": peak})
         self.assertEqual(self.result.read_bytes(), expected.astype("<f4").tobytes())
 
+    def test_mono_padding_stereo_trimming_and_extra_channels(self):
+        tracks = []
+        for channels, length in [(1, 33000), (2, 250000), (4, 192001)]:
+            path = self.song / f"{channels}.wav"
+            sf.write(path, self.rng.uniform(-1, 1, (length, channels)), stems.RATE, subtype="FLOAT")
+            tracks.append({"source": {"file": f"song/{path.name}", "scale": 0.6}, "volume": 0.81})
+        self.check_mix(tracks, 220000)
+
+    def test_empty_version(self):
+        (self.song / "audio.f32").touch()
+        self.check_mix([{"source": {"song": True}, "volume": 1}], 0)
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
