@@ -175,11 +175,15 @@ def mix_blocks(tracks, samples):
 
     for source, _, _ in tracks:
         _check_rate(source.samplerate)
+    # Decoder scratch is shared across tracks, including repeated copies of a stem.
+    size = min(samples, BLOCK)
+    scratch = np.empty(size * max((source.channels for source, _, _ in tracks), default=2), dtype=np.float32)
     for start in range(0, samples, BLOCK):
         count = min(BLOCK, samples - start)
         mix = np.zeros((count, 2), dtype=np.float32)
         for source, scale, volume in tracks:
-            pcm = source.read(count, dtype="float32", always_2d=True)[:, :2]
+            buffer = scratch[: count * source.channels].reshape(count, source.channels)
+            pcm = source.read(out=buffer)[:, :2]
             # Mono broadcasts to both channels. Keep the two float32 roundings
             # separate to match read() followed by the Studio volume control.
             pcm /= np.float32(scale or 1.0)

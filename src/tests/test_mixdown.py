@@ -53,13 +53,15 @@ class MixdownTest(unittest.TestCase):
     def test_late_read_failure_keeps_previous_output(self):
         class Broken:
             samplerate = stems.RATE
+            channels = 2
             calls = 0
 
-            def read(self, count, **kwargs):
+            def read(self, *, out):
                 self.calls += 1
                 if self.calls == 2:
                     raise OSError("interrupted decoder")
-                return np.zeros((count, 2), dtype=np.float32)
+                out.fill(0)
+                return out
 
         self.result.write_bytes(b"previous")
         with self.assertRaisesRegex(OSError, "interrupted"):
