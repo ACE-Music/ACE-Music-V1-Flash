@@ -94,6 +94,16 @@ class MixdownTest(unittest.TestCase):
         ]
         self.check_mix(tracks, len(pcm))
 
+    def test_short_stem_does_not_leak_scratch_into_later_blocks(self):
+        n = 48000 * 9
+        pcm = self.rng.standard_normal((n, 2), dtype=np.float32)
+        pcm.astype("<f4").tofile(self.song / "audio.f32")
+        sf.write(self.song / "short.wav", pcm[:33, 0], stems.RATE, subtype="FLOAT")
+        self.check_mix([
+            {"source": {"song": True}, "volume": 1},
+            {"source": {"file": "song/short.wav"}, "volume": 0.6},
+        ], n)
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
