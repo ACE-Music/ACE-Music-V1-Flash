@@ -41,8 +41,15 @@ export const KINDS = ["text", "effect", "picture", "sound"];
 /** What a source is, by its kind: the track it goes on, and whether it has an end of its own. */
 export const SOURCES = {
   text: {track: "text"}, effect: {track: "effect"}, theme: {track: "picture"}, image: {track: "picture"}, code: {track: "picture"}, video: {track: "picture", ends: true},
+  compound: {track: "picture", ends: true}, compoundsound: {track: "sound", ends: true},
   song: {track: "sound", ends: true}, stem: {track: "sound", ends: true}, audio: {track: "sound", ends: true}, pending: {},
 };
+/** How deep compound clips can lie in each other. */
+export const DEEPEST = 5;
+/** What of a source is heard: the sound of a video, or of a compound clip. */
+const HEARD = {video: "audio", compound: "compoundsound"};
+export const bringsSound = (source) => source.kind in HEARD;
+export const soundOf = (source) => ({...source, kind: HEARD[source.kind] || source.kind});
 /** What can be made on the timeline, and the kind of track it goes on. While it is made, a clip of the kind `pending` holds its place. */
 export const MADE = {speech: "sound", sound: "sound", music: "sound", picture: "picture", video: "picture"};
 const trackKind = (source) => source.kind === "pending" ? MADE[source.of] : SOURCES[source.kind]?.track;
@@ -468,9 +475,9 @@ export function tidy(project) {
 export function takeSound(project, id) {
   const clip = clipOf(project, id);
   if (!clip?.own || locked(project, clip)) return project;
-  const {own, soundIn, soundOut, volume, keys, ...rest} = clip, {volume: level, ...others} = keys || {}, {width, height, ...source} = clip.source;
+  const {own, soundIn, soundOut, volume, keys, ...rest} = clip, {volume: level, ...others} = keys || {}, {width, height, ...source} = clip.source, whole = clip.source.kind === "compound" ? clip.source : source;
   const next = withClips(project, project.clips.map((other) => other === clip ? {...rest, ...Object.keys(others).length && {keys: others}} : other));
-  return place(next, {...source, kind: "audio"}, {start: clip.start, length: clip.length, from: clip.from, ...clip.speed && {speed: clip.speed}, ...clip.curve && {curve: clip.curve}, ...clip.pitch && {pitch: true}, ...volume !== undefined && {volume}, ...level && {keys: {volume: level}}, ...soundIn && {fadeIn: soundIn}, ...soundOut && {fadeOut: soundOut}}).project;
+  return place(next, soundOf({...whole, kind: clip.source.kind}), {start: clip.start, length: clip.length, from: clip.from, ...clip.speed && {speed: clip.speed}, ...clip.curve && {curve: clip.curve}, ...clip.pitch && {pitch: true}, ...volume !== undefined && {volume}, ...level && {keys: {volume: level}}, ...soundIn && {fadeIn: soundIn}, ...soundOut && {fadeOut: soundOut}}).project;
 }
 export function putSound(project, id) {
   const clip = clipOf(project, id);
@@ -681,7 +688,7 @@ export class History {
 const SAFE = /^\/api\/(sessions|projects)\/[\w-]+\/[\w./?=&-]*$/;
 const below = (a, b) => (a.kind === "sound") - (b.kind === "sound");
 /** A saved project as it can be used, or null: a file may be from another version or damaged. */
-export function readProject(saved) {
+export function readProject(saved, depth = 0) {
   if (saved?.version !== 1 || !Array.isArray(saved.tracks) || !Array.isArray(saved.clips)) return null;
   const number = (value, low, high, other) => Number.isFinite(value) ? clampTo(value, low, high) : other;
   const tracks = saved.tracks.filter((track) => track && track.id && KINDS.includes(track.kind)).map((track) => ({...track, id: String(track.id), name: String(track.name || ""),
@@ -694,9 +701,15 @@ export function readProject(saved) {
   const marks = (Array.isArray(saved.marks) ? saved.marks : []).filter((mark) => mark?.id && Number.isFinite(mark.time));
   if (marks.length) project.marks = marks.map(({id, time, name}) => ({id: String(id), time: samples(time), name: String(name || "")})).sort((a, b) => a.time - b.time);
   const seen = new Set();
-  for (const clip of saved.clips) {
+  for (let clip of saved.clips) {
     const kind = clip?.source?.kind, home = tracks.find(({id}) => id === clip?.track);
     if (!SOURCES[kind] || !home || home.kind !== trackKind(clip.source) || !clip.id || seen.has(clip.id)) continue;
+    if (kind === "compound" || kind === "compoundsound") {
+      const {source} = clip, inner = depth < DEEPEST && source.id && readProject({version: 1, ...source}, depth + 1);
+      if (!inner) continue;
+      const {tracks: rows, clips, width, height, marks: flags} = inner;
+      clip = {...clip, source: {...source, id: String(source.id), stamp: String(source.stamp || source.id), length: Math.max(SHORTEST, samples(source.length) || lengthOf(inner)), width, height, tracks: rows, clips, ...flags && {marks: flags}}};
+    }
     if (clip.source.url !== undefined && !SAFE.test(clip.source.url)) continue;
     const good = {...clip, start: samples(clip.start), length: Math.max(SHORTEST, samples(clip.length)), from: samples(clip.from)};
     if (!isFree(project, good.track, good.start, good.length)) continue;

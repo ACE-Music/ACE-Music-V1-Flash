@@ -1,7 +1,8 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {serverText, t} from "/i18n.js";
-import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {everyClip, isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {JOINS, JoinShow} from "/project-joins.js";
 import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
@@ -153,7 +154,7 @@ export class Panel {
         picture: this.small(source)})));
     };
     // Of a video that plays backwards, the file it was made from.
-    for (const source of editor.project.clips.map(({source}) => source.forward?.source || source)) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
+    for (const source of everyClip(editor.whole).map(({source}) => source.forward?.source || source)) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
     body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}), list);
     show();
     // Also what agents have brought, and earlier tries, that lie on no track.
@@ -406,7 +407,7 @@ export class Panel {
     this.maskFacts(clip),
     kind === "text" ? null : this.more("crop", t("project.crop"), crop.some(Boolean), ...sides.map((side, i) => this.slider(t(`project.crop.${side}`), crop[i], {max: 0.45, step: 0.005, reset: 0, shown: part, on: (value) => editor.change({crop: (clipOf(editor.project, clip.id).crop || [0, 0, 0, 0]).with(i, value)}, `crop${i}`)}))), eased);
     if (kind === "text") return this.pages(title, {text: [...first, ...out], motion: this.motions(clip), aloud: [this.group(t("project.page.aloud"), el("div", {className: "project-row"}, aloud()))]});
-    const audible = kind === "video" && clip.source.sound !== false;
+    const audible = bringsSound(clip.source) && clip.source.sound !== false;
     return this.pages(title, {picture: [...first, ...out], sound: audible ? clip.own ? [this.group(t("project.sound"), loud(), ...fades(["soundIn", "soundOut"])), el("div", {className: "project-row"}, this.act(t("project.sound.split"), () => editor.sound()))] : [el("div", {className: "project-row"}, this.act(t("project.sound.back"), () => editor.sound()))] : [], speed: kind === "video" ? pace() : [], motion: this.motions(clip), adjust: [light()]});
   }
 
@@ -504,9 +505,9 @@ export class Panel {
       if (key !== undefined) { this.menu(at, [...EASES.map((ease) => [t(`project.ease.${ease}`), null, () => editor.commit(easeKeys(editor.project, id, key, ease), t("project.note.look"))]), null, [t("project.key.remove"), "bin", () => editor.commit(removeKeys(editor.project, id, key), t("project.note.look"))]]); return; }
       this.menu(at, [command("copy"), command("clip"), command("paste", null, !editor.copies.length), command("remove", "bin"), null,
         command("copyLook", null, !one), command("pasteLook", null, !editor.look), null,
-        command("off", null, false, t(clip.off ? "project.on" : "project.off")), command("group", null, editor.selected.size < 2), command("ungroup", null, !clip.group), null,
+        command("off", null, false, t(clip.off ? "project.on" : "project.off")), command("group", null, editor.selected.size < 2), command("ungroup", null, !clip.group), command("compound"), isCompound(clip.source) && command("dissolve", null, !one), null,
         [t("project.basic"), null, [command("cut", "split", !here), command("cutLeft", "before", !here), command("cutRight", "after", !here), null, film && [t("project.freeze"), "freeze", () => editor.freeze(id), !one || !here], film && [t("project.reverse"), "reverse", () => editor.reverse(id), !one || Boolean(editor.making)], picture && [t("project.flipX"), "flipX", () => editor.mirror()], picture && [t("project.rotate"), "rotate", () => editor.rotate()], picture && [t("project.crop"), "crop", () => this.open("crop", "picture"), !one]].filter((item) => item !== false)],
-        film && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
+        bringsSound(clip.source) && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
         ["video", "image", "audio"].includes(kind) && [t("project.replace"), "swap", () => editor.replace(id), !one],
         hasBeats(clip) && [t("project.beats"), "beats", editor.beatMenu(), !one],
         ["video", "audio"].includes(kind) && [t("project.captions.speech"), "text", () => editor.captions.make("speech", [id]), !one || Boolean(editor.captions.busy) || film && !clip.own],
@@ -627,11 +628,11 @@ export class Panel {
   // ---- the file ----
 
   exports() {
-    const {editor} = this, dialog = this.dialog = el("dialog", {className: "project-export"}), pictures = editor.project.clips.some(({track}) => trackOf(editor.project, track).kind !== "sound");
+    const {editor} = this, dialog = this.dialog = el("dialog", {className: "project-export"}), pictures = editor.whole.clips.some(({track}) => trackOf(editor.whole, track).kind !== "sound");
     let kind = pictures ? "mp4" : "wav", short = 1080;
     const choices = el("div", {className: "project-choices"}), go = el("button", {type: "button", className: "primary", textContent: t("project.export")}), leave = el("button", {type: "button", textContent: t("song.cancel")});
-    const part = editor.loop && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
-    const unmade = editor.project.clips.filter(({source}) => source.kind === "pending").length;
+    const part = editor.loop && !editor.path.length && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
+    const unmade = editor.whole.clips.filter(({source}) => source.kind === "pending").length;
     const draw = () => choices.replaceChildren(this.choice(t("project.export.kind"), kind, [["mp4", "MP4"], ["wav", "WAV"], ["song", t("project.export.library")]], (next) => { kind = next; draw(); }), ...kind === "mp4" ? [this.choice(t("visuals.quality"), short, [720, 1080, 2160].map((size) => [size, size === 2160 ? "4K" : `${size}p`]), (next) => { short = next; draw(); })] : []);
     draw();
     this.bar = el("progress", {max: 1, value: 0, hidden: true}); this.said = el("p", {className: "hint", role: "status"});

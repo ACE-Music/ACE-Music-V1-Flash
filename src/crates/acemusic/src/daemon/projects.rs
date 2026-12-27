@@ -6,6 +6,7 @@
 //! project: changes to different clips are both kept, and a writer whose clip somebody else has
 //! changed in the meantime is told which one, instead of overwriting it. Every patch is written
 //! to a log with who made it, why, and what was there before.
+use super::project_edits::compound;
 use super::{
     api::Reply,
     new_id, project_edits, project_make, stage,
@@ -196,6 +197,13 @@ fn face(clips: &[Value]) -> Value {
             let source = &clip["source"];
             json!({"kind": source["kind"], "id": source["id"], "url": source["url"]})
         })
+        .or_else(|| {
+            clips
+                .iter()
+                .filter_map(|clip| clip["source"]["clips"].as_array())
+                .map(|inner| face(inner))
+                .find(|face| !face.is_null())
+        })
         .unwrap_or(Value::Null)
 }
 
@@ -233,6 +241,9 @@ fn end(clip: &Value) -> Option<u64> {
 
 /// Refuse a project no page could show: whoever wrote it learns what is wrong with it.
 fn check(project: &Value) -> Result<()> {
+    check_at(project, 0)
+}
+fn check_at(project: &Value, depth: usize) -> Result<()> {
     ensure!(project["version"] == 1, "The project needs version 1");
     for (field, high) in [("width", 7680.0), ("height", 7680.0), ("fps", 120.0)] {
         let value = project[field].as_f64().unwrap_or(0.0);
@@ -295,6 +306,24 @@ fn check(project: &Value) -> Result<()> {
         ensure!(
             project_edits::track_kind(&clip["source"]) == Some(*kind),
             "Clip {id} does not belong on a {kind} track"
+        );
+        if compound::is_compound(&clip["source"]) {
+            let source = &clip["source"];
+            ensure!(
+                depth < compound::DEEPEST,
+                "Compound clips can lie at most {} deep in each other",
+                compound::DEEPEST
+            );
+            ensure!(
+                source["id"].is_string() && source["length"].is_u64(),
+                "Compound clip {id} needs an id and a length"
+            );
+            check_at(&compound::inside_of(source, &project["fps"]), depth + 1)
+                .with_context(|| format!("Inside of clip {id}"))?;
+        }
+        ensure!(
+            depth == 0 || clip["source"]["kind"] != "pending",
+            "Clip {id} is still being made; it cannot lie in a compound"
         );
         // A page plays what it finds here, so only this service's own files are allowed.
         if let Some(url) = clip["source"]["url"].as_str() {

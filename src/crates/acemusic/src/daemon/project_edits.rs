@@ -10,6 +10,9 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+#[path = "project_compound.rs"]
+pub(super) mod compound;
+
 const RATE: f64 = 48000.0;
 const SHORTEST: u64 = 2400;
 /// Seconds as an agent reads them have three decimals; edges this near to each other are meant to touch.
@@ -152,8 +155,8 @@ pub(super) fn track_kind(source: &Value) -> Option<&'static str> {
     Some(match source["kind"].as_str()? {
         "text" => "text",
         "effect" => "effect",
-        "theme" | "image" | "video" | "code" => "picture",
-        "song" | "stem" | "audio" => "sound",
+        "theme" | "image" | "video" | "code" | "compound" => "picture",
+        "song" | "stem" | "audio" | "compoundsound" => "sound",
         // Something that is being made lies where the finished clip will.
         "pending" => match source["of"].as_str()? {
             "speech" | "sound" | "music" => "sound",
@@ -163,11 +166,19 @@ pub(super) fn track_kind(source: &Value) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// What the sound of a source is called on a track of its own.
+fn heard_kind(source: &Value) -> &'static str {
+    if compound::is_compound(source) {
+        "compoundsound"
+    } else {
+        "audio"
+    }
+}
 /// The length of a source that has an end of its own.
 fn total(clip: &Value) -> Option<u64> {
     let ends = matches!(
         clip["source"]["kind"].as_str(),
-        Some("video" | "song" | "stem" | "audio")
+        Some("video" | "song" | "stem" | "audio" | "compound" | "compoundsound")
     );
     clip["source"]["length"].as_u64().filter(|_| ends)
 }
@@ -249,12 +260,22 @@ impl Desk<'_> {
             .filter(|name| !name.is_empty())
             .with_context(|| format!("Name one of the {list} by its id"))?;
         if let Some(made) = name.strip_prefix('$') {
-            return self
+            let ids = self
                 .done
                 .made
                 .get(made)
                 .cloned()
-                .with_context(|| format!("Nothing was made as '{made}' before this"));
+                .with_context(|| format!("Nothing was made as '{made}' before this"))?;
+            let known = |id: &String| {
+                self.project[list]
+                    .as_array()
+                    .is_some_and(|all| all.iter().any(|item| item["id"] == *id))
+            };
+            ensure!(
+                ids.iter().all(known),
+                "What was made as '{made}' is not on this timeline"
+            );
+            return Ok(ids);
         }
         let all: Vec<&str> = self.project[list]
             .as_array()
@@ -498,7 +519,7 @@ impl Desk<'_> {
             .home("sound", start, length)
             .unwrap_or_else(|| self.new_track("sound", ""));
         let mut heard = clip["source"].clone();
-        heard["kind"] = json!("audio");
+        heard["kind"] = json!(heard_kind(&heard));
         let other = new_id()[..12].to_owned();
         let mut below = json!({"id": other, "track": home, "start": start, "length": length, "from": whole(&clip, "from"), "source": heard, "link": link});
         if speed(&clip) != 1.0 {
@@ -1472,8 +1493,11 @@ impl Desk<'_> {
             "gap" => self.gap(op),
             "track" => self.set_track(op),
             "project" => self.set_project(op),
+            "compound" => self.compound(op),
+            "dissolve" => self.dissolve(op),
+            "inside" => self.inside(op),
             other => bail!(
-                "There is no change '{other}': use place, swap, split, move, trim, remove, set, gap, track or project"
+                "There is no change '{other}': use place, swap, split, move, trim, remove, set, gap, track, project, compound, dissolve or inside"
             ),
         }
     }
@@ -1751,6 +1775,10 @@ pub(super) fn row(clip: &Value) -> Value {
         "pending" => {
             out["of"] = source["of"].clone();
             out["name"] = source["name"].clone();
+        }
+        "compound" | "compoundsound" => {
+            out["name"] = source["name"].clone();
+            out["inside"] = outline(source)["tracks"].clone();
         }
         _ => out["name"] = source["name"].clone(),
     }

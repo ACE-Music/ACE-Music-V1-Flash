@@ -8,7 +8,7 @@ export const COMMANDS = {
     ["cut", "Mod+B", "Mod+K"], ["cutAll", "Mod+Shift+B", "Mod+Shift+K"], ["cutLeft", "Q", "Q"], ["cutRight", "W", "W"], ["remove", "Backspace|Delete", "Backspace|Delete"],
     ["pointer", "A", "V"], ["blade", "B", "C"], ["selectLeft", "[", "A"], ["selectRight", "]", "Shift+A"], ["selectAll", "Mod+A", "Mod+A"],
     ["copy", "Mod+C", "Mod+C"], ["clip", "Mod+X", "Mod+X"], ["paste", "Mod+V", "Mod+V"], ["copyLook", "Mod+Shift+C", "Mod+Alt+C"], ["pasteLook", "Mod+Shift+V", "Mod+Alt+V"],
-    ["off", "V", "Shift+E"], ["group", "Mod+G", "Mod+G"], ["ungroup", "Mod+Shift+G", "Mod+Shift+G"], ["closeGap", "Mod+ArrowRight", "Mod+ArrowRight"], ["sound", "Mod+Shift+S", "Mod+Shift+L"], ["key", "Shift+Alt+K", "Shift+Alt+K"], ["speed", "Mod+R", "Mod+R"],
+    ["off", "V", "Shift+E"], ["group", "Mod+G", "Mod+G"], ["ungroup", "Mod+Shift+G", "Mod+Shift+G"], ["compound", "Alt+G", "Alt+G"], ["dissolve", "Shift+Alt+G", "Shift+Alt+G"], ["closeGap", "Mod+ArrowRight", "Mod+ArrowRight"], ["sound", "Mod+Shift+S", "Mod+Shift+L"], ["key", "Shift+Alt+K", "Shift+Alt+K"], ["speed", "Mod+R", "Mod+R"],
     ["main", "P", "Shift+Backspace"], ["snap", "N", "S"], ["linked", "`", "Mod+L"], ["axis", "S", "Shift+P"],
     ["mark", "M", "M"], ["nextMark", "Shift+M", "Shift+M"], ["prevMark", "Alt+Shift+M", "Alt+Shift+M"], ["from", "I", "I"], ["to", "O", "O"], ["range", "Shift+X", "Shift+X"], ["noRange", "Alt+X", "Alt+X"],
     ["undo", "Mod+Z", "Mod+Z"], ["redo", "Mod+Shift+Z", "Mod+Shift+Z"], ["louder", "Mod+.", "Mod+."], ["quieter", "Mod+,", "Mod+,"],

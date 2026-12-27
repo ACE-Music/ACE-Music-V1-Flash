@@ -8,7 +8,8 @@ const web = path.resolve(__dirname, '../../web');
 const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
 const edit = url(read('project-edit.js'));
-const model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-edit.js"', JSON.stringify(edit))));
+const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
+const model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit))));
 const RATE = 48000;
 const source = {kind: 'song', id: 'a', length: 10 * RATE};
 /** A recording whose every sample tells its place. */

@@ -98,26 +98,29 @@ uniform sampler2D uBelow; uniform int uKind; uniform vec2 uFrame; uniform float 
 in vec2 vPlace; out vec4 color;
 ${MASK}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-vec3 at(vec2 p) { p = 1. - abs(1. - abs(p)); return textureLod(uBelow, vec2(p.x, 1. - p.y), 0.).rgb; }
+// Inside a compound clip the picture below can be clear: "seen" is how much of it is there where it was read last.
+float seen;
+vec3 at(vec2 p) { p = 1. - abs(1. - abs(p)); vec4 c = textureLod(uBelow, vec2(p.x, 1. - p.y), 0.); seen = max(seen, c.a); return c.a > 0. ? c.rgb / c.a : c.rgb; }
 vec3 soft(vec2 p, float radius) {
-  float lod = max(0., log2(radius / 3.)), sum = 0.; vec3 all = vec3(0);
+  float lod = max(0., log2(radius / 3.)), sum = 0.; vec4 all = vec4(0);
   for (int i = 0; i < 32; i++) {
     float r = sqrt((float(i) + .5) / 32.), a = float(i) * 2.39996, w = exp(-2. * r * r);
     vec2 q = p + vec2(cos(a), sin(a)) * r * radius / uFrame; q = 1. - abs(1. - abs(q));
-    all += textureLod(uBelow, vec2(q.x, 1. - q.y), lod).rgb * w; sum += w;
+    all += textureLod(uBelow, vec2(q.x, 1. - q.y), lod) * w; sum += w;
   }
-  return all / sum;
+  all /= sum; seen = all.a;
+  return all.a > 0. ? all.rgb / all.a : all.rgb;
 }
 float grey(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
   vec2 p = vPlace, mid = p - .5; float a = uAmount, unit = uFrame.y / 1080., ratio = uFrame.x / uFrame.y, tick = floor(uTime * 12.), shown = uShown;
   // The ones that move or soften the picture come on by their strength; the others are laid over it.
   if (uKind == 1 || uKind == 3 || uKind == 4 || uKind == 5 || (uKind >= 12 && uKind <= 18)) { a *= shown; shown = 1.; }
-  vec3 was = at(p), c = was;
+  seen = 0.; vec3 was = at(p), c = was; float solid = seen; seen = -1.;
   if (uKind == 1) c = a > .001 ? soft(p, max(.5, a * a * 160. * unit)) : was;
   else if (uKind == 2) { vec2 cell = max(2., (6. + a * 110.) * unit) / uFrame; c = at((floor(mid / cell) + .5) * cell + .5); }
-  else if (uKind == 3) { vec3 g = soft(p, (24. + 60. * a) * unit); g *= smoothstep(.25, .9, grey(g)); c = 1. - (1. - was) * (1. - clamp(g * a * 1.7, 0., 1.)); }
-  else if (uKind == 4) { vec2 e = max(1., 1.4 * unit) / uFrame; c = was + (was * 4. - at(p + vec2(e.x, 0)) - at(p - vec2(e.x, 0)) - at(p + vec2(0, e.y)) - at(p - vec2(0, e.y))) * a * 1.5; }
+  else if (uKind == 3) { vec3 g = soft(p, (24. + 60. * a) * unit); g *= smoothstep(.25, .9, grey(g)) * seen; seen = max(solid, min(1., grey(g) * a * 1.7)); c = 1. - (1. - was) * (1. - clamp(g * a * 1.7, 0., 1.)); }
+  else if (uKind == 4) { vec2 e = max(1., 1.4 * unit) / uFrame; c = was + (was * 4. - at(p + vec2(e.x, 0)) - at(p - vec2(e.x, 0)) - at(p + vec2(0, e.y)) - at(p - vec2(0, e.y))) * a * 1.5; seen = solid; }
   else if (uKind == 5) c = was * (1. - a * smoothstep(.35, 1.05, length(mid * vec2(min(ratio, 1.3), 1.) * 1.35)));
   else if (uKind == 6) c = mix(was, vec3(grey(was)), min(1., a * 1.25));
   else if (uKind == 7) c = 1. - was;
@@ -149,13 +152,14 @@ void main() {
   else if (uKind == 14) { float f = floor(uTime * 24.), k = a * (.2 + uBeat); vec2 by = (vec2(hash(vec2(f, 1.)), hash(vec2(f, 5.))) - .5) * .07 * k; c = at(mid / (1. + .07 * k) + .5 + by); }
   else if (uKind == 15) c = at(mid / (1. + .3 * a * uBeat) + .5);
   else if (uKind == 16) c = was + a * uBeat * (1.05 - was);
-  else if (uKind == 17) { vec3 all = vec3(0); float jitter = hash(p * uFrame) - .5; for (int i = 0; i < 20; i++) all += at(.5 + mid * (1. - (float(i) + jitter) / 20. * .35 * a)); c = all / 20.; }
+  else if (uKind == 17) { vec3 all = vec3(0); float jitter = hash(p * uFrame) - .5, there = 0.; for (int i = 0; i < 20; i++) { seen = 0.; vec3 one = at(.5 + mid * (1. - (float(i) + jitter) / 20. * .35 * a)); all += one * seen; there += seen; } c = all / max(there, 1e-4); seen = there / 20.; }
   else if (uKind == 18) c = at(p + vec2(sin(p.y * 14. + uTime * 3.), cos(p.x * 14. * ratio + uTime * 2.4)) * .025 * a);
   else if (uKind == 19) c = at(vec2(.5 - abs(mid.x), p.y));
   else if (uKind == 20) { vec2 q = mid * vec2(ratio, 1.); float parts = 3. + floor(a * 9.), wide = 3.14159265 / parts, turn = atan(q.y, q.x) + uTime * .12; turn = abs(mod(turn, 2. * wide) - wide); c = at(vec2(cos(turn), sin(turn)) * length(q) / vec2(ratio, 1.) + .5); }
   c = (clamp(c, 0., 1.) * uLight.x - .5) * uLight.y + .5;
   c = clamp(mix(vec3(grey(c)), c, uLight.z), 0., 1.);
-  color = vec4(c, 1.) * shown * masked(p * uFrame);
+  if (seen < 0.) seen = solid;
+  color = mix(vec4(was * solid, solid), vec4(c * seen, seen), shown * masked(p * uFrame));
 }`;
 const NAMES = ["uBelow", "uKind", "uFrame", "uAmount", "uShown", "uTime", "uBeat", "uLight", ...MASK_NAMES];
 
@@ -180,12 +184,13 @@ export class Below {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
   }
-  /** Bind it; `soft` when smaller copies of it are wanted too. */
-  take(width, height, soft) {
+  /** Bind it; `soft` when smaller copies of it are wanted too, `clear` when it is a page that can be seen through. */
+  take(width, height, soft, clear = false) {
     const {gl} = this;
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    if (this.size === `${width} ${height}`) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-    else { gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, width, height, 0); this.size = `${width} ${height}`; }
+    const size = `${width} ${height} ${clear}`;
+    if (this.size === size) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    else { gl.copyTexImage2D(gl.TEXTURE_2D, 0, clear ? gl.RGBA : gl.RGB, 0, 0, width, height, 0); this.size = size; }
     this.ready(soft);
   }
   /** A picture instead, for the small examples on the shelf. */

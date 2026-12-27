@@ -605,3 +605,13 @@ b[data-hand=ne] { left:100%; top:0; cursor:nesw-resize } b[data-hand=sw] { left:
 .project-record-shield { position:fixed; inset:0; z-index:61; display:grid; place-items:center }
 .project-record-shield b { font-size:min(30vh, 200px); font-weight:700; color:#fff; text-shadow:0 4px 40px rgb(0 0 0 / .7); font-variant-numeric:tabular-nums }
 :is(.project-record,.project-captions) .check input { flex:none; width:16px; height:16px; margin:0 }
+
+/* The way back out of a compound clip, over the timeline. */
+.project-trail { display:flex; align-items:center; gap:4px; min-width:0; padding:2px 12px 6px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; font-size:12.5px }
+#project .project-trail button { padding:3px 8px; border:0; border-radius:6px; background:none; color:var(--dim); font:inherit }
+#project .project-trail button:hover { background:var(--hover); color:var(--text) }
+.project-trail b { padding:3px 8px; font-weight:600 }
+.project-trail i { color:var(--dim); font-style:normal } [dir=rtl] .project-trail i { transform:scaleX(-1) }
+.project-trail[hidden] { display:none }
+.project-deck:has(> .project-trail:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) }
+#project[data-under] .project-deck:has(> .project-trail:not([hidden])) { grid-template-rows:auto auto minmax(96px,1fr) var(--lower,320px) }

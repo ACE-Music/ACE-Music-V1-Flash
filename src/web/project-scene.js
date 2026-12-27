@@ -1,6 +1,7 @@
 // What the clips of a project need that is made here, not read from a file: the themes, which move
 // to the song under them, and the sound of that song as numbers for a program. The editor, the
 // stage that draws for agents and the export all use it, so all of them show the same picture.
+import {everyClip, flat, inside} from "/project-compound.js";
 import {RATE, SHAPES, endOf, lengthOf, playedAt, sourceAt} from "/project-edit.js";
 import {effectOf} from "/project-effects.js";
 import {cutsOf, marks} from "/visuals-edit.js";
@@ -18,13 +19,20 @@ const get = async (path) => {
 
 export class Scene {
   /** `project()` gives the project as it is, `arrived` is called when something can be drawn that could not before. */
-  constructor({project, arrived = () => {}, failed = () => {}}) { Object.assign(this, {project, arrived, failed, songs: new Map()}); }
+  constructor({project, host = () => null, arrived = () => {}, failed = () => {}}) { Object.assign(this, {project, host, arrived, failed, songs: new Map()}); }
+
+  /** The song a clip moves to, and a time of that clip's timeline on the timeline of the song: in a compound without a song it is that around it. */
+  under(clip, time) {
+    for (;;) {
+      const songs = flat(clip.among || (clip.within ? inside(clip.within) : this.project())).filter(({source}) => source.kind === "song" || source.kind === "stem");
+      const song = songs.find((one) => one.start < endOf(clip) && endOf(one) > clip.start) || songs[0], outer = clip.within || (clip.among ? null : this.host());
+      if (song || !outer) return {song: song || null, time};
+      time = outer.start + playedAt(outer, time - (outer.from || 0)); clip = outer;
+    }
+  }
 
   /** The song a clip moves to: the first that plays while it is seen. */
-  songOf(clip) {
-    const songs = this.project().clips.filter(({source}) => source.kind === "song" || source.kind === "stem");
-    return songs.find((one) => one.start < endOf(clip) && endOf(one) > clip.start) || songs[0] || null;
-  }
+  songOf(clip) { return this.under(clip, 0).song; }
 
   /** The entry of the song under a clip; its `film` is there once `ready` is. */
   entry(clip) {
@@ -53,7 +61,7 @@ export class Scene {
   marks(but = new Set()) {
     this.listen();
     const found = {beats: [], sections: []};
-    for (const clip of this.project().clips.filter(({id}) => !but.has(id))) {
+    for (const clip of flat(this.project()).filter(({id}) => !but.has(id.split("/")[0]))) {
       const known = ["song", "stem"].includes(clip.source.kind) && this.songs.get(clip.source.id)?.marks;
       if (!known) continue;
       for (const name of ["beats", "sections"]) for (const second of known[name]) { const at = Math.round(clip.start + playedAt(clip, second * RATE - clip.from)); if (at >= clip.start && at <= endOf(clip)) found[name].push(at); }
@@ -66,7 +74,7 @@ export class Scene {
   async listen() {
     if (this.listening) return;
     this.listening = true;
-    for (const clip of this.project().clips) if (["song", "stem"].includes(clip.source.kind) && !this.closed && this.songOf(clip)?.source.id === clip.source.id) await this.entry(clip).ready.catch(() => {});
+    for (const clip of everyClip(this.project())) if (["song", "stem"].includes(clip.source.kind) && !this.closed && this.songOf(clip)?.source.id === clip.source.id) await this.entry(clip).ready.catch(() => {});
     this.listening = false;
   }
 
@@ -91,7 +99,7 @@ export class Scene {
   ratio() { const {width, height} = this.project(); return Object.keys(SHAPES).find((name) => SHAPES[name][0] === width && SHAPES[name][1] === height) || (width >= height ? "16:9" : "9:16"); }
 
   /** The second of its song at a time of the project. */
-  second(clip, time) { const song = this.songOf(clip); return Math.max(0, song ? sourceAt(song, time - song.start) + song.from : time) / RATE; }
+  second(clip, time) { const {song, time: at} = this.under(clip, time); time = at; return Math.max(0, song ? sourceAt(song, time - song.start) + song.from : time) / RATE; }
 
   /** The canvas of a theme, or null while its song is read. `size` is that of the drawing. */
   theme(clip, at, size) {
@@ -126,9 +134,10 @@ export class Scene {
 
   /** Read every song the pictures of the project move to. */
   async read() {
-    for (const clip of this.project().clips) if (clip.source.kind === "effect" && this.songOf(clip) && (clip.source.beat ?? effectOf(clip.source.id)?.beat)) await this.entry(clip).ready;
-    for (const clip of this.project().clips) if (["theme", "code"].includes(clip.source.kind)) await ((clip.source.kind === "theme" || this.songOf(clip)) && this.entry(clip).ready);
-    for (const clip of this.project().clips) if (PICTURED.has(clip.source.id) && clip.source.kind === "theme") await this.pictures(clip).drawn;
+    const clips = everyClip(this.project());
+    for (const clip of clips) if (clip.source.kind === "effect" && this.songOf(clip) && (clip.source.beat ?? effectOf(clip.source.id)?.beat)) await this.entry(clip).ready;
+    for (const clip of clips) if (["theme", "code"].includes(clip.source.kind)) await ((clip.source.kind === "theme" || this.songOf(clip)) && this.entry(clip).ready);
+    for (const clip of clips) if (PICTURED.has(clip.source.id) && clip.source.kind === "theme") await this.pictures(clip).drawn;
   }
   close() { this.closed = true; for (const {film} of this.songs.values()) film?.close(); this.songs.clear(); }
 }

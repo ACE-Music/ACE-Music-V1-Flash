@@ -1,6 +1,7 @@
 // What is said or sung in a project, as a small file for a model that writes it down. It is the mix
 // itself, so that a clip that is cut, moved or faster is heard where and as it plays.
-import {RATE, heard, trackOf} from "/project-edit.js";
+import {insideOf, isCompound} from "/project-compound.js";
+import {RATE, bringsSound, heard, newId, trackOf} from "/project-edit.js";
 import {render} from "/project-sound.js";
 import {encodeWav} from "/studio.js";
 
@@ -10,7 +11,7 @@ const SONGS = ["song", "stem"], TAPS = 63;
 /** The clips in which somebody may speak, or with `sung` those of songs. Of a song with stems the voice is enough. */
 export function voices(project, sung = false, wanted = null) {
   const rows = new Set([...heard(project), ...project.tracks.filter(({kind, mute}) => kind === "picture" && !mute)].map(({id}) => id));
-  const list = project.clips.filter(({id, track, source, off, own}) => !off && rows.has(track) && (!wanted || wanted.has(id)) && (sung ? SONGS.includes(source.kind) : source.kind === "audio" || source.kind === "video" && own));
+  const list = project.clips.filter(({id, track, source, off, own}) => !off && rows.has(track) && (!wanted || wanted.has(id)) && (isCompound(source) ? (own || source.kind === "compoundsound") && voices(insideOf(source), sung).length : sung ? SONGS.includes(source.kind) : source.kind === "audio" || bringsSound(source) && own));
   const alone = list.filter(({source}) => source.stem?.startsWith("vocals"));
   return sung && alone.length ? alone : list;
 }
@@ -33,7 +34,8 @@ export async function spoken(project, sounds, {sung, clips, progress, signal} = 
   if (!list.length) return null;
   const kept = new Set(list.map(({track}) => track));
   // The voice alone and at its full volume: a fader on it is for the ear.
-  const only = {...project, clips: list, tracks: project.tracks.filter(({id}) => kept.has(id)).map((track) => ({...track, volume: Math.max(track.volume || 0, 0.5)}))};
+  const spoken = (clip) => isCompound(clip.source) ? {...clip, source: {...clip.source, stamp: newId(), clips: voices(insideOf(clip.source), sung).map(spoken)}} : clip;
+  const only = {...project, clips: list.map(spoken), tracks: project.tracks.filter(({id}) => kept.has(id)).map((track) => ({...track, volume: Math.max(track.volume || 0, 0.5)}))};
   const to = Math.max(...list.map(({start, length}) => start + length));
   return new File([encodeWav([thinned(await render(only, sounds, {to, progress, signal}))], WORDS_RATE)], "voice.wav", {type: "audio/wav"});
 }

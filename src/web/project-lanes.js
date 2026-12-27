@@ -1,7 +1,8 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, SHORTEST, beatsIn, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
+import {isCompound} from "/project-compound.js";
+import {RATE, SHORTEST, beatsIn, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, soundOf, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
@@ -10,7 +11,7 @@ export const HEIGHTS = {...USUAL};
 /** Make every track higher or lower. Gives how much, within what can be used. */
 export function tall(scale) { scale = Math.max(0.7, Math.min(2.4, scale)); for (const [kind, height] of Object.entries(USUAL)) HEIGHTS[kind] = Math.round(height * scale); return scale; }
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8", effect: "#b6e36a"};
+export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8", effect: "#b6e36a", compound: "#59c3e2", compoundsound: "#59c3e2"};
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
 const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
 export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
@@ -235,7 +236,7 @@ export class Lanes {
       else if (track.kind === "picture") {
         this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
         // A video with its own sound has that along its lower edge.
-        if (clip.own) { draw.save(); draw.fillStyle = "rgba(12,13,16,.72)"; draw.fillRect(a, height - 16, b - a, 16); draw.translate(0, height - 16); this.paintSound(draw, {...clip, source: {...clip.source, kind: "audio"}}, left, a, b, 16, HUES.audio, 8); draw.restore(); }
+        if (clip.own) { draw.save(); draw.fillStyle = "rgba(12,13,16,.72)"; draw.fillRect(a, height - 16, b - a, 16); draw.translate(0, height - 16); this.paintSound(draw, {...clip, source: soundOf(clip.source)}, left, a, b, 16, HUES.audio, 8); draw.restore(); }
       }
       if (clip.beats) {
         draw.fillStyle = "#ffc53d";
@@ -344,6 +345,7 @@ export class Lanes {
   /** Two clicks put a point on the line of a sound's loudness, or take one away. */
   twice(event) {
     const node = event.target.closest(".piece"), {project} = this.state(), clip = node && clipOf(project, node.dataset.clip);
+    if (clip && isCompound(clip.source)) { this.act.enter(clip.id); return; }
     if (!clip || trackOf(project, clip.track).kind !== "sound" || trackOf(project, clip.track).locked) return;
     const found = this.under(event, clip), at = this.timeAt(event.clientX) - clip.start;
     if (found?.what === "dot") this.act.change(setKeys(project, clip.id, (list) => list.filter(([time]) => time !== found.at), ["volume"]), true);

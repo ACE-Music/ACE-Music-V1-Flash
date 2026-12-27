@@ -97,7 +97,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project}}},
         {"name": "edit_project", "description": EDITING,
          "inputSchema": {"type": "object", "required": ["project", "by", "ops"], "properties": {"project": project, "by": by,
-            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project"]}}}, "description": "The changes in order; all are made or none"},
+            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project", "compound", "dissolve", "inside"]}}}, "description": "The changes in order; all are made or none"},
             "base": {"type": "integer", "description": "The revision you decided on. A clip somebody else has changed since is then not overwritten"},
             "note": {"type": "string", "description": "What the change is for, in a few words; the user sees it"},
             "doing": {"type": "string", "description": "Your part of the work, shown to the user and the other agents"},

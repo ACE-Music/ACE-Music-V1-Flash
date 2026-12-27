@@ -1,7 +1,8 @@
 // The sound of a project: many tracks mixed while they play, and the same mix written to a file.
 // Sound is read in short stretches just ahead of the playhead, so an hour of it needs no more
 // memory than a minute, and a change made while it plays is heard in a quarter of a second.
-import {RATE, endOf, heard, lengthOf, onTrack, partOf, sourceAt, valueAt} from "/project-edit.js";
+import {insideOf, isCompound} from "/project-compound.js";
+import {RATE, bringsSound, endOf, heard, lengthOf, onTrack, partOf, soundOf as heardIn, sourceAt, valueAt} from "/project-edit.js";
 
 const BLOCK = RATE / 4;          // the stretch mixed at a time
 const AHEAD = 1.2, HIDDEN = 3;   // seconds prepared ahead; a page in the background is woken less often
@@ -15,24 +16,24 @@ const HALF_PI = Math.PI / 2;
  * of its own. In a transition both are heard for as long as both are seen, one fading into the other.
  */
 export function withOwn(project) {
-  const kinds = new Map(project.tracks.map((track) => [track.id, track])), own = project.clips.filter((clip) => clip.own && clip.source.kind === "video" && kinds.get(clip.track)?.kind === "picture");
+  const kinds = new Map(project.tracks.map((track) => [track.id, track])), own = project.clips.filter((clip) => clip.own && bringsSound(clip.source) && kinds.get(clip.track)?.kind === "picture");
   if (!own.length) return project;
   const ids = [...new Set(own.map(({track}) => track))], tracks = ids.map((id) => ({id: `${id}~`, kind: "sound", volume: 1, pan: 0, mute: Boolean(kinds.get(id).mute), solo: false}));
   const heardOf = (clip, before, after) => {
     // Half of the transition lies on either side of the cut. A clip that was only split goes on as it was.
     const half = (join) => join ? Math.floor(join.length / 2) : 0, first = half(before && !goesOn(before, clip) && clip.join), last = half(!goesOn(clip, after) && after?.join), keys = clip.keys?.volume;
     return {id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start - first, speed: clip.speed, curve: clip.curve, pitch: clip.pitch, ...partOf(clip, -first, clip.length + last), volume: clip.volume, off: clip.off,
-      fadeIn: first ? 2 * first : clip.soundIn, fadeOut: last ? 2 * last : clip.soundOut, ...keys && {keys: {volume: first ? keys.map(([time, ...key]) => [time + first, ...key]) : keys}}, source: {...clip.source, kind: "audio"}};
+      fadeIn: first ? 2 * first : clip.soundIn, fadeOut: last ? 2 * last : clip.soundOut, ...keys && {keys: {volume: first ? keys.map(([time, ...key]) => [time + first, ...key]) : keys}}, source: heardIn(clip.source)};
   };
   const clips = ids.flatMap((id) => {
     const row = onTrack(project, id);
-    return row.flatMap((clip, i) => clip.own && clip.source.kind === "video" ? [heardOf(clip, row[i - 1] && endOf(row[i - 1]) === clip.start ? row[i - 1] : null, row[i + 1]?.start === endOf(clip) ? row[i + 1] : null)] : []);
+    return row.flatMap((clip, i) => clip.own && bringsSound(clip.source) ? [heardOf(clip, row[i - 1] && endOf(row[i - 1]) === clip.start ? row[i - 1] : null, row[i + 1]?.start === endOf(clip) ? row[i + 1] : null)] : []);
   });
   return {...project, tracks: [...project.tracks, ...tracks], clips: [...project.clips, ...clips]};
 }
 
 /** What tells one recording from another. */
-export const sourceKey = (source) => source.url || `${source.kind}:${source.id}${source.stem ? `/${source.stem}` : ""}`;
+export const sourceKey = (source) => isCompound(source) ? `compound:${source.id}/${source.stamp}` : source.url || `${source.kind}:${source.id}${source.stem ? `/${source.stem}` : ""}`;
 
 /** Whether `next` goes on exactly where `clip` ends: the cut between them is not heard. */
 export const goesOn = (clip, next) => Boolean(clip && next) && endOf(clip) === next.start && sourceKey(clip.source) === sourceKey(next.source)
@@ -177,6 +178,11 @@ export class Sounds {
   async load(source, n) {
     const start = n * PIECE, end = Math.min(start + PIECE, source.length || Infinity);
     if (end <= start) return null;
+    if (isCompound(source)) {
+      // A compressor and an echo need to have heard what came before.
+      const project = insideOf(source), lead = source.tracks.some(({eq, squeeze, space}) => squeeze || space || eq?.some(Boolean)) ? Math.min(start, 2 * RATE) : 0;
+      return (await render(project, this, {from: start - lead, to: end})).map((data) => data.slice(lead));
+    }
     if (source.kind === "song") {
       const response = await fetch(`/api/sessions/${source.id}/pcm?start=${start}&end=${end}&mix=track`);
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
