@@ -215,3 +215,40 @@ test('a thousand random changes never make two clips overlap', async () => {
   }
   for (const clip of project.clips) assert.ok(clip.from + clip.length * (clip.speed || 1) <= clip.source.length + 4, 'past the end of its source');
 });
+
+test('what is being made has a place like any other clip and is filled there', async () => {
+  const m = await model, pending = (of) => ({kind: 'pending', of, name: 'x', group: 'g'});
+  let project = m.newProject(), clip;
+  const [picture, first] = project.tracks.map(({id}) => id);
+  ({project, clip} = m.place(project, pending('speech'), {start: S, length: 3 * S}));
+  assert.equal(clip.track, first);
+  ({project} = m.place(project, pending('video'), {start: 0, length: 5 * S}));
+  assert.equal(m.onTrack(project, picture).length, 1);
+  assert.equal(m.readProject(JSON.parse(JSON.stringify(project))).clips.length, 2);
+  // What the service puts there arrives as a change of others.
+  const next = {...project, clips: project.clips.map((one) => one.id === clip.id ? {...one, length: 2 * S, source: {kind: 'audio', url: '/a', length: 2 * S}} : one)};
+  assert.deepEqual(m.apply(project, m.diff(project, next)), next);
+  assert.deepEqual(m.apply(next, m.diff(next, project)), project);
+  const trimmed = m.trim(project, clip.id, 'end', 6 * S);
+  assert.equal(m.clipOf(trimmed, clip.id).length, 5 * S, 'its length is not known yet');
+});
+
+test('another try takes the place of a clip and keeps its looks', async () => {
+  const m = await model, take = (name, seconds, more = {}) => ({kind: 'audio', url: `/${name}`, name, group: 'g', length: seconds * S, ...more});
+  let project = m.newProject(), clip;
+  ({project, clip} = m.place(project, take('a', 4), {start: 0, volume: 0.5}));
+  ({project} = m.place(project, take('other', 4), {start: 6 * S, track: clip.track}));
+  const long = m.clipOf(m.swap(project, clip.id, take('b', 5)), clip.id);
+  assert.deepEqual([long.length, long.volume, long.source.name], [5 * S, 0.5, 'b']);
+  const longer = m.swap(project, clip.id, take('c', 9));
+  sound(m, longer);
+  assert.equal(m.clipOf(longer, clip.id).length, 6 * S, 'up to the next clip');
+  assert.equal(m.swap(project, clip.id, {kind: 'image', url: '/i'}), project, 'a picture is no sound');
+  // The sound of a video goes with it.
+  const film = (name, seconds, heard) => ({kind: 'video', url: `/${name}`, length: seconds * S, sound: heard});
+  let {project: cut, clip: shot} = m.place(m.newProject(), film('v', 5), {start: 0, link: 'l'});
+  ({project: cut} = m.place(cut, {...film('v', 5), kind: 'audio'}, {start: 0, link: 'l'}));
+  const loud = m.swap(cut, shot.id, film('w', 3, true));
+  assert.deepEqual(loud.clips.map(({source, length}) => [source.kind, source.url, length]), [['video', '/w', 3 * S], ['audio', '/w', 3 * S]]);
+  assert.equal(m.swap(cut, shot.id, film('w', 3, false)).clips.length, 1);
+});

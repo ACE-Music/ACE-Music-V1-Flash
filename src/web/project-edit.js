@@ -14,8 +14,11 @@ export const KINDS = ["text", "picture", "sound"];   // the order of the tracks 
 /** What a source is, by its kind: the track it goes on, and whether it has an end of its own. */
 export const SOURCES = {
   text: {track: "text"}, theme: {track: "picture"}, image: {track: "picture"}, code: {track: "picture"}, video: {track: "picture", ends: true},
-  song: {track: "sound", ends: true}, stem: {track: "sound", ends: true}, audio: {track: "sound", ends: true},
+  song: {track: "sound", ends: true}, stem: {track: "sound", ends: true}, audio: {track: "sound", ends: true}, pending: {},
 };
+/** What can be made on the timeline, and the kind of track it goes on. While it is made, a clip of the kind `pending` holds its place. */
+export const MADE = {speech: "sound", sound: "sound", music: "sound", picture: "picture", video: "picture"};
+const trackKind = (source) => source.kind === "pending" ? MADE[source.of] : SOURCES[source.kind]?.track;
 
 let made = 0;
 export const newId = () => `${Date.now().toString(36)}${(++made).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
@@ -67,7 +70,7 @@ export function setTrack(project, id, change) {
  * its kind that has room, else on a new one: nothing that is there is ever covered.
  */
 export function place(project, source, {start = 0, length, track, ...more} = {}) {
-  const {track: kind, ends} = SOURCES[source.kind];
+  const kind = trackKind(source), {ends} = SOURCES[source.kind];
   const whole = ends && source.length ? source.length - samples(more.from) : 0;
   const lasts = Math.max(SHORTEST, samples(length ?? (whole || STILL))), at = samples(start);
   const free = (id) => { const found = trackOf(project, id); return found?.kind === kind && !found.locked && isFree(project, id, at, whole ? Math.min(lasts, whole) : lasts); };
@@ -78,6 +81,23 @@ export function place(project, source, {start = 0, length, track, ...more} = {})
   if (!home) ({project, track: {id: home}} = addTrack(project, kind));
   const clip = {id: newId(), track: home, start: at, length: whole ? Math.min(lasts, whole) : lasts, from: 0, source, ...more};
   return {project: withClips(project, [...project.clips, clip]), clip};
+}
+
+/**
+ * Another source for a clip: another try of what was made, or another file. The clip keeps its
+ * place and its looks, and its length as far as the new source and the next clip allow; a sound
+ * that was there whole is whole again. The sound of a video changes with it.
+ */
+export function swap(project, id, source) {
+  const clip = clipOf(project, id), old = clip?.source;
+  if (!clip || locked(project, clip) || trackKind(source) !== trackKind(old)) return project;
+  const speed = clip.speed || 1, ends = SOURCES[source.kind].ends && source.length, next = onTrack(project, clip.track).find((other) => other.start >= endOf(clip))?.start ?? Infinity;
+  const entire = trackKind(source) === "sound" && old.length && !clip.from && Math.floor(old.length / speed) <= clip.length + RATE / 100;
+  const from = ends && clip.from + SHORTEST * speed > source.length ? 0 : clip.from, left = ends ? Math.floor((source.length - from) / speed) : Infinity;
+  const length = Math.max(SHORTEST, Math.min(entire ? left : clip.length, left, next - clip.start));
+  const mate = old.kind === "video" && clip.link && project.clips.find((other) => other.link === clip.link && other.id !== id && other.source.url === old.url);
+  const {sound, ...kept} = source, fresh = {source: kept, from, length};
+  return withClips(project, project.clips.filter((other) => other !== mate || sound !== false).map((other) => other === clip ? fitted({...clip, ...fresh}) : other === mate ? fitted({...mate, ...fresh, source: {...kept, kind: "audio"}}) : other));
 }
 
 /** The clips that move together with `ids`: a video and the sound that came with it. */
@@ -263,7 +283,7 @@ export function apply(project, patch) {
   if (patch.order) { const place = (id) => { const at = patch.order.indexOf(id); return at < 0 ? Infinity : at; }; next.tracks = [...next.tracks].sort((a, b) => place(a.id) - place(b.id) || 0); }
   const kinds = new Map(next.tracks.map((track) => [track.id, track.kind])), rows = new Map();
   for (const clip of next.clips) {
-    if (kinds.get(clip.track) !== SOURCES[clip.source.kind].track) return null;
+    if (kinds.get(clip.track) !== trackKind(clip.source)) return null;
     (rows.get(clip.track) || rows.set(clip.track, []).get(clip.track)).push(clip);
   }
   for (const row of rows.values()) { row.sort((a, b) => a.start - b.start); if (row.some((clip, i) => i && clip.start < endOf(row[i - 1]))) return null; }
@@ -322,7 +342,7 @@ export function readProject(saved) {
   const seen = new Set();
   for (const clip of saved.clips) {
     const kind = clip?.source?.kind, home = tracks.find(({id}) => id === clip?.track);
-    if (!SOURCES[kind] || home?.kind !== SOURCES[kind].track || !clip.id || seen.has(clip.id)) continue;
+    if (!SOURCES[kind] || !home || home.kind !== trackKind(clip.source) || !clip.id || seen.has(clip.id)) continue;
     if (clip.source.url !== undefined && !SAFE.test(clip.source.url)) continue;
     const good = {...clip, start: samples(clip.start), length: Math.max(SHORTEST, samples(clip.length)), from: samples(clip.from)};
     if (!isFree(project, good.track, good.start, good.length)) continue;

@@ -11,6 +11,7 @@ import {lyricClips} from "/project-text.js";
 import {Lanes, clock} from "/project-lanes.js";
 import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
 import {trackLabel as stemName} from "/studio.js";
+import {Maker} from "/project-make.js";
 import {Panel, icon} from "/project-panel.js";
 
 const PIECE = 8 << 20;
@@ -26,8 +27,9 @@ const get = async (path, body) => {
 };
 
 export class Editor {
-  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}} = {}) {
-    Object.assign(this, {problem, onOpen, onClose, project: null, selected: new Set(), track: null, snap: true, loop: null, strips: new Map(), copies: []});
+  /** `settings()` opens the providers of online models and answers once it is closed. */
+  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null} = {}) {
+    Object.assign(this, {problem, onOpen, onClose, settings, project: null, selected: new Set(), track: null, snap: true, loop: null, strips: new Map(), copies: []});
     this.build();
   }
 
@@ -78,7 +80,7 @@ export class Editor {
     this.say(t("project.opening"), true);
     try {
       this.id = id;
-      this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
+      this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), making: (jobs) => this.maker?.take(jobs), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
       const project = await this.keeper.open();
       this.sounds = new Sounds();
       this.files = new Files((error) => { if (error) this.fail(error); this.redraw(); });
@@ -86,9 +88,10 @@ export class Editor {
       this.scene = new Scene({project: () => this.project, arrived: () => this.redraw(), failed: (error) => this.fail(error)});
       this.screen = new Screen(this.canvas, {files: this.files, scene: this.scene});
       this.crew = new Crew(this);
+      this.maker = new Maker(this);
       this.lanes = new Lanes(this.time, {
         state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap}),
-        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track)},
+        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track), mark: (node, clip) => this.maker.mark(node, clip)},
         label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
       });
       this.history = new History(); this.selected = new Set(); this.track = null; this.loop = null;
@@ -311,13 +314,14 @@ export class Editor {
   }
 
   /** Put a file on the timeline; a video brings its sound along on a track below. */
-  async addMedia({url, kind, name, length}, {start = this.playback.time, track} = {}) {
-    if (kind === "image") return this.add({kind, url, name}, {start, track});
-    let facts = {};
-    if (!length) { facts = await this.files.video(url).catch(() => ({})); length = Math.round((facts.seconds || 0) * RATE); }
+  async addMedia({url, kind, name, length, width, height, sound, group, made}, {start = this.playback.time, track} = {}) {
+    const known = {...group && {group}, ...made && {made}};
+    if (kind === "image") return this.add({kind, url, name, ...known}, {start, track});
+    let facts = {width, height, sound};
+    if (!length || kind === "video" && (!width || sound === undefined)) { facts = await this.files.video(url).catch(() => ({})); length ||= Math.round((facts.seconds || 0) * RATE); }
     if (!length) throw new Error(t("visuals.media.unreadable"));
-    if (kind === "audio" || !facts.width) return this.add({kind: "audio", url, name, length}, {start, track});
-    const link = facts.sound ? newId() : undefined, {project, clip} = place(this.project, {kind, url, name, length, width: facts.width, height: facts.height}, {start, track, ...link && {link}});
+    if (kind === "audio" || !facts.width) return this.add({kind: "audio", url, name, length, ...known}, {start, track});
+    const link = facts.sound ? newId() : undefined, {project, clip} = place(this.project, {kind, url, name, length, width: facts.width, height: facts.height, ...known}, {start, track, ...link && {link}});
     const next = link ? place(project, {kind: "audio", url, name, length}, {start: clip.start, link}).project : project;
     this.selected = new Set([clip.id]);
     this.commit(next, t("project.note.add"));

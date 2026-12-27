@@ -4358,7 +4358,7 @@ let projects;
 async function openProject(id,song=null) {
   try {
     const {Editor,startProject}=await import("/project.js");
-    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory()});
+    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory(),settings:openProviders});
     await projects.open(id||await startProject(song));
   } catch(e) { error(e.message); }
 }

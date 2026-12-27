@@ -33,7 +33,7 @@ export async function mixBlock(row, start, count, read) {
   let out = null;
   for (let i = 0; i < row.length; i++) {
     const clip = row[i];
-    if (clip.start >= start + count || endOf(clip) <= start || clip.source.missing) continue;
+    if (clip.start >= start + count || endOf(clip) <= start || clip.source.missing || clip.source.kind === "pending") continue;
     const from = Math.max(start, clip.start), length = Math.min(start + count, endOf(clip)) - from, at = from - clip.start, speed = clip.speed || 1;
     const rise = clip.fadeIn || (goesOn(row[i - 1], clip) ? 0 : EDGE), fall = clip.fadeOut || (goesOn(clip, row[i + 1]) ? 0 : EDGE);
     const place = clip.from + at * speed, first = Math.floor(place) - (speed === 1 ? 0 : 1);

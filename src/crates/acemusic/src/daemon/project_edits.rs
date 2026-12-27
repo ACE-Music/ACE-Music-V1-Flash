@@ -46,7 +46,7 @@ const STYLES: [&str; 7] = [
 ];
 
 /// What the changes did.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Done {
     /// The names given with `as`, and the ids they stand for.
     pub made: BTreeMap<String, Vec<String>>,
@@ -86,6 +86,12 @@ pub(super) fn track_kind(source: &Value) -> Option<&'static str> {
         "text" => "text",
         "theme" | "image" | "video" | "code" => "picture",
         "song" | "stem" | "audio" => "sound",
+        // Something that is being made lies where the finished clip will.
+        "pending" => match source["of"].as_str()? {
+            "speech" | "sound" | "music" => "sound",
+            "picture" | "video" => "picture",
+            _ => return None,
+        },
         _ => return None,
     })
 }
@@ -392,6 +398,161 @@ impl Desk<'_> {
             .all(|clip| whole(clip, "start") + NEAR >= start + length || end(clip) <= start + NEAR)
     }
 
+    /// The first track of a kind with room there: the lowest picture, the topmost sound.
+    fn home(&self, kind: &str, start: u64, length: u64) -> Option<String> {
+        let mut home: Vec<&str> = self
+            .tracks()
+            .iter()
+            .filter(|track| track["kind"] == kind && track["locked"] != true)
+            .filter_map(|track| track["id"].as_str())
+            .collect();
+        if kind == "picture" {
+            home.reverse();
+        }
+        home.into_iter()
+            .find(|id| self.free(id, start, length))
+            .map(str::to_owned)
+    }
+
+    /// Put the sound of a video on a track below it; the two move together.
+    fn bring_sound(&mut self, id: &str) -> String {
+        let link = new_id()[..12].to_owned();
+        self.clip_mut(id)["link"] = json!(link);
+        let clip = self.clip(id).clone();
+        let (start, length) = (whole(&clip, "start"), whole(&clip, "length"));
+        let home = self
+            .home("sound", start, length)
+            .unwrap_or_else(|| self.new_track("sound", ""));
+        let mut heard = clip["source"].clone();
+        heard["kind"] = json!("audio");
+        let other = new_id()[..12].to_owned();
+        let mut below = json!({"id": other, "track": home, "start": start, "length": length, "from": whole(&clip, "from"), "source": heard, "link": link});
+        if speed(&clip) != 1.0 {
+            below["speed"] = clip["speed"].clone();
+        }
+        self.clips_mut().push(below);
+        other
+    }
+
+    /// Give a clip another source and keep all else: its place, its looks and, as far as the
+    /// source goes, its length. What was being made, or was a whole recording, takes the
+    /// length of the new one; the lines of a dialogue after it move along.
+    fn give(&mut self, id: &str, mut source: Value) -> Result<()> {
+        let old = self.clip(id).clone();
+        let kind = track_kind(&source).context("This cannot be shown")?;
+        ensure!(
+            track_kind(&old["source"]) == Some(kind),
+            "Clip {id} is on a {} track, and this belongs on a {kind} track",
+            track_kind(&old["source"]).unwrap_or("different")
+        );
+        let sound = source["kind"] == "video" && source["sound"] == true;
+        source.as_object_mut().unwrap().remove("sound");
+        let pending = old["source"]["kind"] == "pending";
+        let batch = old["source"]["batch"].clone();
+        if !batch.is_null() {
+            source["batch"] = batch.clone();
+        }
+        let mut clip = old.clone();
+        clip["source"] = source;
+        let reach = |from: u64| {
+            total(&clip).map(|total| (total.saturating_sub(from) as f64 / speed(&old)) as u64)
+        };
+        let mut from = whole(&old, "from");
+        if reach(from).is_some_and(|left| left < SHORTEST) || total(&clip).is_none() {
+            from = 0;
+        }
+        let was = whole(&old, "length");
+        let entire = if pending {
+            matches!(old["source"]["of"].as_str(), Some("speech" | "music"))
+        } else {
+            kind == "sound"
+                && total(&old).is_some_and(|total| {
+                    (total as f64 / speed(&old)) as u64 <= whole(&old, "from") + was + NEAR
+                })
+        };
+        let length = match reach(from) {
+            Some(left) if entire => left,
+            Some(left) => was.min(left),
+            None => was,
+        };
+        ensure!(length >= SHORTEST, "This is too short to be shown");
+        clip["from"] = json!(from);
+        clip["length"] = json!(length);
+        fit_fades(&mut clip);
+        *self.clip_mut(id) = clip;
+        let by = length as i64 - was as i64;
+        let mut shifted = Vec::new();
+        if by != 0 && !batch.is_null() && kind == "sound" {
+            let stop = end(&old);
+            for next in self.clips_mut().iter_mut().filter(|next| {
+                next["track"] == old["track"]
+                    && next["source"]["batch"] == batch
+                    && whole(next, "start") + NEAR >= stop
+            }) {
+                next["start"] = json!((whole(next, "start") as i64 + by).max(0));
+                shifted.extend(next["id"].as_str().map(str::to_owned));
+            }
+        }
+        // The sound of the video that was there gives way to that of the new one.
+        let own: Vec<String> = self
+            .clips()
+            .iter()
+            .filter(|other| {
+                other["id"] != id
+                    && !old["link"].is_null()
+                    && other["link"] == old["link"]
+                    && other["source"]["kind"] == "audio"
+                    && other["source"]["url"] == old["source"]["url"]
+            })
+            .filter_map(|other| other["id"].as_str().map(str::to_owned))
+            .collect();
+        if old["source"]["kind"] == "video" {
+            for other in &own {
+                if sound {
+                    let mut heard = self.clip(id)["source"].clone();
+                    heard["kind"] = json!("audio");
+                    let below = self.clip_mut(other);
+                    below["source"] = heard;
+                    below["from"] = json!(from);
+                    below["length"] = json!(length);
+                    fit_fades(below);
+                } else {
+                    self.clips_mut().retain(|clip| clip["id"] != other.as_str());
+                }
+            }
+        } else if pending && sound {
+            self.bring_sound(id);
+        }
+        // Longer than there is room: it goes on a track of its own rather than over another.
+        let touched: Vec<String> = std::iter::once(id.to_owned())
+            .chain(own)
+            .chain(shifted)
+            .collect();
+        for id in touched {
+            let Some(clip) = self.clips().iter().find(|clip| clip["id"] == id.as_str()) else {
+                continue;
+            };
+            if self.clear(std::slice::from_ref(&id)).is_err() {
+                let (start, length) = (whole(clip, "start"), whole(clip, "length"));
+                let kind = track_kind(&clip["source"]).unwrap_or("sound");
+                let home = self
+                    .home(kind, start, length)
+                    .unwrap_or_else(|| self.new_track(kind, ""));
+                self.clip_mut(&id)["track"] = json!(home);
+                self.settle(&id);
+            }
+        }
+        Ok(())
+    }
+
+    fn swap(&mut self, op: &Value) -> Result<()> {
+        let id = self.one("clips", &op["clip"])?;
+        self.open_track(self.clip(&id)["track"].as_str().unwrap_or(""))?;
+        let source = (self.resolve)(&op["source"])?;
+        self.give(&id, source)?;
+        self.name(op, vec![id])
+    }
+
     /// Set the looks, the fades and the words of a clip.
     fn dress(&mut self, id: &str, op: &Map<String, Value>, known: &[&str]) -> Result<()> {
         let mut clip = self.clip(id).clone();
@@ -525,19 +686,24 @@ impl Desk<'_> {
             }
             length = left;
         }
-        let track = if op["track"].is_null() || op["track"] == "new" {
-            let mut home: Vec<String> = self
-                .tracks()
-                .iter()
-                .filter(|track| track["kind"] == kind && track["locked"] != true)
-                .filter_map(|track| track["id"].as_str().map(str::to_owned))
-                .collect();
-            if kind == "picture" {
-                home.reverse();
+        // Beside another clip, where there is room for it.
+        let beside = match op["track"].as_str().and_then(|to| to.strip_prefix("with:")) {
+            Some(clip) => {
+                let clip = self.one("clips", &json!(clip))?;
+                Some(self.clip(&clip)["track"].as_str().unwrap().to_owned())
             }
-            let free = home
-                .into_iter()
-                .find(|id| op["track"] != "new" && self.free(id, start, length));
+            None => None,
+        };
+        let track = if op["track"].is_null() || op["track"] == "new" || beside.is_some() {
+            // Clips that will follow this one ask for `room` for all of them.
+            let room = op["room"].as_f64().map_or(length, samples).max(length);
+            let free = if op["track"] == "new" {
+                None
+            } else {
+                beside
+                    .filter(|id| self.track(id)["locked"] != true && self.free(id, start, length))
+                    .or_else(|| self.home(kind, start, room))
+            };
             free.unwrap_or_else(|| self.new_track(kind, op["track_name"].as_str().unwrap_or("")))
         } else {
             let id = self.one("tracks", &op["track"])?;
@@ -550,7 +716,15 @@ impl Desk<'_> {
             );
             id
         };
-        let id = new_id()[..12].to_owned();
+        let id = op["id"]
+            .as_str()
+            .map_or_else(|| new_id()[..12].to_owned(), str::to_owned);
+        ensure!(
+            (4..=40).contains(&id.len())
+                && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && !self.clips().iter().any(|clip| clip["id"] == id.as_str()),
+            "'{id}' cannot be the id of a new clip"
+        );
         let mut made = vec![id.clone()];
         let sound = source["kind"] == "video" && source["sound"] == true && op["silent"] != true;
         source.as_object_mut().unwrap().remove("sound");
@@ -566,6 +740,8 @@ impl Desk<'_> {
             op.as_object().unwrap(),
             &[
                 "op",
+                "id",
+                "room",
                 "source",
                 "start",
                 "length",
@@ -578,27 +754,7 @@ impl Desk<'_> {
             ],
         )?;
         if sound {
-            // A video brings its sound along, on a track below; the two move together.
-            let link = new_id()[..12].to_owned();
-            self.clip_mut(&id)["link"] = json!(link);
-            let clip = self.clip(&id).clone();
-            let (start, length) = (whole(&clip, "start"), whole(&clip, "length"));
-            let home = self
-                .tracks()
-                .iter()
-                .filter(|track| track["kind"] == "sound" && track["locked"] != true)
-                .filter_map(|track| track["id"].as_str())
-                .find(|id| self.free(id, start, length))
-                .map(str::to_owned);
-            let home = home.unwrap_or_else(|| self.new_track("sound", ""));
-            let mut heard = clip["source"].clone();
-            heard["kind"] = json!("audio");
-            let other = new_id()[..12].to_owned();
-            let mut below = json!({"id": other, "track": home, "start": start, "length": length, "from": from, "source": heard, "link": link});
-            if speed != 1.0 {
-                below["speed"] = json!(speed);
-            }
-            self.clips_mut().push(below);
+            let other = self.bring_sound(&id);
             self.clear(std::slice::from_ref(&other))?;
             made.push(other);
         }
@@ -1011,6 +1167,7 @@ impl Desk<'_> {
         ensure!(op.is_object(), "A change is an object with 'op'");
         match op["op"].as_str().unwrap_or("") {
             "place" => self.place(op),
+            "swap" => self.swap(op),
             "split" => self.split(op),
             "move" => self.shift(op),
             "trim" => self.trim(op),
@@ -1020,7 +1177,7 @@ impl Desk<'_> {
             "track" => self.set_track(op),
             "project" => self.set_project(op),
             other => bail!(
-                "There is no change '{other}': use place, split, move, trim, remove, set, gap, track or project"
+                "There is no change '{other}': use place, swap, split, move, trim, remove, set, gap, track or project"
             ),
         }
     }
@@ -1101,6 +1258,31 @@ pub(super) fn run(project: &mut Value, ops: &Value, resolve: Resolve) -> Result<
     Ok(done)
 }
 
+/// Put what was made where it is wanted: in the clip it was made for, and in every part of it
+/// that was cut off while it was being made.
+pub(super) fn deliver(project: &mut Value, clip: &str, source: &Value) -> Result<()> {
+    let group = &source["group"];
+    let waiting: Vec<String> = project["clips"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|other| {
+            other["id"] == clip
+                || other["source"]["kind"] == "pending" && other["source"]["group"] == *group
+        })
+        .filter_map(|other| other["id"].as_str().map(str::to_owned))
+        .collect();
+    let mut desk = Desk {
+        project,
+        resolve: &|_| bail!("Not found"),
+        done: Done::default(),
+    };
+    for id in waiting {
+        desk.give(&id, source.clone())?;
+    }
+    Ok(())
+}
+
 /// What makes `to` out of `from`, as a patch; null when nothing differs.
 pub(super) fn diff(from: &Value, to: &Value) -> Value {
     let mut patch = json!({});
@@ -1167,6 +1349,10 @@ pub(super) fn row(clip: &Value) -> Value {
             ));
         }
         "stem" => out["stem"] = source["stem"].clone(),
+        "pending" => {
+            out["of"] = source["of"].clone();
+            out["name"] = source["name"].clone();
+        }
         _ => out["name"] = source["name"].clone(),
     }
     if whole(clip, "from") > 0 {
@@ -1300,6 +1486,89 @@ mod tests {
             .collect();
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
         found
+    }
+
+    fn wish(of: &str, group: &str) -> Value {
+        json!({"kind": "pending", "of": of, "name": group, "group": group, "batch": "one"})
+    }
+    fn made(kind: &str, group: &str, length: f64) -> Value {
+        json!({"kind": kind, "url": format!("/{group}"), "name": group, "group": group, "length": samples(length)})
+    }
+
+    #[test]
+    fn what_is_made_takes_the_place_that_waited_for_it() {
+        let mut project = start();
+        run(&mut project, &json!([
+            {"op": "place", "id": "one1", "source": wish("speech", "a"), "start": 1, "length": 3, "track": "snd", "volume": 0.5},
+            {"op": "place", "id": "two2", "source": wish("speech", "b"), "start": "after:one1", "length": 3, "track": "with:one1"},
+            {"op": "place", "id": "far3", "source": {"kind": "video", "name": "x"}, "start": 9, "length": 4, "silent": true},
+            {"op": "place", "source": {"kind": "audio", "name": "y", "length": 960_000}, "start": 8, "length": 5, "track": "snd"},
+        ]), &resolve).unwrap();
+        // Shorter than was thought: the next line moves up.
+        deliver(&mut project, "one1", &made("audio", "a", 2.0)).unwrap();
+        assert_eq!(
+            spans(&project, "snd"),
+            [(1.0, 3.0, 0.0), (3.0, 6.0, 0.0), (8.0, 13.0, 0.0)]
+        );
+        let clip = &project["clips"][0];
+        assert_eq!(
+            (&clip["volume"], &clip["source"]["kind"]),
+            (&json!(0.5), &json!("audio"))
+        );
+        // Made again and longer: what no longer fits before the next clip gets a track of its own.
+        deliver(&mut project, "one1", &made("audio", "a", 4.5)).unwrap();
+        assert_eq!(spans(&project, "snd"), [(1.0, 5.5, 0.0), (8.0, 13.0, 0.0)]);
+        let two = project["clips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|clip| clip["id"] == "two2")
+            .unwrap();
+        assert_ne!(two["track"], "snd");
+        assert_eq!(whole(two, "start"), samples(5.5));
+        // A video cut in two while it was made is there in both halves, each with its sound.
+        run(&mut project, &json!([
+            {"op": "place", "id": "film", "source": wish("video", "v"), "start": 0, "length": 5, "track": "pic"},
+            {"op": "split", "clip": "film", "at": 2},
+        ]), &resolve).unwrap();
+        let mut video = made("video", "v", 4.0);
+        video["sound"] = json!(true);
+        deliver(&mut project, "film", &video).unwrap();
+        assert_eq!(
+            spans(&project, "pic")[..2],
+            [(0.0, 2.0, 0.0), (2.0, 4.0, 2.0)]
+        );
+        let heard = project["clips"].as_array().unwrap().iter();
+        assert_eq!(
+            heard
+                .filter(|clip| clip["source"]["url"] == "/v" && clip["source"]["kind"] == "audio")
+                .count(),
+            2
+        );
+        // Gone in the meantime: nothing changes.
+        let before = project.clone();
+        deliver(&mut project, "nobody", &made("audio", "zz", 1.0)).unwrap();
+        assert_eq!(project, before);
+    }
+
+    #[test]
+    fn a_clip_is_given_another_source_in_its_place() {
+        let (mut project, done) = film();
+        let a = &done.made["a"][0];
+        run(&mut project, &json!([{"op": "set", "clip": a, "scale": 1.5}, {"op": "swap", "clip": a, "source": {"kind": "image", "url": "/i", "name": "i"}}]), &|source| Ok(source.clone())).unwrap();
+        let clip = &project["clips"][0];
+        assert_eq!(
+            (&clip["scale"], &clip["source"]["kind"]),
+            (&json!(1.5), &json!("image"))
+        );
+        assert_eq!(
+            spans(&project, "snd"),
+            [(4.0, 8.0, 0.0)],
+            "the sound of the video went with it"
+        );
+        let error = run(&mut project, &json!([{"op": "swap", "clip": a, "source": {"kind": "audio", "url": "/s", "length": 9000}}]), &|source| Ok(source.clone()))
+            .unwrap_err();
+        assert!(error.to_string().contains("picture track"), "{error}");
     }
 
     #[test]

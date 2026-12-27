@@ -8,7 +8,7 @@
 //! to a log with who made it, why, and what was there before.
 use super::{
     api::Reply,
-    new_id, project_edits, stage,
+    new_id, project_edits, project_make, stage,
     store::{self, now},
     valid_id, visuals,
 };
@@ -23,7 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FILE: &str = "project.json";
+pub(super) const FILE: &str = "project.json";
 const LOG: &str = "changes.jsonl";
 const FILES: &str = "files.json";
 /// A patch of a long film stays far below this.
@@ -54,6 +54,7 @@ pub(super) fn project_path(path: &str) -> Option<(&str, &str)> {
                 | "files"
                 | "look"
                 | "export"
+                | "make"
         ))
     .then_some((id, action))
 }
@@ -88,6 +89,11 @@ pub(super) fn route(
             view["revision"] = saved["revision"].clone();
             view["agents"] = present(id);
             view["files"] = files(&folder);
+            view["making"] = project_make::jobs(id);
+            // How it was made is asked for with the clip, not read with every file.
+            for file in view["files"].as_array_mut().into_iter().flatten() {
+                file.as_object_mut().unwrap().remove("made");
+            }
             view
         }
         ("POST", "agents") => {
@@ -95,6 +101,7 @@ pub(super) fn route(
             json!({"agents": present(id)})
         }
         ("GET", "agents") => json!({"agents": present(id)}),
+        ("GET", "files") => json!({"files": files(&folder)}),
         ("POST", "files") => add_file(&folder, id, data)?,
         ("GET", "look") => {
             if let Some(by) = query.get("by") {
@@ -109,9 +116,11 @@ pub(super) fn route(
             let since = query.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
             let mut found = changes(&folder, since)?;
             found["agents"] = present(id);
+            found["making"] = project_make::jobs(id);
             found
         }
         ("POST", "delete") => {
+            project_make::forget(id);
             let _writing = WRITING.lock().unwrap();
             fs::remove_dir_all(&folder)?;
             json!({"deleted": id})
@@ -177,7 +186,7 @@ fn write(folder: &Path, saved: &Value) -> Result<()> {
     store::write_json(&folder.join(FILE), saved)
 }
 
-fn read(folder: &Path) -> Result<Value> {
+pub(super) fn read(folder: &Path) -> Result<Value> {
     serde_json::from_slice(&fs::read(folder.join(FILE))?).context("The project cannot be read")
 }
 
@@ -310,7 +319,7 @@ static CREWS: Mutex<BTreeMap<String, Crew>> = Mutex::new(BTreeMap::new());
 /// An agent that has done nothing for so long has gone.
 const GONE: Duration = Duration::from_secs(600);
 
-fn greet(id: &str, by: &str, doing: Option<&str>) {
+pub(super) fn greet(id: &str, by: &str, doing: Option<&str>) {
     let mut crews = CREWS.lock().unwrap();
     let crew = crews.entry(id.to_owned()).or_default();
     let name: String = by.trim().chars().take(60).collect();
@@ -342,7 +351,7 @@ fn present(id: &str) -> Value {
 }
 
 /// The files added to a project, also those that lie on no track yet.
-fn files(folder: &Path) -> Value {
+pub(super) fn files(folder: &Path) -> Value {
     fs::read(folder.join(FILES))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -383,6 +392,61 @@ fn add_file(folder: &Path, id: &str, data: &Value) -> Result<Value> {
     Ok(entry)
 }
 
+/// Keep something that was made, and put it into the clips that wait for it. The clip may be
+/// gone by then: it is among the files all the same.
+pub(super) fn deliver(
+    folder: &Path,
+    clip: &str,
+    mut entry: Value,
+    by: &str,
+    note: &str,
+) -> Result<()> {
+    let _writing = WRITING.lock().unwrap();
+    let mut list = files(folder);
+    let known = list.as_array_mut().context("The files cannot be read")?;
+    // Several tries of one clip are told apart by a number.
+    let tries = known
+        .iter()
+        .filter(|other| other["group"] == entry["group"])
+        .count();
+    if tries > 0 {
+        entry["name"] = json!(format!(
+            "{} ({})",
+            entry["name"].as_str().unwrap_or(""),
+            tries + 1
+        ));
+    }
+    known.push(entry.clone());
+    store::write_json(&folder.join(FILES), &list)?;
+    let saved = read(folder)?;
+    let mut project = saved["project"].clone();
+    project_edits::deliver(&mut project, clip, &entry)?;
+    let mut patch = project_edits::diff(&saved["project"], &project);
+    if patch.is_null() {
+        return Ok(());
+    }
+    patch["base"] = saved["revision"].clone();
+    patch["by"] = json!(by);
+    patch["note"] = json!(note);
+    commit(folder, saved, &patch).map(|_| ())
+}
+
+/// Take out clips that wait for something nobody makes any more.
+pub(super) fn withdraw(folder: &Path, group: &str, by: &str) -> Result<()> {
+    let _writing = WRITING.lock().unwrap();
+    let saved = read(folder)?;
+    let mut patch = json!({"base": saved["revision"], "by": by, "note": "Stopped making a clip"});
+    for clip in saved["project"]["clips"].as_array().into_iter().flatten() {
+        if clip["source"]["kind"] == "pending" && clip["source"]["group"] == group {
+            patch["clips"][clip["id"].as_str().unwrap_or("")] = Value::Null;
+        }
+    }
+    if patch["clips"].is_null() {
+        return Ok(());
+    }
+    commit(folder, saved, &patch).map(|_| ())
+}
+
 /// The source of a file by its name, address or the beginning of its stored name.
 pub(super) fn find_file(root: &Path, id: &str, wanted: &str) -> Result<Value> {
     let list = files(&root.join(id));
@@ -407,7 +471,12 @@ pub(super) fn find_file(root: &Path, id: &str, wanted: &str) -> Result<Value> {
 }
 
 /// Several changes in the words of an editor, all made or none. See project_edits.rs.
-fn edits(folder: &Path, id: &str, data: &Value, resolve: project_edits::Resolve) -> Result<Value> {
+pub(super) fn edits(
+    folder: &Path,
+    id: &str,
+    data: &Value,
+    resolve: project_edits::Resolve,
+) -> Result<Value> {
     let by = writer(data);
     greet(id, &by, data["doing"].as_str());
     let _writing = WRITING.lock().unwrap();
@@ -627,7 +696,7 @@ fn commit(folder: &Path, mut saved: Value, patch: &Value) -> Result<Value> {
     Ok(json!({"revision": next, "merged": base < revision}))
 }
 
-fn writer(patch: &Value) -> String {
+pub(super) fn writer(patch: &Value) -> String {
     let by = patch["by"].as_str().unwrap_or("").trim();
     if by.is_empty() {
         "page".into()

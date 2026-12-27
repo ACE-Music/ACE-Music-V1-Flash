@@ -67,3 +67,20 @@ test('a change that has no place any more is given up, not forced', async () => 
   assert.equal(lost, true);
   assert.equal(m.diff(now, theirs), null);
 });
+
+test('a page that cannot follow a change begins again from what is kept', async () => {
+  const m = await model, {Keeper} = await save;
+  const {project, clip} = m.place(m.newProject(), video);
+  const there = service(m, project), jobs = [], keeper = new Keeper('a', {making: (list) => jobs.push(list)});
+  await keeper.open();
+  const {fetch} = globalThis, next = m.place(project, {kind: 'song', id: 's', length: 9 * S}).project;
+  // A log this page makes no sense of: a clip on a track it has never heard of.
+  globalThis.fetch = async (path, options) => path.includes('/changes')
+    ? {ok: true, status: 200, json: async () => ({revision: 2, making: [{clip: clip.id}], changes: [{revision: 2, by: 'agent', patch: {clips: {z: {...clip, id: 'z', track: 'nowhere'}}}}]})}
+    : options?.method ? fetch(path, options) : {ok: true, status: 200, json: async () => ({revision: 2, project: next})};
+  await keeper.look();
+  assert.equal(m.diff(keeper.now, next), null);
+  assert.deepEqual(jobs, [[{clip: clip.id}]]);
+  assert.equal(there.project().clips.length, 1);
+  await keeper.close();
+});

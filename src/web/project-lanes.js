@@ -9,7 +9,8 @@ const HEIGHTS = {text: 34, picture: 58, sound: 54};
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8"};
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
-export const hueOf = ({source}) => source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
+const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
+export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
 export const clock = (samples, parts = 1) => { const seconds = Math.max(0, samples) / RATE; return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
 
 export class Lanes {
@@ -111,6 +112,7 @@ export class Lanes {
       rise.style.left = `${Math.min(most, this.x(clip.fadeIn || 0))}px`;
       fall.style.right = `${Math.min(most, this.x(clip.fadeOut || 0))}px`;
     }
+    this.act.mark?.(node, clip);
     // The name of a long clip stays in sight.
     node.firstChild.style.left = `${Math.max(0, Math.min(from - left, width - 60))}px`;
   }
@@ -134,7 +136,8 @@ export class Lanes {
       const hue = hueOf(clip);
       draw.fillStyle = `color-mix(in srgb, ${hue} 24%, #101114)`;
       draw.fillRect(a, 0, b - a, height);
-      if (track.kind === "sound") this.paintSound(draw, clip, left, a, b, height, hue);
+      if (clip.source.kind === "pending") { /* nothing to show yet; the page moves a light over it */ }
+      else if (track.kind === "sound") this.paintSound(draw, clip, left, a, b, height, hue);
       else if (track.kind === "picture") this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
       if (clip.fadeIn || clip.fadeOut) {
         draw.fillStyle = "rgba(0,0,0,.5)";

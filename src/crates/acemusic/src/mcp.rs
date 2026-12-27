@@ -23,7 +23,7 @@ const INSTRUCTIONS: &str = "Makes songs, song covers, artwork and music videos w
 const EDITING: &str = "Change a project. Times are seconds, or 'end', 'after:CLIP', 'before:CLIP'. A clip is named by its id, or by '$name' when an earlier op of the same request made it 'as' that name. \
 Ops: \
 place {source, start, length?, from?, track?, as?, and any look}: source is {kind:'song', id}, {kind:'stem', id, stem}, {kind:'video'|'image'|'audio', file}, {kind:'theme', id}, {kind:'text', text, style?} or {kind:'code', code, name?}. Without a track it goes where there is room. \
-split {clip, at, as?}: 'as' names the right half. move {clip, to | by, track?}. trim {clip, start?, end?, ripple?}. remove {clip | clips, ripple?}: with ripple what follows closes the gap. \
+swap {clip, source}: another source in its place, such as an earlier try. split {clip, at, as?}: 'as' names the right half. move {clip, to | by, track?}. trim {clip, start?, end?, ripple?}. remove {clip | clips, ripple?}: with ripple what follows closes the gap. \
 set {clip | clips, ...looks}: volume, fadeIn, fadeOut, speed, x, y (parts of the frame from its middle), scale, angle, opacity, fit fill|whole, behind, crop, bright, contrast, color, enter dissolve|slide|rise|wipe|zoom (over the clip before, for the time of fadeIn), keys {scale:[[seconds, value],...]}, text, style title|caption|outline|sing|neon|serif|type, align, code, source. \
 gap {at, length, tracks?}: open or, when negative, close time. track {add:'picture'|'sound'|'text', name?, as?} or {track, name, volume, pan, mute, solo, hidden, eq, squeeze, space, remove}. project {name, shape, fps, volume}. \
 A code clip is JavaScript with function draw(canvas, at) that draws the frame for at.time: at has time, seconds, progress, frame, fps, width, height and sound {level, bass, mid, high, beat} of the song under it; it has no network.";
@@ -47,6 +47,18 @@ fn tools() -> Value {
     let folder = json!({"type": "string", "description": "Folder to save in. Default: the ACE Music folder in the user's music folder"});
     let project = json!({"type": "string", "description": "Project id or exact name"});
     let by = json!({"type": "string", "description": "Your name in this project, the same each time. Agents that work together each have their own"});
+    // A clip to make for a project.
+    let wish = json!({"type": "object", "properties": {
+                "kind": {"type": "string", "enum": ["speech", "sound", "music", "picture", "video"]},
+                "text": {"type": "string", "description": "The words to say, or in English what is heard or seen: subject, movement, light, camera"},
+                "model": {"type": "string"}, "voice": {"type": "string"}, "speed": {"type": "number"},
+                "seconds": {"type": "number", "description": "Not for speech, which is as long as its words"},
+                "lyrics": {"type": "string", "description": "For music"},
+                "from": {"description": "What a video begins with: a time of the film, a picture file of the project, or '$name' of an earlier item. A clip after a video goes on from its last frame"},
+                "last": {"description": "What a video ends with, for models that can"},
+                "start": {"description": "Seconds, 'end' or 'after:CLIP'"}, "track": {"type": "string"},
+                "as": {"type": "string", "description": "A name for later items of this request"},
+                "clip": {"type": "string", "description": "Make this clip again: what is left out stays as it was, and its earlier tries are kept"}}});
     json!([
         {"name": "make_song", "description": "Make a new song from a description and optional lyrics, or a cover of an existing song. Saves an audio file.",
          "inputSchema": {"type": "object", "required": ["description"], "properties": {
@@ -85,11 +97,17 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project}}},
         {"name": "edit_project", "description": EDITING,
          "inputSchema": {"type": "object", "required": ["project", "by", "ops"], "properties": {"project": project, "by": by,
-            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "split", "move", "trim", "remove", "set", "gap", "track", "project"]}}}, "description": "The changes in order; all are made or none"},
+            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project"]}}}, "description": "The changes in order; all are made or none"},
             "base": {"type": "integer", "description": "The revision you decided on. A clip somebody else has changed since is then not overwritten"},
             "note": {"type": "string", "description": "What the change is for, in a few words; the user sees it"},
             "doing": {"type": "string", "description": "Your part of the work, shown to the user and the other agents"},
             "dry_run": {"type": "boolean", "default": false, "description": "Say what would happen and change nothing"}}}},
+        {"name": "make_for_project", "description": "Make speech, sound effects, music, pictures or video clips right on the timeline of a project. Each clip takes its place at once and is filled when it is ready; meanwhile go on editing, move or trim it by its id. read_project lists what is still in the making and what failed. Clips of one request follow each other unless they have a start. Without items it tells which models are here.",
+         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "by": by,
+            "items": {"type": "array", "maxItems": 40, "items": wish},
+            "cancel": {"type": "string", "description": "Stop making this clip"},
+            "note": {"type": "string"}, "doing": {"type": "string"},
+            "paid": {"type": "boolean", "description": "Needed for models that run online. Set it only after the user was told and agreed to pay"}}}},
         {"name": "look_at_project", "description": "See the film: one picture with its frames at some times, each with its time written on it. Every agent sees the same picture the user sees. Look after a group of changes, at the times they touch.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "by": by,
             "at": {"type": "array", "items": {"type": "number"}, "description": "Times in seconds, at most 48"},
@@ -390,10 +408,11 @@ impl Server {
             }
             "read_project"
             | "edit_project"
+            | "make_for_project"
             | "undo_project_change"
             | "add_file_to_project"
             | "export_project" => {
-                for key in ["by", "note", "doing", "quality"] {
+                for key in ["by", "note", "doing", "quality", "cancel"] {
                     add(key, own(key));
                 }
                 for key in ["base", "revision", "from", "to"] {
@@ -401,6 +420,12 @@ impl Server {
                 }
                 if given["dry_run"] == true {
                     run.push("--dry-run".into());
+                }
+                if name == "make_for_project" {
+                    run.push("--no-wait".into());
+                    if given["paid"] == true {
+                        run.push("--paid".into());
+                    }
                 }
                 let (action, last) = match name {
                     "read_project" => ("show", None),
@@ -410,6 +435,12 @@ impl Server {
                         }
                         ("edit", Some(given["ops"].to_string()))
                     }
+                    "make_for_project" => (
+                        "make",
+                        given["items"]
+                            .is_array()
+                            .then(|| given["items"].to_string()),
+                    ),
                     "undo_project_change" => ("undo", None),
                     "add_file_to_project" => ("add", Some(needed("file")?.to_owned())),
                     _ => ("export", None),
@@ -569,7 +600,7 @@ mod tests {
             .answer(&json!({"id": "a", "method": "tools/list"}))
             .unwrap();
         assert_eq!(list["id"], "a");
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 16);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 17);
         assert_eq!(
             server
                 .answer(&json!({"id": 2, "method": "resources/list"}))

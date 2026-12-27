@@ -268,6 +268,13 @@ pub(super) fn probe(url: &str) -> Result<Value> {
     serde_json::from_slice(&body).context("The file cannot be read")
 }
 
+/// One picture as a JPEG file for a model that begins a clip with it: a picture by its
+/// address, or the film at a time, without its texts.
+pub(super) fn still(id: &str, saved: &Value, from: &Value) -> Result<Vec<u8>> {
+    let job = json!({"do": "still", "project": id, "revision": saved["revision"], "from": from});
+    Ok(ask(job)?.1)
+}
+
 /// Begin to write the film. `exporting` says how far it is.
 pub(super) fn export(id: &str, saved: &Value, data: &Value) -> Result<Value> {
     let mut state = STATE.lock().unwrap();

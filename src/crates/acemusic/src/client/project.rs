@@ -83,6 +83,16 @@ fn outline(view: &Value) -> String {
             string(&file["name"])
         ));
     }
+    for job in view["making"].as_array().into_iter().flatten() {
+        out.push(format!(
+            "{} {} for clip {}: {} {}",
+            string(&job["state"]),
+            string(&job["kind"]),
+            string(&job["clip"]),
+            string(&job["name"]),
+            string(&job["error"])
+        ));
+    }
     for agent in view["agents"].as_array().into_iter().flatten() {
         out.push(format!(
             "agent {}: {}",
@@ -113,6 +123,156 @@ impl Client<'_> {
             [] => bail!("No project {wanted}"),
             _ => bail!("Several projects match {wanted}; use the id"),
         }
+    }
+
+    /// The list somebody gave as JSON, in a file or on standard input.
+    fn listed(&self, name: &str, ask: &str) -> Result<Value> {
+        let given = self
+            .option("input")
+            .with_context(|| format!("{ask} as JSON, a file with them, or - for standard input"))?;
+        let text = if given == "-" {
+            io::read_to_string(io::stdin())?
+        } else if given.trim_start().starts_with(['[', '{']) {
+            given.to_owned()
+        } else {
+            fs::read_to_string(given).with_context(|| format!("Cannot read {given}"))?
+        };
+        let list: Value = serde_json::from_str(&text).context("This is not JSON")?;
+        Ok(if list.is_object() && list[name].is_array() {
+            list[name].clone()
+        } else if list.is_object() {
+            json!([list])
+        } else {
+            list
+        })
+    }
+
+    /// Speech, sounds, music, pictures and videos, made where they are wanted.
+    fn make(&self, id: &str, route: &str, by: &str) -> Result<()> {
+        let address = format!("{route}/make");
+        if let Some(clip) = self.option("cancel") {
+            let left = self.post(&address, json!({"cancel": clip, "by": by}))?;
+            return self.emit(&left, format!("Stopped {clip}"));
+        }
+        let again = self.option("clip");
+        let mut body = if self.option("kind").is_some() || again.is_some() {
+            let mut one = json!({});
+            for (name, value) in [
+                ("kind", self.option("kind")),
+                ("text", self.option("input")),
+                ("model", self.option("model")),
+                ("voice", self.option("voice")),
+                ("clip", again),
+            ] {
+                if let Some(value) = value {
+                    one[name] = json!(value);
+                }
+            }
+            if let Some(seconds) = self.args.get_one::<f64>("seconds") {
+                one["seconds"] = json!(seconds);
+            }
+            if let Some(start) = self.option("start") {
+                one["start"] = start
+                    .parse::<f64>()
+                    .map_or_else(|_| json!(start), |seconds| json!(seconds));
+            }
+            one
+        } else if self.option("input").is_some() {
+            json!({"items": self.listed("items", "Say with --kind what the words are for, or give the clips")?})
+        } else {
+            let can = self.get(&address)?;
+            let mut out = Vec::new();
+            for kind in ["speech", "sound", "picture", "video"] {
+                for model in can[kind].as_array().into_iter().flatten() {
+                    let voices = model["fields"]["voice_id"]["values"]
+                        .as_array()
+                        .map_or_else(String::new, |list| format!(", {} voices", list.len()));
+                    let billed = if model["online"] == true {
+                        ", billed"
+                    } else {
+                        ""
+                    };
+                    out.push(format!(
+                        "{kind:<8} {:<28} {}{voices}{billed}",
+                        string(&model["id"]),
+                        string(&model["name"])
+                    ));
+                }
+            }
+            out.push(match can["music"]["reason"].as_str() {
+                Some(reason) => format!("music    {reason}"),
+                None => "music    ready".into(),
+            });
+            return self.emit(&can, out.join("\n"));
+        };
+        body["by"] = json!(by);
+        body["paid"] = json!(self.flag("paid"));
+        for name in ["note", "doing"] {
+            if let Some(text) = self.option(name) {
+                body[name] = json!(text);
+            }
+        }
+        let asked = self.post(&address, body)?;
+        let ours = asked["clips"].as_array().cloned().unwrap_or_default();
+        let mut told = String::new();
+        let mut making = asked["making"].clone();
+        if !self.flag("no-wait") {
+            loop {
+                let left: Vec<&Value> = making
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|job| ours.contains(&job["clip"]) && job["state"] != "failed")
+                    .collect();
+                if left.is_empty() {
+                    break;
+                }
+                let now = format!(
+                    "{} of {} to make: {}",
+                    left.len(),
+                    ours.len(),
+                    string(&left[0]["name"])
+                );
+                if now != told {
+                    self.say(&now);
+                    told = now;
+                }
+                if interrupted() {
+                    bail!(
+                        "Still being made; see `acemusic project show {id}`, or stop a clip with make --cancel"
+                    );
+                }
+                thread::sleep(Duration::from_millis(400));
+                making = self.get(&address)?["jobs"].clone();
+            }
+        }
+        let view = self.get(&format!("{route}/outline"))?;
+        let clips: Vec<&Value> = view["tracks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|track| track["clips"].as_array().into_iter().flatten())
+            .filter(|clip| ours.contains(&clip["id"]))
+            .collect();
+        let failed: Vec<&Value> = making
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|job| ours.contains(&job["clip"]) && job["state"] == "failed")
+            .collect();
+        if let [job] = failed[..]
+            && ours.len() == 1
+        {
+            bail!("{}", string(&job["error"]));
+        }
+        let mut out: Vec<String> = clips.iter().map(|clip| line(clip)).collect();
+        out.extend(
+            failed
+                .iter()
+                .map(|job| format!("! {}: {}", string(&job["clip"]), string(&job["error"]))),
+        );
+        let done = json!({"clips": clips, "failed": failed, "revision": view["revision"]});
+        self.emit(&done, out.join("\n"))
     }
 
     pub(super) fn project(&self) -> Result<()> {
@@ -149,24 +309,7 @@ impl Client<'_> {
                 self.emit(&view, outline(&view))
             }
             "edit" => {
-                let given = self.option("input").context(
-                    "Give the changes as JSON, a file with them, or - for standard input",
-                )?;
-                let text = if given == "-" {
-                    io::read_to_string(io::stdin())?
-                } else if given.trim_start().starts_with(['[', '{']) {
-                    given.to_owned()
-                } else {
-                    fs::read_to_string(given).with_context(|| format!("Cannot read {given}"))?
-                };
-                let ops: Value = serde_json::from_str(&text).context("The changes are not JSON")?;
-                let ops = if ops.is_object() && ops["ops"].is_array() {
-                    ops["ops"].clone()
-                } else if ops.is_object() {
-                    json!([ops])
-                } else {
-                    ops
-                };
+                let ops = self.listed("ops", "Give the changes")?;
                 // Sent again after a lost answer, it is not done twice.
                 let request = format!("{:016x}", rand::random::<u64>());
                 let mut body = json!({"ops": ops, "by": by, "request": request, "dry_run": self.flag("dry-run")});
@@ -190,6 +333,7 @@ impl Client<'_> {
                 out.extend(notes(&done["notes"]));
                 self.emit(&done, out.join("\n"))
             }
+            "make" => self.make(&id, &route, by),
             "undo" => {
                 let mut body = json!({"by": by});
                 if let Some(revision) = number("revision") {

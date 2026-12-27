@@ -514,6 +514,191 @@ impl Maker {
     }
 }
 
+/// The model a request names, or the one in use, once it is known that it can draw: its id,
+/// its name and how it is run.
+fn maker(root: &Path, video: bool, model: Option<&str>) -> Result<(String, String, Maker)> {
+    let model = model.map_or_else(|| chosen(root, video), str::to_owned);
+    let maker = match online::model(&model) {
+        Some(model) => {
+            model.check()?;
+            Maker::Online(model)
+        }
+        None => {
+            if let Some(reason) = pictures::unsupported() {
+                bail!(reason);
+            }
+            Maker::Here(pictures::ready(&model, root)?)
+        }
+    };
+    let (name, makes_video) = match &maker {
+        Maker::Here(ready) => (ready.name.clone(), ready.settings.clip.is_some()),
+        Maker::Online(model) => (model.title.clone(), true),
+    };
+    ensure!(
+        makes_video == video,
+        "{name} makes {}",
+        if video {
+            "pictures, not video"
+        } else {
+            "video, not pictures"
+        }
+    );
+    ensure!(
+        matches!(maker, Maker::Online(_)) || pictures::engine().is_some(),
+        "Install the picture engine first"
+    );
+    Ok((model, name, maker))
+}
+
+/// A picture or a clip for a project of the editor.
+pub(super) struct Shot {
+    pub video: bool,
+    pub model: String,
+    pub prompt: String,
+    /// Wide 1, square 0, tall -1.
+    pub shape: i8,
+    pub seconds: Option<u32>,
+    /// JPEG files the clip begins and ends with.
+    pub image: Option<PathBuf>,
+    pub last: Option<PathBuf>,
+    pub seed: u32,
+}
+
+/// What is known of a shot before it is made.
+pub(super) struct Forecast {
+    pub model: String,
+    pub online: bool,
+    pub seconds: Option<f64>,
+}
+
+/// Refuse a shot that could not be made, before it is queued.
+pub(super) fn forecast(
+    app: &App,
+    video: bool,
+    model: Option<&str>,
+    shape: i8,
+    seconds: Option<f64>,
+    begins: bool,
+    ends: bool,
+) -> Result<Forecast> {
+    let (model, name, maker) = maker(&models_root(app)?, video, model)?;
+    let usual = maker.seconds();
+    let (online, seconds) = match &maker {
+        Maker::Online(online) => {
+            if !begins {
+                online.fit(shape)?;
+            }
+            ensure!(!ends || online.last(), "{name} cannot end with a picture");
+            // The nearest length it makes that is long enough; the clip is cut to the rest.
+            let wanted = seconds.unwrap_or(f64::from(online.seconds));
+            let mut lengths = online.lengths.clone();
+            lengths.sort_unstable();
+            let fits = lengths.iter().find(|one| f64::from(**one) >= wanted - 0.05);
+            let most = fits.or(lengths.last()).copied();
+            (true, most.map(f64::from).or(usual))
+        }
+        Maker::Here(_) => {
+            ensure!(!ends, "{name} cannot end with a picture");
+            (false, usual)
+        }
+    };
+    ensure!(!ends || begins, "Choose a picture to begin with too");
+    Ok(Forecast {
+        model,
+        online,
+        seconds,
+    })
+}
+
+/// How far the shot of `key` is on this computer, once its turn has come.
+pub(super) fn share(app: &App, key: &str) -> Option<f64> {
+    let state = app.pictures.0.lock().unwrap();
+    let task = state.drawing.as_ref().filter(|task| task.song == key)?;
+    task.child.is_some().then_some(task.part)
+}
+
+/// Make a shot into `output`, whose ending is added; None when it was cancelled. A model of
+/// this computer waits for the pictures of songs that are being drawn, an online one does not.
+/// `going` hears how far an online clip is, and says whether to go on.
+pub(super) fn shoot(
+    app: &App,
+    key: &str,
+    shot: &Shot,
+    output: &Path,
+    going: &mut dyn FnMut(f64) -> bool,
+) -> Result<Option<(PathBuf, u32, u32)>> {
+    let (_, _, maker) = maker(&models_root(app)?, shot.video, Some(&shot.model))?;
+    // A clip that begins with a picture takes the picture's shape.
+    let shape = match &shot.image {
+        Some(path) => {
+            let (w, h) = jpeg_size(&fs::read(path)?).context("The picture cannot be read")?;
+            (i64::from(w) - i64::from(h)).signum() as i8
+        }
+        None => shot.shape,
+    };
+    match maker {
+        Maker::Online(model) => {
+            let output = output.with_extension("mp4");
+            let made = online::make(
+                model,
+                &online::Request {
+                    prompt: &shot.prompt,
+                    shape,
+                    seconds: shot.seconds.unwrap_or(model.seconds),
+                    image: shot.image.as_deref(),
+                    last: shot.last.as_deref(),
+                    output: &output,
+                },
+                going,
+            )?;
+            let (width, height) = model.fit(shape).unwrap_or((1280, 720));
+            Ok(made.then_some((output, width, height)))
+        }
+        Maker::Here(mut ready) => {
+            let (width, height) = match ready.settings.clip {
+                Some(clip) => clip.fit(shape),
+                None => match shape {
+                    1 => ready.fit(1280, 720),
+                    0 => ready.fit(1024, 1024),
+                    _ => ready.fit(720, 1280),
+                },
+            };
+            let plan = Plan {
+                scene: String::new(),
+                prompt: shot.prompt.clone(),
+                image: shot.image.clone(),
+                size: (width, height),
+                seed: shot.seed,
+            };
+            loop {
+                if !going(0.0) || app.closing.load(Ordering::Acquire) {
+                    return Ok(None);
+                }
+                let mut state = app.pictures.0.lock().unwrap();
+                if state.drawing.is_none() {
+                    state.drawing = Some(Task {
+                        song: key.into(),
+                        video: shot.video,
+                        online: false,
+                        total: 1,
+                        done: 0,
+                        part: 0.0,
+                        cancelled: false,
+                        child: None,
+                    });
+                    break;
+                }
+                drop(state);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            let output = output.with_extension(if shot.video { "webm" } else { "jpg" });
+            let drawn = draw_here(app, &mut ready, &plan, &output);
+            app.pictures.0.lock().unwrap().drawing = None;
+            Ok(drawn?.then_some((output, width, height)))
+        }
+    }
+}
+
 /// A picture that clips begin or end with: one of the song's, or one sent with the request.
 struct Frame {
     path: PathBuf,
@@ -593,41 +778,14 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         _ => bail!("kind must be image or video"),
     };
     let model = match &data["model"] {
-        Value::Null => chosen(&root, video),
-        value => value
-            .as_str()
-            .context("model must be the ID of a picture model")?
-            .to_owned(),
+        Value::Null => None,
+        value => Some(
+            value
+                .as_str()
+                .context("model must be the ID of a picture model")?,
+        ),
     };
-    let maker = match online::model(&model) {
-        Some(model) => {
-            model.check()?;
-            Maker::Online(model)
-        }
-        None => {
-            if let Some(reason) = pictures::unsupported() {
-                bail!(reason);
-            }
-            Maker::Here(pictures::ready(&model, &root)?)
-        }
-    };
-    let (name, makes_video) = match &maker {
-        Maker::Here(ready) => (ready.name.clone(), ready.settings.clip.is_some()),
-        Maker::Online(model) => (model.title.clone(), true),
-    };
-    ensure!(
-        makes_video == video,
-        "{name} makes {}",
-        if video {
-            "pictures, not video"
-        } else {
-            "video, not pictures"
-        }
-    );
-    ensure!(
-        matches!(maker, Maker::Online(_)) || pictures::engine().is_some(),
-        "Install the picture engine first"
-    );
+    let (model, name, maker) = maker(&root, video, model)?;
     let style = data["style"]
         .as_str()
         .unwrap_or_else(|| pictures::style_for(words("caption")))

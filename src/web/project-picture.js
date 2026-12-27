@@ -19,7 +19,7 @@ export const LOOK = {x: 0, y: 0, scale: 1, angle: 0, opacity: 1};
 export function layersAt(project, time) {
   const layers = [], tracks = project.tracks.filter(({kind, hidden}) => kind !== "sound" && !hidden);
   for (const kind of ["picture", "text"]) for (const track of tracks.filter((one) => one.kind === kind).reverse()) {
-    const row = onTrack(project, track.id), i = row.findIndex((clip) => clip.start <= time && time < endOf(clip));
+    const row = onTrack(project, track.id).filter(({source}) => source.kind !== "pending"), i = row.findIndex((clip) => clip.start <= time && time < endOf(clip));
     if (i < 0) continue;
     const clip = row[i], at = time - clip.start, before = row[i - 1], joined = before && endOf(before) === clip.start && at < (clip.fadeIn || 0);
     let shown = clip.fadeIn && at < clip.fadeIn ? at / clip.fadeIn : 1;

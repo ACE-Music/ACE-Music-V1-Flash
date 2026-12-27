@@ -15,19 +15,19 @@ export const listProjects = async () => (await json("/api/projects")).projects;
 export const createProject = async (project) => (await json("/api/projects", {project})).id;
 export const deleteProject = (id) => json(`/api/projects/${id}/delete`, {});
 
-/** `mine` on top of `base` with the changes of others: {base, now, lost} — lost when they do not fit together. */
+/** `mine` on top of `base` with the changes of others: {base, now, lost, missed} — lost when they do not fit together, missed when one of the others' cannot be followed. */
 export function rebase(base, now, patches) {
   const own = diff(base, now);
-  let next = base;
-  for (const patch of patches) next = apply(next, patch) || next;
-  if (!own) return {base: next, now: next, lost: false};
+  let next = base, missed = false;
+  for (const patch of patches) { const then = apply(next, patch); missed ||= !then; next = then || next; }
+  if (!own) return {base: next, now: next, lost: false, missed};
   const joined = apply(next, own);
-  return {base: next, now: joined || next, lost: !joined};
+  return {base: next, now: joined || next, lost: !joined, missed};
 }
 
 export class Keeper {
   /** `changed(project, changes)` is called when others have changed the project; `state` is saving, saved or failed. */
-  constructor(id, {changed = () => {}, state = () => {}, crew = () => {}, by = "page"} = {}) { Object.assign(this, {id, changed, tell: state, crew, by}); }
+  constructor(id, {changed = () => {}, state = () => {}, crew = () => {}, making = () => {}, by = "page"} = {}) { Object.assign(this, {id, changed, tell: state, crew, making, by}); }
 
   async open() {
     const saved = await json(`/api/projects/${this.id}`), project = readProject(saved.project);
@@ -63,19 +63,27 @@ export class Keeper {
     }).catch((error) => { this.tell("failed", error); this.soon = setTimeout(() => this.flush(), 4000); return false; });
   }
 
-  look() { if (!this.busyLooking && !this.closed) { this.busyLooking = true; this.busy = (this.busy || Promise.resolve()).then(() => this.pull()).catch(() => {}).finally(() => { this.busyLooking = false; }); } }
+  look() { if (!this.busyLooking && !this.closed) { this.busyLooking = true; return this.busy = (this.busy || Promise.resolve()).then(() => this.pull()).catch(() => {}).finally(() => { this.busyLooking = false; }); } return this.busy; }
 
   /** Take in the changes made since the revision this page knows. */
   async pull() {
-    const {revision, changes, agents} = await json(`/api/projects/${this.id}/changes?since=${this.revision}`);
+    const {revision, changes, agents, making} = await json(`/api/projects/${this.id}/changes?since=${this.revision}`);
     if (this.closed) return;
     if (agents) this.crew(agents);
-    if (revision === this.revision) return;
-    const others = changes.filter(({by}) => by !== this.by), {base, now, lost} = rebase(this.base, this.now, changes.map(({patch}) => patch));
-    this.revision = revision; this.base = base;
+    if (revision === this.revision) { if (making) this.making(making); return; }
+    const others = changes.filter(({by}) => by !== this.by);
+    let {base, now, lost, missed} = rebase(this.base, this.now, changes.map(({patch}) => patch)), reached = revision;
+    if (missed) {
+      // Something here does not fit what the service holds: begin again from that.
+      const saved = await json(`/api/projects/${this.id}`), whole = readProject(saved.project), own = diff(this.base, this.now);
+      if (this.closed || !whole) return;
+      reached = saved.revision; base = whole; now = own && apply(whole, own) || whole; lost = Boolean(own) && now === whole;
+    }
+    this.revision = reached; this.base = base;
     const differs = diff(this.now, now);
     this.now = now;
     if (differs) this.changed(now, others, lost);
+    if (making) this.making(making);
   }
 
   async close() { clearInterval(this.timer); await this.flush(); this.closed = true; clearTimeout(this.soon); }

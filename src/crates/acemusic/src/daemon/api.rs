@@ -464,6 +464,9 @@ fn dispatch(
         return super::stage::route(method, path, &query, body);
     }
     if path == "/api/projects" || path.starts_with("/api/projects/") {
+        if let Some((id, "make")) = super::projects::project_path(path) {
+            return super::project_make::route(app, method, id, &data);
+        }
         let resolve = |source: &serde_json::Value| project_source(app, path, source);
         return super::projects::route(
             &app.projects(),

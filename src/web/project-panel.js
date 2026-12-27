@@ -36,7 +36,7 @@ const SAMPLE = `function draw(canvas, at) {
     page.stroke();
   }
 }`;
-const TABS = ["songs", "files", "text", "themes"];
+const TABS = ["make", "songs", "files", "text", "themes"];
 
 export class Panel {
   constructor(editor) { this.editor = editor; this.tab = "songs"; this.heads = new Map(); this.songs = null; }
@@ -49,6 +49,8 @@ export class Panel {
     shelf.replaceChildren(tabs, body);
     this[`${this.tab}Tab`](body);
   }
+
+  makeTab(body) { this.editor.maker.tab(body); }
 
   item({title, detail, picture, source, className = ""}) {
     const node = el("button", {type: "button", className: `project-item ${className}`, draggable: true}, picture || "", el("span", {}, el("b", {textContent: title}), detail ? el("small", {textContent: detail}) : ""));
@@ -88,14 +90,19 @@ export class Panel {
     await load();
   }
 
-  filesTab(body) {
-    const {editor} = this, seen = new Map();
+  async filesTab(body) {
+    const {editor} = this, seen = new Map(), list = el("div", {className: "project-items"});
+    const show = () => {
+      list.replaceChildren(...[...seen.values()].reverse().map((source) => this.item({title: source.name || t(`project.kind.${source.kind}`), detail: source.length ? clock(source.length, 0) : t(`project.kind.${source.kind}`), source: {kind: "file", file: source}, className: "with-cover",
+        picture: source.kind === "image" ? el("img", {src: source.url, alt: "", loading: "lazy"}) : el("i", {className: "swatch", style: `--hue:${source.kind === "video" ? "#ff9d6b" : "#c79bff"}`})})));
+    };
     for (const {source} of editor.project.clips) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
-    body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}));
-    const list = el("div", {className: "project-items"});
-    for (const source of seen.values()) list.append(this.item({title: source.name || t(`project.kind.${source.kind}`), detail: source.length ? clock(source.length, 0) : t(`project.kind.${source.kind}`), source: {kind: "file", file: source}, className: "with-cover",
-      picture: source.kind === "image" ? el("img", {src: source.url, alt: ""}) : el("i", {className: "swatch", style: `--hue:${source.kind === "video" ? "#ff9d6b" : "#c79bff"}`})}));
-    body.append(list);
+    body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}), list);
+    show();
+    // Also what agents have brought, and earlier tries, that lie on no track.
+    const {files} = await editor.maker.ask("files").catch(() => ({files: []}));
+    for (const file of files) if (file.url) seen.set(file.url, file);
+    show();
   }
 
   textTab(body) {
@@ -157,20 +164,23 @@ export class Panel {
 
   clipFacts(clips) {
     const {editor} = this, [clip] = clips, one = clips.length === 1, kind = clip.source.kind, seconds = (v) => `${v.toFixed(1)} s`;
-    if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, this.act(t("project.copy"), () => { editor.copy(); editor.paste(lengthOf(editor.project)); }), this.act(t("project.remove"), () => editor.remove()), this.act(t("project.remove.close"), () => editor.remove(true))))];
+    const aloud = () => this.act(t("project.make.aloud"), () => editor.maker.aloud(clips));
+    if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, clips.every(({source}) => source.kind === "text") ? aloud() : null, this.act(t("project.copy"), () => { editor.copy(); editor.paste(lengthOf(editor.project)); }), this.act(t("project.remove"), () => editor.remove()), this.act(t("project.remove.close"), () => editor.remove(true))))];
     const track = trackOf(editor.project, clip.track), sound = track.kind === "sound", row = onTrack(editor.project, clip.track), before = row[row.indexOf(clip) - 1], joined = before && before.start + before.length === clip.start;
     const longest = Math.min(10, clip.length / RATE), change = (name, scale = 1) => (value) => editor.change({[name]: scale === 1 ? value : Math.round(value * scale)}, name);
     const fades = [this.slider(t(joined && !sound ? "project.join" : "project.fade.in"), (clip.fadeIn || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: change("fadeIn", RATE)}),
       this.slider(t("project.fade.out"), (clip.fadeOut || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: change("fadeOut", RATE)})];
     const speed = () => this.slider(t("project.speed"), clip.speed || 1, {min: 0.25, max: 3, step: 0.05, reset: 1, shown: (v) => `${v.toFixed(2)}×`, on: (value) => editor.speed(value)});
     const title = el("h3", {className: "project-what", textContent: editor.label(clip)}), out = [title];
+    if (clip.source.made) out.push(editor.maker.facts(clip));
+    if (kind === "pending") return [...out, el("div", {className: "project-row"}, this.act(t("project.remove"), () => editor.remove()))];
     if (kind === "text") {
       const text = el("textarea", {value: clip.source.text, rows: 3, ariaLabel: t("project.text"), dir: "auto"});
       text.oninput = () => editor.commit({...editor.project, clips: editor.project.clips.map((other) => other.id === clip.id ? {...other, source: {...other.source, text: text.value}} : other)}, t("project.note.text"), `text ${clip.id}`);
       const put = (change) => { const {source} = clipOf(editor.project, clip.id); editor.change({source: {...source, ...change}}); };
       const styles = el("div", {className: "project-grid two"});
       for (const style of Object.keys(STYLES)) styles.append(el("button", {type: "button", className: `project-item style ${style}`, ariaPressed: (clip.source.style || "title") === style, onclick: () => put({style})}, el("em", {textContent: "Aa"}), el("span", {}, el("b", {textContent: t(`project.style.${style}`)}))));
-      out.push(text, this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles);
+      out.push(text, this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles, el("div", {className: "project-row"}, aloud()));
     }
     if (kind === "code") {
       const code = el("textarea", {value: clip.source.code, rows: 10, ariaLabel: t("project.code"), spellcheck: false, dir: "ltr", className: "code"});
@@ -239,6 +249,7 @@ export class Panel {
     let kind = pictures ? "mp4" : "wav", short = 1080;
     const choices = el("div", {className: "project-choices"}), go = el("button", {type: "button", className: "primary", textContent: t("project.export")}), leave = el("button", {type: "button", textContent: t("song.cancel")});
     const part = editor.loop && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
+    const unmade = editor.project.clips.filter(({source}) => source.kind === "pending").length;
     const draw = () => choices.replaceChildren(this.choice(t("project.export.kind"), kind, [["mp4", "MP4"], ["wav", "WAV"]], (next) => { kind = next; draw(); }), ...kind === "mp4" ? [this.choice(t("visuals.quality"), short, [720, 1080, 2160].map((size) => [size, size === 2160 ? "4K" : `${size}p`]), (next) => { short = next; draw(); })] : []);
     draw();
     this.bar = el("progress", {max: 1, value: 0, hidden: true}); this.said = el("p", {className: "hint", role: "status"});
@@ -253,7 +264,7 @@ export class Panel {
     };
     dialog.oncancel = (event) => { if (editor.making) { event.preventDefault(); editor.making.abort(); } };
     dialog.onclose = () => dialog.remove();
-    dialog.append(el("h2", {textContent: t("project.export")}), choices, part || "", this.bar, this.said, el("div", {className: "project-row end"}, leave, go));
+    dialog.append(el("h2", {textContent: t("project.export")}), choices, part || "", unmade ? el("p", {className: "hint", textContent: t("project.export.unmade", {count: unmade})}) : "", this.bar, this.said, el("div", {className: "project-row end"}, leave, go));
     editor.root.append(dialog);
     dialog.showModal();
   }

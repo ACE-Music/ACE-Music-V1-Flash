@@ -52,6 +52,39 @@ async function look({project: id, revision, times, width}) {
   return sheet.convertToBlob({type: "image/jpeg", quality: 0.82});
 }
 
+/** One picture for a model to begin a clip with: a picture by its address, or the film at a time. */
+async function still({project: id, revision, from}) {
+  const LONG = 1280, jpeg = (sheet) => sheet.convertToBlob({type: "image/jpeg", quality: 0.93});
+  if (typeof from === "string") {
+    const files = new Files(() => {});
+    try {
+      const entry = files.image(from);
+      await entry.ready;
+      const {width, height} = entry.element, scale = Math.min(1, LONG / Math.max(width, height)), sheet = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale)), page = sheet.getContext("2d");
+      page.fillStyle = "#fff"; page.fillRect(0, 0, sheet.width, sheet.height);
+      page.drawImage(entry.element, 0, 0, sheet.width, sheet.height);
+      return await jpeg(sheet);
+    } finally { files.close(); }
+  }
+  const entry = await projectOf(id, revision), {screen, canvas, scene} = entry;
+  // Letters in it would be painted over and over by the model.
+  const project = {...entry.project, tracks: entry.project.tracks.map((track) => track.kind === "text" ? {...track, hidden: true} : track)};
+  const shown = new Set(project.tracks.filter(({kind, hidden}) => kind === "picture" && !hidden).map(({id: track}) => track)), clips = project.clips.filter(({track, source}) => shown.has(track) && source.kind !== "pending");
+  let time = Math.round(from * RATE);
+  if (!clips.some(({start, length}) => start <= time && start + length > time)) {
+    // Where a clip has just ended its last frame is meant: the next one goes on from there.
+    const last = clips.find(({start, length}) => Math.abs(start + length - time) < RATE / 4);
+    if (!last) throw new Error(`There is no picture at ${from} s to begin with`);
+    time = last.start + last.length - Math.round(RATE / project.fps);
+  }
+  screen.resize(project, Math.round(LONG * Math.min(1, project.width / project.height)));
+  await scene.read();
+  await screen.drawExact(project, time);
+  const sheet = new OffscreenCanvas(canvas.width, canvas.height);
+  sheet.getContext("2d").drawImage(canvas, 0, 0);
+  return jpeg(sheet);
+}
+
 async function probe({url}) {
   const files = new Files(() => {});
   try { const {width = 0, height = 0, seconds, sound} = await files.video(url); return new Blob([JSON.stringify({width, height, seconds, sound})]); } finally { files.close(); }
@@ -75,7 +108,7 @@ let turn = Promise.resolve();
 function take(work) {
   const fail = (more) => (error) => bring({job: work.job, ...more, error: error?.message || String(error)}).catch(() => {});
   if (work.do === "export") write(work).catch(fail({export: work.project}));
-  else turn = turn.then(async () => bring({job: work.job, media: work.do === "look" ? "image/jpeg" : "application/json"}, await (work.do === "look" ? look(work) : probe(work)))).catch(fail({}));
+  else turn = turn.then(async () => bring({job: work.job, media: work.do === "probe" ? "application/json" : "image/jpeg"}, await {look, still, probe}[work.do](work))).catch(fail({}));
 }
 
 for (let missed = 0; missed < 20;) {
