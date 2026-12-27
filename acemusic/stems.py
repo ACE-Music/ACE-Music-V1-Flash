@@ -188,6 +188,25 @@ def mix_blocks(tracks, samples):
         yield mix
 
 
+def write_mix(tracks, samples, destination):
+    """Publish a library recording only after every decoder and output block succeeds."""
+    from tempfile import NamedTemporaryFile
+
+    destination = Path(destination)
+    output = NamedTemporaryFile(dir=destination.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        peak = 0.0
+        with output:
+            for block in mix_blocks(tracks, samples):
+                peak = max(peak, float(np.abs(block).max()))
+                block.astype("<f4", copy=False).tofile(output)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {"samples": samples, "peak": round(peak, 4)}
+
+
 def reference(pcm, seconds=30.0, rate=RATE):
     """The loudest stretch of a voice reference, at most `seconds` long.
 
