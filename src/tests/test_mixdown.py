@@ -104,6 +104,22 @@ class MixdownTest(unittest.TestCase):
             {"source": {"file": "song/short.wav"}, "volume": 0.6},
         ], n)
 
+    def test_memory_does_not_include_an_entire_mix(self):
+        import tracemalloc
+
+        if tracemalloc.is_tracing():
+            self.skipTest("external profiler owns tracemalloc")
+        samples = stems.RATE * 30
+        with (self.song / "audio.f32").open("wb") as recording:
+            recording.truncate(samples * 8)
+        tracemalloc.start()
+        try:
+            self.mix([{"source": {"song": True}, "volume": 0.7}], samples)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, samples * 8)
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
