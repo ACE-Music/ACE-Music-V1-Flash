@@ -1,7 +1,8 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {serverText, t} from "/i18n.js";
-import {KINDS, RATE, SHAPES, clipOf, lengthOf, onTrack, trackOf} from "/project-edit.js";
+import {KINDS, RATE, SHAPES, clipOf, endOf, keyAt, lengthOf, onTrack, span, trackOf, valueAt} from "/project-edit.js";
+import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {STYLES} from "/project-text.js";
 import {clock, hueOf} from "/project-lanes.js";
 import {STYLES as STYLED} from "/visuals-real.js";
@@ -18,6 +19,8 @@ const PATHS = {
   lock: '<rect x="4" y="7.2" width="8" height="5.8" rx="1.5"/><path d="M5.6 7V5.2a2.4 2.4 0 0 1 4.8 0V7"/>', close: '<path d="m4 4 8 8M12 4l-8 8"/>',
   down: '<path d="m3.5 6 4.5 4.5L12.5 6"/>', make: '<path d="M8 2.2l1.5 4.3L13.8 8l-4.3 1.5L8 13.8 6.5 9.5 2.2 8l4.3-1.5z"/>', songs: '<path d="M6 12V3.8l7-1.4v8.2"/><circle cx="4.3" cy="12" r="1.8"/><circle cx="11.3" cy="10.6" r="1.8"/>',
   files: '<path d="M2 4.2h4l1.4 1.6H14v7H2z"/>', text: '<path d="M3 5V3.2h10V5M8 3.2v9.6M6.2 12.8h3.6"/>', themes: '<rect x="2.2" y="3" width="11.6" height="10" rx="2"/><path d="m2.6 11.2 3.3-3.4 2.5 2.5 2-2 3 3"/>',
+  effects: '<path d="m3 13 6.6-6.6M8.2 5l2.8 2.8"/><path d="M11.8 2v2.6M10.5 3.3h2.6M4.6 2.6v2M3.6 3.6h2M13 9.6v2M12 10.6h2"/>', up: '<path d="m3.5 10 4.5-4.5L12.5 10"/>', grip: '<path d="M6 4v0M10 4v0M6 8v0M10 8v0M6 12v0M10 12v0" stroke-width="2"/>',
+  key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
   facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
   left: '<path d="M3 4h10M3 8h6M3 12h8"/>', center: '<path d="M3 4h10M5 8h6M4 12h8"/>', right: '<path d="M3 4h10M7 8h6M5 12h8"/>',
 };
@@ -27,6 +30,9 @@ const decibels = (value) => value <= 0.001 ? "−∞" : `${value >= 1 ? "+" : "�
 // The middle of a volume slider is full level, its end twice that.
 const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
 const ENTER = ["dissolve", "slide", "rise", "wipe", "zoom"];
+/** The masks as small pictures. */
+const SHAPE = {none: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', linear: '<path class="solid" d="M2.5 3h11v5h-11z"/><path d="M2 8h12"/>', band: '<path class="solid" d="M2.5 5.5h11v5h-11z"/>', circle: '<circle class="solid" cx="8" cy="8" r="5.5"/>', box: '<rect class="solid" x="2.5" y="4" width="11" height="8" rx="1"/>',
+  heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>'};
 /** What a program looks like: rings that open on the beat. */
 const SAMPLE = `function draw(canvas, at) {
   const page = canvas.getContext("2d"), {width, height, sound} = at;
@@ -41,7 +47,11 @@ const SAMPLE = `function draw(canvas, at) {
     page.stroke();
   }
 }`;
-const TABS = ["make", "songs", "files", "text", "themes"];
+const TABS = ["make", "songs", "files", "text", "effects", "themes"];
+const KIND_ICONS = {text: "text", effect: "effects", picture: "themes", sound: "songs"};
+/** What a value is when a clip has none of its own. */
+const USUAL = {amount: 0.6, scale: 1, opacity: 1, bright: 1, contrast: 1, color: 1, volume: 1};
+const usual = (name) => USUAL[name] ?? 0;
 
 export class Panel {
   constructor(editor) { this.editor = editor; this.tab = "make"; this.heads = new Map(); this.songs = null; }
@@ -146,6 +156,27 @@ export class Panel {
     body.append(grid, el("p", {className: "hint", textContent: t("project.text.hint")}));
   }
 
+  /** Each effect on the picture that is there now, or on a theme while there is none. */
+  async effectsTab(body) {
+    const {editor} = this, grid = el("div", {className: "project-grid"}), pictures = new Map();
+    for (const {id} of EFFECTS) {
+      const picture = el("i");
+      pictures.set(id, picture);
+      grid.append(this.item({title: t(`project.effect.${id}`), source: {kind: "effect", id}, className: "theme effect", picture}));
+    }
+    body.append(el("p", {className: "hint", textContent: t("project.effects.hint")}), grid);
+    const page = Object.assign(document.createElement("canvas"), {width: 192, height: 108}), draw = page.getContext("2d");
+    const lit = () => { const {data} = draw.getImageData(0, 0, 192, 108); let sum = 0; for (let i = 0; i < data.length; i += 64) sum += data[i] + data[i + 1] + data[i + 2]; return sum / (data.length / 64) > 40; };
+    const {width, height} = editor.canvas, scale = Math.max(192 / width, 108 / height);
+    if (editor.project.clips.length) draw.drawImage(editor.canvas, (192 - width * scale) / 2, (108 - height * scale) / 2, width * scale, height * scale);
+    if (!lit()) {
+      const sheet = Object.assign(new Image(), {src: "/visuals-themes.jpg"});
+      await sheet.decode().catch(() => {});
+      if (sheet.naturalWidth) draw.drawImage(sheet, 0, 0, sheet.naturalWidth / 8, sheet.naturalHeight / 6, 0, 0, 192, 108);
+    }
+    if (body.isConnected) for (const [id, canvas] of examples(page)) pictures.get(id).append(canvas);
+  }
+
   themesTab(body) {
     const grid = el("div", {className: "project-grid"});
     for (const {id} of THEMES) grid.append(this.item({title: t(`visuals.theme.${id}`), source: {kind: "theme", id}, className: "theme", picture: el("i", {style: `background-position:${this.themeIndex(id) % 8 / 7 * 100}% ${Math.floor(this.themeIndex(id) / 8) / 5 * 100}%`})}));
@@ -155,6 +186,27 @@ export class Panel {
 
   // ---- what is selected ----
 
+  /** A slider of a clip's value that can change over time: beside it a key is set or taken away at the playhead. */
+  moving(clip, name, title, {to = (v) => v, of = (v) => v, ...options}) {
+    const {editor} = this, now = () => { const one = clipOf(editor.project, clip.id); return one && valueAt(one, name, editor.playback.time - one.start, usual(name)); };
+    const node = this.slider(title, to(now()), {...options, on: (value) => { editor.change({[name]: of(value)}, name); mark(); }}), [, output, input] = node.children;
+    const key = el("button", {type: "button", className: "project-key", innerHTML: icon("key"), onclick: (event) => { event.preventDefault(); editor.mark(clip.id, name, usual(name)); }});
+    const mark = () => {
+      const one = clipOf(editor.project, clip.id), {time} = editor.playback;
+      if (!one) return;
+      const here = Boolean(keyAt(one, name, time));
+      key.disabled = time < one.start || time > endOf(one);
+      key.toggleAttribute("data-moves", Boolean(one.keys?.[name]?.length));
+      key.ariaPressed = here; key.title = key.ariaLabel = `${title}: ${t(here ? "project.key.remove" : "project.key.add")}`;
+    };
+    output.before(key);
+    this.keyed.push(() => { mark(); const value = now(); if (value === undefined || document.activeElement === input && this.sliding) return; input.value = to(value); output.textContent = (options.shown || ((v) => v.toFixed(2)))(to(value)); });
+    mark();
+    return node;
+  }
+  /** The playhead has moved: what changes over time is shown as it is there. */
+  moved() { for (const tell of this.keyed || []) tell(); }
+
   slider(name, value, {min = 0, max = 1, step = 0.01, shown = (v) => v.toFixed(2), reset, on}) {
     const output = el("output", {textContent: shown(value)}), input = el("input", {type: "range", min, max, step, value});
     input.oninput = () => { output.textContent = shown(Number(input.value)); this.sliding = true; on(Number(input.value)); this.sliding = false; };
@@ -163,6 +215,12 @@ export class Panel {
   }
   volume(name, value, on) { return this.slider(name, toSlider(value), {step: 0.005, reset: 0.75, shown: (at) => `${decibels(fromSlider(at))} dB`, on: (at) => on(fromSlider(at))}); }
   choice(name, value, options, on) { const node = el("div", {className: "segment small", role: "group", ariaLabel: name}); for (const [id, text] of options) node.append(el("button", {type: "button", ariaPressed: id === value, title: text, ...PATHS[text] ? {innerHTML: icon(text)} : {textContent: text}, onclick: () => on(id)})); return el("div", {className: "project-choice"}, el("span", {textContent: name}), node); }
+  /** A part that is closed until somebody wants it, or something in it is set. */
+  more(name, title, set, ...children) {
+    const node = el("details", {className: "project-more", open: set || this.opened.has(name)}, el("summary", {textContent: title}), ...children);
+    node.ontoggle = () => { if (node.open) this.opened.add(name); else this.opened.delete(name); };
+    return node;
+  }
   group(title, ...children) { return el("section", {}, el("h3", {textContent: title}), ...children); }
   act(text, on) { return el("button", {type: "button", className: "quiet", textContent: text, onclick: on}); }
 
@@ -172,6 +230,11 @@ export class Panel {
     if (this.sliding || !project) return;                       // the slider in hand is not replaced
     if (facts.contains(document.activeElement) && document.activeElement.matches("textarea")) return;
     const clips = [...selected].map((id) => clipOf(project, id)).filter(Boolean), track = editor.track && trackOf(project, editor.track);
+    this.keyed = [];
+    // Parts that a person has opened stay open.
+    this.opened ||= new Set();
+    const about = [...selected, editor.track].join(" ");
+    if (about !== this.about) { this.about = about; facts.scrollTop = 0; }
     facts.replaceChildren(...clips.length ? this.clipFacts(clips) : track ? this.trackFacts(track) : this.projectFacts());
   }
 
@@ -194,7 +257,8 @@ export class Panel {
       this.slider(t("project.pan"), track.pan || 0, {min: -1, max: 1, reset: 0, shown: (v) => Math.abs(v) < 0.01 ? "C" : `${v < 0 ? "L" : "R"} ${Math.round(Math.abs(v) * 100)}`, on: set("pan")})),
     this.group(t("project.tone"), ...["low", "mid", "high"].map((band, i) => this.slider(t(`project.eq.${band}`), eq[i], {min: -12, max: 12, step: 0.5, reset: 0, shown: db, on: (value) => editor.setTrack(track.id, {eq: (trackOf(editor.project, track.id).eq || [0, 0, 0]).with(i, value)}, `eq${i}`)})),
       this.slider(t("project.squeeze"), track.squeeze || 0, {reset: 0, shown: percent, on: set("squeeze")}), this.slider(t("project.space"), track.space || 0, {reset: 0, shown: percent, on: set("space")})));
-    out.push(el("div", {className: "project-row"}, this.act(t("project.track.remove"), () => editor.removeTrack(track.id))));
+    const {tracks} = editor.project, at = tracks.indexOf(track), [first, last] = span(tracks.toSpliced(at, 1), track.kind), step = (by) => Object.assign(this.act(t(by < 0 ? "project.track.up" : "project.track.down"), () => editor.moveTrack(track.id, at + by)), {disabled: at + by < first || at + by > last});
+    out.push(el("div", {className: "project-row"}, step(-1), step(1), this.act(t("project.track.remove"), () => editor.removeTrack(track.id))));
     return out;
   }
 
@@ -207,6 +271,7 @@ export class Panel {
     const fades = [this.slider(t(joined && !sound ? "project.join" : "project.fade.in"), (clip.fadeIn || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: change("fadeIn", RATE)}),
       this.slider(t("project.fade.out"), (clip.fadeOut || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: change("fadeOut", RATE)})];
     const speed = () => this.slider(t("project.speed"), clip.speed || 1, {min: 0.25, max: 3, step: 0.05, reset: 1, shown: (v) => `${v.toFixed(2)}×`, on: (value) => editor.speed(value)});
+    const part = (v) => `${Math.round(v * 100)}%`, turn = (v) => `${Math.round(v)}°`, light = () => this.group(t("project.light"), ...["bright", "contrast", "color"].map((name) => this.moving(clip, name, t(`project.${name}`), {max: 2, reset: 1, shown: part})));
     const title = el("h3", {className: "project-what", textContent: editor.label(clip)}), out = [title];
     if (clip.source.made) out.push(editor.maker.facts(clip));
     if (kind === "pending") return [...out, el("div", {className: "project-row"}, this.act(t("project.remove"), () => editor.remove()))];
@@ -216,7 +281,18 @@ export class Panel {
       const put = (change) => { const {source} = clipOf(editor.project, clip.id); editor.change({source: {...source, ...change}}); };
       const styles = el("div", {className: "project-grid two"});
       for (const style of Object.keys(STYLES)) styles.append(el("button", {type: "button", className: `project-item style ${style}`, ariaPressed: (clip.source.style || "title") === style, onclick: () => put({style})}, el("em", {textContent: "Aa"}), el("span", {}, el("b", {textContent: t(`project.style.${style}`)}))));
-      out.push(text, this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles, el("div", {className: "project-row"}, aloud()));
+      const look = clip.source.look || {}, faces = ["sans", "serif", "mono"], base = STYLES[clip.source.style] || STYLES.title, dress = (change) => put({look: {...clipOf(editor.project, clip.id).source.look, ...change}});
+      const hex = (color) => /^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff", color = el("input", {type: "color", value: hex(look.color || base.color), ariaLabel: t("project.text.color")});
+      color.onchange = () => dress({color: color.value, ...base.lit && {lit: color.value}});
+      const face = el("select", {ariaLabel: t("project.text.face"), onchange: (event) => dress({face: event.target.value})}, ...faces.map((name) => new Option(t(`project.text.face.${name}`), name, false, name === (look.face || base.face))));
+      out.push(text, el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.color")}), color), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.face")}), face), this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles, el("div", {className: "project-row"}, aloud()));
+    }
+    if (kind === "effect") {
+      const {id, beat} = clip.source, effect = effectOf(id), moves = ["shake", "pulse", "flash"].includes(id);
+      out.push(this.group(t("project.effect"), effect?.plain ? null : this.moving(clip, "amount", t("project.effect.amount"), {shown: part, reset: 0.6}), this.moving(clip, "opacity", t("project.opacity"), {reset: 1, shown: part}),
+        moves ? this.choice(t("project.effect.moves"), beat ?? effect.beat, [[true, t("project.effect.beat")], [false, t("project.effect.steady")]], (on) => editor.change({source: {...clip.source, beat: on}})) : null));
+      out.push(light(), this.group(t("project.time"), ...fades), this.maskFacts(clip));
+      return out;
     }
     if (kind === "theme") out.push(...this.looks(clips));
     if (kind === "code") {
@@ -225,19 +301,88 @@ export class Panel {
       out.push(code, el("p", {className: "hint", textContent: t("project.code.hint")}));
     }
     if (sound) {
-      out.push(this.group(t("project.sound"), this.volume(t("project.volume"), clip.volume ?? 1, change("volume")), ...fades, speed()));
+      out.push(this.group(t("project.sound"), this.moving(clip, "volume", t("project.volume"), {to: toSlider, of: fromSlider, step: 0.005, reset: 0.75, shown: (at) => `${decibels(fromSlider(at))} dB`}), ...fades, speed()));
       if (kind === "song") out.push(el("div", {className: "project-row"}, this.act(t("project.stems"), () => editor.stems(clip).catch((error) => editor.fail(error))), this.act(t("project.lyrics.add"), () => editor.lyrics(clip).catch((error) => editor.fail(error)))));
     } else {
-      const part = (v) => `${Math.round(v * 100)}%`;
+      const flip = (name) => el("button", {type: "button", className: "tool", title: t(`project.${name}`), ariaLabel: t(`project.${name}`), ariaPressed: Boolean(clip[name]), innerHTML: icon(name), onclick: () => editor.change({[name]: !clip[name]})});
+      const crop = clip.crop || [0, 0, 0, 0], sides = ["left", "top", "right", "bottom"];
       out.push(this.group(t("project.place"),
         kind === "text" || kind === "theme" ? null : this.choice(t("visuals.clip.fit"), clip.fit || "fill", [["fill", t("visuals.fit.fill")], ["whole", t("visuals.fit.whole")]], (fit) => editor.change({fit})),
-        this.slider(t("project.scale"), clip.scale ?? 1, {min: 0.1, max: 3, reset: 1, shown: part, on: change("scale")}), this.slider(t("project.angle"), clip.angle || 0, {min: -180, max: 180, step: 1, reset: 0, shown: (v) => `${v}°`, on: change("angle")}),
-        this.slider(t("project.opacity"), clip.opacity ?? 1, {reset: 1, shown: part, on: change("opacity")})));
+        this.moving(clip, "scale", t("project.scale"), {min: 0.1, max: 3, reset: 1, shown: part}),
+        ...["x", "y"].map((name) => this.moving(clip, name, t(`project.${name}`), {min: -1, max: 1, step: 0.005, reset: 0, shown: part})),
+        this.moving(clip, "angle", t("project.angle"), {min: -180, max: 180, step: 1, reset: 0, shown: turn}), this.moving(clip, "opacity", t("project.opacity"), {reset: 1, shown: part}),
+        this.pick(t("project.blend"), clip.blend || "normal", BLENDS.map((name) => [name, t(`project.blend.${name}`)]), (blend) => editor.change({blend})),
+        kind === "text" ? null : el("div", {className: "project-choice"}, el("span", {textContent: t("project.flip")}), el("div", {className: "project-row"}, flip("flipX"), flip("flipY")))));
+      out.push(this.maskFacts(clip));
+      if (kind !== "text") out.push(this.more("crop", t("project.crop"), crop.some(Boolean), ...sides.map((side, i) => this.slider(t(`project.crop.${side}`), crop[i], {max: 0.45, step: 0.005, reset: 0, shown: part, on: (value) => editor.change({crop: (clipOf(editor.project, clip.id).crop || [0, 0, 0, 0]).with(i, value)}, `crop${i}`)}))));
       out.push(this.group(t("project.time"), joined ? this.choice(t("project.enter"), clip.enter || "dissolve", ENTER.map((name) => [name, t(`project.enter.${name}`)]), (enter) => editor.change({enter, fadeIn: clip.fadeIn || Math.min(RATE, clip.length / 2)})) : null, ...fades, kind === "video" ? speed() : null));
-      if (kind !== "text") out.push(this.group(t("project.light"), ...["bright", "contrast", "color"].map((name) => this.slider(t(`project.${name}`), clip[name] ?? 1, {max: 2, reset: 1, shown: part, on: change(name)}))));
+      if (kind !== "text") out.push(light());
     }
     if (clip.link) out.push(el("div", {className: "project-row"}, this.act(t("project.unlink"), () => editor.unlink())));
     return out;
+  }
+
+  pick(name, value, options, on) { return el("div", {className: "project-choice"}, el("span", {textContent: name}), el("select", {ariaLabel: name, onchange: (event) => on(event.target.value)}, ...options.map(([id, text]) => new Option(text, id, false, id === value)))); }
+
+  /** Which part of a clip is seen, or of the picture under an effect is changed. */
+  maskFacts(clip) {
+    const {editor} = this, {mask} = clip, part = (v) => `${Math.round(v * 100)}%`, shapes = el("div", {className: "project-masks", role: "group", ariaLabel: t("project.mask")});
+    const put = (change, merge) => editor.change({mask: change && {...clipOf(editor.project, clip.id).mask, ...change}}, merge && `mask ${merge}`);
+    for (const shape of [null, ...MASKS]) {
+      const title = t(`project.mask.${shape || "none"}`);
+      shapes.append(el("button", {type: "button", title, ariaLabel: title, ariaPressed: shape === (mask?.shape || null), onclick: () => editor.change({mask: shape ? {...newMask(shape), ...mask && {x: mask.x, y: mask.y, angle: mask.angle, feather: mask.feather, invert: mask.invert}} : undefined}), innerHTML: `<svg viewBox="0 0 16 16" aria-hidden="true">${SHAPE[shape || "none"]}</svg>`}));
+    }
+    if (!mask) return this.group(t("project.mask"), shapes);
+    const side = (name) => this.slider(t(`project.mask.${name}`), mask[name], {min: 0.02, max: 3, reset: 0.7, shown: part, on: (value) => put({[name]: value}, name)}), turned = el("input", {type: "checkbox", checked: mask.invert, onchange: () => put({invert: turned.checked})});
+    return this.group(t("project.mask"), shapes, ...["linear", "band"].includes(mask.shape) ? [] : [side("w")], ...mask.shape === "linear" ? [] : [side("h")],
+      this.slider(t("project.angle"), mask.angle, {min: -180, max: 180, step: 1, reset: 0, shown: (v) => `${Math.round(v)}°`, on: (angle) => put({angle}, "angle")}),
+      this.slider(t("project.mask.feather"), mask.feather, {reset: 0, shown: part, on: (feather) => put({feather}, "feather")}),
+      mask.shape === "box" ? this.slider(t("project.mask.round"), mask.round, {reset: 0, shown: part, on: (round) => put({round}, "round")}) : null,
+      el("label", {className: "check"}, turned, el("span", {textContent: t("project.mask.invert")})), el("p", {className: "hint", textContent: t("project.mask.hint")}));
+  }
+
+  // ---- menus ----
+
+  /** A list of things to do at a place of the page: [text, icon, act, disabled], or null for a line. */
+  menu({x, y, from}, items) {
+    this.closeMenu?.();
+    const node = el("div", {className: "project-menu", role: "menu"}), back = from || document.activeElement;
+    const close = this.closeMenu = () => { node.remove(); this.closeMenu = null; removeEventListener("pointerdown", away, true); removeEventListener("blur", close); };
+    const away = (event) => { if (!node.contains(event.target)) { close(); if (from?.contains(event.target)) event.stopPropagation(); } };
+    for (const item of items) node.append(item ? el("button", {type: "button", role: "menuitem", disabled: Boolean(item[3]), innerHTML: item[1] ? icon(item[1]) : "<i></i>", onclick: () => { close(); item[2](); }}, el("span", {textContent: item[0]})) : el("hr"));
+    node.onkeydown = (event) => {
+      const list = [...node.querySelectorAll("button:enabled")], at = list.indexOf(document.activeElement), step = {ArrowDown: 1, ArrowUp: -1}[event.key];
+      event.stopPropagation();
+      if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); close(); back?.focus?.(); }
+      if (step) { event.preventDefault(); list.at((at + step + list.length) % list.length).focus(); }
+    };
+    this.editor.root.append(node);
+    const {offsetWidth: wide, offsetHeight: high} = node;
+    node.style.left = `${Math.max(8, Math.min(innerWidth - wide - 8, x))}px`; node.style.top = `${Math.max(8, y + high > innerHeight - 8 ? y - high : y)}px`;
+    addEventListener("pointerdown", away, true); addEventListener("blur", close);
+    node.querySelector("button:enabled")?.focus({preventScroll: true});
+  }
+  /** Adds a track of each kind; `at` is its place from the top. */
+  trackItems(at, kinds = KINDS) { return kinds.map((kind) => [t(`project.track.add.${kind}`), KIND_ICONS[kind], () => this.editor.addTrack(kind, at)]); }
+  corner(node) {
+    const button = el("button", {type: "button", className: "lanes-add", title: t("project.track.new"), innerHTML: icon("plus")}, el("span", {textContent: t("project.track.new")}));
+    button.setAttribute("aria-haspopup", "menu");
+    button.onclick = () => { const {left, bottom} = button.getBoundingClientRect(); this.menu({x: left, y: bottom + 4, from: button}, this.trackItems()); };
+    node.replaceChildren(button);
+  }
+  /** What can be done with a clip, or with a track. */
+  context(event, id, trackId) {
+    const {editor} = this, {project} = editor, at = {x: event.clientX, y: event.clientY}, track = trackOf(project, trackId), place = project.tracks.indexOf(track);
+    if (id) {
+      if (!editor.selected.has(id)) editor.select(new Set([id]));
+      const clip = clipOf(project, id), {time} = editor.playback;
+      this.menu(at, [[t("visuals.split"), "split", () => editor.split(), !(time > clip.start && time < endOf(clip))], [t("project.copy.one"), null, () => editor.copy()], [t("project.copy"), null, () => { editor.copy(); editor.paste(Math.max(...editor.copies.map(endOf))); }],
+        [t("project.paste"), null, () => editor.paste(), !editor.copies.length], clip.link ? [t("project.unlink"), null, () => editor.unlink()] : null, null, [t("project.remove"), "bin", () => editor.remove()], [t("project.remove.close"), null, () => editor.remove(true)]].filter((item, i) => item || i === 5));
+      return;
+    }
+    const [first, last] = span(project.tracks.toSpliced(place, 1), track.kind), seen = track.kind !== "sound";
+    this.menu(at, [[t("project.track.up"), "up", () => editor.moveTrack(trackId, place - 1), place <= first], [t("project.track.down"), "down", () => editor.moveTrack(trackId, place + 1), place >= last],
+      null, ...this.trackItems(seen ? place : place + 1, seen ? KINDS.slice(0, 3) : ["sound"]), null, [t("project.paste"), null, () => editor.paste(), !editor.copies.length], [t("project.track.remove"), "bin", () => editor.removeTrack(trackId), track.locked]]);
   }
 
   /** The colors and the filter of themes. */
@@ -265,7 +410,7 @@ export class Panel {
   head(track, node) {
     const {editor} = this, press = (title, on, act, inside) => el("button", {type: "button", title, ariaLabel: title, ariaPressed: on, onclick: act, ...inside});
     const name = el("button", {type: "button", className: "tl-name", textContent: this.trackName(track), title: this.trackName(track), onclick: () => editor.select(new Set(), track.id)});
-    node.replaceChildren(name);
+    node.replaceChildren(el("i", {className: "tl-grip", title: t("project.track.drag"), innerHTML: icon("grip")}), name);
     if (track.kind === "sound") {
       const solos = editor.project.tracks.some(({solo}) => solo);
       node.append(press(t("project.mute"), track.mute, () => editor.setTrack(track.id, {mute: !track.mute}), {textContent: "M", className: `tl-key${solos && !track.solo ? " silenced" : ""}`}),

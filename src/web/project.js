@@ -2,7 +2,7 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {serverText, t} from "/i18n.js";
-import {History, RATE, SHAPES, addTrack, clipOf, endOf, lengthOf, newId, newProject, onTrack, paste, place, remove, removeTrack, setClips, setSpeed, setTrack, split, together, trackOf, unlink} from "/project-edit.js";
+import {History, RATE, SHAPES, addTrack, clipOf, endOf, lengthOf, newId, moveTrack, newProject, onTrack, paste, place, remove, removeTrack, setAt, setSpeed, setTrack, split, together, toggleKey, trackOf, unlink, valueAt} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
@@ -18,7 +18,7 @@ import {Maker} from "/project-make.js";
 import {Panel, icon} from "/project-panel.js";
 
 const PIECE = 8 << 20;
-const TOOLS = ["make", "songs", "files", "text", "themes"];
+const TOOLS = ["make", "songs", "files", "text", "effects", "themes"];
 // The sizes of the areas that a person can drag: their least, their most, and as they are at first.
 const AREAS = {shelf: [220, 520, 300], facts: [230, 460, 284], deck: [180, 900, 0]}, SIZES = "acemusic-project-areas";
 const ENDINGS = {jpeg: "jpg", m4v: "mp4", oga: "ogg"};
@@ -55,7 +55,12 @@ export class Editor {
     const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), this.undo, this.redo, this.save);
     this.stage = el("div", {className: "project-stage"});
     this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
-    this.frame = el("i", {className: "project-frame", hidden: true}); this.stage.append(this.frame);
+    // Handles on the picture: the selected clip is scaled at its corners and turned above it; its mask has its own.
+    const hand = (name) => { const node = el("b"); node.dataset.hand = name; return node; };
+    this.frame = el("div", {className: "project-frame", hidden: true}, ...["nw", "ne", "sw", "se", "turn"].map(hand));
+    this.veil = el("div", {className: "project-veil", hidden: true}, ...["at", "w", "h", "turn"].map(hand));
+    this.stage.append(this.frame, this.veil);
+    this.frame.onpointerdown = (event) => this.handle(event, "clip"); this.veil.onpointerdown = (event) => this.handle(event, "mask");
     this.toast = el("p", {className: "project-toast", role: "status"}); this.stage.append(this.toast);
     this.playing = button("play", t("studio.play"), () => this.toggle(), {className: "round"});
     this.clock = el("span", {className: "figures"});
@@ -162,7 +167,7 @@ export class Editor {
       this.maker = new Maker(this);
       this.lanes = new Lanes(this.time, {
         state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap, marks: (but) => this.scene.marks(but)}),
-        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track), mark: (node, clip) => this.maker.mark(node, clip)},
+        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), corner: (node) => this.panel.corner(node), menu: (event, clip, track) => this.panel.context(event, clip, track), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track), mark: (node, clip) => this.maker.mark(node, clip)},
         label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
       });
       this.history = new History(); this.selected = new Set(); this.track = null; this.loop = null;
@@ -253,6 +258,7 @@ export class Editor {
     this.guide.hidden = project.clips.length > 0;
     this.arrange();
     this.bar(); this.lanes.draw(); this.redraw(first);
+    if (this.fresh) { const id = this.fresh; this.fresh = null; setTimeout(() => this.lanes?.rows.get(id)?.row.scrollIntoView({block: "nearest"}), 60); }
   }
 
   bar() {
@@ -289,8 +295,8 @@ export class Editor {
     this.screen.resize(this.project, Math.min(width, wide * Math.min(2, devicePixelRatio || 1)));
   }
 
-  async toggle() { if (this.playback.playing) this.playback.pause(); else if (this.playback.length) await this.playback.play(this.playback.at >= this.playback.length ? 0 : undefined); this.panel.meters(); this.bar(); this.redraw(); }
-  seek(time) { this.playback.seek(time); this.lanes.mark(this.playback.time); this.bar(); this.redraw(); }
+  async toggle() { if (this.playback.playing) this.playback.pause(); else if (this.playback.length) await this.playback.play(this.playback.at >= this.playback.length ? 0 : undefined); this.panel.meters(); this.panel.moved(); this.bar(); this.redraw(); }
+  seek(time) { this.playback.seek(time); this.lanes.mark(this.playback.time); this.panel.moved(); this.bar(); this.redraw(); }
   setLoop(range) { this.loop = range && range.to > range.from ? range : null; this.playback.setLoop(this.loop); this.bar(); this.lanes.draw(); }
   /** What a loop is set around: the selected clips, or four seconds from here. */
   around() {
@@ -316,16 +322,25 @@ export class Editor {
   remove(ripple = false) { if (this.selected.size) this.commit(remove(this.project, together(this.project, this.selected), {ripple}), t("project.note.remove")); }
   copy() { this.copies = this.project.clips.filter(({id}) => together(this.project, this.selected).has(id)); }
   paste(time = this.playback.time) { if (!this.copies.length) return; const {project, ids} = paste(this.project, this.copies, time); this.selected = ids; this.commit(project, t("project.note.add")); }
-  change(change, merge) { this.commit(setClips(this.project, this.selected, change), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
+  /** Where a value moves over time, it is changed at the playhead. */
+  change(change, merge) { this.commit(setAt(this.project, this.selected, change, this.playback.time), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
   speed(value) { let next = this.project; for (const id of together(this.project, this.selected)) next = setSpeed(next, id, value); this.commit(next, t("project.note.speed"), `speed ${[...this.selected].join()}`); }
   unlink() { this.commit(unlink(this.project, this.selected), t("project.note.look")); }
   setTrack(id, change, merge) { this.commit(setTrack(this.project, id, change), t("project.note.track"), merge && `${merge} ${id}`); }
-  addTrack(kind) { this.commit(addTrack(this.project, kind).project, t("project.note.track")); }
+  mark(id, name, usual) { this.commit(toggleKey(this.project, id, name, this.playback.time, usual), t("project.note.look")); }
+  /** A new track is chosen at once: what is added next goes there. */
+  addTrack(kind, at) {
+    const {project, track} = addTrack(this.project, kind, {}, at);
+    this.selected = new Set(); this.track = this.fresh = track.id;
+    this.commit(project, t("project.note.track"));
+    if (kind === "effect" || kind === "text") this.panel.show(kind === "text" ? "text" : "effects");
+  }
+  moveTrack(id, to) { this.commit(moveTrack(this.project, id, to), t("project.note.track")); }
   removeTrack(id) { const next = removeTrack(this.project, id); if (next === this.project) this.say(t("project.track.last")); else { this.track = null; this.commit(next, t("project.note.track")); } }
   shape(name) { const [width, height] = SHAPES[name]; this.commit({...this.project, width, height}, t("project.note.shape")); this.redraw(true); }
 
   add(source, options = {}) {
-    const {project, clip} = place(this.project, source, {start: this.playback.time, ...options});
+    const {project, clip} = place(this.project, source, {start: this.playback.time, ...options, track: options.track ?? this.track});
     this.selected = new Set([clip.id]);
     this.commit(project, t("project.note.add"));
     return clip;
@@ -335,6 +350,7 @@ export class Editor {
 
   label({source}) {
     if (source.kind === "text") return source.text.replace(/\s+/g, " ") || t("project.text");
+    if (source.kind === "effect") return t(`project.effect.${source.id}`);
     if (source.kind === "theme") return t(source.id === ENDING.id ? "visuals.clip.ending" : `visuals.theme.${source.id}`);
     if (source.kind === "stem") return `${stemName(source.stem)} · ${source.name || ""}`;
     return source.name || t(`project.kind.${source.kind}`);
@@ -384,7 +400,7 @@ export class Editor {
   }
 
   /** Put a file on the timeline; a video brings its sound along on a track below. */
-  async addMedia({url, kind, name, length, width, height, sound, group, made}, {start = this.playback.time, track} = {}) {
+  async addMedia({url, kind, name, length, width, height, sound, group, made}, {start = this.playback.time, track = this.track} = {}) {
     const known = {...group && {group}, ...made && {made}};
     if (kind === "image") return this.add({kind, url, name, ...known}, {start, track});
     let facts = {width, height, sound};
@@ -479,10 +495,54 @@ export class Editor {
   /** The outline of the one selected picture or text. */
   outline() {
     const [id] = this.selected, box = this.selected.size === 1 && !this.playback?.playing && this.screen?.boxes?.find((one) => one.id === id);
-    this.frame.hidden = !box;
+    this.box = box || null;
+    this.frame.hidden = !box || Boolean(box.effect); this.veil.hidden = true;
     if (!box) return;
-    const scale = this.canvas.clientWidth / this.screen.width;
-    Object.assign(this.frame.style, {left: `${this.canvas.offsetLeft + box.x * scale}px`, top: `${this.canvas.offsetTop + box.y * scale}px`, width: `${box.width * scale}px`, height: `${box.height * scale}px`, transform: `translate(-50%,-50%) rotate(${box.angle}rad)`});
+    const scale = this.canvas.clientWidth / this.screen.width, clip = clipOf(this.project, id), {mask} = clip, still = Boolean(trackOf(this.project, clip.track).locked);
+    const lay = (node, x, y, width, height, angle) => { Object.assign(node.style, {left: `${this.canvas.offsetLeft + x * scale}px`, top: `${this.canvas.offsetTop + y * scale}px`, width: `${width * scale}px`, height: `${height * scale}px`, transform: `translate(-50%,-50%) rotate(${angle}rad)`}); node.toggleAttribute("data-still", still); };
+    lay(this.frame, box.x, box.y, box.width, box.height, box.angle);
+    this.frame.toggleAttribute("data-in", Math.max(Math.abs(Math.cos(box.angle)) * box.height, Math.abs(Math.sin(box.angle)) * box.width) / 2 + box.y > this.screen.height * 0.93);
+    if (!mask) return;
+    const side = Math.min(box.width, box.height), s = Math.sin(box.angle), c = Math.cos(box.angle), x = mask.x * box.width, y = mask.y * box.height, long = ["linear", "band"].includes(mask.shape);
+    this.veil.hidden = false; this.veil.dataset.shape = mask.shape;
+    lay(this.veil, box.x + x * c - y * s, box.y + x * s + y * c, long ? side : mask.w * side, mask.shape === "linear" ? 0 : mask.h * side, box.angle + mask.angle * Math.PI / 180);
+  }
+
+  /** Pull at a handle of the selected clip or of its mask. */
+  handle(event, of) {
+    const {hand} = event.target.dataset, {box} = this, [id] = this.selected, before = this.project, clip = clipOf(before, id);
+    if (!hand || event.button || !box || !clip || trackOf(before, clip.track).locked) return;
+    event.preventDefault(); event.stopPropagation();
+    const {time} = this.playback, at = time - clip.start, view = this.canvas.getBoundingClientRect(), scale = view.width / this.screen.width, {mask} = clip, side = Math.min(box.width, box.height);
+    // A place in the frame's pixels, and seen from a middle that is turned.
+    const spot = ({clientX, clientY}) => [(clientX - view.left) / scale, (clientY - view.top) / scale], seen = ([x, y], [mx, my], angle) => { const s = Math.sin(angle), c = Math.cos(angle), dx = x - mx, dy = y - my; return [dx * c + dy * s, dy * c - dx * s]; };
+    const middle = [box.x, box.y], inside = mask && [mask.x * box.width, mask.y * box.height], s = Math.sin(box.angle), c = Math.cos(box.angle);
+    const center = of === "clip" ? middle : [box.x + inside[0] * c - inside[1] * s, box.y + inside[0] * s + inside[1] * c], start = spot(event), far = ([x, y]) => Math.hypot(x - center[0], y - center[1]), way = ([x, y]) => Math.atan2(y - center[1], x - center[0]) * 180 / Math.PI;
+    const upright = (angle, free) => { angle = ((angle + 180) % 360 + 360) % 360 - 180; const near = Math.round(angle / 45) * 45; return Math.round((!free && Math.abs(angle - near) < 4 ? near : angle) * 10) / 10; };
+    const least = (value) => Math.round(Math.max(0.02, Math.min(8, value)) * 1000) / 1000;
+    const pull = (last) => {
+      const now = spot(last);
+      if (of === "clip") return hand === "turn" ? {angle: upright(valueAt(clip, "angle", at, 0) + way(now) - way(start), last.altKey)} : {scale: least(valueAt(clip, "scale", at, 1) * far(now) / Math.max(1, far(start)))};
+      if (hand === "turn") return {mask: {...mask, angle: upright(mask.angle + way(now) - way(start), last.altKey)}};
+      if (hand === "at") { const [x, y] = seen(now, middle, box.angle), put = (value) => this.snap && !last.altKey && Math.abs(value) < 0.012 ? 0 : value; return {mask: {...mask, x: put(x / box.width), y: put(y / box.height)}}; }
+      const [x, y] = seen(now, center, box.angle + mask.angle * Math.PI / 180);
+      return {mask: {...mask, ...hand === "w" ? {w: least(Math.abs(x) * 2 / side)} : {h: least(Math.abs(y) * 2 / side)}, ...last.shiftKey && {w: least(Math.abs(hand === "w" ? x : y) * 2 / side), h: least(Math.abs(hand === "w" ? x : y) * 2 / side)}}};
+    };
+    this.pull(event, (last) => setAt(before, new Set([id]), pull(last), time));
+  }
+
+  /** Follow the pointer: `made` gives the project for where it is, and the last one is kept. */
+  pull(event, made) {
+    const before = this.project, {pointerId} = event;
+    let next = null;
+    const on = (last) => { if (last.pointerId !== pointerId) return; const one = made(last); if (one) { this.project = next = one; this.paint(); this.panel.moved(); } };
+    const off = (last) => {
+      if (last.pointerId !== pointerId) return;
+      removeEventListener("pointermove", on); removeEventListener("pointerup", off); removeEventListener("pointercancel", off);
+      this.project = before;
+      if (next && last.type === "pointerup") this.commit(next, t("project.note.look")); else this.redraw();
+    };
+    addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
   }
 
   hold(event) {
@@ -491,19 +551,17 @@ export class Editor {
     this.root.focus({preventScroll: true});
     if (!id) { this.select(new Set()); return; }
     if (!this.selected.has(id)) this.select(new Set([id]));
-    const clip = clipOf(this.project, id), before = this.project;
+    const clip = clipOf(this.project, id), before = this.project, {time} = this.playback, at = time - clip.start, from = [valueAt(clip, "x", at, 0), valueAt(clip, "y", at, 0)];
     if (trackOf(before, clip.track).locked) return;
-    let next = null;
-    const on = (last) => {
-      let x = (clip.x || 0) + (last.clientX - event.clientX) / box.width, y = (clip.y || 0) + (last.clientY - event.clientY) / box.height;
-      if (!next && Math.hypot(last.clientX - event.clientX, last.clientY - event.clientY) < 4) return;
+    let far = false;
+    this.pull(event, (last) => {
+      let x = from[0] + (last.clientX - event.clientX) / box.width, y = from[1] + (last.clientY - event.clientY) / box.height;
+      if (!far && Math.hypot(last.clientX - event.clientX, last.clientY - event.clientY) < 4) return null;
+      far = true;
       // The middle of the frame holds a picture that comes near it.
       if (this.snap && !last.altKey) { if (Math.abs(x) < 0.012) x = 0; if (Math.abs(y) < 0.012) y = 0; }
-      next = setClips(before, new Set([id]), {x, y});
-      this.project = next; this.paint();
-    };
-    const off = () => { removeEventListener("pointermove", on); removeEventListener("pointerup", off); removeEventListener("pointercancel", off); if (next) this.commit(next, t("project.note.look")); };
-    addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
+      return setAt(before, new Set([id]), {x, y}, time);
+    });
   }
 
   key(event) {

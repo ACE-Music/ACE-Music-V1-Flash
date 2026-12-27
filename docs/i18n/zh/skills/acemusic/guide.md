@@ -160,8 +160,10 @@ acemusic project export PROJECT -o film.mp4
 ```
 
 - 时间以秒为单位，也可以写 `"end"`、`"after:CLIP"`、`"before:CLIP"`。片段用 ID 指定；同一列表里前面的改动用 `as` 起过名字时，可以写 `$name`。
-- `place` 需要 `source`：`song` 或 `stem`（`id`、`stem`），`video`、`image` 或 `audio`（`file`），`theme`（`id`，用 `acemusic video --list` 查看），`text`（`text`、`style`：title、caption、outline、sing、neon、serif、type），或 `code`。不写 `track` 时会放到有空位的轨道。
-- 其他操作：`swap`（`source`）、`split`、`move`（`to` 或 `by`，以及 `track`）、`trim`（`start`、`end`）、`remove`（`ripple` 会合上空隙）、`gap`（插入或去掉一段时间）、`track`（`add`，或修改 `volume`、`pan`、`mute`、`solo`、`hidden`、`eq`、`squeeze`、`space`）、`project`（`name`、`shape`、`fps`、`volume`）。
+- `place` 需要 `source`：`song` 或 `stem`（`id`、`stem`），`video`、`image` 或 `audio`（`file`），`theme`（`id`，用 `acemusic video --list` 查看），`effect`（`id`）、`text`（`text`、`style`：title、caption、outline、sing、neon、serif、type），或 `code`。不写 `track` 时会放到有空位的轨道。
+- 其他操作：`swap`（`source`）、`split`、`move`（`to` 或 `by`，以及 `track`）、`trim`（`start`、`end`）、`remove`（`ripple` 会合上空隙）、`gap`（插入或去掉一段时间）、`track`（`add`：text、effect、picture 或 sound；`above` 或 `below` 另一条轨道；或修改 `volume`、`pan`、`mute`、`solo`、`hidden`、`eq`、`squeeze`、`space`）、`project`（`name`、`shape`、`fps`、`volume`）。
+- 轨道从最上层往下排列。`effect` 片段在它的时长内作用于下面的所有图层：grade, blur, mosaic, glow, sharpen, vignette, mono, negative, film, vhs, leak, halftone, split, glitch, shake, pulse, flash, radial, wave, mirror, kaleido。`amount`（0 到 1）是强度；shake、pulse 和 flash 会跟随歌曲节拍，`beat` 设为 false 时匀速。
+- 任何片段或特效都可以加 `mask`：`{"shape": "circle", "x": 0, "y": 0, "w": 0.7, "h": 0.7, "feather": 0.1, "invert": false}`。形状有 linear, band, circle, box, heart, star；`x`、`y` 是相对片段中心的位置，以片段大小为单位；`w`、`h` 以片段短边为单位。`blend` 可选 screen, add, lighten, multiply, darken, overlay, soft, difference。`flipX` 和 `flipY` 翻转画面。
 - `set` 调整画面和声音：`volume`、`fadeIn`、`fadeOut`、`speed`、`x`、`y`、`scale`、`angle`、`opacity`、`fit`、`crop`、`bright`、`contrast`、`color`、`enter`（dissolve、slide、rise、wipe、zoom），以及做运动用的 `keys`（`{"scale": [[0, 1], [4, 1.3]]}`）。
 - 每做完一组改动就看一下对应时间的画面（`--at 3.1,3.3,6`）。`--dry-run` 只说明会发生什么。`undo --by NAME` 撤销你自己的上一次改动，不影响别人的。
 

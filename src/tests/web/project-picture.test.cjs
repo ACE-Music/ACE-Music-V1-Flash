@@ -7,7 +7,7 @@ const test = require('node:test');
 const web = path.resolve(__dirname, '../../web');
 const url = (name, uses = {}) => 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(uses[other])}`)).toString('base64');
 const edit = url('project-edit.js'), words = url('project-text.js', {'project-edit.js': edit});
-const model = import(edit), text = import(words), picture = import(url('project-picture.js', {'project-edit.js': edit, 'project-text.js': words}));
+const model = import(edit), text = import(words), effects = url('project-effects.js'), picture = import(url('project-picture.js', {'project-edit.js': edit, 'project-text.js': words, 'project-effects.js': effects}));
 const S = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: 10 * S};
 
 test('higher tracks and texts lie over lower ones', async () => {
@@ -65,4 +65,18 @@ test('lines are broken between words, and Chinese between characters', async () 
   assert.deepEqual(lines('你好世界再见', 4), ['你好世界', '再见']);
   assert.deepEqual(lines('a\nb', 9), ['a', 'b']);
   assert.deepEqual(wrap('ab cd\nef', 99, (part) => part.length).flat().map(([, at]) => at), [0, 3, 6]);
+});
+
+test('tracks that are seen lie over each other in the order of the timeline', async () => {
+  const m = await model, {layersAt} = await picture;
+  let {project, clip: title} = m.place(m.newProject(), {kind: 'text', text: 'Hi'}), low, effect;
+  ({project, clip: low} = m.place(project, video));
+  ({project, clip: effect} = m.place(project, {kind: 'effect', id: 'blur'}, {fadeIn: S}));
+  const seen = () => layersAt(project, S / 2).map(({clip}) => clip.id);
+  assert.deepEqual(seen(), [low.id, effect.id, title.id]);            // an effect leaves the titles alone at first
+  assert.equal(layersAt(project, S / 2)[1].shown, 0.5);
+  project = m.moveTrack(project, title.track, 2);
+  assert.deepEqual(seen(), [title.id, low.id, effect.id]);
+  assert.deepEqual(project.tracks.map(({kind}) => kind), ['effect', 'picture', 'text', 'sound']);
+  assert.deepEqual(m.readProject(JSON.parse(JSON.stringify(project))).tracks.map(({kind}) => kind), ['effect', 'picture', 'text', 'sound']);
 });

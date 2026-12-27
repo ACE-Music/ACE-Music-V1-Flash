@@ -6,7 +6,7 @@ use super::*;
 const PIECE: usize = 8 << 20;
 
 fn line(clip: &Value) -> String {
-    let what = ["text", "theme", "stem", "name"]
+    let what = ["text", "theme", "effect", "stem", "name"]
         .iter()
         .find_map(|name| clip[*name].as_str().filter(|text| !text.is_empty()))
         .unwrap_or("");
@@ -16,7 +16,8 @@ fn line(clip: &Value) -> String {
         .flatten()
         .filter(|(name, _)| {
             ![
-                "id", "start", "end", "kind", "text", "theme", "stem", "name", "track", "link",
+                "id", "start", "end", "kind", "text", "theme", "effect", "stem", "name", "track",
+                "link",
             ]
             .contains(&name.as_str())
         })

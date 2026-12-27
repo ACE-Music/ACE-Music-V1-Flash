@@ -9,11 +9,12 @@ export const RATE = 48000;
 export const SHORTEST = RATE / 20;             // a clip is never shorter than this
 export const STILL = 5 * RATE;                 // how long a picture, a theme or a text stays at first
 export const SHAPES = {"16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080]};
-export const KINDS = ["text", "picture", "sound"];   // the order of the tracks on the page, from the top
+/** The kinds of tracks. Those that are seen lie over each other in any order, a higher one over a lower; the sounds are below them. */
+export const KINDS = ["text", "effect", "picture", "sound"];
 
 /** What a source is, by its kind: the track it goes on, and whether it has an end of its own. */
 export const SOURCES = {
-  text: {track: "text"}, theme: {track: "picture"}, image: {track: "picture"}, code: {track: "picture"}, video: {track: "picture", ends: true},
+  text: {track: "text"}, effect: {track: "effect"}, theme: {track: "picture"}, image: {track: "picture"}, code: {track: "picture"}, video: {track: "picture", ends: true},
   song: {track: "sound", ends: true}, stem: {track: "sound", ends: true}, audio: {track: "sound", ends: true}, pending: {},
 };
 /** What can be made on the timeline, and the kind of track it goes on. While it is made, a clip of the kind `pending` holds its place. */
@@ -47,17 +48,32 @@ export function isFree(project, track, start, length, but = new Set()) {
   return !project.clips.some((clip) => clip.track === track && !but.has(clip.id) && clip.start < start + length && endOf(clip) > start);
 }
 
-/** Tracks of a kind stay together, texts above pictures above sounds; a new picture track lies over the others. */
-export function addTrack(project, kind, settings) {
-  const track = newTrack(kind, settings), rank = KINDS.indexOf(kind), {tracks} = project;
-  const after = kind === "sound" ? tracks.length : tracks.findIndex((other) => KINDS.indexOf(other.kind) >= rank);
-  return {project: {...project, tracks: tracks.toSpliced(after < 0 ? tracks.length : after, 0, track)}, track};
+/** The places from the top that a track of a kind can have among `tracks`: [first, last]. */
+export function span(tracks, kind) { const seen = tracks.filter((track) => track.kind !== "sound").length; return kind === "sound" ? [seen, tracks.length] : [0, seen]; }
+
+/** A new track, at the place `at` from the top. Without one a text lies over all, an effect over the topmost picture, a picture over the other pictures, and a sound is the last. */
+export function addTrack(project, kind, settings, at) {
+  const track = newTrack(kind, settings), {tracks} = project, [first, last] = span(tracks, kind);
+  if (at === undefined) {
+    const over = {text: () => true, effect: (other) => other.kind !== "text", picture: (other) => other.kind === "picture"}[kind];
+    at = over ? tracks.findIndex(over) : last;
+    if (at < 0) at = last;
+  }
+  return {project: {...project, tracks: tracks.toSpliced(clampTo(at, first, last), 0, track)}, track};
+}
+
+/** Put a track at another place from the top; what is seen stays above what is heard. */
+export function moveTrack(project, id, to) {
+  const from = project.tracks.findIndex((track) => track.id === id);
+  if (from < 0) return project;
+  const track = project.tracks[from], rest = project.tracks.toSpliced(from, 1), at = clampTo(to, ...span(rest, track.kind));
+  return at === from ? project : {...project, tracks: rest.toSpliced(at, 0, track)};
 }
 
 /** A track with its clips. The last picture track and the last sound track stay. */
 export function removeTrack(project, id) {
   const track = trackOf(project, id);
-  if (!track || track.locked || (track.kind !== "text" && project.tracks.filter(({kind}) => kind === track.kind).length < 2)) return project;
+  if (!track || track.locked || (["picture", "sound"].includes(track.kind) && project.tracks.filter(({kind}) => kind === track.kind).length < 2)) return project;
   return {...project, tracks: project.tracks.filter((other) => other !== track), clips: project.clips.filter((clip) => clip.track !== id)};
 }
 
@@ -121,9 +137,17 @@ function room(project, moving, held, by) {
 /**
  * Move clips by `by` samples, and `lead` (one of them) to the track `to`. They keep their places
  * to each other. On their own tracks they stop beside the clips in the way; on another track that
- * is taken at that time, the lead clip gets a new one.
+ * is taken at that time, the lead clip gets a new one; so it does at the place `at` from the top.
  */
-export function move(project, ids, by, {lead, to} = {}) {
+export function move(project, ids, by, {lead, to, at} = {}) {
+  // Between two tracks the lead clip gets a new one there.
+  const first = at !== undefined && clipOf(project, lead);
+  if (first && !locked(project, first)) {
+    // The only clip of a track takes its track along, so that no empty one is left behind.
+    const from = project.tracks.findIndex((track) => track.id === first.track);
+    if (onTrack(project, first.track).length === 1) project = moveTrack(project, first.track, at > from ? at - 1 : at);
+    else ({project, track: {id: to}} = addTrack(project, project.tracks[from].kind, {}, at));
+  }
   let moving = project.clips.filter((clip) => ids.has(clip.id) && !locked(project, clip));
   if (!moving.length) return project;
   const held = new Set(moving.map(({id}) => id)), chosen = moving.find(({id}) => id === lead), target = chosen && to && to !== chosen.track && trackOf(project, to);
@@ -222,6 +246,28 @@ export function setSpeed(project, id, speed) {
   const row = onTrack(project, clip.track), next = row[row.indexOf(clip) + 1];
   const length = Math.max(SHORTEST, Math.min(Math.round(clip.length * (clip.speed || 1) / speed), (next?.start ?? Infinity) - clip.start));
   return withClips(project, project.clips.map((other) => other === clip ? fitted({...clip, speed, length}) : other));
+}
+
+/** Set values of clips at a time of the project: where a value already moves, this makes or changes the key there. */
+export function setAt(project, ids, change, time) {
+  return withClips(project, project.clips.map((clip) => {
+    if (!ids.has(clip.id) || locked(project, clip)) return clip;
+    const plain = {}, keys = {...clip.keys}, at = clampTo(Math.round(time - clip.start), 0, clip.length);
+    for (const [name, value] of Object.entries(change)) if (keys[name]?.length) keys[name] = withKey(keys[name], at, value); else plain[name] = value;
+    return fitted({...clip, ...plain, ...clip.keys && {keys}});
+  }));
+}
+const KEY = RATE / 60;                         // keys nearer to each other than this are one
+const withKey = (list, at, value) => [...list.filter(([time]) => Math.abs(time - at) > KEY), [at, value]].sort((a, b) => a[0] - b[0]);
+/** The key of a value at a time of the project, if there is one. */
+export const keyAt = (clip, name, time) => clip.keys?.[name]?.find(([at]) => Math.abs(at - (time - clip.start)) <= KEY);
+/** Put a key at a time, or take away the one that is there. Without its last key a value stays as it was there. */
+export function toggleKey(project, id, name, time, usual) {
+  const clip = clipOf(project, id);
+  if (!clip || locked(project, clip)) return project;
+  const at = clampTo(Math.round(time - clip.start), 0, clip.length), found = keyAt(clip, name, time), value = valueAt(clip, name, at, usual), {[name]: own = [], ...others} = clip.keys || {};
+  const list = found ? own.filter((key) => key !== found) : withKey(own, at, value), {keys, ...rest} = clip, next = {...others, ...list.length && {[name]: list}};
+  return withClips(project, project.clips.map((other) => other === clip ? {...rest, ...!list.length && {[name]: value}, ...Object.keys(next).length && {keys: next}} : other));
 }
 
 /** A clip no longer moves with the sound that came with it. */
@@ -331,15 +377,16 @@ export class History {
 }
 
 const SAFE = /^\/api\/(sessions|projects)\/[\w-]+\/[\w./?=&-]*$/;
+const below = (a, b) => (a.kind === "sound") - (b.kind === "sound");
 /** A saved project as it can be used, or null: a file may be from another version or damaged. */
 export function readProject(saved) {
   if (saved?.version !== 1 || !Array.isArray(saved.tracks) || !Array.isArray(saved.clips)) return null;
   const number = (value, low, high, other) => Number.isFinite(value) ? clampTo(value, low, high) : other;
   const tracks = saved.tracks.filter((track) => track && track.id && KINDS.includes(track.kind)).map((track) => ({...track, id: String(track.id), name: String(track.name || ""),
     ...track.kind === "sound" && {volume: number(track.volume, 0, 4, 1), pan: number(track.pan, -1, 1, 0)}}))
-    .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+    .sort(below);
   for (const kind of ["picture", "sound"]) if (!tracks.some((track) => track.kind === kind)) tracks.push(newTrack(kind));
-  tracks.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+  tracks.sort(below);
   const project = {version: 1, name: String(saved.name || ""), width: number(saved.width, 16, 7680, 1920), height: number(saved.height, 16, 7680, 1080), fps: number(saved.fps, 1, 120, 30), volume: number(saved.volume, 0, 4, 1), tracks, clips: []};
   const seen = new Set();
   for (const clip of saved.clips) {

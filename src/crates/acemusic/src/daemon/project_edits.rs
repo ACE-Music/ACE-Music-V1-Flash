@@ -19,7 +19,7 @@ const MOST: usize = 500;
 const CODE: usize = 200_000;
 
 /// Numbers a clip may have, with their limits.
-const LOOKS: [(&str, f64, f64); 10] = [
+const LOOKS: [(&str, f64, f64); 11] = [
     ("volume", 0.0, 4.0),
     ("x", -4.0, 4.0),
     ("y", -4.0, 4.0),
@@ -30,16 +30,39 @@ const LOOKS: [(&str, f64, f64); 10] = [
     ("contrast", 0.0, 4.0),
     ("color", 0.0, 4.0),
     ("speed", 0.25, 4.0),
+    ("amount", 0.0, 1.0),
 ];
+/// The effects, as in `src/web/project-effects.js`. The last list is of those that move to the beat.
+const EFFECTS: [&str; 21] = [
+    "grade", "blur", "mosaic", "glow", "sharpen", "vignette", "mono", "negative", "film", "vhs",
+    "leak", "halftone", "split", "glitch", "shake", "pulse", "flash", "radial", "wave", "mirror",
+    "kaleido",
+];
+const MOVING: [&str; 3] = ["shake", "pulse", "flash"];
+const MASKS: [&str; 6] = ["linear", "band", "circle", "box", "heart", "star"];
 /// What a sound has no use for.
-const PICTURE_ONLY: [&str; 12] = [
+const PICTURE_ONLY: [&str; 17] = [
     "x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "fit", "enter", "crop",
-    "behind",
+    "behind", "mask", "blend", "flipX", "flipY", "amount",
 ];
 /// Words a clip may have.
-const CHOICES: [(&str, &[&str]); 2] = [
+const CHOICES: [(&str, &[&str]); 3] = [
     ("fit", &["fill", "whole"]),
     ("enter", &["dissolve", "slide", "rise", "wipe", "zoom"]),
+    (
+        "blend",
+        &[
+            "normal",
+            "screen",
+            "add",
+            "lighten",
+            "multiply",
+            "darken",
+            "overlay",
+            "soft",
+            "difference",
+        ],
+    ),
 ];
 const STYLES: [&str; 7] = [
     "title", "caption", "outline", "sing", "neon", "serif", "type",
@@ -84,6 +107,7 @@ fn samples(seconds: f64) -> u64 {
 pub(super) fn track_kind(source: &Value) -> Option<&'static str> {
     Some(match source["kind"].as_str()? {
         "text" => "text",
+        "effect" => "effect",
         "theme" | "image" | "video" | "code" => "picture",
         "song" | "stem" | "audio" => "sound",
         // Something that is being made lies where the finished clip will.
@@ -372,21 +396,24 @@ impl Desk<'_> {
             .as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
-        let rank = |track: &Value| match track["kind"].as_str() {
-            Some("text") => 0,
-            Some("picture") => 1,
-            _ => 2,
-        };
-        let own = rank(&track);
         let tracks = self.project["tracks"].as_array_mut().unwrap();
-        // Texts above pictures above sounds; a new picture track lies over the others.
-        let at = if own == 2 {
-            tracks.len()
-        } else {
-            tracks
+        // A text lies over all, an effect over the topmost picture, a picture over the other
+        // pictures; a sound is the last. All that is seen stays above what is heard.
+        let seen = tracks
+            .iter()
+            .filter(|other| other["kind"] != "sound")
+            .count();
+        let at = match kind {
+            "sound" => tracks.len(),
+            "text" => 0,
+            "effect" => tracks
                 .iter()
-                .position(|other| rank(other) >= own)
-                .unwrap_or(tracks.len())
+                .position(|other| other["kind"] != "text")
+                .unwrap_or(seen),
+            _ => tracks
+                .iter()
+                .position(|other| other["kind"] == kind)
+                .unwrap_or(seen),
         };
         tracks.insert(at, track);
         id
@@ -582,6 +609,10 @@ impl Desk<'_> {
                 clip.as_object_mut().unwrap().remove(name);
                 continue;
             }
+            ensure!(
+                name != "amount" || clip["source"]["kind"] == "effect",
+                "Clip {id} has no 'amount': only effects do"
+            );
             if name == "speed" {
                 ensure!(
                     total(&clip).is_some(),
@@ -614,7 +645,16 @@ impl Desk<'_> {
                     .filter(|time| (0.0..=600.0).contains(time))
                     .with_context(|| format!("'{name}' is a number of seconds"))?;
                 clip[name] = json!(samples(time));
-            } else if name == "behind" {
+            } else if name == "mask" {
+                clip[name] = mask(value)?;
+            } else if name == "beat" && clip["source"]["kind"] == "effect" {
+                ensure!(
+                    MOVING.iter().any(|id| clip["source"]["id"] == *id),
+                    "Only {} move to the beat",
+                    MOVING.join(", ")
+                );
+                clip["source"]["beat"] = json!(value == true);
+            } else if matches!(name, "behind" | "flipX" | "flipY") {
                 clip[name] = json!(value == true);
             } else if name == "crop" {
                 let sides = value.as_array().filter(|sides| {
@@ -669,8 +709,15 @@ impl Desk<'_> {
         let wanted = &op["source"];
         let mut source = (self.resolve)(wanted)?;
         let kind = track_kind(&source).context(
-            "'source' needs a kind: song, stem, audio, video, image, theme, text or code",
+            "'source' needs a kind: song, stem, audio, video, image, theme, effect, text or code",
         )?;
+        if kind == "effect" {
+            ensure!(
+                EFFECTS.iter().any(|id| source["id"] == *id),
+                "An effect is one of {}",
+                EFFECTS.join(", ")
+            );
+        }
         if source["kind"] == "code" {
             source["code"] = code(&source["code"])?;
         }
@@ -1017,8 +1064,8 @@ impl Desk<'_> {
     fn set_track(&mut self, op: &Value) -> Result<()> {
         if let Some(kind) = op["add"].as_str() {
             ensure!(
-                matches!(kind, "text" | "picture" | "sound"),
-                "A track is for text, picture or sound"
+                matches!(kind, "text" | "effect" | "picture" | "sound"),
+                "A track is for text, effect, picture or sound"
             );
             let id = self.new_track(kind, "");
             self.name(op, vec![id.clone()])?;
@@ -1030,6 +1077,7 @@ impl Desk<'_> {
             let kind = self.track(&id)["kind"].clone();
             ensure!(
                 kind == "text"
+                    || kind == "effect"
                     || self
                         .tracks()
                         .iter()
@@ -1048,12 +1096,36 @@ impl Desk<'_> {
         }
         self.tune(&id, op)
     }
+    /// Put a track right above or below another one. What is seen stays above what is heard.
+    fn order(&mut self, id: &str, op: &Value) -> Result<()> {
+        for side in ["above", "below"] {
+            if op[side].is_null() {
+                continue;
+            }
+            let other = self.one("tracks", &op[side])?;
+            ensure!(other != id, "A track cannot lie {side} itself");
+            ensure!(
+                (self.track(id)["kind"] == "sound") == (self.track(&other)["kind"] == "sound"),
+                "Sound tracks lie below all others"
+            );
+            let tracks = self.project["tracks"].as_array_mut().unwrap();
+            let from = tracks.iter().position(|track| track["id"] == id).unwrap();
+            let track = tracks.remove(from);
+            let at = tracks
+                .iter()
+                .position(|track| track["id"] == other.as_str())
+                .unwrap();
+            tracks.insert(at + usize::from(side == "below"), track);
+        }
+        Ok(())
+    }
     fn tune(&mut self, id: &str, op: &Value) -> Result<()> {
+        self.order(id, op)?;
         let sound = self.track(id)["kind"] == "sound";
         let mut track = self.track(id).clone();
         for (name, value) in op.as_object().unwrap() {
             let range = match (name.as_str(), sound) {
-                ("op" | "add" | "track" | "as", _) => continue,
+                ("op" | "add" | "track" | "as" | "above" | "below", _) => continue,
                 ("name", _) => {
                     let text = value.as_str().context("'name' is a text")?;
                     track["name"] = json!(text.chars().take(40).collect::<String>());
@@ -1211,6 +1283,47 @@ fn code(value: &Value) -> Result<Value> {
     Ok(json!(text))
 }
 
+/// The part of a clip that is seen: `{"shape": "circle", "w": 0.6, "h": 0.6, "feather": 0.2}`.
+fn mask(value: &Value) -> Result<Value> {
+    let given = value
+        .as_object()
+        .context("'mask' is an object with a shape")?;
+    let shape = value["shape"].as_str().unwrap_or("");
+    ensure!(
+        MASKS.contains(&shape),
+        "The shape of a mask is one of {}",
+        MASKS.join(", ")
+    );
+    let (wide, high) = match shape {
+        "box" => (1.0, 0.6),
+        "band" => (0.7, 0.4),
+        _ => (0.7, 0.7),
+    };
+    let mut out = json!({"shape": shape, "x": 0, "y": 0, "w": wide, "h": high, "angle": 0, "feather": 0, "round": 0, "invert": false});
+    for (name, value) in given {
+        let (low, high) = match name.as_str() {
+            "shape" => continue,
+            "invert" => {
+                out["invert"] = json!(value == true);
+                continue;
+            }
+            "x" | "y" => (-4.0, 4.0),
+            "w" | "h" => (0.02, 8.0),
+            "angle" => (-3600.0, 3600.0),
+            "feather" | "round" => (0.0, 1.0),
+            _ => bail!("A mask has no '{name}'"),
+        };
+        ensure!(
+            value
+                .as_f64()
+                .is_some_and(|value| (low..=high).contains(&value)),
+            "'{name}' of a mask is a number from {low} to {high}"
+        );
+        out[name] = value.clone();
+    }
+    Ok(out)
+}
+
 /// `{"scale": [[0, 1], [2.5, 1.2]]}` with seconds after the start of the clip.
 fn keys(value: &Value) -> Result<Value> {
     let mut out = Map::new();
@@ -1357,6 +1470,10 @@ pub(super) fn row(clip: &Value) -> Value {
             out["style"] = source["style"].clone();
         }
         "theme" => out["theme"] = source["id"].clone(),
+        "effect" => {
+            out["effect"] = source["id"].clone();
+            out["beat"] = source["beat"].clone();
+        }
         "code" => {
             out["name"] = source["name"].clone();
             out["code"] = json!(format!(
@@ -1379,16 +1496,16 @@ pub(super) fn row(clip: &Value) -> Value {
             out[name] = json!(seconds(whole(clip, name)));
         }
     }
-    for name in LOOKS
-        .iter()
-        .map(|(name, ..)| *name)
-        .chain(["fit", "enter", "behind", "crop", "link"])
-    {
+    for name in LOOKS.iter().map(|(name, ..)| *name).chain([
+        "fit", "enter", "behind", "crop", "link", "mask", "blend", "flipX", "flipY",
+    ]) {
         let usual = matches!(
             name,
             "volume" | "scale" | "opacity" | "bright" | "contrast" | "color" | "speed"
         ) && clip[name].as_f64() == Some(1.0)
-            || matches!(name, "x" | "y" | "angle") && clip[name].as_f64() == Some(0.0);
+            || matches!(name, "x" | "y" | "angle") && clip[name].as_f64() == Some(0.0)
+            || clip[name] == false
+            || name == "blend" && clip[name] == "normal";
         if !clip[name].is_null() && !usual {
             out[name] = clip[name].clone();
         }
@@ -1635,6 +1752,103 @@ mod tests {
             view["tracks"][1]["clips"][1]["keys"]["scale"],
             json!([[0.0, 1.0], [1.0, 1.2]])
         );
+    }
+
+    #[test]
+    fn tracks_lie_in_any_order_and_effects_and_masks_are_checked() {
+        let mut project = start();
+        let ops = json!([
+            {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": 0, "length": 8, "as": "sea"},
+            {"op": "place", "source": {"kind": "text", "text": "Hi"}, "start": 0, "length": 4},
+            {"op": "place", "source": {"kind": "effect", "id": "blur"}, "start": 1, "length": 3, "amount": 0.4, "mask": {"shape": "circle", "invert": true}, "as": "fx"},
+            {"op": "track", "add": "picture", "name": "Over", "as": "over"},
+            {"op": "set", "clip": "$sea", "blend": "screen", "flipX": true},
+        ]);
+        run(&mut project, &ops, &resolve).unwrap();
+        let kinds = |project: &Value| -> Vec<String> {
+            let tracks = project["tracks"].as_array().unwrap().iter();
+            tracks
+                .map(|track| track["kind"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            kinds(&project),
+            ["text", "effect", "picture", "picture", "sound"]
+        );
+        let (text, over) = (
+            project["tracks"][0]["id"].clone(),
+            project["tracks"][2]["id"].clone(),
+        );
+        run(
+            &mut project,
+            &json!([{"op": "track", "track": over, "above": text}]),
+            &resolve,
+        )
+        .unwrap();
+        assert_eq!(
+            kinds(&project),
+            ["picture", "text", "effect", "picture", "sound"]
+        );
+        assert_eq!(project["tracks"][0]["name"], "Over");
+        let effect = &outline(&project)["tracks"][2]["clips"][0];
+        assert_eq!(
+            (&effect["effect"], &effect["amount"]),
+            (&json!("blur"), &json!(0.4))
+        );
+        assert_eq!(
+            (&effect["mask"]["w"], &effect["mask"]["invert"]),
+            (&json!(0.7), &json!(true))
+        );
+        let before = project.clone();
+        for (op, why) in [
+            (
+                json!({"op": "track", "track": "snd", "above": text}),
+                "Sound tracks lie below",
+            ),
+            (
+                json!({"op": "place", "source": {"kind": "effect", "id": "none"}}),
+                "An effect is one of",
+            ),
+            (
+                json!({"op": "place", "source": {"kind": "effect", "id": "blur"}, "beat": true}),
+                "Only shake",
+            ),
+            (
+                json!({"op": "place", "source": {"kind": "theme", "id": "ocean"}, "amount": 1}),
+                "only effects do",
+            ),
+            (
+                json!({"op": "place", "source": {"kind": "theme", "id": "ocean"}, "mask": {"shape": "cat"}}),
+                "shape of a mask",
+            ),
+        ] {
+            let error = run(&mut project, &json!([op]), &resolve).unwrap_err();
+            assert!(format!("{error:#}").contains(why), "{error:#}");
+            assert_eq!(project, before);
+        }
+    }
+    /// The page and this program know the same effects, masks and blends.
+    #[test]
+    fn the_page_has_the_same_effects() {
+        let page = include_str!("../../../../web/project-effects.js");
+        let line = |start: &str| {
+            page.split(start)
+                .nth(1)
+                .unwrap()
+                .split("];")
+                .next()
+                .unwrap()
+        };
+        let words = |text: &str| -> Vec<String> {
+            text.split('"')
+                .skip(1)
+                .step_by(2)
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(words(line("export const EFFECTS = [")), EFFECTS);
+        assert_eq!(words(line("export const MASKS = [")), MASKS);
+        assert_eq!(words(line("export const BLENDS = [")), CHOICES[2].1);
     }
 
     #[test]

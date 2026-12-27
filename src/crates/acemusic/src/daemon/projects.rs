@@ -237,7 +237,7 @@ fn check(project: &Value) -> Result<()> {
         let id = track["id"].as_str().context("A track has no id")?;
         let kind = track["kind"].as_str().unwrap_or("");
         ensure!(
-            matches!(kind, "text" | "picture" | "sound"),
+            matches!(kind, "text" | "effect" | "picture" | "sound"),
             "Track {id} has an unknown kind"
         );
         ensure!(

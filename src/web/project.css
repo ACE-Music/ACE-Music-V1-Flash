@@ -26,6 +26,9 @@
 .project-facts { grid-area:2 / 3; display:flex; flex-direction:column; gap:18px; border-inline-start:1px solid var(--line) }
 .project-tabs { position:sticky; top:-14px; z-index:2; display:flex; gap:2px; margin:-14px -16px 12px; padding:12px 12px 8px; background:var(--base) }
 .project-tabs button { flex:1; height:30px; padding:0 4px; background:none; color:var(--dim); font-size:13px; white-space:nowrap }
+/* Six words do not fit in one line everywhere. */
+.project-tabs:is(:lang(de),:lang(es),:lang(fr),:lang(pt),:lang(ru)) { flex-wrap:wrap }
+.project-tabs:is(:lang(de),:lang(es),:lang(fr),:lang(pt),:lang(ru)) button { flex-basis:30% }
 .project-tabs button:hover { color:var(--text) }
 .project-tabs button[aria-selected=true] { background:var(--raised); color:var(--text) }
 .project-list { display:grid; gap:12px }
@@ -40,6 +43,8 @@
 .project-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
 .project-item.theme { display:grid; gap:5px; padding:0 0 4px }
 .project-item.theme i { display:block; aspect-ratio:16 / 9; border-radius:10px; background:url("/visuals-themes.jpg") 0 0 / 800% 600% }
+.project-item.effect i { overflow:hidden; background:var(--surface) }
+.project-item.effect canvas { display:block; width:100%; height:100%; object-fit:cover }
 .project-item.theme b { padding:0 3px; color:var(--dim); font-size:11.5px }
 .project-item.theme:hover { background:none }
 .project-item.theme:hover b { color:var(--text) }
@@ -59,6 +64,25 @@
 .project-stage { grid-area:2 / 2; position:relative; display:grid; place-items:center; min-width:0; min-height:0; overflow:hidden; background:#0b0b0b }
 .project-stage canvas { display:block; border-radius:6px; background:#000; touch-action:none; cursor:default }
 .project-frame { position:absolute; border:1.5px solid var(--signal); border-radius:2px; box-shadow:0 0 0 1px rgb(0 0 0 / .4); pointer-events:none }
+/* The handles of the selected clip, and those of its mask, which is drawn with a broken line. */
+.project-frame b, .project-veil b { position:absolute; width:12px; height:12px; margin:-6px; border:1.5px solid var(--signal); border-radius:3px; background:#fff; pointer-events:auto; touch-action:none }
+.project-frame b::after, .project-veil b::after { content:""; position:absolute; inset:-7px }
+.project-frame[data-still] b, .project-veil[data-still] b { display:none }
+b[data-hand=nw] { left:0; top:0; cursor:nwse-resize } b[data-hand=se] { left:100%; top:100%; cursor:nwse-resize }
+b[data-hand=ne] { left:100%; top:0; cursor:nesw-resize } b[data-hand=sw] { left:0; top:100%; cursor:nesw-resize }
+/* Below the clip, or inside when the clip reaches the lower side. */
+#project .project-frame[data-in] b[data-hand=turn] { top:calc(100% - 24px) }
+.project-frame b[data-hand=turn] { left:50%; top:calc(100% + 22px); border-radius:50%; cursor:grab }
+.project-veil { position:absolute; border:1.5px dashed var(--flash); pointer-events:none }
+.project-veil[data-shape=circle] { border-radius:50% }
+.project-veil[data-shape=linear] { border-width:1.5px 0 0 }
+.project-veil[data-shape=band] { border-width:1.5px 0 }
+.project-veil b { border-color:var(--flash); border-radius:50% }
+.project-veil b[data-hand=at] { left:50%; top:50%; width:16px; height:16px; margin:-8px; background:var(--flash); cursor:move }
+.project-veil b[data-hand=w] { left:100%; top:50%; cursor:ew-resize }
+.project-veil b[data-hand=h] { left:50%; top:100%; cursor:ns-resize }
+.project-veil b[data-hand=turn] { left:100%; top:0; cursor:grab }
+.project-veil:is([data-shape=linear],[data-shape=band]) b[data-hand=w], .project-veil[data-shape=linear] b[data-hand=h] { display:none }
 .project-toast { position:absolute; left:50%; bottom:16px; max-width:88%; transform:translateX(-50%); padding:8px 16px; border-radius:999px; background:rgb(24 24 24 / .94); font-size:13px }
 .project-toast:empty { display:none }
 
@@ -68,9 +92,31 @@
 .project-facts .project-what { overflow:hidden; color:var(--text); font-size:15px; font-weight:700; text-overflow:ellipsis; white-space:nowrap }
 .project-facts textarea { height:auto; padding:10px 12px; font-size:14px; line-height:1.4; resize:vertical }
 .project-facts input[type=text] { height:var(--h-tool); font-size:13px }
+.project-slider:has(.project-key) { grid-template-columns:1fr auto auto }
 .project-slider { display:grid; grid-template-columns:1fr auto; gap:2px 8px; margin:0; font-size:12.5px }
 .project-slider output { color:var(--dim); font-variant-numeric:tabular-nums }
 .project-slider input { grid-column:1 / -1; width:100%; margin:0 }
+/* A key: an outline where there is none, filled where the playhead is on one. */
+#project .project-key { display:grid; place-items:center; width:18px; height:18px; padding:0; border-radius:5px; background:none; color:#666 }
+#project .project-key svg { width:13px; height:13px }
+#project .project-key:hover:not(:disabled) { background:var(--raised); color:var(--text) }
+#project .project-key:disabled { opacity:.35 }
+#project .project-key[data-moves] { color:var(--flash) }
+#project .project-key[aria-pressed=true] svg { fill:currentColor }
+.project-masks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
+.project-masks button { display:grid; place-items:center; height:32px; padding:0; border-radius:8px; background:var(--surface); color:var(--dim) }
+.project-masks button:hover { background:var(--raised); color:var(--text) }
+.project-masks button[aria-pressed=true] { box-shadow:inset 0 0 0 1.5px var(--signal); color:var(--text) }
+.project-facts .check { display:flex; align-items:center; gap:8px; margin:0; font-size:12.5px }
+.project-facts .hint { margin:0 }
+.project-choice select { width:auto; max-width:62%; height:30px; font-size:12.5px }
+.project-choice input[type=color] { width:44px; height:28px; padding:2px; border-radius:8px; background:var(--surface); cursor:pointer }
+.project-choice .tool[aria-pressed=true] { color:var(--signal) }
+.project-more[open] { display:grid; gap:10px }
+.project-more summary { display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; font-weight:600; cursor:pointer; list-style:none }
+.project-more summary::-webkit-details-marker { display:none }
+.project-more summary::after { content:""; width:5px; height:5px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
+.project-more[open] summary::after { transform:translateY(2px) rotate(-135deg) }
 .project-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; font-size:12.5px }
 .project-choice .segment { display:flex; flex-wrap:wrap; gap:2px; padding:3px; border-radius:17px; background:var(--surface) }
 .project-choice .segment button { height:26px; padding:0 8px; background:none; color:var(--dim); font-size:12px }
@@ -98,13 +144,27 @@
 .lanes { position:relative; min-height:0; overflow:auto; scrollbar-width:thin; direction:ltr; overscroll-behavior:contain }
 .lanes-inner { position:relative; min-height:100%; padding-bottom:16px }
 .lanes-ruler { position:sticky; top:0; z-index:5; height:28px; background:var(--base) }
-.lanes-ruler span { position:sticky; left:0; z-index:2; display:block; float:left; width:var(--side); height:28px; background:var(--base) }
+.lanes-ruler > span { position:sticky; left:0; z-index:2; display:block; float:left; width:var(--side); height:28px; background:var(--base) }
 .lanes-ruler canvas { position:sticky; left:var(--side); display:block; cursor:pointer; touch-action:none }
 .tl { position:relative; display:flex; height:54px; margin-bottom:3px }
-.tl[data-kind=text] { height:34px } .tl[data-kind=picture] { height:58px }
+.tl:is([data-kind=text],[data-kind=effect]) { height:34px } .tl[data-kind=picture] { height:58px }
 .tl-head { position:sticky; left:0; z-index:4; flex:none; display:flex; flex-wrap:wrap; align-items:center; align-content:center; gap:3px; width:var(--side); padding:0 8px 0 16px; background:var(--base) }
+.tl-grip { display:grid; place-items:center; flex:none; width:14px; height:22px; margin-inline-start:-12px; color:var(--dim); cursor:grab; opacity:.8; touch-action:none }
+#project .tl-grip svg { width:12px; height:12px }
+.tl:hover .tl-grip { opacity:1 }
+.tl[data-lifted] { z-index:6; opacity:.55 }
+.tl[data-lifted] .tl-head { background:var(--raised) }
+.lanes-slot { position:absolute; z-index:6; left:0; right:0; height:3px; margin-top:-1px; border-radius:2px; background:var(--signal); pointer-events:none }
+#project .lanes-add { position:relative; display:flex; align-items:center; gap:4px; height:26px; margin-inline-start:8px; padding:0 9px 0 5px; border-radius:7px; background:none; color:var(--dim); font-size:12px; font-weight:500; white-space:nowrap }
+#project .lanes-add:hover, #project .lanes-add[aria-expanded=true] { background:var(--raised); color:var(--text) }
+.project-menu { position:fixed; z-index:50; display:grid; min-width:180px; max-height:calc(100vh - 16px); overflow:auto; padding:5px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .5) }
+.project-menu button { display:flex; align-items:center; gap:10px; height:32px; padding:0 12px 0 9px; border-radius:8px; background:none; color:var(--text); font-size:13px; font-weight:500; text-align:start; white-space:nowrap }
+.project-menu button:hover:not(:disabled), .project-menu button:focus-visible { background:var(--hover); outline:none }
+.project-menu button:disabled { opacity:.35 }
+.project-menu i { width:16px } .project-menu svg { flex:none; color:var(--dim) }
+.project-menu hr { width:auto; height:1px; margin:5px 8px; border:0; background:var(--line) }
 .tl-head button { flex:none; height:22px; padding:0; border-radius:6px; background:none; color:var(--dim); font-size:11px; font-weight:700 }
-.tl-head .tl-name { flex:1; min-width:0; overflow:hidden; color:var(--text); font-size:12.5px; font-weight:500; text-align:start; text-overflow:ellipsis; white-space:nowrap }
+.tl-head .tl-name { flex:1; min-width:0; overflow:hidden; color:var(--text); font-size:12.5px; font-weight:500; text-align:start; text-overflow:ellipsis; white-space:nowrap; cursor:grab; touch-action:none }
 .tl-head .tl-key { display:grid; place-items:center; width:22px }
 .tl-head .tl-key svg { width:14px; height:14px }
 .tl-head .tl-key:hover { background:var(--raised); color:var(--text) }
@@ -123,7 +183,7 @@
 .tl[data-off] .tl-body, .tl[data-locked] .tl-body { opacity:.45 }
 .piece { position:absolute; top:3px; bottom:3px; border-radius:8px; outline:none; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none }
 .piece > span { position:absolute; top:2px; overflow:hidden; max-width:100%; padding:0 8px; color:#fff; font-size:11.5px; line-height:16px; text-overflow:ellipsis; text-shadow:0 1px 3px #000,0 0 5px #000; white-space:nowrap; pointer-events:none }
-.piece[data-kind=text] > span { top:6px }
+.piece:is([data-kind=text],[data-kind=effect]) > span { top:6px }
 .piece:hover { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hue) 60%,transparent) }
 .piece[aria-pressed=true] { box-shadow:inset 0 0 0 2px #fff }
 .piece:focus-visible { box-shadow:inset 0 0 0 2px var(--signal) }
@@ -203,7 +263,8 @@
   .project-top { padding:8px } .project-state { display:none } .project-bar { padding:6px 8px }
   .tl-head { gap:0 2px; padding:0 4px 0 8px } .tl-level, .tl-head .lock { display:none }
   .tl:not([data-kind=text]) .tl-name { flex:1 0 100% }
-  .tl[data-kind=text] .tl-key { display:none }
+  .tl:is([data-kind=text],[data-kind=effect]) .tl-key, .tl-grip { display:none }
+  #project .lanes-add { margin-inline-start:2px; padding:0 5px } .lanes-add span { display:none }
 }
 
 /* The others at work: their names above, their pointers over the timeline. */

@@ -1,8 +1,9 @@
-// The picture of a project at any time: its picture tracks laid over each other, from the lowest
-// to the topmost, with the texts above them. Watching it and writing the file draw with the same
+// The picture of a project at any time: its tracks of pictures, texts and effects laid over each
+// other, from the lowest to the topmost. An effect changes everything under it. Watching it and writing the file draw with the same
 // code; the file waits for the exact frame of every video, the screen shows the last one read.
 import {RATE, endOf, onTrack, valueAt} from "/project-edit.js";
 import {paintText, textKey} from "/project-text.js";
+import {BLENDS, Below, Effects, MASK, MASK_NAMES, effectOf, programOf, setMask} from "/project-effects.js";
 
 const SOON = 2;              // seconds before a video is on screen that it is opened
 const STEP = 2;              // a jump forward shorter than this reads on instead of seeking
@@ -18,10 +19,10 @@ export const LOOK = {x: 0, y: 0, scale: 1, angle: 0, opacity: 1};
  */
 export function layersAt(project, time) {
   const layers = [], tracks = project.tracks.filter(({kind, hidden}) => kind !== "sound" && !hidden);
-  for (const kind of ["picture", "text"]) for (const track of tracks.filter((one) => one.kind === kind).reverse()) {
+  for (const track of tracks.reverse()) {
     const row = onTrack(project, track.id).filter(({source}) => source.kind !== "pending"), i = row.findIndex((clip) => clip.start <= time && time < endOf(clip));
     if (i < 0) continue;
-    const clip = row[i], at = time - clip.start, before = row[i - 1], joined = before && endOf(before) === clip.start && at < (clip.fadeIn || 0);
+    const clip = row[i], at = time - clip.start, before = row[i - 1], joined = track.kind !== "effect" && before && endOf(before) === clip.start && at < (clip.fadeIn || 0);
     let shown = clip.fadeIn && at < clip.fadeIn ? at / clip.fadeIn : 1;
     if (clip.fadeOut && clip.length - at < clip.fadeOut) shown *= (clip.length - at) / clip.fadeOut;
     if (joined) layers.push({clip: before, at: before.length + at, shown: 1, enter: null});
@@ -239,15 +240,28 @@ void main() {
 }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D uPicture; uniform float uOpacity, uEdge; uniform vec3 uLight; uniform float uBlur;
+uniform sampler2D uPicture, uBelow; uniform float uOpacity, uEdge; uniform vec2 uFrame; uniform vec3 uLight; uniform float uBlur; uniform int uBlend;
 in vec2 vAt; in vec2 vPlace; out vec4 color;
+${MASK}
+vec3 mixed(vec3 b, vec3 s) {
+  if (uBlend == 1) return 1. - (1. - b) * (1. - s);
+  if (uBlend == 2) return min(b + s, 1.);
+  if (uBlend == 3) return max(b, s);
+  if (uBlend == 4) return b * s;
+  if (uBlend == 5) return min(b, s);
+  if (uBlend == 6) return mix(2. * b * s, 1. - 2. * (1. - b) * (1. - s), step(.5, b));
+  if (uBlend == 7) return mix(b - (1. - 2. * s) * b * (1. - b), b + (2. * s - 1.) * (sqrt(b) - b), step(.5, s));
+  return abs(b - s);
+}
 void main() {
   if (vPlace.x > uEdge) discard;
   vec4 c = uBlur > 0. ? textureLod(uPicture, vAt, uBlur) : texture(uPicture, vAt);
   vec3 rgb = c.a > 0. ? c.rgb / c.a : c.rgb;
   rgb = (rgb * uLight.x - .5) * uLight.y + .5;
   rgb = mix(vec3(dot(rgb, vec3(.2126, .7152, .0722))), rgb, uLight.z);
-  color = vec4(clamp(rgb, 0., 1.) * c.a, c.a) * uOpacity;
+  rgb = clamp(rgb, 0., 1.);
+  if (uBlend > 0) rgb = mixed(textureLod(uBelow, vec2(vPlace.x, 1. - vPlace.y), 0.).rgb, rgb);
+  color = vec4(rgb * c.a, c.a) * uOpacity * masked(vPlace * uFrame);
 }`;
 
 /** Draws a project into a canvas. `scene` has what is made while drawing: themes, and the sound programs move to. */
@@ -262,16 +276,9 @@ export class Screen {
   prepare() {
     const gl = this.gl = this.canvas.getContext("webgl2", {alpha: false, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance"});
     if (!gl) throw new Error("WebGL 2");
-    const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source); gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    gl.useProgram(program);
-    this.at = Object.fromEntries(["uBox", "uFrame", "uAngle", "uCrop", "uTurn", "uOpacity", "uEdge", "uLight", "uBlur"].map((name) => [name, gl.getUniformLocation(program, name)]));
+    Object.assign(this, programOf(gl, VERTEX, FRAGMENT, ["uBox", "uFrame", "uAngle", "uCrop", "uTurn", "uOpacity", "uEdge", "uLight", "uBlur", "uPicture", "uBelow", "uBlend", ...MASK_NAMES]));
+    // What reads the picture below is made when the first effect or blend needs it.
+    this.below = this.effects = null;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.clearColor(0, 0, 0, 1);
@@ -334,6 +341,18 @@ export class Screen {
     if (this.textures.size > PICTURES) { const [old, {texture}] = this.textures.entries().next().value; gl.deleteTexture(texture); this.textures.delete(old); }
   }
 
+  /** Let an effect change what is drawn so far. Returns whether the song it moves to has been read. */
+  change({clip, at, shown}, frame) {
+    const {gl} = this, {source} = clip, effect = effectOf(source.id), opacity = valueAt(clip, "opacity", at, 1);
+    if (!effect || !(shown * opacity > 0)) return true;
+    const moves = source.beat ?? effect.beat, sound = moves && this.scene?.songOf(clip) ? this.scene.sound(clip, at) : undefined;
+    this.below ||= new Below(gl); this.effects ||= new Effects(gl);
+    this.below.take(frame.width, frame.height, ["blur", "glow"].includes(source.id));
+    this.effects.draw({id: source.id, amount: valueAt(clip, "amount", at, 0.6), shown: shown * opacity, seconds: at / RATE, beat: sound ? sound.beat : null, light: this.light(clip, at), mask: clip.mask}, frame.width, frame.height);
+    return sound !== null;
+  }
+  light(clip, at) { return ["bright", "contrast", "color"].map((name) => valueAt(clip, name, at, 1)); }
+
   /** Draw the project at `time`. Returns whether everything on screen was there. */
   draw(project, time, {playing = false, exact = null} = {}) {
     const {gl, at: to} = this, frame = {width: this.width, height: this.height}, layers = layersAt(project, time);
@@ -341,29 +360,41 @@ export class Screen {
     if (!exact) this.files.tend(project, time, playing, layers);
     gl.viewport(0, 0, frame.width, frame.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(to.uFrame, frame.width, frame.height);
     let whole = true;
     this.boxes = [];
     for (const layer of layers) {
-      const {clip, at} = layer, source = this.source(layer, playing);
+      const {clip, at} = layer;
+      if (clip.source.kind === "effect") {
+        whole = this.change(layer, frame) && whole;
+        this.boxes.push({id: clip.id, effect: true, x: frame.width / 2, y: frame.height / 2, width: frame.width, height: frame.height, angle: 0});
+        continue;
+      }
+      const source = this.source(layer, playing), blend = Math.max(0, BLENDS.indexOf(clip.blend));
       if (!source) { whole = false; continue; }
+      gl.useProgram(this.program);
+      if (blend) { this.below ||= new Below(gl); gl.activeTexture(gl.TEXTURE1); this.below.take(frame.width, frame.height, false); gl.activeTexture(gl.TEXTURE0); }
       this.texture(source);
+      gl.uniform2f(to.uFrame, frame.width, frame.height);
+      gl.uniform1i(to.uPicture, 0); gl.uniform1i(to.uBelow, 1); gl.uniform1i(to.uBlend, blend);
       let box = boxOf(clip, at, source.width, source.height, frame), {shown} = layer, edge = 1;
       if (layer.enter) ({box, shown, edge} = entering(layer.enter, shown, box, frame));
       this.boxes.push({id: clip.id, ...box});
+      setMask(gl, to, clip.mask, box);
+      const light = this.light(clip, at);
       // A picture that is shown whole can lie on a soft, enlarged copy of itself.
       const quads = clip.behind && clip.fit === "whole" && !clip.keys ? [{...boxOf({...clip, fit: "fill", scale: 1.12, x: 0, y: 0, angle: 0}, at, source.width, source.height, frame), soft: true}, box] : [box];
       for (const quad of quads) {
         if (quad.soft) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
         gl.uniform4f(to.uBox, quad.x, quad.y, quad.width, quad.height);
-        gl.uniform4f(to.uCrop, ...quad.crop);
+        const [a, b, c, d] = quad.crop;
+        gl.uniform4f(to.uCrop, clip.flipX ? 1 - c : a, clip.flipY ? 1 - d : b, clip.flipX ? 1 - a : c, clip.flipY ? 1 - b : d);
         gl.uniform1f(to.uAngle, quad.angle);
         gl.uniform1i(to.uTurn, source.turn || 0);
         gl.uniform1f(to.uOpacity, quad.opacity * shown);
         gl.uniform1f(to.uEdge, edge);
         gl.uniform1f(to.uBlur, quad.soft ? 5.5 : 0);
         const dim = quad.soft ? 0.55 : 1;
-        gl.uniform3f(to.uLight, (clip.bright ?? 1) * dim, clip.contrast ?? 1, clip.color ?? 1);
+        gl.uniform3f(to.uLight, light[0] * dim, light[1], light[2]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
@@ -376,6 +407,7 @@ export class Screen {
     this.files.tend(project, time, true, layers);
     await Promise.all(layers.map(async ({clip, at}) => {
       if (clip.source.kind === "image") { const entry = this.files.image(clip.source.url); await entry.ready; }
+      if (clip.source.kind === "effect" && (clip.source.beat ?? effectOf(clip.source.id)?.beat) && this.scene?.songOf(clip)) await this.scene.entry(clip).ready;
       if (!["video", "code"].includes(clip.source.kind)) return;
       if (clip.source.kind === "code" && this.scene.songOf(clip)) await this.scene.entry(clip).ready;
       const entry = this.files.reader(clip);
@@ -393,6 +425,7 @@ export class Screen {
   /** The topmost clip at a place of the frame, both from 0 to 1. */
   hit(x, y) {
     for (const box of (this.boxes || []).toReversed()) {
+      if (box.effect) continue;                                  // it lies over everything, so it is chosen on the timeline
       const dx = x * this.width - box.x, dy = y * this.height - box.y, s = Math.sin(-box.angle), c = Math.cos(-box.angle);
       if (Math.abs(dx * c - dy * s) <= box.width / 2 && Math.abs(dx * s + dy * c) <= box.height / 2) return box.id;
     }

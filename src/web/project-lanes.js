@@ -1,13 +1,13 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, catchOn, clipOf, edges, endOf, lengthOf, move, onTrack, setClips, together, trackOf, trim} from "/project-edit.js";
+import {RATE, catchOn, clipOf, edges, endOf, lengthOf, move, moveTrack, onTrack, setClips, span, together, trackOf, trim} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
-export const HEIGHTS = {text: 34, picture: 58, sound: 54};
+export const HEIGHTS = {text: 34, effect: 34, picture: 58, sound: 54};
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8"};
+export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8", effect: "#b6e36a"};
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
 const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
 export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
@@ -16,13 +16,20 @@ export const clock = (samples, parts = 1) => { const seconds = Math.max(0, sampl
 export class Lanes {
   /**
    * `state()` gives {project, selected, time, loop, snap, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
-   * seek(time), loop(range), head(track, element) and drop(event, time, track). `label(clip)` names a
+   * seek(time), loop(range), head(track, element), corner(element), menu(event, clip, track) and drop(event, time, track). `label(clip)` names a
    * clip, `shape(source)` gives its sound and `strip(clip)` its pictures.
    */
   constructor(root, {state, act, label, shape, strip}) {
     Object.assign(this, {root, state, act, label, shape, strip, zoom: 20, nodes: new Map(), rows: new Map()});
-    root.innerHTML = '<div class="lanes-inner"><div class="lanes-ruler"><span></span><canvas></canvas></div><div class="lanes-rows"></div><i class="lanes-line" hidden></i><i class="lanes-head"></i><i class="lanes-box" hidden></i></div>';
-    [this.inner, this.ruler, this.list, this.line, this.head, this.box] = ["-inner", "-ruler canvas", "-rows", "-line", "-head", "-box"].map((name) => root.querySelector(`.lanes${name}`));
+    root.innerHTML = '<div class="lanes-inner"><div class="lanes-ruler"><span></span><canvas></canvas></div><div class="lanes-rows"></div><i class="lanes-line" hidden></i><i class="lanes-head"></i><i class="lanes-box" hidden></i><i class="lanes-slot" hidden></i></div>';
+    [this.inner, this.ruler, this.list, this.line, this.head, this.box, this.slot] = ["-inner", "-ruler canvas", "-rows", "-line", "-head", "-box", "-slot"].map((name) => root.querySelector(`.lanes${name}`));
+    act.corner?.(root.querySelector(".lanes-ruler span"));
+    this.list.oncontextmenu = (event) => {
+      const clip = event.target.closest(".piece")?.dataset.clip, track = event.target.closest(".tl")?.dataset.track;
+      if (!track || event.target.closest("input")) return;
+      event.preventDefault();
+      act.menu(event, clip, track);
+    };
     root.addEventListener("scroll", () => this.draw(), {passive: true});
     root.addEventListener("wheel", (event) => {
       if (!event.ctrlKey && !event.metaKey) return;
@@ -44,6 +51,27 @@ export class Lanes {
   x(time) { return time / RATE * this.zoom; }
   timeAt(clientX) { return Math.max(0, Math.round((clientX - this.root.getBoundingClientRect().left - this.side + this.root.scrollLeft) / this.zoom * RATE)); }
   trackAt(clientY) { for (const [id, {row}] of this.rows) { const {top, bottom} = row.getBoundingClientRect(); if (clientY >= top && clientY < bottom) return id; } return null; }
+
+  /** Where a track would go that is let go at a height: its place among the others of `kind`, but `but`, and the line there. */
+  placeAt(clientY, kind, but) {
+    const {project} = this.state(), others = project.tracks.filter(({id}) => id !== but), [first, last] = span(others, kind);
+    let at = others.filter(({id}) => { const {top, bottom} = this.rows.get(id).row.getBoundingClientRect(); return (top + bottom) / 2 < clientY; }).length;
+    at = Math.max(first, Math.min(last, at));
+    return {at, y: this.edgeOf(others, at)};
+  }
+  edgeOf(tracks, at) { const rect = (id) => this.rows.get(id).row.getBoundingClientRect(), {top} = this.inner.getBoundingClientRect(); return (at < tracks.length ? rect(tracks[at].id).top - 2 : rect(tracks.at(-1).id).bottom + 1) - top; }
+  /** The place of a new track for a clip that is held between two tracks, or over the first or under the last one. */
+  gapAt(clientY, clip) {
+    const {project} = this.state(), {tracks} = project, own = tracks.findIndex(({id}) => id === clip.track), {kind} = tracks[own], [first, last] = span(tracks, kind), {top} = this.inner.getBoundingClientRect(), y = clientY - top;
+    for (let at = first; at <= last; at++) {
+      const edge = this.edgeOf(tracks, at);
+      if (!(Math.abs(y - edge) <= 6 || (at === 0 && y < edge) || (at === tracks.length && y > edge))) continue;
+      // Beside its own track, where it lies alone, a new one would change nothing.
+      return (at === own || at === own + 1) && onTrack(project, clip.track).length === 1 ? null : {at, y: edge};
+    }
+    return null;
+  }
+  showSlot(place) { this.slot.hidden = !place; if (place) this.slot.style.top = `${place.y}px`; }
 
   zoomTo(zoom, clientX = this.root.getBoundingClientRect().left + this.side + this.width / 2) {
     const time = this.timeAt(clientX), at = clientX - this.root.getBoundingClientRect().left - this.side;
@@ -139,6 +167,14 @@ export class Lanes {
       if (clip.source.kind === "pending") { /* nothing to show yet; the page moves a light over it */ }
       else if (track.kind === "sound") this.paintSound(draw, clip, left, a, b, height, hue);
       else if (track.kind === "picture") this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
+      if (clip.keys) {
+        draw.fillStyle = "#fff";
+        for (const time of new Set(Object.values(clip.keys).flatMap((list) => list.map(([at]) => at)))) {
+          const x = left + this.x(time), y = height - 7;
+          if (time < 0 || time > clip.length || x < a - 5 || x > b + 5) continue;
+          draw.beginPath(); draw.moveTo(x, y - 4); draw.lineTo(x + 4, y); draw.lineTo(x, y + 4); draw.lineTo(x - 4, y); draw.fill();
+        }
+      }
       if (clip.fadeIn || clip.fadeOut) {
         draw.fillStyle = "rgba(0,0,0,.5)";
         const rise = this.x(clip.fadeIn || 0), fall = this.x(clip.fadeOut || 0);
@@ -197,7 +233,8 @@ export class Lanes {
     return found.by;
   }
 
-  drag(event, moved, done = () => {}) {
+  /** `along` is whether the timeline moves with a hand that is held at its side. */
+  drag(event, moved, done = () => {}, along = true) {
     const {pointerId} = event, startX = event.clientX, startY = event.clientY, scrolled = this.root.scrollLeft;
     let far = false, last = event, timer;
     const run = () => { this.free = last.altKey || last.ctrlKey || last.metaKey; if (far) moved((last.clientX - startX + this.root.scrollLeft - scrolled) / this.zoom * RATE, last); };
@@ -212,7 +249,9 @@ export class Lanes {
     // Held at the side, the timeline moves along.
     timer = setInterval(() => {
       if (!far) return;
-      const {left, right} = this.root.getBoundingClientRect(), out = last.clientX > right - 24 ? last.clientX - right + 24 : last.clientX < left + this.side + 16 ? last.clientX - left - this.side - 16 : 0;
+      const {left, right, top, bottom} = this.root.getBoundingClientRect(), out = !along ? 0 : last.clientX > right - 24 ? last.clientX - right + 24 : last.clientX < left + this.side + 16 ? last.clientX - left - this.side - 16 : 0;
+      const up = last.clientY > bottom - 14 ? 8 : last.clientY < top + 34 && this.root.scrollTop ? -8 : 0;
+      if (up && this.sorting) { this.root.scrollTop += up; run(); }
       if (out) { this.root.scrollLeft += Math.max(-30, Math.min(30, out)); run(); }
     }, 30);
     for (const [name, call] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) addEventListener(name, call);
@@ -229,7 +268,7 @@ export class Lanes {
   press(event) {
     if (event.button) return;
     const node = event.target.closest(".piece"), {project, selected} = this.state();
-    if (event.target.closest(".tl-head")) return;
+    if (event.target.closest(".tl-head")) { if (event.target.closest(".tl-name,.tl-grip")) this.lift(event); return; }
     if (!node) { this.sweep(event); return; }
     const id = node.dataset.clip, clip = clipOf(project, id);
     if (!clip) return;
@@ -240,9 +279,13 @@ export class Lanes {
     event.preventDefault();
     this.dragging = id;
     const {side} = event.target.dataset, {fade} = event.target.dataset;
-    let next = null;
+    let next = null, gap = null;
     const show = (made) => { next = made; this.act.change(made, false); };
-    const end = (kept) => { this.dragging = null; this.act.change(kept && next ? next : project, Boolean(kept && next)); };
+    const end = (kept) => {
+      this.dragging = null; this.sorting = false; this.showSlot(null);
+      if (kept && gap) next = gap();
+      this.act.change(kept && next ? next : project, Boolean(kept && next));
+    };
     if (side) {
       const pair = together(project, new Set([id])), edge = side === "start" ? clip.start : endOf(clip);
       this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); show([...pair].reduce((made, one) => trim(made, one, side, to), project)); }, end);
@@ -252,8 +295,26 @@ export class Lanes {
     } else {
       const moving = together(project, selected.has(id) ? selected : new Set([id])), points = project.clips.filter((one) => moving.has(one.id)).flatMap((one) => [one.start, endOf(one)]);
       // A drag up or down changes the track; the clip then lies where the hand is.
-      this.drag(event, (by, last) => { const to = this.trackAt(last.clientY); show(move(project, moving, this.caught(points, by, moving), {lead: id, ...to && to !== clip.track && {to}})); }, end);
+      // Between two tracks a line shows where it gets a new one, which is made when it is let go.
+      this.sorting = true;
+      this.drag(event, (by, last) => {
+        const step = this.caught(points, by, moving), between = this.gapAt(last.clientY, clip), to = between ? null : this.trackAt(last.clientY);
+        this.showSlot(between);
+        gap = between && (() => move(project, moving, step, {lead: id, at: between.at}));
+        show(move(project, moving, step, {lead: id, ...to && to !== clip.track && {to}}));
+      }, end);
     }
+  }
+
+  /** Carry a track by its name to another place among the others. */
+  lift(event) {
+    const row = event.target.closest(".tl"), {project} = this.state(), id = row.dataset.track, {kind} = trackOf(project, id);
+    let place = null;
+    this.sorting = true;
+    this.drag(event, (_, last) => { row.toggleAttribute("data-lifted", true); place = this.placeAt(last.clientY, kind, id); this.showSlot(place); }, (moved) => {
+      row.removeAttribute("data-lifted"); this.sorting = false; this.showSlot(null);
+      if (moved && place) this.act.change(moveTrack(project, id, place.at), true);
+    }, false);
   }
 
   /** On empty ground: a click moves the playhead, a drag selects what it covers. */
@@ -271,7 +332,14 @@ export class Lanes {
 
   /** Arrow keys on a clip: move it by a frame, with Shift by a second; with Alt change its end. */
   key(event) {
-    const id = event.target.closest?.(".piece")?.dataset.clip, {project} = this.state();
+    const id = event.target.closest?.(".piece")?.dataset.clip, {project} = this.state(), head = event.target.closest?.(".tl-name");
+    if (head && event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+      const track = head.closest(".tl").dataset.track;
+      event.preventDefault(); event.stopPropagation();
+      this.act.change(moveTrack(project, track, project.tracks.findIndex((one) => one.id === track) + (event.key === "ArrowUp" ? -1 : 1)), true);
+      requestAnimationFrame(() => this.rows.get(track)?.head.querySelector(".tl-name")?.focus());
+      return;
+    }
     if (!id || !["ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) return;
     if (event.key === "Enter") { event.preventDefault(); this.act.select(new Set([id])); return; }
     if (event.key === " " || !event.altKey) return;

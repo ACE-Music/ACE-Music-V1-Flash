@@ -465,6 +465,17 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 | L / N | Loop / snapping |
 | ⌘Z or Ctrl+Z | Undo |
 
+### Tracks, masks and effects
+
+A higher track lies over a lower one: pictures, videos, texts and effects in any order you like, with the sounds below them.
+
+- **Add track** above the names of the tracks adds one for video or pictures, text, effects or sound. A clip dropped between two tracks gets a new one there. Right-click a track or a clip for everything else.
+- Drag a track by its name to move it up or down, or press Alt and ↑ or ↓ on its name.
+- **Effects** on the left has 21, such as blur, glow, old film and glitch. An effect changes everything under it for as long as its clip lasts. **Shake**, **Zoom pulse** and **Flash** move to the beat of the song.
+- Every clip and every effect can have a **Mask**: linear, band, circle, rectangle, heart or star, with a soft edge, or inverted. Drag its handles on the picture.
+- On the picture, pull a corner of the selected clip to scale it and the round handle to turn it. The right side also has **Blend mode**, **Flip** and **Crop**.
+- The diamond beside a value adds a keyframe at the playhead. Move the playhead, change the value, and it moves from one to the other. Masks have no keyframes yet.
+
 ### Make clips on the timeline
 
 The **Make** tab asks a model for speech, a sound, music, a picture or a video, and puts the result on the timeline. Choose the **Model** at the top: those on this computer, or an online one with your own API key.
