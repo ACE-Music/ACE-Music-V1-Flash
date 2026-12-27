@@ -520,6 +520,24 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertIn("--managed-python", calls[0]["args"])
         self.assertNotIn("UV_PYTHON_PREFERENCE", calls[0]["env"])
 
+    def test_uv_cache_defaults_inside_runtime_root(self):
+        env = self.command()
+        env.pop("UV_CACHE_DIR", None)
+        stdout, _ = self.complete(env)
+        self.assertTrue(json.loads(stdout)["ready"])
+        calls = self.calls()
+        self.assertEqual(
+            Path(calls[0]["env"]["UV_CACHE_DIR"]),
+            self.root / "runtime" / "cache",
+        )
+
+    def test_uv_cache_respects_explicit_override(self):
+        custom_cache = str(self.root / "custom-uv-cache")
+        stdout, _ = self.complete(self.command(UV_CACHE_DIR=custom_cache))
+        self.assertTrue(json.loads(stdout)["ready"])
+        calls = self.calls()
+        self.assertEqual(calls[0]["env"]["UV_CACHE_DIR"], custom_cache)
+
 
 if __name__ == "__main__":
     unittest.main()
