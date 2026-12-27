@@ -8,6 +8,12 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **Tracks as in a video editor.** The editor's timeline has an **Add track** button for video, text, effects and sound. Tracks are dragged up and down by their names, texts, pictures and effects lie in any order, and a clip dropped between two tracks gets one of its own. See [Tracks, masks and effects](APP.md#tracks-masks-and-effects).
+- **Effects, masks and keyframes.** 21 effects on tracks of their own, six shapes of masks for every clip, nine blend modes, flip and crop, and keyframes for position, size, rotation, opacity, volume, color and the strength of an effect. Clips and masks are scaled and turned with handles on the picture. Agents can use all of it through `acemusic project edit`.
+- **Stems, notes and voices in the editor.** The Studio is no longer a page of its own. Separate a song, edit the notes of a stem, transcribe its words and change its voice under the same timeline as your videos and texts, with a mixer, and save the mix as a new song. See [The Studio](APP.md#the-studio).
+- **The basics of cutting.** Ripple, markers, freeze frame, replacing a file, turning clips off, copying a look, volume drawn on the clip, five ways to go from key to key, guides on the picture, four more shapes, a background color, full screen, and outline, spacing and more for texts. See [Cut and arrange](APP.md#cut-and-arrange).
+- **The editor works like CapCut.** Transitions lie on the cut and are dragged there; the main track closes its gaps; videos carry their own sound; reverse, mirror, rotate, animations, groups, ranges, split mode and preview axis are new; menus, panels and shortcuts are where CapCut has them, with its Final Cut Pro X and Premiere Pro sets. See [Transitions](APP.md#transitions).
+
 ## 0.4.2
 
 - **One editor for sound and picture.** **Editor** opens a timeline with as many tracks as you need: songs, stems, speech, sounds, videos, pictures, texts and the 41 themes. Cut, move, fade, change speed and color, mix with tone, compression and reverb, and export MP4 or WAV. Music videos and the mix of the Studio open there too, and earlier cuts are carried over. See [The editor](APP.md#the-editor).

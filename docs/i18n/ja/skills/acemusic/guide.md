@@ -153,16 +153,19 @@ acemusic project export PROJECT -o film.mp4
 
 ```json
 [{"op": "place", "source": {"kind": "video", "file": "clip.mp4"}, "start": 0, "length": 6, "as": "a"},
- {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "enter": "dissolve", "fadeIn": 0.5},
+ {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "join": {"id": "dissolve", "length": 0.5}},
  {"op": "place", "source": {"kind": "text", "text": "First light", "style": "title"}, "start": 1, "length": 3},
  {"op": "split", "clip": "$a", "at": 3.2, "as": "b"},
  {"op": "set", "clip": "$b", "scale": 1.2, "contrast": 1.1}]
 ```
 
 - 時刻は秒、または `"end"`、`"after:CLIP"`、`"before:CLIP"` です。クリップは ID で指定します。同じリストの前の変更で `as` を使って名前を付けた場合は `$name` でも指定できます。
-- `place` には `source` が必要です。`song` か `stem`（`id`、`stem`）、`video`、`image`、`audio`（`file`）、`theme`（`id`。`acemusic video --list` で一覧）、`text`（`text`、`style`：title、caption、outline、sing、neon、serif、type）、`code` のいずれかです。`track` を省くと、空いているトラックに置かれます。
-- ほかの操作：`swap`（`source`）、`split`、`move`（`to` または `by`、`track`）、`trim`（`start`、`end`）、`remove`（`ripple` で隙間を詰める）、`gap`（時間を空ける、詰める）、`track`（`add`、または `volume`、`pan`、`mute`、`solo`、`hidden`、`eq`、`squeeze`、`space` の変更）、`project`（`name`、`shape`、`fps`、`volume`）。
-- `set` は見た目と音を変えます。`volume`、`fadeIn`、`fadeOut`、`speed`、`x`、`y`、`scale`、`angle`、`opacity`、`fit`、`crop`、`bright`、`contrast`、`color`、`enter`（dissolve、slide、rise、wipe、zoom）、動きを付ける `keys`（`{"scale": [[0, 1], [4, 1.3]]}`）があります。
+- `place` には `source` が必要です。`song` か `stem`（`id`、`stem`）、`video`、`image`、`audio`（`file`）、`theme`（`id`。`acemusic video --list` で一覧）、`effect`（`id`）、`text`（`text`、`style`：title、caption、outline、sing、neon、serif、type）、`code` のいずれかです。`track` を省くと、空いているトラックに置かれます。
+- ほかの操作：`swap`（`source`）、`split`、`move`（`to` または `by`、`track`）、`trim`（`start`、`end`）、`remove`（`ripple` で隙間を詰める）、`gap`（時間を空ける、詰める）、`track`（`add`：text、effect、picture、sound。`above` / `below` で別のトラックの上か下へ。または `volume`、`pan`、`mute`、`solo`、`hidden`、`eq`、`squeeze`、`space` の変更）、`project`（`name`、`shape`、`fps`、`volume`）。
+- トラックは一番上の層から順に並びます。`effect` クリップは、その間、下のすべての層にかかります：grade, blur, mosaic, glow, sharpen, vignette, mono, negative, film, vhs, leak, halftone, split, glitch, shake, pulse, flash, radial, wave, mirror, kaleido。`amount`（0〜1）は強さです。shake、pulse、flash は曲に合わせて動き、`beat` を false にすると一定になります。
+- どのクリップや効果にも `mask` を付けられます：`{"shape": "circle", "x": 0, "y": 0, "w": 0.7, "h": 0.7, "feather": 0.1, "invert": false}`。形は linear, band, circle, box, heart, star。`x` と `y` はクリップの中心からの位置（クリップの大きさに対する割合）、`w` と `h` は短辺に対する割合です。`blend` は screen, add, lighten, multiply, darken, overlay, soft, difference のいずれかです。`flipX` と `flipY` は映像を反転します。
+- `set` は見た目と音を変えます。`volume`、`fadeIn`、`fadeOut`、`speed`、`x`、`y`、`scale`、`angle`、`opacity`、`fit`、`crop`、`bright`、`contrast`、`color`、`enter` と `leave`（クリップの現れ方と消え方。長さは `fadeIn` と `fadeOut`：fade、soft、grow、shrink、toleft、toright、toup、todown、spin、pop）、`loop`（`id`：sway、breathe、shake、turn、float、blink、`length`）、動きを付ける `keys`（`{"scale": [[0, 1], [4, 1.3]]}`）があります。
+- `join` は、すぐ前で終わるクリップからこのクリップへの切り替えです：`{"id": "dissolve", "length": 0.5}`。カットの前後に半分ずつかかり、どちらのクリップも短くなりません。使えるのは dissolve、black、white、blur、near、far、left、right、up、down、spin、cover、coverup、wipe、wipeleft、circle、blinds、tear、cells です。間に隙間があると切り替えはありません。
 - 変更のまとまりごとに、変えた時刻の映像を確認してください（`--at 3.1,3.3,6`）。`--dry-run` は何が起きるかだけを示します。`undo --by NAME` は自分の最後の変更を取り消し、ほかの作業は残します。
 
 <a id="speech-sounds-music-pictures-and-videos-made-on-the-timeline"></a>

@@ -153,16 +153,19 @@ acemusic project export PROJECT -o film.mp4
 
 ```json
 [{"op": "place", "source": {"kind": "video", "file": "clip.mp4"}, "start": 0, "length": 6, "as": "a"},
- {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "enter": "dissolve", "fadeIn": 0.5},
+ {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "join": {"id": "dissolve", "length": 0.5}},
  {"op": "place", "source": {"kind": "text", "text": "First light", "style": "title"}, "start": 1, "length": 3},
  {"op": "split", "clip": "$a", "at": 3.2, "as": "b"},
  {"op": "set", "clip": "$b", "scale": 1.2, "contrast": 1.1}]
 ```
 
 - 시간은 초 또는 `"end"`, `"after:CLIP"`, `"before:CLIP"`입니다. 클립은 ID로 지정하며, 같은 목록의 앞선 변경에서 `as`로 이름을 붙였다면 `$name`으로도 지정합니다.
-- `place`에는 `source`가 필요합니다: `song` 또는 `stem`(`id`, `stem`), `video`, `image`, `audio`(`file`), `theme`(`id`, 목록은 `acemusic video --list`), `text`(`text`, `style`: title, caption, outline, sing, neon, serif, type), `code`. `track`을 생략하면 자리가 있는 트랙에 놓입니다.
-- 다른 작업: `swap`(`source`), `split`, `move`(`to` 또는 `by`, `track`), `trim`(`start`, `end`), `remove`(`ripple`은 빈틈을 닫음), `gap`(시간을 벌리거나 좁힘), `track`(`add`, 또는 `volume`, `pan`, `mute`, `solo`, `hidden`, `eq`, `squeeze`, `space` 변경), `project`(`name`, `shape`, `fps`, `volume`).
-- `set`은 모양과 소리를 바꿉니다: `volume`, `fadeIn`, `fadeOut`, `speed`, `x`, `y`, `scale`, `angle`, `opacity`, `fit`, `crop`, `bright`, `contrast`, `color`, `enter`(dissolve, slide, rise, wipe, zoom), 움직임을 위한 `keys`(`{"scale": [[0, 1], [4, 1.3]]}`).
+- `place`에는 `source`가 필요합니다: `song` 또는 `stem`(`id`, `stem`), `video`, `image`, `audio`(`file`), `theme`(`id`, 목록은 `acemusic video --list`), `effect`(`id`), `text`(`text`, `style`: title, caption, outline, sing, neon, serif, type), `code`. `track`을 생략하면 자리가 있는 트랙에 놓입니다.
+- 다른 작업: `swap`(`source`), `split`, `move`(`to` 또는 `by`, `track`), `trim`(`start`, `end`), `remove`(`ripple`은 빈틈을 닫음), `gap`(시간을 벌리거나 좁힘), `track`(`add`: text, effect, picture, sound; 다른 트랙의 `above` 또는 `below`; 또는 `volume`, `pan`, `mute`, `solo`, `hidden`, `eq`, `squeeze`, `space` 변경), `project`(`name`, `shape`, `fps`, `volume`).
+- 트랙은 맨 위 층부터 나열됩니다. `effect` 클립은 그 시간 동안 아래의 모든 층에 적용됩니다: grade, blur, mosaic, glow, sharpen, vignette, mono, negative, film, vhs, leak, halftone, split, glitch, shake, pulse, flash, radial, wave, mirror, kaleido. `amount`(0~1)는 강도입니다. shake, pulse, flash는 노래에 맞춰 움직이며 `beat`를 false로 하면 일정합니다.
+- 모든 클립과 효과에 `mask`를 넣을 수 있습니다: `{"shape": "circle", "x": 0, "y": 0, "w": 0.7, "h": 0.7, "feather": 0.1, "invert": false}`. 모양은 linear, band, circle, box, heart, star입니다. `x`와 `y`는 클립 중심에서의 위치(클립 크기 기준), `w`와 `h`는 짧은 변 기준입니다. `blend`는 screen, add, lighten, multiply, darken, overlay, soft, difference 중 하나입니다. `flipX`와 `flipY`는 화면을 뒤집습니다.
+- `set`은 모양과 소리를 바꿉니다: `volume`, `fadeIn`, `fadeOut`, `speed`, `x`, `y`, `scale`, `angle`, `opacity`, `fit`, `crop`, `bright`, `contrast`, `color`, `enter`와 `leave`(클립이 나타나고 사라지는 방식, 길이는 `fadeIn`과 `fadeOut`: fade, soft, grow, shrink, toleft, toright, toup, todown, spin, pop), `loop`(`id`: sway, breathe, shake, turn, float, blink, `length`), 움직임을 위한 `keys`(`{"scale": [[0, 1], [4, 1.3]]}`).
+- `join`은 바로 앞에서 끝나는 클립에서 이 클립으로 넘어가는 전환입니다: `{"id": "dissolve", "length": 0.5}`. 컷 앞뒤에 절반씩 걸치며 어느 클립도 짧아지지 않습니다. dissolve, black, white, blur, near, far, left, right, up, down, spin, cover, coverup, wipe, wipeleft, circle, blinds, tear, cells를 쓸 수 있습니다. 사이에 빈틈이 있으면 전환이 없습니다.
 - 변경을 한 묶음 할 때마다 바뀐 시각의 화면을 확인하십시오(`--at 3.1,3.3,6`). `--dry-run`은 어떤 일이 일어날지만 알려 줍니다. `undo --by NAME`은 자신의 마지막 변경만 되돌리고 다른 작업은 그대로 둡니다.
 
 <a id="speech-sounds-music-pictures-and-videos-made-on-the-timeline"></a>

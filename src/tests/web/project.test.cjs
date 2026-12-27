@@ -281,7 +281,7 @@ test('a music video becomes a project with every cut where it was', async () => 
   // The video is shorter than its clip, so it starts again; the last cut lies behind the end.
   assert.deepEqual(row('picture').map(({source, start, length, from}) => [source.kind, start / S, length / S, from / S]),
     [['theme', 0, 20.5, 0], ['theme', 20.5, 19.5, 0], ['video', 40, 8, 4], ['video', 48, 12, 0], ['image', 60, 20, 0]]);
-  assert.deepEqual(row('picture').map(({fadeIn, fadeOut}) => [fadeIn / S, fadeOut / S]), [[1.2, 0], [1.8, 0], [0, 0], [0, 0], [1.8, 0.8]]);
+  assert.deepEqual(row('picture').map(({fadeIn, fadeOut, join}) => [fadeIn / S, fadeOut / S, join ? join.length / S : 0]), [[1.2, 0, 0], [0, 0, 1.8], [0, 0, 0], [0, 0, 0], [0, 0.8, 1.8]]);
   assert.deepEqual(row('picture')[0].source, {kind: 'theme', id: 'ocean', shot: 2, palette: 'pine', filter: 'tube'});
   assert.equal(row('picture')[4].fit, 'whole');
   assert.deepEqual(row('text').map(({source}) => source.text), ['Sea']);
@@ -301,4 +301,114 @@ test('stems come into the editor as they were mixed, in the place of the song', 
   const mixed = splitStems(project, clip, state, {mix: [{name: 'vocals-new', volume: 0.8, mute: false, solo: true}, {name: 'drums', volume: 0.3, mute: true, solo: false}, {name: 'gone', volume: 1}]});
   assert.deepEqual(mixed.tracks.filter(({kind}) => kind === 'sound').map(({name, volume, mute, solo}) => [name, volume, mute, solo]), [['vocals-new', 0.8, false, true], ['drums', 0.3, true, false], ['', 1, false, false]]);
   assert.equal(splitStems(project, clip, {stems: []}), project);
+});
+
+test('tracks are added and moved where a person wants them, sounds below all that is seen', async () => {
+  const m = await model, kinds = (project) => project.tracks.map(({kind}) => kind[0]).join('');
+  let project = m.newProject();
+  for (const kind of ['effect', 'text', 'picture', 'sound']) ({project} = m.addTrack(project, kind));
+  assert.equal(kinds(project), 'teppss');
+  const [text, , over] = project.tracks, sound = project.tracks.at(-1);
+  assert.equal(kinds(m.moveTrack(project, text.id, 99)), 'epptss');
+  assert.equal(kinds(m.moveTrack(project, sound.id, 0)), 'teppss');
+  assert.equal(m.moveTrack(project, sound.id, 0).tracks[4].id, sound.id);
+  assert.equal(m.moveTrack(project, over.id, 2), project);
+  assert.equal(m.addTrack(project, 'picture', {}, 0).project.tracks[0].kind, 'picture');
+  const history = new m.History(), next = m.moveTrack(project, text.id, 2);
+  history.add(project, next);
+  assert.equal(kinds(history.move(next, -1)), 'teppss');
+});
+
+test('a clip let go between two tracks gets one of its own there', async () => {
+  const m = await model;
+  let {project, clip: a} = m.place(m.newProject(), video()), b;
+  ({project, clip: b} = m.place(project, video(), {start: 20 * S}));
+  const next = m.move(project, new Set([b.id]), -20 * S, {lead: b.id, at: 0});
+  assert.deepEqual(next.tracks.map(({kind}) => kind), ['picture', 'picture', 'sound']);
+  assert.equal(m.clipOf(next, b.id).track, next.tracks[0].id);
+  assert.equal(m.clipOf(next, b.id).start, 0);
+  assert.equal(m.clipOf(next, a.id).track, a.track);
+  sound(m, next);
+  // Alone on its track, it takes the track along and leaves no empty one.
+  const back = m.move(next, new Set([b.id]), S, {lead: b.id, at: 2});
+  assert.deepEqual(back.tracks.map(({id}) => id), [a.track, m.clipOf(next, b.id).track, next.tracks[2].id]);
+  assert.equal(m.clipOf(back, b.id).start, S);
+});
+
+test('a value gets keys at the playhead and is changed there', async () => {
+  const m = await model;
+  let {project, clip} = m.place(m.newProject(), video(), {start: S});
+  const ids = new Set([clip.id]), now = () => m.clipOf(project, clip.id);
+  project = m.setAt(project, ids, {scale: 1.5}, 2 * S);
+  assert.deepEqual([now().scale, now().keys], [1.5, undefined]);
+  project = m.toggleKey(project, clip.id, 'scale', S, 1);
+  project = m.setAt(project, ids, {scale: 2, x: 0.1}, 3 * S);
+  assert.deepEqual([now().keys, now().x], [{scale: [[0, 1.5], [2 * S, 2]]}, 0.1]);
+  assert.equal(m.valueAt(now(), 'scale', S), 1.75);
+  assert.ok(m.keyAt(now(), 'scale', 3 * S));
+  project = m.toggleKey(project, clip.id, 'scale', S, 1);
+  project = m.toggleKey(project, clip.id, 'scale', 3 * S, 1);
+  assert.deepEqual([now().keys, now().scale], [undefined, 2]);
+});
+
+test('a picture is held at the playhead and everything after it on the track, with its sound, moves on', async () => {
+  const m = await model;
+  let {project, clip} = m.place(m.newProject(), video(10), {start: 0, scale: 1.4});
+  const {project: held, clip: made} = m.freeze(project, clip.id, 4 * S, {kind: 'image', url: '/x.png'}, 2 * S);
+  assert.deepEqual(spans(m, held, clip.track), [[0, 4, 0], [4, 6, 0], [6, 12, 4]]);
+  assert.equal(made.scale, 1.4);
+  sound(m, held);
+  assert.equal(m.freeze(project, clip.id, 20 * S, {kind: 'image', url: '/x.png'}, S).clip, null);
+});
+
+test('a ripple trim takes what follows along', async () => {
+  const m = await model;
+  let {project, clip} = m.place(m.newProject(), video(10), {start: 0});
+  ({project} = m.place(project, video(10), {start: 10 * S, track: clip.track}));
+  assert.deepEqual(spans(m, m.trim(project, clip.id, 'end', 6 * S, {ripple: true}), clip.track), [[0, 6, 0], [6, 16, 0]]);
+  assert.deepEqual(spans(m, m.trim(project, clip.id, 'start', 2 * S, {ripple: true}), clip.track), [[0, 8, 2], [8, 18, 0]]);
+  assert.deepEqual(spans(m, m.trim(project, clip.id, 'end', 6 * S), clip.track), [[0, 6, 0], [10, 20, 0]]);
+});
+
+test('keys are moved, taken away and go on in the way they are told to', async () => {
+  const m = await model;
+  let {project, clip} = m.place(m.newProject(), video(10), {start: 0, keys: {scale: [[0, 1], [4 * S, 2]]}});
+  const now = () => m.clipOf(project, clip.id), at = (time) => m.valueAt(now(), 'scale', time);
+  assert.equal(at(2 * S), 1.5);
+  project = m.easeKeys(project, clip.id, 0, 'hold');
+  assert.deepEqual([at(3.9 * S), at(4 * S)], [1, 2]);
+  project = m.easeKeys(project, clip.id, 0, 'in');
+  assert.ok(at(2 * S) < 1.5);
+  project = m.moveKeys(project, clip.id, 4 * S, 20 * S);
+  assert.equal(now().keys.scale[1][0], 10 * S, 'a key stays on its clip');
+  project = m.removeKeys(m.removeKeys(project, clip.id, 0), clip.id, 10 * S);
+  assert.equal(now().keys, undefined);
+  assert.equal(now().scale, 2);
+});
+
+test('marks are kept in order, found by cuts and taken away where they are', async () => {
+  const m = await model;
+  let project = m.toggleMark(m.toggleMark(m.newProject(), 5 * S), 2 * S);
+  assert.deepEqual(m.marksOf(project).map(({time}) => time / S), [2, 5]);
+  assert.ok(m.edges(project).includes(5 * S));
+  assert.deepEqual(m.readProject(JSON.parse(JSON.stringify(project))).marks, project.marks);
+  assert.deepEqual(m.marksOf(m.toggleMark(project, 5 * S)).map(({time}) => time / S), [2]);
+});
+
+test('the song stays beside its stems, turned off, and can be heard instead of them', async () => {
+  const [{splitStems, heardAs, madeFrom}, , m] = await convert, state = {stems: [{name: 'vocals', url: '/a'}, {name: 'drums', url: '/b'}]};
+  const {project: before, clip} = m.place(m.newProject(), song(30), {start: 0});
+  let project = splitStems(before, clip, state, {keep: true});
+  const heard = (one) => one.clips.filter(({off}) => !off).map(({source}) => source.stem || source.kind).sort();
+  assert.deepEqual(heard(project), ['drums', 'vocals']);
+  assert.equal(heardAs(project), project);
+  // The notes of a stem that play on a track of their own belong to the stems.
+  ({project} = m.place(project, {kind: 'audio', url: '/n.wav', length: 30 * S, notes: {song: 'a', stem: 'vocals'}}, {start: 0}));
+  assert.deepEqual(heard(heardAs(project, {compare: true})), ['song']);
+  const drums = project.clips.find(({source}) => source.stem === 'drums'), vocals = project.clips.find(({source}) => source.stem === 'vocals');
+  assert.deepEqual(heard(heardAs(project, {silent: drums.id})), ['audio', 'vocals']);
+  // A new voice takes the place of a stem that is off as well.
+  project = m.setClips(project, new Set([vocals.id]), {off: true});
+  assert.deepEqual(madeFrom(project, 'a', 'vocals').map(({id}) => id), [vocals.id]);
+  sound(m, project);
 });

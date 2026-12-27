@@ -33,7 +33,7 @@ test('a clip catches on edges, then on beats where they are wide enough apart', 
 
 test('beats of a song follow its clip, cut and at another speed', async () => {
   const stand = (names) => address(names.map((name) => `export const ${name} = [];`).join(''));
-  const {Scene} = await import(address(read('project-scene.js', {'/project-edit.js': edit, '/visuals-edit.js': stand(['cutsOf', 'marks']), '/visuals-pictures.js': stand(['choose']), '/visuals-themes.js': stand(['THEMES'])})));
+  const {Scene} = await import(address(read('project-scene.js', {'/project-edit.js': edit, '/project-effects.js': stand(['effectOf']), '/visuals-edit.js': stand(['cutsOf', 'marks']), '/visuals-pictures.js': stand(['choose']), '/visuals-themes.js': stand(['THEMES'])})));
   const clip = {id: 's', start: 10 * RATE, length: 2 * RATE, from: 4 * RATE, speed: 2, source: {kind: 'song', id: 'a'}};
   const scene = new Scene({project: () => ({clips: [clip]})});
   scene.songs.set('a', {ready: Promise.resolve(), marks: {beats: [3, 4, 5, 6, 8, 9], sections: [6]}});

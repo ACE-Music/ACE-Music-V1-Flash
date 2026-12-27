@@ -402,14 +402,14 @@ fn project_source(app: &App, path: &str, wanted: &serde_json::Value) -> Result<s
             }
             found
         }
-        "theme" => json!({"kind": "theme", "id": text("id")?}),
+        kind @ ("theme" | "effect") => json!({"kind": kind, "id": text("id")?}),
         "text" => {
             json!({"kind": "text", "text": text("text")?, "style": wanted["style"].as_str().unwrap_or("title")})
         }
         "code" => {
             json!({"kind": "code", "code": text("code")?, "name": wanted["name"].as_str().unwrap_or("")})
         }
-        _ => bail!("'kind' is one of song, stem, audio, video, image, theme, text, code"),
+        _ => bail!("'kind' is one of song, stem, audio, video, image, theme, effect, text, code"),
     })
 }
 

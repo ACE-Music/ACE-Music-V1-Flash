@@ -10,6 +10,27 @@ const KEPT = 96 << 20;           // bytes of read sound kept in memory
 const EDGE = 96;                 // two milliseconds, so that a cut does not click
 const HALF_PI = Math.PI / 2;
 
+/**
+ * The project with the sound of its videos beside them: each track of pictures plays it as a track
+ * of its own. In a transition both are heard for as long as both are seen, one fading into the other.
+ */
+export function withOwn(project) {
+  const kinds = new Map(project.tracks.map((track) => [track.id, track])), own = project.clips.filter((clip) => clip.own && clip.source.kind === "video" && kinds.get(clip.track)?.kind === "picture");
+  if (!own.length) return project;
+  const ids = [...new Set(own.map(({track}) => track))], tracks = ids.map((id) => ({id: `${id}~`, kind: "sound", volume: 1, pan: 0, mute: Boolean(kinds.get(id).mute), solo: false}));
+  const heardOf = (clip, before, after) => {
+    // Half of the transition lies on either side of the cut. A clip that was only split goes on as it was.
+    const half = (join) => join ? Math.floor(join.length / 2) : 0, first = half(before && !goesOn(before, clip) && clip.join), last = half(!goesOn(clip, after) && after?.join), keys = clip.keys?.volume;
+    return {id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start - first, length: clip.length + first + last, from: clip.from - Math.round(first * (clip.speed || 1)), speed: clip.speed, volume: clip.volume, off: clip.off,
+      fadeIn: first ? 2 * first : clip.soundIn, fadeOut: last ? 2 * last : clip.soundOut, ...keys && {keys: {volume: first ? keys.map(([time, ...key]) => [time + first, ...key]) : keys}}, source: {...clip.source, kind: "audio"}};
+  };
+  const clips = ids.flatMap((id) => {
+    const row = onTrack(project, id);
+    return row.flatMap((clip, i) => clip.own && clip.source.kind === "video" ? [heardOf(clip, row[i - 1] && endOf(row[i - 1]) === clip.start ? row[i - 1] : null, row[i + 1]?.start === endOf(clip) ? row[i + 1] : null)] : []);
+  });
+  return {...project, tracks: [...project.tracks, ...tracks], clips: [...project.clips, ...clips]};
+}
+
 /** What tells one recording from another. */
 export const sourceKey = (source) => source.url || `${source.kind}:${source.id}${source.stem ? `/${source.stem}` : ""}`;
 
@@ -33,7 +54,7 @@ export async function mixBlock(row, start, count, read) {
   let out = null;
   for (let i = 0; i < row.length; i++) {
     const clip = row[i];
-    if (clip.start >= start + count || endOf(clip) <= start || clip.source.missing || clip.source.kind === "pending") continue;
+    if (clip.start >= start + count || endOf(clip) <= start || clip.off || clip.source.missing || clip.source.kind === "pending") continue;
     const from = Math.max(start, clip.start), length = Math.min(start + count, endOf(clip)) - from, at = from - clip.start, speed = clip.speed || 1;
     const rise = clip.fadeIn || (goesOn(row[i - 1], clip) ? 0 : EDGE), fall = clip.fadeOut || (goesOn(clip, row[i + 1]) ? 0 : EDGE);
     const place = clip.from + at * speed, first = Math.floor(place) - (speed === 1 ? 0 : 1);
@@ -246,7 +267,7 @@ export class Desk {
 
 const bufferOf = (channels) => { const buffer = new AudioBuffer({length: channels[0].length, numberOfChannels: 2, sampleRate: RATE}); channels.forEach((data, c) => buffer.copyToChannel(data, c)); return buffer; };
 /** What of a project changes the sound of a track's clips; the rest is changed on the desk. */
-const soundOf = (row) => JSON.stringify(row.map(({start, length, from, source, volume, fadeIn, fadeOut, speed, keys}) => [start, length, from, sourceKey(source), source.gain, volume, fadeIn, fadeOut, speed, keys?.volume]));
+const soundOf = (row) => JSON.stringify(row.map(({start, length, from, source, volume, fadeIn, fadeOut, speed, keys, off}) => [start, length, from, sourceKey(source), source.gain, volume, fadeIn, fadeOut, speed, keys?.volume, off]));
 
 /** Plays a project. Its time is that of the sound card, and the picture follows it. */
 export class Playback {
@@ -257,6 +278,7 @@ export class Playback {
 
   /** The project as it is now. What is already playing goes on; only what changed is prepared again. */
   set(project) {
+    project = withOwn(project);
     this.project = project; this.length = lengthOf(project);
     let changed = false;
     const rows = new Map();
@@ -394,6 +416,7 @@ export class Playback {
 
 /** The mix of a project, or a part of it, as two channels: exactly what playing it gives. */
 export async function render(project, sounds, {from = 0, to = lengthOf(project), progress = () => {}, signal} = {}) {
+  project = withOwn(project);
   const length = Math.max(1, to - from), context = new OfflineAudioContext(2, length, RATE), desk = new Desk(context);
   desk.set(project);
   const rows = heard(project).map(({id}) => [id, onTrack(project, id)]), stretch = 20 * BLOCK;

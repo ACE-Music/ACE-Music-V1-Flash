@@ -2,6 +2,7 @@
 // to the song under them, and the sound of that song as numbers for a program. The editor, the
 // stage that draws for agents and the export all use it, so all of them show the same picture.
 import {RATE, SHAPES, endOf, lengthOf} from "/project-edit.js";
+import {effectOf} from "/project-effects.js";
 import {cutsOf, marks} from "/visuals-edit.js";
 import {choose} from "/visuals-pictures.js";
 import {THEMES} from "/visuals-themes.js";
@@ -125,6 +126,7 @@ export class Scene {
 
   /** Read every song the pictures of the project move to. */
   async read() {
+    for (const clip of this.project().clips) if (clip.source.kind === "effect" && this.songOf(clip) && (clip.source.beat ?? effectOf(clip.source.id)?.beat)) await this.entry(clip).ready;
     for (const clip of this.project().clips) if (["theme", "code"].includes(clip.source.kind)) await ((clip.source.kind === "theme" || this.songOf(clip)) && this.entry(clip).ready);
     for (const clip of this.project().clips) if (PICTURED.has(clip.source.id) && clip.source.kind === "theme") await this.pictures(clip).drawn;
   }

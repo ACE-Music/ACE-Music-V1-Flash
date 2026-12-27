@@ -1,4 +1,4 @@
-// The Studio's mixing, export and piano roll helpers, without a browser or a sound device.
+// What the editor knows about stems: notes, lyrics, models, progress and sound files, without a browser or a sound device.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,46 +11,9 @@ globalThis.ABCJS = require(path.join(web, 'vendor/abcjs-basic-min.js'));
 async function load() {
   const source = fs.readFileSync(path.join(web, 'studio.js'), 'utf8')
     .replace('from "/score.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'score.js')).href)}`)
-    .replace('import {t, serverText} from "/i18n.js";', 'const t = (key) => key; const serverText = (message) => message;')
-    .replace('import {PianoRoll} from "/studio-roll.js";', 'const PianoRoll = class {};')
-    .replace('from "/studio-synth.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'studio-synth.js')).href)}`);
+    .replace('import {t} from "/i18n.js";', 'const t = (key) => key;');
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 }
-
-const track = (fields) => ({ volume: 1, mute: false, solo: false, selected: false, ...fields });
-
-test('solo wins, mute silences and the selection plays only in stems mode', async () => {
-  const { stemGains } = await load();
-  const tracks = [track({ name: 'vocals', selected: true }), track({ name: 'drums', volume: 0.5 }), track({ name: 'bass', mute: true })];
-  assert.deepEqual(stemGains(tracks, 'stems'), [1, 0, 0]);
-  assert.deepEqual(stemGains(tracks, 'original'), [1, 0.5, 0]);
-  tracks[1].solo = true;
-  assert.deepEqual(stemGains(tracks, 'stems'), [0, 0.5, 0]);
-  tracks[1].mute = true;
-  assert.deepEqual(stemGains(tracks, 'stems'), [0, 0, 0]);
-  const none = [track({ name: 'a' }), track({ name: 'b', volume: 0.3 })];
-  assert.deepEqual(stemGains(none, 'stems'), [1, 0.3], 'no selection plays every stem');
-});
-
-test('a save keeps the stem mix unless a heard track is playing edited notes', async () => {
-  const { saveChoice } = await load();
-  const audio = [{ name: 'drums', mode: 'audio' }, { name: 'bass', mode: 'audio' }];
-  assert.deepEqual(saveChoice(audio, [1, 0]), { kind: 'stems', tracks: [{ name: 'drums', volume: 1 }] });
-  const notes = [{ name: 'piano', mode: 'midi', notes: [{ pitch: 60 }] }, { name: 'drums', mode: 'audio' }];
-  assert.deepEqual(saveChoice(notes, [0.5, 1]), { kind: 'rendered' });
-  assert.deepEqual(saveChoice([{ name: 'piano', mode: 'midi', notes: [] }], [1]), {
-    kind: 'stems', tracks: [{ name: 'piano', volume: 1 }],
-  });
-  assert.equal(saveChoice(audio, [0, 0]).kind, 'empty');
-});
-
-test('waveform peaks keep the extremes of each column', async () => {
-  const { peaks } = await load();
-  const left = Float32Array.from([0, 0.5, -0.25, 0, 0, 0, 0.1, -0.9]);
-  const right = Float32Array.from([0, 0, 0, 0.75, 0, 0, 0, 0]);
-  assert.deepEqual([...peaks([left, right], 2)], [-0.25, 0.75, -0.8999999761581421, 0.10000000149011612]);
-  assert.deepEqual([...peaks([new Float32Array(0)], 3)], [0, 0, 0, 0, 0, 0]);
-});
 
 test('a mix is written as a 16-bit stereo WAV that clips instead of wrapping', async () => {
   const { encodeWav } = await load();
@@ -87,12 +50,12 @@ test('download names keep the title and drop characters file systems refuse', as
 
 test('the Studio page ships its controls and every string in all languages', () => {
   const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
-  for (const id of ['studio', 'studio-model', 'studio-separate', 'studio-play', 'studio-source', 'studio-tracks',
-    'studio-detail', 'studio-export-mix', 'studio-export-midi', 'studio-export-abc', 'song-studio']) {
-    assert.match(html, new RegExp(`id="${id}"`), id);
-  }
-  const used = new Set([...fs.readFileSync(path.join(web, 'studio.js'), 'utf8').matchAll(/t\("(studio\.[\w.]+)"/g)]
-    .map((m) => m[1]).concat([...html.matchAll(/(?:data-i18n="|:)(studio\.[\w.]+)/g)].map((m) => m[1])));
+  const scripts = ['studio.js', 'project-studio.js', 'project-mixer.js'].map((name) => fs.readFileSync(path.join(web, name), 'utf8')).join('\n');
+  // Every part the script reaches for is on the page.
+  for (const [, id] of scripts.matchAll(/\$\("([\w-]+)"\)/g)) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /id="song-studio"/);
+  const used = new Set([...scripts.matchAll(/t\("((?:studio|project)\.[\w.]+)"/g)]
+    .map((m) => m[1]).concat([...html.matchAll(/(?:data-i18n="|:)((?:studio|project)\.[\w.]+)/g)].map((m) => m[1])));
   const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
   for (const key of used) {
     assert.equal(catalogs.split(`"${key}":`).length - 1, 11, key);
@@ -185,7 +148,7 @@ test('progress shows chunks done, and a time left only once some work is timed',
 });
 
 test('a missing engine or model is named, with an install action, in all eleven languages', async () => {
-  const { readiness, readinessKey, modelLabel, MENU_REASONS } = await load();
+  const { readiness, readinessKey, modelLabel } = await load();
   const runs = { family: 'htdemucs', available: true, reason: null };
   const noEngine = { family: 'htdemucs', available: false, reason: 'engine' };
   const otherBuild = { family: 'deformer', available: false, reason: 'build' };
@@ -203,9 +166,8 @@ test('a missing engine or model is named, with an install action, in all eleven 
   assert.equal(modelLabel('htdemucs', noEngine), 'htdemucs · studio.no_engine');
   assert.equal(modelLabel('deformer', otherBuild), 'deformer · studio.wrong_build');
 
-  const keys = new Set(['studio.engine_missing', 'studio.engine_wrong', 'studio.install_engine', 'studio.get_models',
-    'studio.engine_hint', 'studio.empty', 'studio.no_engine', 'studio.wrong_build']);
-  for (const key of Object.values(MENU_REASONS)) keys.add(key);
+  const keys = new Set(['studio.install_engine', 'studio.get_models',
+    'studio.engine_hint', 'studio.no_engine', 'studio.wrong_build']);
   for (const kind of ['sep', 'midi', 'svc', 'svs', 'asr']) {
     for (const reason of ['engine', 'build', 'download']) keys.add(readinessKey(reason, kind));
   }
@@ -219,10 +181,6 @@ test('a missing engine or model is named, with an install action, in all eleven 
     // zh and en are in i18n.js, in that order; the other nine are translations of the English.
     const english = values[1];
     assert.ok(values.filter((value) => value === english).length === 1, `${key} is translated in every language`);
-  }
-  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
-  for (const id of ['studio-setup-note', 'studio-setup-text', 'studio-setup', 'studio-empty-text', 'studio-empty-setup']) {
-    assert.match(html, new RegExp(`id="${id}"`), id);
   }
 });
 
@@ -301,4 +259,20 @@ test('time left never grows while the page waits, and is not guessed from phases
   assert.equal(first(60).left, null);
   // A service from before `advanced` and `unit` behaves as before.
   assert.ok(Math.abs(progressView({ steps: ['separate'], step: 'separate', step_index: 0, done: 6, total: 24, fraction: 0.25, started: 100, updated: 160 }).left - 180) < 0.01);
+});
+
+test('no part of the editor keeps a value under the name of one of its methods', () => {
+  for (const name of fs.readdirSync(web).filter((file) => /^(project|studio)[\w-]*\.js$/.test(file))) {
+    for (const body of fs.readFileSync(path.join(web, name), 'utf8').split(/^(?:export )?class /m).slice(1)) {
+      const own = body.split(/^}/m)[0], methods = new Set([...own.matchAll(/^ {2}(?:async )?(\w+)\([^\n]*\{/gm)].map((found) => found[1]));
+      for (const [, field] of own.matchAll(/\bthis\.(\w+)\s*=(?!=|\s*this\.\1\.bind)/g)) assert.ok(!methods.has(field), `${name}: ${field}`);
+    }
+  }
+});
+
+test('the window for a new voice is not inside the notes, which are hidden until somebody opens them', () => {
+  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('<dialog id="studio-voice"') < html.indexOf('<div id="studio"'));
+  const notes = html.slice(html.indexOf('<div id="studio"'));
+  assert.ok(!notes.slice(0, notes.indexOf('<script') > 0 ? notes.indexOf('<script') : undefined).includes('studio-voice'));
 });

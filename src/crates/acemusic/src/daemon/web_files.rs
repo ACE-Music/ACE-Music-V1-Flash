@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 85] = [
+const STATIC_PATHS: [&str; 91] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -23,6 +23,9 @@ const STATIC_PATHS: [&str; 85] = [
     "/score-worker.js",
     "/project.js",
     "/project-edit.js",
+    "/project-joins.js",
+    "/project-keys.js",
+    "/project-reverse.js",
     "/project-convert.js",
     "/project-sound.js",
     "/project-picture.js",
@@ -32,6 +35,9 @@ const STATIC_PATHS: [&str; 85] = [
     "/project-scene.js",
     "/project-code.js",
     "/project-text.js",
+    "/project-studio.js",
+    "/project-mixer.js",
+    "/project-effects.js",
     "/project-lanes.js",
     "/project-list.js",
     "/project-make.js",
@@ -228,6 +234,18 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-edit.js"),
         ),
+        "/project-joins.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-joins.js"),
+        ),
+        "/project-keys.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-keys.js"),
+        ),
+        "/project-reverse.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-reverse.js"),
+        ),
         "/project-convert.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-convert.js"),
@@ -256,9 +274,21 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-code.js"),
         ),
+        "/project-studio.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-studio.js"),
+        ),
+        "/project-mixer.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-mixer.js"),
+        ),
         "/project-text.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-text.js"),
+        ),
+        "/project-effects.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-effects.js"),
         ),
         "/project-lanes.js" => (
             "text/javascript; charset=utf-8",

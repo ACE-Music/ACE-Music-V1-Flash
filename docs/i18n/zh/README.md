@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="分轨工作室：一首歌拆成的分轨排在同一条时间线上，下方钢琴卷帘打开了贝斯的音符" width="32%"></a>
+  <a href="docs/APP.md#the-studio"><img src="../../images/editor-stems.jpg" alt="剪辑页面里拆开的一首歌：上方是画面，每条分轨各占一轨，下方是人声的音符和歌词" width="32%"></a>
   <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin：选一张唱片开始，加入 City Pop 和萨克斯，下一首就跟着变" width="32%"></a>
   <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="同一支音乐视频里的几个场景，都根据这首歌绘制" width="32%"></a>
 </p>

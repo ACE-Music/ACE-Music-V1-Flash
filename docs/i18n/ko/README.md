@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/APP.md#the-studio"><img src="../../images/studio-page.png" alt="스튜디오: 스템으로 나눈 곡이 하나의 타임라인에 놓이고, 아래 피아노 롤에 베이스 음표가 열려 있음" width="32%"></a>
+  <a href="docs/APP.md#the-studio"><img src="../../images/editor-stems.jpg" alt="편집 화면에서 분리한 곡: 위에는 화면, 스템마다 트랙이 하나씩 있고, 아래에는 보컬의 음표와 가사가 있음" width="32%"></a>
   <a href="docs/APP.md#spin-new-songs-one-after-another"><img src="../../images/spin.webp" alt="Spin: 디스크에서 시작해 City Pop과 색소폰을 추가하면 다음 곡이 이어집니다" width="32%"></a>
   <a href="docs/APP.md#music-videos"><img src="../../images/music-video.webp" alt="곡 자체에서 그려낸 한 편의 뮤직비디오 속 장면들" width="32%"></a>
 </p>
