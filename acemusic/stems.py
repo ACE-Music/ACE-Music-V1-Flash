@@ -205,7 +205,9 @@ def write_mix(tracks, samples, destination):
         peak = 0.0
         with output:
             for block in _mix_blocks(tracks, samples):
-                peak = max(peak, float(np.abs(block).max()))
+                # Preserve NaNs like the full-array reduction without allocating abs(block).
+                magnitude = np.maximum(block.max(), -block.min())
+                peak = float(np.maximum(peak, magnitude))
                 block.astype("<f4", copy=False).tofile(output)
         temporary.replace(destination)
     finally:
