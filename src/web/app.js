@@ -208,9 +208,10 @@ function showScoreActions() {
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
   // Any finished song with audio can be separated, uploads included.
+  $("song-project").hidden=planOnly(active);
   $("song-studio").hidden=$("song-visuals").hidden=$("song-spin").hidden=nonMusic||planOnly(active);
   if(previewTask==="visuals") visualsTab?.show();
-  $("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
+  $("song-project").disabled=$("song-studio").disabled=$("song-visuals").disabled=!active||!["complete","stopped"].includes(active.status);
   $("song-spin").disabled=active?.status!=="complete"||!spinReady();
   showGenerate();
 }
@@ -4380,8 +4381,14 @@ async function openProject(id,song=null) {
     const {Editor,startProject}=await import("/project.js");
     projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory(),settings:openProviders,songModels});
     await projects.open(id||await startProject(song));
+    if(id && song) await projects.addSong(song);
   } catch(e) { error(e.message); }
 }
+async function chooseProject(song=null) {
+  try { await (await import("/project-list.js")).showProjects({open:openProject,song}); } catch(e) { error(e.message); }
+}
+$("projects-open").onclick=()=>chooseProject();
+$("song-project").onclick=()=>{ if(active) chooseProject(active); };
 async function openStudioFromAddress() {
   const [,project]=/^#project=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(project) { if(projects?.id!==project||!projects.project) await openProject(project); return; }

@@ -605,6 +605,7 @@ class NativeService(unittest.TestCase):
         self.start()
         saved = self.call("/api/projects")["projects"]
         self.assertEqual([(one["id"], one["name"], one["length"], one["clips"]) for one in saved], [(key, "Film 夜", 96000, 2)])
+        self.assertEqual((saved[0]["face"]["kind"], saved[0]["face"]["id"]), ("theme", "x"))
         self.call(f"/api/projects/{key}/delete", {})
         self.assertEqual(self.call("/api/projects"), {"projects": []})
 

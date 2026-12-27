@@ -8,13 +8,16 @@ import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
 import {Crew} from "/project-crew.js";
 import {lyricClips} from "/project-text.js";
-import {Lanes, clock} from "/project-lanes.js";
+import {HEIGHTS, Lanes, clock} from "/project-lanes.js";
 import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
 import {trackLabel as stemName} from "/studio.js";
 import {Maker} from "/project-make.js";
 import {Panel, icon} from "/project-panel.js";
 
 const PIECE = 8 << 20;
+const TOOLS = ["make", "songs", "files", "text", "themes"];
+// The sizes of the areas that a person can drag: their least, their most, and as they are at first.
+const AREAS = {shelf: [220, 520, 300], facts: [230, 460, 284], deck: [180, 900, 0]}, SIZES = "acemusic-project-areas";
 const ENDINGS = {jpeg: "jpg", m4v: "mp4", oga: "ogg"};
 const KIND = {png: "image", jpg: "image", webp: "image", gif: "image", avif: "image", mp4: "video", webm: "video", mov: "video", mkv: "video", wav: "audio", mp3: "audio", m4a: "audio", aac: "audio", ogg: "audio", opus: "audio", flac: "audio"};
 export const ACCEPTED = Object.keys(KIND).map((ending) => `.${ending}`).join();
@@ -27,6 +30,7 @@ const get = async (path, body) => {
 };
 
 export class Editor {
+  areas = null;
   /** `settings()` opens the providers of online models and answers once it is closed.
    *  `songModels()` lists the music models; `use()` of one asks and then changes to it. */
   constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null, songModels = null} = {}) {
@@ -37,7 +41,7 @@ export class Editor {
   // ---- the page ----
 
   build() {
-    const button = (name, title, act, props = {}) => el("button", {type: "button", className: "tool", title, innerHTML: icon(name), onclick: act, ...props, ariaLabel: title});
+    const button = (name, title, act, props = {}) => el("button", {type: "button", className: `tool tool-${name}`, title, innerHTML: icon(name), onclick: act, ...props, ariaLabel: title});
     this.root = el("section", {id: "project", hidden: true, ariaLabel: t("project.title")});
     this.name = el("input", {type: "text", className: "project-name", maxLength: 80, placeholder: t("project.untitled"), ariaLabel: t("project.name")});
     this.name.onchange = () => this.commit({...this.project, name: this.name.value.trim()}, t("project.note.name"));
@@ -57,10 +61,16 @@ export class Editor {
     this.magnet = button("magnet", t("project.snap"), () => { this.snap = !this.snap; this.magnet.ariaPressed = this.snap; }); this.magnet.ariaPressed = true;
     this.looping = button("loop", t("project.loop"), () => this.setLoop(this.loop ? null : this.around()));
     const bar = el("div", {className: "project-bar"}, this.playing, this.clock, el("i", {className: "rule"}), this.cut, this.bin, this.looping, this.magnet, el("i", {className: "gap"}),
-      button("minus", t("visuals.farther"), () => this.lanes.zoomTo(this.lanes.zoom / 1.5)), button("fit", t("project.fit"), () => this.lanes.fit()), button("plus", t("visuals.closer"), () => this.lanes.zoomTo(this.lanes.zoom * 1.5)));
+      button("minus", t("visuals.farther"), () => this.lanes.zoomTo(this.lanes.zoom / 1.5)), button("fit", t("project.fit"), () => this.lanes.fit()), button("plus", t("visuals.closer"), () => this.lanes.zoomTo(this.lanes.zoom * 1.5)), button("down", t("project.sheet.close"), () => this.sheet(null)));
     this.time = el("div", {className: "lanes"});
     this.shelf = el("aside", {className: "project-shelf"}); this.facts = el("aside", {className: "project-facts"});
-    this.root.append(top, this.shelf, this.stage, this.facts, el("div", {className: "project-deck"}, bar, this.time));
+    // On a phone the panels are sheets over the timeline, opened from here.
+    this.dock = el("nav", {className: "project-dock", ariaLabel: t("project.title")}, ...[...TOOLS, "facts"].map((name) => { const node = el("button", {type: "button", innerHTML: icon(name), onclick: () => this.sheet(this.root.dataset.sheet === name ? null : name)}, el("span", {textContent: t(name === "facts" ? "project.tab.facts" : `project.tab.${name}`)})); node.dataset.sheet = name; return node; }));
+    this.root.append(top, this.shelf, this.stage, this.facts, el("div", {className: "project-deck"}, bar, this.time), this.dock, ...Object.keys(AREAS).map((name) => this.grip(name)));
+    this.stage.append(this.guide = this.beginnings());
+    // Files can be dropped anywhere; on the timeline they lie where they fall.
+    this.root.ondragover = (event) => { if (this.project && !event.defaultPrevented && event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } };
+    this.root.ondrop = (event) => { if (this.project && !event.defaultPrevented && event.dataTransfer.files.length) { event.preventDefault(); this.addFiles([...event.dataTransfer.files]); } };
     this.input = el("input", {type: "file", multiple: true, accept: ACCEPTED, hidden: true, onchange: () => { this.addFiles([...this.input.files]); this.input.value = ""; }});
     this.root.append(this.input);
     document.body.append(this.root);
@@ -69,6 +79,59 @@ export class Editor {
     this.root.onkeydown = (event) => this.key(event);
     this.root.tabIndex = -1;
     new ResizeObserver(() => this.redraw(true)).observe(this.stage);
+  }
+
+  /** What an empty project offers: the ways to begin, in the middle of the picture. */
+  beginnings() {
+    const way = (name, act) => el("button", {type: "button", onclick: act, innerHTML: icon(name)}, el("b", {textContent: t(`project.begin.${name}`)}), el("small", {textContent: t(`project.begin.${name}.about`)}));
+    const open = (name) => () => { this.panel.show(name); this.sheet(name); };
+    return el("div", {className: "project-begin", hidden: true}, el("h2", {textContent: t("project.begin")}), el("div", {}, way("songs", open("songs")), way("files", () => this.input.click()), way("make", open("make"))));
+  }
+
+  /** A line between two areas that can be dragged, or moved with the arrow keys; two clicks set it back. */
+  grip(name) {
+    const [least, most, usual] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
+    node.dataset.of = name; node.setAttribute("role", "separator"); node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal"); node.setAttribute("aria-label", t("project.area"));
+    const size = () => upright ? this[name].offsetWidth : this.time.parentNode.offsetHeight;
+    const set = (value) => { this.areas = {...this.areas, [name]: Math.round(Math.max(least, Math.min(most, upright ? innerWidth * 0.4 : innerHeight * 0.75, value)))}; this.arrange(); };
+    const keep = () => { try { localStorage.setItem(SIZES, JSON.stringify(this.areas)); } catch { /* for as long as the page is open */ } };
+    const way = () => upright ? (name === "shelf" ? 1 : -1) * (getComputedStyle(this.root).direction === "rtl" ? -1 : 1) : -1;
+    node.onpointerdown = (event) => {
+      if (event.button) return;
+      const was = size(), from = upright ? event.clientX : event.clientY, sign = way();
+      node.setPointerCapture(event.pointerId); event.preventDefault();
+      node.onpointermove = (next) => set(was + ((upright ? next.clientX : next.clientY) - from) * sign);
+      node.onpointerup = node.onpointercancel = () => { node.onpointermove = node.onpointerup = node.onpointercancel = null; keep(); };
+    };
+    node.ondblclick = () => { const {[name]: gone, ...rest} = this.areas; this.areas = rest; this.arrange(); keep(); };
+    node.onkeydown = (event) => {
+      const step = {ArrowLeft: upright ? -1 : 0, ArrowRight: upright ? 1 : 0, ArrowUp: upright ? 0 : -1, ArrowDown: upright ? 0 : 1}[event.key];
+      if (!step) return;
+      event.preventDefault(); event.stopPropagation();
+      set(size() + step * 24 * way()); keep();
+    };
+    return node;
+  }
+
+  /** Give the areas their sizes. Until somebody drags it, the timeline is as high as its tracks need. */
+  arrange() {
+    if (!this.areas) try { this.areas = JSON.parse(localStorage.getItem(SIZES)) || {}; } catch { this.areas = {}; }
+    const rows = (this.project?.tracks || []).reduce((sum, {kind}) => sum + HEIGHTS[kind] + 3, 0), deck = this.areas.deck || Math.max(232, Math.min(innerHeight * 0.46, rows + 134));
+    for (const [name, size] of [["shelf", this.areas.shelf || AREAS.shelf[2]], ["facts", this.areas.facts || AREAS.facts[2]], ["deck", Math.min(deck, innerHeight * 0.75)]]) this.root.style.setProperty(`--${name}`, `${Math.round(size)}px`);
+  }
+
+  /** On a phone: open one of the panels over the timeline, or close it. */
+  sheet(name) {
+    if (name && name !== "facts" && this.panel.tab !== name) this.panel.show(name);
+    if (name) this.root.dataset.sheet = name; else delete this.root.dataset.sheet;
+    this.docked();
+  }
+  /** The last tool of the dock is for what is selected, else for the whole project. */
+  docked() {
+    for (const node of this.dock.children) node.ariaPressed = node.dataset.sheet === this.root.dataset.sheet;
+    const last = this.dock.lastChild;
+    last.lastChild.textContent = t(this.selected.size || this.track ? "project.tab.edit" : "project.tab.facts");
+    last.toggleAttribute("data-on", Boolean(this.selected.size || this.track));
   }
 
   say(text, lasting = false) { clearTimeout(this.quiet); this.toast.textContent = text || ""; if (text && !lasting) this.quiet = setTimeout(() => { this.toast.textContent = ""; }, 5000); }
@@ -109,6 +172,8 @@ export class Editor {
   async close(again = false) {
     cancelAnimationFrame(this.ticking);
     this.making?.abort();
+    this.panel.heard?.audio.pause();
+    this.sheet(null);
     this.playback?.close();
     await this.keeper?.close();
     this.screen?.close(); this.files?.close(); this.lanes?.close();
@@ -170,6 +235,8 @@ export class Editor {
     if (document.activeElement !== this.name) this.name.value = project.name;
     this.playback.set(project);
     this.panel.facts(); if (first) this.panel.shelf();
+    this.guide.hidden = project.clips.length > 0;
+    this.arrange();
     this.bar(); this.lanes.draw(); this.redraw(first);
   }
 

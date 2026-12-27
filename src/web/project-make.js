@@ -1,13 +1,15 @@
 // What is made right on the timeline: speech, sounds, music, pictures and videos. What is asked for
 // lies there at once as a clip that can be moved, and the service puts the finished thing into it.
 // A clip that was made keeps its words, so that it can be made again, and its earlier tries.
-import {serverText, t} from "/i18n.js";
+import {language, serverText, t} from "/i18n.js";
+import {chooseModel} from "/project-models.js";
 import {size} from "/pictures.js";
 import {RATE, clipOf, endOf, swap, trackOf} from "/project-edit.js";
 
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 const KINDS = ["speech", "sound", "music", "picture", "video"];
-/** The parts of a storyboard: a blank line begins the next clip. */
+const LENGTHS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
+/** The parts of a storyboard somebody pastes: a blank line begins the next clip. */
 export const partsOf = (text) => text.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
 const DESKTOP = new URLSearchParams(globalThis.location?.search).get("client") === "desktop", TASKS = {speech: "tts", sound: "sfx", picture: "picture", video: "clip"};
 
@@ -27,12 +29,12 @@ export function choices(kind, ready, overview) {
 
 export class Maker {
   constructor(editor) {
-    this.editor = editor; this.jobs = new Map(); this.ready = null; this.files = null;
+    this.editor = editor; this.jobs = new Map(); this.ready = null; this.files = null; this.redo = new Map();
     // What was written and chosen outlives the restart that another music model needs, and the way to the model library.
-    const {kind = "speech", words = {}, chosen = {}} = kept(sessionStorage) || {};
-    Object.assign(this, {kind, words, chosen: {...kept(localStorage), ...chosen}});
+    const {kind = "speech", parts = {}, chosen = {}} = kept(sessionStorage) || {};
+    Object.assign(this, {kind, parts, chosen: {...kept(localStorage), ...chosen}});
   }
-  keep() { try { sessionStorage.setItem(KEPT, JSON.stringify({kind: this.kind, words: this.words, chosen: this.chosen})); localStorage.setItem(KEPT, JSON.stringify(this.chosen)); } catch { /* kept for as long as the page is open */ } }
+  keep() { try { sessionStorage.setItem(KEPT, JSON.stringify({kind: this.kind, parts: this.parts, chosen: this.chosen})); localStorage.setItem(KEPT, JSON.stringify(this.chosen)); } catch { /* kept for as long as the page is open */ } }
 
   async ask(path, body) {
     const response = await fetch(`/api/projects/${this.editor.id}/${path}`, body === undefined ? {} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}}).catch(() => { throw new Error(t("error.service_gone")); });
@@ -51,8 +53,8 @@ export class Maker {
     if (!editor.lanes) return;
     for (const [id, node] of editor.lanes.nodes) this.mark(node, clipOf(editor.project, id));
     const changed = (id) => before.get(id)?.state !== this.jobs.get(id)?.state || before.get(id)?.done !== this.jobs.get(id)?.done;
-    if ([...editor.selected].some(changed)) editor.panel.facts();
     if ([...before.keys()].some((id) => !this.jobs.has(id))) this.files = null;
+    if ([...editor.selected].some(changed)) editor.panel.facts();
     this.list?.();
   }
 
@@ -82,9 +84,15 @@ export class Maker {
 
   // ---- the tab ----
 
+  /** What can be made here, and with which models. */
+  async load() {
+    const drawn = (path) => fetch(path).then((answer) => answer.ok ? answer.json() : null, () => null);
+    [this.ready, this.overview, this.songs] = await Promise.all([this.ask("make"), drawn("/api/pictures"), this.editor.songModels?.().catch(() => null)]);
+  }
+
   async tab(body) {
-    const {editor} = this, {panel} = editor, drawn = (path) => fetch(path).then((answer) => answer.ok ? answer.json() : null, () => null);
-    try { [this.ready, this.overview, this.songs] = await Promise.all([this.ask("make"), drawn("/api/pictures"), editor.songModels?.().catch(() => null)]); }
+    const {panel} = this.editor;
+    try { await this.load(); }
     catch (error) { body.replaceChildren(el("p", {className: "hint", textContent: error.message})); return; }
     if (panel.tab !== "make" || !body.isConnected) return;
     this.take(this.ready.jobs);
@@ -114,49 +122,43 @@ export class Maker {
     return list.find(({id}) => id === this.chosen[kind]) || list.find(({id, usable}) => usable && id === used) || list[0];
   }
 
-  /** The choice of a model, always the first row: what is here, what can be fetched, and the way to more. */
-  modelRow(body, list, model) {
-    const {kind} = this, again = () => this.draw(body), task = TASKS[kind] || "music", select = el("select", {ariaLabel: t("project.make.model")});
-    const option = ({id, name, usable, online, download}) => new Option([name, !usable && (online ? t("project.make.key") : t("clips.model.absent", {size: size(download)}))].filter(Boolean).join(" · "), id);
-    if (kind === "music") {
-      const songs = this.songs || [], now = songs.findIndex(({current}) => current);
-      if (now < 0) select.append(new Option(songs.length ? t("project.make.choose") : t("project.make.absent"), ""));
-      select.append(...songs.map(({name}, i) => new Option(name, String(i))));
-      select.value = now < 0 ? "" : String(now);
-    } else {
-      // The pictures' models are many and all of this computer: what is ready stands apart.
-      const local = list.filter(({online}) => !online), parts = (kind === "picture" ? [["here", local.filter(({usable}) => usable)], ["fetch", local.filter(({usable}) => !usable)]]
-        : [["here", local], ["online", list.filter(({online}) => online)]]).filter(([, models]) => models.length);
-      if (kind === "video" && list[0]?.online) parts.reverse();
-      if (parts.length > 1) for (const [name, models] of parts) { const part = el("optgroup", {label: t(name === "fetch" ? "project.make.fetch" : `clips.model.${name}`)}); part.append(...models.map(option)); select.append(part); }
-      else select.append(...list.map(option));
-      if (!list.length) select.append(new Option(t("project.make.absent"), ""));
-      select.value = model?.id || "";
-    }
-    if (DESKTOP) select.append(new Option(t("project.make.more"), ADD));
-    select.disabled = select.options.length < 2 && !select.value;
-    select.onchange = async () => {
-      const {value} = select;
-      if (value === ADD) { this.keep(); again(); location.assign(`/__desktop/setup?task=${task}`); return; }
-      if (kind !== "music") { this.chosen[kind] = value; this.keep(); again(); return; }
-      again();
+  /** The models as the window shows them: what is ready, what is recommended or online, and the rest. */
+  listed(kind) {
+    return this.models(kind).map((model) => {
+      const {usable, online, recommended, download} = model;
+      return {...model, group: kind === "speech" || kind === "sound" ? "" : online ? t("clips.model.online") : usable ? t("clips.model.here") : recommended && (kind === "picture" || !this.overview.slow_video) ? t("pictures.recommended") : t("project.make.fetch"),
+        state: usable ? "" : online ? t("project.make.key") : size(download)};
+    });
+  }
+  /** The desktop app's model library. */
+  library(kind) { this.keep(); location.assign(`/__desktop/setup?task=${TASKS[kind] || "music"}`); }
+
+  /** The choice of a model, always the first row; it opens the window with all of them. */
+  modelRow(body, model) {
+    const {kind, editor} = this, music = kind === "music", songs = this.songs || [], now = songs.findIndex(({current}) => current);
+    const list = music ? songs.map(({name}, i) => ({id: String(i), name, usable: true, group: ""})) : this.listed(kind), name = music ? songs[now]?.name : model?.name;
+    const button = el("button", {type: "button", className: "project-model-now", disabled: !list.length && !DESKTOP, onclick: async () => {
+      const id = await chooseModel({root: editor.root, title: t(`project.models.${kind}`), list, current: music ? String(now) : model?.id, language, more: DESKTOP ? () => this.library(kind) : null});
+      if (id === null) return;
+      if (!music) { this.chosen[kind] = id; this.keep(); this.draw(body); this.follow(body); return; }
+      if (songs[id].current) return;
       // Another music model starts the service anew, and what is being made would be lost.
-      if ([...this.jobs.values()].some(({state}) => state !== "failed")) { this.editor.fail(new Error(t("project.make.busy"))); return; }
+      if ([...this.jobs.values()].some(({state}) => state !== "failed")) { editor.fail(new Error(t("project.make.busy"))); return; }
       this.keep();
-      try { await this.songs[Number(value)]?.use(); } catch (error) { this.editor.fail(error); }
-    };
-    return el("label", {className: "project-pick"}, el("span", {textContent: t("project.make.model")}), select);
+      try { await songs[id].use(); } catch (error) { editor.fail(error); }
+    }}, el("small", {textContent: t("project.make.model")}), el("b", {textContent: name || t(list.length ? "project.make.choose" : "project.make.absent"), dir: "auto"}));
+    return button;
   }
 
   /** What stands between a model and its use: a download, a key, or a model of its kind at all. */
   missing(body, model) {
     const {kind, editor} = this, box = el("div", {className: "project-missing"}), hint = el("p", {className: "hint"}), wide = (text, onclick, primary) => el("button", {type: "button", className: primary ? "primary" : "project-add", textContent: text, onclick});
     this.loading = null;
-    if (kind === "music") { box.append(el("p", {className: "hint", textContent: serverText(this.ready.music.reason)})); return box; }
+    if (kind === "music") { hint.textContent = serverText(this.ready.music.reason); box.append(hint); return box; }
     if (!model) {
       const drawn = kind === "picture" || kind === "video";
       hint.textContent = drawn && this.overview?.reason ? serverText(this.overview.reason) : [t(`project.make.none.${kind}`), !DESKTOP && !drawn && t("settings.setup.elsewhere")].filter(Boolean).join(" ");
-      box.append(hint, ...DESKTOP ? [wide(t("project.make.library"), () => { this.keep(); location.assign(`/__desktop/setup?task=${TASKS[kind]}`); })] : []);
+      box.append(hint, ...DESKTOP ? [wide(t("project.make.library"), () => this.library(kind))] : []);
       return box;
     }
     if (model.online) {
@@ -186,31 +188,71 @@ export class Maker {
     return box;
   }
 
+  /** The pictures of this project a video can begin with. */
+  pictures() {
+    const {project} = this.editor, found = new Map();
+    for (const file of this.files || []) if (file.kind === "image") found.set(file.url, {value: file.url, name: file.name, url: file.url});
+    for (const {id, source} of project.clips) if (source.kind === "image" && !found.has(source.url)) found.set(source.url, {value: `clip:${id}`, name: source.name, url: source.url});
+    return [...found.values()];
+  }
+
+  /** One part of the storyboard: its words, and what belongs to this clip alone. */
+  part(part, i, {model, again, count, seen}) {
+    const {kind} = this, parts = this.parts[kind], node = el("div", {className: "project-part"}), tools = el("div", {className: "project-part-tools"});
+    const words = el("textarea", {rows: kind === "speech" ? 2 : 3, value: part.text || "", placeholder: t(`project.make.words.${kind}`), ariaLabel: `${t(`project.make.${kind}`)} ${i + 1}`, dir: "auto"});
+    words.oninput = () => { part.text = words.value; this.keep(); count(); };
+    words.onkeydown = (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); this.go?.click(); } };
+    // A storyboard that is pasted becomes as many parts as it has paragraphs.
+    words.onpaste = (event) => {
+      const found = kind === "music" ? [] : partsOf(event.clipboardData.getData("text").replace(/\r/g, ""));
+      if (found.length < 2 || words.value.trim()) return;
+      event.preventDefault();
+      parts.splice(i, 1, ...found.map((text, n) => ({...part, text, ...n && kind === "video" && part.from ? {from: "prev"} : {}})));
+      this.keep(); again();
+    };
+    const pick = (name, list, value, on) => tools.append(el("select", {title: name, ariaLabel: name, onchange: (event) => { on(event.target.value); this.keep(); }}, ...list.map(([id, text]) => new Option(text, id, false, String(id) === String(value)))));
+    const voices = kind === "speech" && model.fields?.voice_id?.values || [];
+    if (voices.length > 1) pick(t("project.make.voice"), [["", t("project.make.voice.fits")], ...voices.map((voice) => [voice, voice])], voices.includes(part.voice) ? part.voice : "", (voice) => { part.voice = voice; });
+    const lengths = this.lengths(model);
+    if (lengths.length > 1) { part.seconds = this.near(lengths, part.seconds || model.seconds || 5); pick(t("project.make.length"), lengths.map((one) => [one, t("project.make.seconds", {seconds: one})]), part.seconds, (value) => { part.seconds = Number(value); }); }
+    if (kind === "video") {
+      const pictures = this.pictures(), from = [["", t("project.make.from.words")], ...i ? [["prev", t("project.make.from.prev")]] : [], ...seen ? [["here", t("project.make.from.here")]] : [], ...pictures.map(({value, name}) => [value, t("project.make.from.picture", {name})])];
+      if (!from.some(([value]) => value === (part.from || ""))) part.from = "";
+      if (from.length > 1) pick(t("project.make.from"), from, part.from || "", (value) => { part.from = value; again(); });
+      const shown = pictures.find(({value}) => value === part.from);
+      if (shown) tools.prepend(el("img", {src: shown.url, alt: ""}));
+    }
+    if (parts.length > 1) { node.append(el("small", {className: "project-part-number", textContent: String(i + 1)})); tools.append(el("button", {type: "button", className: "project-part-less", title: t("project.make.part.less"), ariaLabel: t("project.make.part.less"), textContent: "×", onclick: () => { parts.splice(i, 1); this.keep(); again(); }})); }
+    node.append(words);
+    if (tools.children.length) node.append(tools);
+    return node;
+  }
+
+  /** How long a clip of a model can be. */
+  lengths(model, kind = this.kind) {
+    if (kind === "video") return model?.lengths || (model?.seconds ? [model.seconds] : []);
+    return kind === "sound" ? LENGTHS.filter((one) => one <= Math.min(120, model?.fields?.duration_sec?.max || 30)) : [];
+  }
+  near(lengths, wanted) { return lengths.reduce((best, one) => Math.abs(one - wanted) < Math.abs(best - wanted) ? one : best, lengths[0]); }
+
   draw(body) {
-    const {editor, kind} = this, {panel} = editor, again = () => { this.draw(body); this.follow(body); }, list = this.models(), model = this.model(), possible = kind === "music" ? this.ready.music.ready : Boolean(model?.usable);
+    const {editor, kind} = this, {panel} = editor, again = () => { this.draw(body); this.follow(body); }, model = this.model(), music = kind === "music", possible = music ? this.ready.music.ready : Boolean(model?.usable);
     const kinds = el("div", {className: "segment small project-makes", role: "group", ariaLabel: t("project.tab.make")});
     for (const name of KINDS) kinds.append(el("button", {type: "button", ariaPressed: name === kind, textContent: t(`project.make.${name}`), onclick: () => { this.kind = name; this.keep(); again(); }}));
-    const chooser = this.modelRow(body, list, model);
-    if (!possible) { this.list = null; body.replaceChildren(kinds, chooser, this.missing(body, model)); return; }
+    const chooser = this.modelRow(body, model);
+    if (!possible) { this.list = this.go = null; body.replaceChildren(kinds, chooser, this.missing(body, model)); return; }
     this.loading = null;
-    const words = el("textarea", {rows: 5, value: this.words[kind] || "", placeholder: t(`project.make.words.${kind}`), ariaLabel: t(`project.make.${kind}`), dir: "auto"}), go = el("button", {type: "button", className: "primary"});
-    const count = () => { const parts = kind === "music" ? 1 : partsOf(words.value).length; go.textContent = parts > 1 ? t("project.make.go.many", {count: parts}) : t("project.make.go"); go.disabled = !words.value.trim(); };
-    words.oninput = () => { this.words[kind] = words.value; this.keep(); count(); };
-    words.onkeydown = (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !go.disabled) { event.preventDefault(); go.click(); } };
-    count();
-    const pick = (name, list, value, on) => { const select = el("select", {onchange: () => on(select.value)}, ...list.map(([id, text]) => new Option(text, id, false, id === value))); return el("label", {className: "project-pick"}, el("span", {textContent: name}), select); };
-    const rows = [];
-    const voices = model?.fields?.voice_id?.values, voiceKey = `voice ${model?.id}`;
-    if (kind === "speech" && voices?.length > 1) rows.push(pick(t("project.make.voice"), [["", t("project.make.voice.fits")], ...voices.map((voice) => [voice, voice])], this.chosen[voiceKey] || "", (voice) => { this.chosen[voiceKey] = voice; }));
-    let seconds = this.chosen[`${kind} seconds`] || {sound: 5, music: 60}[kind];
-    const lengths = kind === "video" ? model.lengths || (model.seconds ? [model.seconds] : []) : [];
-    if (lengths.length > 1) { seconds = lengths.includes(seconds) ? seconds : model.seconds; rows.push(pick(t("project.make.length"), lengths.map((one) => [one, t("project.make.seconds", {seconds: one})]), seconds, (value) => { this.chosen["video seconds"] = seconds = Number(value); })); }
-    if (kind === "sound" || kind === "music") {
-      const most = kind === "music" ? 300 : Math.min(120, model.fields.duration_sec?.max || 30);
-      rows.push(panel.slider(t("project.make.length"), Math.min(seconds, most), {min: kind === "music" ? 10 : 1, max: most, step: 1, shown: (v) => t("project.make.seconds", {seconds: v}), on: (value) => { this.chosen[`${kind} seconds`] = seconds = value; }}));
-    }
+    if (kind === "video" && !this.files) this.ask("files").then(({files}) => { this.files = files; if (body.isConnected && this.kind === kind && !body.contains(document.activeElement)) again(); }, () => {});
+    const parts = this.parts[kind] = this.parts[kind]?.length ? this.parts[kind] : [{}], go = this.go = el("button", {type: "button", className: "primary"});
+    const written = () => parts.filter(({text}) => text?.trim());
+    const count = () => { const {length} = written(); go.textContent = length > 1 ? t("project.make.go.many", {count: length}) : t("project.make.go"); go.disabled = !length; };
     const {time} = editor.playback, seen = kind === "video" && editor.project.clips.some((clip) => trackOf(editor.project, clip.track).kind === "picture" && clip.source.kind !== "pending" && clip.start <= time + RATE / 4 && endOf(clip) >= time - RATE / 4);
-    const goesOn = seen && el("label", {className: "check"}, el("input", {type: "checkbox", checked: Boolean(this.chosen.goesOn), onchange: (event) => { this.chosen.goesOn = event.target.checked; }}), el("span", {textContent: t("project.make.goes_on")}));
+    const board = el("div", {className: "project-parts"}, ...parts.map((part, i) => this.part(part, i, {model, again, count, seen})));
+    // The next part goes on as the last one was set.
+    const add = music ? null : el("button", {type: "button", className: "project-part-more", textContent: t("project.make.part.more"), onclick: () => { const {text, ...same} = parts.at(-1); parts.push({...same, ...same.from && {from: "prev"}}); this.keep(); again(); body.querySelector(".project-part:last-child textarea").focus(); }});
+    let seconds = this.chosen["music seconds"] || 60;
+    const length = music ? panel.slider(t("project.make.length"), seconds, {min: 10, max: 300, step: 1, shown: (v) => t("project.make.seconds", {seconds: v}), on: (value) => { this.chosen["music seconds"] = seconds = value; }}) : null;
+    count();
     const underway = el("div", {className: "project-items"});
     this.list = () => {
       if (!underway.isConnected) return;
@@ -221,20 +263,25 @@ export class Maker {
       }));
     };
     go.onclick = async () => {
-      const parts = kind === "music" ? [words.value.trim()] : partsOf(words.value), at = editor.playback.time / RATE;
-      const said = {kind, ...model && kind !== "music" && {model: model.id}, ...voices && this.chosen[voiceKey] && {voice: this.chosen[voiceKey]}, ...seconds && {seconds}};
+      const wanted = written(), at = editor.playback.time / RATE;
       go.disabled = true;
       try {
-        // Each part of a film goes on from the last picture of the one before, if that is wanted.
-        const clips = await this.order({items: parts.map((text, i) => ({...said, text, ...!i && {start: at}, ...goesOn && this.chosen.goesOn && {as: `part${i}`, from: i ? `$part${i - 1}` : at}}))});
-        this.words[kind] = words.value = "";
+        const clips = await this.order({items: wanted.map(({text, voice, seconds: long, from}, i) => {
+          const begins = from === "here" ? at : from === "prev" ? i ? `$part${i - 1}` : undefined : from || undefined;
+          return {kind, text: text.trim(), ...!music && {model: model.id}, ...kind === "speech" && voice && {voice}, ...music ? {seconds} : long && kind !== "speech" && kind !== "picture" && {seconds: long},
+            ...kind === "video" && {as: `part${i}`, ...begins !== undefined && {from: begins}}, ...!i && {start: at}};
+        })});
+        this.parts[kind] = [{...parts[0], text: "", ...parts[0].from && {from: ""}}];
         this.keep();
         editor.select(new Set(clips.slice(0, 1)));
+        editor.sheet(null);
+        if (body.isConnected && this.kind === kind) again();
       } catch (error) { editor.fail(error); }
       count();
     };
-    const online = kind === "music" ? this.ready.music.online : model.online;
-    body.replaceChildren(kinds, chooser, words, ...rows, ...goesOn ? [goesOn] : [], go, el("p", {className: "hint", textContent: [online && t("project.make.online"), kind !== "music" && t("project.make.parts"), !DESKTOP && (kind === "speech" || kind === "sound") && list.length < 2 && t("settings.setup.elsewhere")].filter(Boolean).join(" ")}), underway);
+    const online = music ? this.ready.music.online : model.online;
+    const hint = [online && t("project.make.online"), !DESKTOP && (kind === "speech" || kind === "sound") && this.models().length < 2 && t("settings.setup.elsewhere")].filter(Boolean).join(" ");
+    body.replaceChildren(...[kinds, chooser, board, add, length, go, hint && el("p", {className: "hint", textContent: hint}), underway].filter(Boolean));
     this.list();
   }
 
@@ -246,14 +293,25 @@ export class Maker {
     const words = el("textarea", {rows: 3, value: made.text, ariaLabel: t(`project.make.${made.kind}`), dir: "auto", disabled: active}), out = [words];
     if (state) out.push(el("p", {className: `hint${state === "failed" ? " project-fault" : ""}`, role: "status", textContent: this.stateText(clip)}));
     const run = (act) => async () => { document.activeElement?.blur(); try { await act(); } catch (error) { editor.fail(error); } };
+    // Another model can be asked for the same words.
+    const {kind} = made, able = kind === "music" || !this.ready ? [] : this.listed(kind).filter(({usable}) => usable), asked = this.redo.get(clip.id) || made.model, model = able.find(({id}) => id === asked);
+    if (!this.ready && kind !== "music") this.load().then(() => { if (editor.selected.has(clip.id)) panel.facts(); }, () => {});
+    if (!active && able.length > 1) out.push(el("button", {type: "button", className: "project-model-now", onclick: async () => {
+      const id = await chooseModel({root: editor.root, title: t(`project.models.${kind}`), list: able, current: asked, language});
+      if (id) { this.redo.set(clip.id, id); panel.facts(); }
+    }}, el("small", {textContent: t("project.make.model")}), el("b", {textContent: model?.name || t("project.make.choose"), dir: "auto"})));
+    const other = model && model.id !== made.model, lengths = this.lengths(model, kind);
+    const again = {clip: clip.id, ...other && {model: model.id, ...made.seconds && kind !== "picture" && {seconds: lengths.length ? this.near(lengths, made.seconds) : null}}};
+    if (model?.online) out.push(el("p", {className: "hint", textContent: t("project.make.online")}));
     out.push(el("div", {className: "project-row"}, active ? panel.act(t("project.make.stop"), run(() => this.cancel(clip)))
-      : panel.act(t(state ? "project.make.retry" : "project.make.again"), run(() => this.order({clip: clip.id, text: words.value.trim() || made.text})))));
-    const tries = this.files?.filter(({group}) => group === clip.source.group) || [];
+      : panel.act(t(state ? "project.make.retry" : "project.make.again"), run(() => this.order({...again, text: words.value.trim() || made.text})))));
     if (!this.files) this.ask("files").then(({files}) => { this.files = files; if (editor.selected.has(clip.id)) panel.facts(); }, () => {});
-    if (tries.length > 1) out.push(panel.choice(t("project.make.tries"), tries.findIndex(({url, id}) => clip.source.url ? url === clip.source.url : id && id === clip.source.id), tries.map((_, i) => [i, String(i + 1)]), (i) => {
-      const {name, ...source} = tries[i];
-      editor.commit(swap(editor.project, clip.id, {...source, name}), t("project.note.try"));
-    }));
+    const tries = this.files?.filter(({group}) => group === clip.source.group) || [];
+    if (tries.length > 1) out.push(el("div", {className: "project-tries", role: "group", ariaLabel: t("project.make.tries")}, ...tries.map((source, i) => {
+      const {name, ...rest} = source, now = clip.source.url ? source.url === clip.source.url : source.id && source.id === clip.source.id;
+      const use = el("button", {type: "button", ariaPressed: Boolean(now), title: `${t("project.make.tries")} ${i + 1}`, onclick: () => { if (!now) editor.commit(swap(editor.project, clip.id, {...rest, name}), t("project.note.try")); }}, panel.small(source), el("small", {textContent: String(i + 1)}));
+      return el("div", {}, use, source.url && source.kind === "audio" ? panel.hear(source) : null);
+    })));
     return panel.group(t(`project.make.${made.kind}`), ...out);
   }
 

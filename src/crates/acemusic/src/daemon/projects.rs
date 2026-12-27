@@ -160,7 +160,8 @@ fn list(root: &Path) -> Value {
             Some(
                 json!({"id": id, "revision": saved["revision"], "updated": saved["updated"],
                 "name": project["name"], "width": project["width"], "height": project["height"],
-                "length": clips.iter().filter_map(end).max().unwrap_or(0), "clips": clips.len()}),
+                "length": clips.iter().filter_map(end).max().unwrap_or(0), "clips": clips.len(),
+                "face": face(clips)}),
             )
         })
         .collect();
@@ -169,6 +170,24 @@ fn list(root: &Path) -> Value {
         at(b).total_cmp(&at(a))
     });
     json!({ "projects": found })
+}
+
+/// What a project is known by in the list: its first picture, else a theme or a song in it.
+fn face(clips: &[Value]) -> Value {
+    let first = |kind: &str| {
+        clips
+            .iter()
+            .filter(|clip| clip["source"]["kind"] == kind)
+            .min_by_key(|clip| clip["start"].as_u64())
+    };
+    ["image", "video", "theme", "song", "stem"]
+        .into_iter()
+        .find_map(first)
+        .map(|clip| {
+            let source = &clip["source"];
+            json!({"kind": source["kind"], "id": source["id"], "url": source["url"]})
+        })
+        .unwrap_or(Value::Null)
 }
 
 fn create(root: &Path, data: &Value) -> Result<Value> {

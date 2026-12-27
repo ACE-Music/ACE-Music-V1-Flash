@@ -3,7 +3,7 @@
 import {serverText, t} from "/i18n.js";
 import {KINDS, RATE, SHAPES, clipOf, lengthOf, onTrack, trackOf} from "/project-edit.js";
 import {STYLES} from "/project-text.js";
-import {clock} from "/project-lanes.js";
+import {clock, hueOf} from "/project-lanes.js";
 import {THEMES} from "/visuals-themes.js";
 
 const PATHS = {
@@ -14,6 +14,9 @@ const PATHS = {
   minus: '<path d="M3.5 8h9"/>', plus: '<path d="M8 3.5v9M3.5 8h9"/>', fit: '<path d="M2.5 4v8M13.5 4v8M4.5 8h7M6 6.3 4.5 8 6 9.7M10 6.3 11.5 8 10 9.7"/>',
   eye: '<path d="M1.8 8S4 4 8 4s6.2 4 6.2 4S12 12 8 12 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.7"/>', closed: '<path d="M2 6.5C3.3 8.6 5.4 10 8 10s4.7-1.4 6-3.5M4 9l-1 1.7M8 10v2M12 9l1 1.7"/>',
   lock: '<rect x="4" y="7.2" width="8" height="5.8" rx="1.5"/><path d="M5.6 7V5.2a2.4 2.4 0 0 1 4.8 0V7"/>', close: '<path d="m4 4 8 8M12 4l-8 8"/>',
+  down: '<path d="m3.5 6 4.5 4.5L12.5 6"/>', make: '<path d="M8 2.2l1.5 4.3L13.8 8l-4.3 1.5L8 13.8 6.5 9.5 2.2 8l4.3-1.5z"/>', songs: '<path d="M6 12V3.8l7-1.4v8.2"/><circle cx="4.3" cy="12" r="1.8"/><circle cx="11.3" cy="10.6" r="1.8"/>',
+  files: '<path d="M2 4.2h4l1.4 1.6H14v7H2z"/>', text: '<path d="M3 5V3.2h10V5M8 3.2v9.6M6.2 12.8h3.6"/>', themes: '<rect x="2.2" y="3" width="11.6" height="10" rx="2"/><path d="m2.6 11.2 3.3-3.4 2.5 2.5 2-2 3 3"/>',
+  facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
   left: '<path d="M3 4h10M3 8h6M3 12h8"/>', center: '<path d="M3 4h10M5 8h6M4 12h8"/>', right: '<path d="M3 4h10M7 8h6M5 12h8"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
@@ -45,9 +48,38 @@ export class Panel {
 
   shelf() {
     const {shelf} = this.editor, tabs = el("div", {className: "project-tabs", role: "tablist"}), body = this.body = el("div", {className: "project-list"});
-    for (const name of TABS) tabs.append(el("button", {type: "button", role: "tab", ariaSelected: name === this.tab, textContent: t(`project.tab.${name}`), onclick: () => { this.tab = name; this.shelf(); }}));
+    for (const name of TABS) tabs.append(el("button", {type: "button", role: "tab", ariaSelected: name === this.tab, textContent: t(`project.tab.${name}`), onclick: () => this.show(name)}));
     shelf.replaceChildren(tabs, body);
     this[`${this.tab}Tab`](body);
+  }
+
+  show(name) { this.tab = name; this.shelf(); }
+
+  /** A small picture of a source: the frame of a video moves while the pointer is on it. */
+  small(source) {
+    if (source.kind === "image") return el("img", {src: source.url, alt: "", loading: "lazy"});
+    if (source.kind !== "video") return el("i", {className: "swatch", style: `--hue:${hueOf({source})}`});
+    const video = el("video", {src: `${source.url}#t=0.1`, muted: true, loop: true, playsInline: true, preload: "metadata", tabIndex: -1});
+    video.onpointerenter = () => { video.play().catch(() => {}); };
+    video.onpointerleave = () => { video.pause(); video.currentTime = 0.1; };
+    return video;
+  }
+  /** Hear a sound before it is on the timeline. One plays at a time. */
+  hear(source) {
+    const button = el("button", {type: "button", className: "project-hear", title: t("studio.play"), ariaLabel: `${t("studio.play")}: ${source.name || ""}`, innerHTML: icon("play")});
+    button.onclick = (event) => {
+      event.stopPropagation();
+      const was = this.heard;
+      was?.audio.pause();
+      if (was?.button === button) return;
+      const audio = new Audio(source.url), end = () => { button.innerHTML = icon("play"); if (this.heard?.audio === audio) this.heard = null; };
+      this.editor.pause();
+      audio.onpause = audio.onended = end;
+      audio.onplay = () => { button.innerHTML = icon("pause"); };
+      this.heard = {audio, button};
+      audio.play().catch((error) => { end(); this.editor.fail(error); });
+    };
+    return button;
   }
 
   makeTab(body) { this.editor.maker.tab(body); }
@@ -68,6 +100,7 @@ export class Panel {
       else if (source.kind === "file") await editor.addMedia(source.file, options);
       else if (source.kind === "text") editor.add({kind: "text", text: t("project.text.new"), style: source.style}, {...source.style === "title" ? {} : {y: 0.34}, ...options});
       else editor.add(source, options);
+      editor.sheet(null);
     } catch (error) { editor.fail(error); }
   }
 
@@ -93,8 +126,8 @@ export class Panel {
   async filesTab(body) {
     const {editor} = this, seen = new Map(), list = el("div", {className: "project-items"});
     const show = () => {
-      list.replaceChildren(...[...seen.values()].reverse().map((source) => this.item({title: source.name || t(`project.kind.${source.kind}`), detail: source.length ? clock(source.length, 0) : t(`project.kind.${source.kind}`), source: {kind: "file", file: source}, className: "with-cover",
-        picture: source.kind === "image" ? el("img", {src: source.url, alt: "", loading: "lazy"}) : el("i", {className: "swatch", style: `--hue:${source.kind === "video" ? "#ff9d6b" : "#c79bff"}`})})));
+      list.replaceChildren(...[...seen.values()].reverse().map((source) => el("div", {className: "project-file"}, this.item({title: source.name || t(`project.kind.${source.kind}`), detail: source.length ? clock(source.length, 0) : t(`project.kind.${source.kind}`), source: {kind: "file", file: source}, className: "with-cover",
+        picture: this.small(source)}), source.kind === "audio" ? this.hear(source) : null)));
     };
     for (const {source} of editor.project.clips) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
     body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}), list);
@@ -133,6 +166,7 @@ export class Panel {
 
   facts() {
     const {editor} = this, {facts, project, selected} = editor;
+    editor.docked();
     if (this.sliding || !project) return;                       // the slider in hand is not replaced
     if (facts.contains(document.activeElement) && document.activeElement.matches("textarea")) return;
     const clips = [...selected].map((id) => clipOf(project, id)).filter(Boolean), track = editor.track && trackOf(project, editor.track);
@@ -145,7 +179,7 @@ export class Panel {
       this.choice(t("project.fps"), project.fps, [24, 30, 60].map((fps) => [fps, String(fps)]), (fps) => editor.commit({...project, fps}, t("project.note.shape")))),
     this.group(t("project.mix"), this.volume(t("project.volume.all"), project.volume, (volume) => editor.commit({...editor.project, volume}, t("project.note.track"), "master"))),
     this.group(t("project.tracks"), el("div", {className: "project-row"}, ...KINDS.map((kind) => this.act(t(`project.track.add.${kind}`), () => editor.addTrack(kind))))),
-    el("p", {className: "hint", textContent: t("project.keys")})];
+    el("details", {className: "project-keys"}, el("summary", {textContent: t("project.keys.title")}), el("dl", {}, ...t("project.keys").split("\n").flatMap((line) => { const [key, act] = line.split("|"); return [el("dt", {textContent: key}), el("dd", {textContent: act})]; })))];
   }
 
   trackFacts(track) {

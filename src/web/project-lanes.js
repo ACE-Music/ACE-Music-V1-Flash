@@ -5,7 +5,7 @@ import {RATE, catchOn, clipOf, edges, endOf, lengthOf, move, onTrack, setClips, 
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
-const HEIGHTS = {text: 34, picture: 58, sound: 54};
+export const HEIGHTS = {text: 34, picture: 58, sound: 54};
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8"};
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
@@ -59,7 +59,7 @@ export class Lanes {
   mark(time) { this.head.style.transform = `translateX(${this.side + this.x(time)}px)`; }
   aim(time) { this.line.hidden = time === null; if (time !== null) this.line.style.transform = `translateX(${this.side + this.x(time)}px)`; }
 
-  draw() { this.wanted ||= requestAnimationFrame(() => { this.wanted = 0; if (this.root.isConnected) this.paint(); }); }
+  draw() { if (this.closed) return; this.wanted ||= requestAnimationFrame(() => { this.wanted = 0; if (this.root.isConnected) this.paint(); }); }
 
   paint() {
     const {project, selected, time, loop} = this.state(), {side, width} = this, from = this.root.scrollLeft, to = from + width;
@@ -273,5 +273,6 @@ export class Lanes {
     this.act.change(move(project, ids, by, {lead: id}), true);
   }
 
-  close() { this.watch.disconnect(); cancelAnimationFrame(this.wanted); }
+  /** What arrives later, a picture or a scroll, draws nothing any more. */
+  close() { this.closed = true; this.watch.disconnect(); cancelAnimationFrame(this.wanted); }
 }
