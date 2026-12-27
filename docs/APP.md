@@ -269,6 +269,16 @@ Two buttons under **Edit this song** compare them once the new song is current:
 
 The [CLI guide](CLI.md) lists the limits.
 
+## Remix a song
+
+**Remix**, under **More** in **Current song**, makes a song again in another style. The song goes into **Reference song** with its score, and its words fill the lyrics if that field is empty. Write the new style in the description and press **Generate**.
+
+- **Speed** plays the song from 50% to 150% of its own tempo. Beside the slider are the tempo read from the score and the new one.
+- **Keep** is the melody and chords, or the melody only, which leaves the chords to the model.
+- **Follow my description word for word** is on for a remix. Without it, the model writes its own version of the description, which can drift to another style.
+
+The [CLI guide](CLI.md#remixes) has more on what to expect.
+
 ## The score
 
 Read, edit and export the melody and chords of a song, and make a new song from your changes.

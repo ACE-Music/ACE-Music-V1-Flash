@@ -278,6 +278,28 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover` には、オーディオファイルかライブラリ内の曲を指定します。カバー曲の長さは元の曲と同じで、歌詞を指定しなければ元の歌詞を使います。SheetSage2 のセットアップ方法は [COVER.md](COVER.md) に記載されています。
 
+<a id="remixes"></a>
+
+## リミックス
+
+`remix` は曲を別のスタイルで作り直します。歌詞と楽譜（メロディとコード）を残し、それ以外を説明文から作ります。
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm` で新しいテンポを指定します。メロディは元に最も近い速さを保ちます。74 BPM の曲を 174 BPM の drum and bass にすると、メロディは 2 倍以上の速さではなく 87 で歌われます。長さはテンポに合わせて変わります。
+- `--speed` は元の曲に対する速さの倍率です（0.5〜2）。`--bpm` とは併用できません。`--speed 1.2` で 20% 速くなります。
+- `--melody-only` はコードを外し、モデルに選ばせます。元の曲からさらに離れます。
+- 説明文はそのまま使われます。ドラム、ベース、主役の楽器と、不要なものを書いてください。スタイルの出来は、モデルがそれをどれだけ知っているかによります。
+- `--lyrics-file` で別の歌詞を渡せます。アップロードした曲には最初は歌詞がありません。ここか `acemusic edit` で追加しないと、リミックスは歌詞なしで作られます。
+- 楽譜のない曲には、カバーと同じく SheetSage2 が必要です。リミックスには Flash が必要です。
+
+RTX 3090 では、モデルを読み込んだ状態で 60 秒の曲のリミックスに 14〜22 秒かかりました。
+
+スタイルを保ったまま音だけを変えるには、`rerender --strength` を使います。
+
 <a id="stems"></a>
 
 ## ステム

@@ -41,6 +41,7 @@ Commands:
   resume      Resume a paused song
   retake      Keep a prefix and regenerate the rest
   replace     Write part of a finished song again, insert music or cut a part out
+  remix       Make a song again in another style, with its melody and words
   encode      Encode an uploaded song so it can be retaken or rendered again
   rerender    Make a finished song's audio again from its music tokens
   export      Save a song's audio
@@ -827,6 +828,35 @@ Options:
   -h, --help                         Print help
 
 Give all of the song's lyrics with --lyrics or --lyrics-file, with the section's words changed. The song outside the section keeps its audio, except for up to 0.64 seconds next to each join.
+```
+
+## remix
+
+```text
+Make a song again in another style, with its melody and words
+
+Usage: acemusic remix [OPTIONS] <song> <description>
+
+Arguments:
+  <song>         Song ID, unique ID prefix or exact title
+  <description>  The new style; the song follows it word for word
+
+Options:
+      --json                         Print one JSON result
+  -q, --quiet                        Suppress progress on stderr
+      --lyrics <lyrics>              Lyrics text
+      --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
+      --score-output <score-output>  Score file; defaults to the audio filename with a score extension
+      --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
+  -o, --output <output>              Audio file; '-' writes binary stdout
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
+      --bpm <bpm>                    New tempo, 30 to 300; the melody keeps the nearest pace
+      --speed <speed>                How many times faster the song plays, 0.5 to 2; 1.2 is 20% faster
+      --melody-only                  Keep the melody and let the model choose the chords
+      --seed <seed>                  Sampling seed
+  -h, --help                         Print help
+
+The song's score is what stays: its melody and, without --melody-only, its chords. A song without a score needs SheetSage2 (`acemusic sheetsage2`). Name instruments, drums and bass in the description, and what should be gone.
 ```
 
 ## encode

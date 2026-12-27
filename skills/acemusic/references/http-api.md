@@ -65,6 +65,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `abc` | `true`: write a score before the music |
 | `music` | `false`: score only |
 | `score` | ABC input for Flash or YuE2. Flash also uses its tempo, key and metre in the plan |
+| `score_bpm`, `score_speed`, `score_chords` | For a remix on Flash: a new tempo for `score`, 30 to 300, or how many times faster it plays, 0.5 to 2 (`duration` is then the original length and changes with it). `score_bpm` keeps the melody at the nearest pace, half or double, so a higher number can slow it down; `false` takes its chord names out |
 | `score_octaves` | −2 to 2: moves the vocal line of `score` by octaves before following it |
 | `score_semitones` | −12 to 12: moves the whole `score` to another key before following it |
 | `reference_id` | ACE-Step 1.5 only. Full ID of a completed library recording with audio |

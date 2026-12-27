@@ -237,7 +237,7 @@ def validate_options(values: dict) -> dict:
         # the vocal line by whole octaves (up one to have a man's song sung by a woman). The
         # moved score is what is kept with the song, so the shifts themselves are not stored
         # and a retake does not move it again.
-        from .cover.transpose import shift_vocal, transpose
+        from .cover.transpose import melody_only, retime, shift_vocal, transpose
 
         for name, limit in (("score_semitones", 12), ("score_octaves", 2)):
             amount = values.get(name) or 0
@@ -245,6 +245,24 @@ def validate_options(values: dict) -> dict:
                 raise ValueError(f"{name} must be a whole number from -{limit} to {limit}")
         score = transpose(score, int(values.get("score_semitones") or 0))
         score = shift_vocal(score, int(values.get("score_octaves") or 0))
+        # A remix in another style can have its own tempo and choose its own chords. The length
+        # given with a new tempo is the original song's, and changes with it.
+        tempo, speed = (
+            None if values.get(name) in (None, "") else float(values[name]) for name in ("score_bpm", "score_speed")
+        )
+        if tempo is not None and speed is not None:
+            raise ValueError("Give score_bpm or score_speed, not both")
+        if tempo is not None or speed is not None:
+            if tempo is not None and not 30 <= tempo <= 300:
+                raise ValueError("score_bpm must be between 30 and 300")
+            if speed is not None and not 0.5 <= speed <= 2:
+                raise ValueError("score_speed must be between 0.5 and 2")
+            score, faster = retime(score, tempo, speed=speed)
+            if out["duration"] is not None:
+                out["duration"] = min(round(out["duration"] / faster, 2), out["max_duration"] or MAX_DURATION_SECONDS)
+            out["bpm"] = None
+        if values.get("score_chords", True) in (False, "false"):
+            score = melody_only(score)
         complete = completed_abc_prefix(score + "\n")
         if not complete:
             raise ValueError("The musical score needs a K: header and at least one complete bar")

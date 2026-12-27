@@ -278,6 +278,28 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover` 接受音频文件或曲库中的歌曲。翻唱歌曲与原曲时长相同；如果你没有提供歌词，也会沿用原曲歌词。SheetSage2 的设置方法见 [COVER.md](COVER.md)。
 
+<a id="remixes"></a>
+
+## 重混
+
+`remix` 用另一种风格重新制作一首歌。它保留歌词和乐谱（旋律与和弦），其余部分按你的描述重新生成：
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm` 设置新速度。旋律保持最接近原来的快慢：74 BPM 的歌改成 174 BPM 的 drum and bass 时，旋律按 87 演唱，而不是快一倍以上。时长随速度变化。
+- `--speed` 按倍数改变原曲速度，范围 0.5 到 2，不能与 `--bpm` 同用。`--speed 1.2` 表示快 20%。
+- `--melody-only` 去掉和弦，由模型自行选择，结果离原曲更远。
+- 描述会原样使用。请写明鼓、贝斯和主奏乐器，以及不要出现的东西。风格的效果取决于模型对它的熟悉程度。
+- `--lyrics-file` 为重混提供新歌词。上传的歌曲起初没有歌词，请在这里或用 `acemusic edit` 添加，否则重混不带歌词。
+- 没有乐谱的歌曲与翻唱一样需要 SheetSage2。重混需要 Flash。
+
+在 RTX 3090 上，模型已加载时，重混 60 秒的歌曲用了 14 到 22 秒。
+
+如果想保持风格、只改变声音，请使用 `rerender --strength`。
+
 <a id="stems"></a>
 
 ## 分轨

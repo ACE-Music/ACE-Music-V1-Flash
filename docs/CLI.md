@@ -256,6 +256,26 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover` takes an audio file or a song in the library. The cover has the length of the original and, unless you give lyrics, its lyrics. Setting up SheetSage2 is described in [COVER.md](COVER.md).
 
+## Remixes
+
+`remix` makes a song again in another style. It keeps the words and the score, which is the melody and the chords, and writes everything else from your description:
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm` sets a new tempo. The melody keeps the nearest pace, so a song at 74 BPM becomes drum and bass at 174 with a melody sung at 87, not at more than twice its speed. The length changes with the tempo.
+- `--speed` makes the song that many times faster than it is, 0.5 to 2, instead of `--bpm`. `--speed 1.2` is 20% faster.
+- `--melody-only` drops the chords, so the model can choose its own. The result moves further from the original.
+- The description is used word for word. Name the drums, the bass and the lead instruments, and what should be gone. How well a style comes out depends on how well the model knows it.
+- `--lyrics-file` gives the remix other words. An uploaded song has no lyrics until you add them, here or with `acemusic edit`, and without them the remix is made without words.
+- A song without a score needs SheetSage2, as covers do. Remixes need Flash.
+
+On an RTX 3090, remixes of 60-second songs took 14 to 22 seconds with the models loaded.
+
+To keep the style and only vary the sound, use `rerender --strength`.
+
 ## Stems
 
 `separate` splits a song in the library into stems with an audio.cpp separation model and keeps them with the song. [Stem separation](AUDIOCPP.md#stem-separation) lists the models and how to install them.

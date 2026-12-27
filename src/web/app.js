@@ -78,6 +78,7 @@ function error(message,retry) {
   const failed=Boolean(message)&&message===fault;
   fault="";
   if(message && unloaded(message)) serviceLost();      // which takes this back when the service answers
+  $("notice").dataset.kind="error";
   $("notice").textContent = message&&!failed ? serverText(message) : "";
   if(failed) problem(serverText(message),retry);
 }
@@ -86,6 +87,8 @@ function problem(message,retry) {
   if(message===serverText("Enter an ACE Music API key first")) { needsKey=true; enterSongKey(); return; }
   showProblem(message,retry);
 }
+// Progress and results, in the same place but not in the colour of a failure.
+function notice(message) { error(message); $("notice").dataset.kind="info"; }
 // Browsers offer the AudioWorklet that streams the audio only to https or localhost pages;
 // elsewhere the player plays from a buffer, and the page says why.
 function secureAudioNotice() { if (!window.AudioWorkletNode) error(t("player.insecure")); }
@@ -206,6 +209,8 @@ function showScoreActions() {
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
+  $("song-remix").hidden=$("song-score").hidden||!flashModel();
+  $("song-remix").disabled=$("song-score").disabled;
   // Any finished song with audio can be separated, uploads included.
   $("song-project").hidden=planOnly(active);
   $("song-studio").hidden=$("song-visuals").hidden=$("song-spin").hidden=nonMusic||planOnly(active);
@@ -1721,7 +1726,7 @@ async function importGenerationInputs(file) {
     $("form").reset();
     if(samplingDefaults&&!options.sampling) fillSampling(samplingDefaults);
     applyGenerationInputs(options);
-    error(t("inputs.imported"));
+    notice(t("inputs.imported"));
   } catch(e) { error(e.message); }
 }
 $("import-inputs").onclick=()=>$("inputs-file").click();
@@ -2142,13 +2147,23 @@ $("form").addEventListener("submit",(e)=>{
   const shift=$("reference-voice").value, amount=Number(shift.slice(1))||0;
   if(shift[0]==="o"&&amount) extra.score_octaves=amount;
   if(shift[0]==="s"&&amount) extra.score_semitones=amount;
+  // A remix: another tempo, chords of the model's choice, and the description as it is written.
+  if(flashModel()) {
+    const caption=$("form").elements.caption.value.trim();
+    const speed=Number($("reference-speed").value);
+    if(scoreTempo(reference.abc)&&speed!==100) extra.score_speed=speed/100;
+    if($("reference-chords").value==="0") extra.score_chords=false;
+    if($("reference-exact").checked&&!$("form").elements.plan_caption.value.trim()&&caption) {
+      extra.plan_caption=caption.slice(0,2048);
+    }
+  }
   if(!$("form").elements.duration.value) {
     extra.duration=onlineModel() ? Math.min(360,Math.max(30,Math.ceil(reference.seconds))) :
       lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(reference.seconds))) :
       Math.round(reference.seconds*100)/100;
     // The same bars at another tempo take another time.
     const bpm=Number($("form").elements.bpm.value), own=scoreTempo(reference.abc);
-    if(!onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
+    if(!extra.score_speed && !onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
   }
   startSong(extra);
 });
@@ -3521,26 +3536,46 @@ async function showSongScore() {
   if(!active) return;
   const id=active.id;
   $("song-score").disabled=true;
-  error(t("cover.transcribing"));
+  notice(t("cover.transcribing"));
   try {
     const result=await songScore(id,showSongScore);
     if(!result||active?.id!==id) return;
     rawABC=result.abc;
     if(result.source!=="song") scoreTranscribed=true;
     score.update(result.abc,true,false);
-    $("score-panel").open=true;
-    $("score-panel").scrollIntoView({behavior:motion.checked?"instant":"smooth",block:"start"});
-    error(t(result.source==="song"?"cover.own":"cover.ready",{took:result.transcribe_seconds}));
+    error("");
+    await coverSong();
   } catch(e) { error(e.message); }
   finally { showScoreActions(); }
 }
+async function coverSong() {
+  await setReference({id:active.id,title:active.song.title});
+  if(reference) writeNext("reference");
+}
 $("song-score").onclick=()=>{
   if(!wholeSongModel()) return showSongScore();
-  if(!active) return;
-  setReference({id:active.id,title:active.song.title});
-  $("reference").scrollIntoView({block:"nearest"});
+  if(active) coverSong();
 };
-
+// Bring Create into view with its description ready to be written.
+function writeNext(id) {
+  $(id).scrollIntoView({block:"nearest"});
+  $("form").elements.caption.focus();
+  $("form").elements.caption.select();
+}
+// "Remix" on the current song: its score becomes the reference, and the new style is written next.
+$("song-remix").onclick=async()=>{
+  if(!active) return;
+  await setReference({id:active.id,title:active.song.title});
+  if(!reference?.abc) return;
+  $("reference-exact").checked=true;
+  writeNext("reference");
+};
+function showSpeed() {
+  const bpm=scoreTempo(reference?.abc||""), speed=Number($("reference-speed").value);
+  $("reference-speed-row").hidden=!bpm;
+  $("reference-speed-text").textContent=`${speed}% · ${speed===100?"":`${Math.round(bpm)} → `}${Math.round(bpm*speed/100)} BPM`;
+}
+$("reference-speed").oninput=showSpeed;
 // The reference slot in Create: drop a library song on it.
 function showReference() {
   const slot=$("reference");
@@ -3563,7 +3598,14 @@ function showReference() {
   $("output-choice").hidden=wholeSongModel()||Boolean(reference);
   // Only a cover that follows a score can move it to another voice's register.
   $("reference-voice-row").hidden=!reference?.abc;
-  if(!reference) $("reference-voice").value="0";
+  $("reference-remix").hidden=!reference?.abc||!flashModel();
+  if(!reference) {
+    $("reference-voice").value="0";
+    $("reference-speed").value="100";
+    $("reference-chords").value="1";
+    $("reference-exact").checked=false;
+  }
+  showSpeed();
   if(reference) $("reference-name").textContent=reference.title;
   else applyStatic(slot);
   // A score can be pasted for the models that cover a score; 1.5 covers the audio itself.
@@ -3592,6 +3634,9 @@ function scoreCovers(info=lastInfo) {
 function coverable(info=lastInfo) { return info?.model==="ace-step-1.5"||scoreCovers(info); }
 // Spin asks for one song after another in words, which Flash and the online models follow.
 function spinReady() { return modelReady&&(!wholeSongModel()||onlineModel()); }
+function flashModel() {
+  return (lastInfo?.model||"flash")==="flash";
+}
 // The reference kept from the last visit, if it was chosen for this model.
 function savedReference(model,info={model}) {
   if(!scoreCovers(info)) return null;

@@ -302,7 +302,8 @@ test('ACE-Step 1.5 playback starts at the end of the first packet without a Flas
 
 test('covers use the recording on 1.5 and the score on YuE2', async () => {
   const page = context();
-  const slot = source.slice(source.indexOf('// The reference slot in Create'), source.indexOf('$("reference-clear").onclick='));
+  const slot = source.slice(source.indexOf('/** Quarter notes per minute'), source.indexOf('// Uploads have no generated plan')) +
+    source.slice(source.indexOf('function showSpeed()'), source.indexOf('$("reference-clear").onclick='));
   page.$('reference').dataset = {};
   page.$('yue2-plan').dataset = {};
   const plan = { value: 'off' };

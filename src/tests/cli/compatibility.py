@@ -466,6 +466,23 @@ class Compatibility(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertFalse(writes)
 
+    def test_remix(self):
+        result, writes = self.invoke(
+            ["remix", FIRST, " Deep house ", "--bpm", "124", "--melody-only", "--seed", "43", "-o", "song.flac", "--json"], b""
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertTrue(any(route.endswith("/score") for route, _ in writes))
+        sent = next(body for route, body in writes if route == "/api/sessions")
+        self.assertEqual((sent["caption"], sent["plan_caption"]), ("Deep house", "Deep house"))
+        self.assertEqual((sent["score_bpm"], sent["score_chords"], sent["seed"], sent["abc"]), (124, False, 43, True))
+        self.assertTrue(sent["score"])
+        self.assertGreater(sent["duration"], 0)
+        for args, message in ((["Jazz", "--bpm", "20"], b"between 30 and 300"), (["Jazz", "--speed", "3"], b"between 0.5 and 2"), ([" "], b"Describe the new style")):
+            result, writes = self.invoke(["remix", FIRST, *args], b"")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(message, result.stderr)
+            self.assertFalse(writes)
+
     def test_prompts_upload_edit_and_transcription(self):
         for args in (
             [
