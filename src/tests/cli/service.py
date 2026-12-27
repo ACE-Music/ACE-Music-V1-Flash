@@ -572,6 +572,119 @@ class NativeService(unittest.TestCase):
             self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
             self.assertEqual(reply.read(), piece * 2)
 
+    def test_a_project_is_changed_by_two_writers_and_keeps_its_files(self):
+        project = dict(version=1, name="Film 夜", width=1920, height=1080, fps=30, volume=1, clips=[],
+                       tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])
+        key = self.call("/api/projects", dict(project=project))["id"]
+        clip = lambda name, start: dict(id=name, track="p", start=start, length=48000, source=dict(kind="theme", id="x"))
+        self.assertEqual(self.call(f"/api/projects/{key}", dict(base=1, by="agent", clips=dict(a=clip("a", 0))))["revision"], 2)
+        # The page has not seen the agent's change; another clip is no conflict, the same one is.
+        self.assertEqual(self.call(f"/api/projects/{key}", dict(base=1, clips=dict(b=clip("b", 48000)))), dict(revision=3, merged=True))
+        with self.assertRaises(urllib.error.HTTPError) as late:
+            self.call(f"/api/projects/{key}", dict(base=1, clips=dict(a=None)))
+        with late.exception as reply:
+            self.assertEqual(reply.code, 409)
+            self.assertEqual(json.load(reply)["conflicts"], ["clips/a"])
+        self.assertEqual([change["by"] for change in self.call(f"/api/projects/{key}/changes?since=1")["changes"]], ["agent", "page"])
+
+        base = f"http://127.0.0.1:{self.port}/api/projects/{key}"
+        name, piece = "0a" * 16 + ".mp4", bytes(range(256)) * 1024
+        for query, body in (("at=0", piece), (f"finish={len(piece)}", b"")):
+            urllib.request.urlopen(urllib.request.Request(f"{base}/media?file={name}&{query}", body), timeout=5).close()
+        ask = lambda span: urllib.request.Request(f"{base}/media?file={name}", headers={"Range": span})
+        with urllib.request.urlopen(ask("bytes=250-259"), timeout=5) as reply:
+            self.assertEqual((reply.status, reply.headers["Content-Range"], reply.headers["Content-Length"]),
+                             (206, f"bytes 250-259/{len(piece)}", "10"))
+            self.assertEqual(reply.read(), piece[250:260])
+        with self.assertRaises(urllib.error.HTTPError) as beyond:
+            urllib.request.urlopen(ask(f"bytes={len(piece)}-"), timeout=5)
+        with beyond.exception as reply:
+            self.assertEqual(reply.code, 416)
+
+        self.stop()
+        self.start()
+        saved = self.call("/api/projects")["projects"]
+        self.assertEqual([(one["id"], one["name"], one["length"], one["clips"]) for one in saved], [(key, "Film 夜", 96000, 2)])
+        self.assertEqual((saved[0]["face"]["kind"], saved[0]["face"]["id"]), ("theme", "x"))
+        self.call(f"/api/projects/{key}/delete", {})
+        self.assertEqual(self.call("/api/projects"), {"projects": []})
+
+    @unittest.skipIf(sys.platform == "win32", "the stand-in for sd-cli is a script")
+    def test_clips_are_made_on_the_timeline(self):
+        self.with_picture_engine("flux2-klein")
+        project = dict(version=1, name="Film", width=1080, height=1920, fps=30, volume=1, clips=[],
+                       tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])
+        key = self.call("/api/projects", dict(project=project))["id"]
+        make, clips = f"/api/projects/{key}/make", lambda: {clip["id"]: clip for clip in self.call(f"/api/projects/{key}")["project"]["clips"]}
+        jobs = lambda: self.call(make)["jobs"]
+        can = self.call(make)
+        self.assertEqual(([model["id"] for model in can["picture"]], can["speech"], can["music"]["ready"]), (["flux2-klein"], [], True))
+
+        def refused(body):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(make, body)
+            with caught.exception as error:
+                return json.load(error)["error"]
+
+        self.assertIn("Install a speech model", refused(dict(kind="speech", text="Hello")))
+        self.assertIn("Unknown style", refused(dict(kind="picture", text="A ship", style="none")))
+        self.assertIn("does not belong to a picture", refused(dict(kind="picture", text="A ship", voice="alba")))
+        self.assertIn("Clip 2", refused(dict(items=[dict(kind="picture", text="A ship"), dict(kind="picture", text="")])))
+        self.assertEqual(clips(), {}, "all of a request or none of it")
+
+        # Both have their places at once, one after the other, and are filled in turn.
+        hold = self.root / "hold"
+        hold.touch()
+        made = self.call(make, dict(by="Painter", items=[dict(kind="picture", text="A ship", start=2, seconds=3), dict(kind="picture", text="A gull")]))["clips"]
+        waiting = [clips()[one] for one in made]
+        self.assertEqual([(clip["start"], clip["length"], clip["source"]["kind"]) for clip in waiting], [(96000, 144000, "pending"), (240000, 240000, "pending")])
+        self.wait(lambda: [job["state"] for job in jobs()] == ["making", "waiting"])
+        self.wait(lambda: self.drawn())
+        self.assertEqual({job["by"] for job in self.call(f"/api/projects/{key}/changes?since=0")["making"]}, {"Painter"})
+        # The second is moved meanwhile, and one that is being drawn is stopped.
+        self.call(f"/api/projects/{key}/edits", dict(by="Cutter", ops=[dict(op="move", clip=made[1], to=20)]))
+        self.call(make, dict(cancel=made[0]))
+        hold.unlink()
+        self.wait(lambda: not jobs())
+        self.assertEqual(list(clips()), [made[1]])
+        clip = clips()[made[1]]
+        self.assertEqual((clip["start"], clip["source"]["kind"], clip["source"]["name"], clip["source"]["made"]["model"]), (960000, "image", "A gull", "flux2-klein"))
+        arguments = self.drawn()[-1]
+        self.assertEqual(arguments[arguments.index("--prompt") + 1], "A gull", "words somebody wrote are drawn as they are")
+        self.assertLess(int(arguments[arguments.index("--width") + 1]), int(arguments[arguments.index("--height") + 1]))
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{clip['source']['url']}") as reply:
+            self.assertEqual(reply.read(), b"jpeg of A gull")
+
+        # Another try stays beside the first; one that fails leaves what is there.
+        self.call(make, dict(clip=made[1], text="A white gull"))
+        self.wait(lambda: not jobs())
+        files = self.call(f"/api/projects/{key}/files")["files"]
+        self.assertEqual([(file["name"], file["group"]) for file in files], [("A gull", clip["source"]["group"]), ("A white gull (2)", clip["source"]["group"])])
+        self.call(make, dict(clip=made[1], text="unlucky"))
+        self.wait(lambda: [job["state"] for job in jobs()] == ["failed"])
+        self.assertIn("out of memory", jobs()[0]["error"])
+        self.assertEqual(clips()[made[1]]["source"]["name"], "A white gull (2)")
+        done = self.call(f"/api/projects/{key}/edits", dict(ops=[dict(op="swap", clip=made[1], source=dict(kind="image", file="A gull"))]))
+        self.assertEqual(done["changed"][0]["name"], "A gull")
+
+        # Music is a song of the library, and takes the length it has.
+        [song] = self.call(make, dict(kind="music", text="audible", seconds=0.5, start=0))["clips"]
+        self.wait(lambda: clips()[song]["source"]["kind"] == "song")
+        source = clips()[song]["source"]
+        self.assertEqual(clips()[song]["length"], source["length"])
+        self.assertEqual(self.call(f"/api/sessions/{source['id']}")["status"], "complete")
+
+        # Begun before the service was started anew: its place waits, and it can be made then.
+        hold.touch()
+        [late] = self.call(make, dict(kind="picture", text="A lighthouse", start=40))["clips"]
+        self.wait(lambda: jobs()[-1]["state"] == "making")
+        self.stop()
+        hold.unlink()
+        self.start("--models", str(self.root / "models"))
+        self.assertEqual((jobs(), clips()[late]["source"]["kind"]), ([], "pending"))
+        self.call(make, dict(clip=late))
+        self.wait(lambda: clips()[late]["source"]["kind"] == "image")
+
     def test_chosen_songs_download_as_one_archive(self):
         keys = [
             self.call("/api/sessions", dict(caption=caption, lyrics="", duration=0.1))["id"]
@@ -614,7 +727,7 @@ class NativeService(unittest.TestCase):
             "for step in range(1, steps + 1):\n"
             "    print(f'  |==>  | {step}/{steps} - 3.2it/s', end='\\r', flush=True)\n"
             "    while (root / 'hold').exists() and step == 2: time.sleep(0.02)\n"
-            "if 'unlucky' in prompt: sys.exit(print('\\n[E] out of memory --- main.cpp:1') or 0)\n"
+            "if 'unlucky' in prompt: sys.exit('[E] out of memory --- main.cpp:1')\n"
             "empty = 'overflow' in prompt and '--linear-scale' not in sys.argv\n"
             "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(\n"
             "    b'\\xff\\xd8' + bytes(9000) if empty else b'jpeg of ' + prompt.encode())\n"

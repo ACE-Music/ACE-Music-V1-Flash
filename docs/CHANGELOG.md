@@ -8,6 +8,12 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.4.2
+
+- **One editor for sound and picture.** **Editor** opens a timeline with as many tracks as you need: songs, stems, speech, sounds, videos, pictures, texts and the 41 themes. Cut, move, fade, change speed and color, mix with tone, compression and reverb, and export MP4 or WAV. Music videos and the mix of the Studio open there too, and earlier cuts are carried over. See [The editor](APP.md#the-editor).
+- **Make clips on the timeline.** Speech, sounds, music, pictures and videos are made where you need them, with the model you choose. A video can go on from the last one.
+- **Agents can edit with you.** `acemusic project` lets several agents work on one project at the same time while you watch and edit along. They see the picture, draw with code and take back only their own changes. The commands are in [the agent skill](../skills/acemusic/SKILL.md#edit-a-film-on-many-tracks).
+- **MiniMax H3**, an open video model that makes sound along with the picture, runs on this computer in three sizes of work: H3 Flash at 480p or 768p, and the full model. It is also offered online through fal, OpenRouter, Replicate and WaveSpeed, with H3 Max at the first two.
 - Uploaded songs: the first edit on the page offers to download the audio encoder and goes on when it is there. Before, a browser named only a command.
 - Models can be added in Setup while the service runs. Before, every new file waited for the service to stop, and the audio encoder could not be installed on Windows (error 33). The service is stopped only when a file it uses is replaced, and never while it makes a song.
 - Without a key for the ACE Music API, Spin, covers and edits lead to the place where it is entered instead of showing an error to report. With a music model on the computer, the same place leads back to it, and Setup no longer offers **Use online**, which switched to the online model without asking. Models on this computer never need a key.
@@ -15,6 +21,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - YuE2 fits on 8 GB graphics cards. Its language model and its acoustic model now take turns on cards with less than 12 GB, with the same result. Before, both were loaded at once and an 8 GB card ran out of memory at the first song. Smaller cards are told so before anything is loaded.
 - On Linux, FFmpeg and other programs of the system no longer load a library of the AppImage after an update, or when ACE Music was started from another AppImage. Covers could fail there with an undefined symbol in `libcurl`.
 - The page, the desktop app and Setup are available in German, translated by [@bapcules](https://github.com/bapcules).
+- When a picture or a video clip cannot be drawn, the page says why, for example that a buffer did not fit in memory. Before, it showed only `exit status: 1`.
+- A download started right after another one or right after the service ended no longer says now and then that the models folder is in use.
 
 ## 0.4.1
 

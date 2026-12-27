@@ -74,10 +74,9 @@ test('an update check offers the newest engine and the recommended one, never on
   assert.deepEqual(newer(undefined, [], 'master-1'), []);
 });
 
-test('every license condition and style of the service has its words, and a sample', () => {
+test('every ability and style of the service has its words, and a sample', () => {
   const texts = read('src/web/i18n.js'), setup = read('src/desktop/launcher/strings.js');
-  for (const { terms, tags } of Object.values(catalog.families)) {
-    if (terms) assert.ok(texts.includes(`"pictures.terms.${terms}"`) && setup.includes(`"models.terms.${terms}"`), terms);
+  for (const { tags } of Object.values(catalog.families)) {
     for (const tag of tags) assert.ok(setup.includes(`"models.cap.${tag}"`), tag);
   }
   const { styles } = JSON.parse(read('src/crates/acemusic/assets/picture-scenes.json'));

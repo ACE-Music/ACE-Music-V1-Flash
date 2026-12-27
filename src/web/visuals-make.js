@@ -1,8 +1,7 @@
 // A music video without the page around it, for `acemusic video` and the assistants that use it:
 // the address says what to make, and how far it is goes to the service.
 import {t} from "/i18n.js";
-import {dice, shuffled} from "/spin-words.js";
-import {cutsOf, planClips, planMedia, readEdit} from "/visuals-edit.js";
+import {cutsOf, planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
 import {Film, PALETTES} from "/visuals-gl.js";
 import {Media} from "/visuals-media.js";
 import {choose, clipsOf} from "/visuals-pictures.js";
@@ -16,9 +15,6 @@ const get = async (path) => {
   if (!response.ok) throw new Error(response.statusText);
   return response.json();
 };
-
-/** Four themes that need nothing but the song; the same ones each time. */
-const suggested = (seed) => shuffled(THEMES.filter(({group}) => !["flash", "own", "holiday"].includes(group)).map((theme) => theme.id), dice(Number(seed) || 1)).slice(0, 4);
 
 async function make() {
   await tell({done: 0});
@@ -37,7 +33,7 @@ async function make() {
   film.resize(ratio, 360, 1);
   film.setSong(measured, model);
   film.range = range;
-  film.cuts = cutsOf(measured, edit?.clips || (clips.length ? planMedia(measured, clips, range) : null) || planClips(measured, wanted.length ? wanted : suggested(song.options?.seed), range), range);
+  film.cuts = cutsOf(measured, edit?.clips || (clips.length ? planMedia(measured, clips, range) : null) || planClips(measured, wanted.length ? wanted : await suggested(song.options?.seed), range), range);
   if (film.cuts.some(({theme}) => THEMES.find((one) => one.id === theme)?.group === "own")) {
     const urls = choose((await get("/pictures").catch(() => ({}))).pictures || [], {"16:9": 1, "9:16": -1}[ratio] || 0, song.song?.cover);
     film.setPictures((await Promise.all(urls.map(async (url) => { const image = new Image(); image.src = url; try { await image.decode(); return image; } catch { return null; } }))).filter(Boolean));

@@ -14,6 +14,7 @@
 - [악보와 커버](#scores-and-covers)
 - [그림](#pictures)
 - [뮤직비디오](#music-videos)
+- [프로젝트](#projects)
 - [스템](#stems)
 - [라이브러리](#library)
 - [프롬프트](#prompts)
@@ -446,6 +447,34 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET /api/sessions/{id}/video/edit` | 페이지에서 편집한 내용인 `{"edit": …}`, 또는 `null`. `POST`로 저장 |
 | `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 영상에 사용할 사진이나 동영상을 영상 자체처럼 조각으로 추가합니다. `finish=N`은 추가를 끝내고, `cancel=1`은 취소하고, `remove=1`은 삭제합니다 |
 | `GET /api/sessions/{id}/video/media` | 추가된 파일. `?file=NAME`을 붙이면 그중 하나 |
+
+<a id="projects"></a>
+
+## 프로젝트
+
+[편집](APP.md#the-editor) 화면의 프로젝트입니다. `ops`의 시간은 초이고, `project` 안의 시간은 48 kHz 샘플 수입니다. 변경하는 쪽은 `by`에 이름을 적습니다.
+
+| 요청 | 결과 |
+| --- | --- |
+| `GET /api/projects` | 프로젝트 목록. 마지막으로 바뀐 것이 먼저입니다: `id`, `name`, `revision`, `updated`, `width`, `height`, `length`(샘플 수), `clips`(개수), `film`(뮤직비디오의 원래 곡) |
+| `POST /api/projects` `{"project", "film"}` | 전체 내용으로 프로젝트를 만듭니다. `id`, `revision`, `project`를 반환합니다 |
+| `GET /api/projects/{id}` | 트랙과 클립이 담긴 `project`와 `revision` |
+| `GET /api/projects/{id}/outline` | 에이전트를 위한 요약: 트랙, 클립, `length`(초), `files`, `revision`, 작업 중인 `agents`, `making` |
+| `POST /api/projects/{id}/edits` `{"ops", "by", "note", "base", "doing", "dry_run", "request"}` | 모든 작업을 실행하거나 아무것도 바꾸지 않습니다. `base`는 판단의 기준이 된 리비전입니다. `dry_run`은 아무것도 바꾸지 않으며, 같은 `request`는 두 번 보내도 한 번만 실행됩니다. `revision`, `changed`, `removed`, `made`, `notes`를 반환합니다. 그 뒤에 다른 누군가가 같은 클립을 바꿨다면 `conflicts`와 `now`를 담아 409를 반환합니다 |
+| `POST /api/projects/{id}` `{"base", "by", "note", "set", "tracks", "order", "clips"}` | 페이지가 보내는 내용: 새롭거나 달라진 트랙과 클립을 ID별로 보내고, 사라진 것은 `null`로 적습니다. 충돌하면 위와 같이 409와 `conflicts`를 반환합니다 |
+| `POST /api/projects/{id}/undo` `{"by", "revision"}` | `by`의 마지막 변경 또는 `revision`의 변경을 되돌립니다 |
+| `GET /api/projects/{id}/changes?since=N` | 리비전 N 이후의 `changes`(각각 `by`와 `note` 포함)와 `revision`, `agents`, `making` |
+| `POST /api/projects/{id}/agents` `{"by", "doing"}` | 누가 무엇을 하는지 알립니다. `doing`이 비어 있으면 나갑니다. `GET`은 목록을 반환합니다 |
+| `GET /api/projects/{id}/make` | 여기서 만들 수 있는 것(`speech`, `sound`, `music`, `picture`, `video`와 각 모델)과 `jobs` |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 클립을 1~40개 만들어 제자리에 놓습니다. 바로 `clips`(ID)를 반환하므로 `making`으로 진행 상황을 확인합니다. `paid`가 없으면 온라인 모델은 거부됩니다. `{"cancel": CLIP}`은 하나를 멈춥니다 |
+| `GET /api/projects/{id}/look?at=1,2.5` | 영상의 프레임을 JPEG 한 장에 모읍니다. `at`의 시각(최대 48개) 또는 `from`과 `to` 사이의 `count`장입니다. `width`는 프레임 하나의 너비입니다 |
+| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 영상을 내보냅니다. `quality`는 720, 1080, 2160입니다. `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
+| `GET /api/projects/{id}/film` | 내보낸 MP4 |
+| `POST /api/projects/{id}/media?file=NAME&at=N` | 파일을 최대 16 MiB씩 나누어 저장합니다. `finish=N`으로 끝냅니다. NAME은 16진수 32자리와 파일 확장자입니다. `GET`은 파일을 반환합니다 |
+| `POST /api/projects/{id}/files` `{"file", "name"}` | 저장한 파일을 원래 이름 `name`으로 프로젝트에 등록합니다. `GET`은 목록을 반환합니다 |
+| `POST /api/projects/{id}/delete` `{}` | 프로젝트와 그 파일을 삭제합니다 |
+
+`edits`의 작업과 `make`의 항목은 [에이전트 스킬](../skills/acemusic/guide.md#edit-a-film-on-many-tracks)에 설명되어 있습니다. `look`, `export`, 영상이나 소리 추가에는 서비스가 실행되는 컴퓨터에 Chrome, Edge, Chromium, Brave 중 하나가 필요합니다.
 
 <a id="stems"></a>
 

@@ -302,7 +302,6 @@ export class Pictures {
     if (model.recommended) name.append(Object.assign(document.createElement("em"), {textContent: t("pictures.recommended")}));
     Object.assign(page, {href: model.page, target: "_blank", rel: "noreferrer", dir: "ltr", textContent: model.license});
     facts.append(Object.assign(document.createElement("bdi"), {textContent: model.own ? model.description : pictureDescription(model.description, language)}), " · ", size(model.size), " · ", page);
-    if (chosen && model.terms) facts.append(Object.assign(document.createElement("span"), {textContent: t(`pictures.terms.${model.terms}`)}));
     text.append(name, facts);
     row.append(choice, text);
     if (chosen && list.length > 1) {

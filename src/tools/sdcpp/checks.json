@@ -467,5 +467,26 @@
   "seconds": 100.6,
   "device": "NVIDIA H100, Vulkan",
   "date": "2026-12-23"
+ },
+ "h3-flash": {
+  "engine": "master-1282-96eeca1",
+  "digest": "b236d5e94e639f76",
+  "seconds": 101.6,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-26"
+ },
+ "h3-flash-768p": {
+  "engine": "master-1282-96eeca1",
+  "digest": "91c8ad0d58923062",
+  "seconds": 428.6,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-26"
+ },
+ "h3": {
+  "engine": "master-1282-96eeca1",
+  "digest": "ba375e13eaa84ec9",
+  "seconds": 275.8,
+  "device": "NVIDIA H100, Vulkan",
+  "date": "2026-12-26"
  }
 }

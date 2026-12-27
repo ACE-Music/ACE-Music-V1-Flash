@@ -12,7 +12,11 @@ mod library;
 mod logs;
 mod pictures;
 mod profile;
+mod project_edits;
+mod project_make;
+mod projects;
 mod proxy;
+mod stage;
 mod stems;
 mod store;
 mod visuals;
@@ -76,6 +80,11 @@ pub struct App {
 }
 
 impl App {
+    /// The editor's projects, beside the songs.
+    fn projects(&self) -> PathBuf {
+        self.root.with_file_name("projects")
+    }
+
     fn engine(&self) -> &Engine {
         self.engine
             .get()
@@ -1266,6 +1275,7 @@ fn serve_once(
     archive::clear(&app.root, std::time::Duration::ZERO);
     assistants::refresh();
     visuals::clear(&app.root);
+    visuals::clear(&app.projects());
     let weak = Arc::downgrade(&app);
     let engine = Engine::spawn(
         runtime.executor,
@@ -1320,8 +1330,10 @@ fn serve_once(
         false
     });
     eprintln!("acemusic Rust service at {}", address::url(port));
+    stage::set_port(port);
     let result = api::serve(listener, app.clone());
     app.closing.store(true, Ordering::Release);
+    stage::close();
     if matches!(scheduler.join(), Ok(true)) {
         *switch_failure = Some(
             app.info.lock().unwrap()["lora_error"]

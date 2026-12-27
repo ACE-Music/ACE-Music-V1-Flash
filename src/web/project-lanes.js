@@ -1,0 +1,285 @@
+// The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
+// frames of videos are painted on one canvas for each lane; the clips over it are elements, so
+// that they can be reached with the keyboard and read aloud.
+import {RATE, catchOn, clipOf, edges, endOf, lengthOf, move, onTrack, setClips, together, trackOf, trim} from "/project-edit.js";
+
+const REACH = 10;                               // pixels within which an edge catches
+const LEAST = 0.4, MOST = 600;                  // pixels a second takes
+export const HEIGHTS = {text: 34, picture: 58, sound: 54};
+const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: "#ff9d6b", image: "#ffc46b", theme: "#ff7fa8", text: "#e8e8e8"};
+const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
+const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
+export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
+export const clock = (samples, parts = 1) => { const seconds = Math.max(0, samples) / RATE; return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
+
+export class Lanes {
+  /**
+   * `state()` gives {project, selected, time, loop, snap, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
+   * seek(time), loop(range), head(track, element) and drop(event, time, track). `label(clip)` names a
+   * clip, `shape(source)` gives its sound and `strip(clip)` its pictures.
+   */
+  constructor(root, {state, act, label, shape, strip}) {
+    Object.assign(this, {root, state, act, label, shape, strip, zoom: 20, nodes: new Map(), rows: new Map()});
+    root.innerHTML = '<div class="lanes-inner"><div class="lanes-ruler"><span></span><canvas></canvas></div><div class="lanes-rows"></div><i class="lanes-line" hidden></i><i class="lanes-head"></i><i class="lanes-box" hidden></i></div>';
+    [this.inner, this.ruler, this.list, this.line, this.head, this.box] = ["-inner", "-ruler canvas", "-rows", "-line", "-head", "-box"].map((name) => root.querySelector(`.lanes${name}`));
+    root.addEventListener("scroll", () => this.draw(), {passive: true});
+    root.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      this.zoomTo(this.zoom * Math.exp(-event.deltaY * 0.008), event.clientX);
+    }, {passive: false});
+    this.ruler.onpointerdown = (event) => this.scrub(event);
+    this.list.onpointerdown = (event) => this.press(event);
+    this.list.onkeydown = (event) => this.key(event);
+    root.ondragover = (event) => { if (!event.dataTransfer.types.includes("Files") && !event.dataTransfer.types.includes("application/x-ace-source")) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; this.aim(this.caught([0], this.timeAt(event.clientX), new Set())); };
+    root.ondragleave = (event) => { if (!root.contains(event.relatedTarget)) this.aim(null); };
+    root.ondrop = (event) => { event.preventDefault(); this.aim(null); this.act.drop(event, this.caught([0], this.timeAt(event.clientX), new Set()), this.trackAt(event.clientY)); };
+    this.watch = new ResizeObserver(() => this.draw());
+    this.watch.observe(root);
+  }
+
+  get side() { return this.root.clientWidth < 620 ? 84 : 176; }
+  get width() { return Math.max(1, this.root.clientWidth - this.side); }
+  x(time) { return time / RATE * this.zoom; }
+  timeAt(clientX) { return Math.max(0, Math.round((clientX - this.root.getBoundingClientRect().left - this.side + this.root.scrollLeft) / this.zoom * RATE)); }
+  trackAt(clientY) { for (const [id, {row}] of this.rows) { const {top, bottom} = row.getBoundingClientRect(); if (clientY >= top && clientY < bottom) return id; } return null; }
+
+  zoomTo(zoom, clientX = this.root.getBoundingClientRect().left + this.side + this.width / 2) {
+    const time = this.timeAt(clientX), at = clientX - this.root.getBoundingClientRect().left - this.side;
+    this.zoom = Math.max(LEAST, Math.min(MOST, zoom));
+    this.draw();
+    this.root.scrollLeft = this.x(time) - at;
+    this.draw();
+  }
+  fit() { const length = lengthOf(this.state().project) || 30 * RATE; this.zoom = Math.max(LEAST, Math.min(MOST, this.width * 0.94 / (length / RATE))); this.root.scrollLeft = 0; this.draw(); }
+
+  /** Keep the playhead in sight while it moves. */
+  follow(time) { const x = this.x(time) - this.root.scrollLeft; if (x > this.width - 40 || x < 0) this.root.scrollLeft = this.x(time) - 60; }
+  mark(time) { this.head.style.transform = `translateX(${this.side + this.x(time)}px)`; }
+  aim(time) { this.line.hidden = time === null; if (time !== null) this.line.style.transform = `translateX(${this.side + this.x(time)}px)`; }
+
+  draw() { if (this.closed) return; this.wanted ||= requestAnimationFrame(() => { this.wanted = 0; if (this.root.isConnected) this.paint(); }); }
+
+  paint() {
+    const {project, selected, time, loop} = this.state(), {side, width} = this, from = this.root.scrollLeft, to = from + width;
+    this.root.style.setProperty("--side", `${side}px`);
+    this.inner.style.width = `${side + Math.max(width, this.x(lengthOf(project)) + width * 0.5)}px`;
+    this.paintRuler(from, width, loop);
+    const seen = new Set(), shown = new Set();
+    let place = null;
+    for (const track of project.tracks) {
+      seen.add(track.id);
+      let entry = this.rows.get(track.id);
+      if (!entry) {
+        const row = Object.assign(document.createElement("div"), {className: "tl"}), head = Object.assign(document.createElement("div"), {className: "tl-head"}), body = Object.assign(document.createElement("div"), {className: "tl-body"}), canvas = document.createElement("canvas");
+        row.dataset.track = track.id; row.dataset.kind = track.kind;
+        body.append(canvas); row.append(head, body);
+        this.rows.set(track.id, entry = {row, head, body, canvas});
+      }
+      if (place ? place.nextSibling !== entry.row : this.list.firstChild !== entry.row) this.list.insertBefore(entry.row, place ? place.nextSibling : this.list.firstChild);
+      place = entry.row;
+      entry.row.toggleAttribute("data-off", Boolean(track.hidden)); entry.row.toggleAttribute("data-locked", Boolean(track.locked));
+      if (entry.track !== track || entry.of !== project.tracks) { entry.track = track; entry.of = project.tracks; this.act.head(track, entry.head); }
+      const clips = onTrack(project, track.id).filter((clip) => this.x(endOf(clip)) >= from - 20 && this.x(clip.start) <= to + 20);
+      this.paintLane(entry, track, clips, from, width);
+      for (const clip of clips) { shown.add(clip.id); this.place(entry.body, clip, selected.has(clip.id), from, to); }
+    }
+    for (const [id, {row}] of this.rows) if (!seen.has(id)) { row.remove(); this.rows.delete(id); }
+    for (const [id, node] of this.nodes) if (!shown.has(id) && id !== this.dragging) { node.remove(); this.nodes.delete(id); }
+    this.mark(time);
+  }
+
+  place(body, clip, on, from, to) {
+    let node = this.nodes.get(clip.id);
+    if (!node) {
+      node = Object.assign(document.createElement("div"), {className: "piece", tabIndex: 0, innerHTML: '<span></span><b data-fade="in"></b><b data-fade="out"></b><i data-side="start"></i><i data-side="end"></i>'});
+      node.dataset.clip = clip.id; node.setAttribute("role", "button");
+      this.nodes.set(clip.id, node);
+    }
+    if (node.parentNode !== body) body.append(node);
+    const left = this.x(clip.start), width = Math.max(3, this.x(clip.length)), key = `${left} ${width} ${on} ${clip.fadeIn} ${clip.fadeOut}`;
+    if (node.key !== key || node.clip !== clip) {
+      node.key = key; node.clip = clip;
+      const name = this.label(clip);
+      node.style.cssText = `left:${left}px;width:${width}px;--hue:${hueOf(clip)}`;
+      node.dataset.kind = clip.source.kind;
+      node.setAttribute("aria-pressed", on);
+      node.setAttribute("aria-label", `${name}, ${clock(clip.start)} – ${clock(endOf(clip))}`);
+      node.classList.toggle("small", width < 26);
+      node.firstChild.textContent = name;
+      const [, rise, fall] = node.children, most = Math.max(0, width - 12);
+      rise.style.left = `${Math.min(most, this.x(clip.fadeIn || 0))}px`;
+      fall.style.right = `${Math.min(most, this.x(clip.fadeOut || 0))}px`;
+    }
+    this.act.mark?.(node, clip);
+    // The name of a long clip stays in sight.
+    node.firstChild.style.left = `${Math.max(0, Math.min(from - left, width - 60))}px`;
+  }
+
+  canvasOf(canvas, width, height) {
+    const dense = devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * dense) || canvas.height !== Math.round(height * dense)) { canvas.width = Math.round(width * dense); canvas.height = Math.round(height * dense); canvas.style.width = `${width}px`; canvas.style.height = `${height}px`; }
+    const draw = canvas.getContext("2d");
+    draw.setTransform(dense, 0, 0, dense, 0, 0);
+    draw.clearRect(0, 0, width, height);
+    return draw;
+  }
+
+  paintLane({canvas}, track, clips, from, width) {
+    const height = HEIGHTS[track.kind] - 6, draw = this.canvasOf(canvas, width, height);
+    canvas.style.left = `${this.side}px`;
+    for (const clip of clips) {
+      const left = this.x(clip.start) - from, right = this.x(endOf(clip)) - from, a = Math.max(0, left), b = Math.min(width, right);
+      draw.save();
+      draw.beginPath(); draw.roundRect(left, 0, Math.max(3, right - left), height, Math.min(8, (right - left) / 3)); draw.clip();
+      const hue = hueOf(clip);
+      draw.fillStyle = `color-mix(in srgb, ${hue} 24%, #101114)`;
+      draw.fillRect(a, 0, b - a, height);
+      if (clip.source.kind === "pending") { /* nothing to show yet; the page moves a light over it */ }
+      else if (track.kind === "sound") this.paintSound(draw, clip, left, a, b, height, hue);
+      else if (track.kind === "picture") this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
+      if (clip.fadeIn || clip.fadeOut) {
+        draw.fillStyle = "rgba(0,0,0,.5)";
+        const rise = this.x(clip.fadeIn || 0), fall = this.x(clip.fadeOut || 0);
+        draw.beginPath(); draw.moveTo(left, 0); draw.lineTo(left + rise, 0); draw.quadraticCurveTo(left + rise * 0.35, height * 0.2, left, height); draw.fill();
+        draw.beginPath(); draw.moveTo(right, 0); draw.lineTo(right - fall, 0); draw.quadraticCurveTo(right - fall * 0.35, height * 0.2, right, height); draw.fill();
+      }
+      draw.restore();
+    }
+  }
+
+  paintSound(draw, clip, left, a, b, height, hue) {
+    const {data} = this.shape(clip.source, () => this.draw()), speed = clip.speed || 1, middle = height / 2 + 5, size = height / 2 - 7, level = Math.min(2, clip.volume ?? 1);
+    draw.fillStyle = hue;
+    draw.beginPath();
+    for (let x = Math.floor(a); x < b; x++) {
+      const first = Math.floor((clip.from + (x - left) / this.zoom * RATE * speed) / 480), last = Math.max(first + 1, Math.ceil((clip.from + (x + 1 - left) / this.zoom * RATE * speed) / 480));
+      // Zoomed far out, a few places of each pixel are enough to see the shape.
+      const hop = Math.max(1, Math.floor((last - first) / 12));
+      let low = 0, high = 0;
+      for (let i = Math.max(0, first); i < last; i += hop) { const l = data[2 * i] || 0, h = data[2 * i + 1] || 0; if (l < low) low = l; if (h > high) high = h; }
+      const top = Math.min(1, high / 127 * level) * size, under = Math.min(1, -low / 127 * level) * size;
+      draw.rect(x, middle - top, 1, top + under + 0.6);
+    }
+    draw.fill();
+  }
+
+  paintRuler(from, width, loop) {
+    const draw = this.canvasOf(this.ruler, width, 26), step = STEPS.find((one) => one * this.zoom >= 64) || 1200, fine = step / (step % 3 === 0 && step >= 15 ? 3 : 5);
+    this.ruler.style.left = `${this.side}px`;
+    if (loop) { draw.fillStyle = "rgba(255,143,63,.28)"; draw.fillRect(this.x(loop.from) - from, 16, this.x(loop.to - loop.from), 10); }
+    draw.fillStyle = "#8e8e8e"; draw.font = '10.5px "Avenir Next","Segoe UI",sans-serif'; draw.textBaseline = "middle";
+    for (let n = Math.max(0, Math.floor(from / this.zoom / fine)); n * fine * this.zoom <= from + width; n++) {
+      const x = Math.round(n * fine * this.zoom - from) + 0.5, whole = Math.abs(n * fine / step - Math.round(n * fine / step)) < 1e-6;
+      draw.globalAlpha = whole ? 0.9 : 0.35;
+      draw.fillRect(x, whole ? 17 : 21, 1, whole ? 9 : 5);
+      if (whole) draw.fillText(clock(n * fine * RATE, step < 1 ? 1 : 0), x + 4, 10);
+    }
+    draw.globalAlpha = 1;
+  }
+
+  // ---- hands ----
+
+  /** The nearest edge, else a section or beat of the song where there is room between them, else the time itself. */
+  caught(points, by, but) {
+    const {project, snap, time, marks} = this.state();
+    if (!snap || this.free) return by;
+    const reach = REACH / this.zoom * RATE;
+    let found = catchOn(points, by, edges(project, but, [time]), reach);
+    if (found.at === null && marks) {
+      const {beats, sections} = marks(but), apart = beats.length > 1 ? (beats.at(-1) - beats[0]) / (beats.length - 1) : 0;
+      found = catchOn(points, by, sections, reach);
+      // Between two beats there is always a place that holds neither.
+      if (found.at === null && apart > 1.5 * reach) found = catchOn(points, by, beats, Math.min(reach, apart / 4));
+    }
+    this.aim(found.at);
+    return found.by;
+  }
+
+  drag(event, moved, done = () => {}) {
+    const {pointerId} = event, startX = event.clientX, startY = event.clientY, scrolled = this.root.scrollLeft;
+    let far = false, last = event, timer;
+    const run = () => { this.free = last.altKey || last.ctrlKey || last.metaKey; if (far) moved((last.clientX - startX + this.root.scrollLeft - scrolled) / this.zoom * RATE, last); };
+    const on = (next) => { if (next.pointerId !== pointerId) return; last = next; far ||= Math.hypot(next.clientX - startX, next.clientY - startY) > 3; run(); };
+    const off = (next) => {
+      if (next.pointerId !== pointerId) return;
+      clearInterval(timer);
+      for (const [name, call] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) removeEventListener(name, call);
+      this.aim(null); this.free = false;
+      done(far && next.type === "pointerup", next);
+    };
+    // Held at the side, the timeline moves along.
+    timer = setInterval(() => {
+      if (!far) return;
+      const {left, right} = this.root.getBoundingClientRect(), out = last.clientX > right - 24 ? last.clientX - right + 24 : last.clientX < left + this.side + 16 ? last.clientX - left - this.side - 16 : 0;
+      if (out) { this.root.scrollLeft += Math.max(-30, Math.min(30, out)); run(); }
+    }, 30);
+    for (const [name, call] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) addEventListener(name, call);
+  }
+
+  scrub(event) {
+    if (event.button) return;
+    const start = this.timeAt(event.clientX);
+    if (event.shiftKey) { this.drag(event, (by) => { const end = Math.max(0, start + by); this.act.loop({from: Math.round(Math.min(start, end)), to: Math.round(Math.max(start, end))}, false); }, (moved) => this.act.loop(moved ? this.state().loop : null, true)); return; }
+    this.act.seek(start);
+    this.drag(event, (_, last) => this.act.seek(this.timeAt(last.clientX)));
+  }
+
+  press(event) {
+    if (event.button) return;
+    const node = event.target.closest(".piece"), {project, selected} = this.state();
+    if (event.target.closest(".tl-head")) return;
+    if (!node) { this.sweep(event); return; }
+    const id = node.dataset.clip, clip = clipOf(project, id);
+    if (!clip) return;
+    node.focus({preventScroll: true});
+    if (event.shiftKey || event.metaKey || event.ctrlKey) { const next = new Set(selected); if (!next.delete(id)) next.add(id); this.act.select(next); return; }
+    if (!selected.has(id)) this.act.select(new Set([id]));
+    if (trackOf(project, clip.track).locked) return;
+    event.preventDefault();
+    this.dragging = id;
+    const {side} = event.target.dataset, {fade} = event.target.dataset;
+    let next = null;
+    const show = (made) => { next = made; this.act.change(made, false); };
+    const end = (kept) => { this.dragging = null; this.act.change(kept && next ? next : project, Boolean(kept && next)); };
+    if (side) {
+      const pair = together(project, new Set([id])), edge = side === "start" ? clip.start : endOf(clip);
+      this.drag(event, (by) => { const to = edge + this.caught([edge], by, pair); show([...pair].reduce((made, one) => trim(made, one, side, to), project)); }, end);
+    } else if (fade) {
+      const name = fade === "in" ? "fadeIn" : "fadeOut", was = clip[name] || 0;
+      this.drag(event, (by) => { const length = Math.max(0, Math.min(clip.length, Math.round(was + (fade === "in" ? by : -by)))); show(setClips(project, new Set([id]), {[name]: length < RATE / 50 ? 0 : length})); }, end);
+    } else {
+      const moving = together(project, selected.has(id) ? selected : new Set([id])), points = project.clips.filter((one) => moving.has(one.id)).flatMap((one) => [one.start, endOf(one)]);
+      // A drag up or down changes the track; the clip then lies where the hand is.
+      this.drag(event, (by, last) => { const to = this.trackAt(last.clientY); show(move(project, moving, this.caught(points, by, moving), {lead: id, ...to && to !== clip.track && {to}})); }, end);
+    }
+  }
+
+  /** On empty ground: a click moves the playhead, a drag selects what it covers. */
+  sweep(event) {
+    const start = this.timeAt(event.clientX), {top} = this.inner.getBoundingClientRect(), y = event.clientY - top, before = event.shiftKey ? this.state().selected : new Set();
+    this.drag(event, (_, last) => {
+      const now = this.timeAt(last.clientX), low = last.clientY - this.inner.getBoundingClientRect().top;
+      Object.assign(this.box.style, {left: `${this.side + this.x(Math.min(start, now))}px`, width: `${this.x(Math.abs(now - start))}px`, top: `${Math.min(y, low)}px`, height: `${Math.abs(low - y)}px`});
+      this.box.hidden = false;
+      const found = new Set(before), {project} = this.state(), edge = this.inner.getBoundingClientRect().top;
+      for (const [id, {row}] of this.rows) { const {top: a, bottom: b} = row.getBoundingClientRect(); if (a - edge < Math.max(y, low) && b - edge > Math.min(y, low)) for (const clip of onTrack(project, id)) if (clip.start < Math.max(start, now) && endOf(clip) > Math.min(start, now)) found.add(clip.id); }
+      this.act.select(found);
+    }, (moved) => { this.box.hidden = true; if (!moved) { this.act.select(before); this.act.seek(start); } });
+  }
+
+  /** Arrow keys on a clip: move it by a frame, with Shift by a second; with Alt change its end. */
+  key(event) {
+    const id = event.target.closest?.(".piece")?.dataset.clip, {project} = this.state();
+    if (!id || !["ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) return;
+    if (event.key === "Enter") { event.preventDefault(); this.act.select(new Set([id])); return; }
+    if (event.key === " " || !event.altKey) return;
+    event.preventDefault(); event.stopPropagation();
+    const by = (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? RATE : Math.round(RATE / project.fps)), ids = together(project, new Set([id]));
+    this.act.change(move(project, ids, by, {lead: id}), true);
+  }
+
+  /** What arrives later, a picture or a scroll, draws nothing any more. */
+  close() { this.closed = true; this.watch.disconnect(); cancelAnimationFrame(this.wanted); }
+}

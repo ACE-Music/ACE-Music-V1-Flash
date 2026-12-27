@@ -91,6 +91,31 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
+    def test_a_line_for_the_editor_uses_what_the_model_knows_and_keeps_it_warm(self):
+        server = Mock()
+        server.start.return_value = {"seed": {"type": "int"}, "speed": {"type": "float", "default": 1}}
+        server.child.poll.return_value = None
+        server.audio.side_effect = lambda request, streaming: iter([np.ones((480, 2), "float32")])
+        config = dict(family="pocket_tts", kind="tts", path="voice.gguf", backend="cpu", voices=["alba", "lola"])
+        voice, seen = cpp.Voice(), []
+        self.addCleanup(voice.close)
+        with patch.object(cpp, "Server", return_value=server) as begun:
+            # A sound's options and a model without an instruction: what it does not know is left out.
+            options = dict(voice_id="lola", seed=7, instruct="Whisper")
+            self.assertEqual(voice.make(config, "server", "Read this", options, None, seen.append).shape, (480, 2))
+            voice.make(config, "server", "And this", {})
+            self.assertEqual(begun.call_count, 1)
+            requests = [call.args[0] for call in server.audio.call_args_list]
+            self.assertEqual(requests[0], {"text": "Read this", "voice_id": "lola", "options": {"seed": 7}})
+            self.assertEqual(requests[1]["voice_id"], "alba")
+            self.assertEqual(seen, [server])
+            voice.make({**config, "path": "other.gguf"}, "server", "Another", {})
+            self.assertEqual(begun.call_count, 2)
+            with self.assertRaises(ValueError):
+                voice.make({**config, "kind": "sep"}, "server", "x", {})
+        quiet = np.concatenate([np.zeros((48000, 2)), np.ones((4800, 2)), np.zeros((48000, 2))])
+        self.assertEqual(len(cpp.quiet_ends(quiet)), 4800 + 2 * 3840)
+
     def test_language_control_follows_the_model_schema(self):
         for spec in ({"type": "string"}, {"type": "enum", "values": ["zh", "en"]}):
             pipe = self.pipeline("qwen3_tts", {"language": spec}, kind="tts")

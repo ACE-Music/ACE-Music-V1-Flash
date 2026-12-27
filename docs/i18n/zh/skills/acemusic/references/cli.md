@@ -33,6 +33,7 @@ Commands:
   separate    Split a library song into stems with an audio.cpp separation model
   picture     Draw artwork or video clips for a library song with an image or video model on this computer
   video       Make a music video of a library song, drawn from its sound
+  project     Edit a film of songs, stems, speech, sounds, pictures, videos, themes, texts and code on many tracks
   mcp         Serve these commands as tools to an assistant such as ChatGPT or Claude (MCP over standard input and output)
   ps          Show model and task status without starting models
   pause       Pause a generation from another terminal or script; keep models loaded
@@ -627,6 +628,54 @@ Options:
   -h, --help               Print help
 
 A browser draws the video on this computer's graphics card: Chrome, Edge, Chromium or Brave without a window, or the usual browser when none of them is installed.
+```
+
+<a id="project"></a>
+
+## project
+
+```text
+Edit a film of songs, stems, speech, sounds, pictures, videos, themes, texts and code on many tracks
+
+Usage: acemusic project [OPTIONS] <action> [project] [input]
+
+Arguments:
+  <action>   What to do [possible values: list, new, show, edit, make, look, add, undo, join, changes, export, delete]
+  [project]  Project id, the beginning of one, or its exact name
+  [input]    edit: the changes as JSON, a file with them, or - for standard input. make: the words of one clip, or a list of clips as JSON, as for edit; nothing shows what can be made here. add: a picture, video or sound file
+
+Options:
+      --json                 Print one JSON result
+  -q, --quiet                Suppress progress on stderr
+      --name <name>          new: name of the project
+      --song <song>          new: begin with this library song
+      --shape <shape>        new: shape of the picture [possible values: 16:9, 9:16, 1:1]
+      --by <by>              Who makes the change. Give each agent its own name [default: cli]
+      --note <note>          edit: what the change is for, in a few words
+      --doing <doing>        edit, join: what this agent works on, shown to the others
+      --base <base>          edit: the revision the changes were decided on. A clip somebody else has changed since is then refused
+      --dry-run              edit: say what would happen and change nothing
+      --kind <kind>          make: what the words are for [possible values: speech, sound, music, picture, video]
+      --model <model>        make: model ID
+      --voice <voice>        make: voice of the speech model
+      --seconds <seconds>    make: length of a sound, music or video
+      --start <start>        make: where the clip begins, in seconds, or 'end', 'after:CLIP' (default end)
+      --clip <clip>          make: make this clip again, with other words or as it was
+      --cancel <cancel>      make: stop making this clip
+      --paid                 make: you agreed to pay for clips or music made online
+      --no-wait              make: return at once; show lists what is being made
+      --at <at>              look: times in seconds, separated by commas
+      --from <from>          look, export: begin here, in seconds
+      --to <to>              look, export: end here, in seconds
+      --count <count>        look: how many pictures between --from and --to (default 12)
+      --width <width>        look: width of each picture
+      --since <since>        changes: only those after this revision
+      --revision <revision>  undo: this change instead of the last one of --by
+      --quality <quality>    export: lines of the picture [default: 1080] [possible values: 720, 1080, 2160]
+  -o, --output <output>      look: JPEG file; export: MP4 file
+  -h, --help                 Print help
+
+Several agents can work on one project at once, beside the person who has it open in the page. Changes to different clips are both kept. Seeing and exporting a project needs Chrome, Edge, Chromium or Brave.
 ```
 
 <a id="mcp"></a>

@@ -1,0 +1,68 @@
+// What a project shows at a time, and where.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const web = path.resolve(__dirname, '../../web');
+const url = (name, uses = {}) => 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(uses[other])}`)).toString('base64');
+const edit = url('project-edit.js'), words = url('project-text.js', {'project-edit.js': edit});
+const model = import(edit), text = import(words), picture = import(url('project-picture.js', {'project-edit.js': edit, 'project-text.js': words}));
+const S = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: 10 * S};
+
+test('higher tracks and texts lie over lower ones', async () => {
+  const m = await model, {layersAt} = await picture;
+  let {project, clip: low} = m.place(m.newProject(), video), high, title;
+  ({project, clip: high} = m.place(project, video));
+  ({project, clip: title} = m.place(project, {kind: 'text', text: 'Hi'}, {start: S}));
+  ({project} = m.place(project, {kind: 'song', id: 'a', length: 9 * S}));
+  assert.deepEqual(layersAt(project, 2 * S).map(({clip}) => clip.id), [low.id, high.id, title.id]);
+  assert.deepEqual(layersAt(project, 0).map(({clip}) => clip.id), [low.id, high.id]);
+  assert.deepEqual(layersAt(m.setTrack(project, high.track, {hidden: true}), 0).map(({clip}) => clip.id), [low.id]);
+  assert.deepEqual(layersAt(project, 10 * S), []);
+});
+
+test('a fade is a dissolve where two clips meet', async () => {
+  const m = await model, {layersAt, placeOf} = await picture;
+  let {project, clip: a} = m.place(m.newProject(), video, {length: 4 * S}), b;
+  ({project, clip: b} = m.place(project, video, {start: 4 * S, length: 4 * S, fadeIn: S, fadeOut: S}));
+  const [before, now] = layersAt(project, 4.5 * S);
+  assert.deepEqual([before.clip.id, before.shown, now.clip.id, now.shown, now.enter], [a.id, 1, b.id, 0.5, 'dissolve']);
+  assert.equal(placeOf(before.clip, before.at), 4.5);              // the first one goes on under it
+  assert.equal(placeOf(a, 20 * S), 10 - 1 / S);                     // or stays on its last frame
+  assert.equal(layersAt(project, 7.5 * S)[0].shown, 0.5);
+  const apart = m.move(project, new Set([b.id]), S);
+  assert.deepEqual(layersAt(apart, 5.5 * S).map(({shown, enter}) => [shown, enter]), [[0.5, null]]);
+});
+
+test('a picture fills the frame or is seen whole', async () => {
+  const {boxOf} = await picture, frame = {width: 1920, height: 1080}, clip = {source: {kind: 'image'}};
+  const size = ({width, height}) => [Math.round(width), Math.round(height)];
+  assert.deepEqual(size(boxOf(clip, 0, 1000, 1000, frame)), [1920, 1920]);
+  assert.deepEqual(size(boxOf({...clip, fit: 'whole'}, 0, 1000, 1000, frame)), [1080, 1080]);
+  assert.deepEqual(size(boxOf({...clip, crop: [0.25, 0, 0.25, 0]}, 0, 2000, 1000, frame)), [1920, 1920]);
+  const moved = boxOf({...clip, x: 0.25, scale: 0.5, angle: 90}, 0, 1920, 1080, frame);
+  assert.deepEqual([moved.x, moved.y, moved.width, moved.angle], [1440, 540, 960, Math.PI / 2]);
+});
+
+test('lyrics become clips that do not overlap and know their words', async () => {
+  const m = await model, {lyricClips, sung} = await text;
+  const heard = {lines: [{start: 1, end: 3, text: 'one two'}, {start: 3.5, end: 5, text: 'three'}, {start: 20, end: 21, text: 'far'}],
+    words: [{word: 'one', start: 1, end: 1.5}, {word: 'two', start: 2, end: 3}, {word: 'three', start: 3.5, end: 5}, {word: 'far', start: 20, end: 21}]};
+  // The song lies at 10 s and is played from its second 1.5 for 8 s.
+  const clips = lyricClips(heard, {start: 10 * S, from: 1.5 * S, length: 8 * S});
+  assert.deepEqual(clips.map(({start, length, source}) => [start / S, length / S, source.text]), [[10, 2, 'one two'], [12, 3.5, 'three']]);
+  assert.deepEqual(clips[0].source.words, [[0, 'one'], [S, 'two']]);
+  assert.deepEqual([0, 0.4, 0.6].map((at) => sung(clips[0], at * S)), [1, 1, 2]);
+  let project = m.newProject();
+  for (const {source, ...more} of clips) ({project} = m.place(project, source, more));
+  assert.equal(project.tracks.filter(({kind}) => kind === 'text').length, 1);
+});
+
+test('lines are broken between words, and Chinese between characters', async () => {
+  const {wrap} = await text, lines = (value, width) => wrap(value, width, (part) => part.length).map((line) => line.map(([part]) => part).join('').trimEnd());
+  assert.deepEqual(lines('one two three', 7), ['one two', 'three']);
+  assert.deepEqual(lines('你好世界再见', 4), ['你好世界', '再见']);
+  assert.deepEqual(lines('a\nb', 9), ['a', 'b']);
+  assert.deepEqual(wrap('ab cd\nef', 99, (part) => part.length).flat().map(([, at]) => at), [0, 3, 6]);
+});

@@ -254,6 +254,10 @@ class Executor:
         # One separation at a time, apart from exports and transcriptions.
         self.separation_lock = Lock()
         self.separation_server = None
+        # Speech and sounds for the editor: the model, the clip being made, clips given up.
+        self.voice = None
+        self.speaking = None
+        self.unwanted = set()
         # Set by a cancel: stops the running server and any later piece from starting one.
         self.tool_cancelled = Event()
         # One playback worker owns the scalar gains. Never cache a mapped file.
@@ -692,6 +696,11 @@ class Executor:
             with self.separation_lock:
                 self.tool_cancelled.clear()
                 return self.separate(data)
+        if op == "speak_cancel":
+            return {"cancelled": self.cancel_speech(data["job"])}
+        if op == "speak":
+            with self.separation_lock:
+                return self.speak(data)
         if op == "track_task":
             # One audio.cpp model process at a time, the same lock as separation.
             with self.separation_lock:
@@ -1114,6 +1123,50 @@ class Executor:
             server.interrupt()
         return server is not None
 
+    def cancel_speech(self, job):
+        """Stop one clip of the editor, whether it is being made or still waits."""
+        self.unwanted.add(job)
+        if self.speaking == job and self.separation_server is not None:
+            self.separation_server.interrupt()
+            return True
+        return False
+
+    def speak(self, data):
+        """One line of speech or one sound for the editor, written as a file of its project."""
+        import soundfile as sf
+
+        from .backend import audiocpp as cpp
+
+        job = data["job"]
+        output = Path(data["output"]).resolve()
+        if self.root.resolve().parent / "projects" not in output.parents:
+            raise ValueError("Output outside the projects")
+        started = perf_counter()
+        self.tool_cancelled.clear()
+        self.speaking = job
+
+        def remember(server):
+            if job in self.unwanted:
+                raise RuntimeError("Cancelled")
+            self.remember_tool(server)
+
+        try:
+            self.voice = self.voice or cpp.Voice()
+            pcm = self.voice.make(
+                data["recipe"], data["server"], data["text"], data.get("options") or {}, data.get("seconds"), remember
+            )
+            if data["recipe"]["kind"] == "tts":
+                pcm = cpp.quiet_ends(pcm)
+            if not len(pcm) or not float(np.abs(pcm).max()) > 0:
+                raise RuntimeError("The model returned silence")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            sf.write(str(output), np.clip(pcm, -1, 1), 48000, subtype="PCM_16", format="WAV")
+        finally:
+            self.speaking = None
+            self.separation_server = None
+            self.unwanted.discard(job)
+        return {"samples": len(pcm), "seconds": round(perf_counter() - started, 2)}
+
     def separate(self, data):
         """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
         from .audio_output import committed_pcm
@@ -1454,6 +1507,8 @@ class Executor:
                 session.request_cancel()
         if self.thread:
             self.thread.join()
+        if self.voice is not None:
+            self.voice.close()
         if self.pipeline:
             self.pipeline.close()
 
@@ -1592,7 +1647,7 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
-            elif message["op"] in {"separate", "track_task", "encode"}:
+            elif message["op"] in {"separate", "track_task", "encode", "speak"}:
                 tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",

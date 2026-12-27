@@ -67,9 +67,9 @@ export function shown(clips, {from, to}) {
     .filter(({start, end}) => end > start + 1e-6);
 }
 
-/** What the film draws: every clip, and a new camera every few bars inside a long theme. */
-export function cutsOf(song, clips, range = {from: 0, to: song.duration}) {
-  const short = range.to - range.from <= 60, shotLength = Math.max(short ? 6 : 11, song.beat * (short ? 8 : 16)), cuts = [];
+/** What the film draws: every clip, and a new camera every few bars inside a long theme, sooner in a `short` film. */
+export function cutsOf(song, clips, range = {from: 0, to: song.duration}, short = range.to - range.from <= 60) {
+  const shotLength = Math.max(short ? 6 : 11, song.beat * (short ? 8 : 16)), cuts = [];
   for (const {clip, start, end} of shown(clips, range)) {
     if (clip.media) {
       // A clip that begins before the film does is already that far into its video.
@@ -82,6 +82,12 @@ export function cutsOf(song, clips, range = {from: 0, to: song.duration}) {
     }
   }
   return cuts;
+}
+
+/** Four themes that need nothing but the song; the same ones each time. */
+export async function suggested(seed) {
+  const {dice, shuffled} = await import("/spin-words.js");
+  return shuffled(THEMES.filter(({group}) => !["flash", "own", "holiday"].includes(group)).map(({id}) => id), dice(Number(seed) || 1)).slice(0, 4);
 }
 
 export const planCuts = (song, picks, range) => cutsOf(song, planClips(song, picks, range), range);

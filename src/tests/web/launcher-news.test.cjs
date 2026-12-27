@@ -33,6 +33,10 @@ test('an update is introduced once, and never to someone who is setting up', () 
   assert.equal(ctx.newsFor(state(true, '0.3.3')), version);
   assert.equal(ctx.newsFor(state(true, version)), null);
   assert.equal(ctx.newsFor(state(false, null)), null);
+  // The release of fixes after it: for those who skipped this one only.
+  assert.equal(ctx.newsFor(state(true, '0.4.0', '0.4.2')), version);
+  assert.equal(ctx.newsFor(state(true, version, '0.4.2')), null);
+  assert.equal(ctx.newsFor(state(true, '0.4.2', '0.4.2')), null);
   // A release this text does not describe shows nothing instead of old news.
   assert.equal(ctx.newsFor(state(true, version, '9.9.9')), null);
 });

@@ -368,10 +368,9 @@ test('Setup installs picture models with their engine, and they never start the 
   page.inspection.picture_engine_ready = true;
   page.showModels();
   assert.equal(page.$('begin').disabled, false);
-  // A licence condition is said as soon as the model is chosen.
   page.$('flux3-klein').checked = true;
   page.showModels();
-  assert.deepEqual(notes, ['FLUX.3 · models.terms.revenue-5m']);
+  assert.deepEqual(notes, []);
   // Pictures alone can be downloaded, but there is nothing to start with.
   page.$('flash').checked = false;
   assert.equal(vm.runInContext('nothingChosen()', page), false);

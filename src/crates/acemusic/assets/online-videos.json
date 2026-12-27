@@ -35,6 +35,16 @@
       "openrouter": {"text": "alibaba/wan-3.0", "last_field": "last_frame", "input": {"duration": 5, "resolution": "720p", "generate_audio": false}},
       "wavespeed": {"text": "alibaba/wan-3.0/text-to-video", "image": "alibaba/wan-3.0/image-to-video", "image_field": "image", "last_field": "last_image", "input": {"duration": 5, "resolution": "720p", "generate_audio": false}}
     }},
+    {"id": "minimax-h3", "title": "MiniMax H3", "seconds": 5, "lengths": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "at": {
+      "fal": {"text": "minimax/h3/text-to-video", "image": "minimax/h3/image-to-video", "image_field": "image_url", "last_field": "end_image_url", "input": {"duration": 5, "resolution": "768P"}},
+      "openrouter": {"text": "minimax/hailuo-3", "last_field": "last_frame", "input": {"duration": 5, "resolution": "2K", "generate_audio": false}},
+      "replicate": {"text": "minimax/h3", "image_field": "first_frame_image", "last_field": "last_frame_image", "image_ratio": "adaptive", "ratio_field": "ratio", "input": {"duration": 5, "resolution": "768P"}},
+      "wavespeed": {"text": "minimax/h3/text-to-video", "image": "minimax/h3/image-to-video", "image_field": "image", "last_field": "last_image", "input": {"duration": 5, "resolution": "768p"}}
+    }},
+    {"id": "minimax-h3-max", "title": "MiniMax H3 Max", "seconds": 5, "lengths": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "at": {
+      "fal": {"text": "minimax/h3-max/text-to-video", "image": "minimax/h3-max/image-to-video", "image_field": "image_url", "last_field": "end_image_url", "input": {"duration": 5, "resolution": "768P", "generate_audio": false}},
+      "openrouter": {"text": "minimax/hailuo-3-max", "last_field": "last_frame", "input": {"duration": 5, "resolution": "768p"}}
+    }},
     {"id": "veo-31-fast", "title": "Veo 3.1 Fast", "seconds": 6, "lengths": [4, 6, 8], "square": false, "at": {
       "fal": {"text": "fal-ai/veo3.1/fast", "image": "fal-ai/veo3.1/fast/image-to-video", "image_field": "image_url", "input": {"duration": "6s", "resolution": "720p", "generate_audio": false}},
       "openrouter": {"text": "google/veo-3.1-fast", "last_field": "last_frame", "image_ratio": "shape", "input": {"duration": 6, "resolution": "720p", "generate_audio": false}},

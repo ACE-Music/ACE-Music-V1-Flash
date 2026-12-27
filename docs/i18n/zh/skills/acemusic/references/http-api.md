@@ -16,6 +16,7 @@
 - [曲库](#library)
 - [翻唱](#covers)
 - [分轨](#stems)
+- [剪辑项目](#projects)
 
 <a id="service"></a>
 
@@ -197,3 +198,31 @@
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | 用 SheetSage2 识别该分轨并保存结果：`abc`、`notes`（`[start, end, MIDI pitch]`，单位为秒）、`transcribe_seconds` |
 
 向 `/api/sessions` 提交前，先查询 `GET /api/info`。ACE-Step 1.5 使用 `reference_id`，省略 `score` 和 `abc`；服务会读取原曲并推断时长。Flash 和 YuE2 传入原曲的 `score` 和 `duration`（YuE2 须为整数秒，最多 360）。ACE-Step 1.0 不支持翻唱。
+
+<a id="projects"></a>
+
+## 剪辑项目
+
+[剪辑](../../../docs/APP.md#the-editor)页面里的项目。`ops` 里的时间以秒为单位，`project` 里的时间是 48 kHz 的采样数。修改项目时，用 `by` 写明是谁。
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/projects` | 所有项目，最近修改的在前：`id`、`name`、`revision`、`updated`、`width`、`height`、`length`（采样数）、`clips`（片段数量）、`film`（它是哪首歌的音乐视频） |
+| `POST /api/projects` `{"project", "film"}` | 用完整的项目内容新建一个项目。返回 `id`、`revision` 和 `project` |
+| `GET /api/projects/{id}` | `project`（含轨道和片段）以及 `revision` |
+| `GET /api/projects/{id}/outline` | 给 agent 看的简要内容：轨道、片段和 `length`（秒）、`files`、`revision`、正在工作的 `agents` 以及 `making` |
+| `POST /api/projects/{id}/edits` `{"ops", "by", "note", "base", "doing", "dry_run", "request"}` | 所有操作要么全部完成，要么都不做。`base` 是做决定时看到的版本；`dry_run` 不做任何修改；同一个 `request` 发送两次只执行一次。返回 `revision`、`changed`、`removed`、`made` 和 `notes`。如果别人在这之后改过同一个片段，返回 409，并带有 `conflicts` 和 `now` |
+| `POST /api/projects/{id}` `{"base", "by", "note", "set", "tracks", "order", "clips"}` | 页面发送的内容：新的和有变化的轨道与片段，按 ID 列出，已删除的写 `null`。冲突时同样返回 409 和 `conflicts` |
+| `POST /api/projects/{id}/undo` `{"by", "revision"}` | 撤销 `by` 的最近一次修改，或 `revision` 指定的那一次 |
+| `GET /api/projects/{id}/changes?since=N` | 版本 N 之后的 `changes`，每条都有 `by` 和 `note`；另有 `revision`、`agents`、`making` |
+| `POST /api/projects/{id}/agents` `{"by", "doing"}` | 说明谁在工作、在做什么；`doing` 为空表示离开。`GET` 列出所有人 |
+| `GET /api/projects/{id}/make` | 这里能生成什么（`speech`、`sound`、`music`、`picture`、`video` 及各自的模型），以及 `jobs` |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 生成 1 到 40 个片段并放到各自的位置。立即返回 `clips`（ID），进度看 `making`。没有 `paid` 时拒绝使用在线模型。`{"cancel": CLIP}` 停止其中一个 |
+| `GET /api/projects/{id}/look?at=1,2.5` | 把影片的若干帧放进一张 JPEG：`at` 指定时间（最多 48 个），或在 `from` 与 `to` 之间取 `count` 帧；`width` 是每一帧的宽度 |
+| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 写出影片；`quality` 为 720、1080 或 2160。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
+| `GET /api/projects/{id}/film` | 导出的 MP4 |
+| `POST /api/projects/{id}/media?file=NAME&at=N` | 分段保存一个文件，每段最大 16 MiB；`finish=N` 表示完成。NAME 是 32 位十六进制数字加文件扩展名。`GET` 返回这个文件 |
+| `POST /api/projects/{id}/files` `{"file", "name"}` | 把保存好的文件加入项目，`name` 是它原来的名字。`GET` 列出所有文件 |
+| `POST /api/projects/{id}/delete` `{}` | 删除项目及其文件 |
+
+`edits` 的操作和 `make` 的字段见 [Agent Skill](../guide.md#edit-a-film-on-many-tracks)。`look`、`export` 以及添加视频或声音，需要服务所在的电脑装有 Chrome、Edge、Chromium 或 Brave。

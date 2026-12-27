@@ -86,6 +86,12 @@ export async function readSong(song, widest) {
   };
 }
 
+/** Stands in for a song where a theme is seen without one: silence with a steady beat. */
+export async function silentSong(widest) {
+  const recording = new AudioBuffer({length: RATE * 60, numberOfChannels: 1, sampleRate: RATE});
+  return {recording, measured: await measure(recording, {width: widest, bpm: 100, notes: [], latent: null}), model: {pcm: () => 0, facts: {}}};
+}
+
 /** What made the song, for the line at the foot of the picture; empty when unknown. */
 export function factsLine({tokens = 0, seed, seconds} = {}, duration = 0) {
   if (!tokens) return "";

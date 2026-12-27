@@ -38,9 +38,15 @@ pub fn tool_name(kind: &str) -> &'static str {
         "svc" => "voice conversion",
         "svs" => "singing synthesis",
         "asr" => "lyrics transcription",
+        "tts" => "speech",
+        "sfx" => "sound effect",
         _ => "audio.cpp",
     }
 }
+
+/// Speech and sound effects can be the resident model; the editor also runs them for one
+/// clip at a time, beside whatever model the service holds.
+pub const SOUNDS: [&str; 2] = ["tts", "sfx"];
 
 /// License lines for the track-tool families of the pinned build, from audio.cpp's
 /// docs/model_licenses.md. A recipe's own `license` takes precedence.
@@ -232,6 +238,66 @@ fn pace(id: &str, item: &Recipe) -> Option<f64> {
     (item.backend == "metal").then(|| if id.ends_with("-s") { 3.1 } else { 7.3 })
 }
 
+/// What somebody can choose for a line of speech or a sound, from the engine's description of
+/// the model. The model is not started for it; the executor checks every value again.
+fn choices(spec: &Value, recipe: &Value) -> Value {
+    let mut fields = serde_json::Map::new();
+    for option in spec["options"]["request"].as_array().into_iter().flatten() {
+        let name = option["name"].as_str().unwrap_or_default();
+        let kind = &option["type"];
+        let mut field = json!({"type": kind, "default": option["default"]});
+        match name {
+            "voice_id" if kind == "enum" => field["values"] = option["values"].clone(),
+            "speed" if kind == "float" => {}
+            "instruct" | "negative_prompt" if kind == "string" => {}
+            "duration_sec" => {
+                field["min"] = option["min"].clone();
+                field["max"] = option["max"].clone();
+            }
+            _ => continue,
+        }
+        fields.insert(name.into(), field);
+    }
+    // Pocket TTS has its voices beside the weights of a language.
+    if let Some(voices) = recipe["voices"].as_array().filter(|list| !list.is_empty()) {
+        fields.insert(
+            "voice_id".into(),
+            json!({"type": "enum", "values": voices, "default": voices[0]}),
+        );
+    }
+    Value::Object(fields)
+}
+
+/// The engine's description of a model family, beside the program or in the app's resources.
+fn specification(server: &Path, family: &str) -> Option<Value> {
+    let folder = server.parent()?;
+    let name = format!("{family}.json");
+    [
+        folder.join("model_specs").join(&name),
+        folder.join("../Resources/audiocpp/model_specs").join(&name),
+    ]
+    .iter()
+    .find_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
+}
+
+/// The installed speech or sound effect models that can run, with what can be chosen.
+pub fn sounds(models: &Path, kind: &str, preferred: Option<&str>) -> Vec<Value> {
+    recipes(models, Some(kind))
+        .into_keys()
+        .filter_map(|id| {
+            let plan = resolve_tool(models, &id, kind, preferred).ok()?;
+            let family = plan["family"].as_str()?;
+            let spec =
+                specification(Path::new(plan["server"].as_str()?), family).unwrap_or(Value::Null);
+            let recipe =
+                manifest(&models.join("audio.cpp").join(format!("{id}.json"))).unwrap_or_default();
+            let title = spec["display_name"].as_str().unwrap_or(&id);
+            Some(json!({"id": id, "name": title, "family": family,
+                "languages": spec["languages"], "fields": choices(&spec, &recipe)}))
+        })
+        .collect()
+}
+
 /// Whether any audio.cpp engine is installed for the Studio's tools to run on.
 pub fn engine_installed() -> bool {
     !versions().is_empty()
@@ -244,7 +310,7 @@ pub fn separators(models: &Path) -> Value {
 /// Everything the executor needs to run one track-tool model: its recipe with an
 /// absolute weights path, the server executable and the license to record.
 pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>) -> Result<Value> {
-    if !valid_audiocpp_id(id) || !is_tool(kind) {
+    if !valid_audiocpp_id(id) || !(is_tool(kind) || SOUNDS.contains(&kind)) {
         bail!("Invalid audio.cpp model ID");
     }
     let path = models.join("audio.cpp").join(format!("{id}.json"));
@@ -288,6 +354,9 @@ pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>
     });
     if data["session_options"].is_object() {
         config["session_options"] = data["session_options"].clone();
+    }
+    if data["voices"].is_array() {
+        config["voices"] = data["voices"].clone();
     }
     add_helpers(
         &mut config,
@@ -379,6 +448,20 @@ fn resolve_build(selected: &Recipe, version: &str) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_speech_model_says_which_voices_it_has() {
+        let spec = json!({"options": {"request": [
+            {"name": "voice_id", "type": "enum", "values": ["a", "b"], "default": "a"},
+            {"name": "speed", "type": "float", "default": 1},
+            {"name": "output_path", "type": "string"},
+        ]}});
+        let fields = choices(&spec, &json!({}));
+        assert_eq!(fields["voice_id"]["values"], json!(["a", "b"]));
+        assert!(fields["speed"].is_object() && fields["output_path"].is_null());
+        let fields = choices(&json!({}), &json!({"voices": ["alba"]}));
+        assert_eq!(fields["voice_id"]["default"], "alba");
+    }
 
     #[test]
     fn aligner_paths_stay_inside_the_model_folder() {

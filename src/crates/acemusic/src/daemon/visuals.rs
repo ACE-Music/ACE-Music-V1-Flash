@@ -125,6 +125,12 @@ fn media_type(name: &str) -> Option<&'static str> {
         "mp4" => "video/mp4",
         "webm" => "video/webm",
         "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "ogg" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
         _ => return None,
     })
 }
@@ -138,7 +144,7 @@ pub(super) fn receive_media(
     let name = query
         .get("file")
         .filter(|name| media_type(name).is_some())
-        .context("Choose a picture or a video")?;
+        .context("Choose a picture, a video or a sound")?;
     let folder = directory.join(MEDIA);
     let file = folder.join(name);
     if query.contains_key("remove") {
@@ -155,6 +161,18 @@ pub(super) fn receive_media(
         done["bytes"] = size;
     }
     Ok(done)
+}
+
+pub(super) fn media_path(directory: &Path, name: &str) -> std::path::PathBuf {
+    directory.join(MEDIA).join(name)
+}
+
+/// Whether an added file is an image, a video or a sound.
+pub(super) fn media_kind(name: &str) -> Option<&'static str> {
+    let media = media_type(name)?;
+    ["image", "video", "audio"]
+        .into_iter()
+        .find(|kind| media.starts_with(kind))
 }
 
 /// A file the person added.

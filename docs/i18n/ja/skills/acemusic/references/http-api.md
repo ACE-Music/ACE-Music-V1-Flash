@@ -14,6 +14,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 - [ライブラリ](#library)
 - [カバー](#covers)
 - [ステム](#stems)
+- [プロジェクト](#projects)
 
 <a id="service"></a>
 
@@ -195,3 +196,31 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | ステムを SheetSage2 で採譜し、結果を保存します：`abc`、`notes`（秒単位の `[start, end, MIDI pitch]`）、`transcribe_seconds` |
 
 `/api/sessions` に POST する前に、`GET /api/info` を確認してください。ACE-Step 1.5 では `reference_id` を使い、`score` と `abc` を省略します。サーバーが録音を読み取り、長さもそこから決めます。Flash と YuE2 では、元の曲の `score` と `duration`（YuE2 は最大 360 の整数秒）を送ります。ACE-Step 1.0 はカバーに対応していません。
+
+<a id="projects"></a>
+
+## プロジェクト
+
+[編集](../../../docs/APP.md#the-editor)画面のプロジェクトです。`ops` の時刻は秒、`project` の中の時刻は 48 kHz のサンプル数です。変更する側は `by` に名前を入れます。
+
+| リクエスト | 結果 |
+| --- | --- |
+| `GET /api/projects` | プロジェクトの一覧。最後に変更したものが先頭です。`id`、`name`、`revision`、`updated`、`width`、`height`、`length`（サンプル数）、`clips`（数）、`film`（ミュージックビデオの元の曲） |
+| `POST /api/projects` `{"project", "film"}` | 全体の内容からプロジェクトを作ります。`id`、`revision`、`project` を返します |
+| `GET /api/projects/{id}` | トラックとクリップを含む `project` と `revision` |
+| `GET /api/projects/{id}/outline` | エージェント向けの要約。トラック、クリップ、`length`（秒）、`files`、`revision`、作業中の `agents`、`making` |
+| `POST /api/projects/{id}/edits` `{"ops", "by", "note", "base", "doing", "dry_run", "request"}` | 操作をすべて実行するか、何も変えません。`base` は判断のもとにしたリビジョンです。`dry_run` では何も変えません。同じ `request` は 2 回送っても 1 回だけ実行します。`revision`、`changed`、`removed`、`made`、`notes` を返します。その後にほかの誰かが同じクリップを変えていた場合は、`conflicts` と `now` を付けて 409 を返します |
+| `POST /api/projects/{id}` `{"base", "by", "note", "set", "tracks", "order", "clips"}` | ページが送る内容です。新しいトラックやクリップ、変わったものを ID ごとに送り、消えたものは `null` にします。衝突時は上と同じく 409 と `conflicts` を返します |
+| `POST /api/projects/{id}/undo` `{"by", "revision"}` | `by` の最後の変更、または `revision` の変更を取り消します |
+| `GET /api/projects/{id}/changes?since=N` | リビジョン N より後の `changes`（それぞれ `by` と `note` 付き）と、`revision`、`agents`、`making` |
+| `POST /api/projects/{id}/agents` `{"by", "doing"}` | 誰が何をしているかを伝えます。`doing` を空にすると退出します。`GET` は一覧を返します |
+| `GET /api/projects/{id}/make` | ここで生成できるもの（`speech`、`sound`、`music`、`picture`、`video` とそのモデル）と `jobs` |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 1〜40 個のクリップを生成し、それぞれの位置に置きます。すぐに `clips`（ID）を返すので、`making` で進み具合を確認します。`paid` がないとオンラインモデルは拒否されます。`{"cancel": CLIP}` で 1 つを止めます |
+| `GET /api/projects/{id}/look?at=1,2.5` | 動画のフレームを 1 枚の JPEG に並べます。`at` の時刻（最大 48）か、`from` から `to` までの `count` 枚です。`width` は 1 枚ごとの幅です |
+| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 動画を書き出します。`quality` は 720、1080、2160 です。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
+| `GET /api/projects/{id}/film` | 書き出した MP4 |
+| `POST /api/projects/{id}/media?file=NAME&at=N` | ファイルを最大 16 MiB ずつ保存します。`finish=N` で完了します。NAME は 32 桁の 16 進数と拡張子です。`GET` はファイルを返します |
+| `POST /api/projects/{id}/files` `{"file", "name"}` | 保存したファイルを、元の名前 `name` でプロジェクトに登録します。`GET` は一覧を返します |
+| `POST /api/projects/{id}/delete` `{}` | プロジェクトとそのファイルを削除します |
+
+`edits` の操作と `make` の項目は[エージェントスキル](../guide.md#edit-a-film-on-many-tracks)で説明しています。`look`、`export`、動画や音声の追加には、サービスのコンピューターに Chrome、Edge、Chromium、Brave のいずれかが必要です。

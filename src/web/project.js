@@ -1,0 +1,580 @@
+// The editor: a project of many tracks with sound, pictures, themes and texts. project-edit.js holds
+// what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
+// its timeline, project-save.js keeps it. This file joins them and has the panels around them.
+import {serverText, t} from "/i18n.js";
+import {History, RATE, SHAPES, addTrack, clipOf, endOf, lengthOf, newId, newProject, onTrack, paste, place, remove, removeTrack, setClips, setSpeed, setTrack, split, together, trackOf, unlink} from "/project-edit.js";
+import {Playback, Sounds, render} from "/project-sound.js";
+import {Files, Screen} from "/project-picture.js";
+import {Scene, writeFilm} from "/project-scene.js";
+import {Crew} from "/project-crew.js";
+import {lyricClips} from "/project-text.js";
+import {HEIGHTS, Lanes, clock} from "/project-lanes.js";
+import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
+import {trackLabel as stemName} from "/studio.js";
+import {filmProject, splitStems, videosOf} from "/project-convert.js";
+import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
+import {ENDING} from "/visuals-themes.js";
+import {Maker} from "/project-make.js";
+import {Panel, icon} from "/project-panel.js";
+
+const PIECE = 8 << 20;
+const TOOLS = ["make", "songs", "files", "text", "themes"];
+// The sizes of the areas that a person can drag: their least, their most, and as they are at first.
+const AREAS = {shelf: [220, 520, 300], facts: [230, 460, 284], deck: [180, 900, 0]}, SIZES = "acemusic-project-areas";
+const ENDINGS = {jpeg: "jpg", m4v: "mp4", oga: "ogg"};
+const KIND = {png: "image", jpg: "image", webp: "image", gif: "image", avif: "image", mp4: "video", webm: "video", mov: "video", mkv: "video", wav: "audio", mp3: "audio", m4a: "audio", aac: "audio", ogg: "audio", opus: "audio", flac: "audio"};
+export const ACCEPTED = Object.keys(KIND).map((ending) => `.${ending}`).join();
+
+const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+const get = async (path, body) => {
+  const response = await fetch(path, body === undefined ? {} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}}).catch(() => { throw new Error(t("error.service_gone")); });
+  if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
+  return response.json();
+};
+
+export class Editor {
+  areas = null;
+  /** `settings()` opens the providers of online models and answers once it is closed.
+   *  `songModels()` lists the music models; `use()` of one asks and then changes to it. */
+  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null, songModels = null} = {}) {
+    Object.assign(this, {problem, onOpen, onClose, settings, songModels, project: null, selected: new Set(), track: null, snap: true, loop: null, strips: new Map(), copies: []});
+    this.build();
+  }
+
+  // ---- the page ----
+
+  build() {
+    const button = (name, title, act, props = {}) => el("button", {type: "button", className: `tool tool-${name}`, title, innerHTML: icon(name), onclick: act, ...props, ariaLabel: title});
+    this.root = el("section", {id: "project", hidden: true, ariaLabel: t("project.title")});
+    this.name = el("input", {type: "text", className: "project-name", maxLength: 80, placeholder: t("project.untitled"), ariaLabel: t("project.name")});
+    this.name.onchange = () => this.commit({...this.project, name: this.name.value.trim()}, t("project.note.name"));
+    this.name.onkeydown = (event) => { if (event.key === "Enter") this.name.blur(); };
+    this.state = el("span", {className: "project-state", role: "status"});
+    this.undo = button("undo", t("visuals.undo"), () => this.step(-1)); this.redo = button("redo", t("visuals.redo"), () => this.step(1));
+    this.save = el("button", {type: "button", className: "primary", textContent: t("project.export"), onclick: () => this.askExport()});
+    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), this.undo, this.redo, this.save);
+    this.stage = el("div", {className: "project-stage"});
+    this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
+    this.frame = el("i", {className: "project-frame", hidden: true}); this.stage.append(this.frame);
+    this.toast = el("p", {className: "project-toast", role: "status"}); this.stage.append(this.toast);
+    this.playing = button("play", t("studio.play"), () => this.toggle(), {className: "round"});
+    this.clock = el("span", {className: "figures"});
+    this.cut = button("split", t("visuals.split"), () => this.split());
+    this.bin = button("bin", t("project.remove"), () => this.remove());
+    this.magnet = button("magnet", t("project.snap"), () => { this.snap = !this.snap; this.magnet.ariaPressed = this.snap; }); this.magnet.ariaPressed = true;
+    this.looping = button("loop", t("project.loop"), () => this.setLoop(this.loop ? null : this.around()));
+    const bar = el("div", {className: "project-bar"}, this.playing, this.clock, el("i", {className: "rule"}), this.cut, this.bin, this.looping, this.magnet, el("i", {className: "gap"}),
+      button("minus", t("visuals.farther"), () => this.lanes.zoomTo(this.lanes.zoom / 1.5)), button("fit", t("project.fit"), () => this.lanes.fit()), button("plus", t("visuals.closer"), () => this.lanes.zoomTo(this.lanes.zoom * 1.5)), button("down", t("project.sheet.close"), () => this.sheet(null)));
+    this.time = el("div", {className: "lanes"});
+    this.shelf = el("aside", {className: "project-shelf"}); this.facts = el("aside", {className: "project-facts"});
+    // On a phone the panels are sheets over the timeline, opened from here.
+    this.dock = el("nav", {className: "project-dock", ariaLabel: t("project.title")}, ...[...TOOLS, "facts"].map((name) => { const node = el("button", {type: "button", innerHTML: icon(name), onclick: () => this.sheet(this.root.dataset.sheet === name ? null : name)}, el("span", {textContent: t(name === "facts" ? "project.tab.facts" : `project.tab.${name}`)})); node.dataset.sheet = name; return node; }));
+    this.root.append(top, this.shelf, this.stage, this.facts, el("div", {className: "project-deck"}, bar, this.time), this.dock, ...Object.keys(AREAS).map((name) => this.grip(name)));
+    this.stage.append(this.guide = this.beginnings());
+    // Files can be dropped anywhere; on the timeline they lie where they fall.
+    this.root.ondragover = (event) => { if (this.project && !event.defaultPrevented && event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } };
+    this.root.ondrop = (event) => { if (this.project && !event.defaultPrevented && event.dataTransfer.files.length) { event.preventDefault(); this.addFiles([...event.dataTransfer.files]); } };
+    this.input = el("input", {type: "file", multiple: true, accept: ACCEPTED, hidden: true, onchange: () => { this.addFiles([...this.input.files]); this.input.value = ""; }});
+    this.root.append(this.input);
+    document.body.append(this.root);
+    this.panel = new Panel(this);
+    this.canvas.onpointerdown = (event) => this.hold(event);
+    this.root.onkeydown = (event) => this.key(event);
+    this.root.tabIndex = -1;
+    new ResizeObserver(() => this.redraw(true)).observe(this.stage);
+  }
+
+  /** What an empty project offers: the ways to begin, in the middle of the picture. */
+  beginnings() {
+    const way = (name, act) => el("button", {type: "button", onclick: act, innerHTML: icon(name)}, el("b", {textContent: t(`project.begin.${name}`)}), el("small", {textContent: t(`project.begin.${name}.about`)}));
+    const open = (name) => () => { this.panel.show(name); this.sheet(name); };
+    return el("div", {className: "project-begin", hidden: true}, el("h2", {textContent: t("project.begin")}), el("div", {}, way("songs", open("songs")), way("files", () => this.input.click()), way("make", open("make"))));
+  }
+
+  /** A line between two areas that can be dragged, or moved with the arrow keys; two clicks set it back. */
+  grip(name) {
+    const [least, most, usual] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
+    node.dataset.of = name; node.setAttribute("role", "separator"); node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal"); node.setAttribute("aria-label", t("project.area"));
+    const size = () => upright ? this[name].offsetWidth : this.time.parentNode.offsetHeight;
+    const set = (value) => { this.areas = {...this.areas, [name]: Math.round(Math.max(least, Math.min(most, upright ? innerWidth * 0.4 : innerHeight * 0.75, value)))}; this.arrange(); };
+    const keep = () => { try { localStorage.setItem(SIZES, JSON.stringify(this.areas)); } catch { /* for as long as the page is open */ } };
+    const way = () => upright ? (name === "shelf" ? 1 : -1) * (getComputedStyle(this.root).direction === "rtl" ? -1 : 1) : -1;
+    node.onpointerdown = (event) => {
+      if (event.button) return;
+      const was = size(), from = upright ? event.clientX : event.clientY, sign = way();
+      node.setPointerCapture(event.pointerId); event.preventDefault();
+      node.onpointermove = (next) => set(was + ((upright ? next.clientX : next.clientY) - from) * sign);
+      node.onpointerup = node.onpointercancel = () => { node.onpointermove = node.onpointerup = node.onpointercancel = null; keep(); };
+    };
+    node.ondblclick = () => { const {[name]: gone, ...rest} = this.areas; this.areas = rest; this.arrange(); keep(); };
+    node.onkeydown = (event) => {
+      const step = {ArrowLeft: upright ? -1 : 0, ArrowRight: upright ? 1 : 0, ArrowUp: upright ? 0 : -1, ArrowDown: upright ? 0 : 1}[event.key];
+      if (!step) return;
+      event.preventDefault(); event.stopPropagation();
+      set(size() + step * 24 * way()); keep();
+    };
+    return node;
+  }
+
+  /** Give the areas their sizes. Until somebody drags it, the timeline is as high as its tracks need. */
+  arrange() {
+    if (!this.areas) try { this.areas = JSON.parse(localStorage.getItem(SIZES)) || {}; } catch { this.areas = {}; }
+    const rows = (this.project?.tracks || []).reduce((sum, {kind}) => sum + HEIGHTS[kind] + 3, 0), deck = this.areas.deck || Math.max(232, Math.min(innerHeight * 0.46, rows + 134));
+    for (const [name, size] of [["shelf", this.areas.shelf || AREAS.shelf[2]], ["facts", this.areas.facts || AREAS.facts[2]], ["deck", Math.min(deck, innerHeight * 0.75)]]) this.root.style.setProperty(`--${name}`, `${Math.round(size)}px`);
+  }
+
+  /** On a phone: open one of the panels over the timeline, or close it. */
+  sheet(name) {
+    if (name && name !== "facts" && this.panel.tab !== name) this.panel.show(name);
+    if (name) this.root.dataset.sheet = name; else delete this.root.dataset.sheet;
+    this.docked();
+  }
+  /** The last tool of the dock is for what is selected, else for the whole project. */
+  docked() {
+    for (const node of this.dock.children) node.ariaPressed = node.dataset.sheet === this.root.dataset.sheet;
+    const last = this.dock.lastChild;
+    last.lastChild.textContent = t(this.selected.size || this.track ? "project.tab.edit" : "project.tab.facts");
+    last.toggleAttribute("data-on", Boolean(this.selected.size || this.track));
+  }
+
+  say(text, lasting = false) { clearTimeout(this.quiet); this.toast.textContent = text || ""; if (text && !lasting) this.quiet = setTimeout(() => { this.toast.textContent = ""; }, 5000); }
+  fail(error) { if (error?.name !== "AbortError") this.say(serverText(error?.message || String(error))); }
+
+  /** `id` may be on its way: a project that is still being made. */
+  async open(id) {
+    this.onOpen();
+    if (this.project) await this.close(true);
+    const turn = this.turn = {};
+    this.root.hidden = false; document.documentElement.classList.add("project-open");
+    this.say(t("project.opening"), true);
+    try {
+      id = await id;
+      if (this.turn !== turn) return;                          // left meanwhile
+      this.id = id;
+      this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), making: (jobs) => this.maker?.take(jobs), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
+      const project = await this.keeper.open();
+      this.sounds = new Sounds();
+      this.files = new Files((error) => { if (error) this.fail(error); this.redraw(); });
+      this.playback = new Playback(this.sounds, {ended: () => this.show(), failed: (error) => this.fail(error), waiting: (on) => this.root.toggleAttribute("data-waiting", on)});
+      this.scene = new Scene({project: () => this.project, arrived: () => this.redraw(), failed: (error) => this.fail(error)});
+      this.screen = new Screen(this.canvas, {files: this.files, scene: this.scene});
+      this.crew = new Crew(this);
+      this.maker = new Maker(this);
+      this.lanes = new Lanes(this.time, {
+        state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap, marks: (but) => this.scene.marks(but)}),
+        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track), mark: (node, clip) => this.maker.mark(node, clip)},
+        label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
+      });
+      this.history = new History(); this.selected = new Set(); this.track = null; this.loop = null;
+      this.project = project; this.kept = project;
+      this.show(true);
+      this.lanes.fit();
+      this.say("");
+      history.replaceState(null, "", `#project=${id}`);
+      this.root.focus({preventScroll: true});
+      this.tick();
+      const {scene} = this, listen = () => scene.listen();
+      if (globalThis.requestIdleCallback) requestIdleCallback(listen, {timeout: 3000}); else setTimeout(listen, 1500);
+    } catch (error) {
+      if (this.turn !== turn) return;
+      if (this.keeper) { this.fail(error); return; }
+      await this.close();                                      // there is nothing to show
+      throw error;
+    }
+  }
+
+  async close(again = false) {
+    this.turn = null;
+    cancelAnimationFrame(this.ticking);
+    this.making?.abort();
+    this.panel.heard?.audio.pause();
+    this.sheet(null);
+    this.playback?.close();
+    await this.keeper?.close();
+    this.screen?.close(); this.files?.close(); this.lanes?.close();
+    this.scene?.close(); this.crew?.close();
+    // A lost context stays lost on its canvas.
+    const fresh = el("canvas", {ariaLabel: t("project.picture")});
+    fresh.onpointerdown = (event) => this.hold(event);
+    this.canvas.replaceWith(fresh); this.canvas = fresh;
+    this.time.replaceChildren(); this.strips.clear();
+    this.project = this.keeper = this.playback = this.screen = this.files = this.lanes = null;
+    if (again) return;
+    this.root.hidden = true; document.documentElement.classList.remove("project-open");
+    history.replaceState(null, "", location.pathname + location.search);
+    this.onClose();
+  }
+
+  pause() { if (this.playback?.playing) { this.playback.pause(); this.show(); } }
+
+  // ---- changes ----
+
+  /** Show a project that is not kept yet: a clip while it is dragged. */
+  preview(next) { this.project = next; this.playback.set(next); this.lanes.draw(); this.redraw(); }
+
+  /** Keep a change. `merge` joins the steps of one slider. */
+  commit(next, note, merge = null) {
+    if (!next) return;
+    const before = this.kept;
+    if (this.history.add(before, next, merge)) this.keeper.save(next, note);
+    this.kept = this.project = next;
+    this.show();
+  }
+
+  step(by) {
+    const next = this.history.move(this.kept, by);
+    if (!next) { this.show(); return; }
+    this.kept = this.project = next;
+    this.keeper.save(next, t(by < 0 ? "visuals.undo" : "visuals.redo"));
+    this.show();
+  }
+
+  /** Others have changed the project. */
+  taken(project, changes, lost) {
+    const before = this.project;
+    this.kept = this.project = project;
+    this.show();
+    this.crew.act(changes, before);
+    const last = changes.at(-1);
+    if (lost) this.say(t("project.lost"));
+    else if (last) {
+      this.say(t("project.changed", {name: last.by, note: last.note || t("project.note.other")}));
+    }
+  }
+
+  select(ids, track = null) { this.selected = ids; this.track = track; this.panel.facts(); this.lanes.draw(); this.bar(); this.outline(); }
+
+  show(first = false) {
+    const {project} = this;
+    for (const id of this.selected) if (!clipOf(project, id)) this.selected.delete(id);
+    if (document.activeElement !== this.name) this.name.value = project.name;
+    this.playback.set(project);
+    this.panel.facts(); if (first) this.panel.shelf();
+    this.guide.hidden = project.clips.length > 0;
+    this.arrange();
+    this.bar(); this.lanes.draw(); this.redraw(first);
+  }
+
+  bar() {
+    const {playing, length} = this.playback;
+    this.undo.disabled = !this.history.canUndo; this.redo.disabled = !this.history.canRedo;
+    if (this.playing.dataset.icon !== String(playing)) { this.playing.dataset.icon = String(playing); this.playing.innerHTML = icon(playing ? "pause" : "play"); this.playing.title = this.playing.ariaLabel = t("studio.play"); }
+    this.bin.disabled = !this.selected.size; this.cut.disabled = this.save.disabled = !length; this.playing.disabled = !length;
+    this.looping.ariaPressed = Boolean(this.loop);
+    this.clock.textContent = `${clock(this.playback.time)} / ${clock(length, 0)}`;
+  }
+
+  // ---- time ----
+
+  tick() {
+    this.ticking = requestAnimationFrame(() => {
+      if (!this.project) return;
+      if (this.playback.playing) {
+        const {time} = this.playback;
+        this.lanes.mark(time); this.lanes.follow(time); this.bar(); this.panel.meters();
+        this.screen.draw(this.project, time, {playing: true});
+      } else if (this.stale) { this.stale = false; this.paint(); }
+      this.tick();
+    });
+  }
+
+  redraw(size = false) { if (!this.project) return; if (size) this.fitCanvas(); this.stale = true; }
+  paint() { this.screen.draw(this.project, this.playback.time); this.outline(); }
+
+  fitCanvas() {
+    const {clientWidth, clientHeight} = this.stage, {width, height} = this.project, scale = Math.min((clientWidth - 40) / width, (clientHeight - 24) / height);
+    if (!(scale > 0)) return;
+    const wide = Math.round(width * scale);
+    this.canvas.style.width = `${wide}px`; this.canvas.style.height = `${Math.round(height * scale)}px`;
+    this.screen.resize(this.project, Math.min(width, wide * Math.min(2, devicePixelRatio || 1)));
+  }
+
+  async toggle() { if (this.playback.playing) this.playback.pause(); else if (this.playback.length) await this.playback.play(this.playback.at >= this.playback.length ? 0 : undefined); this.panel.meters(); this.bar(); this.redraw(); }
+  seek(time) { this.playback.seek(time); this.lanes.mark(this.playback.time); this.bar(); this.redraw(); }
+  setLoop(range) { this.loop = range && range.to > range.from ? range : null; this.playback.setLoop(this.loop); this.bar(); this.lanes.draw(); }
+  /** What a loop is set around: the selected clips, or four seconds from here. */
+  around() {
+    const clips = this.project.clips.filter(({id}) => this.selected.has(id)), {time} = this.playback;
+    return clips.length ? {from: Math.min(...clips.map(({start}) => start)), to: Math.max(...clips.map(endOf))} : {from: time, to: Math.min(this.playback.length, time + 4 * RATE)};
+  }
+
+  // ---- edits ----
+
+  split() {
+    const {time} = this.playback, chosen = this.selected.size ? together(this.project, this.selected) : null, {project, right} = split(this.project, time, chosen);
+    if (!right.size) { this.say(t("project.split.none")); return; }
+    if (this.selected.size) this.selected = new Set(right);
+    this.commit(project, t("project.note.split"));
+  }
+  /** Drop what lies before (-1) or after (1) the playhead of the clips under it. */
+  chop(side) {
+    const {time} = this.playback, ids = this.selected.size ? together(this.project, this.selected) : null, {project, right} = split(this.project, time, ids);
+    if (!right.size) return;
+    const left = new Set(project.clips.filter((clip) => endOf(clip) === time && [...right].some((id) => clipOf(project, id).track === clip.track)).map(({id}) => id));
+    this.commit(remove(project, side < 0 ? left : right, {ripple: side < 0}), t("project.note.split"));
+  }
+  remove(ripple = false) { if (this.selected.size) this.commit(remove(this.project, together(this.project, this.selected), {ripple}), t("project.note.remove")); }
+  copy() { this.copies = this.project.clips.filter(({id}) => together(this.project, this.selected).has(id)); }
+  paste(time = this.playback.time) { if (!this.copies.length) return; const {project, ids} = paste(this.project, this.copies, time); this.selected = ids; this.commit(project, t("project.note.add")); }
+  change(change, merge) { this.commit(setClips(this.project, this.selected, change), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
+  speed(value) { let next = this.project; for (const id of together(this.project, this.selected)) next = setSpeed(next, id, value); this.commit(next, t("project.note.speed"), `speed ${[...this.selected].join()}`); }
+  unlink() { this.commit(unlink(this.project, this.selected), t("project.note.look")); }
+  setTrack(id, change, merge) { this.commit(setTrack(this.project, id, change), t("project.note.track"), merge && `${merge} ${id}`); }
+  addTrack(kind) { this.commit(addTrack(this.project, kind).project, t("project.note.track")); }
+  removeTrack(id) { const next = removeTrack(this.project, id); if (next === this.project) this.say(t("project.track.last")); else { this.track = null; this.commit(next, t("project.note.track")); } }
+  shape(name) { const [width, height] = SHAPES[name]; this.commit({...this.project, width, height}, t("project.note.shape")); this.redraw(true); }
+
+  add(source, options = {}) {
+    const {project, clip} = place(this.project, source, {start: this.playback.time, ...options});
+    this.selected = new Set([clip.id]);
+    this.commit(project, t("project.note.add"));
+    return clip;
+  }
+
+  // ---- what there is to add ----
+
+  label({source}) {
+    if (source.kind === "text") return source.text.replace(/\s+/g, " ") || t("project.text");
+    if (source.kind === "theme") return t(source.id === ENDING.id ? "visuals.clip.ending" : `visuals.theme.${source.id}`);
+    if (source.kind === "stem") return `${stemName(source.stem)} · ${source.name || ""}`;
+    return source.name || t(`project.kind.${source.kind}`);
+  }
+
+  async addSong(song, options) {
+    const source = await songSource(song);
+    if (!this.project.name && !this.project.clips.length) this.project = {...this.project, name: source.name};
+    return this.add(source, options);
+  }
+
+  /** Put a song's stems, each on a track of its own, in the place of its clip; `mix` as in `splitStems`. */
+  async stems(clip, mix) {
+    const state = await get(`/api/sessions/${clip.source.id}/stems`);
+    if (!state.stems?.length) { this.say(t("project.stems.none")); return; }
+    this.selected = new Set();
+    this.commit(splitStems(this.project, clip, state, {name: stemName, mix}), t("project.note.stems"));
+  }
+
+  async lyrics(clip) {
+    const state = await get(`/api/sessions/${clip.source.id}/stems`), names = (state.stems || []).map(({name}) => name).filter((name) => name.startsWith("vocals"));
+    let found = null;
+    for (const name of names) { found = await get(`/api/sessions/${clip.source.id}/stems/${name}/lyrics`).catch(() => null); if (found?.lines?.length) break; }
+    if (!found?.lines?.length) { this.say(t("project.lyrics.none")); return; }
+    const made = addTrack(this.project, "text", {name: t("project.lyrics")});
+    let next = made.project;
+    for (const {source, ...more} of lyricClips(found, clip)) next = place(next, source, {...more, y: 0.34, track: made.track.id}).project;
+    this.commit(next, t("project.lyrics"));
+  }
+
+  async addFiles(files, options = {}) {
+    let time = options.start ?? this.playback.time;
+    for (const file of files) {
+      const last = file.name.toLowerCase().split(".").pop(), ending = ENDINGS[last] || last, kind = KIND[ending];
+      if (!kind) { this.say(t("project.file.unknown", {name: file.name})); continue; }
+      const name = `${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}.${ending}`, address = `/api/projects/${this.id}/media?file=${name}`;
+      const post = async (query, body) => { const response = await fetch(`${address}&${query}`, {method: "POST", body}); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText); };
+      try {
+        for (let at = 0; at < file.size; at += PIECE) { this.say(t("project.file.adding", {name: file.name, percent: Math.round(at / file.size * 100)}), true); await post(`at=${at}`, file.slice(at, at + PIECE)); }
+        await post(`finish=${file.size}`);
+        const clip = await this.addMedia({url: address, kind, name: file.name}, {...options, start: time});
+        time = endOf(clip);
+        this.say("");
+      } catch (error) { post("cancel=1").catch(() => {}); this.fail(error); }
+    }
+    this.panel.shelf();
+  }
+
+  /** Put a file on the timeline; a video brings its sound along on a track below. */
+  async addMedia({url, kind, name, length, width, height, sound, group, made}, {start = this.playback.time, track} = {}) {
+    const known = {...group && {group}, ...made && {made}};
+    if (kind === "image") return this.add({kind, url, name, ...known}, {start, track});
+    let facts = {width, height, sound};
+    if (!length || kind === "video" && (!width || sound === undefined)) { facts = await this.files.video(url).catch(() => ({})); length ||= Math.round((facts.seconds || 0) * RATE); }
+    if (!length) throw new Error(t("visuals.media.unreadable"));
+    if (kind === "audio" || !facts.width) return this.add({kind: "audio", url, name, length, ...known}, {start, track});
+    const link = facts.sound ? newId() : undefined, {project, clip} = place(this.project, {kind, url, name, length, width: facts.width, height: facts.height, ...known}, {start, track, ...link && {link}});
+    const next = link ? place(project, {kind: "audio", url, name, length}, {start: clip.start, link}).project : project;
+    this.selected = new Set([clip.id]);
+    this.commit(next, t("project.note.add"));
+    return clip;
+  }
+
+  drop(event, start, track) {
+    const kept = event.dataTransfer.getData("application/x-ace-source");
+    if (kept) this.panel.put(JSON.parse(kept), {start, track});
+    else if (event.dataTransfer.files.length) this.addFiles([...event.dataTransfer.files], {start, track});
+  }
+
+  // ---- small pictures on the timeline ----
+
+  strip(clip, draw, {left, right, from, to, height, zoom, again}) {
+    const {source} = clip, wide = height * (source.width && source.height ? Math.min(2.4, source.width / source.height) : 1.6);
+    if (source.kind === "theme") {
+      const sheet = this.themes ||= (() => { const image = new Image(); image.src = "/visuals-themes.jpg"; image.onload = again; return image; })(), index = this.panel.themeIndex(source.id);
+      if (!sheet.complete || !sheet.naturalWidth || index < 0) return;
+      const w = sheet.naturalWidth / 8, h = sheet.naturalHeight / 6;
+      for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(sheet, index % 8 * w, Math.floor(index / 8) * h, w, h, x, 0, wide, height);
+      return;
+    }
+    if (source.kind === "code") { this.sketch(clip, draw, {left, from, to, height, zoom, again}); return; }
+    if (source.kind === "image") {
+      const {element} = this.files.image(source.url);
+      if (!element) return;
+      const w = height * element.width / element.height;
+      for (let x = left + Math.floor((from - left) / w) * w; x < to; x += w) draw.drawImage(element, x, 0, w, height);
+      return;
+    }
+    // A frame is read once for each step of the video and kept small.
+    let strip = this.strips.get(source.url);
+    if (!strip) this.strips.set(source.url, strip = {shots: new Map(), asked: new Set()});
+    const speed = clip.speed || 1, step = Math.max(1, 2 ** Math.round(Math.log2(wide / zoom * speed)));
+    for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) {
+      const second = Math.floor((clip.from / RATE + Math.max(0, x - left) / zoom * speed) / step) * step, shot = strip.shots.get(second) || [...strip.shots.entries()].filter(([at]) => Math.abs(at - second) <= step * 4).sort((a, b) => Math.abs(a[0] - second) - Math.abs(b[0] - second))[0]?.[1];
+      if (shot) draw.drawImage(shot, x, 0, wide, height);
+      if (!strip.asked.has(second)) { strip.asked.add(second); this.shoot(source, strip, second, again); }
+    }
+  }
+
+  /** A program on the timeline: a few of its frames, drawn once for each version of it. */
+  sketch(clip, draw, {left, from, to, height, zoom, again}) {
+    const key = `${clip.id} ${clip.length} ${clip.source.code}`, wide = Math.round(height * this.project.width / this.project.height);
+    let strip = this.strips.get(key);
+    if (!strip) {
+      this.strips.set(key, strip = {shots: []});
+      (async () => {
+        const {Program} = await import("/project-code.js"), program = new Program(clip.source.code, () => {}), size = {width: Math.max(2, wide * 2), height: height * 2};
+        if (this.scene.songOf(clip)) await this.scene.entry(clip).ready;
+        try {
+          for (const share of [0.08, 0.3, 0.52, 0.74, 0.95]) {
+            const {element} = await program.draw(this.scene.moment(clip, Math.round(clip.length * share), size, this.project.fps)), page = new OffscreenCanvas(size.width, size.height);
+            page.getContext("2d").drawImage(element, 0, 0);
+            strip.shots.push(page.transferToImageBitmap());
+          }
+        } finally { program.close(); again(); }
+      })().catch(() => {});
+    }
+    if (!strip.shots.length) return;
+    const count = Math.max(1, Math.round(clip.length / RATE * zoom / wide));
+    for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(strip.shots[Math.min(strip.shots.length - 1, Math.max(0, Math.floor((x - left) / wide / count * strip.shots.length)))], x, 0, wide, height);
+  }
+
+  shoot(source, strip, second, again) {
+    strip.queue = (strip.queue || Promise.resolve()).then(async () => {
+      if (!this.files) return;
+      const facts = await this.files.video(source.url);
+      strip.sink ??= facts.sink?.() || null;
+      if (!strip.sink) return;
+      const sample = await strip.sink.getSample(second);
+      if (!sample) return;
+      const page = new OffscreenCanvas(Math.round(104 * sample.displayWidth / sample.displayHeight), 104);
+      sample.draw(page.getContext("2d"), 0, 0, page.width, page.height);
+      sample.close();
+      strip.shots.set(second, page.transferToImageBitmap());
+      if (strip.shots.size > 240) strip.shots.delete(strip.shots.keys().next().value);
+      again();
+    }).catch(() => {});
+  }
+
+  // ---- hands on the picture ----
+
+  /** The outline of the one selected picture or text. */
+  outline() {
+    const [id] = this.selected, box = this.selected.size === 1 && !this.playback?.playing && this.screen?.boxes?.find((one) => one.id === id);
+    this.frame.hidden = !box;
+    if (!box) return;
+    const scale = this.canvas.clientWidth / this.screen.width;
+    Object.assign(this.frame.style, {left: `${this.canvas.offsetLeft + box.x * scale}px`, top: `${this.canvas.offsetTop + box.y * scale}px`, width: `${box.width * scale}px`, height: `${box.height * scale}px`, transform: `translate(-50%,-50%) rotate(${box.angle}rad)`});
+  }
+
+  hold(event) {
+    if (!this.project || event.button) return;
+    const box = this.canvas.getBoundingClientRect(), id = this.screen.hit((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+    this.root.focus({preventScroll: true});
+    if (!id) { this.select(new Set()); return; }
+    if (!this.selected.has(id)) this.select(new Set([id]));
+    const clip = clipOf(this.project, id), before = this.project;
+    if (trackOf(before, clip.track).locked) return;
+    let next = null;
+    const on = (last) => {
+      let x = (clip.x || 0) + (last.clientX - event.clientX) / box.width, y = (clip.y || 0) + (last.clientY - event.clientY) / box.height;
+      if (!next && Math.hypot(last.clientX - event.clientX, last.clientY - event.clientY) < 4) return;
+      // The middle of the frame holds a picture that comes near it.
+      if (this.snap && !last.altKey) { if (Math.abs(x) < 0.012) x = 0; if (Math.abs(y) < 0.012) y = 0; }
+      next = setClips(before, new Set([id]), {x, y});
+      this.project = next; this.paint();
+    };
+    const off = () => { removeEventListener("pointermove", on); removeEventListener("pointerup", off); removeEventListener("pointercancel", off); if (next) this.commit(next, t("project.note.look")); };
+    addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
+  }
+
+  key(event) {
+    if (event.target.matches("input:not([type=range]),textarea,select") || document.querySelector("dialog[open]")) return;
+    const command = event.metaKey || event.ctrlKey, key = event.key.toLowerCase(), frame = Math.round(RATE / this.project.fps);
+    const act = command ? {z: () => this.step(event.shiftKey ? 1 : -1), y: () => this.step(1), c: () => this.copy(), x: () => { this.copy(); this.remove(); }, v: () => this.paste(), d: () => { this.copy(); this.paste(Math.max(...this.copies.map(endOf))); }, a: () => this.select(new Set(this.project.clips.map(({id}) => id)))}[key]
+      : {" ": () => this.toggle(), s: () => this.split(), q: () => this.chop(-1), w: () => this.chop(1), n: () => this.magnet.click(), l: () => this.looping.click(), delete: () => this.remove(event.shiftKey), backspace: () => this.remove(event.shiftKey),
+        arrowleft: () => this.seek(this.playback.time - (event.shiftKey ? 5 * RATE : frame)), arrowright: () => this.seek(this.playback.time + (event.shiftKey ? 5 * RATE : frame)), home: () => this.seek(0), end: () => this.seek(this.playback.length), "+": () => this.lanes.zoomTo(this.lanes.zoom * 1.4), "=": () => this.lanes.zoomTo(this.lanes.zoom * 1.4), "-": () => this.lanes.zoomTo(this.lanes.zoom / 1.4), escape: () => this.select(new Set())}[key];
+    if (!act || (key === " " && event.target.matches("button"))) return;
+    event.preventDefault();
+    act();
+  }
+
+  // ---- files out ----
+
+  askExport() { this.panel.exports(); }
+
+  async export({kind, short = 1080, range = null}) {
+    this.playback.pause(); this.bar();
+    const abort = this.making = new AbortController(), {signal} = abort, project = this.project, from = range?.from || 0, to = range?.to || lengthOf(project);
+    const says = (part, share) => this.panel.progress(t(part), share);
+    try {
+      if (kind === "wav") { const channels = await render(project, this.sounds, {from, to, signal, progress: (share) => says("project.export.sound", share)}); const {encodeWav} = await import("/studio.js"); this.give(URL.createObjectURL(new Blob([encodeWav(channels, RATE)], {type: "audio/wav"})), `${project.name || "mix"}.wav`); return true; }
+      await writeFilm({id: this.id, project, sounds: this.sounds, short, from, to, signal, progress: (part, share) => says(`project.export.${part}`, share)});
+      this.give(`/api/projects/${this.id}/film`, `${project.name || "video"}.mp4`);
+      return true;
+    } catch (error) { this.fail(error); return false; } finally { this.making = null; this.redraw(true); }
+  }
+
+  give(url, name) { const link = el("a", {href: url, download: name}); document.body.append(link); link.click(); link.remove(); if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000); }
+}
+
+/** A song as a source of a clip. The library's list says how long it is; for a single song its events do. */
+async function songSource({id, title, seconds, song}) {
+  let length = Math.round((seconds || 0) * RATE);
+  if (!length) for (const {samples} of (await get(`/api/sessions/${id}/events?since=0`)).events) length = Math.max(length, samples || 0);
+  if (!length) throw new Error(t("project.song.empty"));
+  return {kind: "song", id, name: title || song?.title || "", length};
+}
+
+/** A new project with a song on it, as its stems when there is a `mix` of them, or an empty one. Returns its id. */
+export async function startProject(song, mix) {
+  let project = newProject();
+  if (song) {
+    const source = await songSource(song), put = place(project, source);
+    project = {...put.project, name: source.name};
+    if (mix) project = splitStems(project, put.clip, await get(`/api/sessions/${song.id}/stems`), {name: stemName, mix});
+  }
+  return createProject(project);
+}
+
+/**
+ * The project of a song's music video: the one there is, else one made of the cuts saved with the
+ * song, else of themes that change with its sections. `choice` asks for a new film: `picks` are its
+ * themes, `clips` takes the song's video clips, `length` is in seconds with 0 for the whole song.
+ * What is only `suggested` does not replace a film that is there. Returns the project's id.
+ */
+export async function startFilm(song, choice) {
+  const fresh = choice && !choice.suggested, kept = !fresh && (await listProjects()).find(({film}) => film === song.id);
+  if (kept) return kept.id;
+  const source = await songSource(song), saved = !fresh && (await get(`/api/sessions/${song.id}/video/edit`)).edit;
+  let edit = saved ? readEdit(saved, source.length / RATE) : null;
+  if (!edit) {
+    const [{highlight, readSong}, {clipsOf}] = await Promise.all([import("/visuals-song.js"), import("/visuals-pictures.js")]);
+    const {measured} = await readSong(song, 4096), ratio = choice?.ratio || "16:9", length = Number(choice?.length) || 0;
+    const range = length ? highlight(measured, length) : {from: 0, to: source.length / RATE};
+    const videos = choice?.clips ? clipsOf((await get(`/api/sessions/${song.id}/pictures`)).pictures, ratio) : [];
+    edit = {range, ratio, clips: videos.length ? planMedia(measured, videos, range) : planClips(measured, choice?.picks?.length ? choice.picks : await suggested(song.options?.seed), range)};
+  }
+  const files = new Files(() => {}), known = new Map();
+  try { await Promise.all(videosOf(edit).map(async (url) => { const {seconds, width, height} = await files.video(url).catch(() => ({})); known.set(url, {length: Math.round((seconds || 0) * RATE), width, height}); })); } finally { files.close(); }
+  return createProject(filmProject(source, edit, {files: known}), song.id);
+}
+export {deleteProject, listProjects};

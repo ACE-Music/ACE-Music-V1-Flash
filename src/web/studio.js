@@ -64,6 +64,12 @@ export function stemGains(tracks, source) {
   });
 }
 
+/** The mix as the editor takes it: what is not heard because other tracks are chosen is muted there. */
+export function stemMix(tracks) {
+  const soloed = tracks.some((track) => track.solo), selected = tracks.some((track) => track.selected);
+  return tracks.map(({name, volume, mute, solo, selected: chosen}) => ({name, volume, mute: Boolean(mute || !soloed && selected && !chosen), solo: Boolean(solo)}));
+}
+
 /** How a save keeps what is heard. MIDI notes cannot go through the stem mix. */
 export function saveChoice(tracks, gains) {
   const heard = [];
@@ -365,8 +371,9 @@ const icon = (kind) => {
 };
 
 export class Studio {
-  constructor({onOpen, onClose, problem} = {}) {
-    this.onOpen = onOpen; this.onClose = onClose; this.problem = problem;
+  /** `edit(song, mix)` takes the stems as they are heard to the editor. */
+  constructor({onOpen, onClose, problem, edit} = {}) {
+    this.edit = edit; this.onOpen = onOpen; this.onClose = onClose; this.problem = problem;
     this.tracks = []; this.source = "original"; this.offset = 0; this.playing = false;
     this.detail = null;
     this.roll = new PianoRoll($("studio-roll"), {
@@ -413,6 +420,7 @@ export class Studio {
     $("studio-lyrics-run").onclick = () => this.transcribeLyrics();
     $("studio-lyrics-use").onclick = () => this.detail && this.openVoice(this.detail, "svs", lyricsText(this.detail.lyrics?.lines));
     $("studio-lyrics-model").onchange = () => this.showLyricsNote();
+    $("studio-edit").onclick = () => this.edit(this.song, stemMix(this.tracks));
     $("studio-save-version").onclick = () => this.saveVersion();
     $("studio-voice-cancel").onclick = () => $("studio-voice").close();
     $("studio-voice-form").onsubmit = (event) => { event.preventDefault(); this.runVoice(); };
@@ -446,7 +454,7 @@ export class Studio {
 
   async open(song) {
     this.close(false);
-    this.id = song.id; this.title = song.song?.title || song.id.slice(0, 8);
+    this.song = song; this.id = song.id; this.title = song.song?.title || song.id.slice(0, 8);
     this.workspace = song.song?.workspace || "default";
     this.bpm = Number(song.options?.bpm || song.input?.bpm) || 0;
     $("studio-title").textContent = this.title;

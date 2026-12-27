@@ -703,6 +703,87 @@ def synthesize(config, binary, reference, reference_metadata, target_metadata, l
     return fit(samples(result["audio"], seconds=length / 48000 + 5), length)
 
 
+class Voice:
+    """A speech or sound effect model for clips of the editor, one at a time.
+
+    The next line of a dialogue mostly wants the same model, so its server stays for a
+    moment after each clip and is then stopped.
+    """
+
+    KEEP = 45  # seconds
+
+    def __init__(self):
+        self.key = self.server = self.params = self.timer = None
+
+    def make(self, config, binary, text, options, seconds=None, started=None):
+        """The sound as 48 kHz stereo float PCM."""
+        if config.get("kind") not in ("tts", "sfx"):
+            raise ValueError("Choose an audio.cpp speech or sound effect model")
+        self._stay()
+        key = json.dumps([config, str(binary)], sort_keys=True)
+        if self.key != key or self.server.child is None or self.server.child.poll() is not None:
+            self.close()
+            self.server = Server(config, binary)
+            if started is not None:
+                started(self.server)
+            self.params, self.key = self.server.start(), key
+        elif started is not None:
+            started(self.server)
+        try:
+            fields = controls(self.params, False)
+            pocket = config["family"] in ("pocket_tts", "pocket_tts_small")
+            if pocket and config.get("voices"):
+                fields["voice_id"] = dict(type="enum", values=config["voices"], default=config["voices"][0])
+            # What one model knows and another does not is left out, not refused: a clip can
+            # be made again with another model.
+            chosen = checked_options({k: v for k, v in options.items() if k in fields}, fields)
+            if "seed" in self.params and options.get("seed") is not None:
+                chosen["seed"] = int(options["seed"])
+            if seconds and "duration_sec" in self.params:
+                limits = self.params["duration_sec"]
+                seconds = min(max(float(seconds), limits.get("min") or 0.1), limits.get("max") or 600)
+                chosen["duration_sec"] = seconds
+            if config["family"] == "stable_audio":
+                chosen["prompt"] = text
+            if config["family"] == "minimax_h3":
+                chosen.update(height=32, width=32, return_video=False)
+            request = {"text": text, "options": chosen}
+            if pocket and "voice_id" in fields:
+                request["voice_id"] = chosen.pop("voice_id", fields["voice_id"]["default"])
+            (pcm,) = self.server.audio(request, False)
+        except BaseException:
+            self.close()
+            raise
+        self.timer = threading.Timer(self.KEEP, self._rest, [self.server])
+        self.timer.daemon = True
+        self.timer.start()
+        return pcm
+
+    def _stay(self):
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+
+    def _rest(self, server):
+        # Ends the process alone: the next clip sees that it has gone and starts another.
+        server.interrupt()
+
+    def close(self):
+        self._stay()
+        if self.server is not None:
+            self.server.close()
+        self.key = self.server = self.params = None
+
+
+def quiet_ends(pcm, rate=48000, keep=0.08):
+    """Speech without the silence before and after it, but for a breath."""
+    loud = np.flatnonzero(np.abs(pcm).max(axis=1) > 0.004)
+    if not len(loud):
+        return pcm
+    room = int(keep * rate)
+    return pcm[max(0, loud[0] - room) : loud[-1] + 1 + room]
+
+
 class Pipeline(WholeSong):
     backend = MODEL
 
