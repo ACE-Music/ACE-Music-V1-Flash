@@ -50,6 +50,23 @@ class MixdownTest(unittest.TestCase):
         (self.song / "audio.f32").touch()
         self.check_mix([{"source": {"song": True}, "volume": 1}], 0)
 
+    def test_late_read_failure_keeps_previous_output(self):
+        class Broken:
+            samplerate = stems.RATE
+            calls = 0
+
+            def read(self, count, **kwargs):
+                self.calls += 1
+                if self.calls == 2:
+                    raise OSError("interrupted decoder")
+                return np.zeros((count, 2), dtype=np.float32)
+
+        self.result.write_bytes(b"previous")
+        with self.assertRaisesRegex(OSError, "interrupted"):
+            stems.write_mix([(Broken(), 1, 1)], 48000 * 9, self.result)
+        self.assertEqual(self.result.read_bytes(), b"previous")
+        self.assertEqual(list(self.target.iterdir()), [self.result])
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
