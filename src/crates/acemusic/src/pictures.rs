@@ -778,6 +778,27 @@ pub fn unsupported() -> Option<String> {
     archive().err().map(|error| error.to_string())
 }
 
+/// Why a model of the catalog cannot run here. Memory shared with the GPU holds all of a
+/// model's weights at once, so one larger than the whole memory always fails, after a
+/// download of tens of gigabytes. Elsewhere the weights visit the GPU part by part.
+pub fn too_large(id: &str, hardware: &crate::hardware::Hardware) -> Option<String> {
+    let model = CATALOG.models.get(id)?;
+    let weights: u64 = model
+        .files
+        .values()
+        .map(|name| CATALOG.files[name].size)
+        .sum();
+    let memory = hardware.ram_bytes.filter(|_| hardware.unified_memory)?;
+    (weights >= memory).then(|| {
+        format!(
+            "{} needs more than {} GiB of memory; this computer has {}",
+            CATALOG.families[&model.family].title,
+            (weights as f64 / GIB).round(),
+            (memory as f64 / GIB).round()
+        )
+    })
+}
+
 /// The system the engine needs, when this computer has an older one.
 pub fn needs_system() -> Option<String> {
     if engine().is_some() {
@@ -857,6 +878,10 @@ impl Selection {
         }
         // Before anything is fetched, not after gigabytes of weights.
         if let (false, Some(reason)) = (chosen.is_empty(), unsupported()) {
+            bail!(reason);
+        }
+        let hardware = crate::hardware::detect();
+        if let Some(reason) = chosen.iter().find_map(|id| too_large(id, &hardware)) {
             bail!(reason);
         }
         Ok(Self(chosen))
@@ -1478,6 +1503,26 @@ mod tests {
         assert_eq!(step("  |=====>    | 2/4 -   3.24it/s", 4), Some(2));
         assert_eq!(step("  |#####     | 28/298 -   1.42GB/s", 4), None);
         assert_eq!(step("[I] sampling started: steps=4", 4), None);
+    }
+
+    #[test]
+    fn a_model_larger_than_shared_memory_is_refused() {
+        // Issue 310: a clip on a Mac with 16 GiB ended in "exit status: 1".
+        let mut mac = crate::hardware::Hardware {
+            os: "macos",
+            arch: "aarch64",
+            ram_bytes: Some(16 << 30),
+            unified_memory: true,
+            gpus: Vec::new(),
+            simulated: false,
+        };
+        assert_eq!(
+            too_large("ltx-23", &mac).unwrap(),
+            "LTX-2.3 distilled needs more than 24 GiB of memory; this computer has 16"
+        );
+        assert_eq!(too_large("flux2-klein", &mac), None);
+        mac.unified_memory = false;
+        assert_eq!(too_large("ltx-23", &mac), None);
     }
 
     #[test]

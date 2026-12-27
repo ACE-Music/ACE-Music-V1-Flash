@@ -430,8 +430,7 @@ fn resolve_build(selected: &Recipe, version: &str) -> Result<(String, String)> {
         if version == PIN
             && let Some(asset) = acemusic::audio_install::asset()?
         {
-            asset
-                .verify(&server)
+            acemusic::audio_install::check(&asset, &server)
                 .context("Install the pinned audio.cpp engine in Setup")?;
         }
         (version, server)

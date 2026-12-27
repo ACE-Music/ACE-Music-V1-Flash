@@ -219,8 +219,23 @@ class SectionTests(unittest.TestCase):
         self.assertEqual(len(version.state["music_tokens"]), FRAMES)
         self.assertEqual(version.state["music_tokens"][:300], list(range(300)))
         self.assertNotIn("section_retries", version._music_state())  # an edit of this one starts afresh
-        with self.assertRaisesRegex(RuntimeError, "keeps ending the song"):
-            self.write(self.version(seconds=12, until=20), Model(ends=[4] * (SECTION_RETRIES + 1)))
+        self.assertNotIn("no_end", version.state)
+
+    def test_a_model_that_only_wants_to_end_goes_on_without_its_end_tokens(self):
+        # Issue 314: five new seeds ended the same way and the edit failed.
+        allowed = []
+
+        class Ending(Model):
+            def sample(self, state, **values):
+                allowed.append(not state.get("no_end"))
+                self.ends = [4] if allowed[-1] else []
+                return super().sample(state, **values)
+
+        version = self.version(seconds=12, until=20)
+        self.write(version, Ending())
+        self.assertEqual(allowed, [True] * (SECTION_RETRIES + 1) + [False])
+        self.assertEqual(len(version.state["music_tokens"]), FRAMES)
+        self.assertNotIn("no_end", version.state)
 
     def test_new_lyrics_are_put_in_the_prompt_and_the_source_keeps_its_own(self):
         version = self.version(seconds=12, until=20, lyrics="new words", caption="Jazz")

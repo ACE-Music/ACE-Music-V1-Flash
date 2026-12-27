@@ -228,7 +228,7 @@ class Session:
 
     def _music_state(self) -> dict:
         """A copy of the state without what only this version's own rendering needed."""
-        own = ("section", "section_retries", "variation_strength")
+        own = ("section", "section_retries", "no_end", "variation_strength")
         return {key: deepcopy(value) for key, value in self.state.items() if key not in own}
 
     def _announce(self):

@@ -409,7 +409,10 @@ class Executor:
                 self.info.get("audio_backend"),
             )
         except Exception as error:
-            log.opt(exception=error).error("model warm-up failed: {}", error)
+            if self.shutting_down.is_set():
+                log.info("the program was closed during the model warm-up")
+            else:
+                log.opt(exception=error).error("model warm-up failed: {}", error)
             self.info["readiness"] = "failed"
             if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
                 self.info["lora_error"] = str(error)[:500]

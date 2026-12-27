@@ -233,6 +233,7 @@ class MlxMemoryOptimizationTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "boom"):
                 lm_instance.decode_rows([request])
         clear.assert_called_once()
+        lm_instance.runtime.select_head.assert_called_once_with("plan", False)
 
 
 if __name__ == "__main__":

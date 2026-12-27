@@ -493,7 +493,9 @@ class AceMusicFlashLoopLM(LMStages):
             request_id,
             {"prompt_token_ids": prefix},
             # The window penalty of a resumed stage starts from the IDs it has already emitted.
-            self.sampling_params(stage, seed, remaining, history=len(state["ids"])),
+            self.sampling_params(
+                stage, seed, remaining, history=len(state["ids"]), no_end=bool(state.get("no_end"))
+            ),
             cancel,
         )
         with closing(outputs):
@@ -555,7 +557,7 @@ class AceMusicFlashLoopLM(LMStages):
                 self.loop.close()
         self._draft_checkpoint.close()
 
-    def sampling_params(self, stage, seed, remaining, *, history=0):
+    def sampling_params(self, stage, seed, remaining, *, history=0, no_end=False):
         """Configure the distributions used to evaluate the released weights."""
         chosen = self.sampling[stage]
         params = dict(
@@ -584,7 +586,10 @@ class AceMusicFlashLoopLM(LMStages):
                 params.update(stop=["</abc>"], include_stop_str_in_output=True)
         else:
             stops = contract.stop_token_ids(self.tokenizer)
-            if self._vocab_slice and all(tid >= self.text_limit for tid in stops):
+            if no_end:
+                # Everything below the music tokens, the end tokens included.
+                extra.update(ace_vocab_block=[0, self.first - 1])
+            elif self._vocab_slice and all(tid >= self.text_limit for tid in stops):
                 extra.update(ace_vocab_block=[0, self.text_limit - 1])
             params.update(stop_token_ids=sorted(stops), detokenize=False)
         if self.split_vocab:

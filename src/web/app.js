@@ -851,6 +851,14 @@ document.querySelectorAll("[data-mode]").forEach((button)=>button.onclick=()=>{ 
 showView(stored("view-mode")||"list");
 
 // A click on a cover plays that song; on the playing song it pauses.
+/** Deleted elsewhere, or the songs folder is another one: nothing of it can be played any more. */
+function songGone(id, title) {
+  title ||= versions.get(id)?.song?.title || rendered.get(id)?.title || id.slice(0,8);
+  versions.delete(id);
+  if(active?.id===id && !spin?.on) { autoplay=false; displayVersion(null); }
+  error(t("song.gone",{name:title}));
+  loadHistory();
+}
 async function playSong(id) {
   secureAudioNotice();
   try {
@@ -858,7 +866,7 @@ async function playSong(id) {
     player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
     autoplay=true;
     openVersion(await (await api(`/api/sessions/${id}`)).json());
-  } catch(e) { error(e.message); }
+  } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
@@ -1329,7 +1337,7 @@ async function loadHistory(append=false) {
       open.onclick=async()=>{
         autoplay=false;
         try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
-        catch(e) { error(e.message); }
+        catch(e) { if(e.status===404) songGone(item.id); else error(e.message); }
       };
       li.append(play,open);
       list.append(li);
@@ -1807,6 +1815,12 @@ function setMetadata(metadata) {
   // The language model may rewrite the description; show what the song was made from.
   if(metadata.caption) $("song-caption").textContent=metadata.caption;
 }
+/** Quarter notes per minute of a score's tempo line; undefined without one. */
+function scoreTempo(abc) {
+  const tempo=abc.match(/^Q:\s*(?:(\d+)\/(\d+)\s*=\s*)?(\d+(?:\.\d+)?)\s*$/m);
+  const bpm=tempo ? Number(tempo[3])*(tempo[1] ? 4*tempo[1]/tempo[2] : 1) : 0;
+  return Number.isFinite(bpm) && bpm>0 ? Number(bpm.toFixed(1)) : undefined;
+}
 // Uploads have no generated plan. Use the saved ABC and audio length both
 // after transcription and on replay, without turning them into model inputs.
 function showUploadMetadata(version, abc, seconds) {
@@ -1819,11 +1833,8 @@ function showUploadMetadata(version, abc, seconds) {
     if (!/^[A-Za-z]:/.test(field)) break;
     const meter=field.match(/^M:\s*([1-9]\d*\/[1-9]\d*)$/);
     if (meter) values.timesignature=meter[1];
-    const tempo=field.match(/^Q:\s*(?:(\d+)\/(\d+)\s*=\s*)?(\d+(?:\.\d+)?)$/);
-    if (tempo) {
-      const bpm=Number(tempo[3])*(tempo[1] ? 4*tempo[1]/tempo[2] : 1);
-      if (Number.isFinite(bpm) && bpm>0) values.bpm=Number(bpm.toFixed(1));
-    }
+    const bpm=scoreTempo(field);
+    if (bpm) values.bpm=bpm;
     if (field.startsWith("K:")) {
       const key=field.match(/^K:\s*([A-G])([#b]?)\s*(m|min|minor|maj|major)?$/);
       if (key) {
@@ -2019,7 +2030,11 @@ async function watch(version, token, cursor=0, replay=false) {
     }
   } catch(e) {
     if (token===epoch) {
-      if(e.status===404) { error(serverText(e.message)); spin?.lost(version.id); return; }   // deleted elsewhere
+      if(e.status===404) {
+        spin?.lost(version.id);
+        songGone(version.id,version.song?.title);
+        return;
+      }
       error(t("error.reconnect",{message:serverText(e.message)}));
       setTimeout(()=>{if(token===epoch) watch(version,token,cursor,replay);},1100);
     }
@@ -2132,6 +2147,9 @@ $("form").addEventListener("submit",(e)=>{
     extra.duration=onlineModel() ? Math.min(360,Math.max(30,Math.ceil(reference.seconds))) :
       lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(reference.seconds))) :
       Math.round(reference.seconds*100)/100;
+    // The same bars at another tempo take another time.
+    const bpm=Number($("form").elements.bpm.value), own=scoreTempo(reference.abc);
+    if(!onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
   }
   startSong(extra);
 });
@@ -3387,8 +3405,9 @@ try {
     if(["warming","profiling"].includes(info.readiness)) void waitForModel();
     const session=new URLSearchParams(window.location.search).get("session");
     if(session && /^[0-9a-f]{32}$/.test(session)) {
-      const version=await (await api(`/api/sessions/${session}`)).json();
-      openVersion(version);
+      // The address keeps the song last shown, which may have been deleted since.
+      try { openVersion(await (await api(`/api/sessions/${session}`)).json()); }
+      catch(e) { if(e.status!==404) throw e; displayVersion(null); songGone(session); }
     }
   } else {
     // Retire the original local preview address without touching its sessions.

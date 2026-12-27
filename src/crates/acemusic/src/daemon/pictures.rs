@@ -282,6 +282,9 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
         if let Some(reason) = pictures::unsupported() {
             bail!(reason);
         }
+        if let Some(reason) = pictures::too_large(id, &acemusic::hardware::detect()) {
+            bail!(reason);
+        }
         start_install(app, id, false, root)?;
     } else if let Some(tag) = data["install_version"].as_str() {
         start_install(app, tag, true, root)?;
@@ -525,6 +528,9 @@ fn maker(root: &Path, video: bool, model: Option<&str>) -> Result<(String, Strin
         }
         None => {
             if let Some(reason) = pictures::unsupported() {
+                bail!(reason);
+            }
+            if let Some(reason) = pictures::too_large(&model, &acemusic::hardware::detect()) {
                 bail!(reason);
             }
             Maker::Here(pictures::ready(&model, root)?)

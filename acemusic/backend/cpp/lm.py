@@ -92,6 +92,8 @@ class AceMusicFlashLoopLM(LMStages):
         allow = (self.first, self.last) if stage == "music" else (-1, -1)
         block = (-1, -1) if stage == "music" else (self.first if stage == "plan" else self.text_limit, self.last)
         stops = self.stops + ([self.think_id] if stage == "plan" else [])
+        if stage == "music" and state.get("no_end"):
+            stops = []  # the program then scores the music tokens alone
         halt = cancel.path.with_name(cancel.path.name + ".halt")
         halt.unlink(missing_ok=True)
         self.program.send(

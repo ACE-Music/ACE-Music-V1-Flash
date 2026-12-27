@@ -37,8 +37,21 @@ class CoverTest(unittest.TestCase):
         # Values the request gives itself win over the score's header.
         options = validate_options({"caption": "folk", "score": SCORE, "bpm": 96})
         self.assertEqual(options["bpm"], 96.0)
+        self.assertIn("\nQ:1/4=96\n", options["score"])
+        self.assertEqual(validate_options(options)["score"], options["score"])
         with self.assertRaises(ValueError):
             validate_options({"caption": "folk", "score": "X:1\nT:\n"})
+
+    def test_every_tempo_of_a_score_moves_with_the_first(self):
+        # Issue 319: the plan had the asked tempo and the music followed the score's.
+        from acemusic.options import with_tempo
+
+        score = "X:1\nM:6/8\nQ:3/8=60\nK:C\nCDE FGA|[Q:3/8=80]CDE FGA|\n"
+        moved = with_tempo(score, 45)
+        self.assertEqual(moved, score.replace("=60", "=30").replace("=80", "=40"))
+        self.assertEqual(score_metas(moved)["bpm"], 45)
+        self.assertEqual(with_tempo("X:1\nM:4/4\nK:C\nCDEF|\n", 88), "X:1\nM:4/4\nQ:1/4=88\nK:C\nCDEF|\n")
+        self.assertEqual(with_tempo("Q:Allegro\nK:C\nC|\n", 88), "Q:Allegro\nK:C\nC|\n")
 
     def test_vocal_octave_shift(self):
         from acemusic.cover.transpose import shift_vocal, vocal_voice
