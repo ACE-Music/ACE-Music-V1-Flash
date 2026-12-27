@@ -10,12 +10,25 @@ const KEPT = 96 << 20;           // bytes of read sound kept in memory
 const EDGE = 96;                 // two milliseconds, so that a cut does not click
 const HALF_PI = Math.PI / 2;
 
-/** The project with the sound of its videos beside them: each track of pictures plays it as a track of its own. */
+/**
+ * The project with the sound of its videos beside them: each track of pictures plays it as a track
+ * of its own. In a transition both are heard for as long as both are seen, one fading into the other.
+ */
 export function withOwn(project) {
   const kinds = new Map(project.tracks.map((track) => [track.id, track])), own = project.clips.filter((clip) => clip.own && clip.source.kind === "video" && kinds.get(clip.track)?.kind === "picture");
   if (!own.length) return project;
-  const tracks = [...new Set(own.map(({track}) => track))].map((id) => ({id: `${id}~`, kind: "sound", volume: 1, pan: 0, mute: Boolean(kinds.get(id).mute), solo: false}));
-  return {...project, tracks: [...project.tracks, ...tracks], clips: [...project.clips, ...own.map((clip) => ({id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start, length: clip.length, from: clip.from, speed: clip.speed, volume: clip.volume, off: clip.off, fadeIn: clip.soundIn, fadeOut: clip.soundOut, ...clip.keys?.volume && {keys: {volume: clip.keys.volume}}, source: {...clip.source, kind: "audio"}}))]};
+  const ids = [...new Set(own.map(({track}) => track))], tracks = ids.map((id) => ({id: `${id}~`, kind: "sound", volume: 1, pan: 0, mute: Boolean(kinds.get(id).mute), solo: false}));
+  const heardOf = (clip, before, after) => {
+    // Half of the transition lies on either side of the cut. A clip that was only split goes on as it was.
+    const half = (join) => join ? Math.floor(join.length / 2) : 0, first = half(before && !goesOn(before, clip) && clip.join), last = half(!goesOn(clip, after) && after?.join), keys = clip.keys?.volume;
+    return {id: `${clip.id}~`, track: `${clip.track}~`, start: clip.start - first, length: clip.length + first + last, from: clip.from - Math.round(first * (clip.speed || 1)), speed: clip.speed, volume: clip.volume, off: clip.off,
+      fadeIn: first ? 2 * first : clip.soundIn, fadeOut: last ? 2 * last : clip.soundOut, ...keys && {keys: {volume: first ? keys.map(([time, ...key]) => [time + first, ...key]) : keys}}, source: {...clip.source, kind: "audio"}};
+  };
+  const clips = ids.flatMap((id) => {
+    const row = onTrack(project, id);
+    return row.flatMap((clip, i) => clip.own && clip.source.kind === "video" ? [heardOf(clip, row[i - 1] && endOf(row[i - 1]) === clip.start ? row[i - 1] : null, row[i + 1]?.start === endOf(clip) ? row[i + 1] : null)] : []);
+  });
+  return {...project, tracks: [...project.tracks, ...tracks], clips: [...project.clips, ...clips]};
 }
 
 /** What tells one recording from another. */

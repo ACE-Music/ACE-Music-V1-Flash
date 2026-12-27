@@ -64,3 +64,21 @@ test('pieces of a source are joined, kept and asked for once', async () => {
   assert.ok(c.slice(0, 10).every((v) => v === 0) && Math.abs(c[15] - 5e-6) < 1e-9);
   assert.ok(d[4] > 0 && d.slice(5).every((v) => v === 0));
 });
+
+test('in a transition the sound of the two videos fades over, and a clip only split goes on unchanged', async () => {
+  const m = await model, {mixBlock, withOwn} = await sound, ones = async (_, from, count) => [0, 1].map(() => Float32Array.from({length: count}, (_, i) => from + i < 0 || from + i >= 10 * RATE ? 0 : 1));
+  const video = (name) => ({kind: 'video', url: `/api/projects/a/media?file=${name}`, length: 10 * RATE});
+  let project = m.newProject(), a, b;
+  ({project, clip: a} = m.place(project, video('a'), {start: 0, from: RATE, length: 2 * RATE, own: true}));
+  ({project, clip: b} = m.place(project, video('b'), {start: 2 * RATE, from: RATE, length: 2 * RATE, own: true}));
+  const mix = async (made) => { const all = withOwn(made), row = m.onTrack(all, `${a.track}~`); return (await mixBlock(row, 0, 4 * RATE, ones))[0]; };
+  assert.equal((await mix(project))[2 * RATE], 0, 'without a transition it is a cut');
+  const joined = await mix(m.setJoin(project, new Set([b.id]), {id: 'dissolve', length: RATE}));
+  // Both at the cut, each at its half of the power; whole outside of the transition.
+  assert.ok(Math.abs(joined[2 * RATE] - Math.SQRT2) < 1e-3);
+  assert.ok(joined[Math.round(1.6 * RATE)] > 1 && Math.abs(joined[Math.round(1.4 * RATE)] - 1) < 1e-6 && Math.abs(joined[Math.round(2.6 * RATE)] - 1) < 1e-6);
+  // The two halves of one recording are the same sound: it does not get louder.
+  const one = m.split(m.remove(project, new Set([b.id])), RATE, new Set([a.id])), again = m.setJoin(one.project, one.right, {id: 'dissolve', length: RATE / 2});
+  const row = m.onTrack(withOwn(again), `${a.track}~`), [left] = await mixBlock(row, RATE / 2, RATE, ones);
+  assert.ok(left.every((value) => Math.abs(value - 1) < 1e-6));
+});
