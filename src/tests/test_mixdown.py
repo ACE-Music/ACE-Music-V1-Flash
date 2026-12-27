@@ -83,6 +83,15 @@ class MixdownTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.mix(tracks, len(pcm) + 1)
 
+    def test_maximum_track_count_reuses_one_source_at_different_volumes(self):
+        pcm = self.rng.standard_normal((192013, 2), dtype=np.float32)
+        sf.write(self.song / "stem.wav", pcm, stems.RATE, subtype="FLOAT")
+        tracks = [
+            {"source": {"file": "song/stem.wav", "scale": 0.85}, "volume": index / 16}
+            for index in range(32)
+        ]
+        self.check_mix(tracks, len(pcm))
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
