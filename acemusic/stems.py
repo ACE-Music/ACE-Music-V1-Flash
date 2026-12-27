@@ -186,6 +186,8 @@ def _mix_blocks(tracks, samples):
         for source, scale, volume in tracks:
             buffer = scratch[: count * source.channels].reshape(count, source.channels)
             pcm = source.read(out=buffer)[:, :2]
+            if len(pcm) != count and source.format == "RAW":
+                raise ValueError("Recording ended during Studio mixdown")
             # Mono broadcasts to both channels. Keep the two float32 roundings
             # separate to match read() followed by the Studio volume control.
             pcm /= np.float32(scale or 1.0)
