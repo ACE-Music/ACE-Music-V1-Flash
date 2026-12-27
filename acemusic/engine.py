@@ -1155,6 +1155,12 @@ class Executor:
             "duration": round(len(audio) / 48000, 3),
         }
 
+    def _track_path(self, source):
+        path = (self.root / source["file"]).resolve()
+        if self.root.resolve() not in path.parents:
+            raise ValueError("Track outside the library")
+        return path
+
     def track_audio(self, directory, source, length):
         """A track at the song's level: the song itself, one of its stems, or another song's.
 
@@ -1164,9 +1170,7 @@ class Executor:
         from . import stems as stem_files
 
         if source.get("file"):
-            path = (self.root / source["file"]).resolve()
-            if self.root.resolve() not in path.parents:
-                raise ValueError("Track outside the library")
+            path = self._track_path(source)
             if path.suffix == ".f32":
                 return np.array(committed_pcm(path)[: source.get("samples") or None])
             return stem_files.read(path, source.get("scale") or 1.0, length)
