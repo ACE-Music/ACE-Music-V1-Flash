@@ -67,6 +67,22 @@ class MixdownTest(unittest.TestCase):
         self.assertEqual(self.result.read_bytes(), b"previous")
         self.assertEqual(list(self.target.iterdir()), [self.result])
 
+    def test_reject_bad_rate_and_outside_library_before_writing(self):
+        sf.write(self.song / "bad.wav", np.zeros(16), 44100)
+        for path, message in [("song/bad.wav", "48 kHz"), ("../outside.opus", "outside the library")]:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, message):
+                self.mix([{"source": {"file": path}, "volume": 1}], 16)
+            self.assertFalse(self.result.exists())
+
+    def test_raw_mix_uses_only_committed_prefix(self):
+        pcm = self.rng.uniform(-1, 1, (240100, 2)).astype("<f4")
+        pcm[192001] = [-3, 0]
+        pcm.tofile(self.song / "audio.f32")
+        tracks = [{"source": {"song": True}, "volume": 0.5}]
+        self.check_mix(tracks, 192002)
+        with self.assertRaises(ValueError):
+            self.mix(tracks, len(pcm) + 1)
+
     def test_original_mix_and_scaled_opus_in_request_order(self):
         n = 48000 * 5 + 37
         pcm = self.rng.uniform(-1.5, 1.5, (n, 2)).astype("<f4")
