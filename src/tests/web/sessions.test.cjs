@@ -64,6 +64,59 @@ function page(api) {
 const json = data => ({ json: async () => data });
 const status = (seq, status) => ({ event: 'status', seq, status });
 
+test('only correctable session inputs stay under Generate when the form is visible', async () => {
+  const ctx = page();
+  const form = ctx.$('form'), notice = ctx.$('notice'), problems = [];
+  const missing = 'caption is required and combined text must fit 4096 characters';
+  const long = 'The description and lyrics must fit 4096 characters together';
+  const caption = { value: '   ' };
+  form.elements = { caption, duration: { validity: {} }, max_duration: { validity: {} } };
+  form.reportValidity = () => true;
+  ctx.$('plan-fields').disabled = false;
+  let dialog = null, scrolls = 0;
+  notice.checkVisibility = () => true;
+  notice.scrollIntoView = () => { scrolls++; };
+  Object.assign(ctx, {
+    document: { querySelector(selector) { assert.equal(selector, 'dialog[open]'); return dialog; } },
+    performance, workspace: '', needsKey: false,
+    leaveSpinSongs() {}, formRequest: () => ({ caption: caption.value }),
+    unloaded: () => false, notePageVersion() {}, serverText: message => 'translated: ' + message,
+    showProblem: message => problems.push(message),
+  });
+  vm.runInContext([
+    section('let fault=', 'function secureAudioNotice('),
+    section('function showGenerate(', 'let autoplay='),
+    section('async function api(', 'let answered='),
+    section('async function startSong(', '// Songs per run:'),
+  ].join('\n'), ctx);
+
+  async function submit(status, message) {
+    ctx.fetch = async () => ({ ok: false, status, ...json({ error: message }) });
+    await ctx.startSong();
+    assert.equal(ctx.$('generate').disabled, false);
+    assert.equal(ctx.$('plan-preview').disabled, false);
+  }
+  for (const [input, message] of [['   ', missing], ['x'.repeat(4097), long]]) {
+    caption.value = input;
+    await submit(400, message);
+    assert.equal(notice.textContent, 'translated: ' + message);
+    assert.equal(caption.value, input);
+  }
+  assert.deepEqual(problems, []);
+  await submit(400, 'Other refusal');
+  assert.equal(notice.textContent, '');
+  await submit(500, long);
+  dialog = {};
+  await submit(400, missing);
+  dialog = null;
+  notice.checkVisibility = () => false;
+  await submit(400, long);
+  delete notice.checkVisibility;
+  await submit(400, missing);
+  assert.equal(scrolls, 2);
+  assert.deepEqual(problems, ['Other refusal', long, missing, long, missing].map(message => 'translated: ' + message));
+});
+
 test('a finished song stays deletable across pages while its PCM is still loading', async () => {
   let release;
   const delayed = new Promise(resolve => { release = resolve; });
