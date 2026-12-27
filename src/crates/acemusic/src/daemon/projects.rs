@@ -161,7 +161,7 @@ fn list(root: &Path) -> Value {
                 json!({"id": id, "revision": saved["revision"], "updated": saved["updated"],
                 "name": project["name"], "width": project["width"], "height": project["height"],
                 "length": clips.iter().filter_map(end).max().unwrap_or(0), "clips": clips.len(),
-                "face": face(clips)}),
+                "face": face(clips), "film": saved["film"]}),
             )
         })
         .collect();
@@ -196,7 +196,11 @@ fn create(root: &Path, data: &Value) -> Result<Value> {
     let id = new_id();
     let folder = root.join(&id);
     fs::create_dir_all(&folder)?;
-    let saved = json!({"revision": 1, "updated": now(), "touched": {}, "project": project});
+    let mut saved = json!({"revision": 1, "updated": now(), "touched": {}, "project": project});
+    // The song whose music video this is, so that the song finds it again.
+    if let Some(film) = data["film"].as_str().filter(|film| valid_id(film)) {
+        saved["film"] = json!(film);
+    }
     write(&folder, &saved)?;
     Ok(json!({"id": id, "revision": 1, "project": project}))
 }
@@ -811,6 +815,36 @@ mod tests {
         );
         assert_eq!(changes(&folder, 3).unwrap()["changes"], json!([]));
         assert_eq!(list(&root.0)["projects"][0]["length"], 144000);
+    }
+
+    #[test]
+    fn a_song_finds_the_project_of_its_music_video_after_changes() {
+        let (root, folder) = started();
+        assert_eq!(list(&root.0)["projects"][0]["film"], Value::Null);
+        let project = read(&folder).unwrap()["project"].clone();
+        let song = "0123456789abcdef0123456789abcdef";
+        let made = create(&root.0, &json!({"project": project, "film": song})).unwrap();
+        let id = made["id"].as_str().unwrap();
+        change(
+            &root.0.join(id),
+            &json!({"base": 1, "clips": {"b": clip("b", "p", 96000, 48000)}}),
+        )
+        .unwrap();
+        let all = list(&root.0);
+        let film = all["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|one| one["film"] == song)
+            .unwrap();
+        assert_eq!(
+            (film["id"].as_str().unwrap(), &film["revision"]),
+            (id, &json!(2))
+        );
+        // What is no song is not kept.
+        let made = create(&root.0, &json!({"project": project, "film": "../x"})).unwrap();
+        let saved = read(&root.0.join(made["id"].as_str().unwrap())).unwrap();
+        assert_eq!(saved["film"], Value::Null);
     }
 
     #[test]

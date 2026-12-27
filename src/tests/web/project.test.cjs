@@ -252,3 +252,50 @@ test('another try takes the place of a clip and keeps its looks', async () => {
   assert.deepEqual(loud.clips.map(({source, length}) => [source.kind, source.url, length]), [['video', '/w', 3 * S], ['audio', '/w', 3 * S]]);
   assert.equal(m.swap(cut, shot.id, film('w', 3, false)).clips.length, 1);
 });
+
+// ---- what the older pages made ----
+
+const convert = (() => {
+  const web = path.resolve(__dirname, '../../web'), cache = new Map();
+  const address = (name) => {
+    if (!cache.has(name)) cache.set(name, 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/(from\s+)"(\/[\w-]+\.js)"/g, (_, word, other) => `${word}${JSON.stringify(address(other.slice(1)))}`)).toString('base64'));
+    return cache.get(name);
+  };
+  return Promise.all([import(address('project-convert.js')), import(address('visuals-edit.js')), import(address('project-edit.js'))]);
+})();
+
+test('a music video becomes a project with every cut where it was', async () => {
+  const [{filmProject, videosOf}, {readEdit}, m] = await convert, url = '/api/sessions/a/video/media?file=x.mp4', picture = '/api/sessions/a/video/media?file=y.png';
+  const edit = readEdit({version: 1, ratio: '9:16', palette: 'pine', style: 'tube', range: {from: 10, to: 90}, clips: [
+    {id: '1', time: 0, theme: 'ocean', shot: 2}, {id: '2', time: 30.5, theme: 'city', shot: 1}, {id: '3', time: 50, hard: true, media: {url, kind: 'video', name: 'sea'}, offset: 4},
+    {id: '4', time: 70, media: {url: picture, kind: 'image', name: 'you'}, fit: 'whole'}, {id: '5', time: 95, theme: 'city'}]}, 120);
+  assert.deepEqual(videosOf(edit), [url]);
+  const project = filmProject({...song(120), name: 'Sea'}, edit, {files: new Map([[url, {length: 12 * S, width: 640, height: 360}]])});
+  sound(m, project);
+  assert.deepEqual([project.width, project.height, project.name], [1080, 1920, 'Sea']);
+  const row = (kind) => m.onTrack(project, project.tracks.find((track) => track.kind === kind).id);
+  assert.deepEqual(row('sound').map(({start, length, from}) => [start / S, length / S, from / S]), [[0, 80, 10]]);
+  // The video is shorter than its clip, so it starts again; the last cut lies behind the end.
+  assert.deepEqual(row('picture').map(({source, start, length, from}) => [source.kind, start / S, length / S, from / S]),
+    [['theme', 0, 20.5, 0], ['theme', 20.5, 19.5, 0], ['video', 40, 8, 4], ['video', 48, 12, 0], ['image', 60, 20, 0]]);
+  assert.deepEqual(row('picture').map(({fadeIn, fadeOut}) => [fadeIn / S, fadeOut / S]), [[1.2, 0], [1.8, 0], [0, 0], [0, 0], [1.8, 0.8]]);
+  assert.deepEqual(row('picture')[0].source, {kind: 'theme', id: 'ocean', shot: 2, palette: 'pine', filter: 'tube'});
+  assert.equal(row('picture')[4].fit, 'whole');
+  assert.deepEqual(row('text').map(({source}) => source.text), ['Sea']);
+  // What the service would refuse is not made, and a video that is gone leaves its place empty.
+  assert.deepEqual(m.readProject(JSON.parse(JSON.stringify(project))).clips.length, project.clips.length);
+  assert.equal(filmProject(song(120), edit).clips.filter(({source}) => source.kind === 'video').length, 0);
+});
+
+test('stems come into the editor as they were mixed, in the place of the song', async () => {
+  const [{splitStems}, , m] = await convert, state = {scale: 0.5, stems: [{name: 'vocals', url: '/a'}, {name: 'drums', url: '/b'}, {name: 'vocals-new', url: '/c', derived: {from: 'vocals'}}]};
+  let {project, clip} = m.place(m.newProject(), song(100), {start: 3 * S, from: S, length: 20 * S, volume: 0.5});
+  ({project} = m.place(project, {kind: 'audio', url: '/api/projects/a/media?file=b.mp3', length: 5 * S}, {start: 0}));
+  const plain = splitStems(project, clip, state), names = (one) => one.tracks.filter(({kind}) => kind === 'sound').map(({name}) => name);
+  assert.deepEqual(names(plain), ['vocals', 'drums', '']);
+  sound(m, plain);
+  for (const {start, length, from, volume, source} of plain.clips.filter(({source: {kind}}) => kind === 'stem')) assert.deepEqual([start, length, from, volume, source.gain], [3 * S, 20 * S, S, 0.5, 2]);
+  const mixed = splitStems(project, clip, state, {mix: [{name: 'vocals-new', volume: 0.8, mute: false, solo: true}, {name: 'drums', volume: 0.3, mute: true, solo: false}, {name: 'gone', volume: 1}]});
+  assert.deepEqual(mixed.tracks.filter(({kind}) => kind === 'sound').map(({name, volume, mute, solo}) => [name, volume, mute, solo]), [['vocals-new', 0.8, false, true], ['drums', 0.3, true, false], ['', 1, false, false]]);
+  assert.equal(splitStems(project, clip, {stems: []}), project);
+});

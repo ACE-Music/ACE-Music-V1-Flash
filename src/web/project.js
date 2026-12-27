@@ -11,6 +11,9 @@ import {lyricClips} from "/project-text.js";
 import {HEIGHTS, Lanes, clock} from "/project-lanes.js";
 import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
 import {trackLabel as stemName} from "/studio.js";
+import {filmProject, splitStems, videosOf} from "/project-convert.js";
+import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
+import {ENDING} from "/visuals-themes.js";
 import {Maker} from "/project-make.js";
 import {Panel, icon} from "/project-panel.js";
 
@@ -137,12 +140,16 @@ export class Editor {
   say(text, lasting = false) { clearTimeout(this.quiet); this.toast.textContent = text || ""; if (text && !lasting) this.quiet = setTimeout(() => { this.toast.textContent = ""; }, 5000); }
   fail(error) { if (error?.name !== "AbortError") this.say(serverText(error?.message || String(error))); }
 
+  /** `id` may be on its way: a project that is still being made. */
   async open(id) {
     this.onOpen();
     if (this.project) await this.close(true);
+    const turn = this.turn = {};
     this.root.hidden = false; document.documentElement.classList.add("project-open");
     this.say(t("project.opening"), true);
     try {
+      id = await id;
+      if (this.turn !== turn) return;                          // left meanwhile
       this.id = id;
       this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), making: (jobs) => this.maker?.take(jobs), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
       const project = await this.keeper.open();
@@ -166,10 +173,16 @@ export class Editor {
       history.replaceState(null, "", `#project=${id}`);
       this.root.focus({preventScroll: true});
       this.tick();
-    } catch (error) { this.fail(error); }
+    } catch (error) {
+      if (this.turn !== turn) return;
+      if (this.keeper) { this.fail(error); return; }
+      await this.close();                                      // there is nothing to show
+      throw error;
+    }
   }
 
   async close(again = false) {
+    this.turn = null;
     cancelAnimationFrame(this.ticking);
     this.making?.abort();
     this.panel.heard?.audio.pause();
@@ -320,7 +333,7 @@ export class Editor {
 
   label({source}) {
     if (source.kind === "text") return source.text.replace(/\s+/g, " ") || t("project.text");
-    if (source.kind === "theme") return t(`visuals.theme.${source.id}`);
+    if (source.kind === "theme") return t(source.id === ENDING.id ? "visuals.clip.ending" : `visuals.theme.${source.id}`);
     if (source.kind === "stem") return `${stemName(source.stem)} · ${source.name || ""}`;
     return source.name || t(`project.kind.${source.kind}`);
   }
@@ -328,28 +341,15 @@ export class Editor {
   async addSong(song, options) {
     const source = await songSource(song);
     if (!this.project.name && !this.project.clips.length) this.project = {...this.project, name: source.name};
-    this.add(source, options);
+    return this.add(source, options);
   }
 
-  /** Put a song's stems, each on a track of its own, in the place of its clips. */
-  async stems(clip) {
+  /** Put a song's stems, each on a track of its own, in the place of its clip; `mix` as in `splitStems`. */
+  async stems(clip, mix) {
     const state = await get(`/api/sessions/${clip.source.id}/stems`);
     if (!state.stems?.length) { this.say(t("project.stems.none")); return; }
-    let next = this.project;
-    const at = next.tracks.findIndex(({id}) => id === clip.track), ids = new Set(), tracks = [];
-    for (const stem of state.stems.filter(({derived}) => !derived)) {
-      const made = addTrack(next, "sound", {name: stemName(stem.name)}), {id, start, length, from, source, track, link, ...more} = clip;
-      next = made.project;
-      const put = place(next, {kind: "stem", id: source.id, stem: stem.name, name: source.name, url: stem.url, gain: 1 / (state.scale || 1), length: source.length}, {...more, start, length, from, track: made.track.id});
-      next = put.project; ids.add(put.clip.id); tracks.push(made.track.id);
-    }
-    next = remove(next, new Set([clip.id]));
-    // The stems lie where the song was; its own track goes when nothing else is on it.
-    const own = trackOf(next, clip.track), rest = next.tracks.filter(({id}) => !tracks.includes(id));
-    rest.splice(at, 0, ...tracks.map((id) => trackOf(next, id)));
-    next = {...next, tracks: rest.filter(({id}) => id !== own.id || onTrack(next, id).length)};
     this.selected = new Set();
-    this.commit(next, t("project.note.stems"));
+    this.commit(splitStems(this.project, clip, state, {name: stemName, mix}), t("project.note.stems"));
   }
 
   async lyrics(clip) {
@@ -407,7 +407,7 @@ export class Editor {
   strip(clip, draw, {left, right, from, to, height, zoom, again}) {
     const {source} = clip, wide = height * (source.width && source.height ? Math.min(2.4, source.width / source.height) : 1.6);
     if (source.kind === "theme") {
-      const sheet = this.sheet ||= (() => { const image = new Image(); image.src = "/visuals-themes.jpg"; image.onload = again; return image; })(), index = this.panel.themeIndex(source.id);
+      const sheet = this.themes ||= (() => { const image = new Image(); image.src = "/visuals-themes.jpg"; image.onload = again; return image; })(), index = this.panel.themeIndex(source.id);
       if (!sheet.complete || !sheet.naturalWidth || index < 0) return;
       const w = sheet.naturalWidth / 8, h = sheet.naturalHeight / 6;
       for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(sheet, index % 8 * w, Math.floor(index / 8) * h, w, h, x, 0, wide, height);
@@ -542,10 +542,37 @@ async function songSource({id, title, seconds, song}) {
   return {kind: "song", id, name: title || song?.title || "", length};
 }
 
-/** A new project with a song on it, or an empty one. Returns its id. */
-export async function startProject(song) {
+/** A new project with a song on it, as its stems when there is a `mix` of them, or an empty one. Returns its id. */
+export async function startProject(song, mix) {
   let project = newProject();
-  if (song) { const source = await songSource(song); project = {...place(project, source).project, name: source.name}; }
+  if (song) {
+    const source = await songSource(song), put = place(project, source);
+    project = {...put.project, name: source.name};
+    if (mix) project = splitStems(project, put.clip, await get(`/api/sessions/${song.id}/stems`), {name: stemName, mix});
+  }
   return createProject(project);
+}
+
+/**
+ * The project of a song's music video: the one there is, else one made of the cuts saved with the
+ * song, else of themes that change with its sections. `choice` asks for a new film: `picks` are its
+ * themes, `clips` takes the song's video clips, `length` is in seconds with 0 for the whole song.
+ * What is only `suggested` does not replace a film that is there. Returns the project's id.
+ */
+export async function startFilm(song, choice) {
+  const fresh = choice && !choice.suggested, kept = !fresh && (await listProjects()).find(({film}) => film === song.id);
+  if (kept) return kept.id;
+  const source = await songSource(song), saved = !fresh && (await get(`/api/sessions/${song.id}/video/edit`)).edit;
+  let edit = saved ? readEdit(saved, source.length / RATE) : null;
+  if (!edit) {
+    const [{highlight, readSong}, {clipsOf}] = await Promise.all([import("/visuals-song.js"), import("/visuals-pictures.js")]);
+    const {measured} = await readSong(song, 4096), ratio = choice?.ratio || "16:9", length = Number(choice?.length) || 0;
+    const range = length ? highlight(measured, length) : {from: 0, to: source.length / RATE};
+    const videos = choice?.clips ? clipsOf((await get(`/api/sessions/${song.id}/pictures`)).pictures, ratio) : [];
+    edit = {range, ratio, clips: videos.length ? planMedia(measured, videos, range) : planClips(measured, choice?.picks?.length ? choice.picks : await suggested(song.options?.seed), range)};
+  }
+  const files = new Files(() => {}), known = new Map();
+  try { await Promise.all(videosOf(edit).map(async (url) => { const {seconds, width, height} = await files.video(url).catch(() => ({})); known.set(url, {length: Math.round((seconds || 0) * RATE), width, height}); })); } finally { files.close(); }
+  return createProject(filmProject(source, edit, {files: known}), song.id);
 }
 export {deleteProject, listProjects};

@@ -4,6 +4,8 @@ import {serverText, t} from "/i18n.js";
 import {KINDS, RATE, SHAPES, clipOf, lengthOf, onTrack, trackOf} from "/project-edit.js";
 import {STYLES} from "/project-text.js";
 import {clock, hueOf} from "/project-lanes.js";
+import {STYLES as STYLED} from "/visuals-real.js";
+import {PALETTES} from "/visuals-gl.js";
 import {THEMES} from "/visuals-themes.js";
 
 const PATHS = {
@@ -199,7 +201,7 @@ export class Panel {
   clipFacts(clips) {
     const {editor} = this, [clip] = clips, one = clips.length === 1, kind = clip.source.kind, seconds = (v) => `${v.toFixed(1)} s`;
     const aloud = () => this.act(t("project.make.aloud"), () => editor.maker.aloud(clips));
-    if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, clips.every(({source}) => source.kind === "text") ? aloud() : null, this.act(t("project.copy"), () => { editor.copy(); editor.paste(lengthOf(editor.project)); }), this.act(t("project.remove"), () => editor.remove()), this.act(t("project.remove.close"), () => editor.remove(true))))];
+    if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, clips.every(({source}) => source.kind === "text") ? aloud() : null, this.act(t("project.copy"), () => { editor.copy(); editor.paste(lengthOf(editor.project)); }), this.act(t("project.remove"), () => editor.remove()), this.act(t("project.remove.close"), () => editor.remove(true)))), ...clips.every(({source}) => source.kind === "theme") ? this.looks(clips) : []];
     const track = trackOf(editor.project, clip.track), sound = track.kind === "sound", row = onTrack(editor.project, clip.track), before = row[row.indexOf(clip) - 1], joined = before && before.start + before.length === clip.start;
     const longest = Math.min(10, clip.length / RATE), change = (name, scale = 1) => (value) => editor.change({[name]: scale === 1 ? value : Math.round(value * scale)}, name);
     const fades = [this.slider(t(joined && !sound ? "project.join" : "project.fade.in"), (clip.fadeIn || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: change("fadeIn", RATE)}),
@@ -216,6 +218,7 @@ export class Panel {
       for (const style of Object.keys(STYLES)) styles.append(el("button", {type: "button", className: `project-item style ${style}`, ariaPressed: (clip.source.style || "title") === style, onclick: () => put({style})}, el("em", {textContent: "Aa"}), el("span", {}, el("b", {textContent: t(`project.style.${style}`)}))));
       out.push(text, this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})), styles, el("div", {className: "project-row"}, aloud()));
     }
+    if (kind === "theme") out.push(...this.looks(clips));
     if (kind === "code") {
       const code = el("textarea", {value: clip.source.code, rows: 10, ariaLabel: t("project.code"), spellcheck: false, dir: "ltr", className: "code"});
       code.onchange = () => { const {source} = clipOf(editor.project, clip.id); editor.commit({...editor.project, clips: editor.project.clips.map((other) => other.id === clip.id ? {...other, source: {...source, code: code.value}} : other)}, t("project.code")); };
@@ -235,6 +238,19 @@ export class Panel {
     }
     if (clip.link) out.push(el("div", {className: "project-row"}, this.act(t("project.unlink"), () => editor.unlink())));
     return out;
+  }
+
+  /** The colors and the filter of themes. */
+  looks(clips) {
+    const {editor} = this, [{source: {palette, filter = ""}}] = clips, ids = new Set(clips.map(({id}) => id));
+    const put = (change) => editor.commit({...editor.project, clips: editor.project.clips.map((clip) => ids.has(clip.id) ? {...clip, source: {...clip.source, ...change}} : clip)}, t("project.note.look"));
+    const colors = el("div", {className: "project-palettes", role: "group", ariaLabel: t("visuals.colors")});
+    for (const name of [undefined, ...Object.keys(PALETTES)]) {
+      const title = t(name ? `visuals.palette.${name}` : "visuals.colors.own");
+      colors.append(el("button", {type: "button", title, ariaLabel: title, ariaPressed: name === palette, onclick: () => put({palette: name})}, ...name ? PALETTES[name].map((color) => el("i", {style: `background:${color}`})) : [el("span", {textContent: title})]));
+    }
+    const filters = el("select", {ariaLabel: t("visuals.style"), onchange: (event) => put({filter: event.target.value || undefined})}, ...["", ...STYLED].map((name) => new Option(t(`visuals.style.${name || "none"}`), name, false, name === filter)));
+    return [this.group(t("visuals.colors"), colors), this.group(t("visuals.style"), filters)];
   }
 
   // ---- the heads of the tracks ----

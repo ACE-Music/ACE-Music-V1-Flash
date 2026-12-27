@@ -1099,7 +1099,7 @@ async function openPictures(version,choice) {
         if(!response.ok) throw new Error(t("error.request",{status:response.status}));
         await pictures.moved();
       },
-      film:openVisuals, settings:openProviders,
+      film:openFilm, settings:openProviders,
       problem:showProblem});
     await pictures.open(version,choice);
   } catch(e) { error(e.message); }
@@ -1167,7 +1167,7 @@ function showMedia(item) {
   const then=(work)=>async()=>{ try { work(await song()); } catch(e) { error(e.message); } };
   $("media-song").onclick=then((one)=>openVersion(one));
   $("media-edit").textContent=t(image?"library.media.pictures":"library.media.video");
-  $("media-edit").onclick=then((one)=>image?openPictures(one):openVisuals(one));
+  $("media-edit").onclick=then((one)=>image?openPictures(one):openFilm(one));
   if(!$("media").open) $("media").showModal();
 }
 $("media-close").onclick=()=>$("media").close();
@@ -3352,7 +3352,7 @@ spin=new Spin({
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
-  video:(song,choice,after)=>openVisuals(song,choice,after),
+  video:(song,choice,after)=>openFilm(song,choice,after),
   view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
@@ -4342,22 +4342,28 @@ $("stop-service").onclick=async()=>{
 $("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
 
 // Studio: stems of the current song. Only one of the two players sounds at a time.
-const studio=new Studio({problem:showProblem,onOpen:()=>player.pause()});
+const studio=new Studio({problem:showProblem,onOpen:()=>player.pause(),edit:(song,mix)=>chooseProject(song,mix)});
 const beforeMainPlay=player.beforePlay;
 player.beforePlay=()=>{ beforeMainPlay?.(); studio.pause(); visuals?.pause(); projects?.pause(); };
 $("song-studio").onclick=()=>{ if(active) studio.open(active); };
-// Music videos: the page and its shaders load when someone first asks for one.
+// A song's music video is a project of the editor. The older page is still there at #video=.
+let afterProject=null;      // where the page goes when the project is left; null is the library
+async function openFilm(song,choice,after=null) {
+  try {
+    const {startFilm}=await import("/project.js"), editor=await editorPage();
+    afterProject=after;
+    await editor.open(startFilm(song,choice));
+  } catch(e) { error(e.message); if(afterProject===after) { afterProject=null; after?.(); } }
+}
 let visuals;
-let afterVisuals=null;      // where the page goes when the music video is left; null is the library
-async function openVisuals(song,choice,after=null) {
+async function openVisuals(song) {
   try {
     const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:openPictures,onClose:()=>{ loadHistory(); const after=afterVisuals; afterVisuals=null; after?.(); }});
-    afterVisuals=after;
-    await visuals.open(song,choice);
-  } catch(e) { afterVisuals=null; error(e.message); after?.(); }
+    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:openPictures,onClose:()=>loadHistory()});
+    await visuals.open(song);
+  } catch(e) { error(e.message); }
 }
-$("song-visuals").onclick=()=>{ if(active) openVisuals(active); };
+$("song-visuals").onclick=()=>{ if(active) openFilm(active); };
 let visualsTab;
 async function showVisualsTab() {
   try {
@@ -4369,23 +4375,32 @@ async function showVisualsTab() {
       drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
       ask:async(path,body)=>(await api(path,body)).json(),
       library:new URLSearchParams(location.search).get("client")==="desktop"?"/__desktop/setup?task=clip":"",
-      problem:error, settings:openProviders, video:openVisuals, image:openPictures});
+      problem:error, settings:openProviders, video:openFilm, image:openPictures});
     visualsTab.offer();
   } catch(e) { error(e.message); }
 }
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
 // The editor of many tracks loads when a project is opened.
 let projects;
-async function openProject(id,song=null) {
+async function editorPage() {
+  const {Editor}=await import("/project.js");
+  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
+}
+/** `mix` is how the Stems page plays the song's stems, to go on with them instead of the whole song. */
+async function openProject(id,song=null,mix=null) {
   try {
-    const {Editor,startProject}=await import("/project.js");
-    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory(),settings:openProviders,songModels});
-    await projects.open(id||await startProject(song));
-    if(id && song) await projects.addSong(song);
+    const {startProject}=await import("/project.js"), editor=await editorPage();
+    if(mix) { studio.close(); if(!$("studio").hidden) return; }      // notes that are not saved were kept
+    await editor.open(id||startProject(song,mix));
+    if(id && song) {
+      // Stems take the place of the song when the project has it already.
+      const clip=mix&&editor.project.clips.find(({source})=>source.kind==="song"&&source.id===song.id)||await editor.addSong(song);
+      if(mix) await editor.stems(clip,mix);
+    }
   } catch(e) { error(e.message); }
 }
-async function chooseProject(song=null) {
-  try { await (await import("/project-list.js")).showProjects({open:openProject,song}); } catch(e) { error(e.message); }
+async function chooseProject(song=null,mix=null) {
+  try { await (await import("/project-list.js")).showProjects({open:(id,one)=>openProject(id,one,mix),song}); } catch(e) { error(e.message); }
 }
 $("projects-open").onclick=()=>chooseProject();
 $("song-project").onclick=()=>{ if(active) chooseProject(active); };

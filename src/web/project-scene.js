@@ -1,7 +1,13 @@
 // What the clips of a project need that is made here, not read from a file: the themes, which move
 // to the song under them, and the sound of that song as numbers for a program. The editor, the
 // stage that draws for agents and the export all use it, so all of them show the same picture.
-import {RATE, SHAPES, endOf} from "/project-edit.js";
+import {RATE, SHAPES, endOf, lengthOf} from "/project-edit.js";
+import {cutsOf} from "/visuals-edit.js";
+import {choose} from "/visuals-pictures.js";
+import {THEMES} from "/visuals-themes.js";
+
+/** Themes made of the song's own pictures. */
+const PICTURED = new Set(THEMES.filter(({group}) => group === "own").map(({id}) => id));
 
 const get = async (path) => {
   const response = await fetch(path);
@@ -29,7 +35,8 @@ export class Scene {
       const [{Film}, {readSong, silentSong}] = await Promise.all([import("/visuals-gl.js"), import("/visuals-song.js")]);
       const film = new Film(document.createElement("canvas"));
       try {
-        const read = key ? await readSong({id: key, options: (await get(`/api/sessions/${key}`)).options}, film.widest) : await silentSong(film.widest);
+        const song = key && await get(`/api/sessions/${key}`), read = key ? await readSong({id: key, options: song.options}, film.widest) : await silentSong(film.widest);
+        entry.cover = song?.song?.cover;
         film.setSong(read.measured, read.model);
         await film.ready;
         if (this.closed) throw new DOMException("", "AbortError");
@@ -41,6 +48,26 @@ export class Scene {
     return entry;
   }
 
+  /** The song's own pictures in the shape of the project, for the themes made of them. Null while they are read. */
+  pictures(clip) {
+    const entry = this.entry(clip), key = this.songOf(clip)?.source.id, ratio = this.ratio();
+    if (entry.shape !== ratio) {
+      entry.shape = ratio; entry.pictured = false;
+      entry.drawn = (async () => {
+        const urls = key ? choose((await get(`/api/sessions/${key}/pictures`).catch(() => ({pictures: []}))).pictures, {"16:9": 1, "9:16": -1}[ratio] || 0, entry.cover) : [];
+        const images = await Promise.all(urls.map(async (src) => { const image = Object.assign(new Image(), {src}); try { await image.decode(); return image; } catch { return null; } }));
+        if (this.closed || entry.shape !== ratio) return;
+        entry.film.setPictures(images.filter(Boolean));
+        entry.pictured = true;
+        this.arrived();
+      })();
+      entry.drawn.catch((error) => { if (!this.closed) this.failed(error); });
+    }
+    return entry;
+  }
+
+  ratio() { const {width, height} = this.project(); return Object.keys(SHAPES).find((name) => SHAPES[name][0] === width && SHAPES[name][1] === height) || (width >= height ? "16:9" : "9:16"); }
+
   /** The second of its song at a time of the project. */
   second(clip, time) { const song = this.songOf(clip); return Math.max(0, song ? (time - song.start) * (song.speed || 1) + song.from : time) / RATE; }
 
@@ -48,13 +75,15 @@ export class Scene {
   theme(clip, at, size) {
     const {film} = this.entry(clip);
     if (!film) return null;
-    const {width} = this.project(), ratio = Object.keys(SHAPES).find((name) => SHAPES[name][0] === width) || "16:9", short = Math.min(size.width, size.height);
+    const {source} = clip, ratio = this.ratio(), short = Math.min(size.width, size.height), from = this.second(clip, clip.start), to = this.second(clip, endOf(clip));
+    if (PICTURED.has(source.id) && !this.pictures(clip).pictured) return null;
     if (film.ratio !== ratio || Math.abs(film.short - short) > 1) film.resize(ratio, Math.round(short / 2) * 2);
-    film.palette = clip.source.palette || null;
-    film.cuts = [{time: this.second(clip, clip.start), theme: clip.source.id, shot: clip.source.shot || 0, hard: true, end: this.second(clip, endOf(clip))}];
+    film.palette = source.palette || null; film.style = source.filter || null;
+    // A theme that is seen for long gets a new camera every few bars.
+    film.cuts = cutsOf(film.song, [{time: from, theme: source.id, shot: source.shot, hard: true}], {from, to}, lengthOf(this.project()) <= 60 * RATE);
     film.draw(Math.min(this.second(clip, clip.start + at), film.song.duration - 0.01), {plain: true});
     // One film draws every theme, so what it shows is told from what it showed for another clip.
-    film.canvas.stamp = `${clip.id} ${at} ${film.width}`;
+    film.canvas.stamp = JSON.stringify([clip.id, source, clip.length, at, film.width, film.height]);
     return film.canvas;
   }
 
@@ -74,7 +103,10 @@ export class Scene {
   }
 
   /** Read every song the pictures of the project move to. */
-  async read() { for (const clip of this.project().clips) if (["theme", "code"].includes(clip.source.kind)) await ((clip.source.kind === "theme" || this.songOf(clip)) && this.entry(clip).ready); }
+  async read() {
+    for (const clip of this.project().clips) if (["theme", "code"].includes(clip.source.kind)) await ((clip.source.kind === "theme" || this.songOf(clip)) && this.entry(clip).ready);
+    for (const clip of this.project().clips) if (PICTURED.has(clip.source.id) && clip.source.kind === "theme") await this.pictures(clip).drawn;
+  }
   close() { this.closed = true; for (const {film} of this.songs.values()) film?.close(); this.songs.clear(); }
 }
 
