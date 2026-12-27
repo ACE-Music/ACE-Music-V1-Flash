@@ -4,6 +4,7 @@
 import {RATE, readProject} from "/project-edit.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
+import {spoken} from "/project-hear.js";
 import {Sounds} from "/project-sound.js";
 
 const OPEN = 3;              // projects kept open
@@ -90,6 +91,11 @@ async function probe({url}) {
   try { const {width = 0, height = 0, seconds, sound} = await files.video(url); return new Blob([JSON.stringify({width, height, seconds, sound})]); } finally { files.close(); }
 }
 
+async function hear({project: id, revision, sung, clips}) {
+  const {project} = await projectOf(id, revision), sounds = new Sounds();
+  try { return await spoken(project, sounds, {sung, clips}) || new Blob([]); } finally { sounds.close?.(); }
+}
+
 const bring = (query, body) => fetch(`/api/stage/done?${new URLSearchParams(query)}`, {method: "POST", body});
 
 async function write({job, project: id, revision, short, from, to}) {
@@ -108,7 +114,7 @@ let turn = Promise.resolve();
 function take(work) {
   const fail = (more) => (error) => bring({job: work.job, ...more, error: error?.message || String(error)}).catch(() => {});
   if (work.do === "export") write(work).catch(fail({export: work.project}));
-  else turn = turn.then(async () => bring({job: work.job, media: work.do === "probe" ? "application/json" : "image/jpeg"}, await {look, still, probe}[work.do](work))).catch(fail({}));
+  else turn = turn.then(async () => bring({job: work.job, media: {probe: "application/json", hear: "audio/wav"}[work.do] || "image/jpeg"}, await {look, still, probe, hear}[work.do](work))).catch(fail({}));
 }
 
 for (let missed = 0; missed < 20;) {

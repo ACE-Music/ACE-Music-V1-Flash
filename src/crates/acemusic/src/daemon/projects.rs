@@ -63,6 +63,7 @@ pub(super) fn project_path(path: &str) -> Option<(&str, &str)> {
                 | "look"
                 | "export"
                 | "make"
+                | "captions"
         ))
     .then_some((id, action))
 }

@@ -59,7 +59,7 @@ export class Maker {
   }
 
   /** waiting, making, failed, or lost when the service was started anew and nobody makes it. */
-  stateOf(clip) { return this.jobs.get(clip.id)?.state || (clip.source.kind === "pending" ? "lost" : null); }
+  stateOf(clip) { return this.jobs.get(clip.id)?.state || (clip.source.kind === "pending" && !clip.source.live ? "lost" : null); }
   mark(node, clip) {
     const state = clip && this.stateOf(clip), {done} = this.jobs.get(clip?.id) || {};
     if (state) node.dataset.making = state; else delete node.dataset.making;

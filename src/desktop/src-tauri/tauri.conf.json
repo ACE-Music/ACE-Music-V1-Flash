@@ -27,7 +27,8 @@
     "externalBin": ["binaries/acemusic"],
     "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     },
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller" },

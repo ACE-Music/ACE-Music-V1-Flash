@@ -26,7 +26,7 @@ const PATHS = {
   effects: '<path d="m3 13 6.6-6.6M8.2 5l2.8 2.8"/><path d="M11.8 2v2.6M10.5 3.3h2.6M4.6 2.6v2M3.6 3.6h2M13 9.6v2M12 10.6h2"/>', up: '<path d="m3.5 10 4.5-4.5L12.5 10"/>', grip: '<path d="M6 4v0M10 4v0M6 8v0M10 8v0M6 12v0M10 12v0" stroke-width="2"/>',
   before: '<path d="M8.5 2v12M13.5 4.5v7h-5v-7zM2.5 8h3.8M4.5 6 2.5 8l2 2"/>', after: '<path d="M7.5 2v12M2.5 4.5v7h5v-7zM13.5 8H9.7M11.5 6l2 2-2 2"/>',
   twin: '<rect x="2.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M5.5 5.5V4.3c0-1 .8-1.8 1.8-1.8h4.4c1 0 1.8.8 1.8 1.8v4.4c0 1-.8 1.8-1.8 1.8h-1.2"/>', flag: '<path d="M4 2.5h8v6.2L8 13.5 4 8.7z"/>',
-  ripple: '<path d="M2 4.5v7M5 4.5h4v7H5zM14 4.5v7M14 8h-3M12.4 6.4 10.8 8l1.6 1.6"/>', mixer: '<path d="M4 2.5v11M8 2.5v11M12 2.5v11"/><path class="solid" d="M2.6 9h2.8v2.2H2.6zM6.6 4.5h2.8v2.2H6.6zM10.6 7h2.8v2.2h-2.8z"/>',
+  ripple: '<path d="M2 4.5v7M5 4.5h4v7H5zM14 4.5v7M14 8h-3M12.4 6.4 10.8 8l1.6 1.6"/>', mic: '<path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14M5.8 14h4.4"/>', mixer: '<path d="M4 2.5v11M8 2.5v11M12 2.5v11"/><path class="solid" d="M2.6 9h2.8v2.2H2.6zM6.6 4.5h2.8v2.2H6.6zM10.6 7h2.8v2.2h-2.8z"/>',
   full: '<path d="M6 2.8H2.8V6M10 2.8h3.2V6M6 13.2H2.8V10M10 13.2h3.2V10"/>', off: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', hold: '<path d="M8 2v12M3 5l10 6M13 5 3 11"/>', swap: '<path d="M3 5.5h9M10 3.2l2.3 2.3L10 7.8M13 10.5H4M6 8.2l-2.3 2.3L6 12.8"/>', brush: '<path d="M3 3h8v3.5H3zM11 4.7h2v3.6H8v2M7 10.3h2v3.2H7z"/>',
   beats: '<path d="M2.5 6.5v3M5.2 4v8M8 6v4M10.8 3v10M13.5 6.5v3"/>', key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
   facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
@@ -165,7 +165,7 @@ export class Panel {
   textTab(body) {
     const grid = el("div", {className: "project-grid two"});
     for (const style of Object.keys(STYLES)) grid.append(this.item({title: t(`project.style.${style}`), source: {kind: "text", style}, className: `style ${style}`, picture: el("em", {textContent: "Aa"})}));
-    body.append(grid, el("p", {className: "hint", textContent: t("project.text.hint")}));
+    body.append(this.group(t("project.captions"), this.editor.captions.section()), this.group(t("project.text"), grid, el("p", {className: "hint", textContent: t("project.text.hint")})));
   }
 
   /** Each effect on the picture that is there now, or on a theme while there is none. */
@@ -365,7 +365,8 @@ export class Panel {
       const hex = (color) => /^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff", color = el("input", {type: "color", value: hex(look.color || base.color), ariaLabel: t("project.text.color")});
       color.onchange = () => dress({color: color.value, ...base.lit && {lit: color.value}});
       const face = el("select", {ariaLabel: t("project.text.face"), onchange: (event) => dress({face: event.target.value})}, ...faces.map((name) => new Option(t(`project.text.face.${name}`), name, false, name === (look.face || base.face))));
-      out.push(text, el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.color")}), color), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.face")}), face), this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})),
+      const alike = clip.source.caption ? el("input", {type: "checkbox", checked: editor.alike, onchange: () => { editor.alike = alike.checked; }}) : null;
+      out.push(text, alike && el("label", {className: "check"}, alike, el("span", {textContent: t("project.captions.alike")})), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.color")}), color), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.face")}), face), this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})),
         el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.shape")}), el("div", {className: "project-row"}, mark("bold", "B", now.bold ?? now.weight >= 700), mark("italic", "I", Boolean(now.italic)), mark("under", "U", Boolean(now.under)))),
         this.more("text", t("project.text.more"), false, this.slider(t("project.text.size"), now.size, {min: 0.02, max: 0.4, step: 0.002, reset: base.size, shown: (v) => String(Math.round(v * 1080)), on: shape("size", true)}),
           this.slider(t("project.text.spacing"), now.spacing || 0, {min: -0.1, max: 0.6, reset: 0, on: shape("spacing", true)}), this.slider(t("project.text.leading"), now.leading || 1.28, {min: 0.8, max: 2.4, reset: 1.28, on: shape("leading", true)}),
@@ -508,6 +509,8 @@ export class Panel {
         film && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
         ["video", "image", "audio"].includes(kind) && [t("project.replace"), "swap", () => editor.replace(id), !one],
         hasBeats(clip) && [t("project.beats"), "beats", editor.beatMenu(), !one],
+        ["video", "audio"].includes(kind) && [t("project.captions.speech"), "text", () => editor.captions.make("speech", [id]), !one || Boolean(editor.captions.busy) || film && !clip.own],
+        ["song", "stem"].includes(kind) && [t("project.captions.lyrics"), "text", () => editor.captions.make("lyrics", [id]), !one || Boolean(editor.captions.busy)],
         kind === "stem" && [t("project.studio.notes"), "songs", () => editor.studio.openNotes(clip)], null,
         [t("project.range"), null, [command("range"), command("noRange", null, !editor.loop)]], ...track.locked ? [] : [null, close[1]]].filter((item) => item !== false));
       return;

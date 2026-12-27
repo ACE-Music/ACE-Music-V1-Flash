@@ -335,6 +335,30 @@ impl Client<'_> {
                 self.emit(&done, out.join("\n"))
             }
             "make" => self.make(&id, &route, by),
+            "captions" => {
+                let mut body = json!({"by": by, "clear": self.flag("clear"),
+                    "what": if self.flag("lyrics") { "lyrics" } else { "speech" }});
+                for name in ["model", "language"] {
+                    if let Some(text) = self.option(name) {
+                        body[name] = json!(text);
+                    }
+                }
+                if let Some(clip) = self.option("clip") {
+                    body["clips"] = json!([clip]);
+                }
+                let done = self.post(&format!("{route}/captions"), body)?;
+                let mut out = Vec::new();
+                for line in rows(&done["lines"])? {
+                    let time = |name: &str| line[name].as_f64().unwrap_or(0.0);
+                    out.push(format!(
+                        "{:>8.2} – {:<8.2} {}",
+                        time("start"),
+                        time("end"),
+                        string(&line["text"])
+                    ));
+                }
+                self.emit(&done, out.join("\n"))
+            }
             "undo" => {
                 let mut body = json!({"by": by});
                 if let Some(revision) = number("revision") {

@@ -12,6 +12,7 @@ mod library;
 mod logs;
 mod pictures;
 mod profile;
+mod project_captions;
 mod project_edits;
 mod project_make;
 mod project_pace;

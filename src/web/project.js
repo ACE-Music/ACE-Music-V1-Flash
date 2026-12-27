@@ -17,6 +17,9 @@ import {heardAs, filmProject, splitStems, videosOf} from "/project-convert.js";
 import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
 import {ENDING} from "/visuals-themes.js";
 import {Maker} from "/project-make.js";
+import {Captions} from "/project-captions.js";
+import {captionsWith} from "/project-hear.js";
+import {Record} from "/project-record.js";
 import {Pen} from "/project-pen.js";
 import {Panel, icon} from "/project-panel.js";
 import {Mixer} from "/project-mixer.js";
@@ -69,7 +72,7 @@ export class Editor {
     const hand = (name) => { const node = el("b"); node.dataset.hand = name; return node; };
     this.frame = el("div", {className: "project-frame", hidden: true}, ...["nw", "ne", "sw", "se", "turn"].map(hand));
     this.veil = el("div", {className: "project-veil", hidden: true}, ...["at", "w", "h", "turn"].map(hand));
-    this.pen = new Pen(this); this.stage.append(this.frame, this.veil, this.pen.root); this.pen.hide();
+    this.pen = new Pen(this); this.captions = new Captions(this); this.record = new Record(this); this.alike = true; this.stage.append(this.frame, this.veil, this.pen.root); this.pen.hide();
     this.frame.onpointerdown = (event) => this.handle(event, "clip"); this.veil.onpointerdown = (event) => this.handle(event, "mask");
     // Lines that show what a picture has caught on while it is dragged.
     this.lines = ["x", "y"].map((way) => { const node = el("i", {className: "project-line", hidden: true}); node.dataset.way = way; return node; }); this.stage.append(...this.lines);
@@ -85,9 +88,10 @@ export class Editor {
     this.still = only("freeze", (id) => this.freeze(id)); this.back = only("reverse", (id) => this.reverse(id)); this.flip = only("flipX", () => this.mirror()); this.turned = only("rotate", () => this.rotate()); this.crop = only("crop", () => { this.panel.open("crop", "picture"); });
     this.taps = button("beats", t("project.beats"), () => { const {left, bottom} = this.taps.getBoundingClientRect(); this.panel.menu({x: left, y: bottom + 4, from: this.taps}, this.beatMenu()); }); this.taps.setAttribute("aria-haspopup", "menu");
     this.switches = [turn("main", "main"), turn("magnet", "snap"), turn("link", "linked"), turn("axis", "axis")];
+    this.mic = button("mic", t("project.record"), () => this.record.toggle(this.mic)); this.mic.setAttribute("aria-haspopup", "dialog");
     this.mixing = button("mixer", t("project.mixer"), () => this.under(this.lower === "mixer" ? null : "mixer")); this.mixing.ariaPressed = false;
     this.far = el("input", {type: "range", min: 0, max: 1, step: 0.005, className: "project-zoom", title: t("project.do.closer"), ariaLabel: t("project.do.closer"), oninput: () => this.lanes.zoomAt(Number(this.far.value))});
-    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.taps, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
+    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.taps, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mic, this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
       tool("minus", "farther"), this.far, tool("plus", "closer"), tool("fit", "fit"), button("down", t("project.sheet.close"), () => this.sheet(null)));
     this.bars = [top, player, bar]; this.named();
     this.time = el("div", {className: "lanes"});
@@ -259,7 +263,7 @@ export class Editor {
     if (!again && this.studio && !this.studio.closeNotes()) return;
     this.turn = null;
     cancelAnimationFrame(this.ticking);
-    this.making?.abort();
+    this.making?.abort(); await this.record.stop(); this.record.close();
     this.panel.heard?.audio.pause(); this.panel.show_?.close(); this.panel.show_ = null; this.endTrial(); this.shuttle = 0;
     this.sheet(null);
     this.playback?.close();
@@ -360,7 +364,7 @@ export class Editor {
     const ratio = Object.keys(SIZES).find((name) => SIZES[name].join() === [this.project.width, this.project.height].join()) || `${this.project.width}×${this.project.height}`;
     if (this.ratio.textContent !== ratio) this.ratio.textContent = ratio;
     if (document.activeElement !== this.far) this.far.value = this.lanes?.near ?? 0.5;
-    this.clock.textContent = `${clock(this.playback.time)} / ${clock(length, 0)}`;
+    this.clock.textContent = `${clock(this.playback.time)} / ${clock(lengthOf(this.project), 0)}`;
   }
 
   // ---- time ----
@@ -635,7 +639,14 @@ export class Editor {
     this.commit(those.size && pinned ? insert(project, those, time, {linked: this.linked, before: this.project}) : project, t("project.note.add"));
   }
   /** Where a value moves over time, it is changed at the playhead. */
-  change(change, merge) { this.commit(setAt(this.project, this.selected, change, this.playback.time), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
+  change(change, merge) { this.commit(this.changed(change), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
+  /** The project with a look for what is selected. The captions of a track look alike, unless the person wants only this one. */
+  changed(change, project = this.project, time = this.playback.time) {
+    const [id] = this.selected, clip = clipOf(project, id), {selected} = this;
+    if (selected.size !== 1 || !this.alike || !clip?.source.caption) return setAt(project, selected, change, time);
+    const {source, ...rest} = change, ids = new Set(captionsWith(project, clip).map((one) => one.id)), next = setAt(project, ids, rest, time);
+    return source ? {...next, clips: next.clips.map((one) => ids.has(one.id) ? {...one, source: {...source, text: one.source.text}} : one)} : next;
+  }
   sped(project, id, value, curve = null) { const loose = {loose: this.magnet && clipOf(project, id).track === mainOf(project).id}; return curve ? setCurve(project, id, curve, loose) : setSpeed(project, id, value || 1, loose); }
   /** A speed that changes, or null for none. The sound that belongs to a video follows it. */
   curve(curve, merge) { let next = this.project; for (const id of together(this.project, this.selected)) next = this.sped(next, id, 1, curve); this.commit(next, t("project.note.speed"), merge && `curve ${[...this.selected].join()}`); }
@@ -898,7 +909,7 @@ export class Editor {
       const [x, y] = seen(now, center, box.angle + mask.angle * Math.PI / 180);
       return {mask: {...mask, ...hand === "w" ? {w: least(Math.abs(x) * 2 / side)} : {h: least(Math.abs(y) * 2 / side)}, ...last.shiftKey && {w: least(Math.abs(hand === "w" ? x : y) * 2 / side), h: least(Math.abs(hand === "w" ? x : y) * 2 / side)}}};
     };
-    this.pull(event, (last) => setAt(before, new Set([id]), pull(last), time));
+    this.pull(event, (last) => of === "clip" ? this.changed(pull(last), before, time) : setAt(before, new Set([id]), pull(last), time));
   }
 
   /** Follow the pointer: `made` gives the project for where it is, and the last one is kept. */
@@ -946,6 +957,7 @@ export class Editor {
 
   key(event) {
     if (event.target.matches("input:not([type=range]),textarea,select") || document.querySelector("dialog[open]")) return;
+    if (this.record.busy) { event.preventDefault(); if ([" ", "Escape", "Enter"].includes(event.key)) this.record.stop(); return; }
     // The notes under the tracks have their own keys.
     if (event.defaultPrevented || event.target.closest?.("#studio-roll") && ![" ", "Escape"].includes(event.key)) return;
     const name = commandOf(event);

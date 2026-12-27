@@ -112,6 +112,12 @@ fn give(state: &mut State, mut job: Value) -> u64 {
 
 /// Have the browser do something, and wait for it.
 fn ask(job: Value) -> Result<(String, Vec<u8>)> {
+    // A long film takes a while to be heard.
+    let most = if job["do"] == "hear" {
+        DRAWING * 10
+    } else {
+        DRAWING
+    };
     let mut state = STATE.lock().unwrap();
     open(&mut state)?;
     let number = give(&mut state, job);
@@ -121,11 +127,7 @@ fn ask(job: Value) -> Result<(String, Vec<u8>)> {
             state.wanted = Some(Instant::now());
             return done.map_err(|error| anyhow::anyhow!("{error}"));
         }
-        let limit = if state.heard.is_none() {
-            OPENING
-        } else {
-            DRAWING
-        };
+        let limit = if state.heard.is_none() { OPENING } else { most };
         let gone = !state.browser.as_mut().is_some_and(Hidden::alive);
         if gone || began.elapsed() > limit {
             state.waiting.retain(|job| job["job"] != number);
@@ -272,6 +274,12 @@ pub(super) fn probe(url: &str) -> Result<Value> {
 /// address, or the film at a time, without its texts.
 pub(super) fn still(id: &str, saved: &Value, from: &Value) -> Result<Vec<u8>> {
     let job = json!({"do": "still", "project": id, "revision": saved["revision"], "from": from});
+    Ok(ask(job)?.1)
+}
+
+/// What is said in the film, or with `sung` what is sung, as a WAV file. Empty when nobody does.
+pub(super) fn voice(id: &str, saved: &Value, sung: bool, clips: &Value) -> Result<Vec<u8>> {
+    let job = json!({"do": "hear", "project": id, "revision": saved["revision"], "sung": sung, "clips": clips});
     Ok(ask(job)?.1)
 }
 

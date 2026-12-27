@@ -117,6 +117,8 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["project", "file"], "properties": {"project": project, "file": {"type": "string", "description": "Full path"}}}},
         {"name": "undo_project_change", "description": "Take back your last change to a project, or the one of a revision. What others did stays.",
          "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "revision": {"type": "integer"}}}},
+        {"name": "caption_project", "description": "Write down what is said in a project, or with lyrics what is sung, and put it on a text track of captions. Runs on this computer and can take minutes.",
+         "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "clip": {"type": "string", "description": "Listen to this clip alone"}, "language": {"type": "string", "description": "Its English name; found by itself otherwise"}, "lyrics": {"type": "boolean"}, "clear": {"type": "boolean", "description": "Take the captions away that are there"}}}},
         {"name": "export_project", "description": "Write a project as an MP4 file.",
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"}, "from": {"type": "number"}, "to": {"type": "number"}, "folder": folder}}},
         {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
@@ -410,9 +412,12 @@ impl Server {
             | "edit_project"
             | "make_for_project"
             | "undo_project_change"
+            | "caption_project"
             | "add_file_to_project"
             | "export_project" => {
-                for key in ["by", "note", "doing", "quality", "cancel"] {
+                for key in [
+                    "by", "note", "doing", "quality", "cancel", "language", "model", "clip",
+                ] {
                     add(key, own(key));
                 }
                 for key in ["base", "revision", "from", "to"] {
@@ -420,6 +425,11 @@ impl Server {
                 }
                 if given["dry_run"] == true {
                     run.push("--dry-run".into());
+                }
+                for key in ["lyrics", "clear"] {
+                    if given[key] == true {
+                        run.push(format!("--{key}"));
+                    }
                 }
                 if name == "make_for_project" {
                     run.push("--no-wait".into());
@@ -442,6 +452,7 @@ impl Server {
                             .then(|| given["items"].to_string()),
                     ),
                     "undo_project_change" => ("undo", None),
+                    "caption_project" => ("captions", None),
                     "add_file_to_project" => ("add", Some(needed("file")?.to_owned())),
                     _ => ("export", None),
                 };
