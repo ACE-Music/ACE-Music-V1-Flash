@@ -169,6 +169,25 @@ def read(path, scale=1.0, length=None):
     return np.ascontiguousarray(pcm, dtype="float32")
 
 
+def mix_blocks(tracks, samples):
+    """Mix open (SoundFile, scale, volume) triples in order, padding short stems with silence."""
+    from .audio_output import BLOCK
+
+    for source, _, _ in tracks:
+        _check_rate(source.samplerate)
+    for start in range(0, samples, BLOCK):
+        count = min(BLOCK, samples - start)
+        mix = np.zeros((count, 2), dtype=np.float32)
+        for source, scale, volume in tracks:
+            pcm = source.read(count, dtype="float32", always_2d=True)[:, :2]
+            # Mono broadcasts to both channels. Keep the two float32 roundings
+            # separate to match read() followed by the Studio volume control.
+            pcm /= np.float32(scale or 1.0)
+            pcm *= np.float32(volume)
+            mix[: len(pcm)] += pcm
+        yield mix
+
+
 def reference(pcm, seconds=30.0, rate=RATE):
     """The loudest stretch of a voice reference, at most `seconds` long.
 
