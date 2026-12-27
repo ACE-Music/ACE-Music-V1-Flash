@@ -94,9 +94,11 @@ export function swap(project, id, source) {
   const speed = clip.speed || 1, ends = SOURCES[source.kind].ends && source.length, next = onTrack(project, clip.track).find((other) => other.start >= endOf(clip))?.start ?? Infinity;
   const entire = trackKind(source) === "sound" && old.length && !clip.from && Math.floor(old.length / speed) <= clip.length + RATE / 100;
   const from = ends && clip.from + SHORTEST * speed > source.length ? 0 : clip.from, left = ends ? Math.floor((source.length - from) / speed) : Infinity;
-  const length = Math.max(SHORTEST, Math.min(entire ? left : clip.length, left, next - clip.start));
+  // A take a few frames shorter plays a hair slower rather than leave a gap before the next clip.
+  const slower = trackKind(source) === "picture" && left < clip.length && clip.length - left <= clip.length / 50;
+  const length = slower ? clip.length : Math.max(SHORTEST, Math.min(entire ? left : clip.length, left, next - clip.start));
   const mate = old.kind === "video" && clip.link && project.clips.find((other) => other.link === clip.link && other.id !== id && other.source.url === old.url);
-  const {sound, ...kept} = source, fresh = {source: kept, from, length};
+  const {sound, ...kept} = source, fresh = {source: kept, from, length, ...slower && {speed: Math.floor((source.length - from) / length * 1e6) / 1e6}};
   return withClips(project, project.clips.filter((other) => other !== mate || sound !== false).map((other) => other === clip ? fitted({...clip, ...fresh}) : other === mate ? fitted({...mate, ...fresh, source: {...kept, kind: "audio"}}) : other));
 }
 

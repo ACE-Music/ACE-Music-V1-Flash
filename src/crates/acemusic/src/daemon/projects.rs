@@ -583,6 +583,27 @@ fn undo(folder: &Path, data: &Value) -> Result<Value> {
     let by = writer(data);
     let log = changes(folder, 0)?;
     let log = log["changes"].as_array().context("Nothing to take back")?;
+    let now = read(folder)?["project"].clone();
+    // A clip that was placed and is gone since, or the other way round: that is taken back already.
+    let still = |entry: &Value| {
+        let before = &entry["before"];
+        let same = |name: &str, id: &str, was: &Value| {
+            let there = now[name].as_array().into_iter().flatten();
+            there
+                .clone()
+                .find(|item| item["id"] == id)
+                .unwrap_or(&Value::Null)
+                == was
+        };
+        ["set", "order"].iter().any(|name| !before[*name].is_null())
+            || ["tracks", "clips"].iter().any(|name| {
+                before[*name]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .any(|(id, was)| !same(name, id, was))
+            })
+    };
     let undone: Vec<&Value> = log.iter().map(|entry| &entry["undoes"]).collect();
     let entry = log
         .iter()
@@ -593,6 +614,7 @@ fn undo(folder: &Path, data: &Value) -> Result<Value> {
                 entry["by"] == by.as_str()
                     && entry["undoes"].is_null()
                     && !undone.contains(&&entry["revision"])
+                    && still(entry)
             }
         })
         .context("There is no change to take back")?;
@@ -871,6 +893,28 @@ mod tests {
         assert_eq!(read(&folder).unwrap()["revision"], 1);
         assert!(!folder.join(LOG).exists());
         assert!(create(&folder, &json!({"project": {"version": 1}})).is_err());
+    }
+
+    #[test]
+    fn what_is_gone_already_is_not_taken_back_again() {
+        let (_root, folder) = started();
+        let first = clip("one", "p", 4_800_000, 48000);
+        let mut wish = clip("two", "p", 9_600_000, 48000);
+        wish["source"] = json!({"kind": "pending", "of": "video", "name": "x", "group": "g"});
+        change(
+            &folder,
+            &json!({"base": 1, "by": "Ana", "note": "first", "clips": {"one": first}}),
+        )
+        .unwrap();
+        change(
+            &folder,
+            &json!({"base": 2, "by": "Ana", "note": "wish", "clips": {"two": wish}}),
+        )
+        .unwrap();
+        withdraw(&folder, "g", "cli").unwrap();
+        // The clip that was being made has been stopped: the change before it is the last one.
+        assert_eq!(undo(&folder, &json!({"by": "Ana"})).unwrap()["undone"], 2);
+        assert!(undo(&folder, &json!({"by": "Ana"})).is_err());
     }
 
     #[test]

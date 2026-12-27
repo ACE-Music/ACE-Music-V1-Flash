@@ -251,6 +251,9 @@ test('another try takes the place of a clip and keeps its looks', async () => {
   const loud = m.swap(cut, shot.id, film('w', 3, true));
   assert.deepEqual(loud.clips.map(({source, length}) => [source.kind, source.url, length]), [['video', '/w', 3 * S], ['audio', '/w', 3 * S]]);
   assert.equal(m.swap(cut, shot.id, film('w', 3, false)).clips.length, 1);
+  // A few frames shorter, it plays a hair slower and leaves no gap before what follows.
+  const near = m.swap(cut, shot.id, film('n', 4.98, true));
+  for (const one of near.clips) { assert.equal(one.length, 5 * S); assert.ok(one.speed < 1 && one.length * one.speed <= 4.98 * S); }
 });
 
 // ---- what the older pages made ----

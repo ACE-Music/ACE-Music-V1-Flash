@@ -454,11 +454,12 @@ impl Desk<'_> {
         }
         let mut clip = old.clone();
         clip["source"] = source;
+        let whole_length = total(&clip);
         let reach = |from: u64| {
-            total(&clip).map(|total| (total.saturating_sub(from) as f64 / speed(&old)) as u64)
+            whole_length.map(|total| (total.saturating_sub(from) as f64 / speed(&old)) as u64)
         };
         let mut from = whole(&old, "from");
-        if reach(from).is_some_and(|left| left < SHORTEST) || total(&clip).is_none() {
+        if reach(from).is_some_and(|left| left < SHORTEST) || whole_length.is_none() {
             from = 0;
         }
         let was = whole(&old, "length");
@@ -470,7 +471,19 @@ impl Desk<'_> {
                     (total as f64 / speed(&old)) as u64 <= whole(&old, "from") + was + NEAR
                 })
         };
+        // Models round the length each in their own way. A hair slower fills the place; a hair
+        // shorter would show black before the next clip.
+        let slower = reach(from)
+            .filter(|left| kind == "picture" && *left < was && was - *left <= was / 50)
+            .map(|_| {
+                let left = whole_length.unwrap_or(0).saturating_sub(from);
+                (left as f64 / was as f64 * 1e6).floor() / 1e6
+            });
+        if let Some(slower) = slower {
+            clip["speed"] = json!(slower);
+        }
         let length = match reach(from) {
+            _ if slower.is_some() => was,
             Some(left) if entire => left,
             Some(left) => was.min(left),
             None => was,
@@ -515,6 +528,9 @@ impl Desk<'_> {
                     below["source"] = heard;
                     below["from"] = json!(from);
                     below["length"] = json!(length);
+                    if let Some(slower) = slower {
+                        below["speed"] = json!(slower);
+                    }
                     fit_fades(below);
                 } else {
                     self.clips_mut().retain(|clip| clip["id"] != other.as_str());
@@ -1526,6 +1542,25 @@ mod tests {
             .unwrap();
         assert_ne!(two["track"], "snd");
         assert_eq!(whole(two, "start"), samples(5.5));
+        // A take of another model is a few frames shorter: it still reaches the next clip.
+        run(&mut project, &json!([
+            {"op": "place", "id": "near", "source": wish("video", "n"), "start": 20, "length": 5.063, "track": "pic"},
+        ]), &resolve).unwrap();
+        let mut take = made("video", "n", 5.042);
+        take["sound"] = json!(true);
+        deliver(&mut project, "near", &take).unwrap();
+        let clips = project["clips"].as_array().unwrap();
+        for clip in clips.iter().filter(|clip| clip["source"]["group"] == "n") {
+            assert_eq!(whole(clip, "length"), samples(5.063));
+            assert!(speed(clip) > 0.99 && speed(clip) < 1.0);
+            assert!(samples(5.063) as f64 * speed(clip) <= samples(5.042) as f64);
+        }
+        run(
+            &mut project,
+            &json!([{"op": "remove", "clip": "near"}]),
+            &resolve,
+        )
+        .unwrap();
         // A video cut in two while it was made is there in both halves, each with its sound.
         run(&mut project, &json!([
             {"op": "place", "id": "film", "source": wish("video", "v"), "start": 0, "length": 5, "track": "pic"},
