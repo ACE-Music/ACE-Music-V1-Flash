@@ -1,7 +1,7 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
-import {RATE, SHORTEST, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
+import {RATE, SHORTEST, beatsIn, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
 const REACH = 10;                               // pixels within which an edge catches
 const LEAST = 0.4, MOST = 600;                  // pixels a second takes
@@ -236,6 +236,11 @@ export class Lanes {
         this.strip(clip, draw, {left, right, from: a, to: b, height, zoom: this.zoom, again: () => this.draw()});
         // A video with its own sound has that along its lower edge.
         if (clip.own) { draw.save(); draw.fillStyle = "rgba(12,13,16,.72)"; draw.fillRect(a, height - 16, b - a, 16); draw.translate(0, height - 16); this.paintSound(draw, {...clip, source: {...clip.source, kind: "audio"}}, left, a, b, 16, HUES.audio, 8); draw.restore(); }
+      }
+      if (clip.beats) {
+        draw.fillStyle = "#ffc53d";
+        let last = -9;
+        for (const time of beatsIn(clip)) { const x = this.x(time) - from; if (x < a - 4 || x > b + 4 || x - last < 3) continue; last = x; draw.beginPath(); draw.arc(x, height - 5, 2.6, 0, 7); draw.fill(); }
       }
       if (sound && lined(clip, selected.has(clip.id))) this.paintLevel(draw, clip, left, a, b);
       if (clip.keys) {

@@ -2,7 +2,7 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {serverText, t} from "/i18n.js";
-import {History, RATE, SHORTEST, SIZES, SOURCES, addTrack, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, putSound, remove, removeTrack, setAt, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
+import {History, RATE, SHORTEST, SIZES, SOURCES, addTrack, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
@@ -82,10 +82,11 @@ export class Editor {
     this.cut = tool("split", "cut"); this.before = tool("before", "cutLeft"); this.after = tool("after", "cutRight"); this.bin = tool("bin", "remove"); this.flag = tool("flag", "mark");
     const only = (name, act) => button(name, t(`project.${name}`), () => { const [id] = this.selected; act(id); });
     this.still = only("freeze", (id) => this.freeze(id)); this.back = only("reverse", (id) => this.reverse(id)); this.flip = only("flipX", () => this.mirror()); this.turned = only("rotate", () => this.rotate()); this.crop = only("crop", () => { this.panel.open("crop", "picture"); });
+    this.taps = button("beats", t("project.beats"), () => { const {left, bottom} = this.taps.getBoundingClientRect(); this.panel.menu({x: left, y: bottom + 4, from: this.taps}, this.beatMenu()); }); this.taps.setAttribute("aria-haspopup", "menu");
     this.switches = [turn("main", "main"), turn("magnet", "snap"), turn("link", "linked"), turn("axis", "axis")];
     this.mixing = button("mixer", t("project.mixer"), () => this.under(this.lower === "mixer" ? null : "mixer")); this.mixing.ariaPressed = false;
     this.far = el("input", {type: "range", min: 0, max: 1, step: 0.005, className: "project-zoom", title: t("project.do.closer"), ariaLabel: t("project.do.closer"), oninput: () => this.lanes.zoomAt(Number(this.far.value))});
-    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
+    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.taps, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
       tool("minus", "farther"), this.far, tool("plus", "closer"), tool("fit", "fit"), button("down", t("project.sheet.close"), () => this.sheet(null)));
     this.bars = [top, player, bar]; this.named();
     this.time = el("div", {className: "lanes"});
@@ -187,7 +188,7 @@ export class Editor {
 
   /** Say on each button what it does and its key. */
   named() {
-    for (const node of this.bars.flatMap((bar) => [...bar.querySelectorAll("[data-command]")])) { const {command} = node.dataset; node.title = node.ariaLabel = `${t(`project.do.${command}`)} (${keysOf(command)})`; }
+    for (const node of this.bars.flatMap((bar) => [...bar.querySelectorAll("[data-command]")])) { const {command} = node.dataset; node.title = node.ariaLabel = `${t(`project.do.${command}`)}${keysOf(command) && ` (${keysOf(command)})`}`; }
     delete this.pointer.dataset.mode; if (this.project) this.bar();
   }
 
@@ -351,6 +352,7 @@ export class Editor {
     if (this.playing.dataset.icon !== String(playing)) { this.playing.dataset.icon = String(playing); this.playing.innerHTML = icon(playing ? "pause" : "play"); this.playing.title = this.playing.ariaLabel = t("studio.play"); }
     const clips = [...this.selected].map((id) => clipOf(this.project, id)), one = clips.length === 1 && clips[0], picture = clips.length && clips.every((clip) => trackOf(this.project, clip.track).kind === "picture"), {time} = this.playback;
     this.bin.disabled = !this.selected.size && !this.join; this.before.disabled = this.after.disabled = this.cut.disabled = this.save.disabled = this.playing.disabled = !length;
+    this.taps.disabled = !hasBeats(one);
     this.still.disabled = one?.source?.kind !== "video" || time < one.start || time > endOf(one); this.back.disabled = one?.source?.kind !== "video" || Boolean(this.making); this.flip.disabled = this.turned.disabled = !picture; this.crop.disabled = !one || !picture;
     for (const node of this.switches) node.ariaPressed = this[{main: "magnet"}[node.dataset.does] || node.dataset.does];
     if (this.pointer.dataset.mode !== this.mode) { this.pointer.dataset.mode = this.mode; const name = this.mode === "cut" ? "blade" : "pointer"; this.pointer.innerHTML = icon(name); this.pointer.title = this.pointer.ariaLabel = `${t(`project.do.${name}`)} (${keysOf(name)})`; }
@@ -515,7 +517,24 @@ export class Editor {
   }
   /** Turn the selected clips off, or on again: they stay where they are and are neither seen nor heard. */
   turnOff() { const clips = this.project.clips.filter(({id}) => this.selected.has(id)); if (clips.length) this.commit(setClips(this.project, together(this.project, this.selected), {off: !clips.every(({off}) => off) || undefined}), t("project.note.look")); }
-  flagHere() { this.commit(toggleMark(this.project, this.playback.time), t("project.mark")); }
+  /** A mark goes on the sound or video that is selected and moves with it; without one, on the time line. */
+  flagHere() {
+    const {time} = this.playback, [id] = this.selected, clip = this.selected.size === 1 && clipOf(this.project, id), on = hasBeats(clip) && time >= clip.start && time <= endOf(clip);
+    this.commit(on ? toggleBeat(this.project, id, time) : toggleMark(this.project, time), t("project.mark"));
+  }
+  /** Mark the beats of the selected clip: `strong` those that begin a bar, `all` every one, null none. */
+  async beats(which) {
+    const [id] = this.selected, clip = clipOf(this.project, id);
+    if (!hasBeats(clip)) return;
+    if (!which) { this.commit(setBeats(this.project, id, null), t("project.beats.clear")); return; }
+    try {
+      this.say(t("project.beats.wait"), true);
+      const {beatsOf} = await import("/project-beats.js"), found = (await beatsOf(clip.source, this.sounds))[which], now = this.project && clipOf(this.project, id);
+      this.say(found.length ? "" : t("project.beats.none"));
+      if (found.length && now?.source.url === clip.source.url && now.source.id === clip.source.id) this.commit(setBeats(this.project, id, found), t("project.beats"));
+    } catch (error) { this.fail(error); }
+  }
+  beatMenu() { const [id] = this.selected, clip = clipOf(this.project, id); return [[t("project.beats.one"), null, () => this.beats("strong")], [t("project.beats.two"), null, () => this.beats("all")], null, [t("project.beats.clear"), null, () => this.beats(null), !clip?.beats]]; }
   nameMark(id, name) { this.commit(setMarks(this.project, this.project.marks.map((mark) => mark.id === id ? {...mark, name} : mark)), t("project.mark")); }
   dropMark(id) { this.commit(setMarks(this.project, this.project.marks.filter((mark) => mark.id !== id)), t("project.mark")); }
   /** Bring a clip into view when its track is above or below what is seen. */

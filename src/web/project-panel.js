@@ -1,10 +1,10 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {serverText, t} from "/i18n.js";
-import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, clipOf, closeGap, easeKeys, endOf, gapOf, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {JOINS, JoinShow} from "/project-joins.js";
-import {COMMANDS, SETS, chooseSet, chosenSet, keysOf} from "/project-keys.js";
+import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
 import {paceFacts} from "/project-pace.js";
 import {STYLES, styleOf} from "/project-text.js";
 import {clock, fromSlider, hueOf, toSlider} from "/project-lanes.js";
@@ -28,7 +28,7 @@ const PATHS = {
   twin: '<rect x="2.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M5.5 5.5V4.3c0-1 .8-1.8 1.8-1.8h4.4c1 0 1.8.8 1.8 1.8v4.4c0 1-.8 1.8-1.8 1.8h-1.2"/>', flag: '<path d="M4 2.5h8v6.2L8 13.5 4 8.7z"/>',
   ripple: '<path d="M2 4.5v7M5 4.5h4v7H5zM14 4.5v7M14 8h-3M12.4 6.4 10.8 8l1.6 1.6"/>', mixer: '<path d="M4 2.5v11M8 2.5v11M12 2.5v11"/><path class="solid" d="M2.6 9h2.8v2.2H2.6zM6.6 4.5h2.8v2.2H6.6zM10.6 7h2.8v2.2h-2.8z"/>',
   full: '<path d="M6 2.8H2.8V6M10 2.8h3.2V6M6 13.2H2.8V10M10 13.2h3.2V10"/>', off: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', hold: '<path d="M8 2v12M3 5l10 6M13 5 3 11"/>', swap: '<path d="M3 5.5h9M10 3.2l2.3 2.3L10 7.8M13 10.5H4M6 8.2l-2.3 2.3L6 12.8"/>', brush: '<path d="M3 3h8v3.5H3zM11 4.7h2v3.6H8v2M7 10.3h2v3.2H7z"/>',
-  key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
+  beats: '<path d="M2.5 6.5v3M5.2 4v8M8 6v4M10.8 3v10M13.5 6.5v3"/>', key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
   facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
   joins: '<path class="solid" d="M2 3.5 8 8l-6 4.5zM14 3.5 8 8l6 4.5z"/>', pointer: '<path d="m4 2.5 8.5 5-3.8 1-1.9 3.6z"/>', blade: '<path d="M3 13 9.5 6.5M8 5l3-3 3 3-3 3z"/>', freeze: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.6 6v4M9.4 6v4"/>',
   reverse: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5"/><path class="solid" d="M9.6 6v4L6.4 8z"/>', rotate: '<rect x="2.5" y="7" width="7" height="6.5" rx="1"/><path d="M7 3.5h2.5a4 4 0 0 1 4 4V9M8.5 1.8 6.8 3.5l1.7 1.7"/>', crop: '<path d="M4.5 1.8v9.7h9.7M1.8 4.5h9.7v9.7"/>',
@@ -506,6 +506,7 @@ export class Panel {
         [t("project.basic"), null, [command("cut", "split", !here), command("cutLeft", "before", !here), command("cutRight", "after", !here), null, film && [t("project.freeze"), "freeze", () => editor.freeze(id), !one || !here], film && [t("project.reverse"), "reverse", () => editor.reverse(id), !one || Boolean(editor.making)], picture && [t("project.flipX"), "flipX", () => editor.mirror()], picture && [t("project.rotate"), "rotate", () => editor.rotate()], picture && [t("project.crop"), "crop", () => this.open("crop", "picture"), !one]].filter((item) => item !== false)],
         film && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
         ["video", "image", "audio"].includes(kind) && [t("project.replace"), "swap", () => editor.replace(id), !one],
+        hasBeats(clip) && [t("project.beats"), "beats", editor.beatMenu(), !one],
         kind === "stem" && [t("project.studio.notes"), "songs", () => editor.studio.openNotes(clip)], null,
         [t("project.range"), null, [command("range"), command("noRange", null, !editor.loop)]], ...track.locked ? [] : [null, close[1]]].filter((item) => item !== false));
       return;
@@ -525,11 +526,41 @@ export class Panel {
     this.editor.root.append(dialog); dialog.showModal();
     return dialog;
   }
-  /** Every key, in the set a person is used to. */
+  /** Every key, in the set a person is used to. A click on one and another key changes it. */
   keys() {
-    const list = el("div", {className: "project-keylist"}), draw = () => list.replaceChildren(...Object.entries(COMMANDS).map(([group, all]) => this.group(t(`project.keys.${group}`), el("dl", {}, ...all.flatMap(([name]) => [el("dt", {textContent: t(`project.do.${name}`)}), el("dd", {}, el("kbd", {textContent: keysOf(name)}))])))));
+    const {editor} = this, list = el("div", {className: "project-keylist"});
+    let set = chosenSet(), given = {...ownKeys(set)}, waiting = null, changed = false;
+    const reset = this.act(t("project.keys.reset"), () => { given = {}; changed = true; draw(); }), save = el("button", {type: "button", className: "primary", textContent: t("project.keys.save"), onclick: () => { keep(); dialog.close(); }});
+    const keep = () => { chooseSet(set); setOwnKeys(given, set); editor.named(); changed = false; };
+    const draw = () => {
+      list.replaceChildren(...Object.entries(COMMANDS).map(([group, all]) => this.group(t(`project.keys.${group}`), el("dl", {}, ...all.flatMap(([name]) => {
+        const text = keysOf(name, set, given), key = el("button", {type: "button", title: t("project.keys.change"), ariaLabel: `${t(`project.do.${name}`)}: ${text || "–"}`, ariaPressed: waiting === name, textContent: waiting === name ? t("project.keys.press") : text || "–", onclick: () => { waiting = waiting === name ? null : name; draw(); }});
+        key.toggleAttribute("data-own", given[name] !== undefined); key.dataset.key = name;
+        return [el("dt", {textContent: t(`project.do.${name}`)}), el("dd", {}, key)];
+      })))));
+      reset.disabled = !Object.keys(given).length; save.disabled = !changed;
+      if (waiting) list.querySelector(`[data-key=${waiting}]`)?.focus({preventScroll: true});
+    };
+    const dialog = this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(set), SETS.map((name, i) => [String(i), name]), (next) => { set = Number(next); given = {...ownKeys(set)}; waiting = null; changed = true; draw(); }), list, el("div", {className: "project-row end"}, reset, save));
+    dialog.onkeydown = (event) => {
+      event.stopPropagation();
+      if (!waiting || ["Shift", "Alt", "Control", "Meta", "CapsLock", "Dead", "Process"].includes(event.key)) return;
+      event.preventDefault();
+      const name = waiting;
+      waiting = null;
+      if (event.key !== "Escape") {
+        const clear = ["Backspace", "Delete"].includes(event.key) && name !== "remove", key = clear ? "" : pressed(event), holder = key && holderOf(key, name, given, set);
+        if (holder && !confirm(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
+        if (holder) given[holder] = "";
+        given[name] = key; changed = true;
+      }
+      draw();
+      list.querySelector(`[data-key=${name}]`)?.focus({preventScroll: true});
+    };
+    dialog.oncancel = (event) => { if (changed && !confirm(t("project.keys.lose"))) event.preventDefault(); };
+    dialog.querySelector("header button").onclick = () => { if (!changed || confirm(t("project.keys.lose"))) dialog.close(); };
+    dialog.onclick = (event) => { if (event.target === dialog) dialog.querySelector("header button").click(); };
     draw();
-    this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(chosenSet()), SETS.map((name, i) => [String(i), name]), (set) => { chooseSet(Number(set)); this.editor.named(); draw(); }), list);
   }
   /** Which parts of a copied look the selected clips are to get. */
   askLook() {

@@ -200,7 +200,7 @@ export function swap(project, id, source) {
   const length = slower ? clip.length : Math.max(SHORTEST, Math.min(entire ? left : clip.length, left, next - clip.start));
   const {sound, ...kept} = source, mate = old.kind === "video" && clip.link && project.clips.find((other) => other.link === clip.link && other.id !== id && other.source.url === old.url);
   if (sound === false && clip.own) project = withClips(project, project.clips.map((other) => other === clip ? (({own, ...rest}) => rest)(clip) : other));
-  const now = clipOf(project, id), fresh = {source: kept, from, length, ...slower && {speed: Math.floor((source.length - from) / length * 1e6) / 1e6}};
+  const now = clipOf(project, id), fresh = {source: kept, ...clip.beats && kept.url !== old.url && {beats: undefined}, from, length, ...slower && {speed: Math.floor((source.length - from) / length * 1e6) / 1e6}};
   return withClips(project, project.clips.filter((other) => other !== mate || sound !== false).map((other) => other === now ? fitted({...now, ...fresh}) : other === mate ? fitted({...mate, ...fresh, source: {...kept, kind: "audio"}}) : other));
 }
 
@@ -558,6 +558,20 @@ export function toggleMark(project, time, reach = RATE / 60) {
   return setMarks(project, found ? marks.filter((mark) => mark !== found) : [...marks, {id: newId(), time: at, name: ""}]);
 }
 
+// The beats of a clip are samples of its source, so they stay on the music when it is cut, moved
+// or played faster.
+
+/** The beats marked on a clip that can be seen, as times of the project. */
+export const beatsIn = (clip) => (clip.beats || []).map((beat) => clip.start + Math.round(playedAt(clip, beat - (clip.from || 0)))).filter((time) => time >= clip.start && time <= endOf(clip));
+/** Whether beats can be marked on a clip. */
+export const hasBeats = (clip) => Boolean(clip && SOURCES[clip.source.kind]?.ends);
+export const setBeats = (project, id, beats) => setClips(project, new Set([id]), {beats: beats?.length ? [...new Set(beats)].sort((a, b) => a - b) : undefined});
+/** Mark a beat on a clip at a time of the project, or take away the one that is there. */
+export function toggleBeat(project, id, time, reach = RATE / 60) {
+  const clip = clipOf(project, id), near = (clip.beats || []).find((beat) => Math.abs(clip.start + playedAt(clip, beat - (clip.from || 0)) - time) <= reach);
+  return setBeats(project, id, near === undefined ? [...clip.beats || [], Math.round((clip.from || 0) + sourceAt(clip, time - clip.start))] : clip.beats.filter((beat) => beat !== near));
+}
+
 /** A clip no longer moves with the sound that came with it. */
 export function unlink(project, ids) {
   const all = together(project, ids);
@@ -572,7 +586,7 @@ export function heard(project) {
 
 /** The times worth catching on, in order: where clips but `but` begin and end, and `more`. */
 export function edges(project, but = new Set(), more = []) {
-  return [...new Set([0, ...more, ...marksOf(project).map(({time}) => time), ...project.clips.filter(({id}) => !but.has(id)).flatMap((clip) => [clip.start, endOf(clip)])])].sort((a, b) => a - b);
+  return [...new Set([0, ...more, ...marksOf(project).map(({time}) => time), ...project.clips.filter(({id}) => !but.has(id)).flatMap((clip) => [clip.start, endOf(clip), ...clip.beats ? beatsIn(clip) : []])])].sort((a, b) => a - b);
 }
 
 /** Move `by` so that one of `points` lands on the nearest of `times` within `reach`. */

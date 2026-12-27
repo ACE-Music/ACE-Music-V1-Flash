@@ -22,6 +22,16 @@ export const COMMANDS = {
 };
 export const SETS = ["Final Cut Pro X", "Premiere Pro"];
 const KEPT = "acemusic-project-keys";
+const OWN = `${KEPT}-own`;
+let own = null;
+/** The keys that a person has given to commands of a set: {command: key}, an empty key for none. */
+export function ownKeys(set = chosenSet()) {
+  if (!own) { try { own = JSON.parse(localStorage.getItem(OWN)) || {}; } catch { own = {}; } }
+  return own[set] || {};
+}
+export function setOwnKeys(keys, set = chosenSet()) { ownKeys(set); own[set] = keys; try { localStorage.setItem(OWN, JSON.stringify(own)); } catch { /* for as long as the page is open */ } maps.length = 0; }
+/** The keys of a command: those a person gave it, or those of the set. */
+const keysIn = ([name, ...keys], set, given = ownKeys(set)) => given[name] ?? keys[set];
 export const chosenSet = () => { try { return Number(localStorage.getItem(KEPT)) === 1 ? 1 : 0; } catch { return 0; } };
 export const chooseSet = (set) => { try { localStorage.setItem(KEPT, set); } catch { /* for as long as the page is open */ } maps.length = 0; };
 
@@ -32,15 +42,20 @@ export function pressed({key, code = "", metaKey, ctrlKey, altKey, shiftKey}, ma
   return `${(mac ? metaKey : ctrlKey) ? "Mod+" : ""}${mac && ctrlKey ? "Ctrl+" : ""}${altKey ? "Alt+" : ""}${shiftKey && name !== "+" ? "Shift+" : ""}${name}`;
 }
 const maps = [];
-const mapOf = (set) => maps[set] ||= new Map(Object.values(COMMANDS).flat().flatMap(([name, ...keys]) => keys[set].split("|").map((key) => [key, name])));
+const mapOf = (set) => maps[set] ||= new Map(Object.values(COMMANDS).flat().flatMap((command) => keysIn(command, set).split("|").filter(Boolean).map((key) => [key, command[0]])));
 /** The command of a key press, if it has one. */
-export const commandOf = (event, set = chosenSet(), mac = MAC) => mapOf(set).get(pressed(event, mac).replace("Alt+Shift+", mapOf(set).has(pressed(event, mac)) ? "Alt+Shift+" : "Shift+Alt+"));
+export const commandOf = (event, set = chosenSet(), mac = MAC) => mapOf(set).get(pressed(event, mac)) || mapOf(set).get(pressed(event, mac).replace("Alt+Shift+", "Shift+Alt+"));
+/** What has `key` already among the commands but `name`, with the keys `given` instead of those kept. */
+export function holderOf(key, name, given, set = chosenSet()) {
+  const same = (one) => one.replace("Shift+Alt+", "Alt+Shift+") === key.replace("Shift+Alt+", "Alt+Shift+");
+  return Object.values(COMMANDS).flat().find((command) => command[0] !== name && keysIn(command, set, given).split("|").some(same))?.[0] || null;
+}
 
 const SIGNS = MAC ? {Mod: "⌘", Alt: "⌥", Shift: "⇧", Backspace: "⌫", Delete: "⌦"} : {Mod: "Ctrl", Backspace: "Backspace"}, ARROWS = {ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc"};
 /** The keys of a command as a person reads them. */
-export function keysOf(name, set = chosenSet()) {
+export function keysOf(name, set = chosenSet(), given = ownKeys(set)) {
   const found = Object.values(COMMANDS).flat().find(([one]) => one === name);
   if (!found) return "";
-  const [first] = found[set + 1].split("|"), parts = first.split(/\+(?=.)/);
-  return parts.map((part) => SIGNS[part] || ARROWS[part] || part).join(MAC ? "" : "+");
+  const [first] = keysIn(found, set, given).split("|"), parts = first.split(/\+(?=.)/);
+  return !first ? "" : parts.map((part) => SIGNS[part] || ARROWS[part] || part).join(MAC ? "" : "+");
 }

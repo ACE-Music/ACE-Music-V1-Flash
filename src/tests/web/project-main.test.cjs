@@ -96,3 +96,22 @@ test('the keys are those of the two sets, wherever a letter lies with Alt or Shi
   for (const set of [1, 2]) { const all = Object.values(COMMANDS).flat().flatMap((one) => one[set].split('|')); assert.equal(new Set(all).size, all.length); }
   assert.ok(keysOf('cut', 0).endsWith('B'));
 });
+
+test('a person gives a command another key, and the one that had it is found', async () => {
+  const k = await keys, kept = new Map();
+  globalThis.localStorage = {getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, String(value))};
+  try {
+    const press = (key, more) => ({key, code: `Key${key.toUpperCase()}`, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more});
+    assert.equal(k.commandOf(press('g'), 0, true), undefined);
+    assert.equal(k.holderOf('Q', 'mark', {}, 0), 'cutLeft');
+    k.setOwnKeys({mark: 'Q', cutLeft: ''}, 0);
+    assert.equal(k.commandOf(press('q'), 0, true), 'mark');
+    assert.equal(k.commandOf(press('m'), 0, true), undefined);
+    assert.equal(k.commandOf(press('q'), 1, true), 'cutLeft', 'the other set stays as it was');
+    assert.equal(k.keysOf('cutLeft', 0), '');
+    assert.equal(k.holderOf('Shift+Alt+K', 'mark', {}, 0), 'key');
+    assert.equal(k.holderOf('Alt+Shift+K', 'mark', {}, 0), 'key');
+    k.setOwnKeys({}, 0);
+    assert.equal(k.commandOf(press('q'), 0, true), 'cutLeft');
+  } finally { delete globalThis.localStorage; }
+});
