@@ -169,6 +169,15 @@
 .project-list > .primary { height:var(--h-field) }
 .project-pick { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px; margin:0; font-size:12.5px }
 .project-pick select { height:32px; font-size:12.5px }
+.project-pick select { width:100%; text-overflow:ellipsis }
+.project-missing { display:grid; gap:12px }
+.project-missing .hint { margin:0 }
+.project-missing .primary { height:var(--h-field) }
+.project-missing [hidden] { display:none }
+.project-missing progress { appearance:none; -webkit-appearance:none; width:100%; height:4px; border:0; border-radius:4px; background:var(--line); overflow:hidden }
+.project-missing progress::-webkit-progress-bar { background:var(--line) }
+.project-missing progress::-webkit-progress-value { background:var(--signal) }
+.project-missing progress::-moz-progress-bar { background:var(--signal) }
 .project-list .check { display:flex; align-items:center; gap:8px; margin:0; font-size:12.5px }
 .project-list .check input { flex:none; width:16px; height:16px; margin:0 }
 .project-fault { color:var(--alarm) }

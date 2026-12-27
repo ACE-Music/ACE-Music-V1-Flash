@@ -27,9 +27,10 @@ const get = async (path, body) => {
 };
 
 export class Editor {
-  /** `settings()` opens the providers of online models and answers once it is closed. */
-  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null} = {}) {
-    Object.assign(this, {problem, onOpen, onClose, settings, project: null, selected: new Set(), track: null, snap: true, loop: null, strips: new Map(), copies: []});
+  /** `settings()` opens the providers of online models and answers once it is closed.
+   *  `songModels()` lists the music models; `use()` of one asks and then changes to it. */
+  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null, songModels = null} = {}) {
+    Object.assign(this, {problem, onOpen, onClose, settings, songModels, project: null, selected: new Set(), track: null, snap: true, loop: null, strips: new Map(), copies: []});
     this.build();
   }
 

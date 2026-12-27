@@ -2524,6 +2524,26 @@ function confirmSwitch(choice, launch) {
   dialog.showModal();
 }
 
+// The music models for the editor. A change is confirmed in the same window as here.
+async function songModels() {
+  const [launch,found]=await Promise.all(["/api/launch","/api/models/installed"].map(async path=>(await api(path)).json()));
+  const current={model:"flash",step_vae:"official",...launch,...(onlineModel(launch)?{model:launch.model}:{})};
+  if(launch.model_source==="cli") {
+    return [{name:switchLabel(current),current:true}];
+  }
+  return installedChoices(found,launch).filter(choice=>choice.model!=="audiocpp"||found.audiocpp.models[choice.audiocpp]==="music").map(choice=>({
+    name:switchLabel(choice),
+    current:Object.keys(choice).every(key=>current[key]===choice[key]),
+    use:async()=>{
+      if(onlineModel(choice) && !found.api.key) {
+        await openProviders("ACE Music API");
+        if(!(await (await api("/api/models/installed")).json()).api?.key) return;
+      }
+      confirmSwitch(choice,launch);
+    },
+  }));
+}
+
 let modelScan=0;
 let previewTask=null;
 const taskDrafts=new Map();
@@ -4358,7 +4378,7 @@ let projects;
 async function openProject(id,song=null) {
   try {
     const {Editor,startProject}=await import("/project.js");
-    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory(),settings:openProviders});
+    projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>loadHistory(),settings:openProviders,songModels});
     await projects.open(id||await startProject(song));
   } catch(e) { error(e.message); }
 }

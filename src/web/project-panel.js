@@ -39,7 +39,7 @@ const SAMPLE = `function draw(canvas, at) {
 const TABS = ["make", "songs", "files", "text", "themes"];
 
 export class Panel {
-  constructor(editor) { this.editor = editor; this.tab = "songs"; this.heads = new Map(); this.songs = null; }
+  constructor(editor) { this.editor = editor; this.tab = "make"; this.heads = new Map(); this.songs = null; }
 
   // ---- what can be added ----
 
