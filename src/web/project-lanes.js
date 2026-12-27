@@ -15,7 +15,7 @@ export const clock = (samples, parts = 1) => { const seconds = Math.max(0, sampl
 
 export class Lanes {
   /**
-   * `state()` gives {project, selected, time, loop, snap}. `act` has change(project, done), select(ids),
+   * `state()` gives {project, selected, time, loop, snap, marks}; `marks(but)` the beats and sections of its songs. `act` has change(project, done), select(ids),
    * seek(time), loop(range), head(track, element) and drop(event, time, track). `label(clip)` names a
    * clip, `shape(source)` gives its sound and `strip(clip)` its pictures.
    */
@@ -181,11 +181,18 @@ export class Lanes {
 
   // ---- hands ----
 
-  /** The nearest edge, or the time itself. */
+  /** The nearest edge, else a section or beat of the song where there is room between them, else the time itself. */
   caught(points, by, but) {
-    const {project, snap, time} = this.state();
+    const {project, snap, time, marks} = this.state();
     if (!snap || this.free) return by;
-    const found = catchOn(points, by, edges(project, but, [time]), REACH / this.zoom * RATE);
+    const reach = REACH / this.zoom * RATE;
+    let found = catchOn(points, by, edges(project, but, [time]), reach);
+    if (found.at === null && marks) {
+      const {beats, sections} = marks(but), apart = beats.length > 1 ? (beats.at(-1) - beats[0]) / (beats.length - 1) : 0;
+      found = catchOn(points, by, sections, reach);
+      // Between two beats there is always a place that holds neither.
+      if (found.at === null && apart > 1.5 * reach) found = catchOn(points, by, beats, Math.min(reach, apart / 4));
+    }
     this.aim(found.at);
     return found.by;
   }

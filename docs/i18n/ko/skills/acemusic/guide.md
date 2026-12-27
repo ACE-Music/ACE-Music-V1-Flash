@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 가수의 목소리를 바꾸거나 녹음에서 목소리 복제, 곡의 커버 아트 그리기, 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나, 곡의 목소리를 바꾸거나 복제해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 기존 오디오 파일 편집(믹싱, 자르기, 효과), 음성 또는 텍스트 음성 변환에는 사용하지 않습니다.
+description: ACE Music V1 Flash와 `acemusic` 명령줄을 사용하여 로컬 컴퓨터에서 텍스트 설명과 선택 사항인 가사로 완성된 곡(48 kHz 스테레오, 최대 10분)을 생성합니다. 기존 곡의 커버 제작(멜로디와 코드는 유지하고 스타일과 보컬 변경), 특정 지점부터 곡 다시 생성, 곡을 스템(보컬, 드럼, 베이스 등)으로 분리, 가수의 목소리를 바꾸거나 녹음에서 목소리 복제, 곡의 커버 아트 그리기, 뮤직비디오(MP4) 만들기, 여러 트랙에서 영상 편집(곡, 스템, 영상, 그림, 텍스트, 소리, 코드로 그린 화면. 음성, 효과음, 그림, 영상을 타임라인에서 생성하고 여러 에이전트가 동시에 작업 가능), 로컬 곡 라이브러리 관리(업로드, 목록 조회, 상세 조회, 내보내기, 편집)도 지원합니다. 사용자가 노래나 연주곡을 만들거나 작곡, 생성, 커버해 달라고 요청하거나, 뮤직비디오를 만들거나 영상 프로젝트를 편집해 달라고 요청하거나, 곡의 목소리를 바꾸거나 복제해 달라고 요청하거나 ACE Music 곡을 관리하려고 할 때 사용합니다. 단순한 텍스트 음성 변환에는 사용하지 않습니다.
 metadata:
   version: "0.4.1"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -132,6 +132,91 @@ acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 -
 - JSON에는 `file`과 `bytes`가 있습니다. 영상은 라이브러리의 곡과 함께도 남습니다. 직접 컷을 편집하려면 사용자가 페이지에서 곡의 뮤직비디오를 엽니다.
 
 Spin(새 곡을 연달아 생성)은 웹 페이지에서 사용하며, 해당하는 명령은 없습니다.
+
+<a id="edit-a-film-on-many-tracks"></a>
+
+## 여러 트랙에서 영상 편집하기
+
+프로젝트에는 화면, 소리, 텍스트 트랙이 있습니다. 작업하는 동안 사용자는 페이지에서 프로젝트를 열어 둘 수 있습니다. 모든 변경은 이름과 함께 바로 보이며 사용자도 직접 바꿀 수 있습니다. 화면이나 마우스는 필요 없습니다.
+
+```sh
+acemusic project new --name "Trailer" --song ID --json      # begin with a library song; the id is in the result
+acemusic project add PROJECT clip.mp4                       # a video, picture or sound file
+acemusic project edit PROJECT changes.json --by Cutter --note "Rough cut" --json
+acemusic project make PROJECT "The harbour wakes before the town." --kind speech --start 2 --by Voice
+acemusic project look PROJECT --by Cutter -o look.jpg       # frames of the film side by side, each with its time
+acemusic project show PROJECT --json                        # tracks, clips, files, revision, who is at work
+acemusic project export PROJECT -o film.mp4
+```
+
+`changes.json`은 목록입니다. 모두 실행되거나, 하나도 실행되지 않고 오류가 이유를 알려 줍니다.
+
+```json
+[{"op": "place", "source": {"kind": "video", "file": "clip.mp4"}, "start": 0, "length": 6, "as": "a"},
+ {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "enter": "dissolve", "fadeIn": 0.5},
+ {"op": "place", "source": {"kind": "text", "text": "First light", "style": "title"}, "start": 1, "length": 3},
+ {"op": "split", "clip": "$a", "at": 3.2, "as": "b"},
+ {"op": "set", "clip": "$b", "scale": 1.2, "contrast": 1.1}]
+```
+
+- 시간은 초 또는 `"end"`, `"after:CLIP"`, `"before:CLIP"`입니다. 클립은 ID로 지정하며, 같은 목록의 앞선 변경에서 `as`로 이름을 붙였다면 `$name`으로도 지정합니다.
+- `place`에는 `source`가 필요합니다: `song` 또는 `stem`(`id`, `stem`), `video`, `image`, `audio`(`file`), `theme`(`id`, 목록은 `acemusic video --list`), `text`(`text`, `style`: title, caption, outline, sing, neon, serif, type), `code`. `track`을 생략하면 자리가 있는 트랙에 놓입니다.
+- 다른 작업: `swap`(`source`), `split`, `move`(`to` 또는 `by`, `track`), `trim`(`start`, `end`), `remove`(`ripple`은 빈틈을 닫음), `gap`(시간을 벌리거나 좁힘), `track`(`add`, 또는 `volume`, `pan`, `mute`, `solo`, `hidden`, `eq`, `squeeze`, `space` 변경), `project`(`name`, `shape`, `fps`, `volume`).
+- `set`은 모양과 소리를 바꿉니다: `volume`, `fadeIn`, `fadeOut`, `speed`, `x`, `y`, `scale`, `angle`, `opacity`, `fit`, `crop`, `bright`, `contrast`, `color`, `enter`(dissolve, slide, rise, wipe, zoom), 움직임을 위한 `keys`(`{"scale": [[0, 1], [4, 1.3]]}`).
+- 변경을 한 묶음 할 때마다 바뀐 시각의 화면을 확인하십시오(`--at 3.1,3.3,6`). `--dry-run`은 어떤 일이 일어날지만 알려 줍니다. `undo --by NAME`은 자신의 마지막 변경만 되돌리고 다른 작업은 그대로 둡니다.
+
+<a id="speech-sounds-music-pictures-and-videos-made-on-the-timeline"></a>
+
+### 타임라인에서 음성, 효과음, 음악, 그림, 영상 만들기
+
+`make`는 이 컴퓨터의 모델이나 온라인 모델에 클립을 요청해 원하는 자리에 놓습니다. 자리는 바로 잡히므로 다른 에이전트는 주변에서 계속 작업할 수 있고, 완성되면 그 자리에 나타납니다.
+
+```sh
+acemusic project make PROJECT                               # which models are here: speech, sound, picture, video, music
+acemusic project make PROJECT storyboard.json --by Visuals --no-wait --json
+acemusic project make PROJECT --clip CLIP "Other words"     # make a clip again; without words, another try
+```
+
+```json
+[{"kind": "picture", "text": "A red boat in a harbour at dawn, wide shot", "start": 0, "as": "boat"},
+ {"kind": "video", "text": "The boat leaves the harbour, slow push in", "from": "$boat", "as": "leaves"},
+ {"kind": "video", "text": "The boat reaches open water", "from": "$leaves"},
+ {"kind": "speech", "text": "Every morning the harbour wakes before the town.", "start": 1},
+ {"kind": "sound", "text": "gulls and water against wood", "seconds": 8, "start": 0}]
+```
+
+- 한 목록의 클립은 `start`가 없으면 트랙에 차례로 놓입니다. 음성의 길이는 문장이 정하며 뒤의 대사가 따라 움직입니다. 나머지는 `seconds`로 정합니다.
+- `from`은 영상이 무엇으로 시작할지 정합니다: 영상의 한 시각, 프로젝트의 그림 파일, 또는 목록에서 앞선 클립의 `$name`(아직 만드는 중이어도 됨). 영상 뒤에서는 마지막 프레임에서 이어지므로 인물과 장소가 장면마다 비슷하게 유지됩니다. `last`는 끝 화면이며 지원하는 모델에서만 쓸 수 있습니다.
+- `make`는 모두 끝날 때까지 기다립니다. `--no-wait`를 쓰면 바로 돌아오고, `show`에서 만드는 중인 것과 실패한 것을 볼 수 있습니다. `--cancel CLIP`은 하나를 멈춥니다.
+- 만든 결과는 모두 파일에 남습니다. `{"op": "swap", "clip": ID, "source": {"kind": "video", "file": "name (2)"}}`로 다른 결과로 바꿔도 모양 설정은 유지됩니다.
+- 온라인 모델의 비용은 사용자에게 청구되며 `--paid`가 없으면 거부됩니다. 무엇을 만들지 알리고 분명한 동의를 받은 뒤에만 쓰십시오.
+
+<a id="pictures-drawn-by-code"></a>
+
+### 코드로 그리는 화면
+
+`code` 클립은 어느 순간의 프레임이든 그리는 JavaScript이므로 영상처럼 자르고, 옮기고, 바꿀 수 있습니다.
+
+```json
+{"op": "place", "source": {"kind": "code", "name": "pulse", "code": "function draw(canvas, at) { const page = canvas.getContext('2d'); page.fillStyle = '#0b0d14'; page.fillRect(0, 0, at.width, at.height); page.fillStyle = '#ff8f3f'; page.beginPath(); page.arc(at.width / 2, at.height / 2, at.height * (0.1 + 0.2 * at.sound.bass), 0, 7); page.fill(); }"}, "start": 0, "length": 8}
+```
+
+- `at`에는 `time`과 `seconds`(클립 기준), `progress`(0~1), `frame`, `fps`, `width`, `height`, `sound`(`level`, `bass`, `mid`, `high`, `beat`: 클립 아래 곡의 값이며 약 0~1)가 있습니다. `setup(canvas, at)`은 시작 전에 한 번 실행됩니다. `clamp`, `lerp`, `ease`, `random(n)`을 쓸 수 있습니다. 캔버스는 셰이더용 `webgl2`도 지원합니다.
+- 이전 프레임에 기대지 말고 `at`만으로 그리십시오. 프레임은 순서 없이 요청됩니다. `Math.random()`은 같은 프레임에서 같은 수를 돌려줍니다. 크기는 `at.width`와 `at.height`에 대한 비율로 쓰십시오.
+- 다른 것과 분리되어 실행되며 네트워크, 파일, 페이지에 접근할 수 없습니다. 그림과 영상은 별도의 트랙에 놓으십시오. 프로그램의 오류는 `look`이 돌려줍니다.
+- 다른 프로그램(Blender, Python, Three.js)으로 만드는 영상은 MP4로 렌더링한 뒤 `add`로 추가하십시오.
+
+<a id="several-agents-on-one-film"></a>
+
+### 여러 에이전트가 한 영상을 만들 때
+
+에이전트마다 맡을 부분, 고유한 `--by` 이름, 전용 트랙이나 시간 구간을 주십시오. 같은 프로젝트에서 동시에 작업합니다.
+
+1. 한 에이전트가 프로젝트를 만들고, 계획(구간, 분위기, 역할)을 쓰고, 파일을 추가합니다. 나머지는 `join PROJECT --by NAME --doing "Titles"`로 참여합니다.
+2. 흔한 역할: **Cutter**(어떤 화면을 언제, 박자에 맞춰), **Titles**(텍스트와 가사), **Visuals**(코드 클립, 테마, 생성한 그림), **Sound**(목소리, 효과음, 음량, 페이드, 스템), **Reviewer**(보기만 하고 바꿀 점을 시각과 함께 알림).
+3. 모두 먼저 `show`를 읽고 그 `revision`을 `--base`로 넘깁니다. 서로 다른 클립의 변경은 모두 남습니다. 그 뒤에 다른 누군가가 같은 클립을 바꿨다면 변경은 거부되고, 응답에 클립의 현재 상태가 나옵니다. 그대로 반복하지 말고 다시 판단하십시오.
+4. `look`은 공유됩니다. 같은 시각을 요청한 에이전트는 같은 그림을 바로 받습니다. `changes PROJECT --since N`은 누가 무엇을 했는지 알려 줍니다.
+5. `export` 전에 Reviewer가 영상 전체를 확인합니다.
 
 <a id="change-or-reuse-songs"></a>
 

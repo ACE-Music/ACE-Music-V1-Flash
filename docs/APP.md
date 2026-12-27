@@ -19,6 +19,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The Studio](#the-studio)
 - [Change or clone a voice](#change-or-clone-a-voice)
 - [Artwork](#artwork)
+- [The editor](#the-editor)
 - [Music videos](#music-videos)
 - [The library](#the-library)
 - [Settings](#settings)
@@ -342,6 +343,7 @@ Each track has a row on one timeline, with its waveform and the song's sections 
 | **↓** | Downloads the track in the song's download format (FLAC, MP3, WAV, AAC, Opus or Ogg Vorbis) |
 | **⋯** | The track's menu: **Transcribe to MIDI**, and for the vocal **Transcribe lyrics**, **Replace with synthesized singing** and **Change the voice**; a track made in the Studio can be removed |
 | A track's row | Opens its piano roll under the timeline (see below) |
+| **Editor** | Goes on with the mix you hear in [the editor](#the-editor), each stem on its own track |
 | **Export the mix as WAV** | Mixes the tracks you hear, at their volumes, into one file; tracks set to **MIDI** are rendered with their instrument |
 | **Save as a new version** | Mixes what you hear into a new library song. Tracks set to MIDI are rendered with their instrument. The other saves mix the recordings on the service. |
 
@@ -441,6 +443,47 @@ These are three of the 39 image models on offer. [Image models with sd.cpp](SDCP
 
 Songs come first. While one is being made, pictures wait; a picture that is being drawn when you start a song is drawn again afterwards. The music models stay loaded. With FLUX.2 klein a 1024 × 1024 picture took 5.4 seconds on an NVIDIA H100 with the engine we install and used up to 3.4 GB of its memory; limited to 2.2 GB, it took as long. That engine runs on Windows and Linux PCs with a GPU driver that supports Vulkan, and on Apple silicon with macOS 26 or later. Linux needs glibc 2.38 or later (Ubuntu 24.04, Debian 13) and the packages `libvulkan1` and `libgomp1`, which a desktop usually has. On another computer, build `sd-cli` yourself and set `ACEMUSIC_SD_CLI` to it.
 
+## The editor
+
+**Editor** in **Current song**, or the timeline button at the top of the page, opens a timeline with as many tracks as you need: songs and their stems, speech and sounds, videos, pictures, texts and [themes](#music-videos). It saves by itself.
+
+<p align="center"><img src="images/editor.jpg" width="900" alt="The editor: a title over a theme, with the vocals and the instrumental of the song on tracks of their own"></p>
+
+1. Put things on the timeline. On the left, **Songs** has your library, **Files** takes your own videos, pictures and sounds, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click puts one at the playhead; you can also drag it to its place.
+2. Arrange them. Drag a clip to move it and its ends to trim it. The round handles fade it in and out. Clips catch on each other and on the beats; hold Alt to switch that off.
+3. Select a clip to change it on the right: volume, speed, tone, position and size, color, and how it appears. In a video, **Separate from its sound** gives you the sound as a clip of its own.
+4. Select nothing to set the picture's shape (16:9, 9:16 or 1:1), the frames per second and the master volume. Select the name of a track for its volume, pan, tone, compression and reverb.
+5. **Export** writes an MP4 at 720p, 1080p or 4K, or a WAV of the sound alone. With **Loop** on, it can write just that part.
+
+| Key | What it does |
+| --- | --- |
+| Space | Play or pause |
+| S | Cut at the playhead |
+| Q / W | Drop what is before or after the playhead |
+| Delete | Remove; with Shift, close the gap |
+| ← → | One frame; with Shift, 5 seconds |
+| L / N | Loop / snapping |
+| ⌘Z or Ctrl+Z | Undo |
+
+### Make clips on the timeline
+
+The **Make** tab asks a model for speech, a sound, music, a picture or a video, and puts the result on the timeline. Choose the **Model** at the top: those on this computer, or an online one with your own API key.
+
+- **Add a part** makes several at once. A video can **Go on from the last part**, so that people and places stay alike.
+- You can go on editing while it works. The clip has its place already.
+- **Make again** makes another version. All versions stay under **Takes**.
+
+### Songs, stems and lyrics
+
+- Select a song and choose **Split into stems** to get every stem on its own track. The song needs its stems first: see [The Studio](#the-studio). There, **Editor** goes on with the mix you hear.
+- **Add lyrics** puts the words on the timeline, line by line. They need their times first: transcribe them in the Studio.
+
+### Work with agents
+
+[AI assistants](#ai-assistants) can edit the same project while you have it open. You see who is at work and what each one changed, and you can go on yourself. Changes to different clips are all kept; when two change the same one, the second is told. **Draw with code** adds a picture made by a short program, which an agent can write for you. The commands are in [the agent skill](../skills/acemusic/SKILL.md#edit-a-film-on-many-tracks).
+
+Drawing and exporting happen in the browser, so you need a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https.
+
 ## Music videos
 
 **Video**, beside **Stems** in **Current song**, turns any finished song in the library into a music video. It works for generated and uploaded songs. There are two ways, and one film can use both:
@@ -450,14 +493,13 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 
 The **Visuals** tab, beside **Songs**, **Speech** and **Sounds**, starts from there too: choose a song, **Video**, and one of the two.
 
-<p align="center"><img src="images/music-video-page.jpg" width="900" alt="The music video page: a ball lands on a plank for every note of the song, with the filters and themes on the right"></p>
+<p align="center"><img src="images/music-video-page.jpg" width="900" alt="A music video in the editor: the themes on the left, and the colors and filter of the chosen clip on the right"></p>
 
-1. Choose a theme. There are 41, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film. Choose several and the picture changes with the sections of the song, in the order you picked them; **Random mix** picks five. A click on a chosen theme removes it.
-2. Set the shape (16:9, 9:16 or 1:1), the colors and the opening title. An empty title shows none.
-3. Press play to watch it with the song, or click the waveform to jump. The lines on the waveform mark the sections.
-4. **Filter** redraws any theme as ASCII characters, one-bit pixels or an old picture tube.
-5. Beside the quality, choose the whole song or its best 15, 30 or 60 seconds. The clip starts on a beat of the section that stands out most.
-6. **Export MP4** saves the film at 720p, 1080p or 4K with 30 frames per second, or at 1080p with 60. The file is made faster than it plays: on an M5 Max, a song of 2 minutes 35 seconds took 19 seconds at 1080p in the desktop app. FFmpeg is not needed. The last exported film stays with the song, and **Download video** saves it again.
+1. **Video** opens the song in [the editor](#the-editor), with themes that suit it already laid out on its sections and beats. Cuts you made in an earlier version are carried over.
+2. To choose more yourself, begin in **Visuals** › **Video** › **Drawn from the sound**: pick the themes in the order you want them, or **Random mix** for five, the shape, and the whole song or its best 15, 30 or 60 seconds. There are 41 themes, from a Christmas tree and a night train to a synthesizer and the look of the Flash launch film.
+3. Press play to watch it with the song. To show another theme, remove a clip and put one from **Themes** in its place.
+4. Select a clip to change its **Colors**, or to redraw it with a **Filter** as ASCII characters, one-bit pixels or an old picture tube.
+5. **Export** saves the film. FFmpeg is not needed.
 
 The themes under **The song's pictures** are made of the pictures drawn for the song, or of its cover when there are none:
 
@@ -467,7 +509,7 @@ The themes under **The song's pictures** are made of the pictures drawn for the 
 | **Gallery** | All the pictures on the wall of a dark hall, mirrored in a wet floor |
 | **City of light** | The picture as thousands of blocks that rise with the bands of the sound |
 
-**Draw a set with AI** draws six pictures in the film's shape that follow the lyrics from beginning to end, with the image model of [Artwork](#artwork).
+To have more than a cover, draw some with [Artwork](#artwork) in the shape of the film, or with **Make** › **Picture** in the editor.
 
 The themes under **Real data** show nothing but the numbers of the song:
 
@@ -480,33 +522,31 @@ The themes under **Real data** show nothing but the numbers of the song:
 | **Phase space** | The waveform plotted against itself about two and four milliseconds later |
 | **Terminal** | The request, the score, the tokens, the latent and the spectrum of the moment |
 
-In these and in **Flash writing a song**, the notes, tokens and latent are what the model wrote. The score is matched to the recording first, because a model may sing it up to a few seconds earlier or later than written. For uploads and songs of other models, and where the recording does not follow the score, they are worked out from the sound. The line at the foot of the picture gives the number of tokens, the seed and the time the song took to make; it can be switched off.
-
-The browser encodes the file, so exporting needs a recent Chrome, Edge or Safari, or the desktop app, and the page has to be opened at `localhost` or over https. On a slow graphics card the preview draws fewer pixels to stay smooth; the exported file keeps its full quality.
+In these and in **Flash writing a song**, the notes, tokens and latent are what the model wrote. The score is matched to the recording first, because a model may sing it up to a few seconds earlier or later than written. For uploads and songs of other models, and where the recording does not follow the score, they are worked out from the sound.
 
 ### Video clips made by a model
 
-In **Visuals** › **Video** › **Made by a model**, or with **Make with a video model…** on the music video page:
+In **Visuals** › **Video** › **Made by a model**, for a whole song at once. In [the editor](#the-editor), **Make** › **Video** makes one clip where you want it.
 
 1. Choose a **Video model**. The list has the [online models](#video-models-of-an-online-service), which need your own API key, and the models that run on this computer, with a button to download the ones that are not here yet. In the desktop app, Setup can download one beforehand: choose the use **Video generation**.
 2. Describe what to see and what moves. Your words are sent to the model as they are. Left empty, each clip shows another scene that suits the song.
 3. Open the **Style guide** for ideas: 48 example pictures of styles, atmosphere, camera and motion. Choosing one writes its sentence into the description, where you can change it; choosing it again takes it out. With sentences from the guide alone, the scenes still come from the song.
 4. To set a picture in motion, choose it as the **Start frame**. Take one drawn with [Artwork](#artwork) or a file of your own. An online model can also end a clip with an **End frame**.
 5. Under **More options** choose the number of clips and the shape, and for an online model the length of a clip.
-6. **Make a music video** lays the clips out on the sections and beats of the song and opens the timeline, where you can [cut them by hand](#cut-it-by-hand) or put themes between them.
+6. **Make a music video** lays the clips out on the sections and beats of the song and opens [the editor](#the-editor), where you can cut them or put themes between them.
 
 | Model | Download | A clip | Measured on an H100 | License |
 | --- | --- | --- | --- | --- |
 | **FastWan 2.2 5B** (recommended) | 10.5 GB | 5 s, 832 × 480 | 29 s, 5.3 GB | Apache-2.0 |
 | **FastWan 2.2 5B 720p** | the same files | 5 s, 1280 × 704 | 93 s, 7.4 GB | Apache-2.0 |
 | **LTX-2.3 distilled** | 25.6 GB | 5 s, 1280 × 704 | 98 s, 11.6 GB | LTX-2 Community License: free commercial use has a revenue limit |
-| **MiniMax H3 Flash** | 33.1 GB | 5 s, 864 × 480, with sound | 96 s, 11.8 GB | MiniMax H3 Community License: see below |
+| **MiniMax H3 Flash** | 33.1 GB | 5 s, 864 × 480, with sound | 96 s, 11.8 GB | [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) |
 | **MiniMax H3 Flash 768p** | the same files | 5 s, 1344 × 768, with sound | 426 s, 23.7 GB | the same |
 | **MiniMax H3** | 35.5 GB | 5 s, 864 × 480, with sound | 268 s, 11.6 GB | the same |
 
 The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. MiniMax H3 makes sound along with the picture and keeps it in the clip's file; a music video uses the picture only. The other models make no sound.
 
-**MiniMax H3** has open weights and runs on this computer; it is also offered online below. Its license leaves out the EU, the UK, South Korea and the United States: there you need MiniMax's permission first, as does a company with more than $20 million in yearly revenue. **MiniMax H3 Flash** is a smaller version by Video Rebirth that needs six steps.
+**MiniMax H3** has open weights and runs on this computer; it is also offered online below. **MiniMax H3 Flash** is a smaller version by Video Rebirth that needs six steps.
 
 #### Video models of an online service
 
@@ -527,17 +567,6 @@ Without a strong graphics card, a provider can make the clips with your own API 
 - **Your key** is kept in `keys.json` beside the settings, readable by your user account only, and is sent only to its own provider. It is never shown again and is not in the log. **Remove key** deletes it.
 
 Clips are 720p. Seedance, Kling and Wan make up to 15 seconds here; Veo makes 4, 6 or 8 and no square ones. We wrote this from the providers' documentation and tested it against stand-ins, not yet with a paid account.
-
-### Cut it by hand
-
-Choosing themes in order is enough: the film arranges itself. To decide more, use the timeline below the picture, with the video above and the sound under it. **How to edit** explains it on the page.
-
-- Click a clip, then a theme or a picture, to change what it shows. Drag the line between two clips to change their length; it catches on the beats, and holding Alt switches that off.
-- Press S to cut at the playhead, Delete to remove a clip, and drag a clip to move it. Undo with ⌘Z or Ctrl+Z. The space bar plays and pauses.
-- **Add files…** takes your own pictures and videos, also from an image or video model. You can drop them on a clip, or take pictures and videos of other songs with **From the library…**. Only the picture of a video is used.
-- Drag the ends of the sound to export a part of the song.
-
-Your cuts are saved with the song. **Arrange automatically** goes back to the order of the themes.
 
 ## The library
 

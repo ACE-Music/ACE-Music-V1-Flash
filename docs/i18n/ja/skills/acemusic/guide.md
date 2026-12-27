@@ -1,6 +1,6 @@
 ---
 name: acemusic
-description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、歌声の変更や録音からの声のクローン、曲のジャケットの描画、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、歌声の変更やクローン、または ACE Music の曲の管理を依頼したときに使います。既存のオーディオファイルの編集（ミキシング、トリミング、エフェクト）、音声やテキスト読み上げは対象外です。
+description: ACE Music V1 Flash と `acemusic` コマンドラインを使い、テキストによる説明と任意の歌詞から、ローカルマシン上で曲全体（48 kHz ステレオ、最大 10 分）を生成します。既存の曲のカバー（メロディーとコードを保ち、スタイルと歌声を変更）、指定位置からの再生成、曲のステム分離（ボーカル、ドラム、ベースなど）、歌声の変更や録音からの声のクローン、曲のジャケットの描画、ミュージックビデオ（MP4）の作成、複数のトラックでの映像編集（曲、ステム、動画、画像、テキスト、音、コードで描く映像。音声、効果音、画像、動画をタイムラインで生成でき、複数のエージェントで同時に作業可能）、ローカルの曲ライブラリの管理（アップロード、一覧表示、詳細表示、エクスポート、編集）にも対応します。ユーザーが曲やインストゥルメンタルの作成、作曲、生成、カバー、ミュージックビデオの作成、動画や映像プロジェクトの編集、歌声の変更やクローン、または ACE Music の曲の管理を依頼したときに使います。テキスト読み上げだけの用途は対象外です。
 metadata:
   version: "0.4.1"
   repository: https://github.com/ACE-Music/ACE-Music-V1-Flash
@@ -132,6 +132,91 @@ acemusic video ID --themes aurora,rhythm --ratio 9:16 --length 30 -o video.mp4 -
 - JSON には `file` と `bytes` が含まれます。動画は曲と一緒にライブラリにも残ります。手作業で編集するときは、ユーザーがページで曲のミュージックビデオを開きます。
 
 Spin（次々と新しい曲を流す機能）は Web ページで使います。対応するコマンドはありません。
+
+<a id="edit-a-film-on-many-tracks"></a>
+
+## 複数のトラックで映像を編集する
+
+プロジェクトには、映像、音、テキストのトラックがあります。作業中、ユーザーはページでプロジェクトを開いておけます。変更はあなたの名前付きですぐに表示され、ユーザーも変更できます。画面やマウスは不要です。
+
+```sh
+acemusic project new --name "Trailer" --song ID --json      # begin with a library song; the id is in the result
+acemusic project add PROJECT clip.mp4                       # a video, picture or sound file
+acemusic project edit PROJECT changes.json --by Cutter --note "Rough cut" --json
+acemusic project make PROJECT "The harbour wakes before the town." --kind speech --start 2 --by Voice
+acemusic project look PROJECT --by Cutter -o look.jpg       # frames of the film side by side, each with its time
+acemusic project show PROJECT --json                        # tracks, clips, files, revision, who is at work
+acemusic project export PROJECT -o film.mp4
+```
+
+`changes.json` はリストです。すべて実行されるか、1 つも実行されずにエラーが理由を示します。
+
+```json
+[{"op": "place", "source": {"kind": "video", "file": "clip.mp4"}, "start": 0, "length": 6, "as": "a"},
+ {"op": "place", "source": {"kind": "theme", "id": "ocean"}, "start": "after:$a", "length": 4, "enter": "dissolve", "fadeIn": 0.5},
+ {"op": "place", "source": {"kind": "text", "text": "First light", "style": "title"}, "start": 1, "length": 3},
+ {"op": "split", "clip": "$a", "at": 3.2, "as": "b"},
+ {"op": "set", "clip": "$b", "scale": 1.2, "contrast": 1.1}]
+```
+
+- 時刻は秒、または `"end"`、`"after:CLIP"`、`"before:CLIP"` です。クリップは ID で指定します。同じリストの前の変更で `as` を使って名前を付けた場合は `$name` でも指定できます。
+- `place` には `source` が必要です。`song` か `stem`（`id`、`stem`）、`video`、`image`、`audio`（`file`）、`theme`（`id`。`acemusic video --list` で一覧）、`text`（`text`、`style`：title、caption、outline、sing、neon、serif、type）、`code` のいずれかです。`track` を省くと、空いているトラックに置かれます。
+- ほかの操作：`swap`（`source`）、`split`、`move`（`to` または `by`、`track`）、`trim`（`start`、`end`）、`remove`（`ripple` で隙間を詰める）、`gap`（時間を空ける、詰める）、`track`（`add`、または `volume`、`pan`、`mute`、`solo`、`hidden`、`eq`、`squeeze`、`space` の変更）、`project`（`name`、`shape`、`fps`、`volume`）。
+- `set` は見た目と音を変えます。`volume`、`fadeIn`、`fadeOut`、`speed`、`x`、`y`、`scale`、`angle`、`opacity`、`fit`、`crop`、`bright`、`contrast`、`color`、`enter`（dissolve、slide、rise、wipe、zoom）、動きを付ける `keys`（`{"scale": [[0, 1], [4, 1.3]]}`）があります。
+- 変更のまとまりごとに、変えた時刻の映像を確認してください（`--at 3.1,3.3,6`）。`--dry-run` は何が起きるかだけを示します。`undo --by NAME` は自分の最後の変更を取り消し、ほかの作業は残します。
+
+<a id="speech-sounds-music-pictures-and-videos-made-on-the-timeline"></a>
+
+### タイムラインで音声、効果音、音楽、画像、動画を生成する
+
+`make` は、このコンピューターまたはオンラインのモデルにクリップを生成させ、必要な場所に置きます。場所はすぐに確保されるので、ほかの作業を続けられます。完成するとそこに現れます。
+
+```sh
+acemusic project make PROJECT                               # which models are here: speech, sound, picture, video, music
+acemusic project make PROJECT storyboard.json --by Visuals --no-wait --json
+acemusic project make PROJECT --clip CLIP "Other words"     # make a clip again; without words, another try
+```
+
+```json
+[{"kind": "picture", "text": "A red boat in a harbour at dawn, wide shot", "start": 0, "as": "boat"},
+ {"kind": "video", "text": "The boat leaves the harbour, slow push in", "from": "$boat", "as": "leaves"},
+ {"kind": "video", "text": "The boat reaches open water", "from": "$leaves"},
+ {"kind": "speech", "text": "Every morning the harbour wakes before the town.", "start": 1},
+ {"kind": "sound", "text": "gulls and water against wood", "seconds": 8, "start": 0}]
+```
+
+- 1 つのリストのクリップは、`start` がなければトラック上に順に並びます。音声の長さは言葉で決まり、後の行はそれに合わせて動きます。それ以外は `seconds` で指定します。
+- `from` は動画の始まりを決めます。映像の時刻、プロジェクトの画像ファイル、リストの前のクリップの `$name`（生成中でも可）を指定できます。動画の後では最後のフレームから続くので、人物や場所がカットをまたいでそろいます。`last` は終わりの画像で、対応するモデルだけで使えます。
+- `make` はすべて終わるまで待ちます。`--no-wait` ではすぐに戻り、`show` で生成中のものと失敗したものを確認できます。`--cancel CLIP` で 1 つを止めます。
+- 生成した結果はすべてファイルに残ります。`{"op": "swap", "clip": ID, "source": {"kind": "video", "file": "name (2)"}}` で別のものに差し替えても、見た目の設定は保たれます。
+- オンラインモデルの料金はユーザーに請求されます。`--paid` がなければ拒否されます。何を生成するかを伝え、はっきり了承を得てから使ってください。
+
+<a id="pictures-drawn-by-code"></a>
+
+### コードで描く映像
+
+`code` クリップは、任意の瞬間のフレームを描く JavaScript です。動画と同じように切ったり、動かしたり、変えたりできます。
+
+```json
+{"op": "place", "source": {"kind": "code", "name": "pulse", "code": "function draw(canvas, at) { const page = canvas.getContext('2d'); page.fillStyle = '#0b0d14'; page.fillRect(0, 0, at.width, at.height); page.fillStyle = '#ff8f3f'; page.beginPath(); page.arc(at.width / 2, at.height / 2, at.height * (0.1 + 0.2 * at.sound.bass), 0, 7); page.fill(); }"}, "start": 0, "length": 8}
+```
+
+- `at` には `time` と `seconds`（クリップ内）、`progress`（0〜1）、`frame`、`fps`、`width`、`height`、`sound`（`level`、`bass`、`mid`、`high`、`beat`。クリップの下の曲の値で、およそ 0〜1）があります。`setup(canvas, at)` は最初に 1 回だけ実行されます。`clamp`、`lerp`、`ease`、`random(n)` が使えます。キャンバスは `webgl2` にも対応し、シェーダーを書けます。
+- 前のフレームに頼らず、`at` だけから描いてください。フレームは順番どおりに求められるとは限りません。`Math.random()` は同じフレームなら同じ数を返します。大きさは `at.width` と `at.height` に対する比率で指定してください。
+- ほかから切り離して実行されます。ネットワーク、ファイル、ページには触れられません。画像や動画は別のトラックに置いてください。プログラムのエラーは `look` が返します。
+- ほかのプログラム（Blender、Python、Three.js）で作る映像は、MP4 にレンダリングして `add` で追加します。
+
+<a id="several-agents-on-one-film"></a>
+
+### 複数のエージェントで 1 本を作る
+
+エージェントごとに担当、自分の `--by` 名、専用のトラックか時間の範囲を割り当てます。同じプロジェクトで同時に作業できます。
+
+1. 1 つのエージェントがプロジェクトを作り、計画（構成、雰囲気、分担）を書き、ファイルを追加します。ほかは `join PROJECT --by NAME --doing "Titles"` で参加します。
+2. よくある分担：**Cutter**（どの映像をいつ出すか、拍に合わせる）、**Titles**（テキストと歌詞）、**Visuals**（コードのクリップ、テーマ、生成した画像）、**Sound**（声、効果音、音量、フェード、ステム）、**Reviewer**（見るだけで、直す点を時刻付きで伝える）。
+3. まず全員が `show` を読み、その `revision` を `--base` に渡します。別々のクリップへの変更はすべて残ります。その後にほかの誰かが同じクリップを変えていた場合、変更は拒否され、返答に現在のクリップが示されます。そのまま繰り返さず、判断し直してください。
+4. `look` は共有されます。同じ時刻を求めたエージェントには、同じ画像がすぐに返ります。`changes PROJECT --since N` で誰が何をしたかがわかります。
+5. `export` の前に、Reviewer が全体を確認します。
 
 <a id="change-or-reuse-songs"></a>
 

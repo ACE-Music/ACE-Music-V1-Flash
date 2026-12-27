@@ -10,6 +10,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 - [Library](#library)
 - [Covers](#covers)
 - [Stems](#stems)
+- [Projects](#projects)
 
 ## Service
 
@@ -184,3 +185,29 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | `POST /api/sessions/{id}/stems/{name}/score` `{}` | Transcribes the stem with SheetSage2 and keeps the result: `abc`, `notes` (`[start, end, MIDI pitch]` in seconds), `transcribe_seconds` |
 
 Check `GET /api/info` before posting to `/api/sessions`. For ACE-Step 1.5 use `reference_id` and omit `score` and `abc`. The server reads the recording and infers its length. For Flash or YuE2 send the source's `score` and `duration` (whole seconds up to 360 for YuE2). ACE-Step 1.0 does not support covers.
+
+## Projects
+
+The projects of [the editor](../../../docs/APP.md#the-editor). Times in `ops` are seconds; inside `project` they are samples at 48 kHz. Everybody who changes a project gives a name in `by`.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/projects` | The projects, the one changed last first: `id`, `name`, `revision`, `updated`, `width`, `height`, `length` (samples), `clips` (how many), `film` (the song whose music video it is) |
+| `POST /api/projects` `{"project", "film"}` | Makes a project from the whole of it. Returns `id`, `revision` and `project` |
+| `GET /api/projects/{id}` | `project` with its tracks and clips, and `revision` |
+| `GET /api/projects/{id}/outline` | The project in short, for an agent: tracks, clips and `length` in seconds, `files`, `revision`, `agents` at work and `making` |
+| `POST /api/projects/{id}/edits` `{"ops", "by", "note", "base", "doing", "dry_run", "request"}` | Does all of the operations or none. `base` is the revision they were decided on; `dry_run` changes nothing; the same `request` sent twice is done once. Returns `revision`, `changed`, `removed`, `made` and `notes`. 409 with `conflicts` and `now` when somebody else has changed the same clip since |
+| `POST /api/projects/{id}` `{"base", "by", "note", "set", "tracks", "order", "clips"}` | What the page sends: new and different tracks and clips by their ids, `null` for those gone. 409 with `conflicts` as above |
+| `POST /api/projects/{id}/undo` `{"by", "revision"}` | Takes back the last change of `by`, or the one of `revision` |
+| `GET /api/projects/{id}/changes?since=N` | `changes` after revision N, each with `by` and `note`, and `revision`, `agents`, `making` |
+| `POST /api/projects/{id}/agents` `{"by", "doing"}` | Says who is at work and on what; an empty `doing` leaves. `GET` lists them |
+| `GET /api/projects/{id}/make` | What can be made here (`speech`, `sound`, `music`, `picture`, `video`, with their models) and the `jobs` |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | Makes 1 to 40 clips and puts them in their places. Returns `clips` (ids) at once; follow `making`. Without `paid`, online models are refused. `{"cancel": CLIP}` stops one |
+| `GET /api/projects/{id}/look?at=1,2.5` | Frames of the film in one JPEG, at the times `at` (up to 48), or `count` of them between `from` and `to`; `width` is that of each frame |
+| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | Writes the film; `quality` is 720, 1080 or 2160. `GET` tells how far it is: `done` from 0 to 1, `finished` (bytes) or `error` |
+| `GET /api/projects/{id}/film` | The exported MP4 |
+| `POST /api/projects/{id}/media?file=NAME&at=N` | Stores a file in pieces of up to 16 MiB; `finish=N` ends it. NAME is 32 hexadecimal digits and the ending of the file. `GET` returns it |
+| `POST /api/projects/{id}/files` `{"file", "name"}` | Makes a stored file known to the project, under its own `name`. `GET` lists the files |
+| `POST /api/projects/{id}/delete` `{}` | Deletes the project and its files |
+
+The operations of `edits` and the fields of `make` are described in [the agent skill](../SKILL.md#edit-a-film-on-many-tracks). `look`, `export` and adding a video or a sound need Chrome, Edge, Chromium or Brave on the computer of the service.

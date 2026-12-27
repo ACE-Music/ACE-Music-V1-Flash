@@ -161,7 +161,7 @@ export class Editor {
       this.crew = new Crew(this);
       this.maker = new Maker(this);
       this.lanes = new Lanes(this.time, {
-        state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap}),
+        state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap, marks: (but) => this.scene.marks(but)}),
         act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track) => this.drop(event, time, track), mark: (node, clip) => this.maker.mark(node, clip)},
         label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
       });
@@ -173,6 +173,8 @@ export class Editor {
       history.replaceState(null, "", `#project=${id}`);
       this.root.focus({preventScroll: true});
       this.tick();
+      const {scene} = this, listen = () => scene.listen();
+      if (globalThis.requestIdleCallback) requestIdleCallback(listen, {timeout: 3000}); else setTimeout(listen, 1500);
     } catch (error) {
       if (this.turn !== turn) return;
       if (this.keeper) { this.fail(error); return; }

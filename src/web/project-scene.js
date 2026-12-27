@@ -2,7 +2,7 @@
 // to the song under them, and the sound of that song as numbers for a program. The editor, the
 // stage that draws for agents and the export all use it, so all of them show the same picture.
 import {RATE, SHAPES, endOf, lengthOf} from "/project-edit.js";
-import {cutsOf} from "/visuals-edit.js";
+import {cutsOf, marks} from "/visuals-edit.js";
 import {choose} from "/visuals-pictures.js";
 import {THEMES} from "/visuals-themes.js";
 
@@ -36,7 +36,7 @@ export class Scene {
       const film = new Film(document.createElement("canvas"));
       try {
         const song = key && await get(`/api/sessions/${key}`), read = key ? await readSong({id: key, options: song.options}, film.widest) : await silentSong(film.widest);
-        entry.cover = song?.song?.cover;
+        entry.cover = song?.song?.cover; if (key) entry.marks = marks(read.measured);
         film.setSong(read.measured, read.model);
         await film.ready;
         if (this.closed) throw new DOMException("", "AbortError");
@@ -46,6 +46,27 @@ export class Scene {
     })();
     entry.ready.catch((error) => { entry.error = error; if (!this.closed) this.failed(error); });
     return entry;
+  }
+
+  /** Where the songs of the timeline have their beats and sections, as far as they have been read. */
+  marks(but = new Set()) {
+    this.listen();
+    const found = {beats: [], sections: []};
+    for (const clip of this.project().clips.filter(({id}) => !but.has(id))) {
+      const known = ["song", "stem"].includes(clip.source.kind) && this.songs.get(clip.source.id)?.marks;
+      if (!known) continue;
+      for (const name of ["beats", "sections"]) for (const second of known[name]) { const at = Math.round(clip.start + (second * RATE - clip.from) / (clip.speed || 1)); if (at >= clip.start && at <= endOf(clip)) found[name].push(at); }
+    }
+    for (const name of ["beats", "sections"]) found[name] = [...new Set(found[name])].sort((a, b) => a - b);
+    return found;
+  }
+
+  /** Read the songs that no theme has asked for yet, one after another, for their beats. */
+  async listen() {
+    if (this.listening) return;
+    this.listening = true;
+    for (const clip of this.project().clips) if (["song", "stem"].includes(clip.source.kind) && !this.closed && this.songOf(clip)?.source.id === clip.source.id) await this.entry(clip).ready.catch(() => {});
+    this.listening = false;
   }
 
   /** The song's own pictures in the shape of the project, for the themes made of them. Null while they are read. */
