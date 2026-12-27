@@ -2997,6 +2997,21 @@ for (const [locale, labels] of Object.entries({
     "inputs.invalid": "अमान्य या असमर्थित जनरेशन सेटिंग्स फ़ाइल।",
     "inputs.direct_only": "केवल बिना संदर्भ ऑडियो या दिए गए स्कोर वाले मूल Flash गीत समर्थित हैं।",
     "inputs.imported": "सेटिंग्स क्रिएट में लोड हुईं। प्रिसिजन जैसी रनटाइम सेटिंग्स अपरिवर्तित हैं।"
+  },
+  "tr": {
+    "plan.required": "Bir plan açıklaması gir veya istem değiştirmeyi kapat.",
+    "plan.edit": "Planı düzenle",
+    "plan.preview": "Planı önizle",
+    "plan.clear": "Planı temizle",
+    "plan.hint": "Önizleme, planı ses olmadan kütüphanene kaydeder. Düzenle, sonra şarkıyı üretmek için Üret'e bas.",
+    "plan.prompt": "Sonraki aşamalarda orijinal yerine bu açıklamayı kullan",
+    "inputs.lora": "Önce uyumlu LoRA “{name}” dosyasını {scale} yoğunluğunda yükle.",
+    "inputs.remove_lora": "Bu dosya bir LoRA belirtmiyor. Önce etkin LoRA'yı kaldır.",
+    "inputs.import": "Girdi JSON içe aktar",
+    "inputs.export": "Girdi JSON dışa aktar",
+    "inputs.invalid": "Geçersiz veya desteklenmeyen üretim girdisi dosyası.",
+    "inputs.direct_only": "Yalnızca referans ses veya nota verilmeyen özgün Flash şarkıları desteklenir.",
+    "inputs.imported": "Girdiler Oluştur alanına yüklendi. Hassasiyet gibi çalışma zamanı ayarları değişmedi."
   }
 })) Object.assign(TEXT[locale], labels);
 Object.assign(SERVER_TEXT, serverTranslations);
