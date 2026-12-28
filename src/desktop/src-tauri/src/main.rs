@@ -6,6 +6,7 @@ mod audio_models;
 mod download;
 mod launch;
 mod menu_text;
+mod mini;
 mod models;
 mod update;
 mod window_state;
@@ -13,7 +14,9 @@ mod window_state;
 use launch::{Launcher, Progress};
 use menu_text::Current;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -88,8 +91,13 @@ fn set_language(
 /// The application menu and the tray menu, in the given labels. Their item ids stay the same,
 /// so rebuilding them for another language keeps the handlers in `on_menu_event`.
 fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Result<()> {
-    let stop = MenuItem::with_id(app, "stop", &labels["stop"], true, None::<&str>)?;
+    // Quitting ends the service and the models too. The other way out says that it does not.
+    let stop = MenuItem::with_id(app, "stop", &labels["stop"], true, Some("CmdOrCtrl+Q"))?;
     let quit = MenuItem::with_id(app, "quit", &labels["close"], true, None::<&str>)?;
+    // macOS shows "⌘," in the menu of the icon as well; the shortcut itself is the application
+    // menu's.
+    let settings =
+        |id: &str| MenuItem::with_id(app, id, &labels["settings"], true, Some("CmdOrCtrl+,"));
     let reconnect = MenuItem::with_id(app, "reconnect", &labels["reconnect"], true, None::<&str>)?;
     let reveal = MenuItem::with_id(app, "reveal", &labels["reveal"], true, None::<&str>)?;
     let setup = MenuItem::with_id(app, "setup", &labels["setup"], true, None::<&str>)?;
@@ -104,7 +112,17 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
         app,
         "ACE Music",
         true,
-        &[&updates, &setup, &reconnect, &reveal, &stop, &quit],
+        &[
+            &updates,
+            &PredefinedMenuItem::separator(app)?,
+            &settings("settings")?,
+            &setup,
+            &reconnect,
+            &reveal,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+            &stop,
+        ],
     )?;
     // Native Edit items supply the standard macOS copy/paste shortcuts.
     let edit = Submenu::with_items(
@@ -120,30 +138,67 @@ fn build_menus(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Resu
             &PredefinedMenuItem::select_all(app, Some(&labels["select_all"]))?,
         ],
     )?;
-    app.set_menu(Menu::with_items(app, &[&application, &edit])?)?;
-    // The tray icon's menu shows the window or quits. Its items are handled with the
-    // application menu's.
+    let window = Submenu::with_items(
+        app,
+        &labels["window"],
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, Some(&labels["minimize"]))?,
+            &MenuItem::with_id(
+                app,
+                "mini-player",
+                &labels["mini_player"],
+                true,
+                None::<&str>,
+            )?,
+        ],
+    )?;
+    app.set_menu(Menu::with_items(app, &[&application, &edit, &window])?)?;
+    // The menu of the icon in the menu bar or the tray: open, settings, the update, quit. Its
+    // items are handled with the application menu's.
     let tray_menu = Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "show", &labels["show"], true, None::<&str>)?,
-            &MenuItem::with_id(
-                app,
-                "tray-check-updates",
-                &labels["check_updates"],
-                true,
-                None::<&str>,
-            )?,
+            &settings("tray-settings")?,
+            &MenuItem::with_id(app, "tray-pet", &labels["mini_pet"], true, None::<&str>)?,
+            &MenuItem::with_id(app, "tray-mini", &labels["mini_player"], true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "leave", &labels["quit"], true, None::<&str>)?,
-            &MenuItem::with_id(app, "tray-quit", &labels["keep"], true, None::<&str>)?,
-            &MenuItem::with_id(app, "tray-stop", &labels["stop"], true, None::<&str>)?,
         ],
     )?;
+    let mut update = "check_updates";
+    if let Some((version, downloaded)) = update::known(app) {
+        let text = labels["update_new"].replace("{version}", &version);
+        tray_menu.append(&MenuItem::new(app, text, false, None::<&str>)?)?;
+        update = if downloaded {
+            "update_restart_now"
+        } else {
+            "update_install"
+        };
+    }
+    tray_menu.append_items(&[
+        &MenuItem::with_id(
+            app,
+            "tray-check-updates",
+            &labels[update],
+            true,
+            None::<&str>,
+        )?,
+        &PredefinedMenuItem::separator(app)?,
+        &MenuItem::with_id(app, "tray-stop", &labels["stop"], true, Some("CmdOrCtrl+Q"))?,
+    ])?;
     if let Some(tray) = app.tray_by_id("main") {
         tray.set_menu(Some(tray_menu))?;
     }
     Ok(())
+}
+
+/// The icon's menu names a release that was found or downloaded.
+pub(crate) fn refresh_menus(app: &AppHandle) {
+    let labels = app.state::<Current>().0.lock().unwrap().clone();
+    if let Err(error) = build_menus(app, &labels) {
+        eprintln!("The menus could not be updated: {error}");
+    }
 }
 
 /// Carry only known selections to Setup. The user still reviews the plan and starts the download.
@@ -197,6 +252,7 @@ fn remember_window(app: &AppHandle) {
 }
 
 fn show_window(app: &AppHandle) {
+    mini::close(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -204,20 +260,141 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// Quit the client. The service goes with it when this client started it; a service that
-/// was already running when the client connected belongs to whoever started it.
-fn leave(app: &AppHandle) {
-    remember_window(app);
-    let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
-    if !launcher.owns_service() {
-        app.exit(0);
-        return;
+/// The settings of the music page. The setup page has none and is only shown.
+fn show_settings(app: &AppHandle) {
+    show_window(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("dispatchEvent(new Event('desktop-settings'))");
     }
-    // Shutdown takes a few seconds and releases the models' memory; the window is gone
-    // meanwhile.
+}
+
+/// How the client is being left.
+#[derive(Default)]
+struct Leaving {
+    /// The service goes on: the person chose that, or it could not be stopped.
+    keep: AtomicBool,
+    /// Everything is being ended; asking again changes nothing.
+    ending: AtomicBool,
+}
+
+/// A question of the client itself, answered in its own window.
+fn ask(app: &AppHandle, text: String, yes: &str) -> bool {
+    let words = app.state::<Current>();
+    app.dialog()
+        .message(text)
+        .title("ACE Music")
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+            words.fill(yes, &[]),
+            words.fill("cancel", &[]),
+        ))
+        .blocking_show()
+}
+
+/// Close the client and leave the service running.
+fn leave_service(app: &AppHandle) {
+    app.state::<Leaving>().keep.store(true, Ordering::Release);
+    app.exit(0);
+}
+
+/// Take the windows away while the service ends, which takes a few seconds.
+fn put_windows_away(app: &AppHandle) {
+    remember_window(app);
+    mini::close(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
+}
+
+/// End everything: the client, the service whoever started it, and with it every model process.
+fn quit_completely(app: &AppHandle) {
+    if app.state::<Leaving>().ending.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if end_everything(&app) {
+            app.exit(0);
+        } else {
+            app.state::<Leaving>()
+                .ending
+                .store(false, Ordering::Release);
+        }
+    });
+}
+
+fn end_everything(app: &AppHandle) -> bool {
+    let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
+    let words = app.state::<Current>();
+    if launcher.activity().unwrap_or(false) && !ask(app, words.fill("quit_busy", &[]), "quit") {
+        return false;
+    }
+    app.state::<Arc<models::Downloads>>().stop();
+    put_windows_away(app);
+    let Err(error) = launcher.stop() else {
+        return true;
+    };
+    // It hangs, or something keeps it. Ending it by force loses what it has not written yet.
+    let question = words.text("stop_failed_force", &format!("{error:#}"));
+    if ask(app, question, "force") {
+        match launcher.end() {
+            Ok(()) => return true,
+            Err(error) => {
+                app.dialog()
+                    .message(words.text("stop_failed", &format!("{error:#}")))
+                    .title("ACE Music")
+                    .blocking_show();
+            }
+        }
+    }
+    show_window(app);
+    false
+}
+
+/// Put the main window away and go on: the pet or the mini player takes its place, and the icon in
+/// the menu bar or the tray brings the window back. Only quitting ends the program.
+fn put_away(app: &AppHandle) {
+    remember_window(app);
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // macOS leaves an empty black screen behind when a window is hidden while it fills one.
+    if cfg!(target_os = "macos") && window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(100));
+                if !window.is_fullscreen().unwrap_or(false) {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(700));
+            let _ = window.hide();
+            mini::minimized(&app);
+        });
+    } else {
+        let _ = window.hide();
+        mini::minimized(app);
+    }
+}
+
+/// Whether the main window shows the music page and not the setup page.
+fn at_the_music(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|window| window.url().ok())
+        .is_some_and(|url| url.origin() == app.state::<Arc<Launcher>>().url.origin())
+}
+
+/// Close the client from its setup page. The service goes with it when this client started it; a
+/// service that was already running when the client connected belongs to whoever started it.
+fn leave(app: &AppHandle) {
+    let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
+    if !launcher.owns_service() {
+        remember_window(app);
+        app.exit(0);
+        return;
+    }
+    put_windows_away(app);
     let app = app.clone();
     std::thread::spawn(move || {
         if let Err(error) = launcher.stop() {
@@ -228,14 +405,23 @@ fn leave(app: &AppHandle) {
                 .message(text)
                 .title("ACE Music")
                 .blocking_show();
+            leave_service(&app);
+            return;
         }
         app.exit(0);
     });
 }
 
-/// "Minimize to the tray when closed", chosen in the music page's settings.
-fn close_to_tray() -> bool {
-    acemusic::settings::read()["close_to_tray"] == true
+/// The Dock's Quit and the end of the session leave without a word. The service this client
+/// started ends with it, as when the window is closed.
+fn end_own_service(app: &AppHandle) {
+    let launcher = app.state::<Arc<Launcher>>();
+    if app.state::<Leaving>().keep.load(Ordering::Acquire) || !launcher.owns_service() {
+        return;
+    }
+    if let Err(error) = launcher.stop() {
+        eprintln!("The service could not be stopped: {error:#}");
+    }
 }
 
 /// The computer, the recommended configuration and what is saved, for the setup page.
@@ -394,6 +580,22 @@ fn main() {
                 .build(),
         )
         .on_window_event(|window, event| {
+            if window.label() == mini::LABEL {
+                if matches!(event, tauri::WindowEvent::Moved(_))
+                    && let Some(window) = window.app_handle().get_webview_window(mini::LABEL)
+                {
+                    mini::track(&window);
+                }
+                return;
+            }
+            #[cfg(not(target_os = "macos"))]
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
+            ) && let Some(window) = window.app_handle().get_webview_window(window.label())
+            {
+                mini::main_window_changed(&window);
+            }
             if matches!(
                 event,
                 tauri::WindowEvent::Moved(_)
@@ -407,10 +609,8 @@ fn main() {
                 // On macOS, destroying the last window can leave an invisible
                 // single-instance app: the window is hidden or the client exits.
                 api.prevent_close();
-                if close_to_tray() {
-                    // The client and the service stay; the tray icon brings the window back.
-                    remember_window(window.app_handle());
-                    let _ = window.hide();
+                if at_the_music(window.app_handle()) {
+                    put_away(window.app_handle());
                 } else {
                     leave(window.app_handle());
                 }
@@ -453,7 +653,10 @@ fn main() {
             app.manage(launcher);
             app.manage(download::LastDownload::default());
             app.manage(update::Pending::default());
+            app.manage(update::Found::default());
             app.manage(window_state::Last::default());
+            app.manage(mini::State::default());
+            app.manage(Leaving::default());
             app.manage(Arc::new(models::Downloads::default()));
             // The language chosen on the setup page, else the system's.
             let saved = acemusic::settings::read()[menu_text::SETTING]
@@ -461,17 +664,19 @@ fn main() {
                 .map(str::to_owned);
             let labels =
                 menu_text::for_languages(saved.into_iter().chain(sys_locale::get_locales()));
-            // The tray icon: a click shows the window, its menu (from build_menus) shows it
-            // or quits.
+            // The icon in the menu bar or the tray, with the menu from build_menus. On macOS a
+            // click opens the menu, as with every icon there; elsewhere it shows the window
+            // and the right button opens the menu.
             let mut tray = TrayIconBuilder::with_id("main")
                 .tooltip("ACE Music")
-                .show_menu_on_left_click(false)
+                .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
                         button: MouseButton::Left,
                         button_state: MouseButtonState::Up,
                         ..
                     } = event
+                        && !cfg!(target_os = "macos")
                     {
                         show_window(tray.app_handle());
                     }
@@ -489,6 +694,7 @@ fn main() {
             let links = app.handle().clone();
             let setup = app.handle().clone();
             let updates = app.handle().clone();
+            let small = app.handle().clone();
             // Reopen the window where it was last hidden or closed, in logical units so a
             // window moved between displays of different scales comes back the same size.
             let saved = window_state::load(app.handle());
@@ -501,7 +707,7 @@ fn main() {
             if let Some(saved) = saved {
                 builder = builder.position(saved.x, saved.y);
             }
-            builder
+            let window = builder
                 // Tauri's native drop handler claims every drag over the window, so the
                 // page never sees dragover/drop (a library song into the reference slot).
                 // The shell does not use native file drops.
@@ -523,6 +729,10 @@ fn main() {
                         if let Some((source, name)) = download::score_export(url, &origin) {
                             download::save(exports.clone(), source, name);
                         }
+                        return false;
+                    }
+                    if let Some(request) = mini::request(url, &origin) {
+                        mini::answer(&small, request);
                         return false;
                     }
                     // The HTTP page can navigate back to setup. Only the bundled
@@ -590,6 +800,10 @@ fn main() {
             {
                 let _ = window.maximize();
             }
+            #[cfg(target_os = "macos")]
+            mini::watch(&window);
+            #[cfg(not(target_os = "macos"))]
+            let _ = window;
             update::watch(app.handle());
             Ok(())
         })
@@ -610,40 +824,36 @@ fn main() {
                 open_launcher(app, if id == "setup" { "#setup" } else { "" });
             }
             "show" => show_window(app),
+            "settings" | "tray-settings" => show_settings(app),
             "check-updates" | "tray-check-updates" => {
                 show_window(app);
                 update::check(app, update::Trigger::Asked);
             }
-            "leave" => leave(app),
-            "quit" | "tray-quit" => app.exit(0),
-            "stop" | "tray-stop" => {
-                let app = app.clone();
-                let launcher = Arc::clone(app.state::<Arc<Launcher>>().inner());
-                std::thread::spawn(move || match launcher.stop() {
-                    Ok(()) => app.exit(0),
-                    Err(error) => {
-                        let text = app
-                            .state::<Current>()
-                            .text("stop_failed", &format!("{error:#}"));
-                        app.dialog()
-                            .message(text)
-                            .title("ACE Music")
-                            .blocking_show();
-                    }
-                });
-            }
+            "mini-pet" | "tray-pet" => mini::ask(app, mini::Look::Pet),
+            "mini-player" | "tray-mini" => mini::ask(app, mini::Look::Player),
+            "mini-card" => mini::ask(app, mini::Look::Card),
+            "mini-away" => mini::close(app),
+            "quit" => leave_service(app),
+            "stop" | "tray-stop" => quit_completely(app),
             _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Could not start ACE Music desktop")
-        .run(|app, event| {
+        .run(|app, event| match event {
             // A release downloaded and left for later is installed as the client quits.
-            // Cmd+Q and the Dock's Quit end the client without a close request, and the
-            // window may already be gone: write the frame noted while it moved.
-            if let tauri::RunEvent::Exit = event {
+            // The Dock's Quit ends the client without a close request, and the window may
+            // already be gone: write the frame noted while it moved.
+            tauri::RunEvent::Exit => {
                 window_state::flush(app);
+                mini::flush(app);
+                end_own_service(app);
                 update::install_on_exit(app);
             }
+            // The Dock icon. macOS brings a minimized window back by itself only when no other
+            // window is on screen, and the small one is.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => show_window(app),
+            _ => {}
         });
 }
 

@@ -33,8 +33,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/launch` | 検出したハードウェア、そのハードウェアの推奨構成、今回の起動で適用した構成です。 |
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：サービスのログの末尾。ユーザー名、フォルダー、キーは除かれ、`errors=1` ではエラーの行だけを返す。`system`：システム情報。ログがターミナルに出力される場合、`available` は false |
 | `GET /api/logs/export` | より長いログを、同じ処理をした1つのテキストファイルで返す |
-| `GET /api/desktop` | `close_to_tray`：デスクトップウィンドウを閉じたときの動作です。 |
-| `POST /api/desktop` `{"close_to_tray": BOOL}` | 設定ファイルに保存します。サービスは再起動しません。 |
+| `GET /api/desktop` | `minimized`：ウィンドウを隠したときに表示するもの（`pet`、`player`、`none`）。`pet`：このコンピューターのペット。いなければ null です。 |
+| `POST /api/desktop` `{"minimized": NAME}` または `{"pet": {"id", "shiny", "look"}}` | 選択、または抽選したペット（3 匹まで）を保存します。サービスは再起動しません。 |
 | `GET /api/update` | `current`（このバージョン）、`auto`（起動時の確認）、`skipped`（ユーザーがスキップしたバージョン、または null）、`checked`（サービスの起動後に問い合わせたかどうか）。確認後は `latest`、`available`、`url`（リリースページ）、`notes`、`error` も返します。ネットワークにはアクセスしません。 |
 | `POST /api/update` `{"auto": BOOL, "skip": VERSION \| null, "check": true}` | `auto` と `skip` を設定ファイルに保存します。`check: true` を付けると、最新のリリースを GitHub に問い合わせ（リリースの `latest.json`、なければ latest-release API）、新しい状態を返します。 |
 | `POST /api/model/initialize` `{"weight_bits": 4 \| 8 \| 16}` | 言語モデルを別の精度で再読み込みします（MLX バックエンドのみ、202）。次回の起動でもその精度を使います。 |

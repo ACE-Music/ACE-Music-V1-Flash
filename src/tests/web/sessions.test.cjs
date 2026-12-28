@@ -29,7 +29,7 @@ function element() {
 
 function page(api) {
   const elements = new Map();
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ mini: null,
     knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
@@ -447,7 +447,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
     return elements.get(id);
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ mini: null,
     $, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     sourceClips: { voice: {} }, store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
@@ -1018,7 +1018,7 @@ test('a library row shows the song\'s comment under its facts', async () => {
 
 test('the speed slider says the tempo of the score and the new one', () => {
   const fields = new Map(), $ = id => { if (!fields.has(id)) fields.set(id, { value: '100' }); return fields.get(id); };
-  const ctx = vm.createContext({ $, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
+  const ctx = vm.createContext({ mini: null, $, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
   vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
     section('function showSpeed()', '// The song that is covered'), ctx);
   ctx.showSpeed();

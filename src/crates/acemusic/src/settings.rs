@@ -29,6 +29,93 @@ pub fn read() -> Value {
     saved
 }
 
+/// What stands on the desktop while the desktop client's window is minimized: a pet, a mini
+/// player, or nothing.
+pub const MINIMIZED: [&str; 3] = ["pet", "player", "none"];
+
+/// The saved choice; the pet when there is none.
+pub fn minimized() -> &'static str {
+    let saved = read();
+    MINIMIZED
+        .into_iter()
+        .find(|name| saved["minimized"] == *name)
+        .unwrap_or(MINIMIZED[0])
+}
+
+/// How many pets a person draws: the first one, and another one twice.
+pub const PET_DRAWS: u64 = 3;
+
+/// The pet on the desktop, by the name the page draws it under (src/web/pets.js), and how often
+/// another one can still be drawn; null before the first one.
+pub fn pet() -> Value {
+    let saved = &read()["pet"];
+    if !is_pet(&saved["id"]) {
+        return Value::Null;
+    }
+    json!({
+        "id": saved["id"],
+        "shiny": saved["shiny"] == true,
+        "look": saved["look"],
+        "number": saved["number"],
+        "born": saved["born"],
+        "left": PET_DRAWS.saturating_sub(pets_drawn(saved)),
+    })
+}
+
+/// Keep the pet that was drawn, while there are draws left.
+pub fn draw_pet(drawn: &Value) -> Result<()> {
+    let look = drawn["look"].as_object().filter(|look| {
+        look.len() <= 8
+            && look
+                .iter()
+                .all(|(kind, name)| is_word(kind) && is_pet(name))
+    });
+    let (true, true, Some(look)) = (is_pet(&drawn["id"]), drawn["shiny"].is_boolean(), look) else {
+        bail!("pet must be {{\"id\": name, \"shiny\": true or false, \"look\": {{kind: name}}}}");
+    };
+    let count = pets_drawn(&read()["pet"]);
+    if count >= PET_DRAWS {
+        bail!("Every pet has been drawn: this one stays");
+    }
+    merge(&json!({
+        "pet": {
+            "id": drawn["id"], "shiny": drawn["shiny"], "look": look, "draws": count + 1,
+            "number": pet_number(), "born": chrono::Utc::now().to_rfc3339(),
+        },
+    }))?;
+    Ok(())
+}
+
+/// A number that no other pet has, short enough to read out: no letters that look like digits.
+fn pet_number() -> String {
+    const SIGNS: &[u8] = b"23456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let bytes = *uuid::Uuid::new_v4().as_bytes();
+    let mut left = u128::from_be_bytes(bytes) & ((1 << 60) - 1);
+    let mut signs = String::new();
+    for place in 0..8 {
+        if place == 4 {
+            signs.push('-');
+        }
+        signs.push(SIGNS[(left % SIGNS.len() as u128) as usize] as char);
+        left /= SIGNS.len() as u128;
+    }
+    signs
+}
+
+fn pets_drawn(saved: &Value) -> u64 {
+    saved["draws"]
+        .as_u64()
+        .unwrap_or(u64::from(is_pet(&saved["id"])))
+}
+
+fn is_pet(name: &Value) -> bool {
+    name.as_str().is_some_and(is_word)
+}
+
+fn is_word(name: &str) -> bool {
+    (1..=32).contains(&name.len()) && name.bytes().all(|letter| letter.is_ascii_lowercase())
+}
+
 /// Saved adapters and their strengths: the language model (or the only network of the
 /// optional models), then the Flash DiT.
 pub const LORA_SLOTS: [(&str, &str); 2] = [("lora", "lora_scale"), ("dit_lora", "dit_lora_scale")];

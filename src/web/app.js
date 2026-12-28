@@ -53,6 +53,8 @@ const metadataCells = new Map(["bpm","keyscale","timesignature","duration","lang
   return [key,dd];
 }));
 let currentState="idle", lastInfo, audioView=["paused",0,0];
+// The small window of the desktop client, in place of the minimized main one.
+let mini, pets, savedPet;
 
 // Server-side stages on one time axis (seconds since the request started).
 let timeline = [], firstAudio, windowDecoded = false;
@@ -395,6 +397,8 @@ function showAudio(state, position, frontier) {
   buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);
+  // Last, because it reads the words above.
+  mini?.send();
 }
 
 function showScore(state, position, frontier) {
@@ -922,6 +926,7 @@ function showSong() {
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
   $("bar-title").textContent=song.title;
+  mini?.send();
   spin?.view.show();
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
@@ -1794,6 +1799,7 @@ function changeState(state) {
 
 // Each percentage belongs to the displayed stage, never to the whole job.
 function showGenerationProgress() {
+  mini?.send();
   const progress=active?.progress;
   const row=$("generation-progress");
   row.hidden=!progress || !["running","pausing","paused"].includes(currentState);
@@ -3367,7 +3373,7 @@ function renderText() {
   showOptions();
   showSources();
 }
-$("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
+$("language").onchange=()=>{ setLanguage($("language").value); renderText(); pets?.show(); };
 // --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
 const rendered=new Map();          // id -> song item of every row currently listed
 const selection=new Map();         // id -> song item chosen by the user
@@ -4564,6 +4570,7 @@ function stepThrough(tabs,show) {
 showSettingsPane("general");
 $("settings-open").onclick=()=>{
   $("settings-dialog").showModal();
+  pets?.show();
   refreshRuntime();
   showAudioEngines(launchPlan).catch(failure=>error(failure.message));
   showPictureVersions().catch(failure=>error(failure.message));
@@ -4581,14 +4588,53 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
     location.assign("/__desktop/setup?"+new URLSearchParams(choice));
   };
   api("/api/desktop").then((response)=>response.json()).then((desktop)=>{
-    $("close-to-tray").checked=Boolean(desktop.close_to_tray);
+    $("minimized-look").value=desktop.minimized;
+    savedPet=desktop.pet;
+    pets?.set(savedPet);
     $("desktop-settings").hidden=false;
   }).catch(()=>{});
-  // Saved at once: it changes only what closing the window does, not the service.
-  $("close-to-tray").onchange=async(event)=>{
-    try { await api("/api/desktop",{close_to_tray:event.target.checked}); }
-    catch (failure) { event.target.checked=!event.target.checked; error(failure.message); }
-  };
+  $("minimized-look").onchange=(event)=>api("/api/desktop",{minimized:event.target.value}).catch((failure)=>error(failure.message));
+  // The client asks first when a song is being made, then ends the service, the models and itself.
+  $("quit-all").onclick=()=>location.assign("/__desktop/quit");
+  // "Settings…" in the client's menus.
+  window.addEventListener("desktop-settings",()=>{ if(!$("settings-dialog").open) $("settings-open").click(); });
+  $("bar-mini").hidden=false;
+  $("bar-mini").onclick=()=>location.assign("/__desktop/mini?look=player");
+  import("/desktop-mini.js").then(({startMini,beat,startPet,rhythmOf})=>{
+    pets=startPet({$,t,locale:()=>document.documentElement.lang||undefined,styles:()=>Promise.all(["/pets.css","/pet-card.css"].map((path)=>api(path).then((response)=>response.text()))).then((parts)=>parts.join("\n")),still:()=>motion.checked,
+      songs:async()=>{
+        const songs=[];
+        for(let more=true; more&&songs.length<200;) {
+          const page=await (await api(`/api/sessions?kind=music&offset=${songs.length}`)).json();
+          songs.push(...page.sessions);
+          more=page.more&&page.sessions.length>0;
+        }
+        return songs;
+      },
+      save:(pet)=>api("/api/desktop",{pet}).then((response)=>response.json()).then((desktop)=>desktop.pet).catch((failure)=>{ error(failure.message); throw failure; })});
+    pets.set(savedPet);
+    mini=startMini({
+      ask:(address)=>location.assign(address), listen:rhythmOf,
+      read:()=>{
+        const [,position,frontier]=audioView, {current,total}=active?.progress||{};
+        return {
+          song:active?.id, title:$("bar-title").textContent, cover:$("bar-cover-play").hidden?"":$("bar-cover").getAttribute("src"),
+          playing:player.requested, state:$("audio-state").textContent, beat:beat(player.spectrum()),
+          position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
+          sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
+          ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,
+          pet:pets.pet, liked:active?.song?.rating>0,
+        };
+      },
+      act:{
+        toggle:()=>$("play").click(), previous:()=>$("previous").click(), next:()=>$("next").click(),
+        seek:(seconds)=>player.seek(Number(seconds)||0),
+        pet:()=>pets.born().then(()=>mini.send(),()=>{}),
+      },
+    });
+    // The look may have been changed in the small window itself.
+    window.addEventListener("focus",()=>api("/api/desktop").then((response)=>response.json()).then((desktop)=>{ $("minimized-look").value=desktop.minimized; }).catch(()=>{}));
+  }).catch((failure)=>console.warn("The small window is not available",failure));
 }
 $("settings-close").onclick=()=>$("settings-dialog").close();
 
@@ -4728,7 +4774,7 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
 }
 
 // Stopping the service from the page, for people who never open a terminal. The desktop
-// client has its own "Stop service and quit" in the tray menu, which also closes the window.
+// client has "Quit completely" in the General settings, in its menus and in the tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") $("service-settings").hidden=true;
 $("stop-service").onclick=async()=>{
   if (!confirm(t("settings.stop.confirm"))) return;

@@ -41,6 +41,30 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 #[derive(Default)]
 pub struct Pending(Mutex<Download<(Update, Vec<u8>)>>);
 
+/// The version of a release that was found and is not installed or skipped.
+#[derive(Default)]
+pub struct Found(Mutex<Option<String>>);
+
+/// The release that waits, and whether it has been downloaded, for the icon's menu.
+pub fn known(app: &AppHandle) -> Option<(String, bool)> {
+    let downloaded = app
+        .state::<Pending>()
+        .0
+        .lock()
+        .unwrap()
+        .package()
+        .map(|(update, _)| (update.version.clone(), true));
+    downloaded.or_else(|| {
+        let found = app.state::<Found>().0.lock().unwrap().clone();
+        found.map(|version| (version, false))
+    })
+}
+
+fn remember(app: &AppHandle, version: Option<&str>) {
+    *app.state::<Found>().0.lock().unwrap() = version.map(str::to_owned);
+    crate::refresh_menus(app);
+}
+
 /// After a failed install, keep the verified bytes in this process. Quitting
 /// must not retry a failed installation behind the user's back.
 #[derive(Default)]
@@ -176,6 +200,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
     let update = match find(app) {
         Ok(Some(update)) => update,
         Ok(None) => {
+            remember(app, None);
             if trigger == Trigger::Asked {
                 let text = labels.fill("update_latest", &[("current", &current)]);
                 message(app, text, MessageDialogKind::Info);
@@ -200,12 +225,14 @@ fn run(app: &AppHandle, trigger: Trigger) {
     if trigger == Trigger::Start && skipped {
         return;
     }
+    remember(app, Some(&update.version));
     if trigger == Trigger::Start && acemusic::update::auto_download(&settings) {
         // Download quietly; a failure is tried again at the next check.
         match download(app, &update, false) {
             Ok(bytes) => {
                 let version = update.version.clone();
                 *app.state::<Pending>().0.lock().unwrap() = Download::Ready((update, bytes));
+                remember(app, Some(&version));
                 offer_restart(app, &version);
             }
             Err(error) => eprintln!("Update download failed: {error}"),
@@ -234,6 +261,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
             let result = download(app, &update, true).and_then(|bytes| {
                 let version = update.version.clone();
                 *app.state::<Pending>().0.lock().unwrap() = Download::Ready((update, bytes));
+                remember(app, Some(&version));
                 if generating(app) {
                     // Asked to install, but a song is in progress: let the user decide.
                     offer_restart(app, &version);
@@ -249,6 +277,7 @@ fn run(app: &AppHandle, trigger: Trigger) {
         }
         MessageDialogResult::Custom(choice) if choice == skip => {
             let _ = acemusic::update::save_choices(&serde_json::json!({"skip": update.version}));
+            remember(app, None);
         }
         _ => {}
     }

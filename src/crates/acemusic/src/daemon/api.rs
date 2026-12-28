@@ -662,18 +662,25 @@ fn dispatch(
             return Ok(reply);
         }
         ("GET", "/api/settings") => app.settings.lock().unwrap().clone(),
-        // Choices of the desktop client, which reads them from the settings file itself.
-        // Saving them does not restart the service.
-        ("GET", "/api/desktop") => {
-            json!({"close_to_tray": acemusic::settings::read()["close_to_tray"] == true})
-        }
+        // What stands on the desktop while the desktop client's window is away. The client reads
+        // it from the settings file itself; saving it does not restart the service.
+        ("GET", "/api/desktop") => desktop_choices(),
         ("POST", "/api/desktop") => {
-            let close_to_tray = data
-                .get("close_to_tray")
-                .and_then(Value::as_bool)
-                .context("close_to_tray must be true or false")?;
-            acemusic::settings::merge(&json!({ "close_to_tray": close_to_tray }))?;
-            json!({ "close_to_tray": close_to_tray })
+            let (look, pet) = (data.get("minimized"), data.get("pet"));
+            if look.is_none() && pet.is_none() {
+                bail!("Give minimized or pet");
+            }
+            if let Some(look) = look {
+                let known = acemusic::settings::MINIMIZED;
+                if !known.iter().any(|name| look == name) {
+                    bail!("minimized must be one of {}", known.join(", "));
+                }
+                acemusic::settings::merge(&json!({"minimized": look}))?;
+            }
+            if let Some(pet) = pet {
+                acemusic::settings::draw_pet(pet)?;
+            }
+            desktop_choices()
         }
         // Whether a newer release is published (acemusic::update). GET does not ask the
         // network; POST saves `auto` and `skip`, and with `check: true` asks now.
@@ -973,6 +980,13 @@ fn dispatch(
 }
 
 /// The MLX width (`--bits`) of a precision the language model reports.
+fn desktop_choices() -> Value {
+    json!({
+        "minimized": acemusic::settings::minimized(),
+        "pet": acemusic::settings::pet(),
+    })
+}
+
 fn mlx_bits(precision: &Value) -> Option<u8> {
     match precision.as_str()? {
         "BF16" => Some(16),

@@ -121,6 +121,111 @@ pub fn stop_and_wait(
     }
 }
 
+/// End a service that no longer answers, with the processes it started. A process number can
+/// belong to another program by now, so it is ended only while it still runs this one.
+pub fn end_service(pid: u32) -> anyhow::Result<()> {
+    if !program_of(pid).is_some_and(|name| is_this_program(&name)) {
+        anyhow::bail!("Process {pid} is not an ACE Music service");
+    }
+    end_family(pid)?;
+    for _ in 0..50 {
+        if !process_alive(pid) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    anyhow::bail!("Process {pid} is still running")
+}
+
+/// Whether a program's file, with or without its folder, is the `acemusic` program.
+fn is_this_program(name: &str) -> bool {
+    let file = name.trim().rsplit(['/', '\\']).next().unwrap_or_default();
+    file.strip_suffix(".exe").unwrap_or(file) == "acemusic"
+}
+
+/// A process and all it started, directly or not, from the lines `PID PARENT`. The process
+/// itself comes first, so that it does not start another one for each that ends.
+#[cfg(unix)]
+fn family(pid: u32, table: &str) -> Vec<u32> {
+    let rows: Vec<(u32, u32)> = table
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        })
+        .collect();
+    let mut found = vec![pid];
+    let mut at = 0;
+    while at < found.len() {
+        for (child, parent) in &rows {
+            if *parent == found[at] && !found.contains(child) {
+                found.push(*child);
+            }
+        }
+        at += 1;
+    }
+    found
+}
+
+#[cfg(unix)]
+fn program_of(pid: u32) -> Option<String> {
+    let answer = std::process::Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&answer.stdout).trim().to_owned())
+}
+
+#[cfg(unix)]
+fn end_family(pid: u32) -> anyhow::Result<()> {
+    let answer = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid="])
+        .output()?;
+    for one in family(pid, &String::from_utf8_lossy(&answer.stdout)) {
+        if let Some(one) = libc::pid_t::try_from(one).ok().filter(|one| *one > 1) {
+            unsafe { libc::kill(one, libc::SIGKILL) };
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn program_of(pid: u32) -> Option<String> {
+    let answer = quietly("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&answer.stdout).into_owned();
+    Some(line.trim().strip_prefix('"')?.split('"').next()?.to_owned())
+}
+
+#[cfg(windows)]
+fn end_family(pid: u32) -> anyhow::Result<()> {
+    quietly("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .output()?;
+    Ok(())
+}
+
+/// A system tool without the console window it would open from a program that has none.
+#[cfg(windows)]
+fn quietly(tool: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(tool);
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    command
+}
+
+#[cfg(not(any(unix, windows)))]
+fn program_of(_pid: u32) -> Option<String> {
+    None
+}
+
+#[cfg(not(any(unix, windows)))]
+fn end_family(_pid: u32) -> anyhow::Result<()> {
+    Ok(())
+}
+
 /// The process of the running service that announced itself, if it still exists.
 pub fn announced_pid() -> Option<u32> {
     let state: Value = serde_json::from_slice(&fs::read(state_path()).ok()?).ok()?;
@@ -263,6 +368,36 @@ mod tests {
     #[test]
     fn a_full_range_gives_nothing() {
         assert_eq!(first_usable(|_| false, |_| false), None);
+    }
+
+    #[test]
+    fn only_this_program_is_ended() {
+        for name in [
+            "acemusic",
+            "/Applications/ACE Music.app/Contents/MacOS/acemusic\n",
+            r"C:\Programs\ACE Music\acemusic.exe",
+        ] {
+            assert!(is_this_program(name), "{name}");
+        }
+        for name in [
+            "",
+            "acemusic-desktop",
+            "/usr/bin/python3",
+            "/opt/acemusic/ruby",
+        ] {
+            assert!(!is_this_program(name), "{name}");
+        }
+        // This test is another program, and it goes on.
+        assert!(end_service(std::process::id()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_is_ended_with_all_it_started() {
+        let table =
+            "    1     0\n   10     1\n   11    10\n   12    11\n   13    10\n   20     1\n";
+        assert_eq!(family(10, table), [10, 11, 13, 12]);
+        assert_eq!(family(20, table), [20]);
     }
 
     #[cfg(windows)]

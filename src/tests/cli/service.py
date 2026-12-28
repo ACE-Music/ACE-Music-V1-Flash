@@ -525,7 +525,7 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).
 
     def test_applied_model_precision_is_saved_for_the_next_start(self):
         settings = self.root / "config/acemusic/settings.json"
-        self.call("/api/desktop", {"close_to_tray": True})
+        self.call("/api/desktop", {"minimized": "player"})
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/model/initialize",
             data=json.dumps({"weight_bits": 16}).encode(),
@@ -536,7 +536,30 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).
         self.wait(lambda: json.loads(settings.read_text()).get("mlx_bits") == 16)
         self.assertEqual(self.call("/api/info")["flash_precision"], "BF16")
         # Other saved settings are kept.
-        self.assertTrue(json.loads(settings.read_text())["close_to_tray"])
+        self.assertEqual(json.loads(settings.read_text())["minimized"], "player")
+
+    def test_a_pet_is_drawn_three_times_and_then_stays(self):
+        def refused(data):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.call("/api/desktop", data)
+            self.assertEqual(error.exception.code, 400)
+        self.assertEqual(self.call("/api/desktop"), {"minimized": "pet", "pet": None})
+        look = {"size": "s", "colour": "mint"}
+        for wrong in ({}, {"minimized": "tray"}, {"pet": "cat"}, {"pet": {"id": "cat"}}, {"pet": {"id": "../cat", "shiny": False, "look": look}},
+                      {"pet": {"id": "cat", "shiny": 1, "look": look}}, {"pet": {"id": "cat", "shiny": False, "look": {"size": "<b>"}}}):
+            refused(wrong)
+        numbers = set()
+        for left, name in ((2, "cat"), (1, "owl"), (0, "bat")):
+            pet = self.call("/api/desktop", {"pet": {"id": name, "shiny": left == 1, "look": look, "number": "mine", "left": 9}})["pet"]
+            self.assertEqual((pet["id"], pet["shiny"], pet["look"], pet["left"]), (name, left == 1, look, left))
+            self.assertRegex(pet["number"], r"^[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}$")
+            self.assertRegex(pet["born"], r"^20\d\d-\d\d-\d\dT")
+            numbers.add(pet["number"])
+        self.assertEqual(len(numbers), 3)
+        refused({"pet": {"id": "cat", "shiny": True, "look": look}})
+        self.stop()
+        self.start()
+        self.assertEqual(self.call("/api/desktop")["pet"], pet)
 
     def test_restart_preserves_queued_song_without_running_it_at_another_depth(self):
         jobs = self.call("/api/sessions", dict(caption="Same depth", duration=10, batch=2))

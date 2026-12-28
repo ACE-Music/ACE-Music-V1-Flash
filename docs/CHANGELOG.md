@@ -10,6 +10,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## 0.4.3
 
+- **A pet on your desktop.** Minimize or close the window and a pet takes its place: it dances to the beat, falls asleep, grows with the music you hear, and each of the 24 kinds has a moment of its own. Yours hatches from an egg, with a number, colors and clothes that hardly anybody else has. A mini player does the same job without the fur. See [The desktop pet](APP.md#the-desktop-pet).
+- **Quit completely, and a menu in the menu bar.** Closing the window of the desktop app no longer ends it. **Quit Completely** ends the app, the service and the models at once; it is in the menu of the icon in the menu bar or the tray, next to **Open**, **Settings** and **Check for Updates**. See [The desktop window and the tray](APP.md#the-desktop-window-and-the-tray).
 - **Windows with an NVIDIA card: the language model starts again after an update.** After the update from 0.4.1 to 0.4.2 the warm-up could stop with "Failed to find C compiler". The compiler comes with the installed packages, and it is now found when they belong to an earlier version.
 - **Lyrics and descriptions written on your computer.** **Simple** makes a whole song from one sentence. In **Advanced**, **Expand** writes a description out, tags are one click away, and **Write lyrics** or **Change lyrics** works on the words. It runs offline with a model from Setup, with ACE-Step 1.5 itself, or with Ollama and LM Studio. See [Write lyrics and descriptions](APP.md#write-lyrics-and-descriptions).
 - **One bar for reference songs.** Reference song, singer and style are chosen in one place, each says what it does, and a chosen song is shown as a card that says **Cover**, **Singer** or **Style**.
@@ -27,6 +29,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Setup on Windows goes on when uv's download folder is a broken link, or when PowerShell is not in `PATH`. With `ACEMUSIC_RUNTIME_DIR` the downloads go to that folder too, not to the system drive. Thanks to [@ychph](https://github.com/ychph).
 - A missing description, or one that is too long together with the lyrics, is shown next to **Generate** and no longer as a failure to report. Thanks to [@sep-zxy](https://github.com/sep-zxy).
 - **Report a problem** no longer opens an error page of GitHub when the log is long.
+- The service no longer keeps a processor core busy while it waits for something to do. A start of the desktop app that takes long no longer ends with "the service did not start" while the service is still starting.
 
 ## 0.4.2
 

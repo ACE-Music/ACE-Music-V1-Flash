@@ -17,10 +17,16 @@ async function listen(source, sounds) {
     const [left, right] = await sounds.read(heard, from, Math.min(PIECE, source.length - from));
     for (let i = 0, at = from / LESS; i + 1 < left.length && at < mono.length; i += LESS) mono[at++] = (left[i] + left[i + 1] + right[i] + right[i + 1]) / 4;
   }
+  const beats = await findBeats(mono, RATE / LESS);
+  return Object.fromEntries(Object.entries(beats).map(([name, times]) => [name, times.map((time) => Math.round(time * RATE))]));
+}
+
+/** The beats of samples in seconds, looked for away from the page's own thread. */
+export async function findBeats(mono, rate) {
   const worker = new Worker("/visuals-worker.js", {type: "module"});
   try {
-    const {beats, error} = await new Promise((done, failed) => { worker.onmessage = ({data}) => done(data); worker.onerror = (event) => failed(new Error(event.message)); worker.postMessage({beats: mono, rate: RATE / LESS}, [mono.buffer]); });
+    const {beats, error} = await new Promise((done, failed) => { worker.onmessage = ({data}) => done(data); worker.onerror = (event) => failed(new Error(event.message)); worker.postMessage({beats: mono, rate}, [mono.buffer]); });
     if (error) throw new Error(error);
-    return Object.fromEntries(Object.entries(beats).map(([name, times]) => [name, times.map((time) => Math.round(time * RATE))]));
+    return beats;
   } finally { worker.terminate(); }
 }
