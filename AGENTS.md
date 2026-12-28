@@ -24,6 +24,7 @@ and in Claude Code, `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then
 | `src/crates/acemusic/` | The `acemusic` program: command line and service (HTTP, queue, song state, JSON/JSONL files, library, model-process supervision) |
 | `src/crates/acemusic/src/client.rs`, `client/` | The command line. `client.rs` holds what every command shares; each group of commands has its file: `songs.rs`, `output.rs`, `prompts.rs`, `service_control.rs`, `cover.rs`, `pictures.rs`, `video.rs`, `profile.rs`. A new command is a method there and a line in `Client::execute` |
 | `src/crates/acemusic/src/daemon/` | The service. `api.rs` is the HTTP routes, `proxy.rs` the proxy mode, `web_files.rs` the page files compiled into the program, `store.rs` and `library.rs` the songs on disk, `launch.rs` and `engine.rs` the model processes |
+| `src/crates/acemusic/src/fetch.rs`, `mirrors.rs` | Every download. `mirrors.rs` holds the official addresses with their mirrors and finds the best one, `fetch.rs` brings a file, goes on elsewhere when a place breaks off or crawls, and checks it. A new download goes through `fetch_file` or a `Hub`, never through a client of its own |
 | `src/crates/acemusic/src/runtime.rs` | uv-based Python environment preparation shared by CLI and desktop; setup never loads models |
 | `src/desktop/` | Tauri 2 shell and setup screen; opens the existing web page from the same service |
 | `acemusic/engine.py` | Local model executor; no business queue, HTTP or public state writes |

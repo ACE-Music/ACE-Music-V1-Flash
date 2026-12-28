@@ -395,6 +395,7 @@ fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<
             create.arg("--managed-python");
         }
         create.arg(&venv);
+        runtime::python_mirror(&mut create, 0);
         runtime::run(&mut create, progress)?;
     }
     let mut pip = Command::new(&uv);
@@ -411,6 +412,7 @@ fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<
     if !cfg!(target_os = "macos") && std::env::var_os("UV_TORCH_BACKEND").is_none() {
         pip.args(["--torch-backend", "auto"]);
     }
+    runtime::package_mirror(&mut pip);
     runtime::run(&mut pip, progress)?;
     probe(progress)?;
     fs::write(marker, "ready")?;

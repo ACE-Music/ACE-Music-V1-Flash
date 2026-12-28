@@ -7,6 +7,7 @@ pub mod fetch;
 pub mod hardware;
 pub mod language;
 pub mod llama;
+pub mod mirrors;
 pub mod models;
 pub mod online;
 pub mod pictures;

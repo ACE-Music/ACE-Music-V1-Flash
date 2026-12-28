@@ -711,7 +711,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 
 | Group | What it holds |
 | --- | --- |
-| **General** | The language; **Reduce motion and disable smooth scrolling**, which scrolls at once and stops the glow of the player; in the desktop app, **Show after minimizing or closing**, your [desktop pet](#the-desktop-pet) and **Quit completely** |
+| **General** | The language; **Reduce motion and disable smooth scrolling**, which scrolls at once and stops the glow of the player; the [download source](INSTALL.md#download-sources); in the desktop app, **Show after minimizing or closing**, your [desktop pet](#the-desktop-pet) and **Quit completely** |
 | **Models** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
 | **Models** · **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
 | **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |

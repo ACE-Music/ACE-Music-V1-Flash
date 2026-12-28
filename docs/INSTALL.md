@@ -220,6 +220,20 @@ MLX and PyTorch/vLLM also accept individual `--target`, `--drafter`, `--dit` and
 
 On Apple silicon, MLX uses the full `drafter/`. On NVIDIA, the default vLLM configuration generates songs with the language model alone. To enable optional drafting, run `acemusic setup --with-drafter`. Setup prepares the music vocabulary locally from the full drafter and enables it for the matching language model at the next automatic service start. The reviewed release supplies the BF16 drafter in `drafter/` for these target precisions.
 
+### Download sources
+
+Some networks do not reach Hugging Face or GitHub, or only slowly. ACE Music tries the official address and its mirrors when a download begins and takes the official one when it answers well. If a download stops, is refused for too many requests or stays below 256 KB/s, it goes on from another source where it was. With **Mirrors** the order is turned around, and **Official sources** never asks a mirror. Choose in Setup, or in **Settings → General → Download source**; `ACEMUSIC_DOWNLOAD_SOURCE=auto|official|mirror` does the same for a command.
+
+| What | Official source | Mirrors |
+| --- | --- | --- |
+| ACE Music V1 Flash | Hugging Face | ModelScope, hf-mirror.com |
+| Other models | Hugging Face | hf-mirror.com |
+| llama.cpp, stable-diffusion.cpp, audio.cpp, uv, Python, updates of the app | GitHub | gh-proxy.com, ghproxy.net |
+| Python packages | PyPI | Alibaba Cloud, Tsinghua University |
+| PyTorch for Windows | download.pytorch.org | Alibaba Cloud, Nanjing University |
+
+Files are checked against their published checksums, and updates of the app against its signature, wherever they come from. An access token is sent to its own hub only, so a private repository needs the official source. A proxy set in the system or in `HTTPS_PROXY` is used, and `HF_ENDPOINT` names a Hugging Face mirror of your own. The ROCm packages for AMD GPUs have no mirror.
+
 ## LoRA
 
 Choose **LoRA ＋** beside the running model. Browse the community on Hugging Face, download a matching adapter, then paste the absolute path to its `.safetensors` file or PEFT folder on the service machine. Flash takes an LM adapter (arrangement, melody, singing), a DiT adapter (timbre and sound), or one of each. YuE2 uses LM adapters. ACE-Step 1.0 and 1.5 use DiT adapters. Match the 1.5 size and variant.

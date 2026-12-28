@@ -4568,9 +4568,12 @@ function stepThrough(tabs,show) {
   }
 }
 showSettingsPane("general");
+const showDownloadSource=()=>api("/api/downloads").then((response)=>response.json()).then(({source})=>{ $("download-source").value=source; }).catch((failure)=>error(failure.message));
+$("download-source").onchange=(event)=>api("/api/downloads",{source:event.target.value}).catch((failure)=>{ error(failure.message); showDownloadSource(); });
 $("settings-open").onclick=()=>{
   $("settings-dialog").showModal();
   pets?.show();
+  showDownloadSource();
   refreshRuntime();
   showAudioEngines(launchPlan).catch(failure=>error(failure.message));
   showPictureVersions().catch(failure=>error(failure.message));

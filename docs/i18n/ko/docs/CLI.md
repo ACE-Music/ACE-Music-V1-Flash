@@ -437,7 +437,7 @@ Recommended (Apple Max and Ultra class)
 | `download`에서 사용하는 옵션 | 의미 |
 | --- | --- |
 | `--models DIR` | 다운로드할 폴더입니다. 모델 폴더로 설정이 저장됩니다. |
-| `--source huggingface\|modelscope\|auto` | 다운로드 소스입니다. `auto`는 Hugging Face가 응답하면 이를 사용하고, 응답하지 않으면 ModelScope를 사용합니다. |
+| `--source huggingface\|modelscope\|auto` | 다운로드 소스입니다. `auto`는 Hugging Face를 우선하고 [가장 잘 응답하는 소스](INSTALL.md#download-sources)를 사용합니다. |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | 이 GPU에 맞춰 선택된 값과 다른 언어 모델 정밀도를 지정합니다. |
 | `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | 다운로드할 음악 모델입니다. 지정하지 않으면 `flash`입니다. |
 | `--sheetsage2` | [커버](COVER.md)용 SheetSage2와 MERT도 다운로드합니다(비상업적 라이선스). |

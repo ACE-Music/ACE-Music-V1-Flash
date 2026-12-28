@@ -89,7 +89,7 @@ acemusic download --models /path/to/models --source modelscope --precision int4
 | 选择项 | 选择方式 |
 | --- | --- |
 | 子目录 | NVIDIA GPU：下载启动配置所选精度的语言模型（`lm`、`lm-int8` 或 `lm-int4`；若仓库没有该精度，则按服务的同一规则替换）、`dit` 和 `decoder`。Apple 芯片：先下载 MLX 预先量化好的语言模型 `lm-mlx-4bit`（使用 `--precision int8` 时为 `lm-mlx-8bit`；使用 `--precision bf16`，或仓库中没有这个文件夹时为 `lm`），再下载 `drafter`、`dit` 和 `decoder`。AMD GPU：下载 `lm`、`dit` 和 `decoder`；Linux 上的 ROCm vLLM 构建读取 `lm`，Windows 上的图捕获运行时会自行将其打包为 4 位。`--precision` 可指定其他精度的语言模型。 |
-| 下载平台 | `--source huggingface`、`modelscope` 或 `auto`（默认）：Hugging Face 在五秒内响应时使用它，否则使用 ModelScope。`HF_ENDPOINT` 和 `MODELSCOPE_DOMAIN` 用于指定镜像。 |
+| 平台 | `--source huggingface`、`modelscope` 或 `auto`（默认）：Hugging Face 响应正常时使用它，否则使用 ModelScope 或 hf-mirror.com。下载中断或过慢时换一个源从断点继续。`ACEMUSIC_DOWNLOAD_SOURCE=auto\|official\|mirror` 或 `POST /api/downloads` 决定是否使用镜像，对引擎和依赖包同样有效。`HF_ENDPOINT` 和 `MODELSCOPE_DOMAIN` 可指定其他地址。 |
 | 仓库 | Hugging Face 上为 `ACE-Music/ACE-Music-V1-Flash`，ModelScope 上为 `ACEMusic/ACE-Music-V1-Flash`；`ACEMUSIC_MODEL_REPOSITORY` 可指定其他仓库。 |
 | 访问令牌 | `HF_TOKEN` 或登录 Hugging Face 时保存的令牌；`MODELSCOPE_API_TOKEN`。访问私有仓库时，没有令牌的请求会被拒绝。 |
 | 存放目录 | 优先使用 `--models`，其次是已保存的模型文件夹，最后是 `$XDG_DATA_HOME/acemusic/models`（默认 `~/.local/share/acemusic/models`）。 |

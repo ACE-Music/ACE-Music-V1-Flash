@@ -1455,8 +1455,9 @@ mod tests {
         let target = env::temp_dir().join(format!("acemusic-silent-{}", uuid::Uuid::new_v4()));
         let cancel = AtomicBool::new(false);
         let error = fetch_archive(ENGINE, "test", &archive, &target, &cancel, &mut |state| {
-            assert_eq!(state.bytes_done, 10);
-            cancel.store(true, Ordering::Release);
+            if state.bytes_done == 10 {
+                cancel.store(true, Ordering::Release);
+            }
         })
         .unwrap_err();
         assert!(error.is::<Cancelled>(), "{error}");

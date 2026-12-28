@@ -3,6 +3,7 @@
 //! environment exists. A file is written beside its final name and renamed once its size
 //! and SHA-256 match, so an interrupted download resumes and a folder never holds a
 //! half-written model under its real name.
+use crate::mirrors::{self, Place};
 use crate::plan::{Precision, Runtime};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -83,6 +84,8 @@ pub struct Hub {
     pub repository: String,
     pub revision: &'static str,
     pub token: Option<String>,
+    /// The other hub may answer in place of this one: nobody asked for either.
+    pub either: bool,
 }
 
 impl Hub {
@@ -125,66 +128,60 @@ impl Hub {
             repository: variable("ACEMUSIC_MODEL_REPOSITORY")
                 .unwrap_or_else(|| source.repository().into()),
             token,
+            either: false,
         }
     }
 
-    fn download_proxy(&self) -> Option<ureq::Proxy> {
-        #[cfg(target_os = "macos")]
-        if self.endpoint.starts_with("http://") {
-            return mac_proxy::proxy("HTTP");
-        }
-        proxy()
+    /// The hub to download the music models from: the named one, else the one that answers
+    /// best from here, Hugging Face first. `token` is for the named one, or Hugging Face.
+    pub fn of(source: Option<Source>, token: Option<String>) -> Self {
+        let mut hub = Hub::new(source.unwrap_or(Source::HuggingFace), token);
+        hub.either = source.is_none();
+        hub
     }
 
-    fn agent(&self) -> ureq::Agent {
-        ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(20)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .http_status_as_error(false)
-            .proxy(self.download_proxy())
-            .build()
-            .into()
+    /// Where a file of this repository can be had, best first. The addresses beside this
+    /// hub's own are its mirrors and, for `either`, the other hub: they hold the same files.
+    fn places(&self, path: &str) -> Vec<Place> {
+        self.with_mirrors(|hub| hub.url(path))
     }
 
-    fn get(&self, url: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>> {
-        let mut request = self.agent().get(url);
-        if let Some(token) = &self.token {
-            request = request.header("Authorization", format!("Bearer {token}"));
+    fn with_mirrors(&self, url: impl Fn(&Hub) -> String) -> Vec<Place> {
+        let mut places = mirrors::places(&url(self), self.token.clone());
+        if self.either {
+            let other = Hub::new(Source::ModelScope, None);
+            let place = Place {
+                token: other.token.clone(),
+                ..Place::mirror(url(&other))
+            };
+            places.insert(1, place);
         }
-        if from > 0 {
-            request = request.header("Range", format!("bytes={from}-"));
-        }
-        let response = request.call().map_err(|error| Unreachable {
-            endpoint: self.endpoint.clone(),
-            reason: error.to_string(),
-        })?;
-        match response.status().as_u16() {
-            200 | 206 => Ok(response),
-            status @ (401 | 403 | 404) => Err(Refused {
-                endpoint: self.endpoint.clone(),
-                repository: self.repository.clone(),
-                status,
-                token: self.token.is_some(),
-            }
-            .into()),
-            status => bail!("{} answered HTTP {status}", self.endpoint),
-        }
-    }
-
-    /// Whether the hub answers at all, asked briefly: for choosing between the two.
-    pub fn reachable(&self) -> bool {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(5)))
-            .http_status_as_error(false)
-            .proxy(self.download_proxy())
-            .build()
-            .into();
-        agent.head(&self.endpoint).call().is_ok()
+        mirrors::best_first(places)
     }
 
     /// Every file of the repository, with its size and, where the hub gives one, SHA-256.
     pub fn list(&self) -> Result<Vec<RemoteFile>> {
-        let url = match self.source {
+        let mut failure = None;
+        for place in self.with_mirrors(Hub::listing) {
+            match self.list_from(&place) {
+                Ok(files) => return Ok(files),
+                Err(error) => {
+                    // What the hub itself says is what the user can do something about.
+                    let refused = error.is::<Refused>();
+                    if failure.is_none() || place.official {
+                        failure = Some(error);
+                    }
+                    if refused && place.official {
+                        break;
+                    }
+                }
+            }
+        }
+        Err(failure.unwrap_or_else(|| anyhow::anyhow!("No address for {}", self.repository)))
+    }
+
+    fn listing(&self) -> String {
+        match self.source {
             Source::HuggingFace => format!(
                 "{}/api/models/{}/tree/{}?recursive=true",
                 self.endpoint, self.repository, self.revision
@@ -193,20 +190,23 @@ impl Hub {
                 "{}/api/v1/models/{}/repo/files?Revision=master&Recursive=true",
                 self.endpoint, self.repository
             ),
-        };
-        let listing: Value = self
-            .get(&url, 0)?
+        }
+    }
+
+    fn list_from(&self, place: &Place) -> Result<Vec<RemoteFile>> {
+        let listing: Value = open(place, &self.repository, 0)?
             .body_mut()
             .with_config()
             .limit(64 << 20)
             .read_json()
             .context("The hub's file list could not be read")?;
-        let files = match self.source {
-            Source::HuggingFace => parse_hugging_face(&listing),
-            Source::ModelScope => parse_model_scope(&listing),
+        let files = if listing.is_array() {
+            parse_hugging_face(&listing)
+        } else {
+            parse_model_scope(&listing)
         };
         if files.is_empty() {
-            bail!("{} lists no files for {}", self.endpoint, self.repository);
+            bail!("{} lists no files for {}", place.host(), self.repository);
         }
         Ok(files)
     }
@@ -231,6 +231,65 @@ impl Hub {
                 encoded(path)
             ),
         }
+    }
+}
+
+/// The proxy for an address: macOS has one of its own for plain HTTP.
+pub(crate) fn proxy_for(url: &str) -> Option<ureq::Proxy> {
+    #[cfg(target_os = "macos")]
+    if url.starts_with("http://") {
+        return mac_proxy::proxy("HTTP");
+    }
+    let _ = url;
+    proxy()
+}
+
+/// Ask a place for a file, from byte `from` on. `repository` is what a refusal names.
+fn open(place: &Place, repository: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .proxy(proxy_for(&place.url))
+        .build()
+        .into();
+    // The address as the user knows it: "https://huggingface.co".
+    let endpoint = || {
+        let end = place.url.len()
+            - place
+                .url
+                .split_once("://")
+                .map_or(0, |(_, rest)| rest.len())
+            + place.host().len();
+        place.url[..end].to_string()
+    };
+    let mut request = agent.get(&place.url);
+    if let Some(token) = &place.token {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    if from > 0 {
+        request = request.header("Range", format!("bytes={from}-"));
+    }
+    let response = request.call().map_err(|error| Unreachable {
+        endpoint: endpoint(),
+        reason: error.to_string(),
+    })?;
+    match response.status().as_u16() {
+        200 | 206 => Ok(response),
+        status @ (401 | 403 | 404) => Err(Refused {
+            endpoint: endpoint(),
+            repository: repository.into(),
+            status,
+            token: place.token.is_some(),
+        }
+        .into()),
+        // Too many requests, or a server that is ill: asked again, and elsewhere.
+        status @ (429 | 500..) => Err(Busy {
+            endpoint: endpoint(),
+            status,
+        }
+        .into()),
+        status => bail!("{} answered HTTP {status}", endpoint()),
     }
 }
 
@@ -275,6 +334,31 @@ impl std::fmt::Display for Unreachable {
     }
 }
 impl std::error::Error for Unreachable {}
+
+/// The server answered that it cannot serve now.
+#[derive(Debug)]
+pub struct Busy {
+    pub endpoint: String,
+    pub status: u16,
+}
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} answered HTTP {}", self.endpoint, self.status)
+    }
+}
+impl std::error::Error for Busy {}
+
+/// The bytes come so slowly that another address is worth a try.
+#[derive(Debug)]
+struct TooSlow {
+    pace: f64,
+}
+impl std::fmt::Display for TooSlow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "only {:.0} KB arrive in a second", self.pace / 1000.0)
+    }
+}
+impl std::error::Error for TooSlow {}
 
 /// "host:port" out of the Windows setting, which is that or "http=host:port;https=…".
 /// Tested on every platform; used on Windows only.
@@ -546,6 +630,8 @@ pub struct Progress {
     pub bytes: u64,
     /// Attempts in a row that brought nothing: the connection is being tried again.
     pub retries: u32,
+    /// The mirror the file comes from; empty for the official address.
+    pub mirror: String,
 }
 
 fn local(root: &Path, file: &RemoteFile) -> Result<PathBuf> {
@@ -844,15 +930,35 @@ pub(crate) fn pump(
     }
 }
 
+/// How long a download puts up with an address.
+#[derive(Clone, Copy)]
+struct Patience {
+    /// Without a byte.
+    stall: Duration,
+    /// Over how long its pace is measured.
+    window: Duration,
+}
+
+const PATIENCE: Patience = Patience {
+    stall: STALL,
+    window: Duration::from_secs(15),
+};
+/// Bytes a second below which another address is tried, when there is one.
+const SLOW: f64 = 256.0 * 1024.0;
+/// What is left is worth a change of address when it takes longer than this.
+const WORTH: f64 = 60.0;
+
 /// One attempt at one file: continue the partial file, or start it. The body is read on
 /// a thread of its own, so a connection that stops sending is noticed and left behind
-/// instead of being waited on.
+/// instead of being waited on. `hurry` leaves one that crawls as well.
+#[allow(clippy::too_many_arguments)]
 fn attempt(
-    hub: &Hub,
+    place: &Place,
+    repository: &str,
     file: &RemoteFile,
-    source_path: &str,
     part: &Path,
-    stall: Duration,
+    patience: Patience,
+    hurry: bool,
     cancel: &AtomicBool,
     arrived: &mut dyn FnMut(u64),
 ) -> Result<()> {
@@ -861,7 +967,7 @@ fn attempt(
         held = 0;
     }
     if held < file.size {
-        let response = hub.get(&hub.url(source_path), held)?;
+        let response = open(place, repository, held)?;
         // A server that ignores the range sends the whole file again.
         if response.status().as_u16() == 200 {
             held = 0;
@@ -874,10 +980,21 @@ fn attempt(
         output.set_len(held)?;
         std::io::Seek::seek(&mut output, std::io::SeekFrom::End(0))?;
         arrived(held);
-        pump(response, stall, cancel, &mut |piece| {
-            output.write_all(piece)?;
+        let (mut since, mut then) = (std::time::Instant::now(), held);
+        pump(response, patience.stall, cancel, &mut |piece| {
             held += piece.len() as u64;
+            if held > file.size {
+                bail!("{} is larger than published", file.path);
+            }
+            output.write_all(piece)?;
             arrived(held);
+            if hurry && since.elapsed() >= patience.window {
+                let pace = (held - then) as f64 / since.elapsed().as_secs_f64();
+                if pace < SLOW && (file.size - held) as f64 > pace * WORTH {
+                    return Err(TooSlow { pace }.into());
+                }
+                (since, then) = (std::time::Instant::now(), held);
+            }
             Ok(())
         })?;
         output.flush()?;
@@ -890,9 +1007,175 @@ fn attempt(
             .into());
         }
     }
-    if held != file.size {
-        bail!("{} arrived with {held} of {} bytes", file.path, file.size);
+    Ok(())
+}
+
+/// Bring one file to `part` and check it. A dropped, stalled or refused connection is opened
+/// again and continues from what arrived, at the next place when there is one; what a mirror
+/// sent wrongly is fetched from the official address.
+#[allow(clippy::too_many_arguments)]
+fn bring(
+    mut places: Vec<Place>,
+    repository: &str,
+    file: &RemoteFile,
+    part: &Path,
+    patience: Patience,
+    cancel: &AtomicBool,
+    state: &mut Progress,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<()> {
+    let all = places.clone();
+    let before = state.bytes_done;
+    let held = || fs::metadata(part).map(|data| data.len()).unwrap_or(0);
+    let (mut at, mut breaks, mut mirrored) = (0, 0, false);
+    let mut failure: Option<anyhow::Error> = None;
+    loop {
+        let place = places.get(at).context("No address to download from")?;
+        state.mirror = if place.official {
+            String::new()
+        } else {
+            place.host().into()
+        };
+        mirrored |= !place.official;
+        let alone = places.len() == 1;
+        let untried = places
+            .iter()
+            .any(|other| other != place && mirrors::pace(other.host()).is_none());
+        let had = held();
+        let result = attempt(
+            place,
+            repository,
+            file,
+            part,
+            Patience {
+                // Somewhere else is tried before the same place again.
+                stall: if alone {
+                    patience.stall
+                } else {
+                    patience.stall.min(patience.window)
+                },
+                ..patience
+            },
+            untried,
+            cancel,
+            &mut |held| {
+                state.bytes_done = before + held;
+                progress(state);
+            },
+        );
+        let Err(error) = result else {
+            state.retries = 0;
+            state.checking = true;
+            progress(state);
+            let right = file.matches(part, cancel)?;
+            state.checking = false;
+            if right {
+                if places[at] != all[0] {
+                    mirrors::prefer(&all, places[at].host());
+                }
+                return Ok(());
+            }
+            fs::remove_file(part)?;
+            places.retain(|place| place.official);
+            if !mirrored || places.is_empty() {
+                bail!(
+                    "{} did not match its checksum and was removed; download it again",
+                    file.path
+                );
+            }
+            // A mirror can be behind, or answer with a page of its own.
+            (at, mirrored) = (0, false);
+            continue;
+        };
+        if let Some(TooSlow { pace }) = error.downcast_ref() {
+            mirrors::note_pace(place.host(), *pace);
+            // One that was not tried yet, else the fastest of all.
+            let pace_of = |index: &usize| mirrors::pace(places[*index].host());
+            at = (0..places.len())
+                .find(|index| pace_of(index).is_none())
+                .or_else(|| {
+                    (0..places.len()).max_by(|a, b| {
+                        pace_of(a)
+                            .unwrap_or(0.0)
+                            .total_cmp(&pace_of(b).unwrap_or(0.0))
+                    })
+                })
+                .unwrap_or(0);
+            continue;
+        }
+        if error.is::<Refused>() && !place.official && !alone {
+            // This mirror does not have the file.
+            places.remove(at);
+            at %= places.len();
+            continue;
+        }
+        let again = error.is::<std::io::Error>() || error.is::<Unreachable>() || error.is::<Busy>();
+        let moved = held() > had;
+        // Only attempts that brought nothing count against the download.
+        state.retries = if moved { 1 } else { state.retries + 1 };
+        // The official address's own words tell the user more than a mirror's.
+        if place.official || failure.is_none() {
+            failure = Some(error);
+        } else if !again {
+            return Err(error);
+        }
+        if !again || state.retries as usize > 3 + places.len() {
+            return Err(failure.expect("an attempt failed"));
+        }
+        progress(state);
+        // The same place goes on after a break in the middle, once.
+        breaks += 1;
+        if !alone && (!moved || breaks % 2 == 0) {
+            at = (at + 1) % places.len();
+            if at > 0 {
+                continue;
+            }
+        }
+        for _ in 0..(8 * state.retries) {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Cancelled.into());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
+}
+
+/// Bring one published file to `target`, whose size is known and usually its SHA-256.
+/// `name` is what the progress calls it.
+pub fn fetch_file(
+    url: &str,
+    name: &str,
+    size: u64,
+    sha256: Option<&str>,
+    target: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<()> {
+    let file = RemoteFile {
+        path: name.into(),
+        size,
+        sha256: sha256.map(str::to_owned),
+        git_oid: None,
+    };
+    let mut state = Progress {
+        file: name.into(),
+        files: 1,
+        bytes: size,
+        ..Progress::default()
+    };
+    progress(&state);
+    bring(
+        mirrors::best_first(mirrors::places(url, None)),
+        name,
+        &file,
+        target,
+        PATIENCE,
+        cancel,
+        &mut state,
+        progress,
+    )?;
+    state.files_done = 1;
+    progress(&state);
     Ok(())
 }
 
@@ -939,7 +1222,16 @@ pub fn download_from<'a>(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
-    download_patiently(hub, files, source_paths, root, STALL, cancel, progress)
+    download_patiently(
+        &|path| hub.places(path),
+        &hub.repository,
+        files,
+        source_paths,
+        root,
+        PATIENCE,
+        cancel,
+        progress,
+    )
 }
 
 /// Lock a file for this process alone, waiting up to a second. A program started at the moment
@@ -954,12 +1246,14 @@ fn exclusive(file: &fs::File) -> std::io::Result<()> {
     fs2::FileExt::try_lock_exclusive(file)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn download_patiently<'a>(
-    hub: &Hub,
+    places: &dyn Fn(&str) -> Vec<Place>,
+    repository: &str,
     files: &[RemoteFile],
     source_paths: impl ExactSizeIterator<Item = &'a str>,
     root: &Path,
-    stall: Duration,
+    patience: Patience,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
@@ -1023,46 +1317,16 @@ fn download_patiently<'a>(
         if changed {
             fs::create_dir_all(target.parent().expect("a file has a folder"))?;
             let part = partial(&target, file);
-            loop {
-                let held = |path: &Path| fs::metadata(path).map(|data| data.len()).unwrap_or(0);
-                let had = held(&part);
-                let result = attempt(hub, file, source_path, &part, stall, cancel, &mut |held| {
-                    state.bytes_done = before + held;
-                    progress(&state);
-                });
-                // A dropped, stalled or refused connection is opened again and continues
-                // from what arrived; a refusal to read the repository is final.
-                let again = match &result {
-                    Ok(()) => break,
-                    Err(error) => error.is::<std::io::Error>() || error.is::<Unreachable>(),
-                };
-                // Only attempts that brought nothing count against the download.
-                state.retries = if held(&part) > had {
-                    1
-                } else {
-                    state.retries + 1
-                };
-                if !again || state.retries > 4 {
-                    return result;
-                }
-                progress(&state);
-                for _ in 0..(8 * state.retries) {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err(Cancelled.into());
-                    }
-                    std::thread::sleep(Duration::from_millis(250));
-                }
-            }
-            state.retries = 0;
-            state.checking = true;
-            progress(&state);
-            if !file.matches(&part, cancel)? {
-                fs::remove_file(&part)?;
-                bail!(
-                    "{} did not match its checksum and was removed; download it again",
-                    file.path
-                );
-            }
+            bring(
+                places(source_path),
+                repository,
+                file,
+                &part,
+                patience,
+                cancel,
+                &mut state,
+                progress,
+            )?;
             staged.push((part, target));
         }
         state.files_done += 1;
@@ -1091,8 +1355,89 @@ fn download_patiently<'a>(
     Ok(())
 }
 
+/// Small servers for the tests of downloads.
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        time::Duration,
+    };
+
+    /// How a server sends a file.
+    #[derive(Clone, Copy)]
+    pub struct Manner {
+        pub delay: Duration,
+        pub status: u16,
+        /// Bytes a second; as fast as it goes when there is none.
+        pub pace: Option<usize>,
+    }
+
+    pub fn serve(body: Vec<u8>, delay: Duration, status: u16) -> String {
+        serve_so(
+            body,
+            Manner {
+                delay,
+                status,
+                pace: None,
+            },
+        )
+    }
+
+    /// Serve one file at every path, with ranges; the server's address.
+    pub fn serve_so(body: Vec<u8>, manner: Manner) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let (Ok(mut stream), body) = (stream, body.clone()) else {
+                    continue;
+                };
+                std::thread::spawn(move || {
+                    let mut from = 0usize;
+                    let mut line = String::new();
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                        if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=")
+                        {
+                            from = range.split('-').next().unwrap().trim().parse().unwrap_or(0);
+                        }
+                        line.clear();
+                    }
+                    std::thread::sleep(manner.delay);
+                    let status = match manner.status {
+                        200 if from > 0 => 206,
+                        status => status,
+                    };
+                    let rest = if status < 300 { &body[from..] } else { &[] };
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        rest.len()
+                    );
+                    match manner.pace {
+                        None => {
+                            let _ = stream.write_all(rest);
+                        }
+                        Some(pace) => {
+                            for piece in rest.chunks((pace / 20).max(1)) {
+                                if stream.write_all(piece).is_err() {
+                                    return;
+                                }
+                                std::thread::sleep(Duration::from_millis(50));
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        address
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::testing::{Manner, serve as serve_as, serve_so};
     use super::*;
     use serde_json::json;
     use std::io::{BufRead, BufReader};
@@ -1390,11 +1735,15 @@ mod tests {
         }];
         let mut retried = 0;
         download_patiently(
-            &hub(endpoint),
+            &|path| hub(endpoint.clone()).places(path),
+            "owner/name",
             &files,
             files.iter().map(|file| file.path.as_str()),
             &root,
-            Duration::from_millis(600),
+            Patience {
+                stall: Duration::from_millis(600),
+                ..PATIENCE
+            },
             &AtomicBool::new(false),
             &mut |state| retried = retried.max(state.retries),
         )
@@ -1478,6 +1827,7 @@ Connection: close
             endpoint,
             repository: "owner/name".into(),
             token: None,
+            either: false,
         }
     }
 
@@ -1667,6 +2017,150 @@ Connection: close
         let target = root.join("lm").join("model.safetensors");
         assert!(!target.exists() && !partial(&target, &files[0]).exists());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Fetch `content` from these places in this order; what the progress said the mirror was.
+    fn from_places(name: &str, content: &[u8], places: Vec<Place>) -> (Result<()>, Vec<String>) {
+        let root = folder(name);
+        let files = [RemoteFile {
+            path: "model".into(),
+            size: content.len() as u64,
+            git_oid: None,
+            sha256: Some(checksum(content)),
+        }];
+        let mut mirrors = Vec::new();
+        let result = download_patiently(
+            &|_| places.clone(),
+            "owner/name",
+            &files,
+            ["model"].into_iter(),
+            &root,
+            Patience {
+                stall: Duration::from_secs(5),
+                window: Duration::from_millis(400),
+            },
+            &AtomicBool::new(false),
+            &mut |state| {
+                if mirrors.last() != Some(&state.mirror) {
+                    mirrors.push(state.mirror.clone());
+                }
+            },
+        );
+        if result.is_ok() {
+            assert_eq!(fs::read(root.join("model")).unwrap(), content);
+        }
+        fs::remove_dir_all(root).unwrap();
+        (result, mirrors)
+    }
+
+    #[test]
+    fn a_download_changes_to_another_place_and_goes_on_where_it_was() {
+        let content: Vec<u8> = (0..2_000_000u32).map(|value| (value % 241) as u8).collect();
+        // Crawls: at this pace the file would take forty seconds.
+        let slow = serve_so(
+            content.clone(),
+            Manner {
+                delay: Duration::ZERO,
+                status: 200,
+                pace: Some(20_000),
+            },
+        );
+        let (good, ranges) = serve(content.clone(), false);
+        let places = vec![
+            Place::official(format!("{slow}/f"), None),
+            Place::mirror(format!("{good}/f")),
+        ];
+        let begun = std::time::Instant::now();
+        let (result, mirrors) = from_places("crawls", &content, places);
+        result.unwrap();
+        assert!(begun.elapsed() < Duration::from_secs(10));
+        assert_eq!(mirrors.last().unwrap(), mirrors::host(&good));
+        let asked = ranges.lock().unwrap();
+        let from: usize = asked[0].trim_end_matches('-').parse().unwrap();
+        assert!(from > 0, "what the slow one sent is kept");
+    }
+
+    #[test]
+    fn a_place_that_is_busy_or_has_no_such_file_is_passed_over() {
+        let content = vec![5u8; 1000];
+        for status in [404, 429, 503] {
+            let bad = serve_as(content.clone(), Duration::ZERO, status);
+            let good = serve_as(content.clone(), Duration::ZERO, 200);
+            let places = vec![
+                Place::mirror(format!("{bad}/f")),
+                Place::official(format!("{good}/f"), None),
+            ];
+            from_places(&format!("passed-{status}"), &content, places)
+                .0
+                .unwrap();
+        }
+        // The hub's own refusal is final: a mirror would not know more.
+        let refusing = serve_as(content.clone(), Duration::ZERO, 401);
+        let good = serve_as(content.clone(), Duration::ZERO, 200);
+        let places = vec![
+            Place::official(format!("{refusing}/f"), None),
+            Place::mirror(format!("{good}/f")),
+        ];
+        let (result, _) = from_places("refused", &content, places);
+        assert!(result.unwrap_err().is::<Refused>());
+    }
+
+    #[test]
+    fn a_wrong_file_of_a_mirror_is_fetched_from_the_official_address() {
+        let content = vec![5u8; 1000];
+        let wrong = serve_as(vec![6u8; 1000], Duration::ZERO, 200);
+        let good = serve_as(content.clone(), Duration::ZERO, 200);
+        let places = vec![
+            Place::mirror(format!("{wrong}/f")),
+            Place::official(format!("{good}/f"), None),
+        ];
+        from_places("wrong", &content, places).0.unwrap();
+        let places = vec![Place::mirror(format!("{wrong}/f"))];
+        let (result, _) = from_places("wrong-alone", &content, places);
+        assert!(result.unwrap_err().to_string().contains("checksum"));
+    }
+
+    #[test]
+    fn either_hub_serves_the_music_models_and_only_the_own_one_gets_the_token() {
+        let mut hub = hub("https://huggingface.co".into());
+        hub.token = Some("secret".into());
+        let all = |hub: &Hub| -> Vec<(String, bool)> {
+            let mut found: Vec<_> = hub
+                .places("lm/model")
+                .into_iter()
+                .map(|place| {
+                    let secret = place.token.as_deref() == Some("secret");
+                    (place.host().to_string(), secret)
+                })
+                .collect();
+            found.sort();
+            found
+        };
+        mirrors::prefer(&mirrors::places("https://huggingface.co/x", None), "");
+        assert_eq!(
+            all(&hub),
+            [
+                ("hf-mirror.com".to_string(), false),
+                ("huggingface.co".into(), true)
+            ]
+        );
+        hub.either = true;
+        mirrors::prefer(
+            &[
+                Place::official("https://huggingface.co/x", None),
+                Place::mirror("https://hf-mirror.com/x"),
+                Place::mirror("https://modelscope.cn/x"),
+            ],
+            "",
+        );
+        assert_eq!(
+            all(&hub),
+            [
+                ("hf-mirror.com".to_string(), false),
+                ("huggingface.co".into(), true),
+                ("modelscope.cn".into(), false)
+            ]
+        );
     }
 
     #[test]

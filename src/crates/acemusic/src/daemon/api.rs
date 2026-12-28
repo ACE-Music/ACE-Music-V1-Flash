@@ -6,6 +6,7 @@ use super::{
     web_files::{page_version, static_file},
     write_settings,
 };
+use acemusic::mirrors::Choice;
 use anyhow::{Context, Result, bail};
 use axum::{
     Router,
@@ -681,6 +682,19 @@ fn dispatch(
                 acemusic::settings::draw_pet(pet)?;
             }
             desktop_choices()
+        }
+        // Where models, engines and packages are downloaded from (acemusic::mirrors).
+        ("GET", "/api/downloads") => json!({"source": acemusic::mirrors::choice().name()}),
+        ("POST", "/api/downloads") => {
+            let choice = data["source"].as_str().and_then(Choice::parse);
+            let choice = choice.with_context(|| {
+                format!(
+                    "source must be one of {}",
+                    Choice::ALL.map(Choice::name).join(", ")
+                )
+            })?;
+            choice.save()?;
+            json!({"source": acemusic::mirrors::choice().name()})
         }
         // Whether a newer release is published (acemusic::update). GET does not ask the
         // network; POST saves `auto` and `skip`, and with `check: true` asks now.

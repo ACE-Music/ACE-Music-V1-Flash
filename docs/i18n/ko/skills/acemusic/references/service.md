@@ -89,7 +89,7 @@ acemusic download --models /path/to/models --source modelscope --precision int4
 | 선택 항목 | 선택 방법 |
 | --- | --- |
 | 다운로드할 폴더 | NVIDIA GPU: 실행 구성의 정밀도에 맞는 언어 모델(`lm`, `lm-int8`, `lm-int4`. 저장소에 해당 정밀도가 없으면 서비스와 같은 방식으로 대체), `dit`, `decoder`. Apple silicon: MLX로 미리 양자화한 언어 모델 `lm-mlx-4bit`(`--precision int8`이면 `lm-mlx-8bit`, `--precision bf16`이거나 저장소에 해당 폴더가 없으면 `lm`), 이어서 `drafter`, `dit`, `decoder`. AMD GPU: `lm`, `dit`, `decoder`. Linux의 ROCm vLLM 빌드는 `lm`을 읽으며, Windows의 캡처된 그래프 기반 런타임은 이를 직접 4비트로 패킹. `--precision`으로 다른 언어 모델을 요청할 수 있음 |
-| 허브 | `--source huggingface`, `modelscope`, `auto`(기본값). 기본값에서는 Hugging Face가 5초 안에 응답하면 Hugging Face를, 그렇지 않으면 ModelScope를 사용. `HF_ENDPOINT`와 `MODELSCOPE_DOMAIN`으로 미러 지정 |
+| 허브 | `--source huggingface`, `modelscope` 또는 `auto`(기본값). Hugging Face가 제대로 응답하면 사용하고, 아니면 ModelScope나 hf-mirror.com을 사용합니다. 멈추거나 너무 느린 다운로드는 다른 소스에서 받던 곳부터 이어집니다. 미러 사용 여부는 `ACEMUSIC_DOWNLOAD_SOURCE=auto\|official\|mirror` 또는 `POST /api/downloads`로 정하며 엔진과 패키지에도 적용됩니다. `HF_ENDPOINT`와 `MODELSCOPE_DOMAIN`으로 다른 주소를 지정할 수 있습니다. |
 | 저장소 | Hugging Face는 `ACE-Music/ACE-Music-V1-Flash`, ModelScope는 `ACEMusic/ACE-Music-V1-Flash` 사용. `ACEMUSIC_MODEL_REPOSITORY`로 다른 저장소 지정 |
 | 토큰 | `HF_TOKEN` 또는 Hugging Face 로그인 시 저장된 토큰, `MODELSCOPE_API_TOKEN`. 비공개 저장소는 토큰 없는 요청을 거부 |
 | 저장 폴더 | `--models`, 저장된 모델 폴더, `$XDG_DATA_HOME/acemusic/models` 순으로 선택(기본값 `~/.local/share/acemusic/models`) |

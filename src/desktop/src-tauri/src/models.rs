@@ -3,7 +3,8 @@
 use crate::audio_models as audio;
 
 use acemusic::addons::{Addons, Step15};
-use acemusic::fetch::{self, Hub, Progress, Source};
+use acemusic::fetch::{self, Hub, Progress};
+use acemusic::mirrors::{self, Choice};
 use acemusic::pictures::Selection;
 use acemusic::plan::{Precision, Runtime};
 use anyhow::Result;
@@ -14,8 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// What the page asks for: a folder (empty for the default one), the chosen precision,
-/// a hub or "auto", and a token the user typed, which is used for this request and
-/// never saved.
+/// where to download from (empty for the saved choice), and a token the user typed, which is
+/// used for this request and never saved.
 #[derive(Clone, serde::Deserialize)]
 pub struct Request {
     pub path: String,
@@ -57,6 +58,12 @@ struct Wanted {
 }
 
 fn wanted(request: &Request) -> Result<Wanted> {
+    // The same choice as in the settings of the music page.
+    if let Some(choice) = Choice::parse(&request.source)
+        && choice != mirrors::choice()
+    {
+        choice.save()?;
+    }
     let step = match (&request.step_lm, &request.step_dit) {
         (Some(lm), Some(dit)) => Some(
             Step15::new(lm, &[dit])?.with_vae(
@@ -96,13 +103,8 @@ fn wanted(request: &Request) -> Result<Wanted> {
     // Returning from Settings to add a component must not change a working
     // Flash installation or depend on the main model registry being online.
     if request.addons_only {
-        let hf_token = if request.source == "modelscope" {
-            None
-        } else {
-            token
-        };
         return Ok(Wanted {
-            hub: Hub::new(Source::HuggingFace, hf_token),
+            hub: Hub::of(None, token),
             root,
             folders: Vec::new(),
             files: Vec::new(),
@@ -114,18 +116,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             reuse_engine,
         });
     }
-    let hub = match Source::parse(&request.source) {
-        Some(source) => Hub::new(source, token),
-        // Hugging Face when it answers from here, else ModelScope.
-        None => {
-            let first = Hub::new(Source::HuggingFace, token.clone());
-            if first.reachable() {
-                first
-            } else {
-                Hub::new(Source::ModelScope, token)
-            }
-        }
-    };
+    let hub = Hub::of(None, token);
     let plan = acemusic::plan::recommend(&acemusic::hardware::detect());
     let runtime = plan.as_ref().map_or(Runtime::Vllm, |plan| plan.runtime);
     let precision = request
@@ -164,9 +155,9 @@ pub fn failure(error: &anyhow::Error) -> Value {
             message.push('\n');
         }
         message.push_str(&format!("({})", command.status));
-        return json!({"kind": "setup", "source": null, "message": message});
+        return json!({"kind": "setup", "hub": null, "message": message});
     }
-    let (kind, endpoint) = if let Some(refused) = error.downcast_ref::<fetch::Refused>() {
+    let (kind, hub) = if let Some(refused) = error.downcast_ref::<fetch::Refused>() {
         let kind = if refused.token {
             "forbidden"
         } else {
@@ -178,15 +169,9 @@ pub fn failure(error: &anyhow::Error) -> Value {
     } else {
         ("other", None)
     };
-    // Which hub answered so: with "auto" the page does not know which one was asked.
-    let source = endpoint.map(|endpoint| {
-        if endpoint.contains("modelscope") {
-            Source::ModelScope
-        } else {
-            Source::HuggingFace
-        }
-    });
-    json!({"kind": kind, "source": source, "message": format!("{error:#}")})
+    // Which hub answered so: the page does not know which one was asked.
+    let hub = hub.map(|endpoint| mirrors::host(endpoint));
+    json!({"kind": kind, "hub": hub, "message": format!("{error:#}")})
 }
 
 /// Keep a failed command's output beside service.log, so it can still be sent after the
@@ -313,7 +298,7 @@ pub fn offer(request: &Request) -> Result<Value> {
         configure |= pending;
     }
     Ok(json!({
-        "source": wanted.hub.source,
+        "source": mirrors::choice().name(),
         "repository": wanted.hub.repository,
         "path": wanted.root,
         "folders": missing,
@@ -400,12 +385,7 @@ impl Downloads {
                             &mut progress,
                         )?;
                     }
-                    // A token entered for ModelScope is never sent to Hugging Face.
-                    let token = if wanted.hub.source == Source::HuggingFace {
-                        wanted.hub.token.clone()
-                    } else {
-                        None
-                    };
+                    let token = wanted.hub.token.clone();
                     for model in &wanted.audio {
                         model.install(token.clone(), &downloads.cancel, &mut progress)?;
                     }
