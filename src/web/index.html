@@ -602,7 +602,9 @@
         <div class="set-group">
           <label class="set-row"><span data-i18n="meta.language">语言</span><select id="language" aria-label="Language" data-i18n-attr="aria-label:meta.language"></select></label>
           <label class="set-row switch"><span data-i18n="settings.reduce_motion">减少动画并关闭平滑滚动</span><input type="checkbox" role="switch" id="reduce-motion"></label>
-          <div id="desktop-settings" hidden><label class="set-row switch"><span><span data-i18n="settings.close_to_tray">关闭时最小化到托盘</span><small data-i18n="settings.close_to_tray.hint">关闭窗口后程序和服务继续在后台运行，点托盘图标重新打开。</small></span><input type="checkbox" role="switch" id="close-to-tray"></label></div>
+          <div id="desktop-settings" hidden><label class="set-row"><span><span data-i18n="settings.minimized">最小化或关闭窗口后显示</span><small data-i18n="settings.minimized.hint">程序继续在后台运行。双击回到窗口，右键可以隐藏或完全退出。</small></span><select id="minimized-look"><option value="pet" data-i18n="mini.pet">桌宠</option><option value="player" data-i18n="mini.player">迷你播放器</option><option value="none" data-i18n="settings.minimized.none">不显示</option></select></label>
+            <div class="set-row"><span class="pet-now"><button type="button" id="pet-open" data-i18n-attr="aria-label:pet.card;title:pet.card"><img id="pet-picture" alt=""></button><span><span id="pet-title"></span><small id="pet-about"></small></span></span><button type="button" id="pet-again" hidden></button></div>
+            <div class="set-row"><span><span data-i18n="settings.quit">完全退出</span><small data-i18n="settings.quit.hint">关闭窗口，停止后端服务，并结束所有模型进程、释放内存。</small></span><button type="button" id="quit-all" class="danger" data-i18n="settings.quit.do">退出</button></div></div>
         </div>
       </div>
       <div class="settings-pane" id="settings-models" role="tabpanel" hidden>
@@ -832,6 +834,7 @@
       <button type="button" id="save-directories" class="primary" data-i18n="settings.save">保存并重启服务</button>
     </div>
   </dialog>
+  <dialog id="pet-dialog" data-i18n-attr="aria-label:pet.card"><div id="pet-card"></div><button type="button" id="pet-close" data-i18n="project.close"></button></dialog>
   <dialog id="lora-dialog" aria-labelledby="lora-title">
     <form id="lora-form">
       <div class="section-head">
@@ -1225,6 +1228,7 @@
           <span id="volume-value" class="figures" aria-hidden="true"></span>
         </div>
       </div>
+      <button id="bar-mini" type="button" class="rate" hidden data-i18n-attr="aria-label:mini.player;title:mini.player"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><rect x="12" y="14" width="10" height="6" rx="1.500" fill="currentColor"/></svg></button>
       <button id="bar-like" type="button" class="rate" disabled data-i18n-attr="aria-label:song.like;title:song.like"></button>
       <button id="bar-dislike" type="button" class="rate" disabled data-i18n-attr="aria-label:song.dislike;title:song.dislike"></button>
       <button id="back-audio" class="rate" disabled data-i18n-attr="aria-label:now.back;title:now.back"></button>

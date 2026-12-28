@@ -53,21 +53,24 @@ fn read<R: Runtime>(app: &AppHandle<R>) -> Option<Saved> {
     serde_json::from_slice(&std::fs::read(path(app)?).ok()?).ok()
 }
 
+/// A display without the menu bar, the Dock and the taskbar, in logical units.
+pub fn area(monitor: &tauri::Monitor) -> Area {
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let at = area.position.to_logical::<f64>(scale);
+    let size = area.size.to_logical::<f64>(scale);
+    (at.x, at.y, size.width, size.height)
+}
+
+/// The connected displays.
+pub fn displays<R: Runtime>(app: &AppHandle<R>) -> Vec<Area> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    monitors.iter().map(area).collect()
+}
+
 /// The saved frame, if it still fits on a connected display.
 pub fn load<R: Runtime>(app: &AppHandle<R>) -> Option<Saved> {
-    let displays: Vec<Area> = app
-        .available_monitors()
-        .ok()?
-        .iter()
-        .map(|m| {
-            let scale = m.scale_factor();
-            let area = m.work_area();
-            let at = area.position.to_logical::<f64>(scale);
-            let size = area.size.to_logical::<f64>(scale);
-            (at.x, at.y, size.width, size.height)
-        })
-        .collect();
-    read(app)?.placed(&displays)
+    read(app)?.placed(&displays(app))
 }
 
 /// The last frame seen while the window was on screen. Quitting can destroy the window

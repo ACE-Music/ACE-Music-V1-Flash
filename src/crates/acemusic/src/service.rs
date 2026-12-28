@@ -484,7 +484,12 @@ impl Service {
                     );
                 }
             }
-            info = self.startup_info()?;
+            info = match self.startup_info() {
+                // The service takes its port first and answers once its model process has
+                // started, which can take longer than one request waits on a slow computer.
+                Err(_) if info.is_none() && child.is_some() => None,
+                answer => answer?,
+            };
             if info.is_none() && child.is_none() {
                 bail!("The service exited while waiting for model readiness");
             }

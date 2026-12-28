@@ -416,6 +416,11 @@ impl Launcher {
         self.stop()
     }
 
+    /// End a service that did not answer `stop`, with its model processes. The person was asked.
+    pub fn end(&self) -> Result<()> {
+        acemusic::address::announced_pid().map_or(Ok(()), acemusic::address::end_service)
+    }
+
     pub fn stop(&self) -> Result<()> {
         // The CLI owns graceful shutdown, its timeout and worker cleanup.
         // Do not kill a process by PID or stop a song instead of the service.

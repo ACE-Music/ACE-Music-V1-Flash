@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 102] = [
+const STATIC_PATHS: [&str; 109] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -64,6 +64,13 @@ const STATIC_PATHS: [&str; 102] = [
     "/song-options.js",
     "/visuals-make.js",
     "/make-video.html",
+    "/mini.html",
+    "/mini.css",
+    "/mini.js",
+    "/desktop-mini.js",
+    "/pets.js",
+    "/pets.css",
+    "/pet-card.css",
     "/visuals-edit.js",
     "/visuals-media.js",
     "/visuals-timeline.js",
@@ -228,6 +235,34 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals-make.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-make.js"),
+        ),
+        "/mini.html" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../../../../web/mini.html"),
+        ),
+        "/mini.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/mini.css"),
+        ),
+        "/mini.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/mini.js"),
+        ),
+        "/desktop-mini.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/desktop-mini.js"),
+        ),
+        "/pets.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/pets.js"),
+        ),
+        "/pets.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/pets.css"),
+        ),
+        "/pet-card.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/pet-card.css"),
         ),
         "/make-video.html" => (
             "text/html; charset=utf-8",

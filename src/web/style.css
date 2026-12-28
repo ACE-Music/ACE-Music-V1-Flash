@@ -723,7 +723,7 @@ body.score-expanded { overflow:hidden }
 .set-group,#update-settings { border-radius:var(--r-card); background:var(--raised); overflow:hidden }
 .settings-body #update-settings { gap:0 }
 .settings-body .set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:50px; padding:9px 16px; color:var(--text); font-size:14px; text-decoration:none }
-.set-group > :not([hidden]) ~ *,#update-settings > * + * { border-top:1px solid #333 }
+.set-group > :not([hidden]) ~ *,#update-settings > * + *,#desktop-settings > * + * { border-top:1px solid #333 }
 .set-row > :first-child { min-width:0 }
 .set-row > :last-child:not(:first-child) { flex:none }
 .set-row small { display:block; color:var(--dim); font-size:12.5px }
@@ -733,6 +733,7 @@ body.score-expanded { overflow:hidden }
 .set-row .chevron { transform:rotate(-45deg); color:var(--dim) }
 [dir=rtl] .set-row .chevron { transform:rotate(135deg) }
 a.set-row:hover { background:var(--hover) }
+.settings-body .set-row > select { width:auto; field-sizing:content; height:var(--h-tool); background-color:var(--hover); font-size:13px }
 .set-row #language { background-color:var(--hover) }
 #profile-row:has(#profile-open[hidden]) { display:none }
 #update-settings .update-check { margin:0; padding:11px 16px }
@@ -771,6 +772,15 @@ a.set-row:hover { background:var(--hover) }
 #report-note:empty { display:none }
 #report-details { font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
 .dialog-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px }
+.pet-now { display:flex; align-items:center; gap:14px }
+#pet-open { flex:none; width:88px; height:98px; margin:-4px 0; padding:0; border:0; background:none; border-radius:14px }
+#pet-open:not(:disabled):hover { background:var(--hover,rgb(127 127 127 / .12)) }
+#pet-open:disabled { opacity:1; cursor:default }
+#pet-picture { display:block; width:88px; height:98px }
+#pet-title { font-weight:600 }
+#pet-dialog { padding:18px; border:0; background:none; overflow:visible; text-align:center }
+#pet-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#pet-close { margin-top:14px }
 #song-picker-list { height:min(420px,56dvh); margin:12px 0 0; padding:0; overflow:auto; list-style:none }
 #song-picker-list li { color:var(--dim) }
 #song-picker-list button { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:12px; width:100%; height:auto; padding:7px 8px; border-radius:var(--r-field); background:transparent; text-align:start }
