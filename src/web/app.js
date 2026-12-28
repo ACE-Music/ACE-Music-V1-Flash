@@ -4435,10 +4435,23 @@ $("song-project").onclick=()=>{ if(active) chooseProject(active); };
 async function openStudioFromAddress() {
   const [,project]=/^#project=([0-9a-f]{32})$/.exec(location.hash)||[];
   if(project) { if(projects?.id!==project||!projects.project) await openProject(project); return; }
-  const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(location.hash)||[];
+  const hash=location.hash;
+  const [,page,id]=/^#(studio|video)=([0-9a-f]{32})$/.exec(hash)||[];
   if(!id) return;
+  let response;
+  try { response=await api(`/api/sessions/${id}`); }
+  catch(e) {
+    if(e.status!==404) return error(e.message);
+    // The song may have been deleted since this link was saved.
+    if(fault===e.message) fault="";
+    if(location.hash!==hash) return;
+    const url=new URL(location.href);
+    url.hash="";
+    window.history.replaceState(window.history.state,"",url);
+    return songGone(id);
+  }
   try {
-    const song=await (await api(`/api/sessions/${id}`)).json();
+    const song=await response.json();
     if(page==="studio") await openStems(song);
     else if(!visuals?.shows(id)) await openVisuals(song);
   } catch(e) { error(e.message); }
