@@ -33,10 +33,13 @@ const modelLicenses = (() => {
     return links;
   }
 
-  // The engine that draws pictures, and each chosen model's own page.
-  function pictures(cards) {
-    return [link('stable-diffusion.cpp · MIT', 'https://github.com/leejet/stable-diffusion.cpp/blob/master/LICENSE'),
-      ...cards.map(card => link(`${card.name} · ${card.license}`, card.page))];
+  // The engine that draws pictures or writes lyrics, and each chosen model's own page.
+  const engines = {
+    pictures: ['stable-diffusion.cpp · MIT', 'https://github.com/leejet/stable-diffusion.cpp/blob/master/LICENSE'],
+    writers: ['llama.cpp · MIT', 'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE'],
+  };
+  function beside(name, cards) {
+    return [link(...engines[name]), ...cards.map(card => link(`${card.name} · ${card.license}`, card.page))];
   }
 
   function running(info, title) {
@@ -48,5 +51,5 @@ const modelLicenses = (() => {
     if (info.step_vae === 'scragvae') links.push(link('ScragVAE', 'https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE'));
     return links;
   }
-  return { audio, pictures, running };
+  return { audio, beside, running };
 })();

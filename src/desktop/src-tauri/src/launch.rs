@@ -486,6 +486,7 @@ pub fn onboarding(running: bool) -> Value {
         "audio_models": crate::audio_models::cards(),
         "rankings_date": crate::audio_catalog::rankings_date(),
         "pictures": acemusic::pictures::cards(),
+        "writers": acemusic::llama::cards(),
         "audio_pin": acemusic::audio_install::PIN,
         "saved_engine": crate::audio_models::saved_engine(&settings),
         "hardware": hardware,

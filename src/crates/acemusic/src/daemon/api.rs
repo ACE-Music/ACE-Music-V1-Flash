@@ -186,6 +186,7 @@ async fn shutdown(app: Arc<App>) {
     // Process termination can wait for active inference; keep it off Tokio's IO threads.
     let _ = tokio::task::spawn_blocking(move || {
         app.pictures.stop();
+        app.writer.stop();
         app.encoder.stop();
         app.engine().shutdown();
     })
@@ -500,7 +501,7 @@ fn dispatch(
             }
             if app.info.lock().unwrap()["readiness"] == "cold" {
                 app.info.lock().unwrap()["readiness"] = json!("warming");
-                app.pictures.make_way();
+                app.make_way();
                 if let Err(error) = app.engine().call("wake", json!({})) {
                     app.info.lock().unwrap()["readiness"] = json!("failed");
                     return Err(error);
@@ -941,7 +942,7 @@ fn dispatch(
                 bail!("This service cannot change the model precision");
             }
             app.info.lock().unwrap()["readiness"] = json!("warming");
-            app.pictures.make_way();
+            app.make_way();
             // 202: the reload is accepted at once; /api/info reports readiness as it changes.
             let reloading = app.clone();
             std::thread::spawn(move || {
@@ -1252,6 +1253,7 @@ fn session_route(
                 {
                     bail!("Install SheetSage2 first");
                 }
+                app.writer.make_way();
                 let _held = app.pictures.hold();
                 let result = app.engine().call(
                     "score",

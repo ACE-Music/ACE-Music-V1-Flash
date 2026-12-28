@@ -211,7 +211,8 @@ class NativeService(unittest.TestCase):
         self.env["OLLAMA_HOST"] = f"127.0.0.1:{ollama.server_port}"
         self.start()
         address = f"http://127.0.0.1:{ollama.server_port}"
-        found = self.call("/api/language")["servers"][0]
+        servers = self.call("/api/language")["servers"]
+        found = next(one for one in servers if one["address"] == address)
         self.assertEqual([model["id"] for model in found["models"]], ["small"])  # nothing that runs elsewhere
         chosen = self.call("/api/language", {"server": address, "model": "small"})["chosen"]
         self.assertEqual(chosen["model"], "small")
@@ -255,6 +256,80 @@ class NativeService(unittest.TestCase):
         self.assertEqual(self.call("/api/assistant", {"place": project, "clear": True})["messages"], [])
         with self.assertRaises(urllib.error.HTTPError):
             self.call("/api/assistant?place=../secrets")
+
+    def write(self, text, **more):
+        self.call("/api/assistant", {"place": "write", "text": text, **more})
+        self.wait(lambda: self.call("/api/assistant?place=write")["state"] == "", timeout=20)
+        return self.call("/api/assistant?place=write")
+
+    def test_the_writing_engine_runs_a_downloaded_model_and_ends_with_the_service(self):
+        catalog = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text())
+        weights = self.root / "models" / "llama.cpp"
+        weights.mkdir(parents=True)
+        file = catalog["models"]["qwen3.5-9b"]["files"][0]
+        with (weights / file["path"].rsplit("/", 1)[-1]).open("wb") as weight:
+            weight.truncate(file["size"])  # a hole: only its length is looked at
+        engine, started = self.root / "llama-server", self.root / "llama.jsonl"
+        engine.write_text(f"""#!{sys.executable}
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+def note(**what):
+    with open({str(started)!r}, "a") as log:
+        log.write(json.dumps(what) + "\\n")
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{{"status": "ok"}}')
+    def do_POST(self):
+        allowed = self.headers["Authorization"] == "Bearer " + os.environ["LLAMA_API_KEY"]
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        note(asked=asked)
+        self.send_response(200 if allowed else 401); self.end_headers()
+        for part in ("Folk, 90 BPM.", "\\n---\\n[Verse]\\nSnow"):
+            self.wfile.write(b"data: " + json.dumps(dict(choices=[dict(delta=dict(content=part))])).encode() + b"\\n\\n")
+        self.wfile.write(b"data: [DONE]\\n\\n")
+note(pid=os.getpid(), args=sys.argv[1:], setting=os.environ.get("LLAMA_ARG_CTX_SIZE"))
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
+""")
+        engine.chmod(0o755)
+        self.stop()
+        # Nothing of another program: neither its servers nor its settings.
+        self.env.update(ACEMUSIC_LLAMA_SERVER=str(engine), LLAMA_ARG_CTX_SIZE="1", OLLAMA_HOST="127.0.0.1:9")
+        self.start("--models", str(self.root / "models"))
+        language = self.call("/api/language")
+        self.assertEqual(language["chosen"]["model"], "qwen3.5-9b")
+        here = [name for name, card in language["library"]["models"].items() if card["here"]]
+        self.assertEqual(here, ["qwen3.5-9b"])
+        self.assertFalse(started.exists())  # not before there is something to write
+        said = self.write("a song about snow")
+        self.assertIsNone(said["error"])
+        self.assertEqual(said["messages"][-1]["text"], "Folk, 90 BPM.\n---\n[Verse]\nSnow")
+        self.write("warmer", want="caption", caption="Folk")
+        notes = [json.loads(line) for line in started.read_text().splitlines()]
+        self.assertEqual(["pid" in note for note in notes], [True, False, False])  # one start for both
+        self.assertIsNone(notes[0]["setting"])
+        self.assertNotIn("0.0.0.0", notes[0]["args"])
+        self.stop()
+
+        def ended():
+            try:
+                os.kill(notes[0]["pid"], 0)
+            except ProcessLookupError:
+                return True
+            return False
+
+        self.wait(ended)
+
+    def test_ace_step_writes_the_words_of_its_own_songs(self):
+        self.stop()
+        self.env.update(FAKE_MODEL="ace-step-1.5", OLLAMA_HOST="127.0.0.1:9")
+        self.start()
+        chosen = self.call("/api/language")["chosen"]
+        self.assertEqual((chosen["model"], chosen["edits"], chosen["tools"]), ("ace-step-1.5", False, False))
+        said = self.write("夏天的末班车", locale="zh")
+        self.assertEqual(said["messages"][-1]["text"], "About 夏天的末班车, zh.\n---\n[Verse]\nWritten")
+        said = self.write("shorter", want="lyrics", lyrics="[Verse]\nMine")
+        self.assertIn("cannot change them", said["error"])
 
     def test_logs_are_read_and_exported_without_personal_facts(self):
         self.assertFalse(self.call("/api/logs")["available"])  # its log goes to this terminal

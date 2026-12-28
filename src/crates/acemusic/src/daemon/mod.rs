@@ -20,6 +20,7 @@ mod project_make;
 mod project_pace;
 mod projects;
 mod proxy;
+mod song_words;
 mod stage;
 mod stems;
 mod store;
@@ -27,6 +28,7 @@ mod visuals;
 mod web_files;
 #[cfg(windows)]
 mod windows_job;
+mod writer;
 
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
@@ -81,6 +83,7 @@ pub struct App {
     separations: stems::Running,
     pictures: pictures::Pictures,
     local_ai: local_ai::LocalAi,
+    writer: writer::Writer,
     encoder: encoder::Encoder,
 }
 
@@ -88,6 +91,13 @@ impl App {
     /// The editor's projects, beside the songs.
     fn projects(&self) -> PathBuf {
         self.root.with_file_name("projects")
+    }
+
+    /// Free the graphics card for work that comes first: a picture being drawn stops until
+    /// later, and the language model goes unless it is writing.
+    fn make_way(&self) {
+        self.pictures.make_way();
+        self.writer.make_way();
     }
 
     fn engine(&self) -> &Engine {
@@ -387,7 +397,7 @@ impl App {
         drop(store);
         *self.assigned_jobs.lock().unwrap() = group.iter().map(|job| job.id.clone()).collect();
         self.assigned.store(true, Ordering::Release);
-        self.pictures.make_way();
+        self.make_way();
         let specs: Vec<_> = group
             .iter()
             .map(|job| {
@@ -1255,6 +1265,7 @@ fn serve_once(
         separations: stems::Running::default(),
         pictures: pictures::Pictures::default(),
         local_ai: local_ai::LocalAi::new(port),
+        writer: writer::Writer::default(),
         encoder: encoder::Encoder::default(),
     });
     let mut arguments = vec![

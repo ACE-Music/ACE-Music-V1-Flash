@@ -152,7 +152,7 @@ fn setup_target(url: &tauri::Url) -> String {
     if let Some(task) = choices.get("task")
         && matches!(
             task.as_str(),
-            "music" | "tts" | "sfx" | "studio" | "picture" | "clip"
+            "music" | "tts" | "sfx" | "studio" | "picture" | "clip" | "write"
         )
     {
         return format!("?task={task}#models");
@@ -278,6 +278,8 @@ fn inspect_models(
             .map(|video| acemusic::pictures::installed(root, video))
             .concat()
     );
+    result["writers"] = serde_json::json!(acemusic::llama::installed(root));
+    result["writer_engine_ready"] = serde_json::json!(acemusic::llama::engine().is_some());
     result["picture_engine_ready"] = serde_json::json!(acemusic::pictures::engine().is_some());
     result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
     Ok(result)
@@ -658,7 +660,7 @@ mod tests {
                     .unwrap(),
             )
         };
-        for task in ["music", "tts", "sfx", "studio", "picture", "clip"] {
+        for task in ["music", "tts", "sfx", "studio", "picture", "clip", "write"] {
             assert_eq!(
                 target(&format!("?task={task}")),
                 format!("?task={task}#models")

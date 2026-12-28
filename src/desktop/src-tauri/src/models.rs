@@ -33,6 +33,9 @@ pub struct Request {
     /// Picture models that sd.cpp draws with.
     #[serde(default)]
     pub pictures: Vec<String>,
+    /// Language models that llama.cpp writes lyrics with.
+    #[serde(default)]
+    pub writers: Vec<String>,
     #[serde(default)]
     pub step10: bool,
     pub step_lm: Option<String>,
@@ -49,6 +52,7 @@ struct Wanted {
     audio: Vec<audio::Model>,
     packages: Vec<crate::audio_catalog::Selection>,
     pictures: Selection,
+    writers: Vec<String>,
     reuse_engine: bool,
 }
 
@@ -80,6 +84,8 @@ fn wanted(request: &Request) -> Result<Wanted> {
     let packages = crate::audio_catalog::select(&root, &request.audiocpp)?;
     let audio = audio::select(&root, &request.audiocpp)?;
     let pictures = Selection::new(&request.pictures)?;
+    let writers = request.writers.clone();
+    acemusic::llama::check(&writers)?;
     let reuse_engine = !request.audiocpp.is_empty()
         && audio::saved_engine(&acemusic::settings::read()).is_some_and(|(id, _)| {
             request
@@ -104,6 +110,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             audio,
             packages,
             pictures,
+            writers,
             reuse_engine,
         });
     }
@@ -140,6 +147,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         audio,
         packages,
         pictures,
+        writers,
         reuse_engine,
     })
 }
@@ -263,6 +271,22 @@ pub fn offer(request: &Request) -> Result<Value> {
         picture_bytes += total;
         remaining += left;
     }
+    let mut writer_bytes = 0;
+    if !wanted.writers.is_empty() {
+        writer_bytes = acemusic::llama::engine_bytes()?;
+        remaining += writer_bytes;
+        if writer_bytes > 0 {
+            missing.push("llama.cpp");
+        }
+    }
+    for id in &wanted.writers {
+        let model = acemusic::llama::model(id)?;
+        if !model.present(&wanted.root) {
+            missing.push(id);
+        }
+        writer_bytes += model.size();
+        remaining += model.remaining(&wanted.root);
+    }
     let mut unknown_size = false;
     let previews = wanted
         .audio
@@ -295,7 +319,7 @@ pub fn offer(request: &Request) -> Result<Value> {
         "folders": missing,
         "unknown_size": unknown_size,
         "needs_install": configure || wanted.extra.needs_install(&wanted.root),
-        "bytes": audio_bytes + picture_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
+        "bytes": audio_bytes + picture_bytes + writer_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
         "remaining_bytes": remaining,
     }))
 }
@@ -396,6 +420,17 @@ impl Downloads {
                         if let Some(id) = wanted.pictures.preferred(saved[key].as_str(), video) {
                             acemusic::settings::merge(&json!({key: id}))?;
                         }
+                    }
+                    for id in &wanted.writers {
+                        acemusic::llama::install(
+                            id,
+                            &wanted.root,
+                            &downloads.cancel,
+                            &mut progress,
+                        )?;
+                    }
+                    if let Some(id) = acemusic::llama::preferred(&wanted.writers) {
+                        acemusic::language::remember(acemusic::language::OWN, id)?;
                     }
                     if wanted.audio.iter().any(|model| model.sings())
                         || wanted.packages.iter().any(|package| package.sings())
@@ -546,6 +581,35 @@ mod tests {
     }
 
     #[test]
+    fn writing_models_are_offered_with_their_engine_and_without_music_models() {
+        let folder = tempfile::tempdir().unwrap();
+        let request = |writers: &[&str]| -> Request {
+            serde_json::from_value(json!({
+                "path": folder.path(), "source": "auto", "addons_only": true,
+                "sheetsage2": false, "writers": writers,
+            }))
+            .unwrap()
+        };
+        assert!(offer(&request(&["another"])).is_err());
+        let result = offer(&request(&["qwen3.5-4b"]));
+        if let Some(reason) = acemusic::llama::unsupported() {
+            assert_eq!(result.unwrap_err().to_string(), reason);
+            return;
+        }
+        let offered = result.unwrap();
+        let engine = acemusic::llama::engine_bytes().unwrap();
+        let expected = if engine > 0 {
+            json!(["llama.cpp", "qwen3.5-4b"])
+        } else {
+            json!(["qwen3.5-4b"])
+        };
+        assert_eq!(offered["folders"], expected);
+        assert_eq!(offered["bytes"], offered["remaining_bytes"]);
+        let model = acemusic::llama::model("qwen3.5-4b").unwrap();
+        assert_eq!(offered["bytes"], engine + model.size());
+    }
+
+    #[test]
     #[ignore = "requires a thin macOS bundle and an empty temporary HOME"]
     fn thin_bundle_installs_only_for_generation() {
         let home = PathBuf::from(std::env::var_os("ACEMUSIC_TRIAL_ROOT").unwrap());
@@ -642,6 +706,7 @@ mod tests {
             yue2: true,
             audiocpp: vec![],
             pictures: vec![],
+            writers: vec![],
             step10: false,
             step_lm: None,
             step_dit: None,

@@ -2,8 +2,15 @@
 //! works with the same tools as the assistants outside (`acemusic mcp`). Each project has its own
 //! conversation, the page beside it another, and one more place writes the song form. They last as
 //! long as the service.
-use super::{App, film_tools};
-use acemusic::language::{self, Message, Model, Piece};
+use super::{
+    App, film_tools,
+    pictures::models_root,
+    song_words::{Language, Request, Want},
+};
+use acemusic::{
+    language::{self, Message, Model, Piece},
+    llama,
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -32,12 +39,6 @@ Do what the user asks and nothing else. When something small is unclear, choose 
 Answer in the user's language, in one to three short sentences without headings, tables or ids.";
 const MUSIC: &str = "Songs: write the description yourself in English (style, instruments, mood, voice, tempo in BPM) and the lyrics in the language the user wants, each section under a tag on its own line such as [Verse], [Chorus] or [Bridge]. Leave lyrics out only for an instrumental. A finished song appears in the library by itself.";
 const FILM: &str = "You are in the editor, with one project open. Its tools change that project at once and the user sees it. Times are seconds. Use the clip and track ids of the project below exactly. To make a clip longer or shorter, trim it. When the steps of a request do not depend on each other, call their tools together. To take a change back use undo_project_change.";
-const WRITER: &str = "You write songs. From the user's idea write a description for a music model and the lyrics.\n\
-The description is always in English, whatever language the idea and the lyrics are in, one to three sentences: genre, mood, main instruments, voice, tempo in BPM. Never name a real artist.\n\
-The lyrics are in the language the user asks for, or else in the language of the idea. Every section begins with a tag on its own line, such as [Verse], [Chorus], [Bridge] or [Outro]. Write singable lines of similar length, concrete pictures instead of phrases, and a chorus that returns. Two verses, a chorus after each, and a bridge are usual. No chords, no notes, no explanations.\n\
-When a description or lyrics are there already and the user asks for a change, change only that and repeat the rest word for word.\n\
-Answer with nothing but the description, then a line with only ---, then the lyrics. For an instrumental there is nothing after the line.";
-
 #[derive(Default)]
 struct Talk {
     /// What the model is given, without the instructions.
@@ -62,7 +63,6 @@ struct Pull {
     done: u64,
     total: u64,
     running: bool,
-    stop: bool,
     error: Option<String>,
 }
 
@@ -70,6 +70,7 @@ pub(super) struct LocalAi {
     port: u16,
     talks: Mutex<HashMap<String, Talk>>,
     pull: Mutex<Pull>,
+    cancel: Mutex<Arc<AtomicBool>>,
 }
 
 impl LocalAi {
@@ -78,6 +79,7 @@ impl LocalAi {
             port,
             talks: Mutex::default(),
             pull: Mutex::default(),
+            cancel: Mutex::default(),
         }
     }
 
@@ -93,34 +95,64 @@ fn own_address(saved: &Value) -> Option<&str> {
     saved["language"]["address"].as_str()
 }
 
-/// `GET /api/language`: the programs that answer, their models, the chosen one and a download.
+/// The models downloaded in Setup or Settings, the recommended one first.
+fn own_models(app: &App) -> Vec<Model> {
+    if llama::engine().is_none() {
+        return Vec::new();
+    }
+    let Ok(root) = models_root(app) else {
+        return Vec::new();
+    };
+    llama::installed(&root)
+        .into_iter()
+        .filter_map(|id| Some((id, llama::model(id).ok()?)))
+        .map(|(id, model)| Model::own(id, model.name(), model.size()))
+        .collect()
+}
+
+/// ACE-Step 1.5 while it is loaded: it was also trained to write the words of its songs.
+fn song_model(app: &App) -> Option<Model> {
+    let info = app.info.lock().unwrap();
+    (info["readiness"] == "ready" && info["model"] == "ace-step-1.5")
+        .then(|| Model::of_songs("ace-step-1.5", "ACE-Step 1.5"))
+}
+
+/// Every model that can write now.
+fn everything(app: &App, saved: &Value) -> Vec<(language::Server, Option<Vec<Model>>)> {
+    language::all(own_models(app), song_model(app), own_address(saved))
+}
+
+/// `GET /api/language`: the programs that answer, their models, the chosen one, what can be
+/// downloaded, and a download.
 pub(super) fn models(app: &App) -> Value {
     let saved = acemusic::settings::read();
-    let found = language::all(own_address(&saved));
+    let found = everything(app, &saved);
     let chosen = language::choose(&found, &saved["language"]);
+    let mut library = llama::cards();
+    for (id, card) in library["models"].as_object_mut().into_iter().flatten() {
+        card["here"] = json!(
+            found[0]
+                .1
+                .as_ref()
+                .is_some_and(|own| own.iter().any(|one| one.id == *id))
+        );
+    }
     let pull = app.local_ai.pull.lock().unwrap();
-    let ollama = found.first().and_then(|(_, models)| models.as_ref());
     json!({
         "servers": found.iter().map(|(server, models)| server.shown(models.as_deref())).collect::<Vec<_>>(),
-        "chosen": chosen.map(|one| json!({"server": one.server, "model": one.id, "tools": one.tools})),
+        "chosen": chosen.map(|one| json!({"server": one.server, "model": one.id, "name": one.title(), "tools": one.tools, "edits": one.edits()})),
         "address": own_address(&saved),
-        "suggested": language::SUGGESTED.iter().map(|(id, size)| json!({"id": id, "size": size,
-            "here": ollama.is_some_and(|list| list.iter().any(|one| one.id == *id))})).collect::<Vec<_>>(),
+        "library": library,
         "pull": (!pull.model.is_empty()).then(|| json!({"model": pull.model, "done": pull.done,
             "total": pull.total, "running": pull.running, "error": pull.error})),
     })
 }
 
-/// `POST /api/language`: choose a model, enter an address, or download with Ollama.
+/// `POST /api/language`: choose a model, enter an address, or download a model.
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
-    let mut saved = acemusic::settings::read()["language"].clone();
-    if !saved.is_object() {
-        saved = json!({});
-    }
+    let mut saved = language::saved_choice();
     if let (Some(server), Some(model)) = (data["server"].as_str(), data["model"].as_str()) {
-        saved["server"] = json!(server);
-        saved["model"] = json!(model);
-        acemusic::settings::merge(&json!({"language": saved}))?;
+        language::remember(server, model)?;
     } else if let Some(typed) = data["address"].as_str() {
         if typed.trim().is_empty() {
             saved.as_object_mut().unwrap().remove("address");
@@ -136,34 +168,42 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
         }
         acemusic::settings::merge(&json!({"language": saved}))?;
     } else if let Some(model) = data["pull"].as_str() {
-        ensure!(
-            language::SUGGESTED.iter().any(|(id, _)| *id == model),
-            "Unknown model: {model}"
-        );
-        let mut pull = app.local_ai.pull.lock().unwrap();
-        ensure!(!pull.running, "Another model is being downloaded");
-        *pull = Pull {
-            model: model.into(),
-            running: true,
-            ..Pull::default()
-        };
-        drop(pull);
+        llama::check(&[model.to_owned()])?;
+        let root = models_root(app)?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut pull = app.local_ai.pull.lock().unwrap();
+            ensure!(!pull.running, "Another model is being downloaded");
+            *pull = Pull {
+                model: model.into(),
+                running: true,
+                ..Pull::default()
+            };
+            *app.local_ai.cancel.lock().unwrap() = cancel.clone();
+        }
         let (app, model) = (app.clone(), model.to_owned());
         thread::spawn(move || {
-            let done = language::pull(&model, |done, total| {
+            let done = llama::install(&model, &root, &cancel, &mut |step| {
                 let mut pull = app.local_ai.pull.lock().unwrap();
-                (pull.done, pull.total) = (done, total);
-                !pull.stop && !app.closing.load(Ordering::Acquire)
-            });
+                (pull.done, pull.total) = (step.bytes_done, step.bytes);
+            })
+            // Who downloads a model wants to use it.
+            .and_then(|()| Ok(language::remember(language::OWN, &model)?));
             let mut pull = app.local_ai.pull.lock().unwrap();
-            pull.running = false;
             match done {
-                Ok(_) => *pull = Pull::default(),
-                Err(error) => pull.error = Some(format!("{error:#}")),
+                Err(error) if !cancel.load(Ordering::Acquire) => {
+                    pull.running = false;
+                    pull.error = Some(format!("{error:#}"));
+                }
+                _ => *pull = Pull::default(),
             }
         });
     } else if data["stop"] == true {
-        app.local_ai.pull.lock().unwrap().stop = true;
+        app.local_ai
+            .cancel
+            .lock()
+            .unwrap()
+            .store(true, Ordering::Release);
     } else {
         bail!("Choose a model");
     }
@@ -217,6 +257,9 @@ pub(super) fn say(app: &Arc<App>, data: &Value) -> Result<Value> {
                 };
             }
         });
+        if place == FORM && song_model(app).is_some() {
+            app.engine().call("write_words_cancel", json!({}))?;
+        }
         return Ok(view(app, &place, None));
     }
     if let Some(agreed) = data["agree"].as_bool() {
@@ -230,8 +273,9 @@ pub(super) fn say(app: &Arc<App>, data: &Value) -> Result<Value> {
     let text = data["text"].as_str().unwrap_or_default().trim().to_owned();
     ensure!(!text.is_empty(), "Say what you want");
     ensure!(text.chars().count() <= 8_000, "This is too long");
+    Request::read(&text, data)?;
     let saved = acemusic::settings::read();
-    let model = language::choose(&language::all(own_address(&saved)), &saved["language"])
+    let model = language::choose(&everything(app, &saved), &saved["language"])
         .context("No language model was found on this computer")?;
     let stop = ai.with(&place, |talk| {
         ensure!(talk.state.is_empty(), "The assistant is still working");
@@ -365,7 +409,17 @@ impl Turn {
     fn ask(&self, messages: &[Message], tools: &[Value], think: bool) -> Result<Message> {
         self.tell(|talk| talk.state = "thinking");
         let mut thought = 0;
-        let said = language::reply(&self.model, messages, tools, think, |piece| {
+        let mut model = self.model.clone();
+        // Kept loaded until the reply is there.
+        let _using = if model.server == language::OWN {
+            let root = models_root(&self.app)?;
+            let using = self.app.writer.ready(&model.id, &root, || self.stopped())?;
+            model.server.clone_from(&using.address);
+            Some(using)
+        } else {
+            None
+        };
+        let said = language::reply(&model, messages, tools, think, |piece| {
             match piece {
                 Piece::Text(text) => self.tell(|talk| {
                     talk.state = "writing";
@@ -385,16 +439,14 @@ impl Turn {
 
     /// Fill the song form.
     fn write(&self, idea: &str, data: &Value) -> Result<()> {
-        let mut request = idea.to_owned();
-        for (name, field) in [("description", "caption"), ("lyrics", "lyrics")] {
-            if let Some(text) = data[field].as_str().filter(|text| !text.trim().is_empty()) {
-                request.push_str(&format!("\n\nThe {name} now:\n{}", short(text, 6_000)));
-            }
+        let request = Request::read(idea, data)?;
+        if self.model.server == language::SONG_MODEL {
+            return self.write_with_the_song_model(&request);
         }
         let said = self.ask(
             &[
-                Message::new("system", WRITER),
-                Message::new("user", request),
+                Message::new("system", request.rules()),
+                Message::new("user", request.message()),
             ],
             &[],
             false,
@@ -404,6 +456,40 @@ impl Turn {
             "The language model wrote nothing. Try again or choose another model"
         );
         self.tell(|talk| talk.draft = said.text);
+        Ok(())
+    }
+
+    /// ACE-Step 1.5 answers at once, not piece by piece, after the song that is being made.
+    fn write_with_the_song_model(&self, request: &Request) -> Result<()> {
+        ensure!(
+            !request.changes(),
+            "{} writes new lyrics but cannot change them. Choose a writing model for that",
+            self.model.title()
+        );
+        self.tell(|talk| talk.state = "thinking");
+        let said = self.app.engine().call(
+            "write_words",
+            json!({"idea": request.idea, "caption": request.caption, "lyrics": request.lyrics,
+                "want": match request.want {
+                    Want::Song => "song",
+                    Want::Caption => "caption",
+                    Want::Lyrics => "lyrics",
+                },
+                "instrumental": request.instrumental,
+                // Told of none it takes any language.
+                "language": request.language().map_or("en", Language::code)}),
+        )?;
+        let text = |name: &str| said[name].as_str().unwrap_or_default().to_owned();
+        self.tell(|talk| {
+            talk.draft = match request.want {
+                Want::Song => format!("{}\n---\n{}", text("caption"), text("lyrics")),
+                Want::Caption => text("caption"),
+                Want::Lyrics => text("lyrics"),
+            };
+            if said["stopped"] == true {
+                talk.draft.clear();
+            }
+        });
         Ok(())
     }
 
@@ -443,7 +529,7 @@ impl Turn {
         ensure!(
             self.model.tools,
             "{} cannot use tools. Choose another model in Settings",
-            self.model.id
+            self.model.title()
         );
         let tools = tools(!self.place.is_empty(), self.model.vision);
         let mut messages = vec![Message::new("system", self.rules(data))];
@@ -575,6 +661,7 @@ impl Turn {
             "make_song" | "draw_artwork" | "make_for_project" | "caption_project"
         ) {
             language::unload(&self.model);
+            self.app.writer.make_way();
         }
         // The library keeps songs and pictures; only films are files the user asked for.
         let passing = matches!(name, "make_song" | "draw_artwork").then(|| {

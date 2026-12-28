@@ -13,9 +13,13 @@ const LANGUAGE_NAMES = {
   "hi": "हिन्दी"
 };
 
-// Setup and the artwork picker share the editorial copy from src/tools/sdcpp/families.json.
+// Setup and the artwork picker share the editorial copy from src/tools/sdcpp/families.json; Setup also
+// shows that of src/tools/llamacpp/families.json.
 // Only translate exact matches. Unknown descriptions retain their original wording.
 const germanPictureDescriptions = {
+  "Turns an idea into a description and lyrics, and expands or changes them.": "Macht aus einer Idee eine Beschreibung und einen Songtext, erweitert oder ändert sie.",
+  "More detailed lyrics, for computers with more memory.": "Ausführlichere Songtexte, für Computer mit mehr Arbeitsspeicher.",
+  "The best lyrics in our trials. It needs a computer with a lot of memory.": "Die besten Songtexte in unseren Tests. Benötigt sehr viel Arbeitsspeicher.",
   "Four steps to a finished picture; the smallest download of the fast models.": "Vier Schritte zum Bild. Kleinster Download der schnellen Modelle.",
   "The undistilled klein: slower, with more variety between seeds.": "klein ohne Destillation. Langsamer, dafür mehr Vielfalt bei wechselndem Seed.",
   "The larger klein, still in four steps, with finer detail.": "Das größere klein mit feineren Details in nur vier Schritten.",

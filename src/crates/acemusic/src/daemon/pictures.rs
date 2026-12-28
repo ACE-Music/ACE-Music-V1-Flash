@@ -129,7 +129,7 @@ impl Pictures {
     }
 }
 
-fn models_root(app: &App) -> Result<PathBuf> {
+pub(super) fn models_root(app: &App) -> Result<PathBuf> {
     Ok(PathBuf::from(
         app.settings.lock().unwrap()["models"]
             .as_str()
@@ -1079,7 +1079,10 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
         // Free memory is read right before each start: a song may have changed it.
-        let hardware = idle(app).then(acemusic::hardware::detect);
+        let hardware = idle(app).then(|| {
+            app.writer.make_way();
+            acemusic::hardware::detect()
+        });
         let output = {
             // Checked and started under one lock: `make_way` either finds the process or
             // is called after its caller made `idle` false.
