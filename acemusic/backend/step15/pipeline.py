@@ -246,6 +246,19 @@ class StepPipeline(WholeSong):
             meta["language"] = "unknown"
         return meta
 
+    def write_words(self, request, cancelled):
+        """A description and lyrics for the song form, without a song."""
+        from .words import write_words
+
+        try:
+            if self.lm is None:
+                self.load_lm()
+            args = SimpleNamespace(backend=self.backend, seed=request["seed"])
+            return write_words(args, self.tokenizer, self.lm, self.allowed, request, cancelled)
+        finally:
+            if self.staged:
+                self.close()
+
     def sample_codes(self, session, prompt, live):
         """Sample the song's codes. When they get stuck, go back and write on, or start over.
 

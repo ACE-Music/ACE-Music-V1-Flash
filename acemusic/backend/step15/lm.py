@@ -31,15 +31,19 @@ def audio_ids(tokenizer):
     return range(first, first + CODEBOOK)
 
 
-def chat_prompt(tokenizer, caption, lyrics):
+def chat_text(tokenizer, instruction, content):
     return tokenizer.apply_chat_template(
         [
-            {"role": "system", "content": f"# Instruction\n{LM_INSTRUCTION}\n\n"},
-            {"role": "user", "content": f"# Caption\n{caption}\n\n# Lyric\n{lyrics}\n"},
+            {"role": "system", "content": f"# Instruction\n{instruction}\n\n"},
+            {"role": "user", "content": content},
         ],
         tokenize=False,
         add_generation_prompt=True,
     )
+
+
+def chat_prompt(tokenizer, caption, lyrics):
+    return chat_text(tokenizer, LM_INSTRUCTION, f"# Caption\n{caption}\n\n# Lyric\n{lyrics}\n")
 
 
 def prompt_ids(tokenizer, caption, lyrics, metadata):
@@ -83,8 +87,8 @@ def read_plan(text, given):
             return values, text[:end], key
         try:
             value = yaml.safe_load(text[end:stop])[key]
-        except yaml.YAMLError:
-            # A description may hold a colon the LM did not quote.
+        except (yaml.YAMLError, TypeError):
+            # A description may hold a colon the LM did not quote, or follow its own without a space.
             value = " ".join(body.split())
         # YAML reads the code for Norwegian as a boolean.
         value = "no" if key == "language" and value is False else value
@@ -105,7 +109,18 @@ def write_plan(args, tokenizer, model, allowed, caption, lyrics, given, cancelle
     writes the rest, including its own description of the song. A field with a value the
     release does not allow is written again. Returns the plan and the number of tokens.
     """
-    chat = chat_prompt(tokenizer, caption, lyrics) + "<think>\n"
+    chat = chat_prompt(tokenizer, caption, lyrics)
+    values, _, count = plan_text(args, tokenizer, model, allowed, chat, given, cancelled)
+    return values, count
+
+
+def plan_text(args, tokenizer, model, allowed, chat, given, cancelled, *, every=False):
+    """The plan that follows this chat: its values, its text and the number of tokens.
+
+    With ``every`` the name of a field the LM left out is written for it, as the release does.
+    Asked for new words it often goes from the tempo to the length without a description.
+    """
+    chat += "<think>\n"
     (end,) = tokenizer.encode("</think>", add_special_tokens=False)
     text, count = "", 0
     for attempt in range(PLAN_ATTEMPTS + len(given)):
@@ -113,7 +128,10 @@ def write_plan(args, tokenizer, model, allowed, caption, lyrics, given, cancelle
         while key in given:
             values, text, key = read_plan(text + plan_line(key, given[key]), given)
         if key is None:
-            return values, count
+            return values, text, count
+        if every and attempt:
+            # Its descriptions begin like this. After the name alone it often lists tags.
+            text += "caption: A" if key == "caption" else f"{key}:"
         prompt = tokenizer.encode(chat + text, add_special_tokens=False)
         # Audio codes follow the text vocabulary, so the plan cannot contain any.
         ids = sample(
@@ -133,7 +151,7 @@ def write_plan(args, tokenizer, model, allowed, caption, lyrics, given, cancelle
         text += written.rstrip("\n") + "\n" if closed else written
     values, text, key = read_plan(text, given)
     if key is None:
-        return values, count
+        return values, text, count
     raise ValueError(f"The language model did not write a usable plan ({key})")
 
 

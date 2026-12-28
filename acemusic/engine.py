@@ -250,6 +250,7 @@ class Executor:
         self.media_lock = Lock()
         # Held while a song is generated or an upload is encoded: either needs the whole device.
         self.device_lock = Lock()
+        self.words_cancelled = Event()
         self.encoder = None  # the running encoder process
         self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
         # One separation at a time, apart from exports and transcriptions.
@@ -722,6 +723,11 @@ class Executor:
             with self.separation_lock:
                 self.tool_cancelled.clear()
                 return self.separate(data)
+        if op == "write_words_cancel":
+            self.words_cancelled.set()
+            return {}
+        if op == "write_words":
+            return self.write_words(data)
         if op == "speak_cancel":
             return {"cancelled": self.cancel_speech(data["job"])}
         if op == "speak":
@@ -961,6 +967,23 @@ class Executor:
         if latent.shape != (frames, 128) or tokens.shape != (frames,):
             raise RuntimeError("The audio encoder returned another length than the song's")
         return {"latent": latent.astype(np.float32, copy=False), "tokens": tokens, "first": first, "seconds": seconds}
+
+    def write_words(self, data):
+        """A description and lyrics by the loaded ACE-Step 1.5, after the song that is being made."""
+        if not self.step_dit:
+            raise ValueError("Only ACE-Step 1.5 writes the words of a song by itself")
+        self.words_cancelled.clear()
+        stop = lambda: self.words_cancelled.is_set() or self.shutting_down.is_set()  # noqa: E731
+        with self.device_lock:
+            if self.info["readiness"] != "ready" or self.pipeline is None:
+                raise ValueError("Models are not ready")
+            started = perf_counter()
+            try:
+                written = self.pipeline.write_words(dict(data, seed=resolve_seed(data.get("seed"))), stop)
+            except InterruptedError:
+                return {"stopped": True}
+        log.info("words for a song written in {:.1f} s", perf_counter() - started)
+        return written
 
     def make_reference(self, data):
         """Encode a clip of a library song, as the voice or the style of new ones."""
@@ -1786,7 +1809,7 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
-            elif message["op"] in {"separate", "track_task", "encode", "speak", "listen", "make_reference"}:
+            elif message["op"] in {"separate", "track_task", "encode", "speak", "listen", "make_reference", "write_words"}:
                 tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",
