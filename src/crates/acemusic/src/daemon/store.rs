@@ -298,6 +298,18 @@ impl Store {
         self.order.iter().map(|id| self.get(id)).collect()
     }
 
+    /// The songs that wait for the models, in the order of the library. The scheduler looks for
+    /// them many times a second, so the rest of the library is not copied for it.
+    pub fn waiting(&self) -> Vec<Job> {
+        self.order
+            .iter()
+            .filter_map(|id| self.jobs.get(id))
+            .map(|saved| &saved.job)
+            .filter(|job| job.enqueued && job.status == "queued")
+            .cloned()
+            .collect()
+    }
+
     /// Append the event to events.jsonl, then save the service snapshot.
     /// As in Session.emit/save, these are separate file writes, not a database transaction.
     pub fn save(&mut self, job: &Job, events: Vec<Value>) -> Result<()> {
@@ -626,6 +638,31 @@ mod tests {
             engine_seq: 0,
             reserved: false,
         }
+    }
+
+    #[test]
+    fn only_the_songs_that_wait_are_handed_to_the_scheduler() {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0).unwrap();
+        let mut waiting = Vec::new();
+        for (n, status, enqueued) in [
+            (1, "complete", false),
+            (2, "queued", true),
+            (3, "queued", false),
+            (4, "running", true),
+            (5, "queued", true),
+        ] {
+            let mut one = job();
+            one.id = format!("{n:032}");
+            one.status = status.into();
+            one.enqueued = enqueued;
+            if status == "queued" && enqueued {
+                waiting.push(one.id.clone());
+            }
+            store.save(&one, Vec::new()).unwrap();
+        }
+        let found: Vec<_> = store.waiting().into_iter().map(|one| one.id).collect();
+        assert_eq!(found, waiting);
     }
 
     #[test]

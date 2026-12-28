@@ -357,13 +357,10 @@ impl App {
             return Ok(());
         }
         let mut store = self.store.lock().unwrap();
-        let mut jobs = store.jobs()?;
+        let mut jobs = store.waiting();
         // Stable sorting preserves the order of chained handoffs and of ordinary queued jobs.
         jobs.sort_by_key(|job| !job.reserved);
-        let Some(first) = jobs
-            .iter()
-            .find(|job| job.enqueued && job.status == "queued")
-        else {
+        let Some(first) = jobs.first() else {
             return Ok(());
         };
         let capacity = if first.checkpoint.is_some() || first.reserved {
@@ -372,10 +369,7 @@ impl App {
             first.capacity
         };
         let mut group = Vec::new();
-        for job in jobs
-            .iter()
-            .filter(|job| job.enqueued && job.status == "queued")
-        {
+        for job in &jobs {
             if group.len() >= capacity {
                 break;
             }
