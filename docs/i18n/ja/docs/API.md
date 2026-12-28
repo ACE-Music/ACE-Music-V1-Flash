@@ -673,7 +673,9 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 ### `GET /api/desktop` と `POST /api/desktop`
 
-`{"close_to_tray": true}` は、デスクトップウィンドウを閉じたときにトレイに格納するかどうかを指定します。この設定を保存してもサービスは再起動しません。
+デスクトップクライアントのウィンドウを最小化または閉じたときに表示するものと、このコンピューターのペットです。`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`。`minimized` は `pet`、`player`、`none` のいずれかです。最初のペットが孵化するまで `pet` は null です。`left` は、あと何回引き直せるかを示します。
+
+`POST` には `minimized`、または `id`、`shiny`、`look` を含む `pet` を渡します。`pet` を渡すと抽選 1 回として数えます。番号と誕生日はサービスが付け、4 回目は拒否します。保存してもサービスは再起動しません。
 
 <a id="get-apiupdate-and-post-apiupdate"></a>
 

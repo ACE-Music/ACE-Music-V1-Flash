@@ -123,24 +123,27 @@ between requests; each song does not reinstall dependencies or reload ready mode
 
 ## Desktop controls
 
-- Closing the window stops the service when this client started it, releasing the
-  models' memory, and leaves a service alone that was already running when the client
-  connected (started by the CLI, for example). If the service cannot be stopped, a
-  message says so and the service keeps running.
+- Closing or minimizing the window puts the desktop pet or the mini player in its place,
+  as chosen in Settings → General (`minimized` in `settings.json`: `pet`, `player` or
+  `none`). The client and the service keep running. Closed on the setup page, the client
+  ends, and the service with it when this client started it.
 - When the service that is already running comes from another version, for example one
   left running before an update, the client asks whether to restart it with its own
   version. Otherwise the window would show the earlier version's page. **Keep It** uses
   the running service. The client does not ask when `ACEMUSIC_HOST` names the address.
-- With **Minimize to the tray when closed** (Settings on the music page, shown in the
-  desktop only; saved as `close_to_tray` in `settings.json`), closing the window hides it
-  instead, and the client and the service keep running.
-- The tray icon is always there. A click shows the window; its menu has **Show ACE Music**,
-  **Quit** (the same rule as closing the window without the tray option),
-  **Quit (keep service running)** and **Stop service and quit**.
+- The icon in the menu bar or the tray is always there. Its menu has **Open ACE Music**,
+  **Settings…**, **Desktop Pet**, **Mini Player**, **Check for Updates…** and
+  **Quit Completely**. On Windows and Linux a click shows the window.
+- The small window is a page of the service (`/mini.html`) without native permissions. It
+  asks the client by opening an address below `/__desktop/`, and speaks with the music page,
+  which plays the song. The pets are drawn in `src/web/pets.js`; the odds of a shiny one
+  (`SHINY_ONE_IN`) and of every look (`LOOKS`) are set there, the number of draws
+  (`PET_DRAWS`) in `settings.rs`.
 - **Close client (keep service running)** closes the app while the detached service
   remains available to the CLI or browser.
-- **Stop service and quit** calls the existing graceful shutdown command. If shutdown
-  fails, the client stays open and shows the error.
+- **Quit Completely** (the menu of the icon, the application menu, a right-click on the small
+  window, Settings → General) ends the client, the service and the models. While a song is
+  being made it asks first. A service that does not answer is ended after a while.
 - **Reconnect to service** returns to the setup screen and connects or starts again.
 - Audio and score downloads use the native Save As dialog. **Show last saved file**
   reveals the most recent completed download. Failed downloads preserve existing files.

@@ -665,7 +665,9 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 ### `GET /api/desktop` 및 `POST /api/desktop`
 
-`{"close_to_tray": true}`는 데스크톱 창을 닫을 때 트레이로 숨길지 지정합니다. 이 설정을 저장해도 서비스는 재시작되지 않습니다.
+데스크톱 클라이언트의 창을 최소화하거나 닫았을 때 표시할 것과 이 컴퓨터의 펫입니다. `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`. `minimized`는 `pet`, `player`, `none` 중 하나입니다. 첫 펫이 부화하기 전에는 `pet`이 null입니다. `left`는 앞으로 다시 뽑을 수 있는 횟수입니다.
+
+`POST`는 `minimized` 또는 `id`, `shiny`, `look`이 있는 `pet`을 받습니다. `pet`은 뽑기 한 번으로 셉니다. 번호와 생일은 서비스가 정하고 네 번째는 거부합니다. 저장해도 서비스는 재시작되지 않습니다.
 
 ### `GET /api/update`와 `POST /api/update`
 

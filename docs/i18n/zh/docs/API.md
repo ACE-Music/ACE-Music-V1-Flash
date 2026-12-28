@@ -669,7 +669,9 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 ### `GET /api/desktop` 和 `POST /api/desktop`
 
-`{"close_to_tray": true}`：是否在关闭桌面窗口时将其隐藏到托盘。保存此设置不会重启服务。
+桌面客户端的窗口最小化或关闭后显示什么，以及这台电脑上的桌宠：`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`。`minimized` 为 `pet`、`player` 或 `none`。第一只桌宠孵出之前，`pet` 为 null；`left` 是还能重新抽的次数。
+
+`POST` 接受 `minimized`，或包含 `id`、`shiny` 和 `look` 的 `pet`，后者算一次抽取。编号和生日由服务生成，第四次抽取会被拒绝。保存不会重启服务。
 
 <a id="get-apiupdate-and-post-apiupdate"></a>
 

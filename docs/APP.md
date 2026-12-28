@@ -25,6 +25,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The library](#the-library)
 - [Settings](#settings)
 - [AI assistants](#ai-assistants)
+- [The desktop pet](#the-desktop-pet)
 - [Stop ACE Music](#stop-ace-music)
 - [The desktop window and the tray](#the-desktop-window-and-the-tray)
 - [When something is wrong](#when-something-is-wrong)
@@ -710,7 +711,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 
 | Group | What it holds |
 | --- | --- |
-| **General** | The language; **Reduce motion and disable smooth scrolling**, which scrolls at once and stops the glow of the player; in the desktop app, **Minimize to the tray when closed** |
+| **General** | The language; **Reduce motion and disable smooth scrolling**, which scrolls at once and stops the glow of the player; in the desktop app, **Show after minimizing or closing**, your [desktop pet](#the-desktop-pet) and **Quit completely** |
 | **Models** | **Use the recommended configuration** follows what was chosen for this computer's graphics card. **Choose my own** lets you pick streamed or staged generation and, with an NVIDIA card, the language model's precision and the memory-saving switches. Staged generation writes the whole song before rendering any audio: it needs less memory, and you hear nothing until the end. **Turn automatic configuration off** starts the service with its own defaults. |
 | **Models** · **Passes through the core** | How often each token goes through the shared layers of Flash's language model: 1, 2 or 3. The default is 2. |
 | **Models** · **Advanced · Inference engine** | The inference engine, the [audio.cpp version](AUDIOCPP.md#update-or-roll-back) and the [sd.cpp version](SDCPP.md#update-or-roll-back) |
@@ -757,13 +758,39 @@ There are two ways to let an assistant make songs with ACE Music V1 and V1.1 Pre
 
 While an online model is chosen, `acemusic mcp` orders nothing until the assistant confirms that you agreed to pay for the song. A paused song is fetched, not ordered again.
 
+## The desktop pet
+
+Minimize or close the window of the desktop app and a pet takes its place on the desktop. It dances to the beat of your songs while ACE Music keeps running.
+
+<p align="center"><img src="images/desktop-pets.jpg" width="900" alt="The 24 pets with their names and their music"></p>
+
+The first time, it hatches from an egg, and a card tells you who it is: its own number, its birthday, its music and how rare it is. There are 24 kinds. Yours fits the songs in your library; while the library is empty, chance decides. Its size, colors, pattern and what it wears are drawn with it, so two of a kind seldom look the same. One egg in 64 holds a shiny one.
+
+<p align="center"><img src="images/desktop-pet-cards.jpg" width="900" alt="Three profile cards: a Mochi, a shiny Vixa and a Momo, each with number, birthday, size, color, pattern and clothes"></p>
+
+You have one pet at a time. It is shown under **Settings** › **General**; click it for its card. **Draw again** replaces it with another kind. That works twice, then the pet stays.
+
+| You | The pet |
+| --- | --- |
+| Play a song | Dances on the beat, and gets excited when the music does |
+| Make a song | Waits with you, and cheers when the song is ready |
+| Leave it alone for three minutes | Falls asleep |
+| Click, stroke, carry or shake it | Tells you what is playing, likes it, dangles, gets dizzy |
+| Point at it | Shows the buttons: previous, play, next, mini player and the window |
+| Double-click it | Makes way for the window |
+| Right-click it | Offers its card, the mini player, **Hide** and **Quit Completely** |
+
+It grows with the music you hear together and with every song you make: after half an hour, two hours and six hours it wears something new on its head. Each kind also has one moment of its own, with a movement and words that no other pet has. Which one, you find out by living with it.
+
+**Show after minimizing or closing** in **Settings** › **General** offers the **Mini player** instead, a small play bar that stays on top, or nothing at all.
+
 ## Stop ACE Music
 
 While ACE Music runs, the models stay in memory so that the next song starts at once. Stopping it gives that memory back.
 
 | You use | To stop |
 | --- | --- |
-| The desktop app | Close the window. The app stops the service it started. With **Minimize to the tray when closed** on, use **Stop service and quit** in the tray icon's menu. |
+| The desktop app | **Quit Completely**: in the menu of its icon in the menu bar or the tray, in the menu of the [desktop pet](#the-desktop-pet) (right-click), under **Settings** › **General**, or ⌘Q on a Mac. Closing the window does not stop it. |
 | The page in a browser | **Settings**, **Advanced**, then **Stop the service**, and confirm. The page then says **The service has stopped** and can be closed. |
 | A terminal | `acemusic service stop`, or Ctrl-C in the terminal that runs `acemusic serve` |
 
@@ -775,15 +802,17 @@ To use ACE Music again, open the desktop app, or run `acemusic service start` an
 
 ## The desktop window and the tray
 
-The desktop app can stay in the tray and keep the models loaded while its window is closed.
+The icon in the menu bar on a Mac, or in the tray on Windows and Linux, is there as long as ACE Music runs. Closing the window does not end it.
 
 | Action | Result |
 | --- | --- |
-| Close the window | Stops the service if this app started it. A service that was already running, started from a terminal for example, is left running. |
-| Close the window with **Minimize to the tray when closed** on | The window hides; the app and the service keep running |
-| Click the tray icon | Shows the window |
-| Tray menu, **Quit (keep service running)** | Closes the app; the page in a browser and the command keep working |
-| Tray menu, **Stop service and quit** | Shuts down the service, then closes the app |
+| Close or minimize the window | The [desktop pet](#the-desktop-pet) or the mini player takes its place; the app and the service keep running |
+| Click the icon | Shows its menu on a Mac, the window elsewhere |
+| Icon menu, **Open ACE Music** or **Settings…** | Brings the window back |
+| Icon menu, **Desktop Pet** or **Mini Player** | Puts the one or the other on the desktop, also after **Hide** |
+| Icon menu, **Check for Updates…** | Looks for a new version |
+| Icon menu, **Quit Completely** | Ends the app, the service and the models |
+| Application menu, **Close client (keep service running)** | Closes the app; the page in a browser and the command keep working |
 | Application menu, **Reconnect to service** | Goes back to the start screen and connects or starts again |
 | Application menu, **Show last saved file** | Shows the last downloaded song or score in the file manager |
 

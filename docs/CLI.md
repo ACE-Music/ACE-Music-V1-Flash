@@ -365,7 +365,7 @@ There are four ways to stop the service, and each frees the models' memory:
 | A terminal | `acemusic service stop` |
 | The terminal that runs `acemusic serve` | Ctrl-C |
 | The page | **Settings**, then **Stop the service** |
-| The desktop app | close the window, or **Stop service and quit** in the tray menu |
+| The desktop app | **Quit Completely** in the menu of its icon in the menu bar or the tray, or right-click the desktop pet |
 
 If the service is ended from outside (the process is killed, or the computer shuts down), its model processes end with it.
 
