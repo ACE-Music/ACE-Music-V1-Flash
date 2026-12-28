@@ -1251,6 +1251,12 @@ class Executor:
             "duration": round(len(audio) / 48000, 3),
         }
 
+    def _track_path(self, source):
+        path = (self.root / source["file"]).resolve()
+        if self.root.resolve() not in path.parents:
+            raise ValueError("Track outside the library")
+        return path
+
     def track_audio(self, directory, source, length):
         """A track at the song's level: the song itself, one of its stems, or another song's.
 
@@ -1260,13 +1266,39 @@ class Executor:
         from . import stems as stem_files
 
         if source.get("file"):
-            path = (self.root / source["file"]).resolve()
-            if self.root.resolve() not in path.parents:
-                raise ValueError("Track outside the library")
+            path = self._track_path(source)
             if path.suffix == ".f32":
                 return np.array(committed_pcm(path)[: source.get("samples") or None])
             return stem_files.read(path, source.get("scale") or 1.0, length)
         return np.array(committed_pcm(directory / "audio.f32")[:length])
+
+    def _mixdown(self, directory, data):
+        """Open each Studio track once and advance the decoders together."""
+        from contextlib import ExitStack
+
+        import soundfile as sf
+
+        from .stems import RATE, write_mix
+
+        samples = int(data["samples"])
+        with ExitStack() as stack:
+            tracks = []
+            for part in data["tracks"]:
+                source = part["source"]
+                path = self._track_path(source) if source.get("file") else directory / "audio.f32"
+                if path.suffix == ".f32":
+                    handle = sf.SoundFile(
+                        path, format="RAW", subtype="FLOAT", endian="LITTLE", channels=2, samplerate=RATE
+                    )
+                    stack.enter_context(handle)
+                    if len(handle) < samples:
+                        raise ValueError("Recording is shorter than the Studio mix")
+                    scale = 1.0
+                else:
+                    handle = stack.enter_context(sf.SoundFile(path))
+                    scale = source.get("scale") or 1.0
+                tracks.append((handle, scale, part["volume"]))
+            return write_mix(tracks, samples, self.root / data["target"] / "audio.f32")
 
     def track_task(self, data):
         """Transcription, lyrics or a new voice for one track through a private audio.cpp server."""
@@ -1443,6 +1475,9 @@ class Executor:
                 "samples": len(audio),
                 "title": tags["title"] or Path(data["name"]).stem,
             }
+        if op == "mixdown":
+            # A new version of a song: chosen tracks at their volumes, written as a library recording.
+            return self._mixdown(directory, data)
         recording = directory / "audio.f32"
         audio = (
             committed_pcm(recording)[: data.get("samples", 0)] if recording.exists() else np.empty((0, 2), dtype="<f4")
@@ -1463,14 +1498,6 @@ class Executor:
                 raise ValueError("A voice reference must be shorter than 10 minutes")
             pcm.astype("<f4").tofile(folder / f"{data['file']}.f32")
             return {"samples": len(pcm), "seconds": round(len(pcm) / 48000, 2)}
-        if op == "mixdown":
-            # A new version of a song: chosen tracks at their volumes, written as a library recording.
-            mix = np.zeros((int(data["samples"]), 2), dtype="float32")
-            for part in data["tracks"]:
-                mix += self.track_audio(directory, part["source"], len(mix)) * np.float32(part["volume"])
-            target = self.root / data["target"]
-            mix.astype("<f4").tofile(target / "audio.f32")
-            return {"samples": len(mix), "peak": round(float(np.abs(mix).max()) if len(mix) else 0.0, 4)}
         if op == "track_export":
             # One stored track at the song's level, through the song's own listening gain.
             from . import stems as stem_files
