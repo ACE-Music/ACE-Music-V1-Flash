@@ -226,6 +226,22 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 在 Apple 芯片上，MLX 使用完整的 `drafter/`。在 NVIDIA 上，默认 vLLM 配置只使用语言模型生成歌曲。若要启用可选的草稿模型加速，请运行 `acemusic setup --with-drafter`。配置过程会在本地基于完整草稿模型准备音乐词表，并在下次自动启动服务时，为匹配的语言模型启用它。经审查的发布版本在 `drafter/` 中提供了 BF16 草稿模型，供这些精度的目标语言模型使用。
 
+<a id="download-sources"></a>
+
+### 下载源
+
+有些网络连不上 Hugging Face 或 GitHub，或者很慢。开始下载时，ACE Music 会同时试连官方源和镜像，官方源响应正常就用官方源。下载途中如果断开、因请求过多被拒绝，或速度一直低于 256 KB/s，会换一个源从断点继续。选择**镜像源**时优先使用镜像；选择**官方源**时不会访问任何镜像。可以在安装向导中选择，也可以在**设置 → 通用 → 下载源**中修改；命令行可用 `ACEMUSIC_DOWNLOAD_SOURCE=auto|official|mirror` 指定。
+
+| 内容 | 官方源 | 镜像 |
+| --- | --- | --- |
+| ACE Music V1 Flash | Hugging Face | ModelScope、hf-mirror.com |
+| 其他模型 | Hugging Face | hf-mirror.com |
+| llama.cpp、stable-diffusion.cpp、audio.cpp、uv、Python、应用更新 | GitHub | gh-proxy.com、ghproxy.net |
+| Python 包 | PyPI | 阿里云、清华大学 |
+| Windows 版 PyTorch | download.pytorch.org | 阿里云、南京大学 |
+
+无论来自哪里，文件都会与官方公布的校验值核对，应用更新还会验证签名。访问令牌只发送给它所属的平台，因此私有仓库需要使用官方源。系统代理和 `HTTPS_PROXY` 都会生效；`HF_ENDPOINT` 可以指定你自己的 Hugging Face 镜像。AMD 显卡的 ROCm 包没有镜像。
+
 ## LoRA
 
 点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。

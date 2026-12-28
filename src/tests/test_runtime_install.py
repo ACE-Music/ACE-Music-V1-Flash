@@ -38,6 +38,18 @@ if sys.argv[1] == "venv":
     sys.exit(subprocess.call([sys.executable, "-m", "venv", "--without-pip", sys.argv[-1]]))
 print("fixture dependency progress", file=sys.stderr, flush=True)
 time.sleep(0.15)
+lock = pathlib.Path("uv.lock").read_text(encoding="utf-8")
+with (root / "places.jsonl").open("a") as out:
+    out.write(json.dumps([
+        "https://files.pythonhosted.org/packages/" in lock,
+        "https://mirrors.aliyun.com/pypi/packages/" in lock,
+        "https://pypi.tuna.tsinghua.edu.cn/packages/" in lock,
+        os.environ.get("UV_PYTHON_INSTALL_MIRROR", ""),
+    ]) + "\n")
+unreachable = root / "unreachable"
+if unreachable.exists() and unreachable.read_text() in lock:
+    print("  × Failed to download `numpy==2.3.5`\n  operation timed out", file=sys.stderr)
+    sys.exit(1)
 if os.environ.get("FIXTURE_FAIL"):
     print("fixture download failed", file=sys.stderr)
     sys.exit(2)
@@ -136,7 +148,10 @@ class RuntimeInstallTest(unittest.TestCase):
             FIXTURE_ROOT=str(self.root),
             XDG_CONFIG_HOME=str(self.root / "config"),
             XDG_DATA_HOME=str(self.root / "data"),
+            # Nothing is asked which source answers best.
+            ACEMUSIC_DOWNLOAD_SOURCE="official",
         )
+        self.env.pop("UV_PYTHON_INSTALL_MIRROR", None)
 
         # Exercise native selection even when the test runner has its own override.
         self.env.pop("ACEMUSIC_PYTHON", None)
@@ -511,6 +526,37 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertIn("--frozen", calls[0]["args"])
         self.assertNotIn("--locked", calls[0]["args"])
         self.assertTrue(calls[0]["env"]["UV_PROJECT_ENVIRONMENT"].startswith(str(self.root)))
+
+    def places(self):
+        return [json.loads(line) for line in (self.root / "places.jsonl").read_text().splitlines()]
+
+    def published_lock(self):
+        """What setup leaves is what was published: a later version compares it with its own."""
+        lock, = (self.root / "runtime").rglob("project/uv.lock")
+        self.assertEqual(lock.read_text(encoding="utf-8"), (ROOT / "uv.lock").read_text(encoding="utf-8"))
+
+    def test_packages_come_from_a_mirror_and_from_the_next_one_when_it_fails(self):
+        (self.root / "unreachable").write_text("mirrors.aliyun.com")
+        _, stderr = self.complete(self.command(ACEMUSIC_DOWNLOAD_SOURCE="mirror"))
+        first, second = self.places()
+        self.assertEqual(first[:3], [False, True, False])
+        self.assertEqual(second[:3], [False, False, True])
+        python = "/https://github.com/astral-sh/python-build-standalone/releases/download"
+        self.assertEqual(first[3], "https://gh-proxy.com" + python)
+        self.assertEqual(second[3], "https://ghproxy.net" + python)
+        self.assertIn("trying another source", stderr)
+        self.published_lock()
+
+    def test_the_official_sources_are_the_only_ones_when_chosen(self):
+        (self.root / "unreachable").write_text("files.pythonhosted.org")
+        self.complete(self.command(), success=False)
+        self.assertEqual(self.places(), [[True, False, False, ""]])
+        self.published_lock()
+
+    def test_a_failure_of_another_kind_is_not_tried_elsewhere(self):
+        self.complete(self.command(ACEMUSIC_DOWNLOAD_SOURCE="mirror", FIXTURE_FAIL="1"), success=False)
+        self.assertEqual(len(self.places()), 1)
+        self.published_lock()
 
     def test_python_preference_in_the_shell_does_not_stop_setup(self):
         # uv's documented setting; any value conflicts with --managed-python.

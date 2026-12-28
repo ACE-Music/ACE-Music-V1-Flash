@@ -380,7 +380,7 @@ fn model_source(command: Command) -> Command {
         .arg(
             text(
                 "source",
-                "Where to download from; auto takes Hugging Face when it answers, else ModelScope",
+                "Where to download from; auto takes the source that answers best, Hugging Face first",
             )
             .value_parser(["auto", "huggingface", "modelscope"])
             .default_value("auto"),

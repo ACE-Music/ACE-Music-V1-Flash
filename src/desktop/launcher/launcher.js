@@ -1110,7 +1110,7 @@ const downloadRequest = () => ({
   ...stepChoices(),
   sheetsage2: $('sheetsage2').checked,
   audio_encoder: $('audio-encoder').checked,
-  source: radio('source') || 'auto',
+  source: radio('source') || '',
   token: $('token').value.trim() || null,
 });
 
@@ -1133,7 +1133,7 @@ function showOffer(error = failure) {
   const runtimeOnly = offer?.needs_install && !offer.remaining_bytes && !offer.unknown_size;
   $('download-title').textContent = t(runtimeOnly ? 'download.runtime' : 'download.title');
   const kind = error?.kind || (error ? 'other' : null);
-  const hubName = (error?.source || radio('source')) === 'modelscope' ? t('download.modelscope') : 'Hugging Face';
+  const hubName = error?.hub || 'Hugging Face';
   // A complete local installation can go straight to Start.
   $('download-card').hidden = Boolean(offer && !offer.remaining_bytes && !offer.needs_install && !error && !downloading);
   $('download-error').hidden = !error;
@@ -1155,7 +1155,6 @@ function showOffer(error = failure) {
     return;
   }
   setRadio('source', offer.source);
-  $('source-choices').hidden = addonsOnly();
   // A partial size (e.g. just the engine) would understate the download.
   $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
   showNextAction();
@@ -1224,7 +1223,7 @@ function downloadMessage(progress) {
   const values = {
     percent: decimal((100 * progress.bytes_done) / progress.bytes, 1),
     done: amount(progress.bytes_done), total: amount(progress.bytes),
-    rate: `${decimal(rate / 2 ** 20, 1)} MiB/s`, file: progress.file, retries: progress.retries,
+    rate: `${decimal(rate / 2 ** 20, 1)} MiB/s`, file: progress.mirror ? `${progress.file} · ${progress.mirror}` : progress.file, retries: progress.retries,
   };
   if (progress.retries) return t('download.retrying', values);
   return t(progress.checking ? 'download.checking' : 'download.progress', values);

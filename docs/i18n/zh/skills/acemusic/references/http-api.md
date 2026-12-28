@@ -35,6 +35,7 @@
 | `GET /api/launch` | 检测到的硬件、为它推荐的配置，以及本次启动实际应用的配置 |
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
 | `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
+| `GET /api/downloads`、`POST /api/downloads` `{"source": NAME}` | 下载源：`auto`、`official` 或 `mirror` |
 | `GET /api/desktop` | `minimized`：桌面窗口收起后显示什么（`pet`、`player` 或 `none`）；`pet`：这台电脑的桌宠，没有时为 null |
 | `POST /api/desktop` `{"minimized": NAME}` 或 `{"pet": {"id", "shiny", "look"}}` | 保存该选项，或保存抽到的桌宠（最多三只）；不会重启服务 |
 | `GET /api/update` | `current`（当前版本）、`auto`（启动时检查）、`skipped`（用户跳过的版本，或 null）、`checked`（服务启动后是否查询过）；查询过后还有 `latest`、`available`、`url`（发布页面）、`notes` 和 `error`。不会访问网络 |

@@ -7,6 +7,7 @@
 //! settings file stops the automatic checks. `auto_download_updates: true` lets the desktop
 //! client download a release it finds by itself and install it when nothing is generating
 //! or when it quits; it is off unless the user turns it on.
+use crate::mirrors;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{sync::Mutex, time::Duration};
@@ -93,6 +94,15 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
+/// The manifest's addresses, best first: GitHub's own and its mirrors. The updater checks the
+/// signature of what the manifest names, so a mirror cannot hand out a version of its own.
+pub fn manifest_urls() -> Vec<String> {
+    mirrors::fastest_first(mirrors::places(&manifest_url(), None))
+        .into_iter()
+        .map(|place| place.url)
+        .collect()
+}
+
 fn read_json(url: &str) -> Result<Option<Value>> {
     let mut response = agent()
         .get(url)
@@ -132,11 +142,23 @@ fn parse(answer: &Value) -> Result<Found> {
 }
 
 /// Ask which version is the newest: the manifest, else (when the release has none) GitHub's
-/// latest release. A failure says why; nothing is retried.
+/// latest release. A failure says why; only the mirrors are asked after it.
 pub fn latest() -> Result<Found> {
     let url = manifest_url();
-    if let Some(manifest) = read_json(&url)? {
-        return parse(&manifest);
+    let mut failure = None;
+    for url in manifest_urls() {
+        match read_json(&url) {
+            Ok(Some(manifest)) => return parse(&manifest),
+            Ok(None) => failure = None,
+            Err(error) => {
+                failure.get_or_insert(error);
+                continue;
+            }
+        }
+        break;
+    }
+    if let Some(error) = failure {
+        return Err(error);
     }
     if std::env::var_os("ACEMUSIC_UPDATE_URL").is_some() {
         bail!("{url} was not found");

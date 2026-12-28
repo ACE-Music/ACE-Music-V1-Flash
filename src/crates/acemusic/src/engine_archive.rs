@@ -2,16 +2,9 @@
 //! computer, its download with a pinned size and checksum, and a first start that shows a
 //! missing system library before gigabytes of weights are fetched for it.
 use crate::fetch::{self, Progress};
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
-    process::Command,
-    sync::atomic::AtomicBool,
-};
+use std::{path::Path, process::Command, sync::atomic::AtomicBool};
 
 #[derive(Deserialize, Clone)]
 pub struct Archive {
@@ -114,13 +107,6 @@ pub fn try_start(engine: &str, program: &Path) -> Result<()> {
     bail!("{engine} does not start on this computer: {reason}")
 }
 
-fn not_downloaded(engine: &str, error: &dyn std::error::Error) -> anyhow::Error {
-    anyhow!("{engine} could not be downloaded: {error}")
-}
-
-/// A connection that sends nothing for this long is given up.
-const STALL: std::time::Duration = std::time::Duration::from_secs(45);
-
 /// Fetch `archive` to `target`. `name` is what the progress calls it.
 pub fn fetch_archive(
     engine: &str,
@@ -130,42 +116,20 @@ pub fn fetch_archive(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(std::time::Duration::from_secs(20)))
-        .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .proxy(fetch::proxy())
-        .build()
-        .into();
-    let response = agent
-        .get(&archive.url)
-        .call()
-        .map_err(|error| not_downloaded(engine, &error))?;
-    let mut file = fs::File::create(target)?;
-    let mut hash = Sha256::new();
-    let mut state = Progress {
-        file: name.into(),
-        files: 1,
-        bytes: archive.size,
-        ..Progress::default()
-    };
-    fetch::pump(response, STALL, cancel, &mut |piece| {
-        state.bytes_done += piece.len() as u64;
-        ensure!(
-            state.bytes_done <= archive.size,
-            "{engine} is larger than published"
-        );
-        hash.update(piece);
-        file.write_all(piece)?;
-        progress(&state);
-        Ok(())
+    fetch::fetch_file(
+        &archive.url,
+        name,
+        archive.size,
+        Some(&archive.sha256),
+        target,
+        cancel,
+        progress,
+    )
+    .map_err(|error| {
+        if error.is::<fetch::Cancelled>() {
+            error
+        } else {
+            anyhow!("{engine} could not be downloaded: {error}")
+        }
     })
-    .map_err(|error| match error.downcast::<io::Error>() {
-        Ok(error) => not_downloaded(engine, &error),
-        Err(error) => error,
-    })?;
-    ensure!(
-        format!("{:x}", hash.finalize()) == archive.sha256,
-        "{engine}: the checksum does not match"
-    );
-    Ok(())
 }

@@ -663,6 +663,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 <a id="get-apidesktop-and-post-apidesktop"></a>
 
+### `GET /api/downloads` 및 `POST /api/downloads`
+
+`{"source": "auto"}`: 모델, 엔진, 패키지를 받는 소스이며 `auto`, `official`, `mirror` 중 하나입니다. [다운로드 소스](INSTALL.md#download-sources)를 참고하세요. 저장해도 서비스는 재시작되지 않습니다.
+
 ### `GET /api/desktop` 및 `POST /api/desktop`
 
 데스크톱 클라이언트의 창을 최소화하거나 닫았을 때 표시할 것과 이 컴퓨터의 펫입니다. `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`. `minimized`는 `pet`, `player`, `none` 중 하나입니다. 첫 펫이 부화하기 전에는 `pet`이 null입니다. `left`는 앞으로 다시 뽑을 수 있는 횟수입니다.

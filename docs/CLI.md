@@ -401,7 +401,7 @@ Recommended (Apple Max and Ultra class)
 | Option on `download` | Meaning |
 | --- | --- |
 | `--models DIR` | Folder to download into; it is remembered as the models folder |
-| `--source huggingface\|modelscope\|auto` | Where to download from. `auto` uses Hugging Face when it answers, else ModelScope. |
+| `--source huggingface\|modelscope\|auto` | Where to download from. `auto` takes the [source that answers best](INSTALL.md#download-sources), Hugging Face first. |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | Another language-model precision than the one chosen for this GPU |
 | `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | The music model to download; `flash` unless given |
 | `--sheetsage2` | Also download SheetSage2 and MERT for [covers](COVER.md) (non-commercial license) |

@@ -437,7 +437,7 @@ Recommended (Apple Max and Ultra class)
 | `download` 的选项 | 含义 |
 | --- | --- |
 | `--models DIR` | 下载目标文件夹；程序会将其记为模型文件夹 |
-| `--source huggingface\|modelscope\|auto` | 下载来源。设为 `auto` 时，优先使用能正常响应的 Hugging Face，否则使用 ModelScope。 |
+| `--source huggingface\|modelscope\|auto` | 下载来源。`auto` 使用[响应最好的下载源](INSTALL.md#download-sources)，优先 Hugging Face。 |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | 指定其他语言模型精度，替代为当前 GPU 自动选择的精度 |
 | `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | 要下载的音乐模型；未指定时为 `flash` |
 | `--sheetsage2` | 同时下载[翻唱](COVER.md)所需的 SheetSage2 和 MERT（非商用许可） |

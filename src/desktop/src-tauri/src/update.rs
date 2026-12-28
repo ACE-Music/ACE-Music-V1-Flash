@@ -10,6 +10,7 @@
 //! installed when the client quits. Installing stops the service this client started, so it
 //! is never done while a song is being generated without the user saying so.
 use crate::{launch::Launcher, menu_text::Current};
+use acemusic::mirrors;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -161,12 +162,14 @@ fn check_now(app: &AppHandle, trigger: Trigger) {
 
 /// Ask the release manifest; `ACEMUSIC_UPDATE_URL` replaces it, as for the command line.
 fn find(app: &AppHandle) -> Result<Option<Update>, String> {
-    let endpoint = acemusic::update::manifest_url()
-        .parse()
+    let endpoints = acemusic::update::manifest_urls()
+        .iter()
+        .map(|url| url.parse())
+        .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("{error}"))?;
     let updater = app
         .updater_builder()
-        .endpoints(vec![endpoint])
+        .endpoints(endpoints)
         .and_then(|builder| builder.timeout(Duration::from_secs(30)).build())
         .map_err(|error| error.to_string())?;
     tauri::async_runtime::block_on(updater.check()).map_err(|error| error.to_string())
@@ -323,9 +326,25 @@ fn generating(app: &AppHandle) -> bool {
     app.state::<Arc<Launcher>>().activity().unwrap_or(true)
 }
 
+/// Download a release from where it arrives best, else from the next place.
+fn download(app: &AppHandle, update: &Update, shown: bool) -> Result<Vec<u8>, String> {
+    let places = mirrors::fastest_first(mirrors::places(update.download_url.as_str(), None));
+    let mut result = Err("No address to download from".into());
+    for place in places {
+        let Ok(url) = place.url.parse() else { continue };
+        let mut update = update.clone();
+        update.download_url = url;
+        result = download_there(app, &update, shown);
+        if result.is_ok() {
+            break;
+        }
+    }
+    result
+}
+
 /// Download a release and check its signature; with `shown`, the window title follows the
 /// progress.
-fn download(app: &AppHandle, update: &Update, shown: bool) -> Result<Vec<u8>, String> {
+fn download_there(app: &AppHandle, update: &Update, shown: bool) -> Result<Vec<u8>, String> {
     let window = app.get_webview_window("main").filter(|_| shown);
     let labels = app.state::<Current>();
     let mut received = 0usize;

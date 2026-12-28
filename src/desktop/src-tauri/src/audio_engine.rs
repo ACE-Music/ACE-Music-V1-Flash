@@ -6,10 +6,9 @@ use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use std::{
     fs,
-    io::{self, Read, Seek, Write},
+    io::{self, Read},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 
 pub fn ready() -> bool {
@@ -40,7 +39,13 @@ pub fn pending() -> Result<Option<Asset>> {
     Ok(Some(asset))
 }
 
-fn source(asset: &Asset) -> Result<Box<dyn Read>> {
+/// Bring the packed engine to `target`.
+fn bring(
+    asset: &Asset,
+    target: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<()> {
     let url = url::Url::parse(&asset.url)?;
     // Local trial builds can exercise the same installer before release.
     if url.scheme() == "file" {
@@ -48,29 +53,21 @@ fn source(asset: &Asset) -> Result<Box<dyn Read>> {
             .to_file_path()
             .ok()
             .context("Invalid local engine location")?;
-        return Ok(Box::new(
-            fs::File::open(path).context("Local audio.cpp trial package is missing")?,
-        ));
+        fs::copy(path, target).context("Local audio.cpp trial package is missing")?;
+        return Ok(());
     }
     ensure!(url.scheme() == "https", "Expected HTTPS for audio.cpp");
-    // A model hub credential must never be sent to the engine host.
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .timeout_connect(Some(Duration::from_secs(20)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
-        .timeout_recv_body(Some(Duration::from_secs(60)))
-        .proxy(fetch::proxy())
-        .build()
-        .into();
-    let response = agent
-        .get(url.as_str())
-        .header("Accept-Encoding", "identity")
-        .call()?;
-    ensure!(
-        response.status().as_u16() == 200,
-        "Incomplete audio.cpp download"
-    );
-    Ok(Box::new(response.into_body().into_reader()))
+    // A model hub credential is never sent to the engine host. The checksum is that of the
+    // unpacked program, so it is checked after unpacking.
+    fetch::fetch_file(
+        url.as_str(),
+        &format!("audio.cpp · {PIN}"),
+        asset.size,
+        None,
+        target,
+        cancel,
+        progress,
+    )
 }
 
 fn check_cancel(cancel: &AtomicBool) -> Result<()> {
@@ -94,26 +91,16 @@ fn unpack(
         ..Default::default()
     };
     progress(&state);
-    let mut reader = source(asset)?.take(asset.size + 1);
-    let mut archive = tempfile::tempfile_in(folder)?;
-    let mut buffer = vec![0u8; 128 * 1024];
-    loop {
-        check_cancel(cancel)?;
-        let n = reader.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        archive.write_all(&buffer[..n])?;
-        state.bytes_done += n as u64;
-        progress(&state);
-    }
+    let packed = tempfile::NamedTempFile::new_in(folder)?;
+    bring(asset, packed.path(), cancel, progress)?;
+    let archive = fs::File::open(packed.path())?;
     ensure!(
-        state.bytes_done == asset.size,
+        archive.metadata()?.len() == asset.size,
         "Incorrect audio.cpp download size"
     );
+    state.bytes_done = asset.size;
     state.checking = true;
     progress(&state);
-    archive.rewind()?;
     let path = folder.join(SERVER);
     let mut output = fs::File::create_new(&path)?;
     let mut decoder = GzDecoder::new(archive).take(asset.binary_size + 1);
@@ -214,6 +201,7 @@ fn stage(
 mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
+    use std::io::Write;
 
     fn fixture(root: &Path) -> Asset {
         fs::create_dir(root.join("model_specs")).unwrap();
@@ -279,7 +267,7 @@ mod tests {
         asset.size += 1;
         assert!(stage(&asset, &root, catalog, &cancel, &mut |_| {}).is_err());
         asset.url = "http://example.org/unsafe".into();
-        assert!(source(&asset).is_err());
+        assert!(bring(&asset, &catalog.join("packed"), &cancel, &mut |_| {}).is_err());
         assert_eq!(fs::read_dir(root).unwrap().count(), 0);
     }
 

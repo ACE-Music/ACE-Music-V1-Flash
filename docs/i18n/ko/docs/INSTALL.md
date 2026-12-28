@@ -226,6 +226,22 @@ MLX와 PyTorch/vLLM에서는 `--target`, `--drafter`, `--dit`, `--decoder`로 �
 
 Apple silicon에서 MLX는 전체 `drafter/`를 사용합니다. NVIDIA의 기본 vLLM 구성은 언어 모델만으로 곡을 생성합니다. 선택 사항인 드래프트 모델 사용을 활성화하려면 `acemusic setup --with-drafter`를 실행합니다. 설정 과정에서 전체 드래프트 모델을 바탕으로 음악 어휘를 로컬에서 준비하며, 다음에 서비스를 자동으로 시작할 때 해당 언어 모델에서 사용할 수 있도록 활성화합니다. 검증된 릴리스는 이러한 대상 모델 정밀도에 사용할 BF16 드래프트 모델을 `drafter/`에 제공합니다.
 
+<a id="download-sources"></a>
+
+### 다운로드 소스
+
+네트워크에 따라 Hugging Face나 GitHub에 연결되지 않거나 매우 느릴 수 있습니다. ACE Music은 다운로드를 시작할 때 공식 소스와 미러를 동시에 시도하고, 공식 소스가 제대로 응답하면 그것을 사용합니다. 받는 도중 연결이 끊기거나, 요청이 많아 거부되거나, 속도가 계속 256 KB/s보다 낮으면 다른 소스에서 받던 곳부터 이어서 받습니다. **미러**를 고르면 미러를 먼저 사용하고, **공식 소스**를 고르면 미러에 연결하지 않습니다. 설정 도우미나 **설정 → 일반 → 다운로드 소스**에서 고를 수 있으며, 명령에서는 `ACEMUSIC_DOWNLOAD_SOURCE=auto|official|mirror`로 지정합니다.
+
+| 항목 | 공식 소스 | 미러 |
+| --- | --- | --- |
+| ACE Music V1 Flash | Hugging Face | ModelScope, hf-mirror.com |
+| 다른 모델 | Hugging Face | hf-mirror.com |
+| llama.cpp, stable-diffusion.cpp, audio.cpp, uv, Python, 앱 업데이트 | GitHub | gh-proxy.com, ghproxy.net |
+| Python 패키지 | PyPI | Alibaba Cloud, 칭화대학교 |
+| Windows용 PyTorch | download.pytorch.org | Alibaba Cloud, 난징대학교 |
+
+어디에서 받든 파일은 공개된 체크섬과 대조하고, 앱 업데이트는 서명도 확인합니다. 액세스 토큰은 해당 허브에만 보내므로 비공개 저장소에는 공식 소스가 필요합니다. 시스템 프록시와 `HTTPS_PROXY`가 적용되며, `HF_ENDPOINT`로 직접 쓰는 Hugging Face 미러를 지정할 수 있습니다. AMD GPU용 ROCm 패키지에는 미러가 없습니다.
+
 ## LoRA
 
 실행 중인 모델 옆의 **LoRA ＋** 를 눌러 Hugging Face 커뮤니티로 이동합니다. 호환되는 가중치를 내려받고 서비스가 실행되는 컴퓨터의 `.safetensors` 파일 또는 PEFT 폴더 절대 경로를 붙여 넣습니다. Flash에는 LM용(편곡, 멜로디, 가창), DiT용(음색과 음질) 또는 둘을 하나씩 사용합니다. YuE2에는 LM용, ACE-Step 1.0과 1.5에는 DiT용을 사용합니다. 1.5는 크기와 버전도 일치해야 합니다.

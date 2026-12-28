@@ -671,6 +671,10 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 <a id="get-apidesktop-and-post-apidesktop"></a>
 
+### `GET /api/downloads` と `POST /api/downloads`
+
+`{"source": "auto"}`：モデル、エンジン、パッケージのダウンロード元です。`auto`、`official`、`mirror` のいずれかです。[ダウンロード元](INSTALL.md#download-sources)をご覧ください。保存してもサービスは再起動しません。
+
 ### `GET /api/desktop` と `POST /api/desktop`
 
 デスクトップクライアントのウィンドウを最小化または閉じたときに表示するものと、このコンピューターのペットです。`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`。`minimized` は `pet`、`player`、`none` のいずれかです。最初のペットが孵化するまで `pet` は null です。`left` は、あと何回引き直せるかを示します。

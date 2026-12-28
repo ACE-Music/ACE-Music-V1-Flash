@@ -538,6 +538,15 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).
         # Other saved settings are kept.
         self.assertEqual(json.loads(settings.read_text())["minimized"], "player")
 
+    def test_the_source_of_downloads_is_kept(self):
+        self.assertEqual(self.call("/api/downloads"), {"source": "auto"})
+        for wrong in ({}, {"source": "https://example.org"}, {"source": None}):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.call("/api/downloads", wrong)
+            self.assertEqual(error.exception.code, 400)
+        self.assertEqual(self.call("/api/downloads", {"source": "mirror"}), {"source": "mirror"})
+        self.assertEqual(self.call("/api/downloads"), {"source": "mirror"})
+
     def test_a_pet_is_drawn_three_times_and_then_stays(self):
         def refused(data):
             with self.assertRaises(urllib.error.HTTPError) as error:

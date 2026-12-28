@@ -76,7 +76,7 @@ Options:
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
       --audio-encoder          Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model (research, learning and personal use only)
       --models <models>        Folder to download into; defaults to the saved models folder
-      --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
+      --source <source>        Where to download from; auto takes the source that answers best, Hugging Face first [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
       --with-drafter           Enable DSpark for the selected LM; prepare the vLLM music drafter locally
   -h, --help                   Print help
@@ -125,7 +125,7 @@ Options:
       --sheetsage2             Include SheetSage2 and MERT for covers (non-commercial)
       --audio-encoder          Include the audio encoder for uploaded songs, the Hissyfilter and the BF16 language model (research, learning and personal use only)
       --models <models>        Folder to download into; defaults to the saved models folder
-      --source <source>        Where to download from; auto takes Hugging Face when it answers, else ModelScope [default: auto] [possible values: auto, huggingface, modelscope]
+      --source <source>        Where to download from; auto takes the source that answers best, Hugging Face first [default: auto] [possible values: auto, huggingface, modelscope]
       --precision <precision>  Language model precision instead of the choice for this GPU [possible values: bf16, int8, int4, fp8, mxfp8]
       --dry-run                Show what would be downloaded and stop
   -h, --help                   Print help

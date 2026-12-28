@@ -437,7 +437,7 @@ Recommended (Apple Max and Ultra class)
 | `download` のオプション | 意味 |
 | --- | --- |
 | `--models DIR` | ダウンロード先のフォルダーを指定します。モデルのフォルダーとして記憶されます。 |
-| `--source huggingface\|modelscope\|auto` | ダウンロード元を指定します。`auto` は Hugging Face が応答すればそちらを使い、応答しなければ ModelScope を使います。 |
+| `--source huggingface\|modelscope\|auto` | ダウンロード元を指定します。`auto` は Hugging Face を優先し、[最もよく応答する配布元](INSTALL.md#download-sources)を使います。 |
 | `--precision bf16\|int8\|int4\|fp8\|mxfp8` | この GPU 向けに選ばれた精度とは別の言語モデルの精度を指定します。 |
 | `--model flash\|ace-step-1.5\|yue2\|ace-step-1.0` | ダウンロードする音楽モデルです。指定しなければ `flash` です。 |
 | `--sheetsage2` | [カバー](COVER.md)用の SheetSage2 と MERT もダウンロードします（非商用ライセンス）。 |

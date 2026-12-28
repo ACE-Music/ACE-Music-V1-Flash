@@ -27,6 +27,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | `GET /api/launch` | The hardware that was found, the configuration recommended for it and what this launch applied |
 | `GET /api/logs?errors=1` | `lines` (`text`, `error`): the end of the service's log without user names, folders or keys, only faults with `errors=1`; `system` facts; `available` is false when the log goes to a terminal |
 | `GET /api/logs/export` | The longer logs as one text file, cleaned the same way |
+| `GET /api/downloads`, `POST /api/downloads` `{"source": NAME}` | Where downloads come from: `auto`, `official` or `mirror` |
 | `GET /api/desktop` | `minimized`: what the desktop shows while its window is away (`pet`, `player` or `none`); `pet`: the pet of this computer, or null |
 | `POST /api/desktop` `{"minimized": NAME}` or `{"pet": {"id", "shiny", "look"}}` | Saves the choice, or a pet that was drawn, three at most; the service is not restarted |
 | `GET /api/update` | `current` (this version), `auto` (check at start), `skipped` (a version the user skipped, or null), `checked` (whether this service has asked since it started); after a check also `latest`, `available`, `url` (the release page), `notes` and `error`. Does not reach the network |

@@ -635,6 +635,10 @@ An optional `launch` object in the same request saves how the models run: `{"mod
 
 Set `launch.loop_depth` to 1, 2 or 3 in either mode to choose the number of passes through the recurrent block. The default is 2. For example, `{"mode":"auto","loop_depth":1}` keeps the recommended hardware settings. Saving restarts the workers to allocate each pass its own cache. `GET /api/launch` reports the effective `loop_depth` and its source. A tunnel reports the running worker’s depth in `GET /api/info`. Launch settings are managed locally on its upstream service. A service started with `--loop-depth` takes that value first, followed by `ACEMUSIC_LOOP_DEPTH`, the saved setting and the default.
 
+### `GET /api/downloads` and `POST /api/downloads`
+
+`{"source": "auto"}`: where models, engines and packages are downloaded from: `auto`, `official` or `mirror`. See [Download sources](INSTALL.md#download-sources). Saving does not restart the service.
+
 ### `GET /api/desktop` and `POST /api/desktop`
 
 What the desktop client shows while its window is minimized or closed, and the pet of this computer: `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`. `minimized` is `pet`, `player` or `none`. `pet` is null until the first one hatches; `left` says how often another one can still be drawn.

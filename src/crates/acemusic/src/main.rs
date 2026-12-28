@@ -191,18 +191,8 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
             );
         }
     }
-    let hub = match options.get_one::<String>("source").map(String::as_str) {
-        Some("huggingface") => Hub::new(Source::HuggingFace, None),
-        Some("modelscope") => Hub::new(Source::ModelScope, None),
-        _ => {
-            let first = Hub::new(Source::HuggingFace, None);
-            if first.reachable() {
-                first
-            } else {
-                Hub::new(Source::ModelScope, None)
-            }
-        }
-    };
+    let source = options.get_one::<String>("source");
+    let hub = Hub::of(source.and_then(|name| Source::parse(name)), None);
     let remote = match hub.list() {
         Ok(remote) => remote,
         Err(error) => {
@@ -323,7 +313,7 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
         let rate =
             before.saturating_sub(left) as f64 / shown.duration_since(then).as_secs_f64().max(0.5);
         eprint!(
-            "\r\x1b[K{:5.1}%  {:.2} / {:.2} GiB  {:.1} MiB/s  {}{}",
+            "\r\x1b[K{:5.1}%  {:.2} / {:.2} GiB  {:.1} MiB/s  {}{}{}",
             100.0 * state.bytes_done as f64 / state.bytes.max(1) as f64,
             gib(state.bytes_done),
             gib(state.bytes),
@@ -335,7 +325,12 @@ fn download(options: &clap::ArgMatches, python: Option<&std::path::Path>) -> any
             } else {
                 String::new()
             },
-            state.file
+            state.file,
+            if state.mirror.is_empty() {
+                String::new()
+            } else {
+                format!("  from {}", state.mirror)
+            }
         );
     };
     let result = fetch::download(&hub, &files, &root, &INTERRUPTED, &mut progress)

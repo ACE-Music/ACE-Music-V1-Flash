@@ -2,6 +2,7 @@
 //!
 //! Setup never starts models. Environments are keyed by the bundled source revision:
 //! an upgrade cannot replace packages underneath a running inference process.
+use crate::mirrors;
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use fs2::FileExt;
@@ -10,7 +11,7 @@ use std::{
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{atomic::AtomicBool, mpsc},
     thread,
     time::Duration,
 };
@@ -934,16 +935,6 @@ fn at_least(version: &str, minimum: &str) -> bool {
     version.len() == 3 && version >= minimum
 }
 
-/// PowerShell where Windows keeps it: a `PATH` without that folder does not stop setup.
-fn powershell() -> PathBuf {
-    env::var_os("SystemRoot")
-        .map(|windows| {
-            PathBuf::from(windows).join("System32/WindowsPowerShell/v1.0/powershell.exe")
-        })
-        .filter(|program| program.is_file())
-        .unwrap_or_else(|| PathBuf::from("powershell.exe"))
-}
-
 pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<PathBuf> {
     let name = if cfg!(windows) { "uv.exe" } else { "uv" };
     if let Some(path) = env::var_os("ACEMUSIC_UV") {
@@ -969,46 +960,215 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
         }
     }
     progress("Installing uv for ACE Music (shell configuration stays unchanged)…");
-    let extension = if cfg!(windows) { "ps1" } else { "sh" };
-    let url = format!("https://astral.sh/uv/{UV_VERSION}/install.{extension}");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .proxy(crate::fetch::proxy())
-        .build()
-        .into();
-    let script = agent
-        .get(&url)
-        .call()
-        .context("Could not download the official uv installer")?
-        .body_mut()
-        .read_to_string()?;
-    // With ACEMUSIC_PYTHON set, nothing has made the runtime folder yet.
-    fs::create_dir_all(root)?;
-    let installer = root.join(format!("install-uv.{extension}"));
-    fs::write(&installer, script)?;
-    let mut command = if cfg!(windows) {
-        let mut command = Command::new(powershell());
-        command.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ]);
-        command
-    } else {
-        Command::new("sh")
-    };
-    command
-        .arg(&installer)
-        .env("UV_UNMANAGED_INSTALL", root.join("tools"));
-    #[cfg(target_os = "macos")]
-    crate::fetch::mac_proxy::installer(&mut command);
-    run(&mut command, progress)?;
-    fs::remove_file(installer)?;
+    install_uv(root, progress)?;
     if !uv_compatible(&private) {
         bail!("uv installation did not produce a usable executable");
     }
     Ok(private)
+}
+
+/// uv's release for each system: the file, its size and its SHA-256 from the release's
+/// sha256.sum. They change together with UV_VERSION.
+const UV_FILES: [(&str, &str, &str, u64, &str); 5] = [
+    (
+        "macos",
+        "aarch64",
+        "uv-aarch64-apple-darwin.tar.gz",
+        14_648_604,
+        "d905e1a64548255c3ed1235fc933e5f7d0d5b7351d2b458c715d47577fe1412c",
+    ),
+    (
+        "macos",
+        "x86_64",
+        "uv-x86_64-apple-darwin.tar.gz",
+        17_673_278,
+        "ed4e96c5b2c69dc1d3f0866ad5e3b659eeb6bd3e0f2dcf60b7c7d8fa39e77e72",
+    ),
+    (
+        "linux",
+        "x86_64",
+        "uv-x86_64-unknown-linux-gnu.tar.gz",
+        17_324_785,
+        "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee",
+    ),
+    (
+        "linux",
+        "aarch64",
+        "uv-aarch64-unknown-linux-gnu.tar.gz",
+        16_358_414,
+        "33566e9a9736a658745e843cae59e9d749c46b370ec1a96394a1bbae4cfc64bc",
+    ),
+    (
+        "windows",
+        "x86_64",
+        "uv-x86_64-pc-windows-msvc.zip",
+        15_723_714,
+        "12c4aa5774d2924cbc8b9b7a6b351951f9dfc5d7f11995742ed558434114bd1d",
+    ),
+];
+
+fn uv_file(os: &str, arch: &str) -> Option<(String, u64, &'static str)> {
+    UV_FILES
+        .iter()
+        .find(|(system, machine, ..)| (*system, *machine) == (os, arch))
+        .map(|(_, _, name, size, sha256)| {
+            let url = format!("{UV_RELEASES}/{UV_VERSION}/{name}");
+            (url, *size, *sha256)
+        })
+}
+
+const UV_RELEASES: &str = "https://github.com/astral-sh/uv/releases/download";
+
+/// Put uv into the runtime's own `tools` folder.
+fn install_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<()> {
+    let (url, size, sha256) = uv_file(env::consts::OS, env::consts::ARCH).context(
+        "uv has to be installed by hand on this system: https://docs.astral.sh/uv/getting-started/installation/",
+    )?;
+    let tools = root.join("tools");
+    // With ACEMUSIC_PYTHON set, nothing has made the runtime folder yet.
+    fs::create_dir_all(&tools)?;
+    let packed = tools.join(format!(".uv-{}", uuid::Uuid::new_v4().simple()));
+    let mut from = String::new();
+    let result = crate::fetch::fetch_file(
+        &url,
+        "uv",
+        size,
+        Some(sha256),
+        &packed,
+        &AtomicBool::new(false),
+        &mut |state| {
+            if state.mirror != from {
+                from.clone_from(&state.mirror);
+                if !from.is_empty() {
+                    progress(&format!("Downloading uv from {from}…"));
+                }
+            }
+        },
+    )
+    .context("Could not download uv")
+    .and_then(|()| unpack_uv(&packed, &tools));
+    let _ = fs::remove_file(&packed);
+    result
+}
+
+/// Take the one program out of uv's archive, whatever folder it lies in there.
+fn unpack_uv(packed: &Path, tools: &Path) -> Result<()> {
+    let name = if cfg!(windows) { "uv.exe" } else { "uv" };
+    let fresh = tools.join(format!(".{name}.new"));
+    let ours = |path: &Path| path.file_name().is_some_and(|file| file == name);
+    let mut found = false;
+    let mut put = |entry: &mut dyn std::io::Read| -> Result<()> {
+        std::io::copy(entry, &mut fs::File::create(&fresh)?)?;
+        found = true;
+        Ok(())
+    };
+    if cfg!(windows) {
+        let mut archive = zip::ZipArchive::new(fs::File::open(packed)?)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index)?;
+            if entry.is_file() && entry.enclosed_name().is_some_and(|path| ours(&path)) {
+                put(&mut entry)?;
+            }
+        }
+    } else {
+        for entry in tar::Archive::new(GzDecoder::new(fs::File::open(packed)?)).entries()? {
+            let mut entry = entry?;
+            if entry.header().entry_type().is_file() && ours(&entry.path()?) {
+                put(&mut entry)?;
+            }
+        }
+    }
+    if !found {
+        bail!("uv's archive holds no {name}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&fresh, fs::Permissions::from_mode(0o755))?;
+    }
+    fs::rename(fresh, tools.join(name))?;
+    Ok(())
+}
+
+/// Let uv fetch the Python interpreter where GitHub is reached best. uv checks what it gets
+/// against checksums of its own. A mirror the user has set stays.
+pub(crate) fn python_mirror(command: &mut Command, turn: usize) {
+    const NAME: &str = "UV_PYTHON_INSTALL_MIRROR";
+    if env::var_os(NAME).is_some() {
+        return;
+    }
+    let sample = format!("{UV_RELEASES}/{UV_VERSION}/{}", UV_FILES[0].2);
+    if let Some(github) = mirrors::instead_of(mirrors::GITHUB, &sample, turn) {
+        command.env(
+            NAME,
+            format!("{github}astral-sh/python-build-standalone/releases/download"),
+        );
+    }
+}
+
+/// Let `uv pip install` use the index that answers best, unless the user has set one.
+pub(crate) fn package_mirror(command: &mut Command) {
+    let set = ["UV_DEFAULT_INDEX", "UV_INDEX_URL", "UV_INDEX"]
+        .iter()
+        .any(|name| env::var_os(name).is_some());
+    if !set && let Some(index) = mirrors::index() {
+        command.env("UV_DEFAULT_INDEX", index);
+    }
+}
+
+/// Whether uv stopped because a file did not arrive, so that another source is worth a try.
+fn did_not_arrive(error: &anyhow::Error) -> bool {
+    const SIGNS: [&str; 7] = [
+        "failed to download",
+        "failed to fetch",
+        "error sending request",
+        "timed out",
+        "connection",
+        "dns error",
+        "error decoding response body",
+    ];
+    error.downcast_ref::<CommandFailed>().is_some_and(|failed| {
+        failed.output.iter().any(|line| {
+            let line = line.to_lowercase();
+            SIGNS.iter().any(|sign| line.contains(sign))
+        })
+    })
+}
+
+/// Run uv with the packages of `uv.lock` taken from where they arrive best, and from the next
+/// place when they do not arrive. The lock holds a checksum of every file, so a mirror cannot
+/// change one. Afterwards it is what was published: a later version compares it with its own.
+fn from_best_source(
+    lock: &Path,
+    progress: &mut impl FnMut(&str),
+    mut uv: impl FnMut(usize) -> Command,
+) -> Result<()> {
+    let published = fs::read_to_string(lock)?;
+    let turns = mirrors::turns();
+    let mut turn = 0;
+    let result = loop {
+        let swaps = mirrors::swaps(&published, turn);
+        let mut text = published.clone();
+        for [official, mirror] in &swaps {
+            progress(&format!(
+                "Packages of {} come from {}",
+                mirrors::host(official),
+                mirrors::host(mirror)
+            ));
+            text = text.replace(official, mirror);
+        }
+        fs::write(lock, text)?;
+        let result = run(&mut uv(turn), progress);
+        turn += 1;
+        match result {
+            Err(error) if turn < turns && did_not_arrive(&error) => {
+                progress("The packages did not arrive; trying another source…");
+            }
+            result => break result,
+        }
+    };
+    fs::write(lock, published)?;
+    result
 }
 
 fn extras(os: &str, arch: &str) -> Result<Vec<&'static str>> {
@@ -1328,6 +1488,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         .arg(&venv_path)
         .env("UV_PYTHON_INSTALL_DIR", root.join("python"))
         .env("UV_PYTHON_DOWNLOADS", "automatic");
+        python_mirror(&mut venv, 0);
         run(&mut venv, &mut progress)?;
         let mut vllm = Command::new(&uv);
         isolate(&mut vllm);
@@ -1340,48 +1501,51 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     progress(&format!(
         "Preparing Python {python_version} and the inference dependencies…"
     ));
-    let mut sync = Command::new(uv);
-    isolate(&mut sync);
-    managed_python(&mut sync);
-    configure_uv_cache(&mut sync, &root);
-    #[cfg(target_os = "macos")]
-    crate::fetch::mac_proxy::installer(&mut sync);
-    sync.current_dir(&project)
-        .args([
-            "sync",
-            "--python",
-            python_version,
-            "--managed-python",
-            "--no-dev",
-            "--no-editable",
-        ])
-        .env("UV_PROJECT_ENVIRONMENT", &venv_path)
-        .env("UV_PYTHON_INSTALL_DIR", root.join("python"))
-        .env("UV_PYTHON_DOWNLOADS", "automatic");
-    if rocm {
-        // Keep the ROCm vLLM and PyTorch installed above.
-        sync.arg("--inexact");
-    }
-    // Published clients install exactly the dependency set tested with their sources: the
-    // packages and the URLs uv.lock names. --frozen takes them as they are. --locked would
-    // first resolve again with the user's own uv configuration, and a PyPI mirror set as
-    // the default index there (common in China) makes that resolution slow and then fails
-    // it, because the lock names pypi.org. CI checks that uv.lock matches pyproject.toml.
-    sync.arg("--frozen");
-    for extra in &extras {
-        // ROCm provides its own vLLM and Torch wheels. Never resolve the CUDA
-        // Torch dependency from a standard extra over an AMD installation.
-        let name = match (rocm, *extra) {
-            (true, "yue2") => "yue2-rocm",
-            (true, "step10") => "step10",
-            (true, "step15") => "step15-rocm",
-            (true, SINGING) => SINGING,
-            (true, _) => continue,
-            (false, name) => name,
-        };
-        sync.args(["--extra", name]);
-    }
-    let synced = run(&mut sync, &mut progress);
+    let synced = from_best_source(&project.join("uv.lock"), &mut progress, |turn| {
+        let mut sync = Command::new(&uv);
+        isolate(&mut sync);
+        managed_python(&mut sync);
+        configure_uv_cache(&mut sync, &root);
+        #[cfg(target_os = "macos")]
+        crate::fetch::mac_proxy::installer(&mut sync);
+        sync.current_dir(&project)
+            .args([
+                "sync",
+                "--python",
+                python_version,
+                "--managed-python",
+                "--no-dev",
+                "--no-editable",
+            ])
+            .env("UV_PROJECT_ENVIRONMENT", &venv_path)
+            .env("UV_PYTHON_INSTALL_DIR", root.join("python"))
+            .env("UV_PYTHON_DOWNLOADS", "automatic");
+        if rocm {
+            // Keep the ROCm vLLM and PyTorch installed above.
+            sync.arg("--inexact");
+        }
+        // Published clients install exactly the dependency set tested with their sources: the
+        // packages and the URLs uv.lock names. --frozen takes them as they are. --locked would
+        // first resolve again with the user's own uv configuration, and a PyPI mirror set as
+        // the default index there (common in China) makes that resolution slow and then fails
+        // it, because the lock names pypi.org. CI checks that uv.lock matches pyproject.toml.
+        sync.arg("--frozen");
+        for extra in &extras {
+            // ROCm provides its own vLLM and Torch wheels. Never resolve the CUDA
+            // Torch dependency from a standard extra over an AMD installation.
+            let name = match (rocm, *extra) {
+                (true, "yue2") => "yue2-rocm",
+                (true, "step10") => "step10",
+                (true, "step15") => "step15-rocm",
+                (true, SINGING) => SINGING,
+                (true, _) => continue,
+                (false, name) => name,
+            };
+            sync.args(["--extra", name]);
+        }
+        python_mirror(&mut sync, turn);
+        sync
+    });
     if rocm {
         synced.context(MANUAL_ROCM)?;
     } else {
@@ -1446,6 +1610,7 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
             .args(["pip", "install", "--python"])
             .arg(&python)
             .arg(SINGING_PACKAGE);
+        package_mirror(&mut install);
         run(&mut install, &mut progress)?;
         done.push(python);
     }
