@@ -64,6 +64,65 @@ function page(api) {
 const json = data => ({ json: async () => data });
 const status = (seq, status) => ({ event: 'status', seq, status });
 
+test('an editor link to a missing song clears only its own hash', async () => {
+  const ctx = page();
+  const id = 'b'.repeat(32), current = ctx.active, problems = [], opened = [];
+  const location = new URL('https://example.org/?client=desktop&session=' + current.id);
+  const original = location.href, state = { row: 2 };
+  const missing = { ok: false, status: 404, ...json({ error: 'unknown session or range' }) };
+  const found = { ok: true, ...json({ id }) };
+  Object.assign(ctx, {
+    URL, location, window: { history: { state, replaceState(saved, _, url) {
+      assert.equal(saved, state);
+      location.href = url.href;
+    } } },
+    rendered: new Map(), visuals: null, unloaded: () => false, notePageVersion() {},
+    showProblem: message => problems.push(message),
+    openStems: song => opened.push(['studio', song.id]),
+    openVisuals: song => opened.push(['video', song.id]),
+  });
+  vm.runInContext([
+    section('let fault=', 'function secureAudioNotice('),
+    section('async function api(', 'let answered='),
+    section('function songGone(', 'async function playSong('),
+    section('async function openStudioFromAddress(', 'window.addEventListener("hashchange"'),
+  ].join('\n'), ctx);
+
+  for (const page of ['studio', 'video']) {
+    location.hash = `#${page}=${id}`;
+    ctx.fetch = async () => found;
+    await ctx.openStudioFromAddress();
+    assert.equal(location.hash, `#${page}=${id}`);
+    ctx.versions.set(id, { song: { title: page } });
+    ctx.fetch = async () => missing;
+    await ctx.openStudioFromAddress();
+    assert.equal(location.href, original);
+    assert.equal(ctx.active, current);
+    assert.equal(ctx.versions.has(id), false);
+    assert.equal(ctx.$('notice').textContent, page);
+  }
+  assert.deepEqual(opened, [['studio', id], ['video', id]]);
+
+  let release;
+  location.hash = '#studio=' + id;
+  ctx.fetch = () => new Promise(resolve => { release = resolve; });
+  const pending = ctx.openStudioFromAddress();
+  location.hash = '#video=' + id;
+  release(missing);
+  await pending;
+  assert.equal(location.hash, '#video=' + id);
+  assert.equal(vm.runInContext('fault', ctx), '');
+  assert.deepEqual(problems, []);
+
+  ctx.fetch = async () => ({ ok: false, status: 500, ...json({ error: 'offline' }) });
+  await ctx.openStudioFromAddress();
+  ctx.fetch = async path => path === '/api/sessions/' + id ? found : missing;
+  ctx.openVisuals = () => ctx.api('/editor');
+  await ctx.openStudioFromAddress();
+  assert.deepEqual(problems, ['offline', 'unknown session or range']);
+  assert.equal(location.hash, '#video=' + id);
+});
+
 test('only correctable session inputs stay under Generate when the form is visible', async () => {
   const ctx = page();
   const form = ctx.$('form'), notice = ctx.$('notice'), problems = [];
