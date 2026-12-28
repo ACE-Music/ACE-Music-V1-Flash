@@ -303,15 +303,15 @@ test('ACE-Step 1.5 playback starts at the end of the first packet without a Flas
 test('covers use the recording on 1.5 and the score on YuE2', async () => {
   const page = context();
   const slot = source.slice(source.indexOf('/** Quarter notes per minute'), source.indexOf('// Uploads have no generated plan')) +
-    source.slice(source.indexOf('function showSpeed()'), source.indexOf('$("reference-clear").onclick='));
-  page.$('reference').dataset = {};
+    source.slice(source.indexOf('function showSpeed()'), source.indexOf('// Choose a file instead of dragging'));
   page.$('yue2-plan').dataset = {};
   const plan = { value: 'off' };
   page.$('form').elements = { yue2_cot: plan, lyrics: { value: 'Keep my lyrics' } };
   let lookups = 0;
   Object.assign(page, {
     reference: null, lastInfo: { model: 'ace-step-1.5' },
-    t: key => key, showGenerate() {}, showOutput() {}, wholeSongModel: () => true,
+    t: key => key, showGenerate() {}, showOutput() {}, showSources() {}, wholeSongModel: () => true,
+    sourceClips: {}, songWords: null, api: async () => ({ json: async () => ({ options: { lyrics: 'Its own words' } }) }),
     store() {}, localStorage: { removeItem() {} },
     async songScore() {
       lookups++;
@@ -323,7 +323,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   await page.setReference(song);
   assert.equal(lookups, 0);
   assert.equal(page.reference.direct, true);
-  assert.equal(page.$('reference-note').textContent, 'reference.audio');
+  assert.equal(page.reference.lyrics, 'Its own words');
   page.lastInfo.model = 'yue2';
   await page.setReference(song);
   assert.equal(lookups, 1);
@@ -336,7 +336,6 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   assert.equal(plan.value, 'full');
   assert.equal(page.$('form').elements.lyrics.value, 'Keep my lyrics');
   page.reference = null;
-  page.applyStatic = () => {};
   page.showReference();
   assert.equal(plan.value, 'off');
   assert.equal(page.$('yue2-direct').disabled, false);
@@ -469,9 +468,9 @@ test('task previews only offer matching models and do not restart the service', 
 test('speech and effects use the model fields and keep their drafts apart', () => {
   const page = context();
   const controls = source.slice(source.indexOf('const draftKey='), source.indexOf('function showModelReadiness('));
-  const label = {dataset:{}};
+  const label = Object.assign(page.$('caption-label'), {dataset:{}});
   function element() {
-    const row={querySelector:()=>label};
+    const row={};
     return {dataset:{},value:'',closest:()=>row, append(){},add(){}};
   }
   const form=page.$('form');
@@ -544,13 +543,10 @@ test('a restored model reports the failed switch and the available service log',
 
 test('a voice is separated and read before its clip is made', async () => {
   const page = context();
-  const code = source.slice(source.indexOf('async function fillClips()'), source.indexOf('// The reference slot in Create'));
+  const code = source.slice(source.indexOf('async function clipOptions()'), source.indexOf('function showSpeed()'));
   const song = 'a'.repeat(32);
-  page.$('form').reportValidity = () => true;
-  Object.assign(page.$('clip-voice'), { value: song, selectedOptions: [], options: [] });
-  Object.assign(page.$('clip-style'), { value: song, selectedOptions: [], options: [] });
-  const slot = { dataset: {}, querySelector: () => ({}), addEventListener() {} };
-  page.$('clip-voice').closest = page.$('clip-style').closest = () => slot;
+  const sourceClips = { voice: { id: song }, style: { id: song } };
+  let note = '';
   Object.assign(page.$('clip-words'), { value: '', focus() {} });
   page.$('clip-style-slot').checked = false;
   page.$('clip-style-turn').checked = false;
@@ -558,8 +554,9 @@ test('a voice is separated and read before its clip is made', async () => {
   let state, clips, refuse;
   const usable = { available: true };
   Object.assign(page, {
-    reference: null, active: null, preparingClips: false, t: key => key, serverText: text => text,
-    showGenerate() {}, wholeSongModel: () => false,
+    reference: null, preparingClips: false, t: key => key, serverText: text => text,
+    showGenerate() {}, wholeSongModel: () => false, formReady: () => true,
+    sourceClips, sourceNote(text) { note = text; },
     async api(path, data) {
       const route = path.slice(`/api/sessions/${song}/`.length);
       if (data !== undefined) posts.push([route, data]);
@@ -581,7 +578,7 @@ test('a voice is separated and read before its clip is made', async () => {
   // A style needs one of its two ways, or both.
   reset({ 'qwen3-asr-small': usable });
   assert.equal(await page.clipOptions(), null);
-  assert.equal(page.$('clip-note').textContent, 'clips.way');
+  assert.equal(note, 'clips.way');
   page.$('clip-style-slot').checked = page.$('clip-style-turn').checked = true;
   assert.deepEqual({ ...await page.clipOptions() }, { voice: song, style: song, style_slot: true, style_turn: true });
   assert.deepEqual(posts.map(([route, data]) => [route, data.model || data.kind]), [
@@ -593,7 +590,7 @@ test('a voice is separated and read before its clip is made', async () => {
   assert.equal(posts.length, 0);
 
   // Without a recognizer the words are asked for, then sent.
-  page.$('clip-style').value = '';
+  sourceClips.style = null;
   reset({});
   refuse = true;
   assert.equal(await page.clipOptions(), null);

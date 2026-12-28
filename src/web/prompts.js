@@ -11,6 +11,7 @@ const FILTERS = "prompt-filters";
 let examples = [], mine = [];
 let filters = {source:"examples", collection:"", language:"", family:"", query:""};
 let previous = null;
+let page = {simple:false, random(){}, filled(){}};
 
 // Benchmark song labels use the same genre metadata as the prompt library.
 export function exampleFamily(id) {
@@ -47,6 +48,7 @@ function fill(row) {
   form.elements.caption.value=row.caption;
   form.elements.lyrics.value=row.lyrics||"";
   previous=row.id;
+  page.filled();
   $("random").title=[row.name||row.id, row.style, languageName(row.language)].filter(Boolean).join(" · ");
 }
 
@@ -172,7 +174,9 @@ export async function savePrompt(values, button) {
   done(button,"prompts.saved");
 }
 
-export function setupPrompts() {
+/** `form` tells whether the simple form is shown, writes an idea into it, and is told when a prompt was taken. */
+export function setupPrompts(form) {
+  page=form;
   filters={...filters,...(stored()||{})};
   // Keep the original benchmark IDs and the CLI's 200 examples unchanged.
   const ready=Promise.all(["/examples.json","/step-examples.json","/wsb.json"].map(async path=>{
@@ -185,7 +189,7 @@ export function setupPrompts() {
     if(!examples.some(row=>row.collection===filters.collection)) filters.collection="";
   });
   load();
-  $("random").onclick=async()=>{ await ready; randomPrompt(); };
+  $("random").onclick=async()=>{ if(page.simple) { page.random(); return; } await ready; randomPrompt(); };
   $("prompt-random").onclick=()=>{ randomPrompt(); $("prompt-library").close(); };
   $("prompts-open").onclick=async()=>{
     await Promise.all([ready,load()]);
@@ -201,5 +205,8 @@ export function setupPrompts() {
   $("prompt-collection").onchange=(event)=>{ filters.collection=event.target.value; render(); };
   $("prompt-family").onchange=(event)=>{ filters.family=event.target.value; render(); };
   $("prompt-query").oninput=(event)=>{ filters.query=event.target.value; render(); };
-  $("prompt-save").onclick=()=>savePrompt({caption:$("form").elements.caption.value,lyrics:$("form").elements.lyrics.value},$("prompt-save"));
+  $("prompt-save").onclick=()=>{
+    const {caption,lyrics}=$("form").elements;
+    savePrompt(page.simple?{caption:$("idea").value,lyrics:""}:{caption:caption.value,lyrics:lyrics.value},$("prompt-save"));
+  };
 }
