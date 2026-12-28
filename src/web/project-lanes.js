@@ -15,7 +15,7 @@ export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: 
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
 const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
 export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
-export const clock = (samples, parts = 1) => { const seconds = Math.max(0, samples) / RATE; return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
+export const clock = (samples, parts = 1) => { const seconds = Number((Math.max(0, samples) / RATE).toFixed(parts)); return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
 
 /** The middle of a volume slider is full level, its end twice that; the line on a sound is as high as its slider is far. */
 export const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
