@@ -87,7 +87,8 @@ export class SongWords {
       field.addEventListener("input", () => { $(`${name}-undo`).hidden = true; this.show(); });
     }
     caption.addEventListener("input", () => { clearTimeout(this.typing); this.typing = setTimeout(() => this.tags(), 500); });
-    $("writer-model").onclick = () => { this.open = $("writer-switcher").hidden; if (this.open) this.helper.refresh().catch(() => {}); this.show(); };
+    // Asked again each time: a program with models may have been started since.
+    $("writer-model").onclick = () => { this.open = $("writer-switcher").hidden; this.helper.refresh().catch(() => {}); this.show(); };
     $("writer-add").onclick = () => this.add();
     helper.onmodels = () => this.show();
     this.choose(this.mode);
@@ -107,20 +108,17 @@ export class SongWords {
     this.keep("mode", mode);
     this.missing = "";
     this.show();
-    if (this.simple && !this.helper.models) this.helper.refresh().catch(() => {});
+    if (this.simple && !this.chosen) this.helper.refresh().catch(() => {});
   }
 
   /** Something filled the fields of the advanced form, which is where they are seen. */
   filled() { if (this.mode === "simple") this.choose("advanced"); this.tags(); this.show(); }
 
-  /** Another song model: whether it is asked for songs, whether they have words, and whether it writes them itself. */
-  model({music, sings, name}) {
-    this.sings = sings;
-    if (this.music !== music || this.name !== name) {
-      const known = this.name !== undefined;
-      Object.assign(this, {music, name});
-      if (known && this.helper.models) this.helper.refresh().catch(() => {});
-    }
+  /** Another song model, or one that is loaded now: whether it is asked for songs, and whether they have words. It may write them itself. */
+  model({music, sings, name, loaded}) {
+    const known = this.loaded !== undefined, other = this.music !== music || this.name !== name || this.loaded !== loaded;
+    Object.assign(this, {sings, music, name, loaded});
+    if (known && other && (this.simple || this.helper.models)) this.helper.refresh().catch(() => {});
     this.show();
   }
 
@@ -265,10 +263,17 @@ export class SongWords {
     if (!$("lyrics-undo").hidden) $("lyrics-idea").value = "";
   }
 
+  /** The idea of the simple form. Its box says so when there is none. */
+  idea() {
+    const box = $("idea"), idea = box.value.trim();
+    if (!idea) { box.value = ""; box.reportValidity(); }
+    return idea;
+  }
+
   /** What Generate sends in the simple form, or nothing while it cannot. `lyrics` are those of a song that is covered. */
   async song(lyrics = "") {
-    const box = $("idea"), idea = box.value.trim(), quiet = !this.writes();
-    if (!idea) { box.value = ""; box.reportValidity(); return null; }
+    const idea = this.idea(), quiet = !this.writes();
+    if (!idea) return null;
     if (!this.chosen) await this.helper.refresh().catch(() => {});
     const words = quiet ? this.sings ? INSTRUMENTAL : "" : lyrics;
     // An idea is description enough when nothing has to be sung.

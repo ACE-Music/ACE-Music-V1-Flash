@@ -11,6 +11,7 @@ import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
 import {LocalAi} from "/local-ai.js";
 import {SongWords} from "/song-words.js";
+import {audioRows, changed, modelOptions} from "/song-options.js";
 import {Providers} from "/providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
@@ -328,10 +329,12 @@ async function editSong(payload,again=true) {
 }
 // What writes the words of a new song, in the simple form and in the advanced one.
 let songWords=null;
+// Whether the plan of a preview is shown to be changed, and the seed that came with it.
+let planOpen=false, planSeed="";
 // Only score-based covers wait for transcription.
 function showGenerate() {
   const busy=["queued","running","pausing"].includes(currentState);
-  $("plan-preview").disabled=busy||!modelReady||Boolean(reference)||$("plan-fields").disabled;
+  $("plan-preview").disabled=$("plan-again").disabled=busy||!modelReady||Boolean(reference)||wholeSongModel();
   $("export-form").disabled=Boolean(reference);
   $("generate").disabled=busy||!modelReady||preparingClips||Boolean(reference&&!reference.direct&&!reference.abc);
   $("sources").inert=preparingClips;
@@ -1596,7 +1599,7 @@ function applyGenerationInputs(options) {
     else field.value=value??"";
   }
   if(options.sampling && (!options.model||options.model==="flash")) fillSampling(options.sampling);
-  if(options.plan_caption||options.language) $("plan-editor").open=true;
+  planOpen=Boolean(options.plan_caption);
   $("form").elements.output.value=wholeSongModel()||!options.abc?"audio":options.music?"both":"score";
   chooseClips(options);
   showOutput();
@@ -1607,7 +1610,6 @@ $("reuse-inputs").onclick=()=>{
   if(planOnly(active) && !wholeSongModel()) {
     reference=null;
     showReference();
-    $("plan-editor").open=true;
   }
   applyGenerationInputs(versionInputs(active));
   flash($("reuse-inputs"),"history.reused");
@@ -1709,7 +1711,7 @@ $("export-sheet").onclick=()=>{
 $("export-form").onclick=()=>{
   const form=$("form");
   if(songWords.simple) songWords.choose("advanced");
-  if(reference||wholeSongModel()||!form.reportValidity()) return;
+  if(reference||wholeSongModel()||!formReady()) return;
   try {
     const options=formRequest(form);
     for(const [name,value] of Object.entries(options)) {
@@ -1931,8 +1933,10 @@ async function consume(event, version, token, replay=false) {
        preview.form===JSON.stringify([...new FormData($("form"))])) {
       const fields=$("form").elements;
       for(const [key,value] of Object.entries(planFields(event.metadata))) fields[key].value=value;
-      fields.seed.value=version.options.seed;
-      $("plan-editor").open=true;
+      fields.seed.value=planSeed=String(version.options.seed);
+      planOpen=true;
+      showOptions();
+      $("plan").scrollIntoView({block:"nearest"});
     }
   }
   if (event.event==="abc") {
@@ -2151,24 +2155,27 @@ async function control(action, payload={}, report=error) {
 
 $("form").addEventListener("submit",async(e)=>{
   e.preventDefault();
-  let words={};
-  if(songWords.simple) {
+  // Writing and preparing take a while: the song is made of what was chosen when it was asked for.
+  const {simple}=songWords, cover=reference;
+  if(simple) {
     if(!modelReady||$("generate").disabled) return;
     if(needsKey) { enterSongKey(); return; }
+    if(!songWords.idea()) return;
     // The song starts by itself once its words are written, so its sound is asked for in this click.
     const {streaming}=$("form").elements;
     if(streaming.checked&&!streaming.disabled) player.initialize().catch((failure)=>console.error(failure));
-    words=await songWords.song(reference?.lyrics);
-    if(!words) return;
   }
+  // Before the words, which are written anew each time: a clip can still be refused.
   const clips=await clipOptions();
   if(!clips) return;
+  const words=simple ? await songWords.song(cover?.lyrics) : {};
+  if(!words) return;
   // 1.5 reads the recording by ID. Only score-based covers need the
   // transcribed duration here, since they never send the original ID.
-  if(!reference) { startSong({...clips,...words}); return; }
-  if(reference.direct) { startSong({reference_id:reference.id,abc:false,music:true,...words}); return; }
-  if(!reference.abc) return;
-  const extra={score:reference.abc,abc:true,music:true,...clips,...words};
+  if(!cover) { startSong({...clips,...words},false,simple); return; }
+  if(cover.direct) { startSong({reference_id:cover.id,abc:false,music:true,...words},false,simple); return; }
+  if(!cover.abc) return;
+  const extra={score:cover.abc,abc:true,music:true,...clips,...words};
   // Another voice can sing it: a man's song an octave or a fourth higher for a woman, a
   // woman's lower for a man. "o" moves the vocal line by octaves, "s" the whole score by semitones.
   const shift=$("reference-voice").value, amount=Number(shift.slice(1))||0;
@@ -2178,29 +2185,39 @@ $("form").addEventListener("submit",async(e)=>{
   if(flashModel()) {
     const caption=(words.caption??$("form").elements.caption.value).trim();
     const speed=Number($("reference-speed").value);
-    if(scoreTempo(reference.abc)&&speed!==100) extra.score_speed=speed/100;
+    if(scoreTempo(cover.abc)&&speed!==100) extra.score_speed=speed/100;
     if($("reference-chords").value==="0") extra.score_chords=false;
-    if($("reference-exact").checked&&!shownField("plan_caption")&&caption) {
+    if($("reference-exact").checked&&!shownField("plan_caption",simple)&&caption) {
       extra.plan_caption=caption.slice(0,2048);
     }
   }
-  if(!shownField("duration")) {
-    extra.duration=onlineModel() ? Math.min(360,Math.max(30,Math.ceil(reference.seconds))) :
-      lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(reference.seconds))) :
-      Math.round(reference.seconds*100)/100;
+  if(!shownField("duration",simple)) {
+    extra.duration=onlineModel() ? Math.min(360,Math.max(30,Math.ceil(cover.seconds))) :
+      lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(cover.seconds))) :
+      Math.round(cover.seconds*100)/100;
     // The same bars at another tempo take another time.
-    const bpm=Number(shownField("bpm")), own=scoreTempo(reference.abc);
+    const bpm=Number(shownField("bpm",simple)), own=scoreTempo(cover.abc);
     if(!extra.score_speed && !onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
   }
-  startSong(extra);
+  startSong(extra,false,simple);
 });
 // A setting the simple form does not show is left to the model.
-const shownField=(name)=>songWords?.simple ? "" : $("form").elements[name].value.trim();
-const formReady=()=>songWords?.simple ? $("form").elements.batch.reportValidity() : $("form").reportValidity();
+const shownField=(name,simple=songWords?.simple)=>simple ? "" : $("form").elements[name].value.trim();
+function formReady(simple=songWords?.simple) {
+  const form=$("form");
+  if(simple) return form.elements.batch.reportValidity();
+  // A field that is put away has to be in view to say what is wrong with it.
+  const wrong=[...form.elements].find((field)=>field.willValidate&&!field.validity.valid);
+  if(wrong&&$("options").contains(wrong)) {
+    showOptionPane(wrong.closest(".settings-pane").id.slice("options-".length));
+    if(!$("options").open) $("options").showModal();
+  }
+  return form.reportValidity();
+}
 // Use the same inputs for preview, generation and draft export.
-function formRequest(form) {
+function formRequest(form,simple=songWords?.simple) {
   const values=Object.fromEntries(new FormData(form));
-  if(songWords?.simple) {
+  if(simple) {
     const {streaming}=form.elements;
     return {caption:values.caption,lyrics:values.lyrics,batch:values.batch,abc:false,music:true,streaming:!streaming.disabled&&streaming.checked};
   }
@@ -2210,7 +2227,8 @@ function formRequest(form) {
   delete values.output;
   if(!values.plan_caption?.trim()) {
     if(values.plan_caption_prompt) {
-      $("plan-editor").open=true;
+      planOpen=true;
+      showOptions();
       form.elements.plan_caption.focus();
       throw new Error(t("plan.required"));
     }
@@ -2231,13 +2249,20 @@ $("plan-clear").onclick=()=>{
     fields[key].value="";
   }
   fields.plan_caption_prompt.checked=false;
+  if(fields.seed.value===planSeed) fields.seed.value="-1";
+  planOpen=false;
+  showOptions();
 };
+// Another plan than the last one, from the description as it is now.
+$("plan-again").onclick=()=>$("plan-preview").click();
 $("plan-preview").onclick=()=>{
+  $("options").close();
+  if(planOpen) $("plan-clear").click();
   if(!reference&&!wholeSongModel()) startSong({abc:false,music:false,batch:1,streaming:false},true);
 };
 
 // A preview overrides the output mode for this request only.
-async function startSong(extra={},preview=false) {
+async function startSong(extra={},preview=false,simple=songWords?.simple) {
   if(!modelReady) return;
   if(needsKey) { enterSongKey(); return; }
   const form=$("form");
@@ -2245,11 +2270,11 @@ async function startSong(extra={},preview=false) {
   for (const field of [form.elements.duration, form.elements.max_duration]) {
     if (field.validity.rangeOverflow) field.value = field.max;
   }
-  if(!formReady()) return;
+  if(!formReady(simple)) return;
   try {
     error("");
     leaveSpinSongs();
-    const values={...formRequest(form),workspace,...extra};
+    const values={...formRequest(form,simple),workspace,...extra};
     const snapshot=preview?JSON.stringify([...new FormData(form)]):null;
     $("plan-preview").disabled=true;
     $("generate").disabled=true;
@@ -2625,9 +2650,9 @@ let modelScan=0;
 let previewTask=null;
 const taskDrafts=new Map();
 
-function storeDraft(kind,caption,lyrics,seed) {
+function storeDraft(kind,caption,lyrics,seed,typed=false) {
   try {
-    sessionStorage.setItem(draftKey+"-"+kind,JSON.stringify({caption,lyrics,seed}));
+    sessionStorage.setItem(draftKey+"-"+kind,JSON.stringify({caption,lyrics,seed,typed}));
   } catch { /* In-memory drafts still work without session storage. */ }
 }
 
@@ -2684,7 +2709,7 @@ $("task-preview").oninput=()=>{
   if(!previewTask) return;
   const draft={caption:$("draft-caption").value,lyrics:$("draft-lyrics").value};
   taskDrafts.set(previewTask,draft);
-  storeDraft(previewTask,draft.caption,draft.lyrics,"-1");
+  storeDraft(previewTask,draft.caption,draft.lyrics,"-1",true);
 };
 // What is missing before the first song, and the way to it: a model, or the key of an online one.
 // With a model on this computer the key is never the only way on: that model can be used instead.
@@ -2914,58 +2939,30 @@ $("lora-open").onclick=async()=>{
   }
 };
 
-const wholeSongModel=()=>["ace-step-1.5","yue2","ace-step-1.0","audiocpp","acemusic-api"].includes(lastInfo?.model);
-// Only offer playback modes supported by both the model and the service.
-function supportsStreaming(info) {
-  if (!info?.model || info.model === "flash") return true;
-  return ["audiocpp","ace-step-1.5","acemusic-api"].includes(info.model) && info.streaming === true;
-}
+// The others write a score or a plan of their own, or none, and make whole songs only.
+const wholeSongModel=()=>!modelOptions(lastInfo).output;
+// What the loaded model can be asked for, by name (song-options.js).
+let options=modelOptions();
 function showGenerationControls(info) {
-  const whole=wholeSongModel();
-  const native=info.model==="yue2";
-  const step10=info.model==="ace-step-1.0";
-  const online=onlineModel(info);
-  const form=$("form");
-  if(whole) {
-    form.elements.output.value="audio";
-    // Keep whole-song playback as the initial choice on the optional models.
-    // Polling readiness must never undo a user's choice.
-    // A song made online waits its turn there, so what there is of it plays at once.
-    if(form.elements.streaming.dataset.model!==info.model) form.elements.streaming.checked=online;
+  options=modelOptions(info);
+  const whole=wholeSongModel(), {elements}=$("form"), {streaming}=elements;
+  if(whole) elements.output.value="audio";
+  // Each model begins with its own choice. Polling readiness must never undo a user's.
+  if((streaming.dataset.model||"flash")!==(info.model||"flash")) streaming.checked=Boolean(options.streaming?.on);
+  streaming.dataset.model=info.model||"flash";
+  for(const row of document.querySelectorAll("[data-has]")) {
+    const limits=options[row.dataset.has];
+    row.hidden=!limits;
+    for(const field of row.matches("fieldset")?[row]:row.querySelectorAll(":scope > :is(fieldset,input,select)")) {
+      field.disabled=!limits;
+      for(const limit of ["min","max","step"]) if(limits?.[limit]!=null) field[limit]=String(limits[limit]);
+    }
   }
-  form.elements.duration.placeholder=whole?"-1 · "+t("compose.auto"):t("compose.auto");
-  $("yue2-plan").hidden=!native;
-  $("yue2-plan").disabled=!native;
-  if(!whole && form.elements.streaming.dataset.model) form.elements.streaming.checked=true;
-  form.elements.streaming.dataset.model=whole?info.model:"";
-  $("streaming-choice").hidden=!supportsStreaming(info);
-  $("flash-output").hidden=!supportsStreaming(info) && !native;
-  for (const id of ["output-choice","flash-sampling","profile-open"]) $(id).hidden=whole;
-  $("flash-sampling").disabled=whole;
-  $("plan-fields").disabled=whole;
-  $("plan-fields").hidden=whole;
-  $("plan-title").hidden=whole;
-  $("timing-title").hidden=!whole;
-  $("input-files").hidden=whole;
-  for(const name of ["concurrency","bpm","keyscale","timesignature"]) {
-    const field=form.elements.namedItem(name);
-    field.disabled=name==="concurrency"?whole:native||step10||online||info.model==="audiocpp";
-    field.closest("label").hidden=field.disabled;
-  }
-  // The service draws its own seed, and takes a length but no upper limit.
-  for(const name of ["seed","max_duration"]) {
-    const field=form.elements.namedItem(name);
-    field.disabled=online;
-    field.closest("label").hidden=online;
-  }
-  $("compose-more").hidden=online;
-  for (const input of [form.elements.duration,form.elements.max_duration]) {
-    input.min=native?"1":whole?"10":".08";
-    input.max=step10?"240":native||online?"360":"600";
-    input.step=whole?"1":".01";
-  }
-  if(whole) form.elements.duration.min="-1";
+  elements.duration.placeholder=options.duration?.first>0?String(options.duration.first):(options.duration?.auto?"-1 · ":"")+t("compose.auto");
+  $("plan").disabled=!options.plan;
+  $("profile-open").hidden=$("input-files").hidden=whole;
   if(info.model==="audiocpp") audioTaskFields(info);
+  else clearAudioRows();
   showOutput();
 }
 const draftKey="acemusic-restart-draft";
@@ -2978,6 +2975,8 @@ function restoreTaskDraft(kind) {
     sessionStorage.removeItem(draftKey+"-"+kind);
     if (draft) {
       for (const name of ["caption","lyrics","seed"]) $("form").elements[name].value=draft[name];
+      // Somebody typed it, in fields the simple form does not have.
+      if (draft.typed && (draft.caption||draft.lyrics)) { store("compose-mode","advanced"); songWords?.filled(); }
     }
   } catch { /* Storage can be disabled in a private window. */ }
 }
@@ -2999,39 +2998,28 @@ function audioTaskFields(info) {
   caption.placeholder=music?t("compose.caption.placeholder"):t("create."+kind+"_hint");
   lyrics.closest(".field").hidden=lyrics.disabled=!info.supports_lyrics;
   for(const id of ["random","prompts-open","prompt-save"]) $(id).hidden=!music;
-  $("plan-editor").hidden=!info.supports_duration;
-  for(const name of ["duration","max_duration"]) {
-    const input=form.elements[name];
-    input.closest("label").hidden=input.disabled=!info.supports_duration || name==="max_duration";
-  }
-  form.elements.duration.max=String(info.duration_max||600);
-  if(info.duration_default>0) form.elements.duration.placeholder=String(info.duration_default);
   // Polls must not reset edits, focus or the selected speaker.
   const signature=JSON.stringify([info.audiocpp,info.audiocpp_version,info.audiocpp_fields,language]);
   if(box.dataset.signature===signature) return;
   const previous=box.dataset.recipe===info.audiocpp ? audioTaskOptions() : {};
+  clearAudioRows();
   box.dataset.signature=signature;
   box.dataset.recipe=info.audiocpp;
-  box.replaceChildren();
-  const names={instruct:"create.tone",voice_id:"task.voice",speed:"task.speed",negative_prompt:"task.negative",
-    language:"meta.language",temperature:"sampling.temperature",top_k:"sampling.top_k",
-    num_inference_steps:"task.steps",num_steps:"task.steps",loop_depth:"settings.loop_depth",
-    guidance_scale:"compose.cfg",sampler_mode:"compose.sampler",generate_score:"task.score",
-    stream_chunk_policy:"task.window",stream_frames_per_event:"task.frames",enable_thinking:"task.thinking"};
-  for(const [key,spec] of Object.entries(info.audiocpp_fields||{})) {
-    const row=document.createElement("label");
+  for(const {key,spec,group,label,name} of audioRows(info.audiocpp_fields)) {
+    const row=document.createElement("label"), inForm=group==="form";
     const title=document.createElement("span");
-    title.textContent=names[key]?t(names[key]):key.replaceAll("_"," ");
+    title.textContent=label?t(label):name;
     const input=document.createElement(spec.type==="enum"?"select":"input");
     input.dataset.option=key;
     input.dataset.kind=spec.type;
     const value=previous[key]??spec.default;
     if(spec.type==="enum") {
-      if(value==null) input.add(new Option(t("compose.auto"),""));
+      if(spec.default==null) input.add(new Option(t("compose.auto"),""));
       for(const v of spec.values) input.add(new Option(v,v));
     } else if(spec.type==="bool") {
       row.className="switch";
       input.type="checkbox";
+      input.role="switch";
       input.checked=Boolean(value);
     } else if(spec.type==="string") {
       input.type="text";
@@ -3041,25 +3029,33 @@ function audioTaskFields(info) {
       input.placeholder=t("compose.auto");
     }
     if(spec.type!=="bool") input.value=value??"";
+    input.dataset.first=spec.type==="bool"?(spec.default?"1":""):spec.default??"";
+    if(!inForm) row.className+=" set-row";
     row.append(title,input);
-    box.append(row);
+    (inForm?box:$("options-"+group).querySelector(".set-group")).append(row);
   }
   box.hidden=!box.childElementCount;
 }
+function audioFields() { return [...$("form").querySelectorAll("[data-option]")]; }
+function clearAudioRows() {
+  for(const field of audioFields()) field.closest("label").remove();
+  delete $("audio-task-fields").dataset.signature;
+}
 
 function audioTaskOptions() {
-  const options={};
-  for(const field of $("audio-task-fields").querySelectorAll("[data-option]")) {
+  const chosen={};
+  for(const field of audioFields()) {
     const {option,kind}=field.dataset;
-    if(kind==="bool") options[option]=field.checked;
-    else if(field.value!=="") options[option]=["int","float"].includes(kind)?Number(field.value):field.value;
+    if(kind==="bool") chosen[option]=field.checked;
+    else if(field.value!=="") chosen[option]=["int","float"].includes(kind)?Number(field.value):field.value;
   }
-  return options;
+  return chosen;
 }
 
 /** What the loaded model asks of the form's words. The page may know the model before the words are there. */
 function wordsFor(info) {
-  songWords?.model({music:(info.audio_kind||"music")==="music",sings:info.model!=="audiocpp"||Boolean(info.supports_lyrics),name:info.model});
+  songWords?.model({music:(info.audio_kind||"music")==="music",sings:info.model!=="audiocpp"||Boolean(info.supports_lyrics),name:info.model,
+    loaded:(info.readiness??"ready")==="ready"});
 }
 function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
@@ -3121,9 +3117,6 @@ function showModelReadiness(info) {
   $("model-chip").querySelector("summary").title=t("model."+readiness);
   $("model-controls").hidden=!info.can_initialize;
   if(info.sampling_defaults && !samplingDefaults) { samplingDefaults=info.sampling_defaults; fillSampling(samplingDefaults); }
-  const guidance=document.querySelector('input[name="cfg_scale"]');
-  guidance.disabled=info.audio_backend==="pytorch";
-  guidance.closest("label").hidden=guidance.disabled;
   document.querySelectorAll(".hissyfilter").forEach((row)=>{
     row.hidden=!info.hissyfilter;
     row.querySelector("input").disabled=row.hidden;
@@ -3197,11 +3190,103 @@ async function connectToModel() {
 // tokens from the recording, so there is nothing to choose.
 function showOutput() {
   const fields=$("form").elements;
-  fields.think.disabled=$("think-choice").hidden=lastInfo?.model!=="ace-step-1.5" || Boolean(reference);
-  fields.streaming.disabled=!supportsStreaming(lastInfo) || fields.output.value==="score" ||
+  fields.think.disabled=$("think-choice").hidden=!options.think || Boolean(reference);
+  fields.streaming.disabled=!options.streaming || fields.output.value==="score" ||
     (!fields.think.disabled && !fields.think.checked);
+  showOptions();
 }
 $("form").querySelectorAll("input[name=output],input[name=think]").forEach((input)=>{ input.onchange=showOutput; });
+
+// The generation settings, in a window like the settings of the program: groups on the left, a row for
+// each choice. With few choices the groups stand below each other. A plan that was asked for is a card
+// in the form, and the values that are part of it stand there.
+const optionTabs=[...$("options").querySelectorAll("[data-options]")];
+const planRows=["duration","bpm","keyscale","timesignature","language"].map((name)=>{
+  const row=$("options").querySelector(`[data-has=${name}]`), home=document.createComment(name);
+  row.before(home);
+  return {row,home};
+});
+const FEW_OPTIONS=8;
+function showOptions() {
+  planOpen||=Boolean($("plan-caption").value);
+  const inForm=planOpen&&Boolean(options.plan);
+  $("plan").hidden=!inForm;
+  for(const {row,home} of planRows) {
+    if(inForm) { if(row.parentNode!==$("plan-values")) $("plan-values").append(row); }
+    else if(home.nextSibling!==row) home.after(row);
+  }
+  $("output-choice").hidden=!options.output||Boolean(reference);
+  $("plan-row").hidden=!options.plan||Boolean(reference);
+  $("plan-note").textContent=t(inForm?"plan.placed":"plan.hint");
+  $("plan-preview").textContent=t(inForm?"plan.again":"plan.preview");
+  const rows=optionRows();
+  $("options-open").hidden=!rows.length;
+  $("options").dataset.few=rows.length>FEW_OPTIONS?"":"few";
+  for(const tab of optionTabs) tab.hidden=!rows.some((row)=>row.closest(".settings-pane").id==="options-"+tab.dataset.options);
+  const open=optionTabs.find((tab)=>!tab.hidden&&tab.getAttribute("aria-selected")==="true")||optionTabs.find((tab)=>!tab.hidden);
+  if(open) showOptionPane(open.dataset.options);
+  const set=changedOptions(rows);
+  $("options-set").textContent=set.join(" · ")||t("compose.auto");
+  $("options-set").classList.toggle("changed",Boolean(set.length));
+  $("options-reset").disabled=!set.length;
+}
+/** The choices the model has, except those that stand in the form now. */
+function optionRows() {
+  return [...$("options").querySelectorAll("[data-has],label:has([data-option])")].filter((row)=>!row.hidden);
+}
+function showOptionPane(name) {
+  const few=$("options").dataset.few==="few";
+  for(const tab of optionTabs) {
+    const on=tab.dataset.options===name;
+    tab.setAttribute("aria-selected",String(on));
+    tab.tabIndex=on?0:-1;
+    $("options-"+tab.dataset.options).hidden=few?tab.hidden:!on;
+  }
+}
+const optionFields=(row)=>[...row.querySelectorAll("input,select")];
+/** What a field holds before anybody changes it. */
+function firstValue(field) {
+  const {first}=field.dataset, [,stage,name]=/^sampling\.(\w+)\.(\w+)$/.exec(field.name)||[];
+  if(first!==undefined) return first;
+  if(stage) return samplingDefaults?.[stage]?.[name]??field.value;
+  if(field.name==="streaming") return options.streaming?.on;
+  if(field.type==="checkbox") return field.defaultChecked;
+  return field.options?field.options[0].value:field.defaultValue;
+}
+// The choices that differ from what the model starts with, in words: the usual ones by their value,
+// the others by the name of their group.
+const OPTION_WORDS={
+  duration:(value)=>clock(Number(value)), bpm:(value)=>value+" BPM", seed:(value)=>"Seed "+value,
+  keyscale:String, timesignature:String, language:String,
+};
+function changedOptions(rows) {
+  const set=new Set();
+  for(const row of rows) {
+    const [field]=optionFields(row).filter((one)=>!one.disabled&&changed(one,firstValue(one))), {has}=row.dataset;
+    if(!field||has==="duration"&&Number(field.value)<0) continue;
+    const name=(row.querySelector("[data-i18n],bdi")||row.querySelector("span")).textContent;
+    if(field.type==="radio") set.add(field.nextElementSibling.textContent);
+    else if(field.type==="checkbox") set.add(field.checked?name:t("options.off",{name}));
+    else if(OPTION_WORDS[has]) set.add(OPTION_WORDS[has](field.value.trim()));
+    else set.add(row.closest(".settings-pane").querySelector("h3").textContent);
+  }
+  return [...set];
+}
+$("options-reset").onclick=()=>{
+  for(const field of optionRows().flatMap(optionFields)) {
+    const first=firstValue(field);
+    if(field.type==="radio") field.checked=field.defaultChecked;
+    else if(field.type==="checkbox") field.checked=Boolean(first);
+    else field.value=first??"";
+  }
+  showOutput();
+};
+$("options-open").onclick=()=>$("options").showModal();
+$("options-close").onclick=()=>$("options").close();
+$("options").onclick=(event)=>{ if(event.target===event.currentTarget) event.currentTarget.close(); };
+// Enter ends the entry here; a song is begun with Generate.
+$("options").onkeydown=(event)=>{ if(event.key==="Enter"&&event.target.matches("input")) { event.preventDefault(); event.currentTarget.close(); } };
+for(const kind of ["input","change"]) $("form").addEventListener(kind,()=>showOptions());
 
 // The song column can take the whole window and go back.
 function showSongFull(full) {
@@ -3279,6 +3364,7 @@ function renderText() {
   assistants?.show();
   localAi?.words();
   songWords?.words();
+  showOptions();
   showSources();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
@@ -3656,6 +3742,7 @@ function showSourceCard(card,kind,song) {
   card.querySelector("small").textContent=waiting ? t("cover.transcribing") :
     [song.id&&t(uploaded?"library.uploaded":"history.title"),length&&clock(length)].filter(Boolean).join(" · ");
   use.value=kind;
+  use.title=t(`source.${kind}.about`);
   for(const option of use.options) {
     // A score alone can only be covered, and a place that is taken is freed first.
     const to=option.value, usable=to==="cover"?coverable():!wholeSongModel()&&!(to==="voice"&&reference&&kind!=="cover");
@@ -3708,6 +3795,8 @@ function chooseClips(options) {
   $("clip-style-turn").checked=options.style_turn??false;
   clearClipWords();
   sourceNote("");
+  // The song that is covered stays, and a singer cannot come with it.
+  if(sourceClips.voice&&!sourceUsable("voice")) { sourceClips.voice=null; if(reference) sourceNote(t("clips.no_singer")); }
   showSources();
 }
 for(const card of $("sources").querySelectorAll(".source")) {
@@ -3813,7 +3902,6 @@ function showReference() {
   }
   $("yue2-direct").disabled=cover;
   showOutput();
-  $("output-choice").hidden=wholeSongModel()||Boolean(reference);
   // Only a cover that follows a score can move it to another voice's register.
   $("reference-voice-row").hidden=!reference?.abc;
   $("reference-remix").hidden=!reference?.abc||!flashModel();
@@ -4277,7 +4365,7 @@ function runtimeFacts() {
   // The options the service runs with say what this start did, also when nothing was planned.
   const staged=runtimeConfig?.staged!=null ? runtimeConfig.staged==="true" : applied.staged;
   if (["yue2","ace-step-1.5","ace-step-1.0"].includes(info.model)) add("settings.generation",
-    supportsStreaming(info) ? [t("profile.whole"),t("compose.streaming")].join(" / ") : t("profile.whole"));
+    options.streaming ? [t("profile.whole"),t("compose.streaming")].join(" / ") : t("profile.whole"));
   else if (staged!=null) add("settings.generation",t(staged ? "settings.staged.short" : "settings.streamed.short"));
   if (LAUNCH_SWITCHES.some((key)=>key in applied)) {
     const on=LAUNCH_SWITCHES.filter((key)=>applied[key]===true).map((key)=>t(`settings.${key}.short`));
@@ -4451,22 +4539,27 @@ function showSettingsPane(name) {
     $("settings-"+tab.dataset.settings).hidden=!on;
     if(on) tab.scrollIntoView({block:"nearest",inline:"nearest"});
   }
-  document.querySelector(".settings-body").scrollTop=0;
+  $("settings-dialog").querySelector(".settings-body").scrollTop=0;
   // Only these two are saved with a restart; everything else applies at once.
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
   if(name==="assistants") for(const one of [localAi,assistants]) one.refresh().catch(failure=>error(failure.message));
   if(name==="providers") providers.refresh();
 }
-for(const tab of settingsTabs) {
-  tab.onclick=()=>showSettingsPane(tab.dataset.settings);
-  tab.onkeydown=(event)=>{
-    const step={ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1}[event.key];
-    if(!step) return;
-    event.preventDefault();
-    const next=settingsTabs[(settingsTabs.indexOf(tab)+step+settingsTabs.length)%settingsTabs.length];
-    showSettingsPane(next.dataset.settings); next.focus();
-  };
+stepThrough(settingsTabs,(tab)=>showSettingsPane(tab.dataset.settings));
+stepThrough(optionTabs,(tab)=>showOptionPane(tab.dataset.options));
+// The groups of a window: a click, or the arrow keys.
+function stepThrough(tabs,show) {
+  for(const tab of tabs) {
+    tab.onclick=()=>show(tab);
+    tab.onkeydown=(event)=>{
+      const step={ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1}[event.key];
+      if(!step) return;
+      event.preventDefault();
+      const seen=tabs.filter((one)=>!one.hidden), next=seen[(seen.indexOf(tab)+step+seen.length)%seen.length];
+      show(next); next.focus();
+    };
+  }
 }
 showSettingsPane("general");
 $("settings-open").onclick=()=>{
@@ -4653,7 +4746,6 @@ $("stop-service").onclick=async()=>{
   $("stopped-dialog").showModal();
 };
 
-$("sampling-reset").onclick=()=>{ if(samplingDefaults) fillSampling(samplingDefaults); };
 
 // Only one player sounds at a time.
 const beforeMainPlay=player.beforePlay;

@@ -190,7 +190,7 @@ export class LocalAi {
       select.onchange = () => { const [server, model] = JSON.parse(select.value); this.change({server, model}); };
       rows.push(row(words(t("helper.model"), t("helper.model.about")), select));
     }
-    const cannot = !library.supported ? t("helper.unsupported") : library.needs_system ? t("helper.system", {system: library.needs_system}) : "";
+    const cannot = library.needs_system ? t("helper.system", {system: library.needs_system}) : library.supported ? "" : t("helper.unsupported");
     if (cannot) rows.push(row(words("ACE Music", cannot)));
     else for (const [id, one] of Object.entries(library.models)) {
       const mine = pull?.model === id, running = mine && pull.running;

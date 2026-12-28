@@ -131,14 +131,13 @@ test('only correctable session inputs stay under Generate when the form is visib
   const caption = { value: '   ' };
   form.elements = { caption, duration: { validity: {} }, max_duration: { validity: {} } };
   form.reportValidity = () => true;
-  ctx.$('plan-fields').disabled = false;
   let dialog = null, scrolls = 0;
   notice.checkVisibility = () => true;
   notice.scrollIntoView = () => { scrolls++; };
   Object.assign(ctx, {
     document: { querySelector(selector) { assert.equal(selector, 'dialog[open]'); return dialog; } },
     performance, workspace: '', needsKey: false, preparingClips: false,
-    leaveSpinSongs() {}, formReady: () => true, songWords: null, formRequest: () => ({ caption: caption.value }),
+    leaveSpinSongs() {}, wholeSongModel: () => false, formReady: () => true, songWords: null, formRequest: () => ({ caption: caption.value }),
     unloaded: () => false, notePageVersion() {}, serverText: message => 'translated: ' + message,
     showProblem: message => problems.push(message),
   });

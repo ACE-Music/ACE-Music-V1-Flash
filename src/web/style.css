@@ -256,14 +256,37 @@ form { display:grid; gap:18px }
 .advanced summary,.fold > summary { cursor:pointer; color:var(--dim); font-size:13px }
 .advanced > summary:hover { color:var(--text) }
 .advanced .fields { margin-top:12px }
-#plan-fields:not([hidden]) { display:grid; gap:12px; margin-top:12px }
-#plan-fields .hint { margin:0 }
-#plan-fields .switch { white-space:normal; justify-content:space-between }
-#sampling-reset { white-space:normal; height:auto; text-align:start }
-#plan-editor:has([name=plan_caption]:not(:placeholder-shown)) summary { color:var(--text) }
-/* Groups in the advanced settings: a quiet heading under a hairline. */
-.advanced .group { display:flex; align-items:center; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; font-weight:600 }
-.advanced .group .quiet { margin-inline-start:auto; height:26px }
+/* The generation settings: one line under the form that says what is changed, and a window. */
+#options-open { display:flex; align-items:center; gap:14px; min-width:0; height:46px; padding:0 16px; border:1px solid var(--line); border-radius:var(--r-card); background:none; font-size:13.5px }
+#options-open:hover { background:var(--raised) }
+#options-open::after { content:""; flex:none; width:6px; height:6px; border:solid var(--dim); border-width:1.500px 1.500px 0 0; transform:rotate(45deg) }
+[dir="rtl"] #options-open::after { transform:rotate(-135deg) }
+#options-set { flex:1; min-width:0; overflow:hidden; color:var(--dim); font-size:12.5px; text-align:end; text-overflow:ellipsis }
+#options-set.changed { color:#c9d3ff }
+#options { height:min(560px,90dvh) }
+#options[data-few=few] { width:min(500px,94vw); height:fit-content; max-height:90dvh }
+#options[data-few=few][open] { grid-template:auto minmax(0,1fr) / minmax(0,1fr) }
+#options[data-few=few] .settings-nav { display:none }
+#options[data-few=few] .settings-body { display:grid; align-content:start; gap:22px }
+#options[data-few=few] h3 { color:var(--dim); font-size:12.5px }
+#options[data-few=few] .settings-pane { gap:8px }
+#options .set-row :is(input:not([type=checkbox],[type=radio]),select) { width:112px; height:34px; border-radius:10px; font-size:13px }
+#options .set-row select { width:auto; min-width:140px; border-radius:999px; background-color:var(--hover) }
+#options .set-row .segment { flex:none }
+#options .set-row [type=text][maxlength] { width:220px }
+#options .sampling { width:100% }
+#options-title:focus { outline:0 }
+#plan-values input,#options .set-row [type=number] { -moz-appearance:textfield; appearance:textfield }
+:is(#plan-values,#options .set-row) input::-webkit-inner-spin-button { display:none }
+/* The plan of a preview, to be changed before the song is made. */
+#plan { gap:8px; padding:0; border:0; margin:0; min-width:0 }
+#plan-values { display:flex; flex-wrap:wrap; gap:8px }
+#plan .set-row { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; min-height:44px; padding:5px 6px 5px 14px; border-radius:var(--r-field); background:var(--raised); color:var(--text); font-size:13px }
+#plan .set-row.switch { justify-self:stretch; padding-inline-end:12px }
+[dir="rtl"] #plan .set-row:not(.switch) { padding:5px 14px 5px 6px }
+/* Two in a row; the last one takes what is left. */
+#plan-values > label { flex:1 1 calc(50% - 4px) }
+#plan-values input { flex:none; width:84px; height:32px; padding:0 8px; border-radius:9px; font-size:13px; text-align:center }
 .actions { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center; position:sticky; bottom:-26px; padding:14px 0 26px; margin-bottom:-26px; background:var(--surface) }
 /* Messages stand above Generate, so they stay in view while the form scrolls. */
 .actions > #notice { grid-column:1/-1; height:auto; max-height:7.5em; overflow-y:auto; color:var(--alarm); font-size:12.5px; overflow-wrap:anywhere }
@@ -681,10 +704,10 @@ body.score-expanded { overflow:hidden }
 
 /* Directory settings inside the model menu. */
 /* Settings: how the models run and where files are kept, in one dialog. */
-#settings-dialog { width:min(860px,94vw); height:min(660px,90dvh); max-height:none; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
-#settings-dialog[open] { display:grid; grid-template:auto minmax(0,1fr) auto / 214px minmax(0,1fr) }
-#settings-dialog::backdrop { background:rgb(0 0 0 / .72) }
-#settings-dialog > .section-head { grid-column:1/-1; margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
+.settings-window { width:min(860px,94vw); height:min(660px,90dvh); max-height:none; padding:0; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--surface); overflow:hidden }
+.settings-window[open] { display:grid; grid-template:auto minmax(0,1fr) auto / 214px minmax(0,1fr) }
+.settings-window::backdrop { background:rgb(0 0 0 / .72) }
+.settings-window > .section-head { grid-column:1/-1; margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
 #settings-title:focus { outline:0 }
 #settings-close { font:26px/1 system-ui }
 .settings-nav { grid-row:2/4; display:flex; flex-direction:column; gap:2px; padding:14px 10px; border-inline-end:1px solid var(--line); overflow-y:auto }
@@ -700,7 +723,7 @@ body.score-expanded { overflow:hidden }
 .set-group,#update-settings { border-radius:var(--r-card); background:var(--raised); overflow:hidden }
 .settings-body #update-settings { gap:0 }
 .settings-body .set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:50px; padding:9px 16px; color:var(--text); font-size:14px; text-decoration:none }
-.set-group > * + *,#update-settings > * + * { border-top:1px solid #333 }
+.set-group > :not([hidden]) ~ *,#update-settings > * + * { border-top:1px solid #333 }
 .set-row > :first-child { min-width:0 }
 .set-row > :last-child:not(:first-child) { flex:none }
 .set-row small { display:block; color:var(--dim); font-size:12.5px }
@@ -726,8 +749,8 @@ a.set-row:hover { background:var(--hover) }
 .about b { display:block; font-size:18px }
 .about small { color:var(--dim) }
 @media (max-width:700px) {
-  #settings-dialog { height:90dvh }
-  #settings-dialog[open] { grid-template:auto auto minmax(0,1fr) auto / minmax(0,1fr) }
+  .settings-window { height:90dvh }
+  .settings-window[open] { grid-template:auto auto minmax(0,1fr) auto / minmax(0,1fr) }
   .settings-nav { grid-row:auto; flex-direction:row; padding:8px 12px; border-inline-end:0; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
   .settings-nav hr { display:none }
   .settings-body { padding:18px 16px }
@@ -813,7 +836,7 @@ a.set-row:hover { background:var(--hover) }
 /* Language-model sampling: one row per stage. */
 .sampling { width:100%; table-layout:fixed; margin-top:12px; border-collapse:collapse; font-size:12px }
 .sampling th:first-child { width:17% }
-.sampling th { color:var(--dim); font-weight:400; text-align:start; padding:2px 6px 6px 0; white-space:nowrap }
+.sampling th { color:var(--dim); font-weight:400; text-align:start; vertical-align:bottom; padding:2px 6px 6px 0; overflow-wrap:anywhere }
 .sampling td { padding:2px 6px 6px 0 }
 .sampling input:not([type=checkbox]) { height:32px; padding:0 8px; border-radius:10px; font-size:13px; font-variant-numeric:tabular-nums }
 
@@ -845,6 +868,7 @@ a.set-row:hover { background:var(--hover) }
 #source-bar summary[aria-disabled=true] { background:transparent; color:var(--dim); opacity:.6; cursor:default }
 #source-bar .menu-items { inset-inline:0 auto; background:#292929 }
 #source-bar > details:last-child .menu-items { inset-inline:auto 0 }
+#source-bar .menu-items p { padding-inline:14px }
 #sources:is([data-over]) > :is(#source-bar,.source),#sources > [data-over],#source-bar > [data-over] { border-color:var(--signal); background:#0a1230 }
 #source-note { margin:0 }
 #source-note:empty { display:none }
@@ -879,7 +903,7 @@ a.set-row:hover { background:var(--hover) }
 .help-ask .primary { flex:none; width:30px; height:30px; padding:0 }
 /* The simple form has one field; everything else is as the model proposes. */
 #form:not([data-mode=simple]) > #simple,
-#form[data-mode=simple] > :is([data-field],#audio-task-fields,#flash-output,#plan-editor,#compose-more) { display:none !important }
+#form[data-mode=simple] > :is([data-field],#audio-task-fields,#options-open) { display:none !important }
 .writer-row { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:12.5px }
 #writer-model { display:inline-flex; align-items:center; gap:9px; min-width:0; height:28px; color:var(--text); font-size:12.5px }
 #writer-model::after { content:""; flex:none; width:5px; height:5px; border:solid var(--dim); border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
@@ -1089,7 +1113,7 @@ a.set-row:hover { background:var(--hover) }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 #launch-flash, #launch-step { display:grid; gap:12px; min-width:0 }
 #step-install { white-space:normal; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
-#plan-fields, #flash-sampling { min-width:0; margin:0; padding:0; border:0 }
+#flash-sampling { min-width:0; margin:0; padding:0; border:0 }
 
 /* Pair the four ACE-Step recipe fields below the selected model. */
 #launch-step {

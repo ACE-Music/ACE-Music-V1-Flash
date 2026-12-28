@@ -95,26 +95,35 @@ Describe a song, add lyrics if you have them, and Flash writes and sings it.
 2. In **Lyrics**, write the words. Put section tags such as `[Verse]` and `[Chorus]` on their own lines. Leave it empty for an instrumental.
 3. Press **Generate**.
 
-To set the tempo before generating, choose **Score + audio** in Flash. Open **Edit plan** and click **Preview plan**. Review the key and length, change **BPM** and click **Generate**.
+To look at the plan first, open **Generation settings** in Flash and choose **Score + audio** under **Output**. Under **Plan**, click **Preview plan**. The plan appears below the lyrics: check the key and length, change **BPM** and click **Generate**.
 
-The song appears in the library and becomes the current song. The model first writes a plan (tempo, key, metre, length, language), shown at the top of **Current song**, and then the music. With **Streaming** on, the player can start as soon as the first audio is ready, while the rest is still being written.
+The song appears in the library and becomes the current song. The model first writes a plan (tempo, key, metre, length, language), shown at the top of **Current song**, and then the music. With **Play while generating** on, the player can start as soon as the first audio is ready, while the rest is still being written.
 
 | Under the lyrics | Meaning |
 | --- | --- |
-| **Audio** / **Score + audio** / **Score** | What to make. **Score + audio** writes a musical score first and then music that follows it; **Score** writes only the score. |
-| **Streaming** | On: hear the song while it is made. Off: the audio is rendered once at the end. |
+| **Generation settings** | Everything else the model can be told. The line names what you have changed. |
 | **−** 1 **+** | How many songs to make from this description, each with another seed |
 
-**Advanced settings** holds the rest. Empty fields are decided by the model.
+**Generation settings** opens a window with what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
 
-| Advanced setting | Meaning |
-| --- | --- |
-| **Seed (-1 for random)** | −1 draws a random one. The same seed with the same settings gives the same song. |
-| **Concurrency (songs at once)** | How many songs may be generated at once, 1 to 4 |
-| **Target length (s)**, **Maximum length (s)** | Seconds, up to 600 |
-| **BPM**, **Key**, **Time signature** | Fix the tempo, the key (`A minor`) or the metre (`4/4`) |
-| **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
-| **Language-model sampling** | Temperature, top-k, top-p and repetition penalty for the plan, the score and the music. **Reset to defaults** restores the tested values. |
+<p align="center"><img src="images/app-options.jpg" width="760" alt="The generation settings, with what to generate, the target length and playing while generating"></p>
+
+| Group | Setting | Meaning |
+| --- | --- | --- |
+| **Output** | **Audio** / **Score + audio** / **Score** | **Score + audio** writes a musical score first and then music that follows it; **Score** writes only the score. YuE2 chooses here whether its score has chords. |
+| | **Target length (s)** | Seconds, up to 600 |
+| | **Play while generating** | On: hear the song while it is made. Off: the audio is rendered once at the end. |
+| **Plan** | **Preview plan** | Writes the plan alone. Edit it below the lyrics, then generate. |
+| | **BPM**, **Key**, **Time signature**, **Language** | Fix the tempo, the key (`A minor`), the metre (`4/4`) or the language (`en`) |
+| | **Thinking** | ACE-Step 1.5 only. Off: the language model writes only the plan. |
+| **Sound** | **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
+| **Advanced** | **Seed (-1 for random)** | −1 draws a random one. The same seed with the same settings gives the same song. |
+| | **Concurrency (songs at once)** | How many songs may be generated at once, 1 to 4 |
+| | **Maximum length (s)** | The song is ended there at the latest |
+| | **Musical score refresh** | How often the score is drawn again while it is written |
+| | **Language-model sampling** | Temperature, top-k, top-p and repetition penalty for the plan, the score and the music |
+
+Models for speech and sound effects have their voice, tone and speed in the form, and the rest in the same window.
 
 ## Write lyrics and descriptions
 
@@ -196,7 +205,7 @@ The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on 
 
 1. Get a key on the [ACE Music developer page](https://acemusic.ai/developer/keys/).
 2. Open the model menu beside **ACE Music** and choose **V1** or **V1.1 Preview**. The first time, the page asks for the key. It is kept on this computer only and can be changed in **Settings** › **Providers**.
-3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Streaming** on, it plays while it is being made.
+3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Play while generating** on, it plays while it is being made.
 
 Models on this computer never need a key. To go back to one, choose it in the same menu. Without a key, the page also offers **Use a model on this computer**.
 

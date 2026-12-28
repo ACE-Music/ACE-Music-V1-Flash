@@ -142,5 +142,68 @@ test('a speech model that was loaded before the page has no help for songs', () 
     lastInfo: { model: 'audiocpp', audio_kind: 'tts', readiness: 'ready' },
   });
   vm.runInContext(slice('function wordsFor(', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);
-  assert.deepEqual(told, [{ music: false, sings: false, name: 'audiocpp' }]);
+  assert.deepEqual(told, [{ music: false, sings: false, name: 'audiocpp', loaded: true }]);
+});
+
+test('models are looked for again when the song model changes or has loaded', () => {
+  const { self } = writer();
+  let asked = 0;
+  self.helper.refresh = async () => { asked++; };
+  const facts = { music: true, sings: true, name: 'ace-step-1.5', loaded: false };
+  self.model(facts);
+  assert.equal(asked, 0);
+  self.model(facts);
+  assert.equal(asked, 0);
+  // ACE-Step 1.5 writes only once it is loaded.
+  self.model({ ...facts, loaded: true });
+  assert.equal(asked, 1);
+  self.model({ ...facts, loaded: true, name: 'flash' });
+  assert.equal(asked, 2);
+});
+
+test('a song from the simple form is made of what was chosen when it was asked for', async () => {
+  const app = read('app.js'), slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
+  const order = [], sent = [];
+  let submit, clips = { voice: 'a' }, idea = 'snow';
+  const nodes = new Map(), $ = (id) => { if (!nodes.has(id)) nodes.set(id, { value: 'none' }); return nodes.get(id); };
+  Object.assign($('form'), { addEventListener(kind, run) { submit = run; }, elements: { streaming: { checked: true }, caption: { value: 'my own' }, plan_caption: { value: 'a plan' }, duration: { value: '99' }, bpm: { value: '' }, batch: { reportValidity: () => true } }, reportValidity: () => true });
+  $('reference-speed').value = '100'; $('reference-exact').checked = true;
+  const page = vm.createContext({
+    $, console, modelReady: true, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
+    flashModel: () => true, onlineModel: () => false, scoreTempo: () => 100, store() {},
+    clipOptions: async () => { order.push('clips'); return clips; },
+    startSong: (options, preview, simple) => sent.push([{ ...options }, preview, simple]),
+    songWords: { simple: true, idea: () => idea, async song(words) { order.push(['words', words]); page.songWords.simple = false; page.reference = { direct: true, id: 'other' }; return { caption: 'Folk.', lyrics: 'L' }; } },
+  });
+  vm.runInContext(slice('$("form").addEventListener("submit"', '// Use the same inputs for preview'), page);
+  const press = async () => { order.length = sent.length = 0; page.songWords.simple = true; await submit({ preventDefault() {} }); };
+  await press();
+  assert.deepEqual(order, ['clips', ['words', undefined]]);
+  assert.deepEqual(sent, [[{ voice: 'a', caption: 'Folk.', lyrics: 'L' }, false, true]]);
+  // The length and the plan of the advanced form have no say in it.
+  page.reference = { abc: 'X:1', seconds: 60, lyrics: 'Old' };
+  await press();
+  assert.deepEqual(order[1], ['words', 'Old']);
+  assert.deepEqual([sent[0][0].duration, sent[0][0].plan_caption, sent[0][2]], [60, 'Folk.', true]);
+  // Nothing is written for a clip that is refused, or without an idea.
+  clips = null;
+  await press();
+  assert.deepEqual([order, sent], [['clips'], []]);
+  idea = '';
+  await press();
+  assert.deepEqual(order, []);
+});
+
+test('a reused song that is covered now does not bring its singer', () => {
+  const app = read('app.js'), at = app.indexOf('function chooseClips('), notes = [];
+  const sourceClips = { voice: null, style: null };
+  const page = vm.createContext({ sourceClips, reference: null, clearClipWords() {}, showSources() {}, t: (key) => key, sourceNote: (text) => notes.push(text), sourceUsable: () => !page.reference, $: () => ({}) });
+  vm.runInContext(app.slice(at, app.indexOf('\n}\n', at) + 3), page);
+  page.chooseClips({ voice: 'a', style: 'b' }, 'Song');
+  assert.ok(sourceClips.voice && sourceClips.style);
+  page.reference = {};
+  page.chooseClips({ voice: 'a', style: 'b' }, 'Song');
+  assert.equal(sourceClips.voice, null);
+  assert.ok(sourceClips.style);
+  assert.equal(notes.at(-1), 'clips.no_singer');
 });
