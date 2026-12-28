@@ -32,13 +32,13 @@ test('a long log gives up its oldest lines, never what the person wrote', async 
   const lines = Array.from({ length: 400 }, (_, i) => ({ text: `line ${i} 音乐` }));
   const body = '**What I was doing**\n点了生成\n\n' + details([['System', 'macOS']], lines, 'boom');
   const { url, cut } = issueAddress('boom & more', body);
-  assert.ok(cut && url.length <= 7600);
+  assert.ok(cut && encodeURIComponent(url).length <= 6500);
   const sent = new URL(url);
   assert.equal(sent.searchParams.get('title'), 'boom & more');
   assert.match(sent.searchParams.get('body'), /点了生成[^]*boom[^]*line 399 音乐\n```$/);
   assert.doesNotMatch(sent.searchParams.get('body'), /line 0 /);
   // Even without a log, an address stays within what GitHub accepts.
-  assert.ok(issueAddress('x', '😀'.repeat(5000)).url.length <= 7600);
+  assert.ok(encodeURIComponent(issueAddress('x', '😀'.repeat(5000)).url).length <= 6500);
   assert.equal(issueAddress('x', 'short').cut, false);
 });
 

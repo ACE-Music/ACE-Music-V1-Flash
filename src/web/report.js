@@ -4,22 +4,25 @@ import {serverText, t} from "/i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const ISSUES = "https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/new";
-// GitHub refuses an address much longer than this.
-export const ADDRESS_LIMIT = 7600;
+// GitHub answers an address of about 7000 characters with an error. Somebody who is not signed
+// in is sent on with the address encoded once more, and there a long one is dropped with the
+// whole report, so that form is what counts.
+export const ADDRESS_LIMIT = 6500;
 
 /** The address of a new issue, with as much of the log's end as an address can carry. */
 export function issueAddress(title, body, limit = ADDRESS_LIMIT) {
   const make = (text) => `${ISSUES}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
-  if (make(body).length <= limit) return {url: make(body), cut: false};
+  const fits = (url) => encodeURIComponent(url).length <= limit;
+  if (fits(make(body))) return {url: make(body), cut: false};
   const lines = body.split("\n"), fence = lines.indexOf("```");
   // Older log lines go first; what the person wrote and the closing fence stay.
   if (fence >= 0) while (lines.length > fence + 3) {
     lines.splice(fence + 1, 1);
     const url = make(lines.join("\n"));
-    if (url.length <= limit) return {url, cut: true};
+    if (fits(url)) return {url, cut: true};
   }
   let text = [...lines.join("\n")];
-  while (text.length && make(text.join("")).length > limit) text = text.slice(0, Math.floor(text.length * .9));
+  while (text.length && !fits(make(text.join("")))) text = text.slice(0, Math.floor(text.length * .9));
   return {url: make(text.join("")), cut: true};
 }
 

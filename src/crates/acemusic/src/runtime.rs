@@ -212,6 +212,7 @@ fn copy_sources(from: &Path, to: &Path, name: &str, record: &mut String) -> Resu
 /// one. That one is not changed, so a service still running from it goes on undisturbed.
 fn share_packages(
     uv: &Path,
+    root: &Path,
     earlier: &Path,
     earlier_directory: &Path,
     project: &Path,
@@ -228,6 +229,7 @@ fn share_packages(
     let mut create = Command::new(uv);
     isolate(&mut create);
     managed_python(&mut create);
+    configure_uv_cache(&mut create, root);
     quiet_console(&mut create);
     let output = create
         .args(["venv", "--clear", "--no-project", "--offline", "--python"])
@@ -713,6 +715,47 @@ fn managed_python(command: &mut Command) {
     command.env_remove("UV_PYTHON_PREFERENCE");
 }
 
+/// The folder uv keeps its downloads in when nothing else is said.
+fn usual_uv_cache() -> Option<PathBuf> {
+    let set = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if cfg!(windows) {
+        return Some(PathBuf::from(set("LOCALAPPDATA")?).join("uv").join("cache"));
+    }
+    set("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(set("HOME")?).join(".cache")))
+        .map(|cache| cache.join("uv"))
+}
+
+/// Whether files can be written in `folder`. On Windows a link whose target is gone can be
+/// neither opened nor created (error 183), and uv stops there.
+fn writable(folder: &Path) -> bool {
+    let probe = folder.join(format!(".acemusic-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(folder).is_ok() && fs::write(&probe, "").is_ok() && {
+        let _ = fs::remove_file(&probe);
+        true
+    }
+}
+
+/// The cache uv is told to use, or nothing for its usual one. The usual one stays wherever it
+/// works: what earlier versions downloaded is in it. A runtime folder the user chose, often
+/// on another drive, keeps its downloads too.
+fn uv_cache_dir(root: &Path, chosen: bool, moved: bool, usual: Option<&Path>) -> Option<PathBuf> {
+    (!chosen && (moved || !usual.is_some_and(writable))).then(|| root.join("cache"))
+}
+
+pub(crate) fn configure_uv_cache(command: &mut Command, root: &Path) {
+    let set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+    if let Some(cache) = uv_cache_dir(
+        root,
+        set("UV_CACHE_DIR"),
+        set("ACEMUSIC_RUNTIME_DIR"),
+        usual_uv_cache().as_deref(),
+    ) {
+        command.env("UV_CACHE_DIR", cache);
+    }
+}
+
 /// Child console windows are not useful inside a desktop setup screen on Windows.
 /// Children also get the system's environment rather than the AppImage's.
 pub fn quiet_console(command: &mut Command) {
@@ -820,6 +863,7 @@ pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()>
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
+        .with_context(|| command.get_program().to_string_lossy().into_owned())
         .context("Could not start the requested program")?;
     let (sender, receiver) = mpsc::channel();
     let readers: Vec<Box<dyn std::io::Read + Send>> = vec![
@@ -890,6 +934,16 @@ fn at_least(version: &str, minimum: &str) -> bool {
     version.len() == 3 && version >= minimum
 }
 
+/// PowerShell where Windows keeps it: a `PATH` without that folder does not stop setup.
+fn powershell() -> PathBuf {
+    env::var_os("SystemRoot")
+        .map(|windows| {
+            PathBuf::from(windows).join("System32/WindowsPowerShell/v1.0/powershell.exe")
+        })
+        .filter(|program| program.is_file())
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"))
+}
+
 pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<PathBuf> {
     let name = if cfg!(windows) { "uv.exe" } else { "uv" };
     if let Some(path) = env::var_os("ACEMUSIC_UV") {
@@ -930,7 +984,7 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
     let installer = root.join(format!("install-uv.{extension}"));
     fs::write(&installer, script)?;
     let mut command = if cfg!(windows) {
-        let mut command = Command::new("powershell.exe");
+        let mut command = Command::new(powershell());
         command.args([
             "-NoProfile",
             "-NonInteractive",
@@ -1225,6 +1279,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         for (earlier, earlier_directory) in earlier_environments(&base, &revision, &project) {
             match share_packages(
                 &uv,
+                &root,
                 &earlier,
                 &earlier_directory,
                 &project,
@@ -1260,6 +1315,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         let mut venv = Command::new(&uv);
         isolate(&mut venv);
         managed_python(&mut venv);
+        configure_uv_cache(&mut venv, &root);
         venv.args([
             "venv",
             "--clear",
@@ -1273,6 +1329,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         run(&mut venv, &mut progress)?;
         let mut vllm = Command::new(&uv);
         isolate(&mut vllm);
+        configure_uv_cache(&mut vllm, &root);
         vllm.args(["pip", "install", "--python"])
             .arg(interpreter(&venv_path))
             .args([ROCM_VLLM, "--extra-index-url", ROCM_VLLM_INDEX]);
@@ -1284,6 +1341,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let mut sync = Command::new(uv);
     isolate(&mut sync);
     managed_python(&mut sync);
+    configure_uv_cache(&mut sync, &root);
     #[cfg(target_os = "macos")]
     crate::fetch::mac_proxy::installer(&mut sync);
     sync.current_dir(&project)
@@ -1379,6 +1437,7 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
         let uv = find_uv(&root, &mut progress)?;
         let mut install = Command::new(uv);
         isolate(&mut install);
+        configure_uv_cache(&mut install, &root);
         #[cfg(target_os = "macos")]
         crate::fetch::mac_proxy::installer(&mut install);
         install
@@ -1918,5 +1977,24 @@ mod tests {
         // It never brings the accelerator packages of another model with it.
         let executor = Launch::resolve(&api, &json!({})).executor;
         assert!(matches!(executor, Profile::Flash | Profile::AudioCpp));
+    }
+
+    #[test]
+    fn uv_keeps_its_usual_cache_unless_it_cannot_be_used() {
+        let folder = env::temp_dir().join(format!("acemusic-cache-{}", uuid::Uuid::new_v4()));
+        let root = folder.join("runtime");
+        let own = Some(root.join("cache"));
+        let usual = folder.join("uv/cache");
+        assert_eq!(uv_cache_dir(&root, false, false, Some(&usual)), None);
+        assert_eq!(fs::read_dir(&usual).unwrap().count(), 0);
+        // A runtime folder on another drive takes the downloads along.
+        assert_eq!(uv_cache_dir(&root, false, true, Some(&usual)), own);
+        assert_eq!(uv_cache_dir(&root, true, true, Some(&usual)), None);
+        // Something else has the name of the folder.
+        let blocked = folder.join("blocked");
+        fs::write(&blocked, "").unwrap();
+        assert_eq!(uv_cache_dir(&root, false, false, Some(&blocked)), own);
+        assert_eq!(uv_cache_dir(&root, false, false, None), own);
+        fs::remove_dir_all(folder).unwrap();
     }
 }
