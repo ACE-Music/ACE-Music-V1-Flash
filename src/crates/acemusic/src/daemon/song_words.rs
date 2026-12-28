@@ -337,7 +337,7 @@ fn written_in(text: &str, locale: &str) -> Option<Language> {
     }
     if any('\u{0600}', '\u{06ff}') {
         // Persian and Urdu have letters of their own.
-        return Some(Arabic).filter(|_| !one_of("پچژگٹڈڑںےک"));
+        return (!one_of("پچژگٹڈڑںےک")).then_some(Arabic);
     }
     for (language, from, to) in [
         (Hindi, '\u{0900}', '\u{097f}'),
