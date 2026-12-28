@@ -283,6 +283,10 @@ impl App {
             }
             let id = new_id();
             fs::create_dir_all(self.root.join(&id))?;
+            if let Err(error) = self.copy_references(&options, &id) {
+                let _ = fs::remove_dir_all(self.root.join(&id));
+                return Err(error);
+            }
             jobs.push(Job {
                 id,
                 status: "queued".into(),

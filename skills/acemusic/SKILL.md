@@ -208,6 +208,8 @@ Give each agent a part, its own `--by` name, and tracks or a stretch of time of 
 | Keep the first 30 s, write the rest again | `acemusic retake ID --at 30 -o new.flac` |
 | Write 28 to 33 s again, with changed words | `acemusic replace ID --from 28 --to 33 --lyrics-file words.txt -o new.flac` |
 | Insert 8 s of music, or cut a part out | `acemusic replace ID --from 46 --to 46 --length 8`, `acemusic replace ID --from 30 --to 46 --length 0` |
+| The same song in another style | `acemusic remix ID "drum and bass, chopped breakbeats, reese bass, no guitars" --bpm 174 -o new.flac`; `--melody-only` frees the chords |
+| A new song with the singer or style of another | `acemusic run "…" --lyrics-file words.txt --voice ID -o new.flac`; `--style ID`, with `--style-as slot`, `turn` or `both`. Both take a file too |
 | Save audio again, another format | `acemusic export ID -o song.mp3` |
 | Add an audio file to the library | `acemusic upload song.mp3 --json` (title and lyrics come from its tags) |
 | Write an uploaded song's description or lyrics | `acemusic edit ID --description "…" --lyrics-file words.txt` |

@@ -41,7 +41,9 @@ Commands:
   resume      Resume a paused song
   retake      Keep a prefix and regenerate the rest
   replace     Write part of a finished song again, insert music or cut a part out
+  remix       Make a song again in another style, with its melody and words
   encode      Encode an uploaded song so it can be retaken or rendered again
+  reference   Prepare a song as the voice or the style of new songs
   rerender    Make a finished song's audio again from its music tokens
   export      Save a song's audio
   upload      Add an audio file to the library
@@ -371,6 +373,9 @@ Options:
       --plan-caption-file <file>     UTF-8 file for --plan-caption
       --plan <file>                  Plan file from `acemusic plan`; fixes its fields
       --cover <cover>                Library song or audio file to cover
+      --style <style>                Library song or audio file whose sound the new song follows
+      --style-as <style-as>          Where the model finds the style: the prompt's reference slot, an earlier chat turn, or both [default: slot] [possible values: slot, turn, both]
+      --voice <voice>                Library song or audio file whose singer sings the new lyrics
       --whole-song                   Render once after all music tokens
       --no-think                     ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
@@ -832,6 +837,37 @@ Options:
 Give all of the song's lyrics with --lyrics or --lyrics-file, with the section's words changed. The song outside the section keeps its audio, except for up to 0.64 seconds next to each join.
 ```
 
+## remix
+
+```text
+Make a song again in another style, with its melody and words
+
+Usage: acemusic remix [OPTIONS] <song> <description>
+
+Arguments:
+  <song>         Song ID, unique ID prefix or exact title
+  <description>  The new style; the song follows it word for word
+
+Options:
+      --json                         Print one JSON result
+  -q, --quiet                        Suppress progress on stderr
+      --lyrics <lyrics>              Lyrics text
+      --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
+      --score-output <score-output>  Score file; defaults to the audio filename with a score extension
+      --score-format <score-format>  Score export format; defaults to score extension, otherwise abc [possible values: abc, midi, musicxml]
+  -o, --output <output>              Audio file; '-' writes binary stdout
+      --format <format>              Audio format; defaults to output extension, otherwise flac [possible values: flac, mp3, wav, m4a, opus, ogg]
+      --style <style>                Library song or audio file whose sound the new song follows
+      --style-as <style-as>          Where the model finds the style: the prompt's reference slot, an earlier chat turn, or both [default: slot] [possible values: slot, turn, both]
+      --bpm <bpm>                    New tempo, 30 to 300; the melody keeps the nearest pace
+      --speed <speed>                How many times faster the song plays, 0.5 to 2; 1.2 is 20% faster
+      --melody-only                  Keep the melody and let the model choose the chords
+      --seed <seed>                  Sampling seed
+  -h, --help                         Print help
+
+The song's score is what stays: its melody and, without --melody-only, its chords. A song without a score needs SheetSage2 (`acemusic sheetsage2`). Name instruments, drums and bass in the description, and what should be gone.
+```
+
 ## encode
 
 ```text
@@ -848,6 +884,28 @@ Options:
   -h, --help   Print help
 
 Needs `acemusic setup --audio-encoder`. The song's description and lyrics help the tokenizer; set them first with `acemusic edit`.
+```
+
+## reference
+
+```text
+Prepare a song as the voice or the style of new songs
+
+Usage: acemusic reference [OPTIONS] --as <as> <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix, exact title, or an audio file
+
+Options:
+      --json                       Print one JSON result
+  -q, --quiet                      Suppress progress on stderr
+      --lyrics <lyrics>            Lyrics text
+      --lyrics-file <lyrics-file>  UTF-8 lyrics file; '-' reads stdin
+      --as <as>                    What new songs take from it [possible values: voice, style]
+      --start <start>              Where the clip starts, in seconds; default: the passage with the most singing or sound
+  -h, --help                       Print help
+
+Needs `acemusic setup --audio-encoder`. A clip has up to 20 seconds. A voice is separated from its song first, and its words are transcribed unless --lyrics or --lyrics-file gives them. `acemusic run --voice SONG` and `--style SONG` prepare a song that has no clip yet.
 ```
 
 ## rerender

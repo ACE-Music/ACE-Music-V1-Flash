@@ -256,6 +256,48 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover` takes an audio file or a song in the library. The cover has the length of the original and, unless you give lyrics, its lyrics. Setting up SheetSage2 is described in [COVER.md](COVER.md).
 
+## Remixes
+
+`remix` makes a song again in another style. It keeps the words and the score, which is the melody and the chords, and writes everything else from your description:
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm` sets a new tempo. The melody keeps the nearest pace, so a song at 74 BPM becomes drum and bass at 174 with a melody sung at 87, not at more than twice its speed. The length changes with the tempo.
+- `--speed` makes the song that many times faster than it is, 0.5 to 2, instead of `--bpm`. `--speed 1.2` is 20% faster.
+- `--melody-only` drops the chords, so the model can choose its own. The result moves further from the original.
+- The description is used word for word. Name the drums, the bass and the lead instruments, and what should be gone. How well a style comes out depends on how well the model knows it.
+- `--lyrics-file` gives the remix other words. An uploaded song has no lyrics until you add them, here or with `acemusic edit`, and without them the remix is made without words.
+- A song without a score needs SheetSage2, as covers do. Remixes need Flash.
+
+On an RTX 3090, remixes of 60-second songs took 14 to 22 seconds with the models loaded.
+
+To keep the style and only vary the sound, use `rerender --strength`.
+
+## Voice and style references
+
+A new song can take its singer from one song and its style from another. Both take a song of the library or an audio file, and need Flash with PyTorch or MLX audio and the [audio encoder](COVER.md#continue-or-re-render-an-uploaded-song).
+
+```sh
+acemusic run "Synthwave, gated drums, clear male vocal" --lyrics-file words.txt --voice 71e7e6b0 -o same-singer.flac
+acemusic run "Mid-tempo indie pop" --lyrics-file words.txt --style mix.flac --style-as both -o same-style.flac
+acemusic remix 71e7e6b0 "Synthwave, retro analog synths" --style 0c425714 -o styled.flac
+acemusic reference 71e7e6b0 --as voice --start 48           # choose another passage
+```
+
+`--voice` uses up to 20 seconds of the song's vocal. The language model and the DiT continue from it, so the new song is sung by a similar voice, and the clip itself is cut off before the song starts. No voice conversion is involved.
+
+- The vocal is separated with an audio.cpp model first, and its words are read with an audio.cpp recognizer. [Stem separation](AUDIOCPP.md#stem-separation) describes both. The result is kept, so this happens once per song. Without a recognizer, give the words of the passage with `acemusic reference SONG --as voice --lyrics "..."`.
+- The words have to match the clip. With wrong or missing words the model sings the clip's words instead of yours.
+- The new song needs lyrics. It can't follow a given score, so `--voice` doesn't work with `--score` or `--cover`, and the finished song has no score.
+- The match is a likeness, not a copy, and it varies by seed. Try another seed when the voice or the words are off.
+
+`--style` uses the loudest 20 seconds of the whole mix. `--style-as` sets how the language model gets it: `slot` puts it in the prompt's reference slot (the default), `turn` in an earlier chat turn, and `both` does both. With `both` the model leaves out new lyrics more often. The description still counts, so describe the same style.
+
+`acemusic reference` prepares a clip without making a song. `--start` chooses where it begins. A song made with either reference is rendered whole, so it doesn't play while it's being made.
+
 ## Stems
 
 `separate` splits a song in the library into stems with an audio.cpp separation model and keeps them with the song. [Stem separation](AUDIOCPP.md#stem-separation) lists the models and how to install them.

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from . import reference
 from .backend.audio_ipc import ShmBufferPool, fused_supported, shm_supported
 from .host.logging_setup import get_logger
 from .process import Worker
@@ -259,7 +260,9 @@ class Pipeline:
                 self.render_section(session)
             return
         fresh = not len(timeline.latent) and not timeline.retake and not timeline.committed
-        if fresh and not session.options.get("streaming", True):
+        # A reference clip stands before the song in the DiT's one pass over all of it.
+        whole = not session.options.get("streaming", True) or any(session.options.get(kind) for kind in reference.KINDS)
+        if fresh and whole:
             if closed and state["music_tokens"] and not session.cancelled.is_set():
                 self.render_whole(session, collect_condition)
             return
@@ -292,14 +295,19 @@ class Pipeline:
                     lm.send({"control": "resume"})
 
     @staticmethod
-    def variation(session: Session, start: int, end: int) -> dict:
+    def clips(session: Session) -> dict:
+        """The song's reference clips. Changed lyrics or a restart never lose them: they are files."""
+        return reference.for_song(session.directory, session.options)
+
+    @staticmethod
+    def variation(session: Session, start: int, end: int, before=None) -> dict:
         """Request fields that start frames ``[start, end)`` from the source song's latent."""
         strength = session.state.get("variation_strength")
         if strength is None:
             return {}
         path = session.directory / "variation-window.npy"
         source = np.load(session.directory / SOURCE_FILE, mmap_mode="r", allow_pickle=False)[start:end]
-        np.save(path, source, allow_pickle=False)
+        np.save(path, source if before is None else np.concatenate([before, source]), allow_pickle=False)
         return {"base": str(path), "strength": strength}
 
     @staticmethod
@@ -630,8 +638,9 @@ class Pipeline:
         ref, latent, pcm = (str(work / name) for name in ("overlap.npy", "window.npy", "decoded.npy"))
         empty_ref = np.empty((0, session.timeline.latent_dim), np.float32)
         frames = len(state["music_tokens"])
+        clip = reference.audible(self.clips(session))
         log.info("whole-song DiT pass over {} frames starts", frames)
-        if self._audio_worker_supports("fused_audio") and not self.warmup:
+        if self._audio_worker_supports("fused_audio") and not self.warmup and clip is None:
             reply, arrays = self._call_audio_ipc(
                 "dit",
                 dict(
@@ -680,11 +689,12 @@ class Pipeline:
                 session.timeline.committed = len(audio)
                 self.drop_variation(session)
             return
-        np.save(ref, empty_ref, allow_pickle=False)
+        before = clip["latent"] if clip else empty_ref
+        np.save(ref, before, allow_pickle=False)
         dit = self.call_audio(
             "dit",
             dict(
-                music_tokens=state["music_tokens"],
+                music_tokens=(clip["tokens"] if clip else []) + state["music_tokens"],
                 condition=state["condition"],
                 seed=seed,
                 reference=ref,
@@ -695,9 +705,13 @@ class Pipeline:
                 cfg_scale=session.options.get("cfg_scale"),
                 hissyfilter=session.options.get("hissyfilter"),
                 full_context=True,
-                **self.variation(session, 0, frames),
+                **self.variation(session, 0, frames, before),
             ),
         )
+        if clip:
+            # Only the song itself is decoded and kept.
+            np.save(latent, np.load(latent, allow_pickle=False)[len(before) :], allow_pickle=False)
+            dit["frames"] = frames
         session.emit("dit", start=0, end=frames, locked=0, redo=0, **dit)
         log.info(
             "whole-song DiT: {} frames, {} steps in {:.2f} s",
@@ -730,7 +744,13 @@ class Pipeline:
         thread, exactly as ``run`` does for one song."""
         self.restart_exited()
         lm = self.workers["lm"]
-        jobs = [dict(options=s.options, state=s.state, cancel=str(s.cancel), job_id=uuid4().hex) for s in sessions]
+        jobs = [
+            dict(
+                options=s.options, state=s.state, cancel=str(s.cancel), job_id=uuid4().hex,
+                **reference.for_language_model(self.clips(s), s.options),
+            )
+            for s in sessions
+        ]  # fmt: skip
         lm.send({"group": jobs})
         for session, job in zip(sessions, jobs):
             forward_cancel(lm, session, job["job_id"])
@@ -848,6 +868,7 @@ class Pipeline:
                         state=session.state,
                         cancel=str(session.cancel),
                         job_id=job_id,
+                        **reference.for_language_model(self.clips(session), session.options),
                         **({"_warmup": True} if self.warmup else {}),
                     )
                 )
@@ -875,6 +896,8 @@ class Pipeline:
                 if event == "checkpoint":
                     with session.lock:
                         session.state = reply["state"]
+                elif event in ("abc_prefix", "abc_final") and session.options.get("voice"):
+                    continue  # the score of a voice clip and the song together
                 elif event == "abc_prefix":
                     session.emit("abc", text=reply["text"])
                 elif event == "delta":
@@ -892,7 +915,7 @@ class Pipeline:
                     elif stage == "plan":
                         if "metadata" in reply:
                             session.emit("metadata_preview", metadata=reply["metadata"])
-                    else:
+                    elif not session.options.get("voice"):
                         session.emit(stage, text=reply["text"])
                 elif event == "result":
                     sent = False

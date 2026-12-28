@@ -456,7 +456,8 @@ test('a pasted score becomes the reference and is kept for the same model only',
     inspectABC: source => (/^K:/m.test(source) ? { bars: 2, limit: 8.004 } : null),
     reference: null, lastInfo: {},
   });
-  vm.runInContext(section('function showReference()', '$("reference-clear").onclick'), ctx);
+  vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
+    section('function showSpeed()', '$("reference-clear").onclick'), ctx);
   $('abc-paste').value = 'no score here';
   $('abc-paste-use').onclick();
   assert.equal($('abc-paste-error').textContent, 'score.unparsed');
@@ -659,7 +660,7 @@ test('a file dropped on the page is imported like one chosen with the button', a
       return elements.get(id);
     },
     window: { addEventListener(type, fn) { listeners[type] = fn; } },
-    SONG_TYPE: 'application/x-ace-song', t: key => key, error: message => notices.push(message),
+    SONG_TYPE: 'application/x-ace-song', t: key => key, error: message => notices.push(message), notice: message => notices.push(message),
     wholeSongModel: () => false, showReference() {}, fillSampling() {},
     applyGenerationInputs: options => applied.push(options.caption),
     reference: { id: 'song' }, samplingDefaults: null, lastInfo: null,
@@ -1004,6 +1005,21 @@ test('a library row shows the song\'s comment under its facts', async () => {
     return open.children.find(child => child.className === 'song-note')?.textContent;
   });
   assert.deepEqual(notes, ['Keep the bridge', undefined]);
+});
+
+test('the speed slider says the tempo of the score and the new one', () => {
+  const fields = new Map(), $ = id => { if (!fields.has(id)) fields.set(id, { value: '100' }); return fields.get(id); };
+  const ctx = vm.createContext({ $, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
+  vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
+    section('function showSpeed()', '// The reference slot in Create'), ctx);
+  ctx.showSpeed();
+  assert.equal($('reference-speed-text').textContent, '100% · 120 BPM');
+  $('reference-speed').value = '125';
+  $('reference-speed').oninput();
+  assert.equal($('reference-speed-text').textContent, '125% · 120 → 150 BPM');
+  ctx.reference = { abc: 'X:1\nK:C\n' };
+  ctx.showSpeed();
+  assert.equal($('reference-speed-row').hidden, true);
 });
 
 test('pictures and films stand in the library beside the songs, without a player or a selection of their own', async () => {

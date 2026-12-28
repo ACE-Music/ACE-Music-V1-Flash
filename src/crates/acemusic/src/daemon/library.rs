@@ -2,11 +2,11 @@
 //! Images and audio are computed by Python; Rust owns records and collection mutations.
 use super::{
     App, new_id,
-    store::{Job, now},
+    store::{Job, now, write_json},
 };
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs};
+use std::{collections::HashMap, fs, path::Path};
 use unicode_casefold::UnicodeCaseFold;
 
 fn is_combining_or_format(c: char) -> bool {
@@ -783,6 +783,67 @@ impl App {
         Ok(result)
     }
 
+    /// Encode a clip of a finished song as the voice or the style of new songs.
+    pub(super) fn make_reference(&self, job: &Job, data: &Value) -> Result<Value> {
+        self.require_ready()?;
+        let kind = match data["kind"].as_str() {
+            Some(kind @ ("voice" | "style")) => kind,
+            _ => bail!("Choose a voice or a style reference"),
+        };
+        if job.status != "complete" || job.samples == 0 {
+            bail!("Choose a completed song with audio");
+        }
+        if self.info.lock().unwrap()["model"]
+            .as_str()
+            .is_some_and(|model| model != "flash")
+        {
+            bail!("Voice and style references require Flash");
+        }
+        let directory = self.root.join(&job.id);
+        let mut task = json!({
+            "id": job.id, "kind": kind, "samples": job.samples, "source": {"song": true},
+        });
+        if !data["start"].is_null() {
+            let start = data["start"]
+                .as_f64()
+                .filter(|value| *value >= 0.0)
+                .context("The start must be a time in seconds")?;
+            task["start"] = json!(start);
+        }
+        if kind == "voice" {
+            let (source, heard) = super::stems::voice(&job.id, &directory)?;
+            task["source"] = source;
+            task["heard"] = heard;
+            if let Some(lyrics) = data["lyrics"].as_str() {
+                task["lyrics"] = json!(lyrics);
+            }
+        }
+        let clip = self.engine().call("make_reference", task)?;
+        let _store = self.store.lock().unwrap();
+        let mut references = read_references(&directory);
+        references[kind] = clip;
+        write_json(&directory.join(REFERENCES), &references)?;
+        Ok(references)
+    }
+
+    /// Give a new song its own copy of the clips it asks for.
+    pub(super) fn copy_references(&self, options: &Value, id: &str) -> Result<()> {
+        for kind in ["voice", "style"] {
+            if let Some(source) = options[kind].as_str() {
+                if !super::valid_id(source) {
+                    bail!("Invalid {kind} reference");
+                }
+                let file = format!("reference-{kind}.npz");
+                fs::copy(
+                    self.root.join(source).join(&file),
+                    self.root.join(id).join(&file),
+                )
+                .with_context(|| format!("Prepare this song as a {kind} reference first"))?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn upload(&self, name: &str, workspace: &str, bytes: &[u8]) -> Result<Value> {
         let id = new_id();
         let directory = self.root.join(&id);
@@ -826,6 +887,17 @@ impl App {
         )?;
         Ok(job.public())
     }
+}
+
+const REFERENCES: &str = "references.json";
+
+/// The clips prepared from a song: `voice` and `style`, each with its times and seconds.
+pub(super) fn read_references(directory: &Path) -> Value {
+    fs::read(directory.join(REFERENCES))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
 }
 
 #[cfg(test)]

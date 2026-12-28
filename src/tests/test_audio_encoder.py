@@ -155,7 +155,7 @@ class EncodedUploadTests(unittest.TestCase):
         def reloading():
             self.assertIsNone(self.executor.encoder)
             for op in ("initialize", "profile"):
-                with self.assertRaisesRegex(ValueError, "Wait until the uploaded song has been encoded"):
+                with self.assertRaisesRegex(ValueError, "Wait until the song has been encoded"):
                     self.executor.handle(op, {"weight_bits": 4, "id": "p"})
                 refused.append(op)
 

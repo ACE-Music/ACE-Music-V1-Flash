@@ -52,6 +52,8 @@ class Fixture:
         self.active = False
         self.error = None
         self.large_audio = False
+        self.clips = {}
+        self.stems = []
 
     def song(self, key):
         return {
@@ -162,6 +164,25 @@ class Fixture:
                     "abc": "X:1\nM:4/4\nK:C\nCDEF|",
                     "source": "song",
                     "seconds": 30,
+                }
+            if action == "reference":
+                if method == "POST":
+                    clip = {"start": 21.0, "end": 40.0, "seconds": 9.0}
+                    self.clips[body["kind"]] = {**clip, "lyrics": "la la"} if body["kind"] == "voice" else clip
+                return 200, self.clips
+            if action == "stems":
+                rest = pieces[5:]
+                if method == "POST" and not rest:
+                    self.stems = [{"name": "drums"}, {"name": "vocals", "lyrics": False}]
+                elif method == "POST" and rest == ["vocals", "lyrics"]:
+                    self.stems[1]["lyrics"] = True
+                usable = {"available": True}
+                return 200, {
+                    "status": "complete" if self.stems else "none",
+                    "stems": self.stems,
+                    "models": {"bs-roformer": usable, "htdemucs": usable},
+                    "tools": {"asr": {"qwen3-asr-small": usable}},
+                    "job": {"status": "complete"},
                 }
             if action in ("pause", "stop", "resume"):
                 self.status = {
@@ -465,6 +486,57 @@ class Compatibility(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(message, result.stderr)
                 self.assertFalse(writes)
+
+    def test_remix(self):
+        result, writes = self.invoke(
+            ["remix", FIRST, " Deep house ", "--bpm", "124", "--melody-only", "--seed", "43", "-o", "song.flac", "--json"], b""
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertTrue(any(route.endswith("/score") for route, _ in writes))
+        sent = next(body for route, body in writes if route == "/api/sessions")
+        self.assertEqual((sent["caption"], sent["plan_caption"]), ("Deep house", "Deep house"))
+        self.assertEqual((sent["score_bpm"], sent["score_chords"], sent["seed"], sent["abc"]), (124, False, 43, True))
+        self.assertTrue(sent["score"])
+        self.assertGreater(sent["duration"], 0)
+        for args, message in ((["Jazz", "--bpm", "20"], b"between 30 and 300"), (["Jazz", "--speed", "3"], b"between 0.5 and 2"), ([" "], b"Describe the new style")):
+            result, writes = self.invoke(["remix", FIRST, *args], b"")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(message, result.stderr)
+            self.assertFalse(writes)
+
+    def test_voice_and_style_references(self):
+        # A voice is separated and its words are read before its clip is made; a style needs neither.
+        args = ["run", "Jazz", "--lyrics", "new", "--voice", FIRST, "--style", FIRST, "--style-as", "both", "--json"]
+        result, writes = self.invoke([*args, "-o", "song.flac"], b"")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        song = f"/api/sessions/{FIRST}"
+        self.assertEqual(
+            writes[:4],
+            [
+                (f"{song}/stems", {"model": "htdemucs"}),
+                (f"{song}/stems/vocals/lyrics", {"model": "qwen3-asr-small"}),
+                (f"{song}/reference", {"kind": "voice"}),
+                (f"{song}/reference", {"kind": "style"}),
+            ],
+        )
+        sent = next(body for route, body in writes if route == "/api/sessions")
+        self.assertEqual((sent["voice"], sent["style"], sent["style_slot"], sent["style_turn"]), (FIRST, FIRST, True, True))
+        # Given words are used as they are, and a clip can start elsewhere.
+        result, writes = self.invoke(["reference", FIRST, "--as", "voice", "--start", "12", "--lyrics", "mine", "--json"], b"")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertEqual(json.loads(result.stdout)["start"], 21.0)
+        self.assertEqual(writes[-1], (f"{song}/reference", {"kind": "voice", "start": 12.0, "lyrics": "mine"}))
+        self.assertFalse(any(route.endswith("/lyrics") for route, _ in writes))
+        # A remix can take its style from another song; a song without references sends none.
+        _, writes = self.invoke(["remix", FIRST, "Jazz", "--style", SECOND, "-o", "song.flac"], b"")
+        sent = next(body for route, body in writes if route == "/api/sessions")
+        self.assertEqual((sent["style"], sent["style_slot"], sent["style_turn"]), (SECOND, True, False))
+        _, writes = self.invoke(["run", "Jazz", "-o", "song.flac"], b"")
+        self.assertFalse({"voice", "style", "style_slot"} & set(writes[-1][1]))
+        result, writes = self.invoke(["reference", FIRST, "--as", "style", "--lyrics", "la"], b"")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"Only a voice needs the words", result.stderr)
+        self.assertFalse(writes)
 
     def test_prompts_upload_edit_and_transcription(self):
         for args in (

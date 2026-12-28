@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from . import reference
 from .lm.contract import MAX_DURATION_SECONDS, code_generation_budget, finish_section_tokens, music_id_count
 from .options import validate_options
 from .section import FILE as SECTION_FILE, Section, soften
@@ -206,7 +207,7 @@ class Session:
                 raise ValueError("stored PCM length does not match the saved cursor")
             # Timeline copies just its overlap. The rest of the discarded tail need not be read.
             pcm = np.memmap(self.pcm, mode="r", dtype="<f4", shape=(samples, 2)) if samples else np.empty((0, 2), "<f4")
-            branch = self.new_branch(root, options)
+            branch = self._branch(root, options)
             branch.timeline = self.timeline.fork(frame, pcm)
             branch.append(0, pcm[: branch.timeline.committed], retained=True)
             del pcm
@@ -228,7 +229,7 @@ class Session:
 
     def _music_state(self) -> dict:
         """A copy of the state without what only this version's own rendering needed."""
-        own = ("section", "section_retries", "no_end", "variation_strength")
+        own = ("section", "section_retries", "no_end", "voice_retries", "variation_strength")
         return {key: deepcopy(value) for key, value in self.state.items() if key not in own}
 
     def _announce(self):
@@ -261,7 +262,7 @@ class Session:
             if self.pcm.stat().st_size != samples * 8:
                 raise ValueError("stored PCM length does not match the saved cursor")
             section = Section.at(seconds, until, length, len(latent), MAX_DURATION_SECONDS * FRAME_RATE)
-            branch = self.new_branch(root, self._retake_options(seed))
+            branch = self._branch(root, self._retake_options(seed))
             state = branch.state = self._music_state()
             tokens, ids, span = state["music_tokens"], state["ids"], state["music_id_range"]
             head, rest = (music_id_count(ids, *span, frame) for frame in (section.start, section.end))
@@ -313,7 +314,7 @@ class Session:
             state = self.state or {}
             if state.get("stage") != "music" or not state.get("lm_complete") or not state.get("music_tokens"):
                 raise ValueError("Rendering again requires a song whose music tokens are complete")
-            branch = self.new_branch(root, self._retake_options(seed))
+            branch = self._branch(root, self._retake_options(seed))
             branch.state = self._music_state()
             if strength is not None and strength < 1:
                 np.save(branch.directory / SOURCE_FILE, self._whole_latent(), allow_pickle=False)
@@ -343,13 +344,19 @@ class Session:
             state.pop("abc", None)
             state.pop("lm_complete", None)
             state.update(stage="abc", music_tokens=[], abc_cut=prefix)
-            branch = self.new_branch(root, self._retake_options(seed))
+            branch = self._branch(root, self._retake_options(seed))
             branch.state = state
             branch.emit("plan", text=state.get("plan", ""))
             branch.emit("metadata", metadata=state["metadata"])
             branch.emit("fork", source=self.id, seed=branch.options["seed"])
             branch.save()
             return branch
+
+    def _branch(self, root, options):
+        """A new version with its own copy of the reference clips this song was made with."""
+        branch = self.new_branch(root, options)
+        reference.copy(self.directory, branch.directory)
+        return branch
 
     def new_branch(self, root, options):
         """A new session for a retake; the executor overrides this to use the ID the Rust service chose."""

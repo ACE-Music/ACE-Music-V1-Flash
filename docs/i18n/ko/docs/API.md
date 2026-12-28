@@ -236,6 +236,9 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `reference_id` | 텍스트 | ACE-Step 1.5 전용입니다. 오디오가 있는 완성된 라이브러리 곡의 전체 ID를 지정하면 녹음에서 바로 커버를 만듭니다. `score`와 `abc`는 생략합니다. |
 | `score_octaves` | -2~2 | `score`의 보컬 성부를 옥타브 단위로 옮긴 뒤 그 악보를 따릅니다. 다른 목소리로 커버할 때 씁니다. `1`이면 남성 곡을 여성이, `-1`이면 그 반대로 부릅니다. 곡에는 옮긴 악보가 저장됩니다. |
 | `score_semitones` | -12~12 | `score` 전체를 반음 단위로 조옮김한 뒤 그 악보를 따릅니다. 조표, 모든 음표, 코드 이름이 함께 옮겨집니다. 남성 곡을 여성이 부를 때는 4도나 5도(5 또는 7) 올리는 경우가 많습니다. |
+| `voice` | 곡 ID | Flash 전용. 이 곡의 목소리로 부릅니다. 목소리 클립을 먼저 만들어야 합니다([참조 클립](#post-apisessionsidreference)). `lyrics`와 `music`이 필요하고 `score`는 받지 않으며 `abc`를 켭니다. |
+| `style` | 곡 ID | Flash 전용. 이 곡의 스타일을 따릅니다. 스타일 클립을 먼저 만들어야 합니다 |
+| `style_slot`, `style_turn` | 불리언 | 스타일 클립을 프롬프트의 참조 슬롯(기본값 `true`), 이전 채팅 턴(기본값 `false`) 또는 둘 다로 줍니다 |
 | `bpm`, `keyscale`, `timesignature` | 숫자, 텍스트, 텍스트 또는 숫자 | 계획의 템포, 조성(`"B♭ major"`), 박자(`"3/4"` 또는 마디당 박 수. `6`만 쓰면 6/8)를 덮어씁니다. 모델이 쓰는 악보도 같은 값으로 시작합니다. `score`를 주면 그 악보를 지정한 `bpm`으로 바꿉니다. |
 | `language` | 텍스트 | 보컬 언어를 `en`, `ko` 같은 코드 하나로 지정하며, 계획에 그대로 기록됩니다. |
 | `plan_caption` | 텍스트 | 모델이 계획에 쓰는 설명을 대신할 설명으로, 최대 2048자입니다. 음악 토큰과 DiT가 이 설명을 따르며, 이때 `metadata.condition.caption_source`는 `given`입니다. `N/A` 같은 자리 표시자와 `</think>` 같은 모델 표시는 거부됩니다. |
@@ -375,6 +378,16 @@ ffplay -f f32le -ar 48000 -ch_layout stereo first-10s.f32
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | 지정한 악보의 시작 부분에 해당하는 마디들 |
 
 새 곡의 객체로 응답합니다. 새 곡의 `fork` 이벤트에는 원본과 실제로 자른 위치가 표시됩니다.
+
+### `POST /api/sessions/{id}/reference`
+
+완성된 곡에서 새 곡의 `voice` 또는 `style`에 쓸 클립을 만듭니다. 같은 경로에 `GET`을 보내면 이미 있는 클립을 반환합니다.
+
+```json
+{"kind": "voice", "start": 48, "lyrics": "the words sung in the clip"}
+```
+
+`kind`는 `voice` 또는 `style`입니다. `start`가 없으면 서비스가 부분을 고릅니다. 목소리에는 분리된 보컬과 가사가 필요하며, 가사는 `lyrics` 또는 보컬 인식 결과에서 가져옵니다. 응답에는 `start`, `end`, `seconds`(인코딩에 걸린 시간)가 있고 목소리는 `lyrics`도 있습니다. 빠진 것이 있으면 이유와 함께 상태 400을 반환합니다.
 
 <a id="scores-and-covers"></a>
 
