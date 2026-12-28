@@ -40,10 +40,12 @@ type Shared = Arc<(Mutex<Work>, Condvar)>;
 pub struct Server {
     program: PathBuf,
     folder: PathBuf,
+    /// The service the commands talk to, when they are not to look for it.
+    host: Option<String>,
     works: Mutex<HashMap<String, Shared>>,
 }
 
-fn tools() -> Value {
+pub fn tools() -> Value {
     let song = json!({"type": "string", "description": "Song id, unique id prefix or exact title"});
     let folder = json!({"type": "string", "description": "Folder to save in. Default: the ACE Music folder in the user's music folder"});
     let project = json!({"type": "string", "description": "Project id or exact name"});
@@ -96,7 +98,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "song": song, "shape": {"type": "string", "enum": ["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"], "default": "16:9"}}}},
         {"name": "read_project", "description": "The tracks and clips of a project, times in seconds, with its revision, its files, and the agents at work on it and what each does.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project}}},
-        {"name": "edit_project", "description": EDITING,
+        {"name": "edit_project", "description": format!("{EDITING} Themes: {}.", crate::client::THEMES.join(", ")),
          "inputSchema": {"type": "object", "required": ["project", "by", "ops"], "properties": {"project": project, "by": by,
             "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project", "compound", "dissolve", "inside"]}}}, "description": "The changes in order; all are made or none"},
             "base": {"type": "integer", "description": "The revision you decided on. A clip somebody else has changed since is then not overwritten"},
@@ -195,8 +197,22 @@ impl Server {
         Self {
             program,
             folder,
+            host: None,
             works: Mutex::default(),
         }
+    }
+
+    /// The tools of this program itself, whose files go to the user's music folder.
+    pub fn here(host: Option<String>) -> Result<Self> {
+        let home = crate::service::home();
+        let music = [home.join("Music"), home.clone()]
+            .into_iter()
+            .find(|folder| folder.is_dir())
+            .unwrap_or(home);
+        Ok(Self {
+            host,
+            ..Self::new(std::env::current_exe()?, music.join("ACE Music"))
+        })
     }
 
     fn command(&self, arguments: &[String]) -> Command {
@@ -206,6 +222,9 @@ impl Server {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if let Some(host) = &self.host {
+            command.env("ACEMUSIC_HOST", host);
+        }
         command
     }
 
@@ -277,7 +296,7 @@ impl Server {
         self.wait(&id, WAIT)
     }
 
-    fn wait(&self, id: &str, limit: Duration) -> Result<Value> {
+    pub fn wait(&self, id: &str, limit: Duration) -> Result<Value> {
         let work = self
             .works
             .lock()
@@ -310,7 +329,7 @@ impl Server {
         }
     }
 
-    fn call(&self, name: &str, given: &Value) -> Result<Value> {
+    pub fn call(&self, name: &str, given: &Value) -> Result<Value> {
         let text = |key: &str| {
             given[key]
                 .as_str()
@@ -554,15 +573,7 @@ fn say(value: &Value) {
 
 /// Serve until the assistant closes the connection. What is being made then is finished anyway.
 pub fn serve() -> Result<()> {
-    let home = crate::service::home();
-    let music = [home.join("Music"), home.clone()]
-        .into_iter()
-        .find(|folder| folder.is_dir())
-        .unwrap_or(home);
-    let server = Arc::new(Server::new(
-        std::env::current_exe()?,
-        music.join("ACE Music"),
-    ));
+    let server = Arc::new(Server::here(None)?);
     for line in io::stdin().lock().lines() {
         let line = line?;
         if line.trim().is_empty() {

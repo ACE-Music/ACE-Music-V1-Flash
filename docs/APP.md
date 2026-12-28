@@ -269,6 +269,25 @@ Two buttons under **Edit this song** compare them once the new song is current:
 
 The [CLI guide](CLI.md) lists the limits.
 
+## Remix a song
+
+**Remix**, under **More** in **Current song**, makes a song again in another style. The song goes into **Reference song** with its score, and its words fill the lyrics if that field is empty. Write the new style in the description and press **Generate**.
+
+- **Speed** plays the song from 50% to 150% of its own tempo. Beside the slider are the tempo read from the score and the new one.
+- **Keep** is the melody and chords, or the melody only, which leaves the chords to the model.
+- **Follow my description word for word** is on for a remix. Without it, the model writes its own version of the description, which can drift to another style.
+
+The [CLI guide](CLI.md#remixes) has more on what to expect.
+
+## Voice and style from other songs
+
+**Singer** and **Style** in Create take the voice and the style of a new song from other songs. Drop a library song or an audio file on them, or choose one from their lists. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
+
+- **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
+- **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
+
+Both need Flash and the audio encoder. The [CLI guide](CLI.md#voice-and-style-references) has more on what to expect.
+
 ## The score
 
 Read, edit and export the melody and chords of a song, and make a new song from your changes.
@@ -668,6 +687,27 @@ ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write son
 3. Start a new conversation and ask, for example, *Use ACE Music to write a folk song about going home in winter, then make a music video for it*.
 
 In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
+
+### On this computer, without the internet
+
+ACE Music has an assistant of its own that runs on a language model on your computer. It writes descriptions and lyrics, makes songs, and works in the [editor](#the-editor) on the project you have open.
+
+1. Install and open [Ollama](https://ollama.com/download), or start the server of [LM Studio](https://lmstudio.ai).
+2. In **Settings** › **AI assistants**, choose a model. With Ollama you can download one there:
+
+   | Model | Download | For |
+   | --- | --- | --- |
+   | `qwen3.5:4b` | 3.3 GB | Computers with little memory |
+   | `qwen3.5:9b` | 6.6 GB | Recommended |
+   | `gpt-oss:20b` | 13.8 GB | More than 16 GB of graphics memory |
+
+3. Press **Assistant** at the top of the page or in the editor and say what you want, for example *Add a 3-second title at the start*. Every step is shown and can be undone like your own changes.
+
+In the song form, the star button above the description writes the description and lyrics from an idea, or changes the ones that are there. **Undo** brings back your own words.
+
+llama.cpp, vLLM and other programs with the OpenAI protocol work through **Another address**. If that address is another computer, what you write goes there. Models of Ollama that run in its cloud are not offered. A model without tools can write, but not make songs or edit. Before a song or clip that is charged to your account, the assistant asks you.
+
+With Ollama, the language model leaves the graphics memory before a song is made. Small models make mistakes; look at what they did.
 
 ### With the ACE Music API or the online MCP
 

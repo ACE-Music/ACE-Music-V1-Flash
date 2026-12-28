@@ -65,6 +65,9 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `abc` | `true`: write a score before the music |
 | `music` | `false`: score only |
 | `score` | ABC input for Flash or YuE2. Flash also uses its tempo, key and metre in the plan |
+| `score_bpm`, `score_speed`, `score_chords` | For a remix on Flash: a new tempo for `score`, 30 to 300, or how many times faster it plays, 0.5 to 2 (`duration` is then the original length and changes with it). `score_bpm` keeps the melody at the nearest pace, half or double, so a higher number can slow it down; `false` takes its chord names out |
+| `voice`, `style` | Flash only. Song IDs whose voice or style the new song takes; make their clips with `/reference` first. `voice` needs `lyrics` and refuses `score` |
+| `style_slot`, `style_turn` | Where the style clip goes: the reference slot (default `true`), an earlier chat turn (default `false`) |
 | `score_octaves` | −2 to 2: moves the vocal line of `score` by octaves before following it |
 | `score_semitones` | −12 to 12: moves the whole `score` to another key before following it |
 | `reference_id` | ACE-Step 1.5 only. Full ID of a completed library recording with audio |
@@ -91,6 +94,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/retake` `{"rerender": true, "seed": N}` | A new song with the same music tokens and new audio. Every form takes `hissyfilter` (0 to 1) |
 | `POST /api/sessions/{id}/retake` `{"seconds": A, "until": B, "seed": N}` | A new song with A to B seconds written again. `length`: seconds of new music (0 cuts the part out; with B equal to A it is inserted). `lyrics` and `caption` change the text for the new part. `next_line`: number of the lyrics line sung right after it, so the model reads what follows; default: the line after the changed words, or 0 (none) when they begin a verse |
 | `POST /api/sessions/{id}/encode` `{}` | Latents and music tokens for an uploaded song, so it can be retaken: `{"frames", "seconds", ...}`. Its `song.encoded` is then `true` |
+| `POST /api/sessions/{id}/reference` `{"kind": "voice"}` | A clip of the song for `voice` or `style` in a new song; `start` and `lyrics` are optional. A voice needs the separated vocal and its words. `GET` lists the clips |
 | `POST /api/sessions/{id}/retake` `{"abc_prefix": TEXT, "seed": N}` | A new song that keeps the given opening bars of the score |
 | `POST /api/sessions/{id}/song` `{"title", "rating", "workspace", "comment"}` | Changes the library entry; `comment` is a note of at most 4000 characters (empty removes it); `caption` and `lyrics` for uploaded songs |
 | `GET`/`POST /api/sessions/{id}/cover` | The cover image; POST the image bytes to replace it |
@@ -114,6 +118,8 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `POST /api/sessions/{id}/video/media?file=NAME&at=N` | Adds a picture or video to use in the film, in pieces like the film itself; `finish=N` ends it, `cancel=1` drops it, `remove=1` deletes it |
 | `GET /api/sessions/{id}/video/media` | The added files; with `?file=NAME`, one of them |
 | `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
+| `GET /api/language` | Language models on this computer: `servers` with their `models`, the `chosen` one, `suggested` ones and a running `pull`. `POST {"server", "model"}` chooses, `{"address"}` adds a server with the OpenAI protocol, `{"pull"}` downloads a suggested model with Ollama, `{"stop": true}` ends that |
+| `GET /api/assistant?place=` | The conversation with the page's own assistant: `state`, `messages`, `draft`, `error`, `revision`. `place` is empty for the page, a project's ID for the editor, `write` for the song form; `since=REVISION` returns the state alone while nothing is new. `POST {"place", "text"}` says something, `{"agree"}` answers a question about payment, `{"stop": true}` and `{"clear": true}` end or empty it |
 
 A song's `status` is `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete` or `failed`.
 

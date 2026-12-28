@@ -238,6 +238,9 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `reference_id` | テキスト | ACE-Step 1.5 専用です。録音から直接カバーする、オーディオのある完成済みのライブラリの曲の完全な ID です。`score` と `abc` は指定しないでください。 |
 | `score_octaves` | -2〜2 | `score` のボーカル声部をオクターブ単位で移動してから生成します。別の声でカバーするときに使います。`1` で男性の曲を女性が、`-1` でその逆を歌います。曲には移動後の楽譜が保存されます。 |
 | `score_semitones` | -12〜12 | `score` 全体を半音単位で移調してから生成します。調号、すべての音符、コード名が一緒に移動します。男性の曲を女性が歌うときは、4 度か 5 度上げる（5 か 7）ことがよくあります。 |
+| `voice` | 曲の ID | Flash のみ。この曲の声で歌います。先に声のクリップが必要です（[参照クリップ](#post-apisessionsidreference)）。`lyrics` と `music` が必要で、`score` は受け付けず、`abc` をオンにします。 |
+| `style` | 曲の ID | Flash のみ。この曲のスタイルに従います。先にスタイルのクリップが必要です |
+| `style_slot`、`style_turn` | 真偽値 | スタイルのクリップをプロンプトの参照スロット（既定 `true`）、前のチャットターン（既定 `false`）、または両方で渡します |
 | `bpm`, `keyscale`, `timesignature` | 数値、テキスト、テキストまたは数値 | 計画のテンポ、調（`"B♭ major"`）、拍子（`"3/4"`、または 1 小節あたりの拍数。`6` だけなら 6/8）を上書きします。モデルが書く楽譜も同じ値で始まります。`score` を渡した場合は、その楽譜を指定の `bpm` に変えます。 |
 | `language` | テキスト | 歌唱の言語です。`en` や `ko` のようなコード 1 つで指定し、計画に書き込まれます。 |
 | `plan_caption` | テキスト | モデルが計画に書く説明を置き換える説明です。最大 2048 文字です。音楽トークンと DiT はこの説明に従い、`metadata.condition.caption_source` は `given` になります。`N/A` のような仮の値や、`</think>` のようなモデル用のマーカーは拒否されます。 |
@@ -383,6 +386,16 @@ ffplay -f f32le -ar 48000 -ch_layout stereo first-10s.f32
 | `{"abc_prefix": "X:1\n…", "seed": 43}` | 指定した楽譜の冒頭の小節です。 |
 
 新しい曲のオブジェクトを返します。その曲の `fork` イベントには、元の曲と実際のカット位置が示されます。
+
+### `POST /api/sessions/{id}/reference`
+
+完成した曲から、新しい曲の `voice` または `style` に使うクリップを作ります。同じパスへの `GET` は既存のクリップを返します。
+
+```json
+{"kind": "voice", "start": 48, "lyrics": "the words sung in the clip"}
+```
+
+`kind` は `voice` か `style` です。`start` がなければサービスが部分を選びます。声には分離済みのボーカルと歌詞が必要です。歌詞は `lyrics`、またはボーカルの認識結果から取ります。応答には `start`、`end`、`seconds`（エンコードの所要時間）が入り、声の場合は `lyrics` も入ります。足りないものがあると、理由とともにステータス 400 を返します。
 
 <a id="scores-and-covers"></a>
 
@@ -679,6 +692,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 | リクエスト | 結果 |
 | --- | --- |
 | `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
+| `GET /api/language` | このコンピューターの言語モデル：`servers` とその `models`、選択中の `chosen`、おすすめの `suggested`、進行中のダウンロード `pull`。`POST {"server", "model"}` で選択、`{"address"}` で OpenAI 互換サーバーを追加、`{"pull"}` でおすすめのモデルを Ollama からダウンロード、`{"stop": true}` で中止します |
+| `GET /api/assistant?place=` | ページ自身のアシスタントとの会話：`state`、`messages`、`draft`、`error`、`revision`。`place` は空ならページ、プロジェクト ID ならエディター、`write` なら曲の入力欄です。`since=REVISION` を付けると、新しい内容がない間は状態だけを返します。`POST {"place", "text"}` で話しかけ、`{"agree"}` で支払いの確認に答え、`{"stop": true}` で止め、`{"clear": true}` で消します |
 
 <a id="performance-profile"></a>
 

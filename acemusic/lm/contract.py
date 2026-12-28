@@ -19,6 +19,7 @@ def usable_caption(value: Any) -> str | None:
 
 SYSTEM_PROMPT = "# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n"
 MUSIC_TOKEN_RATE_HZ = 25
+STYLE_TURN_CAPTION = "A song"
 MUSIC_TOKEN_VOCAB = 32_768
 UNCONDITIONAL_USER_PROMPT = "NO USER INPUT"
 MIN_AUTOMATIC_DURATION_SECONDS = 30
@@ -93,6 +94,26 @@ def build_chat_prompt(user_prompt: str, *, system_prompt: str = SYSTEM_PROMPT) -
         f"<|im_start|>user\n{user_prompt}<|im_end|>\n"
         "<|im_start|>assistant\n"
     )
+
+
+def add_style(chat: str, tokens: list[int], *, slot: bool, turn: bool) -> str:
+    """Show a style clip's music tokens in the reference slot, in an earlier chat turn, or in both.
+
+    The turn has no words for the clip: with them the model sings the clip's lyrics.
+    """
+
+    music = "".join(f"<|{token:05d}|>" for token in tokens)
+    if slot:
+        empty = "\n\n# Reference\nnone\nuse_abc: "
+        head, _, tail = chat.rpartition(empty)
+        chat = head + empty.replace("none", music) + tail
+    if turn:
+        request = prepare_user_prompt(STYLE_TURN_CAPTION, "") + "\n\n# Reference\nnone\nuse_abc: false"
+        plan = f"<think>\ncaption: {STYLE_TURN_CAPTION}\nduration: {round(len(tokens) / MUSIC_TOKEN_RATE_HZ)}\n</think>"
+        user = "<|im_start|>user\n"
+        system, _, rest = chat.partition(user)
+        chat = f"{system}{user}{request}<|im_end|>\n<|im_start|>assistant\n{plan}\n\n{music}<|im_end|>\n{user}{rest}"
+    return chat
 
 
 def validate_music_tokenizer(tokenizer: TokenizerLike) -> tuple[int, int]:

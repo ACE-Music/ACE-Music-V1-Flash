@@ -121,6 +121,8 @@
 | `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 영상에 사용할 사진이나 동영상을 영상 자체처럼 조각으로 추가합니다. `finish=N`은 추가를 끝내고, `cancel=1`은 취소하고, `remove=1`은 삭제합니다 |
 | `GET /api/sessions/{id}/video/media` | 추가된 파일. `?file=NAME`을 붙이면 그중 하나 |
 | `GET /api/assistants` | 이 컴퓨터에서 찾은 어시스턴트: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}`는 해당 어시스턴트에 스킬을 제공하고, `false`는 제거합니다 |
+| `GET /api/language` | 이 컴퓨터의 언어 모델: `servers`와 그 `models`, 선택된 `chosen`, 추천 `suggested`, 진행 중인 다운로드 `pull`. `POST {"server", "model"}`은 선택, `{"address"}`는 OpenAI 호환 서버 추가, `{"pull"}`은 추천 모델을 Ollama로 다운로드, `{"stop": true}`는 중지합니다 |
+| `GET /api/assistant?place=` | 페이지 자체 어시스턴트와의 대화: `state`, `messages`, `draft`, `error`, `revision`. `place`가 비어 있으면 페이지, 프로젝트 ID면 편집기, `write`면 곡 입력 양식입니다. `since=REVISION`을 붙이면 새 내용이 없는 동안 상태만 반환합니다. `POST {"place", "text"}`는 말하기, `{"agree"}`는 결제 질문에 답하기, `{"stop": true}`는 중지, `{"clear": true}`는 비우기입니다 |
 
 곡의 `status`는 `created`, `queued`, `running`, `pausing`, `paused`, `stopped`, `complete`, `failed` 중 하나입니다.
 

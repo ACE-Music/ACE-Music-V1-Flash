@@ -278,6 +278,52 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover`에는 오디오 파일이나 라이브러리의 곡을 지정합니다. 커버의 길이는 원곡과 같으며, 가사를 따로 지정하지 않으면 원곡의 가사를 사용합니다. SheetSage2 설정 방법은 [COVER.md](COVER.md)에 설명되어 있습니다.
 
+<a id="remixes"></a>
+
+## 리믹스
+
+`remix`는 곡을 다른 스타일로 다시 만듭니다. 가사와 악보(멜로디와 코드)를 유지하고 나머지는 설명에 따라 새로 만듭니다.
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm`으로 새 템포를 정합니다. 멜로디는 원래와 가장 가까운 빠르기를 유지합니다. 74 BPM 곡을 174 BPM drum and bass로 바꾸면 멜로디는 두 배 넘게 빨라지지 않고 87로 불립니다. 길이는 템포에 따라 바뀝니다.
+- `--speed`는 원곡에 대한 빠르기 배율입니다(0.5~2). `--bpm`과 함께 쓸 수 없습니다. `--speed 1.2`는 20% 빠릅니다.
+- `--melody-only`는 코드를 빼고 모델이 고르게 합니다. 원곡에서 더 멀어집니다.
+- 설명은 그대로 사용됩니다. 드럼, 베이스, 주요 악기와 없애고 싶은 것을 적으세요. 스타일이 얼마나 잘 나오는지는 모델이 그 스타일을 얼마나 아는지에 달려 있습니다.
+- `--lyrics-file`로 다른 가사를 넘길 수 있습니다. 업로드한 곡에는 처음에 가사가 없습니다. 여기나 `acemusic edit`로 추가하지 않으면 리믹스는 가사 없이 만들어집니다.
+- 악보가 없는 곡은 커버처럼 SheetSage2가 필요합니다. 리믹스에는 Flash가 필요합니다.
+
+RTX 3090에서 모델을 불러온 상태로 60초 곡을 리믹스하는 데 14~22초가 걸렸습니다.
+
+스타일은 그대로 두고 소리만 바꾸려면 `rerender --strength`를 사용하세요.
+
+<a id="voice-and-style-references"></a>
+
+## 목소리와 스타일 참조
+
+새 곡에 한 곡의 가수와 다른 곡의 스타일을 사용할 수 있습니다. 둘 다 라이브러리의 곡이나 오디오 파일을 받으며, Flash, PyTorch 또는 MLX 오디오 백엔드, [오디오 인코더](COVER.md)가 필요합니다.
+
+```sh
+acemusic run "Synthwave, gated drums, clear male vocal" --lyrics-file words.txt --voice 71e7e6b0 -o same-singer.flac
+acemusic run "Mid-tempo indie pop" --lyrics-file words.txt --style mix.flac --style-as both -o same-style.flac
+acemusic remix 71e7e6b0 "Synthwave, retro analog synths" --style 0c425714 -o styled.flac
+acemusic reference 71e7e6b0 --as voice --start 48           # choose another passage
+```
+
+`--voice`는 곡의 보컬에서 최대 20초를 사용합니다. 언어 모델과 DiT가 그 클립에서 이어서 만들기 때문에 새 곡은 비슷한 목소리로 불립니다. 클립 자체는 곡이 시작되기 전에 잘려 나갑니다. 음성 변환은 사용하지 않습니다.
+
+- 먼저 audio.cpp 모델로 보컬을 분리하고 audio.cpp 인식 모델로 가사를 읽습니다. 결과는 저장되므로 곡마다 한 번만 합니다. 인식 모델이 없으면 `acemusic reference SONG --as voice --lyrics "..."`로 그 부분의 가사를 주세요.
+- 가사는 클립과 일치해야 합니다. 다르면 모델이 새 가사 대신 클립의 가사를 부릅니다.
+- 새 곡에는 가사가 필요합니다. 주어진 악보를 따를 수 없으므로 `--voice`는 `--score`나 `--cover`와 함께 쓸 수 없고, 완성된 곡에는 악보가 없습니다.
+- 결과는 복제가 아니라 닮은 목소리이며 시드에 따라 달라집니다. 목소리나 가사가 맞지 않으면 다른 시드를 시도하세요.
+
+`--style`은 전체 믹스에서 가장 큰 20초를 사용합니다. `--style-as`는 언어 모델에 주는 방식입니다. `slot`은 프롬프트의 참조 슬롯(기본값), `turn`은 이전 채팅 턴, `both`는 둘 다입니다. `both`를 쓰면 새 가사가 빠지는 일이 더 잦습니다. 설명도 계속 적용되므로 같은 스타일을 적으세요.
+
+`acemusic reference`는 곡을 만들지 않고 클립만 준비합니다. `--start`로 시작 위치를 고릅니다. 참조를 쓰는 곡은 전체를 한 번에 렌더링하므로 만드는 동안 재생되지 않습니다.
+
 <a id="stems"></a>
 
 ## 스템

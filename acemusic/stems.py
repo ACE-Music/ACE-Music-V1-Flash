@@ -150,19 +150,68 @@ def write(stems, folder):
     return written, round(scale, 6)
 
 
+def _check_rate(rate):
+    if rate != RATE:
+        raise ValueError(f"Expected a 48 kHz stem, got {rate} Hz")
+
+
 def read(path, scale=1.0, length=None):
     """A stored stem back at the song's level, trimmed or padded to the song's length."""
     import soundfile as sf
 
     pcm, rate = sf.read(str(path), dtype="float32", always_2d=True)
-    if rate != RATE:
-        raise ValueError(f"Expected a 48 kHz stem, got {rate} Hz")
+    _check_rate(rate)
     if pcm.shape[1] == 1:
         pcm = np.repeat(pcm, 2, axis=1)
     pcm = pcm[:, :2] / np.float32(scale or 1.0)
     if length is not None:
         pcm = pcm[:length] if len(pcm) >= length else np.pad(pcm, ((0, length - len(pcm)), (0, 0)))
     return np.ascontiguousarray(pcm, dtype="float32")
+
+
+def _mix_blocks(tracks, samples):
+    """Yield a borrowed stereo buffer valid until the next iteration; short stems add silence."""
+    from .audio_output import BLOCK
+
+    for source, _, _ in tracks:
+        _check_rate(source.samplerate)
+    # Decoder scratch is shared across tracks, including repeated copies of a stem.
+    size = min(samples, BLOCK)
+    scratch = np.empty(size * max((source.channels for source, _, _ in tracks), default=2), dtype=np.float32)
+    accumulator = np.empty((size, 2), dtype=np.float32)
+    for start in range(0, samples, BLOCK):
+        count = min(BLOCK, samples - start)
+        mix = accumulator[:count]
+        mix.fill(0)
+        for source, scale, volume in tracks:
+            buffer = scratch[: count * source.channels].reshape(count, source.channels)
+            pcm = source.read(out=buffer)[:, :2]
+            if len(pcm) != count and source.format == "RAW":
+                raise ValueError("Recording ended during Studio mixdown")
+            # Mono broadcasts to both channels. Keep the two float32 roundings
+            # separate to match read() followed by the Studio volume control.
+            pcm /= np.float32(scale or 1.0)
+            pcm *= np.float32(volume)
+            mix[: len(pcm)] += pcm
+        yield mix
+
+
+def write_mix(tracks, samples, destination):
+    """Publish a library recording only after every decoder and output block succeeds."""
+    from tempfile import TemporaryDirectory
+
+    destination = Path(destination)
+    with TemporaryDirectory(dir=destination.parent) as folder:
+        temporary = Path(folder) / destination.name
+        peak = 0.0
+        with temporary.open("wb") as output:
+            for block in _mix_blocks(tracks, samples):
+                # Preserve NaNs like the full-array reduction without allocating abs(block).
+                magnitude = np.maximum(block.max(), -block.min())
+                peak = float(np.maximum(peak, magnitude))
+                block.astype("<f4", copy=False).tofile(output)
+        temporary.replace(destination)
+    return {"samples": samples, "peak": round(peak, 4)}
 
 
 def reference(pcm, seconds=30.0, rate=RATE):

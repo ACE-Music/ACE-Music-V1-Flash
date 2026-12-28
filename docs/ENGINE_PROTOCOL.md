@@ -27,6 +27,7 @@ A request carries `version`, `request`, `op` and `data`; the response carries th
 | `start` | run the single song or concurrent group the service chose; the executor keeps no queue of its own |
 | `cancel` | ask a given id/attempt to pause at the next safe point |
 | `encode` | write a checkpoint with the latents and music tokens of an uploaded song; runs in its own process while no song is computed |
+| `make_reference` | write the voice or style clip of a song, as latents and music tokens, into its folder; runs like `encode` |
 | `retake` | copy a song from a cut point (`Session.fork` / `fork_score`), with a part replaced (`Session.replace`) or to be rendered again (`Session.rerender`); the service cancels the source only after the copy succeeds |
 | `import` | read the metadata of older `state.npz` songs, at most 32 per page |
 | `validate` | on first access to a restored song, check its computation files and PCM length |

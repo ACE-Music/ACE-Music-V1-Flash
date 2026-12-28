@@ -7,10 +7,13 @@ female one; given a man's score, the model sings it as a man whatever the descri
 
 - ``shift_vocal`` moves the vocal voice by whole octaves and leaves the key, the chords and the
   accompaniment voice as they are.
+- ``retime`` gives the score another tempo, and ``melody_only`` takes its chord names out, for a
+  remix in another style.
 - ``transpose`` moves everything by semitones, as a singer changes key: the K: field, every note
   of every voice, and the chord names, spelled in the new key.
 """
 
+import math
 import re
 
 # Tokens in a line of music. Quoted chord names and annotations, "!...!" and "+...+"
@@ -324,3 +327,51 @@ def _transpose_music(body: str, semitones: int, state: dict) -> str:
         return prefix + _spell(new_letter, new_height)
 
     return _TOKEN.sub(token, body)
+
+
+# --- a remix: another tempo, a free harmony ---------------------------------------------------
+
+
+def retime(abc: str, bpm: float | None = None, *, speed: float | None = None) -> tuple[str, float]:
+    """The score at ``bpm`` quarter notes a minute, and how many times faster it plays.
+
+    Styles count the same melody differently: a song written at 74 is one at 148 with notes twice
+    as long. The melody keeps the pace nearest to its own: of ``bpm``, half and double of it.
+    ``speed`` says instead how many times faster the whole score plays.
+    """
+    from ..options import with_tempo
+
+    tempo = re.search(r"^Q:[ \t]*(\d+)/(\d+)[ \t]*=[ \t]*(\d+(?:\.\d+)?)[ \t]*$", abc, re.M)
+    if not tempo:
+        raise ValueError("The musical score has no tempo (a line such as Q:1/4=120)")
+    old = float(tempo[3]) * 4 * int(tempo[1]) / int(tempo[2])
+    if speed is not None:
+        return with_tempo(abc, old * speed), speed
+    pace = min((1, 0.5, 2), key=lambda factor: abs(math.log(bpm * factor / old)))
+    unit = re.search(r"^L:[ \t]*1/(\d+)[ \t]*$", abc, re.M)
+    # The bar lines stay, so only these bars can be counted twice as fast or as slow.
+    bars = {0.5: ("2/4", "4/4"), 2: ("4/4", "2/4")}.get(pace)
+    written = bpm * pace
+    if (
+        bars
+        and unit
+        and int(unit[1]) * pace >= 1
+        and len(re.findall(r"\bM:", abc)) == 1 == len(re.findall(r"\bL:", abc))
+    ):
+        counted, count = re.subn(rf"^M:[ \t]*{bars[0]}[ \t]*$", f"M:{bars[1]}", abc, flags=re.M)
+        if count:
+            abc = counted.replace(unit[0], f"L:1/{int(int(unit[1]) * pace)}")
+            written = bpm
+    return with_tempo(abc, written), bpm * pace / old
+
+
+def melody_only(abc: str) -> str:
+    """The score without its chord names; annotations such as "^text" stay."""
+    lines = []
+    for line, music, _ in _lines_by_voice(abc):
+        if music:
+            body, sep, comment = line.partition("%")
+            line = _TOKEN.sub(lambda match: "" if re.match(r'"[A-G]', match["quote"] or "") else match[0], body)
+            line += sep + comment
+        lines.append(line)
+    return "\n".join(lines)

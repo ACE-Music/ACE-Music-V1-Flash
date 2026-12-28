@@ -175,6 +175,7 @@ impl Client<'_> {
         if !string(&request["score"]).is_empty() {
             request["abc"] = json!(true);
         }
+        self.add_references(&mut request)?;
         Ok(request)
     }
 
@@ -479,6 +480,60 @@ impl Client<'_> {
             request["lyrics"] = json!(self.lyrics(None, false)?);
         }
         Ok(())
+    }
+
+    /// A new song from the score of one in the library, in the style the description gives.
+    pub(super) fn remix(&self) -> Result<()> {
+        let description = self.required("description").trim();
+        if description.is_empty() {
+            bail!("Describe the new style");
+        }
+        let bpm = self.args.get_one::<f64>("bpm").copied();
+        if bpm.is_some_and(|value| !(30.0..=300.0).contains(&value)) {
+            bail!("The tempo must be between 30 and 300 BPM");
+        }
+        let speed = self.args.get_one::<f64>("speed").copied();
+        if speed.is_some_and(|value| !(0.5..=2.0).contains(&value)) {
+            bail!("The speed must be between 0.5 and 2");
+        }
+        let lyrics = self.lyrics(None, false)?;
+        // The plan takes the description as it is: the model's own version of it tends to
+        // drift towards another style.
+        let mut request = json!({"caption":description,"plan_caption":description,"abc":true,"music":true,"seed":self.new_seed()});
+        if let Some(bpm) = bpm {
+            request["score_bpm"] = json!(bpm);
+        }
+        if let Some(speed) = speed {
+            request["score_speed"] = json!(speed);
+        }
+        if self.args.get_flag("melody-only") {
+            request["score_chords"] = json!(false);
+        }
+        self.ensure()?;
+        if self.get("/api/info")?["model"]
+            .as_str()
+            .is_some_and(|model| model != "flash")
+        {
+            bail!("Remix requires Flash; other models make a cover with `acemusic run --cover`");
+        }
+        let source = self.song_id(self.required("song"))?;
+        let score = self.song_score(&source)?;
+        request["score"] = score["abc"].clone();
+        let seconds = score["seconds"].as_f64().unwrap_or(0.0);
+        request["duration"] = json!((seconds * 100.0).round_ties_even() / 100.0);
+        request["lyrics"] = if lyrics.is_empty() {
+            self.get(&format!("/api/sessions/{source}"))?["options"]["lyrics"].clone()
+        } else {
+            json!(lyrics)
+        };
+        if string(&request["lyrics"]).trim().is_empty() {
+            self.say("This song has no lyrics, so the remix is made without words. Add them with --lyrics-file.");
+        }
+        self.add_references(&mut request)?;
+        let reply = self.post("/api/sessions", request)?;
+        let key = id(&reply)?;
+        self.say(format!("Song {}: {} remixed", short(key), short(&source)));
+        self.finish(key, &self.follow(key, false)?)
     }
 
     /// New music between two times of a finished song; the rest keeps its audio.

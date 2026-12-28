@@ -801,6 +801,21 @@ fn heard_lyrics(directory: &Path, track: &str) -> Option<String> {
     (!lines.is_empty()).then_some(lines)
 }
 
+/// The separated vocal of a song as a track the executor can read, and its transcribed words.
+pub(super) fn voice(id: &str, directory: &Path) -> Result<(Value, Value)> {
+    let record = read_state(directory);
+    let name = record["stems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|stem| !stem["derived"].is_object())
+        .filter_map(|stem| stem["name"].as_str())
+        .find(|name| vocal(&record, name))
+        .context("Separate this song first: its vocal track is the voice")?;
+    let heard = lyrics(directory, name).unwrap_or(Value::Null);
+    Ok((source(id, &record, name)?, heard))
+}
+
 /// The notes a transcription model wrote for one track.
 fn notes(directory: &Path, name: &str) -> Result<Value> {
     let path = directory.join("notes").join(format!("{name}.json"));

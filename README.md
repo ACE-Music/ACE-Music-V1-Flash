@@ -162,6 +162,8 @@ In **Prompts**, filter examples by source, language or style. Selecting an examp
 | `acemusic list` / `show SONG` | the library, and one song's plan, lyrics and score |
 | `acemusic retake SONG --at 30` | keep the first 30 s and write the rest again |
 | `acemusic replace SONG --from 28 --to 33` | write only that part again |
+| `acemusic remix SONG "deep house" --bpm 124` | make it again in another style |
+| `acemusic run DESCRIPTION --voice SONG --style SONG` | take the singer or the style from another song |
 | `acemusic export SONG -o song.mp3` | save a song as FLAC, MP3, WAV, AAC (`.m4a`), Opus or Ogg Vorbis (`.ogg`) |
 | `acemusic separate SONG -o stems/` | split a song into stems with an installed audio.cpp model |
 | `acemusic picture SONG` | draw artwork for a song with an installed image model |
@@ -177,7 +179,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/plugin install acemusic@acemusic`. For Gemini: `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`.
 
-In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click.
+In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click. The page also has an assistant of its own that runs on [a language model on your computer](docs/APP.md#ai-assistants), with Ollama for example.
 
 ## Docs
 

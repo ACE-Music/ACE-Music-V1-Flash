@@ -144,6 +144,8 @@ The web page has fields for all of these under its options. [API](API.md) lists 
 - **Cover** (`--cover song.mp3`): the original's melody and chords are kept through its score, and everything else comes from your description. Describe the new style, voice and instruments only; the cover takes the original's length, and its lyrics when you give none. See [Covers](COVER.md).
 - **Retake** (`acemusic retake ID --at 30`): keeps the song up to that point and writes the rest again with a new seed. Use it when a song starts well and goes wrong later.
 - **Replace** (`acemusic replace ID --from 28.5 --to 33`): writes only that part again. Use it for one bad line or a weak bridge; `--lyrics-file` changes the words. See [the CLI guide](CLI.md).
+- **Remix** (`acemusic remix ID "style" --bpm 124`): keeps the melody and the words and changes the style. The description is used word for word, so name the drums, the bass and the lead instruments. See [the CLI guide](CLI.md#remixes).
+- **Voice and style** (`--voice ID`, `--style ID`): take the singer or the style from another song. Describe the same kind of voice and style in words too. See [the CLI guide](CLI.md#voice-and-style-references).
 
 ## Checklist
 

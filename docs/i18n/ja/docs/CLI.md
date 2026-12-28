@@ -278,6 +278,52 @@ acemusic run "8-bit chiptune" --cover 71e7e6b0 -o chip.flac
 
 `--cover` には、オーディオファイルかライブラリ内の曲を指定します。カバー曲の長さは元の曲と同じで、歌詞を指定しなければ元の歌詞を使います。SheetSage2 のセットアップ方法は [COVER.md](COVER.md) に記載されています。
 
+<a id="remixes"></a>
+
+## リミックス
+
+`remix` は曲を別のスタイルで作り直します。歌詞と楽譜（メロディとコード）を残し、それ以外を説明文から作ります。
+
+```sh
+acemusic remix 71e7e6b0 "Liquid drum and bass, chopped breakbeats, deep reese bass, no guitars" --bpm 174 -o dnb.flac
+acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 124 --melody-only -o house.flac
+```
+
+- `--bpm` で新しいテンポを指定します。メロディは元に最も近い速さを保ちます。74 BPM の曲を 174 BPM の drum and bass にすると、メロディは 2 倍以上の速さではなく 87 で歌われます。長さはテンポに合わせて変わります。
+- `--speed` は元の曲に対する速さの倍率です（0.5〜2）。`--bpm` とは併用できません。`--speed 1.2` で 20% 速くなります。
+- `--melody-only` はコードを外し、モデルに選ばせます。元の曲からさらに離れます。
+- 説明文はそのまま使われます。ドラム、ベース、主役の楽器と、不要なものを書いてください。スタイルの出来は、モデルがそれをどれだけ知っているかによります。
+- `--lyrics-file` で別の歌詞を渡せます。アップロードした曲には最初は歌詞がありません。ここか `acemusic edit` で追加しないと、リミックスは歌詞なしで作られます。
+- 楽譜のない曲には、カバーと同じく SheetSage2 が必要です。リミックスには Flash が必要です。
+
+RTX 3090 では、モデルを読み込んだ状態で 60 秒の曲のリミックスに 14〜22 秒かかりました。
+
+スタイルを保ったまま音だけを変えるには、`rerender --strength` を使います。
+
+<a id="voice-and-style-references"></a>
+
+## 声とスタイルの参照
+
+新しい曲に、ある曲の歌手と別の曲のスタイルを使えます。どちらもライブラリの曲か音声ファイルを指定でき、Flash、PyTorch または MLX の音声バックエンド、[音声エンコーダー](COVER.md)が必要です。
+
+```sh
+acemusic run "Synthwave, gated drums, clear male vocal" --lyrics-file words.txt --voice 71e7e6b0 -o same-singer.flac
+acemusic run "Mid-tempo indie pop" --lyrics-file words.txt --style mix.flac --style-as both -o same-style.flac
+acemusic remix 71e7e6b0 "Synthwave, retro analog synths" --style 0c425714 -o styled.flac
+acemusic reference 71e7e6b0 --as voice --start 48           # choose another passage
+```
+
+`--voice` は曲のボーカルから最大 20 秒を使います。言語モデルと DiT がそのクリップから続けて作るので、新しい曲は似た声で歌われます。クリップ自体は曲の始まる前に切り落とされます。声質変換は使いません。
+
+- 最初に audio.cpp のモデルでボーカルを分離し、audio.cpp の認識モデルで歌詞を読み取ります。結果は保存されるので、1 曲につき 1 回だけです。認識モデルがない場合は `acemusic reference SONG --as voice --lyrics "..."` でその部分の歌詞を渡します。
+- 歌詞はクリップと一致している必要があります。違っていると、モデルはあなたの歌詞ではなくクリップの歌詞を歌います。
+- 新しい曲には歌詞が必要です。指定した楽譜には従えないため、`--voice` は `--score` や `--cover` と併用できず、完成した曲に楽譜はありません。
+- 結果は似た声であって複製ではなく、シードによって変わります。声や歌詞が合わないときは別のシードを試してください。
+
+`--style` はミックス全体の最も音量の大きい 20 秒を使います。`--style-as` は言語モデルへの渡し方です。`slot` はプロンプトの参照スロット（既定）、`turn` は前のチャットターン、`both` は両方です。`both` では新しい歌詞が抜けることが増えます。説明文も有効なので、同じスタイルを書いてください。
+
+`acemusic reference` は曲を作らずにクリップだけを用意します。`--start` で開始位置を選びます。参照を使う曲は全体をまとめてレンダリングするため、生成中は再生できません。
+
 <a id="stems"></a>
 
 ## ステム
