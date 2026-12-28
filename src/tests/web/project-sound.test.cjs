@@ -8,7 +8,8 @@ const web = path.resolve(__dirname, '../../web');
 const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
 const edit = url(read('project-edit.js'));
-const model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-edit.js"', JSON.stringify(edit))));
+const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
+const model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit))));
 const RATE = 48000;
 const source = {kind: 'song', id: 'a', length: 10 * RATE};
 /** A recording whose every sample tells its place. */
@@ -46,7 +47,7 @@ test('ends without a fade are softened, silence is not mixed', async () => {
 test('a faster clip reaches further into its source, on the same line', async () => {
   const m = await model, {mixBlock} = await sound;
   let {project, clip} = m.place(m.newProject(), source, {start: 0, from: 48000, length: 96000});
-  project = m.setSpeed(project, clip.id, 1.5);
+  project = m.setSpeed(project, clip.id, 1.5); project = m.setClips(project, new Set([clip.id]), {pitch: true});
   const row = m.onTrack(project, clip.track), [left, right] = await mixBlock(row, 24000, 12000, ramp);
   for (const i of [0, 777, 11999]) assert.ok(Math.abs(left[i] * 1e6 - (48000 + (24000 + i) * 1.5)) < 0.1 && Math.abs(left[i] + right[i]) < 1e-9);
 });

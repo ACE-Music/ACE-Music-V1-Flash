@@ -617,3 +617,24 @@ export function analyse([left, right = left], rate, {width = 8192, bpm = 0, note
   song.game = gameTable(gameNotes(song), duration, width);
   return song;
 }
+
+/** The beats of any recording in seconds, and those of them that begin a bar. None where nothing repeats. */
+export function beatsOf(mono, rate) {
+  const duration = mono.length / rate, frames = Math.ceil(duration * 50), perSecond = frames / duration;
+  if (duration < 2) return {all: [], strong: []};
+  const {flux, levels} = measureBands(mono, mono, rate, frames, perSecond), loud = Float32Array.from(flux).sort()[Math.floor(frames * 0.98)];
+  if (!(loud > 0.05)) return {all: [], strong: []};
+  const {beat, phase} = findBeat(flux, perSecond), strength = flux.map((value) => Math.min(1, value / loud)), drift = followBeat(strength, perSecond, duration, beat, phase);
+  const all = beatTimes({beat, phase, drift, duration});
+  // A bar begins on the beat of four that has the most new sound in the bass.
+  const low = (time) => {
+    const at = Math.round(time * perSecond);
+    let most = 0;
+    for (let f = Math.max(2, at - 2); f <= Math.min(frames - 1, at + 3); f++) { let sum = 0; for (let b = 0; b < 18; b++) sum += Math.max(0, levels[f * BANDS + b] - levels[(f - 2) * BANDS + b]); most = Math.max(most, sum); }
+    return most;
+  };
+  const sums = [0, 0, 0, 0];
+  all.forEach((time, i) => { sums[i % 4] += low(time); });
+  const first = sums.indexOf(Math.max(...sums));
+  return {all, strong: all.filter((_, i) => i % 4 === first)};
+}

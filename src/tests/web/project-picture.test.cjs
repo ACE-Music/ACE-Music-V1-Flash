@@ -6,8 +6,8 @@ const test = require('node:test');
 
 const web = path.resolve(__dirname, '../../web');
 const url = (name, uses = {}) => 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(uses[other])}`)).toString('base64');
-const edit = url('project-edit.js'), words = url('project-text.js', {'project-edit.js': edit});
-const model = import(edit), text = import(words), effects = url('project-effects.js'), joins = url('project-joins.js', {'project-effects.js': effects}), picture = import(url('project-picture.js', {'project-edit.js': edit, 'project-text.js': words, 'project-effects.js': effects, 'project-joins.js': joins}));
+const edit = url('project-edit.js'), words = url('project-text.js', {'project-edit.js': edit}), compound = url('project-compound.js', {'project-edit.js': edit});
+const model = import(edit), text = import(words), effects = url('project-effects.js'), joins = url('project-joins.js', {'project-effects.js': effects}), picture = import(url('project-picture.js', {'project-compound.js': compound, 'project-edit.js': edit, 'project-text.js': words, 'project-effects.js': effects, 'project-joins.js': joins}));
 const S = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: 10 * S};
 
 test('higher tracks and texts lie over lower ones', async () => {

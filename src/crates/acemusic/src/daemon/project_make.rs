@@ -116,7 +116,7 @@ pub(super) fn route(
     })
 }
 
-fn models(app: &App) -> Result<PathBuf> {
+pub(super) fn models(app: &App) -> Result<PathBuf> {
     Ok(PathBuf::from(
         app.settings.lock().unwrap()["models"]
             .as_str()
@@ -124,7 +124,7 @@ fn models(app: &App) -> Result<PathBuf> {
     ))
 }
 
-fn build(app: &App) -> Option<String> {
+pub(super) fn build(app: &App) -> Option<String> {
     let chosen = |value: &Value| value["audiocpp_version"].as_str().map(String::from);
     chosen(&app.launch).or_else(|| chosen(&saved_settings()["launch"]))
 }

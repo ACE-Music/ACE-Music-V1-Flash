@@ -704,6 +704,9 @@ class Executor:
         if op == "speak":
             with self.separation_lock:
                 return self.speak(data)
+        if op == "listen":
+            with self.separation_lock:
+                return self.listen(data)
         if op == "track_task":
             # One audio.cpp model process at a time, the same lock as separation.
             with self.separation_lock:
@@ -1169,6 +1172,43 @@ class Executor:
             self.separation_server = None
             self.unwanted.discard(job)
         return {"samples": len(pcm), "seconds": round(perf_counter() - started, 2)}
+
+    def listen(self, data):
+        """What is said in a file of a project: its lines with their times, for captions."""
+        import soundfile as sf
+
+        from .backend import audiocpp as cpp
+        from .captions import captions
+
+        job, source = data["job"], Path(data["file"]).resolve()
+        if self.root.resolve().parent / "projects" not in source.parents:
+            raise ValueError("File outside the projects")
+        started = perf_counter()
+        self.tool_cancelled.clear()
+        self.speaking = job
+
+        def remember(server):
+            if job in self.unwanted:
+                raise RuntimeError("Cancelled")
+            self.remember_tool(server)
+
+        try:
+            audio, rate = sf.read(str(source), dtype="float32", always_2d=True)
+            heard = {"text": "", "words": [], "language": None}
+            if len(audio) and float(np.abs(audio).max()) > 1e-3:
+                with TemporaryDirectory(prefix="ace-listen-") as temp:
+                    heard = cpp.lyrics(
+                        data["recipe"], data["server"], audio, temp, remember, data["recipe"].get("vad"),
+                        data.get("language"), rate,
+                    )
+        finally:
+            self.speaking = None
+            self.separation_server = None
+            self.unwanted.discard(job)
+        return {
+            "lines": captions(heard["text"], heard["words"]), "language": heard["language"],
+            "seconds": round(perf_counter() - started, 2),
+        }
 
     def separate(self, data):
         """Stems of one song through a private audio.cpp `sep` server (Rust picks the recipe and build)."""
@@ -1650,7 +1690,7 @@ def main():
                 break
             if message["op"] == "pcm":
                 playback.submit(respond, message)
-            elif message["op"] in {"separate", "track_task", "encode", "speak"}:
+            elif message["op"] in {"separate", "track_task", "encode", "speak", "listen"}:
                 tools.submit(respond, message)
             elif message["op"] in {
                 "cover_check",

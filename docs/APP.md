@@ -456,7 +456,7 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 | P / N / S | Main track magnet / snapping / preview axis |
 | ⌘Z or Ctrl+Z | Undo |
 
-These are the shortcuts of CapCut. The keyboard button at the top shows all of them and switches to the set named after Premiere Pro. On Windows and Linux, Ctrl takes the place of ⌘.
+These are the shortcuts of CapCut. The keyboard button at the top shows all of them and switches to the set named after Premiere Pro. Click one of them and press other keys to change it. On Windows and Linux, Ctrl takes the place of ⌘.
 
 ### Transitions
 
@@ -471,10 +471,23 @@ There are 19: dissolves and fades, camera moves, slides and wipes, and glitches.
 - **Main track magnet** keeps the main track without gaps, and **Linkage** moves texts and sounds along with the clip they lie over. Both are switches at the right of the toolbar.
 - **Reverse**, **Mirror**, **Rotate**, **Crop** and **Freeze** are in the toolbar. A freeze frame takes three seconds.
 - Right-click a clip to **Replace** its file, group it, extract its audio, turn it off without removing it, or copy its look to other clips.
+- **Speed** goes from 0.1 to 100 times, or changes along a **Curve** with six ready ones. A voice keeps its pitch up to four times the speed, unless you turn on **Pitch follows speed**.
+- **Auto beats** in the toolbar marks the beats of a sound or video, and clips catch on them. **M** adds or removes a mark on the selected sound.
+- **New compound clip** (⌥G, or Alt+G) makes one clip of the selected ones, with their pictures and sounds. Double-click it to edit what is inside; the names above the timeline lead back out. Copies of it change together. ⌥⇧G takes it apart.
+- The microphone in the toolbar records your voice at the playhead, after a countdown of three.
 - **Marker** keeps a place on the ruler. Drag it, name it on the right, and clips catch on it.
 - Drag the line on a selected sound to change its volume; a double click adds a point to it.
 - Drag the diamonds of a clip to move its keyframes. Right-click one to choose how the value goes on: smooth, even, slow start, slow end or hold.
 - Texts have size, spacing, line height, bold, italic, underline, outline, plate and shadow.
+
+### Captions
+
+**Auto captions** at the top of **Text** writes down what is said on the timeline, or what is sung in a song, and puts each line at its time. A recognition model runs on this computer for it; nothing is sent anywhere.
+
+1. Open **Text** and press **Start** under **Recognize speech** or **Recognize lyrics**. The first time, get a recognition model there.
+2. The captions lie on a track of their own. Select one to correct its words or change its style; **Apply to all captions** gives the others the same look.
+
+To listen to one clip alone, right-click it and choose **Recognize speech**.
 
 ### Tracks, masks and effects
 
@@ -483,7 +496,7 @@ A higher track lies over a lower one: pictures, videos, texts and effects in any
 - **Add track** above the names of the tracks adds one for video or pictures, text, effects or sound. A clip dropped between two tracks gets a new one there. Right-click a track or a clip for everything else.
 - Drag a track by its name to move it up or down, or press Alt and ↑ or ↓ on its name.
 - **Effects** on the left has 21, such as blur, glow, old film and glitch. An effect changes everything under it for as long as its clip lasts. **Shake**, **Zoom pulse** and **Flash** move to the beat of the song.
-- Every clip and every effect can have a **Mask**: linear, band, circle, rectangle, heart or star, with a soft edge, or inverted. Drag its handles on the picture.
+- Every clip and every effect can have a **Mask**: linear, band, circle, rectangle, heart, star or a shape you draw with the **Pen**, with a soft edge, or inverted. Drag its handles on the picture. With the pen, click to set points and drag to bend the line; a click on the first point closes the shape.
 - On the picture, pull a corner of the selected clip to scale it and the round handle to turn it. The right side also has **Blend mode**, **Flip** and **Crop**.
 - The diamond beside a value adds a keyframe at the playhead. Move the playhead, change the value, and it moves from one to the other. Masks have no keyframes yet.
 

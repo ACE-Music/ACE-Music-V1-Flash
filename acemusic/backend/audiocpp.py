@@ -323,11 +323,11 @@ class Server:
         raise RuntimeError("audio.cpp stream closed before completion")
 
 
-def write_input(pcm, rate, path, channels=2):
-    """48 kHz stereo library PCM as a 24-bit WAV at a model's input rate and channel count."""
+def write_input(pcm, rate, path, channels=2, given=48000):
+    """PCM, of the library at 48 kHz, as a 24-bit WAV at a model's input rate and channel count."""
     import soundfile as sf
 
-    pcm = resample(np.asarray(pcm, dtype="float32"), 48000, rate)
+    pcm = resample(np.asarray(pcm, dtype="float32"), given, rate)
     if channels == 1:
         pcm = pcm.mean(axis=1, keepdims=True)
     sf.write(str(path), np.clip(pcm, -1, 1), rate, subtype="PCM_24")
@@ -567,7 +567,7 @@ def voiced(vad, binary, audio, folder, started=None):
     return found | (db >= loud - LOUD_DB), "silero_vad"
 
 
-def lyrics(config, binary, audio, folder, started=None, vad=None, language=None):
+def lyrics(config, binary, audio, folder, started=None, vad=None, language=None, given=48000):
     """The words a recognizer hears in a vocal track: {text, language, words: [{word, start, end}]}.
 
     Word times come from the forced aligner named in the recipe's session options; long
@@ -583,7 +583,7 @@ def lyrics(config, binary, audio, folder, started=None, vad=None, language=None)
         options["audio_chunk_mode"] = "fixed"
     if language:
         options["language"] = language
-    source = write_input(audio, 16000, Path(folder) / "vocal.wav", channels=1)
+    source = write_input(audio, 16000, Path(folder) / "vocal.wav", channels=1, given=given)
     try:
         result = run(config, binary, {"audio": str(source), "options": options}, started)
     finally:

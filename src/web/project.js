@@ -2,7 +2,8 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {serverText, t} from "/i18n.js";
-import {History, RATE, SHORTEST, SIZES, SOURCES, addTrack, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, putSound, remove, removeTrack, setAt, setClips, setGroup, setJoin, setMarks, setSpeed, setTrack, split, swap, takeSound, tidy, together, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
+import {compound, compoundAt, depthOf, dissolve, everyClip, holds, inside, isCompound, placeIn, putInside, viewOf} from "/project-compound.js";
+import {DEEPEST, History, RATE, SHORTEST, SIZES, SOURCES, addTrack, bringsSound, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, playedAt, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
@@ -17,6 +18,10 @@ import {heardAs, filmProject, splitStems, videosOf} from "/project-convert.js";
 import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
 import {ENDING} from "/visuals-themes.js";
 import {Maker} from "/project-make.js";
+import {Captions} from "/project-captions.js";
+import {captionsWith} from "/project-hear.js";
+import {Record} from "/project-record.js";
+import {Pen} from "/project-pen.js";
 import {Panel, icon} from "/project-panel.js";
 import {Mixer} from "/project-mixer.js";
 import {Studio} from "/project-studio.js";
@@ -68,7 +73,7 @@ export class Editor {
     const hand = (name) => { const node = el("b"); node.dataset.hand = name; return node; };
     this.frame = el("div", {className: "project-frame", hidden: true}, ...["nw", "ne", "sw", "se", "turn"].map(hand));
     this.veil = el("div", {className: "project-veil", hidden: true}, ...["at", "w", "h", "turn"].map(hand));
-    this.stage.append(this.frame, this.veil);
+    this.pen = new Pen(this); this.captions = new Captions(this); this.record = new Record(this); this.alike = true; this.stage.append(this.frame, this.veil, this.pen.root); this.pen.hide();
     this.frame.onpointerdown = (event) => this.handle(event, "clip"); this.veil.onpointerdown = (event) => this.handle(event, "mask");
     // Lines that show what a picture has caught on while it is dragged.
     this.lines = ["x", "y"].map((way) => { const node = el("i", {className: "project-line", hidden: true}); node.dataset.way = way; return node; }); this.stage.append(...this.lines);
@@ -82,19 +87,22 @@ export class Editor {
     this.cut = tool("split", "cut"); this.before = tool("before", "cutLeft"); this.after = tool("after", "cutRight"); this.bin = tool("bin", "remove"); this.flag = tool("flag", "mark");
     const only = (name, act) => button(name, t(`project.${name}`), () => { const [id] = this.selected; act(id); });
     this.still = only("freeze", (id) => this.freeze(id)); this.back = only("reverse", (id) => this.reverse(id)); this.flip = only("flipX", () => this.mirror()); this.turned = only("rotate", () => this.rotate()); this.crop = only("crop", () => { this.panel.open("crop", "picture"); });
+    this.taps = button("beats", t("project.beats"), () => { const {left, bottom} = this.taps.getBoundingClientRect(); this.panel.menu({x: left, y: bottom + 4, from: this.taps}, this.beatMenu()); }); this.taps.setAttribute("aria-haspopup", "menu");
     this.switches = [turn("main", "main"), turn("magnet", "snap"), turn("link", "linked"), turn("axis", "axis")];
+    this.mic = button("mic", t("project.record"), () => this.record.toggle(this.mic)); this.mic.setAttribute("aria-haspopup", "dialog");
     this.mixing = button("mixer", t("project.mixer"), () => this.under(this.lower === "mixer" ? null : "mixer")); this.mixing.ariaPressed = false;
     this.far = el("input", {type: "range", min: 0, max: 1, step: 0.005, className: "project-zoom", title: t("project.do.closer"), ariaLabel: t("project.do.closer"), oninput: () => this.lanes.zoomAt(Number(this.far.value))});
-    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
+    const bar = el("div", {className: "project-bar"}, this.pointer, this.undo, this.redo, el("i", {className: "rule"}), this.cut, this.before, this.after, this.bin, el("i", {className: "rule"}), this.flag, this.taps, this.still, this.back, this.flip, this.turned, this.crop, el("i", {className: "gap"}), this.mic, this.mixing, el("i", {className: "rule"}), ...this.switches, el("i", {className: "rule"}),
       tool("minus", "farther"), this.far, tool("plus", "closer"), tool("fit", "fit"), button("down", t("project.sheet.close"), () => this.sheet(null)));
     this.bars = [top, player, bar]; this.named();
     this.time = el("div", {className: "lanes"});
+    this.trailed = el("nav", {className: "project-trail", hidden: true, ariaLabel: t("project.timeline")});
     this.shelf = el("aside", {className: "project-shelf"}); this.facts = el("aside", {className: "project-facts"});
     // On a phone the panels are sheets over the timeline, opened from here.
     this.dock = el("nav", {className: "project-dock", ariaLabel: t("project.title")}, ...[...TOOLS, "facts"].map((name) => { const node = el("button", {type: "button", innerHTML: icon(name), onclick: () => this.sheet(this.root.dataset.sheet === name ? null : name)}, el("span", {textContent: t(name === "facts" ? "project.tab.facts" : `project.tab.${name}`)})); node.dataset.sheet = name; return node; }));
     this.mixer = new Mixer(this);
     // Under the tracks there is room for the mixer, or for the notes of a stem.
-    this.root.append(top, this.shelf, player, this.facts, el("div", {className: "project-deck"}, bar, this.time, this.lowerGrip(), this.mixer.node, document.getElementById("studio")), this.dock, ...Object.keys(AREAS).map((name) => this.grip(name)));
+    this.root.append(top, this.shelf, player, this.facts, el("div", {className: "project-deck"}, bar, this.trailed, this.time, this.lowerGrip(), this.mixer.node, document.getElementById("studio")), this.dock, ...Object.keys(AREAS).map((name) => this.grip(name)));
     this.stage.append(this.guide = this.beginnings());
     // Files can be dropped anywhere; on the timeline they lie where they fall.
     this.root.ondragover = (event) => { if (this.project && !event.defaultPrevented && event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } };
@@ -187,7 +195,7 @@ export class Editor {
 
   /** Say on each button what it does and its key. */
   named() {
-    for (const node of this.bars.flatMap((bar) => [...bar.querySelectorAll("[data-command]")])) { const {command} = node.dataset; node.title = node.ariaLabel = `${t(`project.do.${command}`)} (${keysOf(command)})`; }
+    for (const node of this.bars.flatMap((bar) => [...bar.querySelectorAll("[data-command]")])) { const {command} = node.dataset; node.title = node.ariaLabel = `${t(`project.do.${command}`)}${keysOf(command) && ` (${keysOf(command)})`}`; }
     delete this.pointer.dataset.mode; if (this.project) this.bar();
   }
 
@@ -225,18 +233,18 @@ export class Editor {
       this.files = new Files((error) => { if (error) this.fail(error); this.redraw(); });
       this.magnet = this.magnet && isPacked(project);
       this.playback = new Playback(this.sounds, {ended: () => { this.studio.playNotes(); this.show(); }, failed: (error) => this.fail(error), waiting: (on) => this.root.toggleAttribute("data-waiting", on)});
-      this.scene = new Scene({project: () => this.project, arrived: () => this.redraw(), failed: (error) => this.fail(error)});
+      this.scene = new Scene({project: () => this.project, host: () => this.host(), arrived: () => this.redraw(), failed: (error) => this.fail(error)});
       this.screen = new Screen(this.canvas, {files: this.files, scene: this.scene});
       this.crew = new Crew(this);
       this.maker = new Maker(this);
       this.studio = new Studio(this);
       this.lanes = new Lanes(this.time, {
         state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap, magnet: this.magnet, linked: this.linked, axis: this.axis, mode: this.mode, join: this.join, playing: this.playback.playing || Boolean(this.shuttle), marks: (but) => this.scene.marks(but)}),
-        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), seek: (time) => this.seek(time), peek: (time) => this.peek(time), cut: (id, time) => this.split(time, id), join: (id, event) => this.selectJoin(id, event), copy: (ids, by, track) => this.copyTo(ids, by, track), corner: (node) => this.panel.corner(node), menu: (event, clip, track, key) => this.panel.context(event, clip, track, key, this.lanes.timeAt(event.clientX)), flag: (event, mark) => this.panel.flagMenu(event, mark), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track, cut) => this.drop(event, time, track, cut), mark: (node, clip) => this.maker.mark(node, clip)},
+        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), enter: (id) => this.enter(id), seek: (time) => this.seek(time), peek: (time) => this.peek(time), cut: (id, time) => this.split(time, id), join: (id, event) => this.selectJoin(id, event), copy: (ids, by, track) => this.copyTo(ids, by, track), corner: (node) => this.panel.corner(node), menu: (event, clip, track, key) => this.panel.context(event, clip, track, key, this.lanes.timeAt(event.clientX)), flag: (event, mark) => this.panel.flagMenu(event, mark), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track, cut) => this.drop(event, time, track, cut), mark: (node, clip) => this.maker.mark(node, clip)},
         label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
       });
       this.history = new History(); this.selected = new Set(); this.join = null; this.track = null; this.loop = null; this.mode = "select";
-      this.project = project; this.kept = project;
+      this.whole = this.project = this.kept = project; this.path = [];
       this.show(true);
       this.lanes.fit();
       this.say("");
@@ -257,7 +265,7 @@ export class Editor {
     if (!again && this.studio && !this.studio.closeNotes()) return;
     this.turn = null;
     cancelAnimationFrame(this.ticking);
-    this.making?.abort();
+    this.making?.abort(); await this.record.stop(); this.record.close();
     this.panel.heard?.audio.pause(); this.panel.show_?.close(); this.panel.show_ = null; this.endTrial(); this.shuttle = 0;
     this.sheet(null);
     this.playback?.close();
@@ -292,9 +300,78 @@ export class Editor {
     this.endTrial();
     const before = this.kept;
     if (next !== before) next = tidy(this.settled(next));
-    if (this.history.add(before, next, merge)) this.keeper.save(next, note);
-    this.kept = this.project = next;
+    let whole = next;
+    if (this.path.length) {
+      // The shape, the color and the volume are those of the whole project.
+      const other = ["width", "height", "fps", "volume", "background"].some((name) => next[name] !== before[name]);
+      if (other) this.say(t("project.compound.not_here"));
+      whole = other && next.clips === before.clips && next.tracks === before.tracks ? this.whole : putInside(this.whole, this.path, next, {loose: this.magnet});
+      if (next.name !== before.name) whole = {...whole, name: next.name};
+      if (whole !== this.whole) whole = tidy(this.settled(whole, this.whole));
+    }
+    if (this.history.add(this.whole, whole, merge)) this.keeper.save(whole, note);
+    this.take(whole);
     this.show();
+  }
+  /** Go on with another state of the project, inside of the same compound as long as it is there. */
+  take(whole) {
+    while (this.path.length && !compoundAt(whole, this.path)) this.path = this.path.slice(0, -1);
+    this.whole = whole; this.outer = null;
+    this.kept = this.project = viewOf(whole, this.path);
+  }
+
+  // ---- compound clips ----
+
+  compound() {
+    if (this.path.length + 1 > DEEPEST) { this.say(t("project.compound.deep")); return; }
+    const count = everyClip(this.whole).filter(({source}) => isCompound(source)).length + 1, {project, clip, why} = compound(this.project, this.selected, `${t("project.kind.compound")} ${count}`);
+    if (!project) { if (why !== "none") this.say(t(`project.compound.${why}`)); return; }
+    this.selected = new Set([clip.id]); this.join = null;
+    this.commit(project, t("project.do.compound"));
+  }
+  dissolve() {
+    const [id] = this.selected, {project, ids} = dissolve(this.project, id);
+    if (!ids.size) return;
+    this.selected = ids;
+    this.commit(project, t("project.do.dissolve"));
+  }
+  /** Show what is in a compound on the timeline; `at` is where the playhead then stands. */
+  enter(id) {
+    const clip = clipOf(this.project, id);
+    if (!isCompound(clip?.source)) return;
+    const {time} = this.playback, at = time >= clip.start && time < endOf(clip) ? placeIn(clip, time - clip.start) : clip.from || 0;
+    this.go([...this.path, id], at);
+  }
+  /** Back out, to the timeline `depth` compounds deep. */
+  leave(depth) {
+    let {time} = this.playback;
+    for (const path = [...this.path]; path.length > depth; path.pop()) { const clip = compoundAt(this.whole, path); time = Math.max(clip.start, Math.min(endOf(clip), Math.round(clip.start + playedAt(clip, time - (clip.from || 0))))); }
+    const id = this.path[depth];
+    this.go(this.path.slice(0, depth), time, new Set([id]));
+  }
+  go(path, time, selected = new Set()) {
+    if (this.record.busy || !this.studio.closeNotes()) return;
+    this.endTrial(); this.playback.pause(); this.shuttle = 0;
+    this.path = path; this.selected = selected; this.join = null; this.track = null; this.loop = null; this.playback.setLoop(null);
+    this.take(this.whole);
+    this.show(true);
+    this.seek(Math.min(time, lengthOf(this.project)));
+    this.lanes.fit();
+  }
+  /** The compound that is open, as a clip of what lies around it. */
+  host() {
+    if (!this.path.length) return null;
+    if (this.outer) return this.outer;
+    const [first, ...rest] = this.path;
+    let clip = {...clipOf(this.whole, first), among: this.whole};
+    for (const id of rest) clip = inside(clip).clips.find((one) => one.id === `${clip.id}/${id}`);
+    return this.outer = clip;
+  }
+  /** Where the timeline is: the project, and the compounds that were opened one after another. */
+  trail() {
+    const {trailed} = this, names = this.path.map((_, i) => compoundAt(this.whole, this.path.slice(0, i + 1)).source.name);
+    trailed.hidden = !names.length;
+    if (names.length) trailed.replaceChildren(...[t("project.timeline"), ...names].flatMap((name, i, all) => [i ? el("i", {ariaHidden: "true", textContent: "›"}) : "", i === all.length - 1 ? el("b", {ariaCurrent: "true", textContent: name}) : el("button", {type: "button", textContent: name, onclick: () => this.leave(i)})]));
   }
 
   /** With the magnet of the main track on, a change leaves no gap there. */
@@ -308,9 +385,9 @@ export class Editor {
   }
 
   step(by) {
-    const next = this.history.move(this.kept, by);
+    const next = this.history.move(this.whole, by);
     if (!next) { this.show(); return; }
-    this.kept = this.project = next;
+    this.take(next);
     this.keeper.save(next, t(by < 0 ? "visuals.undo" : "visuals.redo"));
     this.show();
   }
@@ -318,9 +395,9 @@ export class Editor {
   /** Others have changed the project. */
   taken(project, changes, lost) {
     const before = this.project;
-    this.kept = this.project = tidy(project);
+    this.take(tidy(project));
     this.show();
-    this.crew.act(changes, before);
+    if (!this.path.length) this.crew.act(changes, before);
     const last = changes.at(-1);
     if (lost) this.say(t("project.lost"));
     else if (last) {
@@ -336,7 +413,7 @@ export class Editor {
     for (const id of this.selected) if (!clipOf(project, id)) this.selected.delete(id);
     if (this.join && !clipOf(project, this.join)?.join) this.join = null;
     if (document.activeElement !== this.name) this.name.value = project.name;
-    this.hear();
+    this.hear(); this.trail();
     if (this.lower === "mixer") this.mixer.draw();
     this.panel.facts(); if (first) this.panel.shelf();
     this.guide.hidden = project.clips.length > 0;
@@ -351,13 +428,14 @@ export class Editor {
     if (this.playing.dataset.icon !== String(playing)) { this.playing.dataset.icon = String(playing); this.playing.innerHTML = icon(playing ? "pause" : "play"); this.playing.title = this.playing.ariaLabel = t("studio.play"); }
     const clips = [...this.selected].map((id) => clipOf(this.project, id)), one = clips.length === 1 && clips[0], picture = clips.length && clips.every((clip) => trackOf(this.project, clip.track).kind === "picture"), {time} = this.playback;
     this.bin.disabled = !this.selected.size && !this.join; this.before.disabled = this.after.disabled = this.cut.disabled = this.save.disabled = this.playing.disabled = !length;
+    this.taps.disabled = !hasBeats(one);
     this.still.disabled = one?.source?.kind !== "video" || time < one.start || time > endOf(one); this.back.disabled = one?.source?.kind !== "video" || Boolean(this.making); this.flip.disabled = this.turned.disabled = !picture; this.crop.disabled = !one || !picture;
     for (const node of this.switches) node.ariaPressed = this[{main: "magnet"}[node.dataset.does] || node.dataset.does];
     if (this.pointer.dataset.mode !== this.mode) { this.pointer.dataset.mode = this.mode; const name = this.mode === "cut" ? "blade" : "pointer"; this.pointer.innerHTML = icon(name); this.pointer.title = this.pointer.ariaLabel = `${t(`project.do.${name}`)} (${keysOf(name)})`; }
     const ratio = Object.keys(SIZES).find((name) => SIZES[name].join() === [this.project.width, this.project.height].join()) || `${this.project.width}×${this.project.height}`;
     if (this.ratio.textContent !== ratio) this.ratio.textContent = ratio;
     if (document.activeElement !== this.far) this.far.value = this.lanes?.near ?? 0.5;
-    this.clock.textContent = `${clock(this.playback.time)} / ${clock(length, 0)}`;
+    this.clock.textContent = `${clock(this.playback.time)} / ${clock(lengthOf(this.project), 0)}`;
   }
 
   // ---- time ----
@@ -424,7 +502,7 @@ export class Editor {
     if (!this.project) return;
     const playback = new Playback(this.sounds, {failed: () => {}}), seen = !project.clips.length || project.clips.some((clip) => trackOf(project, clip.track).kind !== "sound");
     playback.set(project); playback.setLoop({from, to});
-    this.trial = {key, project, playback, seen}; this.glance = null; this.frame.hidden = this.veil.hidden = true; this.guide.hidden = this.guide.hidden || seen;
+    this.trial = {key, project, playback, seen}; this.glance = null; this.frame.hidden = this.veil.hidden = true; this.pen.hide(); this.guide.hidden = this.guide.hidden || seen;
     this.panel.tried();
     await playback.play(from).catch((error) => this.fail(error));
   }
@@ -433,7 +511,7 @@ export class Editor {
     this.endTrial();
     if (this.playback.playing || this.shuttle) this.halt();
     const {project} = this, playback = new Playback(this.sounds, {failed: () => {}}), trial = this.trial = {key: "", project, playback, seen: true};
-    playback.set(project); this.glance = null; this.frame.hidden = this.veil.hidden = true;
+    playback.set(project); this.glance = null; this.frame.hidden = this.veil.hidden = true; this.pen.hide();
     from = Math.max(0, from);
     await playback.play(from).catch((error) => this.fail(error));
     setTimeout(() => { if (this.trial === trial) this.endTrial(); }, (to - from) / RATE * 1000);
@@ -504,7 +582,7 @@ export class Editor {
     this.commit(remove(project, side < 0 ? left : right), t("project.note.split"));
     if (Number.isFinite(start) && start !== false) this.seek(start);
   }
-  remove() {
+  remove() { if (this.pen.remove()) return;
     if (this.join) { this.commit(setJoin(this.project, new Set([this.join]), null), t("project.note.remove")); return; }
     if (this.selected.size) this.commit(remove(this.project, together(this.project, this.selected)), t("project.note.remove"));
   }
@@ -515,7 +593,24 @@ export class Editor {
   }
   /** Turn the selected clips off, or on again: they stay where they are and are neither seen nor heard. */
   turnOff() { const clips = this.project.clips.filter(({id}) => this.selected.has(id)); if (clips.length) this.commit(setClips(this.project, together(this.project, this.selected), {off: !clips.every(({off}) => off) || undefined}), t("project.note.look")); }
-  flagHere() { this.commit(toggleMark(this.project, this.playback.time), t("project.mark")); }
+  /** A mark goes on the sound or video that is selected and moves with it; without one, on the time line. */
+  flagHere() {
+    const {time} = this.playback, [id] = this.selected, clip = this.selected.size === 1 && clipOf(this.project, id), on = hasBeats(clip) && time >= clip.start && time <= endOf(clip);
+    this.commit(on ? toggleBeat(this.project, id, time) : toggleMark(this.project, time), t("project.mark"));
+  }
+  /** Mark the beats of the selected clip: `strong` those that begin a bar, `all` every one, null none. */
+  async beats(which) {
+    const [id] = this.selected, clip = clipOf(this.project, id);
+    if (!hasBeats(clip)) return;
+    if (!which) { this.commit(setBeats(this.project, id, null), t("project.beats.clear")); return; }
+    try {
+      this.say(t("project.beats.wait"), true);
+      const {beatsOf} = await import("/project-beats.js"), found = (await beatsOf(clip.source, this.sounds))[which], now = this.project && clipOf(this.project, id);
+      this.say(found.length ? "" : t("project.beats.none"));
+      if (found.length && now?.source.url === clip.source.url && now.source.id === clip.source.id) this.commit(setBeats(this.project, id, found), t("project.beats"));
+    } catch (error) { this.fail(error); }
+  }
+  beatMenu() { const [id] = this.selected, clip = clipOf(this.project, id); return [[t("project.beats.one"), null, () => this.beats("strong")], [t("project.beats.two"), null, () => this.beats("all")], null, [t("project.beats.clear"), null, () => this.beats(null), !clip?.beats]]; }
   nameMark(id, name) { this.commit(setMarks(this.project, this.project.marks.map((mark) => mark.id === id ? {...mark, name} : mark)), t("project.mark")); }
   dropMark(id) { this.commit(setMarks(this.project, this.project.marks.filter((mark) => mark.id !== id)), t("project.mark")); }
   /** Bring a clip into view when its track is above or below what is seen. */
@@ -523,16 +618,16 @@ export class Editor {
   /** To the next cut or mark, or the one before. */
   hop(by) { const {time} = this.playback, list = edges(this.project), next = by > 0 ? list.find((at) => at > time + 48) : list.findLast((at) => at < time - 48); if (next !== undefined) this.seek(next); }
   /** Keep how a clip looks, to give it to others. */
-  copyLook() { const [id] = this.selected, clip = clipOf(this.project, id); if (!clip) return; this.lookOf = trackOf(this.project, clip.track).kind; this.look = {...Object.fromEntries(["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind", "crop", "opacity", "blend", "mask", "bright", "contrast", "color", "enter", "leave", "loop", "fadeIn", "fadeOut", "amount", "volume"].map((name) => [name, clip[name]])), speed: clip.speed, keys: clip.keys, ...clip.source.kind === "text" && {text: {style: clip.source.style, look: clip.source.look, align: clip.source.align}}}; }
+  copyLook() { const [id] = this.selected, clip = clipOf(this.project, id); if (!clip) return; this.lookOf = trackOf(this.project, clip.track).kind; this.look = {...Object.fromEntries(["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind", "crop", "opacity", "blend", "mask", "bright", "contrast", "color", "enter", "leave", "loop", "fadeIn", "fadeOut", "amount", "volume"].map((name) => [name, clip[name]])), speed: clip.speed, curve: clip.curve, pitch: clip.pitch, keys: clip.keys, ...clip.source.kind === "text" && {text: {style: clip.source.style, look: clip.source.look, align: clip.source.align}}}; }
   /** The parts of the look that is kept, by what they are, for the window that asks which to give. */
   lookParts() {
-    const {text, keys, speed, ...look} = this.look || {}, sound = this.lookOf === "sound", some = (names) => names.some((name) => look[name] !== undefined);
+    const {text, keys, speed, curve, pitch, ...look} = this.look || {}, sound = this.lookOf === "sound", some = (names) => names.some((name) => look[name] !== undefined);
     const parts = sound ? {volume: ["volume"], fades: ["fadeIn", "fadeOut"]} : {place: ["x", "y", "scale", "angle", "flipX", "flipY", "fit", "behind"], crop: ["crop"], mix: ["opacity", "blend"], mask: ["mask"], light: ["bright", "contrast", "color"], motion: ["enter", "leave", "loop", "fadeIn", "fadeOut"], effect: ["amount"], volume: ["volume"]};
     return {...Object.fromEntries(Object.entries(parts).filter(([, names]) => some(names))), ...keys && {keys: []}, ...text && {text: []}, ...speed !== undefined && {speed: []}};
   }
   pasteLook(parts = this.lookParts()) {
     if (!this.look) return;
-    const names = new Set(Object.values(parts).flat()), {speed} = this.look, text = parts.text && this.look.text, keys = parts.keys && this.look.keys, look = Object.fromEntries(Object.entries(this.look).filter(([name]) => names.has(name))), sound = ["volume", "fadeIn", "fadeOut"];
+    const names = new Set(Object.values(parts).flat()), {speed, curve, pitch} = this.look, text = parts.text && this.look.text, keys = parts.keys && this.look.keys, look = Object.fromEntries(Object.entries(this.look).filter(([name]) => names.has(name))), sound = ["volume", "fadeIn", "fadeOut"];
     const clips = this.project.clips.map((clip) => {
       if (!this.selected.has(clip.id)) return clip;
       const own = trackOf(this.project, clip.track).kind === "sound", next = {...clip};
@@ -545,14 +640,14 @@ export class Editor {
       return next;
     });
     let next = {...this.project, clips};
-    if (parts.speed) for (const id of together(next, this.selected)) if (["video", "audio", "song", "stem"].includes(clipOf(next, id).source.kind)) next = this.sped(next, id, speed);
+    if (parts.speed) for (const id of together(next, this.selected)) if (SOURCES[clipOf(next, id).source.kind].ends) next = setClips(this.sped(next, id, speed, curve), new Set([id]), {pitch});
     this.commit(next, t("project.note.look"));
   }
   /** Hold the picture at the playhead for three seconds. */
   async freeze(id) {
     const clip = clipOf(this.project, id), {time} = this.playback, {source} = clip;
     try {
-      const {sink} = await this.files.video(source.url), sample = await sink?.().getSample(((clip.from || 0) + (time - clip.start) * (clip.speed || 1)) / RATE);
+      const {sink} = await this.files.video(source.url), sample = await sink?.().getSample(((clip.from || 0) + sourceAt(clip, time - clip.start)) / RATE);
       if (!sample) throw new Error(t("visuals.media.unreadable"));
       const page = new OffscreenCanvas(sample.displayWidth, sample.displayHeight);
       sample.draw(page.getContext("2d"), 0, 0, page.width, page.height); sample.close();
@@ -609,19 +704,33 @@ export class Editor {
   /** Copies go where they were; on the main track with its magnet they lie at the nearest cut. */
   paste(time = this.playback.time, copies = this.copies) {
     if (!copies.length) return;
+    if (this.path.length && copies.some(({source}) => this.path.some((_, i) => holds(source, compoundAt(this.whole, this.path.slice(0, i + 1)).source.id)))) { this.say(t("project.compound.self")); return; }
+    if (copies.some(({source}) => this.path.length + depthOf(source) > DEEPEST)) { this.say(t("project.compound.deep")); return; }
+    if (this.path.length && copies.some(({source}) => source.kind === "pending")) { this.say(t("project.compound.wait")); return; }
     const main = mainOf(this.project), pinned = this.magnet && !main.locked && copies.some(({track}) => track === main.id), {project, ids} = paste(this.project, copies.map((clip) => pinned && clip.track === main.id ? {...clip, start: clip.start + lengthOf(this.project)} : clip).map((clip, i, all) => pinned && clip.link && all.some((other) => other.link === clip.link && other.track === main.id) && clip.track !== main.id ? {...clip, start: clip.start + lengthOf(this.project)} : clip), pinned ? lengthOf(this.project) + time : time);
     const those = new Set([...ids].filter((id) => clipOf(project, id).track === main.id));
     this.selected = ids;
     this.commit(those.size && pinned ? insert(project, those, time, {linked: this.linked, before: this.project}) : project, t("project.note.add"));
   }
   /** Where a value moves over time, it is changed at the playhead. */
-  change(change, merge) { this.commit(setAt(this.project, this.selected, change, this.playback.time), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
-  sped(project, id, value) { return setSpeed(project, id, value || 1, {loose: this.magnet && clipOf(project, id).track === mainOf(project).id}); }
+  change(change, merge) { this.commit(this.changed(change), t("project.note.look"), merge && `${merge} ${[...this.selected].join()}`); }
+  /** The project with a look for what is selected. The captions of a track look alike, unless the person wants only this one. */
+  changed(change, project = this.project, time = this.playback.time) {
+    const [id] = this.selected, clip = clipOf(project, id), {selected} = this;
+    if (selected.size !== 1 || !this.alike || !clip?.source.caption) return setAt(project, selected, change, time);
+    const {source, ...rest} = change, ids = new Set(captionsWith(project, clip).map((one) => one.id)), next = setAt(project, ids, rest, time);
+    return source ? {...next, clips: next.clips.map((one) => ids.has(one.id) ? {...one, source: {...source, text: one.source.text}} : one)} : next;
+  }
+  sped(project, id, value, curve = null) { const loose = {loose: this.magnet && clipOf(project, id).track === mainOf(project).id}; return curve ? setCurve(project, id, curve, loose) : setSpeed(project, id, value || 1, loose); }
+  /** A speed that changes, or null for none. The sound that belongs to a video follows it. */
+  curve(curve, merge) { let next = this.project; for (const id of together(this.project, this.selected)) next = this.sped(next, id, 1, curve); this.commit(next, t("project.note.speed"), merge && `curve ${[...this.selected].join()}`); }
+  /** Whether what is faster also sounds higher. */
+  pitch(on) { this.commit(setClips(this.project, together(this.project, this.selected), {pitch: on || undefined}), t("project.speed.pitch")); }
   speed(value) { let next = this.project; for (const id of together(this.project, this.selected)) next = this.sped(next, id, value); this.commit(next, t("project.note.speed"), `speed ${[...this.selected].join()}`); }
   /** Take the sound of the selected videos out as clips of their own, or put it back. */
   sound() {
     let next = this.project;
-    for (const id of this.selected) { const clip = clipOf(next, id); if (clip.source.kind === "video" && clip.source.sound !== false) next = clip.own ? takeSound(next, id) : putSound(next, id); }
+    for (const id of this.selected) { const clip = clipOf(next, id); if (bringsSound(clip.source) && clip.source.sound !== false) next = clip.own ? takeSound(next, id) : putSound(next, id); }
     if (next !== this.project) this.commit(next, t("project.sound.split"));
   }
   group(on) { this.commit(setGroup(this.project, this.selected, on && this.selected.size > 1 ? newId() : null), t(on ? "project.do.group" : "project.do.ungroup")); }
@@ -772,6 +881,7 @@ export class Editor {
       return;
     }
     if (source.kind === "code") { this.sketch(clip, draw, {left, from, to, height, zoom, again}); return; }
+    if (isCompound(source)) { this.shots(clip, draw, {left, from, to, height, zoom, again}); return; }
     if (source.kind === "image") {
       const entry = this.files.image(source.url), {element} = entry;
       if (!element) { if (!entry.told) { entry.told = true; entry.ready.then(again, () => {}); } return; }
@@ -784,10 +894,32 @@ export class Editor {
     if (!strip) this.strips.set(source.url, strip = {shots: new Map(), asked: new Set()});
     const speed = clip.speed || 1, step = Math.max(1, 2 ** Math.round(Math.log2(wide / zoom * speed)));
     for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) {
-      const second = Math.floor((clip.from / RATE + Math.max(0, x - left) / zoom * speed) / step) * step, shot = strip.shots.get(second) || [...strip.shots.entries()].filter(([at]) => Math.abs(at - second) <= step * 4).sort((a, b) => Math.abs(a[0] - second) - Math.abs(b[0] - second))[0]?.[1];
+      const second = Math.floor((clip.from / RATE + sourceAt(clip, Math.max(0, x - left) / zoom * RATE) / RATE) / step) * step, shot = strip.shots.get(second) || [...strip.shots.entries()].filter(([at]) => Math.abs(at - second) <= step * 4).sort((a, b) => Math.abs(a[0] - second) - Math.abs(b[0] - second))[0]?.[1];
       if (shot) draw.drawImage(shot, x, 0, wide, height);
       if (!strip.asked.has(second)) { strip.asked.add(second); this.shoot(source, strip, second, again); }
     }
+  }
+
+  /** A compound on the timeline: a few of its pictures, drawn anew when it changes. */
+  shots(clip, draw, {left, from, to, height, zoom, again}) {
+    const {source} = clip, key = `${source.id}/${source.stamp}`, wide = Math.round(height * source.width / source.height), COUNT = 8;
+    let strip = this.strips.get(key);
+    if (!strip) {
+      for (const old of this.strips.keys()) if (old.startsWith?.(`${source.id}/`)) { strip = this.strips.get(old); this.strips.delete(old); }
+      // Until the new ones are there the old ones are shown.
+      this.strips.set(key, strip = {shots: strip?.shots || []});
+      this.drawing = (this.drawing || Promise.resolve()).then(async () => {
+        if (!this.scene || this.strips.get(key) !== strip) return;
+        const files = new Files(() => {}), canvas = document.createElement("canvas"), screen = new Screen(canvas, {files, scene: this.scene}), project = inside(clip, this.project.fps), shots = [];
+        try {
+          screen.resize(project, wide * 2);
+          for (let i = 0; i < COUNT; i++) { await screen.drawExact(project, Math.floor(source.length * (i + 0.5) / COUNT)).catch(() => {}); shots.push(await createImageBitmap(canvas)); }
+          strip.shots = shots;
+        } finally { screen.close(); files.close(); if (this.lanes) again(); }
+      }).catch(() => {});
+    }
+    if (!strip.shots.length) return;
+    for (let x = left + Math.floor((from - left) / wide) * wide; x < to; x += wide) draw.drawImage(strip.shots[Math.max(0, Math.min(COUNT - 1, Math.floor(placeIn(clip, Math.max(0, x + wide / 2 - left) / zoom * RATE) / source.length * COUNT)))], x, 0, wide, height);
   }
 
   /** A program on the timeline: a few of its frames, drawn once for each version of it. */
@@ -836,7 +968,7 @@ export class Editor {
   outline() {
     const [id] = this.selected, box = !this.trial && (this.glance ?? null) === null && this.selected.size === 1 && !this.playback?.playing && this.screen?.boxes?.find((one) => one.id === id);
     this.box = box || null;
-    this.frame.hidden = !box || Boolean(box.effect); this.veil.hidden = true;
+    this.frame.hidden = !box || Boolean(box.effect); this.veil.hidden = true; this.pen.hide();
     if (!box) return;
     const scale = this.canvas.clientWidth / this.screen.width, clip = clipOf(this.project, id), {mask} = clip, still = Boolean(trackOf(this.project, clip.track).locked);
     const lay = (node, x, y, width, height, angle) => { Object.assign(node.style, {left: `${this.canvas.offsetLeft + x * scale}px`, top: `${this.canvas.offsetTop + y * scale}px`, width: `${width * scale}px`, height: `${height * scale}px`, transform: `translate(-50%,-50%) rotate(${angle}rad)`}); node.toggleAttribute("data-still", still); };
@@ -845,6 +977,12 @@ export class Editor {
     if (!mask) return;
     const side = Math.min(box.width, box.height), s = Math.sin(box.angle), c = Math.cos(box.angle), x = mask.x * box.width, y = mask.y * box.height, long = ["linear", "band"].includes(mask.shape);
     this.veil.hidden = false; this.veil.dataset.shape = mask.shape;
+    if (mask.shape === "pen") {
+      this.pen.show(box, still); this.veil.hidden = !mask.closed;
+      const reach = (n, by) => mask.points.reduce((most, one) => Math.max(most, Math.abs(one[n])), 0.1) * 2 * by * side;
+      lay(this.veil, box.x + x * c - y * s, box.y + x * s + y * c, reach(0, mask.w), reach(1, mask.h), box.angle + mask.angle * Math.PI / 180);
+      return;
+    }
     lay(this.veil, box.x + x * c - y * s, box.y + x * s + y * c, long ? side : mask.w * side, mask.shape === "linear" ? 0 : mask.h * side, box.angle + mask.angle * Math.PI / 180);
   }
 
@@ -868,7 +1006,7 @@ export class Editor {
       const [x, y] = seen(now, center, box.angle + mask.angle * Math.PI / 180);
       return {mask: {...mask, ...hand === "w" ? {w: least(Math.abs(x) * 2 / side)} : {h: least(Math.abs(y) * 2 / side)}, ...last.shiftKey && {w: least(Math.abs(hand === "w" ? x : y) * 2 / side), h: least(Math.abs(hand === "w" ? x : y) * 2 / side)}}};
     };
-    this.pull(event, (last) => setAt(before, new Set([id]), pull(last), time));
+    this.pull(event, (last) => of === "clip" ? this.changed(pull(last), before, time) : setAt(before, new Set([id]), pull(last), time));
   }
 
   /** Follow the pointer: `made` gives the project for where it is, and the last one is kept. */
@@ -916,6 +1054,7 @@ export class Editor {
 
   key(event) {
     if (event.target.matches("input:not([type=range]),textarea,select") || document.querySelector("dialog[open]")) return;
+    if (this.record.busy) { event.preventDefault(); if ([" ", "Escape", "Enter"].includes(event.key)) this.record.stop(); return; }
     // The notes under the tracks have their own keys.
     if (event.defaultPrevented || event.target.closest?.("#studio-roll") && ![" ", "Escape"].includes(event.key)) return;
     const name = commandOf(event);
@@ -933,7 +1072,7 @@ export class Editor {
     const height = (by) => { this.tall = tall(this.tall * by); this.arrange(); this.lanes.draw(); };
     ({cut: () => this.split(), cutAll: () => this.split(time, null, true), cutLeft: () => this.chop(-1), cutRight: () => this.chop(1), remove: () => this.remove(),
       pointer: () => { this.mode = "select"; this.bar(); this.lanes.draw(); }, blade: () => { this.mode = "cut"; this.bar(); this.lanes.draw(); }, selectLeft: () => this.select(here((clip) => clip.start <= time)), selectRight: () => this.select(here((clip) => endOf(clip) > time)), selectAll: () => this.select(here(() => true)),
-      copy: () => this.copy(), clip: () => { this.copy(); this.remove(); }, paste: () => this.paste(), copyLook: () => this.copyLook(), pasteLook: () => { if (this.look && this.selected.size) this.panel.askLook(); }, off: () => this.turnOff(), group: () => this.group(true), ungroup: () => this.group(false), sound: () => this.sound(),
+      copy: () => this.copy(), clip: () => { this.copy(); this.remove(); }, paste: () => this.paste(), copyLook: () => this.copyLook(), pasteLook: () => { if (this.look && this.selected.size) this.panel.askLook(); }, off: () => this.turnOff(), compound: () => this.compound(), dissolve: () => this.dissolve(), group: () => this.group(true), ungroup: () => this.group(false), sound: () => this.sound(),
       closeGap: () => { const [id] = this.selected, track = clipOf(project, id)?.track || this.track || mainOf(project).id; this.commit(closeGap(project, track), t("project.do.closeGap")); },
       key: () => { const [id] = this.selected, clip = this.selected.size === 1 && clipOf(project, id); if (clip) { const names = trackOf(project, clip.track).kind === "sound" ? ["volume"] : ["x", "y", "scale", "angle", "opacity"]; this.commit(names.reduce((next, one) => toggleKey(next, id, one, time, {scale: 1, opacity: 1, volume: 1}[one] ?? 0), project), t("project.note.look")); } }, speed: () => this.panel.open(null, "speed"),
       main: () => this.flick("magnet"), snap: () => this.flick("snap"), linked: () => this.flick("linked"), axis: () => this.flick("axis"),
@@ -951,7 +1090,7 @@ export class Editor {
 
   async export({kind, short = 1080, range = null}) {
     this.playback.pause(); this.bar();
-    const abort = this.making = new AbortController(), {signal} = abort, project = this.project, from = range?.from || 0, to = range?.to || lengthOf(project);
+    const abort = this.making = new AbortController(), {signal} = abort, project = this.whole, from = range?.from || 0, to = range?.to || lengthOf(project);
     const says = (part, share) => this.panel.progress(t(part), share);
     try {
       if (kind === "wav" || kind === "song") {

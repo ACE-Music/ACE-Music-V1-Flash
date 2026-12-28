@@ -602,7 +602,7 @@ Edit a film of songs, stems, speech, sounds, pictures, videos, themes, texts and
 Usage: acemusic project [OPTIONS] <action> [project] [input]
 
 Arguments:
-  <action>   What to do [possible values: list, new, show, edit, make, look, add, undo, join, changes, export, delete]
+  <action>   What to do [possible values: list, new, show, edit, make, captions, look, add, undo, join, changes, export, delete]
   [project]  Project id, the beginning of one, or its exact name
   [input]    edit: the changes as JSON, a file with them, or - for standard input. make: the words of one clip, or a list of clips as JSON, as for edit; nothing shows what can be made here. add: a picture, video or sound file
 
@@ -618,11 +618,14 @@ Options:
       --base <base>          edit: the revision the changes were decided on. A clip somebody else has changed since is then refused
       --dry-run              edit: say what would happen and change nothing
       --kind <kind>          make: what the words are for [possible values: speech, sound, music, picture, video]
-      --model <model>        make: model ID
+      --model <model>        make, captions: model ID
+      --language <language>  captions: the language spoken, such as Chinese; found by itself otherwise
+      --lyrics               captions: write down what is sung in the songs instead of what is said
+      --clear                captions: take the captions away that are there
       --voice <voice>        make: voice of the speech model
       --seconds <seconds>    make: length of a sound, music or video
       --start <start>        make: where the clip begins, in seconds, or 'end', 'after:CLIP' (default end)
-      --clip <clip>          make: make this clip again, with other words or as it was
+      --clip <clip>          make: make this clip again, with other words or as it was. captions: listen to this clip alone
       --cancel <cancel>      make: stop making this clip
       --paid                 make: you agreed to pay for clips or music made online
       --no-wait              make: return at once; show lists what is being made

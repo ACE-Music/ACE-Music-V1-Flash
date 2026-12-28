@@ -3,7 +3,7 @@
 // run in the service, one task at a time for a song; what they make belongs to the song, and every
 // project with that song can use it.
 import {serverText, t} from "/i18n.js";
-import {RATE, clipOf, endOf, onTrack, place, setClips, swap} from "/project-edit.js";
+import {RATE, clipOf, endOf, onTrack, place, playedAt, setClips, sourceAt, swap} from "/project-edit.js";
 import {PianoRoll} from "/studio-roll.js";
 import {INSTRUMENTS, NotePlayer, audition, instrumentFor, voice} from "/studio-synth.js";
 import {currentLine, clock, defaultSeparator, defaultTranscriber, editedParts, encodeWav, endedSeparation, fileName, isVocal, lyricsText, modelLabel, partNotes, progressView, readiness, readinessKey, sectionSpans, snapChoices, stemNotes, trackLabel, writeMidi} from "/studio.js";
@@ -196,8 +196,8 @@ export class Studio {
   get clip() { return this.detail && clipOf(this.editor.project, this.detail.clip); }
   get duration() { return (this.clip?.source.length || 0) / RATE; }
   /** The second of the song at the playhead, and the playhead for a second of the song. */
-  position() { const {clip} = this; return clip ? Math.max(0, (clip.from || 0) + (this.editor.playback.time - clip.start) * (clip.speed || 1)) / RATE : 0; }
-  seek(second) { const {clip} = this; if (clip) this.editor.seek(Math.max(0, clip.start + (second * RATE - (clip.from || 0)) / (clip.speed || 1))); }
+  position() { const {clip} = this; return clip ? Math.max(0, (clip.from || 0) + sourceAt(clip, this.editor.playback.time - clip.start)) / RATE : 0; }
+  seek(second) { const {clip} = this; if (clip) this.editor.seek(Math.max(0, clip.start + playedAt(clip, second * RATE - (clip.from || 0)))); }
 
   async openNotes(clip) {
     const {editor} = this, {id, stem} = clip.source, entry = this.entry(id);
@@ -394,7 +394,7 @@ export class Studio {
     this.out = new GainNode(context, {gain: 0.8}); this.out.connect(playback.desk.master);
     this.player = new NotePlayer(context, this.out);
     const late = () => context.outputLatency || context.baseLatency || 0;
-    this.player.start(() => this.position(), (second) => context.currentTime - late() + (second - this.position()) / (this.clip?.speed || 1), () => {
+    this.player.start(() => this.position(), (second) => context.currentTime - late() + (this.clip ? (playedAt(this.clip, second * RATE - (this.clip.from || 0)) - playedAt(this.clip, this.position() * RATE - (this.clip.from || 0))) / RATE : second - this.position()), () => {
       const {clip} = this, {time} = playback;
       return clip && time >= clip.start - RATE / 4 && time < endOf(clip) ? this.instruments(this.detail) : [];
     });

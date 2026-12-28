@@ -1,7 +1,8 @@
 // The picture of a project at any time: its tracks of pictures, texts and effects laid over each
 // other, from the lowest to the topmost. An effect changes everything under it. Watching it and writing the file draw with the same
 // code; the file waits for the exact frame of every video, the screen shows the last one read.
-import {RATE, endOf, onTrack, valueAt} from "/project-edit.js";
+import {inside, isCompound, placeIn} from "/project-compound.js";
+import {RATE, endOf, onTrack, sourceAt, valueAt} from "/project-edit.js";
 import {paintText, textKey} from "/project-text.js";
 import {BLENDS, Below, Effects, MASK, MASK_NAMES, effectOf, programOf, setMask} from "/project-effects.js";
 import {Joins} from "/project-joins.js";
@@ -59,7 +60,7 @@ export function layersAt(project, time) {
   for (const track of tracks.reverse()) {
     const row = onTrack(project, track.id).filter(({source, off}) => !off && source.kind !== "pending");
     const joined = (clip, i) => clip.join && i && endOf(row[i - 1]) === clip.start && Math.abs(time - clip.start) * 2 < clip.join.length;
-    const layer = (clip, more) => { const at = time - clip.start, move = moveOf(clip, at); return {clip, at: clip.source.kind === "video" ? at : Math.max(0, at), shown: move.shown, move, ...more}; };
+    const layer = (clip, more) => { const at = time - clip.start, move = moveOf(clip, at); return {clip, at: clip.source.kind === "video" || isCompound(clip.source) ? at : Math.max(0, at), shown: move.shown, move, ...more}; };
     const cut = track.kind === "picture" ? row.findIndex(joined) : -1;
     if (cut > 0) {
       const {join, start} = row[cut];
@@ -74,7 +75,7 @@ export function layersAt(project, time) {
 
 /** The second of its source a clip shows `at` samples after its start; before its first frame and after its last, that one stays. */
 export function placeOf(clip, at) {
-  const {length} = clip.source, place = Math.max(0, (clip.from || 0) + at * (clip.speed || 1));
+  const {length} = clip.source, place = Math.max(0, (clip.from || 0) + sourceAt(clip, at));
   return (length ? Math.min(place, length - 1) : place) / RATE;
 }
 
@@ -243,13 +244,23 @@ export class Files {
     return entry;
   }
 
+  /** The videos that begin soon, with those in compounds on screen or about to be. */
+  *soon(project, time, room = SOON * RATE) {
+    for (const clip of project.clips) {
+      const wait = clip.start - time;
+      if (wait >= room || endOf(clip) <= time) continue;
+      if (clip.source.kind === "video" && wait > 0) yield [clip, 0];
+      else if (isCompound(clip.source)) { const from = placeIn(clip, Math.max(0, -wait)); if (wait > 0) for (const {clip: one, at} of layersAt(inside(clip), from)) if (one.source.kind === "video") yield [one, at]; yield* this.soon(inside(clip), from, room - Math.max(0, wait)); }
+    }
+  }
+
   /** Open the videos that are on screen or soon will be, and close the others. */
   tend(project, time, playing, shown) {
     const near = new Set(shown.map(({clip}) => clip.id));
     for (const [id, entry] of this.readers) entry.idle = !near.has(id);
-    if (playing) for (const clip of project.clips) if (clip.source.kind === "video" && !near.has(clip.id) && clip.start > time && clip.start - time < SOON * RATE) {
+    if (playing) for (const [clip, at] of this.soon(project, time)) if (!near.has(clip.id)) {
       near.add(clip.id);
-      this.reader(clip).reader?.want(placeOf(clip, 0), false);
+      this.reader(clip).reader?.want(placeOf(clip, at), false);
     }
     for (const [id, entry] of this.readers) if (!near.has(id)) this.drop(id, entry);
   }
@@ -259,20 +270,20 @@ export class Files {
 
 const VERTEX = `#version 300 es
 uniform vec4 uBox; uniform vec2 uFrame; uniform float uAngle; uniform vec4 uCrop; uniform int uTurn;
-out vec2 vAt; out vec2 vPlace;
+out vec2 vAt; out vec2 vPlace; out vec2 vIn;
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), p = (q - .5) * uBox.zw;
   float s = sin(uAngle), c = cos(uAngle);
   vec2 at = uBox.xy + vec2(p.x * c - p.y * s, p.x * s + p.y * c);
-  vPlace = at / uFrame;
+  vPlace = at / uFrame; vIn = q;
   vec2 t = mix(uCrop.xy, 1. - uCrop.zw, q);
   vAt = uTurn == 1 ? vec2(t.y, 1. - t.x) : uTurn == 2 ? 1. - t : uTurn == 3 ? vec2(1. - t.y, t.x) : t;
   gl_Position = vec4(vPlace.x * 2. - 1., 1. - vPlace.y * 2., 0, 1);
 }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D uPicture, uBelow; uniform float uOpacity; uniform vec2 uFrame; uniform vec3 uLight; uniform float uBlur; uniform int uBlend;
-in vec2 vAt; in vec2 vPlace; out vec4 color;
+uniform sampler2D uPicture, uBelow; uniform float uOpacity; uniform vec2 uFrame; uniform vec3 uLight; uniform float uBlur; uniform int uBlend; uniform bool uSoft;
+in vec2 vAt; in vec2 vPlace; in vec2 vIn; out vec4 color;
 ${MASK}
 vec3 mixed(vec3 b, vec3 s) {
   if (uBlend == 1) return 1. - (1. - b) * (1. - s);
@@ -290,23 +301,26 @@ void main() {
   rgb = (rgb * uLight.x - .5) * uLight.y + .5;
   rgb = mix(vec3(dot(rgb, vec3(.2126, .7152, .0722))), rgb, uLight.z);
   rgb = clamp(rgb, 0., 1.);
-  if (uBlend > 0) rgb = mixed(textureLod(uBelow, vec2(vPlace.x, 1. - vPlace.y), 0.).rgb, rgb);
+  // Inside a compound clip there may be nothing below: there it is seen as it is.
+  if (uBlend > 0) { vec4 b = textureLod(uBelow, vec2(vPlace.x, 1. - vPlace.y), 0.); rgb = mix(rgb, mixed(b.a > 0. ? b.rgb / b.a : b.rgb, rgb), b.a); }
   color = vec4(rgb * c.a, c.a) * uOpacity * masked(vPlace * uFrame);
+  // The canvas smooths the edge of a turned picture itself; a page does not.
+  if (uSoft) { vec2 e = clamp(min(vIn, 1. - vIn) / fwidth(vIn) + .5, 0., 1.); color *= e.x * e.y; }
 }`;
 
 /** Draws a project into a canvas. `scene` has what is made while drawing: themes, and the sound programs move to. */
 export class Screen {
   constructor(canvas, {files, scene = null} = {}) {
-    this.canvas = canvas; this.files = files; this.scene = scene; this.textures = new Map(); this.pages = new Map();
+    this.canvas = canvas; this.files = files; this.scene = scene; this.textures = new Map(); this.pages = new Map(); this.sheets = new Map(); this.page = null;
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
-    canvas.addEventListener("webglcontextrestored", () => { this.textures.clear(); this.prepare(); files.arrived(); });
+    canvas.addEventListener("webglcontextrestored", () => { this.textures.clear(); this.sheets.clear(); this.prepare(); files.arrived(); });
     this.prepare();
   }
 
   prepare() {
     const gl = this.gl = this.canvas.getContext("webgl2", {alpha: false, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance"});
     if (!gl) throw new Error("WebGL 2");
-    Object.assign(this, programOf(gl, VERTEX, FRAGMENT, ["uBox", "uFrame", "uAngle", "uCrop", "uTurn", "uOpacity", "uLight", "uBlur", "uPicture", "uBelow", "uBlend", ...MASK_NAMES]));
+    Object.assign(this, programOf(gl, VERTEX, FRAGMENT, ["uBox", "uFrame", "uAngle", "uCrop", "uTurn", "uOpacity", "uLight", "uBlur", "uPicture", "uBelow", "uBlend", "uSoft", ...MASK_NAMES]));
     // What reads the picture below is made when the first effect or blend needs it.
     this.below = this.effects = this.joins = null;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -325,6 +339,8 @@ export class Screen {
   /** What a layer shows: {element, width, height, key, stamp, turn}, or null while it is on its way. */
   source({clip, at}, playing) {
     const {source} = clip;
+    // Its first line is the lowest, as in everything the graphics card has drawn itself.
+    if (isCompound(source)) { const sheet = this.sheets.get(clip.id); return sheet && {sheet: sheet.texture, width: sheet.width, height: sheet.height, over: true}; }
     if (source.kind === "image") { const {element} = this.files.image(source.url); return element && {element, width: element.width, height: element.height, key: source.url, stamp: 0, blur: true}; }
     if (source.kind === "text") {
       const key = textKey(clip, at, this.height);
@@ -349,8 +365,9 @@ export class Screen {
     return {frame, element: frame.element, width: frame.displayWidth ?? frame.codedWidth, height: frame.displayHeight ?? frame.codedHeight, key: `video ${clip.id}`, stamp: `${frame.timestamp} ${clip.source.url || ""}`, turn: (frame.rotation || 0) / 90, flat};
   }
 
-  texture({key, stamp, element, frame, blur}) {
+  texture({key, stamp, element, frame, blur, sheet}) {
     const {gl} = this;
+    if (sheet) { gl.bindTexture(gl.TEXTURE_2D, sheet); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); return; }
     let entry = this.textures.get(key);
     if (entry) this.textures.delete(key);
     else {
@@ -377,22 +394,66 @@ export class Screen {
     if (!effect || !(shown * opacity > 0)) return true;
     const moves = source.beat ?? effect.beat, sound = moves && this.scene?.songOf(clip) ? this.scene.sound(clip, at) : undefined;
     this.below ||= new Below(gl); this.effects ||= new Effects(gl);
-    this.below.take(frame.width, frame.height, ["blur", "glow"].includes(source.id));
+    this.below.take(frame.width, frame.height, ["blur", "glow"].includes(source.id), Boolean(this.page));
+    // It gives the picture anew, with what was there already in it.
+    gl.disable(gl.BLEND);
     this.effects.draw({id: source.id, amount: valueAt(clip, "amount", at, 0.6), shown: shown * opacity, seconds: at / RATE, beat: sound ? sound.beat : null, light: this.light(clip, at), mask: clip.mask}, frame.width, frame.height);
+    gl.enable(gl.BLEND);
     return sound !== null;
   }
   light(clip, at) { return ["bright", "contrast", "color"].map((name) => valueAt(clip, name, at, 1)); }
 
   /** Draw the project at `time`. Returns whether everything on screen was there. */
   draw(project, time, {playing = false, exact = null} = {}) {
-    const {gl} = this, frame = {width: this.width, height: this.height}, layers = layersAt(project, time);
     this.exactFrames = exact;
-    if (!exact) this.files.tend(project, time, playing, layers);
+    if (!exact) this.files.tend(project, time, playing, this.deep(project, time));
+    this.used = new Set();
+    const whole = this.compose(project, time, playing);
+    for (const [id, {texture, page}] of this.sheets) if (!this.used.has(id)) { this.gl.deleteTexture(texture); this.gl.deleteFramebuffer(page); this.sheets.delete(id); }
+    return whole;
+  }
+
+  /** What is on screen with what is in the compounds there, each with the size it is drawn in. */
+  deep(project, time, width = this.width, height = this.height) {
+    return layersAt(project, time).flatMap((layer) => {
+      if (!isCompound(layer.clip.source)) return [{...layer, size: {width, height}}];
+      const inner = inside(layer.clip, this.fps), size = this.sizeIn(inner, project, width);
+      return this.deep(inner, placeIn(layer.clip, layer.at), size.width, size.height);
+    });
+  }
+  sizeIn(inner, project, width) { const scale = width / project.width, even = (value) => Math.max(2, Math.round(value * scale / 2) * 2); return {width: even(inner.width), height: even(inner.height)}; }
+
+  /** Draw what is in a compound on a page of its own, which is clear where nothing lies. */
+  fold({clip, at}, project, playing) {
+    const {gl, width, height, page, boxes} = this, inner = inside(clip, this.fps), size = this.sizeIn(inner, project, width);
+    let sheet = this.sheets.get(clip.id);
+    if (sheet?.width !== size.width || sheet.height !== size.height) {
+      if (sheet) { gl.deleteTexture(sheet.texture); gl.deleteFramebuffer(sheet.page); }
+      this.sheets.set(clip.id, sheet = {...size, texture: gl.createTexture(), page: gl.createFramebuffer()});
+      gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.width, size.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [side, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, side, value);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.page);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheet.texture, 0);
+    }
+    this.used.add(clip.id);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    Object.assign(this, size, {page: sheet.page});
+    const whole = this.compose(inner, placeIn(clip, at), playing);
+    Object.assign(this, {width, height, page, boxes});
+    return whole;
+  }
+
+  /** Draw one timeline on the page that is open. */
+  compose(project, time, playing) {
+    const {gl} = this, frame = {width: this.width, height: this.height}, layers = layersAt(project, time);
+    let whole = true, from = true;
+    for (const layer of layers) if (isCompound(layer.clip.source)) whole = this.fold(layer, project, playing) && whole;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.page);
     gl.viewport(0, 0, frame.width, frame.height);
     const ground = parseInt((project.background || "#000000").slice(1), 16);
-    gl.clearColor((ground >> 16) / 255, (ground >> 8 & 255) / 255, (ground & 255) / 255, 1);
+    if (this.page) gl.clearColor(0, 0, 0, 0); else gl.clearColor((ground >> 16) / 255, (ground >> 8 & 255) / 255, (ground & 255) / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    let whole = true, from = true;
     this.boxes = [];
     for (const layer of layers) {
       if (layer.part) { this.joins ||= new Joins(gl); this.joins.begin(layer.part === "from" ? 0 : 1, frame.width, frame.height); }
@@ -400,7 +461,7 @@ export class Screen {
       whole = there && whole;
       if (layer.part === "from") from = there;
       // While one of the two is on its way, the other is shown alone: half of a transition is dark.
-      if (layer.part === "to") this.joins.end(layer.join, !there ? 0 : !from ? 1 : Math.max(0, Math.min(1, layer.x)), frame.width, frame.height);
+      if (layer.part === "to") this.joins.end(layer.join, !there ? 0 : !from ? 1 : Math.max(0, Math.min(1, layer.x)), frame.width, frame.height, this.page);
     }
     return whole;
   }
@@ -416,10 +477,10 @@ export class Screen {
     const source = this.source(layer, playing), blend = layer.part ? 0 : Math.max(0, BLENDS.indexOf(clip.blend));
     if (!source) return false;
     gl.useProgram(this.program);
-    if (blend) { this.below ||= new Below(gl); gl.activeTexture(gl.TEXTURE1); this.below.take(frame.width, frame.height, false); gl.activeTexture(gl.TEXTURE0); }
+    if (blend) { this.below ||= new Below(gl); gl.activeTexture(gl.TEXTURE1); this.below.take(frame.width, frame.height, false, Boolean(this.page)); gl.activeTexture(gl.TEXTURE0); }
     this.texture(source);
     gl.uniform2f(to.uFrame, frame.width, frame.height);
-    gl.uniform1i(to.uPicture, 0); gl.uniform1i(to.uBelow, 1); gl.uniform1i(to.uBlend, blend);
+    gl.uniform1i(to.uPicture, 0); gl.uniform1i(to.uBelow, 1); gl.uniform1i(to.uBlend, blend); gl.uniform1i(to.uSoft, Boolean(this.page));
     const still = boxOf(clip, at, source.width, source.height, frame);
     const box = {...still, x: still.x + move.x * frame.width, y: still.y + move.y * frame.height, width: still.width * move.scale, height: still.height * move.scale, angle: still.angle + move.angle};
     this.boxes.push({id: clip.id, ...box});
@@ -431,7 +492,8 @@ export class Screen {
       if (quad.soft) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
       gl.uniform4f(to.uBox, quad.x, quad.y, quad.width, quad.height);
       const [a, b, c, d] = quad.crop;
-      gl.uniform4f(to.uCrop, clip.flipX ? 1 - c : a, clip.flipY ? 1 - d : b, clip.flipX ? 1 - a : c, clip.flipY ? 1 - b : d);
+      const [top, last] = clip.flipY ? [1 - d, 1 - b] : [b, d];
+      gl.uniform4f(to.uCrop, clip.flipX ? 1 - c : a, source.over ? 1 - top : top, clip.flipX ? 1 - a : c, source.over ? 1 - last : last);
       gl.uniform1f(to.uAngle, quad.angle);
       gl.uniform1i(to.uTurn, source.turn || 0);
       gl.uniform1f(to.uOpacity, quad.opacity * layer.shown);
@@ -445,9 +507,9 @@ export class Screen {
 
   /** Read every picture and frame on screen at `time`, then draw it: for the file. */
   async drawExact(project, time) {
-    const frames = new Map(), layers = layersAt(project, time);
+    const frames = new Map(), layers = this.deep(project, time);
     this.files.tend(project, time, true, layers);
-    await Promise.all(layers.map(async ({clip, at}) => {
+    await Promise.all(layers.map(async ({clip, at, size}) => {
       if (clip.source.kind === "image") { const entry = this.files.image(clip.source.url); await entry.ready; }
       if (clip.source.kind === "effect" && (clip.source.beat ?? effectOf(clip.source.id)?.beat) && this.scene?.songOf(clip)) await this.scene.entry(clip).ready;
       if (!["video", "code"].includes(clip.source.kind)) return;
@@ -455,7 +517,7 @@ export class Screen {
       const entry = this.files.reader(clip);
       await entry.ready;
       if (clip.source.kind === "code") {
-        try { frames.set(clip.id, await entry.reader.exact(this.scene.moment(clip, at, this, project.fps))); }
+        try { frames.set(clip.id, await entry.reader.exact(this.scene.moment(clip, at, size, project.fps))); }
         catch (error) { throw new Error(`Clip ${clip.id}${clip.source.name ? ` (${clip.source.name})` : ""}: ${error.message}`); }
         return;
       }
@@ -474,5 +536,5 @@ export class Screen {
     return null;
   }
 
-  close() { this.gl.getExtension("WEBGL_lose_context")?.loseContext(); this.textures.clear(); this.pages.clear(); }
+  close() { this.gl.getExtension("WEBGL_lose_context")?.loseContext(); this.textures.clear(); this.pages.clear(); this.sheets.clear(); }
 }

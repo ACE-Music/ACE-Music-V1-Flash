@@ -467,6 +467,9 @@ fn dispatch(
         if let Some((id, "make")) = super::projects::project_path(path) {
             return super::project_make::route(app, method, id, &data);
         }
+        if let Some((id, "captions")) = super::projects::project_path(path) {
+            return super::project_captions::route(app, method, id, &data);
+        }
         let resolve = |source: &serde_json::Value| project_source(app, path, source);
         return super::projects::route(
             &app.projects(),

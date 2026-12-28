@@ -8,18 +8,32 @@ export const EFFECTS = [
   {id: "shake", beat: true}, {id: "pulse", beat: true}, {id: "flash", beat: true}, {id: "radial"}, {id: "wave"}, {id: "mirror", plain: true}, {id: "kaleido"},
 ];
 export const effectOf = (id) => EFFECTS.find((effect) => effect.id === id);
-export const MASKS = ["linear", "band", "circle", "box", "heart", "star"];
+export const MASKS = ["linear", "band", "circle", "box", "heart", "star", "pen"];
 export const BLENDS = ["normal", "screen", "add", "lighten", "multiply", "darken", "overlay", "soft", "difference"];
 
 /**
  * A mask as it is at first. x and y are its middle, in parts of the clip from the clip's middle;
- * w and h are parts of the clip's shorter side, so that a circle is round.
+ * w and h are parts of the clip's shorter side, so that a circle is round. The shape of the
+ * pen has `points` in the same measure, [x, y] or [x, y, arm in, arm out], and w and h stretch it.
  */
-export const newMask = (shape) => ({shape, x: 0, y: 0, w: shape === "box" ? 1 : 0.7, h: shape === "band" ? 0.4 : shape === "box" ? 0.6 : 0.7, angle: 0, feather: 0, round: 0, invert: false});
+export const newMask = (shape) => shape === "pen" ? {shape, x: 0, y: 0, w: 1, h: 1, angle: 0, feather: 0, round: 0, invert: false, points: [], closed: false} : ({shape, x: 0, y: 0, w: shape === "box" ? 1 : 0.7, h: shape === "band" ? 0.4 : shape === "box" ? 0.6 : 0.7, angle: 0, feather: 0, round: 0, invert: false});
+
+const CORNERS = 80;                    // of the shape as the graphics card gets it
+/** A place on the line from one point of the pen to the next. */
+export function bent(a, b, t) {
+  const [ax, ay, , , aox = 0, aoy = 0] = a, [bx, by, bix = 0, biy = 0] = b, s = 1 - t, w = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t];
+  return [w[0] * ax + w[1] * (ax + aox) + w[2] * (bx + bix) + w[3] * bx, w[0] * ay + w[1] * (ay + aoy) + w[2] * (by + biy) + w[3] * by];
+}
+/** The shape of the pen as corners alone. */
+export function cornersOf(points) {
+  const round = points.map((one, i) => { const next = points[(i + 1) % points.length]; return Boolean(one[4] || one[5] || next[2] || next[3]); }), count = round.filter(Boolean).length;
+  const steps = count ? Math.max(1, Math.min(24, Math.floor((CORNERS - points.length) / count) + 1)) : 1;
+  return points.flatMap((one, i) => round[i] ? Array.from({length: steps}, (_, k) => bent(one, points[(i + 1) % points.length], k / steps)) : [[one[0], one[1]]]).slice(0, CORNERS);
+}
 
 /** Part of a fragment shader: how much of a clip a mask shows at a pixel of the frame. */
 export const MASK = `
-uniform int uMask; uniform vec4 uMaskBox; uniform vec2 uMaskTurn; uniform vec4 uMaskAt; uniform vec3 uMaskLook;
+uniform int uMask; uniform vec4 uMaskBox; uniform vec2 uMaskTurn; uniform vec4 uMaskAt; uniform vec3 uMaskLook; uniform int uMaskCount; uniform vec2 uMaskPath[80];
 vec2 back(vec2 p, float a) { float s = sin(a), c = cos(a); return vec2(p.x * c + p.y * s, p.y * c - p.x * s); }
 float heart(vec2 p) {
   p.x = abs(p.x);
@@ -35,6 +49,16 @@ float star(vec2 p) {
   float h = clamp(dot(p, ba) / dot(ba, ba), 0., 1.);
   return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
 }
+float drawn(vec2 p, vec2 r) {
+  float d = 1e9; bool inside = false; vec2 b = uMaskPath[uMaskCount - 1] * r;
+  for (int i = 0; i < uMaskCount; i++) {
+    vec2 a = uMaskPath[i] * r, e = b - a, w = p - a, q = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-9), 0., 1.);
+    d = min(d, dot(q, q));
+    if ((a.y > p.y) != (b.y > p.y) && p.x < e.x * w.y / e.y + a.x) inside = !inside;
+    b = a;
+  }
+  return inside ? -sqrt(d) : sqrt(d);
+}
 float masked(vec2 pixel) {
   if (uMask == 0) return 1.;
   float side = max(1., min(uMaskBox.z, uMaskBox.w)), d;
@@ -44,19 +68,23 @@ float masked(vec2 pixel) {
   else if (uMask == 3) { float a = length(p / r), b = length(p / (r * r)); d = b > 0. ? a * (a - 1.) / b : -min(r.x, r.y); }
   else if (uMask == 4) { float o = uMaskLook.y * min(r.x, r.y); vec2 q = abs(p) - r + o; d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - o; }
   else if (uMask == 5) d = heart(vec2(p.x / r.x * .604, .55 - p.y / r.y * .55)) * min(r.x, r.y) / .6;
+  else if (uMask == 7) d = drawn(p, uMaskAt.zw);
   else d = star(p / r * vec2(1., -1.)) * min(r.x, r.y);
   float soft = max(uMaskLook.x * .5, .75 / side), seen = 1. - smoothstep(-soft, soft, d);
   return uMaskLook.z > .5 ? 1. - seen : seen;
 }`;
-export const MASK_NAMES = ["uMask", "uMaskBox", "uMaskTurn", "uMaskAt", "uMaskLook"];
+export const MASK_NAMES = ["uMask", "uMaskBox", "uMaskTurn", "uMaskAt", "uMaskLook", "uMaskCount", "uMaskPath"];
 
 /** Give a program the mask of a clip that lies in `box`. */
 export function setMask(gl, at, mask, box) {
+  // A shape that is not closed yet hides nothing.
+  if (mask?.shape === "pen" && (!mask.closed || mask.points.length < 3)) mask = null;
   gl.uniform1i(at.uMask, mask ? MASKS.indexOf(mask.shape) + 1 : 0);
   if (!mask) return;
   gl.uniform4f(at.uMaskBox, box.x, box.y, box.width, box.height);
   gl.uniform2f(at.uMaskTurn, box.angle || 0, (mask.angle || 0) * Math.PI / 180);
   gl.uniform4f(at.uMaskAt, mask.x || 0, mask.y || 0, mask.w ?? 0.7, mask.h ?? 0.7);
+  if (mask.shape === "pen") { const corners = cornersOf(mask.points); gl.uniform1i(at.uMaskCount, corners.length); gl.uniform2fv(at.uMaskPath, new Float32Array(corners.flat())); }
   gl.uniform3f(at.uMaskLook, mask.feather || 0, mask.round || 0, mask.invert ? 1 : 0);
 }
 
@@ -70,26 +98,29 @@ uniform sampler2D uBelow; uniform int uKind; uniform vec2 uFrame; uniform float 
 in vec2 vPlace; out vec4 color;
 ${MASK}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-vec3 at(vec2 p) { p = 1. - abs(1. - abs(p)); return textureLod(uBelow, vec2(p.x, 1. - p.y), 0.).rgb; }
+// Inside a compound clip the picture below can be clear: "seen" is how much of it is there where it was read last.
+float seen;
+vec3 at(vec2 p) { p = 1. - abs(1. - abs(p)); vec4 c = textureLod(uBelow, vec2(p.x, 1. - p.y), 0.); seen = max(seen, c.a); return c.a > 0. ? c.rgb / c.a : c.rgb; }
 vec3 soft(vec2 p, float radius) {
-  float lod = max(0., log2(radius / 3.)), sum = 0.; vec3 all = vec3(0);
+  float lod = max(0., log2(radius / 3.)), sum = 0.; vec4 all = vec4(0);
   for (int i = 0; i < 32; i++) {
     float r = sqrt((float(i) + .5) / 32.), a = float(i) * 2.39996, w = exp(-2. * r * r);
     vec2 q = p + vec2(cos(a), sin(a)) * r * radius / uFrame; q = 1. - abs(1. - abs(q));
-    all += textureLod(uBelow, vec2(q.x, 1. - q.y), lod).rgb * w; sum += w;
+    all += textureLod(uBelow, vec2(q.x, 1. - q.y), lod) * w; sum += w;
   }
-  return all / sum;
+  all /= sum; seen = all.a;
+  return all.a > 0. ? all.rgb / all.a : all.rgb;
 }
 float grey(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
   vec2 p = vPlace, mid = p - .5; float a = uAmount, unit = uFrame.y / 1080., ratio = uFrame.x / uFrame.y, tick = floor(uTime * 12.), shown = uShown;
   // The ones that move or soften the picture come on by their strength; the others are laid over it.
   if (uKind == 1 || uKind == 3 || uKind == 4 || uKind == 5 || (uKind >= 12 && uKind <= 18)) { a *= shown; shown = 1.; }
-  vec3 was = at(p), c = was;
+  seen = 0.; vec3 was = at(p), c = was; float solid = seen; seen = -1.;
   if (uKind == 1) c = a > .001 ? soft(p, max(.5, a * a * 160. * unit)) : was;
   else if (uKind == 2) { vec2 cell = max(2., (6. + a * 110.) * unit) / uFrame; c = at((floor(mid / cell) + .5) * cell + .5); }
-  else if (uKind == 3) { vec3 g = soft(p, (24. + 60. * a) * unit); g *= smoothstep(.25, .9, grey(g)); c = 1. - (1. - was) * (1. - clamp(g * a * 1.7, 0., 1.)); }
-  else if (uKind == 4) { vec2 e = max(1., 1.4 * unit) / uFrame; c = was + (was * 4. - at(p + vec2(e.x, 0)) - at(p - vec2(e.x, 0)) - at(p + vec2(0, e.y)) - at(p - vec2(0, e.y))) * a * 1.5; }
+  else if (uKind == 3) { vec3 g = soft(p, (24. + 60. * a) * unit); g *= smoothstep(.25, .9, grey(g)) * seen; seen = max(solid, min(1., grey(g) * a * 1.7)); c = 1. - (1. - was) * (1. - clamp(g * a * 1.7, 0., 1.)); }
+  else if (uKind == 4) { vec2 e = max(1., 1.4 * unit) / uFrame; c = was + (was * 4. - at(p + vec2(e.x, 0)) - at(p - vec2(e.x, 0)) - at(p + vec2(0, e.y)) - at(p - vec2(0, e.y))) * a * 1.5; seen = solid; }
   else if (uKind == 5) c = was * (1. - a * smoothstep(.35, 1.05, length(mid * vec2(min(ratio, 1.3), 1.) * 1.35)));
   else if (uKind == 6) c = mix(was, vec3(grey(was)), min(1., a * 1.25));
   else if (uKind == 7) c = 1. - was;
@@ -121,13 +152,14 @@ void main() {
   else if (uKind == 14) { float f = floor(uTime * 24.), k = a * (.2 + uBeat); vec2 by = (vec2(hash(vec2(f, 1.)), hash(vec2(f, 5.))) - .5) * .07 * k; c = at(mid / (1. + .07 * k) + .5 + by); }
   else if (uKind == 15) c = at(mid / (1. + .3 * a * uBeat) + .5);
   else if (uKind == 16) c = was + a * uBeat * (1.05 - was);
-  else if (uKind == 17) { vec3 all = vec3(0); float jitter = hash(p * uFrame) - .5; for (int i = 0; i < 20; i++) all += at(.5 + mid * (1. - (float(i) + jitter) / 20. * .35 * a)); c = all / 20.; }
+  else if (uKind == 17) { vec3 all = vec3(0); float jitter = hash(p * uFrame) - .5, there = 0.; for (int i = 0; i < 20; i++) { seen = 0.; vec3 one = at(.5 + mid * (1. - (float(i) + jitter) / 20. * .35 * a)); all += one * seen; there += seen; } c = all / max(there, 1e-4); seen = there / 20.; }
   else if (uKind == 18) c = at(p + vec2(sin(p.y * 14. + uTime * 3.), cos(p.x * 14. * ratio + uTime * 2.4)) * .025 * a);
   else if (uKind == 19) c = at(vec2(.5 - abs(mid.x), p.y));
   else if (uKind == 20) { vec2 q = mid * vec2(ratio, 1.); float parts = 3. + floor(a * 9.), wide = 3.14159265 / parts, turn = atan(q.y, q.x) + uTime * .12; turn = abs(mod(turn, 2. * wide) - wide); c = at(vec2(cos(turn), sin(turn)) * length(q) / vec2(ratio, 1.) + .5); }
   c = (clamp(c, 0., 1.) * uLight.x - .5) * uLight.y + .5;
   c = clamp(mix(vec3(grey(c)), c, uLight.z), 0., 1.);
-  color = vec4(c, 1.) * shown * masked(p * uFrame);
+  if (seen < 0.) seen = solid;
+  color = mix(vec4(was * solid, solid), vec4(c * seen, seen), shown * masked(p * uFrame));
 }`;
 const NAMES = ["uBelow", "uKind", "uFrame", "uAmount", "uShown", "uTime", "uBeat", "uLight", ...MASK_NAMES];
 
@@ -152,12 +184,13 @@ export class Below {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
   }
-  /** Bind it; `soft` when smaller copies of it are wanted too. */
-  take(width, height, soft) {
+  /** Bind it; `soft` when smaller copies of it are wanted too, `clear` when it is a page that can be seen through. */
+  take(width, height, soft, clear = false) {
     const {gl} = this;
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    if (this.size === `${width} ${height}`) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-    else { gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, width, height, 0); this.size = `${width} ${height}`; }
+    const size = `${width} ${height} ${clear}`;
+    if (this.size === size) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    else { gl.copyTexImage2D(gl.TEXTURE_2D, 0, clear ? gl.RGBA : gl.RGB, 0, 0, width, height, 0); this.size = size; }
     this.ready(soft);
   }
   /** A picture instead, for the small examples on the shelf. */

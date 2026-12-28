@@ -91,10 +91,10 @@ export class Joins {
     gl.bindFramebuffer(gl.FRAMEBUFFER, page.frame);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   }
-  /** Back to the frame itself, with the two mixed: `x` goes from 0 to 1. */
-  end(id, x, width, height) {
+  /** Back to the frame itself, with the two mixed: `x` goes from 0 to 1. `page` is where that frame is, when it is not the canvas. */
+  end(id, x, width, height, page = null) {
     const {gl, at} = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, page);
     gl.useProgram(this.program);
     this.pages.forEach(({texture}, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, texture); gl.generateMipmap(gl.TEXTURE_2D); });
     gl.activeTexture(gl.TEXTURE0);

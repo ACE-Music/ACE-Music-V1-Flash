@@ -1,10 +1,12 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {serverText, t} from "/i18n.js";
-import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, clipOf, closeGap, easeKeys, endOf, gapOf, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {everyClip, isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {JOINS, JoinShow} from "/project-joins.js";
-import {COMMANDS, SETS, chooseSet, chosenSet, keysOf} from "/project-keys.js";
+import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
+import {paceFacts} from "/project-pace.js";
 import {STYLES, styleOf} from "/project-text.js";
 import {clock, fromSlider, hueOf, toSlider} from "/project-lanes.js";
 import {decibels} from "/project-mixer.js";
@@ -25,9 +27,9 @@ const PATHS = {
   effects: '<path d="m3 13 6.6-6.6M8.2 5l2.8 2.8"/><path d="M11.8 2v2.6M10.5 3.3h2.6M4.6 2.6v2M3.6 3.6h2M13 9.6v2M12 10.6h2"/>', up: '<path d="m3.5 10 4.5-4.5L12.5 10"/>', grip: '<path d="M6 4v0M10 4v0M6 8v0M10 8v0M6 12v0M10 12v0" stroke-width="2"/>',
   before: '<path d="M8.5 2v12M13.5 4.5v7h-5v-7zM2.5 8h3.8M4.5 6 2.5 8l2 2"/>', after: '<path d="M7.5 2v12M2.5 4.5v7h5v-7zM13.5 8H9.7M11.5 6l2 2-2 2"/>',
   twin: '<rect x="2.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M5.5 5.5V4.3c0-1 .8-1.8 1.8-1.8h4.4c1 0 1.8.8 1.8 1.8v4.4c0 1-.8 1.8-1.8 1.8h-1.2"/>', flag: '<path d="M4 2.5h8v6.2L8 13.5 4 8.7z"/>',
-  ripple: '<path d="M2 4.5v7M5 4.5h4v7H5zM14 4.5v7M14 8h-3M12.4 6.4 10.8 8l1.6 1.6"/>', mixer: '<path d="M4 2.5v11M8 2.5v11M12 2.5v11"/><path class="solid" d="M2.6 9h2.8v2.2H2.6zM6.6 4.5h2.8v2.2H6.6zM10.6 7h2.8v2.2h-2.8z"/>',
+  ripple: '<path d="M2 4.5v7M5 4.5h4v7H5zM14 4.5v7M14 8h-3M12.4 6.4 10.8 8l1.6 1.6"/>', mic: '<path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14M5.8 14h4.4"/>', mixer: '<path d="M4 2.5v11M8 2.5v11M12 2.5v11"/><path class="solid" d="M2.6 9h2.8v2.2H2.6zM6.6 4.5h2.8v2.2H6.6zM10.6 7h2.8v2.2h-2.8z"/>',
   full: '<path d="M6 2.8H2.8V6M10 2.8h3.2V6M6 13.2H2.8V10M10 13.2h3.2V10"/>', off: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', hold: '<path d="M8 2v12M3 5l10 6M13 5 3 11"/>', swap: '<path d="M3 5.5h9M10 3.2l2.3 2.3L10 7.8M13 10.5H4M6 8.2l-2.3 2.3L6 12.8"/>', brush: '<path d="M3 3h8v3.5H3zM11 4.7h2v3.6H8v2M7 10.3h2v3.2H7z"/>',
-  key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
+  beats: '<path d="M2.5 6.5v3M5.2 4v8M8 6v4M10.8 3v10M13.5 6.5v3"/>', key: '<path d="M8 3.2 12.8 8 8 12.8 3.2 8z"/>', flipX: '<path d="M8 2.5v11M6 5 2.5 11H6zM10 5l3.5 6H10z"/>', flipY: '<path d="M2.5 8h11M5 6l6-3.5V6zM5 10l6 3.5V10z"/>',
   facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
   joins: '<path class="solid" d="M2 3.5 8 8l-6 4.5zM14 3.5 8 8l6 4.5z"/>', pointer: '<path d="m4 2.5 8.5 5-3.8 1-1.9 3.6z"/>', blade: '<path d="M3 13 9.5 6.5M8 5l3-3 3 3-3 3z"/>', freeze: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.6 6v4M9.4 6v4"/>',
   reverse: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5"/><path class="solid" d="M9.6 6v4L6.4 8z"/>', rotate: '<rect x="2.5" y="7" width="7" height="6.5" rx="1"/><path d="M7 3.5h2.5a4 4 0 0 1 4 4V9M8.5 1.8 6.8 3.5l1.7 1.7"/>', crop: '<path d="M4.5 1.8v9.7h9.7M1.8 4.5h9.7v9.7"/>',
@@ -38,7 +40,7 @@ export const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${PAT
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 /** The masks as small pictures. */
 const SHAPE = {none: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', linear: '<path class="solid" d="M2.5 3h11v5h-11z"/><path d="M2 8h12"/>', band: '<path class="solid" d="M2.5 5.5h11v5h-11z"/>', circle: '<circle class="solid" cx="8" cy="8" r="5.5"/>', box: '<rect class="solid" x="2.5" y="4" width="11" height="8" rx="1"/>',
-  heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>'};
+  heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>', pen: '<path d="M3 13l.9-3.4 7-7 2.5 2.5-7 7zM9.3 4.2l2.5 2.5"/>'};
 /** What a program looks like: rings that open on the beat. */
 const SAMPLE = `function draw(canvas, at) {
   const page = canvas.getContext("2d"), {width, height, sound} = at;
@@ -152,7 +154,7 @@ export class Panel {
         picture: this.small(source)})));
     };
     // Of a video that plays backwards, the file it was made from.
-    for (const source of editor.project.clips.map(({source}) => source.forward?.source || source)) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
+    for (const source of everyClip(editor.whole).map(({source}) => source.forward?.source || source)) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
     body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}), list);
     show();
     // Also what agents have brought, and earlier tries, that lie on no track.
@@ -164,7 +166,7 @@ export class Panel {
   textTab(body) {
     const grid = el("div", {className: "project-grid two"});
     for (const style of Object.keys(STYLES)) grid.append(this.item({title: t(`project.style.${style}`), source: {kind: "text", style}, className: `style ${style}`, picture: el("em", {textContent: "Aa"})}));
-    body.append(grid, el("p", {className: "hint", textContent: t("project.text.hint")}));
+    body.append(this.group(t("project.captions"), this.editor.captions.section()), this.group(t("project.text"), grid, el("p", {className: "hint", textContent: t("project.text.hint")})));
   }
 
   /** Each effect on the picture that is there now, or on a theme while there is none. */
@@ -344,7 +346,7 @@ export class Panel {
     if (!one) return [this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, clips.every(({source}) => source.kind === "text") ? aloud() : null, clips[0].group && clips.every(({group}) => group === clips[0].group) ? this.act(t("project.do.ungroup"), () => editor.group(false)) : this.act(t("project.do.group"), () => editor.group(true)), this.act(t("project.remove"), () => editor.remove()))), ...clips.every(({source}) => source.kind === "theme") ? this.looks(clips) : []];
     const track = trackOf(editor.project, clip.track), sound = track.kind === "sound", longest = Math.min(10, clip.length / RATE);
     const fades = (names) => names.map((name, i) => this.slider(t(i ? "project.fade.out" : "project.fade.in"), (clip[name] || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: (value) => editor.change({[name]: Math.round(value * RATE)}, name)}));
-    const speed = () => this.slider(t("project.speed"), clip.speed || 1, {min: 0.25, max: 4, step: 0.05, reset: 1, shown: (v) => `${v.toFixed(2)}×`, on: (value) => editor.speed(value)}), pace = () => [this.group(t("project.page.speed"), speed(), el("div", {className: "project-choice"}, el("span", {textContent: t("project.length")}), el("span", {className: "figures", textContent: seconds(clip.length / RATE)})))];
+    const pace = () => [this.group(t("project.page.speed"), ...paceFacts(this, clip))];
     const loud = () => this.moving(clip, "volume", t("project.volume"), {to: toSlider, of: fromSlider, step: 0.005, reset: 0.75, shown: (at) => `${decibels(fromSlider(at))} dB`}), eased = clip.keys ? this.group(t("project.keys.group"), this.easing(clip)) : null;
     const part = (v) => `${Math.round(v * 100)}%`, turn = (v) => `${Math.round(v)}°`, light = () => this.group(t("project.light"), ...["bright", "contrast", "color"].map((name) => this.moving(clip, name, t(`project.${name}`), {max: 2, reset: 1, shown: part})));
     const title = el("h3", {className: "project-what", textContent: editor.label(clip)}), out = [], first = [];
@@ -364,7 +366,8 @@ export class Panel {
       const hex = (color) => /^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff", color = el("input", {type: "color", value: hex(look.color || base.color), ariaLabel: t("project.text.color")});
       color.onchange = () => dress({color: color.value, ...base.lit && {lit: color.value}});
       const face = el("select", {ariaLabel: t("project.text.face"), onchange: (event) => dress({face: event.target.value})}, ...faces.map((name) => new Option(t(`project.text.face.${name}`), name, false, name === (look.face || base.face))));
-      out.push(text, el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.color")}), color), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.face")}), face), this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})),
+      const alike = clip.source.caption ? el("input", {type: "checkbox", checked: editor.alike, onchange: () => { editor.alike = alike.checked; }}) : null;
+      out.push(text, alike && el("label", {className: "check"}, alike, el("span", {textContent: t("project.captions.alike")})), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.color")}), color), el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.face")}), face), this.choice(t("project.align"), clip.source.align || "center", [["left", "left"], ["center", "center"], ["right", "right"]], (align) => put({align})),
         el("div", {className: "project-choice"}, el("span", {textContent: t("project.text.shape")}), el("div", {className: "project-row"}, mark("bold", "B", now.bold ?? now.weight >= 700), mark("italic", "I", Boolean(now.italic)), mark("under", "U", Boolean(now.under)))),
         this.more("text", t("project.text.more"), false, this.slider(t("project.text.size"), now.size, {min: 0.02, max: 0.4, step: 0.002, reset: base.size, shown: (v) => String(Math.round(v * 1080)), on: shape("size", true)}),
           this.slider(t("project.text.spacing"), now.spacing || 0, {min: -0.1, max: 0.6, reset: 0, on: shape("spacing", true)}), this.slider(t("project.text.leading"), now.leading || 1.28, {min: 0.8, max: 2.4, reset: 1.28, on: shape("leading", true)}),
@@ -404,7 +407,7 @@ export class Panel {
     this.maskFacts(clip),
     kind === "text" ? null : this.more("crop", t("project.crop"), crop.some(Boolean), ...sides.map((side, i) => this.slider(t(`project.crop.${side}`), crop[i], {max: 0.45, step: 0.005, reset: 0, shown: part, on: (value) => editor.change({crop: (clipOf(editor.project, clip.id).crop || [0, 0, 0, 0]).with(i, value)}, `crop${i}`)}))), eased);
     if (kind === "text") return this.pages(title, {text: [...first, ...out], motion: this.motions(clip), aloud: [this.group(t("project.page.aloud"), el("div", {className: "project-row"}, aloud()))]});
-    const audible = kind === "video" && clip.source.sound !== false;
+    const audible = bringsSound(clip.source) && clip.source.sound !== false;
     return this.pages(title, {picture: [...first, ...out], sound: audible ? clip.own ? [this.group(t("project.sound"), loud(), ...fades(["soundIn", "soundOut"])), el("div", {className: "project-row"}, this.act(t("project.sound.split"), () => editor.sound()))] : [el("div", {className: "project-row"}, this.act(t("project.sound.back"), () => editor.sound()))] : [], speed: kind === "video" ? pace() : [], motion: this.motions(clip), adjust: [light()]});
   }
 
@@ -426,12 +429,13 @@ export class Panel {
       shapes.append(el("button", {type: "button", title, ariaLabel: title, ariaPressed: shape === (mask?.shape || null), onclick: () => editor.change({mask: shape ? {...newMask(shape), ...mask && {x: mask.x, y: mask.y, angle: mask.angle, feather: mask.feather, invert: mask.invert}} : undefined}), innerHTML: `<svg viewBox="0 0 16 16" aria-hidden="true">${SHAPE[shape || "none"]}</svg>`}));
     }
     if (!mask) return this.group(t("project.mask"), shapes);
-    const side = (name) => this.slider(t(`project.mask.${name}`), mask[name], {min: 0.02, max: 3, reset: 0.7, shown: part, on: (value) => put({[name]: value}, name)}), turned = el("input", {type: "checkbox", checked: mask.invert, onchange: () => put({invert: turned.checked})});
+    if (mask.shape === "pen" && !mask.closed) return this.group(t("project.mask"), shapes, el("p", {className: "hint", textContent: t("project.mask.pen.hint")}));
+    const side = (name) => this.slider(t(`project.mask.${name}`), mask[name], {min: 0.02, max: 3, reset: mask.shape === "pen" ? 1 : 0.7, shown: part, on: (value) => put({[name]: value}, name)}), turned = el("input", {type: "checkbox", checked: mask.invert, onchange: () => put({invert: turned.checked})});
     return this.group(t("project.mask"), shapes, ...["linear", "band"].includes(mask.shape) ? [] : [side("w")], ...mask.shape === "linear" ? [] : [side("h")],
       this.slider(t("project.angle"), mask.angle, {min: -180, max: 180, step: 1, reset: 0, shown: (v) => `${Math.round(v)}°`, on: (angle) => put({angle}, "angle")}),
       this.slider(t("project.mask.feather"), mask.feather, {reset: 0, shown: part, on: (feather) => put({feather}, "feather")}),
       mask.shape === "box" ? this.slider(t("project.mask.round"), mask.round, {reset: 0, shown: part, on: (round) => put({round}, "round")}) : null,
-      el("label", {className: "check"}, turned, el("span", {textContent: t("project.mask.invert")})), el("p", {className: "hint", textContent: t("project.mask.hint")}));
+      el("label", {className: "check"}, turned, el("span", {textContent: t("project.mask.invert")})), mask.shape === "pen" ? el("div", {className: "project-row"}, this.act(t("project.mask.pen.again"), () => put({points: [], closed: false, x: 0, y: 0, w: 1, h: 1, angle: 0}))) : null, el("p", {className: "hint", textContent: t(mask.shape === "pen" ? "project.mask.pen.change" : "project.mask.hint")}));
   }
 
   // ---- menus ----
@@ -501,10 +505,13 @@ export class Panel {
       if (key !== undefined) { this.menu(at, [...EASES.map((ease) => [t(`project.ease.${ease}`), null, () => editor.commit(easeKeys(editor.project, id, key, ease), t("project.note.look"))]), null, [t("project.key.remove"), "bin", () => editor.commit(removeKeys(editor.project, id, key), t("project.note.look"))]]); return; }
       this.menu(at, [command("copy"), command("clip"), command("paste", null, !editor.copies.length), command("remove", "bin"), null,
         command("copyLook", null, !one), command("pasteLook", null, !editor.look), null,
-        command("off", null, false, t(clip.off ? "project.on" : "project.off")), command("group", null, editor.selected.size < 2), command("ungroup", null, !clip.group), null,
+        command("off", null, false, t(clip.off ? "project.on" : "project.off")), command("group", null, editor.selected.size < 2), command("ungroup", null, !clip.group), command("compound"), isCompound(clip.source) && command("dissolve", null, !one), null,
         [t("project.basic"), null, [command("cut", "split", !here), command("cutLeft", "before", !here), command("cutRight", "after", !here), null, film && [t("project.freeze"), "freeze", () => editor.freeze(id), !one || !here], film && [t("project.reverse"), "reverse", () => editor.reverse(id), !one || Boolean(editor.making)], picture && [t("project.flipX"), "flipX", () => editor.mirror()], picture && [t("project.rotate"), "rotate", () => editor.rotate()], picture && [t("project.crop"), "crop", () => this.open("crop", "picture"), !one]].filter((item) => item !== false)],
-        film && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
+        bringsSound(clip.source) && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
         ["video", "image", "audio"].includes(kind) && [t("project.replace"), "swap", () => editor.replace(id), !one],
+        hasBeats(clip) && [t("project.beats"), "beats", editor.beatMenu(), !one],
+        ["video", "audio"].includes(kind) && [t("project.captions.speech"), "text", () => editor.captions.make("speech", [id]), !one || Boolean(editor.captions.busy) || film && !clip.own],
+        ["song", "stem"].includes(kind) && [t("project.captions.lyrics"), "text", () => editor.captions.make("lyrics", [id]), !one || Boolean(editor.captions.busy)],
         kind === "stem" && [t("project.studio.notes"), "songs", () => editor.studio.openNotes(clip)], null,
         [t("project.range"), null, [command("range"), command("noRange", null, !editor.loop)]], ...track.locked ? [] : [null, close[1]]].filter((item) => item !== false));
       return;
@@ -524,11 +531,41 @@ export class Panel {
     this.editor.root.append(dialog); dialog.showModal();
     return dialog;
   }
-  /** Every key, in the set a person is used to. */
+  /** Every key, in the set a person is used to. A click on one and another key changes it. */
   keys() {
-    const list = el("div", {className: "project-keylist"}), draw = () => list.replaceChildren(...Object.entries(COMMANDS).map(([group, all]) => this.group(t(`project.keys.${group}`), el("dl", {}, ...all.flatMap(([name]) => [el("dt", {textContent: t(`project.do.${name}`)}), el("dd", {}, el("kbd", {textContent: keysOf(name)}))])))));
+    const {editor} = this, list = el("div", {className: "project-keylist"});
+    let set = chosenSet(), given = {...ownKeys(set)}, waiting = null, changed = false;
+    const reset = this.act(t("project.keys.reset"), () => { given = {}; changed = true; draw(); }), save = el("button", {type: "button", className: "primary", textContent: t("project.keys.save"), onclick: () => { keep(); dialog.close(); }});
+    const keep = () => { chooseSet(set); setOwnKeys(given, set); editor.named(); changed = false; };
+    const draw = () => {
+      list.replaceChildren(...Object.entries(COMMANDS).map(([group, all]) => this.group(t(`project.keys.${group}`), el("dl", {}, ...all.flatMap(([name]) => {
+        const text = keysOf(name, set, given), key = el("button", {type: "button", title: t("project.keys.change"), ariaLabel: `${t(`project.do.${name}`)}: ${text || "–"}`, ariaPressed: waiting === name, textContent: waiting === name ? t("project.keys.press") : text || "–", onclick: () => { waiting = waiting === name ? null : name; draw(); }});
+        key.toggleAttribute("data-own", given[name] !== undefined); key.dataset.key = name;
+        return [el("dt", {textContent: t(`project.do.${name}`)}), el("dd", {}, key)];
+      })))));
+      reset.disabled = !Object.keys(given).length; save.disabled = !changed;
+      if (waiting) list.querySelector(`[data-key=${waiting}]`)?.focus({preventScroll: true});
+    };
+    const dialog = this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(set), SETS.map((name, i) => [String(i), name]), (next) => { set = Number(next); given = {...ownKeys(set)}; waiting = null; changed = true; draw(); }), list, el("div", {className: "project-row end"}, reset, save));
+    dialog.onkeydown = (event) => {
+      event.stopPropagation();
+      if (!waiting || ["Shift", "Alt", "Control", "Meta", "CapsLock", "Dead", "Process"].includes(event.key)) return;
+      event.preventDefault();
+      const name = waiting;
+      waiting = null;
+      if (event.key !== "Escape") {
+        const clear = ["Backspace", "Delete"].includes(event.key) && name !== "remove", key = clear ? "" : pressed(event), holder = key && holderOf(key, name, given, set);
+        if (holder && !confirm(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
+        if (holder) given[holder] = "";
+        given[name] = key; changed = true;
+      }
+      draw();
+      list.querySelector(`[data-key=${name}]`)?.focus({preventScroll: true});
+    };
+    dialog.oncancel = (event) => { if (changed && !confirm(t("project.keys.lose"))) event.preventDefault(); };
+    dialog.querySelector("header button").onclick = () => { if (!changed || confirm(t("project.keys.lose"))) dialog.close(); };
+    dialog.onclick = (event) => { if (event.target === dialog) dialog.querySelector("header button").click(); };
     draw();
-    this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(chosenSet()), SETS.map((name, i) => [String(i), name]), (set) => { chooseSet(Number(set)); this.editor.named(); draw(); }), list);
   }
   /** Which parts of a copied look the selected clips are to get. */
   askLook() {
@@ -591,11 +628,11 @@ export class Panel {
   // ---- the file ----
 
   exports() {
-    const {editor} = this, dialog = this.dialog = el("dialog", {className: "project-export"}), pictures = editor.project.clips.some(({track}) => trackOf(editor.project, track).kind !== "sound");
+    const {editor} = this, dialog = this.dialog = el("dialog", {className: "project-export"}), pictures = editor.whole.clips.some(({track}) => trackOf(editor.whole, track).kind !== "sound");
     let kind = pictures ? "mp4" : "wav", short = 1080;
     const choices = el("div", {className: "project-choices"}), go = el("button", {type: "button", className: "primary", textContent: t("project.export")}), leave = el("button", {type: "button", textContent: t("song.cancel")});
-    const part = editor.loop && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
-    const unmade = editor.project.clips.filter(({source}) => source.kind === "pending").length;
+    const part = editor.loop && !editor.path.length && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
+    const unmade = editor.whole.clips.filter(({source}) => source.kind === "pending").length;
     const draw = () => choices.replaceChildren(this.choice(t("project.export.kind"), kind, [["mp4", "MP4"], ["wav", "WAV"], ["song", t("project.export.library")]], (next) => { kind = next; draw(); }), ...kind === "mp4" ? [this.choice(t("visuals.quality"), short, [720, 1080, 2160].map((size) => [size, size === 2160 ? "4K" : `${size}p`]), (next) => { short = next; draw(); })] : []);
     draw();
     this.bar = el("progress", {max: 1, value: 0, hidden: true}); this.said = el("p", {className: "hint", role: "status"});

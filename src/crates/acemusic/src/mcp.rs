@@ -24,8 +24,9 @@ const EDITING: &str = "Change a project. Times are seconds, or 'end', 'after:CLI
 Ops: \
 place {source, start, length?, from?, track?, as?, and any look}: source is {kind:'song', id}, {kind:'stem', id, stem}, {kind:'video'|'image'|'audio', file}, {kind:'theme', id}, {kind:'effect', id} (changes every layer under its track: grade, blur, mosaic, glow, sharpen, vignette, mono, negative, film, vhs, leak, halftone, split, glitch, shake, pulse, flash, radial, wave, mirror, kaleido; amount 0 to 1), {kind:'text', text, style?} or {kind:'code', code, name?}. Without a track it goes where there is room. \
 swap {clip, source}: another source in its place, such as an earlier try. split {clip, at, as?}: 'as' names the right half. move {clip, to | by, track?}. trim {clip, start?, end?, ripple?}. remove {clip | clips, ripple?}: with ripple what follows closes the gap. \
-set {clip | clips, ...looks}: volume, fadeIn, fadeOut, speed, x, y (parts of the frame from its middle), scale, angle, opacity, fit fill|whole, behind, crop, bright, contrast, color, join {id, length} (the transition from the clip that ends where this one begins: dissolve, black, white, blur, near, far, left, right, up, down, spin, cover, coverup, wipe, wipeleft, circle, blinds, tear, cells; clips keep their lengths; null takes it away), enter and leave fade|soft|grow|shrink|toleft|toright|toup|todown|spin|pop (how a clip comes and goes, for the time of fadeIn and fadeOut), loop {id sway|breathe|shake|turn|float|blink, length}, keys {scale:[[seconds, value, ease?],...]} (ease smooth|line|in|out|hold), off (true keeps the clip where it is, neither seen nor heard), blend screen|add|lighten|multiply|darken|overlay|soft|difference, flipX, flipY, mask {shape linear|band|circle|box|heart|star, x, y, w, h, angle, feather, round, invert} (null takes it away), text, style title|caption|outline|sing|neon|serif|type, align, code, source. \
+set {clip | clips, ...looks}: volume, fadeIn, fadeOut, speed (0.1 to 100), curve montage|hero|bullet|jump|flashin|flashout or [[0, speed],...,[1, speed]] (0.1 to 10), pitch (true lets it follow the speed), beats [seconds of the film], x, y (parts of the frame from its middle), scale, angle, opacity, fit fill|whole, behind, crop, bright, contrast, color, join {id, length} (the transition from the clip that ends where this one begins: dissolve, black, white, blur, near, far, left, right, up, down, spin, cover, coverup, wipe, wipeleft, circle, blinds, tear, cells; clips keep their lengths; null takes it away), enter and leave fade|soft|grow|shrink|toleft|toright|toup|todown|spin|pop (how a clip comes and goes, for the time of fadeIn and fadeOut), loop {id sway|breathe|shake|turn|float|blink, length}, keys {scale:[[seconds, value, ease?],...]} (ease smooth|line|in|out|hold), off (true keeps the clip where it is, neither seen nor heard), blend screen|add|lighten|multiply|darken|overlay|soft|difference, flipX, flipY, mask {shape linear|band|circle|box|heart|star|pen, x, y, w, h, angle, feather, round, invert, points for pen: 3 to 40 of [x, y] or [x, y, in x, in y, out x, out y] in parts of the shorter side from the middle} (null takes it away), text, style title|caption|outline|sing|neon|serif|type, align, code, source. \
 gap {at, length, tracks?}: open or, when negative, close time. track {add:'picture'|'effect'|'sound'|'text', name?, as?, above?, below?} or {track, above | below another track, name, volume, pan, mute, solo, hidden, eq, squeeze, space, remove}. project {name, shape 16:9|9:16|1:1|4:5|3:4|4:3|21:9, fps, volume, background '#rrggbb', marks [{time, name}]}. \
+compound {clips, name, as?}: one clip of some, with tracks of its own; it is seen, heard and changed like a video. inside {clip, ops}: changes in a compound, times from its own start; copies change along. dissolve {clip}: back on the tracks. \
 A code clip is JavaScript with function draw(canvas, at) that draws the frame for at.time: at has time, seconds, progress, frame, fps, width, height and sound {level, bass, mid, high, beat} of the song under it; it has no network.";
 
 #[derive(Default)]
@@ -97,7 +98,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project}}},
         {"name": "edit_project", "description": EDITING,
          "inputSchema": {"type": "object", "required": ["project", "by", "ops"], "properties": {"project": project, "by": by,
-            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project"]}}}, "description": "The changes in order; all are made or none"},
+            "ops": {"type": "array", "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["place", "swap", "split", "move", "trim", "remove", "set", "gap", "track", "project", "compound", "dissolve", "inside"]}}}, "description": "The changes in order; all are made or none"},
             "base": {"type": "integer", "description": "The revision you decided on. A clip somebody else has changed since is then not overwritten"},
             "note": {"type": "string", "description": "What the change is for, in a few words; the user sees it"},
             "doing": {"type": "string", "description": "Your part of the work, shown to the user and the other agents"},
@@ -117,6 +118,8 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["project", "file"], "properties": {"project": project, "file": {"type": "string", "description": "Full path"}}}},
         {"name": "undo_project_change", "description": "Take back your last change to a project, or the one of a revision. What others did stays.",
          "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "revision": {"type": "integer"}}}},
+        {"name": "caption_project", "description": "Write down what is said in a project, or with lyrics what is sung, and put it on a text track of captions. Runs on this computer and can take minutes.",
+         "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "clip": {"type": "string", "description": "Listen to this clip alone"}, "language": {"type": "string", "description": "Its English name; found by itself otherwise"}, "lyrics": {"type": "boolean"}, "clear": {"type": "boolean", "description": "Take the captions away that are there"}}}},
         {"name": "export_project", "description": "Write a project as an MP4 file.",
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"}, "from": {"type": "number"}, "to": {"type": "number"}, "folder": folder}}},
         {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
@@ -410,9 +413,12 @@ impl Server {
             | "edit_project"
             | "make_for_project"
             | "undo_project_change"
+            | "caption_project"
             | "add_file_to_project"
             | "export_project" => {
-                for key in ["by", "note", "doing", "quality", "cancel"] {
+                for key in [
+                    "by", "note", "doing", "quality", "cancel", "language", "model", "clip",
+                ] {
                     add(key, own(key));
                 }
                 for key in ["base", "revision", "from", "to"] {
@@ -420,6 +426,11 @@ impl Server {
                 }
                 if given["dry_run"] == true {
                     run.push("--dry-run".into());
+                }
+                for key in ["lyrics", "clear"] {
+                    if given[key] == true {
+                        run.push(format!("--{key}"));
+                    }
                 }
                 if name == "make_for_project" {
                     run.push("--no-wait".into());
@@ -442,6 +453,7 @@ impl Server {
                             .then(|| given["items"].to_string()),
                     ),
                     "undo_project_change" => ("undo", None),
+                    "caption_project" => ("captions", None),
                     "add_file_to_project" => ("add", Some(needed("file")?.to_owned())),
                     _ => ("export", None),
                 };
@@ -600,7 +612,7 @@ mod tests {
             .answer(&json!({"id": "a", "method": "tools/list"}))
             .unwrap();
         assert_eq!(list["id"], "a");
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 17);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 18);
         assert_eq!(
             server
                 .answer(&json!({"id": 2, "method": "resources/list"}))
