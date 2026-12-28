@@ -206,7 +206,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
         }
         running.insert(id.to_owned(), false);
     }
-    app.pictures.make_way();
+    app.make_way();
     let mut record = json!({
         "status": "running",
         "model": model,
@@ -330,6 +330,7 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
         bail!("Install SheetSage2 first");
     }
     let job = app.store.lock().unwrap().get(id)?;
+    app.writer.make_way();
     let _held = app.pictures.hold();
     let result = app.engine().call(
         "score",
@@ -662,7 +663,7 @@ fn run_task(
         }
         running.insert(id.to_owned(), false);
     }
-    app.pictures.make_way();
+    app.make_way();
     let mut saved = record.clone();
     saved["job"] = job.clone();
     if let Err(error) = write_json(&directory.join(STATE), &saved) {

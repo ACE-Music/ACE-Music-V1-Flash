@@ -7,16 +7,15 @@
 //! `<name>.json` recipe adds a model of the user's own. Engine versions stay side by side in
 //! a private folder of this program. A request only names a model or an installed version,
 //! never a path or a program.
+use crate::engine_archive::{Archive, fetch_archive, try_start};
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
 use crate::settings::valid_audiocpp_id as valid_id;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    env, fs,
-    io::{self, Write},
+    env, fs, io,
     path::{Path, PathBuf},
     process::Command,
     sync::{LazyLock, atomic::AtomicBool},
@@ -30,6 +29,8 @@ pub use scenes::{STYLES, Scene, along, compose, compose_clip, style_for, suggest
 pub const ENGINE_VARIABLE: &str = "ACEMUSIC_SD_CLI";
 /// The setting that holds the version chosen in place of the recommended one.
 pub const VERSION: &str = "sdcpp_version";
+/// How messages call it.
+const ENGINE: &str = "The picture engine";
 const EXTERNAL: &str = "external";
 const RELEASES: &str = "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases";
 const DOWNLOADS: &str = "https://github.com/leejet/stable-diffusion.cpp/releases/download/";
@@ -78,36 +79,6 @@ pub struct Catalog {
     pub families: BTreeMap<String, Family>,
     pub models: BTreeMap<String, Model>,
     files: BTreeMap<String, Weight>,
-}
-
-#[derive(Deserialize, Clone)]
-struct Archive {
-    url: String,
-    size: u64,
-    sha256: String,
-    /// The oldest macOS the published build starts on.
-    macos: Option<u32>,
-    /// The oldest glibc it starts on: 38 for 2.38.
-    glibc: Option<u32>,
-}
-
-impl Archive {
-    /// The system this build needs, when this computer's is older.
-    fn needs(&self) -> Option<String> {
-        self.missing(macos_major(), glibc_minor())
-    }
-
-    fn missing(&self, macos: Option<u32>, glibc: Option<u32>) -> Option<String> {
-        let older = |needed: Option<u32>, found: Option<u32>| {
-            needed.zip(found).filter(|(needed, found)| found < needed)
-        };
-        older(self.macos, macos)
-            .map(|(needed, _)| format!("macOS {needed}"))
-            .or_else(|| {
-                older(self.glibc, glibc)
-                    .map(|(needed, _)| format!("Ubuntu 24.04 (glibc 2.{needed})"))
-            })
-    }
 }
 
 /// The glibc a Linux build made on this Ubuntu needs. The 24.04 builds ask for 2.38.
@@ -716,44 +687,6 @@ pub fn install_version(
     install_engine(tag, &archive, &engine_root(), cancel, progress)
 }
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn glibc_minor() -> Option<u32> {
-    // SAFETY: returns a constant string of the C library.
-    let version = unsafe { std::ffi::CStr::from_ptr(libc::gnu_get_libc_version()) };
-    let mut parts = version.to_str().ok()?.split('.');
-    let major: u32 = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    Some(if major > 2 { u32::MAX } else { minor })
-}
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn glibc_minor() -> Option<u32> {
-    None
-}
-
-#[cfg(target_os = "macos")]
-fn macos_major() -> Option<u32> {
-    static FOUND: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-    *FOUND.get_or_init(|| {
-        let output = Command::new("/usr/bin/sw_vers")
-            .arg("-productVersion")
-            .output()
-            .ok()?;
-        String::from_utf8(output.stdout)
-            .ok()?
-            .split('.')
-            .next()?
-            .trim()
-            .parse()
-            .ok()
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
-fn macos_major() -> Option<u32> {
-    None
-}
-
 fn archive() -> Result<&'static Archive> {
     let platform = format!("{}-{}", env::consts::OS, env::consts::ARCH);
     let archive = CATALOG.engine.get(&platform).with_context(|| {
@@ -977,7 +910,14 @@ fn install_engine(
     fs::create_dir(&staging)?;
     let result = (|| {
         let zip = staging.join("engine.zip");
-        fetch_archive(tag, archive, &zip, cancel, progress)?;
+        fetch_archive(
+            ENGINE,
+            &format!("sd.cpp · {tag}"),
+            archive,
+            &zip,
+            cancel,
+            progress,
+        )?;
         let folder = staging.join("engine");
         unpack(&zip, &folder)?;
         ensure!(
@@ -985,7 +925,7 @@ fn install_engine(
             "The picture engine's archive holds no {EXECUTABLE}"
         );
         // Before gigabytes of weights are fetched for it.
-        try_start(&folder.join(EXECUTABLE))?;
+        try_start(ENGINE, &folder.join(EXECUTABLE))?;
         let target = root.join(tag);
         if target.exists() {
             // Left without its program, or it would have been used.
@@ -996,89 +936,6 @@ fn install_engine(
     })();
     let _ = fs::remove_dir_all(&staging);
     result
-}
-
-/// Start the engine once: a missing system library shows now, with its name.
-fn try_start(program: &Path) -> Result<()> {
-    let mut command = Command::new(program);
-    crate::runtime::quiet_console(&mut command);
-    let output = command
-        .arg("--version")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .context("The picture engine could not be started")?;
-    if output.status.success() {
-        return Ok(());
-    }
-    let errors = String::from_utf8_lossy(&output.stderr);
-    let reason = errors
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .map_or_else(
-            || output.status.to_string(),
-            |line| {
-                // "/long/path/sd-cli: error while loading shared libraries: ..."
-                line.split_once(": ")
-                    .map_or(line, |(_, rest)| rest)
-                    .trim()
-                    .into()
-            },
-        );
-    bail!("The picture engine does not start on this computer: {reason}")
-}
-
-fn not_downloaded(error: &dyn std::error::Error) -> anyhow::Error {
-    anyhow!("The picture engine could not be downloaded: {error}")
-}
-
-/// A connection that sends nothing for this long is given up.
-const STALL: std::time::Duration = std::time::Duration::from_secs(45);
-
-fn fetch_archive(
-    tag: &str,
-    archive: &Archive,
-    target: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(&Progress),
-) -> Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(std::time::Duration::from_secs(20)))
-        .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .proxy(fetch::proxy())
-        .build()
-        .into();
-    let response = agent
-        .get(&archive.url)
-        .call()
-        .map_err(|error| not_downloaded(&error))?;
-    let mut file = fs::File::create(target)?;
-    let mut hash = Sha256::new();
-    let mut state = Progress {
-        file: format!("sd.cpp · {tag}"),
-        files: 1,
-        bytes: archive.size,
-        ..Progress::default()
-    };
-    fetch::pump(response, STALL, cancel, &mut |piece| {
-        state.bytes_done += piece.len() as u64;
-        ensure!(
-            state.bytes_done <= archive.size,
-            "The picture engine is larger than published"
-        );
-        hash.update(piece);
-        file.write_all(piece)?;
-        progress(&state);
-        Ok(())
-    })
-    .map_err(|error| match error.downcast::<io::Error>() {
-        Ok(error) => not_downloaded(&error),
-        Err(error) => error,
-    })?;
-    ensure!(
-        format!("{:x}", hash.finalize()) == archive.sha256,
-        "The picture engine's checksum does not match"
-    );
-    Ok(())
 }
 
 /// The release archives are flat. Only plain file names are taken from them, and the
@@ -1215,6 +1072,7 @@ pub fn bar(line: &str) -> Option<(u32, u32)> {
 mod tests {
     use super::*;
     use crate::fetch::Cancelled;
+    use std::io::Write;
     use std::sync::atomic::Ordering;
 
     #[test]
@@ -1564,9 +1422,9 @@ mod tests {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         };
         write("echo version 1");
-        try_start(&path).unwrap();
+        try_start(ENGINE, &path).unwrap();
         write("echo \"$0: error while loading shared libraries: libgomp.so.1\" >&2; exit 127");
-        let error = try_start(&path).unwrap_err().to_string();
+        let error = try_start(ENGINE, &path).unwrap_err().to_string();
         assert!(
             error.ends_with("computer: error while loading shared libraries: libgomp.so.1"),
             "{error}"
@@ -1596,7 +1454,7 @@ mod tests {
         };
         let target = env::temp_dir().join(format!("acemusic-silent-{}", uuid::Uuid::new_v4()));
         let cancel = AtomicBool::new(false);
-        let error = fetch_archive("test", &archive, &target, &cancel, &mut |state| {
+        let error = fetch_archive(ENGINE, "test", &archive, &target, &cancel, &mut |state| {
             assert_eq!(state.bytes_done, 10);
             cancel.store(true, Ordering::Release);
         })

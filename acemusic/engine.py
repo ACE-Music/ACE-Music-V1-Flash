@@ -250,6 +250,7 @@ class Executor:
         self.media_lock = Lock()
         # Held while a song is generated or an upload is encoded: either needs the whole device.
         self.device_lock = Lock()
+        self.words_cancelled = Event()
         self.encoder = None  # the running encoder process
         self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
         # One separation at a time, apart from exports and transcriptions.
@@ -722,6 +723,11 @@ class Executor:
             with self.separation_lock:
                 self.tool_cancelled.clear()
                 return self.separate(data)
+        if op == "write_words_cancel":
+            self.words_cancelled.set()
+            return {}
+        if op == "write_words":
+            return self.write_words(data)
         if op == "speak_cancel":
             return {"cancelled": self.cancel_speech(data["job"])}
         if op == "speak":
@@ -961,6 +967,31 @@ class Executor:
         if latent.shape != (frames, 128) or tokens.shape != (frames,):
             raise RuntimeError("The audio encoder returned another length than the song's")
         return {"latent": latent.astype(np.float32, copy=False), "tokens": tokens, "first": first, "seconds": seconds}
+
+    def write_words(self, data):
+        """A description and lyrics by the loaded ACE-Step 1.5, after the song that is being made."""
+        if not self.step_dit:
+            raise ValueError("Only ACE-Step 1.5 writes the words of a song by itself")
+        cancelled = data.pop("cancelled")
+        stop = lambda: cancelled.is_set() or self.shutting_down.is_set()  # noqa: E731
+        # A song takes a minute or more: a stop is heard while this waits for it.
+        while not self.device_lock.acquire(timeout=0.2):
+            if stop():
+                return {"stopped": True}
+        try:
+            if stop():
+                return {"stopped": True}
+            if self.info["readiness"] != "ready" or self.pipeline is None:
+                raise ValueError("Models are not ready")
+            started = perf_counter()
+            try:
+                written = self.pipeline.write_words(dict(data, seed=resolve_seed(data.get("seed"))), stop)
+            except InterruptedError:
+                return {"stopped": True}
+        finally:
+            self.device_lock.release()
+        log.info("words for a song written in {:.1f} s", perf_counter() - started)
+        return written
 
     def make_reference(self, data):
         """Encode a clip of a library song, as the voice or the style of new ones."""
@@ -1760,6 +1791,8 @@ def main():
     # Studio tasks run for minutes. Off the reading loop, so a cancel or a shutdown is read
     # while one runs; the separation lock still lets only one audio.cpp model run at a time.
     tools = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tools")
+    # The words of a song do not wait for a studio task.
+    words = ThreadPoolExecutor(max_workers=1, thread_name_prefix="words")
 
     def respond(message):
         try:
@@ -1788,6 +1821,10 @@ def main():
                 playback.submit(respond, message)
             elif message["op"] in {"separate", "track_task", "encode", "speak", "listen", "make_reference"}:
                 tools.submit(respond, message)
+            elif message["op"] == "write_words":
+                # A stop that is read after this one is for it, whether it has begun or not.
+                message["data"]["cancelled"] = executor.words_cancelled = Event()
+                words.submit(respond, message)
             elif message["op"] in {
                 "cover_check",
                 "upload",
@@ -1820,6 +1857,7 @@ def main():
         if encoder is not None:
             encoder.terminate()
         tools.shutdown(wait=True)
+        words.shutdown(wait=True)
         playback.shutdown(wait=True)
         slow.shutdown(wait=True)
         executor.close()

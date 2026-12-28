@@ -106,7 +106,9 @@ test('translated service and native messages are still the ones the programs pro
   const ctx = web(null, ['en']);
   // The precision messages are listed once per precision, which the service fills in.
   for (const message of Object.keys(vm.runInContext('SERVER_TEXT.zh', ctx))) {
-    assertProduced(message.replace(/ at (BF16|8-bit|4-bit) /, ' at {precision} '), service, 'service');
+    // So are those of the engines that are downloaded.
+    const template = message.replace(/ at (BF16|8-bit|4-bit) /, ' at {precision} ').replace(/^The (picture|writing) engine /, '{engine} ');
+    assertProduced(template, service, 'service');
   }
   for (const message of Object.keys(vm.runInContext('CLIENT_MESSAGES', ctx))) {
     assertProduced(message, sources(['src/web'], ['.js']), 'page');

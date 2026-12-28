@@ -79,7 +79,6 @@
     </details>
     <div class="top-right">
       <button type="button" id="projects-open" class="top-tool" data-i18n-attr="title:project.title;aria-label:project.title"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="8" height="3" rx="1.2"/><rect x="5" y="7.2" width="9" height="3" rx="1.2"/><path d="M2 13h7"/></svg><span data-i18n="project.open">剪辑</span></button>
-      <button type="button" class="top-tool" data-helper data-i18n-attr="title:helper.title;aria-label:helper.title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.500 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200zM12.500 10.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z"/></svg><span data-i18n="helper.title">助手</span></button>
       <a class="online" href="https://acemusic.ai/" target="_blank" rel="noopener"><span data-i18n="links.online">体验线上版</span><span aria-hidden="true">↗</span></a>
       <a class="star" href="https://github.com/ACE-Music/ACE-Music-V1-Flash" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span data-i18n="links.star">Star</span></a>
       <a class="outside discord" href="https://discord.gg/PeWDxrkdj7" target="_blank" rel="noopener" title="Discord" aria-label="Discord"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></a>
@@ -141,13 +140,15 @@
       <div class="section-head" id="compose-tools">
         <div class="compose-heading">
           <h1 id="compose-title" data-i18n="compose.title">创作</h1>
-          <span id="engine-source" dir="ltr">ACE Music</span>
+          <div class="segment" id="mode" role="radiogroup" data-i18n-attr="aria-label:mode.label">
+            <label><input type="radio" name="compose_mode" value="simple"><span data-i18n="mode.simple">简单</span></label>
+            <label><input type="radio" name="compose_mode" value="advanced" checked><span data-i18n="mode.advanced">高级</span></label>
+          </div>
           <button type="button" id="generation-model" dir="ltr" hidden
             aria-expanded="false" aria-controls="model-switcher" data-i18n-attr="title:settings.generation_model"></button>
           <button type="button" id="lora-open" aria-haspopup="dialog" hidden>LoRA ＋</button>
         </div>
         <div class="head-tools">
-        <button type="button" id="write-open" class="quiet glyph" aria-expanded="false" aria-controls="write" data-i18n-attr="title:helper.write_words;aria-label:helper.write_words"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.500 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200zM12.500 10.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z"/></svg></button>
         <button type="button" id="random" class="quiet glyph" data-i18n-attr="title:compose.random;aria-label:compose.random"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.6"/><circle class="pip" cx="5.6" cy="5.6" r=".95"/><circle class="pip" cx="10.4" cy="5.6" r=".95"/><circle class="pip" cx="8" cy="8" r=".95"/><circle class="pip" cx="5.6" cy="10.4" r=".95"/><circle class="pip" cx="10.4" cy="10.4" r=".95"/></svg></button>
         <button type="button" id="prompts-open" class="quiet glyph" data-i18n-attr="title:prompts.open;aria-label:prompts.open"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h3.5v10H3zM7.5 3H11v10H7.5zM11.8 3.6l2.6.7-2.4 9.1-2.6-.7"/></svg></button>
         <button type="button" id="prompt-save" class="quiet glyph" data-i18n-attr="title:prompts.save;aria-label:prompts.save"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-mark" d="M4.5 2.5h7v11L8 10.6 4.5 13.5z"/><path class="i-done" d="M3.5 8.4 6.6 11.3 12.5 4.8"/></svg></button>
@@ -162,8 +163,8 @@
           <span data-i18n="models.terms">许可</span>
           <span id="model-license-links"></span>
         </div>
-        <div id="installed-models" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
-        <button id="add-task-model" type="button" class="quiet" data-i18n="settings.setup" hidden>下载安装模型</button>
+        <div id="installed-models" class="model-list" role="group" data-i18n-attr="aria-label:settings.generation_model"></div>
+        <button id="add-task-model" type="button" class="quiet add-model" data-i18n="settings.setup" hidden>下载安装模型</button>
         <p id="switch-status" class="hint" role="status"></p>
         <p id="task-setup-elsewhere" class="hint setup-elsewhere" hidden><span data-i18n="settings.setup.elsewhere">要添加模型，请打开 ACE Music 桌面应用，在 ACE Music 菜单中选择“设置…”。</span> <a href="https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/MODELS.md#install-and-switch" target="_blank" rel="noopener" data-i18n="engine.guide">安装、更新与回退</a></p>
       </div>
@@ -173,108 +174,172 @@
       </div>
       <form id="form" novalidate>
         <input id="inputs-file" type="file" accept=".json,application/json" hidden>
-        <div id="reference" class="reference">
-          <div class="reference-head"><span data-i18n="reference.label">参考歌曲</span><details class="menu" id="reference-menu"><summary data-i18n-attr="aria-label:reference.label"><span id="reference-name" dir="auto" data-i18n="reference.none">无</span><i class="chevron" aria-hidden="true"></i></summary><div class="menu-items">
-              <button type="button" id="reference-library" data-i18n="reference.library">从曲库选歌</button>
-              <button type="button" id="reference-upload" data-i18n="reference.upload">选择音频文件</button>
-              <button type="button" id="reference-paste" data-i18n="reference.paste">粘贴 ABC</button>
-              <p data-i18n="reference.empty">拖入曲库中的歌即可翻唱</p>
-            </div></details><button type="button" id="reference-clear" class="quiet" hidden data-i18n="reference.clear">移除</button></div>
-          <input id="reference-file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac" hidden>
-
-          <p id="reference-note" class="hint" role="status"></p>
-          <label id="reference-voice-row" class="reference-voice" hidden><span data-i18n="reference.voice">人声音区</span><select id="reference-voice"><option value="0" data-i18n="reference.voiceKeep">保持原唱音区</option><option value="o1" data-i18n="reference.voiceUp">升八度（男声 → 女声）</option><option value="s5" data-i18n="reference.voiceUpFourth">升四度（男声 → 女声）</option><option value="o-1" data-i18n="reference.voiceDown">降八度（女声 → 男声）</option><option value="s-5" data-i18n="reference.voiceDownFourth">降四度（女声 → 男声）</option></select></label>
-          <div id="reference-remix" class="reference-remix" hidden>
-            <label class="edit-slider" id="reference-speed-row"><span><span data-i18n="reference.tempo">速度</span><output id="reference-speed-text"></output></span><input id="reference-speed" type="range" min="50" max="150" step="5" value="100"></label>
-            <label><span data-i18n="reference.keep">保留</span><select id="reference-chords"><option value="1" data-i18n="reference.keepAll">旋律和和弦</option><option value="0" data-i18n="reference.keepMelody">仅旋律</option></select></label>
-            <label class="switch"><span data-i18n="reference.exact">严格按我的描述生成</span><input id="reference-exact" type="checkbox" role="switch"></label>
+        <div id="sources">
+          <div id="reference" class="source" data-kind="cover" hidden>
+            <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
+              <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
+              <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <label id="reference-voice-row" class="reference-voice" hidden><span data-i18n="reference.voice">人声音区</span><select id="reference-voice"><option value="0" data-i18n="reference.voiceKeep">保持原唱音区</option><option value="o1" data-i18n="reference.voiceUp">升八度（男声 → 女声）</option><option value="s5" data-i18n="reference.voiceUpFourth">升四度（男声 → 女声）</option><option value="o-1" data-i18n="reference.voiceDown">降八度（女声 → 男声）</option><option value="s-5" data-i18n="reference.voiceDownFourth">降四度（女声 → 男声）</option></select></label>
+            <div id="reference-remix" class="reference-remix" hidden>
+              <label class="edit-slider" id="reference-speed-row"><span><span data-i18n="reference.tempo">速度</span><output id="reference-speed-text"></output></span><input id="reference-speed" type="range" min="50" max="150" step="5" value="100"></label>
+              <label><span data-i18n="reference.keep">保留</span><select id="reference-chords"><option value="1" data-i18n="reference.keepAll">旋律和和弦</option><option value="0" data-i18n="reference.keepMelody">仅旋律</option></select></label>
+              <label class="switch"><span data-i18n="reference.exact">严格按我的描述生成</span><input id="reference-exact" type="checkbox" role="switch"></label>
+            </div>
           </div>
-        </div>
-        <div id="clips" class="clips" hidden>
-          <div class="source-clip" data-kind="voice">
-            <label><span data-i18n="clips.voice">歌手</span><select id="clip-voice"><option value="" data-i18n="clips.empty">拖入一首歌，或在此选择</option><option value="upload" data-i18n="clips.upload">选择音频文件…</option></select></label>
-            <button type="button" class="quiet glyph clip-clear" hidden data-i18n-attr="title:reference.clear;aria-label:reference.clear">×</button>
-            <p id="clip-voice-why" class="hint" hidden data-i18n="clips.no_singer">参考歌曲已经决定了旋律，不能再指定歌手。</p>
+          <div class="source" data-kind="voice" hidden>
+            <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
+              <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
+              <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
             <label id="clip-words-row" hidden><span data-i18n="clips.words">片段中的歌词</span><textarea id="clip-words" dir="auto" rows="3"></textarea></label>
           </div>
-          <div class="source-clip" data-kind="style">
-            <label><span data-i18n="clips.style">风格</span><select id="clip-style"><option value="" data-i18n="clips.empty">拖入一首歌，或在此选择</option><option value="upload" data-i18n="clips.upload">选择音频文件…</option></select></label>
-            <button type="button" class="quiet glyph clip-clear" hidden data-i18n-attr="title:reference.clear;aria-label:reference.clear">×</button>
-            <div id="clip-style-ways" class="switches" hidden>
+          <div class="source" data-kind="style" hidden>
+            <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
+              <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
+              <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <div id="clip-style-ways" class="switches">
               <label class="switch"><span data-i18n="clips.slot">放入参考位</span><input id="clip-style-slot" type="checkbox" role="switch" checked></label>
               <label class="switch"><span data-i18n="clips.turn">作为上一轮对话</span><input id="clip-style-turn" type="checkbox" role="switch"></label>
             </div>
           </div>
-          <input id="clip-file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aac" hidden>
-          <p id="clip-note" class="hint" role="status"></p>
+          <div id="source-bar">
+            <details class="menu" data-kind="cover"><summary><span data-i18n="reference.label"></span></summary><div class="menu-items">
+              <p data-i18n="source.cover.about">翻唱这首歌：旋律不变，风格由你的描述决定</p>
+              <button type="button" data-source="library" data-i18n="reference.library">从曲库选歌</button>
+              <button type="button" data-source="upload" data-i18n="reference.upload">选择音频文件</button>
+              <button type="button" id="reference-paste" data-i18n="reference.paste">粘贴 ABC</button>
+            </div></details>
+            <details class="menu" data-kind="voice"><summary><span data-i18n="clips.voice"></span></summary><div class="menu-items">
+              <p data-i18n="source.voice.about">用这首歌里的嗓音唱新歌</p>
+              <button type="button" data-source="library" data-i18n="reference.library">从曲库选歌</button>
+              <button type="button" data-source="upload" data-i18n="reference.upload">选择音频文件</button>
+            </div></details>
+            <details class="menu" data-kind="style"><summary><span data-i18n="clips.style"></span></summary><div class="menu-items">
+              <p data-i18n="source.style.about">新歌做成和它相近的风格</p>
+              <button type="button" data-source="library" data-i18n="reference.library">从曲库选歌</button>
+              <button type="button" data-source="upload" data-i18n="reference.upload">选择音频文件</button>
+            </div></details>
+          </div>
+          <input id="source-file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac" hidden>
+          <p id="source-note" class="hint" role="status"></p>
         </div>
-        <div id="write" hidden>
-          <textarea id="write-idea" rows="2" dir="auto" maxlength="2000" data-i18n-attr="placeholder:helper.idea;aria-label:helper.idea"></textarea>
-          <div><p id="write-note" class="hint" role="status"></p><button type="button" id="write-setup" class="quiet" data-i18n="helper.setup" hidden></button><button type="button" id="write-undo" class="quiet" data-i18n="helper.undo" hidden></button><button type="button" id="write-go"></button></div>
+        <div id="simple" class="field"><div class="field-head"><label for="idea" data-i18n="idea.label">歌曲描述</label></div>
+          <textarea id="idea" dir="auto" rows="4" maxlength="2000" data-i18n-attr="placeholder:idea.placeholder"></textarea>
+          <label class="switch" id="idea-voice"><span data-i18n="spin.voice.none">纯音乐</span><input id="idea-instrumental" type="checkbox" role="switch"></label>
+          <p id="idea-note" class="hint" role="status"></p>
         </div>
-        <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
-        <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <div id="writer" hidden>
+          <div class="writer-row"><span data-i18n="writer.label">写词</span><button type="button" id="writer-model" dir="auto" aria-expanded="false" aria-controls="writer-switcher" data-i18n-attr="title:helper.model"></button></div>
+          <div id="writer-switcher" hidden>
+            <div id="writer-models" class="model-list" role="group" data-i18n-attr="aria-label:helper.model"></div>
+            <button id="writer-add" type="button" class="quiet add-model" data-i18n="settings.setup">下载和安装模型</button>
+          </div>
+        </div>
+        <div class="field" data-field="caption"><div class="field-head"><label for="caption" id="caption-label" data-i18n="compose.caption">描述</label>
+            <button type="button" id="caption-undo" class="quiet" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H7"/></svg><span data-i18n="helper.undo">撤销</span></button>
+            <button type="button" id="caption-expand" class="quiet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l7-7M9 5l2 2M12 2v2M11 3h2M13.500 7v2M12.500 8h2M6.500 2.500v2M5.500 3.500h2"/></svg><span data-i18n="words.expand">扩写</span></button></div>
+          <textarea id="caption" dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea>
+          <div id="caption-tags" class="tags"><button type="button" id="caption-more" class="quiet glyph" data-i18n-attr="title:words.again;aria-label:words.again"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7a5 5 0 0 1 9-2l1 1M13 3v3h-3M13 9a5 5 0 0 1-9 2l-1-1M3 13v-3h3"/></svg></button><div id="caption-list"></div></div>
+          <p id="caption-note" class="hint" role="status"></p>
+        </div>
+        <div class="field" data-field="lyrics"><div class="field-head"><label for="lyrics" data-i18n="compose.lyrics">歌词</label>
+            <button type="button" id="lyrics-undo" class="quiet" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H7"/></svg><span data-i18n="helper.undo">撤销</span></button>
+            <button type="button" id="lyrics-help-open" class="quiet" aria-expanded="false" aria-controls="lyrics-help"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.500 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200zM12.500 10.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z"/></svg><span data-i18n="words.write">写歌词</span></button></div>
+          <textarea id="lyrics" dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea>
+          <div id="lyrics-help" hidden>
+            <div class="tags"><div id="lyrics-changes"></div><button type="button" id="lyrics-help-close" class="quiet glyph" data-i18n-attr="title:cover.setup.close;aria-label:cover.setup.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <div class="help-ask"><input id="lyrics-idea" dir="auto" maxlength="2000"><button type="button" id="lyrics-go" class="primary glyph" data-i18n-attr="title:helper.send;aria-label:helper.send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.800 7.500 8 3.300l4.200 4.200"/></svg></button></div>
+          </div>
+          <p id="lyrics-note" class="hint" role="status"></p>
+        </div>
         <div class="fields" id="audio-task-fields" hidden></div>
-        <div class="switches" id="flash-output">
-          <fieldset class="segment" id="yue2-plan" hidden disabled role="radiogroup" aria-label="YuE2 · ABC">
-            <label><input type="radio" name="yue2_cot" value="full" checked><span data-i18n="compose.yue2_full">旋律 + 和弦</span></label>
-            <label><input type="radio" name="yue2_cot" value="melody"><span data-i18n="compose.yue2_melody">仅旋律</span></label>
-            <label><input type="radio" name="yue2_cot" value="off" id="yue2-direct"><span data-i18n="compose.yue2_off">无 ABC</span></label>
-          </fieldset>
-          <div class="segment" id="output-choice" role="radiogroup" data-i18n-attr="aria-label:compose.output">
-            <label><input type="radio" name="output" value="audio" checked><span data-i18n="compose.audio_only">音频</span></label>
-            <label><input type="radio" name="output" value="both"><span data-i18n="compose.score_audio">乐谱 + 音频</span></label>
-            <label><input type="radio" name="output" value="score"><span data-i18n="compose.score_only">乐谱</span></label>
-          </div>
-          <label class="switch" id="think-choice" hidden data-i18n-attr="title:compose.think.title"><span data-i18n="compose.think">思考</span><input type="checkbox" role="switch" name="think" checked disabled></label>
-          <label class="switch" id="streaming-choice"><span data-i18n="compose.streaming">流式</span><input type="checkbox" role="switch" name="streaming" checked></label>
-        </div>
-        <details class="advanced" id="plan-editor">
-          <summary><span id="plan-title" data-i18n="plan.edit">编辑 Plan</span><span id="timing-title" hidden data-i18n="compose.duration"></span></summary>
-          <fieldset id="plan-fields">
-            <div class="switches">
-              <button type="button" id="plan-preview" disabled data-i18n="plan.preview">预览 Plan</button>
-              <button type="button" id="plan-clear" class="quiet" data-i18n="plan.clear">清空 Plan</button>
+        <fieldset id="plan" class="field" data-field="plan" hidden>
+          <div class="field-head"><label for="plan-caption" data-i18n="plan.edit">规划</label>
+            <button type="button" id="plan-again" class="quiet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7a5 5 0 0 1 9-2l1 1M13 3v3h-3M13 9a5 5 0 0 1-9 2l-1-1M3 13v-3h3"/></svg><span data-i18n="plan.again">重新规划</span></button>
+            <button type="button" id="plan-clear" class="quiet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.6 8.500h5.800l.6-8.500"/></svg><span data-i18n="plan.clear">清空规划</span></button></div>
+          <textarea id="plan-caption" name="plan_caption" dir="auto" rows="4" maxlength="2048" data-i18n-attr="placeholder:compose.auto"></textarea>
+          <div id="plan-values"></div>
+          <label class="set-row switch"><span data-i18n="plan.prompt">后续生成也用这段描述替换原提示词</span><input type="checkbox" role="switch" name="plan_caption_prompt"></label>
+        </fieldset>
+        <button type="button" id="options-open" aria-haspopup="dialog"><span data-i18n="options.title">生成设置</span><small id="options-set" dir="auto"></small></button>
+        <dialog id="options" class="settings-window" aria-labelledby="options-title">
+          <div class="section-head"><h2 id="options-title" tabindex="-1" autofocus data-i18n="options.title">生成设置</h2>
+            <button type="button" id="options-reset" class="quiet" data-i18n="sampling.reset">恢复默认</button>
+            <button type="button" id="options-close" class="quiet glyph" data-i18n-attr="title:cover.setup.close;aria-label:cover.setup.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <nav class="settings-nav" role="tablist" aria-orientation="vertical" data-i18n-attr="aria-label:options.title">
+            <button type="button" role="tab" data-options="result" aria-selected="false" aria-controls="options-result"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.500V3.500l7-1.500v9"/><circle cx="4.200" cy="12.500" r="1.800"/><circle cx="11.200" cy="11" r="1.800"/></svg><span data-i18n="options.result">输出</span></button>
+            <button type="button" role="tab" data-options="plan" aria-selected="false" aria-controls="options-plan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h8M6 8h8M6 12h8M2.500 4h.01M2.500 8h.01M2.500 12h.01"/></svg><span data-i18n="options.plan">规划</span></button>
+            <button type="button" role="tab" data-options="sound" aria-selected="false" aria-controls="options-sound"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.500v3M5 4v8M8 2.500v11M11 5v6M14 6.800v2.400"/></svg><span data-i18n="options.sound">音质</span></button>
+            <button type="button" role="tab" data-options="more" aria-selected="false" aria-controls="options-more"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.700h6.200M12.300 4.700H14M2 11.300h1.700M7.800 11.300H14"/><circle cx="10.200" cy="4.700" r="1.900"/><circle cx="5.700" cy="11.300" r="1.900"/></svg><span data-i18n="settings.pane.advanced">高级</span></button>
+          </nav>
+          <div class="settings-body">
+            <div class="settings-pane" id="options-result" role="tabpanel">
+              <h3 data-i18n="options.result">输出</h3>
+              <div class="set-group">
+                <div class="set-row" id="yue2-choice" data-has="yue2_cot" hidden><span data-i18n="compose.score_only">乐谱</span>
+                  <fieldset class="segment" id="yue2-plan" disabled role="radiogroup" aria-label="YuE2 · ABC">
+                    <label><input type="radio" name="yue2_cot" value="full" checked><span data-i18n="compose.yue2_full">旋律 + 和弦</span></label>
+                    <label><input type="radio" name="yue2_cot" value="melody"><span data-i18n="compose.yue2_melody">仅旋律</span></label>
+                    <label><input type="radio" name="yue2_cot" value="off" id="yue2-direct"><span data-i18n="compose.yue2_off">无 ABC</span></label>
+                  </fieldset>
+                </div>
+                <div class="set-row" id="output-choice" data-has="output"><span data-i18n="compose.output">生成内容</span>
+                  <div class="segment" role="radiogroup" data-i18n-attr="aria-label:compose.output">
+                    <label><input type="radio" name="output" value="audio" checked><span data-i18n="compose.audio_only">音频</span></label>
+                    <label><input type="radio" name="output" value="both"><span data-i18n="compose.score_audio">乐谱 + 音频</span></label>
+                    <label><input type="radio" name="output" value="score"><span data-i18n="compose.score_only">乐谱</span></label>
+                  </div>
+                </div>
+                <label class="set-row" data-has="duration"><span data-i18n="compose.duration">目标长度（秒）</span><input name="duration" type="number" min=".08" max="600" step=".01" data-i18n-attr="placeholder:compose.auto"></label>
+                <label class="set-row switch" data-has="streaming" id="streaming-choice"><span data-i18n="compose.play">边生成边播放</span><input type="checkbox" role="switch" name="streaming" checked></label>
+              </div>
             </div>
-            <p class="hint" data-i18n="plan.hint">预览只在曲库保存方案。编辑后点击生成，才会制作歌曲。</p>
-            <label><span data-i18n="meta.caption">描述</span><textarea name="plan_caption" dir="auto" rows="4" maxlength="2048" data-i18n-attr="placeholder:compose.auto"></textarea></label>
-            <label class="switch"><span data-i18n="plan.prompt">后续生成也用这段描述替换原提示词</span><input type="checkbox" role="switch" name="plan_caption_prompt"></label>
-            <label><span data-i18n="meta.language">语言</span><input name="language" pattern="[A-Za-z]{2,3}" maxlength="3" placeholder="zh / en / ko"></label>
-          </fieldset>
-          <div class="fields">
-            <label><span data-i18n="compose.duration">目标长度（秒）</span><input name="duration" type="number" min=".08" max="600" step=".01" data-i18n-attr="placeholder:compose.auto"></label>
-            <label><span data-i18n="compose.max_duration">最大长度（秒）</span><input name="max_duration" type="number" min=".08" max="600" step=".01" data-i18n-attr="placeholder:compose.auto"></label>
-            <label><span data-i18n="compose.bpm">BPM</span><input name="bpm" type="number" min=".08" step="any" max="300" data-i18n-attr="placeholder:compose.auto"></label>
-            <label><span data-i18n="compose.key">调性</span><input name="keyscale" data-i18n-attr="placeholder:compose.key.placeholder"></label>
-            <label><span data-i18n="compose.time">拍号</span><input name="timesignature" data-i18n-attr="placeholder:compose.time.placeholder"></label>
+            <div class="settings-pane" id="options-plan" role="tabpanel">
+              <h3 data-i18n="options.plan">规划</h3>
+              <div class="set-group">
+                <div class="set-row" id="plan-row" data-has="plan"><span><span data-i18n="plan.first">先看规划再生成</span><small id="plan-note" data-i18n="plan.hint">预览只在曲库保存方案。编辑后点击生成，才会制作歌曲。</small></span>
+                  <button type="button" id="plan-preview" disabled data-i18n="plan.preview">预览规划</button></div>
+                <label class="set-row" data-has="bpm"><span data-i18n="compose.bpm">BPM</span><input name="bpm" type="number" min=".08" step="any" max="300" data-i18n-attr="placeholder:compose.auto"></label>
+                <label class="set-row" data-has="keyscale"><span data-i18n="compose.key">调性</span><input name="keyscale" data-i18n-attr="placeholder:compose.auto;title:compose.key.placeholder"></label>
+                <label class="set-row" data-has="timesignature"><span data-i18n="compose.time">拍号</span><input name="timesignature" data-i18n-attr="placeholder:compose.auto;title:compose.time.placeholder"></label>
+                <label class="set-row" data-has="language"><span data-i18n="meta.language">语言</span><input name="language" pattern="[A-Za-z]{2,3}" maxlength="3" title="zh / en / ko" data-i18n-attr="placeholder:compose.auto"></label>
+                <label class="set-row switch" data-has="think" id="think-choice" hidden><span><span data-i18n="compose.think">思考</span><small data-i18n="compose.think.title">关闭后，语言模型只写规划，不生成音乐 token，由 DiT 直接生成整首歌</small></span><input type="checkbox" role="switch" name="think" checked disabled></label>
+              </div>
+            </div>
+            <div class="settings-pane" id="options-sound" role="tabpanel">
+              <h3 data-i18n="options.sound">音质</h3>
+              <div class="set-group">
+                <label class="set-row" data-has="sampler"><span data-i18n="compose.sampler">DiT 求解器</span><select name="sampler"><option value="midpoint">Midpoint</option><option value="ab3">AB3</option><option value="euler16">Euler</option></select></label>
+                <label class="set-row" data-has="steps"><span><span data-i18n="compose.steps">DiT 推理步数</span><small data-i18n="options.steps">步数越多越细，也越慢</small></span><input name="steps" type="number" min="1" max="100" step="1" value="16" required></label>
+                <label class="set-row" data-has="cfg_scale"><span><span data-i18n="compose.cfg">DiT 引导强度</span><small data-i18n="options.cfg">1 为关闭；越高越贴近描述</small></span><input name="cfg_scale" type="number" min="1" max="20" step="0.1" value="1" required></label>
+                <label class="set-row" data-has="redo"><span><span data-i18n="compose.redo">重算末段</span><small data-i18n="options.redo">在接缝处重新计算多长</small></span><select name="redo">
+                  <option value="16" data-i18n="compose.frames" data-i18n-values='{"n":16}'>16 帧</option>
+                  <option value="32" data-i18n="compose.frames" data-i18n-values='{"n":32}'>32 帧</option>
+                  <option value="12" data-i18n="compose.frames" data-i18n-values='{"n":12}'>12 帧</option></select></label>
+                <label class="set-row switch" data-has="hissyfilter" hidden><span><bdi>Hissyfilter</bdi><small data-i18n="compose.hissyfilter.title"></small></span><input type="checkbox" role="switch" name="hissyfilter" value="1" disabled></label>
+              </div>
+            </div>
+            <div class="settings-pane" id="options-more" role="tabpanel">
+              <h3 data-i18n="settings.pane.advanced">高级</h3>
+              <div class="set-group">
+                <label class="set-row" data-has="seed"><span data-i18n="compose.seed">Seed（-1 为随机）</span><input name="seed" type="number" min="-1" value="-1"></label>
+                <label class="set-row" data-has="concurrency"><span data-i18n="compose.concurrency">并发</span><input name="concurrency" type="number" min="1" max="4" step="1" value="1"></label>
+                <label class="set-row" data-has="max_duration"><span data-i18n="compose.max_duration">最大长度（秒）</span><input name="max_duration" type="number" min=".08" max="600" step=".01" data-i18n-attr="placeholder:compose.auto"></label>
+                <label class="set-row" data-has="score_batch"><span><span data-i18n="compose.score_batch">乐谱刷新</span><small data-i18n="options.score_batch">写乐谱时每隔多久重画一次</small></span><select name="score_batch">
+                  <option value="4" data-i18n="compose.bars" data-i18n-values='{"n":4}'>4 小节</option>
+                  <option value="8" data-i18n="compose.bars" data-i18n-values='{"n":8}'>8 小节</option></select></label>
+              </div>
+              <fieldset id="flash-sampling" data-has="sampling">
+                <h4 data-i18n="sampling.title">语言模型采样</h4>
+                <table class="sampling"><thead><tr><th></th><th data-i18n="sampling.temperature"></th><th data-i18n="sampling.top_k"></th><th data-i18n="sampling.top_p"></th><th data-i18n="sampling.penalty"></th><th data-i18n="sampling.window"></th></tr></thead><tbody>
+                  <tr><th scope="row" data-i18n="sampling.plan"></th><td><input name="sampling.plan.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.plan.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.plan.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.plan.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.plan.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
+                  <tr><th scope="row" data-i18n="sampling.score"></th><td><input name="sampling.abc.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.abc.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.abc.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.abc.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.abc.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
+                  <tr><th scope="row" data-i18n="sampling.music"></th><td><input name="sampling.music.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.music.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.music.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.music.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.music.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
+                </tbody></table>
+                <p class="hint" data-i18n="sampling.hint"></p>
+              </fieldset>
+            </div>
           </div>
-        </details>
-        <details class="advanced" id="compose-more"><summary data-i18n="compose.settings">高级设置</summary>
-        <div class="fields">
-          <label><span data-i18n="compose.seed">Seed（-1 为随机）</span><input name="seed" type="number" min="-1" value="-1"></label>
-          <label><span data-i18n="compose.concurrency">并发</span><input name="concurrency" type="number" min="1" max="4" step="1" value="1"></label>
-        </div>
-        <fieldset id="flash-sampling">
-        <p class="group" data-i18n="compose.advanced">采样与接缝</p><div class="fields">
-          <label><span data-i18n="compose.sampler">DiT 求解器</span><select name="sampler"><option value="midpoint">Midpoint</option><option value="ab3">AB3</option><option value="euler16">Euler</option></select></label>
-          <label><span data-i18n="compose.steps">DiT 推理步数</span><input name="steps" type="number" min="1" max="100" step="1" value="16" required></label>
-          <label><span data-i18n="compose.cfg">DiT 引导强度</span><input name="cfg_scale" type="number" min="1" max="20" step="0.1" value="1" required></label>
-          <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" name="hissyfilter" value="1" disabled></label>
-          <label><span data-i18n="compose.redo">重算末段</span><select name="redo">
-            <option value="16" data-i18n="compose.frames" data-i18n-values='{"n":16}'>16 帧</option>
-            <option value="32" data-i18n="compose.frames" data-i18n-values='{"n":32}'>32 帧</option>
-            <option value="12" data-i18n="compose.frames" data-i18n-values='{"n":12}'>12 帧</option></select></label>
-          <label><span data-i18n="compose.score_batch">乐谱刷新</span><select name="score_batch">
-            <option value="4" data-i18n="compose.bars" data-i18n-values='{"n":4}'>4 小节</option>
-            <option value="8" data-i18n="compose.bars" data-i18n-values='{"n":8}'>8 小节</option></select></label>
-        </div>
-        <p class="group"><span data-i18n="sampling.title">语言模型采样</span> <button type="button" id="sampling-reset" class="quiet" data-i18n="sampling.reset">恢复默认</button></p>
-        <table class="sampling"><thead><tr><th></th><th data-i18n="sampling.temperature"></th><th data-i18n="sampling.top_k"></th><th data-i18n="sampling.top_p"></th><th data-i18n="sampling.penalty"></th><th data-i18n="sampling.window"></th></tr></thead><tbody>
-            <tr><th scope="row" data-i18n="sampling.plan"></th><td><input name="sampling.plan.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.plan.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.plan.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.plan.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.plan.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
-            <tr><th scope="row" data-i18n="sampling.score"></th><td><input name="sampling.abc.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.abc.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.abc.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.abc.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.abc.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
-            <tr><th scope="row" data-i18n="sampling.music"></th><td><input name="sampling.music.temperature" type="number" min="0.05" max="2" step="0.05" required data-i18n-attr="aria-label:sampling.temperature"></td><td><input name="sampling.music.top_k" type="number" min="1" max="1000" step="1" required data-i18n-attr="aria-label:sampling.top_k"></td><td><input name="sampling.music.top_p" type="number" min="0.01" max="1" step="0.01" required data-i18n-attr="aria-label:sampling.top_p"></td><td><input name="sampling.music.penalty" type="number" min="1" max="2" step="0.001" required data-i18n-attr="aria-label:sampling.penalty"></td><td><input name="sampling.music.window" type="number" min="0" max="100" step="1" required data-i18n-attr="aria-label:sampling.window"></td></tr>
-        </tbody></table>
-        <p class="hint" data-i18n="sampling.hint"></p></fieldset></details>
+        </dialog>
         <div class="actions">
           <p id="notice" role="status"></p>
           <button class="primary" type="submit" id="generate" disabled data-i18n="compose.generate">生成</button>
@@ -514,7 +579,7 @@
     <input id="song-picker-query" type="search" dir="auto" data-i18n-attr="placeholder:history.search;aria-label:history.search">
     <ul id="song-picker-list"></ul>
   </dialog>
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
+  <dialog id="settings-dialog" class="settings-window" aria-labelledby="settings-title">
     <div class="section-head">
       <h2 id="settings-title" tabindex="-1" autofocus data-i18n="settings.title">设置</h2>
       <button type="button" id="settings-close" class="quiet glyph" aria-label="关闭" data-i18n-attr="aria-label:cover.setup.close">×</button>

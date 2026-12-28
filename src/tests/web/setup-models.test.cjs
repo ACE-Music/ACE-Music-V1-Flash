@@ -377,12 +377,41 @@ test('Setup installs picture models with their engine, and they never start the 
   assert.equal(page.$('begin').disabled, true);
 });
 
+test('Setup installs writing models with their engine beside the music model', () => {
+  const page = setup();
+  const model = { title: 'Qwen3.5', variant: '9B', name: 'Qwen3.5 9B', license: 'Apache-2.0', page: 'https://huggingface.co/x', recommended: true, size: 5.6e9 };
+  page.onboarding.writers = { pin: 'b1', supported: true, needs_system: null, models: { 'qwen3.5-9b': model } };
+  const [[id, shown]] = vm.runInContext("besideCards('writers')", page);
+  assert.deepEqual([id, shown.label, shown.backend, shown.beside], ['qwen3.5-9b', 'Qwen3.5 9B', 'llama.cpp', 'writers']);
+  assert.deepEqual([...page.usesOf(shown)], ['words']);
+  vm.runInContext("modelNames['qwen3.5-9b'] = 'Qwen3.5 9B · llama.cpp'", page);
+  page.inspection.writers = [];
+  page.$('qwen3.5-9b').checked = true;
+  page.showModels();
+  const rows = page.$('models-status').rows;
+  assert.equal(rows['llama.cpp · b1'], 'models.pending_engine');
+  assert.equal(rows['Qwen3.5 9B · llama.cpp'], 'models.pending_weights');
+  assert.equal(page.$('begin').disabled, true);
+  assert.deepEqual([...vm.runInContext('downloadRequest().writers', page)], ['qwen3.5-9b']);
+  assert.deepEqual([...vm.runInContext('playableModels()', page)], ['flash'], 'it is no model to start with');
+  page.inspection.writers = ['qwen3.5-9b'];
+  page.inspection.writer_engine_ready = true;
+  page.showModels();
+  assert.equal(page.$('begin').disabled, false);
+  Object.assign(page.onboarding.writers, { supported: false, needs_system: 'macOS 13' });
+  page.t = (key, values) => values?.system ? key + ' ' + values.system : key;
+  assert.equal(page.besideProblem('writers'), 'models.llama.system macOS 13');
+  page.onboarding.writers.needs_system = null;
+  assert.equal(page.besideProblem('writers'), 'models.llama.unsupported');
+  assert.equal(page.besideProblem(undefined), '');
+});
+
 test('sd.cpp models share the library, its filters and its search with audio.cpp', () => {
   const page = setup();
   const card = { family: 'flux2-klein', title: 'FLUX.2 klein 4B', variant: 'Q4', name: 'FLUX.2 klein 4B · Q4', tags: ['photo', 'art'],
     steps: 4, size: 5e9, license: 'Apache-2.0', ranking: { source: 'huggingface', likes: 16000, released: '2026-01-14', commercial: 'yes' } };
   page.onboarding.pictures = { pin: 'master-1', supported: true, models: { 'flux2-klein': card } };
-  const [[id, shown]] = vm.runInContext('pictureCards()', page);
+  const [[id, shown]] = vm.runInContext("besideCards('pictures')", page);
   assert.deepEqual([id, shown.label, shown.backend], ['flux2-klein', 'FLUX.2 klein 4B Q4', 'sd.cpp']);
   assert.deepEqual([...page.usesOf(shown)], ['artwork']);
   assert.deepEqual([...page.usesOf({ ...shown, video: { width: 832, height: 480, seconds: 5 } })], ['clip'], 'video models have a use of their own');

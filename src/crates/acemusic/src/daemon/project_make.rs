@@ -876,6 +876,7 @@ fn sound(app: &App, id: &str, request: &Value, output: &Path) -> Result<Option<V
             options[theirs] = request[ours].clone();
         }
     }
+    app.writer.make_way();
     let done = app.engine().call(
         "speak",
         json!({"job": id, "recipe": plan["recipe"], "server": plan["server"], "text": request["text"],

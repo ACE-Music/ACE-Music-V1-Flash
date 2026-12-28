@@ -402,7 +402,7 @@ const modelNames = {
   'flash-q4': 'Flash GGUF · Q4', 'flash-q8': 'Flash GGUF · Q8', 'flash-f16': 'Flash GGUF · F16',
   supertonic: 'Supertonic 3', 'moss-sfx': 'MOSS SoundEffect v2',
 };
-// One list for every audio.cpp and sd.cpp family, found by what it is for, what it can do and how it
+// One list for every family that audio.cpp, sd.cpp and llama.cpp run, found by what it is for, what it can do and how it
 // is licensed, and sorted by our picks, popularity, release date or size.
 const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'pocket_tts', 'qwen3_tts', 'kokoro_tts',
   'moss_soundeffect', 'stable_audio', 'htdemucs', 'bs_roformer', 'mel_band_roformer', 'htdemucs_6stems', 'deformer',
@@ -411,7 +411,7 @@ const featured = ['ace_music', 'ace_step', 'yue2', 'heartmula', 'supertonic', 'p
 // singing synthesis and lyrics transcription. None of them starts the service.
 const studioKinds = ['sep', 'midi', 'svc', 'svs', 'asr'];
 const USE_COLORS = {
-  music: '#ff5c8a', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
+  music: '#ff5c8a', words: '#facc15', speech: '#4d8dff', sfx: '#ffb84d', stems: '#2fd2a2', midi: '#a78bfa', voice: '#ff7a45',
   sing: '#f472b6', asr: '#38bdf8', restore: '#84cc16', chat: '#22d3ee', analysis: '#94a3b8', artwork: '#c084fc', clip: '#fb7185', video: '#e879f9',
   other: '#71717a',
 };
@@ -424,7 +424,7 @@ const SIZES = [['s', '< 1 GB', 0, 2 ** 30], ['m', '1–4 GB', 2 ** 30, 4 * 2 ** 
 const LICENSES = { yes: 'ok', conditional: 'conditional', no: 'nc' };
 const STATUSES = ['supported', 'experimental', 'community', 'testing'];
 // What the web page's "add a model" links ask for, as a filter.
-const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', picture: 'artwork', clip: 'clip' };
+const TASK_USES = { music: 'music', tts: 'speech', sfx: 'sfx', sep: 'stems', picture: 'artwork', clip: 'clip', write: 'words' };
 const ANALYSIS = ['classify', 'diar', 'speaker', 'vad', 'wake_word', 'turn'];
 let implicitFlash = false;
 let families = [];
@@ -438,26 +438,32 @@ function audioSelections() {
   return Object.keys(onboarding.audio_models || {}).filter(id => $(id)?.checked);
 }
 
-// Picture models draw artwork beside whatever makes the music; they never start the service.
-function pictureSelections() {
-  return Object.keys(onboarding.pictures?.models || {}).filter(id => $(id)?.checked);
-}
+// What sd.cpp draws and llama.cpp writes stands beside whatever makes the music; neither starts
+// the service. Each has its cards, its selection and its downloads under the same name.
+const BESIDE = {
+  pictures: { kind: 'picture', engine: 'sd.cpp', ready: 'picture_engine_ready', system: 'models.sd.system', unsupported: 'models.sd.unsupported' },
+  writers: { kind: 'text', engine: 'llama.cpp', ready: 'writer_engine_ready', system: 'models.llama.system', unsupported: 'models.llama.unsupported' },
+};
+const besideModels = name => onboarding[name]?.models || {};
+const besideSelections = name => Object.keys(besideModels(name)).filter(id => $(id)?.checked);
+const besideSelected = () => Object.keys(BESIDE).flatMap(besideSelections);
 
-// sd.cpp's models in the shape of audio.cpp's cards: one library shows both.
-function pictureCards() {
-  return Object.entries(onboarding.pictures?.models || {}).map(([id, card]) => [id, {
-    ...card, kind: 'picture', label: `${card.title} ${card.variant}`, format: card.variant, backend: 'sd.cpp',
+// Their models in the shape of audio.cpp's cards: one library shows all.
+function besideCards(name) {
+  const { kind, engine } = BESIDE[name];
+  return Object.entries(besideModels(name)).map(([id, card]) => [id, {
+    ...card, kind, beside: name, label: `${card.title} ${card.variant}`, format: card.variant, backend: engine,
   }]);
 }
 
-const downloaded = id => Boolean(inspection?.audiocpp?.includes(id) || inspection?.pictures?.includes(id));
+const downloaded = id => ['audiocpp', ...Object.keys(BESIDE)].some(name => inspection?.[name]?.includes(id));
 
 // A model that makes songs is in the folder. Making them online is offered only without one:
 // pressing it would take somebody away from the model they have, to one that asks for a key.
 const makesSongsHere = () => Boolean(inspection && (inspection.yue2 || inspection.step10 || inspection.step15.length
   || inspection.audiocpp?.some(id => onboarding.audio_models?.[id]?.kind === 'music')
   || (inspection.dit && inspection.decoder && (mlx() ? inspection.mlx_bits && inspection.drafter : inspection.precisions.length))));
-const nothingChosen = () => !playableModels().length && !audioSelections().length && !pictureSelections().length;
+const nothingChosen = () => !playableModels().length && !audioSelections().length && !besideSelected().length;
 
 function playableModels() {
   return [
@@ -479,13 +485,14 @@ function languageCodes(card) {
   }))];
 }
 
-// Families that sd.cpp runs: pictures and video clips.
-const drawsPictures = family => family.uses.some(use => use === 'artwork' || use === 'clip');
+// The entry of BESIDE that runs a family, if one does.
+const besideOf = family => family.variants[0][1].beside;
 
 // What a family is for. The package kind decides the Studio tools; the family's declared
 // tasks and capabilities decide the rest.
 function usesOf(card) {
   if (card.kind === 'picture') return [card.video ? 'clip' : 'artwork'];
+  if (card.kind === 'text') return ['words'];
   const tasks = new Set(card.tasks || []);
   const caps = card.capabilities || {};
   if (card.kind === 'other' && tasks.has('sfx') && !tasks.has('music')) return ['video'];
@@ -512,9 +519,10 @@ function capabilitiesOf(card) {
 
 // Hugging Face likes and GitHub stars are on different scales: rank each within its site.
 function rankPopularity(list) {
-  // Image models collect far more likes than audio models, so they are ranked among themselves.
-  const scale = f => f.ranking?.likes == null ? null : drawsPictures(f) ? 'pictures' : f.ranking.source;
-  for (const site of ['huggingface', 'github', 'pictures']) {
+  // Image and language models collect far more likes than audio models, so each kind is ranked
+  // among itself.
+  const scale = f => f.ranking?.likes == null ? null : besideOf(f) || f.ranking.source;
+  for (const site of ['huggingface', 'github', ...Object.keys(BESIDE)]) {
     const ranked = list.filter(f => scale(f) === site).sort((a, b) => a.ranking.likes - b.ranking.likes);
     ranked.forEach((family, index) => { family.hot = (index + 1) / ranked.length; });
   }
@@ -668,15 +676,19 @@ function filterCatalog() {
   shown.slice(24).forEach(family => family.tile.refresh());
   $('catalog-count').textContent = t('models.count', { shown: shown.length, total: families.length });
   $('catalog-empty').hidden = shown.length > 0;
-  // Said where picture models are being looked at, not to everyone who picks a voice.
-  const pictures = onboarding.pictures;
-  $('sd-unsupported').hidden = !pictures || pictures.supported || !shown.some(drawsPictures)
-    || shown.some(family => !drawsPictures(family));
-  if (pictures && !pictures.supported) $('sd-unsupported').textContent = pictureProblem();
+  // Said where these models are being looked at, not to everyone who picks a voice.
+  const kinds = new Set(shown.map(besideOf));
+  const problem = kinds.size === 1 && besideProblem([...kinds][0]);
+  $('beside-unsupported').hidden = !problem;
+  $('beside-unsupported').textContent = problem || '';
 }
 
-const pictureProblem = () => onboarding.pictures.needs_system
-  ? t('models.sd.system', { system: onboarding.pictures.needs_system }) : t('models.sd.unsupported');
+// Why this computer runs none of these models, or nothing.
+function besideProblem(name) {
+  if (!name || onboarding[name].supported) return '';
+  const system = onboarding[name].needs_system;
+  return system ? t(BESIDE[name].system, { system }) : t(BESIDE[name].unsupported);
+}
 
 function placeSortThumb() {
   const sort = $('catalog-sort');
@@ -703,13 +715,10 @@ function familyCard(family, active) {
   const { variants } = family;
   const tile = element('div', 'package-tile');
   tile.style.setProperty('--tone', USE_COLORS[family.uses[0]]);
-  const picture = drawsPictures(family);
-  const absent = picture && !onboarding.pictures.supported;
-  tile.classList.toggle('absent', absent);
+  const beside = besideOf(family);
   const label = element('label');
   const check = element('input');
   check.type = 'checkbox';
-  check.disabled = absent;
   const head = element('span', 'tile-head');
   const mark = element('span', 'tile-mark', (family.title.match(/[\p{L}\p{N}]/u) || ['?'])[0]);
   mark.setAttribute('aria-hidden', 'true');
@@ -732,13 +741,13 @@ function familyCard(family, active) {
     if (card.recommended) return 2;
     return id.includes('q8_0') ? 3 : 4;
   };
-  // A picture family lists its sizes from the default up.
-  if (!picture) variants.sort((a, b) => rank(a) - rank(b));
+  // Beside the music models only the recommended size comes before the others.
+  variants.sort(beside ? ([, a], [, b]) => Number(b.recommended) - Number(a.recommended) : (a, b) => rank(a) - rank(b));
   const first = variants[0][1];
   for (const [id, card] of variants) {
     const variant = card.label.replace(first.title, '').trim() || card.format.toUpperCase();
     menu.append(new Option(variant, id));
-    modelNames[id] = card.label + (picture ? ' · sd.cpp' : ' · audio.cpp');
+    modelNames[id] = `${card.label} · ${beside ? BESIDE[beside].engine : 'audio.cpp'}`;
   }
   let picked = false;
   function updatePackage() {
@@ -752,8 +761,12 @@ function familyCard(family, active) {
       if (here) menu.value = here[0];
     }
     const card = variants.find(([id]) => id === menu.value)[1];
-    description.textContent = picture ? pictureDescription(family.description, language) : family.description;
-    if (absent) tile.title = pictureProblem();
+    description.textContent = pictureDescription(family.description, language);
+    const absent = besideProblem(beside) || (card.memory ? t('models.memory', { needed: Math.ceil(gib(card.size)), memory: Math.round(gib(card.memory)) }) : '');
+    check.disabled = Boolean(absent);
+    if (absent && check.checked) check.checked = false;
+    tile.classList.toggle('absent', Boolean(absent));
+    tile.title = absent;
     check.id = menu.value;
     check.setAttribute('aria-label', family.title);
     menu.setAttribute('aria-label', family.title + ' · ' + t('step.models'));
@@ -787,7 +800,7 @@ function familyCard(family, active) {
       ranking.likes != null && element('span', '', (ranking.source === 'github' ? '★ ' : '♥ ') + compact(ranking.likes)),
       ranking.released && element('span', '', t('models.released', { date: month(ranking.released) })),
       card.size && element('span', '', amount(card.size)),
-      element('span', 'backend', card.download_only ? '' : picture ? card.backend : card.backend.toUpperCase()),
+      element('span', 'backend', card.download_only ? '' : beside ? card.backend : card.backend.toUpperCase()),
     ].filter(Boolean));
     tile.classList.toggle('chosen', check.checked);
   }
@@ -820,7 +833,7 @@ function setupAudioCards(saved, explicit) {
   if (active) $('flash').checked = false;
   $('startup-model').replaceChildren();
   const groups = new Map();
-  for (const [id, card] of [...Object.entries(catalog), ...pictureCards()]) {
+  for (const [id, card] of [...Object.entries(catalog), ...Object.keys(BESIDE).flatMap(besideCards)]) {
     if (!card.family) continue;
     if (!groups.has(card.family)) groups.set(card.family, []);
     groups.get(card.family).push([id, card]);
@@ -832,11 +845,11 @@ function setupAudioCards(saved, explicit) {
       name, variants, title: card.title, description: card.description || '', status: card.status,
       ranking: card.ranking, uses: usesOf(card), caps: capabilitiesOf(card),
       langs: languageCodes(card), size: Math.min(...variants.map(([, c]) => c.size || Infinity)),
-      featured: featured.includes(name) ? featured.indexOf(name) : card.kind === 'picture' && card.recommended ? 99 : 100,
+      featured: featured.includes(name) ? featured.indexOf(name) : card.beside && card.recommended ? 99 : 100,
     };
-    // New: added to audio.cpp, or released for pictures, within a month of when the rankings were fetched.
-    const fetched = card.kind === 'picture' ? onboarding.pictures.fetched : onboarding.rankings_date;
-    const since = card.kind === 'picture' ? card.ranking.released : card.ranking?.added;
+    // New: added to audio.cpp, or released for the others, within a month of when the rankings were fetched.
+    const fetched = card.beside ? onboarding[card.beside].fetched : onboarding.rankings_date;
+    const since = card.beside ? card.ranking.released : card.ranking?.added;
     family.fresh = Boolean(fetched && since && (new Date(fetched) - new Date(since)) / 864e5 <= 30);
     families.push(family);
     return family;
@@ -856,8 +869,8 @@ function setupAudioCards(saved, explicit) {
 function catalogText() {
   for (const family of families) {
     family.text = [family.name, family.title, family.description, ...family.variants.flatMap(([id, c]) => [id, c.package, c.label, c.repo, c.license]),
-      drawsPictures(family) ? 'sd.cpp stable-diffusion.cpp' : 'audio.cpp',
-      drawsPictures(family) && language === 'de' ? pictureDescription(family.description, language) : '',
+      { pictures: 'sd.cpp stable-diffusion.cpp', writers: 'llama.cpp' }[besideOf(family)] || 'audio.cpp',
+      pictureDescription(family.description, language),
       ...family.uses.map(use => t('models.use.' + use)), ...family.caps.map(cap => t('models.cap.' + cap)),
       ...family.langs.map(languageName)].join(' ').toLowerCase();
   }
@@ -872,20 +885,22 @@ function refreshStartup(preferred) {
   if (!onboarding.audio_models) return;
   const selected = playableModels();
   const list = $('startup-model');
-  // A model that only draws or separates is no choice here, and keeps the one that was made.
+  // A model that only draws, writes or separates is no choice here, and keeps the one that was made.
   const current = selected.includes(preferred) ? preferred : list.value;
   list.replaceChildren(...selected.map(id => new Option(modelNames[id], id)));
   if (selected.includes(current)) list.value = current;
   $('startup-row').hidden = selected.length < 2;
   const audio = audioSelections();
-  const drawing = pictureSelections();
-  const added = [...audio, ...drawing];
+  const added = [...audio, ...besideSelected()];
   const licenses = $('package-licenses');
   licenses.hidden = !added.length;
   if (added.length) {
     $('package-links').replaceChildren(
       ...(audio.length ? modelLicenses.audio(audio.map(id => onboarding.audio_models[id])) : []),
-      ...(drawing.length ? modelLicenses.pictures(drawing.map(id => onboarding.pictures.models[id])) : []));
+      ...Object.keys(BESIDE).flatMap(name => {
+        const cards = besideSelections(name).map(id => besideModels(name)[id]);
+        return cards.length ? modelLicenses.beside(name, cards) : [];
+      }));
   }
   const summary = $('selected-models');
   summary.replaceChildren();
@@ -942,20 +957,21 @@ function showModels(preferred) {
     const installed = inspection?.audiocpp?.includes(id);
     extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
   }
-  const drawing = pictureSelections();
-  if (drawing.length) {
-    const engine = inspection?.picture_engine_ready;
-    extras.push([`sd.cpp · ${onboarding.pictures.version || onboarding.pictures.pin}`, engine, engine, 'models.pending_engine']);
-  }
-  for (const id of drawing) {
-    const installed = inspection?.pictures?.includes(id);
-    extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
+  for (const [name, { engine, ready }] of Object.entries(BESIDE)) {
+    const chosen = besideSelections(name);
+    if (!chosen.length) continue;
+    const there = inspection?.[ready];
+    extras.push([`${engine} · ${onboarding[name].version || onboarding[name].pin}`, there, there, 'models.pending_engine']);
+    for (const id of chosen) {
+      const installed = inspection?.[name]?.includes(id);
+      extras.push([modelNames[id], installed, installed, 'models.pending_weights']);
+    }
   }
   const flashReady = !flash || (lm && (!mlx() || inspection.drafter)
     && inspection.dit && inspection.decoder);
   const filesFound = flashReady && extras.every(([, present]) => present);
   const ready = playableModels().length > 0 && filesFound && extras.every(([, , usable]) => usable);
-  $('third-party').hidden = !audio.length && !drawing.length && !sheet && !encoder && !step.step_lm && !step10 && !native;
+  $('third-party').hidden = !audio.length && !besideSelected().length && !sheet && !encoder && !step.step_lm && !step10 && !native;
   // Show each license only once, including dependencies of the selected recipe.
   $('weight-licenses').hidden = !flash && !sheet && !encoder && !step.step_lm && !step10 && !native
     && !audio.some(id => id.startsWith('flash-') || id === 'supertonic' || id === 'moss-sfx');
@@ -1014,7 +1030,7 @@ function showModels(preferred) {
   }
   // Name what is missing: the rows that say so stand below the whole library.
   const missing = [...(flashReady ? [] : ['ACE Music V1 Flash']),
-    ...extras.filter(([name, present]) => !present && !/^(audio|sd)\.cpp · /.test(name)).map(([name]) => name.replace(/ · (audio|sd)\.cpp$/, ''))];
+    ...extras.filter(([name, present]) => !present && !/^(audio|sd|llama)\.cpp · /.test(name)).map(([name]) => name.replace(/ · (audio|sd|llama)\.cpp$/, ''))];
   const engine = extras.some(([name, present]) => !present && name.startsWith('audio.cpp · '));
   if (inspection && missing.length) {
     const names = missing.slice(0, 3).join(t('separator')) + (missing.length > 3 ? ` +${missing.length - 3}` : '');
@@ -1076,7 +1092,7 @@ let failure = null;         // why the last download ended, shown until somethin
 function addonsOnly() {
   if (!$('flash').checked) return true;
   if (!inspection || inspection.path !== $('models').value.trim()) return false;
-  if (!audioSelections().length && !pictureSelections().length && !$('sheetsage2').checked && !$('audio-encoder').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
+  if (!audioSelections().length && !besideSelected().length && !$('sheetsage2').checked && !$('audio-encoder').checked && !$('step15').checked && !$('step10').checked && !$('yue2').checked) return false;
   if (!(inspection.dit && inspection.decoder)) return false;
   if (mlx()) return inspection.drafter && Boolean(inspection.mlx_bits);
   return onboarding.recommended ? inspection.precisions.includes(formChoices().precision) : inspection.precisions.length > 0;
@@ -1085,7 +1101,8 @@ function addonsOnly() {
 const downloadRequest = () => ({
   addons_only: addonsOnly(),
   audiocpp: audioSelections(),
-  pictures: pictureSelections(),
+  pictures: besideSelections('pictures'),
+  writers: besideSelections('writers'),
   path: $('models').value.trim(),
   precision: mlx() ? (mlxBits() === 16 ? 'bf16' : `int${mlxBits()}`) : onboarding.recommended ? formChoices().precision : null,
   yue2: $('yue2').checked,
@@ -1143,7 +1160,7 @@ function showOffer(error = failure) {
   $('download-size').textContent = !offer.unknown_size && offer.remaining_bytes ? amount(offer.remaining_bytes) : '';
   showNextAction();
   const folders = (offer.folders || []).map(id => onboarding.audio_models?.[id]?.label || modelNames[id] || id).join(t('separator'));
-  if (offer.folders?.some(name => ['audio.cpp', 'sd.cpp'].includes(name))) {
+  if (offer.folders?.some(name => ['audio.cpp', 'sd.cpp', 'llama.cpp'].includes(name))) {
     // An engine is installed separately from the user's weights folder.
     $('download-text').textContent = t('download.selection') + ' · ' + folders;
     return;
@@ -1218,7 +1235,7 @@ async function followDownload() {
   const { progress } = status;
   if (status.running) {
     $('download-bar').style.width = `${progress.bytes ? (100 * progress.bytes_done) / progress.bytes : 0}%`;
-    const phase = ['audio.cpp', 'sd.cpp'].find(name => progress.file?.startsWith(name + ' · ')) || t('step.models');
+    const phase = ['audio.cpp', 'sd.cpp', 'llama.cpp'].find(name => progress.file?.startsWith(name + ' · ')) || t('step.models');
     $('download-message').textContent = $('begin-hint').textContent = status.installing || phase + ' · ' + downloadMessage(progress);
     setTimeout(() => followDownload().catch((error) => { showDownloading(false); showOffer(error); }), 500);
     return;
@@ -1287,8 +1304,8 @@ $('components').addEventListener('change', ({ target }) => {
   if (target.id === 'startup-model' || target.id.startsWith('catalog-')) return;
   // On first install, picking speech alone should not download Flash as well.
   if (implicitFlash && target.checked && onboarding.audio_models?.[target.id]) $('flash').checked = false;
-  // A picture model says nothing about which music model is wanted.
-  if (!onboarding.pictures?.models[target.id]) implicitFlash = false;
+  // A model that draws or writes says nothing about which music model is wanted.
+  if (!Object.keys(BESIDE).some(name => besideModels(name)[target.id])) implicitFlash = false;
   if (nothingChosen()) {
     showModels();
     ++asked;

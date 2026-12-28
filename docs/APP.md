@@ -10,6 +10,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The first start of the desktop app](#the-first-start-of-the-desktop-app)
 - [The screen](#the-screen)
 - [Make a song](#make-a-song)
+- [Write lyrics and descriptions](#write-lyrics-and-descriptions)
 - [Spin: new songs one after another](#spin-new-songs-one-after-another)
 - [Start from an example](#start-from-an-example)
 - [Listen and download](#listen-and-download)
@@ -94,26 +95,73 @@ Describe a song, add lyrics if you have them, and Flash writes and sings it.
 2. In **Lyrics**, write the words. Put section tags such as `[Verse]` and `[Chorus]` on their own lines. Leave it empty for an instrumental.
 3. Press **Generate**.
 
-To set the tempo before generating, choose **Score + audio** in Flash. Open **Edit plan** and click **Preview plan**. Review the key and length, change **BPM** and click **Generate**.
+To look at the plan first, open **Generation settings** in Flash and choose **Score + audio** under **Output**. Under **Plan**, click **Preview plan**. The plan appears below the lyrics: check the key and length, change **BPM** and click **Generate**.
 
-The song appears in the library and becomes the current song. The model first writes a plan (tempo, key, metre, length, language), shown at the top of **Current song**, and then the music. With **Streaming** on, the player can start as soon as the first audio is ready, while the rest is still being written.
+The song appears in the library and becomes the current song. The model first writes a plan (tempo, key, metre, length, language), shown at the top of **Current song**, and then the music. With **Play while generating** on, the player can start as soon as the first audio is ready, while the rest is still being written.
 
 | Under the lyrics | Meaning |
 | --- | --- |
-| **Audio** / **Score + audio** / **Score** | What to make. **Score + audio** writes a musical score first and then music that follows it; **Score** writes only the score. |
-| **Streaming** | On: hear the song while it is made. Off: the audio is rendered once at the end. |
+| **Generation settings** | Everything else the model can be told. The line names what you have changed. |
 | **−** 1 **+** | How many songs to make from this description, each with another seed |
 
-**Advanced settings** holds the rest. Empty fields are decided by the model.
+**Generation settings** opens a window with what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
 
-| Advanced setting | Meaning |
+<p align="center"><img src="images/app-options.jpg" width="760" alt="The generation settings, with what to generate, the target length and playing while generating"></p>
+
+| Group | Setting | Meaning |
+| --- | --- | --- |
+| **Output** | **Audio** / **Score + audio** / **Score** | **Score + audio** writes a musical score first and then music that follows it; **Score** writes only the score. YuE2 chooses here whether its score has chords. |
+| | **Target length (s)** | Seconds, up to 600 |
+| | **Play while generating** | On: hear the song while it is made. Off: the audio is rendered once at the end. |
+| **Plan** | **Preview plan** | Writes the plan alone. Edit it below the lyrics, then generate. |
+| | **BPM**, **Key**, **Time signature**, **Language** | Fix the tempo, the key (`A minor`), the metre (`4/4`) or the language (`en`) |
+| | **Thinking** | ACE-Step 1.5 only. Off: the language model writes only the plan. |
+| **Sound** | **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
+| **Advanced** | **Seed (-1 for random)** | −1 draws a random one. The same seed with the same settings gives the same song. |
+| | **Concurrency (songs at once)** | How many songs may be generated at once, 1 to 4 |
+| | **Maximum length (s)** | The song is ended there at the latest |
+| | **Musical score refresh** | How often the score is drawn again while it is written |
+| | **Language-model sampling** | Temperature, top-k, top-p and repetition penalty for the plan, the score and the music |
+
+Models for speech and sound effects have their voice, tone and speed in the form, and the rest in the same window.
+
+## Write lyrics and descriptions
+
+A language model on your computer turns one sentence into a whole song, expands a description, and writes or changes lyrics, without the internet.
+
+<p align="center"><img src="images/app-write.jpg" width="900" alt="The song form in Simple, with one sentence, and in Advanced, with tags under the description and suggestions under the lyrics"></p>
+
+The switch above the song form decides how much you write yourself:
+
+| Switch | What you fill in |
 | --- | --- |
-| **Seed (-1 for random)** | −1 draws a random one. The same seed with the same settings gives the same song. |
-| **Concurrency (songs at once)** | How many songs may be generated at once, 1 to 4 |
-| **Target length (s)**, **Maximum length (s)** | Seconds, up to 600 |
-| **BPM**, **Key**, **Time signature** | Fix the tempo, the key (`A minor`) or the metre (`4/4`) |
-| **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
-| **Language-model sampling** | Temperature, top-k, top-p and repetition penalty for the plan, the score and the music. **Reset to defaults** restores the tested values. |
+| **Simple** | One sentence in **Song description**, such as *a folk song for my grandmother, male voice*. **Generate** writes the description and the lyrics, then makes the song. **Instrumental** makes music without words and needs no language model. |
+| **Advanced** | Every field, as in [Make a song](#make-a-song). The page starts here, and also shows what **Simple** has written. |
+
+In **Advanced**, a language model helps with each field:
+
+- **Expand** writes the description out in full. The tags under it go with what is already there: click one to add it, or the arrows for others.
+- **Write lyrics** asks what the song is about; left empty, it goes by the description. Once there are lyrics it is **Change lyrics**: say what should change, or click a suggestion such as **Shorter chorus**.
+- **Undo** brings back what was there before.
+
+### The model that writes
+
+Click **Choose a model** and then **Download and set up models**: the desktop app opens Setup at **Lyric writing**. In a browser, download a model in **Settings** › **AI assistants**.
+
+| Model | Download | For |
+| --- | --- | --- |
+| Qwen3.5 4B | 2.7 GB | Computers with little memory |
+| Qwen3.5 9B | 5.7 GB | Recommended |
+| Qwen3.8 27B | 16.6 GB | More detailed lyrics, for computers with more memory |
+| Qwen4 35B-A3B | 35.2 GB | The best lyrics in our trials, for computers with a lot of memory |
+
+ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
+
+You can also write with a model you already have:
+
+- **ACE-Step 1.5** writes the words of its songs itself while it is the chosen song model. It cannot change lyrics that are there.
+- Models of [Ollama](https://ollama.com) and [LM Studio](https://lmstudio.ai) are listed while those programs run. Models of Ollama that run in its cloud are not.
+- llama.cpp, vLLM and other programs with the OpenAI protocol are entered in **Settings** › **AI assistants** › **Another address**. If that address is another computer, what you write goes there.
 
 ## Spin: new songs one after another
 
@@ -157,7 +205,7 @@ The **ACE Music API** makes songs with **ACE Music V1** and **V1.1 Preview** on 
 
 1. Get a key on the [ACE Music developer page](https://acemusic.ai/developer/keys/).
 2. Open the model menu beside **ACE Music** and choose **V1** or **V1.1 Preview**. The first time, the page asks for the key. It is kept on this computer only and can be changed in **Settings** › **Providers**.
-3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Streaming** on, it plays while it is being made.
+3. Confirm the restart. Then write a description and lyrics and press **Generate**, as for any song. With **Play while generating** on, it plays while it is being made.
 
 Models on this computer never need a key. To go back to one, choose it in the same menu. Without a key, the page also offers **Use a model on this computer**.
 
@@ -281,7 +329,7 @@ The [CLI guide](CLI.md#remixes) has more on what to expect.
 
 ## Voice and style from other songs
 
-**Singer** and **Style** in Create take the voice and the style of a new song from other songs. Drop a library song or an audio file on them, or choose one from their lists. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
+**Singer** and **Style** in Create take the voice and the style of a new song from other songs. Click one to choose a library song or an audio file, or drop it there; the menu on the song's card changes what it is used for. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
 
 - **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
 - **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
@@ -690,24 +738,11 @@ In the Claude app this works in **Code**, where Claude can run programs on your 
 
 ### On this computer, without the internet
 
-ACE Music has an assistant of its own that runs on a language model on your computer. It writes descriptions and lyrics, makes songs, and works in the [editor](#the-editor) on the project you have open.
+The [editor](#the-editor) has an assistant of its own that works on the project you have open, with the same language model that [writes lyrics](#the-model-that-writes).
 
-1. Install and open [Ollama](https://ollama.com/download), or start the server of [LM Studio](https://lmstudio.ai).
-2. In **Settings** › **AI assistants**, choose a model. With Ollama you can download one there:
+Press **Assistant** in the editor and say what you want, for example *Add a 3-second title at the start*. Every step is shown and can be undone like your own changes. Before a clip that is charged to your account, the assistant asks you.
 
-   | Model | Download | For |
-   | --- | --- | --- |
-   | `qwen3.5:4b` | 3.3 GB | Computers with little memory |
-   | `qwen3.5:9b` | 6.6 GB | Recommended |
-   | `gpt-oss:20b` | 13.8 GB | More than 16 GB of graphics memory |
-
-3. Press **Assistant** at the top of the page or in the editor and say what you want, for example *Add a 3-second title at the start*. Every step is shown and can be undone like your own changes.
-
-In the song form, the star button above the description writes the description and lyrics from an idea, or changes the ones that are there. **Undo** brings back your own words.
-
-llama.cpp, vLLM and other programs with the OpenAI protocol work through **Another address**. If that address is another computer, what you write goes there. Models of Ollama that run in its cloud are not offered. A model without tools can write, but not make songs or edit. Before a song or clip that is charged to your account, the assistant asks you.
-
-With Ollama, the language model leaves the graphics memory before a song is made. Small models make mistakes; look at what they did.
+Some models of other programs can write but not edit; the list says so. Small models make mistakes, so look at what they did.
 
 ### With the ACE Music API or the online MCP
 

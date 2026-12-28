@@ -231,7 +231,7 @@ pre { margin:14px 0 0; height:220px; overflow:auto; background:var(--panel); bor
 .library { border-top:1px solid var(--line); margin-top:22px; padding-top:20px }
 .library-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:14px }
 .library-head h3 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em }
-#sd-unsupported { margin:12px 0 0 }
+#beside-unsupported { margin:12px 0 0 }
 .package-tile.absent { opacity:.55 }
 .package-tile.absent label, .package-tile.absent input { cursor:default }
 #catalog-count { font-size:13px; color:var(--faint) }

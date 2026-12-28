@@ -762,6 +762,7 @@ impl App {
         {
             bail!("The audio encoder requires Flash");
         }
+        self.writer.make_way();
         let result = self.engine().call(
             "encode",
             json!({
@@ -818,6 +819,7 @@ impl App {
                 task["lyrics"] = json!(lyrics);
             }
         }
+        self.writer.make_way();
         let clip = self.engine().call("make_reference", task)?;
         let _store = self.store.lock().unwrap();
         let mut references = read_references(&directory);

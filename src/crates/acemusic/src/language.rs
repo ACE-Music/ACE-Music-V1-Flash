@@ -1,6 +1,7 @@
-//! Language models that run on this computer: found where Ollama and LM Studio answer, or at an
-//! address the user entered (llama.cpp, vLLM, Jan and others speak the same protocol), and asked
-//! for one reply at a time. Nothing here goes to the internet: Ollama's cloud models are left out.
+//! Language models that run on this computer: those downloaded in Setup (`llama.rs`), those found
+//! where Ollama and LM Studio answer, or at an address the user entered (vLLM, Jan and others
+//! speak the same protocol), asked for one reply at a time. Nothing here goes to the internet:
+//! Ollama's cloud models are left out.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -11,21 +12,22 @@ use std::{
 
 /// What a conversation may fill. Ollama gives a model far less unless it is asked for more, and
 /// then forgets the tools without a word.
-const CONTEXT: u64 = 16_384;
+pub const CONTEXT: u64 = 16_384;
 
-/// Models worth having for this work: small, able to use tools and to see. Sizes in GB.
-/// Each was tried with the tools of this program; see docs/APP.md.
-pub const SUGGESTED: [(&str, f64); 3] = [
-    ("qwen3.5:4b", 3.3),
-    ("qwen3.5:9b", 6.6),
-    ("gpt-oss:20b", 13.8),
-];
+/// In the place of an address: the models of this program, which the service starts itself.
+pub const OWN: &str = "acemusic";
+/// In the place of an address: the loaded song model, when it can also write words.
+pub const SONG_MODEL: &str = "song-model";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Ollama,
     /// `/v1/chat/completions`, as LM Studio, llama.cpp and vLLM have it.
     OpenAi,
+    /// The same, from the llama.cpp this service runs: with a key, and with word of thinking.
+    Own,
+    /// ACE-Step 1.5, which writes a description and lyrics, and nothing else.
+    SongModel,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +35,8 @@ pub struct Model {
     pub server: String,
     pub kind: Kind,
     pub id: String,
+    /// What people read, where that is not the id.
+    pub name: Option<String>,
     pub tools: bool,
     pub vision: bool,
     pub thinks: bool,
@@ -42,7 +46,45 @@ pub struct Model {
 
 impl Model {
     fn shown(&self) -> Value {
-        json!({"id": self.id, "tools": self.tools, "vision": self.vision, "size": self.size})
+        json!({"id": self.id, "name": self.title(), "tools": self.tools, "vision": self.vision,
+            "edits": self.edits(), "size": self.size})
+    }
+
+    pub fn title(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.id)
+    }
+
+    /// The song model that is loaded.
+    pub fn of_songs(id: &str, name: &str) -> Self {
+        Self {
+            server: SONG_MODEL.into(),
+            kind: Kind::SongModel,
+            name: Some(name.into()),
+            tools: false,
+            thinks: false,
+            size: None,
+            ..Self::own(id, String::new(), 0)
+        }
+    }
+
+    /// Whether it follows a request to change lyrics.
+    pub fn edits(&self) -> bool {
+        self.kind != Kind::SongModel
+    }
+
+    /// A model from Setup. Its address is known once the service has started it.
+    pub fn own(id: &str, name: String, size: u64) -> Self {
+        Self {
+            server: OWN.into(),
+            kind: Kind::Own,
+            id: id.into(),
+            name: Some(name),
+            tools: true,
+            vision: false,
+            thinks: true,
+            context: None,
+            size: Some(size),
+        }
     }
 
     pub fn window(&self) -> u64 {
@@ -66,6 +108,18 @@ fn agent(longest: Duration) -> ureq::Agent {
         .user_agent("acemusic")
         .build()
         .into()
+}
+
+/// The key of the llama.cpp this service runs, so that no other page or program of this computer
+/// can use it.
+pub fn own_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| uuid::Uuid::new_v4().simple().to_string())
+}
+
+/// Whether a llama.cpp has loaded its model.
+pub fn healthy(address: &str) -> bool {
+    get(&format!("{address}/health")).is_some()
 }
 
 fn get(url: &str) -> Option<Value> {
@@ -158,7 +212,8 @@ impl Server {
     pub fn models(&self) -> Option<Vec<Model>> {
         match self.kind {
             Some(Kind::Ollama) => self.of_ollama(),
-            Some(Kind::OpenAi) => self.of_openai(),
+            Some(Kind::SongModel) => None,
+            Some(_) => self.of_openai(),
             None => self.of_ollama().or_else(|| self.of_openai()),
         }
     }
@@ -203,6 +258,7 @@ impl Server {
                 server: self.address.clone(),
                 kind: Kind::Ollama,
                 id: id.into(),
+                name: None,
                 tools: can("tools"),
                 vision: can("vision"),
                 thinks: can("thinking"),
@@ -228,6 +284,7 @@ impl Server {
                 server: self.address.clone(),
                 kind: Kind::OpenAi,
                 id: id.into(),
+                name: None,
                 // Without word of it, trying is the only way to know.
                 tools: able.is_none_or(|list| list.iter().any(|one| one == "tool_use")),
                 vision: one["type"] == "vlm",
@@ -249,8 +306,27 @@ impl Server {
     }
 }
 
-/// Every model here, with the servers they are on.
-pub fn all(own: Option<&str>) -> Vec<(Server, Option<Vec<Model>>)> {
+/// What was chosen in this user's settings.
+pub fn saved_choice() -> Value {
+    let saved = crate::settings::read()["language"].take();
+    if saved.is_object() { saved } else { json!({}) }
+}
+
+/// Remember which model writes. The address somebody entered stays.
+pub fn remember(server: &str, model: &str) -> std::io::Result<()> {
+    let mut saved = saved_choice();
+    saved["server"] = json!(server);
+    saved["model"] = json!(model);
+    crate::settings::merge(&json!({"language": saved}))
+}
+
+/// Every model here, with the servers they are on: first those of this program, last the song
+/// model, whose lyrics are the least sure.
+pub fn all(
+    here: Vec<Model>,
+    song_model: Option<Model>,
+    own: Option<&str>,
+) -> Vec<(Server, Option<Vec<Model>>)> {
     let list = servers(own);
     let found: Vec<_> = std::thread::scope(|scope| {
         let asked: Vec<_> = list
@@ -262,7 +338,23 @@ pub fn all(own: Option<&str>) -> Vec<(Server, Option<Vec<Model>>)> {
             .map(|one| one.join().unwrap_or_default())
             .collect()
     });
-    list.into_iter().zip(found).collect()
+    let ours = Server {
+        name: "ACE Music",
+        address: OWN.into(),
+        kind: Some(Kind::Own),
+    };
+    let songs = song_model.map(|model| {
+        let server = Server {
+            name: "ACE Music",
+            address: SONG_MODEL.into(),
+            kind: Some(Kind::SongModel),
+        };
+        (server, Some(vec![model]))
+    });
+    std::iter::once((ours, Some(here)))
+        .chain(list.into_iter().zip(found))
+        .chain(songs)
+        .collect()
 }
 
 /// The model the user chose, while it is there; else the first that can use tools, else any.
@@ -327,7 +419,7 @@ impl Message {
                     out["images"] = json!(self.pictures);
                 }
             }
-            Kind::OpenAi => {
+            Kind::OpenAi | Kind::Own | Kind::SongModel => {
                 if !self.calls.is_empty() {
                     out["tool_calls"] = self
                         .calls
@@ -438,6 +530,11 @@ pub fn reply(
                 "description": tool["description"], "parameters": tool["inputSchema"]}})
         })
         .collect();
+    ensure!(
+        model.kind != Kind::SongModel,
+        "{} writes only the words of a new song",
+        model.title()
+    );
     let written = json!(tools).to_string().len() as u64 / 4;
     // Room for the reply itself is left free.
     let room = model.window().saturating_sub(written + model.window() / 4);
@@ -464,11 +561,23 @@ pub fn reply(
             "/api/chat"
         }
         Kind::OpenAi => "/v1/chat/completions",
+        Kind::Own | Kind::SongModel => {
+            body["chat_template_kwargs"] = json!({"enable_thinking": think});
+            if !think {
+                // What Qwen recommends for answers without thinking.
+                (body["temperature"], body["top_p"], body["top_k"]) =
+                    (json!(0.7), json!(0.8), json!(20));
+            }
+            "/v1/chat/completions"
+        }
     };
-    let mut answer = agent(Duration::from_secs(1800))
-        .post(format!("{}{path}", model.server))
+    let mut request = agent(Duration::from_secs(1800)).post(format!("{}{path}", model.server));
+    if model.kind == Kind::Own {
+        request = request.header("Authorization", format!("Bearer {}", own_key()));
+    }
+    let mut answer = request
         .send_json(&body)
-        .with_context(|| format!("{} does not answer at {}", model.id, model.server))?;
+        .with_context(|| format!("{} does not answer at {}", model.title(), model.server))?;
     if !answer.status().is_success() {
         let text = answer.body_mut().read_to_string().unwrap_or_default();
         let told = serde_json::from_str::<Value>(&text).unwrap_or_default();
@@ -478,7 +587,7 @@ pub fn reply(
             .unwrap_or(text.trim());
         bail!(
             "{}: {}",
-            model.id,
+            model.title(),
             told.chars().take(400).collect::<String>()
         );
     }
@@ -497,11 +606,11 @@ pub fn reply(
             .as_str()
             .or(piece["error"]["message"].as_str())
         {
-            bail!("{}: {error}", model.id);
+            bail!("{}: {error}", model.title());
         }
         let new = match model.kind {
             Kind::Ollama => &piece["message"],
-            Kind::OpenAi => &piece["choices"][0]["delta"],
+            Kind::OpenAi | Kind::Own | Kind::SongModel => &piece["choices"][0]["delta"],
         };
         let mut going = true;
         for thought in [
@@ -587,46 +696,6 @@ pub fn unload(model: &Model) {
             &json!({"model": model.id, "keep_alive": 0}),
         );
     }
-}
-
-/// Have Ollama download a model. `told` gets the bytes there are and all of them, and ends the
-/// download by returning false; Ollama goes on from there the next time.
-pub fn pull(id: &str, mut told: impl FnMut(u64, u64) -> bool) -> Result<bool> {
-    let mut answer = agent(Duration::from_secs(24 * 3600))
-        .post(format!("{}/api/pull", ollama()))
-        .send_json(json!({"model": id, "stream": true}))
-        .context("Ollama does not answer. Open it first")?;
-    ensure!(
-        answer.status().is_success(),
-        "Ollama cannot download {id}: {}",
-        answer
-            .body_mut()
-            .read_to_string()
-            .unwrap_or_default()
-            .trim()
-    );
-    let mut layers: Vec<(String, u64, u64)> = Vec::new();
-    for line in BufReader::new(answer.body_mut().as_reader()).lines() {
-        let piece: Value = serde_json::from_str(&line.context("The download was interrupted")?)?;
-        if let Some(error) = piece["error"].as_str() {
-            bail!("Ollama cannot download {id}: {error}");
-        }
-        if piece["status"] == "success" {
-            return Ok(true);
-        }
-        if let (Some(layer), Some(total)) = (piece["digest"].as_str(), piece["total"].as_u64()) {
-            let done = piece["completed"].as_u64().unwrap_or(0);
-            match layers.iter_mut().find(|(name, ..)| name == layer) {
-                Some(one) => one.1 = done,
-                None => layers.push((layer.into(), done, total)),
-            }
-        }
-        let sum = |part: fn(&(String, u64, u64)) -> u64| layers.iter().map(part).sum();
-        if !told(sum(|one| one.1), sum(|one| one.2)) {
-            return Ok(false);
-        }
-    }
-    bail!("The download was interrupted")
 }
 
 #[cfg(test)]
@@ -725,6 +794,7 @@ mod tests {
             server,
             kind,
             id: "m".into(),
+            name: None,
             tools: true,
             vision: true,
             thinks: true,
@@ -819,6 +889,40 @@ mod tests {
             body["messages"][2]["content"][1]["image_url"]["url"],
             "data:image/jpeg;base64,QUJD"
         );
+    }
+
+    #[test]
+    fn the_model_of_this_program_comes_first_and_is_told_whether_to_think() {
+        let ours = Model::own("small", "Small 4B".into(), 5);
+        assert_eq!(
+            ours.shown(),
+            json!({"id": "small", "name": "Small 4B", "tools": true, "vision": false,
+                "edits": true, "size": 5})
+        );
+        let (server, asked) = stand_in(|path, _| {
+            let said = "data: {\"choices\":[{\"delta\":{\"content\":\"A\"}}]}\n";
+            (200, if path == "/health" { "{}" } else { said }.into())
+        });
+        let found = vec![
+            (servers(None).remove(0), Some(vec![ours])),
+            (
+                servers(None).remove(1),
+                Some(vec![model(server.clone(), Kind::OpenAi)]),
+            ),
+        ];
+        let step = Model::of_songs("ace-step-1.5", "ACE-Step 1.5");
+        assert!(!step.edits() && !step.tools);
+        assert!(reply(&step, &[], &[], false, |_| true).is_err());
+        assert_eq!(choose(&found, &Value::Null).unwrap().server, OWN);
+        assert!(healthy(&server));
+        assert_eq!(asked.recv().unwrap().0, "/health");
+        let mut ours = choose(&found, &Value::Null).unwrap();
+        ours.server = server;
+        let said = reply(&ours, &[Message::new("user", "u")], &[], false, |_| true).unwrap();
+        assert_eq!(said.text, "A");
+        let (path, body) = asked.recv().unwrap();
+        assert_eq!(path, "/v1/chat/completions");
+        assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
     }
 
     #[test]

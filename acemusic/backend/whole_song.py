@@ -98,6 +98,9 @@ class MetalOwner:
     def run(self, session):
         self.worker.submit(self.pipeline.run, session).result()
 
+    def write_words(self, request, cancelled):
+        return self.worker.submit(self.pipeline.write_words, request, cancelled).result()
+
     def close(self):
         try:
             self.worker.submit(self.pipeline.close).result()

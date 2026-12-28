@@ -4,8 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { Node, parse } = require('./markup.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
+const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
+const optionTable = import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../../web/song-options.js')).toString('base64'));
 const settings = source.slice(source.indexOf('const LAUNCH_SWITCHES='), source.indexOf('function runtimeFacts()'));
 
 function context() {
@@ -237,54 +240,101 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   assert.equal(page.$('dit-lora').hidden, true);
 });
 
-test('only ACE-Step 1.5 offers a streaming choice among additional models', () => {
-  const page = context();
-  const elements = {
-    output: {}, streaming: { checked: true, dataset: {} }, think: { checked: true }, duration: {}, max_duration: {},
-    namedItem: () => ({ closest: () => ({}) }),
-  };
-  page.$('form').elements = elements;
-  page.t = () => 'Auto';
+/** The form of the page as index.html has it, with the part of app.js that offers the options of a model. */
+async function form() {
+  const root = parse(html.slice(html.indexOf('<form id="form"'), html.indexOf('</form>') + 7)), entries = new Map();
+  const page = vm.createContext({
+    ...await optionTable, console, entries,
+    $: (id) => { const node = root.querySelectorAll('[id]').find((one) => one.id === id); if (!node) root.append(Object.assign(new Node('div', { id }))); return node || root.children.at(-1); },
+    document: {
+      querySelectorAll: (selector) => root.querySelectorAll(selector),
+      createElement: (tag) => Object.assign(new Node(tag), tag === 'input' || tag === 'select' ? { value: '' } : {}),
+      createComment: () => new Node('#comment'),
+    },
+    Option: function (text, value) { return Object.assign(new Node('option', { value }), { textContent: text }); },
+    sessionStorage: { getItem: (key) => entries.get(key) || null, removeItem: (key) => entries.delete(key) },
+    t: (key, values) => values?.name ? `${values.name}: ${key}` : key, clock: (seconds) => `${seconds} s`, language: 'en',
+    lastInfo: null, reference: null, planOpen: false, samplingDefaults: null, songWords: null, store() {},
+  });
+  vm.runInContext(source.slice(source.indexOf('const wholeSongModel='), source.indexOf('function showModelReadiness'))
+    + source.slice(source.indexOf('function showOutput()'), source.indexOf('// The song column can take the whole window')), page);
+  page.load = (info) => { page.lastInfo = info; page.showGenerationControls(info); };
+  page.fields = page.$('form').elements;
+  /** The rows a person can see, by group: the window's and the form's. */
+  page.shown = () => Object.fromEntries(['result', 'plan', 'sound', 'more'].map((group) => [group,
+    page.$('options-' + group).querySelectorAll('[data-has],label:has([data-option])').filter((row) => !row.hidden).map((row) => row.dataset.has || row.querySelector('[data-option]').dataset.option)]));
+  page.row = (name) => root.querySelectorAll('[data-has]').find((row) => row.dataset.has === name);
+  return page;
+}
+
+test('every option of a model has its row in the settings, and every row a model', async () => {
+  const { modelOptions } = await optionTable;
+  const rows = [...html.matchAll(/data-has="(\w+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(rows).size, rows.length);
+  const models = ['flash', 'ace-step-1.5', 'ace-step-1.0', 'yue2', 'acemusic-api', 'audiocpp'];
+  const known = new Set(models.flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
+  assert.deepEqual([...known].sort(), rows.sort());
+  // A model the page does not know yet is offered nothing rather than the choices of another.
+  assert.deepEqual(modelOptions({ model: 'next' }), {});
+  // Before the service has answered, the page is that of Flash.
+  assert.deepEqual(modelOptions(), modelOptions({ model: 'flash' }));
+});
+
+test('what the program of a model cannot do is not offered', async () => {
+  const { modelOptions } = await optionTable;
+  assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'mlx' }), true);
+  assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'pytorch' }), false);
+  assert.equal('hissyfilter' in modelOptions({ model: 'flash' }), false);
+  assert.equal('hissyfilter' in modelOptions({ model: 'flash', hissyfilter: true }), true);
+  assert.equal('hissyfilter' in modelOptions({ model: 'yue2', hissyfilter: true }), false);
+  assert.equal('streaming' in modelOptions({ model: 'ace-step-1.5' }), false);
+  // A cached capability of the previous model must not enable playback.
+  assert.equal('streaming' in modelOptions({ model: 'yue2', streaming: true }), false);
+});
+
+test('each model shows its own options, with its own limits', async () => {
+  const page = await form(), { fields } = page;
+  page.load({ model: 'flash' });
+  assert.deepEqual(page.shown(), {
+    result: ['output', 'duration', 'streaming'], plan: ['plan', 'bpm', 'keyscale', 'timesignature', 'language'],
+    sound: ['sampler', 'steps', 'cfg_scale', 'redo'], more: ['seed', 'concurrency', 'max_duration', 'score_batch', 'sampling'],
+  });
+  assert.equal(page.$('options').dataset.few, '');
+  assert.deepEqual([fields.streaming.checked, fields.duration.min, fields.duration.placeholder], [true, '0.08', 'compose.auto']);
+
+  page.load({ model: 'ace-step-1.5', streaming: true });
+  assert.deepEqual(page.shown(), { result: ['duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed', 'max_duration'] });
+  assert.equal(page.$('options').dataset.few, 'few');
+  assert.deepEqual([fields.streaming.checked, fields.duration.min, fields.max_duration.min, fields.duration.placeholder], [false, '-1', '10', '-1 · compose.auto']);
+  // What is not offered is not sent either.
+  assert.deepEqual([fields.steps.disabled, fields.language.disabled, page.$('flash-sampling').disabled, fields.bpm.disabled], [true, true, true, false]);
+  // Asking for the state of the service again leaves a choice alone.
+  fields.streaming.checked = true;
+  page.load({ model: 'ace-step-1.5', streaming: true });
+  assert.equal(fields.streaming.checked, true);
+  // Without thinking the DiT makes the whole song at once; a cover has its tokens already.
+  fields.think.checked = false;
+  page.showOutput();
+  assert.deepEqual([fields.think.disabled, fields.streaming.disabled], [false, true]);
+  page.reference = { id: 'a' };
+  page.showOutput();
+  assert.deepEqual([fields.think.disabled, page.row('think').hidden, fields.streaming.disabled], [true, true, false]);
   page.reference = null;
-  const controls = source.slice(source.indexOf('const wholeSongModel='), source.indexOf('function showModelReadiness'));
-  const output = source.slice(source.indexOf('function showOutput()'),source.indexOf('\n}',source.indexOf('function showOutput()'))+2);
-  Object.assign(page, { onlineModel: info => info.model === 'acemusic-api', coverable: info => info.model !== 'ace-step-1.0' });
-  vm.runInContext(controls + '\n' + output, page);
-  for (const model of ['ace-step-1.5', 'yue2']) {
-    const streaming = model === 'ace-step-1.5';
-    // A cached capability from the previous model must not enable playback.
-    page.lastInfo = { model, streaming: true };
-    page.showGenerationControls(page.lastInfo);
-    assert.equal(elements.streaming.disabled,!streaming);
-    assert.equal(page.$('streaming-choice').hidden,!streaming);
-    assert.equal(elements.streaming.checked,false);
-    assert.equal(elements.duration.placeholder, '-1 · Auto');
-    assert.equal(elements.duration.min, '-1');
-    assert.equal(elements.max_duration.min, model === 'yue2' ? '1' : '10');
-    assert.equal(page.$('yue2-plan').disabled, model !== 'yue2');
-    if (streaming) {
-      elements.streaming.checked = true;
-      page.showGenerationControls(page.lastInfo);
-      assert.equal(elements.streaming.checked,true);
-      // Without thinking the DiT makes the whole song at once; a cover has its tokens already.
-      elements.think.checked = false;
-      page.showOutput();
-      assert.deepEqual([elements.think.disabled, elements.streaming.disabled], [false, true]);
-      page.reference = { id: 'a' };
-      page.showOutput();
-      assert.deepEqual([elements.think.disabled, elements.streaming.disabled], [true, false]);
-      page.reference = null;
-      page.showOutput();
-    }
-    assert.equal(page.$('think-choice').hidden, !streaming);
-    assert.equal(page.$('output-choice').hidden,true);
-  }
-  page.lastInfo = { model:'ace-step-1.0', streaming:false };
-  page.showGenerationControls(page.lastInfo);
-  assert.equal(elements.streaming.disabled,true);
-  assert.equal(page.$('flash-output').hidden,true);
-  assert.equal(elements.duration.max,'240');
-  assert.equal(elements.duration.placeholder, '-1 · Auto');
+
+  page.load({ model: 'yue2', streaming: true });
+  assert.deepEqual(page.shown(), { result: ['yue2_cot', 'duration'], plan: [], sound: [], more: ['seed', 'max_duration'] });
+  assert.deepEqual([page.$('yue2-plan').disabled, page.$('yue2-plan').hidden, fields.max_duration.min, fields.streaming.disabled], [false, false, '1', true]);
+
+  page.load({ model: 'ace-step-1.0', streaming: false });
+  assert.deepEqual(page.shown(), { result: ['duration'], plan: [], sound: [], more: ['seed', 'max_duration'] });
+  assert.deepEqual([fields.duration.max, page.$('yue2-plan').disabled], ['240', true]);
+
+  page.load({ model: 'acemusic-api', streaming: true });
+  assert.deepEqual(page.shown(), { result: ['duration', 'streaming'], plan: [], sound: [], more: [] });
+  assert.equal(fields.streaming.checked, true);
+
+  page.load({ model: 'flash' });
+  assert.deepEqual([fields.duration.min, fields.steps.disabled, page.$('flash-sampling').disabled], ['0.08', false, false]);
 });
 
 test('ACE-Step 1.5 playback starts at the end of the first packet without a Flash decoder event', async () => {
@@ -303,15 +353,15 @@ test('ACE-Step 1.5 playback starts at the end of the first packet without a Flas
 test('covers use the recording on 1.5 and the score on YuE2', async () => {
   const page = context();
   const slot = source.slice(source.indexOf('/** Quarter notes per minute'), source.indexOf('// Uploads have no generated plan')) +
-    source.slice(source.indexOf('function showSpeed()'), source.indexOf('$("reference-clear").onclick='));
-  page.$('reference').dataset = {};
+    source.slice(source.indexOf('function showSpeed()'), source.indexOf('// Choose a file instead of dragging'));
   page.$('yue2-plan').dataset = {};
   const plan = { value: 'off' };
   page.$('form').elements = { yue2_cot: plan, lyrics: { value: 'Keep my lyrics' } };
   let lookups = 0;
   Object.assign(page, {
     reference: null, lastInfo: { model: 'ace-step-1.5' },
-    t: key => key, showGenerate() {}, showOutput() {}, wholeSongModel: () => true,
+    t: key => key, showGenerate() {}, showOutput() {}, showSources() {}, wholeSongModel: () => true,
+    sourceClips: {}, songWords: null, api: async () => ({ json: async () => ({ options: { lyrics: 'Its own words' } }) }),
     store() {}, localStorage: { removeItem() {} },
     async songScore() {
       lookups++;
@@ -323,7 +373,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   await page.setReference(song);
   assert.equal(lookups, 0);
   assert.equal(page.reference.direct, true);
-  assert.equal(page.$('reference-note').textContent, 'reference.audio');
+  assert.equal(page.reference.lyrics, 'Its own words');
   page.lastInfo.model = 'yue2';
   await page.setReference(song);
   assert.equal(lookups, 1);
@@ -336,7 +386,6 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   assert.equal(plan.value, 'full');
   assert.equal(page.$('form').elements.lyrics.value, 'Keep my lyrics');
   page.reference = null;
-  page.applyStatic = () => {};
   page.showReference();
   assert.equal(plan.value, 'off');
   assert.equal(page.$('yue2-direct').disabled, false);
@@ -391,8 +440,7 @@ test('quick switching shows installed recipes and waits for explicit confirmatio
 });
 
 test('YuE2 uses the same segmented radio controls as Flash and sends the backend mode names', () => {
-  const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
-  const group = html.match(/<fieldset class="segment" id="yue2-plan" hidden disabled[\s\S]+?<\/fieldset>/)[0];
+  const group = html.match(/<fieldset class="segment" id="yue2-plan" disabled[\s\S]+?<\/fieldset>/)[0];
   const radios = [...group.matchAll(/type="radio" name="yue2_cot" value="(\w+)"([^>]*)>/g)];
   assert.deepEqual(radios.map(match=>match[1]),['full','melody','off']);
   assert.deepEqual(radios.filter(match=>match[2].includes('checked')).map(match=>match[1]),['full']);
@@ -466,62 +514,104 @@ test('task previews only offer matching models and do not restart the service', 
   assert.ok(calls.every(([path, data]) => !data && ['/api/launch', '/api/models/installed'].includes(path)));
 });
 
-test('speech and effects use the model fields and keep their drafts apart', () => {
-  const page = context();
-  const controls = source.slice(source.indexOf('const draftKey='), source.indexOf('function showModelReadiness('));
-  const label = {dataset:{}};
-  function element() {
-    const row={querySelector:()=>label};
-    return {dataset:{},value:'',closest:()=>row, append(){},add(){}};
-  }
-  const form=page.$('form');
-  form.elements={caption:element(),lyrics:element(),duration:element(),max_duration:element(),seed:element()};
-  const entries = new Map([['acemusic-restart-draft-tts', JSON.stringify({caption:'hello',lyrics:'',seed:'7'})]]);
-  Object.assign(page, {
-    t:key=>key,language:'en',
-    sessionStorage:{getItem:key=>entries.get(key)||null,removeItem:key=>entries.delete(key)},
-  });
-  page.document.createElement=element;
-  page.$('compose-title').dataset={};
-  const fields=page.$('audio-task-fields');
-  let inputs=[];
-  Object.assign(fields,{
-    dataset:{},replaceChildren(){inputs=[];},append(){},
-    querySelectorAll:()=>inputs,
-  });
-  page.document.createElement=tag=>{
-    const control=element();
-    if(tag==='input') inputs.push(control);
-    return control;
-  };
-  vm.runInContext(controls,page);
+test('speech and effects use the model fields and keep their drafts apart', async () => {
+  const page = await form(), { fields } = page, label = page.$('caption-label');
+  page.entries.set('acemusic-restart-draft-tts', JSON.stringify({ caption: 'hello', lyrics: '', seed: '7' }));
+  const inForm = () => page.$('audio-task-fields').querySelectorAll('[data-option]').map((field) => field.dataset.option);
+  const field = (name) => page.audioFields().find((one) => one.dataset.option === name);
   page.restoreTaskDraft('sfx');
-  assert.equal(form.elements.caption.value,'');
-  const effect={
-    audiocpp:'rain',audio_kind:'sfx',supports_duration:true,duration_max:30,
-    audiocpp_fields:{negative_prompt:{type:'string',max_length:512}},
+  assert.equal(fields.caption.value, '');
+  const effect = {
+    model: 'audiocpp', audiocpp: 'rain', audio_kind: 'sfx', supports_duration: true, duration_max: 30, duration_default: 5,
+    audiocpp_fields: { negative_prompt: { type: 'string', max_length: 512 }, num_steps: { type: 'int', min: 1, max: 100, default: 8 }, shimmer_depth: { type: 'float', min: 0, max: 1 }, loud: { type: 'bool', default: true } },
   };
-  page.audioTaskFields(effect);
-  assert.equal(label.textContent,'task.effect');
-  assert.equal(form.elements.lyrics.disabled,true);
-  assert.equal(page.$('plan-editor').hidden,false);
-  assert.equal(form.elements.duration.max,'30');
-  inputs[0].value='speech';
-  page.audioTaskFields(effect);
-  assert.equal(page.audioTaskOptions().negative_prompt,'speech');
+  page.load(effect);
+  assert.equal(label.textContent, 'task.effect');
+  assert.equal(fields.lyrics.disabled, true);
+  assert.deepEqual([fields.duration.max, fields.duration.placeholder], ['30', '5']);
+  // What is said or heard stands in the form, the rest in its group, a field nobody has named here among the advanced ones.
+  assert.deepEqual(inForm(), ['negative_prompt']);
+  assert.deepEqual(page.shown(), { result: ['duration'], plan: [], sound: ['num_steps'], more: ['seed', 'shimmer_depth', 'loud'] });
+  assert.equal(field('shimmer_depth').closest('label').querySelector('span').textContent, 'shimmer depth');
+  assert.deepEqual({ ...page.audioTaskOptions() }, { num_steps: 8, loud: true });
+  field('negative_prompt').value = 'speech';
+  field('num_steps').value = '20';
+  page.load(effect);
+  assert.deepEqual({ ...page.audioTaskOptions() }, { negative_prompt: 'speech', num_steps: 20, loud: true });
+  page.$('options-reset').onclick();
+  assert.deepEqual({ ...page.audioTaskOptions() }, { negative_prompt: 'speech', num_steps: 8, loud: true });
   page.restoreTaskDraft('tts');
-  assert.equal(form.elements.caption.value,'hello');
-  page.audioTaskFields({
-    audiocpp:'voice',audio_kind:'tts',
-    audiocpp_fields:{speed:{type:'float',min:0.5,max:2,default:1.05}},
+  assert.equal(fields.caption.value, 'hello');
+  page.load({ model: 'audiocpp', audiocpp: 'voice', audio_kind: 'tts', audiocpp_fields: { speed: { type: 'float', min: 0.5, max: 2, default: 1.05 } } });
+  assert.equal(label.textContent, 'task.text');
+  assert.equal(fields.duration.disabled, true);
+  assert.deepEqual({ ...page.audioTaskOptions() }, { speed: 1.05 });
+  page.load({ model: 'audiocpp', audiocpp: 'song', audio_kind: 'music', supports_lyrics: true });
+  assert.equal(fields.lyrics.disabled, false);
+  assert.equal(page.$('random').hidden, false);
+  // A model of songs leaves none of these rows behind.
+  page.load({ model: 'flash' });
+  assert.equal(page.audioFields().length, 0);
+});
+
+test('a draft typed while its model loads is shown, one that is only kept is not', () => {
+  const app = source.slice(source.indexOf('function restoreTaskDraft('), source.indexOf('\n}\n', source.indexOf('function restoreTaskDraft(')) + 3);
+  const kept = source.slice(source.indexOf('function storeDraft('), source.indexOf('\n}\n', source.indexOf('function storeDraft(')) + 3);
+  const page = context(), entries = new Map(), modes = [];
+  Object.assign(page, {
+    draftKey: 'draft', draftTask: null, songWords: { filled: () => modes.push('shown') }, store: (key, value) => modes.push(value), console,
+    sessionStorage: { getItem: (key) => entries.get(key) || null, setItem: (key, value) => entries.set(key, value), removeItem: (key) => entries.delete(key) },
   });
-  assert.equal(label.textContent,'task.text');
-  assert.equal(page.$('plan-editor').hidden,true);
-  assert.equal(page.audioTaskOptions().speed,1.05);
-  assert.equal(page.audioTaskOptions().negative_prompt,undefined);
-  page.audioTaskFields({audiocpp:'song',audio_kind:'music',supports_lyrics:true});
-  assert.equal(form.elements.lyrics.disabled,false);
-  assert.equal(page.$('random').hidden,false);
+  page.$('form').elements = { caption: {}, lyrics: {}, seed: {} };
+  vm.runInContext(kept + app, page);
+  page.storeDraft('music', 'folk', '', '-1');
+  page.restoreTaskDraft('music');
+  assert.deepEqual(modes, []);
+  page.draftTask = null;
+  page.storeDraft('music', 'jazz', '', '-1', true);
+  page.restoreTaskDraft('music');
+  assert.equal(page.$('form').elements.caption.value, 'jazz');
+  assert.deepEqual(modes, ['advanced', 'shown']);
+});
+
+test('what differs from the start is named on the line of the settings, and goes back with one click', async () => {
+  const page = await form(), { fields, $ } = page;
+  const words = (name) => page.row(name).querySelector('[data-i18n]').textContent, sound = $('options-sound').querySelector('h3').textContent;
+  const said = () => { page.showOptions(); return $('options-set').textContent; };
+  page.samplingDefaults = { plan: { temperature: 0.8 } };
+  fields['sampling.plan.temperature'].value = '0.8';
+  page.load({ model: 'flash' });
+  assert.equal(said(), 'compose.auto');
+  assert.equal($('options-reset').disabled, true);
+  const both = fields.output;
+  both.value = 'both'; fields.duration.value = '180'; fields.streaming.checked = false; fields.steps.value = '24'; fields.cfg_scale.value = '2';
+  const output = page.row('output').querySelectorAll('input').find((one) => one.checked).nextElementSibling.textContent;
+  // The settings of a group that need explaining are named once, by their group.
+  assert.equal(said(), [output, '180 s', words('streaming') + ': options.off', sound].join(' · '));
+  assert.equal($('options-reset').disabled, false);
+  // A plan is a card of the form, with the values that belong to it, where they are seen anyway.
+  $('plan-caption').value = 'Slow folk';
+  assert.equal(said(), [output, words('streaming') + ': options.off', sound].join(' · '));
+  assert.equal($('plan').hidden, false);
+  assert.deepEqual($('plan-values').children.map((row) => row.dataset.has), ['duration', 'bpm', 'keyscale', 'timesignature', 'language']);
+  // Another model has no plan: the values go back to where they were, in their order.
+  page.load({ model: 'ace-step-1.5', streaming: true });
+  assert.deepEqual(page.shown(), { result: ['duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed', 'max_duration'] });
+  assert.equal($('plan').hidden, true);
+  // The name of a choice, without the words that explain it.
+  fields.think.checked = false;
+  assert.match(said(), /思考: options\.off/);
+  page.load({ model: 'flash' });
+  both.value = 'both'; fields.streaming.checked = false;
+  // A cover has no plan to look at first, and makes audio.
+  page.reference = {};
+  assert.equal(said(), [words('streaming') + ': options.off', sound].join(' · '));
+  assert.deepEqual([page.row('plan').hidden, page.row('output').hidden], [true, true]);
+  page.reference = null;
+  page.showOptions();
+  $('options-reset').onclick();
+  assert.deepEqual([both.value, fields.streaming.checked, fields.steps.value, fields.duration.value], ['audio', true, '16', '180']);
+  assert.equal(said(), 'compose.auto');
 });
 
 test('a restored model reports the failed switch and the available service log', () => {
@@ -544,13 +634,10 @@ test('a restored model reports the failed switch and the available service log',
 
 test('a voice is separated and read before its clip is made', async () => {
   const page = context();
-  const code = source.slice(source.indexOf('async function fillClips()'), source.indexOf('// The reference slot in Create'));
+  const code = source.slice(source.indexOf('async function clipOptions()'), source.indexOf('function showSpeed()'));
   const song = 'a'.repeat(32);
-  page.$('form').reportValidity = () => true;
-  Object.assign(page.$('clip-voice'), { value: song, selectedOptions: [], options: [] });
-  Object.assign(page.$('clip-style'), { value: song, selectedOptions: [], options: [] });
-  const slot = { dataset: {}, querySelector: () => ({}), addEventListener() {} };
-  page.$('clip-voice').closest = page.$('clip-style').closest = () => slot;
+  const sourceClips = { voice: { id: song }, style: { id: song } };
+  let note = '';
   Object.assign(page.$('clip-words'), { value: '', focus() {} });
   page.$('clip-style-slot').checked = false;
   page.$('clip-style-turn').checked = false;
@@ -558,8 +645,9 @@ test('a voice is separated and read before its clip is made', async () => {
   let state, clips, refuse;
   const usable = { available: true };
   Object.assign(page, {
-    reference: null, active: null, preparingClips: false, t: key => key, serverText: text => text,
-    showGenerate() {}, wholeSongModel: () => false,
+    reference: null, preparingClips: false, t: key => key, serverText: text => text,
+    showGenerate() {}, wholeSongModel: () => false, formReady: () => true,
+    sourceClips, sourceNote(text) { note = text; },
     async api(path, data) {
       const route = path.slice(`/api/sessions/${song}/`.length);
       if (data !== undefined) posts.push([route, data]);
@@ -581,7 +669,7 @@ test('a voice is separated and read before its clip is made', async () => {
   // A style needs one of its two ways, or both.
   reset({ 'qwen3-asr-small': usable });
   assert.equal(await page.clipOptions(), null);
-  assert.equal(page.$('clip-note').textContent, 'clips.way');
+  assert.equal(note, 'clips.way');
   page.$('clip-style-slot').checked = page.$('clip-style-turn').checked = true;
   assert.deepEqual({ ...await page.clipOptions() }, { voice: song, style: song, style_slot: true, style_turn: true });
   assert.deepEqual(posts.map(([route, data]) => [route, data.model || data.kind]), [
@@ -593,7 +681,7 @@ test('a voice is separated and read before its clip is made', async () => {
   assert.equal(posts.length, 0);
 
   // Without a recognizer the words are asked for, then sent.
-  page.$('clip-style').value = '';
+  sourceClips.style = null;
   reset({});
   refuse = true;
   assert.equal(await page.clipOptions(), null);

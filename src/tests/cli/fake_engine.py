@@ -23,6 +23,8 @@ info = dict(
     sampling_defaults={},
     warmup_seconds=0,
 )
+if os.environ.get("FAKE_MODEL"):
+    info["model"] = os.environ["FAKE_MODEL"]
 # Model-switch tests opt in by preparing a fake YuE2 checkpoint.
 if "--yue2" in sys.argv and (out.parent / "fail-yue2").exists():
     info["readiness"] = "failed"
@@ -205,6 +207,11 @@ for line in sys.stdin:
         elif op == "mixdown":
             (root / data["target"] / "audio.f32").write_bytes(bytes(80))
             result = {"samples": 10, "peak": 0}
+        elif op == "write_words":
+            assert info["model"] == "ace-step-1.5"
+            result = {"caption": f"About {data['idea']}, {data['language']}.", "lyrics": "[Verse]\nWritten"}
+        elif op == "write_words_cancel":
+            result = {}
         elif op == "score":
             time.sleep(1)
             result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}

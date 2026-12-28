@@ -1,9 +1,9 @@
-// The assistant of the page, run by a language model on this computer (Ollama, LM Studio or
-// another program of that kind): it fills the song form, and in a panel at the side it makes
-// songs and edits projects with tools. The service finds the models and does the work
-// (daemon/local_ai.rs); this only shows the conversation, which belongs to a place: the page, or
-// the project that is open.
+// The language models of this computer: which there are, which one is used and the way to another,
+// and the assistant beside an open project, which changes it with tools. The service finds and runs
+// the models and does the work (daemon/local_ai.rs); this only shows the conversation, which
+// belongs to the project. What a model writes for the song form is in song-words.js.
 import {language, serverText, t} from "/i18n.js";
+import {size} from "/pictures.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((one) => one !== null && one !== undefined)); return node; };
@@ -17,21 +17,6 @@ const ICONS = {
 const BUSY = 300, TOOLS = ["make_song", "list_songs", "show_song", "draw_artwork", "make_music_video", "new_project", "read_project", "edit_project", "make_for_project", "look_at_project", "undo_project_change", "caption_project", "export_project"];
 const rest = (time) => new Promise((done) => setTimeout(done, time));
 
-/** What the model wrote for the song form, also while it is still writing: the description, a line of dashes, the lyrics. */
-export function written(text) {
-  const line = /^[ \t]*-{3,}[ \t]*$/m.exec(text), head = line ? text.slice(0, line.index) : text, tail = line ? text.slice(line.index + line[0].length) : "";
-  const plain = (part) => part.replace(/\*\*/g, "").replace(/^```\w*$/gm, "").replace(/^#+ */gm, "").replace(/[ \t]+$/gm, "").trim();
-  return {
-    // The dashes may be on their way.
-    caption: plain(head).replace(/^(description|genre|描述)\s*[:：]\s*/i, "").replace(/\s*\n\s*/g, " ").replace(/ -{1,2}$/, ""),
-    lyrics: plain(tail).replace(/^(lyrics|歌词)\s*[:：]\s*\n?/i, "").replace(/\n{3,}/g, "\n\n"),
-    complete: Boolean(line),
-  };
-}
-
-/** "6.6 GB" */
-export const gigabytes = (bytes) => t("helper.size", {size: new Intl.NumberFormat(language, {maximumFractionDigits: 1}).format(bytes / 1e9)});
-
 export class LocalAi {
   /**
    * `api(path, data)` asks the service, `settings()` opens the settings of assistants, `place()`
@@ -42,7 +27,6 @@ export class LocalAi {
     this.ask = async (path, data) => (await app.api(path, data)).json();
     this.seen = {revision: -1, state: "", messages: []};
     this.build();
-    this.form();
   }
 
   // ── The panel ─────────────────────────────────────────────────────────
@@ -63,7 +47,6 @@ export class LocalAi {
       if (event.key === "Escape") this.close();
     };
     document.body.append(this.panel);
-    for (const node of document.querySelectorAll("[data-helper]")) node.onclick = () => this.toggle();
     this.words();
   }
 
@@ -72,7 +55,6 @@ export class LocalAi {
     this.title.textContent = this.panel.ariaLabel = t("helper.title");
     this.field.placeholder = this.field.ariaLabel = t("helper.say");
     for (const node of this.panel.querySelectorAll("[data-say]")) node.title = node.ariaLabel = t(node.dataset.say);
-    this.formWords();
     if (this.models) this.showModels();
     this.draw(true);
   }
@@ -94,11 +76,12 @@ export class LocalAi {
     this.turn = null;
   }
 
-  /** The project was opened or left: another conversation. */
+  /** The project was opened, which has its own conversation, or left. */
   moved() {
     const {id = ""} = this.app.place();
     if (id !== this.id) { this.id = id; this.seen = {revision: -1, state: "", messages: []}; this.problem = ""; }
     if (this.panel.hidden) return;
+    if (!id) { this.close(); return; }
     this.draw(true);
     this.follow();
   }
@@ -152,7 +135,7 @@ export class LocalAi {
     this.send.title = this.send.ariaLabel = t(busy ? "compose.stop" : "helper.send");
     this.fresh.disabled = !messages.length;
     const chosen = this.models?.chosen;
-    this.model.textContent = chosen?.model || "";
+    this.model.textContent = chosen?.name || "";
     this.model.title = t("helper.model"); this.model.hidden = !chosen;
     const low = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 60;
     const rows = messages.map((one) => one.role === "step" ? this.step(one) : el("p", {className: `helper-${one.role}`, dir: "auto", textContent: one.role === "assistant" ? one.text.replace(/\*\*/g, "") : one.text}));
@@ -180,84 +163,43 @@ export class LocalAi {
   /** An empty conversation: what can be asked, or how to get a model. */
   beginning() {
     if (this.models && !this.models.chosen) return el("div", {className: "helper-empty"}, el("p", {textContent: t("helper.none")}), el("button", {type: "button", className: "primary", textContent: t("helper.setup"), onclick: () => this.app.settings()}));
-    const kind = this.id ? "film" : "page";
-    return el("div", {className: "helper-empty"}, el("p", {textContent: t(`helper.${kind}`)}), ...[1, 2, 3].map((n) => el("button", {type: "button", textContent: t(`helper.${kind}.${n}`), onclick: (event) => { this.field.value = event.target.textContent; this.fit(); this.field.focus(); }})));
-  }
-
-  // ── The song form ─────────────────────────────────────────────────────
-
-  form() {
-    const box = $("write");
-    $("write-open").onclick = () => { box.hidden = !box.hidden; $("write-open").ariaExpanded = String(!box.hidden); if (!box.hidden) { this.refresh().catch(() => {}); $("write-idea").focus(); } };
-    $("write-idea").onkeydown = (event) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("write-go").click(); } };
-    $("write-go").onclick = () => this.writing ? this.ask("/api/assistant", {place: "write", stop: true}).catch(() => {}) : this.write();
-    $("write-undo").onclick = () => { this.fill(this.before); $("write-undo").hidden = true; };
-    $("write-setup").onclick = () => this.app.settings();
-  }
-
-  formWords() {
-    if (!$("write-go")) return;
-    $("write-go").textContent = t(this.writing ? "compose.stop" : "helper.write");
-    if (this.models) $("write-setup").hidden = Boolean(this.models.chosen);
-  }
-
-  fill({caption, lyrics}) { const {elements} = $("form"); elements.caption.value = caption; elements.lyrics.value = lyrics; }
-
-  async write() {
-    const idea = $("write-idea").value.trim(), note = $("write-note"), {elements} = $("form");
-    if (!idea) { $("write-idea").focus(); return; }
-    const before = {caption: elements.caption.value, lyrics: elements.lyrics.value};
-    this.writing = true; note.textContent = t("helper.thinking"); $("write-undo").hidden = true; this.formWords();
-    try {
-      let seen = await this.ask("/api/assistant", {place: "write", text: idea, ...before}), text = "";
-      while (true) {
-        text = seen.draft || seen.messages?.findLast(({role}) => role === "assistant")?.text || text;
-        const now = written(text);
-        // Words of a plan replace the description later; new words need a new plan.
-        if (text) { this.fill({caption: now.caption, lyrics: now.lyrics}); note.textContent = ""; }
-        if (!seen.state) break;
-        await rest(BUSY);
-        seen = {...seen, ...await this.ask(`/api/assistant?place=write&since=${seen.revision}`)};
-      }
-      if (seen.error) throw new Error(seen.error);
-      if (text) { this.before = before; $("write-undo").hidden = false; if (elements.plan_caption?.value) $("plan-clear").click(); }
-      note.textContent = "";
-    } catch (failure) { note.textContent = serverText(failure.message); }
-    this.writing = false; this.formWords();
+    return el("div", {className: "helper-empty"}, el("p", {textContent: t("helper.film")}), ...[1, 2, 3].map((n) => el("button", {type: "button", textContent: t(`helper.film.${n}`), onclick: (event) => { this.field.value = event.target.textContent; this.fit(); this.field.focus(); }})));
   }
 
   // ── The models, in Settings ───────────────────────────────────────────
 
   async refresh() {
     this.models = await this.ask("/api/language");
-    this.showModels(); this.formWords(); this.draw(true);
+    this.showModels(); this.draw(true);
   }
 
   /** Change the model, the address or a download, and show what became of it. */
   async change(data) {
     this.modelNote = "";
     try { this.models = await this.ask("/api/language", data); } catch (failure) { this.modelNote = serverText(failure.message); }
-    this.showModels(); this.formWords(); this.draw(true);
+    this.showModels(); this.draw(true);
   }
 
   showModels() {
-    const {servers, chosen, address, suggested, pull} = this.models, found = servers.filter(({models}) => models.length), row = (...inside) => el("div", {className: "set-row"}, ...inside);
+    const {servers, chosen, address, library, pull} = this.models, found = servers.filter(({models}) => models.length), row = (...inside) => el("div", {className: "set-row"}, ...inside);
     const words = (title, note, ltr) => { const small = el("small", {textContent: note}); if (ltr) small.dir = "ltr"; return el("span", {}, el("span", {textContent: title, dir: "auto"}), small); };
     const rows = [];
     if (found.length) {
       const select = el("select", {ariaLabel: t("helper.model")});
-      for (const server of found) select.append(el("optgroup", {label: server.name || server.address}, ...server.models.map((one) => el("option", {value: JSON.stringify([server.address, one.id]), textContent: one.tools ? one.id : t("helper.words_only", {name: one.id}), selected: chosen?.model === one.id && chosen.server === server.address}))));
+      for (const server of found) select.append(el("optgroup", {label: server.name || server.address}, ...server.models.map((one) => el("option", {value: JSON.stringify([server.address, one.id]), textContent: one.tools ? one.name || one.id : t("helper.words_only", {name: one.name || one.id}), selected: chosen?.model === one.id && chosen.server === server.address}))));
       select.onchange = () => { const [server, model] = JSON.parse(select.value); this.change({server, model}); };
       rows.push(row(words(t("helper.model"), t("helper.model.about")), select));
     }
-    const ollama = servers[0];
-    if (!ollama.found) rows.push(row(words("Ollama", t("helper.ollama")), el("a", {className: "link", href: "https://ollama.com/download", target: "_blank", rel: "noopener", textContent: t("helper.install")})));
-    else for (const one of suggested.filter(({here}) => !here)) {
-      const mine = pull?.model === one.id, running = mine && pull.running, share = mine && pull.total ? pull.done / pull.total : 0;
-      const note = mine && pull.error ? serverText(pull.error) : running ? new Intl.NumberFormat(language, {style: "percent"}).format(share) : t(`helper.for.${one.id}`);
-      const button = el("button", {type: "button", textContent: t(running ? "compose.stop" : "helper.download"), disabled: Boolean(pull?.running && !mine), onclick: () => this.change(running ? {stop: true} : {pull: one.id})});
-      button.ariaLabel = `${button.textContent} ${one.id}`;
-      const text = words(`${one.id} · ${gigabytes(one.size * 1e9)}`, note);
+    const cannot = library.needs_system ? t("helper.system", {system: library.needs_system}) : library.supported ? "" : t("helper.unsupported");
+    if (cannot) rows.push(row(words("ACE Music", cannot)));
+    else for (const [id, one] of Object.entries(library.models)) {
+      const mine = pull?.model === id, running = mine && pull.running;
+      if (one.here && !running) continue;
+      const note = mine && pull.error ? serverText(pull.error) : running ? new Intl.NumberFormat(language, {style: "percent"}).format(pull.total ? pull.done / pull.total : 0)
+        : one.memory ? t("helper.memory", {needed: Math.ceil(one.size / 2 ** 30), memory: Math.round(one.memory / 2 ** 30)}) : one.recommended ? t("pictures.recommended") : "";
+      const button = el("button", {type: "button", textContent: t(running ? "compose.stop" : "helper.download"), disabled: Boolean(one.memory || (pull?.running && !mine)), onclick: () => this.change(running ? {stop: true} : {pull: id})});
+      button.ariaLabel = `${button.textContent} ${one.name}`;
+      const text = words(`${one.name} · ${size(one.size)}`, note);
       if (mine && pull.error) text.lastChild.className = "error";
       rows.push(row(text, button));
     }
@@ -268,6 +210,7 @@ export class LocalAi {
     $("local-ai-note").textContent = this.modelNote || "";
     clearTimeout(this.again);
     if (pull?.running) this.again = setTimeout(() => this.refresh().catch(() => {}), 1000);
+    this.onmodels?.();
   }
 
   /** Nothing is drawn anew under somebody who types an address. */
