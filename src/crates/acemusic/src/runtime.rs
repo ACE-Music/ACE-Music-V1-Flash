@@ -212,6 +212,7 @@ fn copy_sources(from: &Path, to: &Path, name: &str, record: &mut String) -> Resu
 /// one. That one is not changed, so a service still running from it goes on undisturbed.
 fn share_packages(
     uv: &Path,
+    root: &Path,
     earlier: &Path,
     earlier_directory: &Path,
     project: &Path,
@@ -228,6 +229,7 @@ fn share_packages(
     let mut create = Command::new(uv);
     isolate(&mut create);
     managed_python(&mut create);
+    configure_uv_cache(&mut create, root);
     quiet_console(&mut create);
     let output = create
         .args(["venv", "--clear", "--no-project", "--offline", "--python"])
@@ -711,6 +713,20 @@ pub fn isolate(command: &mut Command) {
 /// says which interpreters to use, so the preference is dropped for this command only.
 fn managed_python(command: &mut Command) {
     command.env_remove("UV_PYTHON_PREFERENCE");
+}
+
+/// Keep uv's default cache inside the managed runtime root unless the caller set
+/// `UV_CACHE_DIR` explicitly: avoids colliding with a global `%LOCALAPPDATA%\uv\cache`
+/// junction/file on Windows (os error 183) and keeps `ACEMUSIC_RUNTIME_DIR` off C:.
+fn default_uv_cache_dir(root: &Path, existing: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let has_custom = existing.is_some_and(|value| !value.is_empty());
+    (!has_custom).then(|| root.join("cache"))
+}
+
+pub(crate) fn configure_uv_cache(command: &mut Command, root: &Path) {
+    if let Some(cache) = default_uv_cache_dir(root, env::var_os("UV_CACHE_DIR").as_deref()) {
+        command.env("UV_CACHE_DIR", cache);
+    }
 }
 
 /// Child console windows are not useful inside a desktop setup screen on Windows.
@@ -1225,6 +1241,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         for (earlier, earlier_directory) in earlier_environments(&base, &revision, &project) {
             match share_packages(
                 &uv,
+                &root,
                 &earlier,
                 &earlier_directory,
                 &project,
@@ -1260,6 +1277,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         let mut venv = Command::new(&uv);
         isolate(&mut venv);
         managed_python(&mut venv);
+        configure_uv_cache(&mut venv, &root);
         venv.args([
             "venv",
             "--clear",
@@ -1273,6 +1291,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         run(&mut venv, &mut progress)?;
         let mut vllm = Command::new(&uv);
         isolate(&mut vllm);
+        configure_uv_cache(&mut vllm, &root);
         vllm.args(["pip", "install", "--python"])
             .arg(interpreter(&venv_path))
             .args([ROCM_VLLM, "--extra-index-url", ROCM_VLLM_INDEX]);
@@ -1284,6 +1303,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     let mut sync = Command::new(uv);
     isolate(&mut sync);
     managed_python(&mut sync);
+    configure_uv_cache(&mut sync, &root);
     #[cfg(target_os = "macos")]
     crate::fetch::mac_proxy::installer(&mut sync);
     sync.current_dir(&project)
@@ -1379,6 +1399,7 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
         let uv = find_uv(&root, &mut progress)?;
         let mut install = Command::new(uv);
         isolate(&mut install);
+        configure_uv_cache(&mut install, &root);
         #[cfg(target_os = "macos")]
         crate::fetch::mac_proxy::installer(&mut install);
         install
@@ -1918,5 +1939,19 @@ mod tests {
         // It never brings the accelerator packages of another model with it.
         let executor = Launch::resolve(&api, &json!({})).executor;
         assert!(matches!(executor, Profile::Flash | Profile::AudioCpp));
+    }
+
+    #[test]
+    fn uv_cache_defaults_inside_runtime_root_and_respects_override() {
+        let root = Path::new("/custom/acemusic-runtime");
+        assert_eq!(default_uv_cache_dir(root, None), Some(root.join("cache")));
+        assert_eq!(
+            default_uv_cache_dir(root, Some(std::ffi::OsStr::new(""))),
+            Some(root.join("cache"))
+        );
+        assert_eq!(
+            default_uv_cache_dir(root, Some(std::ffi::OsStr::new("/user/uv-cache"))),
+            None
+        );
     }
 }
