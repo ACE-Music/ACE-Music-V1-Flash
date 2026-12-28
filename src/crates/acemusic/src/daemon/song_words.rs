@@ -2,6 +2,7 @@
 //! the lyrics that are there, and the language to write them in.
 use anyhow::{Result, bail};
 use serde_json::Value;
+use std::{cmp::Reverse, collections::HashSet};
 
 const DESCRIBE: &str = "one to three sentences: genre, mood, main instruments, voice, tempo in BPM. Never name a real artist.";
 /// The music models learned from descriptions in English.
@@ -130,42 +131,56 @@ pub(super) enum Language {
     Portuguese,
     Italian,
     Russian,
+    Ukrainian,
+    Polish,
+    Dutch,
+    Turkish,
+    Vietnamese,
+    Indonesian,
+    Arabic,
+    Hindi,
+    Thai,
+    Hebrew,
+    Greek,
 }
 use Language::*;
 
 impl Language {
-    fn name(self) -> &'static str {
+    /// Its English name, and its code as ACE-Step 1.5 writes it in a plan.
+    fn facts(self) -> (&'static str, &'static str) {
         match self {
-            Simplified => "Simplified Chinese",
-            Traditional => "Traditional Chinese",
-            Cantonese => "Cantonese, written in Chinese characters",
-            English => "English",
-            Japanese => "Japanese",
-            Korean => "Korean",
-            French => "French",
-            German => "German",
-            Spanish => "Spanish",
-            Portuguese => "Portuguese",
-            Italian => "Italian",
-            Russian => "Russian",
+            Simplified => ("Simplified Chinese", "zh"),
+            Traditional => ("Traditional Chinese", "zh"),
+            Cantonese => ("Cantonese, written in Chinese characters", "yue"),
+            English => ("English", "en"),
+            Japanese => ("Japanese", "ja"),
+            Korean => ("Korean", "ko"),
+            French => ("French", "fr"),
+            German => ("German", "de"),
+            Spanish => ("Spanish", "es"),
+            Portuguese => ("Portuguese", "pt"),
+            Italian => ("Italian", "it"),
+            Russian => ("Russian", "ru"),
+            Ukrainian => ("Ukrainian", "uk"),
+            Polish => ("Polish", "pl"),
+            Dutch => ("Dutch", "nl"),
+            Turkish => ("Turkish", "tr"),
+            Vietnamese => ("Vietnamese", "vi"),
+            Indonesian => ("Indonesian", "id"),
+            Arabic => ("Arabic", "ar"),
+            Hindi => ("Hindi", "hi"),
+            Thai => ("Thai", "th"),
+            Hebrew => ("Hebrew", "he"),
+            Greek => ("Greek", "el"),
         }
     }
 
-    /// As ACE-Step 1.5 writes it in a plan.
+    fn name(self) -> &'static str {
+        self.facts().0
+    }
+
     pub(super) fn code(self) -> &'static str {
-        match self {
-            Simplified | Traditional => "zh",
-            Cantonese => "yue",
-            English => "en",
-            Japanese => "ja",
-            Korean => "ko",
-            French => "fr",
-            German => "de",
-            Spanish => "es",
-            Portuguese => "pt",
-            Italian => "it",
-            Russian => "ru",
-        }
+        self.facts().1
     }
 }
 
@@ -210,18 +225,18 @@ fn asked_for(idea: &str) -> Option<Language> {
         (Cantonese, "cantonese"),
         (Simplified, "mandarin"),
         (Simplified, "chinese"),
-        (English, "english"),
-        (Japanese, "japanese"),
-        (Korean, "korean"),
-        (French, "french"),
-        (German, "german"),
-        (Spanish, "spanish"),
-        (Portuguese, "portuguese"),
-        (Italian, "italian"),
-        (Russian, "russian"),
     ]
     .into_iter()
+    .chain(
+        [
+            English, Japanese, Korean, French, German, Spanish, Portuguese, Italian, Russian,
+            Ukrainian, Polish, Dutch, Turkish, Vietnamese, Indonesian, Arabic, Hindi, Thai, Hebrew,
+            Greek,
+        ]
+        .map(|language| (language, language.name())),
+    )
     .find(|(_, name)| {
+        let name = name.to_lowercase();
         idea.contains(&format!("in {name}"))
             || ["lyrics", "vocal", "words"]
                 .iter()
@@ -230,9 +245,79 @@ fn asked_for(idea: &str) -> Option<Language> {
     .map(|(language, _)| language)
 }
 
-/// The language of a text, by its letters, or by its small words when these are Latin.
+/// Languages in Latin letters: the letters each has beside a to z, words that hardly any other
+/// has, which count double, and its other small words. Some are here without a name, so that
+/// they are not taken for a language they share small words with.
+const LATIN: [(Option<Language>, &str, &str, &str); 10] = [
+    (
+        Some(English),
+        "é",
+        "the of and with about my you",
+        "a an in on for to is song",
+    ),
+    (
+        Some(Spanish),
+        "áéíóúüñ",
+        "canción el los",
+        "la las un una de del y en con para sobre por que mi tu",
+    ),
+    (
+        Some(French),
+        "àâæçéèêëîïôœùûüÿ",
+        "chanson les une avec",
+        "la le un des du de et en dans pour sur que mon toi d l",
+    ),
+    (
+        Some(German),
+        "äöüßé",
+        "lied der ein eine einen und über für ich",
+        "die das den dem des im in mit von du",
+    ),
+    (
+        Some(Portuguese),
+        "áâãàçéêíóôõú",
+        "canção uma um com não",
+        "o a os as de do da e em no na para sobre que música meu",
+    ),
+    (
+        Some(Italian),
+        "àèéìíîòóùú",
+        "canzone gli della sul",
+        "il lo la le un una di del e in con per su che mio",
+    ),
+    (
+        Some(Dutch),
+        "éèëïóöü",
+        "een het liedje lied van voor met",
+        "de in en op over is te mijn",
+    ),
+    (
+        Some(Polish),
+        "ąćęłńóśźż",
+        "piosenka piosenkę jest nie dla",
+        "a i o w z do na to",
+    ),
+    (
+        Some(Indonesian),
+        "",
+        "lagu tentang yang dan untuk dengan",
+        "di ke dari ini itu aku",
+    ),
+    // Swedish, Norwegian and Danish.
+    (
+        None,
+        "åäöæøé",
+        "sang sång låt om och og jag jeg",
+        "en et ett den det i på av for til",
+    ),
+];
+
+/// The language of a text, by its letters, or by its small words when these are Latin. `None`
+/// when that does not say: a wrong name would have the lyrics written in that language.
 fn written_in(text: &str, locale: &str) -> Option<Language> {
+    let text = text.to_lowercase();
     let any = |from: char, to: char| text.chars().any(|letter| (from..=to).contains(&letter));
+    let one_of = |letters: &str| text.chars().any(|letter| letters.contains(letter));
     if any('\u{3040}', '\u{30ff}') {
         return Some(Japanese);
     }
@@ -240,50 +325,58 @@ fn written_in(text: &str, locale: &str) -> Option<Language> {
         return Some(Korean);
     }
     if any('\u{4e00}', '\u{9fff}') {
-        return Some(chinese(text));
+        return Some(chinese(&text));
     }
     if any('\u{0400}', '\u{04ff}') {
-        return Some(Russian);
+        return match () {
+            // Serbian, Macedonian and Belarusian.
+            _ if one_of("ђјљњћџѓќѕў") => None,
+            _ if one_of("іїєґ") => Some(Ukrainian),
+            _ => Some(Russian),
+        };
     }
-    let text = text.to_lowercase();
-    let words: Vec<_> = text.split(|letter: char| !letter.is_alphabetic()).collect();
-    let count = |small: &str| {
-        words
-            .iter()
-            .filter(|word| !word.is_empty() && small.split(' ').any(|one| one == **word))
-            .count()
-    };
-    [
-        (
-            English,
-            "the a an of and in on for with about to my you is song",
-        ),
-        (
-            Spanish,
-            "el la los las un una de del y en con para sobre por que canción mi tu",
-        ),
-        (
-            French,
-            "le la les un une des du de et en avec pour sur que chanson mon toi d l",
-        ),
-        (
-            German,
-            "der die das den dem ein eine einen und im in mit für über von lied ich du",
-        ),
-        (
-            Portuguese,
-            "o a os as um uma de do da e em com para sobre que canção música meu",
-        ),
-        (
-            Italian,
-            "il lo la gli un una di del della e in con per su che canzone mio sul",
-        ),
-    ]
-    .into_iter()
-    .map(|(language, small)| (count(small), locale.starts_with(language.code()), language))
-    .filter(|(found, ..)| *found > 0)
-    .max_by_key(|(found, here, language)| (*found, *here, *language == English))
-    .map(|(.., language)| language)
+    if any('\u{0600}', '\u{06ff}') {
+        // Persian and Urdu have letters of their own.
+        return Some(Arabic).filter(|_| !one_of("پچژگٹڈڑںےک"));
+    }
+    for (language, from, to) in [
+        (Hindi, '\u{0900}', '\u{097f}'),
+        (Thai, '\u{0e00}', '\u{0e7f}'),
+        (Hebrew, '\u{05d0}', '\u{05ea}'),
+        (Greek, '\u{0370}', '\u{03ff}'),
+        (Vietnamese, '\u{1ea0}', '\u{1ef9}'),
+    ] {
+        if any(from, to) {
+            return Some(language);
+        }
+    }
+    for (language, letters) in [(Vietnamese, "ơư"), (Polish, "łżźśń"), (Turkish, "ğı")] {
+        // Azerbaijani has the Turkish letters and one more.
+        if one_of(letters) && !one_of("ə") {
+            return Some(language);
+        }
+    }
+    let words: HashSet<_> = text.split(|letter: char| !letter.is_alphabetic()).collect();
+    let count = |small: &str| small.split(' ').filter(|word| words.contains(word)).count();
+    let mut found: Vec<_> = LATIN
+        .into_iter()
+        .filter(|(_, letters, ..)| {
+            text.chars().all(|letter| {
+                letter.is_ascii() || !letter.is_alphabetic() || letters.contains(letter)
+            })
+        })
+        .map(|(language, _, own, small)| {
+            let here = language.is_some_and(|language| locale.starts_with(language.code()));
+            (2 * count(own) + count(small), here, language)
+        })
+        .collect();
+    found.sort_by_key(|(points, here, _)| Reverse((*points, *here)));
+    let (points, here, language) = *found.first()?;
+    let next = found.get(1).map_or(0, |(points, ..)| *points);
+    // The language of the page settles a tie, and a single word.
+    (points > 0 && here || points > 1 && points > next)
+        .then_some(language)
+        .flatten()
 }
 
 #[cfg(test)]
@@ -337,6 +430,26 @@ mod tests {
             ("Spanish guitar ballad about rain", "es", Some(English)),
             ("a slow song in French", "en", Some(French)),
             ("rock", "zh", None),
+            ("piosenka o miłości", "en", Some(Polish)),
+            ("piosenka o deszczu na dachu", "pt-BR", Some(Polish)),
+            ("een liedje over de zee", "en", Some(Dutch)),
+            ("lagu tentang hujan di malam hari", "en", Some(Indonesian)),
+            ("bài hát về mùa mưa", "en", Some(Vietnamese)),
+            ("yağmur hakkında bir şarkı", "en", Some(Turkish)),
+            ("пісня про море", "en", Some(Ukrainian)),
+            ("песня о море", "en", Some(Russian)),
+            ("песма о љубави", "en", None),
+            ("أغنية عن البحر", "en", Some(Arabic)),
+            ("बारिश पर एक गाना", "en", Some(Hindi)),
+            ("en sång om havet", "fr", None),
+            ("en sang om havet", "en", None),
+            ("cântec despre ploaie și mare", "fr", None),
+            // One word says enough only on a page in that language.
+            ("canción triste", "en", Some(Spanish)),
+            ("la pluie", "en", None),
+            ("la pluie", "fr", Some(French)),
+            ("la lluvia", "es", Some(Spanish)),
+            ("a ballad in Polish", "en", Some(Polish)),
         ] {
             let data = json!({"locale": locale});
             assert_eq!(

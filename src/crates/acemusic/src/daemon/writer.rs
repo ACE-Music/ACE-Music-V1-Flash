@@ -34,6 +34,8 @@ struct Running {
     _job: super::windows_job::JobObject,
     told: Arc<Mutex<VecDeque<String>>>,
     users: usize,
+    /// The music models wait for the memory: it ends with the reply that is being written.
+    leaving: bool,
     used: Instant,
 }
 
@@ -58,11 +60,15 @@ pub(super) struct Use {
 
 impl Drop for Use {
     fn drop(&mut self) {
-        if let Some(running) = self.state.lock().unwrap().as_mut()
+        let mut state = self.state.lock().unwrap();
+        if let Some(running) = state.as_mut()
             && running.address == self.address
         {
             running.users -= 1;
             running.used = Instant::now();
+            if running.users == 0 && running.leaving {
+                *state = None;
+            }
         }
     }
 }
@@ -120,11 +126,12 @@ impl Writer {
         Ok(using)
     }
 
-    /// Give the memory back, unless a reply is being written.
+    /// Give the memory back: now, or when the reply that is being written is finished.
     pub(super) fn make_way(&self) {
         let mut state = self.0.lock().unwrap();
-        if state.as_ref().is_some_and(|running| running.users == 0) {
-            *state = None;
+        match state.as_mut() {
+            Some(running) if running.users > 0 => running.leaving = true,
+            _ => *state = None,
         }
     }
 
@@ -236,6 +243,7 @@ fn start(id: &str, models: &Path) -> Result<Running> {
         _job,
         told,
         users: 0,
+        leaving: false,
         used: Instant::now(),
     })
 }
@@ -250,4 +258,50 @@ fn reason(told: &VecDeque<String>) -> Option<String> {
         .find(wrong)
         .or(told.back())
         .map(|line| line.trim().chars().take(300).collect())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn asleep() -> Child {
+        Command::new("sleep").arg("60").spawn().unwrap()
+    }
+
+    #[test]
+    fn the_memory_is_given_back_after_the_reply_that_is_being_written() {
+        let writer = Writer::default();
+        let running = |users| Running {
+            model: "small".into(),
+            address: "http://127.0.0.1:1".into(),
+            child: asleep(),
+            watcher: asleep(),
+            told: Arc::default(),
+            users,
+            leaving: false,
+            used: Instant::now(),
+        };
+        let reply = || Use {
+            state: writer.0.clone(),
+            address: "http://127.0.0.1:1".into(),
+        };
+        let loaded = || writer.0.lock().unwrap().is_some();
+
+        // Two are being written: the engine ends with the second.
+        *writer.0.lock().unwrap() = Some(running(2));
+        let (first, second) = (reply(), reply());
+        writer.make_way();
+        assert!(loaded());
+        drop(first);
+        assert!(loaded());
+        drop(second);
+        assert!(!loaded());
+
+        // Without anybody waiting for the memory it stays for the next one, and goes at once when asked.
+        *writer.0.lock().unwrap() = Some(running(1));
+        drop(reply());
+        assert!(loaded());
+        writer.make_way();
+        assert!(!loaded());
+    }
 }

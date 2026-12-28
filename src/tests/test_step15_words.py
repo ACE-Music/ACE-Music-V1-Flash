@@ -1,11 +1,13 @@
 """ACE-Step 1.5 writing a description and lyrics, without weights."""
 
+from threading import Event, Lock, Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from acemusic.backend.step15 import words
 from acemusic.backend.step15.lm import plan_text
+from acemusic.engine import Executor
 
 END, CLOSE = 69_998, 69_999
 
@@ -114,6 +116,30 @@ class WordsTest(unittest.TestCase):
             model = Model(plan(), ("[zh] yue4\n", END), ("[zh] yue4\n", END))
             with self.assertRaisesRegex(ValueError, "no readable lyrics"):
                 self.write(model, idea="夜", language="zh")
+
+    def test_a_stop_is_heard_while_a_song_has_the_model(self):
+        asked = []
+        host = SimpleNamespace(
+            step_dit=True,
+            shutting_down=Event(),
+            device_lock=Lock(),
+            info={"readiness": "ready"},
+            pipeline=SimpleNamespace(write_words=lambda data, stop: asked.append(data) or {"caption": "slow folk"}),
+        )
+        cancelled, said = Event(), []
+        host.device_lock.acquire()
+        waiting = Thread(target=lambda: said.append(Executor.write_words(host, {"idea": "rain", "cancelled": cancelled})))
+        waiting.start()
+        cancelled.set()
+        waiting.join(5)
+        self.assertEqual((said, asked), ([{"stopped": True}], []))
+        # The song still has the model, and gives it back itself.
+        self.assertFalse(host.device_lock.acquire(blocking=False))
+        host.device_lock.release()
+        # The next one starts with a stop of its own.
+        written = Executor.write_words(host, {"idea": "rain", "seed": 7, "cancelled": Event()})
+        self.assertEqual((written, asked), ({"caption": "slow folk"}, [{"idea": "rain", "seed": 7}]))
+        self.assertTrue(host.device_lock.acquire(blocking=False))
 
 
 if __name__ == "__main__":

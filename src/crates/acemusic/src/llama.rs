@@ -14,7 +14,10 @@ use std::{
     env, fs,
     io::{self, Read},
     path::{Path, PathBuf},
-    sync::{LazyLock, atomic::AtomicBool},
+    sync::{
+        LazyLock,
+        atomic::{self, AtomicBool},
+    },
 };
 
 /// A `llama-server` to use instead of the installed one, for a computer without a build.
@@ -284,13 +287,22 @@ pub fn check(ids: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Bytes of the engine while it is missing.
+/// Whether the engine in use is the user's own.
+fn own_engine() -> bool {
+    env::var_os(ENGINE_VARIABLE).is_some_and(|value| !value.is_empty())
+}
+
+/// Bytes of the engine while it is missing, or older than the pinned one.
 pub fn engine_bytes() -> Result<u64> {
-    Ok(if engine().is_some() {
-        0
-    } else {
-        archive()?.size
-    })
+    if own_engine() || engine_root().join(&CATALOG.pin).join(EXECUTABLE).is_file() {
+        return Ok(0);
+    }
+    match archive() {
+        Ok(archive) => Ok(archive.size),
+        // This computer goes on with the one it has.
+        Err(_) if engine().is_some() => Ok(0),
+        Err(error) => Err(error),
+    }
 }
 
 /// Install a model, and the engine when it is missing or older than the pinned one.
@@ -301,10 +313,14 @@ pub fn install(
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<()> {
     let model = model(id)?;
-    let own = env::var_os(ENGINE_VARIABLE).is_some_and(|value| !value.is_empty());
     let root = engine_root();
-    if !own && !root.join(&CATALOG.pin).join(EXECUTABLE).is_file() {
-        install_engine(archive()?, &root, cancel, progress)?;
+    if !own_engine() && !root.join(&CATALOG.pin).join(EXECUTABLE).is_file() {
+        let update = archive().and_then(|archive| install_engine(archive, &root, cancel, progress));
+        // An older engine still runs the model.
+        if update.is_err() && (cancel.load(atomic::Ordering::Relaxed) || engine_in(&root).is_none())
+        {
+            update?;
+        }
     }
     let total = model.size();
     let mut before = 0;
