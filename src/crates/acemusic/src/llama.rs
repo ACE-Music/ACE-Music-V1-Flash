@@ -455,12 +455,23 @@ fn untar(packed: &Path, folder: &Path) -> Result<()> {
         put(&mut entry, folder, &name)?;
     }
     for (name, to) in links {
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(to, folder.join(name))?;
-        #[cfg(not(unix))]
-        bail!("The writing engine's archive holds a link: {name} to {to}");
+        link(&to, &folder.join(name))?;
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn link(to: &str, name: &Path) -> Result<()> {
+    Ok(std::os::unix::fs::symlink(to, name)?)
+}
+
+/// The archives for Windows are zip files, which hold no links.
+#[cfg(not(unix))]
+fn link(to: &str, name: &Path) -> Result<()> {
+    bail!(
+        "The writing engine's archive holds a link: {} to {to}",
+        name.display()
+    )
 }
 
 #[cfg(test)]
