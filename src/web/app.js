@@ -2214,7 +2214,16 @@ async function startSong(extra={},preview=false) {
     openVersion(version,true);
     submitted=before;
     loadHistory();       // a batch queues further songs; they are listed in the history
-  } catch(err) { error(err.message); changeState(active?.status||"idle"); }
+  } catch(err) {
+    // A description the user can correct belongs under Generate, unless the form is hidden or covered.
+    const inline=err.status===400 && (err.message==="caption is required and combined text must fit 4096 characters" ||
+      err.message==="The description and lyrics must fit 4096 characters together") &&
+      $("notice").checkVisibility?.({visibilityProperty:true,opacityProperty:true}) && !document.querySelector("dialog[open]");
+    if(inline) fault="";
+    error(err.message);
+    if(inline) $("notice").scrollIntoView({block:"nearest"});
+    changeState(active?.status||"idle");
+  }
 }
 // Songs per run: the stepper beside Generate.
 for(const step of document.querySelectorAll(".count .step")) step.onclick=()=>{
