@@ -9,6 +9,7 @@ import {applyStatic, language, languageNames, languages, serverText, setLanguage
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
+import {LocalAi} from "/local-ai.js";
 import {Providers} from "/providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
@@ -2978,7 +2979,7 @@ function audioTaskFields(info) {
   label.textContent=t(title);
   caption.placeholder=music?t("compose.caption.placeholder"):t("create."+kind+"_hint");
   lyrics.closest("label").hidden=lyrics.disabled=!info.supports_lyrics;
-  for(const id of ["random","prompts-open","prompt-save"]) $(id).hidden=!music;
+  for(const id of ["write-open","random","prompts-open","prompt-save"]) $(id).hidden=!music;
   $("plan-editor").hidden=!info.supports_duration;
   for(const name of ["duration","max_duration"]) {
     const input=form.elements[name];
@@ -3253,6 +3254,7 @@ function renderText() {
   showServiceLog();
   if(mode==="live") loadHistory();
   assistants?.show();
+  localAi?.words();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); };
 // --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
@@ -4371,6 +4373,14 @@ async function showPictureVersions() {
 setupReport();
 const assistants=new Assistants({api, open(){ $("settings-open").click(); showSettingsPane("assistants"); }});
 assistants.offer().catch(()=>{ /* an older service: nothing to offer */ });
+let projects;
+// The assistant that runs on this computer: beside the page, and beside an open project.
+const localAi=new LocalAi({api,
+  settings(){ $("settings-open").click(); showSettingsPane("assistants"); },
+  place:()=>projects?.project ? projects.told() : {song:active?.id},
+  made:()=>loadHistory(),
+  async song(id){ try { if(projects?.project) await projects.close(); openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
+  project:id=>openProject(id)});
 const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json(), close(){ $("settings-dialog").close(); }});
 // The keys of online models are entered in Settings alone. Answers once Settings are closed.
 function openProviders(model) {
@@ -4394,7 +4404,7 @@ function showSettingsPane(name) {
   // Only these two are saved with a restart; everything else applies at once.
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
-  if(name==="assistants") assistants.refresh().catch(failure=>error(failure.message));
+  if(name==="assistants") for(const one of [localAi,assistants]) one.refresh().catch(failure=>error(failure.message));
   if(name==="providers") providers.refresh();
 }
 for(const tab of settingsTabs) {
@@ -4634,10 +4644,9 @@ async function showVisualsTab() {
 }
 $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:active.song.title}); };
 // The editor of many tracks loads when a project is opened.
-let projects;
 async function editorPage() {
   const {Editor}=await import("/project.js");
-  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
+  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),moved:()=>localAi.moved(),helper:()=>localAi.toggle(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
 }
 async function openProject(id,song=null) {
   try {

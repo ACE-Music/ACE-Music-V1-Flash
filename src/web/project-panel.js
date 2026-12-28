@@ -33,6 +33,7 @@ const PATHS = {
   facts: '<path d="M2 4.7h6.2M12.3 4.7H14M2 11.3h1.7M7.8 11.3H14"/><circle cx="10.2" cy="4.7" r="2"/><circle cx="5.7" cy="11.3" r="2"/>',
   joins: '<path class="solid" d="M2 3.5 8 8l-6 4.5zM14 3.5 8 8l6 4.5z"/>', pointer: '<path d="m4 2.5 8.5 5-3.8 1-1.9 3.6z"/>', blade: '<path d="M3 13 9.5 6.5M8 5l3-3 3 3-3 3z"/>', freeze: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.6 6v4M9.4 6v4"/>',
   reverse: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5"/><path class="solid" d="M9.6 6v4L6.4 8z"/>', rotate: '<rect x="2.5" y="7" width="7" height="6.5" rx="1"/><path d="M7 3.5h2.5a4 4 0 0 1 4 4V9M8.5 1.8 6.8 3.5l1.7 1.7"/>', crop: '<path d="M4.5 1.8v9.7h9.7M1.8 4.5h9.7v9.7"/>',
+  spark: '<path d="M7 2.500 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200zM12.500 10.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z"/>',
   main: '<path d="M2 11.5h12M3.5 5v3a2 2 0 0 0 4 0V5M9.5 5.5h4v3h-4z"/>', link: '<path d="M6.8 9.2 9.2 6.8M7 5l1.4-1.4a2.6 2.6 0 0 1 3.9 3.8L11 8.8M9 11l-1.4 1.4a2.6 2.6 0 0 1-3.9-3.8L5 7.2"/>', axis: '<path d="M8 6v7.5M2.5 13.5h11"/><rect x="4" y="2.2" width="8" height="4" rx="1"/>', keyboard: '<rect x="1.8" y="4" width="12.4" height="8" rx="1.6"/><path d="M4.5 6.6v0M7 6.6v0M9.5 6.6v0M11.8 6.6v0M5.5 9.5h5"/>', more: '<path d="m6 4 4 4-4 4"/>',
   left: '<path d="M3 4h10M3 8h6M3 12h8"/>', center: '<path d="M3 4h10M5 8h6M4 12h8"/>', right: '<path d="M3 4h10M7 8h6M5 12h8"/>',
 };

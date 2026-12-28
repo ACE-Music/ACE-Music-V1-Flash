@@ -37,7 +37,7 @@ const LOOKS: [(&str, f64, f64); 11] = [
     ("amount", 0.0, 1.0),
 ];
 /// The effects, as in `src/web/project-effects.js`. The last list is of those that move to the beat.
-const EFFECTS: [&str; 21] = [
+pub(super) const EFFECTS: [&str; 21] = [
     "grade", "blur", "mosaic", "glow", "sharpen", "vignette", "mono", "negative", "film", "vhs",
     "leak", "halftone", "split", "glitch", "shake", "pulse", "flash", "radial", "wave", "mirror",
     "kaleido",
@@ -50,7 +50,7 @@ const PICTURE_ONLY: [&str; 20] = [
     "loop", "join", "crop", "behind", "mask", "blend", "flipX", "flipY", "amount",
 ];
 /// The transitions, as in `src/web/project-joins.js`.
-const JOINS: [&str; 19] = [
+pub(super) const JOINS: [&str; 19] = [
     "dissolve", "black", "white", "blur", "near", "far", "left", "right", "up", "down", "spin",
     "cover", "coverup", "wipe", "wipeleft", "circle", "blinds", "tear", "cells",
 ];
@@ -100,7 +100,7 @@ const CHOICES: [(&str, &[&str]); 4] = [
         ],
     ),
 ];
-const STYLES: [&str; 7] = [
+pub(super) const STYLES: [&str; 7] = [
     "title", "caption", "outline", "sing", "neon", "serif", "type",
 ];
 

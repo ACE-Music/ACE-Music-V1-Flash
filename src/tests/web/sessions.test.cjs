@@ -137,7 +137,7 @@ test('only correctable session inputs stay under Generate when the form is visib
   notice.scrollIntoView = () => { scrolls++; };
   Object.assign(ctx, {
     document: { querySelector(selector) { assert.equal(selector, 'dialog[open]'); return dialog; } },
-    performance, workspace: '', needsKey: false,
+    performance, workspace: '', needsKey: false, preparingClips: false,
     leaveSpinSongs() {}, formRequest: () => ({ caption: caption.value }),
     unloaded: () => false, notePageVersion() {}, serverText: message => 'translated: ' + message,
     showProblem: message => problems.push(message),

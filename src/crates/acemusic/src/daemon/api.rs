@@ -576,6 +576,10 @@ fn dispatch(
         }
         ("GET", "/api/assistants") => super::assistants::state()?,
         ("POST", "/api/assistants") => super::assistants::change(&data)?,
+        ("GET", "/api/language") => super::local_ai::models(app),
+        ("POST", "/api/language") => super::local_ai::configure(app, &data)?,
+        ("GET", "/api/assistant") => super::local_ai::talk(app, &query)?,
+        ("POST", "/api/assistant") => super::local_ai::say(app, &data)?,
         ("GET", "/api/pictures") => super::pictures::overview(app)?,
         ("GET", "/api/pictures/versions") => super::pictures::published()?,
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,

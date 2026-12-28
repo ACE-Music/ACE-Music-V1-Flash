@@ -47,8 +47,8 @@ export class Editor {
   areas = null;
   /** `settings()` opens the providers of online models and answers once it is closed.
    *  `songModels()` lists the music models; `use()` of one asks and then changes to it. */
-  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, settings = null, songModels = null} = {}) {
-    Object.assign(this, {problem, onOpen, onClose, settings, songModels, project: null, selected: new Set(), join: null, track: null, mode: "select", tall: 1, loop: null, strips: new Map(), copies: []}, SWITCHES);
+  constructor({problem = () => {}, onOpen = () => {}, onClose = () => {}, moved = () => {}, helper = () => {}, settings = null, songModels = null} = {}) {
+    Object.assign(this, {problem, onOpen, onClose, moved, helper, settings, songModels, project: null, selected: new Set(), join: null, track: null, mode: "select", tall: 1, loop: null, strips: new Map(), copies: []}, SWITCHES);
     try { for (const [name, on] of Object.entries(JSON.parse(localStorage.getItem(KEPT)) || {})) if (name in SWITCHES) this[name] = Boolean(on); } catch { /* as they are at first */ }
     this.build();
   }
@@ -66,7 +66,7 @@ export class Editor {
     this.state = el("span", {className: "project-state", role: "status"});
     this.undo = tool("undo", "undo"); this.redo = tool("redo", "redo");
     this.save = el("button", {type: "button", className: "primary", textContent: t("project.export"), onclick: () => this.askExport()});
-    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), button("keyboard", t("project.keys.title"), () => this.panel.keys()), this.save);
+    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), button("spark", t("helper.title"), () => this.helper()), button("keyboard", t("project.keys.title"), () => this.panel.keys()), this.save);
     this.stage = el("div", {className: "project-stage"});
     this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
     // Handles on the picture: the selected clip is scaled at its corners and turned above it; its mask has its own.
@@ -250,6 +250,7 @@ export class Editor {
       this.say("");
       history.replaceState(null, "", `#project=${id}`);
       this.root.focus({preventScroll: true});
+      this.moved();
       this.tick();
       const {scene} = this, listen = () => scene.listen();
       if (globalThis.requestIdleCallback) requestIdleCallback(listen, {timeout: 3000}); else setTimeout(listen, 1500);
@@ -278,11 +279,15 @@ export class Editor {
     this.canvas.replaceWith(fresh); this.canvas = fresh;
     this.time.replaceChildren(); this.strips.clear();
     this.project = this.keeper = this.playback = this.screen = this.files = this.lanes = null;
+    this.moved();
     if (again) return;
     this.root.hidden = true; document.documentElement.classList.remove("project-open");
     history.replaceState(null, "", location.pathname + location.search);
     this.onClose();
   }
+
+  /** What the assistant at the side is told of this project with every request. */
+  told() { return {id: this.id, at: (this.playback?.time || 0) / RATE, selected: [...this.selected]}; }
 
   pause() { if (this.playback?.playing) { this.playback.pause(); this.show(); } }
 

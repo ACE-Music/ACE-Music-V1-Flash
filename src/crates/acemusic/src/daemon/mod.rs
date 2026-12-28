@@ -6,9 +6,11 @@ mod assistants;
 mod audiocpp;
 mod encoder;
 mod engine;
+mod film_tools;
 mod guard;
 mod launch;
 mod library;
+mod local_ai;
 mod logs;
 mod pictures;
 mod profile;
@@ -78,6 +80,7 @@ pub struct App {
     restart: AtomicBool,
     separations: stems::Running,
     pictures: pictures::Pictures,
+    local_ai: local_ai::LocalAi,
     encoder: encoder::Encoder,
 }
 
@@ -1251,6 +1254,7 @@ fn serve_once(
         restart: AtomicBool::new(false),
         separations: stems::Running::default(),
         pictures: pictures::Pictures::default(),
+        local_ai: local_ai::LocalAi::new(port),
         encoder: encoder::Encoder::default(),
     });
     let mut arguments = vec![
