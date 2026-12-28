@@ -19,6 +19,7 @@ from ..host.encoding import utf8_streams
 from ..host.loading import WarmupTimer, model_load, report_model_loads
 from ..host.logging_setup import configure, get_logger
 from ..options import SAMPLING_DEFAULTS, metre_fraction, score_header, score_metas
+from ..host.triton_compiler import use_bundled_compiler
 from ..host.triton_debug import install as install_triton_debug
 
 log = get_logger("lm")
@@ -927,6 +928,7 @@ def serve(load, checkpoint: Path, *, backend: str, apc: bool = False):
     # Opt-in Triton autotune reporting. Set after the stream switch: Triton prints to
     # stdout, which is this worker's diagnostics, never the JSON protocol stream.
     install_triton_debug()
+    use_bundled_compiler()
 
     def emit(event, **values):
         print(json.dumps({"event": event, **values}, ensure_ascii=False), file=output, flush=True)

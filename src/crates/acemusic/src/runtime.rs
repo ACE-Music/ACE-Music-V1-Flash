@@ -715,16 +715,43 @@ fn managed_python(command: &mut Command) {
     command.env_remove("UV_PYTHON_PREFERENCE");
 }
 
-/// Keep uv's default cache inside the managed runtime root unless the caller set
-/// `UV_CACHE_DIR` explicitly: avoids colliding with a global `%LOCALAPPDATA%\uv\cache`
-/// junction/file on Windows (os error 183) and keeps `ACEMUSIC_RUNTIME_DIR` off C:.
-fn default_uv_cache_dir(root: &Path, existing: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
-    let has_custom = existing.is_some_and(|value| !value.is_empty());
-    (!has_custom).then(|| root.join("cache"))
+/// The folder uv keeps its downloads in when nothing else is said.
+fn usual_uv_cache() -> Option<PathBuf> {
+    let set = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if cfg!(windows) {
+        return Some(PathBuf::from(set("LOCALAPPDATA")?).join("uv").join("cache"));
+    }
+    set("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(set("HOME")?).join(".cache")))
+        .map(|cache| cache.join("uv"))
+}
+
+/// Whether files can be written in `folder`. On Windows a link whose target is gone can be
+/// neither opened nor created (error 183), and uv stops there.
+fn writable(folder: &Path) -> bool {
+    let probe = folder.join(format!(".acemusic-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(folder).is_ok() && fs::write(&probe, "").is_ok() && {
+        let _ = fs::remove_file(&probe);
+        true
+    }
+}
+
+/// The cache uv is told to use, or nothing for its usual one. The usual one stays wherever it
+/// works: what earlier versions downloaded is in it. A runtime folder the user chose, often
+/// on another drive, keeps its downloads too.
+fn uv_cache_dir(root: &Path, chosen: bool, moved: bool, usual: Option<&Path>) -> Option<PathBuf> {
+    (!chosen && (moved || !usual.is_some_and(writable))).then(|| root.join("cache"))
 }
 
 pub(crate) fn configure_uv_cache(command: &mut Command, root: &Path) {
-    if let Some(cache) = default_uv_cache_dir(root, env::var_os("UV_CACHE_DIR").as_deref()) {
+    let set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+    if let Some(cache) = uv_cache_dir(
+        root,
+        set("UV_CACHE_DIR"),
+        set("ACEMUSIC_RUNTIME_DIR"),
+        usual_uv_cache().as_deref(),
+    ) {
         command.env("UV_CACHE_DIR", cache);
     }
 }
@@ -836,6 +863,7 @@ pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()>
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
+        .with_context(|| command.get_program().to_string_lossy().into_owned())
         .context("Could not start the requested program")?;
     let (sender, receiver) = mpsc::channel();
     let readers: Vec<Box<dyn std::io::Read + Send>> = vec![
@@ -906,6 +934,16 @@ fn at_least(version: &str, minimum: &str) -> bool {
     version.len() == 3 && version >= minimum
 }
 
+/// PowerShell where Windows keeps it: a `PATH` without that folder does not stop setup.
+fn powershell() -> PathBuf {
+    env::var_os("SystemRoot")
+        .map(|windows| {
+            PathBuf::from(windows).join("System32/WindowsPowerShell/v1.0/powershell.exe")
+        })
+        .filter(|program| program.is_file())
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"))
+}
+
 pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<PathBuf> {
     let name = if cfg!(windows) { "uv.exe" } else { "uv" };
     if let Some(path) = env::var_os("ACEMUSIC_UV") {
@@ -946,7 +984,7 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
     let installer = root.join(format!("install-uv.{extension}"));
     fs::write(&installer, script)?;
     let mut command = if cfg!(windows) {
-        let mut command = Command::new("powershell.exe");
+        let mut command = Command::new(powershell());
         command.args([
             "-NoProfile",
             "-NonInteractive",
@@ -1942,16 +1980,21 @@ mod tests {
     }
 
     #[test]
-    fn uv_cache_defaults_inside_runtime_root_and_respects_override() {
-        let root = Path::new("/custom/acemusic-runtime");
-        assert_eq!(default_uv_cache_dir(root, None), Some(root.join("cache")));
-        assert_eq!(
-            default_uv_cache_dir(root, Some(std::ffi::OsStr::new(""))),
-            Some(root.join("cache"))
-        );
-        assert_eq!(
-            default_uv_cache_dir(root, Some(std::ffi::OsStr::new("/user/uv-cache"))),
-            None
-        );
+    fn uv_keeps_its_usual_cache_unless_it_cannot_be_used() {
+        let folder = env::temp_dir().join(format!("acemusic-cache-{}", uuid::Uuid::new_v4()));
+        let root = folder.join("runtime");
+        let own = Some(root.join("cache"));
+        let usual = folder.join("uv/cache");
+        assert_eq!(uv_cache_dir(&root, false, false, Some(&usual)), None);
+        assert_eq!(fs::read_dir(&usual).unwrap().count(), 0);
+        // A runtime folder on another drive takes the downloads along.
+        assert_eq!(uv_cache_dir(&root, false, true, Some(&usual)), own);
+        assert_eq!(uv_cache_dir(&root, true, true, Some(&usual)), None);
+        // Something else has the name of the folder.
+        let blocked = folder.join("blocked");
+        fs::write(&blocked, "").unwrap();
+        assert_eq!(uv_cache_dir(&root, false, false, Some(&blocked)), own);
+        assert_eq!(uv_cache_dir(&root, false, false, None), own);
+        fs::remove_dir_all(folder).unwrap();
     }
 }
