@@ -34,7 +34,6 @@ pub(super) fn tools() -> Vec<Value> {
                 "start": number("Second of the film. 0 when left out"),
                 "length": number("Seconds. A song has its own length when left out"),
                 "style": {"type": "string", "enum": STYLES, "description": "For text"},
-                "track": track,
             }),
         ),
         tool(
@@ -114,6 +113,27 @@ pub(super) fn change(name: &str, given: &Value) -> Result<Option<Value>> {
         .filter(|(_, value)| !value.is_null() && *value != "")
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
+    let Some(tool) = tools().into_iter().find(|tool| tool["name"] == name) else {
+        return Ok(None);
+    };
+    // A field that is passed over in silence would be reported to the user as done.
+    let known = tool["inputSchema"]["properties"].as_object();
+    if let (Some(known), Some(wrong)) = (
+        known,
+        given
+            .keys()
+            .find(|name| known.is_some_and(|known| !known.contains_key(*name))),
+    ) {
+        bail!(
+            "{name} has no '{wrong}'. It has {}.{}",
+            known.keys().cloned().collect::<Vec<_>>().join(", "),
+            if name == "change" && matches!(wrong.as_str(), "length" | "start" | "end") {
+                " Use trim to change when a clip starts or ends"
+            } else {
+                ""
+            }
+        );
+    }
     let mut op = json!({"op": name});
     let mut take = |names: &[&str]| {
         for name in names {
@@ -124,7 +144,7 @@ pub(super) fn change(name: &str, given: &Value) -> Result<Option<Value>> {
     };
     match name {
         "place" => {
-            take(&["start", "length", "track"]);
+            take(&["start", "length"]);
             let kind = given.get("kind").and_then(Value::as_str).unwrap_or("");
             let what = given.get("what").cloned().unwrap_or_default();
             op["source"] = match kind {
@@ -199,7 +219,7 @@ mod tests {
         assert_eq!(
             change(
                 "place",
-                &json!({"kind": "file", "what": "a.PNG", "length": 2, "track": ""})
+                &json!({"kind": "file", "what": "a.PNG", "length": 2, "stem": ""})
             )
             .unwrap()
             .unwrap(),
@@ -219,6 +239,11 @@ mod tests {
                 .unwrap()
                 .unwrap(),
             json!({"op": "set", "clip": "b", "join": {"id": "wipe", "length": 0.5}})
+        );
+        let told = change("change", &json!({"clips": ["a"], "length": 5})).unwrap_err();
+        assert!(
+            told.to_string()
+                .ends_with("Use trim to change when a clip starts or ends")
         );
         assert!(change("place", &json!({"kind": "sun", "what": "x"})).is_err());
     }

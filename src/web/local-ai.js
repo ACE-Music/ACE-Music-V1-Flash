@@ -20,10 +20,10 @@ const rest = (time) => new Promise((done) => setTimeout(done, time));
 /** What the model wrote for the song form, also while it is still writing: the description, a line of dashes, the lyrics. */
 export function written(text) {
   const line = /^[ \t]*-{3,}[ \t]*$/m.exec(text), head = line ? text.slice(0, line.index) : text, tail = line ? text.slice(line.index + line[0].length) : "";
-  const plain = (part) => part.replace(/\*\*/g, "").replace(/^```\w*$/gm, "").replace(/^#+ */gm, "").trim();
+  const plain = (part) => part.replace(/\*\*/g, "").replace(/^```\w*$/gm, "").replace(/^#+ */gm, "").replace(/[ \t]+$/gm, "").trim();
   return {
     // The dashes may be on their way.
-    caption: plain(head).replace(/^(description|描述)\s*[:：]\s*/i, "").replace(/\s*\n\s*/g, " ").replace(/ -{1,2}$/, ""),
+    caption: plain(head).replace(/^(description|genre|描述)\s*[:：]\s*/i, "").replace(/\s*\n\s*/g, " ").replace(/ -{1,2}$/, ""),
     lyrics: plain(tail).replace(/^(lyrics|歌词)\s*[:：]\s*\n?/i, "").replace(/\n{3,}/g, "\n\n"),
     complete: Boolean(line),
   };
@@ -155,7 +155,7 @@ export class LocalAi {
     this.model.textContent = chosen?.model || "";
     this.model.title = t("helper.model"); this.model.hidden = !chosen;
     const low = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 60;
-    const rows = messages.map((one) => one.role === "step" ? this.step(one) : el("p", {className: `helper-${one.role}`, dir: "auto", textContent: one.text}));
+    const rows = messages.map((one) => one.role === "step" ? this.step(one) : el("p", {className: `helper-${one.role}`, dir: "auto", textContent: one.role === "assistant" ? one.text.replace(/\*\*/g, "") : one.text}));
     if (draft) rows.push(el("p", {className: "helper-assistant", dir: "auto", textContent: draft}));
     else if (state === "thinking") rows.push(el("p", {className: "helper-wait", textContent: t("helper.thinking")}));
     if (state === "working" && progress) rows.push(el("p", {className: "helper-wait", dir: "ltr", textContent: progress}));

@@ -121,6 +121,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/sessions/{id}/video/media?file=NAME&at=N` | 動画に使う画像や動画を、動画本体と同じように分割して追加します。`finish=N` で完了、`cancel=1` で中止、`remove=1` で削除します |
 | `GET /api/sessions/{id}/video/media` | 追加したファイルの一覧。`?file=NAME` を付けるとその 1 つを返します |
 | `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
+| `GET /api/language` | このコンピューターの言語モデル：`servers` とその `models`、選択中の `chosen`、おすすめの `suggested`、進行中のダウンロード `pull`。`POST {"server", "model"}` で選択、`{"address"}` で OpenAI 互換サーバーを追加、`{"pull"}` でおすすめのモデルを Ollama からダウンロード、`{"stop": true}` で中止します |
+| `GET /api/assistant?place=` | ページ自身のアシスタントとの会話：`state`、`messages`、`draft`、`error`、`revision`。`place` は空ならページ、プロジェクト ID ならエディター、`write` なら曲の入力欄です。`since=REVISION` を付けると、新しい内容がない間は状態だけを返します。`POST {"place", "text"}` で話しかけ、`{"agree"}` で支払いの確認に答え、`{"stop": true}` で止め、`{"clear": true}` で消します |
 
 曲の `status` は、`created`、`queued`、`running`、`pausing`、`paused`、`stopped`、`complete`、`failed` のいずれかです。
 

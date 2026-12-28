@@ -654,6 +654,8 @@ Whether a newer release of ACE Music is published. `GET` reports what is known w
 | Request | Result |
 | --- | --- |
 | `GET /api/assistants` | The assistants found on this computer: `id`, `name`, `connected`. `POST {"id": "claude", "connect": true}` gives one the skill, `false` takes it out |
+| `GET /api/language` | Language models on this computer: `servers` with their `models`, the `chosen` one, `suggested` ones and a running `pull`. `POST {"server", "model"}` chooses, `{"address"}` adds a server with the OpenAI protocol, `{"pull"}` downloads a suggested model with Ollama, `{"stop": true}` ends that |
+| `GET /api/assistant?place=` | The conversation with the page's own assistant: `state`, `messages`, `draft`, `error`, `revision`. `place` is empty for the page, a project's ID for the editor, `write` for the song form; `since=REVISION` returns the state alone while nothing is new. `POST {"place", "text"}` says something, `{"agree"}` answers a question about payment, `{"stop": true}` and `{"clear": true}` end or empty it |
 
 ## Performance profile
 

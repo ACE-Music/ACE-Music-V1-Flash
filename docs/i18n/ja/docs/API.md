@@ -692,6 +692,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 | リクエスト | 結果 |
 | --- | --- |
 | `GET /api/assistants` | このコンピューターで見つかったアシスタント：`id`、`name`、`connected`。`POST {"id": "claude", "connect": true}` でスキルを追加し、`false` で取り除きます |
+| `GET /api/language` | このコンピューターの言語モデル：`servers` とその `models`、選択中の `chosen`、おすすめの `suggested`、進行中のダウンロード `pull`。`POST {"server", "model"}` で選択、`{"address"}` で OpenAI 互換サーバーを追加、`{"pull"}` でおすすめのモデルを Ollama からダウンロード、`{"stop": true}` で中止します |
+| `GET /api/assistant?place=` | ページ自身のアシスタントとの会話：`state`、`messages`、`draft`、`error`、`revision`。`place` は空ならページ、プロジェクト ID ならエディター、`write` なら曲の入力欄です。`since=REVISION` を付けると、新しい内容がない間は状態だけを返します。`POST {"place", "text"}` で話しかけ、`{"agree"}` で支払いの確認に答え、`{"stop": true}` で止め、`{"clear": true}` で消します |
 
 <a id="performance-profile"></a>
 

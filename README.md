@@ -179,7 +179,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 In Claude Code: `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then `/plugin install acemusic@acemusic`. For Gemini: `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`.
 
-In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click.
+In the app, **Settings** › **AI assistants** does this for ChatGPT, Claude, Cursor and Gemini CLI with one click. The page also has an assistant of its own that runs on [a language model on your computer](docs/APP.md#ai-assistants), with Ollama for example.
 
 ## Docs
 

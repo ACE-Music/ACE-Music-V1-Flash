@@ -113,9 +113,9 @@ body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
 #model-controls { display:grid; gap:10px }
 #model-readiness { color:var(--dim); font-size:12.5px; overflow-wrap:anywhere }
 .model[data-state=failed] #model-readiness { color:var(--alarm) }
-#projects-open { display:flex; align-items:center; gap:7px }
-@media (max-width:560px) { #projects-open { width:var(--h-tool); height:var(--h-tool); padding:0; justify-content:center } #projects-open span { display:none } }
-#projects-open svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.top-tool { display:flex; align-items:center; gap:7px }
+@media (max-width:560px) { .top-tool { width:var(--h-tool); height:var(--h-tool); padding:0; justify-content:center } .top-tool span { display:none } }
+.top-tool svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
 .top-right { margin-inline-start:auto; display:flex; align-items:center; gap:14px; flex:none; white-space:nowrap }
 @media (max-width:1500px) {
   .top { column-gap:14px }
@@ -1658,10 +1658,8 @@ canvas,.spin-big,.spin-tuned { -webkit-user-select:none; user-select:none }
 #helper form { display:flex; align-items:flex-end; gap:8px; padding:12px 14px 14px }
 #helper textarea { flex:1; min-width:0; min-height:var(--h-field); padding:8px 14px; resize:none }
 #helper form .glyph { flex:none; margin-bottom:3px }
-@media (min-width:1100px) {
-  .helper-open body { padding-inline-end:360px }
-  .helper-open :is(#project,#spin) { inset-inline-end:360px }
-}
+@media (min-width:1100px) { .helper-open :is(#project,#spin) { inset-inline-end:360px } }
+@media (min-width:1680px) { .helper-open body { padding-inline-end:360px } }
 /* Words for the song form. */
 #write { display:grid; gap:8px }
 #write > div { display:flex; align-items:center; gap:6px }

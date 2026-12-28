@@ -168,6 +168,94 @@ class NativeService(unittest.TestCase):
             self.call(f"/api/sessions/{branch['id']}/encode", {})
         self.assertIn("Only an uploaded song", refused.exception.read().decode())
 
+    def test_a_language_model_on_this_computer_writes_and_edits(self):
+        asked, answers = [], []
+
+        class Ollama(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, *parts):
+                self.send_response(200)
+                self.end_headers()
+                for part in parts:
+                    self.wfile.write(json.dumps(part).encode() + b"\n")
+
+            def do_GET(self):
+                able = ["completion", "tools"]
+                self.reply(
+                    {
+                        "models": [
+                            {"name": "small", "capabilities": able, "details": {"context_length": 32768}},
+                            {"name": "far:cloud", "capabilities": able, "remote_host": "https://example.com"},
+                        ]
+                    }
+                )
+
+            def do_POST(self):
+                data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path != "/api/chat" or not data.get("messages"):
+                    return self.reply({})
+                asked.append(data)
+                message = answers.pop(0)
+                self.reply({"message": message, "done": False}, {"message": {"content": ""}, "done": True})
+
+        def call(name, **given):
+            return {"content": "", "tool_calls": [{"function": {"name": name, "arguments": given}}]}
+
+        ollama = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+        threading.Thread(target=ollama.serve_forever, daemon=True).start()
+        self.addCleanup(ollama.server_close)
+        self.addCleanup(ollama.shutdown)
+        self.stop()
+        self.env["OLLAMA_HOST"] = f"127.0.0.1:{ollama.server_port}"
+        self.start()
+        address = f"http://127.0.0.1:{ollama.server_port}"
+        found = self.call("/api/language")["servers"][0]
+        self.assertEqual([model["id"] for model in found["models"]], ["small"])  # nothing that runs elsewhere
+        chosen = self.call("/api/language", {"server": address, "model": "small"})["chosen"]
+        self.assertEqual(chosen["model"], "small")
+
+        def talk(place, text, **more):
+            self.call("/api/assistant", {"place": place, "text": text, **more})
+            self.wait(lambda: self.call(f"/api/assistant?place={place}")["state"] == "", timeout=20)
+            return self.call(f"/api/assistant?place={place}")
+
+        answers.append({"content": "Folk, 90 BPM.\n---\n[Verse]\nSnow"})
+        said = talk("write", "a song about snow", caption="old words")
+        self.assertIsNone(said["error"])
+        self.assertEqual(said["messages"][-1]["text"], "Folk, 90 BPM.\n---\n[Verse]\nSnow")
+        self.assertIn("old words", json.dumps(asked[-1]["messages"]))
+        self.assertFalse(asked[-1].get("tools"))
+
+        film = {"version": 1, "name": "Film", "width": 1920, "height": 1080, "fps": 30, "volume": 1,
+                "tracks": [], "clips": []}
+        project = self.call("/api/projects", {"project": film})["id"]
+        answers += [
+            call("place", kind="text", what="Hello", length=3),
+            call("change", clips=["nothing"], length=5),
+            {"content": "The title is there."},
+        ]
+        said = talk(project, "add a title", at=1.5, selected=[])
+        self.assertIsNone(said["error"])
+        steps = [(one["name"], one["state"]) for one in said["messages"] if one["role"] == "step"]
+        self.assertEqual(steps, [("edit_project", "done"), ("edit_project", "failed")])
+        self.assertEqual(said["messages"][-1]["text"], "The title is there.")
+        # What went wrong is told to the model, and it never sees a field of another project or of money.
+        self.assertIn("Use trim", json.dumps(asked[-1]["messages"]))
+        fields = [set(tool["function"]["parameters"]["properties"]) for tool in asked[-1]["tools"]]
+        self.assertFalse(set().union(*fields) & {"project", "paid", "folder"})
+        clips = self.call(f"/api/projects/{project}")["project"]["clips"]
+        self.assertEqual([clip["source"].get("text") for clip in clips], ["Hello"])
+
+        answers += [call("trim", clip="nothing", end=1)] * 6
+        said = talk(project, "again")
+        self.assertIn("could not do this", said["error"])
+        self.assertFalse(answers)
+        self.assertEqual(self.call("/api/assistant", {"place": project, "clear": True})["messages"], [])
+        with self.assertRaises(urllib.error.HTTPError):
+            self.call("/api/assistant?place=../secrets")
+
     def test_logs_are_read_and_exported_without_personal_facts(self):
         self.assertFalse(self.call("/api/logs")["available"])  # its log goes to this terminal
         self.stop()
