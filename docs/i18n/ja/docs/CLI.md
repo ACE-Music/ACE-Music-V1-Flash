@@ -11,6 +11,7 @@
 - [最初の曲を作る前に](#before-the-first-song)
 - [曲を作る](#make-a-song)
 - [歌詞、長さ、シード](#lyrics-length-and-seed)
+- [FlashのMusic Tokensを参照に使う](#reuse-a-flash-music-token-reference)
 - [計画を編集する](#edit-the-plan)
 - [サンプルと保存したプロンプト](#examples-and-saved-prompts)
 - [ライブラリ](#the-library)
@@ -95,6 +96,24 @@ Coffee steam and an open door
 [Chorus]
 Stay a little longer
 ```
+
+<a id="reuse-a-flash-music-token-reference"></a>
+
+## FlashのMusic Tokensを参照に使う
+
+`--save-tokens` は完成したFlash曲のMusic Tokensを音声の隣に保存します。次の生成でJSONを指定し、参照する区間を秒単位で選べます。
+
+```sh
+acemusic run "Close-miked solo vocal, sparse arrangement" \
+  --lyrics-file source.txt --seed 42 --save-tokens -o source.flac
+acemusic run "Quiet piano ballad, close solo vocal" \
+  --lyrics-file new.txt --seed 43 --reference-tokens source.tokens.json \
+  --reference-start 7.04 --reference-end 17.04 -o new.flac
+```
+
+開始時刻を含み、終了時刻は含みません。両端は25 Hzのトークン境界に切り下げます。両方を省略するとファイル全体を使います。長い参照はモデルのコンテキスト上限を超えることがあります。トークンには声色に加えて、メロディー、伴奏、エフェクトも含まれます。結果は選んだ区間によって変わります。
+
+区間だけを再トークン化するには、まず音声を切り出し、そのクリップをアップロードして[エンコード](COVER.md)します。[セッションAPI](API.md#get-apisessionsidtokens)でトークンを取得し、秒数指定を省いて `--reference-tokens` に渡します。曲全体のトークンを秒数で指定すると、すでにエンコードされたトークンから区間を選びます。
 
 <a id="edit-the-plan"></a>
 

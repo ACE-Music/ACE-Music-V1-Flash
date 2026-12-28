@@ -11,6 +11,7 @@
 - [첫 곡을 만들기 전에](#before-the-first-song)
 - [곡 만들기](#make-a-song)
 - [가사, 길이, 시드](#lyrics-length-and-seed)
+- [Flash 음악 토큰을 참조로 사용하기](#reuse-a-flash-music-token-reference)
 - [계획 편집](#edit-the-plan)
 - [예시와 저장한 프롬프트](#examples-and-saved-prompts)
 - [라이브러리](#the-library)
@@ -95,6 +96,24 @@ Coffee steam and an open door
 [Chorus]
 Stay a little longer
 ```
+
+<a id="reuse-a-flash-music-token-reference"></a>
+
+## Flash 음악 토큰을 참조로 사용하기
+
+`--save-tokens`는 완성된 Flash 곡의 음악 토큰을 오디오 파일 옆에 저장합니다. 다음 생성에서 JSON 파일을 지정하고 참조 구간을 초 단위로 선택할 수 있습니다.
+
+```sh
+acemusic run "Close-miked solo vocal, sparse arrangement" \
+  --lyrics-file source.txt --seed 42 --save-tokens -o source.flac
+acemusic run "Quiet piano ballad, close solo vocal" \
+  --lyrics-file new.txt --seed 43 --reference-tokens source.tokens.json \
+  --reference-start 7.04 --reference-end 17.04 -o new.flac
+```
+
+시작 시각은 포함하고 끝 시각은 제외합니다. 두 경계를 25 Hz 토큰 격자에 맞춰 내림합니다. 둘 다 생략하면 파일 전체를 사용합니다. 참조가 길면 모델의 컨텍스트 한도를 넘을 수 있습니다. 토큰에는 음색과 함께 멜로디, 반주, 효과도 들어 있습니다. 결과는 선택한 구간에 따라 달라집니다.
+
+구간만 다시 토큰화하려면 먼저 오디오를 자른 다음 클립을 업로드해 [인코딩](COVER.md)합니다. [세션 API](API.md#get-apisessionsidtokens)에서 토큰을 내려받고 시간 범위 없이 `--reference-tokens`에 넘깁니다. 곡 전체의 토큰 파일에 시간 범위를 지정하면 이미 인코딩된 토큰에서 구간을 선택합니다.
 
 <a id="edit-the-plan"></a>
 

@@ -11,6 +11,7 @@
 - [生成第一首歌之前](#before-the-first-song)
 - [生成歌曲](#make-a-song)
 - [歌词、时长和随机种子](#lyrics-length-and-seed)
+- [将 Flash 音乐标记用作参考](#reuse-a-flash-music-token-reference)
 - [编辑计划](#edit-the-plan)
 - [示例与已保存的提示词](#examples-and-saved-prompts)
 - [曲库](#the-library)
@@ -95,6 +96,24 @@ Coffee steam and an open door
 [Chorus]
 Stay a little longer
 ```
+
+<a id="reuse-a-flash-music-token-reference"></a>
+
+## 将 Flash 音乐标记用作参考
+
+`--save-tokens` 将已完成的 Flash 歌曲的音乐代码保存在音频旁边。下次生成时可以选择该 JSON 文件，并按秒指定一段参考区间。
+
+```sh
+acemusic run "Close-miked solo vocal, sparse arrangement" \
+  --lyrics-file source.txt --seed 42 --save-tokens -o source.flac
+acemusic run "Quiet piano ballad, close solo vocal" \
+  --lyrics-file new.txt --seed 43 --reference-tokens source.tokens.json \
+  --reference-start 7.04 --reference-end 17.04 -o new.flac
+```
+
+区间包含起始时间，不包含结束时间。两个边界都向下对齐到 25 Hz 的标记网格。省略两者时使用整个文件。过长的参考可能超出模型的上下文限制。代码除了音色还包含旋律、伴奏和效果，生成结果会随所选片段而变。
+
+若要仅对一段音频重新分词，请先剪裁音频，再上传并[编码](COVER.md)该片段。通过[会话 API](API.md#get-apisessionsidtokens)下载标记文件，并将它交给 `--reference-tokens`，无需指定时间。对整首歌的标记文件指定时间范围时，选择的是已经编码的标记。
 
 <a id="edit-the-plan"></a>
 

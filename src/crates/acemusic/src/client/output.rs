@@ -126,7 +126,14 @@ impl Client<'_> {
                 "plan": song["plan"],
                 "seed": song["seed"],
             });
-            let text = Self::export_result(&mut result, &path, saved_score);
+            let mut text = Self::export_result(&mut result, &path, saved_score);
+            if self.flag("save-tokens") {
+                let tokens = self.get(&format!("/api/sessions/{key}/tokens"))?;
+                let target = Path::new(&path).with_extension("tokens.json");
+                let file = score::save(&target, &serde_json::to_vec_pretty(&tokens)?)?;
+                result["tokens_file"] = json!(file);
+                text.push_str(&format!("\nTokens  {file}"));
+            }
             self.emit(&result, text)?;
         }
         Ok(())
