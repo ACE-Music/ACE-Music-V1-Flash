@@ -30,7 +30,7 @@ async function projectOf(id, revision) {
   return entry;
 }
 
-const clock = (time) => `${Math.floor(time / 60)}:${(time % 60).toFixed(2).padStart(5, "0")}`;
+const clock = (time) => { const seconds = Number(time.toFixed(2)); return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(2).padStart(5, "0")}`; };
 
 /** The film at some times, side by side, each with its time written in the corner. */
 async function look({project: id, revision, times, width}) {
