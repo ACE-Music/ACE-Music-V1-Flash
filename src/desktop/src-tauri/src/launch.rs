@@ -213,6 +213,7 @@ impl Launcher {
                 launcher.progress.lock().unwrap().error = Some(format!("{error:#}"));
             }
             launcher.progress.lock().unwrap().busy = false;
+            crate::audio_engine::complete();
         });
     }
 

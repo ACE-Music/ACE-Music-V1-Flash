@@ -188,12 +188,16 @@ fn save_output(error: &anyhow::Error) {
 impl Wanted {
     // Download-only tools do not need a generation engine. A mixed selection
     // shares one engine, even when its weights live in different repositories.
-    fn engine(&self) -> Result<Option<acemusic::audio_install::Asset>> {
+    fn runs_audio(&self) -> bool {
         let packages = self
             .packages
             .iter()
             .map(|p| (p.launchable(), p.uses_engine()));
-        if !engine_wanted(self.audio.is_empty(), self.reuse_engine, packages) {
+        engine_wanted(self.audio.is_empty(), self.reuse_engine, packages)
+    }
+
+    fn engine(&self) -> Result<Option<acemusic::audio_install::Asset>> {
+        if !self.runs_audio() {
             return Ok(None);
         }
         crate::audio_engine::pending()
@@ -239,6 +243,15 @@ pub fn offer(request: &Request) -> Result<Value> {
     let mut configure = false;
     if let Some(engine) = wanted.engine()? {
         missing.push("audio.cpp");
+        audio_bytes += engine.size;
+        remaining += engine.size;
+    }
+    if wanted.runs_audio()
+        && let Some(engine) = acemusic::audio_install::graphics_pending()
+    {
+        if missing.last() != Some(&"audio.cpp") {
+            missing.push("audio.cpp");
+        }
         audio_bytes += engine.size;
         remaining += engine.size;
     }
@@ -375,6 +388,16 @@ impl Downloads {
                     };
                     if let Some(engine) = wanted.engine()? {
                         crate::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
+                    }
+                    if wanted.runs_audio()
+                        && let Err(error) =
+                            crate::audio_engine::add_graphics(&downloads.cancel, &mut progress)
+                    {
+                        // The next start of the app tries again; the models run without it.
+                        if error.is::<fetch::Cancelled>() {
+                            return Err(error);
+                        }
+                        eprintln!("The audio.cpp engine for graphics cards: {error:#}");
                     }
                     if !wanted.files.is_empty() {
                         fetch::download(

@@ -16,6 +16,8 @@ struct Recipe {
     family: String,
     kind: String,
     backend: String,
+    /// `"graphics": false` keeps a model on the processor.
+    graphics: bool,
     /// Separation recipes only: the license line shown where the model is chosen.
     license: Option<String>,
 }
@@ -117,6 +119,7 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
             family: family.into(),
             kind: kind.into(),
             backend: backend.into(),
+            graphics: data["graphics"] != false,
             license,
         },
     ))
@@ -129,6 +132,26 @@ fn compatible(build: Option<&Value>, recipe: &Recipe) -> bool {
         && build["families"]
             .as_str()
             .is_some_and(|names| names.split(',').any(|s| s == recipe.family))
+}
+
+/// Whether the app's engine for graphics cards may run a recipe instead of the one that
+/// `version` names. The apps for Windows and Linux write "cpu" for every model, as their first
+/// engine knows nothing else; speech is written so everywhere, as it is quick on a processor.
+fn on_graphics(recipe: &Recipe, version: &str) -> bool {
+    version == PIN
+        && recipe.backend == "cpu"
+        && recipe.graphics
+        && (recipe.kind != "tts" || recipe.family == "minimax_h3")
+}
+
+/// That engine for a recipe, when it is installed. The executor starts it and goes back to the
+/// first one when the card or its driver fails.
+fn graphics(recipe: &Recipe, version: &str) -> Option<String> {
+    on_graphics(recipe, version)
+        .then(acemusic::audio_install::graphics_engine)
+        .flatten()?
+        .to_str()
+        .map(str::to_owned)
 }
 
 fn versions() -> Vec<String> {
@@ -352,6 +375,9 @@ pub fn resolve_tool(models: &Path, id: &str, kind: &str, preferred: Option<&str>
         "path": weights.to_str().context("Invalid model path")?,
         "sample_rate": data["sample_rate"].as_u64().unwrap_or(44100),
     });
+    if let Some(engine) = graphics(&selected, &version) {
+        config["graphics"] = json!(engine);
+    }
     if data["session_options"].is_object() {
         config["session_options"] = data["session_options"].clone();
     }
@@ -403,7 +429,15 @@ pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Re
     resolve_tool(models, id, SEPARATION, preferred)
 }
 
-pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String, String)> {
+/// What starts the resident service with one model.
+pub struct Resident {
+    pub id: String,
+    pub version: String,
+    pub server: String,
+    pub graphics: Option<String>,
+}
+
+pub fn resolve(models: &Path, id: &str, version: &str) -> Result<Resident> {
     if !valid_audiocpp_id(id) {
         bail!("Invalid audio.cpp model ID");
     }
@@ -411,7 +445,12 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<(String, String
         .filter(|(_, r)| !is_tool(&r.kind))
         .context("Choose an installed audio.cpp model in MODELS/audio.cpp")?;
     let (version, server) = resolve_build(&selected, version)?;
-    Ok((id.into(), version, server))
+    Ok(Resident {
+        id: id.into(),
+        graphics: graphics(&selected, &version),
+        version,
+        server,
+    })
 }
 
 /// The executable of one installed build that can run this recipe.
@@ -619,6 +658,7 @@ mod tests {
             family: "supertonic".into(),
             kind: "tts".into(),
             backend: "cpu".into(),
+            graphics: true,
             license: None,
         };
         assert!(compatible(Some(&build), &selected));
@@ -627,6 +667,31 @@ mod tests {
         selected.backend = "cuda".into();
         selected.family = "moss_soundeffect".into();
         assert!(!compatible(Some(&build), &selected));
+    }
+
+    #[test]
+    fn models_of_the_first_engine_may_use_the_graphics_card() {
+        let mut selected = Recipe {
+            family: "htdemucs".into(),
+            kind: "sep".into(),
+            backend: "cpu".into(),
+            graphics: true,
+            license: None,
+        };
+        assert!(on_graphics(&selected, PIN));
+        // An engine of one's own is used as it is, and a recipe can ask for the processor.
+        assert!(!on_graphics(&selected, "external"));
+        selected.graphics = false;
+        assert!(!on_graphics(&selected, PIN));
+        selected.graphics = true;
+        selected.backend = "metal".into();
+        assert!(!on_graphics(&selected, PIN));
+        // Speech is written for the processor, all but the family that is made for a card.
+        selected.backend = "cpu".into();
+        selected.kind = "tts".into();
+        assert!(!on_graphics(&selected, PIN));
+        selected.family = "minimax_h3".into();
+        assert!(on_graphics(&selected, PIN));
     }
 
     #[test]

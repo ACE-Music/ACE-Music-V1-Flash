@@ -14,6 +14,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - **翻唱会按你写的速度来。** 描述里的“124 BPM”现在会决定翻唱的速度，点 **生成** 之前就能在卡片上看到。旋律取最接近原来的快慢，用计划里的 **BPM** 时也一样，所以 74 BPM 的歌改成 148 BPM 时，不会唱得快一倍。
 - **纯音乐翻唱。** 打开一个开关，原来唱的旋律就交给乐器演奏。命令行用 `acemusic remix --instrumental`。见 [重混歌曲](APP.md#remix-a-song)。
 - **Python 包可以放到别的盘。** 安装向导会显示 Python 环境的位置（有好几 GB），并且可以更改。以前只能用环境变量。
+- **Windows 和 Linux 上的 audio.cpp 模型用上了显卡。** 分轨、音效、MiniMax H3 等 audio.cpp 模型以前即使有很快的显卡也只用处理器，有些始终跑不完。桌面应用现在多带一份供 NVIDIA、AMD、Intel 显卡使用的引擎，驱动出问题时自动改回处理器；已安装的应用更新后会自动下载。在我们的测试机上，60 秒歌曲的分轨从 78 秒缩短到 4 秒。超过 30 分钟的任务会停止，并说明该怎么办。见[显卡](AUDIOCPP.md#graphics-cards)。
 - 在 Windows 和 Linux 上写歌词：显卡驱动让写词模型一启动就崩溃时，程序会先关掉驱动里出问题的部分再试，还不行就不用显卡。以前只会显示一个退出代码，什么也写不出来。
 - 在 M4 Pro 的 Mac 上，解码完整歌曲更快，结果不变。感谢 [@luca-labarbera](https://github.com/luca-labarbera)。
 - 页面、桌面应用和安装向导新增土耳其语。感谢 [@buzisuzi07-bot](https://github.com/buzisuzi07-bot)。

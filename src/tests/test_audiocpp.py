@@ -37,7 +37,7 @@ class AudioCppTest(unittest.TestCase):
     def pipeline(self, family, params, kind="music", mode="offline", **extra):
         config = dict(family=family, kind=kind, path="voice.gguf", backend="cpu", mode=mode, **extra)
         (self.folder / "test.json").write_text(json.dumps(config))
-        server = Mock()
+        server = Mock(**{"give_way.return_value": False})
         server.start.return_value = params
         server.child.poll.return_value = None
         with patch.object(cpp, "Server", return_value=server):
@@ -92,7 +92,7 @@ class AudioCppTest(unittest.TestCase):
             pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
     def test_a_line_for_the_editor_uses_what_the_model_knows_and_keeps_it_warm(self):
-        server = Mock()
+        server = Mock(**{"give_way.return_value": False})
         server.start.return_value = {"seed": {"type": "int"}, "speed": {"type": "float", "default": 1}}
         server.child.poll.return_value = None
         server.audio.side_effect = lambda request, streaming: iter([np.ones((480, 2), "float32")])
