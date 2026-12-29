@@ -91,6 +91,10 @@ class NativeService(unittest.TestCase):
         self.addCleanup(self.stop)
 
     def start(self, *launch_flags):
+        self.start_only(*launch_flags)
+        self.wait(lambda: self.call("/api/info")["readiness"] == "ready")
+
+    def start_only(self, *launch_flags):
         self.log = (self.root / "service.log").open("ab")
         self.process = subprocess.Popen(
             [
@@ -106,7 +110,6 @@ class NativeService(unittest.TestCase):
             stdout=self.log,
             stderr=self.log,
         )
-        self.wait(lambda: self.call("/api/info")["readiness"] == "ready")
 
     def stop(self):
         if self.process.poll() is None:
@@ -283,11 +286,14 @@ class NativeService(unittest.TestCase):
         started = self.root / "llama.jsonl"
         engine.parent.mkdir(parents=True, exist_ok=True)
         engine.write_text(f"""#!{sys.executable}
-import json, os, sys
+import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 def note(**what):
     with open({str(started)!r}, "a") as log:
         log.write(json.dumps(what) + "\\n")
+def hold(what):
+    while os.path.exists({str(self.root)!r} + "/hold-" + what):
+        time.sleep(0.02)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_GET(self):
@@ -296,11 +302,13 @@ class Handler(BaseHTTPRequestHandler):
         allowed = self.headers["Authorization"] == "Bearer " + os.environ["LLAMA_API_KEY"]
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         note(asked=asked)
+        hold("reply")
         self.send_response(200 if allowed else 401); self.end_headers()
         for part in ("Folk, 90 BPM.", "\\n---\\n[Verse]\\nSnow"):
             self.wfile.write(b"data: " + json.dumps(dict(choices=[dict(delta=dict(content=part))])).encode() + b"\\n\\n")
         self.wfile.write(b"data: [DONE]\\n\\n")
 note(pid=os.getpid(), args=sys.argv[1:], setting=os.environ.get("LLAMA_ARG_CTX_SIZE"))
+hold("load")
 HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
 """)
         engine.chmod(0o755)
@@ -377,6 +385,125 @@ exec "$here/server.py" "$@"
             return False
 
         self.wait(ended)
+
+    def test_a_writing_model_and_the_music_models_take_turns(self):
+        home = self.root / "home"
+        pin = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text())["pin"]
+        started = self.writing_engine(home / ".local/share/acemusic/llamacpp" / pin / "llama-server")
+        self.env["HOME"] = str(home)
+        self.stop()
+        gate = self.root / "warm"
+        self.env["FAKE_WARMUP_GATE"] = str(gate)
+        gate.touch()
+        self.start("--models", str(self.root / "models"))
+        chosen = {"server": "own", "model": "qwen3.5-9b"}
+        self.assertEqual(self.call("/api/language", chosen)["chosen"]["model"], "qwen3.5-9b")
+        self.stop()
+        gate.unlink()
+
+        def notes(kind):
+            lines = started.read_text().splitlines() if started.exists() else []
+            return [one[kind] for one in map(json.loads, lines) if kind in one]
+
+        def ask(text):
+            self.call("/api/assistant", {"place": "write", "text": text})
+
+        def state():
+            return self.call("/api/assistant?place=write")["state"]
+
+        def alive(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            return True
+
+        # Nothing is loaded beside music models that are taking their memory.
+        self.start_only("--models", str(self.root / "models"))
+        self.wait(lambda: self.call("/api/info")["readiness"] == "warming")
+        ask("first")
+        self.wait(lambda: state() == "waiting")
+        self.assertEqual(notes("pid"), [])
+        gate.touch()
+        self.wait(lambda: state() == "", timeout=20)
+        self.assertIsNone(self.call("/api/assistant?place=write")["error"])
+
+        # A song waits for the reply, and the model is gone when it begins.
+        (self.root / "hold-reply").touch()
+        ask("second")
+        self.wait(lambda: len(notes("asked")) == 2)
+        song = self.call("/api/sessions", {"caption": "Song", "duration": 0.1})["id"]
+        time.sleep(0.5)
+        self.assertEqual(self.call(f"/api/sessions/{song}")["status"], "queued")
+        writer = notes("pid")[-1]
+        self.assertTrue(alive(writer))
+        (self.root / "hold-reply").unlink()
+        self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] == "complete")
+        self.wait(lambda: state() == "")
+        self.assertIsNone(self.call("/api/assistant?place=write")["error"])
+        self.assertFalse(alive(writer))
+
+        # One that is only loading makes way at once and writes afterwards.
+        (self.root / "hold-load").touch()
+        before = len(notes("pid"))
+        ask("third")
+        self.wait(lambda: len(notes("pid")) > before)
+        song = self.call("/api/sessions", {"caption": "Song", "duration": 0.1})["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] == "complete")
+        (self.root / "hold-load").unlink()
+        self.wait(lambda: state() == "", timeout=20)
+        said = self.call("/api/assistant?place=write")
+        self.assertIsNone(said["error"])
+        self.assertIn("Snow", said["messages"][-1]["text"])
+
+    def test_a_model_of_ollama_leaves_before_a_song(self):
+        loaded, order = {"small"}, []
+
+        class Ollama(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, value):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode() + b"\n")
+
+            def do_GET(self):
+                able = dict(capabilities=["completion"], details=dict(context_length=32768))
+                names = loaded if self.path == "/api/ps" else {"small"}
+                self.reply({"models": [dict(name=name, **able) for name in names]})
+
+            def do_POST(self):
+                data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if data.get("messages"):
+                    loaded.add("small")
+                    order.append("wrote")
+                    return self.reply({"message": {"content": "Folk.\n---\n[Verse]\nSnow"}, "done": True})
+                if data.get("keep_alive") == 0:
+                    order.append("asked to leave")
+                    # It answers at once and leaves a moment later.
+                    threading.Timer(0.6, lambda: (loaded.clear(), order.append("left"))).start()
+                self.reply({"capabilities": ["completion"]})
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.stop()
+        self.env["OLLAMA_HOST"] = f"127.0.0.1:{server.server_port}"
+        self.start()
+        self.call("/api/language", {"server": f"http://127.0.0.1:{server.server_port}", "model": "small"})
+        self.assertIsNone(self.write("a song about snow")["error"])
+        song = self.call("/api/sessions", {"caption": "Song", "duration": 0.1})["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] != "queued")
+        self.assertEqual(order, ["wrote", "asked to leave", "left"])
+
+        # One that an earlier run left there goes before the music models load.
+        self.stop()
+        loaded.add("small")
+        order.clear()
+        self.start()
+        self.wait(lambda: order == ["asked to leave", "left"])
 
     def test_ace_step_writes_the_words_of_its_own_songs(self):
         self.stop()
@@ -1758,6 +1885,78 @@ exec "$here/server.py" "$@"
         self.assertEqual(process.returncode, 1)
         self.assertEqual(stdout, b"")
         self.assertIn(b"could not load", stderr)
+
+    def failing(self, *failures):
+        (self.root / "warmup-failures.json").write_text(json.dumps(failures))
+
+    def starts(self):
+        return len((self.root / "audio/engine-starts.jsonl").read_text().splitlines())
+
+    def engine_is_staged(self):
+        return "--staged" in json.loads((self.root / "audio/engine-args.json").read_text())
+
+    def test_models_that_do_not_fit_are_started_with_less_and_that_is_kept(self):
+        self.env["ACEMUSIC_SIMULATE_VRAM_GIB"] = "64"
+        arguments = self.background_setup()[:-1]
+        self.assertFalse(self.engine_is_staged())
+        full = "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 96.00 MiB."
+        self.failing({"cause": full})
+        before = self.starts()
+        # One command waits through both starts and says what happened.
+        started = self.cli(*arguments, env=self.client_env())
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual(json.loads(started.stdout)["readiness"], "ready")
+        self.assertIn("CUDA out of memory", started.stderr)
+        self.assertEqual(self.starts(), before + 2)
+        self.assertTrue(self.engine_is_staged())
+        info = self.call("/api/info")
+        self.assertEqual(info["smaller"]["kind"], "graphics")
+        self.assertEqual(info["smaller"]["cause"], full)
+        self.assertNotIn("failure", info)
+        self.assertNotIn("cause", info)
+
+        # The next start does not fail first.
+        self.assertEqual(self.cli("service", "stop").returncode, 0)
+        self.assertEqual(self.cli(*arguments, env=self.client_env()).returncode, 0)
+        self.assertEqual(self.starts(), before + 3)
+        self.assertTrue(self.engine_is_staged())
+        self.assertIn("smaller", self.call("/api/info"))
+
+        # Somebody wants to see whether the recommended one starts now.
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.call("/api/launch", {})
+        refused.exception.close()
+        self.assertTrue(self.call("/api/launch", {"recommended": True})["restarting"])
+        self.wait(lambda: self.starts() == before + 4 and self.call("/api/info")["readiness"] == "ready", timeout=20)
+        self.assertFalse(self.engine_is_staged())
+        self.assertNotIn("smaller", self.call("/api/info"))
+        self.assertNotIn("smaller", json.loads((self.root / "config/acemusic/settings.json").read_text()))
+
+    def test_a_model_program_that_dies_says_why_when_nothing_smaller_helps(self):
+        self.env["ACEMUSIC_SIMULATE_VRAM_GIB"] = "64"
+        arguments = self.background_setup()
+        dies = {"dies": "memory allocation of 49807360 bytes failed"}
+        self.failing(dies, dies, dies, dies)
+        before = self.starts()
+        started = self.cli(*arguments, env=self.client_env())
+        self.assertEqual(started.returncode, 1)
+        self.assertIn("could not load its models: memory allocation of 49807360 bytes failed", started.stderr)
+        # The models took turns the second time. There is nothing else to give up here.
+        self.assertEqual(self.starts(), before + 2)
+        info = self.call("/api/info")
+        self.assertEqual(info["readiness"], "failed")
+        self.assertEqual(info["failure"], {"cause": dies["dies"], "kind": "memory"})
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.call("/api/sessions", {"caption": "x"})
+        self.assertEqual(refused.exception.code, 503)
+        self.assertIn("49807360", refused.exception.read().decode())
+
+        # What a smaller configuration cannot help is told at once.
+        self.failing({"cause": "FileNotFoundError: config.json"})
+        started = self.cli(*arguments, env=self.client_env())
+        self.assertIn("config.json", started.stderr)
+        self.assertEqual(self.starts(), before + 3)
+        self.assertEqual(self.call("/api/info")["failure"]["kind"], "other")
 
     def test_start_reports_each_model_and_keeps_json_clean(self):
         arguments = self.background_setup()

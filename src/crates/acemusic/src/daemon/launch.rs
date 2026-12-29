@@ -29,6 +29,8 @@ pub struct Flags {
     pub explicit_device: bool,
     /// A backend, worker commands or a proxy that the plan does not describe.
     pub other_runtime: bool,
+    /// What an earlier start could not hold in memory (`fallback.rs`).
+    pub smaller: super::fallback::Smaller,
 }
 
 pub struct Launch {
@@ -154,8 +156,8 @@ pub fn decide(
         applied.insert("language_model".into(), json!("vllm"));
         applied.insert("audio".into(), json!("pytorch"));
         let drafter = models.join("drafter");
-        if flags.explicit_drafter {
-            // The caller named one; the executor already has the flag.
+        if flags.explicit_drafter || flags.smaller.no_drafter {
+            // The caller named one, and the executor already has the flag; or it failed.
         } else if drafter.join("model.safetensors").is_file()
             && drafter.join("config.json").is_file()
         {
@@ -167,7 +169,7 @@ pub fn decide(
             notes
                 .push("No draft model in MODELS/drafter; the language model decodes alone.".into());
         }
-        launch.staged = flags.staged;
+        launch.staged = flags.staged || flags.smaller.staged;
         applied.insert("staged".into(), json!(launch.staged));
         report["applied"] = Value::Object(applied);
         report["notes"] = json!(notes);
@@ -183,7 +185,11 @@ pub fn decide(
     let mlx = recommended
         .as_ref()
         .is_some_and(|plan| plan.runtime == Runtime::Mlx);
-    let saved_bits = flags.mlx_bits.filter(|bits| mlx_precision(*bits).is_some());
+    let saved_bits = if flags.smaller.precision {
+        Some(4)
+    } else {
+        flags.mlx_bits.filter(|bits| mlx_precision(*bits).is_some())
+    };
     let width = if mlx && !flags.other_runtime && !flags.bits {
         acemusic::models::flash_mlx_width(models, saved_bits, flags.target.is_some())
             .filter(|bits| saved_bits.is_some() || *bits != 4)
@@ -223,6 +229,26 @@ pub fn decide(
                 }
             }
         }
+    }
+    if flags.smaller.staged {
+        let total = hardware.gpu().map(|gpu| gpu.total_bytes);
+        for (key, value) in plan::taking_turns(total).as_object().into_iter().flatten() {
+            // A small card has less for the audio models and vLLM already.
+            let least = |now: f64, new: f64| json!(now.min(new));
+            chosen[key] = match (chosen[key].as_f64(), value.as_f64()) {
+                (Some(now), Some(new)) if value.is_f64() && now > 0.0 => least(now, new),
+                _ => value.clone(),
+            };
+        }
+    }
+    if flags.smaller.precision
+        && let Some(now) = chosen["precision"].as_str().and_then(Precision::parse)
+        && let Some(lighter) = plan::lighter(models, now)
+    {
+        chosen["precision"] = json!(lighter);
+    }
+    if flags.smaller.no_drafter {
+        chosen["with_drafter"] = json!(false);
     }
     let with_drafter = chosen["with_drafter"].as_bool();
     let mut applied = serde_json::Map::new();
@@ -423,10 +449,12 @@ pub fn decide(
                     .is_ok_and(|path| Some(path) == prepared.canonicalize().ok())
         });
     if prepared && with_drafter == Some(false) {
-        notes.push(
-            "The prepared drafter is off (with_drafter: false); the language model decodes alone."
-                .into(),
-        );
+        if !flags.smaller.no_drafter {
+            notes.push(
+                "The prepared drafter is off (with_drafter: false); the language model decodes alone."
+                    .into(),
+            );
+        }
     } else if !prepared && !flags.explicit_drafter && with_drafter == Some(true) {
         notes.push(
             "with_drafter is true, but no drafter is prepared for this language model; \
@@ -801,6 +829,75 @@ mod tests {
         flags.target = None;
         flags.explicit_drafter = true;
         assert_eq!(argument(&launch(&flags, json!({})), "--drafter"), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn what_did_not_start_is_given_up_step_by_step() {
+        use super::super::fallback::Smaller;
+        let root = models(&["lm", "lm-int8", "lm-int4"]);
+        let target = root.join("lm");
+        let cache = target.join(".acemusic/drafter");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("model.safetensors"), []).unwrap();
+        std::fs::write(cache.join("config.json"), "{}").unwrap();
+        let start = |smaller: Smaller| {
+            let flags = Flags {
+                music_drafter_target: Some(target.clone()),
+                smaller,
+                ..Flags::default()
+            };
+            let card = computer(24, Family::Ada);
+            decide(&card, &flags, &json!({}), &root, &|_| None)
+        };
+        let mut steps = Smaller::default();
+        let full = start(steps);
+        assert_eq!(argument(&full, "--drafter"), cache.to_str());
+        assert!(!full.staged);
+
+        steps.no_drafter = true;
+        let alone = start(steps);
+        assert_eq!(argument(&alone, "--drafter"), None);
+        assert!(!alone.staged);
+        assert_eq!(alone.report["applied"]["precision"], "bf16");
+
+        steps.staged = true;
+        let turns = start(steps);
+        assert!(turns.staged);
+        assert_eq!(turns.report["applied"]["low_vram"], true);
+        assert_eq!(variable(&turns, "ACEMUSIC_LOW_VRAM"), Some("1"));
+        assert_eq!(variable(&turns, "ACEMUSIC_AUDIO_VRAM_GIB"), Some("4"));
+        // vLLM asks for as much of a large card as it does of one with 6 GB.
+        assert_eq!(argument(&turns, "--gpu-memory-utilization"), Some("0.125"));
+        assert_eq!(
+            argument(&turns, "--kv-cache-memory-bytes"),
+            Some("536870912")
+        );
+        assert_eq!(argument(&turns, "--target"), None);
+
+        steps.precision = true;
+        let least = start(steps);
+        assert_eq!(argument(&least, "--target"), root.join("lm-int4").to_str());
+        // Nothing is left, and what a small card has already is not raised.
+        let report = json!({"hardware": {}, "applied": least.report["applied"]});
+        let more = steps.next(
+            super::super::fallback::Kind::Graphics,
+            &report,
+            &root,
+            false,
+        );
+        assert_eq!(more, None);
+        let small = decide(
+            &computer(4, Family::Turing),
+            &Flags {
+                smaller: steps,
+                ..Flags::default()
+            },
+            &json!({}),
+            &root,
+            &|_| None,
+        );
+        assert_eq!(variable(&small, "ACEMUSIC_AUDIO_VRAM_GIB"), Some("3"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

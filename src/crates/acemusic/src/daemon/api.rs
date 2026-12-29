@@ -332,7 +332,7 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
                 404
             } else if message.starts_with("Models are not ready")
                 || message == "The models are warming up"
-                || message == "Model warmup failed; check the service log and restart"
+                || message.starts_with("Model warmup failed")
                 || message.contains("executor is unavailable")
             {
                 503
@@ -503,6 +503,8 @@ fn dispatch(
             if app.info.lock().unwrap()["readiness"] == "cold" {
                 app.info.lock().unwrap()["readiness"] = json!("warming");
                 app.make_way();
+                // A reply that is being written begins again after the warm-up.
+                app.writer.gone(true);
                 if let Err(error) = app.engine().call("wake", json!({})) {
                     app.info.lock().unwrap()["readiness"] = json!("failed");
                     return Err(error);
@@ -571,6 +573,28 @@ fn dispatch(
             .unwrap()
             .stop(data["id"].as_str().context("Missing profile ID")?)?,
         ("GET", "/api/launch") => app.launch.clone(),
+        ("POST", "/api/launch") => {
+            // Forget that the recommended configuration once did not start, and try it again.
+            let _admission = app.admission.lock().unwrap();
+            if data["recommended"] != true {
+                bail!("Nothing to change");
+            }
+            if app.profiles.lock().unwrap().active() {
+                bail!("A performance profile is running");
+            }
+            if app.closing.load(Ordering::Acquire) {
+                bail!("Service is shutting down");
+            }
+            super::fallback::remember(&app.conditions, None);
+            *app.next.lock().unwrap() = Some(super::fallback::Attempt::recommended(
+                app.conditions.clone(),
+            ));
+            app.restart.store(true, Ordering::Release);
+            app.closing.store(true, Ordering::Release);
+            let mut reply = Reply::json(json!({"restarting":true}))?;
+            reply.status = 202;
+            return Ok(reply);
+        }
         ("GET", "/api/export/formats") => export_formats(),
         ("POST", "/api/archives") => super::archive::make(app, &data)?,
         ("GET", path) if path.starts_with("/api/archives/") => {
@@ -967,6 +991,7 @@ fn dispatch(
             // 202: the reload is accepted at once; /api/info reports readiness as it changes.
             let reloading = app.clone();
             std::thread::spawn(move || {
+                reloading.clear_writers();
                 match reloading.engine().call("initialize", data) {
                     // The width that loaded is kept for the next start. A failed reload
                     // restores the previous width, and that one is what is saved.
@@ -1281,8 +1306,7 @@ fn session_route(
                 {
                     bail!("Install SheetSage2 first");
                 }
-                app.writer.make_way();
-                let _held = app.pictures.hold();
+                let _held = app.take_card();
                 let result = app.engine().call(
                     "score",
                     json!({

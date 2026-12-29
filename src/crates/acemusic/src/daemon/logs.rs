@@ -50,6 +50,59 @@ fn faulty(line: &str) -> bool {
     .any(|word| lower.contains(word))
 }
 
+/// The reason a program wrote before it ended: the line of an error, without what stands before it.
+fn fault(line: &str) -> Option<&str> {
+    let line = line.trim();
+    // Only what follows from another one.
+    if ["CancelledError", "BrokenPipeError", "ConnectionResetError"]
+        .iter()
+        .any(|name| line.starts_with(name))
+    {
+        return None;
+    }
+    if let Some(at) = line.find("memory allocation of ")
+        && line.contains("bytes failed")
+    {
+        return Some(&line[at..]);
+    }
+    for start in ["Fatal Python error: ", "Windows fatal exception: "] {
+        if line.starts_with(start) {
+            return Some(line);
+        }
+    }
+    if let Some(message) = line.strip_prefix("what():") {
+        return Some(message.trim());
+    }
+    let name = line.split_once(": ").map_or(line, |(name, _)| name);
+    let error = ["Error", "Exception"].iter().any(|end| name.ends_with(end));
+    (error
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.')))
+    .then_some(line)
+}
+
+/// The last such line of this service's log since `from`, when the model program could not say
+/// itself why it ended.
+pub(super) fn last_fault(from: u64) -> Option<String> {
+    last_fault_in(&service_log()?, from)
+}
+
+fn last_fault_in(path: &Path, from: u64) -> Option<String> {
+    let mut file = fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    let from = if from > length { 0 } else { from };
+    file.seek(SeekFrom::Start(from.max(length.saturating_sub(TAIL))))
+        .ok()?;
+    let mut bytes = Vec::new();
+    file.take(TAIL).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    text.lines()
+        .rev()
+        .find_map(fault)
+        .map(|line| line.chars().take(400).collect())
+}
+
 fn ends_path(c: char) -> bool {
     c.is_whitespace()
         || matches!(
@@ -352,6 +405,37 @@ mod tests {
         assert!(!faulty("12:32 | INFO | pipeline | decoder window 0-768"));
         assert!(noise("ggml_metal_library_compile_pipeline: loaded x"));
         assert!(!noise("Warmup dit: warmed"));
+    }
+
+    #[test]
+    fn the_reason_of_a_program_that_ended_is_its_last_error() {
+        let path = std::env::temp_dir().join(format!("acemusic-fault-{}", std::process::id()));
+        let earlier = "RuntimeError: of an earlier start\n";
+        let write = |text: &str| fs::write(&path, format!("{earlier}{text}")).unwrap();
+        let from = earlier.len() as u64;
+        for (text, expected) in [
+            (
+                "Traceback (most recent call last):\n  File \"x.py\", line 1\ntorch.OutOfMemoryError: CUDA out of memory.\n",
+                Some("torch.OutOfMemoryError: CUDA out of memory."),
+            ),
+            // Issue 352: the allocator of a library ends the program by itself.
+            (
+                "12:01 | INFO | loading\nmemory allocation of 49807360 bytes failed\nBrokenPipeError: [Errno 32]\n",
+                Some("memory allocation of 49807360 bytes failed"),
+            ),
+            (
+                "Windows fatal exception: access violation\n\nCurrent thread:\n",
+                Some("Windows fatal exception: access violation"),
+            ),
+            ("12:01 | INFO | no Error here: fine\n", None),
+        ] {
+            write(text);
+            assert_eq!(last_fault_in(&path, from).as_deref(), expected, "{text}");
+        }
+        // The file was begun anew since then.
+        fs::write(&path, "ValueError: x\n").unwrap();
+        assert_eq!(last_fault_in(&path, 9999).as_deref(), Some("ValueError: x"));
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

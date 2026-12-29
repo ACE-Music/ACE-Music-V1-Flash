@@ -88,11 +88,12 @@ pub(super) fn route(app: &Arc<App>, method: &str, project: &str, data: &Value) -
         }
     };
     let job = data["job"].as_str().map_or_else(new_id, str::to_owned);
-    app.make_way();
+    let held = app.take_card();
     let heard = app.engine().call(
         "listen",
         json!({"job": job, "recipe": plan["recipe"], "server": plan["server"], "file": path, "language": language}),
     );
+    drop(held);
     let _ = fs::remove_file(&path);
     let mut heard = heard?;
     heard["model"] = json!(model);

@@ -239,6 +239,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
     let folder = directory.to_owned();
     std::thread::spawn(move || {
         let _ = fs::remove_dir_all(folder.join(PARTIAL));
+        worker.clear_writers();
         let result = worker.engine().call("separate", task);
         let cancelled = worker
             .separations
@@ -330,8 +331,7 @@ fn score(app: &App, id: &str, directory: &Path, name: &str, transcribe: bool) ->
         bail!("Install SheetSage2 first");
     }
     let job = app.store.lock().unwrap().get(id)?;
-    app.writer.make_way();
-    let _held = app.pictures.hold();
+    let _held = app.take_card();
     let result = app.engine().call(
         "score",
         json!({
@@ -676,6 +676,7 @@ fn run_task(
     let track = track.to_owned();
     let kind = job["kind"].clone();
     std::thread::spawn(move || {
+        worker.clear_writers();
         // A singing model installed before the app prepared singing synthesis, or by the
         // command line: add the lyric reader to the app's environments on first use.
         let prepared = if kind == "svs" && !acemusic::runtime::singing_ready() {

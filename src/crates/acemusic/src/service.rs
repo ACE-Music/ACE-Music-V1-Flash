@@ -14,6 +14,9 @@ use std::{
 use ureq::{Agent, Body, http::Response};
 use url::Url;
 
+/// How long a service that begins again by itself may not answer: its model processes end first.
+const RESTARTING: Duration = Duration::from_secs(45);
+
 pub struct Service {
     pub host: String,
     /// The user named the address (ACEMUSIC_HOST or --port); otherwise it was found.
@@ -379,6 +382,10 @@ impl Service {
         let started = Instant::now();
         let mut shown = None;
         let mut progress = startup::Progress::default();
+        // A service whose models did not start begins again with a configuration that needs
+        // less, and does not answer for a moment.
+        let mut smaller = Value::Null;
+        let mut silent: Option<Instant> = None;
         if !profile
             && !quiet
             && child.is_none()
@@ -404,6 +411,13 @@ impl Service {
                 bail!(crate::Interrupted);
             }
             if let Some(value) = &info {
+                if !quiet && value["smaller"].is_object() && value["smaller"] != smaller {
+                    smaller = value["smaller"].clone();
+                    eprintln!(
+                        "The models did not start: {}\nStarting them with settings that need less memory…",
+                        smaller["cause"].as_str().unwrap_or_default()
+                    );
+                }
                 if !profile && !quiet {
                     // Older services may not expose startup details. Their absence
                     // must not break readiness checks or invent load measurements.
@@ -424,7 +438,11 @@ impl Service {
                         self.check_launch_options(options)?;
                         return Ok(());
                     }
-                    Some("failed") => match warmup_failure() {
+                    Some("failed") => match value["failure"]["cause"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .or_else(warmup_failure)
+                    {
                         Some(reason) => bail!(
                             "The service could not load its models: {reason}\nDetails: {}",
                             log_path().display()
@@ -487,10 +505,14 @@ impl Service {
             info = match self.startup_info() {
                 // The service takes its port first and answers once its model process has
                 // started, which can take longer than one request waits on a slow computer.
-                Err(_) if info.is_none() && child.is_some() => None,
+                Err(_) if child.is_some() || info.is_some() || silent.is_some() => None,
                 answer => answer?,
             };
-            if info.is_none() && child.is_none() {
+            if info.is_some() {
+                silent = None;
+            } else if child.is_none()
+                && silent.get_or_insert_with(Instant::now).elapsed() > RESTARTING
+            {
                 bail!("The service exited while waiting for model readiness");
             }
         }
@@ -659,8 +681,8 @@ fn replaceable(info: Option<&Value>, profile: bool) -> bool {
     info.is_none_or(|info| !profile && info["readiness"] == "failed")
 }
 
-/// The reason the model executor wrote for its last failed warmup, from the service log
-/// a started service writes to, so the terminal shows it instead of only the log's path.
+/// The reason for the last failed warmup, from the service log a started service writes to,
+/// so the terminal shows it instead of only the log's path.
 fn warmup_failure() -> Option<String> {
     let text = fs::read_to_string(log_path()).ok()?;
     text.lines()
