@@ -18,6 +18,8 @@ export const EASES = ["smooth", "line", "in", "out", "hold"];
 export const LOOKS = ["x", "y", "scale", "angle", "opacity", "bright", "contrast", "color", "warmth", "tint", "highlights", "shadows", "sharpen", "grain", "faded", "vignette", "filter", "chroma", "amount", "blend", "mask", "crop", "flipX", "flipY", "fit", "behind", "enter", "leave", "loop", "fadeIn", "fadeOut", "volume"];
 /** The ways a clip comes in and goes out, and how it moves all the time it is there. */
 export const MOVES = ["fade", "soft", "grow", "shrink", "toleft", "toright", "toup", "todown", "spin", "pop"];
+/** Ways for texts alone: letter by letter. */
+export const WRITES = ["type", "letters"];
 export const LOOPS = ["sway", "breathe", "shake", "turn", "float", "blink"];
 /** What `enter` was called while a transition was a clip's fade over the one before it. */
 const OLD = {dissolve: "dissolve", slide: "cover", rise: "coverup", wipe: "wipe", zoom: "near"};

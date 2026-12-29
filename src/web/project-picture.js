@@ -2,7 +2,7 @@
 // other, from the lowest to the topmost. An effect changes everything under it. Watching it and writing the file draw with the same
 // code; the file waits for the exact frame of every video, the screen shows the last one read.
 import {inside, isCompound, placeIn} from "/project-compound.js";
-import {RATE, endOf, maskAt, onTrack, sourceAt, valueAt} from "/project-edit.js";
+import {RATE, WRITES, endOf, maskAt, onTrack, sourceAt, valueAt} from "/project-edit.js";
 import {paintText, textKey} from "/project-text.js";
 import {CHROMA, CHROMA_NAMES, GRADE, GRADE_NAMES, gradeOf, setChroma, setGrade} from "/project-color.js";
 import {BLENDS, Below, Effects, MASK, MASK_NAMES, effectOf, programOf, setMask} from "/project-effects.js";
@@ -19,6 +19,8 @@ export const LOOK = {x: 0, y: 0, scale: 1, angle: 0, opacity: 1};
 const TAU = Math.PI * 2, out = (x) => 1 - (1 - x) ** 3;
 /** How far a clip is from its place while it comes in or goes out, at `x` from 0 (away) to 1 (there). `way` is -1 when it goes. */
 function coming(kind, x, way) {
+  // A text writes these itself.
+  if (WRITES.includes(kind)) return {};
   const e = out(x), rest = 1 - e;
   if (kind === "soft") return {shown: x, scale: 0.88 + 0.12 * e};
   if (kind === "grow") return {shown: Math.min(1, x * 3), scale: Math.max(0.001, e)};

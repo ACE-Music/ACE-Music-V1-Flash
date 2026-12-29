@@ -34,6 +34,7 @@ import {Mixer} from "/project-mixer.js";
 import {Studio} from "/project-studio.js";
 
 const PIECE = 8 << 20;
+const VIEWS = [0.25, 0.5, 1, 2];
 const TOOLS = ["files", "songs", "text", "effects", "joins", "filters", "themes", "make"];
 /** What a person switches on or off beside the tracks; it stays as it was left. */
 const SWITCHES = {magnet: true, snap: true, linked: true, axis: true}, KEPT = "acemusic-project-switches";
@@ -71,6 +72,7 @@ export class Editor {
     this.save = el("button", {type: "button", className: "primary", textContent: t("project.export"), onclick: () => this.askExport()});
     const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), button("spark", t("helper.title"), () => this.helper()), button("keyboard", t("project.keys.title"), () => this.panel.keys()), this.save);
     this.stage = el("div", {className: "project-stage"});
+    this.stage.addEventListener("wheel", (event) => { if (!event.ctrlKey && !event.metaKey || !this.project) return; event.preventDefault(); this.view(Math.min(4, Math.max(0.1, this.canvas.clientWidth / this.project.width * Math.exp(-event.deltaY * 0.01)))); }, {passive: false});
     this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
     // Handles on the picture: the selected clip is scaled at its corners and turned above it; its mask has its own.
     const hand = (name) => { const node = el("b"); node.dataset.hand = name; return node; };
@@ -84,8 +86,9 @@ export class Editor {
     this.playing = button("play", t("studio.play"), () => this.toggle(), {className: "round"});
     this.clock = el("span", {className: "figures"});
     this.ratio = el("button", {type: "button", className: "project-ratio", title: t("visuals.ratio"), onclick: () => { const {left, top} = this.ratio.getBoundingClientRect(); this.panel.menu({x: left, y: top - 6, from: this.ratio}, Object.keys(SIZES).map((name) => [name, null, () => this.shape(name)])); }});
+    this.size = el("button", {type: "button", className: "project-ratio", title: t("project.zoom.view"), onclick: () => { const {left, top} = this.size.getBoundingClientRect(); this.panel.menu({x: left, y: top - 6, from: this.size}, [null, ...VIEWS].map((zoom) => [zoom ? `${zoom * 100}%` : t("project.zoom.fit"), null, () => this.view(zoom)])); }});
     // What plays is under the picture; what cuts is over the tracks.
-    const player = el("div", {className: "project-player"}, this.stage, el("div", {className: "project-play"}, this.clock, this.playing, el("span", {}, this.ratio, tool("full", "full"))));
+    const player = el("div", {className: "project-player"}, this.stage, el("div", {className: "project-play"}, this.clock, this.playing, el("span", {}, this.size, this.ratio, tool("full", "full"))));
     this.pointer = el("button", {type: "button", className: "tool tool-mode", onclick: () => { const {left, bottom} = this.pointer.getBoundingClientRect(); this.panel.menu({x: left, y: bottom + 4, from: this.pointer}, [[t("project.do.pointer"), "pointer", () => this.do("pointer"), false, keysOf("pointer")], [t("project.do.blade"), "blade", () => this.do("blade"), false, keysOf("blade")]]); }}); this.pointer.setAttribute("aria-haspopup", "menu");
     this.cut = tool("split", "cut"); this.before = tool("before", "cutLeft"); this.after = tool("after", "cutRight"); this.bin = tool("bin", "remove"); this.flag = tool("flag", "mark");
     const only = (name, act) => button(name, t(`project.${name}`), () => { const [id] = this.selected; act(id); });
@@ -554,8 +557,17 @@ export class Editor {
   }
   endTrial() { if (!this.trial) return; this.trial.playback.close(); this.trial = null; this.panel.tried(); this.begin(); this.redraw(); }
 
+  /** How large the picture is seen: a part of its own size, or null for as large as there is room. The point in the middle stays there. */
+  view(zoom) {
+    const {stage, canvas} = this, part = (at, room, begin, size) => size ? (at + room / 2 - begin) / size : 0.5;
+    const x = part(stage.scrollLeft, stage.clientWidth, canvas.offsetLeft, canvas.offsetWidth), y = part(stage.scrollTop, stage.clientHeight, canvas.offsetTop, canvas.offsetHeight);
+    this.zoomed = zoom; this.redraw(true); this.bar();
+    stage.scrollTo(canvas.offsetLeft + x * canvas.offsetWidth - stage.clientWidth / 2, canvas.offsetTop + y * canvas.offsetHeight - stage.clientHeight / 2);
+  }
   fitCanvas() {
-    const {clientWidth, clientHeight} = this.stage, {width, height} = this.project, edge = this.root.classList.contains("full") ? 0 : 1, scale = Math.min((clientWidth - 40 * edge) / width, (clientHeight - 24 * edge) / height);
+    const {clientWidth, clientHeight} = this.stage, {width, height} = this.project, full = this.root.classList.contains("full"), edge = full ? 0 : 1, zoom = !full && this.zoomed;
+    this.stage.toggleAttribute("data-zoomed", Boolean(zoom)); this.size.textContent = zoom ? `${Math.round(zoom * 100)}%` : t("project.zoom.fit");
+    const scale = zoom || Math.min((clientWidth - 40 * edge) / width, (clientHeight - 24 * edge) / height);
     if (!(scale > 0)) return;
     const wide = Math.round(width * scale);
     this.canvas.style.width = `${wide}px`; this.canvas.style.height = `${Math.round(height * scale)}px`;
@@ -697,6 +709,23 @@ export class Editor {
       this.making = null;
       put({...clip.source, url: address, length, forward: {source: clip.source, from: clip.from, length}}, 0);
     } catch (error) { post("cancel=1").catch(() => {}); this.fail(error); } finally { this.making = null; this.bar(); }
+  }
+  /** Take a video apart where one shot ends and the next one begins. */
+  async scenes(id) {
+    const clip = clipOf(this.project, id);
+    if (clip?.source.kind !== "video" || this.making) return;
+    const abort = this.making = new AbortController();
+    this.bar();
+    try {
+      const {findCuts} = await import("/project-cuts.js"), cuts = await findCuts({clip, files: this.files, signal: abort.signal, progress: (share) => this.say(`${t("project.scenes")} ${Math.round(share * 100)}%`, true)});
+      const now = clipOf(this.project, id);
+      if (now?.source.url !== clip.source.url || now.from !== clip.from || now.length !== clip.length) throw new Error(t("project.reverse.changed"));
+      let {project} = this, ids = together(project, new Set([id]));
+      for (const at of cuts) { const next = split(project, now.start + at, ids); if (next.right.size) { project = next.project; ids = next.right; } }
+      const count = project.clips.filter(({track}) => track === now.track).length - this.project.clips.filter(({track}) => track === now.track).length;
+      this.say(count ? t("project.scenes.done", {count: count + 1}) : t("project.scenes.none"));
+      if (count) this.commit(project, t("project.note.split"));
+    } catch (error) { this.fail(error); } finally { this.making = null; this.bar(); }
   }
   mirror() { const [id] = this.selected; this.change({flipX: !clipOf(this.project, id).flipX}); }
   /** A quarter of a turn to the right. */

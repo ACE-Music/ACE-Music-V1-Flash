@@ -1,7 +1,7 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {serverText, t} from "/i18n.js";
-import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
+import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, WRITES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {chromaFacts, colorFacts} from "/project-adjust.js";
 import {ADJUSTED, FILTERS} from "/project-color.js";
 import {everyClip, isCompound} from "/project-compound.js";
@@ -331,13 +331,15 @@ export class Panel {
 
   /** How a clip comes, goes and moves while it is there. */
   motions(clip) {
-    const {editor} = this, longest = clip.length / RATE, half = Math.round(Math.min(RATE / 2, clip.length / 2)), now = () => clipOf(editor.project, clip.id);
+    const {editor} = this, longest = clip.length / RATE, half = Math.round(Math.min(RATE / 2, clip.length / 2)), now = () => clipOf(editor.project, clip.id), {text} = clip.source, ways = text === undefined ? MOVES : [...MOVES, ...WRITES];
+    // A text is written at the pace of quick typing, and is all there for half of its time.
+    const first = (id) => WRITES.includes(id) ? Math.round(Math.max(half, Math.min(clip.length / 2, text.length * RATE / 14))) : half;
     const grid = (list, value, on, name) => { const node = el("div", {className: "project-moves", role: "group", ariaLabel: name}); for (const id of [null, ...list]) node.append(el("button", {type: "button", ariaPressed: id === (value || null), textContent: t(`project.move.${id || "none"}`), onclick: () => on(id)})); return node; };
     const time = (name, on, value, max) => value ? this.slider(t("project.length"), value / RATE, {min: 0.1, max, step: 0.1, shown: (v) => `${v.toFixed(1)} s`, on: (v) => on(Math.round(v * RATE))}) : null;
     const come = clip.fadeIn ? clip.enter || "fade" : null, go = clip.fadeOut ? clip.leave || "fade" : null;
     return [
-      this.group(t("project.move.in"), grid(MOVES, come, (id) => { editor.change({enter: id || undefined, fadeIn: id ? now().fadeIn || half : 0}); if (id) editor.glimpse(clip.start, clip.start + (clip.fadeIn || half) + RATE / 4); }, t("project.move.in")), time("fadeIn", (fadeIn) => editor.change({fadeIn, enter: come}, "fadeIn"), clip.fadeIn, longest)),
-      this.group(t("project.move.out"), grid(MOVES, go, (id) => { editor.change({leave: id || undefined, fadeOut: id ? now().fadeOut || half : 0}); if (id) editor.glimpse(endOf(clip) - (clip.fadeOut || half) - RATE / 4, endOf(clip)); }, t("project.move.out")), time("fadeOut", (fadeOut) => editor.change({fadeOut, leave: go}, "fadeOut"), clip.fadeOut, longest)),
+      this.group(t("project.move.in"), grid(ways, come, (id) => { editor.change({enter: id || undefined, fadeIn: id ? now().fadeIn || first(id) : 0}); if (id) editor.glimpse(clip.start, clip.start + (clip.fadeIn || first(id)) + RATE / 4); }, t("project.move.in")), time("fadeIn", (fadeIn) => editor.change({fadeIn, enter: come}, "fadeIn"), clip.fadeIn, longest)),
+      this.group(t("project.move.out"), grid(ways, go, (id) => { editor.change({leave: id || undefined, fadeOut: id ? now().fadeOut || first(id) : 0}); if (id) editor.glimpse(endOf(clip) - (clip.fadeOut || first(id)) - RATE / 4, endOf(clip)); }, t("project.move.out")), time("fadeOut", (fadeOut) => editor.change({fadeOut, leave: go}, "fadeOut"), clip.fadeOut, longest)),
       this.group(t("project.move.loop"), grid(LOOPS, clip.loop?.id, (id) => { editor.change({loop: id ? {id, length: now().loop?.length || RATE} : undefined}); if (id) editor.glimpse(clip.start, Math.min(endOf(clip), clip.start + 2 * RATE)); }, t("project.move.loop")), clip.loop ? this.slider(t("project.move.round"), clip.loop.length / RATE, {min: 0.2, max: 5, step: 0.1, shown: (v) => `${v.toFixed(1)} s`, on: (v) => editor.change({loop: {...now().loop, length: Math.round(v * RATE)}}, "loop")}) : null),
     ];
   }
@@ -515,7 +517,7 @@ export class Panel {
       this.menu(at, [command("copy"), command("clip"), command("paste", null, !editor.copies.length), command("remove", "bin"), null,
         command("copyLook", null, !one), command("pasteLook", null, !editor.look), null,
         command("off", null, false, t(clip.off ? "project.on" : "project.off")), command("group", null, editor.selected.size < 2), command("ungroup", null, !clip.group), command("compound"), isCompound(clip.source) && command("dissolve", null, !one), null,
-        [t("project.basic"), null, [command("cut", "split", !here), command("cutLeft", "before", !here), command("cutRight", "after", !here), null, film && [t("project.freeze"), "freeze", () => editor.freeze(id), !one || !here], film && [t("project.reverse"), "reverse", () => editor.reverse(id), !one || Boolean(editor.making)], picture && [t("project.flipX"), "flipX", () => editor.mirror()], picture && [t("project.rotate"), "rotate", () => editor.rotate()], picture && [t("project.crop"), "crop", () => this.open("crop", "picture"), !one]].filter((item) => item !== false)],
+        [t("project.basic"), null, [command("cut", "split", !here), command("cutLeft", "before", !here), command("cutRight", "after", !here), null, film && [t("project.freeze"), "freeze", () => editor.freeze(id), !one || !here], film && [t("project.reverse"), "reverse", () => editor.reverse(id), !one || Boolean(editor.making)], film && [t("project.scenes"), "split", () => editor.scenes(id), !one || Boolean(editor.making)], picture && [t("project.flipX"), "flipX", () => editor.mirror()], picture && [t("project.rotate"), "rotate", () => editor.rotate()], picture && [t("project.crop"), "crop", () => this.open("crop", "picture"), !one]].filter((item) => item !== false)],
         bringsSound(clip.source) && clip.source.sound !== false ? command("sound", null, !one, t(clip.own ? "project.sound.split" : "project.sound.back")) : false,
         ["video", "image", "audio"].includes(kind) && [t("project.replace"), "swap", () => editor.replace(id), !one],
         hasBeats(clip) && [t("project.beats"), "beats", editor.beatMenu(), !one],

@@ -21,6 +21,7 @@ pub(super) fn tools() -> Vec<Value> {
     let track = json!({"type": "string", "description": "Id of an existing track. Usually left out: a fitting track is found or made"});
     let moves = [
         "fade", "soft", "grow", "shrink", "toleft", "toright", "toup", "todown", "spin", "pop",
+        "type", "letters",
     ];
     vec![
         tool(
@@ -77,7 +78,7 @@ pub(super) fn tools() -> Vec<Value> {
                 "scale": number("1 is the usual size"), "angle": number("Degrees"), "opacity": number("0 to 1"),
                 "bright": number("1 is unchanged"), "contrast": number("1 is unchanged"), "color": number("Saturation; 1 is unchanged"), "warmth": number("-1 is cold, 1 is warm, 0 is unchanged"),
                 "filter": {"type": "string", "enum": FILTERS, "description": "A look for the colors"},
-                "enter": {"type": "string", "enum": moves, "description": "How it comes, for the time of fadeIn"},
+                "enter": {"type": "string", "enum": moves, "description": "How it comes, for the time of fadeIn; type and letters are for texts"},
                 "leave": {"type": "string", "enum": moves, "description": "How it goes, for the time of fadeOut"},
                 "off": {"type": "boolean", "description": "true hides and silences it"},
             }),

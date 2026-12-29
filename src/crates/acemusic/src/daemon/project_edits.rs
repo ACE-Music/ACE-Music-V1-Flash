@@ -99,6 +99,8 @@ pub(super) const JOINS: [&str; 19] = [
 const MOVES: [&str; 10] = [
     "fade", "soft", "grow", "shrink", "toleft", "toright", "toup", "todown", "spin", "pop",
 ];
+/// Ways for texts alone.
+const WRITES: [&str; 2] = ["type", "letters"];
 const LOOPS: [&str; 6] = ["sway", "breathe", "shake", "turn", "float", "blink"];
 /// The transitions that were ways to begin a clip before.
 const BEFORE: [(&str, &str); 5] = [
@@ -780,6 +782,11 @@ impl Desk<'_> {
                     continue;
                 }
                 clip[name] = json!(number);
+            } else if is_text
+                && matches!(name, "enter" | "leave")
+                && WRITES.iter().any(|way| value == way)
+            {
+                clip[name] = value.clone();
             } else if let Some((_, words)) = CHOICES.iter().find(|(field, _)| *field == name) {
                 ensure!(
                     value.as_str().is_some_and(|value| words.contains(&value)),
@@ -2585,6 +2592,7 @@ mod tests {
         let model = include_str!("../../../../web/project-edit.js");
         assert!(model.contains(&format!("export const EASES = {:?};", EASES)));
         assert!(model.contains(&format!("export const MOVES = {:?};", MOVES)));
+        assert!(model.contains(&format!("export const WRITES = {:?};", WRITES)));
         assert!(model.contains(&format!("export const LOOPS = {:?};", LOOPS)));
         for (name, width, height) in SHAPES {
             assert!(

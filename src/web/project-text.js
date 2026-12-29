@@ -1,5 +1,5 @@
 // Texts of a project: titles, captions and lyrics that light up word by word.
-import {RATE} from "/project-edit.js";
+import {RATE, WRITES} from "/project-edit.js";
 
 const FACES = {
   sans: '"Avenir Next","Segoe UI Variable Display","Segoe UI","PingFang SC","Hiragino Sans","Noto Sans",sans-serif',
@@ -30,8 +30,19 @@ export function sung(clip, at) {
   while (count < words.length && words[count][0] <= time) count++;
   return count;
 }
+const LETTERS = new Intl.Segmenter(undefined, {granularity: "grapheme"});
+/** Letters of these scripts change with the ones beside them, so their words stay whole. */
+const JOINED = /[\u0600-\u08ff\u0900-\u0dff\u0e00-\u0fff\u1000-\u109f\u1780-\u17ff]/;
+/** The parts of a text that come one after the other: [part, index of its first character]. */
+export const lettersOf = (part) => JOINED.test(part) ? [[part, 0]] : [...LETTERS.segment(part)].map(({segment, index}) => [segment, index]);
+/** How far a text is written that comes or goes letter by letter: {kind, x} with x from 0 to 1, or null when it is all there. */
+export function written(clip, at) {
+  if (clip.fadeIn && at < clip.fadeIn && WRITES.includes(clip.enter)) return {kind: clip.enter, x: Math.max(0, at) / clip.fadeIn};
+  if (clip.fadeOut && clip.length - at < clip.fadeOut && WRITES.includes(clip.leave)) return {kind: clip.leave, x: Math.max(0, clip.length - at) / clip.fadeOut};
+  return null;
+}
 /** What tells one drawing of a text from another. */
-export const textKey = (clip, at, height) => `${height} ${JSON.stringify(clip.source)} ${sung(clip, at)}`;
+export const textKey = (clip, at, height) => { const now = written(clip, at); return `${height} ${JSON.stringify(clip.source)} ${sung(clip, at)}${now ? ` ${now.kind} ${Math.round(now.x * 240)}` : ""}`; };
 
 /** Break a text into lines no wider than `width`. Each line is a list of [piece, index of its first character]. */
 export function wrap(text, width, measure) {
@@ -67,18 +78,30 @@ export function paintText(clip, at, width, height) {
   const count = sung(clip, at), words = clip.source.words || [];
   let lit = count === null ? 0 : -1;
   if (count) { let place = 0; for (let i = 0; i < count; i++) { const found = text.toLowerCase().indexOf(String(words[i][1]).trim().toLowerCase(), place); if (found >= 0) place = found + String(words[i][1]).trim().length; } lit = place; }
+  // How much of the letter with this number is there: whole ones appear, or each one rises into its place.
+  const now = written(clip, at), all = now && lines.flat().reduce((sum, [part]) => sum + lettersOf(part).length, 0), there = (n) => !now ? 1 : now.kind === "type" ? Number(n < Math.round(now.x * all)) : Math.min(1, Math.max(0, (now.x * (all + 3) - n) / 4));
+  let number = 0;
   lines.forEach((line, i) => {
     let x = align === "left" ? pad : align === "right" ? page.width - pad - widths[i] : (page.width - widths[i]) / 2;
-    const y = pad + high * (i + 0.5) - (high - size) / 4;
-    for (const [part, index] of line) {
+    const base = pad + high * (i + 0.5) - (high - size) / 4;
+    // Only what is lit or written part by part is drawn in parts. Arabic and Hebrew run from the right.
+    const full = line.map(([part]) => part).join("").trimEnd(), right = /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(full);
+    draw.direction = right ? "rtl" : "ltr"; draw.textAlign = "left";
+    if (right) x += widths[i];
+    const letters = !now && count === null ? [[full, 0]] : now ? line.flatMap(([part, index]) => { const cut = lettersOf(part); return cut.map(([letter, k]) => [letter, index + k, draw.measureText(part.slice(0, k + letter.length)).width - draw.measureText(part.slice(0, k)).width]); }) : line;
+    for (const [part, index, wide = draw.measureText(part).width] of letters) {
+      if (right) x -= wide;
+      const share = there(number++), y = base + (1 - share) ** 3 * size * 0.5;
+      if (!share) { if (!right) x += wide; continue; }
+      draw.globalAlpha = share;
       draw.shadowColor = "transparent";
       if (style.outline) { draw.strokeStyle = style.outline; draw.lineWidth = size * (style.stroke ?? 0.16); draw.strokeText(part, x, y); }
       if (style.shadow) { draw.shadowColor = style.glow || `rgba(0,0,0,${style.shadow})`; draw.shadowBlur = size * (style.glow ? 0.5 : 0.28); draw.shadowOffsetY = style.glow ? 0 : size * 0.04; }
       draw.fillStyle = lit >= 0 && count !== null && index < lit && style.lit ? style.lit : style.color;
       draw.fillText(part, x, y);
       draw.shadowColor = "transparent";
-      if (style.under) draw.fillRect(x, y + size * 0.48, draw.measureText(part).width, Math.max(1, size * 0.06));
-      x += draw.measureText(part).width;
+      if (style.under) draw.fillRect(x, y + size * 0.48, wide, Math.max(1, size * 0.06));
+      if (!right) x += wide;
     }
   });
   return page;
