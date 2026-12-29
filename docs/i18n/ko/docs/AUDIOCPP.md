@@ -2,7 +2,7 @@
 
 # 선택형 audio.cpp 백엔드
 
-[English](../../../AUDIOCPP.md) · [简体中文](../../zh/docs/AUDIOCPP.md) · [日本語](../../ja/docs/AUDIOCPP.md) · 한국어
+[English](../../../AUDIOCPP.md) · [简体中文](../../zh/docs/AUDIOCPP.md) · [日本語](../../ja/docs/AUDIOCPP.md) · 한국어 · [Tiếng Việt](../../vi/docs/AUDIOCPP.md)
 
 직접 바꾸기 전까지는 자동으로 선택된 권장 백엔드를 사용합니다. 로컬 텍스트-오디오 모델을 쓰려면 [audio.cpp](https://github.com/0xShug0/audio.cpp)를 사용하세요. 만들기 화면에는 설치된 모델이 작업별로 묶여 있습니다. 서비스가 유휴 상태일 때 모델을 선택하고 재시작을 확인하세요. 한 번에 한 모델을 불러옵니다.
 

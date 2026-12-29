@@ -2,7 +2,7 @@
 
 # 감사의 글 및 서드파티 코드
 
-[English](../../../ACKNOWLEDGEMENTS.md) · [简体中文](../../zh/docs/ACKNOWLEDGEMENTS.md) · [日本語](../../ja/docs/ACKNOWLEDGEMENTS.md) · 한국어
+[English](../../../ACKNOWLEDGEMENTS.md) · [简体中文](../../zh/docs/ACKNOWLEDGEMENTS.md) · [日本語](../../ja/docs/ACKNOWLEDGEMENTS.md) · 한국어 · [Tiếng Việt](../../vi/docs/ACKNOWLEDGEMENTS.md)
 
 <a id="acknowledgements"></a>
 

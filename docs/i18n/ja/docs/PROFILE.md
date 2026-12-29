@@ -2,7 +2,7 @@
 
 # このコンピューターのベンチマーク：`acemusic profile`
 
-[English](../../../PROFILE.md) · [简体中文](../../zh/docs/PROFILE.md) · 日本語 · [한국어](../../ko/docs/PROFILE.md)
+[English](../../../PROFILE.md) · [简体中文](../../zh/docs/PROFILE.md) · 日本語 · [한국어](../../ko/docs/PROFILE.md) · [Tiếng Việt](../../vi/docs/PROFILE.md)
 
 デフォルトでは、ベンチマークで4曲を最後まで生成します。`acemusic profile` を実行するか、ページの **パフォーマンスプロファイル** を開いて **ベンチマークを開始** を押します。対話型ターミナルでは、CLI が使用するデバイス、バックエンド、精度、曲を最初に表示します。Enter キーで開始し、q キーで終了します。スクリプトから実行する場合は `--yes` を指定します。CLI とページは同じジョブに接続します。
 

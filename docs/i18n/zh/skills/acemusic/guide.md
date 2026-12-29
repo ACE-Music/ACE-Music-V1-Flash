@@ -10,7 +10,7 @@ metadata:
 
 # ACE Music：使用 `acemusic` 命令创作歌曲
 
-[English](../../../../../skills/acemusic/SKILL.md) · 简体中文 · [日本語](../../../ja/skills/acemusic/guide.md) · [한국어](../../../ko/skills/acemusic/guide.md)
+[English](../../../../../skills/acemusic/SKILL.md) · 简体中文 · [日本語](../../../ja/skills/acemusic/guide.md) · [한국어](../../../ko/skills/acemusic/guide.md) · [Tiếng Việt](../../../vi/skills/acemusic/guide.md)
 
 `acemusic` 是本地服务的客户端；该服务与 `ollama` 类似，让音乐模型常驻内存。`service start` 会显式地在后台启动服务，并等待模型就绪。`run` 和 `resume` 可以自动启动本地服务；`ps`、`pause`、`stop` 和 `service stop` 都不会启动服务。内置示例可离线使用。首次启动需要加载模型，耗时数十秒到数分钟。结果写入标准输出，进度写入标准错误，`--json` 输出一个 JSON 结果。操作失败时，退出码为 1，并在标准错误中输出 `Error: …`；参数错误时，退出码为 2。
 

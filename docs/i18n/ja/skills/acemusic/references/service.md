@@ -2,7 +2,7 @@
 
 # モデルと常駐サービス
 
-[English](../../../../../../skills/acemusic/references/service.md) · [简体中文](../../../../zh/skills/acemusic/references/service.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/service.md)
+[English](../../../../../../skills/acemusic/references/service.md) · [简体中文](../../../../zh/skills/acemusic/references/service.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/service.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/service.md)
 
 重みの選択、精度やバックエンドの変更、サービスの起動と停止、起動時の問題の診断には、このガイドを参照してください。ネイティブ実行ファイルは、HTTP、キュー、タスク状態、ライブラリ、プロセス監視を担う Rust サービスを実行します。モデルの実行、ハイパーパラメーター、計算チェックポイントは引き続き Python が扱います。ネイティブ実行ファイルは別途インストールしてください。Python パッケージには推論コードが含まれており、Rust のビルドには依存しません。Apple silicon のデフォルトは MLX です。推論バックエンドに変更はありません。
 

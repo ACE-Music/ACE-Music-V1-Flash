@@ -2,7 +2,7 @@
 
 # 复现结果
 
-[English](../../../REPRODUCE.md) · 简体中文 · [日本語](../../ja/docs/REPRODUCE.md) · [한국어](../../ko/docs/REPRODUCE.md)
+[English](../../../REPRODUCE.md) · 简体中文 · [日本語](../../ja/docs/REPRODUCE.md) · [한국어](../../ko/docs/REPRODUCE.md) · [Tiếng Việt](../../vi/docs/REPRODUCE.md)
 
 [评测结果](RESULTS.md)中的所有数据都可以用公开的提示词和评分工具重新测量。
 

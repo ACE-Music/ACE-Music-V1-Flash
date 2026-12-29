@@ -2,7 +2,7 @@
 
 # `acemusic` 명령
 
-[English](../../../CLI.md) · [简体中文](../../zh/docs/CLI.md) · [日本語](../../ja/docs/CLI.md) · 한국어
+[English](../../../CLI.md) · [简体中文](../../zh/docs/CLI.md) · [日本語](../../ja/docs/CLI.md) · 한국어 · [Tiếng Việt](../../vi/docs/CLI.md)
 
 `acemusic`은 터미널에서 곡을 만듭니다. 이 컴퓨터에서 모델을 메모리에 유지하는 서비스와 통신하며, 서비스가 실행 중이 아니면 자동으로 시작합니다. 같은 서비스가 [웹 페이지와 데스크톱 앱](APP.md), [HTTP API](API.md)에도 사용되므로 한 곳에서 만든 곡을 다른 곳에서도 볼 수 있습니다.
 

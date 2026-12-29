@@ -2,7 +2,7 @@
 
 # 变更日志
 
-[English](../../../CHANGELOG.md) · 简体中文 · [日本語](../../ja/docs/CHANGELOG.md) · [한국어](../../ko/docs/CHANGELOG.md)
+[English](../../../CHANGELOG.md) · 简体中文 · [日本語](../../ja/docs/CHANGELOG.md) · [한국어](../../ko/docs/CHANGELOG.md) · [Tiếng Việt](../../vi/docs/CHANGELOG.md)
 
 ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://semver.org)规范。
 

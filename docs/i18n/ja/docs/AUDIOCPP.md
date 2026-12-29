@@ -2,7 +2,7 @@
 
 # オプションの audio.cpp バックエンド
 
-[English](../../../AUDIOCPP.md) · [简体中文](../../zh/docs/AUDIOCPP.md) · 日本語 · [한국어](../../ko/docs/AUDIOCPP.md)
+[English](../../../AUDIOCPP.md) · [简体中文](../../zh/docs/AUDIOCPP.md) · 日本語 · [한국어](../../ko/docs/AUDIOCPP.md) · [Tiếng Việt](../../vi/docs/AUDIOCPP.md)
 
 変更しない限り、推奨の自動選択のバックエンドが使われます。ローカルでテキストからオーディオを生成するモデルには [audio.cpp](https://github.com/0xShug0/audio.cpp) を使えます。作成画面では、インストール済みのモデルが用途別に分かれます。サービスが処理をしていないときにモデルを選び、再起動を確認してください。同時に動くモデルは一つです。
 

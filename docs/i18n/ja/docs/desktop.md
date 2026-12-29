@@ -2,7 +2,7 @@
 
 # デスクトップクライアントと Python 環境
 
-[English](../../../desktop.md) · [简体中文](../../zh/docs/desktop.md) · 日本語 · [한국어](../../ko/docs/desktop.md)
+[English](../../../desktop.md) · [简体中文](../../zh/docs/desktop.md) · 日本語 · [한국어](../../ko/docs/desktop.md) · [Tiếng Việt](../../vi/docs/desktop.md)
 
 ACE Music は、デスクトップクライアント、CLI、サービス、推論コードを 1 つのリポジトリで管理しています。Tauri 2 クライアントは、ローカルの Rust サービスが提供する既存の Web ページを開きます。ページ、HTTP API、キュー、曲の状態、モデルのパラメーターは、ブラウザーや CLI から使う場合も共通です。
 

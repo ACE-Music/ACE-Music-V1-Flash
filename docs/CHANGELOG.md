@@ -1,6 +1,6 @@
 # Changelog
 
-English · [简体中文](i18n/zh/docs/CHANGELOG.md) · [日本語](i18n/ja/docs/CHANGELOG.md) · [한국어](i18n/ko/docs/CHANGELOG.md)
+English · [简体中文](i18n/zh/docs/CHANGELOG.md) · [日本語](i18n/ja/docs/CHANGELOG.md) · [한국어](i18n/ko/docs/CHANGELOG.md) · [Tiếng Việt](i18n/vi/docs/CHANGELOG.md)
 
 Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](https://semver.org).
 

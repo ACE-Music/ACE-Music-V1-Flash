@@ -2,7 +2,7 @@
 
 # CLI 작업 흐름과 출력 규약
 
-[English](../../../../../../skills/acemusic/references/workflows.md) · [简体中文](../../../../zh/skills/acemusic/references/workflows.md) · [日本語](../../../../ja/skills/acemusic/references/workflows.md) · 한국어
+[English](../../../../../../skills/acemusic/references/workflows.md) · [简体中文](../../../../zh/skills/acemusic/references/workflows.md) · [日本語](../../../../ja/skills/acemusic/references/workflows.md) · 한국어 · [Tiếng Việt](../../../../vi/skills/acemusic/references/workflows.md)
 
 에이전트 작업 흐름에서는 `-o`와 `--json`을 명시적으로 지정하고, 반환된 곡 ID를 보관하며, 진단 메시지는 stderr로 보냅니다. 아래 명령은 현재 동작을 설명합니다.
 

@@ -1,6 +1,6 @@
 # HTTP API
 
-[English](../../../API.md) · [简体中文](../../zh/docs/API.md) · 日本語 · [한국어](../../ko/docs/API.md)
+[English](../../../API.md) · [简体中文](../../zh/docs/API.md) · 日本語 · [한국어](../../ko/docs/API.md) · [Tiếng Việt](../../vi/docs/API.md)
 
 モデルを保持するサービスは、このコンピューター上で HTTP リクエストに応答します。Web ページ、デスクトップアプリ、`acemusic` コマンドは、すべてここで説明する API を使います。そのため、これらの操作は自作のプログラムからも実行できます。
 

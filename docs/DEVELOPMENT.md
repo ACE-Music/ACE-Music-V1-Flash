@@ -1,6 +1,6 @@
 # Development
 
-English · [简体中文](i18n/zh/docs/DEVELOPMENT.md) · [日本語](i18n/ja/docs/DEVELOPMENT.md) · [한국어](i18n/ko/docs/DEVELOPMENT.md)
+English · [简体中文](i18n/zh/docs/DEVELOPMENT.md) · [日本語](i18n/ja/docs/DEVELOPMENT.md) · [한국어](i18n/ko/docs/DEVELOPMENT.md) · [Tiếng Việt](i18n/vi/docs/DEVELOPMENT.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/processes-dark.svg">

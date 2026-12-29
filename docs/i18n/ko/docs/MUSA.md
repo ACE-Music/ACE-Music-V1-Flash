@@ -1,6 +1,6 @@
 # Moore Threads GPU(MUSA)
 
-[English](../../../MUSA.md) · [简体中文](../../zh/docs/MUSA.md) · [日本語](../../ja/docs/MUSA.md) · 한국어
+[English](../../../MUSA.md) · [简体中文](../../zh/docs/MUSA.md) · [日本語](../../ja/docs/MUSA.md) · 한국어 · [Tiếng Việt](../../vi/docs/MUSA.md)
 
 MUSA는 Moore Threads의 연산 플랫폼입니다. 이 문서는 Linux x86-64의 단일 **MTT S5000(80 GB)** 카드에서 사전 빌드된 MUSA 컨테이너 이미지(`registry.mthreads.com/presale/devtech/vllm_mt_s5000:v0.32.1217`)와 Moore Threads의 최적화 vLLM 빌드([MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT), `v0.32.0_opt` 브랜치)를 사용해 ACE Music V1 Flash를 구성하고 성능을 재현하는 방법을 설명합니다.
 

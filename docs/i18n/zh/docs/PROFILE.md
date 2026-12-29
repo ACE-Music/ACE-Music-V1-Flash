@@ -2,7 +2,7 @@
 
 # 为这台电脑测速：`acemusic profile`
 
-[English](../../../PROFILE.md) · 简体中文 · [日本語](../../ja/docs/PROFILE.md) · [한국어](../../ko/docs/PROFILE.md)
+[English](../../../PROFILE.md) · 简体中文 · [日本語](../../ja/docs/PROFILE.md) · [한국어](../../ko/docs/PROFILE.md) · [Tiếng Việt](../../vi/docs/PROFILE.md)
 
 默认的测速会生成四首完整歌曲。运行 `acemusic profile`，或在页面中打开 **性能评测**，点击 **开始测速**。在交互式终端中，CLI 会先显示将使用的设备、后端、精度和歌曲；按 Enter 开始，按 q 退出。在脚本中运行时，传入 `--yes`。CLI 和页面连接的是同一个任务。
 

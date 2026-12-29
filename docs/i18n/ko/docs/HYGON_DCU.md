@@ -3,7 +3,7 @@
 
 # Hygon DCU (DTK)
 
-[English](../../../HYGON_DCU.md) · [简体中文](../../zh/docs/HYGON_DCU.md) · [日本語](../../ja/docs/HYGON_DCU.md) · 한국어
+[English](../../../HYGON_DCU.md) · [简体中文](../../zh/docs/HYGON_DCU.md) · [日本語](../../ja/docs/HYGON_DCU.md) · 한국어 · [Tiếng Việt](../../vi/docs/HYGON_DCU.md)
 
 DTK는 Hygon의 컴퓨트 플랫폼으로 ROCm에서 파생되었고, DAS는 그에 맞는 PyTorch·Triton·커널 휠 모음입니다. 이 문서는 Linux x86-64에서 ACE Music V1 Flash용 DTK 환경을 준비하고, 언어 모델과 DiT와 오디오 디코더를 한 장의 카드에서 모두 돌려 48 kHz 스테레오를 씁니다. 확인한 장비는 **BW 가속기(gfx936, 컴퓨트 유닛 80개, 64 GB)** 입니다. 환경은 두 가지입니다. DTK 26.10에 CPython 3.12, PyTorch 2.13, vLLM 0.33, 그리고 DTK 26.04에 CPython 3.11, PyTorch 2.9.
 

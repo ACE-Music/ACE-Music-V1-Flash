@@ -2,7 +2,7 @@
 
 # acemusic CLI リファレンス
 
-[English](../../../../../../skills/acemusic/references/cli.md) · [简体中文](../../../../zh/skills/acemusic/references/cli.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/cli.md)
+[English](../../../../../../skills/acemusic/references/cli.md) · [简体中文](../../../../zh/skills/acemusic/references/cli.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/cli.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/cli.md)
 
 コンパイル済みの Rust CLI から生成したリファレンスです。`serve` は、Rust 製のネイティブ HTTP サービスを実行し、キュー、ジョブの状態、ライブラリを管理します。モデルの実行とハイパーパラメーターは引き続き Python 側で扱います。ネイティブプログラムは Python パッケージとは別にインストールしてください。`acemusic setup` は、モデルを読み込まずに、uv で共通の推論環境を準備します。オプションの MusicXML エクスポートには変換ツールを使用します。
 

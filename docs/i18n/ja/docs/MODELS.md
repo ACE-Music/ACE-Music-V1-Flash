@@ -2,7 +2,7 @@
 
 # 音声モデルの選び方
 
-[English](../../../MODELS.md) · [简体中文](../../zh/docs/MODELS.md) · 日本語 · [한국어](../../ko/docs/MODELS.md)
+[English](../../../MODELS.md) · [简体中文](../../zh/docs/MODELS.md) · 日本語 · [한국어](../../ko/docs/MODELS.md) · [Tiếng Việt](../../vi/docs/MODELS.md)
 
 最初の曲には **Flash** がおすすめです。ナレーションや効果音には、対応するグループからモデルを選びます。モデルに合わせて入力欄が変わります。
 

@@ -2,7 +2,7 @@
 
 # 桌面客户端和 Python 环境
 
-[English](../../../desktop.md) · 简体中文 · [日本語](../../ja/docs/desktop.md) · [한국어](../../ko/docs/desktop.md)
+[English](../../../desktop.md) · 简体中文 · [日本語](../../ja/docs/desktop.md) · [한국어](../../ko/docs/desktop.md) · [Tiếng Việt](../../vi/docs/desktop.md)
 
 ACE Music 的桌面客户端、CLI、服务和推理代码都在同一个仓库中。Tauri 2 客户端打开本地 Rust 服务提供的现有网页。桌面端、浏览器和 CLI 共用网页、HTTP API、队列、歌曲状态和模型参数。
 

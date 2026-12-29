@@ -2,7 +2,7 @@
 
 # サービスとモデル実行プロセスのプロトコル
 
-[English](../../../ENGINE_PROTOCOL.md) · [简体中文](../../zh/docs/ENGINE_PROTOCOL.md) · 日本語 · [한국어](../../ko/docs/ENGINE_PROTOCOL.md)
+[English](../../../ENGINE_PROTOCOL.md) · [简体中文](../../zh/docs/ENGINE_PROTOCOL.md) · 日本語 · [한국어](../../ko/docs/ENGINE_PROTOCOL.md) · [Tiếng Việt](../../vi/docs/ENGINE_PROTOCOL.md)
 
 Rust サービス（`acemusic serve`）は、HTTP、キュー、外部に公開するタスクの状態、ライブラリを管理します。常駐する Python プロセス `acemusic/engine.py` は、モデルとそのパラメーター、オーディオの計算を担当します。両者は実行プロセスの stdin と stdout を通じて、JSON Lines 形式で通信します。プロトコルのバージョンは `1`、メッセージの上限は 4 MiB です。stdout にはプロトコルのメッセージだけを流し、ログは stderr に出力します。オーディオとテンソルはファイルに保存します。
 

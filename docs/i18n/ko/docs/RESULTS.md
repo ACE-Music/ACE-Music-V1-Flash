@@ -2,7 +2,7 @@
 
 # 결과
 
-[English](../../../RESULTS.md) · [简体中文](../../zh/docs/RESULTS.md) · [日本語](../../ja/docs/RESULTS.md) · 한국어
+[English](../../../RESULTS.md) · [简体中文](../../zh/docs/RESULTS.md) · [日本語](../../ja/docs/RESULTS.md) · 한국어 · [Tiếng Việt](../../vi/docs/RESULTS.md)
 
 품질과 속도에 관한 전체 결과입니다. 자체 결과 표의 모든 수치는 직접 측정했으며, 다시 측정할 수 있습니다. [결과 재현](REPRODUCE.md)을 참조합니다. [비교 페이지](https://acemusic.ai/acemusic-v1-flash/)에서 모든 기기와 정밀도별 결과를 확인할 수 있습니다.
 

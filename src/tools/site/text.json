@@ -86,5 +86,27 @@
       "tags": {"art": "일러스트", "photo": "사진", "text": "그림 속 글자", "anime": "애니메이션"},
       "commercial": {"yes": "상업적 이용 가능", "no": "상업적 이용 불가", "conditional": "조건부 상업적 이용 가능"}
     }
+  },
+  "vi": {
+    "name": "Tiếng Việt",
+    "online": "Thử bản trực tuyến", "online_text": "Không cần cài đặt: dùng ACE Music v1 tại {place}.",
+    "title": "Làm trọn một bài hát ngay trên máy của bạn",
+    "lead": "Mô tả bài hát, thêm lời của bạn, và nghe ngay khi bài hát còn đang được viết. Mã nguồn mở và miễn phí, bài hát được tạo ngay trên máy của bạn.",
+    "download": "Tải cho {system}", "guide": "Làm bài hát đầu tiên", "version": "Có gì mới trong {version}",
+    "do": "Bạn làm được gì",
+    "watch": "Bài hát nào cũng thành phim được", "watch_text": "41 phong cách hình, vẽ theo giai điệu, nhịp và lời bài hát, rồi lưu thành video.", "watch_link": "Làm video âm nhạc",
+    "measured": "So với các mô hình khác", "measured_results": "Toàn bộ kết quả", "measured_speed": "Tốc độ trên máy của bạn",
+    "terminal": "Hoặc cài từ terminal", "terminal_link": "Mỗi máy cần gì",
+    "all": "Mọi trang",
+    "overview": "Ứng dụng nhìn tổng thể", "speed": "So sánh tốc độ",
+    "groups": {"start": "Bắt đầu", "make": "Làm nhạc", "finish": "Nghe và chỉnh sửa", "show": "Hình ảnh và video", "every": "Dùng hằng ngày", "models": "Mô hình", "results": "Kết quả", "reference": "Lệnh và API", "agents": "Dùng qua agent", "machines": "Máy tính và backend", "project": "Dự án"},
+    "menu": {"covers": "Bản cover chuyên sâu", "prompting": "Viết prompt", "agents": "Skill cho agent", "agents/workflows": "Quy trình làm việc", "agents/http-api": "HTTP API cho agent", "profile": "Đo hiệu năng máy này", "packages": "Gói mô hình và giấy phép (tiếng Anh)"},
+    "images": {
+      "title": "Mô hình hình ảnh cho ảnh bìa",
+      "intro": "Ứng dụng vẽ ảnh bìa bằng bất kỳ họ mô hình nào trong {families} họ này ({models} kích thước) qua [sd.cpp](SDCPP). Dấu sao là bản được khuyên dùng. Mọi kích thước đều đã được vẽ bằng cài đặt bên dưới và engine `{pin}`, rồi xem tận mắt. Bản tải gồm bộ mã hóa và giải mã văn bản mà mô hình cần; các mô hình dùng chung một file chỉ tải file đó một lần.",
+      "columns": ["Mô hình", "Giỏi ở", "Kích thước và dung lượng tải", "Số bước", "Phát hành", "Giấy phép"],
+      "tags": {"art": "tranh vẽ", "photo": "ảnh chụp", "text": "chữ trong ảnh", "anime": "anime"},
+      "commercial": {"yes": "được dùng thương mại", "no": "không dùng thương mại", "conditional": "dùng thương mại có điều kiện"}
+    }
   }
 }

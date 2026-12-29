@@ -2,7 +2,7 @@
 
 # ACE Music V1 Flash 프롬프트 작성법
 
-[English](../../../PROMPTING.md) · [简体中文](../../zh/docs/PROMPTING.md) · [日本語](../../ja/docs/PROMPTING.md) · 한국어
+[English](../../../PROMPTING.md) · [简体中文](../../zh/docs/PROMPTING.md) · [日本語](../../ja/docs/PROMPTING.md) · 한국어 · [Tiếng Việt](../../vi/docs/PROMPTING.md)
 
 곡은 두 가지 텍스트로 만들어집니다. 어떤 소리의 곡인지 적은 **설명**(캡션)과, 선택 사항으로 구간 태그가 있는 **가사**입니다. 이 문서에서는 모델이 무엇을 읽는지, 각 부분을 어떻게 쓰는지, 글만으로 부족할 때 어떤 설정을 쓰는지 설명합니다.
 

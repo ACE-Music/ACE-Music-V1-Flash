@@ -1,6 +1,6 @@
 # Install and models
 
-English · [简体中文](i18n/zh/docs/INSTALL.md) · [日本語](i18n/ja/docs/INSTALL.md) · [한국어](i18n/ko/docs/INSTALL.md)
+English · [简体中文](i18n/zh/docs/INSTALL.md) · [日本語](i18n/ja/docs/INSTALL.md) · [한국어](i18n/ko/docs/INSTALL.md) · [Tiếng Việt](i18n/vi/docs/INSTALL.md)
 
 The [README](../README.md#install) has the one-line install. This page covers what each machine needs, working from source, packaging the `acemusic` program and the models directory.
 

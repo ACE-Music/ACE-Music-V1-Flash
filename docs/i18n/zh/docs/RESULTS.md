@@ -2,7 +2,7 @@
 
 # 评测结果
 
-[English](../../../RESULTS.md) · 简体中文 · [日本語](../../ja/docs/RESULTS.md) · [한국어](../../ko/docs/RESULTS.md)
+[English](../../../RESULTS.md) · 简体中文 · [日本語](../../ja/docs/RESULTS.md) · [한국어](../../ko/docs/RESULTS.md) · [Tiếng Việt](../../vi/docs/RESULTS.md)
 
 完整的质量与速度评测。我们表格中的所有数值均为实测，且都可以复测，详见[复现结果](REPRODUCE.md)。[对比页面](https://acemusic.ai/acemusic-v1-flash/)列出了所有设备和精度的结果。
 

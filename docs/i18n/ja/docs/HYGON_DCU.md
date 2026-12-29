@@ -3,7 +3,7 @@
 
 # Hygon DCU（DTK）
 
-[English](../../../HYGON_DCU.md) · [简体中文](../../zh/docs/HYGON_DCU.md) · 日本語 · [한국어](../../ko/docs/HYGON_DCU.md)
+[English](../../../HYGON_DCU.md) · [简体中文](../../zh/docs/HYGON_DCU.md) · 日本語 · [한국어](../../ko/docs/HYGON_DCU.md) · [Tiếng Việt](../../vi/docs/HYGON_DCU.md)
 
 DTK は Hygon のコンピュートプラットフォームで、ROCm の派生です。DAS はそれに対応する PyTorch、Triton、カーネルのホイール群です。このページでは Linux x86-64 上に ACE Music V1 Flash 用の DTK 環境を用意し、言語モデル・DiT・音声デコーダーのすべてを 1 枚のカードで動かして 48 kHz ステレオを書き出します。確認したのは **BW アクセラレーター（gfx936、80 コンピュートユニット、64 GB）** で、環境は 2 通りです。DTK 26.10 + CPython 3.12 + PyTorch 2.13 + vLLM 0.33、および DTK 26.04 + CPython 3.11 + PyTorch 2.9。
 

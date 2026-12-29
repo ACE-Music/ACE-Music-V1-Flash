@@ -2,7 +2,7 @@
 
 # Flash 추론 백엔드
 
-[English](../../../../../acemusic/backend/README.md) · [简体中文](../../../zh/acemusic/backend/README.md) · [日本語](../../../ja/acemusic/backend/README.md) · 한국어
+[English](../../../../../acemusic/backend/README.md) · [简体中文](../../../zh/acemusic/backend/README.md) · [日本語](../../../ja/acemusic/backend/README.md) · 한국어 · [Tiếng Việt](../../../vi/acemusic/backend/README.md)
 
 명령줄과 웹 서비스는 같은 세션 코디네이터를 사용합니다. 코디네이터는 음악 토큰 타임라인, 고정 윈도우 스트리밍, 전체 곡 렌더링, 오디오 제공을 관리합니다. 백엔드를 선택하면 코디네이터의 요청에 응답하는 상주 모델이 달라집니다.
 

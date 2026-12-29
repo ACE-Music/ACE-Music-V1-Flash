@@ -2,7 +2,7 @@
 
 # ACE Music V1 Flash 提示词写法
 
-[English](../../../PROMPTING.md) · 简体中文 · [日本語](../../ja/docs/PROMPTING.md) · [한국어](../../ko/docs/PROMPTING.md)
+[English](../../../PROMPTING.md) · 简体中文 · [日本語](../../ja/docs/PROMPTING.md) · [한국어](../../ko/docs/PROMPTING.md) · [Tiếng Việt](../../vi/docs/PROMPTING.md)
 
 一首歌由两段文字生成：一段**描述**（caption），说明歌应该听起来怎样；一段可选的**歌词**，带段落标签。本文说明模型读到的是什么、每部分怎么写，以及文字不够用时哪些参数可以直接指定。
 

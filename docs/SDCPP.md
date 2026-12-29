@@ -1,6 +1,6 @@
 # Image models with sd.cpp
 
-English · [简体中文](i18n/zh/docs/SDCPP.md) · [日本語](i18n/ja/docs/SDCPP.md) · [한국어](i18n/ko/docs/SDCPP.md)
+English · [简体中文](i18n/zh/docs/SDCPP.md) · [日本語](i18n/ja/docs/SDCPP.md) · [한국어](i18n/ko/docs/SDCPP.md) · [Tiếng Việt](i18n/vi/docs/SDCPP.md)
 
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) draws a song's [artwork](APP.md#artwork), the pictures of music videos and [video clips](APP.md#video-clips-made-by-a-model) on your computer. It is optional and works like the [audio.cpp backend](AUDIOCPP.md): its models are in the same library, its versions stay side by side, and nothing is updated without you.
 

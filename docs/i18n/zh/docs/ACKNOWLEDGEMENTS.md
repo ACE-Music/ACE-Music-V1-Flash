@@ -2,7 +2,7 @@
 
 # 致谢与第三方代码
 
-[English](../../../ACKNOWLEDGEMENTS.md) · 简体中文 · [日本語](../../ja/docs/ACKNOWLEDGEMENTS.md) · [한국어](../../ko/docs/ACKNOWLEDGEMENTS.md)
+[English](../../../ACKNOWLEDGEMENTS.md) · 简体中文 · [日本語](../../ja/docs/ACKNOWLEDGEMENTS.md) · [한국어](../../ko/docs/ACKNOWLEDGEMENTS.md) · [Tiếng Việt](../../vi/docs/ACKNOWLEDGEMENTS.md)
 
 <a id="acknowledgements"></a>
 

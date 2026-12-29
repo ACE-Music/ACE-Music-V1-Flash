@@ -1,6 +1,6 @@
 # HTTP API
 
-English · [简体中文](i18n/zh/docs/API.md) · [日本語](i18n/ja/docs/API.md) · [한국어](i18n/ko/docs/API.md)
+English · [简体中文](i18n/zh/docs/API.md) · [日本語](i18n/ja/docs/API.md) · [한국어](i18n/ko/docs/API.md) · [Tiếng Việt](i18n/vi/docs/API.md)
 
 The service that holds the models answers HTTP on this computer. The page, the desktop app and the `acemusic` command all use the API described here, so anything they do, a program of yours can do too.
 

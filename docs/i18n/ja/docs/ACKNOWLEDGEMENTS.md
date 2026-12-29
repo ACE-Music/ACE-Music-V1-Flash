@@ -2,7 +2,7 @@
 
 # 謝辞とサードパーティのコード
 
-[English](../../../ACKNOWLEDGEMENTS.md) · [简体中文](../../zh/docs/ACKNOWLEDGEMENTS.md) · 日本語 · [한국어](../../ko/docs/ACKNOWLEDGEMENTS.md)
+[English](../../../ACKNOWLEDGEMENTS.md) · [简体中文](../../zh/docs/ACKNOWLEDGEMENTS.md) · 日本語 · [한국어](../../ko/docs/ACKNOWLEDGEMENTS.md) · [Tiếng Việt](../../vi/docs/ACKNOWLEDGEMENTS.md)
 
 <a id="acknowledgements"></a>
 

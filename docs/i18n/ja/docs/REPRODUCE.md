@@ -2,7 +2,7 @@
 
 # 結果の再現
 
-[English](../../../REPRODUCE.md) · [简体中文](../../zh/docs/REPRODUCE.md) · 日本語 · [한국어](../../ko/docs/REPRODUCE.md)
+[English](../../../REPRODUCE.md) · [简体中文](../../zh/docs/REPRODUCE.md) · 日本語 · [한국어](../../ko/docs/REPRODUCE.md) · [Tiếng Việt](../../vi/docs/REPRODUCE.md)
 
 [結果](RESULTS.md) に掲載したすべての結果は、公開されているプロンプトと評価ツールで再測定できます。
 

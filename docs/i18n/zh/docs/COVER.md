@@ -2,7 +2,7 @@
 
 # 翻唱一首歌
 
-[English](../../../COVER.md) · 简体中文 · [日本語](../../ja/docs/COVER.md) · [한국어](../../ko/docs/COVER.md)
+[English](../../../COVER.md) · 简体中文 · [日本語](../../ja/docs/COVER.md) · [한국어](../../ko/docs/COVER.md) · [Tiếng Việt](../../vi/docs/COVER.md)
 
 把曲库里的歌拖到「参考歌曲」，写好新编曲的描述，点击「生成」。命令行也可以运行 `acemusic run "Jazz trio" --cover song.wav -o cover.flac`。不同模型跟随原曲的方式不同。
 

@@ -2,7 +2,7 @@
 
 # ACE Music V1 Flash のプロンプトの書き方
 
-[English](../../../PROMPTING.md) · [简体中文](../../zh/docs/PROMPTING.md) · 日本語 · [한국어](../../ko/docs/PROMPTING.md)
+[English](../../../PROMPTING.md) · [简体中文](../../zh/docs/PROMPTING.md) · 日本語 · [한국어](../../ko/docs/PROMPTING.md) · [Tiếng Việt](../../vi/docs/PROMPTING.md)
 
 曲は 2 つのテキストから作られます。どのような音にしたいかを書く**説明**（キャプション）と、必要に応じて添える、セクションタグ付きの**歌詞**です。このページでは、モデルが何を読み取るか、それぞれをどう書くか、言葉だけでは足りないときにどの設定が優先されるかを説明します。
 

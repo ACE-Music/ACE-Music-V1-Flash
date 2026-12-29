@@ -2,7 +2,7 @@
 
 # Flash 推論バックエンド
 
-[English](../../../../../acemusic/backend/README.md) · [简体中文](../../../zh/acemusic/backend/README.md) · 日本語 · [한국어](../../../ko/acemusic/backend/README.md)
+[English](../../../../../acemusic/backend/README.md) · [简体中文](../../../zh/acemusic/backend/README.md) · 日本語 · [한국어](../../../ko/acemusic/backend/README.md) · [Tiếng Việt](../../../vi/acemusic/backend/README.md)
 
 コマンドラインと Web サービスは、同じセッションコーディネーターを使用します。コーディネーターは、音楽トークンのタイムライン、固定ウィンドウによるストリーミング、曲全体のレンダリング、オーディオの公開を管理します。バックエンドを選ぶと、コーディネーターからのリクエストに応答する常駐モデルが切り替わります。
 

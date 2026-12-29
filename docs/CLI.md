@@ -1,6 +1,6 @@
 # The `acemusic` command
 
-English · [简体中文](i18n/zh/docs/CLI.md) · [日本語](i18n/ja/docs/CLI.md) · [한국어](i18n/ko/docs/CLI.md)
+English · [简体中文](i18n/zh/docs/CLI.md) · [日本語](i18n/ja/docs/CLI.md) · [한국어](i18n/ko/docs/CLI.md) · [Tiếng Việt](i18n/vi/docs/CLI.md)
 
 `acemusic` makes songs from a terminal. It talks to a service on this computer that keeps the models in memory, and starts that service by itself when it is not running. The same service serves the [page and the desktop app](APP.md) and the [HTTP API](API.md), so a song made in one shows up in the others.
 

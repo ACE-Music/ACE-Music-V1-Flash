@@ -1,6 +1,6 @@
 # ACE Music HTTP API
 
-[English](../../../../../../skills/acemusic/references/http-api.md) · [简体中文](../../../../zh/skills/acemusic/references/http-api.md) · [日本語](../../../../ja/skills/acemusic/references/http-api.md) · 한국어
+[English](../../../../../../skills/acemusic/references/http-api.md) · [简体中文](../../../../zh/skills/acemusic/references/http-api.md) · [日本語](../../../../ja/skills/acemusic/references/http-api.md) · 한국어 · [Tiếng Việt](../../../../vi/skills/acemusic/references/http-api.md)
 
 서비스(`acemusic serve`, 기본 주소 `http://127.0.0.1:23765`)는 웹 페이지와 `acemusic` 명령이 공통으로 사용합니다. 이 페이지는 모든 요청을 간략한 표로 정리한 문서입니다. [docs/API.md](../../../docs/API.md)에는 같은 API를 예시와 함께 설명합니다. 별도 설명이 없으면 요청과 응답은 JSON 형식입니다. 오류 응답은 `{"error": "message"}` 형식이며, 상태 코드는 400(잘못된 요청 또는 POST에서 알 수 없는 곡), 404(GET에서 알 수 없는 곡), 409(SheetSage2 미설치), 502(SheetSage2 실행 실패), 503(모델 로드 중) 중 하나입니다.
 

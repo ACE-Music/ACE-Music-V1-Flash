@@ -1,6 +1,6 @@
 # 오디오 모델 선택 가이드
 
-[English](../../../MODELS.md) · [简体中文](../../zh/docs/MODELS.md) · [日本語](../../ja/docs/MODELS.md) · 한국어
+[English](../../../MODELS.md) · [简体中文](../../zh/docs/MODELS.md) · [日本語](../../ja/docs/MODELS.md) · 한국어 · [Tiếng Việt](../../vi/docs/MODELS.md)
 
 첫 곡에는 **Flash**를 추천합니다. 내레이션이나 환경음이 필요하면 해당 그룹에서 모델을 선택하세요. 모델에 따라 입력 항목이 바뀝니다.
 

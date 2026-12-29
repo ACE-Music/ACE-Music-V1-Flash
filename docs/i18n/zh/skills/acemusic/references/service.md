@@ -2,7 +2,7 @@
 
 # 模型与常驻服务
 
-[English](../../../../../../skills/acemusic/references/service.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/service.md) · [한국어](../../../../ko/skills/acemusic/references/service.md)
+[English](../../../../../../skills/acemusic/references/service.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/service.md) · [한국어](../../../../ko/skills/acemusic/references/service.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/service.md)
 
 选择权重、调整精度或后端、启停服务，以及排查启动问题时，请参阅本指南。原生可执行程序运行 Rust 服务，负责 HTTP、队列、任务状态、曲库和进程管理。Python 负责模型执行、超参数和计算检查点。原生可执行程序需要单独安装；Python 包包含推理代码，不依赖 Rust 构建。Apple 芯片默认使用 MLX；各推理后端保持不变。
 
