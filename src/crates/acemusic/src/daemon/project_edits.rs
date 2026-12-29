@@ -749,10 +749,10 @@ impl Desk<'_> {
             }
             if value.is_null() {
                 clip.as_object_mut().unwrap().remove(name);
-                if name == "mask" {
-                    if let Some(keys) = clip.get_mut("keys").and_then(Value::as_object_mut) {
-                        keys.remove(name);
-                    }
+                if name == "mask"
+                    && let Some(keys) = clip.get_mut("keys").and_then(Value::as_object_mut)
+                {
+                    keys.remove(name);
                 }
                 if name == "curve" {
                     pace(&mut clip, 1.0);

@@ -123,7 +123,7 @@ pub fn tools() -> Value {
         {"name": "caption_project", "description": "Write down what is said in a project, or with lyrics what is sung, and put it on a text track of captions. Runs on this computer and can take minutes.",
          "inputSchema": {"type": "object", "required": ["project", "by"], "properties": {"project": project, "by": by, "clip": {"type": "string", "description": "Listen to this clip alone"}, "language": {"type": "string", "description": "Its English name; found by itself otherwise"}, "lyrics": {"type": "boolean"}, "clear": {"type": "boolean", "description": "Take the captions away that are there"}}}},
         {"name": "export_project", "description": "Write a project as an MP4 file.",
-         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "quality": {"type": "string", "enum": ["720", "1080", "2160"], "default": "1080"}, "from": {"type": "number"}, "to": {"type": "number"}, "folder": folder}}},
+         "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "quality": {"type": "string", "enum": ["480", "720", "1080", "1440", "2160"], "default": "1080"}, "fps": {"type": "string", "enum": ["24", "25", "30", "50", "60"], "description": "Those of the project when left out"}, "from": {"type": "number"}, "to": {"type": "number"}, "folder": folder}}},
         {"name": "check_work", "description": "Wait for a song, video or artwork that is still being made, and get its result.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["work"], "properties": {"work": {"type": "string"}}}},
         {"name": "list_songs", "description": "The newest songs in the user's library.", "annotations": {"readOnlyHint": true},
@@ -436,7 +436,7 @@ impl Server {
             | "add_file_to_project"
             | "export_project" => {
                 for key in [
-                    "by", "note", "doing", "quality", "cancel", "language", "model", "clip",
+                    "by", "note", "doing", "quality", "fps", "cancel", "language", "model", "clip",
                 ] {
                     add(key, own(key));
                 }

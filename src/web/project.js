@@ -6,7 +6,9 @@ import {compound, compoundAt, depthOf, dissolve, everyClip, holds, inside, isCom
 import {DEEPEST, History, LOOKS, RATE, SHORTEST, SIZES, SOURCES, addTrack, bringsSound, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, maskAt, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, playedAt, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
 import {Playback, Sounds, render} from "/project-sound.js";
 import {Files, Screen} from "/project-picture.js";
-import {Scene, writeFilm} from "/project-scene.js";
+import {Export} from "/project-export.js";
+import {evened} from "/project-loud.js";
+import {Scene} from "/project-scene.js";
 import {Crew} from "/project-crew.js";
 import {lyricClips} from "/project-text.js";
 import {ADJUSTED, FILTERED} from "/project-color.js";
@@ -740,6 +742,19 @@ export class Editor {
     const {project, selected} = this, [id] = selected, clip = clipOf(project, id), ids = selected.size === 1 && this.alike && clip?.source.caption ? new Set(captionsWith(project, clip).map((one) => one.id)) : selected;
     this.commit({...project, clips: project.clips.map((one) => ids.has(one.id) && one.source.kind === "text" && !trackOf(project, one.track).locked ? {...one, source: {...one.source, ...change, ...look && {look: {...one.source.look, ...look}}}} : one)}, t("project.note.look"), merge && `${merge} ${[...selected].join()}`);
   }
+  /** Bring the selected clips to one loudness, each by what it sounds like without a volume of its own; or let them be as they were. */
+  async even(on) {
+    const ids = [...this.selected], found = new Map();
+    try {
+      if (on) for (const id of ids) {
+        const clip = clipOf(this.project, id), {volume, even, keys, fadeIn, fadeOut, soundIn, soundOut, join, ...rest} = clip, own = trackOf(this.project, clip.track).kind === "picture";
+        if (own && !clip.own) continue;
+        const alone = {...rest, id: "one", track: own ? "p" : "s", start: 0};
+        found.set(id, evened(await render({...this.project, volume: 1, tracks: [{id: "p", kind: "picture"}, {id: "s", kind: "sound", volume: 1, pan: 0}], clips: [alone]}, this.sounds, {to: clip.length})));
+      }
+      this.commit({...this.project, clips: this.project.clips.map((clip) => { if (!ids.includes(clip.id) || on && !found.has(clip.id) || trackOf(this.project, clip.track).locked) return clip; const {even, ...rest} = clip; return on ? {...rest, even: found.get(clip.id)} : rest; })}, t("project.note.look"));
+    } catch (error) { this.fail(error); this.panel.facts(); }
+  }
   /** Take values of the selected clips back to how they are at first. */
   plain(names) { this.commit(this.without(this.project, this.selected, names, {}), t("project.note.look")); }
   /** Give values of the selected clip, as they are at the playhead, to every clip of its track. */
@@ -1135,32 +1150,7 @@ export class Editor {
 
   // ---- files out ----
 
-  askExport() { this.panel.exports(); }
-
-  async export({kind, short = 1080, range = null}) {
-    this.playback.pause(); this.bar();
-    const abort = this.making = new AbortController(), {signal} = abort, project = this.whole, from = range?.from || 0, to = range?.to || lengthOf(project);
-    const says = (part, share) => this.panel.progress(t(part), share);
-    try {
-      if (kind === "wav" || kind === "song") {
-        const channels = await render(project, this.sounds, {from, to, signal, progress: (share) => says("project.export.sound", share)}), {encodeWav} = await import("/studio.js");
-        if (kind === "song") {
-          // A song in the library is not louder than a file can hold.
-          const peak = channels.reduce((most, data) => data.reduce((a, v) => Math.max(a, Math.abs(v)), most), 0);
-          if (peak > 1) for (const data of channels) for (let i = 0; i < data.length; i++) data[i] /= peak;
-          const response = await fetch("/api/library/upload", {method: "POST", signal, body: encodeWav(channels, RATE), headers: {"Content-Type": "audio/wav", "X-Filename": encodeURIComponent(`${project.name || "mix"}.wav`)}}), song = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(serverText(song.error || response.statusText));
-          document.dispatchEvent(new CustomEvent("library-changed"));
-          return true;
-        }
-        this.give(URL.createObjectURL(new Blob([encodeWav(channels, RATE)], {type: "audio/wav"})), `${project.name || "mix"}.wav`);
-        return true;
-      }
-      await writeFilm({id: this.id, project, sounds: this.sounds, short, from, to, signal, progress: (part, share) => says(`project.export.${part}`, share)});
-      this.give(`/api/projects/${this.id}/film`, `${project.name || "video"}.mp4`);
-      return true;
-    } catch (error) { this.fail(error); return false; } finally { this.making = null; this.redraw(true); }
-  }
+  askExport() { (this.exporter ||= new Export(this)).open(); }
 
   give(url, name) { const link = el("a", {href: url, download: name}); document.body.append(link); link.click(); link.remove(); if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000); }
 }

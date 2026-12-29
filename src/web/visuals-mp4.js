@@ -67,11 +67,11 @@ function colr(space) {
 }
 
 function videoEntry({codec, width, height, description, colorSpace}) {
-  const avc = codec.startsWith("avc");
+  const avc = codec.startsWith("avc"), hevc = codec.startsWith("hvc");
   const [, profile, level, depth] = codec.split(".").map(Number);
-  const config = avc ? box("avcC", description)
+  const config = avc ? box("avcC", description) : hevc ? box("hvcC", description)
     : full("vpcC", 1, 0, u8(profile), u8(level), u8(depth << 4 | 2), u8(1), u8(1), u8(1), u16(0));
-  return box(avc ? "avc1" : "vp09", zeros(6), u16(1), zeros(16), u16(width), u16(height), u32(0x480000), u32(0x480000), u32(0),
+  return box(avc ? "avc1" : hevc ? "hvc1" : "vp09", zeros(6), u16(1), zeros(16), u16(width), u16(height), u32(0x480000), u32(0x480000), u32(0),
     u16(1), zeros(32), u16(24), u16(0xffff), config, colr(colorSpace));
 }
 

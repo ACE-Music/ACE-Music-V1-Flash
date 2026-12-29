@@ -7,6 +7,7 @@ import {ADJUSTED, FILTERS} from "/project-color.js";
 import {everyClip, isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {lineFacts} from "/project-lines.js";
+import {menuAt} from "/project-menu.js";
 import {JOINS, JoinShow} from "/project-joins.js";
 import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
 import {paceFacts} from "/project-pace.js";
@@ -294,7 +295,7 @@ export class Panel {
     ground.onchange = () => editor.commit({...editor.project, background: ground.value === "#000000" ? null : ground.value}, t("project.note.shape"));
     return [this.group(t("project.shape"), this.pick(t("visuals.ratio"), ratio, Object.keys(SIZES).map((name) => [name, name]), (name) => editor.shape(name)),
       el("div", {className: "project-choice"}, el("span", {textContent: t("project.background")}), ground),
-      this.choice(t("project.fps"), project.fps, [24, 30, 60].map((fps) => [fps, String(fps)]), (fps) => editor.commit({...project, fps}, t("project.note.shape")))),
+      this.choice(t("project.fps"), project.fps, [24, 25, 30, 50, 60].map((fps) => [fps, String(fps)]), (fps) => editor.commit({...project, fps}, t("project.note.shape")))),
     this.group(t("project.mix"), this.volume(t("project.volume.all"), project.volume, (volume) => editor.commit({...editor.project, volume}, t("project.note.track"), "master"))),
     marks.length ? this.group(t("project.marks"), el("div", {className: "project-marks"}, ...marks.flatMap(({id, time, name}) => {
       const text = el("input", {type: "text", value: name, maxLength: 80, placeholder: t("project.mark.name"), ariaLabel: t("project.mark.name")});
@@ -389,7 +390,7 @@ export class Panel {
     }
     if (sound) {
       if (["song", "stem"].includes(kind)) first.push(editor.studio.facts(clip));
-      out.push(this.group(t("project.sound"), loud(), ...fades(["fadeIn", "fadeOut"])), eased);
+      out.push(this.group(t("project.sound"), loud(), this.even(clip), ...fades(["fadeIn", "fadeOut"])), eased);
       if (kind === "song") out.push(el("div", {className: "project-row"}, this.act(t("project.lyrics.add"), () => editor.lyrics(clip).catch((error) => editor.fail(error)))));
       return this.pages(title, {basic: [...first, ...out], speed: pace()});
     }
@@ -400,7 +401,7 @@ export class Panel {
     // Captions and lyrics are many lines that are read as one text.
     if (kind === "text") return this.pages(title, {...(clip.source.caption || clip.source.words) && {lines: lineFacts(this, clip)}, text: [...first, ...out], motion: this.motions(clip), aloud: [this.group(t("project.page.aloud"), el("div", {className: "project-row"}, aloud()))]});
     const audible = bringsSound(clip.source) && clip.source.sound !== false;
-    return this.pages(title, {picture: [...first, ...out], sound: audible ? clip.own ? [this.group(t("project.sound"), loud(), ...fades(["soundIn", "soundOut"])), el("div", {className: "project-row"}, this.act(t("project.sound.split"), () => editor.sound()))] : [el("div", {className: "project-row"}, this.act(t("project.sound.back"), () => editor.sound()))] : [], speed: kind === "video" ? pace() : [], motion: this.motions(clip), adjust: colorFacts(this, clip)});
+    return this.pages(title, {picture: [...first, ...out], sound: audible ? clip.own ? [this.group(t("project.sound"), loud(), this.even(clip), ...fades(["soundIn", "soundOut"])), el("div", {className: "project-row"}, this.act(t("project.sound.split"), () => editor.sound()))] : [el("div", {className: "project-row"}, this.act(t("project.sound.back"), () => editor.sound()))] : [], speed: kind === "video" ? pace() : [], motion: this.motions(clip), adjust: colorFacts(this, clip)});
   }
 
   /** What clips of one kind have in common: a change goes to every one of them, and shows what the first one has. */
@@ -409,13 +410,15 @@ export class Panel {
     const row = this.group(t("project.selected", {count: clips.length}), el("div", {className: "project-row"}, kind === "text" ? this.act(t("project.make.aloud"), () => editor.maker.aloud(clips)) : null, clip.group && clips.every(({group}) => group === clip.group) ? this.act(t("project.do.ungroup"), () => editor.group(false)) : this.act(t("project.do.group"), () => editor.group(true)), this.act(t("project.remove"), () => editor.remove())));
     if (!kind || !all((source) => source.kind !== "pending")) return [row];
     const seconds = (v) => `${v.toFixed(1)} s`, longest = Math.min(10, ...clips.map(({length}) => length / RATE)), pace = all((source) => SOURCES[source.kind].ends) ? [this.group(t("project.page.speed"), ...paceFacts(this, clip))] : [];
-    const loud = (names) => [this.group(t("project.sound"), this.loud(clip), ...names.map((name, i) => this.slider(t(i ? "project.fade.out" : "project.fade.in"), (clip[name] || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: (value) => editor.change({[name]: Math.round(value * RATE)}, name)})))];
+    const loud = (names) => [this.group(t("project.sound"), this.loud(clip), this.even(clip), ...names.map((name, i) => this.slider(t(i ? "project.fade.out" : "project.fade.in"), (clip[name] || 0) / RATE, {max: longest, step: 0.1, reset: 0, shown: seconds, on: (value) => editor.change({[name]: Math.round(value * RATE)}, name)})))];
     if (kind === "sound") return this.pages(row, {basic: loud(["fadeIn", "fadeOut"]), speed: pace});
     if (kind === "effect") return this.pages(row, {effect: [this.group(t("project.effect"), this.moving(clip, "opacity", t("project.opacity"), {reset: 1, shown: (v) => `${Math.round(v * 100)}%`}))], adjust: colorFacts(this, clip)});
     if (kind === "text") return this.pages(row, {text: [...this.textFacts(clip), ...this.placeFacts(clip, true)], motion: this.motions(clip)});
     return this.pages(row, {picture: [...all((source) => source.kind === "theme") ? this.looks(clips) : [], ...this.placeFacts(clip, all((source) => source.kind === "theme"))], sound: clips.every(({own}) => own) ? loud(["soundIn", "soundOut"]) : [], speed: pace, motion: this.motions(clip), adjust: colorFacts(this, clip)});
   }
 
+  /** Brings what is selected to the loudness everything is played at, below the person's own volume. */
+  even(clip) { const row = this.check(t("project.even"), Boolean(clip.even), (on) => { row.inert = true; this.editor.even(on); }); return row; }
   loud(clip) { return this.moving(clip, "volume", t("project.volume"), {to: toSlider, of: fromSlider, step: 0.005, reset: 0.75, shown: (at) => `${decibels(fromSlider(at))} dB`}); }
 
   /** Where a clip lies in the frame and how it is mixed with what is below. */
@@ -485,46 +488,7 @@ export class Panel {
 
   // ---- menus ----
 
-  /**
-   * A list of things to do at a place of the page: [text, icon, act, disabled, keys], or null for a line.
-   * With a list in the place of `act` it is a menu of its own, beside this one.
-   */
-  menu({x, y, from}, items) {
-    this.closeMenu?.();
-    const back = from || document.activeElement, {root} = this.editor, open = [];
-    const close = this.closeMenu = () => { for (const node of open.splice(0)) node.remove(); this.closeMenu = null; removeEventListener("pointerdown", away, true); removeEventListener("blur", close); };
-    const away = (event) => { if (!open.some((node) => node.contains(event.target))) { close(); if (from?.contains(event.target)) event.stopPropagation(); } };
-    const shut = (depth) => { for (const node of open.splice(depth)) { node.from?.setAttribute("aria-expanded", "false"); node.remove(); } };
-    const show = (list, place, depth, owner) => {
-      shut(depth);
-      const node = el("div", {className: "project-menu", role: "menu"}); node.from = owner;
-      for (const item of list) {
-        if (!item) { if (node.lastChild && node.lastChild.tagName !== "HR") node.append(el("hr")); continue; }
-        const [text, sign, act, disabled, keys] = item, more = Array.isArray(act);
-        const button = el("button", {type: "button", role: "menuitem", disabled: Boolean(disabled), innerHTML: sign ? icon(sign) : "<i></i>"}, el("span", {textContent: text}), keys ? el("kbd", {textContent: keys}) : null);
-        const branch = () => { if (open[depth + 1]?.from === button) return open[depth + 1]; const {left, right, top} = button.getBoundingClientRect(); button.setAttribute("aria-expanded", "true"); return show(act, {x: right + 3, y: top - 6, other: left - 3}, depth + 1, button); };
-        if (more) { button.insertAdjacentHTML("beforeend", icon("more")); button.setAttribute("aria-haspopup", "menu"); button.branch = () => branch().querySelector("button:enabled")?.focus(); }
-        button.onclick = () => { if (more) button.branch(); else { close(); act(); } };
-        button.onpointerenter = (event) => { if (event.pointerType === "touch") return; if (more && !disabled) branch(); else shut(depth + 1); };
-        node.append(button);
-      }
-      if (node.lastChild?.tagName === "HR") node.lastChild.remove();
-      node.onkeydown = (event) => {
-        const all = [...node.querySelectorAll("button:enabled")], at = all.indexOf(document.activeElement), step = {ArrowDown: 1, ArrowUp: -1}[event.key];
-        event.stopPropagation();
-        if (event.key === "Escape" && depth || event.key === "ArrowLeft" && depth) { event.preventDefault(); shut(depth); owner.focus(); } else if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); close(); back?.focus?.(); }
-        if (event.key === "ArrowRight" && all[at]?.branch) { event.preventDefault(); all[at].branch(); }
-        if (step) { event.preventDefault(); all.at((at + step + all.length) % all.length).focus(); }
-      };
-      root.append(node); open.push(node);
-      const {offsetWidth: wide, offsetHeight: high} = node, {x: left, y: top, other} = place;
-      node.style.left = `${Math.max(8, left + wide > innerWidth - 8 ? other === undefined ? innerWidth - wide - 8 : other - wide : left)}px`; node.style.top = `${Math.max(8, Math.min(innerHeight - high - 8, other === undefined && top + high > innerHeight - 8 ? top - high : top))}px`;
-      return node;
-    };
-    show(items, {x, y}, 0);
-    addEventListener("pointerdown", away, true); addEventListener("blur", close);
-    open[0].querySelector("button:enabled")?.focus({preventScroll: true});
-  }
+  menu(place, items) { this.closeMenu?.(); this.closeMenu = menuAt(this.editor.root, place, items, icon); }
   /** Adds a track of each kind; `at` is its place from the top. */
   trackItems(at, kinds = KINDS) { return kinds.map((kind) => [t(`project.track.add.${kind}`), KIND_ICONS[kind], () => this.editor.addTrack(kind, at)]); }
   corner(node) {
@@ -673,32 +637,4 @@ export class Panel {
       if (Math.abs(next - (node.level || 0)) > 0.004 || !next) { node.level = playback.playing ? next : 0; node.style.transform = `scaleX(${Math.min(1, node.level)})`; node.toggleAttribute("data-hot", level > 1); }
     }
   }
-
-  // ---- the file ----
-
-  exports() {
-    const {editor} = this, dialog = this.dialog = el("dialog", {className: "project-export"}), pictures = editor.whole.clips.some(({track}) => trackOf(editor.whole, track).kind !== "sound");
-    let kind = pictures ? "mp4" : "wav", short = 1080;
-    const choices = el("div", {className: "project-choices"}), go = el("button", {type: "button", className: "primary", textContent: t("project.export")}), leave = el("button", {type: "button", textContent: t("song.cancel")});
-    const part = editor.loop && !editor.path.length && el("label", {className: "check"}, el("input", {type: "checkbox"}), el("span", {textContent: t("project.export.loop", {from: clock(editor.loop.from), to: clock(editor.loop.to)})}));
-    const unmade = editor.whole.clips.filter(({source}) => source.kind === "pending").length;
-    const draw = () => choices.replaceChildren(this.choice(t("project.export.kind"), kind, [["mp4", "MP4"], ["wav", "WAV"], ["song", t("project.export.library")]], (next) => { kind = next; draw(); }), ...kind === "mp4" ? [this.choice(t("visuals.quality"), short, [720, 1080, 2160].map((size) => [size, size === 2160 ? "4K" : `${size}p`]), (next) => { short = next; draw(); })] : []);
-    draw();
-    this.bar = el("progress", {max: 1, value: 0, hidden: true}); this.said = el("p", {className: "hint", role: "status"});
-    leave.onclick = () => { if (editor.making) editor.making.abort(); else dialog.close(); };
-    go.onclick = async () => {
-      go.disabled = true; this.bar.hidden = false; choices.inert = true;
-      const done = await editor.export({kind, short, range: part?.querySelector("input").checked ? editor.loop : null});
-      go.disabled = false; this.bar.hidden = true; choices.inert = false;
-      this.said.textContent = done ? t(kind === "song" ? "project.export.saved" : "project.export.done") : "";
-      if (done) leave.textContent = t("project.close");
-      else dialog.close();
-    };
-    dialog.oncancel = (event) => { if (editor.making) { event.preventDefault(); editor.making.abort(); } };
-    dialog.onclose = () => dialog.remove();
-    dialog.append(el("h2", {textContent: t("project.export")}), choices, part || "", unmade ? el("p", {className: "hint", textContent: t("project.export.unmade", {count: unmade})}) : "", this.bar, this.said, el("div", {className: "project-row end"}, leave, go));
-    editor.root.append(dialog);
-    dialog.showModal();
-  }
-  progress(text, share) { if (this.bar) { this.bar.value = share; this.said.textContent = `${text} ${Math.round(share * 100)}%`; } }
 }

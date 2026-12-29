@@ -207,7 +207,7 @@ export function swap(project, id, source) {
   const length = slower ? clip.length : Math.max(SHORTEST, Math.min(entire ? left : clip.length, left, next - clip.start));
   const {sound, ...kept} = source, mate = old.kind === "video" && clip.link && project.clips.find((other) => other.link === clip.link && other.id !== id && other.source.url === old.url);
   if (sound === false && clip.own) project = withClips(project, project.clips.map((other) => other === clip ? (({own, ...rest}) => rest)(clip) : other));
-  const now = clipOf(project, id), fresh = {source: kept, ...clip.beats && kept.url !== old.url && {beats: undefined}, from, length, ...slower && {speed: Math.floor((source.length - from) / length * 1e6) / 1e6}};
+  const now = clipOf(project, id), fresh = {source: kept, ...kept.url !== old.url && {...clip.beats && {beats: undefined}, ...clip.even && {even: undefined}}, from, length, ...slower && {speed: Math.floor((source.length - from) / length * 1e6) / 1e6}};
   return withClips(project, project.clips.filter((other) => other !== mate || sound !== false).map((other) => other === now ? fitted({...now, ...fresh}) : other === mate ? fitted({...mate, ...fresh, source: {...kept, kind: "audio"}}) : other));
 }
 
@@ -475,15 +475,15 @@ export function tidy(project) {
 export function takeSound(project, id) {
   const clip = clipOf(project, id);
   if (!clip?.own || locked(project, clip)) return project;
-  const {own, soundIn, soundOut, volume, keys, ...rest} = clip, {volume: level, ...others} = keys || {}, {width, height, ...source} = clip.source, whole = clip.source.kind === "compound" ? clip.source : source;
+  const {own, soundIn, soundOut, volume, even, keys, ...rest} = clip, {volume: level, ...others} = keys || {}, {width, height, ...source} = clip.source, whole = clip.source.kind === "compound" ? clip.source : source;
   const next = withClips(project, project.clips.map((other) => other === clip ? {...rest, ...Object.keys(others).length && {keys: others}} : other));
-  return place(next, soundOf({...whole, kind: clip.source.kind}), {start: clip.start, length: clip.length, from: clip.from, ...clip.speed && {speed: clip.speed}, ...clip.curve && {curve: clip.curve}, ...clip.pitch && {pitch: true}, ...volume !== undefined && {volume}, ...level && {keys: {volume: level}}, ...soundIn && {fadeIn: soundIn}, ...soundOut && {fadeOut: soundOut}}).project;
+  return place(next, soundOf({...whole, kind: clip.source.kind}), {start: clip.start, length: clip.length, from: clip.from, ...clip.speed && {speed: clip.speed}, ...clip.curve && {curve: clip.curve}, ...clip.pitch && {pitch: true}, ...volume !== undefined && {volume}, ...even && {even}, ...level && {keys: {volume: level}}, ...soundIn && {fadeIn: soundIn}, ...soundOut && {fadeOut: soundOut}}).project;
 }
 export function putSound(project, id) {
   const clip = clipOf(project, id);
   if (!clip || locked(project, clip)) return project;
   const mate = clip.link && project.clips.find((other) => other.link === clip.link && other.id !== id && other.source.url === clip.source.url), {link, ...rest} = clip;
-  return withClips(project, project.clips.filter((other) => other !== mate).map((other) => other === clip ? {...mate ? rest : clip, own: true, ...mate?.volume !== undefined && {volume: mate.volume}} : other));
+  return withClips(project, project.clips.filter((other) => other !== mate).map((other) => other === clip ? {...mate ? rest : clip, own: true, ...mate?.volume !== undefined && {volume: mate.volume}, ...mate?.even && {even: mate.even}} : other));
 }
 
 /** Change what clips look or sound like. */

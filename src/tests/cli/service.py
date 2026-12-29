@@ -951,6 +951,44 @@ exec "$here/server.py" "$@"
             self.assertIn("Night%20%E5%A4%9C.mp4", reply.headers["Content-Disposition"])
             self.assertEqual(reply.read(), piece * 2)
 
+    def test_a_project_is_copied_renamed_and_its_sound_written(self):
+        project = dict(version=1, name="Film 夜", width=1920, height=1080, fps=30, volume=1, clips=[],
+                       tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])
+        key, name = self.call("/api/projects", dict(project=project))["id"], "0b" * 16 + ".wav"
+
+        def bare(path, body=None):
+            request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", body)
+            with urllib.request.urlopen(request, timeout=5) as reply:
+                return reply.read()
+
+        at, file = f"/api/projects/{key}", f"/api/projects/{key}/media?file={name}"
+        for query, part in (("at=0", b"RIFFsound"), ("finish=9", b"")):
+            bare(f"{file}&{query}", part)
+        self.call(f"{at}/files", dict(file=name, kind="audio", name="sea.wav", length=96000))
+        source = dict(kind="audio", url=file, length=96000)
+        self.call(at, dict(base=1, clips=dict(a=dict(id="a", track="s", start=0, length=48000, source=source))))
+        copied = self.call(f"{at}/copy", dict(name="Film 夜 copy"))["id"]
+        there, own = f"/api/projects/{copied}", file.replace(key, copied)
+        saved = self.call(there)
+        self.assertEqual((saved["revision"], saved["project"]["name"]), (1, "Film 夜 copy"))
+        self.assertEqual(saved["project"]["clips"][0]["source"]["url"], own)
+        self.assertEqual([one["url"] for one in self.call(f"{there}/files")["files"]], [own])
+        self.assertEqual(self.call(there, dict(base=1, set=dict(name="Sea")))["revision"], 2)
+        # The first one is as it was, and when it is deleted the copy keeps its files.
+        self.assertEqual(self.call(at)["project"]["name"], "Film 夜")
+        self.call(f"{at}/delete", {})
+        self.assertEqual(bare(own), b"RIFFsound")
+
+        for query, part in (("at=0", b"RIFF"), ("at=4", b"mix"), ("finish=7", b"")):
+            bare(f"{there}/sound?{query}", part)
+        self.assertEqual(json.loads(bare(f"{there}/sound?format=mp3", b"")), dict(bytes=len(b"mp3 of RIFFmix")))
+        self.assertEqual(bare(f"{there}/sound?format=mp3"), b"mp3 of RIFFmix")
+        for query, reason in (("format=mp3", "Send the sound first"), ("format=exe", "Unknown format")):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                bare(f"{there}/sound?{query}", b"")
+            with refused.exception as reply:
+                self.assertEqual((reply.code, json.load(reply)["error"]), (400, reason))
+
     def test_a_project_is_changed_by_two_writers_and_keeps_its_files(self):
         project = dict(version=1, name="Film 夜", width=1920, height=1080, fps=30, volume=1, clips=[],
                        tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])

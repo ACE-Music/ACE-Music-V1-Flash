@@ -283,7 +283,7 @@ export class Lanes {
   }
 
   paintSound(draw, clip, left, a, b, height, hue, middle = height / 2 + 5) {
-    const {data} = this.shape(clip.source, () => this.draw()), size = height - middle - 2, level = Math.min(2, clip.volume ?? 1);
+    const {data} = this.shape(clip.source, () => this.draw()), size = height - middle - 2, level = Math.min(2, (clip.volume ?? 1) * (clip.even || 1));
     draw.fillStyle = hue;
     draw.beginPath();
     for (let x = Math.floor(a); x < b; x++) {

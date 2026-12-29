@@ -6,6 +6,7 @@
 //! project: changes to different clips are both kept, and a writer whose clip somebody else has
 //! changed in the meantime is told which one, instead of overwriting it. Every patch is written
 //! to a log with who made it, why, and what was there before.
+use super::App;
 use super::project_edits::compound;
 use super::{
     api::Reply,
@@ -54,6 +55,8 @@ pub(super) fn project_path(path: &str) -> Option<(&str, &str)> {
             action,
             "" | "changes"
                 | "delete"
+                | "copy"
+                | "sound"
                 | "media"
                 | "film"
                 | "outline"
@@ -135,6 +138,7 @@ pub(super) fn route(
             fs::remove_dir_all(&folder)?;
             json!({"deleted": id})
         }
+        ("POST", "copy") => copy(root, id, data)?,
         ("POST", "media") => visuals::receive_media(&folder, query, body)?,
         ("GET", "media") => return visuals::media(&folder, query),
         ("POST", "film") => visuals::receive(&folder, query, body)?,
@@ -223,6 +227,79 @@ fn create(root: &Path, data: &Value) -> Result<Value> {
     }
     write(&folder, &saved)?;
     Ok(json!({"id": id, "revision": 1, "project": project}))
+}
+
+/// A project of its own that begins as another one is now. Its files are the same ones where the
+/// disk can do that: they are never written again.
+fn copy(root: &Path, id: &str, data: &Value) -> Result<Value> {
+    let from = root.join(id);
+    let saved = read(&from)?;
+    let (old, new) = (format!("/api/projects/{id}/"), new_id());
+    let here = |value: &Value| -> Result<Value> {
+        let text = value
+            .to_string()
+            .replace(&old, &format!("/api/projects/{new}/"));
+        Ok(serde_json::from_str(&text)?)
+    };
+    let mut project = here(&saved["project"])?;
+    if let Some(name) = data["name"].as_str() {
+        project["name"] = json!(name.chars().take(80).collect::<String>());
+    }
+    let folder = root.join(&new);
+    let done = (|| {
+        let media = visuals::media_folder(&from);
+        fs::create_dir_all(visuals::media_folder(&folder))?;
+        for file in fs::read_dir(media).into_iter().flatten().flatten() {
+            let to = visuals::media_folder(&folder).join(file.file_name());
+            if file.path().is_file() && fs::hard_link(file.path(), &to).is_err() {
+                fs::copy(file.path(), &to)?;
+            }
+        }
+        store::write_json(&folder.join(FILES), &here(&files(&from))?)?;
+        write(
+            &folder,
+            &json!({"revision": 1, "updated": now(), "touched": {}, "project": project}),
+        )
+    })();
+    if done.is_err() {
+        let _ = fs::remove_dir_all(&folder);
+    }
+    done.map(|()| json!({"id": new, "revision": 1}))
+}
+
+/// The mix of a project in a format the page cannot write: it is sent as a WAV file, `format`
+/// writes it as another one, and `GET` gives that once.
+pub(super) fn sound(
+    app: &App,
+    method: &str,
+    id: &str,
+    query: &HashMap<String, String>,
+    body: &[u8],
+) -> Result<Reply> {
+    let folder = app.projects().join(id);
+    ensure!(folder.join(FILE).is_file(), "Not found");
+    let Some(format) = query.get("format") else {
+        ensure!(method == "POST", "Not found");
+        return Reply::json(visuals::receive_sound(&folder, query, body)?);
+    };
+    ensure!(
+        super::api::EXPORT_FORMATS.contains(&format.as_str()),
+        "Unknown format"
+    );
+    let (mix, file) = (folder.join("mix.wav"), folder.join(format!("mix.{format}")));
+    if method == "POST" {
+        ensure!(format != "wav", "The page writes WAV files itself");
+        ensure!(mix.is_file(), "Send the sound first");
+        let made = app.engine().call(
+            "convert",
+            json!({"source": mix, "file": file, "format": format}),
+        );
+        let _ = fs::remove_file(&mix);
+        made?;
+        return Reply::json(json!({"bytes": fs::metadata(&file)?.len()}));
+    }
+    ensure!(file.is_file(), "Not found");
+    Ok(Reply::file(file, super::api::export_media(format), true))
 }
 
 fn write(folder: &Path, saved: &Value) -> Result<()> {
