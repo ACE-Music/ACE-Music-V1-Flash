@@ -231,6 +231,8 @@ pub fn decide(
         }
     }
     if flags.smaller.staged {
+        // The plan's budgets, which are replaced here.
+        notes.retain(|note| !note.starts_with("The KV cache is limited to"));
         let total = hardware.gpu().map(|gpu| gpu.total_bytes);
         for (key, value) in plan::taking_turns(total).as_object().into_iter().flatten() {
             // A small card has less for the audio models and vLLM already.
@@ -898,6 +900,22 @@ mod tests {
             &|_| None,
         );
         assert_eq!(variable(&small, "ACEMUSIC_AUDIO_VRAM_GIB"), Some("3"));
+
+        // An AMD card gets vLLM's small share as well, and the log does not name the old one.
+        let mut amd = computer(48, Family::Unknown);
+        amd.gpus[0].vendor = "amd";
+        amd.os = "linux";
+        let flags = Flags {
+            smaller: Smaller {
+                staged: true,
+                ..Smaller::default()
+            },
+            ..Flags::default()
+        };
+        let turns = decide(&amd, &flags, &json!({}), &root, &|_| None);
+        assert!(turns.staged);
+        assert_eq!(argument(&turns, "--gpu-memory-utilization"), Some("0.063"));
+        assert!(!turns.report["notes"].to_string().contains("memory share"));
         std::fs::remove_dir_all(root).unwrap();
     }
 
