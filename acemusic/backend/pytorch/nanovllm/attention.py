@@ -11,6 +11,8 @@ ctx``, which was measured to capture and replay correctly through ``torch.cuda.C
 
 ``ACEMUSIC_NANOVLLM_DECODE_ATTN=sdpa`` selects a masked SDPA decode instead; it is slower
 and restricts the graph to one padded length, so it exists only to isolate a Triton fault.
+With Triton decode, set ``ACEMUSIC_NANOVLLM_SPLIT_KV=1`` to try 16-way split-KV on
+Windows HIP gfx1151 with BF16 8Q/2KV heads of width 256. Other targets keep the original kernel.
 """
 
 import os
@@ -82,6 +84,18 @@ def decode_attention(query, cache, slot, scale, out):
     """
     keys = cache.k_layer(slot)
     values = cache.v_layer(slot)
+    scratch = getattr(cache, "split_kv", None)
+    if scratch is not None:
+        from . import split_kv
+
+        if all(
+            t.shape == (split_kv.HEADS, split_kv.DIM)
+            and t.dtype == torch.bfloat16
+            and t.device == cache.ctx.device
+            and t.is_contiguous()
+            for t in (query, out)
+        ):
+            return split_kv.decode(query, keys, values, cache.ctx, scale, out, scratch)
     heads, dim = query.shape
     kv_heads = keys.shape[1]
     _decode_kernel[(heads,)](
