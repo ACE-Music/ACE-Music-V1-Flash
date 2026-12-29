@@ -3090,6 +3090,14 @@ function wordsFor(info) {
   songWords?.model({music:(info.audio_kind||"music")==="music",sings:info.model!=="audiocpp"||Boolean(info.supports_lyrics),name:info.model,
     loaded:(info.readiness??"ready")==="ready"});
 }
+/** What is known about models that are not ready: the reason, and what is done about it. */
+function readinessNote({readiness,failure,smaller}) {
+  if(readiness!=="failed") return t(readiness==="warming"&&smaller?.retrying ? "model.trying"
+    : ({cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note");
+  const short=({graphics:"model.failed.graphics",memory:"model.failed.memory"})[failure?.kind];
+  return [t(short||"model.failed.note"),failure&&t("model.failed.cause",{cause:failure.cause}),
+    serviceLog&&t("model.failed.log",{path:serviceLog})].filter(Boolean).join("\n");
+}
 function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
   if(lastInfo?.model!==info.model) reference=null;
@@ -3155,9 +3163,14 @@ function showModelReadiness(info) {
     row.querySelector("input").disabled=row.hidden;
   });
   $("wake-models").hidden=readiness!=="cold";
-  $("model-readiness").textContent=modelReady?parts.join(t("list.separator"))||(onlineModel(info)?t("online.songs"):generationModel(info)?.label||""):
-    t(({failed:"model.failed.note",cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note")+
-    (readiness==="failed" && serviceLog ? " "+t("model.failed.log",{path:serviceLog}) : "");
+  // A tunnel has no launch of its own to begin again.
+  const again=$("full-models");
+  again.hidden=!launchPlan||!(readiness==="failed"||modelReady&&info.smaller);
+  again.dataset.i18n=readiness==="failed"?"report.retry":"model.smaller.retry";
+  again.textContent=t(again.dataset.i18n);
+  $("model-readiness").textContent=!modelReady?readinessNote({...info,readiness}):info.smaller?t("model.smaller"):
+    parts.join(t("list.separator"))||(onlineModel(info)?t("online.songs"):generationModel(info)?.label||"");
+  $("model-readiness").title=info.smaller?t("model.failed.cause",{cause:info.smaller.cause}):"";
   changeState(active?.status||"idle");
   if(info.busy) $("initialize-model").disabled=$("weight-bits").disabled=true;
   showStart();
@@ -3188,6 +3201,16 @@ $("wake-models").onclick=async()=>{
   } catch(e) { error(e.message); }
 };
 
+// The models did not start, or run with less because the recommended settings did not.
+$("full-models").onclick=async()=>{
+  $("full-models").hidden=true;
+  try {
+    await api("/api/launch",{recommended:true});
+    showModelReadiness({...lastInfo,readiness:"warming",smaller:null,failure:null});
+    await waitForModel();
+  } catch(e) { error(e.message); }
+};
+
 setupProfile(api, async () => {
   const info = await (await api("/api/info")).json();
   showModelReadiness(info);
@@ -3195,16 +3218,21 @@ setupProfile(api, async () => {
 });
 
 async function waitForModel() {
+  let restarted=false;
   while(!modelReady) {
     await new Promise((resolve)=>setTimeout(resolve,1000));
     try {
       const info=await (await api("/api/info")).json();
+      restarted||=Boolean(info.smaller?.retrying);
       showModelReadiness(info);
-      if(["cold","failed"].includes(info.readiness)) return;
+      if(["cold","failed"].includes(info.readiness)) break;
     } catch {
+      restarted=true;
       $("model-readiness").textContent=t("model.retry.note");
     }
   }
+  // Another start may have chosen other settings.
+  if(restarted) await loadLaunch().catch(()=>{});
 }
 
 async function connectToModel() {
@@ -4281,8 +4309,8 @@ const showLaunch=(found)=>{
   showGenerationModel(found);
   serviceLog=found.log||null;
   showServiceLog();
-  // A failed warmup was shown before its log was known.
-  if(lastInfo?.readiness==="failed") showModelReadiness(lastInfo);
+  // Shown before the log and the launch were known.
+  if(lastInfo?.readiness==="failed"||lastInfo?.smaller) showModelReadiness(lastInfo);
   const depth=$("launch-loop-depth");
   depth.value=String(found.loop_depth ?? 2);
   depth.disabled=["cli","env"].includes(found.loop_depth_source);
@@ -4761,10 +4789,12 @@ api("/api/settings").then((response)=>response.json()).then((directories)=>{
     $("save-directories").disabled=true;
   }
 });
-api("/api/launch").then((response)=>response.json()).then(launch=>{
+async function loadLaunch() {
+  const launch=await (await api("/api/launch")).json();
   showLaunch(launch);
-  if($("settings-dialog").open) return showAudioEngines(launch);
-}).catch(()=>{});
+  if($("settings-dialog").open) await showAudioEngines(launch);
+}
+loadLaunch().catch(()=>{});
 $("save-directories").onclick=async()=>{
   // The service takes any positive share and size; the fields hold them to what vLLM accepts.
   if ($("launch-model").value==="flash" && launchMode()==="manual" && !$("launch-vllm").hidden) {

@@ -156,7 +156,7 @@ Click **Choose a model** and then **Download and set up models**: the desktop ap
 | Qwen3.8 27B | 16.6 GB | More detailed lyrics, for computers with more memory |
 | Qwen4 35B-A3B | 35.2 GB | The best lyrics in our trials, for computers with a lot of memory |
 
-ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
+ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made; the song waits for the reply that is being written. While the graphics card has no room left, the model writes on the processor. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
 
 You can also write with a model you already have:
 
@@ -829,7 +829,7 @@ Find the message or the symptom on the left and what to do on the right.
 | What you see | What to do |
 | --- | --- |
 | **Warming up** for a long time | The models are loading; the first load after a download is the slowest. If it does not finish, read `~/.config/acemusic/service.log`. |
-| **Warm-up failed** | Read the log under **Settings** › **Logs and feedback**. Check under **Storage** that the model folder is the right one, then stop and start ACE Music. |
+| **Warm-up failed** | Click the state to read the cause. ACE Music has already tried settings that need less memory. Close other programs that use the graphics card and press **Try again**, or check under **Storage** that the model folder is the right one. |
 | **Generate** is greyed out | The models are not ready yet; wait for **Ready** in the top bar |
 | "The local service was updated; this page is still the older version" | Press **Reload page** |
 | The browser cannot open the page | The service is not running. Open the desktop app or run `acemusic service start`. `acemusic ps` prints the address. |

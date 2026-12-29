@@ -87,6 +87,8 @@ pub struct App {
     /// What this launch gives up because an earlier one failed, and what the next one will.
     smaller: Option<fallback::Attempt>,
     next: Mutex<Option<fallback::Attempt>>,
+    /// The launch before this one failed a moment ago.
+    retrying: bool,
     conditions: Value,
     /// Whether something may be given up at all: not of what somebody chose by hand just now,
     /// because then the choice before that is restored.
@@ -216,7 +218,12 @@ impl App {
             .or(info["error"].as_str())
             .unwrap_or("The model program ended without a reason")
             .to_owned();
-        let kind = fallback::kind(&cause);
+        let kind = match fallback::kind(&cause) {
+            fallback::Kind::Graphics if self.launch["hardware"]["unified_memory"] == true => {
+                fallback::Kind::Memory
+            }
+            kind => kind,
+        };
         info["failure"] = json!({"cause": cause, "kind": kind});
         if self.closing.load(Ordering::Acquire) {
             return;
@@ -309,16 +316,12 @@ impl App {
         if self.restart.load(Ordering::Acquire) {
             info["readiness"] = json!("warming");
         }
-        let shown = |one: &fallback::Attempt| json!({"cause": one.cause, "kind": one.kind, "steps": one.steps});
-        if let Some(smaller) = self
-            .next
-            .lock()
-            .unwrap()
-            .as_ref()
-            .or(self.smaller.as_ref())
-            .map(shown)
+        let next = self.next.lock().unwrap().clone();
+        let retrying = info["readiness"] == "warming" && (self.retrying || next.is_some());
+        if let Some(one) = next.as_ref().or(self.smaller.as_ref())
+            && one.steps != fallback::Smaller::default()
         {
-            info["smaller"] = smaller;
+            info["smaller"] = json!({"cause": one.cause, "kind": one.kind, "steps": one.steps, "retrying": retrying});
         }
         // Model capacity belongs to the internal executor contract, not the public HTTP schema.
         if let Some(fields) = info.as_object_mut() {
@@ -1005,6 +1008,9 @@ fn serve_once(
             &json!({"launch": choices, "flags": flags, "models": models}),
         )
     };
+    let retrying = attempt
+        .as_ref()
+        .is_some_and(|one| one.of == conditions && one.steps != fallback::Smaller::default());
     let smaller = attempt
         .take()
         .filter(|one| one.of == conditions)
@@ -1415,6 +1421,7 @@ fn serve_once(
         starting: AtomicBool::new(true),
         smaller,
         next: Mutex::default(),
+        retrying,
         conditions,
         yielding,
         log_start,

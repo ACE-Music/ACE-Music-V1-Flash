@@ -562,7 +562,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `acemusic: command not found` | 安装目录未加入 `PATH`，默认目录为 `~/.local/bin`。将其加入 `PATH`，或使用完整路径运行程序。 |
 | `ps` 显示服务未运行 | 生成第一首歌之前，这是正常情况。运行 `acemusic service start` 即可启动。 |
 | 状态一直为 `warming` | 模型正在加载。如果一直没有进展，查看 `~/.config/acemusic/service.log`。 |
-| 状态为 `failed` | 查看 `service.log` 和歌曲目录下 `logs/` 中的日志，解决问题后再启动。 |
+| 状态为 `failed` | `acemusic ps --json` 的 `failure` 会写明原因。程序已经试过占用更少的设置。解决问题后再启动；更多信息见 `service.log` 和歌曲目录下 `logs/` 中的日志。 |
 | 找不到模型 | 运行 `acemusic download`，或用 `acemusic service start --models DIR` 指定已有的模型文件夹 |
 | 进程因内存不足被终止 | 停止其他加载了模型的服务，选择更低精度，或使用 `--staged` 启动 |
 | `score` 或 `--cover` 提示需要 SheetSage2 | 按 [COVER.md](COVER.md) 完成设置，再用 `acemusic sheetsage2` 检查 |

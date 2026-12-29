@@ -126,6 +126,8 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 | フィールド | 意味 |
 | --- | --- |
 | `readiness` | モデルの読み込み中は `warming`、準備完了は `ready`、失敗は `failed` です。プロファイル測定用にサービスを起動し、モデルをまだ読み込んでいない場合は `cold` です。 |
+| `failure` | `readiness` が `failed` のときだけ含まれます。`cause` は理由を示すログの行、`kind` は `graphics`（グラフィックメモリ）、`memory`、`crash`（グラフィックスドライバー）、`other` のいずれかです。 |
+| `smaller` | 推奨設定で起動できなかったときだけ含まれます。失敗の `cause` と `kind`、省いた `steps`（`no_drafter`、`staged`、`precision`）、モデルを起動し直している間の `retrying` です。 |
 | `busy` | 曲を生成中かどうかを示します。 |
 | `current`, `running` | 生成中の最初の曲の ID と、生成中のすべての曲の ID です。 |
 | `queued` | 待機中の曲の ID です。 |
@@ -156,6 +158,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+より軽い設定に切り替わった後や起動に失敗した後に `{"recommended": true}` を送ると、推奨設定でサービスを起動し直します（202、`{"restarting": true}`）。
 
 ### `GET /api/logs`
 

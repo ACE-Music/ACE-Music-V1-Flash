@@ -411,7 +411,7 @@ impl Service {
                 bail!(crate::Interrupted);
             }
             if let Some(value) = &info {
-                if !quiet && value["smaller"].is_object() && value["smaller"] != smaller {
+                if !quiet && value["smaller"]["retrying"] == true && value["smaller"] != smaller {
                     smaller = value["smaller"].clone();
                     eprintln!(
                         "The models did not start: {}\nStarting them with settings that need less memory…",
@@ -435,6 +435,16 @@ impl Service {
                     }
                     Some("profiling") => bail!("A performance profile is running"),
                     Some("ready") => {
+                        // Not seen while it happened, or known from an earlier start.
+                        if !quiet
+                            && child.is_some()
+                            && smaller.is_null()
+                            && let Some(cause) = value["smaller"]["cause"].as_str()
+                        {
+                            eprintln!(
+                                "The recommended settings did not start here: {cause}\nUsing settings that need less memory; songs may take longer."
+                            );
+                        }
                         self.check_launch_options(options)?;
                         return Ok(());
                     }

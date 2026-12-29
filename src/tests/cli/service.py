@@ -1910,7 +1910,8 @@ exec "$here/server.py" "$@"
         self.assertEqual(self.starts(), before + 2)
         self.assertTrue(self.engine_is_staged())
         info = self.call("/api/info")
-        self.assertEqual(info["smaller"]["kind"], "graphics")
+        # Apple silicon has one memory for everything.
+        self.assertIn(info["smaller"]["kind"], ("graphics", "memory"))
         self.assertEqual(info["smaller"]["cause"], full)
         self.assertNotIn("failure", info)
         self.assertNotIn("cause", info)
@@ -1946,6 +1947,10 @@ exec "$here/server.py" "$@"
         info = self.call("/api/info")
         self.assertEqual(info["readiness"], "failed")
         self.assertEqual(info["failure"], {"cause": dies["dies"], "kind": "memory"})
+        shown = json.loads(self.cli("ps", "--json", env=self.client_env()).stdout)
+        self.assertEqual(shown["failure"], info["failure"])
+        report = dict(self.call("/api/logs")["system"])
+        self.assertEqual(report["Cause"], dies["dies"])
         with self.assertRaises(urllib.error.HTTPError) as refused:
             self.call("/api/sessions", {"caption": "x"})
         self.assertEqual(refused.exception.code, 503)

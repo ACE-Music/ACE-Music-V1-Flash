@@ -140,7 +140,7 @@ export class LocalAi {
     const low = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 60;
     const rows = messages.map((one) => one.role === "step" ? this.step(one) : el("p", {className: `helper-${one.role}`, dir: "auto", textContent: one.role === "assistant" ? one.text.replace(/\*\*/g, "") : one.text}));
     if (draft) rows.push(el("p", {className: "helper-assistant", dir: "auto", textContent: draft}));
-    else if (state === "thinking") rows.push(el("p", {className: "helper-wait", textContent: t("helper.thinking")}));
+    else if (["thinking", "waiting"].includes(state)) rows.push(el("p", {className: "helper-wait", textContent: t(`helper.${state}`)}));
     if (state === "working" && progress) rows.push(el("p", {className: "helper-wait", dir: "ltr", textContent: progress}));
     if (state === "asking") rows.push(el("div", {className: "helper-ask"}, el("p", {textContent: t("helper.pay")}), el("div", {},
       el("button", {type: "button", className: "primary", textContent: t("helper.pay.yes"), onclick: () => this.tell({agree: true})}), el("button", {type: "button", textContent: t("song.cancel"), onclick: () => this.tell({agree: false})}))));

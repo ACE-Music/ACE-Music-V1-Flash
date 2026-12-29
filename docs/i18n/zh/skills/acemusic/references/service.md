@@ -116,6 +116,8 @@ acemusic download --models /path/to/models --source modelscope --precision int4
 
 服务会在模型目录中查找对应精度：`lm`（BF16）、`lm-int8`、`lm-int4`、`lm-fp8`、`lm-mxfp8`。所选精度未安装时，先加载内存需求不高于它、且最接近它的版本，再回退到 `lm`，并在日志中说明。FP8 和 MXFP8 根据 GPU 名称选择；目前尚不会检查已安装的 vLLM 是否能运行它们。运行 `acemusic setup --with-drafter` 可准备可选的 vLLM 草稿模型。使用 `--models DIR` 可选择已有的模型安装目录。LM 或草稿模型缺失时，安装过程会通过模型下载器获取所需检查点。在新机器上，使用 `acemusic download` 下载音频模型。Python 环境和两个源检查点均已就绪后，安装过程便可离线准备缓存。下次自动启动服务时，会将该缓存与匹配的 LM 一起使用。显式指定 `--drafter PATH` 会覆盖缓存。
 
+因内存或显存不足、显卡驱动出错而启动失败时，服务会自动重新开始：先不用草稿模型，再改为分阶段生成并打开 6 GB 显卡的内存开关，最后换成已安装的更轻的语言模型。期间 `readiness` 保持 `warming`，`service start` 会继续等待并显示原因。成功的配置会用于下次启动，直到驱动、启动参数、已保存的选择或版本有变化，或者空闲显存变多。`GET /api/info` 在 `smaller` 中报告它；`POST /api/launch` `{"recommended": true}` 会再试一次推荐配置。
+
 在 Apple 芯片上，服务只根据芯片名称选择流式或分阶段生成。位宽由 `--bits` 或页面上的精度开关决定。装有对应位宽的 `lm-mlx-4bit` 或 `lm-mlx-8bit`（由 `src/tools/quantize_lm_mlx.py` 写出）时，MLX 直接加载它，否则在加载 `lm` 时进行量化；用 `--target` 指定的模型按原样加载。内存相关开关属于 NVIDIA 运行时。
 
 | 芯片 | 生成方式 | 依据 |
@@ -196,7 +198,7 @@ acemusic run "Instrumental jazz trio" -o jazz.flac --json
 | `ps` 报告 `running: false` | 没有服务响应；首次请求前出现这种情况可以是正常的 |
 | `readiness: warming` | 等待该服务就绪；加载进度停滞时，检查其日志 |
 | 服务未完成启动就退出 | 阅读 `service.log`；检查依赖能否导入、模型路径是否正确、端口是否被占用 |
-| `readiness: failed` | 重试前阅读服务和工作进程日志，记录底层错误 |
+| `readiness: failed` | 先看 `acemusic ps --json` 中的 `failure.cause`；服务已经试过更小的配置。重试前再阅读服务和工作进程日志 |
 | 工作进程被终止 / 内存耗尽 | 检查其他常驻服务；停止不需要且由你管理的服务、降低 LM 精度，或考虑分阶段模式 |
 | 相同随机种子得到不同结果 | 记录模型权重、后端、精度、采样设置和并发数；仅靠随机种子无法保证音频完全相同 |
 | SheetSage2 不可用 | 用 `acemusic sheetsage2` 检查安装配置；转谱有独立的环境和内存需求 |

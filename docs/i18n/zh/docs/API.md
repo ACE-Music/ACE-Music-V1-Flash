@@ -126,6 +126,8 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 | 字段 | 含义 |
 | --- | --- |
 | `readiness` | 模型加载中为 `warming`，就绪为 `ready`，失败为 `failed`；为性能评测启动服务、尚未加载模型时为 `cold` |
+| `failure` | 仅在 `readiness` 为 `failed` 时出现：`cause` 是日志中说明原因的那一行；`kind` 为 `graphics`（显存）、`memory`（内存）、`crash`（显卡驱动）或 `other` |
+| `smaller` | 仅在推荐配置没能启动时出现：失败的 `cause` 和 `kind`、放弃了哪些 `steps`（`no_drafter`、`staged`、`precision`），以及模型正在重新启动时的 `retrying` |
 | `busy` | 是否正在生成歌曲 |
 | `current`, `running` | 正在生成的第一首歌曲的 ID，以及所有正在生成的歌曲的 ID |
 | `queued` | 排队等待的歌曲 ID |
@@ -156,6 +158,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+服务改用了占用更少的配置，或启动失败后，用 `{"recommended": true}` 按推荐配置重新启动服务（202，`{"restarting": true}`）。
 
 ### `GET /api/logs`
 

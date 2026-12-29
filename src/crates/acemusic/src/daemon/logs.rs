@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{Read, Seek, SeekFrom},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 /// Lines the page shows, and how much of each file is read for them.
@@ -32,7 +32,12 @@ fn tail(path: &Path) -> Option<String> {
 
 /// A graphics library names every program it compiles: hundreds of lines that say nothing.
 fn noise(line: &str) -> bool {
-    line.trim().is_empty() || line.starts_with("ggml_metal_library_compile_pipeline")
+    line.trim().is_empty() || line.starts_with("ggml_metal_library_compile_pipeline") || bar(line)
+}
+
+/// A progress bar, drawn many times over itself. A message may stand behind it.
+fn bar(line: &str) -> bool {
+    (line.contains("%|") || line.contains("% Completed")) && line.trim_end().ends_with(']')
 }
 
 fn faulty(line: &str) -> bool {
@@ -264,6 +269,7 @@ fn mail(word: &str) -> bool {
 fn lines(app: &App, text: &str) -> Vec<String> {
     let private = Private::of(app);
     text.lines()
+        .map(|line| line.trim_end().rsplit('\r').next().unwrap_or_default())
         .filter(|line| !noise(line))
         .map(|line| private.clean(line))
         .collect()
@@ -305,13 +311,78 @@ fn system(app: &App) -> Value {
     add("Audio", &info["audio_backend"]);
     add("Precision", &info["flash_precision"]);
     add("Models are", &info["readiness"]);
+    let private = Private::of(app);
+    add(
+        "Cause",
+        &json!(info["failure"]["cause"].as_str().map(|c| private.clean(c))),
+    );
+    if let Some(one) = &app.smaller {
+        let steps = json!(one.steps);
+        let given_up: Vec<_> = ["no_drafter", "staged", "precision"]
+            .into_iter()
+            .filter(|step| steps[step] == true)
+            .collect();
+        add(
+            "Reduced after a failed start",
+            &json!(format!(
+                "{} ({})",
+                given_up.join(", "),
+                private.clean(&one.cause)
+            )),
+        );
+    }
     json!(rows)
+}
+
+/// The logs of the model processes.
+fn process_logs(app: &App) -> Vec<PathBuf> {
+    let mut own: Vec<_> = fs::read_dir(app.root.join("logs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "log"))
+        .collect();
+    own.sort();
+    own
+}
+
+/// Lines before the reason of a failure that a report shows of a model process's log.
+const BEFORE: usize = 12;
+
+/// Where `cause` stands in a log, with what was written before it.
+fn around<'a>(lines: &'a [String], cause: &str) -> &'a [String] {
+    let start: String = cause.trim_end_matches('…').chars().take(80).collect();
+    lines
+        .iter()
+        .rposition(|line| line.contains(&start))
+        .map_or(&[], |at| &lines[at.saturating_sub(BEFORE)..=at])
+}
+
+/// What the model process wrote before it failed: the service's log has only the reason.
+fn failed_process(app: &App) -> Vec<String> {
+    let info = app.info.lock().unwrap().clone();
+    let Some(cause) = info["failure"]["cause"].as_str() else {
+        return Vec::new();
+    };
+    let cause = Private::of(app).clean(cause);
+    for path in process_logs(app) {
+        let Some(text) = tail(&path) else { continue };
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let lines = lines(app, &text);
+        let found = around(&lines, &cause);
+        if !found.is_empty() {
+            return [&[format!("===== {name} =====")], found].concat();
+        }
+    }
+    Vec::new()
 }
 
 /// `GET /api/logs`: the last lines, for the page and for a report.
 pub(super) fn recent(app: &App, errors: bool) -> Result<Value> {
     let text = service_log().and_then(|path| tail(&path));
     let mut found = lines(app, text.as_deref().unwrap_or(""));
+    found.extend(failed_process(app));
     if errors {
         found.retain(|line| faulty(line));
     }
@@ -339,15 +410,7 @@ pub(super) fn export(app: &App) -> Result<String> {
         files.push(log.with_file_name("setup.log"));
         files.push(log);
     }
-    if let Ok(folder) = fs::read_dir(app.root.join("logs")) {
-        let mut own: Vec<_> = folder
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|kind| kind == "log"))
-            .collect();
-        own.sort();
-        files.extend(own);
-    }
+    files.extend(process_logs(app));
     for path in files {
         let Some(text) = tail(&path) else { continue };
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -405,6 +468,24 @@ mod tests {
         assert!(!faulty("12:32 | INFO | pipeline | decoder window 0-768"));
         assert!(noise("ggml_metal_library_compile_pipeline: loaded x"));
         assert!(!noise("Warmup dit: warmed"));
+        assert!(noise(
+            "Capturing CUDA graphs:  50%|█████     | 2/4 [00:01<00:01,  1.62it/s]"
+        ));
+        assert!(!noise(
+            "Loading: 100%|███| 1/1 [00:01<00:00]ValueError: no kernel image"
+        ));
+    }
+
+    #[test]
+    fn a_report_shows_what_came_before_the_reason() {
+        let lines: Vec<_> = (0..30)
+            .map(|n| format!("line {n}"))
+            .chain(["RuntimeError: CUDA error".into(), "after".into()])
+            .collect();
+        let found = around(&lines, "RuntimeError: CUDA error");
+        assert_eq!(found.len(), BEFORE + 1);
+        assert_eq!(found[0], "line 18");
+        assert!(around(&lines, "something else").is_empty());
     }
 
     #[test]
