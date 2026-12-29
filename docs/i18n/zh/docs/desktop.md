@@ -149,7 +149,7 @@ ACEMUSIC_UPDATE_URL=http://127.0.0.1:8765/latest.json \
 | Windows | `%LOCALAPPDATA%/acemusic/runtime` |
 | Linux | `$XDG_DATA_HOME/acemusic/runtime`，默认为 `~/.local/share/acemusic/runtime` |
 
-`ACEMUSIC_RUNTIME_DIR` 可覆盖两个客户端使用的上述位置。`ACEMUSIC_UV` 可显式指定已有的 uv 可执行文件；指定的版本不兼容时会报错。
+也可以在安装向导里选择别的文件夹，两个客户端都会使用它（`settings.json` 里的 `runtime`）。`ACEMUSIC_RUNTIME_DIR` 优先于前两者。`ACEMUSIC_UV` 可显式指定已有的 uv 可执行文件；指定的版本不兼容时会报错。
 
 每个原生构建都嵌入与其对应的 Python 源代码和锁定文件，并用这些内容的哈希值命名环境目录。升级客户端时会准备新环境，现有模型进程使用的软件包保持不变。旧环境会保留在磁盘上；停止使用这些环境的服务后，开发者可以删除不再使用的版本目录。歌曲、模型和服务设置仍保留在原有位置。
 

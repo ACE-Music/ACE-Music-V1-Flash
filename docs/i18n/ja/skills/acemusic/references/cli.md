@@ -862,6 +862,7 @@ Options:
       --bpm <bpm>                    New tempo, 30 to 300; the melody keeps the nearest pace
       --speed <speed>                How many times faster the song plays, 0.5 to 2; 1.2 is 20% faster
       --melody-only                  Keep the melody and let the model choose the chords
+      --instrumental                 Nobody sings: an instrument plays the melody
       --seed <seed>                  Sampling seed
   -h, --help                         Print help
 

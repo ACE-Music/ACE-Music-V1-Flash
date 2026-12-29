@@ -28,9 +28,9 @@ Native clients prepare their Python environment with uv. Developers need Python 
 
 ## Install
 
-On Windows, you can install managed Python and its virtual environments on another drive. Before the first install, set `ACEMUSIC_RUNTIME_DIR` in your user environment variables to a short, writable absolute path such as `D:\ACE\runtime`. Open a new PowerShell window or restart the desktop app. Existing files and the model folder stay where they are.
+On Windows, you can install managed Python and its virtual environments on another drive. In the desktop app, choose the folder under **Python environment** in Setup. For the command line, before the first install, set `ACEMUSIC_RUNTIME_DIR` in your user environment variables to a short, writable absolute path such as `D:\ACE\runtime`. Then open a new PowerShell window. Existing files and the model folder stay where they are.
 
-To store uv's download cache elsewhere, set `UV_CACHE_DIR`. Other uv commands that inherit this variable use the same location.
+uv's download cache goes to the same folder. To store it elsewhere, set `UV_CACHE_DIR`. Other uv commands that inherit this variable use the same location.
 
 On a first install, one line installs the `acemusic` program, its Python environment and the models for your GPU. If a CLI already exists at the install path, the scripts replace only the program. They leave the running service, settings and models alone:
 

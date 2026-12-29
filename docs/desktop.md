@@ -210,7 +210,8 @@ Debug builds accept an `http://` manifest; release builds require HTTPS.
 | Windows | `%LOCALAPPDATA%/acemusic/runtime` |
 | Linux | `$XDG_DATA_HOME/acemusic/runtime`, default `~/.local/share/acemusic/runtime` |
 
-`ACEMUSIC_RUNTIME_DIR` overrides this location for both clients. `ACEMUSIC_UV` selects
+Setup can choose another folder; both clients then use it (`runtime` in `settings.json`).
+`ACEMUSIC_RUNTIME_DIR` overrides both. `ACEMUSIC_UV` selects
 an existing uv executable explicitly; an incompatible value produces an error.
 
 Each native build embeds its corresponding Python source and lockfile. Their content

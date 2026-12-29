@@ -145,7 +145,7 @@ ACEMUSIC_UPDATE_URL=http://127.0.0.1:8765/latest.json \
 | Windows | `%LOCALAPPDATA%/acemusic/runtime` |
 | Linux | `$XDG_DATA_HOME/acemusic/runtime`, 기본값은 `~/.local/share/acemusic/runtime` |
 
-`ACEMUSIC_RUNTIME_DIR`로 두 클라이언트의 런타임 위치를 변경할 수 있습니다. `ACEMUSIC_UV`로 기존 uv 실행 파일을 명시적으로 지정할 수 있으며, 호환되지 않는 실행 파일을 지정하면 오류가 발생합니다.
+설정 화면에서 다른 폴더를 고를 수도 있으며, 두 클라이언트가 그 폴더를 씁니다(`settings.json`의 `runtime`). `ACEMUSIC_RUNTIME_DIR`는 이 둘보다 우선합니다. `ACEMUSIC_UV`로 기존 uv 실행 파일을 명시적으로 지정할 수 있으며, 호환되지 않는 실행 파일을 지정하면 오류가 발생합니다.
 
 각 네이티브 빌드에는 그 빌드에 대응하는 Python 소스와 잠금 파일이 내장됩니다. 이 파일들의 콘텐츠 해시를 환경 디렉터리 이름으로 사용합니다. 클라이언트를 업그레이드하면 실행 중인 모델 프로세스가 사용하는 패키지를 변경하지 않고 새 환경을 준비합니다. 이전 환경은 디스크에 남습니다. 개발자는 해당 환경을 사용하는 서비스를 중지한 후 사용하지 않는 리비전 디렉터리를 삭제할 수 있습니다. 곡, 모델, 서비스 설정은 기존 위치에 유지됩니다.
 

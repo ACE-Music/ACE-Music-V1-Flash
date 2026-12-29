@@ -268,6 +268,7 @@ acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 12
 - `--bpm` sets a new tempo. The melody keeps the nearest pace, so a song at 74 BPM becomes drum and bass at 174 with a melody sung at 87, not at more than twice its speed. The length changes with the tempo.
 - `--speed` makes the song that many times faster than it is, 0.5 to 2, instead of `--bpm`. `--speed 1.2` is 20% faster.
 - `--melody-only` drops the chords, so the model can choose its own. The result moves further from the original.
+- `--instrumental` makes a version without singing: an instrument plays the sung melody.
 - The description is used word for word. Name the drums, the bass and the lead instruments, and what should be gone. How well a style comes out depends on how well the model knows it.
 - `--lyrics-file` gives the remix other words. An uploaded song has no lyrics until you add them, here or with `acemusic edit`, and without them the remix is made without words.
 - A song without a score needs SheetSage2, as covers do. Remixes need Flash.

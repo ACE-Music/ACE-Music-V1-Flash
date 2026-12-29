@@ -49,7 +49,7 @@ The first time, the app goes through four steps:
 
 1. **This computer.** The graphics card, its memory and the system memory.
 2. **How the models will run.** The configuration chosen for that card. **Choose my own** opens the choices; **Back to the recommendation** drops yours.
-3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. To make songs without a model, press **Use online** at the top, which is there while the folder has no music model: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
+3. **Model files.** Choose a folder and [select models](MODELS.md). Setup shows the download size when available. You can stop and resume downloads. **Python environment** says where the program's Python packages go, several gigabytes; **Change** puts them on another drive. To make songs without a model, press **Use online** at the top, which is there while the folder has no music model: Setup goes on to the start, and the page asks for your [ACE Music API key](#songs-made-online).
 4. **Start.** The app prepares its Python environment and starts the service, showing the time taken and the log. If a step fails, the message says why and **Retry** runs it again.
 
 On the page, choose **Songs**, **Speech** or **Sounds** above the editor. Each task keeps its draft. Open the model menu for license links. In **Settings**, turn on **Reduce motion and disable smooth scrolling** to scroll immediately and stop the player glow.
@@ -322,8 +322,9 @@ The [CLI guide](CLI.md) lists the limits.
 
 **Remix**, under **More** in **Current song**, makes a song again in another style. The song goes into **Reference song** with its score, and its words fill the lyrics if that field is empty. Write the new style in the description and press **Generate**.
 
-- **Speed** plays the song from 50% to 150% of its own tempo. Beside the slider are the tempo read from the score and the new one.
+- **Speed** plays the song from 50% to 150% of its own tempo. Beside the slider are the tempo read from the score and the new one. A tempo in the description, such as "124 BPM", or in the plan's **BPM** field, counts as well while the slider is at 100%: the melody then keeps the nearest pace, so a song at 74 BPM becomes one at 148 without being sung twice as fast.
 - **Keep** is the melody and chords, or the melody only, which leaves the chords to the model.
+- **Instrumental: an instrument plays the melody** makes a version without singing. In **Simple**, the **Instrumental** switch does the same.
 - **Follow my description word for word** is on for a remix. Without it, the model writes its own version of the description, which can drift to another style.
 
 The [CLI guide](CLI.md#remixes) has more on what to expect.
@@ -334,6 +335,7 @@ The [CLI guide](CLI.md#remixes) has more on what to expect.
 
 - **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
 - **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
+- **Passage** shows which 20 seconds are taken: the program's choice until you open it and drag the window over the waveform. Press play to hear them. A voice ends where the singing pauses, so it can be a little shorter. **Choose automatically** goes back.
 
 Both need Flash and the audio encoder. The [CLI guide](CLI.md#voice-and-style-references) has more on what to expect.
 
