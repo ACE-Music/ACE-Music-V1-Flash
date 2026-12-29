@@ -207,6 +207,9 @@ for line in sys.stdin:
         elif op == "mixdown":
             (root / data["target"] / "audio.f32").write_bytes(bytes(80))
             result = {"samples": 10, "peak": 0}
+        elif op == "make_reference":
+            start = data.get("start", 31.2)
+            result = {"start": start, "end": start + 18, "seconds": 0.1}
         elif op == "write_words":
             assert info["model"] == "ace-step-1.5"
             result = {"caption": f"About {data['idea']}, {data['language']}.", "lyrics": "[Verse]\nWritten"}

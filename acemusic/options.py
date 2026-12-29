@@ -237,7 +237,7 @@ def validate_options(values: dict) -> dict:
         # the vocal line by whole octaves (up one to have a man's song sung by a woman). The
         # moved score is what is kept with the song, so the shifts themselves are not stored
         # and a retake does not move it again.
-        from .cover.transpose import melody_only, retime, shift_vocal, transpose
+        from .cover.transpose import instrumental, melody_only, retime, shift_vocal, transpose
 
         for name, limit in (("score_semitones", 12), ("score_octaves", 2)):
             amount = values.get(name) or 0
@@ -263,6 +263,9 @@ def validate_options(values: dict) -> dict:
             out["bpm"] = None
         if values.get("score_chords", True) in (False, "false"):
             score = melody_only(score)
+        if values.get("score_instrumental") in (True, "true"):
+            score = instrumental(score)
+            out["lyrics"] = "[Instrumental]"
         complete = completed_abc_prefix(score + "\n")
         if not complete:
             raise ValueError("The musical score needs a K: header and at least one complete bar")

@@ -9,6 +9,7 @@ female one; given a man's score, the model sings it as a man whatever the descri
   accompaniment voice as they are.
 - ``retime`` gives the score another tempo, and ``melody_only`` takes its chord names out, for a
   remix in another style.
+- ``instrumental`` gives the sung melody to an instrument.
 - ``transpose`` moves everything by semitones, as a singer changes key: the K: field, every note
   of every voice, and the chord names, spelled in the new key.
 """
@@ -363,6 +364,37 @@ def retime(abc: str, bpm: float | None = None, *, speed: float | None = None) ->
             abc = counted.replace(unit[0], f"L:1/{int(int(unit[1]) * pace)}")
             written = bpm
     return with_tempo(abc, written), bpm * pace / old
+
+
+def instrumental(abc: str) -> str:
+    """The score with its vocal voice under the name of an instrument, so that nobody sings the melody.
+
+    With the voice still named like a vocal, the model often sings it, whatever the lyrics say
+    (issue #302). Lines of words go; the notes and the names of the sections stay.
+    """
+    voices = [ident for ident, _ in _voices(abc)]
+    sung = vocal_voice(abc)
+    if sung is None or not any(
+        re.search("vocal|voice", f"{ident} {rest}", re.I) for ident, rest in _voices(abc) if ident == sung
+    ):
+        return abc
+    name = next(f"Ins{number}" for number in range(2, 100) if f"Ins{number}" not in voices)
+
+    def renamed(attributes):
+        attributes = re.sub(r'\b(name|nm)="[^"]*"', rf'\1="{name} Melody"', attributes)
+        return re.sub(r'\b(snm|sname|subname)="[^"]*"', rf'\1="{name}."', attributes)
+
+    lines = []
+    for line in abc.split("\n"):
+        if re.match(r"[wW]:", line):
+            continue
+        voice = _VOICE.match(line)
+        if voice and voice[1] == sung:
+            line = f"V: {name}{renamed(voice[2])}"
+        elif not voice:
+            line = re.sub(rf"\[V:\s*{re.escape(sung)}(?=[\s\]])([^\]]*)\]", lambda m: f"[V:{name}{renamed(m[1])}]", line)
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def melody_only(abc: str) -> str:

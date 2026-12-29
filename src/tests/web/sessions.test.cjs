@@ -448,7 +448,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
   const ctx = vm.createContext({ mini: null,
-    $, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
+    $, songWords: null, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     sourceClips: { voice: {} }, store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
     // Flash reports no model name; a score is anything with a K: line here.
@@ -1018,17 +1018,47 @@ test('a library row shows the song\'s comment under its facts', async () => {
 
 test('the speed slider says the tempo of the score and the new one', () => {
   const fields = new Map(), $ = id => { if (!fields.has(id)) fields.set(id, { value: '100' }); return fields.get(id); };
-  const ctx = vm.createContext({ mini: null, $, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
+  const elements = { bpm: { value: '' }, caption: { value: 'Deep house' } }, listeners = [];
+  Object.assign($('form'), { elements, addEventListener: (kind, run) => listeners.push(run) });
+  const ctx = vm.createContext({ mini: null, $, songWords: { simple: false }, flashModel: () => true, shownField: (name, simple) => simple ? '' : elements[name].value, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
   vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
     section('function showSpeed()', '// The song that is covered'), ctx);
+  const text = () => $('reference-speed-text').textContent, type = () => listeners.forEach(run => run());
   ctx.showSpeed();
-  assert.equal($('reference-speed-text').textContent, '100% · 120 BPM');
+  assert.equal(text(), '100% · 120 BPM');
+  // A tempo in the description is the cover's, the plan's field comes before it and the slider before both.
+  elements.caption.value = 'Deep house, 124 BPM';
+  type();
+  assert.equal(text(), '120 → 124 BPM');
+  elements.bpm.value = '90';
+  type();
+  assert.equal(text(), '120 → 90 BPM');
   $('reference-speed').value = '125';
   $('reference-speed').oninput();
-  assert.equal($('reference-speed-text').textContent, '125% · 120 → 150 BPM');
+  assert.equal(text(), '125% · 120 → 150 BPM');
+  assert.equal(ctx.coverTempo(), 0);
+  $('reference-speed').value = '100';
+  // The simple form shows no field for it; its idea counts.
+  ctx.songWords.simple = true;
+  $('idea').value = 'at 100 bpm';
+  assert.equal(ctx.coverTempo(), 100);
+  ctx.flashModel = () => false;
+  assert.equal(ctx.coverTempo(), 0);
   ctx.reference = { abc: 'X:1\nK:C\n' };
   ctx.showSpeed();
   assert.equal($('reference-speed-row').hidden, true);
+});
+
+test('a description names one tempo, in the ways people write it', () => {
+  const ctx = vm.createContext({ $: () => ({}) });
+  vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan'), ctx);
+  for (const [text, bpm] of [
+    ['Folk, 120 BPM, 90s synths', 120], ['电子舞曲，BPM 128', 128], ['bpm：96，慢', 96], ['120bpm', 120], ['92.5 BPM', 92.5],
+    ['between 120 and 128 BPM', 124], ['120-128 BPM', 124], ['BPM: 90~100', 95], ['100-BPM groove', 100],
+    ['a 1990s song', 0], ['1200 BPM', 0], ['BPM 1200', 0], ['starts at 90 BPM, ends at 140 BPM', 0], ['120 BPM. Keep 120 BPM', 120], ['20 BPM', 0], ['', 0],
+  ]) assert.equal(ctx.describedTempo(text), bpm, text);
+  // As in transpose.py: the pace of the melody nearest to its own.
+  for (const [bpm, own, pace] of [[124, 100, 1.24], [150, 74, 75 / 74], [65, 120, 130 / 120]]) assert.ok(Math.abs(ctx.coverPace(bpm, own) - pace) < 1e-9);
 });
 
 test('pictures and films stand in the library beside the songs, without a player or a selection of their own', async () => {

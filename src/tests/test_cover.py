@@ -73,6 +73,20 @@ class CoverTest(unittest.TestCase):
         slow = SCORE.replace("=120", "=74")
         self.assertEqual(validate_options({"caption": "a", "score": slow, "score_bpm": 174})["bpm"], 87)
 
+        # Issue 302: an instrument plays the sung melody, and nothing is left to sing.
+        sung = SCORE.replace("|\nV: Ins\n", "|\nw: la la\nV: Ins\n").replace("|\"Eb\"", "|[V:Vocal]\"Eb\"")
+        options = validate_options({"caption": "piano", "score": sung, "lyrics": "la la", "score_instrumental": True})
+        self.assertEqual(options["lyrics"], "[Instrumental]")
+        self.assertNotIn("score_instrumental", options)
+        self.assertNotIn("ocal", options["score"])
+        self.assertNotIn("la la", options["score"])
+        self.assertIn('V: Ins2 clef=treble name="Ins2 Melody" snm="Ins2."\nV: Ins clef=treble', options["score"])
+        self.assertIn('% verse\nV: Ins2\n"Bb"B2c2c2c2c4E2F2-|[V:Ins2]"Eb"F2d4d6z4|\nV: Ins\n', options["score"])
+        self.assertEqual(validate_options(options)["score"], options["score"])
+        # A score in which nobody sings stays as it is.
+        self.assertIn("V: Ins\n", validate_options({"caption": "a", "score": SCORE.replace("Vocal", "Flute"), "score_instrumental": True})["score"])
+        self.assertIn("V: Flute\n", validate_options({"caption": "a", "score": SCORE.replace("Vocal", "Flute"), "score_instrumental": True})["score"])
+
         free = validate_options({"caption": "house", "score": SCORE, "score_chords": False})["score"]
         self.assertIn("\nB2c2c2c2c4E2F2-|F2d4d6z4|", free)
         self.assertIn('name="Vocal Melody"', free)

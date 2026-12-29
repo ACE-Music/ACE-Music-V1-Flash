@@ -65,6 +65,7 @@ function writer({ chosen = { name: 'Small', edits: true }, sings = true, quiet =
   page.$('form').elements = { ...fields, plan_caption: { value: '' } };
   page.$('idea-instrumental').checked = quiet;
   const self = Object.assign(Object.create(page.SongWords.prototype), {
+    tempo: () => 0,
     sings, before: {}, helper: { models: { chosen }, refresh: async () => {} }, show() {}, tags() {},
     ask: async (path, data) => { if (data) asked.push(data); return answers.shift() || { state: '' }; },
   });
@@ -168,12 +169,13 @@ test('a song from the simple form is made of what was chosen when it was asked f
   const nodes = new Map(), $ = (id) => { if (!nodes.has(id)) nodes.set(id, { value: 'none' }); return nodes.get(id); };
   Object.assign($('form'), { addEventListener(kind, run) { submit = run; }, elements: { streaming: { checked: true }, caption: { value: 'my own' }, plan_caption: { value: 'a plan' }, duration: { value: '99' }, bpm: { value: '' }, batch: { reportValidity: () => true } }, reportValidity: () => true });
   $('reference-speed').value = '100'; $('reference-exact').checked = true;
+  let tempo = 0;
   const page = vm.createContext({
     $, console, modelReady: true, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
-    flashModel: () => true, onlineModel: () => false, scoreTempo: () => 100, store() {},
+    flashModel: () => true, onlineModel: () => false, scoreTempo: () => 100, coverTempo: () => tempo, coverPace: (bpm, own) => bpm / own, store() {},
     clipOptions: async () => { order.push('clips'); return clips; },
     startSong: (options, preview, simple) => sent.push([{ ...options }, preview, simple]),
-    songWords: { simple: true, idea: () => idea, async song(words) { order.push(['words', words]); page.songWords.simple = false; page.reference = { direct: true, id: 'other' }; return { caption: 'Folk.', lyrics: 'L' }; } },
+    songWords: { simple: true, quiet: false, idea: () => idea, async song(words) { order.push(['words', words]); page.songWords.simple = false; page.reference = { direct: true, id: 'other' }; return { caption: 'Folk.', lyrics: 'L' }; } },
   });
   vm.runInContext(slice('$("form").addEventListener("submit"', '// Use the same inputs for preview'), page);
   const press = async () => { order.length = sent.length = 0; page.songWords.simple = true; await submit({ preventDefault() {} }); };
@@ -185,6 +187,17 @@ test('a song from the simple form is made of what was chosen when it was asked f
   await press();
   assert.deepEqual(order[1], ['words', 'Old']);
   assert.deepEqual([sent[0][0].duration, sent[0][0].plan_caption, sent[0][2]], [60, 'Folk.', true]);
+  assert.ok(!('score_bpm' in sent[0][0] || 'score_instrumental' in sent[0][0]));
+  // Another tempo and an instrument in place of the singer. The length goes with the old tempo.
+  tempo = 125; page.songWords.quiet = true;
+  page.reference = { abc: 'X:1', seconds: 60 };
+  await press();
+  assert.deepEqual([sent[0][0].duration, sent[0][0].score_bpm, sent[0][0].score_instrumental], [60, 125, true]);
+  page.reference = { abc: 'X:1', seconds: 60 }; page.songWords.simple = false; $('reference-quiet').checked = false;
+  page.shownField = (name) => $('form').elements[name].value;
+  order.length = sent.length = 0;
+  await submit({ preventDefault() {} });
+  assert.deepEqual([sent[0][0].duration, sent[0][0].score_bpm, sent[0][0].score_instrumental], [99 * 1.25, 125, undefined]);
   // Nothing is written for a clip that is refused, or without an idea.
   clips = null;
   await press();

@@ -62,9 +62,9 @@ const CHANGES = {
 };
 
 export class SongWords {
-  /** `ask` speaks to the service, `helper` knows the models, `changed` is told when Generate may have changed, `add` opens the place where a model is downloaded. */
-  constructor({ask, helper, changed, add}) {
-    Object.assign(this, {ask, helper, changed, add, writing: "", sings: true, before: {}, missing: ""});
+  /** `ask` speaks to the service, `helper` knows the models, `changed` is told when Generate may have changed, `add` opens the place where a model is downloaded, `tempo` is that of a song that is covered. */
+  constructor({ask, helper, changed, add, tempo = () => 0}) {
+    Object.assign(this, {ask, helper, changed, add, tempo, writing: "", sings: true, before: {}, missing: ""});
     const {caption, lyrics} = this.fields, idea = $("idea");
     this.mode = this.stored("mode") === "simple" ? "simple" : "advanced";
     for (const choice of document.querySelectorAll("#mode input")) choice.onchange = () => this.choose(choice.value);
@@ -128,7 +128,8 @@ export class SongWords {
   }
 
   // The simple form needs a writer unless nothing is sung.
-  writes() { return this.sings && !$("idea-instrumental").checked; }
+  writes() { return this.sings && !this.quiet; }
+  get quiet() { return $("idea-instrumental").checked; }
 
   show() {
     const music = this.music !== false, form = $("form"), {lyrics} = this.fields;
@@ -251,7 +252,7 @@ export class SongWords {
     if (this.writing) { this.stop(); return; }
     const {caption, lyrics} = this.fields, idea = caption.value.trim();
     if (!idea) { caption.focus(); return; }
-    if (await this.ready("caption")) await this.fill("caption", {text: idea, want: "caption", lyrics: lyrics.value}, described);
+    if (await this.ready("caption")) await this.fill("caption", {text: idea, want: "caption", lyrics: lyrics.value, tempo: this.tempo()}, described);
   }
 
   async lyric(asked) {
@@ -278,7 +279,7 @@ export class SongWords {
     const words = quiet ? this.sings ? INSTRUMENTAL : "" : lyrics;
     // An idea is description enough when nothing has to be sung.
     if (!this.chosen) { this.show(); return quiet ? {caption: idea, lyrics: words} : null; }
-    const text = await this.write("idea", {text: idea, ...(quiet ? {instrumental: true} : words ? {want: "description", lyrics: words} : {})});
+    const text = await this.write("idea", {text: idea, ...(quiet ? {instrumental: true} : words ? {want: "description", lyrics: words} : {}), tempo: this.tempo()});
     if (!text) return null;
     const song = quiet || words ? {caption: described(text), lyrics: words} : written(text);
     if (!song.caption || (!quiet && !song.lyrics)) { $("idea-note").textContent = t("words.none"); $("idea-note").classList.add("error"); return null; }

@@ -139,6 +139,16 @@ class NativeService(unittest.TestCase):
             time.sleep(0.03)
         self.fail((self.root / "service.log").read_text())
 
+    def test_a_chosen_passage_is_told_apart_from_the_automatic_one(self):
+        self.start()
+        song = self.call("/api/sessions", {"caption": "audible", "duration": 0.1})["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] == "complete")
+        route = f"/api/sessions/{song}/reference"
+        self.call(route, {"kind": "style", "start": 12.5})
+        self.assertEqual((12.5, True), tuple(self.call(route)["style"][key] for key in ("start", "chosen")))
+        self.call(route, {"kind": "style"})
+        self.assertNotIn("chosen", self.call(route)["style"])
+
     def test_an_uploaded_song_is_encoded_before_it_is_retaken(self):
         self.stop()
         # Three passes: an upload has no recorded depth, so any loaded model continues it.

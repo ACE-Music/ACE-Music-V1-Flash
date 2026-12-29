@@ -820,7 +820,11 @@ impl App {
             }
         }
         self.writer.make_way();
-        let clip = self.engine().call("make_reference", task)?;
+        let mut clip = self.engine().call("make_reference", task)?;
+        if !data["start"].is_null() {
+            // Somebody's own choice, which is offered again with this song.
+            clip["chosen"] = json!(true);
+        }
         let _store = self.store.lock().unwrap();
         let mut references = read_references(&directory);
         references[kind] = clip;
