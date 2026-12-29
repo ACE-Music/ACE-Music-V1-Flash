@@ -214,6 +214,7 @@ function showScoreActions() {
   $("song-score").hidden=nonMusic||planOnly(active)||!coverable();
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
   $("score-panel").hidden=nonMusic||planOnly(active)||(whole&&!modelScore());
+  $("score-panel").toggleAttribute("data-empty",!active&&!score.source.trim());
   const own=active&&active.status==="complete"&&rawABC&&!score.edited;
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
@@ -382,7 +383,7 @@ function showAudio(state, position, frontier) {
     });
   }
   spin?.heard(state,position,frontier);
-  setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
+  setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
   // The slider lies over the waveform, so both span the same seconds.
