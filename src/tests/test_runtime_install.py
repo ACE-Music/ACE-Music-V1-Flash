@@ -188,6 +188,27 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(keep.read_bytes(), b"existing song")
 
+    def test_the_folder_chosen_in_setup_holds_everything_uv_brings(self):
+        chosen = self.root / "other drive"
+        settings = self.root / "config/acemusic/settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({"runtime": str(chosen)}))
+        del self.env["ACEMUSIC_RUNTIME_DIR"]
+        self.env.pop("UV_CACHE_DIR", None)
+        stdout, _ = self.complete(self.command())
+        self.assertTrue(Path(json.loads(stdout)["python"]).is_relative_to(chosen))
+        (call,) = self.calls()
+        for name in ("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR"):
+            self.assertTrue(Path(call["env"][name]).is_relative_to(chosen), name)
+        # A folder named for this process comes before it.
+        stdout, _ = self.complete(self.command(ACEMUSIC_RUNTIME_DIR=str(self.root / "runtime")))
+        self.assertTrue(Path(json.loads(stdout)["python"]).is_relative_to(self.root / "runtime"))
+        # The drive is not there.
+        (self.root / "gone").write_text("")
+        settings.write_text(json.dumps({"runtime": str(self.root / "gone/runtime")}))
+        _, stderr = self.complete(self.command(), success=False)
+        self.assertIn(f"ACE Music cannot write to {self.root / 'gone/runtime'}", stderr)
+
     def earlier_version(self, change=lambda lock: lock):
         """The environment an update finds: this version's packages under an earlier version."""
         name = "ab" * 32

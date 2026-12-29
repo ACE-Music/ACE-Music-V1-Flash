@@ -8,6 +8,16 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **Choose what a singer or a style is taken from.** **Passage** on the card of the chosen song shows the 20 seconds that are used on its waveform. Move them and listen, or leave the choice to the program. See [Voice and style from other songs](APP.md#voice-and-style-from-other-songs).
+- **Covers follow the tempo you write.** "124 BPM" in the description now sets the tempo of a cover, and the card says so before you press **Generate**. The melody keeps the pace nearest to its own, also with the plan's **BPM** field, so a song at 74 BPM becomes one at 148 without being sung twice as fast.
+- **Instrumental covers.** One switch gives the sung melody to an instrument. In a terminal: `acemusic remix --instrumental`. See [Remix a song](APP.md#remix-a-song).
+- **Python packages on another drive.** Setup shows where the Python environment goes, several gigabytes, and can put it elsewhere. Before, only an environment variable could.
+- Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
+- Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).
+- The page, the desktop app and Setup are available in Turkish. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot).
+- The editor no longer shows 1:60 for a length just under two minutes. Thanks to [@Elifanny](https://github.com/Elifanny).
+- The installation guide says how to put the Python environment on another drive in Windows. Thanks to [@sep-zxy](https://github.com/sep-zxy).
+
 ## 0.4.3
 
 - **A pet on your desktop.** Minimize or close the window and a pet takes its place: it dances to the beat, falls asleep, grows with the music you hear, and each of the 24 kinds has a moment of its own. Yours hatches from an egg, with a number, colors and clothes that hardly anybody else has. A mini player does the same job without the fur. See [The desktop pet](APP.md#the-desktop-pet).

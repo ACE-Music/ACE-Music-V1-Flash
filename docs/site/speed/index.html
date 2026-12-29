@@ -166,6 +166,7 @@ footer { color: var(--muted); font-size: 13px; padding: 10px 0 48px; }
       <option value="ru" lang="ru" data-label="Язык">Русский</option>
       <option value="ar" lang="ar" data-label="اللغة">العربية</option>
       <option value="hi" lang="hi" data-label="भाषा">हिन्दी</option>
+      <option value="tr" lang="tr" data-label="Dil">Türkçe</option>
     </select></label>
   </header>
 
@@ -1096,7 +1097,7 @@ const siteTranslations = {
     "colTok": "LM سرعة",
     "colMem": "الذاكرة القصوى",
     "unitS": "ثانية",
-    "unitTok": "ثانية/ثانية",
+    "unitTok": "رمز/ثانية",
     "unitX": "× في الوقت الفعلي",
     "unitGiB": "GiB",
     "streaming": "بث",
@@ -1316,6 +1317,127 @@ const siteTranslations = {
       [
         "यह ACE-Step 1.5 XL कैसे चलता है",
         "मैक पर यह acestep.cpp (ggml, Metal) पर चलता है, जो एक सामुदायिक C++ कार्यान्वयन है जिसे पैच किया गया है ताकि इसके मेटाडेटा प्रतिबंध आधिकारिक Python कोड से मेल खाते हों; 4बी Q8_0 LM, Q8_0 या BF16 DiT, 8-स्टेप टर्बो।"
+      ]
+    ]
+  },
+  "tr": {
+    "heroTitle": "Yazarken çalar",
+    "heroLead": "ACE Music V1 Flash akışla çalışır: tek bir M5 Max dizüstü bilgisayarda, 10 şarkıda ilk ölçüler ortalama 10.7 s sonra duyulur ve ortalama 3 min 40 s uzunluğundaki şarkıların tamamı yaklaşık 55 s içinde yazılır. Aşağıda ACE-Step 1.5 XL aynı cihazda aynı şarkılarla ölçüldü, Suno v6 kendi web uygulamasında süre tutularak ölçüldü, YuE2 için ise yayımlanmış hız verildi.",
+    "timelineTitle": "Üret'e bastıktan sesi duyana kadar",
+    "timelineSub": "Her satır bir modeli çalıştırmanın bir yoludur; zaman soldan sağa akar. Kesikli çizgi beklemeyi, renkli blok şarkının hâlâ üretilirken çaldığı süreyi, nokta ise şarkının tamamının yazıldığı anı gösterir. Değerler 10 şarkının ortalamasıdır; ince çizgi bir standart sapmadır.",
+    "tableTitle": "Tüm sayılar",
+    "tableSub": "Aynı cihaz, aynı 10 şarkı; tek servis çalışırken her seferinde bir şarkı. Ortalama ± standart sapma.",
+    "stagesTitle": "Süre nereye gidiyor",
+    "stagesSub": "Tüm şarkı modunda (akışsız) üç aşama art arda çalışır ve süreleri toplanır. Akış modunda aşamalar üst üste biner; bu yüzden yalnızca yukarıdaki ilk ses ve toplam süre geçerlidir.",
+    "methodTitle": "Nasıl ölçüldü",
+    "footer": "Ölçüm tarihi: 2026-11-29.",
+    "colSystem": "Sistem",
+    "colTotal": "Toplam",
+    "colFirst": "İlk ses",
+    "colRtf": "RTF",
+    "colSpeed": "Hız",
+    "colTok": "LM hızı",
+    "colMem": "En yüksek bellek",
+    "unitS": "s",
+    "unitTok": "tok/s",
+    "unitX": "× gerçek zaman",
+    "unitGiB": "GiB",
+    "streaming": "akış",
+    "whole": "tüm şarkı",
+    "pending": "beklemede",
+    "swaps": "bellek yetersiz, takas (swap) kullanılıyor",
+    "groupFlash": "ACE Music V1 Flash",
+    "groupXl": "ACE-Step 1.5 XL turbo",
+    "groupYue": "YuE2",
+    "tagFlash": "bu proje",
+    "tagXl": "önceki nesil, 8 adımlı turbo",
+    "emptyTitle": "Bu cihazın ölçümleri sürüyor",
+    "emptyBody": "Betikler hazır. Aynı protokolle alınan Flash ve ACE-Step 1.5 XL sonuçları burada görünecek.",
+    "legendWait": "bekleme",
+    "legendPlay": "üretilirken çalıyor",
+    "legendDone": "şarkı tamamlandı",
+    "stageLm": "Dil modeli",
+    "stageDit": "DiT (koşul kodlaması dahil)",
+    "stageDec": "Çözücü / VAE",
+    "stageOther": "Diğer ek yük",
+    "yueTitle": "YuE2'nin yayımladığı hız",
+    "yueSub": "YuE2 bu cihazda ölçülmedi. Tablo, model kartından (m-a-p/YuE2-3B, revizyon 8f24312f) alınmıştır: her seferinde bir şarkı, HF paketi, CUDA graphs ile PyTorch, BF16, kuantizasyon yok. RTF ve hız, verilen üretim süresi ile ses uzunluğundan hesaplandı. Donanım farklı olduğu için sayılar yukarıdakilerle satır satır karşılaştırılamaz.",
+    "yueGpu": "GPU",
+    "yueCot": "Nota planlama (CoT)",
+    "yueSamples": "Örnek sayısı",
+    "yueGenAudio": "Üretim / ses",
+    "yueSource": "Kaynak: YuE2 model kartı",
+    "cotFull": "tam",
+    "cotMelody": "yalnızca melodi",
+    "cotOff": "kapalı",
+    "scaledTitle": "BF16 işlem gücüne göre bu üç cihaza ölçeklendi [tahmin]",
+    "scaledSub": "YuE2'nin RTX 4090 için yayımladığı tek şarkı süreleri, her cihazın en yüksek yoğun BF16 tensör işlem hızına (FP32 biriktirme) göre ölçeklendi; 4090'ın değeri 165.2 TFLOPS. RTX 3080 için 59.5 ve RTX 4090 için 165.2, NVIDIA'nın teknik belgesinden alındı; RTX 5060 için 38.4, NVIDIA'nın 614 AI TOPS değerinden ve belgedeki 5090/5080 oranından çıkar (yoğun BF16 = FP4 AI TOPS ÷ 16); Apple M5 Max için değer yayımlamadığından 57.9 TFLOP/s, bu makinede MLX 0.32.5 ile ölçülen BF16 matmul hızıdır.",
+    "scaledCaveat": "Bu bir ölçüm değil, tahmindir. YuE2'nin kendi sayılarında H800, 4090'ın 6× işlem gücüne sahip olsa da bir şarkıyı yalnızca 1.3× daha hızlı bitirir; yani token token çözme işlem gücüyle doğrusal ölçeklenmez ve küçük kartlar bu tablodan daha iyi sonuç verebilir. YuE2 ayrıca yaklaşık 11 GiB en yüksek VRAM bildirir ve 24 GB GPU önerir; bu yüzden 3080 (10 GB) ve 5060 (8 GB) sığdırmak için kuantizasyon gerektirir.",
+    "colDevice": "Cihaz",
+    "colTflops": "BF16 işlem gücü",
+    "colRatio": "4090'a göre",
+    "qualityTitle": "Açıklamaya YuE2'den daha sıkı uyar",
+    "qualitySub": "WildSongBench, 192 istem, istem başına özgün seed ile bir şarkı, notalı ve notasız. YuE2, varsayılan tarifi ve YuE2-Vae ile resmi yue2-infer 0.1.5 sürümüdür; ikisi de classifier-free guidance kullanmaz. AllMusicCaps ve Q3O şarkının açıklamaya uyup uymadığını değerlendirir ve Flash ikisinde de daha yüksek puan alır; MuQ-MuLan'da YuE2 daha yüksektir; SongBench'te ikisi yaklaşık eşittir.",
+    "qMetric": "Ölçüt",
+    "qFlash": "ACE Music V1 Flash",
+    "qYue": "YuE2",
+    "qWith": "notalı",
+    "qWithout": "notasız",
+    "qHigher": "yüksek olan daha iyi",
+    "sunoTitle": "Suno v6, ölçüldü",
+    "sunoLaneMeta": "bulut · web uygulaması, custom modu · akış",
+    "sunoReqFirst": "İstek başına en erken çalınabilir",
+    "sunoReqDone": "İstek başına iki şarkı da hazır",
+    "sunoClips": "şarkı",
+    "sunoRefTitle": "Herkese açık raporlar (referans)",
+    "sunoSub": "2026-11-29 tarihinde web uygulamasının custom modunda, yukarıdaki 10 şarkıyla aynı açıklama ve sözlerle ölçüldü (1. ve 2. şarkı süre ölçümü eklenmeden önce çalıştırıldığı için 8 şarkı kullanıldı). Süre, Create tıklamasıyla başlar; her şarkının durumu her 0.5 s sorgulanır: streaming çalmaya başlayabileceği, complete şarkının tamamının bittiği anlamına gelir. Her istek iki şarkı üretir; bu yüzden tablo 16 şarkıyı ve istek başına en erken çalınabilir olma ile iki şarkının da bitme sürelerini içerir. Suno bulutta veri merkezi GPU'larında çalışır; süreler ağ ve kuyruk beklemesini içerdiğinden yerel bir cihazla birebir karşılaştırılamaz.",
+    "sunoVersion": "Sürüm",
+    "sunoChannel": "Kanal",
+    "sunoFirst": "İlk ses",
+    "sunoFull": "Tüm şarkı",
+    "sunoLength": "Şarkı uzunluğu",
+    "sunoKind": "Tür",
+    "sunoDate": "Tarih",
+    "chWeb": "web uygulaması",
+    "chApi": "API (sağlayıcı belirtilmemiş)",
+    "chSunoapi": "API · sunoapi.org belgeleri",
+    "chApiframe": "API · apiframe belgeleri",
+    "chKie": "API · kie.ai tanıtımı",
+    "chUnknown": "belirtilmemiş",
+    "kMeasured": "yazarın ölçümü",
+    "kDocumented": "sağlayıcı belgeleri",
+    "kClaim": "tanıtım / kaynaksız",
+    "commTitle": "Topluluk ölçümleri",
+    "commSub": "2026-11-29 tarihinde toplanan herkese açık raporlar; sayılar belirtildiği gibi alındı, yeniden kontrol edilmedi. Çalışma ortamları, kuantizasyon, difüzyon adımları ve şarkı uzunlukları farklı olduğundan birebir bir karşılaştırma değildir; RTF, her raporun üretim süresi ile ses uzunluğundan hesaplandı.",
+    "colRuntime": "Çalışma ortamı · hassasiyet",
+    "colLink": "Kaynak",
+    "notStated": "belirtilmemiş",
+    "linkText": "bağlantı",
+    "memLmAudio": "LM süreci + ses süreci",
+    "notes": [
+      [
+        "Aynı şarkılar",
+        "10 sabit referans şarkı: 8 vokalli (en, en, zh, ja, ko, es, fr, pt) ve 2 enstrümantal. Her model açıklamayı ve sözleri alır ama süre almaz, uzunluğu kendisi belirler; seed 20261128 + sıra numarası."
+      ],
+      [
+        "Her seferinde bir şarkı",
+        "Her yapılandırma kendi servisinde çalışır; süre ölçümü modeller yüklendikten sonra başlar. 10 şarkı art arda çalışır, hiçbir zaman eşzamanlı değil; diğer tüm model süreçleri kapalıdır."
+      ],
+      [
+        "Tanımlar",
+        "Toplam: istekten şarkının tamamı yazılana kadar. İlk ses: istekten ilk çalınabilir sese kadar. RTF = toplam ÷ ses uzunluğu, düşük olan daha hızlıdır; hız = 1 ÷ RTF."
+      ],
+      [
+        "LM hızı modeller arasında karşılaştırılamaz",
+        "Flash'ın müzik token'ları saniyede 25 kare, ACE-Step 1.5'inkiler 5 kare hızındadır; yani Flash her saniyelik ses için beş kat token yazar. Modelleri RTF ve hıza göre karşılaştır."
+      ],
+      [
+        "Bellek",
+        "macOS sürecinin en yüksek fiziksel bellek izi (phys_footprint_peak, Metal belleği dahil), 10 şarkıdan sonra bir kez okunur. Flash için dil modeli ve ses süreçlerinin en yüksek değerlerinin toplamıdır."
+      ],
+      [
+        "ACE-Step 1.5 XL nasıl çalışır",
+        "Mac'te acestep.cpp (ggml, Metal) üzerinde çalışır; bu, meta veri kısıtlamaları resmi Python koduyla eşleşecek şekilde yamalanmış bir topluluk C++ uygulamasıdır; 4B Q8_0 LM, Q8_0 veya BF16 DiT, 8 adımlı turbo."
       ]
     ]
   }

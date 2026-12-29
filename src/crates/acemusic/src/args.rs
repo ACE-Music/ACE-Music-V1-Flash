@@ -614,6 +614,7 @@ pub fn parser() -> Command {
             .arg(text("bpm", "New tempo, 30 to 300; the melody keeps the nearest pace").value_parser(value_parser!(f64)))
             .arg(text("speed", "How many times faster the song plays, 0.5 to 2; 1.2 is 20% faster").value_parser(value_parser!(f64)).conflicts_with("bpm"))
             .arg(flag("melody-only", "Keep the melody and let the model choose the chords"))
+            .arg(flag("instrumental", "Nobody sings: an instrument plays the melody").conflicts_with_all(["lyrics", "lyrics-file"]))
             .arg(text("seed", "Sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .after_help("The song's score is what stays: its melody and, without --melody-only, its chords. A song without a score needs SheetSage2 (`acemusic sheetsage2`). Name instruments, drums and bass in the description, and what should be gone."))
         .subcommand(client("encode", "Encode an uploaded song so it can be retaken or rendered again")

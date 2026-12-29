@@ -507,6 +507,10 @@ pub fn onboarding(running: bool) -> Value {
             "language": settings[crate::menu_text::SETTING],
         },
         "models": models,
+        "runtime": {
+            "folder": acemusic::runtime::root(),
+            "fixed": acemusic::runtime::fixed_root().is_some(),
+        },
     })
 }
 

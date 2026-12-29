@@ -2,6 +2,7 @@ import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
+import {Passage} from "/passage.js";
 import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
@@ -1848,6 +1849,26 @@ function scoreTempo(abc) {
   const bpm=tempo ? Number(tempo[3])*(tempo[1] ? 4*tempo[1]/tempo[2] : 1) : 0;
   return Number.isFinite(bpm) && bpm>0 ? Number(bpm.toFixed(1)) : undefined;
 }
+/** The one tempo a description names, such as "120 BPM" or "BPM: 90-100"; 0 without one. */
+function describedTempo(text) {
+  const number="(\\d{2,3}(?:\\.\\d+)?)(?:\\s*(?:-|–|—|~|～|to|and|至|到)\\s*(\\d{2,3}(?:\\.\\d+)?))?(?![\\d.]*\\d)";
+  const found=[...text.matchAll(new RegExp(`(?:^|[^\\d.])${number}\\s*-?\\s*bpm|bpm\\s*[:：=]?\\s*${number}`,"gi"))]
+    .map(([,low=0,high=low,after=0,until=after])=>(Number(low||after)+Number(high||until))/2);
+  const [bpm]=found;
+  return bpm>=30&&bpm<=300&&found.every((other)=>other===bpm)?bpm:0;
+}
+/** The tempo asked for a cover: the field's, else the description's. The speed that is set by hand comes first. */
+function coverTempo(cover=reference,simple=songWords?.simple) {
+  if(!flashModel()||!scoreTempo(cover?.abc||"")||Number($("reference-speed").value)!==100) return 0;
+  const field=Number(shownField("bpm",simple));
+  if(field) return field>=30&&field<=300?field:0;
+  return describedTempo(simple?$("idea").value:$("form").elements.caption.value);
+}
+/** How many times faster the melody plays at another tempo, as retime() in transpose.py: the pace
+ * nearest to its own, of the tempo, half and double of it. */
+function coverPace(bpm,own) {
+  return [1,.5,2].map((pace)=>bpm*pace/own).reduce((best,pace)=>Math.abs(Math.log(pace))<Math.abs(Math.log(best))?pace:best);
+}
 // Uploads have no generated plan. Use the saved ABC and audio length both
 // after transcription and on replay, without turning them into model inputs.
 function showUploadMetadata(version, abc, seconds) {
@@ -2171,6 +2192,7 @@ $("form").addEventListener("submit",async(e)=>{
     const {streaming}=$("form").elements;
     if(streaming.checked&&!streaming.disabled) player.initialize().catch((failure)=>console.error(failure));
   }
+  const tempo=cover?.abc?coverTempo(cover,simple):0, quiet=simple?songWords.quiet:$("reference-quiet").checked;
   // Before the words, which are written anew each time: a clip can still be refused.
   const clips=await clipOptions();
   if(!clips) return;
@@ -2192,6 +2214,8 @@ $("form").addEventListener("submit",async(e)=>{
     const caption=(words.caption??$("form").elements.caption.value).trim();
     const speed=Number($("reference-speed").value);
     if(scoreTempo(cover.abc)&&speed!==100) extra.score_speed=speed/100;
+    if(tempo) extra.score_bpm=tempo;
+    if(quiet) extra.score_instrumental=true;
     if($("reference-chords").value==="0") extra.score_chords=false;
     if($("reference-exact").checked&&!shownField("plan_caption",simple)&&caption) {
       extra.plan_caption=caption.slice(0,2048);
@@ -2203,7 +2227,10 @@ $("form").addEventListener("submit",async(e)=>{
       Math.round(cover.seconds*100)/100;
     // The same bars at another tempo take another time.
     const bpm=Number(shownField("bpm",simple)), own=scoreTempo(cover.abc);
-    if(!extra.score_speed && !onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
+    if(!extra.score_speed && !tempo && !onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
+  } else if(tempo) {
+    // The service takes this for the length at the old tempo.
+    extra.duration=Math.min(600,Number(shownField("duration",simple))*coverPace(tempo,scoreTempo(cover.abc)));
   }
   startSong(extra,false,simple);
 });
@@ -3755,8 +3782,17 @@ function showSourceCard(card,kind,song) {
     option.disabled=to!==kind&&(!song.id||!usable||Boolean(sourceOf(to)));
   }
   use.disabled=[...use.options].every((option)=>option.disabled||option.value===kind);
+  passages[kind]?.show(song);
   describeSource(song);
 }
+// Which part of the song a singer or a style is taken from.
+const passages=Object.fromEntries(["voice","style"].map((kind)=>[kind,
+  new Passage($("sources").querySelector(`.source[data-kind=${kind}] .source-passage`),kind,{
+    // Words that were typed belong to the earlier passage.
+    changed() { sourceNote(""); if(kind==="voice") clearClipWords(); },
+    hearing:()=>player.pause(),
+    failed:(error)=>sourceNote(serverText(error.message)),
+  })]));
 // The cover and the length of a song that is known by its ID.
 async function describeSource(song) {
   if(!song.id||song.card) return;
@@ -3823,7 +3859,7 @@ for(const entry of $("source-bar").children) {
 // The request's fields for the chosen clips, or null when one could not be prepared.
 async function clipOptions() {
   if(preparingClips) return null;
-  const options={}, voice=reference?"":sourceClips.voice?.id, style=sourceClips.style?.id;
+  const options={}, {voice:singer,style:model}=sourceClips, voice=reference?"":singer?.id, style=model?.id;
   if(wholeSongModel()||(!voice&&!style)) return options;
   if(!formReady()) return null;
   const slot=$("clip-style-slot").checked, turn=$("clip-style-turn").checked;
@@ -3831,8 +3867,8 @@ async function clipOptions() {
   preparingClips=true;
   showGenerate();
   try {
-    if(voice) { await prepareClip(voice,"voice"); options.voice=voice; }
-    if(style) { await prepareClip(style,"style"); Object.assign(options,{style,style_slot:slot,style_turn:turn}); }
+    if(voice) { await prepareClip(singer,"voice"); options.voice=voice; }
+    if(style) { await prepareClip(model,"style"); Object.assign(options,{style,style_slot:slot,style_turn:turn}); }
     sourceNote("");
     return options;
   } catch(e) {
@@ -3848,12 +3884,17 @@ async function clipOptions() {
     showGenerate();
   }
 }
-async function prepareClip(id,kind) {
-  const path=`/api/sessions/${id}`, words=kind==="voice"?$("clip-words").value.trim():"";
-  if(!words&&(await (await api(`${path}/reference`)).json())[kind]) return;
+async function prepareClip(song,kind) {
+  const path=`/api/sessions/${song.id}`, {start}=song, words=kind==="voice"?$("clip-words").value.trim():"";
+  const made=(await (await api(`${path}/reference`)).json())[kind];
+  // The clip there is will do, unless another passage was chosen since.
+  const same=start===undefined||(start===null?!made?.chosen:Math.abs(made?.start-start)<.05);
+  if(!words&&made&&same) return;
   if(kind==="voice") await prepareVocal(path,!words);
   sourceNote(t(`clips.preparing_${kind}`));
-  await api(`${path}/reference`,{kind,...(words?{lyrics:words}:{})});
+  const clips=await (await api(`${path}/reference`,{kind,...(start==null?{}:{start}),...(words?{lyrics:words}:{})})).json();
+  song.made=clips[kind];
+  showSources();
 }
 async function prepareVocal(path,words) {
   const read=async()=>(await api(`${path}/stems`)).json();
@@ -3889,11 +3930,14 @@ async function prepareVocal(path,words) {
   if(state.job?.status!=="complete") throw new Error(state.job?.error||t("clips.no_vocal"));
 }
 function showSpeed() {
-  const bpm=scoreTempo(reference?.abc||""), speed=Number($("reference-speed").value);
+  const bpm=scoreTempo(reference?.abc||""), speed=Number($("reference-speed").value), asked=coverTempo();
   $("reference-speed-row").hidden=!bpm;
+  if(asked&&Math.round(asked)!==Math.round(bpm)) { $("reference-speed-text").textContent=`${Math.round(bpm)} → ${Math.round(asked)} BPM`; return; }
   $("reference-speed-text").textContent=`${speed}% · ${speed===100?"":`${Math.round(bpm)} → `}${Math.round(bpm*speed/100)} BPM`;
 }
 $("reference-speed").oninput=showSpeed;
+// A tempo in the description or in the plan is the cover's.
+$("form").addEventListener("input",()=>{ if(reference?.abc) showSpeed(); });
 // The song that is covered, and what of the form depends on it.
 function showReference() {
   const plan=$("form").elements.yue2_cot;
@@ -3915,7 +3959,7 @@ function showReference() {
     $("reference-voice").value="0";
     $("reference-speed").value="100";
     $("reference-chords").value="1";
-    $("reference-exact").checked=false;
+    $("reference-exact").checked=$("reference-quiet").checked=false;
   }
   showSpeed();
   // A score can be pasted for the models that cover a score; 1.5 covers the audio itself.
@@ -4517,7 +4561,8 @@ const localAi=new LocalAi({api,
   project:id=>openProject(id)});
 songWords=new SongWords({
   ask:async(path,data)=>(await api(path,data)).json(), helper:localAi,
-  changed(){ showSources(); showGenerate(); },
+  changed(){ showSources(); showGenerate(); showSpeed(); },
+  tempo:()=>scoreTempo(reference?.abc||""),
   add() {
     if(!DESKTOP_CLIENT) { $("settings-open").click(); showSettingsPane("assistants"); return; }
     const {caption,lyrics,seed}=$("form").elements;

@@ -292,6 +292,7 @@ acemusic remix 71e7e6b0 "Deep house, warm pads, four on the floor kick" --bpm 12
 - `--bpm` 设置新速度。旋律保持最接近原来的快慢：74 BPM 的歌改成 174 BPM 的 drum and bass 时，旋律按 87 演唱，而不是快一倍以上。时长随速度变化。
 - `--speed` 按倍数改变原曲速度，范围 0.5 到 2，不能与 `--bpm` 同用。`--speed 1.2` 表示快 20%。
 - `--melody-only` 去掉和弦，由模型自行选择，结果离原曲更远。
+- `--instrumental` 做出没有人声的版本，由乐器演奏原来的主旋律。
 - 描述会原样使用。请写明鼓、贝斯和主奏乐器，以及不要出现的东西。风格的效果取决于模型对它的熟悉程度。
 - `--lyrics-file` 为重混提供新歌词。上传的歌曲起初没有歌词，请在这里或用 `acemusic edit` 添加，否则重混不带歌词。
 - 没有乐谱的歌曲与翻唱一样需要 SheetSage2。重混需要 Flash。

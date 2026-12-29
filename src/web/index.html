@@ -183,6 +183,7 @@
             <div id="reference-remix" class="reference-remix" hidden>
               <label class="edit-slider" id="reference-speed-row"><span><span data-i18n="reference.tempo">速度</span><output id="reference-speed-text"></output></span><input id="reference-speed" type="range" min="50" max="150" step="5" value="100"></label>
               <label><span data-i18n="reference.keep">保留</span><select id="reference-chords"><option value="1" data-i18n="reference.keepAll">旋律和和弦</option><option value="0" data-i18n="reference.keepMelody">仅旋律</option></select></label>
+              <label class="switch" id="reference-quiet-row"><span data-i18n="reference.quiet">纯音乐，主旋律交给乐器</span><input id="reference-quiet" type="checkbox" role="switch"></label>
               <label class="switch"><span data-i18n="reference.exact">严格按我的描述生成</span><input id="reference-exact" type="checkbox" role="switch"></label>
             </div>
           </div>
@@ -190,12 +191,20 @@
             <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
               <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
               <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <details class="source-passage fold"><summary><span data-i18n="clips.passage">片段</span><output class="figures"></output></summary>
+              <canvas tabindex="0" role="slider" data-i18n-attr="aria-label:clips.passage"></canvas>
+              <div><button type="button" class="quiet glyph" data-i18n-attr="title:edit.listen;aria-label:edit.listen"></button><button type="button" class="quiet source-auto" data-i18n="clips.auto.again">改回自动选择</button></div>
+            </details>
             <label id="clip-words-row" hidden><span data-i18n="clips.words">片段中的歌词</span><textarea id="clip-words" dir="auto" rows="3"></textarea></label>
           </div>
           <div class="source" data-kind="style" hidden>
             <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
               <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
               <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <details class="source-passage fold"><summary><span data-i18n="clips.passage">片段</span><output class="figures"></output></summary>
+              <canvas tabindex="0" role="slider" data-i18n-attr="aria-label:clips.passage"></canvas>
+              <div><button type="button" class="quiet glyph" data-i18n-attr="title:edit.listen;aria-label:edit.listen"></button><button type="button" class="quiet source-auto" data-i18n="clips.auto.again">改回自动选择</button></div>
+            </details>
             <div id="clip-style-ways" class="switches">
               <label class="switch"><span data-i18n="clips.slot">放入参考位</span><input id="clip-style-slot" type="checkbox" role="switch" checked></label>
               <label class="switch"><span data-i18n="clips.turn">作为上一轮对话</span><input id="clip-style-turn" type="checkbox" role="switch"></label>

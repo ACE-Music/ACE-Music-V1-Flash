@@ -509,6 +509,10 @@ impl Client<'_> {
         if self.args.get_flag("melody-only") {
             request["score_chords"] = json!(false);
         }
+        let instrumental = self.args.get_flag("instrumental");
+        if instrumental {
+            request["score_instrumental"] = json!(true);
+        }
         self.ensure()?;
         if self.get("/api/info")?["model"]
             .as_str()
@@ -521,7 +525,9 @@ impl Client<'_> {
         request["score"] = score["abc"].clone();
         let seconds = score["seconds"].as_f64().unwrap_or(0.0);
         request["duration"] = json!((seconds * 100.0).round_ties_even() / 100.0);
-        request["lyrics"] = if lyrics.is_empty() {
+        request["lyrics"] = if instrumental {
+            json!("[Instrumental]")
+        } else if lyrics.is_empty() {
             self.get(&format!("/api/sessions/{source}"))?["options"]["lyrics"].clone()
         } else {
             json!(lyrics)

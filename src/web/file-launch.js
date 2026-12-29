@@ -50,6 +50,11 @@
       "आपने स्रोत फ़ाइल खोली है। अपनी लाइब्रेरी खोलने, कंप्यूटर का प्रदर्शन मापने और पूरी रिपोर्ट पढ़ने के लिए स्थानीय सेवा शुरू करें।",
       "स्थानीय प्रदर्शन रिपोर्ट खोलें",
       "यदि आपने कोई दूसरा पोर्ट चुना है, तो टर्मिनल में दिखाया गया पता खोलें।"
+    ],
+    tr: [
+      "Kaynak dosyayı açtın. Kütüphaneni açmak, performans testleri çalıştırmak ve raporların tamamını okumak için yerel servisi başlat.",
+      "Yerel performans profilini aç",
+      "Başka bir bağlantı noktası kullanıyorsan terminalde gösterilen adresi aç."
     ]
   };
   const preferences = navigator.languages || [navigator.language];

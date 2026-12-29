@@ -168,6 +168,65 @@ fn engine_in(root: &Path) -> Option<PathBuf> {
         .map(|(_, program)| program)
 }
 
+fn vulkan(name: &str) -> bool {
+    name.contains("ggml-vulkan")
+}
+
+/// Whether the engine reaches the graphics card through Vulkan.
+pub fn uses_vulkan() -> bool {
+    engine()
+        .and_then(|program| fs::read_dir(program.parent()?).ok())
+        .is_some_and(|files| {
+            files
+                .flatten()
+                .any(|file| file.file_name().to_str().is_some_and(vulkan))
+        })
+}
+
+/// The installed engine without its Vulkan library, for a graphics driver that crashes it. The
+/// driver is started even with `--device none`, as long as the library lies beside the program.
+pub fn engine_without_vulkan() -> Result<PathBuf> {
+    let program = engine().context("Install the writing model first")?;
+    without_vulkan(
+        program
+            .parent()
+            .context("The writing engine has no folder")?,
+    )
+}
+
+fn without_vulkan(folder: &Path) -> Result<PathBuf> {
+    let (root, name) = folder
+        .parent()
+        .zip(folder.file_name().and_then(|name| name.to_str()))
+        .context("The writing engine has no folder")?;
+    let target = root.join(format!("{name}-cpu"));
+    if target.join(EXECUTABLE).is_file() {
+        return Ok(target.join(EXECUTABLE));
+    }
+    let staging = root.join(format!(".{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir(&staging)?;
+    let result: Result<PathBuf> = (|| {
+        for file in fs::read_dir(folder)?.flatten() {
+            let name = file.file_name();
+            if name.to_str().is_some_and(vulkan) {
+                continue;
+            }
+            // The same files under a second name, where the disk can do that.
+            let to = staging.join(&name);
+            if fs::hard_link(file.path(), &to).is_err() {
+                fs::copy(file.path(), &to)?;
+            }
+        }
+        if target.exists() {
+            fs::remove_dir_all(&target)?;
+        }
+        fs::rename(&staging, &target)?;
+        Ok(target.join(EXECUTABLE))
+    })();
+    let _ = fs::remove_dir_all(&staging);
+    result.context("The writing engine could not be prepared for the processor")
+}
+
 fn archive() -> Result<&'static Archive> {
     let platform = format!("{}-{}", env::consts::OS, env::consts::ARCH);
     let archive = CATALOG.engine.get(&platform).with_context(|| {
@@ -288,7 +347,7 @@ pub fn check(ids: &[String]) -> Result<()> {
 }
 
 /// Whether the engine in use is the user's own.
-fn own_engine() -> bool {
+pub fn own_engine() -> bool {
     env::var_os(ENGINE_VARIABLE).is_some_and(|value| !value.is_empty())
 }
 
@@ -544,6 +603,40 @@ mod tests {
         fs::create_dir_all(&pinned).unwrap();
         fs::write(pinned.join(EXECUTABLE), "").unwrap();
         assert_eq!(engine_in(&root), Some(pinned.join(EXECUTABLE)));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_engine_for_a_broken_graphics_driver_has_everything_but_vulkan() {
+        let root = env::temp_dir().join(format!("acemusic-llama-{}", uuid::Uuid::new_v4()));
+        let folder = root.join(&CATALOG.pin);
+        fs::create_dir_all(&folder).unwrap();
+        for name in [
+            EXECUTABLE,
+            "ggml-vulkan.dll",
+            "libggml-vulkan.so",
+            "ggml-cpu.dll",
+        ] {
+            fs::write(folder.join(name), name).unwrap();
+        }
+        let program = without_vulkan(&folder).unwrap();
+        let names = |folder: &Path| {
+            let mut names: Vec<_> = fs::read_dir(folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            names(program.parent().unwrap()),
+            ["ggml-cpu.dll", EXECUTABLE]
+        );
+        assert_eq!(without_vulkan(&folder).unwrap(), program);
+        // The complete one stays the engine, and nothing else is left behind.
+        assert_eq!(names(&folder).len(), 4);
+        assert_eq!(names(&root).len(), 2);
+        assert_eq!(engine_in(&root), Some(folder.join(EXECUTABLE)));
         fs::remove_dir_all(root).unwrap();
     }
 

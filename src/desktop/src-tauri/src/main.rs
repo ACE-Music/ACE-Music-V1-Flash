@@ -486,6 +486,29 @@ async fn pick_folder(
         .map(|folder| folder.to_string_lossy().into_owned()))
 }
 
+/// Choose where the Python environment goes. Names the folder it is in from now on, and the one
+/// that still holds the earlier environment.
+#[tauri::command]
+async fn pick_runtime_folder(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<Option<serde_json::Value>, String> {
+    require_launcher(&window)?;
+    let Some(folder) = app
+        .dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|folder| folder.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    let before = acemusic::runtime::root();
+    let folder = acemusic::runtime::choose_root(&folder).map_err(|error| format!("{error:#}"))?;
+    let left =
+        (folder != before && acemusic::runtime::holds_environments(&before)).then_some(before);
+    Ok(Some(serde_json::json!({"folder": folder, "left": left})))
+}
+
 /// What a model download would fetch for this computer, and how much of it is missing.
 /// Async: the hub is asked over the network.
 #[tauri::command]
@@ -625,6 +648,7 @@ fn main() {
             news_seen,
             inspect_models,
             pick_folder,
+            pick_runtime_folder,
             apply_setup,
             models_offer,
             download_models,

@@ -647,13 +647,13 @@ test('a voice is separated and read before its clip is made', async () => {
   Object.assign(page, {
     reference: null, preparingClips: false, t: key => key, serverText: text => text,
     showGenerate() {}, wholeSongModel: () => false, formReady: () => true,
-    sourceClips, sourceNote(text) { note = text; },
+    sourceClips, sourceNote(text) { note = text; }, showSources() {},
     async api(path, data) {
       const route = path.slice(`/api/sessions/${song}/`.length);
       if (data !== undefined) posts.push([route, data]);
       if (route === 'reference' && data) {
         if (refuse) throw new Error('Give the words sung from 21 to 40 s');
-        clips[data.kind] = {};
+        clips[data.kind] = { start: data.start ?? 21, end: 40, ...(data.start === undefined ? {} : { chosen: true }) };
       }
       if (route === 'stems' && data) Object.assign(state, { status: 'complete', stems: [{ name: 'vocals' }] });
       if (route === 'stems/vocals/lyrics') Object.assign(state, { job: { status: 'complete' } });
@@ -679,6 +679,14 @@ test('a voice is separated and read before its clip is made', async () => {
   posts.length = 0;
   await page.clipOptions();
   assert.equal(posts.length, 0);
+  // Another passage is prepared once, and so is the service's own choice after it.
+  for (const [start, sent] of [[45, [45]], [45, []], [null, [undefined]], [null, []], [undefined, []]]) {
+    posts.length = 0;
+    sourceClips.style.start = start;
+    await page.clipOptions();
+    assert.deepEqual(posts.map(([route, data]) => [route, data.kind, data.start]), sent.map((at) => ['reference', 'style', at]));
+  }
+  assert.equal(sourceClips.style.made.start, 21);
 
   // Without a recognizer the words are asked for, then sent.
   sourceClips.style = null;

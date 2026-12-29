@@ -231,6 +231,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `score_speed` | 0.5 to 2 | Play `score` this many times faster, instead of `score_bpm`. `duration` changes with it in the same way. |
 | `score_bpm` | 30 to 300 | Play `score` at another tempo. The melody keeps the pace nearest to its own: the tempo given, half or double. `duration` is then the original song's length and changes with the tempo. |
 | `score_chords` | boolean | `false`: take the chord names out of `score`, so that the model chooses the chords |
+| `score_instrumental` | boolean | `true`: give the sung melody of `score` to an instrument and make the song without words, whatever `lyrics` holds |
 | `voice` | song ID | Flash only. Sing the song with the voice of this song, whose voice clip must exist (see [References](#post-apisessionsidreference)). Needs `lyrics` and `music`, refuses `score`, and turns `abc` on. |
 | `style` | song ID | Flash only. Follow the style of this song, whose style clip must exist |
 | `style_slot`, `style_turn` | boolean | Give the style clip in the prompt's reference slot (default `true`), in an earlier chat turn (default `false`), or both |

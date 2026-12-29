@@ -122,7 +122,10 @@ pub fn score_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, Str
         "svg" if text.starts_with("<?xml") || text.starts_with("<svg") => "svg",
         _ => return None,
     };
-    let title = fields.get("title").map(|title| title.as_ref()).unwrap_or("");
+    let title = fields
+        .get("title")
+        .map(|title| title.as_ref())
+        .unwrap_or("");
     Some((
         Source::Text(text.clone().into_owned()),
         suggested_name(title, "score", format),
