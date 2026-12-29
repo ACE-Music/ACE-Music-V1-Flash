@@ -350,6 +350,7 @@ export class Lanes {
   twice(event) {
     const node = event.target.closest(".piece"), {project} = this.state(), clip = node && clipOf(project, node.dataset.clip);
     if (clip && isCompound(clip.source)) { this.act.enter(clip.id); return; }
+    if (clip?.source.kind === "text") { this.act.write(clip.id); return; }
     if (!clip || trackOf(project, clip.track).kind !== "sound" || trackOf(project, clip.track).locked) return;
     const found = this.under(event, clip), at = this.timeAt(event.clientX) - clip.start;
     if (found?.what === "dot") this.act.change(setKeys(project, clip.id, (list) => list.filter(([time]) => time !== found.at), ["volume"]), true);

@@ -979,6 +979,14 @@ exec "$here/server.py" "$@"
             urllib.request.urlopen(ask(f"bytes={len(piece)}-"), timeout=5)
         with beyond.exception as reply:
             self.assertEqual(reply.code, 416)
+        # The page has read the file; it is noted as it says, without a browser of the service's own.
+        facts = dict(kind="video", name="Bridge.mp4", length=96000, width=640, height=360, sound=False)
+        noted = self.call(f"/api/projects/{key}/files", dict(file=name, **facts))
+        self.assertEqual(noted, dict(url=f"/api/projects/{key}/media?file={name}", **facts))
+        self.assertEqual(self.call(f"/api/projects/{key}/files")["files"], [noted])
+        self.assertEqual(self.call(f"/api/projects/{key}/files", dict(remove=noted["url"])), {"files": []})
+        with urllib.request.urlopen(ask("bytes=0-0"), timeout=5) as reply:
+            self.assertEqual(reply.status, 206, "a clip that is brought back still has its file")
 
         self.stop()
         self.start()

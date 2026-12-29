@@ -19,6 +19,7 @@ export const STYLES = {
 /** Words without spaces between them are cut by character. */
 const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 
+export const fontOf = (style, size) => `${style.italic ? "italic " : ""}${style.bold === undefined ? style.weight : style.bold ? 800 : 400} ${size}px ${FACES[style.face] || FACES.sans}`;
 export const styleOf = (clip) => ({...STYLES[clip.source.style] || STYLES.title, ...clip.source.look});
 /** How many of a line's words are sung `at` samples after the clip's start, or null for a text without times. */
 export function sung(clip, at) {
@@ -53,7 +54,7 @@ export function wrap(text, width, measure) {
 export function paintText(clip, at, width, height) {
   const style = styleOf(clip), size = style.size * Math.min(width, height), text = clip.source.text || " ";
   const page = Object.assign(document.createElement("canvas"), {width: 1, height: 1}), draw = page.getContext("2d");
-  const font = `${style.italic ? "italic " : ""}${style.bold === undefined ? style.weight : style.bold ? 800 : 400} ${size}px ${FACES[style.face] || FACES.sans}`;
+  const font = fontOf(style, size);
   // Letters stand apart by a part of their size.
   const apart = `${(style.spacing || 0) * size}px`;
   draw.font = font; draw.letterSpacing = apart;

@@ -23,7 +23,10 @@ import {Maker} from "/project-make.js";
 import {Captions} from "/project-captions.js";
 import {captionsWith} from "/project-hear.js";
 import {Record} from "/project-record.js";
+import {Bin} from "/project-bin.js";
+import {ACCEPTED, ENDINGS, KIND} from "/project-files.js";
 import {Pen} from "/project-pen.js";
+import {Typing} from "/project-type.js";
 import {Panel, icon} from "/project-panel.js";
 import {Mixer} from "/project-mixer.js";
 import {Studio} from "/project-studio.js";
@@ -34,10 +37,6 @@ const TOOLS = ["files", "songs", "text", "effects", "joins", "filters", "themes"
 const SWITCHES = {magnet: true, snap: true, linked: true, axis: true}, KEPT = "acemusic-project-switches";
 // The sizes of the areas that a person can drag: their least, their most, and as they are at first.
 const AREAS = {shelf: [260, 560, 340], facts: [230, 460, 284], deck: [180, 900, 0]}, PLACES = "acemusic-project-areas";
-const ENDINGS = {jpeg: "jpg", m4v: "mp4", oga: "ogg"};
-const KIND = {png: "image", jpg: "image", webp: "image", gif: "image", avif: "image", mp4: "video", webm: "video", mov: "video", mkv: "video", wav: "audio", mp3: "audio", m4a: "audio", aac: "audio", ogg: "audio", opus: "audio", flac: "audio"};
-export const ACCEPTED = Object.keys(KIND).map((ending) => `.${ending}`).join();
-
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 const get = async (path, body) => {
   const response = await fetch(path, body === undefined ? {} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}}).catch(() => { throw new Error(t("error.service_gone")); });
@@ -113,7 +112,9 @@ export class Editor {
     this.root.append(this.input);
     document.body.append(this.root);
     this.panel = new Panel(this);
-    this.canvas.onpointerdown = (event) => this.hold(event); this.dropper = new Dropper(this);
+    this.canvas.onpointerdown = (event) => this.hold(event); this.dropper = new Dropper(this); this.typing = new Typing(this);
+    // A text is changed where it stands.
+    this.stage.ondblclick = (event) => { const id = event.target === this.canvas && this.project && !this.dropper.on && this.pointed(event); if (id) this.typing.open(id); };
     // A try of something on the shelf ends with whatever is done next.
     this.root.addEventListener("pointerdown", (event) => { if (!event.target.closest(".project-shelf")) this.endTrial(); }, true);
     this.root.onkeydown = (event) => this.key(event);
@@ -238,16 +239,17 @@ export class Editor {
       this.scene = new Scene({project: () => this.project, host: () => this.host(), arrived: () => this.redraw(), failed: (error) => this.fail(error)});
       this.screen = new Screen(this.canvas, {files: this.files, scene: this.scene});
       this.crew = new Crew(this);
-      this.maker = new Maker(this);
+      this.maker = new Maker(this); this.pool = new Bin(this);
       this.studio = new Studio(this);
       this.lanes = new Lanes(this.time, {
         state: () => ({project: this.project, selected: this.selected, time: this.playback.time, loop: this.loop, snap: this.snap, magnet: this.magnet, linked: this.linked, axis: this.axis, mode: this.mode, join: this.join, playing: this.playback.playing || Boolean(this.shuttle), marks: (but) => this.scene.marks(but)}),
-        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), enter: (id) => this.enter(id), seek: (time) => this.seek(time), peek: (time) => this.peek(time), cut: (id, time) => this.split(time, id), join: (id, event) => this.selectJoin(id, event), copy: (ids, by, track) => this.copyTo(ids, by, track), corner: (node) => this.panel.corner(node), menu: (event, clip, track, key) => this.panel.context(event, clip, track, key, this.lanes.timeAt(event.clientX)), flag: (event, mark) => this.panel.flagMenu(event, mark), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track, cut) => this.drop(event, time, track, cut), mark: (node, clip) => this.maker.mark(node, clip)},
+        act: {change: (next, done) => done ? this.commit(next, t("project.note.move")) : this.preview(next), select: (ids) => this.select(ids), enter: (id) => this.enter(id), write: (id) => this.typing.open(id), seek: (time) => this.seek(time), peek: (time) => this.peek(time), cut: (id, time) => this.split(time, id), join: (id, event) => this.selectJoin(id, event), copy: (ids, by, track) => this.copyTo(ids, by, track), corner: (node) => this.panel.corner(node), menu: (event, clip, track, key) => this.panel.context(event, clip, track, key, this.lanes.timeAt(event.clientX)), flag: (event, mark) => this.panel.flagMenu(event, mark), loop: (range) => this.setLoop(range), head: (track, node) => this.panel.head(track, node), drop: (event, time, track, cut) => this.drop(event, time, track, cut), mark: (node, clip) => this.maker.mark(node, clip)},
         label: (clip) => this.label(clip), shape: (source, again) => this.sounds.shape(source, again), strip: (clip, draw, room) => this.strip(clip, draw, room),
       });
       this.history = new History(); this.selected = new Set(); this.join = null; this.track = null; this.loop = null; this.mode = "select";
       this.whole = this.project = this.kept = project; this.path = [];
       this.show(true);
+      if (this.panel.tab !== "files") this.pool.load();
       this.lanes.fit();
       this.say("");
       history.replaceState(null, "", `#project=${id}`);
@@ -423,10 +425,16 @@ export class Editor {
     this.hear(); this.trail();
     if (this.lower === "mixer") this.mixer.draw();
     this.panel.facts(); if (first) this.panel.shelf();
-    this.guide.hidden = project.clips.length > 0;
     this.arrange();
-    this.bar(); this.lanes.draw(); this.redraw(first);
+    this.bar(); this.lanes.draw(); this.redraw(first); this.begin(); this.pool.draw();
     if (this.fresh) { const id = this.fresh; this.fresh = null; setTimeout(() => this.lanes?.rows.get(id)?.row.scrollIntoView({block: "nearest"}), 60); }
+  }
+
+  /** While there is nothing on the timeline, say how to begin. */
+  begin() {
+    const empty = !this.project.clips.length, body = this.lanes.rows.get(mainOf(this.project).id)?.body;
+    this.guide.hidden = !empty || !this.pool.empty;
+    if (body) { if (empty) body.dataset.hint = t("project.timeline.empty"); else delete body.dataset.hint; }
   }
 
   bar() {
@@ -463,7 +471,7 @@ export class Editor {
   }
 
   redraw(size = false) { if (!this.project) return; if (size) this.fitCanvas(); this.stale = true; }
-  paint() { this.screen.draw(this.dropper.shown || this.project, this.glance ?? this.playback.time); this.outline(); }
+  paint() { this.screen.draw(this.dropper.shown || this.project, this.glance ?? this.playback.time); this.outline(); this.typing.place(); }
   /** Show another time than that of the playhead, which stays where it is; null shows its own again. */
   peek(time) { if (this.trial || (this.glance ?? null) === time) return; this.glance = time; this.redraw(); }
 
@@ -542,7 +550,7 @@ export class Editor {
     await image.decode().catch(() => {});
     return [3, 12].map((at) => { const [page, draw] = sheet(), wide = image.naturalWidth / 8, high = image.naturalHeight / 6; if (wide) draw.drawImage(image, at % 8 * wide, Math.floor(at / 8) * high, wide, high, 0, 0, 192, 108); return page; });
   }
-  endTrial() { if (!this.trial) return; this.trial.playback.close(); this.trial = null; this.panel.tried(); this.guide.hidden = this.project.clips.length > 0; this.redraw(); }
+  endTrial() { if (!this.trial) return; this.trial.playback.close(); this.trial = null; this.panel.tried(); this.begin(); this.redraw(); }
 
   fitCanvas() {
     const {clientWidth, clientHeight} = this.stage, {width, height} = this.project, edge = this.root.classList.contains("full") ? 0 : 1, scale = Math.min((clientWidth - 40 * edge) / width, (clientHeight - 24 * edge) / height);
@@ -865,44 +873,37 @@ export class Editor {
     this.commit(next, t("project.lyrics"));
   }
 
-  async addFiles(files, options = {}) {
-    let time = options.start ?? this.playback.time;
-    for (const file of files) {
-      const last = file.name.toLowerCase().split(".").pop(), ending = ENDINGS[last] || last, kind = KIND[ending];
-      if (!kind) { this.say(t("project.file.unknown", {name: file.name})); continue; }
-      try {
-        const address = await this.upload(file, ending), clip = await this.addMedia({url: address, kind, name: file.name}, {...options, start: time});
-        time = endOf(clip);
-        this.say("");
-      } catch (error) { this.fail(error); }
-    }
-    this.panel.shelf();
-  }
+  /** Files that were chosen or dropped wait on the shelf; on a phone there is no shelf to drag from, so they go to the playhead. */
+  addFiles(files, where = null) { return this.pool.bring(files, where || (matchMedia("(max-width:820px)").matches ? {} : null)); }
 
   mediaName(ending) { return `${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}.${ending}`; }
   poster(address) { return async (query, body) => { const response = await fetch(`${address}&${query}`, {method: "POST", body}); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText); }; }
   /** Send a file to the project. Gives its address. */
-  async upload(file, ending) {
+  async upload(file, ending, tell = (percent) => this.say(t("project.file.adding", {name: file.name, percent}), true)) {
     const address = `/api/projects/${this.id}/media?file=${this.mediaName(ending)}`, post = this.poster(address);
     try {
-      for (let at = 0; at < file.size; at += PIECE) { this.say(t("project.file.adding", {name: file.name, percent: Math.round(at / file.size * 100)}), true); await post(`at=${at}`, file.slice(at, at + PIECE)); }
+      for (let at = 0; at < file.size; at += PIECE) { tell(Math.round(at / file.size * 100)); await post(`at=${at}`, file.slice(at, at + PIECE)); }
       await post(`finish=${file.size}`);
       return address;
     } catch (error) { post("cancel=1").catch(() => {}); throw error; }
   }
 
-  /** Put a file on the timeline; a video plays its own sound. */
-  async addMedia({url, kind, name, length, width, height, sound, group, made}, {start = this.playback.time, track = this.track} = {}) {
-    const known = {...group && {group}, ...made && {made}};
-    if (kind === "image") return this.add({kind, url, name, ...known}, {start, track});
-    let facts = {width, height, sound};
-    if (!length || kind === "video" && (!width || sound === undefined)) { facts = await this.files.video(url).catch(() => ({})); length ||= Math.round((facts.seconds || 0) * RATE); }
-    if (!length) throw new Error(t("visuals.media.unreadable"));
-    if (kind === "audio" || !facts.width) return this.add({kind: "audio", url, name, length, ...known}, {start, track});
-    const {project: next, clip} = this.put({kind, url, name, length, width: facts.width, height: facts.height, ...facts.sound === false && {sound: false}, ...known}, {start, track, ...facts.sound && {own: true}});
-    this.selected = new Set([clip.id]);
+  /** Put files on the timeline, pictures after pictures and sounds after sounds; a video plays its own sound. */
+  async addMedia(files, {start = this.playback.time, track = this.track} = {}) {
+    const known = [], {id} = this, made = new Set(), at = {};
+    for (const file of files) known.push(await this.pool.facts(file));
+    if (this.id !== id || !this.project) return;
+    const now = this.project;
+    let next = now;
+    try {
+      for (const {kind, url, name, length, width, height, sound, group, made: how} of known) {
+        const row = SOURCES[kind].track, video = kind === "video", source = {kind, url, name, ...kind !== "image" && {length}, ...video && {width, height, ...sound === false && {sound}}, ...group && {group}, ...how && {made: how}};
+        const {project, clip} = this.put(source, {start: at[row] ?? start, track, ...video && sound !== false && {own: true}});
+        next = this.project = project; at[row] = endOf(clip); made.add(clip.id);
+      }
+    } finally { this.project = now; }
+    this.selected = made; this.join = null;
     this.commit(next, t("project.note.add"));
-    return clip;
   }
 
   drop(event, start, track, cut) {
@@ -1069,10 +1070,12 @@ export class Editor {
     addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
   }
 
+  /** What of the picture is under the pointer. */
+  pointed(event) { const box = this.canvas.getBoundingClientRect(); return this.screen.hit((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height); }
   hold(event) {
     if (!this.project || event.button) return;
     if (this.dropper.on) { this.dropper.take(event); return; }
-    const box = this.canvas.getBoundingClientRect(), id = this.screen.hit((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+    const box = this.canvas.getBoundingClientRect(), id = this.pointed(event);
     this.root.focus({preventScroll: true});
     if (!id) { this.select(new Set()); return; }
     if (!this.selected.has(id)) this.select(new Set([id]));

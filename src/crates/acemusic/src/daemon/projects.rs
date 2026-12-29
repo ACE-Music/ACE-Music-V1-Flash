@@ -433,8 +433,17 @@ pub(super) fn files(folder: &Path) -> Value {
 }
 
 /// Note what a sent file is, so that a change can name it. Its length and size are read by the
-/// stage when the writer does not know them.
+/// stage when the writer does not know them. `remove` takes one off the list again; what was made
+/// of it can still be brought back by an undo, so the file itself stays as long as the project.
 fn add_file(folder: &Path, id: &str, data: &Value) -> Result<Value> {
+    if let Some(url) = data["remove"].as_str() {
+        let _writing = WRITING.lock().unwrap();
+        let mut list = files(folder);
+        let known = list.as_array_mut().context("The files cannot be read")?;
+        known.retain(|other| other["url"] != url);
+        store::write_json(&folder.join(FILES), &list)?;
+        return Ok(json!({"files": list}));
+    }
     let file = data["file"].as_str().context("Name the file")?;
     let kind = visuals::media_kind(file).context("Choose a picture, a video or a sound")?;
     ensure!(
@@ -444,7 +453,24 @@ fn add_file(folder: &Path, id: &str, data: &Value) -> Result<Value> {
     let url = format!("/api/projects/{id}/media?file={file}");
     let mut entry =
         json!({"kind": kind, "url": url, "name": data["name"].as_str().unwrap_or(file)});
-    if kind != "image" {
+    let known = data["length"].as_u64().filter(|length| *length >= SHORTEST);
+    if let Some(length) = known.filter(|_| kind != "image") {
+        entry["length"] = json!(length);
+        let size = |name: &str| {
+            data[name]
+                .as_u64()
+                .filter(|size| (1..=65536).contains(size))
+        };
+        if let (true, Some(width), Some(height)) =
+            (data["kind"] != "audio", size("width"), size("height"))
+        {
+            entry["width"] = json!(width);
+            entry["height"] = json!(height);
+            entry["sound"] = json!(data["sound"] != false);
+        } else {
+            entry["kind"] = json!("audio");
+        }
+    } else if kind != "image" {
         let facts = stage::probe(&url)?;
         let length = facts["seconds"].as_f64().unwrap_or(0.0) * 48000.0;
         ensure!(length >= SHORTEST as f64, "This file cannot be played");

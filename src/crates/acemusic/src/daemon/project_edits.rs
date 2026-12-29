@@ -1377,7 +1377,10 @@ impl Desk<'_> {
     }
     fn tune(&mut self, id: &str, op: &Value) -> Result<()> {
         self.order(id, op)?;
-        let sound = self.track(id)["kind"] == "sound";
+        let (sound, picture) = (
+            self.track(id)["kind"] == "sound",
+            self.track(id)["kind"] == "picture",
+        );
         let mut track = self.track(id).clone();
         for (name, value) in op.as_object().unwrap() {
             let range = match (name.as_str(), sound) {
@@ -1387,7 +1390,12 @@ impl Desk<'_> {
                     track["name"] = json!(text.chars().take(40).collect::<String>());
                     continue;
                 }
-                ("mute" | "solo", true) | ("hidden", false) => {
+                // On a track of pictures it is the sound of its videos.
+                ("mute", _) if sound || picture => {
+                    track[name] = json!(value == true);
+                    continue;
+                }
+                ("solo", true) | ("hidden", false) => {
                     track[name] = json!(value == true);
                     continue;
                 }
@@ -2465,14 +2473,15 @@ mod tests {
         assert!(set(json!({"keys": {"mask": [[0, {"shape": "box"}]]}})).is_err());
         let clip = set(json!({"mask": null})).unwrap();
         assert!(clip["mask"].is_null() && clip["keys"]["mask"].is_null());
-        // A sound has no colors.
-        assert!(
-            !project["clips"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|clip| clip.get("keys") == Some(&Value::Null))
-        );
+        // The sound of the videos of a track is switched off with it.
+        let tracks = project["tracks"].as_array().unwrap();
+        let at = tracks
+            .iter()
+            .position(|track| track["kind"] == "picture")
+            .unwrap();
+        let op = json!([{"op": "track", "track": tracks[at]["id"], "mute": true}]);
+        run(&mut project, &op, &resolve).unwrap();
+        assert_eq!(project["tracks"][at]["mute"], true);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 112] = [
+const STATIC_PATHS: [&str; 116] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -27,6 +27,10 @@ const STATIC_PATHS: [&str; 112] = [
     "/project-joins.js",
     "/project-pace.js",
     "/project-pen.js",
+    "/project-lines.js",
+    "/project-bin.js",
+    "/project-files.js",
+    "/project-type.js",
     "/project-color.js",
     "/project-adjust.js",
     "/project-compound.js",
@@ -318,6 +322,22 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/project-pen.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-pen.js"),
+        ),
+        "/project-lines.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-lines.js"),
+        ),
+        "/project-bin.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-bin.js"),
+        ),
+        "/project-files.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-files.js"),
+        ),
+        "/project-type.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/project-type.js"),
         ),
         "/project-compound.js" => (
             "text/javascript; charset=utf-8",

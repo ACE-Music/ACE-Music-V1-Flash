@@ -491,7 +491,7 @@ export class Screen {
     gl.uniform1i(to.uPicture, 0); gl.uniform1i(to.uBelow, 1); gl.uniform1i(to.uBlend, blend); gl.uniform1i(to.uSoft, Boolean(this.page));
     const still = boxOf(clip, at, source.width, source.height, frame);
     const box = {...still, x: still.x + move.x * frame.width, y: still.y + move.y * frame.height, width: still.width * move.scale, height: still.height * move.scale, angle: still.angle + move.angle};
-    this.boxes.push({id: clip.id, ...box});
+    this.boxes.push({id: clip.id, ...box, ...clip.source.kind === "text" && {own: source.width}});
     setMask(gl, to, maskAt(clip, at), box);
     setChroma(gl, to, clip.chroma);
     gl.uniform1f(to.uRatio, box.width / Math.max(1, box.height));

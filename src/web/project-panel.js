@@ -6,6 +6,7 @@ import {chromaFacts, colorFacts} from "/project-adjust.js";
 import {ADJUSTED, FILTERS} from "/project-color.js";
 import {everyClip, isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
+import {lineFacts} from "/project-lines.js";
 import {JOINS, JoinShow} from "/project-joins.js";
 import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
 import {paceFacts} from "/project-pace.js";
@@ -73,7 +74,11 @@ export class Panel {
   shelf() {
     const {shelf} = this.editor, tabs = el("div", {className: "project-tabs", role: "tablist"}), body = this.body = el("div", {className: "project-list"});
     for (const name of TABS) tabs.append(el("button", {type: "button", role: "tab", ariaSelected: name === this.tab, innerHTML: icon(name), onclick: () => this.show(name)}, el("span", {textContent: t(`project.tab.${name}`)})));
+    const at = shelf.firstChild?.scrollLeft || 0;
     shelf.replaceChildren(tabs, body);
+    // Where the names are longer than the shelf is wide, the last ones fade out and the row can be moved.
+    const edge = tabs.onscroll = () => tabs.toggleAttribute("data-more", tabs.scrollWidth - tabs.clientWidth - Math.abs(tabs.scrollLeft) > 12);
+    tabs.scrollLeft = at; tabs.querySelector("[aria-selected=true]").scrollIntoView({block: "nearest", inline: "nearest"}); edge();
     this[`${this.tab}Tab`](body);
   }
 
@@ -82,7 +87,7 @@ export class Panel {
   /** A small picture of a source: the frame of a video moves while the pointer is on it. */
   small(source) {
     if (source.kind === "image") return el("img", {src: source.url, alt: "", loading: "lazy"});
-    if (source.kind !== "video") return el("i", {className: "swatch", style: `--hue:${hueOf({source})}`});
+    if (source.kind !== "video") return el("i", {className: "swatch", style: `--hue:${hueOf({source})}`, innerHTML: source.kind === "audio" ? icon("songs") : ""});
     const video = el("video", {src: `${source.url}#t=0.1`, muted: true, loop: true, playsInline: true, preload: "metadata", tabIndex: -1});
     video.onpointerenter = () => { video.play().catch(() => {}); };
     video.onpointerleave = () => { video.pause(); video.currentTime = 0.1; };
@@ -126,7 +131,8 @@ export class Panel {
       if (source.kind === "join") editor.addJoin(source.id);
       else if (source.kind === "filter") editor.addFilter(source.id, options);
       else if (source.kind === "song") await editor.addSong(source.song, options);
-      else if (source.kind === "file") await editor.addMedia(source.file, options);
+      else if (source.kind === "file") await editor.addMedia([source.file], options);
+      else if (source.kind === "files") await editor.addMedia(source.files, options);
       else if (source.kind === "text") editor.add({kind: "text", text: t("project.text.new"), style: source.style}, {...source.style === "title" ? {} : {y: 0.34}, ...options});
       else editor.add(source, options);
       editor.sheet(null);
@@ -152,21 +158,7 @@ export class Panel {
     await load();
   }
 
-  async filesTab(body) {
-    const {editor} = this, seen = new Map(), list = el("div", {className: "project-items"});
-    const show = () => {
-      list.replaceChildren(...[...seen.values()].reverse().map((source) => this.item({title: source.name || t(`project.kind.${source.kind}`), detail: source.length ? clock(source.length, 0) : t(`project.kind.${source.kind}`), source: {kind: "file", file: source}, className: "with-cover",
-        picture: this.small(source)})));
-    };
-    // Of a video that plays backwards, the file it was made from.
-    for (const source of everyClip(editor.whole).map(({source}) => source.forward?.source || source)) if (source.url?.includes("/media?file=") && !(seen.get(source.url)?.kind === "video")) seen.set(source.url, source);
-    body.append(el("button", {type: "button", className: "project-add", textContent: t("project.files.add"), onclick: () => editor.input.click()}), el("p", {className: "hint", textContent: t("project.files.hint")}), list);
-    show();
-    // Also what agents have brought, and earlier tries, that lie on no track.
-    const {files} = await editor.maker.ask("files").catch(() => ({files: []}));
-    for (const file of files) if (file.url) seen.set(file.url, file);
-    show();
-  }
+  filesTab(body) { this.editor.pool.tab(body); }
 
   textTab(body) {
     const grid = el("div", {className: "project-grid two"});
@@ -405,7 +397,8 @@ export class Panel {
     out.push(...this.placeFacts(clip, still), still ? null : chromaFacts(this, clip),
     this.maskFacts(clip),
     kind === "text" ? null : this.more("crop", t("project.crop"), crop.some(Boolean), ...sides.map((side, i) => this.slider(t(`project.crop.${side}`), crop[i], {max: 0.45, step: 0.005, reset: 0, shown: part, on: (value) => editor.change({crop: (clipOf(editor.project, clip.id).crop || [0, 0, 0, 0]).with(i, value)}, `crop${i}`)}))), eased);
-    if (kind === "text") return this.pages(title, {text: [...first, ...out], motion: this.motions(clip), aloud: [this.group(t("project.page.aloud"), el("div", {className: "project-row"}, aloud()))]});
+    // Captions and lyrics are many lines that are read as one text.
+    if (kind === "text") return this.pages(title, {...(clip.source.caption || clip.source.words) && {lines: lineFacts(this, clip)}, text: [...first, ...out], motion: this.motions(clip), aloud: [this.group(t("project.page.aloud"), el("div", {className: "project-row"}, aloud()))]});
     const audible = bringsSound(clip.source) && clip.source.sound !== false;
     return this.pages(title, {picture: [...first, ...out], sound: audible ? clip.own ? [this.group(t("project.sound"), loud(), ...fades(["soundIn", "soundOut"])), el("div", {className: "project-row"}, this.act(t("project.sound.split"), () => editor.sound()))] : [el("div", {className: "project-row"}, this.act(t("project.sound.back"), () => editor.sound()))] : [], speed: kind === "video" ? pace() : [], motion: this.motions(clip), adjust: colorFacts(this, clip)});
   }
@@ -663,7 +656,11 @@ export class Panel {
       level.ondblclick = () => { if (was !== 1) editor.setTrack(track.id, {volume: 1}); };
       node.append(el("div", {className: "tl-level"}, level, meter));
       this.heads.set(track.id, meter);
-    } else node.append(press(t("project.hide"), track.hidden, () => editor.setTrack(track.id, {hidden: !track.hidden}), {innerHTML: icon(track.hidden ? "closed" : "eye"), className: "tl-key"}));
+    } else {
+      // A track of videos plays their sound.
+      if (track.kind === "picture") node.append(press(t("project.mute"), Boolean(track.mute), () => editor.setTrack(track.id, {mute: !track.mute}), {textContent: "M", className: "tl-key"}));
+      node.append(press(t("project.hide"), track.hidden, () => editor.setTrack(track.id, {hidden: !track.hidden}), {innerHTML: icon(track.hidden ? "closed" : "eye"), className: "tl-key"}));
+    }
     node.append(press(t("project.lock"), track.locked, () => editor.setTrack(track.id, {locked: !track.locked}), {innerHTML: icon("lock"), className: "tl-key lock"}));
   }
 
