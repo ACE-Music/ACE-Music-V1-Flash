@@ -85,6 +85,14 @@ test('one idea becomes a song, and the advanced form shows it unless it holds wo
   assert.deepEqual([fields.caption.value, fields.lyrics.value], ['Rock.', 'My own']);
 });
 
+test('writing says when it waits for the music models', async () => {
+  const { page, self } = writer({ answers: [{ state: 'waiting', revision: 1 }, { state: 'writing', revision: 2 }, said('Folk.')] });
+  const told = [], note = page.$('caption-note');
+  Object.defineProperty(note, 'textContent', { set: (text) => { if (told.at(-1) !== text) told.push(text); }, get: () => told.at(-1) });
+  assert.equal(await self.write('caption', { text: 'snow' }), 'Folk.');
+  assert.deepEqual(told, ['words.writing', 'helper.waiting', 'words.writing', '']);
+});
+
 test('an instrumental needs no model, and a cover keeps the words of its song', async () => {
   const quiet = writer({ chosen: null, quiet: true });
   quiet.page.$('idea').value = 'rain on a roof';

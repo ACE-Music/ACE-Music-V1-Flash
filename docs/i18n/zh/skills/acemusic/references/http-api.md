@@ -24,7 +24,7 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
+| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、推荐配置没能启动、改用更小配置时的 `smaller`（`cause`、`kind`、`steps`）、`failed` 时的 `failure`（`cause`、`kind`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
 | `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：用于区分本服务与占用同一端口的其他程序 |
 | `GET /api/startup` | `models`（按名称、路径和后端记录的最新加载状态）、`models_root`、`warmup`（各组件工作进程的累计耗时，单位为秒，以及状态）、`hardware`（设备、平台，以及 GPU 的内存类型、总字节数和可用字节数；字段为 null 表示数据不可用；Apple 可用内存为启动时采样得到的估计值）、`readiness`、`seconds`（上报的加载和预热时长；就绪后为最终值）。模型状态包含 `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`），完成时包含实测耗时 `seconds`，失败时包含 `error`。空列表表示尚未收到加载测量数据。 |
 | `GET /api/service/config` | 只读的启动选项（值为字符串）、解析后的模型和音频目录，以及可用的运行时后端、设备和精度。复用服务时，用于核对显式指定的 `service start` 选项；响应中未提供的值无法确认。 |
@@ -33,6 +33,7 @@
 | `GET /api/settings` | `models`、`audio`：当前使用的文件夹 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 保存文件夹设置，并使用这些文件夹重启服务（202）。`launch` 为可选项，省略时保留已保存的启动配置：`{"mode": "auto"}` 使用为 GPU 选择的配置；`{"mode": "manual", ...}` 可包含 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意选项。未知字段或错误类型会被拒绝。`GET /api/launch` 返回推荐配置和实际应用的配置。 |
 | `GET /api/launch` | 检测到的硬件、为它推荐的配置，以及本次启动实际应用的配置 |
+| `POST /api/launch` `{"recommended": true}` | 服务改用了更小的配置或启动失败后，按推荐配置重新启动（202） |
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
 | `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
 | `GET /api/downloads`、`POST /api/downloads` `{"source": NAME}` | 下载源：`auto`、`official` 或 `mirror` |

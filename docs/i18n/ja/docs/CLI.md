@@ -562,7 +562,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `acemusic: command not found` | インストール先のディレクトリ（デフォルトは `~/.local/bin`）が `PATH` に含まれていません。このディレクトリを追加するか、フルパスでプログラムを実行してください。 |
 | `ps` でサービスが起動していないと表示されます。 | 最初の曲を作る前なら正常です。`acemusic service start` で起動できます。 |
 | 状態が `warming` のままです。 | モデルを読み込んでいます。進まない場合は `~/.config/acemusic/service.log` を確認してください。 |
-| 状態が `failed` です。 | `service.log` と、曲の保存フォルダーの `logs/` にあるログを確認し、原因を解消してから再起動してください。 |
+| 状態が `failed` です。 | `acemusic ps --json` の `failure` に原因が出ます。より軽い設定はすでに試されています。原因を解消してから起動し直してください。詳しくは `service.log` と、曲の保存フォルダーの `logs/` にあるログを確認します。 |
 | モデルが見つかりません。 | `acemusic download` を実行するか、手元のフォルダーを `acemusic service start --models DIR` で指定してください。 |
 | メモリ不足でプロセスが強制終了されました。 | モデルを保持しているほかのサービスを終了するか、より低い精度を選ぶか、`--staged` を付けて起動してください。 |
 | `score` または `--cover` で SheetSage2 が必要だと表示されます。 | [COVER.md](COVER.md) の手順でセットアップし、`acemusic sheetsage2` で確認してください。 |

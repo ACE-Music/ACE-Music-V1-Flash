@@ -46,7 +46,7 @@ struct Talk {
     /// What the user sees: `{"role": "user" | "assistant", "text"}` and the steps between.
     shown: Vec<Value>,
     draft: String,
-    /// `thinking`, `writing`, `working` or `asking`; nothing while it is the user's turn.
+    /// `waiting`, `thinking`, `writing`, `working` or `asking`; nothing while it is the user's turn.
     state: &'static str,
     /// What a tool that takes long says about itself.
     progress: String,
@@ -407,16 +407,28 @@ impl Turn {
     }
 
     fn ask(&self, messages: &[Message], tools: &[Value], think: bool) -> Result<Message> {
-        self.tell(|talk| talk.state = "thinking");
+        let own = self.model.server == language::OWN;
         let mut thought = 0;
+        // The music models take their memory while they warm up. What is left is known after that.
+        while (own || self.model.here()) && self.app.warming() && !self.stopped() {
+            self.tell(|talk| talk.state = "waiting");
+            thread::sleep(Duration::from_millis(200));
+        }
+        self.tell(|talk| talk.state = "thinking");
         let mut model = self.model.clone();
+        let taken = || self.app.card_taken();
         // Kept loaded until the reply is there.
-        let _using = if model.server == language::OWN {
+        let using = if own {
             let root = models_root(&self.app)?;
-            let using = self.app.writer.ready(&model.id, &root, || self.stopped())?;
+            let using = self
+                .app
+                .writer
+                .ready(&model.id, &root, taken, || self.stopped())?;
             model.server.clone_from(&using.address);
             Some(using)
         } else {
+            model.aside = model.here() && taken();
+            self.app.guest.came(&model);
             None
         };
         let said = language::reply(&model, messages, tools, think, |piece| {
@@ -428,7 +440,13 @@ impl Turn {
                 Piece::Thought(text) => thought += text.len(),
             }
             !self.stopped() && thought < THOUGHT
-        })?;
+        });
+        if using.is_some_and(|using| using.taken()) && !self.stopped() {
+            // A song could not wait any longer. The reply begins again beside it.
+            self.tell(|talk| talk.draft.clear());
+            return self.ask(messages, tools, think);
+        }
+        let said = said?;
         let nothing = said.calls.is_empty() && said.text.trim().is_empty();
         if think && nothing && !self.stopped() {
             // Small models can think in circles. Without thinking they come to the point.
@@ -660,8 +678,7 @@ impl Turn {
             name,
             "make_song" | "draw_artwork" | "make_for_project" | "caption_project"
         ) {
-            language::unload(&self.model);
-            self.app.writer.make_way();
+            self.app.writers_gone();
         }
         // The library keeps songs and pictures; only films are files the user asked for.
         let passing = matches!(name, "make_song" | "draw_artwork").then(|| {

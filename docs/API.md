@@ -120,6 +120,8 @@ What the service has loaded and what it is doing.
 | Field | Meaning |
 | --- | --- |
 | `readiness` | `warming` while the models load, `ready`, `failed`, or `cold` when the service was started for a profile and has not loaded the models yet |
+| `failure` | Only while `readiness` is `failed`: `cause`, the line of the log that says why, and `kind`: `graphics` (graphics memory), `memory`, `crash` (the graphics driver) or `other` |
+| `smaller` | Only when the recommended configuration did not start here: its `cause` and `kind`, the `steps` that were given up (`no_drafter`, `staged`, `precision`), and `retrying` while the models are being started again |
 | `busy` | A song is being generated |
 | `current`, `running` | ID of the first song being generated, and the IDs of all of them |
 | `queued` | IDs of the songs waiting |
@@ -150,6 +152,10 @@ After a failed model switch, the restored service includes `model_restored: true
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+`{"recommended": true}` starts the service again with the recommended configuration after it had to use less, or after a failed start (202, `{"restarting": true}`).
 
 ### `GET /api/logs`
 

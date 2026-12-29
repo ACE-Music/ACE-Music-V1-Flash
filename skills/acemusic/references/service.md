@@ -105,6 +105,8 @@ With multiple NVIDIA cards, the planned card is listed first, keeping its origin
 
 The precision is looked up in the models directory: `lm` (BF16), `lm-int8`, `lm-int4`, `lm-fp8`, `lm-mxfp8`. When the chosen one is not installed the nearest one that needs no more memory is loaded, then `lm`, and the log says so. FP8 and MXFP8 are chosen from the GPU's name; nothing yet checks that the installed vLLM runs them. Run `acemusic setup --with-drafter` to prepare the optional vLLM drafter. Use `--models DIR` to select an existing installation. If either the LM or drafter is missing, setup fetches the needed checkpoints through the model downloader. Use `acemusic download` for the audio models on a fresh machine. Once the Python environment and both source checkpoints are present, setup can prepare the cache offline. The next automatic service start uses it with the matching LM. An explicit `--drafter PATH` overrides the cache.
 
+When a start fails for lack of memory or in the graphics driver, the service begins again by itself: without the drafter, then staged with the memory switches of a 6 GB card, then with a lighter language model that is installed. `readiness` stays `warming` meanwhile, and `service start` waits and prints the cause. What worked is used at the next start until the driver, the options, the saved choices or the version change, or more graphics memory is free. `GET /api/info` reports it as `smaller`; `POST /api/launch` `{"recommended": true}` tries the recommended configuration again.
+
 On Apple silicon only streamed or staged is chosen, from the chip's name. The width comes from `--bits` or the precision switch on the page. MLX loads `lm-mlx-4bit` or `lm-mlx-8bit` for that width when it is installed (written by `src/tools/quantize_lm_mlx.py`), and otherwise quantizes `lm` as it loads it; a `--target` is loaded as it is. The memory switches belong to the NVIDIA runtime.
 
 | Chip | Generation | Known from |
@@ -179,7 +181,7 @@ Directory precedence is explicit `service start` / `serve` arguments, saved sett
 | `ps` reports `running: false` | No service answered; this can be normal before the first request |
 | `readiness: warming` | Wait for that service; inspect its log if loading stops progressing |
 | Service exited before starting | Read `service.log`; check dependency imports, model paths and whether the port is occupied |
-| `readiness: failed` | Read service and worker logs before retrying; record the underlying error |
+| `readiness: failed` | Read `failure.cause` in `acemusic ps --json`; smaller configurations were already tried. Then read service and worker logs before retrying |
 | Worker was killed / memory exhausted | Check other resident services; stop unneeded owned services, reduce LM precision, or consider staged mode |
 | Different result with the same seed | Record model weights, backend, precision, sampling and concurrency; a seed alone does not guarantee identical audio |
 | SheetSage2 unavailable | `acemusic sheetsage2` checks setup; transcription has its own environment and memory needs |

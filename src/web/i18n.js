@@ -526,6 +526,7 @@ const TEXT = {
     "helper.say": "想做什么？",
     "helper.send": "发送",
     "helper.thinking": "正在思考…",
+    "helper.waiting": "音乐模型加载完就开始写…",
     "helper.model": "语言模型",
     "helper.model.about": "写词、写描述，也用来操作剪辑",
     "helper.pay": "这一步在线生成，会从你的账户扣费。继续吗？",
@@ -1354,6 +1355,12 @@ const TEXT = {
     "model.tip.window": "音频窗口：{n} 帧（{seconds} 秒）。语言模型边写，DiT 边按这个长度分窗渲染歌曲。",
     "model.warming.note": "正在预热语言模型、DiT 和解码器，完成后即可开始生成。",
     "model.failed.note": "模型预热失败。请查看服务日志后重启。",
+    "model.failed.graphics": "显存不够，模型加载不了。请关掉其他占用显存的程序再试，或换一个小一些的模型。",
+    "model.failed.memory": "内存不够，模型加载不了。请关掉其他程序再试，或换一个小一些的模型。",
+    "model.failed.cause": "原因：{cause}",
+    "model.trying": "模型没能启动，正在用占用更少的设置重试。",
+    "model.smaller": "推荐的设置在这台电脑上没能启动，正在用占用更少的设置，写歌可能慢一些。",
+    "model.smaller.retry": "再试一次推荐的设置",
     "model.restored": "模型加载失败，已恢复上次的选择。",
     "model.failed.log": "服务日志：{path}",
     "model.retry.note": "暂时未连到模型服务，正在重试…",
@@ -2417,6 +2424,7 @@ const TEXT = {
     "helper.say": "What would you like to do?",
     "helper.send": "Send",
     "helper.thinking": "Thinking…",
+    "helper.waiting": "Starts when the music models are loaded…",
     "helper.model": "Language model",
     "helper.model.about": "Writes lyrics and descriptions and works in the editor",
     "helper.pay": "This is made online and charged to your account. Go on?",
@@ -3245,6 +3253,12 @@ const TEXT = {
     "model.tip.window": "Audio window: {n} frames ({seconds} s). The DiT renders the song in windows of this length while the language model writes.",
     "model.warming.note": "Warming up the language model, DiT and decoder. Generation opens when it is done.",
     "model.failed.note": "Model warm-up failed. Check the service log and restart.",
+    "model.failed.graphics": "Not enough graphics memory for the models. Close other programs that use the graphics card and try again, or choose a smaller model.",
+    "model.failed.memory": "Not enough memory for the models. Close other programs and try again, or choose a smaller model.",
+    "model.failed.cause": "Cause: {cause}",
+    "model.trying": "The models did not start. Trying again with lighter settings.",
+    "model.smaller": "The recommended settings did not start here, so lighter ones are in use. Songs may take longer.",
+    "model.smaller.retry": "Try the recommended settings again",
     "model.restored": "The model failed to load. Your previous selection was restored.",
     "model.failed.log": "Service log: {path}",
     "model.retry.note": "Cannot reach the model service yet, retrying…",
@@ -3946,6 +3960,8 @@ export const unloaded = (message) => /dynamically imported module|importing a mo
 export function serverText(message) {
   if (unloaded(message)) return t("error.service_gone");
   if (Object.hasOwn(CLIENT_MESSAGES, message)) return t(CLIENT_MESSAGES[message]);
+  const failed = /^Model warmup failed: (.*)$/s.exec(message);
+  if (failed) return `${t("model.failed")}: ${failed[1]}`;
   const table = SERVER_TEXT[language];
   if (!table) return message;
   if (Object.hasOwn(table, message)) return table[message];

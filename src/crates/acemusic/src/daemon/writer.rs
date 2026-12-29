@@ -2,6 +2,8 @@
 //!
 //! It starts with the first request, answers on a port and with a key only this service knows,
 //! and stops after some minutes without work, or as soon as the music models need the memory.
+//! They wait for the reply that is being written, but not for long; who asked for it asks again.
+//! While they work on a card that has no room left, it writes on the processor.
 //! A graphics driver can crash it at the start; it is then started again with less of the driver.
 use acemusic::llama;
 use anyhow::{Context, Result, bail, ensure};
@@ -11,7 +13,10 @@ use std::{
     net::TcpListener,
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -20,6 +25,8 @@ use std::{
 const IDLE: Duration = Duration::from_secs(600);
 /// The largest model from a slow disk takes minutes.
 const LOADING: Duration = Duration::from_secs(600);
+/// How long the music models wait for a reply that is being written.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// How much of the graphics card's Vulkan driver the engine uses.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -45,13 +52,27 @@ struct Running {
     address: String,
     engine: Engine,
     users: usize,
-    /// The music models wait for the memory: it ends with the reply that is being written.
-    leaving: bool,
+    /// The music models wait for the memory since then: it ends with the reply that is being
+    /// written, or after `PATIENCE`.
+    leaving: Option<Instant>,
+    /// It leaves the graphics card alone.
+    aside: bool,
+    /// It was ended in the middle of a reply.
+    taken: Arc<AtomicBool>,
+    loaded: bool,
     used: Instant,
+}
+
+impl Running {
+    /// Whether it can stay beside the music models.
+    fn harmless(&self) -> bool {
+        self.aside || self.engine.graphics == Graphics::Off
+    }
 }
 
 struct Engine {
     child: Child,
+    graphics: Graphics,
     /// Ends the engine when this service ends without a word.
     #[cfg(unix)]
     watcher: Child,
@@ -77,6 +98,14 @@ impl Drop for Engine {
 pub(super) struct Use {
     state: Arc<Mutex<Option<Running>>>,
     pub(super) address: String,
+    taken: Arc<AtomicBool>,
+}
+
+impl Use {
+    /// Whether the music models took the memory before the reply was finished.
+    pub(super) fn taken(&self) -> bool {
+        self.taken.load(Ordering::Acquire)
+    }
 }
 
 impl Drop for Use {
@@ -87,7 +116,7 @@ impl Drop for Use {
         {
             running.users -= 1;
             running.used = Instant::now();
-            if running.users == 0 && running.leaving {
+            if running.users == 0 && running.leaving.is_some() {
                 *state = None;
             }
         }
@@ -95,13 +124,48 @@ impl Drop for Use {
 }
 
 impl Writer {
-    /// The address where `id` answers. Loads it when it is not loaded yet.
-    pub(super) fn ready(&self, id: &str, models: &Path, stopped: impl Fn() -> bool) -> Result<Use> {
-        let using = {
+    /// The address where `id` answers. Loads it when it is not loaded yet, without the graphics
+    /// card while that is `taken` by other work.
+    pub(super) fn ready(
+        &self,
+        id: &str,
+        models: &Path,
+        taken: impl Fn() -> bool,
+        stopped: impl Fn() -> bool,
+    ) -> Result<Use> {
+        loop {
+            // Ended while it was loading: the music models came first.
+            if let Some(using) = self.load(id, models, &taken, &stopped)? {
+                return Ok(using);
+            }
+        }
+    }
+
+    fn load(
+        &self,
+        id: &str,
+        models: &Path,
+        taken: &impl Fn() -> bool,
+        stopped: &impl Fn() -> bool,
+    ) -> Result<Option<Use>> {
+        let using = loop {
+            ensure!(!stopped(), "Stopped by the user");
             let mut state = self.running.lock().unwrap();
+            if state
+                .as_ref()
+                .is_some_and(|one| one.users > 0 && one.leaving.is_some())
+            {
+                // Somebody waits for it to end; one more reply would keep them waiting.
+                drop(state);
+                thread::sleep(Duration::from_millis(200));
+                continue;
+            }
+            // Read under the lock: `gone` is asked after its caller began to take the card.
+            let aside = taken();
             if let Some(running) = state.as_mut() {
                 let gone = running.engine.child.try_wait().ok().flatten().is_some();
-                if gone || running.model != id {
+                let slow = running.aside && !aside && running.users == 0;
+                if gone || slow || running.model != id {
                     ensure!(
                         gone || running.users == 0,
                         "The language model is still writing"
@@ -114,29 +178,36 @@ impl Writer {
                 *state = Some(Running {
                     model: id.into(),
                     address: format!("http://127.0.0.1:{port}"),
-                    engine: start(id, models, port, *self.graphics.lock().unwrap())?,
+                    engine: start(id, models, port, *self.graphics.lock().unwrap(), aside)?,
                     users: 0,
-                    leaving: false,
+                    leaving: None,
+                    aside,
+                    taken: Arc::default(),
+                    loaded: false,
                     used: Instant::now(),
                 });
                 self.rest_later();
             }
             let running = state.as_mut().unwrap();
             running.users += 1;
-            Use {
+            break Use {
                 state: self.running.clone(),
                 address: running.address.clone(),
-            }
+                taken: running.taken.clone(),
+            };
         };
         let begun = Instant::now();
         while !acemusic::language::healthy(&using.address) {
             ensure!(!stopped(), "Stopped by the user");
             {
                 let mut state = self.running.lock().unwrap();
-                let running = state
+                let Some(running) = state
                     .as_mut()
                     .filter(|running| running.address == using.address)
-                    .context("The language model was stopped")?;
+                else {
+                    ensure!(using.taken(), "The language model was stopped");
+                    return Ok(None);
+                };
                 if let Some(status) = running.engine.child.try_wait()?
                     && let Err(error) = self.again(running, status, models)
                 {
@@ -150,7 +221,12 @@ impl Writer {
             );
             thread::sleep(Duration::from_millis(200));
         }
-        Ok(using)
+        if let Some(running) = self.running.lock().unwrap().as_mut()
+            && running.address == using.address
+        {
+            running.loaded = true;
+        }
+        Ok(Some(using))
     }
 
     /// The engine ended before it could write. After a crash it is started once more with less of
@@ -183,7 +259,7 @@ impl Writer {
             }
         );
         let port = running.address.rsplit(':').next().unwrap_or_default();
-        running.engine = start(&running.model, models, port.parse()?, less)?;
+        running.engine = start(&running.model, models, port.parse()?, less, running.aside)?;
         Ok(())
     }
 
@@ -191,9 +267,30 @@ impl Writer {
     pub(super) fn make_way(&self) {
         let mut state = self.running.lock().unwrap();
         match state.as_mut() {
-            Some(running) if running.users > 0 => running.leaving = true,
+            Some(running) if running.users > 0 => {
+                running.leaving.get_or_insert_with(Instant::now);
+            }
             _ => *state = None,
         }
+    }
+
+    /// Whether the graphics card is free of it. Asked again and again after `make_way`: a reply
+    /// that takes too long, or with `now` any, is broken off.
+    pub(super) fn gone(&self, now: bool) -> bool {
+        let mut state = self.running.lock().unwrap();
+        let Some(running) = state.as_mut().filter(|running| !running.harmless()) else {
+            return true;
+        };
+        let waited = running
+            .leaving
+            .is_some_and(|since| since.elapsed() > PATIENCE);
+        // While it loads there is no reply to wait for.
+        if running.users > 0 && running.loaded && !now && !waited {
+            return false;
+        }
+        running.taken.store(true, Ordering::Release);
+        *state = None;
+        true
     }
 
     /// The service is closing.
@@ -221,7 +318,7 @@ impl Writer {
     }
 }
 
-fn start(id: &str, models: &Path, port: u16, graphics: Graphics) -> Result<Engine> {
+fn start(id: &str, models: &Path, port: u16, graphics: Graphics, aside: bool) -> Result<Engine> {
     let engine = match graphics {
         Graphics::Off => llama::engine_without_vulkan()?,
         _ => llama::engine().context("Install the writing model first")?,
@@ -240,6 +337,9 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics) -> Result<Engin
         command
             .env("GGML_VK_DISABLE_COOPMAT", "1")
             .env("GGML_VK_DISABLE_COOPMAT2", "1");
+    }
+    if aside {
+        command.args(["--device", "none"]);
     }
     let context = acemusic::language::CONTEXT.to_string();
     command
@@ -303,6 +403,7 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics) -> Result<Engin
     };
     Ok(Engine {
         child,
+        graphics,
         #[cfg(unix)]
         watcher,
         #[cfg(windows)]
@@ -361,16 +462,24 @@ mod tests {
             address: "http://127.0.0.1:1".into(),
             engine: Engine {
                 child: asleep(),
+                graphics: Graphics::Full,
                 watcher: asleep(),
                 told: Arc::default(),
             },
             users,
-            leaving: false,
+            leaving: None,
+            aside: false,
+            taken: Arc::default(),
+            loaded: true,
             used: Instant::now(),
         };
-        let reply = || Use {
-            state: writer.running.clone(),
-            address: "http://127.0.0.1:1".into(),
+        let reply = || {
+            let state = writer.running.lock().unwrap();
+            Use {
+                state: writer.running.clone(),
+                address: "http://127.0.0.1:1".into(),
+                taken: state.as_ref().unwrap().taken.clone(),
+            }
         };
         let loaded = || writer.running.lock().unwrap().is_some();
 
@@ -390,5 +499,34 @@ mod tests {
         assert!(loaded());
         writer.make_way();
         assert!(!loaded());
+        assert!(writer.gone(false));
+
+        // A reply is waited for, but not for ever; then the one who asked learns why it ended.
+        *writer.running.lock().unwrap() = Some(running(1));
+        let long = reply();
+        writer.make_way();
+        assert!(!writer.gone(false));
+        assert!(!long.taken());
+        writer.running.lock().unwrap().as_mut().unwrap().leaving =
+            Instant::now().checked_sub(PATIENCE + Duration::from_secs(1));
+        assert!(writer.gone(false));
+        assert!(long.taken() && !loaded());
+        drop(long);
+
+        // One that is still loading has nothing to finish.
+        *writer.running.lock().unwrap() = Some(Running {
+            loaded: false,
+            ..running(1)
+        });
+        assert!(writer.gone(false));
+        assert!(!loaded());
+
+        // On the processor it is in nobody's way.
+        *writer.running.lock().unwrap() = Some(Running {
+            aside: true,
+            ..running(1)
+        });
+        assert!(writer.gone(true));
+        assert!(loaded());
     }
 }

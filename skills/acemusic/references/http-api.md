@@ -16,7 +16,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 
 | Request | Reply |
 | --- | --- |
-| `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `busy`, `current` (id of the first song being generated), `running` (ids of all songs being generated), `queued` (ids), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
+| `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `smaller` (`cause`, `kind`, `steps`) when the recommended configuration did not start and less is used, `failure` (`cause`, `kind`) while `failed`, `busy`, `current` (id of the first song being generated), `running` (ids of all songs being generated), `queued` (ids), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
 | `GET /api/identity` | `{"service": "acemusic", "version", "build"}`: tells this service from another program on the same port |
 | `GET /api/startup` | `models` (latest loader state per name/path/backend), `models_root`, `warmup` (per-component accumulated worker seconds and status), `hardware` (device/platform, GPUs with memory kind and total/available bytes; null fields are unavailable; Apple available memory is an estimate sampled at startup), `readiness`, `seconds` (reported loading and warmup duration; final when ready). Model states contain `name`, `path`, `backend`, `status` (`loading`, `loaded`, `failed`), measured `seconds` on completion, and `error` on failure. An empty list means no loader measurements have arrived. |
 | `GET /api/service/config` | Read-only launch options (string values), resolved model/audio directories, and available runtime backend/device/precision. Used to check explicit `service start` options when reusing a service; omitted values cannot be confirmed. |
@@ -25,6 +25,7 @@ The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the pag
 | `GET /api/settings` | `models`, `audio`: the folders in use |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | Saves the folders and restarts the service on them (202). `launch` is optional and leaves the saved launch choices alone when absent: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", ...}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`. An unknown field or a wrong type is refused. `GET /api/launch` reports the recommendation and what was applied. |
 | `GET /api/launch` | The hardware that was found, the configuration recommended for it and what this launch applied |
+| `POST /api/launch` `{"recommended": true}` | Starts the service again with the recommended configuration (202), after it had to use less or failed |
 | `GET /api/logs?errors=1` | `lines` (`text`, `error`): the end of the service's log without user names, folders or keys, only faults with `errors=1`; `system` facts; `available` is false when the log goes to a terminal |
 | `GET /api/logs/export` | The longer logs as one text file, cleaned the same way |
 | `GET /api/downloads`, `POST /api/downloads` `{"source": NAME}` | Where downloads come from: `auto`, `official` or `mirror` |

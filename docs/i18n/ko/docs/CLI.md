@@ -562,7 +562,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `acemusic: command not found` | 설치 디렉터리(기본값: `~/.local/bin`)가 `PATH`에 없습니다. 추가하거나 프로그램의 전체 경로로 실행합니다. |
 | `ps`가 서비스가 실행 중이 아니라고 표시함 | 첫 곡을 만들기 전이라면 정상입니다. `acemusic service start`로 시작합니다. |
 | 상태가 계속 `warming`임 | 모델을 로드하는 중입니다. 진행이 멈췄다면 `~/.config/acemusic/service.log`를 확인합니다. |
-| 상태가 `failed`임 | `service.log`와 곡 폴더의 `logs/`에 있는 로그를 확인하고, 원인을 해결한 뒤 다시 시작합니다. |
+| 상태가 `failed`임 | `acemusic ps --json`의 `failure`에 원인이 나옵니다. 메모리를 덜 쓰는 설정은 이미 시도했습니다. 원인을 해결한 뒤 다시 시작합니다. 자세한 내용은 `service.log`와 곡 폴더의 `logs/`에 있는 로그에 있습니다. |
 | 모델을 찾을 수 없음 | `acemusic download`를 실행하거나, 이미 모델이 있는 폴더를 `acemusic service start --models DIR`로 지정합니다. |
 | 메모리 부족으로 프로세스가 종료됨 | 모델을 메모리에 유지하는 다른 서비스를 중지하거나, 더 낮은 정밀도를 선택하거나, `--staged`로 시작합니다. |
 | `score` 또는 `--cover`에서 SheetSage2를 요구함 | [COVER.md](COVER.md)의 안내대로 설정하고 `acemusic sheetsage2`로 확인합니다. |

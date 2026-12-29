@@ -38,6 +38,14 @@ if "--dit-lora" in sys.argv:
     path = Path(sys.argv[sys.argv.index("--dit-lora") + 1])
     scale = float(sys.argv[sys.argv.index("--dit-lora-scale") + 1])
     info["dit_lora"] = dict(name=path.stem, scale=scale, sha256="def")
+# Failures of the next starts, one for each: {"cause": …} is told, {"dies": …} is only in the log.
+failures = out.parent / "warmup-failures.json"
+if failures.exists() and (left := json.loads(failures.read_text())):
+    failing = left.pop(0)
+    failures.write_text(json.dumps(left))
+    info["readiness"] = "warming"
+else:
+    failing = None
 lock = threading.Lock()
 active = {}
 threads = []
@@ -126,8 +134,19 @@ def finish_warmup():
     send(dict(kind="capabilities", data=info))
 
 
+def fail_warmup():
+    time.sleep(0.2)
+    if "dies" in failing:
+        print(failing["dies"], file=sys.stderr, flush=True)
+        os.abort()
+    info.update(readiness="failed", cause=failing["cause"])
+    send(dict(kind="capabilities", data=info))
+
+
 send(dict(kind="capabilities", data=info))
-if os.environ.get("FAKE_WARMUP_GATE"):
+if failing:
+    threading.Thread(target=fail_warmup, daemon=True).start()
+elif os.environ.get("FAKE_WARMUP_GATE"):
     threading.Thread(target=finish_warmup, daemon=True).start()
 for line in sys.stdin:
     message = json.loads(line)

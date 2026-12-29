@@ -876,12 +876,13 @@ fn sound(app: &App, id: &str, request: &Value, output: &Path) -> Result<Option<V
             options[theirs] = request[ours].clone();
         }
     }
-    app.writer.make_way();
+    let held = app.take_card();
     let done = app.engine().call(
         "speak",
         json!({"job": id, "recipe": plan["recipe"], "server": plan["server"], "text": request["text"],
             "options": options, "seconds": request["seconds"], "output": output}),
     );
+    drop(held);
     if stopped(id) {
         let _ = fs::remove_file(output);
         return Ok(None);

@@ -254,7 +254,11 @@ Apple silicon에서 MLX는 전체 `drafter/`를 사용합니다. NVIDIA의 기�
 
 명령줄에서는 `acemusic service start --lora /path/to/style.safetensors --lora-scale 0.75` 로 시작합니다. Flash의 DiT에는 `--dit-lora /path/to/sound.safetensors --dit-lora-scale 0.75`를 추가하며, `--lora`와 함께 또는 단독으로 쓸 수 있습니다. 이 설정을 바꾸려면 명령줄에서 다시 시작하세요. Flash C++ 백엔드에는 Python 패키지 `gguf` 도 필요합니다.
 
+<a id="if-flash-fails-to-warm-up"></a>
+
 ## Flash 예열 실패 시
+
+메모리가 부족하거나 그래픽 드라이버 오류로 모델이 시작되지 않으면 ACE Music이 메모리를 덜 쓰는 설정으로 스스로 다시 시작합니다. 먼저 드래프트 모델 없이, 다음에는 모델이 번갈아 그래픽 카드를 쓰는 설정으로, 마지막으로 설치된 더 작은 언어 모델로 시도합니다. 성공한 설정은 그래픽 드라이버, 설정, 버전이 바뀌거나 그래픽 메모리 여유가 늘어날 때까지 유지됩니다. 페이지의 모델 상태를 클릭하면 원인을 읽거나 권장 설정을 다시 시도할 수 있습니다.
 
 모델 전환에 실패하면 이전 선택을 복원합니다. 알림 또는 설정에서 서비스 로그 경로를 확인하세요. 서비스를 포그라운드에서 실행했다면 터미널 출력을 확인하세요.
 

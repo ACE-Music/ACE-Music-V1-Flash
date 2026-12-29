@@ -126,6 +126,8 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 | 필드 | 의미 |
 | --- | --- |
 | `readiness` | 모델을 로드하는 동안은 `warming`, 준비되면 `ready`, 실패하면 `failed`입니다. 성능 측정을 위해 서비스를 시작했으며 아직 모델을 로드하지 않았다면 `cold`입니다. |
+| `failure` | `readiness`가 `failed`일 때만 있습니다. `cause`는 이유를 알려 주는 로그의 줄이고, `kind`는 `graphics`(그래픽 메모리), `memory`, `crash`(그래픽 드라이버), `other` 중 하나입니다 |
+| `smaller` | 권장 구성으로 시작하지 못했을 때만 있습니다. 실패의 `cause`와 `kind`, 포기한 `steps`(`no_drafter`, `staged`, `precision`), 모델을 다시 시작하는 동안의 `retrying`입니다 |
 | `busy` | 곡을 생성 중인지 여부 |
 | `current`, `running` | 생성 중인 첫 번째 곡의 ID와 생성 중인 모든 곡의 ID 목록 |
 | `queued` | 대기 중인 곡의 ID 목록 |
@@ -156,6 +158,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+더 가벼운 구성으로 바뀌었거나 시작에 실패한 뒤 `{"recommended": true}`를 보내면 권장 구성으로 서비스를 다시 시작합니다(202, `{"restarting": true}`).
 
 ### `GET /api/logs`
 

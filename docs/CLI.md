@@ -514,7 +514,7 @@ Settings are saved in `~/.config/acemusic/settings.json` (under `XDG_CONFIG_HOME
 | `acemusic: command not found` | The install directory, `~/.local/bin` by default, is not on `PATH`. Add it, or run the program by its full path. |
 | `ps` says the service is not running | Normal before the first song. `acemusic service start` starts it. |
 | The state stays `warming` | The models are loading. If nothing moves, read `~/.config/acemusic/service.log`. |
-| The state is `failed` | Read `service.log` and the logs in the songs folder's `logs/`; fix the cause before starting again. |
+| The state is `failed` | `acemusic ps --json` names the cause under `failure`. Settings that need less memory were already tried. Fix the cause, then start again; `service.log` and the logs in the songs folder's `logs/` say more. |
 | The models are not found | `acemusic download`, or `acemusic service start --models DIR` for a folder you already have |
 | A process was killed for memory | Stop other services that hold models, choose a smaller precision, or start with `--staged` |
 | `score` or `--cover` asks for SheetSage2 | Set it up as in [COVER.md](COVER.md) and check with `acemusic sheetsage2` |
