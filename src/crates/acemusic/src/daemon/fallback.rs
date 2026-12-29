@@ -56,6 +56,8 @@ pub fn kind(cause: &str) -> Kind {
         "no available memory for the cache blocks",
         "desired gpu memory utilization",
         "reduce gpu memory used by other processes",
+        // vLLM, when another program gives memory back while it measures its own.
+        "error in memory profiling",
     ]) || (text.contains("failed to allocate") && text.contains("buffer"))
     {
         Kind::Graphics
@@ -227,6 +229,10 @@ mod tests {
             ),
             (
                 "ValueError: Free memory on device cuda:0 (6.1/12.0 GiB) on startup is less than the desired GPU memory utilization (0.6, 7.2 GiB). Decrease GPU memory utilization or reduce GPU memory used by other processes.",
+                Kind::Graphics,
+            ),
+            (
+                "AssertionError: Error in memory profiling. Initial free memory 73.52 GiB, current free memory 74.25 GiB. This happens when other processes sharing the same container release GPU memory while vLLM is profiling during initialization",
                 Kind::Graphics,
             ),
             ("memory allocation of 49807360 bytes failed", Kind::Memory),

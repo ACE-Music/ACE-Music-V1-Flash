@@ -143,7 +143,6 @@ class NativeService(unittest.TestCase):
         self.fail((self.root / "service.log").read_text())
 
     def test_a_chosen_passage_is_told_apart_from_the_automatic_one(self):
-        self.start()
         song = self.call("/api/sessions", {"caption": "audible", "duration": 0.1})["id"]
         self.wait(lambda: self.call(f"/api/sessions/{song}")["status"] == "complete")
         route = f"/api/sessions/{song}/reference"
