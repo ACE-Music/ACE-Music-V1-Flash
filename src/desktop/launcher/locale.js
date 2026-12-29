@@ -10,7 +10,8 @@ const LANGUAGE_NAMES = {
   "pt-BR": "Português (Brasil)",
   "ru": "Русский",
   "ar": "العربية",
-  "hi": "हिन्दी"
+  "hi": "हिन्दी",
+  "tr": "Türkçe"
 };
 
 // Setup and the artwork picker share the editorial copy from src/tools/sdcpp/families.json; Setup also
