@@ -221,10 +221,12 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/projects/{id}/make` | ここで生成できるもの（`speech`、`sound`、`music`、`picture`、`video` とそのモデル）と `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 1〜40 個のクリップを生成し、それぞれの位置に置きます。すぐに `clips`（ID）を返すので、`making` で進み具合を確認します。`paid` がないとオンラインモデルは拒否されます。`{"cancel": CLIP}` で 1 つを止めます |
 | `GET /api/projects/{id}/look?at=1,2.5` | 動画のフレームを 1 枚の JPEG に並べます。`at` の時刻（最大 48）か、`from` から `to` までの `count` 枚です。`width` は 1 枚ごとの幅です |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 動画を書き出します。`quality` は 720、1080、2160 です。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 動画を書き出します。`quality` は 480、720、1080、1440、2160、`fps` は 24、25、30、50、60 です（省略するとプロジェクトのフレームレート）。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
 | `GET /api/projects/{id}/film` | 書き出した MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | ファイルを最大 16 MiB ずつ保存します。`finish=N` で完了します。NAME は 32 桁の 16 進数と拡張子です。`GET` はファイルを返します |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 保存したファイルを、元の名前 `name` でプロジェクトに登録します。`GET` は一覧を返します |
+| `POST /api/projects/{id}/copy` `{"name"}` | 別のプロジェクトとして複製します。ファイルもそれぞれ別になり、名前は `name` です。`id` と `revision` を返します |
+| `POST /api/projects/{id}/sound?at=N` | できあがったミックスの WAV を `media` と同じように分けて受け取ります。`format=flac`、`mp3`、`m4a`、`opus`、`ogg` でその形式に変換し、`GET` で一度だけ受け取れます |
 | `POST /api/projects/{id}/delete` `{}` | プロジェクトとそのファイルを削除します |
 
 `edits` の操作と `make` の項目は[エージェントスキル](../guide.md#edit-a-film-on-many-tracks)で説明しています。`look`、`export`、動画や音声の追加には、サービスのコンピューターに Chrome、Edge、Chromium、Brave のいずれかが必要です。
