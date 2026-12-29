@@ -3436,7 +3436,10 @@ let selecting=false;               // in this mode a row click toggles instead o
 let selectAnchor=null;             // index of the last plain click, for Shift+click ranges
 
 function resetRendered() { rendered.clear(); selectAnchor=null; }
-function noteRendered(item) { rendered.set(item.id,item); }
+function noteRendered(item) {
+  rendered.set(item.id,item);
+  if(selection.has(item.id)) selection.set(item.id,item);
+}
 function songRows() { return [...$("history-list").querySelectorAll("li.song")]; }
 function selectedSongs() { return [...selection.values()]; }
 
