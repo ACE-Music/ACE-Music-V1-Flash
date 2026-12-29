@@ -75,10 +75,13 @@ export class Lanes {
       event.preventDefault(); event.dataTransfer.dropEffect = "copy";
       // A transition is held over the cut it would go to.
       if (event.dataTransfer.types.includes("application/x-ace-join")) { const cut = this.cutAt(event); this.aim(cut && cut.time); return; }
-      this.aim(this.caught([0], this.timeAt(event.clientX), new Set()));
+      // A filter goes on the picture under it, which says so.
+      const piece = event.dataTransfer.types.includes("application/x-ace-filter") && event.target.closest?.(".tl[data-kind=picture] .piece");
+      this.take(piece);
+      this.aim(piece ? null : this.caught([0], this.timeAt(event.clientX), new Set()));
     };
-    root.ondragleave = (event) => { if (!root.contains(event.relatedTarget)) this.aim(null); };
-    root.ondrop = (event) => { event.preventDefault(); this.aim(null); if (event.dataTransfer.types.includes("application/x-ace-join")) { this.act.drop(event, null, null, this.cutAt(event)); return; } this.act.drop(event, this.caught([0], this.timeAt(event.clientX), new Set()), this.trackAt(event.clientY)); };
+    root.ondragleave = (event) => { if (!root.contains(event.relatedTarget)) { this.aim(null); this.take(null); } };
+    root.ondrop = (event) => { event.preventDefault(); this.aim(null); this.take(null); if (event.dataTransfer.types.includes("application/x-ace-join")) { this.act.drop(event, null, null, this.cutAt(event)); return; } this.act.drop(event, this.caught([0], this.timeAt(event.clientX), new Set()), this.trackAt(event.clientY)); };
     this.watch = new ResizeObserver(() => this.draw());
     this.watch.observe(root);
   }
@@ -135,6 +138,7 @@ export class Lanes {
   /** Keep the playhead in sight while it moves. */
   follow(time) { const x = this.x(time) - this.root.scrollLeft; if (x > this.width - 40 || x < 0) this.root.scrollLeft = this.x(time) - 60; }
   mark(time) { this.head.style.transform = `translateX(${this.side + this.x(time)}px)`; }
+  take(piece) { if (this.taking === piece) return; this.taking?.removeAttribute?.("data-taking"); this.taking = piece; piece?.setAttribute?.("data-taking", ""); }
   aim(time) { this.line.hidden = time === null; if (time !== null) this.line.style.transform = `translateX(${this.side + this.x(time)}px)`; }
 
   draw() { if (this.closed) return; this.wanted ||= requestAnimationFrame(() => { this.wanted = 0; if (this.root.isConnected) this.paint(); }); }
