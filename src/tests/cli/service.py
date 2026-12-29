@@ -262,14 +262,16 @@ class NativeService(unittest.TestCase):
         self.wait(lambda: self.call("/api/assistant?place=write")["state"] == "", timeout=20)
         return self.call("/api/assistant?place=write")
 
-    def test_the_writing_engine_runs_a_downloaded_model_and_ends_with_the_service(self):
+    def writing_engine(self, engine):
+        """A model that is only as long as it should be, and a stand-in for llama-server at `engine`."""
         catalog = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text())
         weights = self.root / "models" / "llama.cpp"
         weights.mkdir(parents=True)
         file = catalog["models"]["qwen3.5-9b"]["files"][0]
         with (weights / file["path"].rsplit("/", 1)[-1]).open("wb") as weight:
             weight.truncate(file["size"])  # a hole: only its length is looked at
-        engine, started = self.root / "llama-server", self.root / "llama.jsonl"
+        started = self.root / "llama.jsonl"
+        engine.parent.mkdir(parents=True, exist_ok=True)
         engine.write_text(f"""#!{sys.executable}
 import json, os, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -292,6 +294,52 @@ note(pid=os.getpid(), args=sys.argv[1:], setting=os.environ.get("LLAMA_ARG_CTX_S
 HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
 """)
         engine.chmod(0o755)
+        return started
+
+    def test_a_graphics_driver_that_crashes_the_writing_engine_is_used_less(self):
+        home = self.root / "home"
+        pin = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text())["pin"]
+        folder = home / ".local/share/acemusic/llamacpp" / pin
+        started = self.writing_engine(folder / "server.py")
+        (folder / "libggml-vulkan.so").touch()
+        engine, starts = folder / "llama-server", self.root / "starts"
+
+        def breaks(when):
+            engine.write_text(f"""#!/bin/sh
+here=$(dirname "$0")
+echo "$(basename "$here") $GGML_VK_DISABLE_COOPMAT$GGML_VK_DISABLE_COOPMAT2" >> {starts}
+echo "srv load_model: loading model" >&2
+if {when}; then kill -SEGV $$; fi
+exec "$here/server.py" "$@"
+""")
+            engine.chmod(0o755)
+            starts.write_text("")
+            shutil.rmtree(folder.with_name(f"{pin}-cpu"), ignore_errors=True)
+            self.stop()
+            self.start("--models", str(self.root / "models"))
+            return self.write("a song about snow")
+
+        self.stop()
+        self.env.update(HOME=str(home), OLLAMA_HOST="127.0.0.1:9")
+        self.env.pop("ACEMUSIC_LLAMA_SERVER", None)
+        self.start("--models", str(self.root / "models"))
+
+        # Only the matrix extensions are broken.
+        self.assertIsNone(breaks('[ -z "$GGML_VK_DISABLE_COOPMAT" ]')["error"])
+        self.assertEqual(starts.read_text().splitlines(), [f"{pin} ", f"{pin} 11"])
+        # The whole driver is. The next model does not go through the crashes again.
+        self.assertIsNone(breaks('[ -e "$here/libggml-vulkan.so" ]')["error"])
+        os.kill([json.loads(line) for line in started.read_text().splitlines() if "pid" in line][-1]["pid"], 9)
+        self.assertIsNone(self.write("warmer", want="caption", caption="Folk")["error"])
+        self.assertEqual(starts.read_text().splitlines(), [f"{pin} ", f"{pin} 11", f"{pin}-cpu ", f"{pin}-cpu "])
+        # It is not the driver: what happened is told, not the last thing the engine did.
+        error = breaks("true")["error"]
+        self.assertIn("could not be loaded: the engine ended with signal: 11", error)
+        self.assertIn("loading model", (self.root / "service.log").read_text())
+
+    def test_the_writing_engine_runs_a_downloaded_model_and_ends_with_the_service(self):
+        engine = self.root / "llama-server"
+        started = self.writing_engine(engine)
         self.stop()
         # Nothing of another program: neither its servers nor its settings.
         self.env.update(ACEMUSIC_LLAMA_SERVER=str(engine), LLAMA_ARG_CTX_SIZE="1", OLLAMA_HOST="127.0.0.1:9")
