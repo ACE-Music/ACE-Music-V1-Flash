@@ -8,6 +8,7 @@ mod launch;
 mod menu_text;
 mod mini;
 mod models;
+mod studio_ops;
 mod update;
 mod window_state;
 
@@ -551,6 +552,12 @@ fn apply_setup(
     Ok(())
 }
 
+#[tauri::command]
+fn clean_cache(window: tauri::WebviewWindow) -> Result<studio_ops::CacheCleanReport, String> {
+    require_launcher(&window)?;
+    Ok(studio_ops::clean_cache())
+}
+
 /// App-defined commands also check the caller, independently of plugin permissions.
 /// The HTTP music page keeps using its existing API and has no setup/native bridge.
 fn require_launcher(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -629,7 +636,8 @@ fn main() {
             models_offer,
             download_models,
             download_status,
-            stop_download
+            stop_download,
+            clean_cache
         ])
         .setup(|app| {
             let mut launcher = Launcher::new()?;
