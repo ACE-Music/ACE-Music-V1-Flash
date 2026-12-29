@@ -376,8 +376,8 @@ b[data-hand=ne] { left:100%; top:0; cursor:nesw-resize } b[data-hand=sw] { left:
   #project .project-bar :is(.tool-main, .tool-magnet, .tool-link, .tool-axis, .tool-mode, .project-zoom, .rule) { display:none }
   #project[data-sheet] .project-bar :is(.tool-minus, .tool-fit, .tool-plus) { display:none }
   #project[data-sheet] .project-bar .tool-down { display:grid }
-  .project-dock { grid-column:1; grid-row:4; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); padding:4px 4px calc(4px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--base) }
-  .project-dock button { display:grid; justify-items:center; align-content:center; gap:4px; height:50px; padding:0; border-radius:var(--r-field); background:none; color:var(--dim); font-size:11px }
+  .project-dock { grid-column:1; grid-row:4; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(max-content,1fr); overflow-x:auto; scrollbar-width:none; padding:4px 4px calc(4px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--base) }
+  .project-dock button { display:grid; justify-items:center; align-content:center; gap:4px; height:50px; padding:0 4px; border-radius:var(--r-field); background:none; color:var(--dim); font-size:11px }
   #project .project-dock svg { width:18px; height:18px }
   .project-dock button[aria-pressed=true] { background:var(--raised); color:var(--text) }
   .project-dock button[data-on] { color:var(--flash) }

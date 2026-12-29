@@ -72,7 +72,8 @@ export function paintText(clip, at, width, height) {
   const lines = wrap(text, width * 0.86, (part) => draw.measureText(part).width), widths = lines.map((line) => draw.measureText(line.map(([part]) => part).join("").trimEnd()).width);
   const high = size * (style.leading || 1.28), pad = size * (style.plate ? 0.42 : 0.6), align = clip.source.align || "center";
   page.width = Math.ceil(Math.max(...widths, 2) + pad * 2); page.height = Math.ceil(high * lines.length + pad * 2 - (high - size) / 2);
-  draw.font = font; draw.letterSpacing = apart; draw.textBaseline = "middle"; draw.lineJoin = "round";
+  const ready = (sheet) => { sheet.font = font; sheet.letterSpacing = apart; sheet.textBaseline = "middle"; sheet.lineJoin = "round"; sheet.textAlign = "left"; };
+  ready(draw);
   if (style.plate) { draw.fillStyle = style.plate; draw.beginPath(); draw.roundRect(0, 0, page.width, page.height, size * 0.3); draw.fill(); }
   // The characters sung so far: words are found in the text one after the other.
   const count = sung(clip, at), words = clip.source.words || [];
@@ -80,27 +81,36 @@ export function paintText(clip, at, width, height) {
   if (count) { let place = 0; for (let i = 0; i < count; i++) { const found = text.toLowerCase().indexOf(String(words[i][1]).trim().toLowerCase(), place); if (found >= 0) place = found + String(words[i][1]).trim().length; } lit = place; }
   // How much of the letter with this number is there: whole ones appear, or each one rises into its place.
   const now = written(clip, at), all = now && lines.flat().reduce((sum, [part]) => sum + lettersOf(part).length, 0), there = (n) => !now ? 1 : now.kind === "type" ? Number(n < Math.round(now.x * all)) : Math.min(1, Math.max(0, (now.x * (all + 3) - n) / 4));
-  let number = 0;
+  const put = (sheet, part, x, y, wide, bright) => {
+    sheet.shadowColor = "transparent";
+    if (style.outline) { sheet.strokeStyle = style.outline; sheet.lineWidth = size * (style.stroke ?? 0.16); sheet.strokeText(part, x, y); }
+    if (style.shadow) { sheet.shadowColor = style.glow || `rgba(0,0,0,${style.shadow})`; sheet.shadowBlur = size * (style.glow ? 0.5 : 0.28); sheet.shadowOffsetY = style.glow ? 0 : size * 0.04; }
+    sheet.fillStyle = bright ? style.lit : style.color;
+    sheet.fillText(part, x, y);
+    sheet.shadowColor = "transparent";
+    if (style.under) sheet.fillRect(x, y + size * 0.48, wide, Math.max(1, size * 0.06));
+  };
+  // A letter that is only partly there is drawn beside and laid over: WebKit draws a text with a shadow in full.
+  let number = 0, aside = null;
+  const fade = (share, right, ...what) => {
+    aside ||= Object.assign(document.createElement("canvas"), {width: page.width, height: page.height}).getContext("2d");
+    aside.clearRect(0, 0, page.width, page.height); ready(aside); aside.direction = right ? "rtl" : "ltr"; put(aside, ...what);
+    draw.globalAlpha = share; draw.drawImage(aside.canvas, 0, 0); draw.globalAlpha = 1;
+  };
   lines.forEach((line, i) => {
     let x = align === "left" ? pad : align === "right" ? page.width - pad - widths[i] : (page.width - widths[i]) / 2;
     const base = pad + high * (i + 0.5) - (high - size) / 4;
     // Only what is lit or written part by part is drawn in parts. Arabic and Hebrew run from the right.
     const full = line.map(([part]) => part).join("").trimEnd(), right = /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(full);
-    draw.direction = right ? "rtl" : "ltr"; draw.textAlign = "left";
+    draw.direction = right ? "rtl" : "ltr";
     if (right) x += widths[i];
     const letters = !now && count === null ? [[full, 0]] : now ? line.flatMap(([part, index]) => { const cut = lettersOf(part); return cut.map(([letter, k]) => [letter, index + k, draw.measureText(part.slice(0, k + letter.length)).width - draw.measureText(part.slice(0, k)).width]); }) : line;
     for (const [part, index, wide = draw.measureText(part).width] of letters) {
       if (right) x -= wide;
       const share = there(number++), y = base + (1 - share) ** 3 * size * 0.5;
       if (!share) { if (!right) x += wide; continue; }
-      draw.globalAlpha = share;
-      draw.shadowColor = "transparent";
-      if (style.outline) { draw.strokeStyle = style.outline; draw.lineWidth = size * (style.stroke ?? 0.16); draw.strokeText(part, x, y); }
-      if (style.shadow) { draw.shadowColor = style.glow || `rgba(0,0,0,${style.shadow})`; draw.shadowBlur = size * (style.glow ? 0.5 : 0.28); draw.shadowOffsetY = style.glow ? 0 : size * 0.04; }
-      draw.fillStyle = lit >= 0 && count !== null && index < lit && style.lit ? style.lit : style.color;
-      draw.fillText(part, x, y);
-      draw.shadowColor = "transparent";
-      if (style.under) draw.fillRect(x, y + size * 0.48, wide, Math.max(1, size * 0.06));
+      const what = [part, x, y, wide, lit >= 0 && count !== null && index < lit && style.lit];
+      if (share < 1) fade(share, right, ...what); else put(draw, ...what);
       if (!right) x += wide;
     }
   });

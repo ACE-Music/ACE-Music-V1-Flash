@@ -19,6 +19,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **A place for your files.** The editor's **Media** tab takes many files at once and keeps them until you need them. **Split by shot** cuts a video where its shots change, and settings of several selected clips change together.
 - **Captions as a list.** Correct, split and join them like text, find and replace, and import SRT, VTT, LRC and ASS files. Double-click a text on the picture to write there; texts can appear letter by letter. See [Captions](APP.md#captions).
 - **More ways to export.** 480p to 4K, 24 to 60 frames per second, bitrate, HEVC, the sound alone in more formats, captions, or one picture. **Normalize loudness** makes clips equally loud. Projects can be renamed and duplicated in the list, and the preview can be enlarged.
+- Videos saved with the desktop app on a Mac, or with Safari, no longer look washed out in players such as VLC and on some websites. Black was shown as dark gray there. Save older ones again to correct them.
 - In a window 1280 wide, the size the desktop app opens with, the library is beside the song again instead of below it.
 - Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
 - Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).

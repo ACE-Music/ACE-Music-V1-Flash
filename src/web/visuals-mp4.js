@@ -60,10 +60,12 @@ function dOps(head = OPUS_HEAD) {
   return box("dOps", u8(0), u8(view.getUint8(9)), u16(view.getUint16(10, true)), u32(view.getUint32(12, true)), u16(view.getUint16(16, true)), u8(0));
 }
 
+/** What the numbers of a picture mean. Encoders write them in the narrow range of video; WebKit names the full range of
+ *  the canvas it was given instead, with which every player that believes it shows black as gray. */
 const COLOR = {bt709: 1, bt470bg: 5, smpte170m: 6, "iec61966-2-1": 13, rgb: 0};
 function colr(space) {
   const codes = [space?.primaries, space?.transfer, space?.matrix].map((name) => COLOR[name]);
-  return codes.includes(undefined) ? zeros(0) : box("colr", text("nclx"), ...codes.map(u16), u8(space.fullRange ? 128 : 0));
+  return codes.includes(undefined) ? zeros(0) : box("colr", text("nclx"), ...codes.map(u16), u8(0));
 }
 
 function videoEntry({codec, width, height, description, colorSpace}) {
