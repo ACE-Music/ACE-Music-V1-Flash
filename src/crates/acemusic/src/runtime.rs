@@ -25,9 +25,59 @@ const UV_VERSION: &str = "0.13.12";
 
 /// Installation location shared by the GUI and terminal, independent of cwd/Conda.
 pub fn root() -> PathBuf {
-    if let Some(path) = env::var_os("ACEMUSIC_RUNTIME_DIR") {
-        return std::path::absolute(&path).unwrap_or_else(|_| PathBuf::from(path));
+    chosen_root().unwrap_or_else(usual_root)
+}
+
+/// The folder named for this process; Setup cannot change it.
+pub fn fixed_root() -> Option<PathBuf> {
+    let path = env::var_os("ACEMUSIC_RUNTIME_DIR").filter(|path| !path.is_empty())?;
+    Some(std::path::absolute(&path).unwrap_or_else(|_| PathBuf::from(path)))
+}
+
+/// The user's own choice, for this process or in Setup.
+fn chosen_root() -> Option<PathBuf> {
+    fixed_root().or_else(|| Some(PathBuf::from(crate::settings::read()["runtime"].as_str()?)))
+}
+
+/// The folder made for the environments in one that holds other things.
+const RUNTIME_FOLDER: &str = "acemusic-runtime";
+/// The longest folder the packages were tried in on Windows: their own paths are long, and
+/// together they may have 259 characters.
+const LONGEST_ROOT: usize = 60;
+
+/// Keep the environments in `folder` from now on, and say which folder that is. What was
+/// installed before stays where it is; the next setup installs into the new folder.
+pub fn choose_root(folder: &Path) -> Result<PathBuf> {
+    let usual = usual_root();
+    let folder = own_folder(&std::path::absolute(folder)?, &usual);
+    let name = folder.to_str().context("Folder name is not Unicode")?;
+    if cfg!(windows) && name.chars().count() > LONGEST_ROOT {
+        bail!("This path is too long for Python packages: {name}");
     }
+    if !writable(&folder) {
+        bail!("ACE Music cannot write to {name}");
+    }
+    let saved = (folder != usual).then_some(name);
+    crate::settings::merge(&serde_json::json!({ "runtime": saved }))?;
+    Ok(folder)
+}
+
+fn own_folder(folder: &Path, usual: &Path) -> PathBuf {
+    let ours = folder == usual || holds_environments(folder);
+    let empty = || fs::read_dir(folder).is_ok_and(|mut files| files.next().is_none());
+    // A drive itself has no name.
+    if ours || (folder.file_name().is_some() && empty()) {
+        return folder.to_owned();
+    }
+    folder.join(RUNTIME_FOLDER)
+}
+
+/// Whether environments were installed in `folder`.
+pub fn holds_environments(folder: &Path) -> bool {
+    folder.join("setup.lock").is_file()
+}
+
+fn usual_root() -> PathBuf {
     let home = env::var_os("HOME")
         .or_else(|| env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -750,7 +800,7 @@ pub(crate) fn configure_uv_cache(command: &mut Command, root: &Path) {
     if let Some(cache) = uv_cache_dir(
         root,
         set("UV_CACHE_DIR"),
-        set("ACEMUSIC_RUNTIME_DIR"),
+        chosen_root().is_some(),
         usual_uv_cache().as_deref(),
     ) {
         command.env("UV_CACHE_DIR", cache);
@@ -1379,7 +1429,8 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
     if rocm {
         require_c_compiler()?;
     }
-    fs::create_dir_all(&root)?;
+    fs::create_dir_all(&root)
+        .with_context(|| format!("ACE Music cannot write to {}", root.display()))?;
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -1987,6 +2038,7 @@ mod tests {
         // minus 12, kept for an 8.3 name) unless long paths are enabled.
         // The longest packaged file sits 17 characters under that directory.
         let root = Path::new(r"C:\Users\ABCDEFGHIJKLMNOPQRST\AppData\Local\acemusic\runtime");
+        assert_eq!(root.as_os_str().len(), LONGEST_ROOT);
         let profile = Profile::Step15Vllm;
         assert_eq!(Profile::Flash.base(root), root);
         assert_eq!(Profile::Flash.revision_dir(), REVISION);
@@ -2144,6 +2196,25 @@ mod tests {
         // It never brings the accelerator packages of another model with it.
         let executor = Launch::resolve(&api, &json!({})).executor;
         assert!(matches!(executor, Profile::Flash | Profile::AudioCpp));
+    }
+
+    #[test]
+    fn the_environments_get_a_folder_of_their_own() {
+        let folder = env::temp_dir().join(format!("acemusic-root-{}", uuid::Uuid::new_v4()));
+        let usual = folder.join("usual");
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(own_folder(&folder, &usual), folder);
+        fs::write(folder.join("holiday.jpg"), "").unwrap();
+        let own = folder.join(RUNTIME_FOLDER);
+        assert_eq!(own_folder(&folder, &usual), own);
+        // Choosing it again does not make a folder in the folder.
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("setup.lock"), "").unwrap();
+        assert_eq!(own_folder(&own, &usual), own);
+        assert_eq!(own_folder(&usual, &usual), usual);
+        let drive = folder.ancestors().last().unwrap();
+        assert_eq!(own_folder(drive, &usual), drive.join(RUNTIME_FOLDER));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

@@ -141,7 +141,7 @@ impl Writer {
                     && let Err(error) = self.again(running, status, models)
                 {
                     *state = None;
-                    return Err(error.context("The language model could not be loaded"));
+                    bail!("The language model could not be loaded: {error:#}");
                 }
             }
             ensure!(

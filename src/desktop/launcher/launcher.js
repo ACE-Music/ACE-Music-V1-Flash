@@ -1206,6 +1206,7 @@ function showDownloading(on) {
   $('download-choices').hidden = on;
   $('download-progress').hidden = !on;
   ['models', 'browse', 'components'].forEach((id) => { $(id).disabled = on; });
+  $('runtime-change').disabled = on || onboarding.runtime.fixed;
   if (on) $('begin').disabled = true;
   showNextAction();
 }
@@ -1323,6 +1324,8 @@ async function showWizard() {
   onboarding = await invoke('onboarding_state');
   reached = 0;
   $('models').value = onboarding.settings.models || '';
+  $('runtime-folder').textContent = onboarding.runtime.folder;
+  $('runtime-change').disabled = onboarding.runtime.fixed;
   const installed = onboarding.models;
   const launch = onboarding.settings.launch || {};
   const request = new URLSearchParams(location.search);
@@ -1417,6 +1420,22 @@ $('browse').addEventListener('click', async () => {
     $('models').value = folder;
     await inspect();
   }
+});
+// Where Python goes is saved at once: a download may already install it.
+$('runtime-change').addEventListener('click', async () => {
+  const note = $('runtime-note');
+  try {
+    const chosen = await invoke('pick_runtime_folder');
+    if (!chosen) return;
+    $('runtime-folder').textContent = chosen.folder;
+    note.textContent = chosen.left ? t('runtime.left', { folder: chosen.left }) : '';
+    note.classList.remove('warning');
+    await inspect();
+  } catch (error) {
+    note.textContent = localize(String(error));
+    note.classList.add('warning');
+  }
+  note.hidden = !note.textContent;
 });
 $('begin').addEventListener('click', () =>
   begin('apply_setup', { models: $('models').value.trim() || null, sheetsage2: $('sheetsage2').checked, launch: launchChoices() }));

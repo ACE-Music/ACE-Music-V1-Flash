@@ -449,3 +449,28 @@ test('Setup offers songs made online only without a music model in the folder', 
   assert.equal(makes({ ...empty, step15: [['4B', 'xl-sft', 'official']] }), true);
   assert.match(source, /\$\('online-card'\)\.hidden = makesSongsHere\(\);/);
 });
+
+test('the folder of the Python environment is changed at once, and a refusal is told', async () => {
+  const nodes = {}, answers = [];
+  const page = vm.createContext({
+    $: (id) => nodes[id] ??= { textContent: '', hidden: true, classList: Object.assign(new Set(), { remove(name) { this.delete(name); } }), addEventListener(_, act) { this.click = act; } },
+    t: (key, { folder }) => `${key} ${folder}`, localize: (text) => `told: ${text}`, looked: 0,
+    invoke: async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer.message; return answer; },
+  });
+  vm.runInContext('async function inspect() { looked++; }\n'
+    + source.slice(source.indexOf("$('runtime-change').addEventListener"), source.indexOf("$('begin').addEventListener")), page);
+  const change = (answer) => { answers.push(answer); return nodes['runtime-change'].click(); };
+  await change({ folder: 'D:\\runtime', left: 'C:\\runtime' });
+  assert.equal(nodes['runtime-folder'].textContent, 'D:\\runtime');
+  assert.deepEqual([nodes['runtime-note'].textContent, nodes['runtime-note'].hidden], ['runtime.left C:\\runtime', false]);
+  await change(new Error('ACE Music cannot write to E:'));
+  assert.equal(nodes['runtime-folder'].textContent, 'D:\\runtime');
+  assert.equal(nodes['runtime-note'].textContent, 'told: ACE Music cannot write to E:');
+  assert.ok(nodes['runtime-note'].classList.has('warning'));
+  // The dialog was closed: nothing changes.
+  await change(null);
+  assert.equal(page.looked, 1);
+  await change({ folder: 'F:\\runtime', left: null });
+  assert.equal(nodes['runtime-note'].hidden, true);
+  assert.equal(page.looked, 2);
+});
