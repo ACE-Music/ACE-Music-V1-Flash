@@ -55,6 +55,11 @@
       "Kaynak dosyayı açtın. Kütüphaneni açmak, performans testleri çalıştırmak ve raporların tamamını okumak için yerel servisi başlat.",
       "Yerel performans profilini aç",
       "Başka bir bağlantı noktası kullanıyorsan terminalde gösterilen adresi aç."
+    ],
+    vi: [
+      "Bạn đã mở file nguồn. Hãy khởi động dịch vụ trên máy này để mở thư viện, đo hiệu năng và đọc báo cáo đầy đủ.",
+      "Mở trang đo hiệu năng trên máy này",
+      "Nếu dùng cổng khác, hãy mở địa chỉ hiển thị trong terminal."
     ]
   };
   const preferences = navigator.languages || [navigator.language];
