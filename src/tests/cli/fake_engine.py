@@ -215,6 +215,9 @@ for line in sys.stdin:
         elif op == "export":
             (root / data["id"] / data["file"]).write_bytes(f"{data['format']} of {data['samples']}".encode())
             result = {}
+        elif op == "convert":
+            Path(data["file"]).write_bytes(f"{data['format']} of ".encode() + Path(data["source"]).read_bytes())
+            result = {}
         elif op == "initialize":
             bits = data["weight_bits"]
             info["flash_precision"] = "BF16" if bits == 16 else f"{bits}-bit"

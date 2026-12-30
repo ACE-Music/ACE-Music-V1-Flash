@@ -223,10 +223,12 @@
 | `GET /api/projects/{id}/make` | 这里能生成什么（`speech`、`sound`、`music`、`picture`、`video` 及各自的模型），以及 `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 生成 1 到 40 个片段并放到各自的位置。立即返回 `clips`（ID），进度看 `making`。没有 `paid` 时拒绝使用在线模型。`{"cancel": CLIP}` 停止其中一个 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 把影片的若干帧放进一张 JPEG：`at` 指定时间（最多 48 个），或在 `from` 与 `to` 之间取 `count` 帧；`width` 是每一帧的宽度 |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 写出影片；`quality` 为 720、1080 或 2160。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 写出影片；`quality` 为 480、720、1080、1440 或 2160，`fps` 为 24、25、30、50 或 60（默认用项目的帧率）。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
 | `GET /api/projects/{id}/film` | 导出的 MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | 分段保存一个文件，每段最大 16 MiB；`finish=N` 表示完成。NAME 是 32 位十六进制数字加文件扩展名。`GET` 返回这个文件 |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 把保存好的文件加入项目，`name` 是它原来的名字。`GET` 列出所有文件 |
+| `POST /api/projects/{id}/copy` `{"name"}` | 复制成另一个项目，文件各自独立，名称为 `name`。返回 `id` 和 `revision` |
+| `POST /api/projects/{id}/sound?at=N` | 像 `media` 一样分段接收混好的 WAV；`format=flac`、`mp3`、`m4a`、`opus` 或 `ogg` 转成该格式，`GET` 取走一次 |
 | `POST /api/projects/{id}/delete` `{}` | 删除项目及其文件 |
 
 `edits` 的操作和 `make` 的字段见 [Agent Skill](../guide.md#edit-a-film-on-many-tracks)。`look`、`export` 以及添加视频或声音，需要服务所在的电脑装有 Chrome、Edge、Chromium 或 Brave。

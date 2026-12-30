@@ -265,7 +265,7 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     } else if path.ends_with("/video/edit") {
         super::visuals::EDIT_LIMIT
     } else if super::projects::project_path(&path)
-        .is_some_and(|(_, action)| matches!(action, "media" | "film"))
+        .is_some_and(|(_, action)| matches!(action, "media" | "film" | "sound"))
         || path.starts_with("/api/stage/")
         || path.ends_with("/video")
         || path.ends_with("/video/media")
@@ -446,7 +446,7 @@ fn dispatch(
         && !path.ends_with("/video/media")
         && !path.ends_with("/stems/references")
         && !super::projects::project_path(path)
-            .is_some_and(|(_, action)| matches!(action, "media" | "film"))
+            .is_some_and(|(_, action)| matches!(action, "media" | "film" | "sound"))
         && path != "/api/library/upload"
         && !path.starts_with("/api/stage/")
     {
@@ -473,6 +473,9 @@ fn dispatch(
         }
         if let Some((id, "captions")) = super::projects::project_path(path) {
             return super::project_captions::route(app, method, id, &data);
+        }
+        if let Some((id, "sound")) = super::projects::project_path(path) {
+            return super::projects::sound(app, method, id, &query, body);
         }
         let resolve = |source: &serde_json::Value| project_source(app, path, source);
         return super::projects::route(

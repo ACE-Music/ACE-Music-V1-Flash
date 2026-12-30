@@ -1543,6 +1543,7 @@ class Executor:
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
             committed_pcm,
+            convert,
             write_audio,
             write_pcm_range,
         )
@@ -1560,6 +1561,10 @@ class Executor:
             except (ValueError, RuntimeError, OSError) as error:
                 result.update(ready=False, error=str(error))
             return result
+        if op == "convert":
+            # The mix of a project, which the page has made, in the format somebody asked for.
+            convert(data["source"], data["file"], data["format"])
+            return {"file": data["file"]}
         directory = self.root / data["id"]
         if op == "upload":
             content = (directory / "upload").read_bytes()
@@ -1832,6 +1837,7 @@ def main():
                 "upload",
                 "export",
                 "track_export",
+                "convert",
                 "reference",
                 "mixdown",
                 "cover",

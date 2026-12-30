@@ -54,6 +54,7 @@ const metadataCells = new Map(["bpm","keyscale","timesignature","duration","lang
   return [key,dd];
 }));
 let currentState="idle", lastInfo, audioView=["paused",0,0];
+let launchPlan=null;                // how the service was started, once it is known
 // The small window of the desktop client, in place of the minimized main one.
 let mini, pets, savedPet;
 
@@ -213,6 +214,7 @@ function showScoreActions() {
   $("song-score").hidden=nonMusic||planOnly(active)||!coverable();
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
   $("score-panel").hidden=nonMusic||planOnly(active)||(whole&&!modelScore());
+  $("score-panel").toggleAttribute("data-empty",!active&&!score.source.trim());
   const own=active&&active.status==="complete"&&rawABC&&!score.edited;
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
@@ -381,7 +383,7 @@ function showAudio(state, position, frontier) {
     });
   }
   spin?.heard(state,position,frontier);
-  setText($("audio-state"), isReady ? t("player."+state) : t(planOnly(active)?"sampling.plan":active?"now.waiting":"now.empty"));
+  setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
   // The slider lies over the waveform, so both span the same seconds.
@@ -3601,39 +3603,8 @@ spin=new Spin({
 showAudio(...audioView);
 drawTimeline();
 secureAudioNotice();
-
-try {
-  const info=await connectToModel();
-  mode=info.mode;
-  player.setVolume(player.volume, info.playback_gain ?? 1);
-  if(mode!=="live") { $("model-chip").dataset.state="offline"; $("model-state").textContent=t("model.offline"); }
-  if(mode==="live") {
-    showModelReadiness(info);
-    if(info.flash_precision) $("weight-bits").value=info.flash_precision==="BF16"?"16":info.flash_precision.split("-")[0];
-    setMetadata({});
-    await loadLibrary();
-    loadHistory();
-    if(["warming","profiling"].includes(info.readiness)) void waitForModel();
-    const session=new URLSearchParams(window.location.search).get("session");
-    if(session && /^[0-9a-f]{32}$/.test(session)) {
-      // The address keeps the song last shown, which may have been deleted since.
-      try { openVersion(await (await api(`/api/sessions/${session}`)).json()); }
-      catch(e) { if(e.status!==404) throw e; displayVersion(null); songGone(session); }
-    }
-  } else {
-    // Retire the original local preview address without touching its sessions.
-    if (window.location.hostname === "127.0.0.1" && window.location.port === "18765") {
-      window.location.replace("http://127.0.0.1:18768/");
-    }
-    $("model-readiness").textContent=t("model.offline.note");
-    $("generate").dataset.i18n="model.offline.button";
-    $("generate").textContent=t("model.offline.button");
-    error(t("model.offline.note"));
-  }
-} catch(e) {
-  $("model-readiness").textContent=t("model.none.note");
-  error(e.message);
-}
+// Asked for now; what it answers is shown at the end of this file, when everything is there to show it with.
+const service=connectToModel();
 
 // Download format: FLAC unless the listener picked another one before.
 function setDownloadFormat(format){
@@ -4202,7 +4173,6 @@ $("upload-file").onchange=async(e)=>{
 // Settings: how the models run, where they are read from and where generated audio is
 // kept. Saving restarts the service with them; the page reloads once it answers again.
 const LAUNCH_SWITCHES=["low_vram","split_vocab","decoder_half"];
-let launchPlan=null;
 // The cap only applies while the audio models take turns.
 const showAudioBudget=()=>{
   $("launch-audio_vram_gib").disabled=!$("launch-low_vram").checked;
@@ -4578,7 +4548,7 @@ async function showPictureVersions() {
 
 setupReport();
 const assistants=new Assistants({api, open(){ $("settings-open").click(); showSettingsPane("assistants"); }});
-assistants.offer().catch(()=>{ /* an older service: nothing to offer */ });
+service.then(()=>assistants.offer()).catch(()=>{ /* an older service: nothing to offer */ });
 let projects;
 // The language model of this computer: it works in an open project, and writes for the song form.
 const localAi=new LocalAi({api,
@@ -4746,7 +4716,7 @@ function offerUpdate(state, asked=false) {
 }
 $("app-update-later").onclick=()=>{ store("update-later",String(Date.now())); $("app-update").hidden=true; };
 $("app-update-go").addEventListener("click",()=>{ $("app-update").hidden=true; });
-api("/api/update").then((response)=>response.json()).then(async(state)=>{
+service.then(()=>api("/api/update")).then((response)=>response.json()).then(async(state)=>{
   $("update-settings").hidden=false;
   showUpdateStatus(state);
   if (!DESKTOP_CLIENT && state.auto && !state.checked) {
@@ -4776,7 +4746,7 @@ $("update-check").onclick=async()=>{
     $("update-status").textContent=serverText(failure.message);
   } finally { button.disabled=false; }
 };
-api("/api/settings").then((response)=>response.json()).then((directories)=>{
+service.then(()=>api("/api/settings")).then((response)=>response.json()).then((directories)=>{
   $("models-directory").value=directories.models;
   $("audio-directory").value=directories.audio;
   $("directories").hidden=false;
@@ -4794,7 +4764,7 @@ async function loadLaunch() {
   showLaunch(launch);
   if($("settings-dialog").open) await showAudioEngines(launch);
 }
-loadLaunch().catch(()=>{});
+service.then(loadLaunch).catch(()=>{});
 $("save-directories").onclick=async()=>{
   // The service takes any positive share and size; the fields hold them to what vLLM accepts.
   if ($("launch-model").value==="flash" && launchMode()==="manual" && !$("launch-vllm").hidden) {
@@ -4959,4 +4929,38 @@ async function openStudioFromAddress() {
   } catch(e) { error(e.message); }
 }
 window.addEventListener("hashchange",openStudioFromAddress);
+
+// The page waits for the service here, at its end: what it shows then may use everything above.
+try {
+  const info=await service;
+  mode=info.mode;
+  player.setVolume(player.volume, info.playback_gain ?? 1);
+  if(mode!=="live") { $("model-chip").dataset.state="offline"; $("model-state").textContent=t("model.offline"); }
+  if(mode==="live") {
+    showModelReadiness(info);
+    if(info.flash_precision) $("weight-bits").value=info.flash_precision==="BF16"?"16":info.flash_precision.split("-")[0];
+    setMetadata({});
+    await loadLibrary();
+    loadHistory();
+    if(["warming","profiling"].includes(info.readiness)) void waitForModel();
+    const session=new URLSearchParams(window.location.search).get("session");
+    if(session && /^[0-9a-f]{32}$/.test(session)) {
+      // The address keeps the song last shown, which may have been deleted since.
+      try { openVersion(await (await api(`/api/sessions/${session}`)).json()); }
+      catch(e) { if(e.status!==404) throw e; displayVersion(null); songGone(session); }
+    }
+  } else {
+    // Retire the original local preview address without touching its sessions.
+    if (window.location.hostname === "127.0.0.1" && window.location.port === "18765") {
+      window.location.replace("http://127.0.0.1:18768/");
+    }
+    $("model-readiness").textContent=t("model.offline.note");
+    $("generate").dataset.i18n="model.offline.button";
+    $("generate").textContent=t("model.offline.button");
+    error(t("model.offline.note"));
+  }
+} catch(e) {
+  $("model-readiness").textContent=t("model.none.note");
+  error(e.message);
+}
 openStudioFromAddress();
