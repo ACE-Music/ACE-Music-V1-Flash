@@ -37,7 +37,6 @@ Apple 芯片 Mac 默认提供 Metal 引擎，Windows 和 Linux 提供通用 CPU 
 | HTDemucs | 歌曲 60 秒 | 77.8 s | 11.6 s | 4.3 s | 0.5 GB |
 | MOSS-SoundEffect | 5 秒音效 | 超过 30 分钟 | 28.9 s | 17.0 s | 5.2 GB |
 
-
 2026-12-29 在 Linux 上测得，NVIDIA H100（驱动 580.196），处理器为 Xeon Platinum 8468 的 4 个线程。AMD 和 Intel 显卡，以及 Windows 上的任何显卡，都还没有测过。30 分钟内没有完成的模型会被停止，并给出说明。
 
 <a id="install-from-the-project-checkout"></a>

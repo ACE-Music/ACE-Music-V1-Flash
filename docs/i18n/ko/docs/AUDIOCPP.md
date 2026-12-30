@@ -35,7 +35,6 @@ Windows와 Linux의 데스크톱 앱은 audio.cpp 모델을 자동으로 그래�
 | HTDemucs | 노래 60초 | 77.8 s | 11.6 s | 4.3 s | 0.5 GB |
 | MOSS-SoundEffect | 5초 효과음 | 30분 초과 | 28.9 s | 17.0 s | 5.2 GB |
 
-
 2026-12-29에 Linux에서 NVIDIA H100(드라이버 580.196)과 Xeon Platinum 8468의 스레드 4개로 측정했습니다. AMD와 Intel 카드, 그리고 Windows의 모든 카드는 측정하지 않았습니다. 30분 안에 끝나지 않은 모델은 중단되고 그 이유가 표시됩니다.
 
 ## 소스에서 설치
