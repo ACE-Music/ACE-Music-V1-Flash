@@ -29,6 +29,8 @@ pub enum Kind {
     Memory,
     /// The graphics driver or a program on it broke.
     Crash,
+    /// The language model's kernels need a C compiler on Linux, and there is none.
+    Compiler,
     Other,
 }
 
@@ -79,6 +81,8 @@ pub fn kind(cause: &str) -> Kind {
         "0xc0000409",
     ]) {
         Kind::Crash
+    } else if says(&["failed to find c compiler"]) {
+        Kind::Compiler
     } else {
         Kind::Other
     }
@@ -99,6 +103,9 @@ impl Smaller {
     /// The next thing to give up after `kind`, or nothing when that would not help. `applied` is
     /// what the failed launch ran with, `fixed` that its precision came from the command line.
     pub fn next(self, kind: Kind, report: &Value, models: &Path, fixed: bool) -> Option<Self> {
+        if kind == Kind::Compiler {
+            return None;
+        }
         let applied = &report["applied"];
         let model = report["model"].as_str().unwrap_or("flash");
         if model == "flash" && applied["drafter"].is_string() && !self.no_drafter {
@@ -254,8 +261,8 @@ mod tests {
             ),
             ("Windows fatal exception: access violation", Kind::Crash),
             (
-                "RuntimeError: Failed to find C compiler. Please specify via CC",
-                Kind::Other,
+                "RuntimeError: Failed to find C compiler. Please specify via CC environment variable or set triton.knobs.build.impl.",
+                Kind::Compiler,
             ),
             ("No such file: config.json", Kind::Other),
         ] {

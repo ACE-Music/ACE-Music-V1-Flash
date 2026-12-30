@@ -11,7 +11,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 ## 0.4.4
 
 - **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
-- **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log.
+- **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log. On Linux the page also says when a C compiler has to be installed for the language model.
 - **The writing model and the music models no longer compete for graphics memory.** Writing waits until the music models are loaded, and a song waits until the writing model, also one in Ollama, has left the card.
 - **Choose what a singer or a style is taken from.** **Passage** on the card of the chosen song shows the 20 seconds that are used on its waveform. Move them and listen, or leave the choice to the program. See [Voice and style from other songs](APP.md#voice-and-style-from-other-songs).
 - **Covers follow the tempo you write.** "124 BPM" in the description now sets the tempo of a cover, and the card says so before you press **Generate**. The melody keeps the pace nearest to its own, also with the plan's **BPM** field, so a song at 74 BPM becomes one at 148 without being sung twice as fast.
