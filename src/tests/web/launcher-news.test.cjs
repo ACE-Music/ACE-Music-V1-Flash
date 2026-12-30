@@ -34,7 +34,7 @@ test('an update is introduced once, and never to someone who is setting up', () 
   assert.equal(ctx.newsFor(state(true, version)), null);
   assert.equal(ctx.newsFor(state(false, null)), null);
   // The releases after it: for those who skipped this one only.
-  for (const later of ['0.4.2', '0.4.3']) {
+  for (const later of ['0.4.2', '0.4.3', '0.4.4']) {
     assert.equal(ctx.newsFor(state(true, '0.4.0', later)), version);
     assert.equal(ctx.newsFor(state(true, version, later)), null);
     assert.equal(ctx.newsFor(state(true, later, later)), null);

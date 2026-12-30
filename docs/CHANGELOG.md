@@ -8,6 +8,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.4.4
+
 - **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
 - **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log.
 - **The writing model and the music models no longer compete for graphics memory.** Writing waits until the music models are loaded, and a song waits until the writing model, also one in Ollama, has left the card.
@@ -20,9 +22,11 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Captions as a list.** Correct, split and join them like text, find and replace, and import SRT, VTT, LRC and ASS files. Double-click a text on the picture to write there; texts can appear letter by letter. See [Captions](APP.md#captions).
 - **More ways to export.** 480p to 4K, 24 to 60 frames per second, bitrate, HEVC, the sound alone in more formats, captions, or one picture. **Normalize loudness** makes clips equally loud. Projects can be renamed and duplicated in the list, and the preview can be enlarged.
 - Videos saved with the desktop app on a Mac, or with Safari, no longer look washed out in players such as VLC and on some websites. Black was shown as dark gray there. Save older ones again to correct them.
+- **The AppImage for Linux plays sound on newer systems.** On systems newer than Ubuntu 22.04 it said "Failed to start the audio device" for every song. It now brings the parts it plays with.
 - The dice fits the form: **Simple** gets a short idea in the language of the page, **Advanced** a description that always comes with its lyrics. Before, **Advanced** was often given an idea without lyrics.
 - In a window 1280 wide, the size the desktop app opens with, the library is beside the song again instead of below it.
 - Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
+- Deleting several songs at once uses their present state after the library was refreshed: a song that has finished meanwhile is deleted, and one that is being made again is kept. Thanks to [@sep-zxy](https://github.com/sep-zxy).
 - Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).
 - The page, the desktop app and Setup are available in Turkish and Vietnamese. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) and [@dung997tb](https://github.com/dung997tb).
 - The editor no longer shows 1:60 for a length just under two minutes. Thanks to [@Elifanny](https://github.com/Elifanny).
