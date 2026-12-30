@@ -243,7 +243,7 @@ Three buttons at the top of **Songs**:
 
 | Button | What it does |
 | --- | --- |
-| Dice | Fills in a random example |
+| Dice | Fills in a random example: a short idea in **Simple**, a description with its lyrics in **Advanced** |
 | Book | Opens the prompt library: **Examples** that come with ACE Music, and **Mine**, the ones you saved |
 | Bookmark | Saves the description and lyrics you have typed as a prompt of your own |
 
