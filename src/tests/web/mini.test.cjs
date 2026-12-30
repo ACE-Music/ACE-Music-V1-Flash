@@ -363,7 +363,7 @@ test('a pet comes out of its egg once, on a card that says what it is', async ()
 test('every word on a card is there in every language', async () => {
   const { LOOKS } = await pets, words = read('i18n.js');
   for (const [kind, all] of Object.entries(LOOKS)) for (const name of [...Object.keys(all).map((one) => `pet.${kind}.${one}`), `pet.card.${kind}`]) {
-    assert.equal(words.split(`"${name}":`).length - 1, 12, name);
+    assert.equal(words.split(`"${name}":`).length - 1, 13, name);
   }
 });
 
@@ -371,7 +371,7 @@ test('every pet has a moment of its own, with a movement and words', async () =>
   const { PET_IDS, MOMENTS } = await pets, words = read('i18n.js'), styles = read('pets.css');
   assert.deepEqual(Object.keys(MOMENTS).sort(), [...PET_IDS].sort());
   for (const id of PET_IDS) {
-    assert.equal(words.split(`"pet.say.${id}":`).length - 1, 12, id);
+    assert.equal(words.split(`"pet.say.${id}":`).length - 1, 13, id);
     assert.ok(styles.includes(`.own [data-pet=${id}]`), id);
   }
   for (const [, name] of styles.matchAll(/animation:\s*(own-[a-z]+)/g)) assert.ok(styles.includes(`@keyframes ${name} `), name);

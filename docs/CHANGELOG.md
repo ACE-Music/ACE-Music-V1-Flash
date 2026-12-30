@@ -23,7 +23,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - In a window 1280 wide, the size the desktop app opens with, the library is beside the song again instead of below it.
 - Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
 - Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).
-- The page, the desktop app and Setup are available in Turkish. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot).
+- The page, the desktop app and Setup are available in Turkish and Vietnamese. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) and [@dung997tb](https://github.com/dung997tb).
 - The editor no longer shows 1:60 for a length just under two minutes. Thanks to [@Elifanny](https://github.com/Elifanny).
 - The installation guide says how to put the Python environment on another drive in Windows. Thanks to [@sep-zxy](https://github.com/sep-zxy).
 

@@ -25,7 +25,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - 窗口宽 1280 时（桌面应用默认的大小），曲库重新显示在歌曲旁边，不再排到下面。
 - 在 Windows 和 Linux 上写歌词：显卡驱动让写词模型一启动就崩溃时，程序会先关掉驱动里出问题的部分再试，还不行就不用显卡。以前只会显示一个退出代码，什么也写不出来。
 - 在 M4 Pro 的 Mac 上，解码完整歌曲更快，结果不变。感谢 [@luca-labarbera](https://github.com/luca-labarbera)。
-- 页面、桌面应用和安装向导新增土耳其语。感谢 [@buzisuzi07-bot](https://github.com/buzisuzi07-bot)。
+- 页面、桌面应用和安装向导新增土耳其语和越南语。感谢 [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) 和 [@dung997tb](https://github.com/dung997tb)。
 - 编辑器不再把接近两分钟的长度显示成 1:60。感谢 [@Elifanny](https://github.com/Elifanny)。
 - 安装指南说明了在 Windows 上怎样把 Python 环境放到别的盘。感谢 [@sep-zxy](https://github.com/sep-zxy)。
 

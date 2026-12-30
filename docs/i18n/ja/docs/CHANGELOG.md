@@ -25,7 +25,7 @@ ACE Music V1 Flash の主な変更点をまとめています。バージョン�
 - 幅 1280 のウィンドウ（デスクトップアプリの最初の大きさ）で、ライブラリが曲の下ではなく横に並ぶようになりました。
 - Windows と Linux での作詞：グラフィックスドライバーのせいで作詞モデルが起動直後に落ちる場合、原因になる機能を使わずに、それでもだめならグラフィックスカードを使わずにやり直します。以前は終了コードが出るだけで、何も書けませんでした。
 - M4 Pro の Mac で、完成した曲のデコードが速くなりました。結果は同じです。[@luca-labarbera](https://github.com/luca-labarbera) さんに感謝します。
-- ページ、デスクトップアプリ、セットアップがトルコ語に対応しました。[@buzisuzi07-bot](https://github.com/buzisuzi07-bot) さんに感謝します。
+- ページ、デスクトップアプリ、セットアップがトルコ語とベトナム語に対応しました。[@buzisuzi07-bot](https://github.com/buzisuzi07-bot) さんと [@dung997tb](https://github.com/dung997tb) さんに感謝します。
 - エディターで、2 分に少し足りない長さが 1:60 と表示されなくなりました。[@Elifanny](https://github.com/Elifanny) さんに感謝します。
 - Windows で Python 環境を別のドライブに置く方法を、インストールガイドに載せました。[@sep-zxy](https://github.com/sep-zxy) さんに感謝します。
 

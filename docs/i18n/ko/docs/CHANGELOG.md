@@ -25,7 +25,7 @@ ACE Music V1 Flash의 주요 변경 사항을 정리합니다. 버전은 [유의
 - 너비 1280 창(데스크톱 앱이 처음 열리는 크기)에서 라이브러리가 곡 아래가 아니라 옆에 표시됩니다.
 - Windows와 Linux에서 가사 쓰기: 그래픽 드라이버 때문에 글쓰기 모델이 시작하자마자 멈추면, 문제가 되는 기능을 빼고 다시 시도하고, 그래도 안 되면 그래픽 카드 없이 실행합니다. 전에는 종료 코드만 나오고 아무것도 쓰지 못했습니다.
 - M4 Pro Mac에서 완성된 곡의 디코딩이 빨라졌습니다. 결과는 같습니다. [@luca-labarbera](https://github.com/luca-labarbera) 님께 감사드립니다.
-- 페이지, 데스크톱 앱, 설정 화면에 튀르키예어가 추가되었습니다. [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) 님께 감사드립니다.
+- 페이지, 데스크톱 앱, 설정 화면에 튀르키예어와 베트남어가 추가되었습니다. [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) 님과 [@dung997tb](https://github.com/dung997tb) 님께 감사드립니다.
 - 편집기에서 2분에 조금 못 미치는 길이가 1:60으로 표시되지 않습니다. [@Elifanny](https://github.com/Elifanny) 님께 감사드립니다.
 - Windows에서 Python 환경을 다른 드라이브에 두는 방법을 설치 안내에 실었습니다. [@sep-zxy](https://github.com/sep-zxy) 님께 감사드립니다.
 
