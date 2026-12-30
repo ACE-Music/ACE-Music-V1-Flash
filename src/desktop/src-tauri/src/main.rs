@@ -5,6 +5,8 @@ mod audio_engine;
 mod audio_models;
 mod download;
 mod launch;
+#[cfg(any(target_os = "linux", test))]
+mod media;
 mod menu_text;
 mod mini;
 mod models;
@@ -588,6 +590,8 @@ fn require_launcher(window: &tauri::WebviewWindow) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    media::add_system_plugins();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_window(app)

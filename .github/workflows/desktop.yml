@@ -157,6 +157,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
           if [[ "$BUNDLES" == *rpm* ]]; then sudo apt-get install -y rpm; fi
+          # The AppImage takes along every GStreamer plugin that is installed here.
+          if [[ "$BUNDLES" == *appimage* ]]; then
+            sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-alsa gstreamer1.0-gl
+          fi
         env:
           BUNDLES: ${{ matrix.bundles }}
 
@@ -266,6 +270,10 @@ jobs:
           for signature in "$bundle"/*/*.sig; do
             cp "$signature" "${signature%.sig}" dist-updater/
           done
+
+      - name: Check that the AppImage can play sound
+        if: contains(matrix.tasks, 'package-desktop') && contains(matrix.bundles, 'appimage')
+        run: python src/tools/check_appimage.py src/desktop/src-tauri/target/"$TARGET"/release/bundle/appimage/*.AppImage
 
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v') && contains(matrix.tasks, 'package-desktop')

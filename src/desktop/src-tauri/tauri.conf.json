@@ -31,6 +31,9 @@
       "signingIdentity": "-",
       "entitlements": "Entitlements.plist"
     },
+    "linux": {
+      "appimage": { "bundleMediaFramework": true }
+    },
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller" },
       "nsis": { "installMode": "currentUser" }
