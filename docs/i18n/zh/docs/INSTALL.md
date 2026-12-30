@@ -258,6 +258,8 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 ## Flash 预热失败时
 
+内存或显存不够、或者显卡驱动出错导致模型没能启动时，ACE Music 会自动换成占用更少的设置再启动：先不用草稿模型，再让各个模型轮流使用显卡，最后改用已安装的更小的语言模型。能用的设置会一直保留，直到显卡驱动、设置或版本有变化，或者空闲显存变多。点页面上的模型状态，可以查看原因，也可以再试一次推荐的设置。
+
 切换模型失败后，应用会恢复上次选择。可在提示或设置中查看服务日志路径。前台运行服务时，请查看终端输出。
 
 - **Linux、NVIDIA。** 如果 FlashInfer 编译采样模块时报 `nvcc fatal: Unknown option '--compress-mode=size'`，先从日志确认编译器路径，用该路径运行 `--version`。Flash 依次检查 `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH` 和 `PATH`。若无法自动判断，可在启动新服务前设置 `VLLM_USE_FLASHINFER_SAMPLER=0`，尝试原生采样。手动设置优先。

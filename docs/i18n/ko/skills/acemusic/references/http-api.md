@@ -22,7 +22,7 @@
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), `busy`, `current`(생성 중인 첫 번째 곡의 ID), `running`(생성 중인 모든 곡의 ID), `queued`(ID), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
+| `GET /api/info` | `readiness` (`warming`, `ready`, `failed`), 권장 구성으로 시작하지 못해 더 가벼운 구성을 쓸 때의 `smaller`(`cause`, `kind`, `steps`), `failed`일 때의 `failure`(`cause`, `kind`), `busy`, `current`(생성 중인 첫 번째 곡의 ID), `running`(생성 중인 모든 곡의 ID), `queued`(ID), `lm_backend`, `flash_precision`, `audio_backend`, `audio_device`, `sampling_defaults` |
 | `GET /api/identity` | `{"service": "acemusic", "version", "build"}`: 이 서비스와 같은 포트를 쓰는 다른 프로그램을 구별합니다 |
 | `GET /api/startup` | `models`(이름/경로/백엔드별 최신 로더 상태), `models_root`, `warmup`(구성 요소별 워커 누적 실행 시간(초)과 상태), `hardware`(장치/플랫폼, GPU별 메모리 종류와 전체/사용 가능한 바이트 수. null 필드는 정보를 얻을 수 없다는 뜻이며, Apple의 사용 가능한 메모리는 시작 시 측정한 추정치입니다), `readiness`, `seconds`(보고된 로드 및 예열 소요 시간으로, 준비가 완료되면 최종 값이 됩니다). 모델 상태에는 `name`, `path`, `backend`, `status` (`loading`, `loaded`, `failed`)가 포함되며, 완료 시 측정한 `seconds`, 실패 시 `error`가 포함됩니다. 목록이 비어 있으면 아직 로더 측정값이 도착하지 않은 상태입니다. |
 | `GET /api/service/config` | 읽기 전용 실행 옵션(문자열 값), 최종 확정된 모델/오디오 디렉터리, 사용 가능한 런타임 백엔드/장치/정밀도입니다. 기존 서비스를 재사용할 때 명시적으로 지정한 `service start` 옵션을 확인하는 데 사용합니다. 응답에서 생략된 값은 확인할 수 없습니다. |
@@ -31,6 +31,7 @@
 | `GET /api/settings` | `models`, `audio`: 사용 중인 폴더 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 폴더를 저장하고 해당 폴더를 사용하도록 서비스를 재시작합니다(202). `launch`는 선택 사항이며, 생략하면 저장된 실행 설정을 유지합니다. GPU에 맞춰 선택한 구성을 사용하려면 `{"mode": "auto"}`를, 직접 설정하려면 `{"mode": "manual", ...}`에 `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half` 중 필요한 필드를 지정합니다. 알 수 없는 필드나 잘못된 자료형은 거부합니다. `GET /api/launch`는 권장 구성과 실제 적용된 구성을 반환합니다. |
 | `GET /api/launch` | 감지한 하드웨어, 이에 맞는 권장 구성, 이번 실행에 적용된 구성 |
+| `POST /api/launch` `{"recommended": true}` | 더 가벼운 구성으로 바뀌었거나 시작에 실패한 뒤 권장 구성으로 다시 시작(202) |
 | `GET /api/logs?errors=1` | `lines`(`text`, `error`): 사용자 이름, 폴더, 키가 없는 서비스 로그의 끝부분이고, `errors=1`이면 오류만 포함합니다. `system` 정보가 있습니다. 로그가 터미널로 가면 `available`은 false입니다 |
 | `GET /api/logs/export` | 같은 방식으로 정리한 더 긴 로그를 하나의 텍스트 파일로 제공합니다. |
 | `GET /api/downloads`, `POST /api/downloads` `{"source": NAME}` | 다운로드 소스: `auto`, `official`, `mirror` |
@@ -220,10 +221,12 @@
 | `GET /api/projects/{id}/make` | 여기서 만들 수 있는 것(`speech`, `sound`, `music`, `picture`, `video`와 각 모델)과 `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 클립을 1~40개 만들어 제자리에 놓습니다. 바로 `clips`(ID)를 반환하므로 `making`으로 진행 상황을 확인합니다. `paid`가 없으면 온라인 모델은 거부됩니다. `{"cancel": CLIP}`은 하나를 멈춥니다 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 영상의 프레임을 JPEG 한 장에 모읍니다. `at`의 시각(최대 48개) 또는 `from`과 `to` 사이의 `count`장입니다. `width`는 프레임 하나의 너비입니다 |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 영상을 내보냅니다. `quality`는 720, 1080, 2160입니다. `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 영상을 내보냅니다. `quality`는 480, 720, 1080, 1440, 2160, `fps`는 24, 25, 30, 50, 60입니다(생략하면 프로젝트의 프레임 수). `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
 | `GET /api/projects/{id}/film` | 내보낸 MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | 파일을 최대 16 MiB씩 나누어 저장합니다. `finish=N`으로 끝냅니다. NAME은 16진수 32자리와 파일 확장자입니다. `GET`은 파일을 반환합니다 |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 저장한 파일을 원래 이름 `name`으로 프로젝트에 등록합니다. `GET`은 목록을 반환합니다 |
+| `POST /api/projects/{id}/copy` `{"name"}` | 별도의 프로젝트로 복제합니다. 파일도 따로 가지며 이름은 `name`입니다. `id`와 `revision`을 반환합니다 |
+| `POST /api/projects/{id}/sound?at=N` | 완성된 믹스 WAV를 `media`처럼 나누어 받습니다. `format=flac`, `mp3`, `m4a`, `opus`, `ogg`로 그 형식으로 바꾸고, `GET`으로 한 번 받습니다 |
 | `POST /api/projects/{id}/delete` `{}` | 프로젝트와 그 파일을 삭제합니다 |
 
 `edits`의 작업과 `make`의 항목은 [에이전트 스킬](../guide.md#edit-a-film-on-many-tracks)에 설명되어 있습니다. `look`, `export`, 영상이나 소리 추가에는 서비스가 실행되는 컴퓨터에 Chrome, Edge, Chromium, Brave 중 하나가 필요합니다.

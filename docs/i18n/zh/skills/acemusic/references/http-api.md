@@ -24,7 +24,7 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
+| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、推荐配置没能启动、改用更小配置时的 `smaller`（`cause`、`kind`、`steps`）、`failed` 时的 `failure`（`cause`、`kind`）、`busy`、`current`（正在生成的第一首歌曲的 ID）、`running`（所有正在生成的歌曲的 ID）、`queued`（排队歌曲的 ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
 | `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：用于区分本服务与占用同一端口的其他程序 |
 | `GET /api/startup` | `models`（按名称、路径和后端记录的最新加载状态）、`models_root`、`warmup`（各组件工作进程的累计耗时，单位为秒，以及状态）、`hardware`（设备、平台，以及 GPU 的内存类型、总字节数和可用字节数；字段为 null 表示数据不可用；Apple 可用内存为启动时采样得到的估计值）、`readiness`、`seconds`（上报的加载和预热时长；就绪后为最终值）。模型状态包含 `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`），完成时包含实测耗时 `seconds`，失败时包含 `error`。空列表表示尚未收到加载测量数据。 |
 | `GET /api/service/config` | 只读的启动选项（值为字符串）、解析后的模型和音频目录，以及可用的运行时后端、设备和精度。复用服务时，用于核对显式指定的 `service start` 选项；响应中未提供的值无法确认。 |
@@ -33,6 +33,7 @@
 | `GET /api/settings` | `models`、`audio`：当前使用的文件夹 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | 保存文件夹设置，并使用这些文件夹重启服务（202）。`launch` 为可选项，省略时保留已保存的启动配置：`{"mode": "auto"}` 使用为 GPU 选择的配置；`{"mode": "manual", ...}` 可包含 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意选项。未知字段或错误类型会被拒绝。`GET /api/launch` 返回推荐配置和实际应用的配置。 |
 | `GET /api/launch` | 检测到的硬件、为它推荐的配置，以及本次启动实际应用的配置 |
+| `POST /api/launch` `{"recommended": true}` | 服务改用了更小的配置或启动失败后，按推荐配置重新启动（202） |
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
 | `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
 | `GET /api/downloads`、`POST /api/downloads` `{"source": NAME}` | 下载源：`auto`、`official` 或 `mirror` |
@@ -222,10 +223,12 @@
 | `GET /api/projects/{id}/make` | 这里能生成什么（`speech`、`sound`、`music`、`picture`、`video` 及各自的模型），以及 `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 生成 1 到 40 个片段并放到各自的位置。立即返回 `clips`（ID），进度看 `making`。没有 `paid` 时拒绝使用在线模型。`{"cancel": CLIP}` 停止其中一个 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 把影片的若干帧放进一张 JPEG：`at` 指定时间（最多 48 个），或在 `from` 与 `to` 之间取 `count` 帧；`width` 是每一帧的宽度 |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 写出影片；`quality` 为 720、1080 或 2160。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 写出影片；`quality` 为 480、720、1080、1440 或 2160，`fps` 为 24、25、30、50 或 60（默认用项目的帧率）。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
 | `GET /api/projects/{id}/film` | 导出的 MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | 分段保存一个文件，每段最大 16 MiB；`finish=N` 表示完成。NAME 是 32 位十六进制数字加文件扩展名。`GET` 返回这个文件 |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 把保存好的文件加入项目，`name` 是它原来的名字。`GET` 列出所有文件 |
+| `POST /api/projects/{id}/copy` `{"name"}` | 复制成另一个项目，文件各自独立，名称为 `name`。返回 `id` 和 `revision` |
+| `POST /api/projects/{id}/sound?at=N` | 像 `media` 一样分段接收混好的 WAV；`format=flac`、`mp3`、`m4a`、`opus` 或 `ogg` 转成该格式，`GET` 取走一次 |
 | `POST /api/projects/{id}/delete` `{}` | 删除项目及其文件 |
 
 `edits` 的操作和 `make` 的字段见 [Agent Skill](../guide.md#edit-a-film-on-many-tracks)。`look`、`export` 以及添加视频或声音，需要服务所在的电脑装有 Chrome、Edge、Chromium 或 Brave。

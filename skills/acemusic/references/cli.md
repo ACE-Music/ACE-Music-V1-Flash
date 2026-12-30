@@ -641,7 +641,8 @@ Options:
       --width <width>        look: width of each picture
       --since <since>        changes: only those after this revision
       --revision <revision>  undo: this change instead of the last one of --by
-      --quality <quality>    export: lines of the picture [default: 1080] [possible values: 720, 1080, 2160]
+      --quality <quality>    export: lines of the picture [default: 1080] [possible values: 480, 720, 1080, 1440, 2160]
+      --fps <fps>            export: frames a second (default: those of the project) [possible values: 24, 25, 30, 50, 60]
   -o, --output <output>      look: JPEG file; export: MP4 file
   -h, --help                 Print help
 

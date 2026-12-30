@@ -106,6 +106,17 @@ impl Pictures {
         Hold(self)
     }
 
+    /// Whether a picture is being drawn here, or something has asked them to wait.
+    pub(super) fn working(&self) -> bool {
+        let drawing = |state: &State| {
+            state
+                .drawing
+                .as_ref()
+                .is_some_and(|task| task.child.is_some())
+        };
+        self.1.load(Ordering::Acquire) > 0 || drawing(&self.0.lock().unwrap())
+    }
+
     /// Stop drawing for this song: it was asked to, or the song is being deleted.
     pub(super) fn forget(&self, song: &str) {
         if let Some(task) = &mut self.0.lock().unwrap().drawing
@@ -1079,10 +1090,7 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
         // Free memory is read right before each start: a song may have changed it.
-        let hardware = idle(app).then(|| {
-            app.writer.make_way();
-            acemusic::hardware::detect()
-        });
+        let hardware = (idle(app) && app.writers_gone()).then(acemusic::hardware::detect);
         let output = {
             // Checked and started under one lock: `make_way` either finds the process or
             // is called after its caller made `idle` false.
@@ -1106,6 +1114,11 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
                 }
             }
         };
+        // A language model that began to load meanwhile. Not under the lock above, which `ready`
+        // takes the other way round.
+        if output.is_some() {
+            app.writer.gone(true);
+        }
         let Some((output, log)) = output else {
             std::thread::sleep(Duration::from_millis(200));
             continue;

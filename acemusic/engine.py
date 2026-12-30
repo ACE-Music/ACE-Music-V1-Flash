@@ -25,6 +25,7 @@ import numpy as np
 from . import reference
 from .backend import add_model_arguments, worker_commands
 from .host.encoding import child_environment, utf8_streams
+from .host.failure import told
 from .host.logging_setup import configure, get_logger
 from .host.worker_startup import noninteractive_dll_errors
 from .lm.conditions import dit_language
@@ -416,6 +417,7 @@ class Executor:
             else:
                 log.opt(exception=error).error("model warm-up failed: {}", error)
             self.info["readiness"] = "failed"
+            self.info["cause"] = getattr(self.pipeline, "why", told)(error)
             if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
                 self.info["lora_error"] = str(error)[:500]
         finally:
@@ -469,11 +471,10 @@ class Executor:
             and actual[-1][0] < actual[-1][1] <= expected[-1][1]
         )
         if session.status != "complete" or not same:
-            detail = next(
-                (event["message"] for event in session.events if event["event"] == "error"),
-                actual,
-            )
-            raise RuntimeError(f"warmup {session.status}, expected {expected}, got {detail}")
+            for event in session.events:
+                if event["event"] == "error":
+                    raise RuntimeError(event["message"])
+            raise RuntimeError(f"warmup {session.status}, expected {expected}, got {actual}")
 
     def capabilities(self):
         """Read current worker metadata without owning HTTP or service task state."""
@@ -1101,8 +1102,9 @@ class Executor:
                 self.pipeline.workers["lm"] = self.warm_lm(previous_bits)
             self.refresh_info()
             self.info["readiness"] = "ready"
-        except Exception:
+        except Exception as error:
             self.info["readiness"] = "failed"
+            self.info["cause"] = getattr(self.pipeline, "why", told)(error)
             raise
         finally:
             self.warmup_finished = perf_counter()
@@ -1541,6 +1543,7 @@ class Executor:
         # These are computations over Rust-selected files, with no library/settings writes.
         from .audio_output import (
             committed_pcm,
+            convert,
             write_audio,
             write_pcm_range,
         )
@@ -1558,6 +1561,10 @@ class Executor:
             except (ValueError, RuntimeError, OSError) as error:
                 result.update(ready=False, error=str(error))
             return result
+        if op == "convert":
+            # The mix of a project, which the page has made, in the format somebody asked for.
+            convert(data["source"], data["file"], data["format"])
+            return {"file": data["file"]}
         directory = self.root / data["id"]
         if op == "upload":
             content = (directory / "upload").read_bytes()
@@ -1830,6 +1837,7 @@ def main():
                 "upload",
                 "export",
                 "track_export",
+                "convert",
                 "reference",
                 "mixdown",
                 "cover",

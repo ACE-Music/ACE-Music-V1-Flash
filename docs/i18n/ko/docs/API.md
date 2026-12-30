@@ -126,6 +126,8 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
 | 필드 | 의미 |
 | --- | --- |
 | `readiness` | 모델을 로드하는 동안은 `warming`, 준비되면 `ready`, 실패하면 `failed`입니다. 성능 측정을 위해 서비스를 시작했으며 아직 모델을 로드하지 않았다면 `cold`입니다. |
+| `failure` | `readiness`가 `failed`일 때만 있습니다. `cause`는 이유를 알려 주는 로그의 줄이고, `kind`는 `graphics`(그래픽 메모리), `memory`, `crash`(그래픽 드라이버), `other` 중 하나입니다 |
+| `smaller` | 권장 구성으로 시작하지 못했을 때만 있습니다. 실패의 `cause`와 `kind`, 포기한 `steps`(`no_drafter`, `staged`, `precision`), 모델을 다시 시작하는 동안의 `retrying`입니다 |
 | `busy` | 곡을 생성 중인지 여부 |
 | `current`, `running` | 생성 중인 첫 번째 곡의 ID와 생성 중인 모든 곡의 ID 목록 |
 | `queued` | 대기 중인 곡의 ID 목록 |
@@ -156,6 +158,10 @@ with urllib.request.urlopen(f"{ACE}/api/sessions/{song['id']}/flac") as audio:
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+더 가벼운 구성으로 바뀌었거나 시작에 실패한 뒤 `{"recommended": true}`를 보내면 권장 구성으로 서비스를 다시 시작합니다(202, `{"restarting": true}`).
 
 ### `GET /api/logs`
 
@@ -481,10 +487,12 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET /api/projects/{id}/make` | 여기서 만들 수 있는 것(`speech`, `sound`, `music`, `picture`, `video`와 각 모델)과 `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 클립을 1~40개 만들어 제자리에 놓습니다. 바로 `clips`(ID)를 반환하므로 `making`으로 진행 상황을 확인합니다. `paid`가 없으면 온라인 모델은 거부됩니다. `{"cancel": CLIP}`은 하나를 멈춥니다 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 영상의 프레임을 JPEG 한 장에 모읍니다. `at`의 시각(최대 48개) 또는 `from`과 `to` 사이의 `count`장입니다. `width`는 프레임 하나의 너비입니다 |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 영상을 내보냅니다. `quality`는 720, 1080, 2160입니다. `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 영상을 내보냅니다. `quality`는 480, 720, 1080, 1440, 2160, `fps`는 24, 25, 30, 50, 60입니다(생략하면 프로젝트의 프레임 수). `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
 | `GET /api/projects/{id}/film` | 내보낸 MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | 파일을 최대 16 MiB씩 나누어 저장합니다. `finish=N`으로 끝냅니다. NAME은 16진수 32자리와 파일 확장자입니다. `GET`은 파일을 반환합니다 |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 저장한 파일을 원래 이름 `name`으로 프로젝트에 등록합니다. `GET`은 목록을 반환합니다 |
+| `POST /api/projects/{id}/copy` `{"name"}` | 별도의 프로젝트로 복제합니다. 파일도 따로 가지며 이름은 `name`입니다. `id`와 `revision`을 반환합니다 |
+| `POST /api/projects/{id}/sound?at=N` | 완성된 믹스 WAV를 `media`처럼 나누어 받습니다. `format=flac`, `mp3`, `m4a`, `opus`, `ogg`로 그 형식으로 바꾸고, `GET`으로 한 번 받습니다 |
 | `POST /api/projects/{id}/delete` `{}` | 프로젝트와 그 파일을 삭제합니다 |
 
 `edits`의 작업과 `make`의 항목은 [에이전트 스킬](../skills/acemusic/guide.md#edit-a-film-on-many-tracks)에 설명되어 있습니다. `look`, `export`, 영상이나 소리 추가에는 서비스가 실행되는 컴퓨터에 Chrome, Edge, Chromium, Brave 중 하나가 필요합니다.

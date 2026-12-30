@@ -536,10 +536,11 @@ impl Client<'_> {
 
     fn export_project(&self, id: &str, route: &str) -> Result<()> {
         let quality: u64 = self.required("quality").parse()?;
+        let fps: Option<u64> = self.option("fps").and_then(|fps| fps.parse().ok());
         let time = |name: &str| self.args.get_one::<f64>(name);
         self.post(
             &format!("{route}/export"),
-            json!({"quality": quality, "from": time("from"), "to": time("to")}),
+            json!({"quality": quality, "fps": fps, "from": time("from"), "to": time("to")}),
         )?;
         let mut told = -1;
         let bytes = loop {

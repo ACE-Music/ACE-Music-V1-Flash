@@ -210,6 +210,7 @@ export class SongWords {
         const now = seen.draft || seen.messages?.findLast(({role}) => role === "assistant")?.text;
         if (now) { text = now; show(text); }
         if (!seen.state) break;
+        note.textContent = t(seen.state === "waiting" ? "helper.waiting" : "words.writing");
         await rest(BUSY);
         seen = {...seen, ...await this.ask(`/api/assistant?place=write&since=${seen.revision}`)};
       }

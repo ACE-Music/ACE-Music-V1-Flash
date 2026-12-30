@@ -120,6 +120,8 @@ What the service has loaded and what it is doing.
 | Field | Meaning |
 | --- | --- |
 | `readiness` | `warming` while the models load, `ready`, `failed`, or `cold` when the service was started for a profile and has not loaded the models yet |
+| `failure` | Only while `readiness` is `failed`: `cause`, the line of the log that says why, and `kind`: `graphics` (graphics memory), `memory`, `crash` (the graphics driver) or `other` |
+| `smaller` | Only when the recommended configuration did not start here: its `cause` and `kind`, the `steps` that were given up (`no_drafter`, `staged`, `precision`), and `retrying` while the models are being started again |
 | `busy` | A song is being generated |
 | `current`, `running` | ID of the first song being generated, and the IDs of all of them |
 | `queued` | IDs of the songs waiting |
@@ -150,6 +152,10 @@ After a failed model switch, the restored service includes `model_restored: true
   "notes": []
 }
 ```
+
+### `POST /api/launch`
+
+`{"recommended": true}` starts the service again with the recommended configuration after it had to use less, or after a failed start (202, `{"restarting": true}`).
 
 ### `GET /api/logs`
 
@@ -472,10 +478,12 @@ The projects of [the editor](APP.md#the-editor). Times in `ops` are seconds; ins
 | `GET /api/projects/{id}/make` | What can be made here (`speech`, `sound`, `music`, `picture`, `video`, with their models) and the `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | Makes 1 to 40 clips and puts them in their places. Returns `clips` (ids) at once; follow `making`. Without `paid`, online models are refused. `{"cancel": CLIP}` stops one |
 | `GET /api/projects/{id}/look?at=1,2.5` | Frames of the film in one JPEG, at the times `at` (up to 48), or `count` of them between `from` and `to`; `width` is that of each frame |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | Writes the film; `quality` is 720, 1080 or 2160. `GET` tells how far it is: `done` from 0 to 1, `finished` (bytes) or `error` |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | Writes the film; `quality` is 480, 720, 1080, 1440 or 2160, `fps` 24, 25, 30, 50 or 60 (default: those of the project). `GET` tells how far it is: `done` from 0 to 1, `finished` (bytes) or `error` |
 | `GET /api/projects/{id}/film` | The exported MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | Stores a file in pieces of up to 16 MiB; `finish=N` ends it. NAME is 32 hexadecimal digits and the ending of the file. `GET` returns it |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | Makes a stored file known to the project, under its own `name`. `GET` lists the files |
+| `POST /api/projects/{id}/copy` `{"name"}` | Makes a second project of it, with files of its own, under `name`. Returns `id` and `revision` |
+| `POST /api/projects/{id}/sound?at=N` | Takes a finished mix as a WAV file in pieces, as `media` does; `format=flac`, `mp3`, `m4a`, `opus` or `ogg` writes it in that format, and `GET` returns it once |
 | `POST /api/projects/{id}/delete` `{}` | Deletes the project and its files |
 
 The operations of `edits` and the fields of `make` are described in [the agent skill](../skills/acemusic/SKILL.md#edit-a-film-on-many-tracks). `look`, `export` and adding a video or a sound need Chrome, Edge, Chromium or Brave on the computer of the service.

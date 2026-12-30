@@ -22,7 +22,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 
 | リクエスト | レスポンス |
 | --- | --- |
-| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、`busy`、`current`（生成中の最初の曲の ID）、`running`（生成中のすべての曲の ID）、`queued`（ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
+| `GET /api/info` | `readiness`（`warming`、`ready`、`failed`）、推奨構成で起動できず軽い構成を使うときの `smaller`（`cause`、`kind`、`steps`）、`failed` のときの `failure`（`cause`、`kind`）、`busy`、`current`（生成中の最初の曲の ID）、`running`（生成中のすべての曲の ID）、`queued`（ID）、`lm_backend`、`flash_precision`、`audio_backend`、`audio_device`、`sampling_defaults` |
 | `GET /api/identity` | `{"service": "acemusic", "version", "build"}`：同じポートを使う別のプログラムと、このサービスを区別します。 |
 | `GET /api/startup` | `models`（名前・パス・バックエンドごとの最新のローダー状態）、`models_root`、`warmup`（コンポーネントごとのワーカーの累積処理秒数と状態）、`hardware`（デバイス・プラットフォーム、各 GPU のメモリの種類と総容量・利用可能容量のバイト数。null のフィールドは情報を取得できなかった項目です。Apple の利用可能メモリは、起動時に取得した推定値です）、`readiness`、`seconds`（報告された読み込みとウォームアップの所要時間。準備完了時に確定します）。モデルの状態には `name`、`path`、`backend`、`status`（`loading`、`loaded`、`failed`）、完了時に測定した `seconds`、失敗時の `error` が含まれます。空のリストは、ローダーの測定値がまだ届いていないことを示します。 |
 | `GET /api/service/config` | 読み取り専用の起動オプション（文字列値）、解決済みのモデル・オーディオディレクトリ、実行環境で利用可能なバックエンド・デバイス・精度です。サービスを再利用する際に、明示的に指定した `service start` オプションを確認するために使用します。省略されている値は確認できません。 |
@@ -31,6 +31,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/settings` | `models`、`audio`：使用中のフォルダーです。 |
 | `POST /api/settings` `{"models": DIR, "audio": DIR, "launch": {...}}` | フォルダーを保存し、そのフォルダーを使ってサービスを再起動します（202）。`launch` は省略可能で、省略すると保存済みの起動設定を維持します。GPU に合わせて選ばれた構成を使う場合は `{"mode": "auto"}`、手動で指定する場合は `{"mode": "manual", ...}` に `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` の任意の項目を追加します。不明なフィールドや型が正しくない値は拒否されます。`GET /api/launch` で推奨構成と実際に適用された構成を確認できます。 |
 | `GET /api/launch` | 検出したハードウェア、そのハードウェアの推奨構成、今回の起動で適用した構成です。 |
+| `POST /api/launch` `{"recommended": true}` | 軽い構成に切り替わった後や起動に失敗した後に、推奨構成で起動し直します（202）。 |
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：サービスのログの末尾。ユーザー名、フォルダー、キーは除かれ、`errors=1` ではエラーの行だけを返す。`system`：システム情報。ログがターミナルに出力される場合、`available` は false |
 | `GET /api/logs/export` | より長いログを、同じ処理をした1つのテキストファイルで返す |
 | `GET /api/downloads`、`POST /api/downloads` `{"source": NAME}` | ダウンロード元：`auto`、`official`、`mirror` |
@@ -220,10 +221,12 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/projects/{id}/make` | ここで生成できるもの（`speech`、`sound`、`music`、`picture`、`video` とそのモデル）と `jobs` |
 | `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 1〜40 個のクリップを生成し、それぞれの位置に置きます。すぐに `clips`（ID）を返すので、`making` で進み具合を確認します。`paid` がないとオンラインモデルは拒否されます。`{"cancel": CLIP}` で 1 つを止めます |
 | `GET /api/projects/{id}/look?at=1,2.5` | 動画のフレームを 1 枚の JPEG に並べます。`at` の時刻（最大 48）か、`from` から `to` までの `count` 枚です。`width` は 1 枚ごとの幅です |
-| `POST /api/projects/{id}/export` `{"quality", "from", "to"}` | 動画を書き出します。`quality` は 720、1080、2160 です。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
+| `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 動画を書き出します。`quality` は 480、720、1080、1440、2160、`fps` は 24、25、30、50、60 です（省略するとプロジェクトのフレームレート）。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
 | `GET /api/projects/{id}/film` | 書き出した MP4 |
 | `POST /api/projects/{id}/media?file=NAME&at=N` | ファイルを最大 16 MiB ずつ保存します。`finish=N` で完了します。NAME は 32 桁の 16 進数と拡張子です。`GET` はファイルを返します |
 | `POST /api/projects/{id}/files` `{"file", "name"}` | 保存したファイルを、元の名前 `name` でプロジェクトに登録します。`GET` は一覧を返します |
+| `POST /api/projects/{id}/copy` `{"name"}` | 別のプロジェクトとして複製します。ファイルもそれぞれ別になり、名前は `name` です。`id` と `revision` を返します |
+| `POST /api/projects/{id}/sound?at=N` | できあがったミックスの WAV を `media` と同じように分けて受け取ります。`format=flac`、`mp3`、`m4a`、`opus`、`ogg` でその形式に変換し、`GET` で一度だけ受け取れます |
 | `POST /api/projects/{id}/delete` `{}` | プロジェクトとそのファイルを削除します |
 
 `edits` の操作と `make` の項目は[エージェントスキル](../guide.md#edit-a-film-on-many-tracks)で説明しています。`look`、`export`、動画や音声の追加には、サービスのコンピューターに Chrome、Edge、Chromium、Brave のいずれかが必要です。

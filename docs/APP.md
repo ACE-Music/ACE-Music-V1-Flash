@@ -156,7 +156,7 @@ Click **Choose a model** and then **Download and set up models**: the desktop ap
 | Qwen3.8 27B | 16.6 GB | More detailed lyrics, for computers with more memory |
 | Qwen4 35B-A3B | 35.2 GB | The best lyrics in our trials, for computers with a lot of memory |
 
-ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
+ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made; the song waits for the reply that is being written. While the graphics card has no room left, the model writes on the processor. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
 
 You can also write with a model you already have:
 
@@ -501,11 +501,13 @@ Songs come first. While one is being made, pictures wait; a picture that is bein
 
 <p align="center"><img src="images/editor.jpg" width="900" alt="The editor: a title over a theme, with the vocals and the instrumental of the song on tracks of their own"></p>
 
-1. Put things on the timeline. On the left, **Media** takes your own videos, pictures and sounds, **Audio** has your library, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click plays a thing in the player. Drag it to its place, or press **+** on it to put it at the playhead.
+1. Put things on the timeline. On the left, **Media** takes your own videos, pictures and sounds, many at once, and keeps them there until you need them, **Audio** has your library, **Text** has styles for titles and lyrics, and **Themes** has the pictures drawn from the sound. A click plays a thing in the player. Drag it to its place, or press **+** on it to put it at the playhead.
 2. Arrange them. The first video track is the main track: its clips lie one after another without gaps, and a clip dragged elsewhere makes the others move over. Drag the ends of a clip to trim it. Clips catch on each other, on markers and on the beats; hold ⌘ or Ctrl to switch that off.
 3. Select a clip to change it on the right, under **Video**, **Audio**, **Speed**, **Animation** and **Adjust**. A video keeps its sound; **Extract audio** in its right-click menu makes it a clip of its own.
 4. Select nothing to set the picture's shape (16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9), its background color, the frames per second and the master volume. Select the name of a track for its volume, pan, tone, compression and reverb.
-5. **Export** writes an MP4 at 720p, 1080p or 4K, a WAV of the sound alone, or puts the sound into your library as a **New song**. With a range selected (I and O), it can write just that part.
+5. **Export** writes an MP4 from 480p to 4K at 24 to 60 frames per second, with the bitrate and the codec you choose. It also writes the sound alone, the captions, or the picture at the playhead, or puts the sound into your library as a **New song**. With a range selected (I and O), it can write just that part.
+
+The list of projects has a menu on every card to rename, duplicate or delete it.
 
 | Key | What it does |
 | --- | --- |
@@ -539,23 +541,28 @@ There are 19: dissolves and fades, camera moves, slides and wipes, and glitches.
 ### Cut and arrange
 
 - **Main track magnet** keeps the main track without gaps, and **Linkage** moves texts and sounds along with the clip they lie over. Both are switches at the right of the toolbar.
+- The button beside the shape under the picture sets the **Preview zoom**; ⌘ or Ctrl with the wheel does the same.
 - **Reverse**, **Mirror**, **Rotate**, **Crop** and **Freeze** are in the toolbar. A freeze frame takes three seconds.
+- **Split by shot**, under **Basic** in the right-click menu of a video, cuts it where one shot ends and the next begins.
 - Right-click a clip to **Replace** its file, group it, extract its audio, turn it off without removing it, or copy its look to other clips.
 - **Speed** goes from 0.1 to 100 times, or changes along a **Curve** with six ready ones. A voice keeps its pitch up to four times the speed, unless you turn on **Pitch follows speed**.
 - **Auto beats** in the toolbar marks the beats of a sound or video, and clips catch on them. **M** adds or removes a mark on the selected sound.
 - **New compound clip** (⌥G, or Alt+G) makes one clip of the selected ones, with their pictures and sounds. Double-click it to edit what is inside; the names above the timeline lead back out. Copies of it change together. ⌥⇧G takes it apart.
 - The microphone in the toolbar records your voice at the playhead, after a countdown of three.
 - **Marker** keeps a place on the ruler. Drag it, name it on the right, and clips catch on it.
-- Drag the line on a selected sound to change its volume; a double click adds a point to it.
+- Drag the line on a selected sound to change its volume; a double click adds a point to it. **Normalize loudness** makes the selected clips equally loud.
 - Drag the diamonds of a clip to move its keyframes. Right-click one to choose how the value goes on: smooth, even, slow start, slow end or hold.
-- Texts have size, spacing, line height, bold, italic, underline, outline, plate and shadow.
+- Texts have size, spacing, line height, bold, italic, underline, outline, plate and shadow. Double-click a text on the picture to write there. Under **Animation**, **Typewriter** and **By letter** bring it in one letter after the other.
+- Select several clips to change what they have in common at once.
 
 ### Captions
 
 **Auto captions** at the top of **Text** writes down what is said on the timeline, or what is sung in a song, and puts each line at its time. A recognition model runs on this computer for it; nothing is sent anywhere.
 
 1. Open **Text** and press **Start** under **Recognize speech** or **Recognize lyrics**. The first time, get a recognition model there.
-2. The captions lie on a track of their own. Select one to correct its words or change its style; **Apply to all captions** gives the others the same look.
+2. The captions lie on a track of their own. Select one and open **Captions** on the right for the list of all of them: correct the words, press Enter to split a line and Backspace at its start to join it, or find and replace. **Apply to all captions** gives the others the same look.
+
+**Import a caption file** takes SRT, VTT, LRC and ASS files.
 
 To listen to one clip alone, right-click it and choose **Recognize speech**.
 
@@ -566,9 +573,11 @@ A higher track lies over a lower one: pictures, videos, texts and effects in any
 - **Add track** above the names of the tracks adds one for video or pictures, text, effects or sound. A clip dropped between two tracks gets a new one there. Right-click a track or a clip for everything else.
 - Drag a track by its name to move it up or down, or press Alt and ↑ or ↓ on its name.
 - **Effects** on the left has 21, such as blur, glow, old film and glitch. An effect changes everything under it for as long as its clip lasts. **Shake**, **Zoom pulse** and **Flash** move to the beat of the song.
+- **Filters** on the left has 18 looks. The plus lays one over the film; dragged onto a clip, it changes that clip alone. **Adjust** on the right has temperature, tint, highlights, shadows, sharpening, grain and more, and **Apply to all** gives every clip the same.
+- **Chroma key** takes a color such as a green screen out of a clip: press **Pick a color**, then the color in the picture.
 - Every clip and every effect can have a **Mask**: linear, band, circle, rectangle, heart, star or a shape you draw with the **Pen**, with a soft edge, or inverted. Drag its handles on the picture. With the pen, click to set points and drag to bend the line; a click on the first point closes the shape.
 - On the picture, pull a corner of the selected clip to scale it and the round handle to turn it. The right side also has **Blend mode**, **Flip** and **Crop**.
-- The diamond beside a value adds a keyframe at the playhead. Move the playhead, change the value, and it moves from one to the other. Masks have no keyframes yet.
+- The diamond beside a value adds a keyframe at the playhead. Move the playhead, change the value, and it moves from one to the other. Masks have keyframes too.
 
 ### Make clips on the timeline
 
@@ -829,7 +838,7 @@ Find the message or the symptom on the left and what to do on the right.
 | What you see | What to do |
 | --- | --- |
 | **Warming up** for a long time | The models are loading; the first load after a download is the slowest. If it does not finish, read `~/.config/acemusic/service.log`. |
-| **Warm-up failed** | Read the log under **Settings** › **Logs and feedback**. Check under **Storage** that the model folder is the right one, then stop and start ACE Music. |
+| **Warm-up failed** | Click the state to read the cause. ACE Music has already tried settings that need less memory. Close other programs that use the graphics card and press **Try again**, or check under **Storage** that the model folder is the right one. |
 | **Generate** is greyed out | The models are not ready yet; wait for **Ready** in the top bar |
 | "The local service was updated; this page is still the older version" | Press **Reload page** |
 | The browser cannot open the page | The service is not running. Open the desktop app or run `acemusic service start`. `acemusic ps` prints the address. |

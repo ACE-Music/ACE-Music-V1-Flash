@@ -42,6 +42,8 @@ pub struct Model {
     pub thinks: bool,
     pub context: Option<u64>,
     pub size: Option<u64>,
+    /// Write without the graphics card, which other work fills. Only Ollama can be told.
+    pub aside: bool,
 }
 
 impl Model {
@@ -84,7 +86,14 @@ impl Model {
             thinks: true,
             context: None,
             size: Some(size),
+            aside: false,
         }
+    }
+
+    /// Whether it runs on this computer.
+    pub fn here(&self) -> bool {
+        url::Url::parse(&self.server)
+            .is_ok_and(|url| matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
     }
 
     pub fn window(&self) -> u64 {
@@ -264,6 +273,7 @@ impl Server {
                 thinks: can("thinking"),
                 context,
                 size: one["size"].as_u64(),
+                aside: false,
             })
         });
         Some(models.collect())
@@ -295,6 +305,7 @@ impl Server {
                     .or(one["meta"]["n_ctx"].as_u64())
                     .or(one["max_model_len"].as_u64()),
                 size: None,
+                aside: false,
             })
         });
         Some(models.collect())
@@ -549,6 +560,9 @@ pub fn reply(
     let path = match model.kind {
         Kind::Ollama => {
             body["options"] = json!({"num_ctx": model.window()});
+            if model.aside {
+                body["options"]["num_gpu"] = json!(0);
+            }
             body["keep_alive"] = json!("10m");
             if model.thinks && !think {
                 // gpt-oss cannot stop thinking, only think less.
@@ -688,6 +702,26 @@ pub fn reply(
     Ok(out)
 }
 
+/// Whether Ollama still has a model loaded.
+pub fn loaded(model: &Model) -> bool {
+    get(&format!("{}/api/ps", model.server)).is_some_and(|list| {
+        list["models"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|one| one["name"] == model.id.as_str()))
+    })
+}
+
+/// The Ollama model chosen in the settings, which may still be loaded from an earlier run.
+pub fn chosen_of_ollama() -> Option<Model> {
+    let saved = saved_choice();
+    let server = saved["server"].as_str().filter(|one| *one == ollama())?;
+    Some(Model {
+        server: server.into(),
+        kind: Kind::Ollama,
+        ..Model::own(saved["model"].as_str()?, String::new(), 0)
+    })
+}
+
 /// Give the memory of the graphics card back before something else needs it. Only Ollama can.
 pub fn unload(model: &Model) {
     if model.kind == Kind::Ollama {
@@ -800,6 +834,7 @@ mod tests {
             thinks: true,
             context: None,
             size: None,
+            aside: false,
         }
     }
 

@@ -248,6 +248,8 @@ For a command-line launch, use `acemusic service start --lora /path/to/style.saf
 
 ## If Flash fails to warm up
 
+When the models do not start because memory runs out or the graphics driver fails, ACE Music starts them again with settings that need less: first without the drafter, then with the models taking turns on the graphics card, then with a smaller language model if one is installed. What works is kept until the graphics driver, the settings or the version change, or until more graphics memory is free. Click the model state on the page to read the cause or to try the recommended settings again.
+
 When a model switch fails, the app restores the previous selection. Look for the service log path in the notice or in Settings. For a foreground service, check the terminal.
 
 - **Linux, NVIDIA.** For `nvcc fatal: Unknown option '--compress-mode=size'` while building FlashInfer sampling, check the compiler path in the log and run that compiler with `--version`. Flash checks `FLASHINFER_NVCC`, then `CUDA_HOME`, `CUDA_PATH` and `PATH`. If the compiler probe is inconclusive, set `VLLM_USE_FLASHINFER_SAMPLER=0` before starting a new service to try native sampling. An explicit setting takes precedence.
