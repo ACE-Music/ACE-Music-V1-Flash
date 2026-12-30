@@ -1,8 +1,8 @@
 """Check that an AppImage brings what WebKit plays songs with.
 
 WebKit makes its player from GStreamer elements, which are plugins. An AppImage without them
-starts and shows the page, and every song ends in "Failed to start the audio device" wherever
-the plugins of the system do not fit the GStreamer inside. Run it on Linux:
+starts and shows the page, and every song ends in "Failed to start the audio device", also
+where the system has the plugins. Run it on Linux:
 
     python src/tools/check_appimage.py ACE-Music.AppImage
 """
