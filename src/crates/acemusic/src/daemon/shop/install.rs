@@ -219,6 +219,7 @@ pub(in crate::daemon) fn cost(app: &App, model: &Model) -> Result<u64> {
         Way::Audio => {
             let ids = std::slice::from_ref(&model.id);
             let mut bytes = engine()?.map_or(0, |engine| engine.size);
+            bytes += graphics().map_or(0, |engine| engine.size);
             for one in audio_models::select(&root, ids)? {
                 bytes += one.preview()?.2;
             }
@@ -247,6 +248,13 @@ fn engine() -> Result<Option<Asset>> {
         return Ok(None);
     }
     audio_engine::pending()
+}
+
+/// The second engine, for a graphics card, where there is one.
+fn graphics() -> Option<Asset> {
+    (!audiocpp::external())
+        .then(acemusic::audio_install::graphics_pending)
+        .flatten()
 }
 
 /// Bytes as they are read.
@@ -373,7 +381,8 @@ fn work(app: &App, lane: Lane, model: &Model, root: &Path, cancel: &AtomicBool) 
             write_settings(&json!({"sheetsage2": root.join("sheetsage2")}))?;
         }
         Way::Audio => {
-            if let Some(engine) = engine()? {
+            let (first, second) = (engine()?, graphics());
+            if first.is_some() || second.is_some() {
                 // The model follows, so its bytes are still to come.
                 let bytes = cost(app, model)?;
                 let mut follow = |step: &Progress| {
@@ -382,8 +391,19 @@ fn work(app: &App, lane: Lane, model: &Model, root: &Path, cancel: &AtomicBool) 
                         ..step.clone()
                     })
                 };
-                audio_engine::install(&engine, cancel, &mut follow)
-                    .context("Installing audio.cpp")?;
+                if let Some(engine) = first {
+                    audio_engine::install(&engine, cancel, &mut follow)
+                        .context("Installing audio.cpp")?;
+                }
+                if second.is_some()
+                    && let Err(error) = audio_engine::add_graphics(cancel, &mut follow)
+                {
+                    // The models run without it, and the next start of the app tries again.
+                    if error.is::<acemusic::fetch::Cancelled>() {
+                        return Err(error);
+                    }
+                    eprintln!("The audio.cpp engine for graphics cards: {error:#}");
+                }
             }
             let ids = std::slice::from_ref(&model.id);
             for one in audio_models::select(root, ids)? {

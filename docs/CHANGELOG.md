@@ -9,10 +9,15 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 ## Unreleased
 
 - **An assistant for the whole program.** Say what you want, on the first page or in the editor: it writes songs, makes covers and other versions, changes voices, draws artwork, makes clips and music videos, and edits your projects with the models you have. It can install models and change the one that makes the songs, and asks you before a download or anything that is charged to your account. What it makes can be played in the conversation, and your conversations are kept. Attach recordings and pictures with **+**, add skills of your own, or name a folder with models you already have. See [The assistant](APP.md#the-assistant).
-- **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
-- **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log.
-- **The writing model and the music models no longer compete for graphics memory.** Writing waits until the music models are loaded, and a song waits until the writing model, also one in Ollama, has left the card.
 - **Online language models.** A model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics and descriptions and run the assistant, with your own API key. Choose a provider from the list, or enter an address with the protocol of OpenAI, Anthropic or Google. An online model is used only when you choose it. See [Online language models](APP.md#online-language-models).
+- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
+- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
+
+## 0.4.4
+
+- **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
+- **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log. On Linux the page also says when a C compiler has to be installed for the language model.
+- **The writing model and the music models no longer compete for graphics memory.** Writing waits until the music models are loaded, and a song waits until the writing model, also one in Ollama, has left the card.
 - **Choose what a singer or a style is taken from.** **Passage** on the card of the chosen song shows the 20 seconds that are used on its waveform. Move them and listen, or leave the choice to the program. See [Voice and style from other songs](APP.md#voice-and-style-from-other-songs).
 - **Covers follow the tempo you write.** "124 BPM" in the description now sets the tempo of a cover, and the card says so before you press **Generate**. The melody keeps the pace nearest to its own, also with the plan's **BPM** field, so a song at 74 BPM becomes one at 148 without being sung twice as fast.
 - **Instrumental covers.** One switch gives the sung melody to an instrument. In a terminal: `acemusic remix --instrumental`. See [Remix a song](APP.md#remix-a-song).
@@ -21,11 +26,20 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **A place for your files.** The editor's **Media** tab takes many files at once and keeps them until you need them. **Split by shot** cuts a video where its shots change, and settings of several selected clips change together.
 - **Captions as a list.** Correct, split and join them like text, find and replace, and import SRT, VTT, LRC and ASS files. Double-click a text on the picture to write there; texts can appear letter by letter. See [Captions](APP.md#captions).
 - **More ways to export.** 480p to 4K, 24 to 60 frames per second, bitrate, HEVC, the sound alone in more formats, captions, or one picture. **Normalize loudness** makes clips equally loud. Projects can be renamed and duplicated in the list, and the preview can be enlarged.
+- **audio.cpp models use the graphics card on Windows and Linux.** In detail:
+  - **Which models:** stem separation, sound effects, MiniMax H3, notes and lyrics from a recording, voice change, singing, and Flash as an audio.cpp package. They ran on the processor even with a fast card, and some never finished. Speech models stay on the processor. On a Mac they used the graphics already.
+  - **A second engine:** the same audio.cpp, built with Vulkan for NVIDIA, AMD and Intel cards with at least 3 GB of their own memory. Setup adds it beside the first one, about 50 MB, and an app that is already installed fetches it in the background after the update. Models are not downloaded again.
+  - **When the card fails:** after a crash the task starts again without the driver's matrix extensions, then on the processor. A task that needs more graphics memory than is free runs on the processor.
+  - **Speed:** with an NVIDIA H100, separating 60 seconds of a song took 4 seconds instead of 78, and 12 the first time. A sound effect of 5 seconds took 17 seconds; on the processor it did not finish in 30 minutes.
+  - **After 30 minutes** a model is stopped with a message that says what to do. Before, it was only `timed out`.
+  - **Tried so far** with NVIDIA on Linux, all but the singing model. AMD and Intel cards, and any card in Windows, have not been tried. `"graphics": false` in a model's recipe keeps it on the processor. See [Graphics cards](AUDIOCPP.md#graphics-cards).
 - Videos saved with the desktop app on a Mac, or with Safari, no longer look washed out in players such as VLC and on some websites. Black was shown as dark gray there. Save older ones again to correct them.
+- **The AppImage for Linux plays sound.** It said "Failed to start the audio device" for every song, because the parts it plays with were missing. It brings them now. Videos in H.264 play in it on Ubuntu 22.04 when `gstreamer1.0-libav` is installed; newer systems need the `.deb` as well.
+- The dice fits the form: **Simple** gets a short idea in the language of the page, **Advanced** a description that always comes with its lyrics. Before, **Advanced** was often given an idea without lyrics.
+- The desktop app asks about updates, restarts and quitting in a dialog of its own, in the look of the page, instead of the system's. It shows both versions, and that it is at work until the new one opens.
 - In a window 1280 wide, the size the desktop app opens with, the library is beside the song again instead of below it.
 - Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
-- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
-- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
+- Deleting several songs at once uses their present state after the library was refreshed: a song that has finished meanwhile is deleted, and one that is being made again is kept. Thanks to [@sep-zxy](https://github.com/sep-zxy).
 - Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).
 - The page, the desktop app and Setup are available in Turkish and Vietnamese. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) and [@dung997tb](https://github.com/dung997tb).
 - The editor no longer shows 1:60 for a length just under two minutes. Thanks to [@Elifanny](https://github.com/Elifanny).

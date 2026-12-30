@@ -137,10 +137,7 @@ pub fn save(app: tauri::AppHandle, source: Source, suggested: String) {
         let labels = app.state::<Current>().0.lock().unwrap().clone();
         if let Err(error) = save_file(&app, &source, &suggested, &labels) {
             let text = labels["save_failed"].replace("{error}", &format!("{error:#}"));
-            app.dialog()
-                .message(text)
-                .title("ACE Music")
-                .blocking_show();
+            crate::question::tell(&app, text);
         }
     });
 }

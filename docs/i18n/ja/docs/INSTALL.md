@@ -262,5 +262,5 @@ Apple silicon では、MLX が `drafter/` の完全なモデルを使います�
 
 モデルの切り替えに失敗すると、前の選択に戻ります。通知または設定でサービスログの場所を確認してください。フォアグラウンドで実行中の場合は端末の出力を確認します。
 
-- **Linux、NVIDIA。** FlashInfer のサンプリング処理をビルドするときに `nvcc fatal: Unknown option '--compress-mode=size'` が出たら、ログのコンパイラのパスを使って `--version` を実行してください。Flash は `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH`、`PATH` の順で調べます。判定できない場合は、新しいサービスを起動する前に `VLLM_USE_FLASHINFER_SAMPLER=0` を設定して標準のサンプリングを試せます。明示した設定が優先されます。
+- **Linux、NVIDIA。** `Failed to find C compiler` は C コンパイラーが入っていないことを示します。Ubuntu と Debian では `sudo apt install gcc` を実行して、もう一度試してください。FlashInfer のサンプリング処理をビルドするときに `nvcc fatal: Unknown option '--compress-mode=size'` が出たら、ログのコンパイラのパスを使って `--version` を実行してください。Flash は `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH`、`PATH` の順で調べます。判定できない場合は、新しいサービスを起動する前に `VLLM_USE_FLASHINFER_SAMPLER=0` を設定して標準のサンプリングを試せます。明示した設定が優先されます。
 - **Windows。** エラーに `libtorchcodec_core5.dll` と `av_channel_layout` が含まれる場合、起動に使った端末で `where.exe ffmpeg` と `where.exe avutil-57.dll` を実行し、パスと `ffmpeg -version` の結果を記録します。複数ある場合は、新しい端末の PATH に互換性のある FFmpeg を一つだけ残して再試行します。元の DLL はそのままにしてください。

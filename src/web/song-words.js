@@ -187,12 +187,19 @@ export class SongWords {
     }})));
   }
 
-  /** An idea for the simple form. */
+  /** An idea for the simple form that somebody chose. `quiet` says whether it has no voice, when that is known. */
+  take(idea, quiet) {
+    $("idea").value = idea;
+    this.keep("idea", idea);
+    if (quiet !== undefined) $("idea-instrumental").checked = quiet;
+    this.show();
+  }
+
+  /** An idea made up for the simple form. */
   random() {
     const pick = (list) => list[Math.floor(Math.random() * list.length)];
     const tags = [t(`spin.subject.${pick(SUBJECTS)}`), t(`spin.genre.${pick(KINDS.genre)}`), t(`spin.vibe.${pick(KINDS.vibe)}`)];
-    $("idea").value = tags.reduce((text, tag) => tagged(text, tag, language), "");
-    this.keep("idea", $("idea").value);
+    this.take(tags.reduce((text, tag) => tagged(text, tag, language), ""));
   }
 
   // ── Writing ───────────────────────────────────────────────────────────

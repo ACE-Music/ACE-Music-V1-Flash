@@ -3099,7 +3099,7 @@ function wordsFor(info) {
 function readinessNote({readiness,failure,smaller}) {
   if(readiness!=="failed") return t(readiness==="warming"&&smaller?.retrying ? "model.trying"
     : ({cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note");
-  const short=({graphics:"model.failed.graphics",memory:"model.failed.memory"})[failure?.kind];
+  const short=({graphics:"model.failed.graphics",memory:"model.failed.memory",compiler:"model.failed.compiler"})[failure?.kind];
   return [t(short||"model.failed.note"),failure&&t("model.failed.cause",{cause:failure.cause}),
     serviceLog&&t("model.failed.log",{path:serviceLog})].filter(Boolean).join("\n");
 }

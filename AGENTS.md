@@ -28,6 +28,7 @@ and in Claude Code, `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then
 | `src/crates/acemusic/src/runtime.rs` | uv-based Python environment preparation shared by CLI and desktop; setup never loads models |
 | `src/crates/acemusic/src/daemon/card.rs`, `fallback.rs`, `acemusic/host/failure.py` | Graphics memory. `card.rs` decides who uses the card (songs, then pictures, then the models that write words): work that needs it calls `take_card` or `writers_gone`. `fallback.rs` is what follows when the models do not start: the kind of failure and the smaller configuration that is tried next. `failure.py` finds the cause in the log of the process that ended |
 | `src/desktop/` | Tauri 2 shell and setup screen; opens the existing web page from the same service |
+| `src/desktop/src-tauri/src/question.rs`, `question.js` | What the client itself asks or tells (updates, another version's service, quitting), drawn over whatever page its window shows; the system's dialog only where no page answers. The first paragraph of a text in `menu_text.json` is its title |
 | `acemusic/engine.py` | Local model executor; no business queue, HTTP or public state writes |
 | `acemusic/session.py`, `artwork.py` | A song's computation state (token cursors, latents, audio) and its drawn cover |
 | `acemusic/lm/`, `options.py` | The language model's stages (`stages.py`), prompt format (`contract.py`), loop (`flash_loop.py`) and request options |

@@ -1305,12 +1305,21 @@ fn serve_once(
         }
         chosen.report["notes"] = json!([]);
     }
-    if let Some((id, version, server)) = recipe {
+    if let Some(audiocpp::Resident {
+        id,
+        version,
+        server,
+        graphics,
+    }) = recipe
+    {
         chosen.arguments = vec!["--audiocpp".into(), id.clone()];
         chosen.environment = vec![
             ("ACEMUSIC_AUDIOCPP_SERVER".into(), server),
             ("ACEMUSIC_AUDIOCPP_VERSION".into(), version.clone()),
         ];
+        chosen
+            .environment
+            .extend(graphics.map(|engine| ("ACEMUSIC_AUDIOCPP_GRAPHICS".into(), engine)));
         chosen.staged = false;
         chosen.report["applied"] = json!({"backend":"audiocpp"});
         chosen.report["model"] = json!("audiocpp");

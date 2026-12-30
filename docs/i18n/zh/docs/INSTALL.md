@@ -262,5 +262,5 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 切换模型失败后，应用会恢复上次选择。可在提示或设置中查看服务日志路径。前台运行服务时，请查看终端输出。
 
-- **Linux、NVIDIA。** 如果 FlashInfer 编译采样模块时报 `nvcc fatal: Unknown option '--compress-mode=size'`，先从日志确认编译器路径，用该路径运行 `--version`。Flash 依次检查 `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH` 和 `PATH`。若无法自动判断，可在启动新服务前设置 `VLLM_USE_FLASHINFER_SAMPLER=0`，尝试原生采样。手动设置优先。
+- **Linux、NVIDIA。** 出现 `Failed to find C compiler` 说明没有装 C 编译器：在 Ubuntu 和 Debian 上运行 `sudo apt install gcc`，再试一次。如果 FlashInfer 编译采样模块时报 `nvcc fatal: Unknown option '--compress-mode=size'`，先从日志确认编译器路径，用该路径运行 `--version`。Flash 依次检查 `FLASHINFER_NVCC`、`CUDA_HOME`、`CUDA_PATH` 和 `PATH`。若无法自动判断，可在启动新服务前设置 `VLLM_USE_FLASHINFER_SAMPLER=0`，尝试原生采样。手动设置优先。
 - **Windows。** 报错提到 `libtorchcodec_core5.dll` 和 `av_channel_layout` 时，在启动程序的终端执行 `where.exe ffmpeg` 和 `where.exe avutil-57.dll`，记录返回路径及 `ffmpeg -version` 的输出。若有多个安装目录，另开终端，仅在该终端的 PATH 中保留一套兼容的 FFmpeg，再启动测试。保留原有 DLL 文件。
