@@ -345,12 +345,18 @@ mod tests {
                 while one.slow.load(Ordering::SeqCst) {
                     thread::sleep(Duration::from_millis(5));
                 }
-                let broken = one
-                    .broken
-                    .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |more| {
-                        more.checked_sub(1)
-                    });
-                anyhow::ensure!(broken.is_err(), "pi does not start");
+                let mut broken = one.broken.load(Ordering::SeqCst);
+                while broken > 0
+                    && let Err(now) = one.broken.compare_exchange(
+                        broken,
+                        broken - 1,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    )
+                {
+                    broken = now;
+                }
+                anyhow::ensure!(broken == 0, "pi does not start");
                 let number = one.started.fetch_add(1, Ordering::SeqCst) + 1;
                 let process = Fake {
                     number,
