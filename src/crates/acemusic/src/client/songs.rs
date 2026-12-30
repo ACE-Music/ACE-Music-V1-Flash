@@ -235,7 +235,7 @@ impl Client<'_> {
     }
 
     pub(super) fn list(&self) -> Result<()> {
-        self.ensure()?;
+        self.service.for_media(self.quiet)?;
         let values = self.library(*self.args.get_one::<usize>("limit").unwrap_or(&20))?;
         let text = if values.is_empty() {
             "The library is empty.".into()
@@ -270,7 +270,7 @@ impl Client<'_> {
     }
 
     pub(super) fn show(&self) -> Result<()> {
-        self.ensure()?;
+        self.service.for_media(self.quiet)?;
         let song = self.details(&self.song_id(self.required("song"))?)?;
         for field in ["score", "lyrics", "caption"] {
             if self.flag(field) {
@@ -389,10 +389,14 @@ impl Client<'_> {
         } else {
             self.current(statuses)?
         };
-        let reply = self.post(&format!("/api/sessions/{key}/{action}"), json!({}))?;
+        let address = format!("/api/sessions/{key}");
         if action == "resume" {
-            return self.finish(&key, &self.follow(&key, false)?);
+            let page = self.get(&format!("{address}/events"))?;
+            let before = super::rows(&page["events"])?.len();
+            self.post(&format!("{address}/resume"), json!({}))?;
+            return self.finish(&key, &self.follow_on(&key, false, before)?);
         }
+        let reply = self.post(&format!("{address}/{action}"), json!({}))?;
         let mut status = string(&reply["status"]).to_string();
         for _ in 0..240 {
             if !["running", "queued", "pausing"].contains(&status.as_str()) {
@@ -586,7 +590,7 @@ impl Client<'_> {
     }
 
     pub(super) fn edit(&self) -> Result<()> {
-        self.ensure()?;
+        self.service.for_media(self.quiet)?;
         let key = self.song_id(self.required("song"))?;
         let mut changes = json!({});
         if let Some(value) = self.option("title") {

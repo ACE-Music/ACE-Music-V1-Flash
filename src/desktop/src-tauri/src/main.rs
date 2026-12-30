@@ -1,8 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A small native shell around the same page served to browser users.
-mod audio_catalog;
-mod audio_engine;
-mod audio_models;
 mod download;
 mod launch;
 mod menu_text;
@@ -458,7 +455,7 @@ fn inspect_models(
             .as_deref()
             .and_then(acemusic::plan::Precision::parse),
     ));
-    result["audiocpp"] = serde_json::json!(audio_models::installed(root));
+    result["audiocpp"] = serde_json::json!(acemusic::audio_models::installed(root));
     result["pictures"] = serde_json::json!(
         [false, true]
             .map(|video| acemusic::pictures::installed(root, video))
@@ -467,7 +464,7 @@ fn inspect_models(
     result["writers"] = serde_json::json!(acemusic::llama::installed(root));
     result["writer_engine_ready"] = serde_json::json!(acemusic::llama::engine().is_some());
     result["picture_engine_ready"] = serde_json::json!(acemusic::pictures::engine().is_some());
-    result["audio_engine_ready"] = serde_json::json!(audio_engine::ready());
+    result["audio_engine_ready"] = serde_json::json!(acemusic::audio_engine::ready());
     Ok(result)
 }
 

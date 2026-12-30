@@ -318,6 +318,13 @@ pub(super) fn export(id: &str, saved: &Value, data: &Value) -> Result<Value> {
     Ok(json!({"done": 0.0}))
 }
 
+/// Whether a film is being written.
+pub(super) fn writes() -> bool {
+    let mut state = STATE.lock().unwrap();
+    state.exports.values().any(|one| one["done"].is_number())
+        && state.browser.as_mut().is_some_and(Hidden::alive)
+}
+
 pub(super) fn exporting(id: &str) -> Value {
     let mut state = STATE.lock().unwrap();
     let export = state.exports.get(id).cloned().unwrap_or(Value::Null);

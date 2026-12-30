@@ -497,6 +497,7 @@ In **Settings** › **AI assistants**, one click gives this skill to ChatGPT, Cl
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | The score converters |
 | `ACEMUSIC_AUDIOCPP_SERVER` | Absolute path of your own [audio.cpp](AUDIOCPP.md) server program; used instead of the installed versions |
 | `ACEMUSIC_SD_CLI` | Path of your own `sd-cli` program for [artwork](SDCPP.md); used instead of the installed versions |
+| `ACEMUSIC_PI` | Path of your own [pi](https://github.com/earendil-works/pi) program for [online language models](APP.md#online-language-models); used instead of the installed version |
 | `ACEMUSIC_ALLOWED_HOSTS` | Host names, separated by commas, that the service also answers to, for a reverse proxy; read when the service starts |
 | `ACEMUSIC_AUDIO_IPC` | `file` passes audio between the model processes in files instead of shared memory; for a computer where shared memory causes trouble |
 | `ACEMUSIC_LOG_LEVEL` | How much the model processes log: `DEBUG`, `INFO` (default), `WARNING` or `ERROR` |

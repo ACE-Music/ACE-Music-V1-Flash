@@ -150,6 +150,7 @@ jobs:
           cargo test --locked -p acemusic
           python src/tools/write_cli_reference.py --check
           python -m unittest discover -s src/tests -t src -p "test_runtime_install.py"
+          python -m unittest discover -s src/tests -t src -p "test_pi_service.py"
 
       - name: Install Linux desktop build libraries
         if: runner.os == 'Linux' && (contains(matrix.tasks, 'check-desktop') || contains(matrix.tasks, 'package-desktop'))

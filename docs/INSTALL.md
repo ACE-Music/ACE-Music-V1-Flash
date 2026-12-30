@@ -232,7 +232,7 @@ Some networks do not reach Hugging Face or GitHub, or only slowly. ACE Music tri
 | --- | --- | --- |
 | ACE Music V1 Flash | Hugging Face | ModelScope, hf-mirror.com |
 | Other models | Hugging Face | hf-mirror.com |
-| llama.cpp, stable-diffusion.cpp, audio.cpp, uv, Python, updates of the app | GitHub | gh-proxy.com, ghproxy.net |
+| llama.cpp, stable-diffusion.cpp, audio.cpp, pi, uv, Python, updates of the app | GitHub | gh-proxy.com, ghproxy.net |
 | Python packages | PyPI | Alibaba Cloud, Tsinghua University |
 | PyTorch for Windows | download.pytorch.org | Alibaba Cloud, Nanjing University |
 

@@ -11,9 +11,11 @@ import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
 import {Assistants} from "/assistants.js";
 import {LocalAi} from "/local-ai.js";
+import {Assistant} from "/assistant.js";
 import {SongWords} from "/song-words.js";
 import {audioRows, changed, modelOptions} from "/song-options.js";
 import {Providers} from "/providers.js";
+import {LanguageProviders} from "/language-providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
@@ -646,7 +648,7 @@ async function serviceLost() {
   while(lost) {
     await new Promise((resolve)=>setTimeout(resolve,2000));
     const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
-    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); if($("settings-dialog").open && !$("settings-providers").hidden) providers.refresh(); }
+    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); assistant.back(); loadLaunch().catch(()=>{}); if($("settings-dialog").open && !$("settings-providers").hidden) showProviders(); }
   }
 }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
@@ -2120,6 +2122,7 @@ function displayVersion(version, fresh=false) {
   if(version) setDownloadFormat($("download-format").value);
   else $("download").removeAttribute("href");
   $("download-box").hidden=!version||planOnly(version);
+  assistant.moved();
   showSongSource(version?.options);
   showTaskDetails(version?.options,lastInfo);
   $("trace").replaceChildren();
@@ -3426,6 +3429,8 @@ function renderText() {
   if(mode==="live") loadHistory();
   assistants?.show();
   localAi?.words();
+  assistant?.words();
+  languageProviders?.show();
   songWords?.words();
   showOptions();
   showSources();
@@ -4550,38 +4555,84 @@ async function showPictureVersions() {
 }
 
 setupReport();
-const assistants=new Assistants({api, open(){ $("settings-open").click(); showSettingsPane("assistants"); }});
+const assistants=new Assistants({api, open(){ openSettings("assistants"); }});
 service.then(()=>assistants.offer()).catch(()=>{ /* an older service: nothing to offer */ });
 let projects;
-// The language model of this computer: it works in an open project, and writes for the song form.
-const localAi=new LocalAi({api,
-  settings(){ $("settings-open").click(); showSettingsPane("assistants"); },
-  place:()=>projects?.project ? projects.told() : {},
-  made:()=>loadHistory(),
-  async song(id){ try { if(projects?.project) await projects.close(); openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
-  project:id=>openProject(id)});
+// The language model, which the assistant and the song form use.
+const localAi=new LocalAi({api});
+const songOf=async(id)=>(await api(`/api/sessions/${id}`)).json();
+/** How many seconds a finished song has, as the library knows it. */
+async function songLength(id) {
+  const {song}=await songOf(id), {sessions}=await (await api(`/api/sessions?${new URLSearchParams({q:song.title})}`)).json();
+  const found=sessions.find((one)=>one.id===id);
+  return ["complete","stopped"].includes(found?.status) ? found.seconds : 0;
+}
+/** Leave the editor and Spin for a song, and do something with it. */
+const withSong=(work)=>async(id)=>{
+  try {
+    if(projects?.project) await projects.close();
+    if(!spin.view.hidden) spin.view.close();
+    await work(await songOf(id));
+  } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
+};
+const typingElsewhere=()=>Boolean(document.activeElement?.closest("input,textarea,select,[contenteditable]")&&!document.activeElement.closest("#helper"));
+const assistant=new Assistant({api, models:localAi,
+  settings(){ openSettings("assistants"); },
+  sight:()=>({...projects?.project?projects.told():{},song:active?.id||""}),
+  current:()=>active?.song?{id:active.id,title:active.song.title}:null,
+  play:playSong, playing:(id)=>active?.id===id&&player.requested, length:songLength,
+  song:withSong((song)=>openVersion(song)), stems:withSong(openStems), project:(id)=>openProject(id),
+  async pictures(id){ try { await openPictures(await songOf(id)); } catch(e) { error(e.message); } },
+  film:(id,title)=>showMedia({media:"film",song:{id},title,updated:Date.now()/1000}),
+  async made(songs,pictured){
+    const id=active?.id;
+    try {
+      // The open song is shown as it is now, unless it is heard or somebody writes.
+      if(songs.includes(id)&&!typingElsewhere()&&!player.requested) { const song=await songOf(id); if(active?.id===id) openVersion(song); }
+      if(pictured.includes(id)) await coverChanged(id); else loadHistory();
+    } catch(e) { error(e.message); }
+  },
+  async upload(file){
+    if(!isAudio(file)) throw new Error(t("helper.attach.audio"));
+    const version=await uploadAudio(file);
+    loadHistory();
+    return {id:version.id,title:version.song?.title||file.name};
+  },
+  async restarted(){
+    try {
+      showModelReadiness(await (await api("/api/info")).json());
+      if(!modelReady) void waitForModel();
+      await loadLaunch();
+    } catch { /* what became of the service is told where it was lost */ }
+  },
+  // What somebody writes, hears or looks at is not taken away.
+  free:()=>!typingElsewhere()&&!player.requested&&!projects?.playback?.playing&&!document.querySelector("dialog[open]")&&spin.view.hidden});
+$("helper-open").onclick=()=>assistant.toggle();
 songWords=new SongWords({
   ask:async(path,data)=>(await api(path,data)).json(), helper:localAi,
   changed(){ showSources(); showGenerate(); showSpeed(); },
   tempo:()=>scoreTempo(reference?.abc||""),
   add() {
-    if(!DESKTOP_CLIENT) { $("settings-open").click(); showSettingsPane("assistants"); return; }
+    if(!DESKTOP_CLIENT) { openSettings("assistants"); return; }
     const {caption,lyrics,seed}=$("form").elements;
     storeDraft(lastInfo?.audio_kind||"music",caption.value,lyrics.value,seed.value);
     location.assign("/__desktop/setup?task=write");
   }});
 if(lastInfo) wordsFor(lastInfo);
 setupPrompts(songWords);
-const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json(), close(){ $("settings-dialog").close(); }});
+// A video provider and one of language models can have the same key, so each hears of the other.
+const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json(), close(){ $("settings-dialog").close(); },
+  changed:()=>languageProviders.again(), both:(id)=>languageProviders.both(id)});
+const languageProviders=new LanguageProviders({ask:async(path,body)=>(await api(path,body)).json(), helper:localAi,
+  shared:(id)=>providers.list?.find((one)=>one.id===id), changed:()=>providers.again()});
 // The keys of online models are entered in Settings alone. Answers once Settings are closed.
 function openProviders(model) {
   return new Promise((done)=>{
     providers.want(model,done);
-    $("settings-open").click();
-    showSettingsPane("providers");
+    openSettings("providers");
   });
 }
-$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); $("providers-local").hidden=true; done?.(); showStart(true); });
+$("settings-dialog").addEventListener("close",()=>{ const {done}=providers; providers.leave(); languageProviders.leave(); $("providers-local").hidden=true; done?.(); showStart(true); });
 const settingsTabs=[...document.querySelectorAll("[data-settings]")];
 function showSettingsPane(name) {
   for(const tab of settingsTabs) {
@@ -4595,7 +4646,10 @@ function showSettingsPane(name) {
   // Only these two are saved with a restart; everything else applies at once.
   document.querySelector(".settings-foot").hidden=!["models","storage"].includes(name);
   if(["feedback","about"].includes(name)) showLogs();
-  if(name==="assistants") for(const one of [localAi,assistants]) one.refresh().catch(failure=>error(failure.message));
+  if(name==="assistants") {
+    providers.know();
+    for(const one of [localAi,languageProviders,assistants]) one.refresh().catch(failure=>error(failure.message));
+  }
   if(name==="providers") providers.refresh();
 }
 stepThrough(settingsTabs,(tab)=>showSettingsPane(tab.dataset.settings));
@@ -4616,14 +4670,17 @@ function stepThrough(tabs,show) {
 showSettingsPane("general");
 const showDownloadSource=()=>api("/api/downloads").then((response)=>response.json()).then(({source})=>{ $("download-source").value=source; }).catch((failure)=>error(failure.message));
 $("download-source").onchange=(event)=>api("/api/downloads",{source:event.target.value}).catch((failure)=>{ error(failure.message); showDownloadSource(); });
-$("settings-open").onclick=()=>{
+$("settings-open").onclick=()=>openSettings();
+/** Open Settings at this group, or at the one that was seen last, which is filled again too. */
+function openSettings(name=settingsTabs.find((tab)=>tab.getAttribute("aria-selected")==="true").dataset.settings) {
   $("settings-dialog").showModal();
   pets?.show();
   showDownloadSource();
   refreshRuntime();
   showAudioEngines(launchPlan).catch(failure=>error(failure.message));
   showPictureVersions().catch(failure=>error(failure.message));
-};
+  showSettingsPane(name);
+}
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") {
   $("cover-model-command").hidden=true;
@@ -4886,7 +4943,7 @@ $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:a
 // The editor of many tracks loads when a project is opened.
 async function editorPage() {
   const {Editor}=await import("/project.js");
-  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),moved:()=>localAi.moved(),helper:()=>localAi.toggle(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
+  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),moved:()=>assistant.moved(),helper:()=>assistant.toggle(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
 }
 async function openProject(id,song=null) {
   try {
@@ -4945,6 +5002,7 @@ try {
     setMetadata({});
     await loadLibrary();
     loadHistory();
+    assistant.start();
     if(["warming","profiling"].includes(info.readiness)) void waitForModel();
     const session=new URLSearchParams(window.location.search).get("session");
     if(session && /^[0-9a-f]{32}$/.test(session)) {

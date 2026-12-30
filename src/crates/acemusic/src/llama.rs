@@ -73,8 +73,6 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../assets/writers.json")).expect("the pinned catalog")
 });
 
-static MEMORY: LazyLock<Option<u64>> = LazyLock::new(|| crate::hardware::detect().ram_bytes);
-
 pub fn model(id: &str) -> Result<&'static Model> {
     CATALOG
         .models
@@ -306,7 +304,7 @@ fn too_large(id: &str, memory: Option<u64>) -> Option<String> {
 
 /// What Setup and Settings offer, in the fields of audio.cpp's cards.
 pub fn cards() -> Value {
-    let memory = *MEMORY;
+    let memory = crate::hardware::known().ram_bytes;
     let models: serde_json::Map<_, _> = CATALOG
         .models
         .iter()
@@ -340,7 +338,8 @@ pub fn check(ids: &[String]) -> Result<()> {
     if let Some(reason) = unsupported() {
         bail!(reason);
     }
-    if let Some(reason) = ids.iter().find_map(|id| too_large(id, *MEMORY)) {
+    let memory = crate::hardware::known().ram_bytes;
+    if let Some(reason) = ids.iter().find_map(|id| too_large(id, memory)) {
         bail!(reason);
     }
     Ok(())

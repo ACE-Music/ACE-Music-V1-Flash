@@ -1,5 +1,6 @@
 //! The service core: admission, the queue and task control.
 //! Model parameter validation and Session's computation operations stay in Python.
+mod agent;
 mod api;
 mod archive;
 mod assistants;
@@ -10,10 +11,13 @@ mod engine;
 mod fallback;
 mod film_tools;
 mod guard;
+mod language_providers;
 mod launch;
 mod library;
 mod local_ai;
 mod logs;
+mod own_skills;
+mod pi;
 mod pictures;
 mod profile;
 mod project_captions;
@@ -22,10 +26,12 @@ mod project_make;
 mod project_pace;
 mod projects;
 mod proxy;
+mod shop;
 mod song_words;
 mod stage;
 mod stems;
 mod store;
+mod switch;
 mod visuals;
 mod web_files;
 #[cfg(windows)]
@@ -101,6 +107,7 @@ pub struct App {
     writer: writer::Writer,
     guest: card::Guest,
     encoder: encoder::Encoder,
+    shop: shop::Shop,
 }
 
 impl App {
@@ -333,6 +340,25 @@ impl App {
             }
         }
         Ok(info)
+    }
+
+    /// Load the music models, when the service began without them.
+    fn wake(&self) -> Result<()> {
+        let _admission = self.admission.lock().unwrap();
+        if self.profiles.lock().unwrap().active() || self.closing.load(Ordering::Acquire) {
+            bail!("Model device is busy");
+        }
+        if self.info.lock().unwrap()["readiness"] == "cold" {
+            self.info.lock().unwrap()["readiness"] = json!("warming");
+            self.make_way();
+            // A reply that is being written begins again after the warm-up.
+            self.writer.gone(true);
+            if let Err(error) = self.engine().call("wake", json!({})) {
+                self.info.lock().unwrap()["readiness"] = json!("failed");
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 
     fn require_ready(&self) -> Result<()> {
@@ -858,7 +884,7 @@ fn write_settings(values: &Value) -> Result<()> {
 // Carry the reason across the restart that restores the previous model.
 // A normal restart must not display a stale failure.
 enum SwitchFailure {
-    Model,
+    Model(String),
     Lora(String),
 }
 
@@ -878,7 +904,7 @@ pub fn serve(options: &ArgMatches) -> Result<i32> {
                     return Err(error);
                 }
                 eprintln!("Model switch failed, restoring previous selection: {error:#}");
-                switch_failure = Some(SwitchFailure::Model);
+                switch_failure = Some(SwitchFailure::Model(format!("{error:#}")));
                 75
             }
         };
@@ -988,7 +1014,7 @@ fn serve_once(
     lock.try_lock_exclusive()
         .context("Another service owns this song library")?;
     let store = Store::open(&out.join("versions"))?;
-    let hardware = acemusic::hardware::detect();
+    let hardware = acemusic::hardware::known().clone();
     let mut launch_options = crate::args::launch_options(options)?;
     let conditions = {
         let (mut choices, mut flags) = (saved["launch"].clone(), launch_options.clone());
@@ -1354,7 +1380,10 @@ fn serve_once(
     chosen.report["loop_depth_source"] = json!(depth_source);
     chosen.report["saved"] = saved["launch"].clone();
     match switch_failure.take() {
-        Some(SwitchFailure::Model) => chosen.report["model_restored"] = json!(true),
+        Some(SwitchFailure::Model(error)) => {
+            chosen.report["model_restored"] = json!(true);
+            chosen.report["model_error"] = json!(error);
+        }
         Some(SwitchFailure::Lora(error)) => chosen.report["lora_error"] = json!(error),
         None => {}
     }
@@ -1427,10 +1456,11 @@ fn serve_once(
         log_start,
         separations: stems::Running::default(),
         pictures: pictures::Pictures::default(),
-        local_ai: local_ai::LocalAi::new(port),
+        local_ai: local_ai::LocalAi::new(port, &out),
         writer: writer::Writer::default(),
         guest: card::Guest::default(),
         encoder: encoder::Encoder::default(),
+        shop: shop::Shop::default(),
     });
     let mut arguments = vec![
         "--out".into(),
@@ -1471,6 +1501,7 @@ fn serve_once(
     }
     archive::clear(&app.root, std::time::Duration::ZERO);
     assistants::refresh();
+    std::thread::spawn(acemusic::pi::tidy);
     visuals::clear(&app.root);
     visuals::clear(&app.projects());
     // Ollama may still hold the model that wrote words in an earlier run of this program.
@@ -1535,16 +1566,20 @@ fn serve_once(
     });
     eprintln!("acemusic Rust service at {}", address::url(port));
     stage::set_port(port);
+    local_ai::wake(&app);
     let result = api::serve(listener, app.clone());
     app.closing.store(true, Ordering::Release);
     stage::close();
+    app.local_ai.rest();
     if matches!(scheduler.join(), Ok(true)) {
-        *switch_failure = Some(
-            app.info.lock().unwrap()["lora_error"]
-                .as_str()
-                .map(|error| SwitchFailure::Lora(error.to_owned()))
-                .unwrap_or(SwitchFailure::Model),
-        );
+        let info = app.info.lock().unwrap();
+        *switch_failure = Some(match info["lora_error"].as_str() {
+            Some(error) => SwitchFailure::Lora(error.to_owned()),
+            None => {
+                let cause = info["failure"]["cause"].as_str();
+                SwitchFailure::Model(cause.unwrap_or("The model did not start").to_owned())
+            }
+        });
     }
     app.engine().shutdown();
     *attempt = app.next.lock().unwrap().take();

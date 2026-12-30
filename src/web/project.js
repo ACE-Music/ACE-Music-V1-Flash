@@ -9,7 +9,7 @@ import {Files, Screen} from "/project-picture.js";
 import {Export} from "/project-export.js";
 import {evened} from "/project-loud.js";
 import {Scene} from "/project-scene.js";
-import {Crew} from "/project-crew.js";
+import {Crew, named} from "/project-crew.js";
 import {lyricClips} from "/project-text.js";
 import {ADJUSTED, FILTERED} from "/project-color.js";
 import {Dropper} from "/project-adjust.js";
@@ -70,7 +70,7 @@ export class Editor {
     this.state = el("span", {className: "project-state", role: "status"});
     this.undo = tool("undo", "undo"); this.redo = tool("redo", "redo");
     this.save = el("button", {type: "button", className: "primary", textContent: t("project.export"), onclick: () => this.askExport()});
-    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), button("spark", t("helper.title"), () => this.helper()), button("keyboard", t("project.keys.title"), () => this.panel.keys()), this.save);
+    const top = el("header", {className: "project-top"}, button("back", t("project.back"), () => this.close()), this.name, this.state, el("i", {className: "gap"}), this.team = el("div", {className: "project-team"}), button("assistant", t("helper.title"), () => this.helper()), button("keyboard", t("project.keys.title"), () => this.panel.keys()), this.save);
     this.stage = el("div", {className: "project-stage"});
     this.stage.addEventListener("wheel", (event) => { if (!event.ctrlKey && !event.metaKey || !this.project) return; event.preventDefault(); this.view(Math.min(4, Math.max(0.1, this.canvas.clientWidth / this.project.width * Math.exp(-event.deltaY * 0.01)))); }, {passive: false});
     this.canvas = el("canvas", {ariaLabel: t("project.picture")}); this.stage.append(this.canvas);
@@ -295,8 +295,8 @@ export class Editor {
     this.onClose();
   }
 
-  /** What the assistant at the side is told of this project with every request. */
-  told() { return {id: this.id, at: (this.playback?.time || 0) / RATE, selected: [...this.selected]}; }
+  /** What the assistant at the side is told of this project with every message. */
+  told() { return {project: this.id, at: (this.playback?.time || 0) / RATE, selected: [...this.selected]}; }
 
   pause() { if (this.playback?.playing) { this.playback.pause(); this.show(); } }
 
@@ -415,7 +415,7 @@ export class Editor {
     const last = changes.at(-1);
     if (lost) this.say(t("project.lost"));
     else if (last) {
-      this.say(t("project.changed", {name: last.by, note: last.note || t("project.note.other")}));
+      this.say(t("project.changed", {name: named(last.by), note: last.note || t("project.note.other")}));
     }
   }
 

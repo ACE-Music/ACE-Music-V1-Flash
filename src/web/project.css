@@ -283,6 +283,8 @@ b[data-hand=ne] { left:100%; top:0; cursor:nesw-resize } b[data-hand=sw] { left:
 .project-export .hint { margin:0 } .project-export .hint:empty { display:none }
 
 @media (max-width:1100px) { #project { grid-template-columns:min(var(--shelf,240px),240px) minmax(0,1fr) min(var(--facts,248px),248px) } }
+/* The same beside the assistant, which takes 372 px of the window. */
+@media (min-width:1100px) and (max-width:1472px) { .helper-open #project { grid-template-columns:min(var(--shelf,240px),240px) minmax(0,1fr) min(var(--facts,248px),248px) } }
 /* The lines between the areas: seen when the pointer or the keyboard is on them. */
 .project-grip { z-index:6; position:relative; outline:none; touch-action:none }
 .project-grip::after { content:""; position:absolute; background:var(--signal); opacity:0; transition:opacity .15s .05s }

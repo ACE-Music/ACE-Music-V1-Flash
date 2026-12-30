@@ -488,12 +488,12 @@ pub fn onboarding(running: bool) -> Value {
     serde_json::json!({
         "running": running,
         "version": acemusic::update::CURRENT,
-        "audio_models": crate::audio_models::cards(),
-        "rankings_date": crate::audio_catalog::rankings_date(),
+        "audio_models": acemusic::audio_models::cards(),
+        "rankings_date": acemusic::audio_catalog::rankings_date(),
         "pictures": acemusic::pictures::cards(),
         "writers": acemusic::llama::cards(),
         "audio_pin": acemusic::audio_install::PIN,
-        "saved_engine": crate::audio_models::saved_engine(&settings),
+        "saved_engine": acemusic::audio_models::saved_engine(&settings),
         "hardware": hardware,
         "recommended": recommended,
         "settings": {
@@ -535,16 +535,16 @@ pub fn save_setup(models: Option<&str>, launch: &Value, sheetsage2: bool) -> Res
         }
         let engine_ready = || {
             if launch["audiocpp_version"] == acemusic::audio_install::PIN {
-                return crate::audio_engine::ready();
+                return acemusic::audio_engine::ready();
             }
-            crate::audio_models::saved_engine(&acemusic::settings::read()).is_some_and(
+            acemusic::audio_models::saved_engine(&acemusic::settings::read()).is_some_and(
                 |(id, version)| launch["audiocpp"] == id && launch["audiocpp_version"] == version,
             )
         };
         if launch["model"] == "audiocpp"
             && (!engine_ready()
-                || !crate::audio_catalog::launchable(launch["audiocpp"].as_str().unwrap_or(""))
-                || !crate::audio_models::installed(&folder)
+                || !acemusic::audio_catalog::launchable(launch["audiocpp"].as_str().unwrap_or(""))
+                || !acemusic::audio_models::installed(&folder)
                     .iter()
                     .any(|id| launch["audiocpp"] == *id))
         {

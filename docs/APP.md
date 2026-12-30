@@ -11,6 +11,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [The screen](#the-screen)
 - [Make a song](#make-a-song)
 - [Write lyrics and descriptions](#write-lyrics-and-descriptions)
+- [Online language models](#online-language-models)
 - [Spin: new songs one after another](#spin-new-songs-one-after-another)
 - [Start from an example](#start-from-an-example)
 - [Listen and download](#listen-and-download)
@@ -128,7 +129,7 @@ Models for speech and sound effects have their voice, tone and speed in the form
 
 ## Write lyrics and descriptions
 
-A language model on your computer turns one sentence into a whole song, expands a description, and writes or changes lyrics, without the internet.
+A language model turns one sentence into a whole song, expands a description, and writes or changes lyrics. It runs on your computer, without the internet, or online with your own API key.
 
 <p align="center"><img src="images/app-write.jpg" width="900" alt="The song form in Simple, with one sentence, and in Advanced, with tags under the description and suggestions under the lyrics"></p>
 
@@ -158,11 +159,42 @@ Click **Choose a model** and then **Download and set up models**: the desktop ap
 
 ACE Music runs them with [llama.cpp](https://github.com/ggml-org/llama.cpp), which it downloads with the first one. The model is loaded when there is something to write and leaves the memory before a song is made; the song waits for the reply that is being written. While the graphics card has no room left, the model writes on the processor. On a computer without a llama.cpp build, `ACEMUSIC_LLAMA_SERVER` names a `llama-server` of your own.
 
-You can also write with a model you already have:
+You can also write with another model:
 
 - **ACE-Step 1.5** writes the words of its songs itself while it is the chosen song model. It cannot change lyrics that are there.
 - Models of [Ollama](https://ollama.com) and [LM Studio](https://lmstudio.ai) are listed while those programs run. Models of Ollama that run in its cloud are not.
-- llama.cpp, vLLM and other programs with the OpenAI protocol are entered in **Settings** › **AI assistants** › **Another address**. If that address is another computer, what you write goes there.
+- llama.cpp, vLLM and other programs with the OpenAI protocol are entered as [a provider that is not in the list](#a-provider-that-is-not-in-the-list). An address that you entered under **On this computer** in an earlier version stays there until you empty it.
+- [Online language models](#online-language-models) run at a provider such as OpenAI or DeepSeek, with your own API key.
+
+## Online language models
+
+A language model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics for you and run the [assistant](#the-assistant) of ACE Music, with your own API key. It needs no graphics card and no large download.
+
+1. Open **Settings** › **AI assistants** and go to **Online language models**.
+2. Press **Install** beside **pi**. [pi](https://github.com/earendil-works/pi) is a small program under the MIT license that connects to these models. ACE Music downloads its official release, about 62 MB on Windows, and checks the file. If the installation breaks off, simply start it again. You can go on with the next step while it runs.
+3. Under **Add a provider**, choose yours, enter its key and press **Save**. If you have no key yet, **Get an API key** leads to the page where you make one. If your key is already in an environment variable, such as `DEEPSEEK_API_KEY`, the page says so and you only press **Save**.
+4. Tick the models you want to choose from; when there are only a few, all are ticked already. **Test** asks a model for one short reply and shows whether the key and the model work.
+5. Choose one under **Language model**, at the top of the page. Later you can change it here, or beside **Writer** in **Simple**.
+
+The help with [lyrics and descriptions](#write-lyrics-and-descriptions) and the [assistant](#the-assistant) then use this model. An online model is used only when you choose it yourself. The models on this computer work as before; to go back to one, choose it in the same place. If the online model you chose is no longer available, the page names it and asks for another one; it never takes one by itself.
+
+### A provider that is not in the list
+
+Choose **Another address** and enter a name, the protocol, the address and the key. The provider's documentation says which protocol it has: **OpenAI Chat Completions**, as most do, **OpenAI Responses**, **Anthropic Messages** or **Google Gemini**.
+
+Leave the key empty to keep the saved one, also when you correct the address; it is then sent to the new address. When you save, ACE Music asks the provider for its models. **Fetch the list** saves what you typed and asks again. If there is no list, type the ID of a model into the search field and press **Add**; to take it away again, untick it and press **Remove**. A program on your own computer or network, such as llama.cpp or vLLM, can do without a key.
+
+**OpenCode Go** is in the list. It wants to know which requests belong together, so each conversation is sent with an ID of its own (`x-opencode-session`), also when you enter an address at opencode.ai yourself.
+
+### What is sent and what it costs
+
+- **What is sent.** What you write, and the description and lyrics in the form. The assistant also tells the model what you have open and which models are installed; in the editor, that includes the texts of the project, the names of its files and, if the model can see, pictures of it. Pictures you attach go to a model that can see, and so do the names and descriptions of your skills and what the assistant reads of them. When you change to an online model in the middle of a conversation, what was said before goes there too. When the assistant looks something up in your library, the titles, descriptions and lyrics of those songs go there too. Recordings are never sent. Like most programs, pi also names itself with its version and your operating system.
+- **What it costs.** Whatever the provider charges goes to your account there, also for **Test**. The assistant often needs several replies for one request.
+- **Your key** is kept in `keys.json` beside the settings, readable by your user account only, and is sent only to its own provider. It is never shown again and is not in the log.
+- **What the model can do.** It has the tools of ACE Music and no others: it cannot open the files on your computer, except the skills you added, or run commands. Before a song or clip that is charged to your account, and before a download, the assistant asks you.
+- **To stop using it.** The switch beside a provider takes its models out of the choice and keeps the key. **Remove pi**, below the list, removes the program.
+
+We tested this against stand-ins, not yet with a paid account.
 
 ## Spin: new songs one after another
 
@@ -729,7 +761,7 @@ Open **Settings** at the top right. The groups on the left hold one subject each
 | **Providers** | The API keys of the [ACE Music API](#songs-made-online) and of the [online video models](#video-models-of-an-online-service), and which provider is used first |
 | **Storage** | Where the model files are, and where songs are kept |
 | **Updates** | **Check for a new version at start**, **Check now** and, in the desktop app, **Download updates automatically** |
-| **AI assistants** | [Connect ChatGPT, Claude](#ai-assistants) and others |
+| **AI assistants** | The [language model](#the-model-that-writes) that writes lyrics and runs the [assistant](#the-assistant), on this computer or [online](#online-language-models) with your own key; [connect ChatGPT, Claude](#ai-assistants) and others |
 | **Logs and feedback** | [Report a problem](#report-a-problem); read, copy and export the log |
 | **Advanced** | **Performance profile** measures how fast this computer makes songs ([PROFILE.md](PROFILE.md)). **Runtime & hardware** shows the graphics card, its memory, the backend, the precision and the start-up time. In a browser, **Stop the service** is here. |
 | **About** | The version, and links to the website, the guide, GitHub, Hugging Face and Discord |
@@ -748,13 +780,47 @@ ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write son
 
 In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
 
-### On this computer, without the internet
+### The assistant
 
-The [editor](#the-editor) has an assistant of its own that works on the project you have open, with the same language model that [writes lyrics](#the-model-that-writes).
+ACE Music has an assistant of its own. Press **Assistant** at the top of the page, or in the [editor](#the-editor), and say what you want:
 
-Press **Assistant** in the editor and say what you want, for example *Add a 3-second title at the start*. Every step is shown and can be undone like your own changes. Before a clip that is charged to your account, the assistant asks you.
+- *Write a song about summer at the sea, something light.*
+- *Turn this song into a jazz version, sung by a man.*
+- *Draw a cover for my latest song and make a music video from it.*
+- *Add a 3-second title at the start.*
+- *What can I install to make video clips on this computer?*
 
-Some models of other programs can write but not edit; the list says so. Small models make mistakes, so look at what they did.
+It does the work with the models you have. Every step is shown, and a finished song, picture, film or project appears in the conversation, where you can play or open it. The assistant knows what you have open, so "this song" and "this clip" are enough. With **+** below the text, or by dropping files, you give it songs, recordings or up to four pictures to work with, and choose [skills](#skills-for-the-assistant).
+
+- **It works with the language model you choose** below the text: one [on this computer](#the-model-that-writes), without the internet, or an [online one](#online-language-models). You can change it in the middle of a conversation.
+- **It can install models.** Before a download it names the model, the size and the license, and asks you. Models that need an account or a token of their own are still set up in **Settings** or Setup.
+- **It can use models you already have.** Write where the folder is, such as `D:\Models`. It asks you, and the service starts again with that folder. You can also enter it in **Settings** › **Storage**.
+- **It works with your pictures.** It can make one the cover of a song or put it into your project. A model that can see also looks at it; for one that cannot, the panel says so.
+- **It asks before anything is charged to your account**, and says what it would order.
+- **It can change the model that makes the songs.** The service then starts again by itself, and the conversation goes on when the model is ready. This has to wait while something is being made or downloaded.
+- **Go on writing while it works.** It reads your message at its next step. **Stop** ends its work.
+- **Your conversations are kept** on this computer, in the folder `assistant` beside your songs. The list at the top of the panel opens, renames and deletes them.
+
+It never deletes a song, a project or a model, and it cannot open files on your computer, except what you attach and the skills you add, or run other programs. What it changes in a project can be undone like your own changes.
+
+#### Skills for the assistant
+
+A skill teaches the assistant a way of working, such as your own style of lyrics or the steps of a series of videos. It is a folder with a file `SKILL.md` that begins with a name and a description, in the format of [Agent Skills](https://agentskills.io/specification):
+
+```markdown
+---
+name: city-pop-lyrics
+description: Lyrics for city pop. Use when a song should sound like Tokyo in the 1980s.
+---
+
+Write short lines with pictures of the city at night…
+```
+
+Press **+** › **Add a skill** and choose the folder. A folder that holds several skills adds all of them. The assistant always knows the name and description of each skill and reads the rest only when a wish calls for it. To make sure that it uses one, choose it under **+**; it then goes with your next message.
+
+ACE Music keeps a copy in the folder `skills` beside its settings, and adding a skill with the same name replaces it. The bin beside a skill removes the copy. Scripts in a skill are not run. A skill is an instruction to the assistant, so add only those you trust; it still asks before downloads and before anything is charged.
+
+Some models of other programs can write but not use tools; the list says so. Small models make mistakes, so look at what they did.
 
 ### With the ACE Music API or the online MCP
 

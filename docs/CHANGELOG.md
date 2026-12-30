@@ -8,9 +8,11 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **An assistant for the whole program.** Say what you want, on the first page or in the editor: it writes songs, makes covers and other versions, changes voices, draws artwork, makes clips and music videos, and edits your projects with the models you have. It can install models and change the one that makes the songs, and asks you before a download or anything that is charged to your account. What it makes can be played in the conversation, and your conversations are kept. Attach recordings and pictures with **+**, add skills of your own, or name a folder with models you already have. See [The assistant](APP.md#the-assistant).
 - **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
 - **The cause of a failed start is shown** on the page, in the terminal and in a problem report. Before, it was only in a log.
 - **The writing model and the music models no longer compete for graphics memory.** Writing waits until the music models are loaded, and a song waits until the writing model, also one in Ollama, has left the card.
+- **Online language models.** A model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics and descriptions and run the assistant, with your own API key. Choose a provider from the list, or enter an address with the protocol of OpenAI, Anthropic or Google. An online model is used only when you choose it. See [Online language models](APP.md#online-language-models).
 - **Choose what a singer or a style is taken from.** **Passage** on the card of the chosen song shows the 20 seconds that are used on its waveform. Move them and listen, or leave the choice to the program. See [Voice and style from other songs](APP.md#voice-and-style-from-other-songs).
 - **Covers follow the tempo you write.** "124 BPM" in the description now sets the tempo of a cover, and the card says so before you press **Generate**. The melody keeps the pace nearest to its own, also with the plan's **BPM** field, so a song at 74 BPM becomes one at 148 without being sung twice as fast.
 - **Instrumental covers.** One switch gives the sung melody to an instrument. In a terminal: `acemusic remix --instrumental`. See [Remix a song](APP.md#remix-a-song).
@@ -22,6 +24,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - Videos saved with the desktop app on a Mac, or with Safari, no longer look washed out in players such as VLC and on some websites. Black was shown as dark gray there. Save older ones again to correct them.
 - In a window 1280 wide, the size the desktop app opens with, the library is beside the song again instead of below it.
 - Writing lyrics on Windows and Linux: when a graphics driver crashes the writing model as it starts, ACE Music tries again without the parts of the driver that cause it, then without the graphics card. Before, it ended with an exit code and wrote nothing.
+- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
+- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
 - Decoding a finished song takes less time on a Mac with M4 Pro, with the same result. Thanks to [@luca-labarbera](https://github.com/luca-labarbera).
 - The page, the desktop app and Setup are available in Turkish and Vietnamese. Thanks to [@buzisuzi07-bot](https://github.com/buzisuzi07-bot) and [@dung997tb](https://github.com/dung997tb).
 - The editor no longer shows 1:60 for a length just under two minutes. Thanks to [@Elifanny](https://github.com/Elifanny).

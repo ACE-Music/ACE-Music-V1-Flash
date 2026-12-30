@@ -543,6 +543,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_ABC2MIDI`、`ACEMUSIC_ABC2XML` | 乐谱转换工具 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 你自己的 [audio.cpp](AUDIOCPP.md) 服务器程序的绝对路径；设置后不使用已安装的版本 |
 | `ACEMUSIC_SD_CLI` | 你自己的 `sd-cli` 程序的路径，用于[画封面](SDCPP.md)；设置后不使用已安装的版本 |
+| `ACEMUSIC_PI` | 你自己的 [pi](https://github.com/earendil-works/pi) 程序的路径，用于[在线语言模型](APP.md#online-language-models)；设置后不使用已安装的版本 |
 | `ACEMUSIC_ALLOWED_HOSTS` | 服务额外接受的主机名，用逗号分隔，供反向代理使用；在服务启动时读取 |
 | `ACEMUSIC_AUDIO_IPC` | 设为 `file` 时，模型进程之间用文件传递音频，不用共享内存；适用于共享内存有问题的电脑 |
 | `ACEMUSIC_LOG_LEVEL` | 模型进程的日志详细程度：`DEBUG`、`INFO`（默认）、`WARNING` 或 `ERROR` |

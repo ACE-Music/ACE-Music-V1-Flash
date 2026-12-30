@@ -1,7 +1,7 @@
 //! Fetch a single compressed executable. Paths, the digest and all model specs
 //! come from the application, never from a model repository or the webview.
-use acemusic::audio_install::{self, Asset, PIN, SERVER};
-use acemusic::fetch::{self, Progress};
+use crate::audio_install::{self, Asset, PIN, SERVER};
+use crate::fetch::{self, Progress};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use std::{

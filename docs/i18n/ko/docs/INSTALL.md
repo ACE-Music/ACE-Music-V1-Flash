@@ -240,7 +240,7 @@ Apple silicon에서 MLX는 전체 `drafter/`를 사용합니다. NVIDIA의 기�
 | --- | --- | --- |
 | ACE Music V1 Flash | Hugging Face | ModelScope, hf-mirror.com |
 | 다른 모델 | Hugging Face | hf-mirror.com |
-| llama.cpp, stable-diffusion.cpp, audio.cpp, uv, Python, 앱 업데이트 | GitHub | gh-proxy.com, ghproxy.net |
+| llama.cpp, stable-diffusion.cpp, audio.cpp, pi, uv, Python, 앱 업데이트 | GitHub | gh-proxy.com, ghproxy.net |
 | Python 패키지 | PyPI | Alibaba Cloud, 칭화대학교 |
 | Windows용 PyTorch | download.pytorch.org | Alibaba Cloud, 난징대학교 |
 

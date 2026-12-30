@@ -117,6 +117,11 @@ impl Pictures {
         self.1.load(Ordering::Acquire) > 0 || drawing(&self.0.lock().unwrap())
     }
 
+    /// Whether pictures or clips are being made or wait for their turn, here or online.
+    pub(super) fn ordered(&self) -> bool {
+        self.0.lock().unwrap().drawing.is_some()
+    }
+
     /// Stop drawing for this song: it was asked to, or the song is being deleted.
     pub(super) fn forget(&self, song: &str) {
         if let Some(task) = &mut self.0.lock().unwrap().drawing
@@ -209,17 +214,18 @@ fn file_of(entry: &Value) -> String {
 /// What this computer can draw with, for the page and the command line.
 pub(super) fn overview(app: &App) -> Result<Value> {
     let root = models_root(app)?;
+    let engine = pictures::engine_bytes();
     let mut models = pictures::catalog()
         .models
         .iter()
         .map(|(id, model)| {
             let mut card = pictures::card(model);
             card["id"] = json!(id);
-            card["download"] = json!(pictures::download_bytes(id, &root)?);
+            card["download"] = json!(engine + model.remaining(&root));
             card["installed"] = json!(model.present(&root));
-            Ok(card)
+            card
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Vec<_>>();
     let mut problems = vec![];
     for (id, model) in pictures::own(&root) {
         let model = match model {
@@ -238,6 +244,7 @@ pub(super) fn overview(app: &App) -> Result<Value> {
     }
     models.extend(online::cards());
     let reason = pictures::unsupported();
+    let install = install(app);
     let state = app.pictures.0.lock().unwrap();
     Ok(json!({
         "supported": reason.is_none(),
@@ -255,17 +262,23 @@ pub(super) fn overview(app: &App) -> Result<Value> {
         "slow_video": cfg!(target_os = "macos"),
         "problems": problems,
         "styles": pictures::STYLES,
-        "install": state.install.as_ref().map(|install| json!({
-            "model": (!install.engine).then_some(&install.id),
-            "version": install.engine.then_some(&install.id),
-            "status": install.status,
-            "error": install.error,
-            "checking": install.progress.checking,
-            "bytes": install.progress.bytes,
-            "bytes_done": install.progress.bytes_done,
-        })),
+        "install": install,
         "drawing": state.drawing.as_ref().map(|task| &task.song),
     }))
+}
+
+/// The download that runs, or the last one.
+pub(super) fn install(app: &App) -> Value {
+    let state = app.pictures.0.lock().unwrap();
+    json!(state.install.as_ref().map(|install| json!({
+        "model": (!install.engine).then_some(&install.id),
+        "version": install.engine.then_some(&install.id),
+        "status": install.status,
+        "error": install.error,
+        "checking": install.progress.checking,
+        "bytes": install.progress.bytes,
+        "bytes_done": install.progress.bytes_done,
+    })))
 }
 
 /// `GET /api/pictures/versions`: the newest published engine versions for this computer.
@@ -765,7 +778,7 @@ impl Frame {
 }
 
 /// Width and height of a JPEG file, from its frame header.
-fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(super) fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut rest = bytes.strip_prefix(&[0xff, 0xd8])?;
     loop {
         let (&mark, &kind) = (rest.first()?, rest.get(1)?);

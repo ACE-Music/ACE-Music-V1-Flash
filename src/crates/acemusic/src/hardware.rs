@@ -546,6 +546,12 @@ fn ram_bytes() -> Option<u64> {
     None
 }
 
+/// The computer as it was when somebody first asked, for what does not change while a program runs.
+pub fn known() -> &'static Hardware {
+    static KNOWN: std::sync::LazyLock<Hardware> = std::sync::LazyLock::new(detect);
+    &KNOWN
+}
+
 /// Detect the computer. Never fails: what cannot be found is absent.
 pub fn detect() -> Hardware {
     let os = std::env::consts::OS;

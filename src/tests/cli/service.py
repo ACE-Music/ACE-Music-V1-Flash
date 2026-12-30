@@ -229,13 +229,13 @@ class NativeService(unittest.TestCase):
         chosen = self.call("/api/language", {"server": address, "model": "small"})["chosen"]
         self.assertEqual(chosen["model"], "small")
 
-        def talk(place, text, **more):
-            self.call("/api/assistant", {"place": place, "text": text, **more})
-            self.wait(lambda: self.call(f"/api/assistant?place={place}")["state"] == "", timeout=20)
-            return self.call(f"/api/assistant?place={place}")
+        def talk(text, **more):
+            id = self.call("/api/assistant", {"text": text, **more})["id"]
+            self.wait(lambda: self.call(f"/api/assistant?talk={id}")["state"] == "", timeout=20)
+            return self.call(f"/api/assistant?talk={id}")
 
         answers.append({"content": "Folk, 90 BPM.\n---\n[Verse]\nSnow"})
-        said = talk("write", "a song about snow", caption="old words")
+        said = self.write("a song about snow", caption="old words")
         self.assertIsNone(said["error"])
         self.assertEqual(said["messages"][-1]["text"], "Folk, 90 BPM.\n---\n[Verse]\nSnow")
         self.assertIn("old words", json.dumps(asked[-1]["messages"]))
@@ -249,25 +249,26 @@ class NativeService(unittest.TestCase):
             call("change", clips=["nothing"], length=5),
             {"content": "The title is there."},
         ]
-        said = talk(project, "add a title", at=1.5, selected=[])
+        said = talk("add a title", sight={"project": project, "at": 1.5, "selected": [], "song": ""})
         self.assertIsNone(said["error"])
         steps = [(one["name"], one["state"]) for one in said["messages"] if one["role"] == "step"]
         self.assertEqual(steps, [("edit_project", "done"), ("edit_project", "failed")])
         self.assertEqual(said["messages"][-1]["text"], "The title is there.")
         # What went wrong is told to the model, and it never sees a field of another project or of money.
-        self.assertIn("Use trim", json.dumps(asked[-1]["messages"]))
+        self.assertIn("change has no 'length'", json.dumps(asked[-1]["messages"]))
         fields = [set(tool["function"]["parameters"]["properties"]) for tool in asked[-1]["tools"]]
         self.assertFalse(set().union(*fields) & {"project", "paid", "folder"})
         clips = self.call(f"/api/projects/{project}")["project"]["clips"]
         self.assertEqual([clip["source"].get("text") for clip in clips], ["Hello"])
 
         answers += [call("trim", clip="nothing", end=1)] * 6
-        said = talk(project, "again")
+        said = talk("again", talk=said["id"])
         self.assertIn("could not do this", said["error"])
         self.assertFalse(answers)
-        self.assertEqual(self.call("/api/assistant", {"place": project, "clear": True})["messages"], [])
-        with self.assertRaises(urllib.error.HTTPError):
-            self.call("/api/assistant?place=../secrets")
+        self.assertEqual(self.call("/api/assistant", {"talk": said["id"], "delete": True})["talks"], [])
+        for wrong in ("place=../secrets", "talk=../secrets", f"talk={said['id']}"):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call(f"/api/assistant?{wrong}")
 
     def write(self, text, **more):
         self.call("/api/assistant", {"place": "write", "text": text, **more})

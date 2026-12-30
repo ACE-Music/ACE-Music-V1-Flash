@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 120] = [
+const STATIC_PATHS: [&str; 124] = [
     "/",
     "/app.js",
     "/stage-timeline.js",
@@ -70,6 +70,9 @@ const STATIC_PATHS: [&str; 120] = [
     "/visuals-song.js",
     "/assistants.js",
     "/local-ai.js",
+    "/assistant.js",
+    "/assistant-text.js",
+    "/assistant-cards.js",
     "/song-words.js",
     "/song-options.js",
     "/visuals-make.js",
@@ -98,6 +101,7 @@ const STATIC_PATHS: [&str; 120] = [
     "/pictures.js",
     "/video-models.js",
     "/providers.js",
+    "/language-providers.js",
     "/encoder.js",
     "/clip-frames.js",
     "/style-guide.js",
@@ -227,9 +231,25 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-song.js"),
         ),
+        "/language-providers.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/language-providers.js"),
+        ),
         "/local-ai.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/local-ai.js"),
+        ),
+        "/assistant.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/assistant.js"),
+        ),
+        "/assistant-text.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/assistant-text.js"),
+        ),
+        "/assistant-cards.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/assistant-cards.js"),
         ),
         "/song-words.js" => (
             "text/javascript; charset=utf-8",
