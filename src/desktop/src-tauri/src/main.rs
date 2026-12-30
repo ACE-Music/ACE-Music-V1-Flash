@@ -5,9 +5,12 @@ mod audio_engine;
 mod audio_models;
 mod download;
 mod launch;
+#[cfg(any(target_os = "linux", test))]
+mod media;
 mod menu_text;
 mod mini;
 mod models;
+mod question;
 mod update;
 mod window_state;
 
@@ -277,17 +280,17 @@ struct Leaving {
     ending: AtomicBool,
 }
 
-/// A question of the client itself, answered in its own window.
+/// Ask in the window, wherever it was, before something is lost.
 fn ask(app: &AppHandle, text: String, yes: &str) -> bool {
+    show_window(app);
     let words = app.state::<Current>();
-    app.dialog()
-        .message(text)
-        .title("ACE Music")
-        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
-            words.fill(yes, &[]),
-            words.fill("cancel", &[]),
-        ))
-        .blocking_show()
+    let question = question::Question {
+        text,
+        buttons: vec![words.fill(yes, &[]), words.fill("cancel", &[])],
+        grave: true,
+        ..Default::default()
+    };
+    question::ask(app, &question) == Some(0)
 }
 
 /// Close the client and leave the service running.
@@ -308,6 +311,9 @@ fn put_windows_away(app: &AppHandle) {
 /// End everything: the client, the service whoever started it, and with it every model process.
 fn quit_completely(app: &AppHandle) {
     if app.state::<Leaving>().ending.swap(true, Ordering::AcqRel) {
+        if question::open() {
+            show_window(app);
+        }
         return;
     }
     let app = app.clone();
@@ -339,10 +345,7 @@ fn end_everything(app: &AppHandle) -> bool {
         match launcher.end() {
             Ok(()) => return true,
             Err(error) => {
-                app.dialog()
-                    .message(words.text("stop_failed", &format!("{error:#}")))
-                    .title("ACE Music")
-                    .blocking_show();
+                question::tell(app, words.text("stop_failed", &format!("{error:#}")));
             }
         }
     }
@@ -401,10 +404,8 @@ fn leave(app: &AppHandle) {
             let text = app
                 .state::<Current>()
                 .text("stop_failed_running", &format!("{error:#}"));
-            app.dialog()
-                .message(text)
-                .title("ACE Music")
-                .blocking_show();
+            show_window(&app);
+            question::tell(&app, text);
             leave_service(&app);
             return;
         }
@@ -588,6 +589,8 @@ fn require_launcher(window: &tauri::WebviewWindow) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    media::add_system_plugins();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_window(app)
@@ -662,14 +665,15 @@ fn main() {
                 let app = app.handle().clone();
                 launcher.replace = Some(Box::new(move || {
                     let words = app.state::<Current>();
-                    app.dialog()
-                        .message(words.text("other_version", ""))
-                        .title("ACE Music")
-                        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
-                            words.text("other_version_restart", ""),
-                            words.text("other_version_keep", ""),
-                        ))
-                        .blocking_show()
+                    let question = question::Question {
+                        text: words.fill("other_version", &[]),
+                        buttons: vec![
+                            words.fill("other_version_restart", &[]),
+                            words.fill("other_version_keep", &[]),
+                        ],
+                        ..Default::default()
+                    };
+                    question::ask(&app, &question) == Some(0)
                 }));
             }
             let launcher = Arc::new(launcher);

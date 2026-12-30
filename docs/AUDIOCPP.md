@@ -31,7 +31,6 @@ Recipes do not change: `"backend": "cpu"` stands for the engines of the app. Add
 | HTDemucs | 60 s of a song | 77.8 s | 11.6 s | 4.3 s | 0.5 GB |
 | MOSS-SoundEffect | a sound of 5 s | more than 30 min | 28.9 s | 17.0 s | 5.2 GB |
 
-
 Measured on 2026-12-29 on Linux with an NVIDIA H100 (driver 580.196) and four threads of a Xeon Platinum 8468. AMD and Intel cards, and Windows with any card, have not been measured. A model that does not finish within 30 minutes is stopped with a message that says so.
 
 ## Install from the project checkout

@@ -37,7 +37,6 @@ Windows と Linux のデスクトップアプリは、audio.cpp のモデルを�
 | HTDemucs | 曲 60 秒 | 77.8 s | 11.6 s | 4.3 s | 0.5 GB |
 | MOSS-SoundEffect | 5 秒の効果音 | 30 分を超過 | 28.9 s | 17.0 s | 5.2 GB |
 
-
 2026-12-29 に Linux で計測しました。NVIDIA H100（ドライバー 580.196）と、Xeon Platinum 8468 の 4 スレッドを使用しています。AMD と Intel のカード、および Windows でのカードは未計測です。30 分以内に終わらないモデルは停止し、その旨を表示します。
 
 <a id="install-from-the-project-checkout"></a>
