@@ -191,3 +191,52 @@ fn tool(name: &str, about: &str, needed: &[&str], fields: Value) -> Value {
     json!({"name": name, "description": about,
         "inputSchema": {"type": "object", "required": needed, "properties": fields}})
 }
+
+#[cfg(test)]
+mod testing {
+    use super::*;
+    use std::{cell::RefCell, sync::Mutex};
+
+    /// A conversation in which the user writes something or presses Stop, and what it was told.
+    #[derive(Default)]
+    pub struct Table {
+        pub talk: &'static str,
+        pub writes: bool,
+        pub stops: bool,
+        pub shown: RefCell<Vec<Progress>>,
+        pub heard: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Desk for Table {
+        fn app(&self) -> &Arc<App> {
+            unreachable!()
+        }
+        fn talk(&self) -> &str {
+            self.talk
+        }
+        fn commands(&self) -> &crate::mcp::Server {
+            unreachable!()
+        }
+        fn sight(&self) -> Sight {
+            Sight::default()
+        }
+        fn turn_to(&self, _: &str) {}
+        fn stopped(&self) -> bool {
+            self.stops
+        }
+        fn progress(&self, progress: Progress) {
+            self.shown.borrow_mut().push(progress);
+        }
+        fn agreed(&self, _: Value) -> Result<bool> {
+            unreachable!()
+        }
+        fn waiting(&self) -> bool {
+            self.writes
+        }
+        fn later(&self) -> Box<dyn FnOnce(String) + Send> {
+            let heard = self.heard.clone();
+            Box::new(move |text| heard.lock().unwrap().push(text))
+        }
+        fn leave(&self, _: Value) {}
+    }
+}

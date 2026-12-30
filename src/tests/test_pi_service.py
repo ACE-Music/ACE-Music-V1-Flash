@@ -7,25 +7,21 @@ Run after `cargo build --locked`:
 """
 
 import base64
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
 import shutil
 import signal
-import socket
 import stat
-import subprocess
-import sys
-import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / "target/debug" / ("acemusic.exe" if os.name == "nt" else "acemusic")
+from tests.assistant_service import BINARY, ServiceTest
+
 KEY = "test-key-of-nobody"
 # One gray point.
 JPEG = base64.b64decode(
@@ -33,63 +29,22 @@ JPEG = base64.b64decode(
     "2u71////m8H////6/+b9//j/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAA"
     "AAD/2gAIAQEAAD8AP//Z"
 )
-# Python runs this at its start, on every system alike, and it takes the place of the models.
-ENGINE = f"""import os, runpy, sys
-if "acemusic.engine" in sys.orig_argv:
-    sys.argv = sys.orig_argv[sys.orig_argv.index("acemusic.engine"):]
-    if os.name == "nt":
-        sys.stdin.readline()  # The service greets the program only there.
-    runpy.run_path({str(ROOT / "src/tests/cli/fake_engine.py")!r}, run_name="__main__")
-    raise SystemExit
-"""
-
 
 @unittest.skipUnless(BINARY.is_file(), "cargo build --locked first")
 @unittest.skipUnless(shutil.which("node"), "Node.js runs the stand-in for pi")
-class PiServiceTest(unittest.TestCase):
+class PiServiceTest(ServiceTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        (self.root / "engine").mkdir()
-        (self.root / "engine/sitecustomize.py").write_text(ENGINE, encoding="utf-8")
-        self.config = self.root / "config/acemusic"
-        self.config.mkdir(parents=True)
-        self.heard = self.root / "pi.jsonl"
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = free.getsockname()[1]
-        self.env = dict(
-            os.environ,
-            PYTHONPATH=str(self.root / "engine"),
-            ACEMUSIC_PYTHON=sys.executable,
-            ACEMUSIC_RUNTIME_DIR=str(self.root / "runtime"),
-            ACEMUSIC_UV=str(self.root / "no-uv"),
-            ACEMUSIC_PI=str(ROOT / "src/tests/fake_pi.mjs"),
-            FAKE_PI_LOG=str(self.heard),
-            XDG_CONFIG_HOME=str(self.root / "config"),
-            HOME=str(self.root),
-            USERPROFILE=str(self.root),
+        self.prepare(
             # Somebody else's, which pi must not see.
             OPENAI_API_KEY="of-another-program",
             ACEMUSIC_ONLINE_VIDEO=self.films(),
             # Not one that runs on this computer.
             OLLAMA_HOST="127.0.0.1:9",
         )
-        self.log = (self.root / "service.log").open("wb")
-        self.addCleanup(self.log.close)
         self.start()
-        self.addCleanup(self.end)
 
     def start(self):
-        self.service = subprocess.Popen(
-            [str(BINARY), "serve", "--out", str(self.root / "audio"), "--port", str(self.port)],
-            env=self.env,
-            cwd=self.root,
-            stdout=self.log,
-            stderr=self.log,
-        )
-        self.wait(self.answers)
+        self.serve()
 
     def films(self):
         """A service that makes video clips for money. It writes down what is ordered, and that is all."""
@@ -113,52 +68,7 @@ class PiServiceTest(unittest.TestCase):
 
             do_GET = do_POST = do_PUT = answer
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Films)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        return f"http://127.0.0.1:{server.server_port}"
-
-    def end(self):
-        if self.service.poll() is None:
-            try:
-                self.call("/api/shutdown", {})
-            except OSError:
-                pass  # It can be gone before its answer is here.
-            try:
-                self.service.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                self.service.kill()
-                self.service.wait()
-
-    def answers(self):
-        try:
-            return self.call("/api/info")
-        except OSError:
-            self.assertIsNone(self.service.poll(), self.said())
-            return None
-
-    def said(self):
-        return (self.root / "service.log").read_text(encoding="utf-8", errors="replace")
-
-    def call(self, path, data=None):
-        body = None if data is None else json.dumps(data).encode()
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}{path}", body, {"Content-Type": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as reply:
-                return json.load(reply)
-        except urllib.error.HTTPError as error:
-            with error:
-                return json.load(error)
-
-    def wait(self, done, seconds=60):
-        until = time.monotonic() + seconds
-        while not (found := done()):
-            self.assertLess(time.monotonic(), until, self.said()[-3000:])
-            time.sleep(0.05)
-        return found
+        return self.stand_in(Films)
 
     def notes(self, field):
         """What pi wrote down with this field."""
@@ -169,12 +79,7 @@ class PiServiceTest(unittest.TestCase):
         return [note for note in notes if field in note]
 
     def provider(self, **known):
-        """Set one up and choose its model, of which this is `known`."""
-        # Nobody answers at this address, and the stand-in for pi asks nobody.
-        wish = {"name": "Far", "url": "http://127.0.0.1:9/v1", "key": KEY, "models": [{"id": "team/one", **known}]}
-        self.id = self.call("/api/language/providers", {"save": wish})["saved"]
-        chosen = self.call("/api/language", {"server": "pi", "model": f"{self.id}/team/one"})
-        self.assertNotIn("error", chosen)
+        self.id = self.far(KEY, **known)
 
     def say(self, talk, *turns, **more):
         """Tell the model of a conversation what to do. Without one a new one begins."""
@@ -183,16 +88,6 @@ class PiServiceTest(unittest.TestCase):
 
     def tell(self, talk, **data):
         return self.call("/api/assistant", {"talk": talk, **data})
-
-    def see(self, talk):
-        return self.call(f"/api/assistant?talk={talk}")
-
-    def settled(self, talk):
-        def done():
-            view = self.see(talk)
-            return None if view["state"] else view
-
-        return self.wait(done)
 
     def ask(self, talk, *turns, **more):
         return self.settled(self.say(talk, *turns, **more))
@@ -243,14 +138,11 @@ class PiServiceTest(unittest.TestCase):
                 gate.wait(30)
                 self.reply({"message": replies.pop(0), "done": False}, {"message": {"content": ""}, "done": True})
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        place = self.stand_in(Ollama)
         self.end()
-        self.env["OLLAMA_HOST"] = f"127.0.0.1:{server.server_port}"
+        self.env["OLLAMA_HOST"] = place.removeprefix("http://")
         self.start()
-        self.small = {"server": f"http://127.0.0.1:{server.server_port}", "model": "small"}
+        self.small = {"server": place, "model": "small"}
         self.assertEqual(self.call("/api/language", self.small)["chosen"]["model"], "small")
 
     @staticmethod
@@ -366,35 +258,6 @@ class PiServiceTest(unittest.TestCase):
         # Nothing is left of the words for the form.
         self.assertEqual(list((self.config / "pi" / str(self.port)).glob("talks/*")), [])
 
-    def test_a_model_decides_only_what_its_tools_say(self):
-        self.provider()
-        sight, outside = {"project": self.project()}, self.root / "outside"
-        outside.mkdir()
-        sound = outside / "private.wav"
-        sound.write_bytes(b"RIFF")
-        calls = [
-            ["make_music_video", {"song": "a", "folder": str(outside)}],
-            ["make_song", {"description": "folk", "cover": str(sound)}],
-            ["make_song", {"description": "folk", "paid": True}],
-            ["draw_artwork", {"song": f"--output={outside}"}],
-        ]
-        view = self.ask(None, {"calls": calls}, {"say": "I cannot."})
-        # The user reads what was wanted, and no folder of the computer.
-        self.assertEqual(view["messages"][2]["about"], "folk")
-        self.assertNotIn(str(outside), json.dumps([one.get("error") for one in view["messages"]]))
-        self.ask(None, {"calls": [["export_project", {"folder": str(outside)}]]}, {"say": "I cannot."}, sight=sight)
-        answers = [note["answer"] for note in self.notes("answer")]
-        told = [
-            "make_music_video has no 'folder'. Leave it out.",
-            "'cover' is a song of the library",
-            "make_song has no 'paid'. Leave it out.",
-            "No song matches '--output=",
-            "export_project has no 'folder'. Leave it out.",
-        ]
-        for answer, says in zip(answers, told, strict=True):
-            self.assertIn(says, answer)
-        self.assertEqual([path.name for path in outside.iterdir()], [sound.name])
-
     def asked_to_pay(self, talk):
         """The number of the question, once it is there."""
         question = self.wait(lambda: self.see(talk)["asking"])
@@ -464,7 +327,10 @@ class PiServiceTest(unittest.TestCase):
     def test_conversations_last_longer_than_the_service(self):
         self.provider()
         song = self.song("Snow")
-        first = self.ask(None, {"calls": [["list_songs", {}]]}, {"say": "One song."}, songs=[song])
+        self.add_skill()
+        picture = {"title": "Snow.png", "data": base64.b64encode(JPEG).decode()}
+        first = self.ask(None, {"calls": [["list_songs", {}]]}, {"say": "One song."}, songs=[song], pictures=[picture], skills=["lofi-beats"])
+        self.assertEqual((len(first["messages"][0]["pictures"]), first["messages"][0]["skills"]), (1, ["lofi-beats"]))
         attached = first["messages"][0]["songs"]
         self.assertEqual([one["id"] for one in attached], [song])
         self.assertIn(song, self.notes("asked")[0]["asked"])

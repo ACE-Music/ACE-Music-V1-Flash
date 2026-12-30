@@ -7,34 +7,18 @@ Run after `cargo build --locked`:
 """
 
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
 import shutil
-import socket
-import subprocess
-import sys
-import tempfile
 import threading
-import time
 import unittest
-import urllib.error
 import urllib.request
 
-ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / "target/debug" / ("acemusic.exe" if os.name == "nt" else "acemusic")
-PIN = "b677fc9b7517"
-# Python runs this at its start, on every system alike, and it takes the place of the music models.
-ENGINE = f"""import os, runpy, sys
-if "acemusic.engine" in sys.orig_argv:
-    sys.argv = sys.orig_argv[sys.orig_argv.index("acemusic.engine"):]
-    if os.name == "nt":
-        sys.stdin.readline()  # The service greets the program only there.
-    runpy.run_path({str(ROOT / "src/tests/cli/fake_engine.py")!r}, run_name="__main__")
-    raise SystemExit
-"""
+from tests.assistant_service import BINARY, ServiceTest
 
+PIN = "b677fc9b7517"
 
 def family(name, title, task, *packages, gated=False):
     """A model family as audio.cpp describes it, with packages of one file."""
@@ -116,62 +100,18 @@ class Hub(BaseHTTPRequestHandler):
 
 
 @unittest.skipUnless(BINARY.is_file(), "cargo build --locked first")
-class ModelsServiceTest(unittest.TestCase):
+class ModelsServiceTest(ServiceTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        (self.root / "engine").mkdir()
-        (self.root / "engine/sitecustomize.py").write_text(ENGINE, encoding="utf-8")
-        self.config = self.root / "config/acemusic"
-        self.config.mkdir(parents=True)
-        self.models = self.root / "models"
-        self.models.mkdir()
-        self.install_engine()
         Hub.gate.clear()
         self.addCleanup(Hub.gate.set)
-        hub = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
-        threading.Thread(target=hub.serve_forever, daemon=True).start()
-        self.addCleanup(hub.server_close)
-        self.addCleanup(hub.shutdown)
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = free.getsockname()[1]
-        self.env = dict(
-            os.environ,
-            PYTHONPATH=str(self.root / "engine"),
-            ACEMUSIC_PYTHON=sys.executable,
-            ACEMUSIC_RUNTIME_DIR=str(self.root / "runtime"),
-            ACEMUSIC_UV=str(self.root / "no-uv"),
-            ACEMUSIC_PI=str(ROOT / "src/tests/fake_pi.mjs"),
-            FAKE_PI_LOG=str(self.root / "pi.jsonl"),
+        self.prepare(
             ACEMUSIC_DOWNLOAD_SOURCE="official",
-            HF_ENDPOINT=f"http://127.0.0.1:{hub.server_port}",
+            HF_ENDPOINT=self.stand_in(Hub),
             ACE_API_BASE_URL="http://127.0.0.1:9",
-            XDG_CONFIG_HOME=str(self.root / "config"),
-            HOME=str(self.root),
-            USERPROFILE=str(self.root),
         )
         self.env.pop("HF_TOKEN", None)
-        self.log = (self.root / "service.log").open("wb")
-        self.addCleanup(self.log.close)
-        self.service = subprocess.Popen(
-            [
-                str(BINARY),
-                "serve",
-                "--out",
-                str(self.root / "audio"),
-                "--models",
-                str(self.models),
-                "--port",
-                str(self.port),
-            ],
-            env=self.env,
-            cwd=self.root,
-            stdout=self.log,
-            stderr=self.log,
-        )
-        self.addCleanup(self.end)
+        self.install_engine()
+        self.serve("--models", str(self.models))
         self.ready()
 
     def install_engine(self):
@@ -185,49 +125,8 @@ class ModelsServiceTest(unittest.TestCase):
         for one in FAMILIES:
             (engine / "model_specs" / f"{one['family']}.json").write_text(json.dumps(one))
 
-    def end(self):
-        if self.service.poll() is None:
-            try:
-                self.call("/api/shutdown", {})
-            except OSError:
-                pass  # It can be gone before its answer is here.
-            try:
-                self.service.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                self.service.kill()
-                self.service.wait()
-
-    def said(self):
-        return (self.root / "service.log").read_text(encoding="utf-8", errors="replace")
-
-    def call(self, path, data=None):
-        body = None if data is None else json.dumps(data).encode()
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}{path}", body, {"Content-Type": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as reply:
-                return json.load(reply)
-        except urllib.error.HTTPError as error:
-            with error:
-                return json.load(error)
-
-    def wait(self, done, seconds=60):
-        until = time.monotonic() + seconds
-        while not (found := done()):
-            self.assertLess(time.monotonic(), until, self.said()[-3000:])
-            time.sleep(0.05)
-        return found
-
     def ready(self):
-        def done():
-            try:
-                return self.call("/api/info")["readiness"] == "ready"
-            except OSError:
-                self.assertIsNone(self.service.poll(), self.said())
-                return False
-
-        self.wait(done)
+        self.wait(lambda: (self.info() or {}).get("readiness") == "ready")
 
     def model(self, name):
         (found,) = [one for one in self.call("/api/models")["models"] if one["id"] == name]
@@ -347,21 +246,12 @@ class ModelsServiceTest(unittest.TestCase):
 
     def say(self, *turns):
         """Begin a conversation in which the model does this."""
-        wish = {"name": "Far", "url": "http://127.0.0.1:9/v1", "key": "of-nobody", "models": ["team/one"]}
-        provider = self.call("/api/language/providers", {"save": wish})["saved"]
-        self.call("/api/language", {"server": "pi", "model": f"{provider}/team/one"})
+        self.far()
         return self.call("/api/assistant", {"text": json.dumps({"turns": turns})})["id"]
-
-    def see(self, talk):
-        return self.call(f"/api/assistant?talk={talk}")
-
-    def settled(self, talk):
-        self.wait(lambda: not self.see(talk)["state"])
-        return self.see(talk)
 
     def answers(self):
         """What the tools told the model."""
-        lines = (self.root / "pi.jsonl").read_text(encoding="utf-8").splitlines()
+        lines = self.heard.read_text(encoding="utf-8").splitlines()
         return [note["answer"] for note in map(json.loads, lines) if "answer" in note]
 
     @unittest.skipUnless(shutil.which("node"), "Node.js runs the stand-in for pi")

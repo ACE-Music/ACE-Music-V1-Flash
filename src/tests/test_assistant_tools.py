@@ -6,38 +6,18 @@ Run after `cargo build --locked`:
     python -m unittest discover -s src/tests -t src -p "test_assistant_tools.py"
 """
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
 import shutil
-import socket
-import subprocess
 import sys
 import tempfile
-import threading
-import time
 import unittest
-import urllib.error
-import urllib.request
 
+from tests.assistant_service import BINARY, ROOT, ServiceTest
 from tests.fake_song_api import KEY, SongApi
 
-ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / "target/debug" / ("acemusic.exe" if os.name == "nt" else "acemusic")
-# Python runs this at its start, on every system alike, and it takes the place of the models. Songs
-# that are made online have the real engine, which loads none.
-ENGINE = f"""import os, runpy, sys
-if "--api-model" in sys.orig_argv:
-    import acemusic.backend.acemusic_api as online
-    online.POLL, online.SILENCE = 0.05, 2
-elif "acemusic.engine" in sys.orig_argv:
-    sys.argv = sys.orig_argv[sys.orig_argv.index("acemusic.engine"):]
-    if os.name == "nt":
-        sys.stdin.readline()  # The service greets the program only there.
-    runpy.run_path({str(ROOT / "src/tests/cli/fake_engine.py")!r}, run_name="__main__")
-    raise SystemExit
-"""
 # What draws a picture: it goes on as long as there is a file "hold" beside it.
 DRAWS = """import pathlib, sys, time
 print("  |==>  | 1/2 - 3.2it/s", end="\\r", flush=True)
@@ -75,97 +55,16 @@ def hollow(path, size):
 
 @unittest.skipUnless(BINARY.is_file(), "cargo build --locked first")
 @unittest.skipUnless(shutil.which("node"), "Node.js runs the stand-in for pi")
-class AssistantToolsTest(unittest.TestCase):
+class AssistantToolsTest(ServiceTest):
     def start(self, settings=None, keys=None, **more):
-        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        self.heard = self.root / "pi.jsonl"
-        for name in ("engine", "Music", "config/acemusic", "models/audio.cpp"):
-            (self.root / name).mkdir(parents=True)
-        (self.root / "engine/sitecustomize.py").write_text(ENGINE, encoding="utf-8")
+        self.prepare(**{"ACEMUSIC_ONLINE_VIDEO": "http://127.0.0.1:9", **more})
+        (self.root / "Music").mkdir()
+        (self.models / "audio.cpp").mkdir()
         for name, value in (("settings", settings), ("keys", keys)):
             if value:
-                (self.root / f"config/acemusic/{name}.json").write_text(json.dumps(value))
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = free.getsockname()[1]
-        env = dict(
-            os.environ,
-            PYTHONPATH=os.pathsep.join([str(self.root / "engine"), str(ROOT)]),
-            ACEMUSIC_PYTHON=sys.executable,
-            ACEMUSIC_RUNTIME_DIR=str(self.root / "runtime"),
-            ACEMUSIC_UV=str(self.root / "no-uv"),
-            ACEMUSIC_PI=str(ROOT / "src/tests/fake_pi.mjs"),
-            FAKE_PI_LOG=str(self.heard),
-            XDG_CONFIG_HOME=str(self.root / "config"),
-            HOME=str(self.root),
-            USERPROFILE=str(self.root),
-            ACEMUSIC_ONLINE_VIDEO="http://127.0.0.1:9",
-        )
-        env.update(more)
-        self.log = (self.root / "service.log").open("wb")
-        self.addCleanup(self.log.close)
-        self.service = subprocess.Popen(
-            [
-                str(BINARY),
-                "serve",
-                *("--out", str(self.root / "audio")),
-                *("--models", str(self.root / "models")),
-                *("--port", str(self.port)),
-            ],
-            env=env,
-            cwd=self.root,
-            stdout=self.log,
-            stderr=self.log,
-        )
-        self.addCleanup(self.end)
-        self.wait(self.answers)
-        # Nobody answers at this address, and the stand-in for pi asks nobody.
-        wish = {"name": "Far", "url": "http://127.0.0.1:9/v1", "key": "of-nobody", "models": ["team/one"]}
-        provider = self.call("/api/language/providers", {"save": wish})["saved"]
-        self.call("/api/language", {"server": "pi", "model": f"{provider}/team/one"})
-
-    def end(self):
-        if self.service.poll() is None:
-            try:
-                self.call("/api/shutdown", {})
-            except OSError:
-                pass  # It can be gone before its answer is here.
-            try:
-                self.service.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                self.service.kill()
-                self.service.wait()
-
-    def answers(self):
-        try:
-            return self.call("/api/info")
-        except OSError:
-            self.assertIsNone(self.service.poll(), self.said())
-            return None
-
-    def said(self):
-        return (self.root / "service.log").read_text(encoding="utf-8", errors="replace")
-
-    def call(self, path, data=None):
-        body = None if data is None else json.dumps(data).encode()
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}{path}", body, {"Content-Type": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as reply:
-                return json.load(reply)
-        except urllib.error.HTTPError as error:
-            with error:
-                return json.load(error)
-
-    def wait(self, done, seconds=60):
-        until = time.monotonic() + seconds
-        while not (found := done()):
-            self.assertLess(time.monotonic(), until, self.said()[-3000:])
-            time.sleep(0.05)
-        return found
+                (self.config / f"{name}.json").write_text(json.dumps(value))
+        self.serve("--models", str(self.models))
+        self.far()
 
     def begin(self, *calls, **sight):
         """The model calls these tools one after the other, with this in front of the user."""
@@ -239,11 +138,7 @@ class AssistantToolsTest(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(body)
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Films)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        return f"http://127.0.0.1:{server.server_port}", orders
+        return self.stand_in(Films), orders
 
     def draws(self):
         """A stand-in for the program that draws, and empty files in the place of its model."""
@@ -336,7 +231,12 @@ class AssistantToolsTest(unittest.TestCase):
             "No project is open. list_projects shows them",
         ]
         # After some errors in a row a conversation waits for the user.
-        answers = self.use(*calls[:4]) + self.use(*calls[4:])
+        answers = self.use(*calls[:4])
+        # The user reads what was wanted, and no folder of the computer.
+        steps = [one for one in self.look()["messages"] if one["role"] == "step"]
+        self.assertEqual(steps[1]["about"], "folk")
+        self.assertNotIn(str(outside), json.dumps([one.get("error") for one in steps]))
+        answers += self.use(*calls[4:])
         for answer, says in zip(answers, told, strict=True):
             self.assertIn(says, answer)
         self.assertEqual([path.name for path in outside.iterdir()], [sound.name])
@@ -394,10 +294,10 @@ class AssistantToolsTest(unittest.TestCase):
         self.assertEqual((voice["title"], sung["title"]), ("Hello (audible)", "La"))
         self.assertEqual([list(card) for card in self.cards() if card][2:], [["stems"], ["file"], ["songs"], ["songs"]])
         # New songs take their voice and their style from a song that was never prepared for it.
-        like = {"description": "audible", "lyrics": "[Verse]\nLike it", "voice": "Hello", "style": "Hello"}
+        like = {"description": "audible", "lyrics": "[Verse]\nLike it", "voice": "Hello", "style": "Hello", "title": "Late rain"}
         (like,) = self.use(("make_song", like))
         self.assertNotIsInstance(like, str, like)
-        self.assertEqual(like["title"], "Like it")
+        self.assertEqual(like["title"], "Late rain")
         # The song itself stays as it was, beside its new voices.
         (whole,) = [one["id"] for one in self.songs() if one["title"] == "Hello"]
         state = self.call(f"/api/sessions/{whole}/stems")
@@ -595,27 +495,6 @@ class AssistantToolsTest(unittest.TestCase):
         self.wait(lambda: not self.look()["later"] and not self.look()["state"])
         (note,) = [one for one in self.look()["messages"] if one.get("kind") == "later"]
         self.assertIn("River", note["text"])
-
-    def test_a_song_gets_the_name_it_was_given(self):
-        self.start()
-        self.use(("make_song", {"description": "audible", "lyrics": "[Verse]\nHello", "title": "Late rain"}))
-        self.assertEqual([one["title"] for one in self.songs()], ["Late rain"])
-        self.assertEqual(self.cards()[0]["songs"][0]["title"], "Late rain")
-
-    def test_a_drawing_goes_on_when_the_user_writes(self):
-        self.start(ACEMUSIC_SD_CLI=self.draws())
-        self.picture_model("flux2-klein")
-        self.use(("make_song", {"description": "audible", "lyrics": "[Verse]\nHello"}))
-        self.call("/api/pictures", {"model": "flux2-klein"})
-        (self.easel / "hold").touch()
-        self.begin(("draw_artwork", {"song": "Hello", "count": 1}))
-        self.wait(lambda: (self.look()["progress"] or {}).get("total") == 1)
-        self.tell(text="Blue, please")
-        self.wait(lambda: not self.look()["state"])
-        self.assertTrue(self.look()["later"])
-        (self.easel / "hold").unlink()
-        self.wait(lambda: not self.look()["later"] and not self.look()["state"])
-        self.assertIn("later", [one.get("kind") for one in self.look()["messages"]])
 
     def test_a_song_that_may_be_paid_for_is_never_ordered_twice(self):
         api = SongApi(seconds=12, working=2)

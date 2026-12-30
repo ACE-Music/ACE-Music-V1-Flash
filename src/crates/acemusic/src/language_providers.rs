@@ -1274,6 +1274,11 @@ mod tests {
         (address, work)
     }
 
+    /// A list of models, or a page of it.
+    fn list(line: &'static str, body: &Value) -> (&'static str, u16, String, String) {
+        (line, 200, String::new(), body.to_string())
+    }
+
     fn at(url: &str, protocol: &str) -> Provider {
         let mut one = Provider::new(None);
         one.change(&json!({"url": url, "protocol": protocol, "name": "Mine"}))
@@ -1320,64 +1325,61 @@ mod tests {
 
     #[test]
     fn an_address_is_taken_in_every_way_people_paste_it() {
-        for (typed, protocol, wanted) in [
-            ("https://a.com/v1", COMPLETIONS, "https://a.com/v1"),
-            (" https://a.com/v1/ ", COMPLETIONS, "https://a.com/v1"),
-            ("a.com/v1", COMPLETIONS, "https://a.com/v1"),
-            ("\"https://a.com/v1\"", COMPLETIONS, "https://a.com/v1"),
-            ("https://A.com:443/v1//", COMPLETIONS, "https://a.com/v1"),
+        // Each way to write it, and what it is with each protocol.
+        for (protocol, ways) in [
             (
-                "https://a.com/v1/chat/completions",
                 COMPLETIONS,
-                "https://a.com/v1",
+                &[
+                    ("https://a.com/v1", "https://a.com/v1"),
+                    (" https://a.com/v1/ ", "https://a.com/v1"),
+                    ("a.com/v1", "https://a.com/v1"),
+                    ("\"https://a.com/v1\"", "https://a.com/v1"),
+                    ("https://A.com:443/v1//", "https://a.com/v1"),
+                    ("https://a.com/v1/chat/completions", "https://a.com/v1"),
+                    ("https://a.com/v1/Chat/Completions/", "https://a.com/v1"),
+                    ("https://a.com/v1/models", "https://a.com/v1"),
+                    ("https://a.com/v1#", "https://a.com/v1"),
+                    ("https://a.com", "https://a.com"),
+                    ("localhost:8000", "http://localhost:8000/v1"),
+                    ("http://192.168.1.5:1234/v1", "http://192.168.1.5:1234/v1"),
+                    ("https://nas.local/v1", "https://nas.local/v1"),
+                ][..],
             ),
             (
-                "https://a.com/v1/Chat/Completions/",
-                COMPLETIONS,
-                "https://a.com/v1",
-            ),
-            ("https://a.com/v1/models", COMPLETIONS, "https://a.com/v1"),
-            ("https://a.com/v1#", COMPLETIONS, "https://a.com/v1"),
-            (
-                "https://a.com/api/v3/responses",
                 RESPONSES,
-                "https://a.com/api/v3",
+                &[
+                    ("https://a.com/api/v3/responses", "https://a.com/api/v3"),
+                    ("api.openai.com", "https://api.openai.com/v1"),
+                    ("[::1]:8000", "http://[::1]:8000/v1"),
+                ][..],
             ),
-            // Nobody knows whether this one wants a `/v1`.
-            ("https://a.com", COMPLETIONS, "https://a.com"),
-            ("api.openai.com", RESPONSES, "https://api.openai.com/v1"),
-            ("https://a.com", MESSAGES, "https://a.com"),
-            ("https://a.com/v1", MESSAGES, "https://a.com"),
-            ("https://a.com/x/v1/messages", MESSAGES, "https://a.com/x"),
             (
-                "https://a.com/anthropic",
                 MESSAGES,
-                "https://a.com/anthropic",
+                &[
+                    ("https://a.com", "https://a.com"),
+                    ("https://a.com/v1", "https://a.com"),
+                    ("https://a.com/x/v1/messages", "https://a.com/x"),
+                    ("https://a.com/anthropic", "https://a.com/anthropic"),
+                    ("nas:8000", "http://nas:8000"),
+                ][..],
             ),
-            ("https://a.com", GOOGLE, "https://a.com/v1beta"),
             (
-                "https://a.com/v1beta/models/",
                 GOOGLE,
-                "https://a.com/v1beta",
+                &[
+                    ("https://a.com", "https://a.com/v1beta"),
+                    ("https://a.com/v1beta/models/", "https://a.com/v1beta"),
+                    (
+                        "https://a.com/v1beta/models/g-3:generateContent",
+                        "https://a.com/v1beta",
+                    ),
+                ][..],
             ),
-            (
-                "https://a.com/v1beta/models/g-3:generateContent",
-                GOOGLE,
-                "https://a.com/v1beta",
-            ),
-            ("localhost:8000", COMPLETIONS, "http://localhost:8000/v1"),
-            (
-                "http://192.168.1.5:1234/v1",
-                COMPLETIONS,
-                "http://192.168.1.5:1234/v1",
-            ),
-            ("[::1]:8000", RESPONSES, "http://[::1]:8000/v1"),
-            ("nas:8000", MESSAGES, "http://nas:8000"),
-            ("https://nas.local/v1", COMPLETIONS, "https://nas.local/v1"),
         ] {
-            let made = address(typed, protocol).unwrap();
-            assert_eq!(made, wanted, "{typed} for {protocol}");
-            assert_eq!(address(&made, protocol).unwrap(), made, "{typed} twice");
+            for (typed, wanted) in ways {
+                let made = address(typed, protocol).unwrap();
+                assert_eq!(made, *wanted, "{typed} for {protocol}");
+                assert_eq!(address(&made, protocol).unwrap(), made, "{typed} twice");
+            }
         }
         for (typed, why) in [
             ("", "Enter the address"),
@@ -1676,19 +1678,14 @@ mod tests {
 
     #[test]
     fn models_are_found_with_every_protocol() {
-        let list = json!({"object": "list", "data": [
+        let models = json!({"object": "list", "data": [
             {"id": "big", "context_length": 1000, "top_provider": {"max_completion_tokens": 300}, "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]}},
             {"id": "painter", "architecture": {"output_modalities": ["image"]}},
             {"id": "text-embedding-3"}, {"id": "BAAI/bge-reranker-v2-m3"}, {"id": "whisper-1"},
             {"id": "x", "type": "embedding"}, {"id": "y", "domain": "ImageGeneration"},
             {"id": "z", "capabilities": {"completion_chat": false}},
             {"id": "qwen4-vl-plus"}, {"id": "small", "name": "Small One", "max_model_len": 77, "max_tokens": 77}, {"id": "small"}, {"id": ""}, 7]});
-        let (url, work) = stand_in(vec![(
-            "GET /v1/models",
-            200,
-            String::new(),
-            list.to_string(),
-        )]);
+        let (url, work) = stand_in(vec![list("GET /v1/models", &models)]);
         let found = ask(&at(&url, COMPLETIONS), Some("secret-key")).unwrap();
         assert_eq!(ids(&found), ["big", "qwen4-vl-plus", "small"]);
         assert_eq!(
@@ -1703,18 +1700,8 @@ mod tests {
         let first = json!({"data": [{"id": "claude-a", "display_name": "Claude A", "max_input_tokens": 200000, "max_tokens": 64000}], "has_more": true, "last_id": "claude-a"});
         let second = json!({"data": [{"id": "other"}], "has_more": false, "last_id": "other"});
         let (url, work) = stand_in(vec![
-            (
-                "GET /x/v1/models?limit=1000",
-                200,
-                String::new(),
-                first.to_string(),
-            ),
-            (
-                "GET /x/v1/models?limit=1000&after_id=claude-a",
-                200,
-                String::new(),
-                second.to_string(),
-            ),
+            list("GET /x/v1/models?limit=1000", &first),
+            list("GET /x/v1/models?limit=1000&after_id=claude-a", &second),
         ]);
         let found = ask(
             &at(&format!("{url}/x/v1/messages"), MESSAGES),
@@ -1740,17 +1727,10 @@ mod tests {
         let second = json!({"models": [{"name": "models/gemma-4", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/gemini-3-flash-image", "supportedGenerationMethods": ["generateContent"]}]});
         let (url, work) = stand_in(vec![
-            (
-                "GET /v1beta/models?pageSize=1000",
-                200,
-                String::new(),
-                first.to_string(),
-            ),
-            (
+            list("GET /v1beta/models?pageSize=1000", &first),
+            list(
                 "GET /v1beta/models?pageSize=1000&pageToken=a+b%26c",
-                200,
-                String::new(),
-                second.to_string(),
+                &second,
             ),
         ]);
         let found = ask(&at(&url, GOOGLE), Some("secret-key")).unwrap();
@@ -1917,8 +1897,6 @@ mod tests {
         assert_eq!(said, "Mine could not be reached: it does not speak https");
     }
 
-    /// The settings and keys are those of the user, so this runs in a process of its own with
-    /// another folder for them.
     #[test]
     fn what_a_typed_model_sees_is_known_from_its_name() {
         for one in [
@@ -1934,6 +1912,8 @@ mod tests {
         }
     }
 
+    /// The settings and keys are those of the user, so this runs in a process of its own with
+    /// another folder for them.
     #[test]
     fn a_key_stays_until_another_comes_and_is_never_told() {
         const HERE: &str = "ACEMUSIC_TEST_PROVIDERS";

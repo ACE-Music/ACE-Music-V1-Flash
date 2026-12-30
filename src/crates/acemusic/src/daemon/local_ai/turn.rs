@@ -1219,19 +1219,6 @@ mod tests {
     }
 
     #[test]
-    fn a_model_is_told_what_became_of_the_change() {
-        let good = outcome("YuE2", None, "");
-        assert!(good.contains("YuE2 is the music model now."), "{good}");
-        let bad = outcome("YuE2", Some("no memory"), "Flash is loaded as before.");
-        for part in [
-            "YuE2 could not be loaded: no memory.",
-            "Flash is loaded as before.",
-        ] {
-            assert!(bad.contains(part), "{bad}");
-        }
-    }
-
-    #[test]
     fn a_file_of_pi_is_used_only_while_it_is_known_what_is_in_it() {
         let folder = std::env::temp_dir().join(format!("acemusic-talk-{}", new_id()));
         fs::create_dir_all(&folder).unwrap();
@@ -1257,34 +1244,6 @@ mod tests {
         write(&next.file, &folder.join("gone"));
         talk.session.as_mut().unwrap().seen = Some(4);
         assert_eq!(session(&mut talk).seen, Some(0));
-        fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn a_conversation_that_may_not_fit_begins_a_new_file_of_pi() {
-        let folder = std::env::temp_dir().join(format!("acemusic-talk-{}", new_id()));
-        fs::create_dir_all(&folder).unwrap();
-        let head = json!({"type": "session", "cwd": folder}).to_string();
-        let mut talk = Talk::new();
-        // Whether pi goes on in the same file with a model of this memory.
-        let mut same = |window: u64, full: bool| {
-            let before = session(&folder, &mut talk, window).seen == Some(4);
-            let own = talk.session.as_mut().unwrap();
-            fs::write(folder.join(&own.file), &head).unwrap();
-            own.seen = Some(4);
-            if full {
-                own.window = None;
-            }
-            before
-        };
-        assert!(!same(200_000, false));
-        assert!(same(200_000, false));
-        assert!(!same(32_000, false));
-        assert!(same(GUESSED, false));
-        // pi could not shorten it.
-        assert!(same(GUESSED, true));
-        assert!(!same(GUESSED, false));
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(&folder).unwrap();
     }
 

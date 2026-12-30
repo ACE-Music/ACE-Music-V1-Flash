@@ -1283,6 +1283,12 @@ mod tests {
         last: bool,
     }
 
+    impl User {
+        fn all(&self) -> String {
+            self.heard.borrow().join(", ")
+        }
+    }
+
     impl Host for User {
         fn stopped(&self) -> bool {
             self.patience
@@ -1430,15 +1436,8 @@ mod tests {
         done.unwrap();
         assert_eq!(left, Left::Ready);
         assert_eq!(
-            *user.heard.borrow(),
-            [
-                "asked",
-                "whole true",
-                "asked",
-                "Done.",
-                "whole false",
-                "settled"
-            ]
+            user.all(),
+            "asked, whole true, asked, Done., whole false, settled"
         );
         assert_eq!(told[0]["message"], "add a title");
         assert_eq!(
@@ -1489,15 +1488,8 @@ mod tests {
         );
         assert_eq!(value(&told[3])["text"], "\"Hello\"");
         assert_eq!(
-            *user.heard.borrow(),
-            [
-                "asked",
-                "whole true",
-                "asked",
-                "taken",
-                "whole false",
-                "settled"
-            ]
+            user.all(),
+            "asked, whole true, asked, taken, whole false, settled"
         );
 
         // Stopped before the model has it, pi forgets it: it would begin another run with it.
@@ -1551,7 +1543,7 @@ mod tests {
             settled(),
         ];
         assert!(run(&user, after(begins(), says)).0.unwrap());
-        assert_eq!(*user.heard.borrow(), ["cut", "whole false", "settled"]);
+        assert_eq!(user.all(), "cut, whole false, settled");
 
         // pi does not run a call that broke off, and asks for it again.
         let mut call = whole(json!([{"type": "toolCall", "name": "place"}]));
@@ -1577,15 +1569,12 @@ mod tests {
         let (done, _, left) = run(&user, after(begins(), vec![answer(), shortens()]));
         assert!(done.unwrap());
         assert_eq!(left, Left::AtWork);
-        assert_eq!(*user.heard.borrow(), ["whole false", "shortening"]);
+        assert_eq!(user.all(), "whole false, shortening");
         let failed = json!({"type": "compaction_end", "reason": "threshold", "errorMessage": "Summarization failed"});
         let user = User::default();
         let says = vec![answer(), shortens(), failed.clone(), settled()];
         assert!(run(&user, after(begins(), says)).0.unwrap());
-        assert_eq!(
-            *user.heard.borrow(),
-            ["whole false", "shortening", "full", "settled"]
-        );
+        assert_eq!(user.all(), "whole false, shortening, full, settled");
 
         // Without an answer the user learns why there is none.
         let says = vec![broken("too many tokens"), shortens(), failed, settled()];

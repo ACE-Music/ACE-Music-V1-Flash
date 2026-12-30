@@ -209,14 +209,18 @@ test('a refused key stays in its field for another try, and the reason stands be
   assert.equal(at('key:').value, 'nonsense');
 });
 
-test('a key the video models use already need not be entered again', async () => {
-  const { one, page, asked, at, text } = await pane(() => ({ ...service(), saved: 'deepseek' }), { shared: (id) => id === 'deepseek' ? { id, key: true } : undefined });
-  await one.refresh();
-  at('preset:deepseek').onclick();
-  assert.match(text(), /DeepSeek \| providers\.on/);
-  assert.equal(all(page).find((node) => node.type === 'submit').disabled, false);
-  await submit(at('key:')); await rest();
-  assert.deepEqual(asked, [{ save: { preset: 'deepseek' } }]);
+test('a key the video models use already, or one of the environment, need not be entered again', async () => {
+  const known = { ...service(), saved: 'deepseek', presets: PRESETS.map((one) => ({ ...one, env: 'DEEPSEEK_API_KEY' })) };
+  for (const [state, options, expected] of [[{ ...service(), saved: 'deepseek' }, { shared: (id) => id === 'deepseek' ? { id, key: true } : undefined }, /DeepSeek \| providers\.on/],
+    [known, {}, /providers\.env\{"env":"DEEPSEEK_API_KEY"\}/]]) {
+    const { one, page, asked, at, text } = await pane(() => state, options);
+    await one.refresh();
+    at('preset:deepseek').onclick();
+    assert.match(text(), expected);
+    assert.equal(all(page).find((node) => node.type === 'submit').disabled, false);
+    await submit(at('key:')); await rest();
+    assert.deepEqual(asked, [{ save: { preset: 'deepseek' } }]);
+  }
 });
 
 test('a provider is entered while pi is on its way, and its models are tested once it is there', async (t) => {
@@ -334,10 +338,15 @@ test('of a long list a part is drawn, the user picks, and the chosen ones stand 
   assert.doesNotMatch(text(), /many/);
 });
 
-test('ticks made while one is being saved go together with the next', async () => {
+/** A provider with three models; what is saved waits until its turn in `waiting` comes. */
+async function slowly() {
   const models = ['a', 'b', 'c'].map((id) => model(id, false)), waiting = [];
   let state = service([deepseek({ models })]);
-  const { one, asked, at, text } = await pane((data) => data?.save ? new Promise((done) => waiting.push(() => { state = service([deepseek({ models: models.map((one) => ({ ...one, chosen: data.save.chosen.includes(one.id) })) })]); done(state); })) : state);
+  return { ...await pane((data) => data?.save ? new Promise((done) => waiting.push(() => { state = service([deepseek({ models: models.map((one) => ({ ...one, chosen: data.save.chosen.includes(one.id) })) })]); done(state); })) : state), waiting };
+}
+
+test('ticks made while one is being saved go together with the next', async () => {
+  const { one, asked, at, text, waiting } = await slowly();
   await one.refresh();
   at('edit:deepseek').onclick();
   for (const id of ['a', 'b', 'c']) Object.assign(at(`model:${id}`), { checked: true }).onchange();
@@ -352,9 +361,7 @@ test('ticks made while one is being saved go together with the next', async () =
 });
 
 test('what was ticked is saved when Settings are closed at once, and is seen when they are opened again', async () => {
-  const models = ['a', 'b', 'c'].map((id) => model(id, false)), waiting = [];
-  let state = service([deepseek({ models })]);
-  const { one, asked, at } = await pane((data) => data?.save ? new Promise((done) => waiting.push(() => { state = service([deepseek({ models: models.map((one) => ({ ...one, chosen: data.save.chosen.includes(one.id) })) })]); done(state); })) : state);
+  const { one, asked, at, waiting } = await slowly();
   await one.refresh();
   at('edit:deepseek').onclick();
   for (const id of ['a', 'b']) Object.assign(at(`model:${id}`), { checked: true }).onchange();
@@ -722,15 +729,4 @@ test('every word of this part is there', () => {
   const texts = read('src/web/i18n.js');
   for (const [, key] of read('src/web/language-providers.js').matchAll(/\bsay\((?:[\w.()]+ \? )?"([\w.]+)"/g)) assert.equal(texts.split(`"language_providers.${key}"`).length, 3, key);
   for (const key of ['remove.key', 'remove.shared', 'finding', 'find', 'key.optional']) assert.ok(texts.includes(`"language_providers.${key}"`), key);
-});
-
-test('a key from the environment is enough to add a provider', async () => {
-  const state = { ...service(), saved: 'deepseek' };
-  state.presets = PRESETS.map((one) => one.id === 'deepseek' ? { ...one, env: 'DEEPSEEK_API_KEY' } : one);
-  const { one, asked, at, text } = await pane(() => state);
-  await one.refresh();
-  at('preset:deepseek').onclick();
-  assert.match(text(), /providers\.env\{"env":"DEEPSEEK_API_KEY"\}/);
-  await submit(at('key:')); await rest();
-  assert.deepEqual(asked, [{ save: { preset: 'deepseek' } }]);
 });

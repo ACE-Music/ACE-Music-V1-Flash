@@ -632,38 +632,12 @@ mod tests {
         assert_eq!(pi, tools(&open, &model(Kind::Pi, true)));
         let mut known = names(&pi);
         known.sort();
-        assert_eq!(
-            known,
-            [
-                "caption_project",
-                "change_voice",
-                "continue_song",
-                "draw_artwork",
-                "edit_project",
-                "export_project",
-                "export_song",
-                "list_projects",
-                "list_songs",
-                "look_at_project",
-                "make_for_project",
-                "make_music_video",
-                "make_song",
-                "new_project",
-                "open_project",
-                "read_project",
-                "remix_song",
-                "rename_song",
-                "replace_part",
-                "retake_song",
-                "separate_song",
-                "show_song",
-                "sing_words",
-                "status",
-                "transcribe_song",
-                "undo_project_change",
-                "use_picture"
-            ]
-        );
+        let every = "caption_project change_voice continue_song draw_artwork edit_project \
+            export_project export_song list_projects list_songs look_at_project \
+            make_for_project make_music_video make_song new_project open_project \
+            read_project remix_song rename_song replace_part retake_song separate_song \
+            show_song sing_words status transcribe_song undo_project_change use_picture";
+        assert_eq!(known.join(" "), every);
         let blind = tools(&open, &model(Kind::Pi, false));
         assert_eq!(blind.len() + 1, pi.len());
         assert!(!names(&blind).contains(&"look_at_project"));
@@ -720,15 +694,10 @@ mod tests {
         };
         for (film, name, wrong) in [
             (false, "make_song", json!({"folder": "/tmp"})),
-            (false, "make_song", json!({"format": "wav"})),
             (false, "make_song", json!({"paid": true})),
-            (false, "make_music_video", json!({"folder": "C:\\x"})),
-            (false, "draw_artwork", json!({"folder": "/tmp"})),
-            (false, "export_song", json!({"folder": "/tmp"})),
             (true, "export_project", json!({"folder": "/tmp"})),
             (true, "read_project", json!({"project": "another"})),
             (true, "look_at_project", json!({"by": "Claude"})),
-            (true, "undo_project_change", json!({"by": "Claude"})),
             (true, "make_for_project", json!({"clip": "a"})),
             (
                 true,

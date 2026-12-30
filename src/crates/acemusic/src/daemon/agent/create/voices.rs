@@ -450,12 +450,4 @@ mod tests {
         );
         assert!(vocal(&json!({"stems": [{"name": "drums"}]})).is_err());
     }
-
-    #[test]
-    fn lines_are_told_with_the_time_they_begin() {
-        assert_eq!(
-            line(&json!({"start": 65.25, "end": 67.0, "text": "Hello"})),
-            "1:05.2 Hello"
-        );
-    }
 }

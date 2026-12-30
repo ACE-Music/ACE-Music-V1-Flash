@@ -482,47 +482,9 @@ fn news(name: &str, done: &Result<Done>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::testing::Table;
     use super::*;
     use std::sync::mpsc;
-
-    /// A conversation in which the user writes something or presses Stop, and what it was told.
-    #[derive(Default)]
-    struct Table {
-        writes: bool,
-        stops: bool,
-        heard: Arc<Mutex<Vec<String>>>,
-    }
-
-    impl Desk for Table {
-        fn app(&self) -> &Arc<App> {
-            unreachable!()
-        }
-        fn talk(&self) -> &str {
-            ""
-        }
-        fn commands(&self) -> &Server {
-            unreachable!()
-        }
-        fn sight(&self) -> Sight {
-            Sight::default()
-        }
-        fn turn_to(&self, _: &str) {}
-        fn stopped(&self) -> bool {
-            self.stops
-        }
-        fn progress(&self, _: Progress) {}
-        fn agreed(&self, _: Value) -> Result<bool> {
-            unreachable!()
-        }
-        fn waiting(&self) -> bool {
-            self.writes
-        }
-        fn later(&self) -> Box<dyn FnOnce(String) + Send> {
-            let heard = self.heard.clone();
-            Box::new(move |text| heard.lock().unwrap().push(text))
-        }
-        fn leave(&self, _: Value) {}
-    }
 
     /// The answer of a tool that does this work.
     fn answer(
@@ -595,13 +557,6 @@ mod tests {
         let (told, _) = answer(&Table::default(), |_| panic!("on purpose"));
         let told = told.unwrap_err().to_string();
         assert!(told.starts_with("draw_artwork broke off"), "{told}");
-    }
-
-    #[test]
-    fn what_the_user_did_by_hand_is_no_error() {
-        let by_hand = |_: &Between| Err(ByUser("The user paused it".into()).into());
-        let told = answer(&Table::default(), by_hand).0.unwrap();
-        assert_eq!(told, "The user paused it");
     }
 
     #[test]

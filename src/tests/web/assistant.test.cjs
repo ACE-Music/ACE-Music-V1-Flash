@@ -174,6 +174,8 @@ test('a question tells the size and the license, and is answered once with its n
   assert.match(seen(), /helper\.pay\.from_now_on\{\} \| Veo · fal/);
   one.take(view({ revision: 6, state: 'asking', asking: { ask: 10, kind: 'install', name: 'Kokoro', license: 'MIT' } }));
   assert.match(seen(), /helper\.install\{.* \| project\.license MIT/);
+  one.take(view({ revision: 7, state: 'asking', asking: { ask: 11, kind: 'folder', name: 'D:\\Models' } }));
+  assert.match(seen(), /helper\.folder.*D:\\Models/s);
 });
 
 test('after an error it can be tried again', async () => {
@@ -461,12 +463,6 @@ test('a folder with a skill is sent without what does not belong to it, and is c
   assert.deepEqual(one.songs, [{ id: 'skill lofi', title: 'lofi', skill: true }]);
   await one.bring(Array(401).fill(file('lofi/a.md', 'A')));
   assert.equal(asked.length, 1); assert.match(seen(), /This folder has too many files/);
-});
-
-test('a folder of models is asked for with its path', async () => {
-  const { one, seen } = await panel(async () => view());
-  one.take(view({ revision: 4, state: 'asking', asking: { ask: 1, kind: 'folder', name: 'D:\\Models' } }));
-  assert.match(seen(), /helper\.folder.*D:\\Models/s);
 });
 
 test('conversations are named, and deleted only with a second click', async () => {

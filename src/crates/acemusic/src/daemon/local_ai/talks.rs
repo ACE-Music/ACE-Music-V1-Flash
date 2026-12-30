@@ -867,96 +867,6 @@ mod tests {
     }
 
     #[test]
-    fn what_goes_with_a_message_lasts_as_long_as_the_conversation() {
-        let library = Library::new();
-        let talks = library.open();
-        let id = talks.begin();
-        let folder = library.0.join(&id);
-        fs::create_dir_all(&folder).unwrap();
-        let kept = format!("picture-{}.jpg", new_id());
-        assert!(is_picture(&kept) && !is_picture("talk.json") && !is_picture("../a.jpg"));
-        fs::write(folder.join(&kept), "x").unwrap();
-        let stop = talks
-            .keep(&id, |talk| {
-                talk.queued.push(Said {
-                    text: "A cover".into(),
-                    skills: vec!["lofi".into()],
-                    pictures: vec![json!({"title": "Snow", "file": kept})],
-                    ..Said::default()
-                });
-                talk.start()
-            })
-            .unwrap();
-        talks.at_work(&id, &stop, true, |talk| {
-            talk.replied("Done.", "");
-            talk.settled = true;
-            talk.finish(Ok(true), false);
-        });
-        talks.close();
-        let talks = library.open();
-        let view = talks.view(&id, None).unwrap();
-        assert_eq!(view["messages"][0]["pictures"][0]["file"], json!(kept));
-        assert_eq!(view["messages"][0]["skills"], json!(["lofi"]));
-        assert!(folder.join(&kept).exists());
-        drop(talks.remove(&id));
-        assert!(!folder.exists(), "it goes with its conversation");
-    }
-
-    #[test]
-    fn a_conversation_is_there_again_after_the_service_ended() {
-        let library = Library::new();
-        let talks = library.open();
-        let (id, stop) = begin(&talks, "A folk song\nabout snow");
-        talks.at_work(&id, &stop, true, |talk| {
-            talk.replied("I begin.", "");
-            talk.called(
-                &call(),
-                json!({"role": "step", "name": "make_song", "about": "folk"}),
-            );
-            talk.step().unwrap()["state"] = json!("done");
-            talk.answered("{\"id\": \"a\"}".into());
-            talk.draft = "It is there.".into();
-            talk.session = Some(Session {
-                file: format!("pi-{}.jsonl", new_id()),
-                seen: None,
-                window: Some(32_000),
-            });
-            talk.settled = true;
-            assert!(talk.finish(Ok(true), false).is_none());
-        });
-        let before = talks.view(&id, None).unwrap();
-        assert_eq!(
-            roles(&before),
-            ["user", "assistant", "step done", "assistant"]
-        );
-        assert_eq!(before["title"], "A folk song");
-        let (later, _) = begin(&talks, "Another");
-        talks.keep(&later, |talk| talk.changed += 10).unwrap();
-        talks.close();
-
-        let talks = library.open();
-        let list = talks.list();
-        assert_eq!(list[0]["title"], "Another");
-        assert_eq!(
-            (&list[1]["id"], &list[1]["state"]),
-            (&json!(id), &json!(""))
-        );
-        let after = talks.view(&id, before["revision"].as_u64()).unwrap();
-        // The page has them, but does not know that these are the same.
-        assert_eq!(after["messages"], before["messages"]);
-        talks
-            .change(&id, |talk| {
-                let roles: Vec<_> = talk.messages.iter().map(|one| one.role).collect();
-                assert_eq!(roles, ["user", "assistant", "tool", "assistant"]);
-                assert_eq!(talk.messages[1].calls, [call()]);
-                assert_eq!(talk.messages[2].text, "{\"id\": \"a\"}");
-                let session = talk.session.as_ref().unwrap();
-                assert_eq!((session.seen, session.window), (Some(4), Some(32_000)));
-            })
-            .unwrap();
-    }
-
-    #[test]
     fn a_turn_that_was_cut_off_is_told_and_does_not_go_on() {
         let library = Library::new();
         let talks = library.open();
@@ -991,17 +901,8 @@ mod tests {
     }
 
     #[test]
-    fn a_service_that_closes_writes_down_how_far_a_turn_came() {
-        let mut talk = Talk::new();
-        say(&mut talk, "A folk song");
-        talk.start();
-        talk.draft = "I beg".into();
-        assert!(talk.finish(Ok(false), true).is_none());
-        assert_eq!(
-            roles(&talk.view("a", None)),
-            ["user", "assistant", "note interrupted"]
-        );
-        // One that was at its end, or stopped by the user, was not cut off.
+    fn a_turn_at_its_end_is_not_cut_off_by_a_service_that_closes() {
+        // Nor is one that the user stopped.
         for (done, stopped) in [(Ok(true), false), (Ok(false), true)] {
             let mut talk = Talk::new();
             say(&mut talk, "Hello");

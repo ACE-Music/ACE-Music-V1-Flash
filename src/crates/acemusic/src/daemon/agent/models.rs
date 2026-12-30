@@ -583,8 +583,9 @@ fn use_model(desk: &dyn Desk, id: &str) -> Result<Done> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testing::Table;
     use super::*;
-    use std::{cell::RefCell, sync::Arc, time::Instant};
+    use std::time::Instant;
 
     #[test]
     fn a_wrong_id_leads_to_the_right_one() {
@@ -600,49 +601,6 @@ mod tests {
             ["ace-step-1.5-4b-xl-sft"]
         );
         assert!(near("suno", ids.into_iter()).is_empty());
-    }
-
-    /// A conversation in which the user writes something, or not.
-    #[derive(Default)]
-    struct Table {
-        talk: &'static str,
-        writes: bool,
-        stops: bool,
-        shown: RefCell<Vec<Progress>>,
-        heard: Arc<Mutex<Vec<String>>>,
-    }
-
-    impl Desk for Table {
-        fn app(&self) -> &Arc<App> {
-            unreachable!()
-        }
-        fn talk(&self) -> &str {
-            self.talk
-        }
-        fn commands(&self) -> &crate::mcp::Server {
-            unreachable!()
-        }
-        fn sight(&self) -> Sight {
-            Sight::default()
-        }
-        fn turn_to(&self, _: &str) {}
-        fn stopped(&self) -> bool {
-            self.stops
-        }
-        fn progress(&self, progress: Progress) {
-            self.shown.borrow_mut().push(progress);
-        }
-        fn agreed(&self, _: Value) -> Result<bool> {
-            unreachable!()
-        }
-        fn waiting(&self) -> bool {
-            self.writes
-        }
-        fn later(&self) -> Box<dyn FnOnce(String) + Send> {
-            let heard = self.heard.clone();
-            Box::new(move |text| heard.lock().unwrap().push(text))
-        }
-        fn leave(&self, _: Value) {}
     }
 
     fn model(used: bool) -> shop::Model {
