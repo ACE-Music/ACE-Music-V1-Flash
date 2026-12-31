@@ -11,8 +11,6 @@
 
 *Hình 1. Trên: ba mô hình chạy nối tiếp. Màu cam là mô hình ngôn ngữ và những gì nó viết ra (một kế hoạch, một bản nhạc tùy chọn theo ký hiệu ABC vẽ bằng nét đứt, rồi các token âm nhạc); màu xanh dương là phía audio, gồm DiT và bộ giải mã audio. Dưới: phát trực tuyến trên một trục khung hình, 25 khung hình cho mỗi giây của bài hát. DiT kết xuất cửa sổ đầu tiên ngay khi đã có 768 khung hình token, nên việc phát bắt đầu trong lúc mô hình ngôn ngữ vẫn đang viết. Mỗi cửa sổ tiếp theo kết xuất lại 256 khung hình (xanh nhạt) để nối tiếp phần audio đã nghe, và thêm 512 khung hình mới (xanh dương).*
 
-Bài báo [ACE Music v1 Flash: Loop Is All You Need for SOTA Music Generation](https://arxiv.org/abs/2612.40640) trình bày đầy đủ về mô hình, quá trình huấn luyện và đánh giá. Trang này là bản tóm tắt.
-
 Ba mô hình chạy nối tiếp nhau. Mô hình ngôn ngữ viết bài hát thành một dãy token âm nhạc, DiT biến các token đó thành một latent audio, và bộ giải mã audio biến latent thành âm thanh.
 
 **1. Mô hình ngôn ngữ lập kế hoạch, rồi viết.** Đây là mô hình 2B kiểu Qwen3.5 và tạo ra một văn bản liền mạch qua ba giai đoạn:
