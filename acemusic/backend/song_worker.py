@@ -101,6 +101,10 @@ class SongWorker:
         self.process = Worker(self.command, self.logfile, quiet=True, name="lm")
         try:
             self.process.wait_ready()
+        except RuntimeError as error:
+            message = reason(self.process, str(error))
+            self.close()
+            raise RuntimeError(message) from error
         except BaseException:
             self.close()
             raise
@@ -123,7 +127,7 @@ class SongWorker:
                     continue
                 if isinstance(reply, Exception):
                     open_job, failed = False, True
-                    raise reply
+                    raise RuntimeError(reason(process, str(reply))) from reply
                 if reply["event"] == "error":
                     open_job, failed = False, True
                     raise RuntimeError(reason(process, reply["message"]))

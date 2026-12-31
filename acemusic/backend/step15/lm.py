@@ -215,7 +215,10 @@ def language_model(path, device, *, audio=0, **options):
 
 
 def sample(args, prompt, allowed, count, *, model, streamer=None, cancelled=None, stop=None, settings=LM_SAMPLING):
-    """Sample ``count`` tokens of ``allowed``, or fewer when one of them is ``stop``."""
+    """Sample ``count`` tokens of ``allowed``, or fewer when one of them is ``stop``.
+
+    Once ``cancelled`` says so it returns what there is, on every runtime.
+    """
     if args.backend == "mlx":
         tokens = []
         for token in model.sample(prompt, allowed, count, args.seed, settings, cancelled):
@@ -228,7 +231,19 @@ def sample(args, prompt, allowed, count, *, model, streamer=None, cancelled=None
             streamer.end()
         return tokens
     wanted = Sampling(allowed, count, args.seed, end=stop, **settings)
-    ids = model.write(prompt, wanted, streamer and streamer.put_tokens, cancelled)
+    written = []
+
+    def publish(ids):
+        written.extend(ids)
+        if streamer is not None:
+            streamer.put_tokens(ids)
+
+    try:
+        ids = model.write(prompt, wanted, publish, cancelled)
+    except InterruptedError:
+        if cancelled is None or not cancelled():
+            raise
+        return written
     if ids is not None:
         if streamer is not None:
             streamer.end()

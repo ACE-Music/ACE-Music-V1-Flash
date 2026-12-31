@@ -128,7 +128,8 @@ class SongWorkerTest(unittest.TestCase):
 
     def test_a_process_that_does_not_start_says_why_and_leaves_nothing(self):
         worker = self.worker(fails=True)
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+        # The bare line of the log, by which the page finds what stands before it there.
+        with self.assertRaisesRegex(RuntimeError, r"^(torch\.OutOfMemoryError: )?CUDA out of memory"):
             worker.start()
         self.assertIsNone(worker.process)
 

@@ -251,6 +251,13 @@ class SongLMTest(unittest.TestCase):
         self.assertTrue(worker.asleep)
         self.assertEqual(language.backend, "vllm")
         self.assertEqual(language.write([1] * 200, Sampling(range(5), 8000, 1)), [1, 2])
+        # PyTorch's copy goes too when the audio models need the card, though the worker sleeps already.
+        language.rest()
+        language.pytorch()
+        self.assertFalse(language.away)
+        language.rest()
+        self.assertTrue(language.away)
+        self.assertIs(language.worker, worker)
 
     def test_a_dead_engine_is_not_asked_again(self):
         for error, kept in ((RuntimeError("The language model engine stopped"), False), (InterruptedError(), True)):

@@ -218,9 +218,12 @@ class SongLM:
         """Leave the card to the audio models until the next song."""
         if not self.leaves:
             return
+        # PyTorch's copy, after a song that was too long for vLLM.
+        self.model = None
         if self.worker is not None and self.sleeps and self.worker.running:
             try:
                 self.worker.sleep(True)
+                gc.collect()
                 return
             except Exception as error:
                 log.warning("vLLM could not leave the card and ends instead: {}", error)

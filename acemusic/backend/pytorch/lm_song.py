@@ -117,10 +117,11 @@ class SongLM(VllmEngine):
         )
 
     def close(self):
+        # First, for a slow engine can cost this process its time to end by itself.
         try:
-            super().close()
-        finally:
             self.folder.cleanup()
+        finally:
+            super().close()
 
 
 def main():

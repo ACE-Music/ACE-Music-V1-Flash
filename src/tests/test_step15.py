@@ -254,11 +254,23 @@ class Step15CodesTest(unittest.TestCase):
         model.write.return_value = [3, 4]
         self.assertEqual(step15.sample(args, [11, 22], range(3, 7), 2, model=model, streamer=streamer), [3, 4])
         prompt, wanted, publish, cancelled = model.write.call_args.args
-        self.assertEqual((prompt, publish, cancelled), ([11, 22], streamer.put_tokens, None))
+        self.assertEqual((prompt, cancelled), ([11, 22], None))
+        publish([3])
+        streamer.put_tokens.assert_called_once_with([3])
         self.assertEqual((wanted.allowed, wanted.max_tokens, wanted.seed, wanted.end), (range(3, 7), 2, 1, None))
         self.assertEqual((wanted.temperature, wanted.top_p, wanted.top_k), (0.85, 1.0, 0))
         streamer.end.assert_called_once()
         model.pytorch.assert_not_called()
+
+        # Stopped by its caller: what there is, as on the other runtimes. Any other end is an error.
+        def stopped(prompt, wanted, publish, cancelled):
+            publish([3])
+            raise InterruptedError
+
+        cut = Mock(write=stopped)
+        self.assertEqual(step15.sample(args, [11], range(3, 7), 2, model=cut, cancelled=lambda: True), [3])
+        with self.assertRaises(InterruptedError):
+            step15.sample(args, [11], range(3, 7), 2, model=cut, cancelled=lambda: False)
 
         # None: this song does not fit into vLLM, or vLLM does not run here.
         model.write.return_value = None

@@ -28,12 +28,13 @@ def main():
     parser.add_argument("--lm", required=True, type=Path)
     parser.add_argument("--device")
     parser.add_argument("--backend", choices=("transformers", "vllm"), default="transformers")
+    parser.add_argument("--logs", type=Path, default=Path("logs"), help="where vLLM's process writes lm.log")
     args = parser.parse_args()
     enable_gpu_compatibility()
     tokenizer = step15.load_tokenizer(args.lm)
     allowed = step15.audio_ids(tokenizer)
     # vLLM shares the card with an already loaded DiT and VAE.
-    model = step15.language_model(args.lm, args.device, runtime=args.backend)
+    model = step15.language_model(args.lm, args.device, runtime=args.backend, logs=args.logs)
     model.load()
     emit(event="ready", backend=model.backend, device=str(args.device or "auto"))
     for line in sys.stdin:
