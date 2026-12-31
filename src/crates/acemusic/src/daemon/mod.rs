@@ -1105,7 +1105,6 @@ fn serve_once(
     }
     let runtime = acemusic::runtime::Launch::resolve(&launch_options, &saved["launch"]);
     let mlx = runtime.executor == acemusic::runtime::Profile::Mlx;
-    let vllm = runtime.executor == acemusic::runtime::Profile::Step15Vllm;
     if selection.any()
         && !mlx
         && (launch_options["backend"] == "mlx" || launch_options["lm-backend"] == "mlx")
@@ -1129,6 +1128,16 @@ fn serve_once(
             audio_leases.push(acemusic::fetch::model_read_lease(&models.join(folder))?);
         }
     }
+    // Without --lm-backend the model process takes vLLM where it runs (`song_lm.py`).
+    let chosen_lm = options
+        .get_one::<String>("lm-backend")
+        .map_or("", String::as_str);
+    let lm_backends: &[&str] = match (mlx, selection.step10) {
+        (_, true) => &[],
+        (true, _) => &["mlx"],
+        _ if cfg!(target_os = "macos") => &["transformers"],
+        _ => &["vllm", "transformers"],
+    };
     if selection.any()
         && ([
             "target",
@@ -1144,18 +1153,17 @@ fn serve_once(
         ]
         .iter()
         .any(|key| given(key))
-            || ((selection.yue2 || selection.step10)
-                && (given("lm-device") || given("lm-backend") || given("staged")))
-            || (given("bits") && (!mlx || selection.step10))
-            || (vllm && given("staged"))
+            || ((selection.yue2 || selection.step10) && (given("lm-device") || given("staged")))
+            || (given("bits") && lm_backends.iter().all(|name| *name == "transformers"))
             || other("backend", if mlx { "mlx" } else { "pytorch" })
-            || (!vllm
-                && (other("lm-backend", if mlx { "mlx" } else { "transformers" })
-                    || given("kv-cache-memory-bytes")
-                    || given("gpu-memory-utilization"))))
+            || (given("lm-backend") && !lm_backends.contains(&chosen_lm))
+            || ((given("kv-cache-memory-bytes")
+                || given("gpu-memory-utilization")
+                || (given("bits") && !mlx))
+                && (!lm_backends.contains(&"vllm") || chosen_lm == "transformers")))
     {
         bail!(
-            "Incompatible launch flags. Use MLX on Apple silicon or PyTorch. Only ACE-Step 1.5 accepts a separate LM backend. --bits selects the MLX LM precision."
+            "Incompatible launch flags. Use MLX on Apple silicon or PyTorch. The language models of ACE-Step 1.5 and YuE2 run in vLLM where it is available and otherwise in Transformers. --bits selects their precision on MLX and vLLM."
         );
     }
     if let Some(recipe) = step {
@@ -1219,9 +1227,7 @@ fn serve_once(
         ];
         chosen.environment.clear();
         chosen.staged = launch::step15_staged(
-            vllm,
-            options.get_flag("staged")
-                || (!vllm && smaller.as_ref().is_some_and(|one| one.steps.staged)),
+            options.get_flag("staged") || smaller.as_ref().is_some_and(|one| one.steps.staged),
             chosen.staged,
             chosen.report["applied"]["low_vram"] == true,
             auto_mlx,
@@ -1257,11 +1263,6 @@ fn serve_once(
             chosen
                 .arguments
                 .extend(["--backend".into(), backend.into()]);
-        }
-        if vllm && !given("lm-backend") {
-            chosen
-                .arguments
-                .extend(["--lm-backend".into(), "vllm".into()]);
         }
         if mlx && !selection.step10 {
             let explicit = options.get_one::<String>("bits");
@@ -1407,7 +1408,6 @@ fn serve_once(
     let mode = saved["launch"]["mode"].as_str();
     let yielding = mode != Some("off")
         && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0")
-        && !(vllm && step.is_some())
         && !(mode == Some("manual") && pending.is_some());
     let app = Arc::new(App {
         launch_options,

@@ -35,6 +35,7 @@ and in Claude Code, `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`, then
 | `acemusic/host/` | Hardware facts, UTF-8 streams, the PATH for tools such as FFmpeg, logging and load reports |
 | `acemusic/pipeline.py`, `timeline.py` | Workers and streaming windows |
 | `acemusic/backend/{mlx,pytorch,cpp}` | The three backends; `backend/README.md` covers PyTorch, vLLM, Windows, low memory and C++ |
+| `acemusic/backend/song_lm.py`, `song_qwen.py`, `song_vocab.py`, `quantize.py`, `fp16.py` | The language model of every song model but Flash (YuE2, ACE-Step 1.5) on vLLM, with PyTorch where vLLM does not run. A model says what it is in a `Checkpoint` and how it samples in a `Sampling`; the width of the weights (16 bits, INT8, INT4), the share of the card and taking turns with the audio models are decided in `song_lm.py` for all. `quantize.py` holds the arithmetic that `src/tools/quantize_lm.py` uses for Flash too; `fp16.py` is for cards without BF16. A new model is a `Checkpoint`, never a runtime of its own |
 | `acemusic/backend/acemusic_api.py` | Songs made by the ACE Music API with the user's key. The order is written to the song's folder before it is sent, so that a restart never orders twice; `tests/fake_song_api.py` stands in for the API |
 | `acemusic/cover/library.py`, `sheetsage2_runner.py` | Uploads and SheetSage2 scores for covers |
 | `src/web/` | The page, compiled into the `acemusic` program by `daemon/web_files.rs`; `acemusic/data/examples.json` is the example list it shows |

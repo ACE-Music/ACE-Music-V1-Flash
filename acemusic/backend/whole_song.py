@@ -72,9 +72,13 @@ class WholeSong:
                 raise
             session.status = "paused"
         finally:
-            if self.staged:
-                self.close()
+            self.rest()
         session.save()
+
+    def rest(self):
+        """Between songs: models that take turns on the card leave it."""
+        if self.staged:
+            self.close()
 
 
 class MetalOwner:

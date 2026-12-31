@@ -156,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 在 Apple 芯片的 Mac 上，Flash、ACE-Step 1.0、1.5 和 YuE2 共用 MLX 环境。从源码安装时，请安装 `mlx` 可选依赖组；下文各模型的 Torch 依赖仅用于 PyTorch 安装。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
 
-在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层；统一内存至少 24 GiB 时，其他语言模型也使用 8 位。统一内存低于 24 GiB 时，1.5 分阶段运行。分阶段运行的 4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 Linux NVIDIA 上，如果已安装 vLLM 环境、可用显存至少 24 GiB，且未手动指定设备或分阶段加载，1.5 可自动使用 vLLM。其余 PyTorch 配置默认使用 Transformers。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
+在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层；统一内存至少 24 GiB 时，其他语言模型也使用 8 位。统一内存低于 24 GiB 时，1.5 分阶段运行。分阶段运行的 4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 NVIDIA 显卡上，ACE-Step 1.5 和 YuE2 的语言模型用 vLLM 运行，安装模型时会一并装好；vLLM 无法运行时改用 Transformers。权重保持 16 位，或改用 8 位，只要这样能和音频模型一起留在显卡上。显卡较小时两者轮流使用，语言模型用 8 位，8 位放不下时用 4 位。这里同样可用 `--bits` 指定位宽，磁盘文件也保持原样。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
 
 所有后端共用一个模型目录：优先使用已保存的设置；未设置时，源码目录中使用 `models/`，软件包安装使用 `~/.local/share/acemusic/models/`。`--models` 可覆盖该设置。你也可以在页面的“文件夹”设置中指定该目录。
 
@@ -167,7 +167,7 @@ acemusic download --sheetsage2
 acemusic setup --sheetsage2
 ```
 
-YuE2 整曲生成后即可播放。用显卡运行需要 8 GB 显存。显存不到 12 GB 时，它的两个模型轮流上显卡，等待的那个放在内存里，请留出约 7 GB 空闲内存。创作时可选择旋律与和弦、仅旋律，或跳过 ABC 直接生成。速度、调性和拍号可以写在描述里。
+YuE2 整曲生成后即可播放。用显卡运行需要 8 GB 显存。显存不到 20 GB 时，它的两个模型轮流上显卡，等待的那个放在内存里，请留出约 7 GB 空闲内存。创作时可选择旋律与和弦、仅旋律，或跳过 ABC 直接生成。速度、调性和拍号可以写在描述里。
 
 ```sh
 acemusic setup --model yue2

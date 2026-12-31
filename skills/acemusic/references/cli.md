@@ -170,7 +170,7 @@ Options:
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
-          LM precision. ACE-Step 1.5 and YuE2 on MLX automatically select 4 or 8 bits. Flash on MLX, C++ and the captured-graph runtime default to 4; the captured-graph runtime follows a compressed-tensors checkpoint instead, when the model directory holds one; vLLM loads the compressed-tensors checkpoint of that width (--target, or MODELS/lm-int4 / lm-int8) [possible values: 4, 8, 16]
+          LM precision. ACE-Step 1.5 and YuE2 select it by the memory: 4 or 8 bits on MLX, 16, 8 or 4 in vLLM. Flash on MLX, C++ and the captured-graph runtime default to 4; the captured-graph runtime follows a compressed-tensors checkpoint instead, when the model directory holds one; vLLM loads the compressed-tensors checkpoint of that width (--target, or MODELS/lm-int4 / lm-int8) [possible values: 4, 8, 16]
       --draft-text <draft-text>
           Draft proposals per round for text tokens; 0 disables drafting
       --draft-music <draft-music>
@@ -273,7 +273,7 @@ Options:
       --loop-depth <loop-depth>
           Recurrent-block passes per token: 1, 2 (default), or 3
       --bits <bits>
-          LM precision. ACE-Step 1.5 and YuE2 on MLX automatically select 4 or 8 bits. Flash on MLX, C++ and the captured-graph runtime default to 4; the captured-graph runtime follows a compressed-tensors checkpoint instead, when the model directory holds one; vLLM loads the compressed-tensors checkpoint of that width (--target, or MODELS/lm-int4 / lm-int8) [possible values: 4, 8, 16]
+          LM precision. ACE-Step 1.5 and YuE2 select it by the memory: 4 or 8 bits on MLX, 16, 8 or 4 in vLLM. Flash on MLX, C++ and the captured-graph runtime default to 4; the captured-graph runtime follows a compressed-tensors checkpoint instead, when the model directory holds one; vLLM loads the compressed-tensors checkpoint of that width (--target, or MODELS/lm-int4 / lm-int8) [possible values: 4, 8, 16]
       --draft-text <draft-text>
           Draft proposals per round for text tokens; 0 disables drafting
       --draft-music <draft-music>

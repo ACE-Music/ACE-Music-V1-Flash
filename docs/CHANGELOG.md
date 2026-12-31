@@ -8,6 +8,15 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **ACE-Step 1.5 and YuE2 write songs much faster on NVIDIA cards.** Their language models now run in vLLM, as Flash's does. In detail:
+  - **Speed:** on an H100 the 4B model of ACE-Step 1.5 writes about 250 tokens a second instead of 18. A YuE2 song of four minutes takes about 30 seconds instead of 65, and the first one after the start about 60.
+  - **Memory:** the weights use 16, 8 or 4 bits, whichever suits the card; `--bits` chooses by hand. YuE2 and ACE-Step 1.5 with a Turbo DiT ran with 8 GB, XL SFT with 16 GB. On cards that cannot hold both models at once, the language model and the audio models take turns.
+  - **Where vLLM does not run,** PyTorch writes the song as before. The packages come with the next preparation of the environment; the models are not downloaded again.
+  - **Tried so far** on an H100 with its memory limited to these sizes. No other card, and no card in Windows, has been tried.
+- **YuE2 and ACE-Step 1.5 on the RTX 20 series.** They compute in FP16 there. Before, they used a format that these cards only imitate, and ran out of memory. Tried with FP16 on an H100, not yet on such a card.
+- **YuE2 as an audio.cpp package is installed with its decoder.** Without it the model started and no song came out.
+- **Qwen3-TTS in audio.cpp speaks when no voice is chosen.** It takes a voice that suits the language of the text. Before, it stopped with an error.
+
 ## 0.4.4
 
 - **Models that do not fit are started with less.** When the models run out of memory or the graphics driver fails at the start, ACE Music tries again by itself with settings that need less, keeps what works, and lets you try the recommended ones again. See [If Flash fails to warm up](INSTALL.md#if-flash-fails-to-warm-up).
