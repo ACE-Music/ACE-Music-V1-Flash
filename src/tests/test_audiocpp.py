@@ -91,6 +91,24 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
+    def test_qwen3_is_told_a_speaker_of_the_language_when_none_is_chosen(self):
+        params = {"voice_id": {"type": "enum", "values": ["ono_anna", "ryan", "sohee", "vivian"]}}
+        pipe = self.pipeline("qwen3_tts", params, kind="tts")
+        for text, voice in (
+            ("Hello", "ryan"),
+            ("你好", "vivian"),
+            ("こんにちは、世界", "ono_anna"),
+            ("안녕하세요", "sohee"),
+        ):
+            options = pipe.normalize(dict(caption=text))["options"]
+            self.assertEqual(pipe.request(options), {"text": text, "options": {"voice_id": voice}})
+        options = pipe.normalize(dict(caption="Hello", audiocpp_options={"voice_id": "sohee"}))["options"]
+        self.assertEqual(pipe.request(options)["options"], {"voice_id": "sohee"})
+        # Another model chooses for itself.
+        self.assertEqual(
+            self.pipeline("ming3_audio", params, kind="tts").request(options | {"audiocpp_options": {}})["options"], {}
+        )
+
     def test_a_line_for_the_editor_uses_what_the_model_knows_and_keeps_it_warm(self):
         server = Mock(**{"give_way.return_value": False})
         server.start.return_value = {"seed": {"type": "int"}, "speed": {"type": "float", "default": 1}}

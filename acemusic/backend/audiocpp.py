@@ -105,6 +105,37 @@ def controls(params, streaming):
     return result
 
 
+def fields_of(config, params, streaming=False):
+    """The options somebody can choose for one installed model."""
+    fields = controls(params, streaming)
+    # Pocket TTS has other voices in every language package: they are files beside its weights.
+    if voices := config.get("voices"):
+        if not isinstance(voices, list) or not all(isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices):
+            raise ValueError("Invalid audio.cpp voice list")
+        fields["voice_id"] = dict(type="enum", values=voices, default=voices[0])
+    return fields
+
+
+# The speakers of Qwen3-TTS by the language they were recorded in; without one the model refuses.
+QWEN3_SPEAKERS = (
+    ("[\uac00-\ud7af]", "sohee"),
+    ("[\u3040-\u30ff]", "ono_anna"),
+    ("[\u4e00-\u9fff]", "vivian"),
+    ("", "ryan"),
+)
+
+
+def spoken(config, fields, text, chosen):
+    """The request for a line of text, with a voice where the model has to be told one."""
+    request = {"text": text, "options": chosen}
+    if config["family"] == "qwen3_tts" and "voice_id" in fields and not chosen.get("voice_id"):
+        chosen["voice_id"] = next(name for letters, name in QWEN3_SPEAKERS if re.search(letters, text))
+    if config["family"] in ("pocket_tts", "pocket_tts_small") and "voice_id" in fields:
+        # The engine reads this one before it prepares the session.
+        request["voice_id"] = chosen.pop("voice_id", fields["voice_id"]["default"])
+    return request
+
+
 def checked_options(values, fields):
     if not isinstance(values, dict):
         raise ValueError("audio.cpp options must be an object")
@@ -867,10 +898,7 @@ class Voice:
         elif started is not None:
             started(self.server)
         try:
-            fields = controls(self.params, False)
-            pocket = config["family"] in ("pocket_tts", "pocket_tts_small")
-            if pocket and config.get("voices"):
-                fields["voice_id"] = dict(type="enum", values=config["voices"], default=config["voices"][0])
+            fields = fields_of(config, self.params)
             # What one model knows and another does not is left out, not refused: a clip can
             # be made again with another model.
             chosen = checked_options({k: v for k, v in options.items() if k in fields}, fields)
@@ -884,9 +912,7 @@ class Voice:
                 chosen["prompt"] = text
             if config["family"] == "minimax_h3":
                 chosen.update(height=32, width=32, return_video=False)
-            request = {"text": text, "options": chosen}
-            if pocket and "voice_id" in fields:
-                request["voice_id"] = chosen.pop("voice_id", fields["voice_id"]["default"])
+            request = spoken(config, fields, text, chosen)
             (pcm,) = attempt(self.server, lambda: list(self.server.audio(request, False)))
         except BaseException:
             self.close()
@@ -926,7 +952,7 @@ class Pipeline(WholeSong):
 
     def __init__(self, args):
         self.name = args.audiocpp
-        config = recipe(args.models, self.name)
+        self.config = config = recipe(args.models, self.name)
         self.family = config["family"]
         self.kind = config.get("kind", "music")
         self.version = os.environ.get("ACEMUSIC_AUDIOCPP_VERSION", "external")
@@ -934,15 +960,7 @@ class Pipeline(WholeSong):
         self.server = Server(config)
         self.params = self.server.start()
         try:
-            self.fields = controls(self.params, self.streaming)
-            # Pocket TTS embeds different speakers in each language package.
-            if self.family in {"pocket_tts", "pocket_tts_small"} and config.get("voices"):
-                voices = config["voices"]
-                if not isinstance(voices, list) or not all(
-                    isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices
-                ):
-                    raise ValueError("Invalid Pocket TTS voice list")
-                self.fields["voice_id"] = dict(type="enum", values=voices, default=voices[0])
+            self.fields = fields_of(config, self.params, self.streaming)
         except Exception:
             self.server.close()
             raise
@@ -1025,11 +1043,7 @@ class Pipeline(WholeSong):
         if self.family in ("heartmula", "yue2"):
             fields["tags" if self.family == "heartmula" else "style"] = caption
             caption = lyrics
-        request = {"text": caption, "options": fields}
-        if self.family in {"pocket_tts", "pocket_tts_small"} and "voice_id" in self.fields:
-            # The generic task endpoint reads this before preparing the session.
-            request["voice_id"] = fields.pop("voice_id", self.fields["voice_id"]["default"])
-        return request
+        return spoken(self.config, self.fields, caption, fields)
 
     def render(self, session):
         options = session.options

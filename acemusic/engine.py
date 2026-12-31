@@ -366,14 +366,13 @@ class Executor:
                 self.info.update(
                     readiness="ready",
                     model=MODEL,
-                    lm_backend=None if self.step10 else self.pipeline.backend,
                     audio_backend="mlx" if mlx else "pytorch",
                     audio_device=self.pipeline.device,
                     # The web client uses mode="live" for a connected service.
                     streaming=bool(self.step_dit),
-                    staged=self.pipeline.staged,
                     dit_window_frames=None,
                 )
+                self.refresh_info()
                 return
             commands = (
                 json.loads(self.args.commands.read_text(encoding="utf-8"))
@@ -491,6 +490,11 @@ class Executor:
 
     def refresh_info(self):
         if self.whole_song:
+            # Where vLLM turns out not to run, PyTorch goes on in its place.
+            backend = None if self.step10 else self.pipeline.backend
+            self.info.update(lm_backend=backend, staged=self.pipeline.staged)
+            if backend not in (None, "mlx") and not (self.audiocpp or self.api_model):
+                self.info["lm_precision"] = f"{self.pipeline.bits}-bit"
             return
         lm = self.pipeline.workers.get("lm")
         audio = self.pipeline.workers.get("dit")
