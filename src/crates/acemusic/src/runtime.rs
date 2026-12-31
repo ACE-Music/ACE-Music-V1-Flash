@@ -398,7 +398,7 @@ pub fn preferred_python() -> Option<PathBuf> {
 }
 
 /// A profile selects packages, never weights. XL, Turbo and SFT use the
-/// same environment. Only the optional vLLM backend changes the package set.
+/// same environment, and so do vLLM and the Transformers it falls back to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
     /// Same installation as Flash on Apple silicon, with explicit package checks.
@@ -408,7 +408,6 @@ pub enum Profile {
     Yue2,
     Step10,
     Step15,
-    Step15Vllm,
 }
 
 /// Resolve directory aliases, but preserve the venv identity at the last symlink.
@@ -482,7 +481,6 @@ impl Profile {
             Self::Yue2 => "yue2",
             Self::Step10 => "step10",
             Self::Step15 => "step15",
-            Self::Step15Vllm => "step15-vllm",
         }
     }
 
@@ -537,17 +535,7 @@ impl Profile {
     }
 
     fn managed_at(self, root: &Path) -> Option<PathBuf> {
-        let own = ready_named(&self.base(root), self.revision_dir());
-        if self == Self::Step15 && own.is_none() {
-            // The vLLM profile also installs the full step15 extra. Reuse its
-            // interpreter for Transformers without changing the LM backend.
-            // Keep installs and repairs in the requested profile's own directory.
-            return ready_named(
-                &Self::Step15Vllm.base(root),
-                Self::Step15Vllm.revision_dir(),
-            );
-        }
-        own
+        ready_named(&self.base(root), self.revision_dir())
     }
 
     /// Only consider an explicitly selected interpreter or a verified installation.
@@ -566,13 +554,13 @@ impl Profile {
             .is_some_and(|python| self.has_packages(&python))
     }
 
+    /// What its models cannot run without.
     fn extras(self) -> &'static [&'static str] {
         match self {
             Self::Mlx => &["mlx"],
             Self::Yue2 => &["yue2"],
             Self::Step10 => &["step15", "step10"],
             Self::Step15 => &["step15"],
-            Self::Step15Vllm => &["step15", "vllm"],
             // Flash uses the platform defaults resolved during installation.
             Self::Flash => &[],
             Self::AudioCpp => &["audiocpp"],
@@ -706,7 +694,6 @@ impl Launch {
             }
         });
         let profile = match model {
-            crate::addons::STEP_MODEL if options["lm-backend"] == "vllm" => Profile::Step15Vllm,
             crate::addons::STEP_MODEL => Profile::Step15,
             "yue2" => Profile::Yue2,
             crate::addons::STEP10_MODEL => Profile::Step10,
@@ -719,28 +706,10 @@ impl Launch {
                     || options["lm-backend"].as_str().is_some_and(|v| v != "mlx")));
         let executor = if force_torch {
             profile
-        } else if profile == Profile::Step15
-            && options["lm-backend"].is_null()
-            && options["staged"].is_null()
-            && saved["mode"] != "off"
-            && env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0")
-            && Self::automatic_vllm()
-        {
-            Profile::Step15Vllm
         } else {
             profile.preferred()
         };
         Self { executor }
-    }
-
-    fn automatic_vllm() -> bool {
-        // Keep explicit device choices and low-memory staging independent of vLLM.
-        cfg!(target_os = "linux")
-            && crate::hardware::detect().gpu().is_some_and(|gpu| {
-                gpu.vendor == "nvidia"
-                    && gpu.free_bytes.unwrap_or(gpu.total_bytes) >= 24 * 1024_u64.pow(3)
-            })
-            && Profile::Step15Vllm.available()
     }
 
     pub fn prepare(&self, progress: impl FnMut(&str)) -> Result<()> {
@@ -1395,14 +1364,14 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         refuse_cuda_for_amd(env::consts::OS, vendor)?;
     }
     let rocm = profile != Profile::AudioCpp && rocm_setup(env::consts::OS, vendor);
-    if profile == Profile::Step15Vllm && cfg!(target_os = "macos") {
-        bail!("ACE-Step vLLM requires a supported GPU. Use Transformers on Apple silicon.");
+    let mut extras = profile.extras().to_vec();
+    match profile {
+        Profile::Flash => extras = platform,
+        // Their language models write in the same vLLM as Flash's. An environment somebody
+        // prepared without it still works: PyTorch then writes, more slowly.
+        Profile::Yue2 | Profile::Step15 if platform.contains(&"vllm") => extras.push("vllm"),
+        _ => {}
     }
-    let mut extras = if profile == Profile::Flash {
-        platform
-    } else {
-        profile.extras().to_vec()
-    };
     // Once the singing model has been installed, every environment the engine can run in
     // keeps its Mandarin reader.
     if singing_marker(&root).is_file() {
@@ -1637,7 +1606,6 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
         Profile::Yue2,
         Profile::Step10,
         Profile::Step15,
-        Profile::Step15Vllm,
     ] {
         let Some(python) = ready_named(&profile.base(&root), profile.revision_dir()) else {
             continue;
@@ -1982,7 +1950,7 @@ mod tests {
             ),
             (json!({"model":"ace-step-1.0"}), Profile::Step10.preferred()),
             (json!({"model":"yue2", "audio-device":"cpu"}), Profile::Yue2),
-            (json!({"lm-backend":"vllm"}), Profile::Step15Vllm),
+            (json!({"lm-backend":"vllm"}), Profile::Step15),
             (json!({"model":"flash"}), Profile::Flash),
             (json!({"commands":"custom"}), Profile::Flash),
             (json!({"model":"yue2"}), Profile::Yue2.preferred()),
@@ -2008,7 +1976,7 @@ mod tests {
     }
 
     #[test]
-    fn step15_reuses_only_a_verified_vllm_environment_and_prefers_its_own() {
+    fn a_model_uses_only_a_verified_environment_of_its_own() {
         let root = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let prepare = |profile: Profile, revision: &str| {
             let base = profile.base(&root);
@@ -2019,14 +1987,11 @@ mod tests {
             fs::write(directory.join("ready"), revision).unwrap();
             python
         };
-        prepare(Profile::Step15Vllm, "outdated");
+        prepare(Profile::Step15, "outdated");
         assert_eq!(Profile::Step15.managed_at(&root), None);
-        let vllm = prepare(Profile::Step15Vllm, REVISION);
-        assert_eq!(Profile::Step15.managed_at(&root).as_ref(), Some(&vllm));
-        assert_eq!(Profile::Yue2.managed_at(&root), None);
         let step = prepare(Profile::Step15, REVISION);
         assert_eq!(Profile::Step15.managed_at(&root), Some(step));
-        assert_eq!(Profile::Step15Vllm.managed_at(&root), Some(vllm));
+        assert_eq!(Profile::Yue2.managed_at(&root), None);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2039,13 +2004,13 @@ mod tests {
         // The longest packaged file sits 17 characters under that directory.
         let root = Path::new(r"C:\Users\ABCDEFGHIJKLMNOPQRST\AppData\Local\acemusic\runtime");
         assert_eq!(root.as_os_str().len(), LONGEST_ROOT);
-        let profile = Profile::Step15Vllm;
+        let profile = Profile::Step15;
         assert_eq!(Profile::Flash.base(root), root);
         assert_eq!(Profile::Flash.revision_dir(), REVISION);
         assert!(
             profile
                 .base(root)
-                .ends_with(Path::new("profiles").join("cuda").join("step15-vllm")),
+                .ends_with(Path::new("profiles").join("cuda").join("step15")),
             "{}",
             profile.base(root).display()
         );

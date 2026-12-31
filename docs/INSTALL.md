@@ -147,7 +147,7 @@ See the [command reference](../skills/acemusic/references/cli.md) and the [servi
 
 Apple silicon uses the same MLX environment for Flash, both ACE-Step versions and YuE2. Install the `mlx` extra from source. The model-specific Torch extras below apply to PyTorch installations. The original model files work directly. Switching backends needs no converted weights. SheetSage2 stays separate.
 
-On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM, and on Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On Linux with NVIDIA, ACE-Step 1.5 can automatically use an installed vLLM profile with at least 24 GiB of available GPU memory and no explicit device or staging override. Otherwise it uses Transformers. The built-in C++ backend is specific to Flash. [audio.cpp](AUDIOCPP.md) is a separate backend for compatible GGUF models. See the [model guide](MODELS.md) to choose by task.
+On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM, and on Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On NVIDIA cards the language models of ACE-Step 1.5 and YuE2 run in vLLM, which setup installs with them, and in Transformers where vLLM does not run. Their weights keep 16 bits, or use 8, where that lets them stay on the card beside the audio models. On smaller cards the two take turns, with 8 bits, or 4 where 8 do not fit. `--bits` chooses the width here too, and the files stay unchanged as well. The built-in C++ backend is specific to Flash. [audio.cpp](AUDIOCPP.md) is a separate backend for compatible GGUF models. See the [model guide](MODELS.md) to choose by task.
 
 All backends read one models directory: the saved setting, otherwise `models/` in a source checkout or `~/.local/share/acemusic/models/` in a package installation. `--models` overrides it. You can also set it from the page, under the directory settings.
 
@@ -158,7 +158,7 @@ acemusic download --sheetsage2
 acemusic setup --sheetsage2
 ```
 
-YuE2 renders the full song before playback. On a graphics card it needs 8 GB. Below 12 GB its two models take turns there, and the one that waits stays in your computer's memory; keep about 7 GB of that free. Choose melody and chords, melody only or direct generation without ABC. Include tempo, key and meter in the description.
+YuE2 renders the full song before playback. On a graphics card it needs 8 GB. Below 20 GB its two models take turns there, and the one that waits stays in your computer's memory; keep about 7 GB of that free. Choose melody and chords, melody only or direct generation without ABC. Include tempo, key and meter in the description.
 
 ```sh
 acemusic setup --model yue2
