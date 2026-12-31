@@ -36,6 +36,9 @@ pub struct Request {
     /// Language models that llama.cpp writes lyrics with.
     #[serde(default)]
     pub writers: Vec<String>,
+    /// The program that speaks with online language models.
+    #[serde(default)]
+    pub pi: bool,
     #[serde(default)]
     pub step10: bool,
     pub step_lm: Option<String>,
@@ -53,6 +56,7 @@ struct Wanted {
     packages: Vec<acemusic::audio_catalog::Selection>,
     pictures: Selection,
     writers: Vec<String>,
+    pi: bool,
     reuse_engine: bool,
 }
 
@@ -112,6 +116,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             packages,
             pictures,
             writers,
+            pi: request.pi,
             reuse_engine,
         });
     }
@@ -131,6 +136,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         packages,
         pictures,
         writers,
+        pi: request.pi,
         reuse_engine,
     })
 }
@@ -277,6 +283,14 @@ pub fn offer(request: &Request) -> Result<Value> {
         writer_bytes += model.size();
         remaining += model.remaining(&wanted.root);
     }
+    let mut pi_bytes = 0;
+    if wanted.pi {
+        pi_bytes = acemusic::pi::missing_bytes()?;
+        remaining += pi_bytes;
+        if pi_bytes > 0 {
+            missing.push("pi");
+        }
+    }
     let mut unknown_size = false;
     let previews = wanted
         .audio
@@ -309,7 +323,7 @@ pub fn offer(request: &Request) -> Result<Value> {
         "folders": missing,
         "unknown_size": unknown_size,
         "needs_install": configure || wanted.extra.needs_install(&wanted.root),
-        "bytes": audio_bytes + picture_bytes + writer_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
+        "bytes": audio_bytes + picture_bytes + writer_bytes + pi_bytes + wanted.extra.bytes() + wanted.files.iter().map(|file| file.size).sum::<u64>(),
         "remaining_bytes": remaining,
     }))
 }
@@ -426,6 +440,9 @@ impl Downloads {
                     }
                     if let Some(id) = acemusic::llama::preferred(&wanted.writers) {
                         acemusic::language::remember(acemusic::language::OWN, id)?;
+                    }
+                    if wanted.pi && acemusic::pi::missing_bytes()? > 0 {
+                        acemusic::pi::install(&downloads.cancel, &mut progress)?;
                     }
                     if wanted.audio.iter().any(|model| model.sings())
                         || wanted.packages.iter().any(|package| package.sings())
@@ -632,6 +649,32 @@ mod tests {
     }
 
     #[test]
+    fn pi_is_offered_only_when_it_was_chosen() {
+        let folder = tempfile::tempdir().unwrap();
+        let request = |more: Value| -> Request {
+            let mut request = json!({
+                "path": folder.path(), "source": "auto", "addons_only": true, "sheetsage2": false,
+            });
+            request
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            serde_json::from_value(request).unwrap()
+        };
+        assert_eq!(offer(&request(json!({}))).unwrap()["folders"], json!([]));
+        let Ok(size) = acemusic::pi::missing_bytes() else {
+            // There is none for this computer, and Setup says why.
+            assert!(offer(&request(json!({"pi": true}))).is_err());
+            return;
+        };
+        let offered = offer(&request(json!({"pi": true}))).unwrap();
+        let expected = if size > 0 { json!(["pi"]) } else { json!([]) };
+        assert_eq!(offered["folders"], expected);
+        assert_eq!(offered["remaining_bytes"], size);
+        assert_eq!(offered["needs_install"], false);
+    }
+
+    #[test]
     #[ignore = "requires a thin macOS bundle and an empty temporary HOME"]
     fn thin_bundle_installs_only_for_generation() {
         let home = PathBuf::from(std::env::var_os("ACEMUSIC_TRIAL_ROOT").unwrap());
@@ -729,6 +772,7 @@ mod tests {
             audiocpp: vec![],
             pictures: vec![],
             writers: vec![],
+            pi: false,
             step10: false,
             step_lm: None,
             step_dit: None,

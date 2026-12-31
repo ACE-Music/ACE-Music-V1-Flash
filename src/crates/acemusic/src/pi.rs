@@ -42,6 +42,7 @@ const FORGOTTEN: Duration = Duration::from_secs(24 * 60 * 60);
 #[derive(Deserialize)]
 struct Catalog {
     pin: String,
+    license: String,
     builds: BTreeMap<String, Archive>,
 }
 
@@ -134,6 +135,25 @@ pub fn card() -> Value {
         "supported": there || archive().is_ok(),
         "needs_system": build.filter(|_| !there).and_then(Archive::needs),
         "size": build.map_or(0, |archive| archive.size)})
+}
+
+/// What Setup offers, in the fields of the models beside the music.
+pub fn setup_card() -> Value {
+    let card = card();
+    json!({"pin": CATALOG.pin, "supported": card["supported"], "needs_system": card["needs_system"],
+    "models": {"pi": {
+        "family": "pi", "title": "pi", "variant": CATALOG.pin, "name": "pi",
+        "license": CATALOG.license, "page": "https://github.com/earendil-works/pi",
+        "recommended": true, "ranking": {}, "size": card["size"],
+    }}})
+}
+
+/// Bytes of the pinned release while it is missing and no other pi was named.
+pub fn missing_bytes() -> Result<u64> {
+    if own() || has_pinned(&root()) {
+        return Ok(0);
+    }
+    Ok(archive()?.size)
 }
 
 /// Bring the pinned release. The one before it stays: it may be answering somebody.
