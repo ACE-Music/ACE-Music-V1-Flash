@@ -14,6 +14,7 @@ mod launch;
 mod library;
 mod local_ai;
 mod logs;
+mod lyrics_video;
 mod pictures;
 mod profile;
 mod project_captions;
