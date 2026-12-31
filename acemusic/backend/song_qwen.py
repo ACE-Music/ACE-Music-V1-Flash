@@ -17,11 +17,13 @@ def own_weights(weights, model, bits=16, careful=0, device=None):
     pairs = {name: pair for name, pair in read(model, "pt").items() if WEIGHTS.fullmatch(name)}
     for name, weight in weights:
         if WEIGHTS.fullmatch(name):
-            weight = weight.to(device)
             pair = pairs.pop(name, None)
+            wanted = width(name, bits, careful)
+            if pair is not None or wanted != 16:
+                # Only what is worked on. A second embedding on the card would be 1 GiB.
+                weight = weight.to(device)
             if pair is not None:
                 weight = pair.torch_weight(name, weight)
-            wanted = width(name, bits, careful)
             if wanted == 16:
                 yield name, weight
                 continue

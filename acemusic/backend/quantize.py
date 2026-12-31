@@ -10,6 +10,8 @@ import re
 GROUP = 32
 # The clipping ranges that are tried for every group, as parts of its whole range.
 SHRINKS = tuple(1 - 0.02 * step for step in range(21))
+# How many weights are searched at once. The search needs about 24 bytes for each of them.
+PIECE = 2**22
 # The matrices that are packed. The embedding, the norms and the output head keep 16 bits.
 PACKED = re.compile(r"\.layers\.(\d+)\.(?:self_attn|mlp)\.\w+_proj\.weight$")
 
@@ -92,18 +94,27 @@ def configuration(bits, careful=0):
 
 
 def pack(weight, bits):
-    """The tensors that take the place of ``weight``, by the last part of their name."""
+    """The tensors that take the place of ``weight``, by the last part of their name.
+
+    A few rows at a time: a whole matrix would need several times its own memory on the card.
+    """
     from compressed_tensors.compressors.pack_quantized.helpers import pack_to_int32
     from compressed_tensors.quantization import QuantizationArgs
     import torch
 
-    weight = weight.float()
     args = QuantizationArgs(num_bits=bits, type="int", symmetric=bits == 8, strategy="group", group_size=GROUP)
-    scale, zero = search_qparams(weight, args, SHRINKS)
     limit = 2 ** (bits - 1)
-    codes = torch.round(weight.reshape(*scale.shape, GROUP) / scale[..., None] + zero[..., None])
-    codes = codes.clamp(-limit, limit - 1).to(torch.int8).reshape(weight.shape)
-    parts = dict(weight_packed=pack_to_int32(codes, bits), weight_scale=scale.to(torch.bfloat16))
+    packed, scales, zeros = [], [], []
+    for rows in weight.split(max(1, PIECE // weight.shape[1])):
+        rows = rows.float()
+        scale, zero = search_qparams(rows, args, SHRINKS)
+        codes = torch.round(rows.reshape(*scale.shape, GROUP) / scale[..., None] + zero[..., None])
+        codes = codes.clamp(-limit, limit - 1).to(torch.int8).reshape(rows.shape)
+        packed.append(pack_to_int32(codes, bits))
+        scales.append(scale.to(torch.bfloat16))
+        zeros.append(zero.to(torch.int8))
+    parts = dict(weight_packed=torch.cat(packed), weight_scale=torch.cat(scales))
     if bits == 4:
-        parts["weight_zero_point"] = pack_to_int32(zero.to(torch.int8), bits, packed_dim=0)
+        # The zero points are packed along the rows, so only when all of them are there.
+        parts["weight_zero_point"] = pack_to_int32(torch.cat(zeros), bits, packed_dim=0)
     return parts

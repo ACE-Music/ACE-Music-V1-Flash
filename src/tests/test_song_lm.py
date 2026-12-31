@@ -290,6 +290,10 @@ class OwnWeightsTest(unittest.TestCase):
         class Qwen3ForCausalLM:
             pass
 
+        class Weight(int):
+            def to(self, device):
+                return f"{self} on {device}"
+
         qwen3 = SimpleNamespace(Qwen3ForCausalLM=Qwen3ForCausalLM)
         with patch.dict(sys.modules, {"vllm.model_executor.models.qwen3": qwen3}):
             sys.modules.pop("acemusic.backend.song_qwen", None)
@@ -298,11 +302,11 @@ class OwnWeightsTest(unittest.TestCase):
         head, norm, acoustic = "lm_head.weight", "model.norm.weight", "model.layers.3.nar_mlp.up_proj.weight"
         pair = Mock(torch_weight=lambda name, weight: (name, weight))
         # The adapter also changes the acoustic model, which PyTorch takes care of.
-        plain = lambda value: Mock(to=lambda device: value)  # noqa: E731
-        weights = lambda *names: [(name, plain(i)) for i, name in enumerate(names, 1)]  # noqa: E731
+        weights = lambda *names: [(name, Weight(i)) for i, name in enumerate(names, 1)]  # noqa: E731
         with patch.object(song_qwen, "read", return_value={head: pair, acoustic: pair}) as read:
-            merged = list(song_qwen.own_weights(weights(norm, acoustic, head), "yue2"))
-            self.assertEqual(merged, [(norm, 1), (head, (head, 3))])
+            merged = list(song_qwen.own_weights(weights(norm, acoustic, head), "yue2", device="card"))
+            # Only what is worked on is on the card twice.
+            self.assertEqual(merged, [(norm, 1), (head, (head, "3 on card"))])
             read.assert_called_once_with("yue2", "pt")
             with self.assertRaisesRegex(ValueError, "no LoRA target lm_head.weight"):
                 list(song_qwen.own_weights(weights(norm), "yue2"))
@@ -311,13 +315,13 @@ class OwnWeightsTest(unittest.TestCase):
             patch.object(song_qwen, "read", return_value={}),
             patch.object(song_qwen, "pack", lambda weight, bits: {"weight_packed": (weight, bits)}),
         ):
-            packed = list(song_qwen.own_weights(weights(head, first, last), "ace-step-1.5", 4, 6))
+            packed = list(song_qwen.own_weights(weights(head, first, last), "ace-step-1.5", 4, 6, "card"))
         self.assertEqual(
             packed,
             [
                 (head, 1),
-                (first.replace("weight", "weight_packed"), (2, 8)),
-                (last.replace("weight", "weight_packed"), (3, 4)),
+                (first.replace("weight", "weight_packed"), ("2 on card", 8)),
+                (last.replace("weight", "weight_packed"), ("3 on card", 4)),
             ],
         )
 

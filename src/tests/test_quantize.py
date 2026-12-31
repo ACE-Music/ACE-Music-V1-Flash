@@ -2,6 +2,7 @@
 
 import importlib.util
 import unittest
+from unittest.mock import patch
 
 from acemusic.backend.quantize import configuration, packed_size, width
 
@@ -43,6 +44,23 @@ class PackTest(unittest.TestCase):
                 ]
             restored = (codes * parts["weight_scale"].float()[..., None]).view(16, 128)
             self.assertLess((restored - weight).norm() / weight.norm(), worst)
+
+    def test_a_matrix_in_pieces_gives_the_same_bytes(self):
+        import torch
+
+        from acemusic.backend import quantize
+
+        weight = torch.randn(50, 128, generator=torch.Generator().manual_seed(1)).to(torch.bfloat16)
+        for bits in (8, 4):
+            whole = quantize.pack(weight, bits)
+            # Seven rows at a time, with one left over, and a single row where a piece is smaller than that.
+            for piece in (7 * 128, 100):
+                with patch.object(quantize, "PIECE", piece):
+                    parts = quantize.pack(weight, bits)
+                self.assertEqual(list(parts), list(whole))
+                for name, value in whole.items():
+                    self.assertEqual(parts[name].dtype, value.dtype)
+                    self.assertTrue(torch.equal(parts[name], value), (bits, piece, name))
 
 
 if __name__ == "__main__":
