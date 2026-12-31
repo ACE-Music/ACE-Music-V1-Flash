@@ -129,6 +129,18 @@ const ALIGNER: (&str, &str) = (
     "aligner/qwen3-forced-aligner-0.6b-q8_0.gguf",
 );
 
+/// YuE2's decoder. audio.cpp lists it as a package of its own; without it the language model
+/// loads and no song can be heard.
+const YUE2_DECODER: (&str, &str) = ("yue2-vae-f16.gguf", "yue2-vae-f16.gguf");
+
+/// The file a package cannot work without and its own list leaves out: it is installed with it.
+fn companion(id: &str) -> Option<(&'static str, &'static str)> {
+    if ALIGNED_ASR.contains(&id) {
+        return Some(ALIGNER);
+    }
+    id.starts_with("yue2_main_").then_some(YUE2_DECODER)
+}
+
 fn tasks(spec: &Value, id: &str) -> Vec<&'static str> {
     // Upstream also tags talking portraits as SFX. Those produce video.
     if matches!(
@@ -243,8 +255,9 @@ fn add_package(
     if files.is_empty() {
         return None;
     }
-    if ALIGNED_ASR.contains(&id) {
-        files.push((ALIGNER.0.into(), ALIGNER.1.into()));
+    let extra = companion(id);
+    if let Some((remote, local)) = extra {
+        files.push((remote.into(), local.into()));
     }
     let metadata = indexed(repository, revision, &files);
     let revision = metadata.as_ref().map_or(revision, |(pinned, _)| *pinned);
@@ -254,7 +267,9 @@ fn add_package(
     let root = Path::new("packages").join(target);
     let gguf: Vec<_> = files
         .iter()
-        .filter(|(_, name)| name.ends_with(".gguf") && name != ALIGNER.1)
+        .filter(|(_, name)| {
+            name.ends_with(".gguf") && extra.is_none_or(|(_, local)| name != local)
+        })
         .collect();
     let entry = if family == "minimax_h3" {
         gguf.iter()
@@ -737,6 +752,23 @@ mod tests {
         p["files"] = json!(["model.gguf"]);
         add_package(&mut items, &spec, &p, "metal").unwrap();
         assert!(items["cpp-tts-french"].recipe.is_none());
+    }
+
+    #[test]
+    fn yue2_brings_its_decoder() {
+        let spec = json!({"family":"yue2","tasks":["music"],
+            "package_defaults":{"download":{"repo":"org/yue2","kind":"huggingface_snapshot"}}});
+        let mut items = BTreeMap::new();
+        for (id, folder) in [("yue2_main_q8_0", "YuE2"), ("yue2_rs_ftw_4_6b_q8_0", "YuE2/rs")] {
+            let p = json!({"id":id,"files":["model.gguf"],"target_directory":folder,"format":"gguf"});
+            add_package(&mut items, &spec, &p, "cuda").unwrap();
+        }
+        let item = &items["cpp-music-yue2_main_q8_0"];
+        assert_eq!(item.files[1].1, "yue2-vae-f16.gguf");
+        let path = item.recipe.as_ref().unwrap()["path"].as_str().unwrap();
+        assert!(path.ends_with("model.gguf"));
+        // The RS-FTW files hold their decoder.
+        assert_eq!(items["cpp-music-yue2_rs_ftw_4_6b_q8_0"].files.len(), 1);
     }
 
     #[test]
