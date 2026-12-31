@@ -470,7 +470,7 @@ vLLM checks at startup that the share of GPU memory set by `--gpu-memory-utiliza
 
 ## The language models of ACE-Step 1.5 and YuE2
 
-Both run on one layer, `song_lm.py`, in the same vLLM as Flash. A model only says what it is made of and how it samples. The layer chooses the width of the weights and the share of the card, takes turns with the audio models where the card cannot hold both, and lets PyTorch write where vLLM does not run. Flash has its own worker with its draft model, and shares the quantization, the choice of the number format and the vLLM plugin.
+Both run in Flash's language-model worker: a process of its own with vLLM, started, asked, cancelled and restarted in the same way. `pytorch/lm.py` holds the engine for all of them (`VllmEngine`), and `pytorch/lm_song.py` is the worker of these two. Flash adds its looped network, its draft model and its stages; these two are plain Qwen3 models that answer one prompt at a time. `song_lm.py` chooses the width of the weights and the share of the card from the size of the model, because the fixed numbers of Flash's table are too small for them, takes turns with the audio models where the card cannot hold both, and lets PyTorch write where vLLM does not run.
 
 The INT8 and INT4 weights are made with the function that `src/tools/quantize_lm.py` uses for Flash, while the released weights are loaded; Flash's come as files. Applied to Flash's own weights it gives the released INT8 file byte for byte. For INT4 the same holds on the processor, checked on nine matrices; on the GPU fewer than 1% of the bytes differ by rounding.
 

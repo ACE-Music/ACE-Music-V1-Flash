@@ -150,6 +150,7 @@ class StepPipeline(WholeSong):
                 self.path,
                 args.lm_device or self.device,
                 audio=step15.audio_bytes(self.root, self.dit, self.vae),
+                logs=args.out / "logs",
                 runtime=args.lm_backend,
                 bits=args.bits,
                 leaves=self.staged,

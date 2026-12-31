@@ -1,4 +1,4 @@
-"""The shared language-model layer of YuE2 and ACE-Step 1.5, without vLLM, weights or a GPU."""
+"""Where YuE2 and ACE-Step 1.5 write their tokens, and with how much memory, without vLLM, weights or a GPU."""
 
 import json
 from pathlib import Path
@@ -8,10 +8,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-import numpy as np
-
 from acemusic.backend import song_lm
-from acemusic.backend.song_lm import GIB, Checkpoint, Sampling, SongLM, follow
+from acemusic.backend import song_checkpoint
+from acemusic.backend.song_checkpoint import GIB, Checkpoint
+from acemusic.backend.song_lm import SongLM
+from acemusic.backend.song_worker import Sampling, SongWorker
 
 CONFIG = dict(
     hidden_size=2048,
@@ -61,15 +62,15 @@ class SongLMTest(unittest.TestCase):
         modules.start()
         self.addCleanup(modules.stop)
         with patch.object(song_lm.importlib.util, "find_spec", return_value=installed or None):
-            return SongLM(checkpoint or self.checkpoint(), "cuda", **options)
+            return SongLM(checkpoint or self.checkpoint(), "cuda", logs=self.path / "logs", **options)
 
     def test_a_checkpoint_counts_its_own_weights_and_describes_them_to_vllm(self):
         checkpoint = self.checkpoint()
         self.assertEqual(checkpoint.size(), 2 * GIB)
-        self.assertEqual(song_lm.weight_bytes(self.path.glob("*.safetensors")), 3 * GIB)
+        self.assertEqual(song_checkpoint.weight_bytes(self.path.glob("*.safetensors")), 3 * GIB)
         self.assertEqual(checkpoint.token(), 28 * 2 * 8 * 128 * 2)
         config = checkpoint.described()
-        self.assertEqual(config["architectures"], [song_lm.ARCHITECTURE])
+        self.assertEqual(config["architectures"], [song_checkpoint.ARCHITECTURE])
         self.assertEqual((config["ace_model"], config["vocab_size"]), ("yue2", 184704))
         self.assertNotIn("quantization_config", config)
         self.assertEqual(checkpoint.described(8)["quantization_config"]["format"], "pack-quantized")
@@ -128,58 +129,103 @@ class SongLMTest(unittest.TestCase):
         language = self.language(cache=9_000 * token, share=0.5)
         self.assertEqual(language.plan(20 * GIB, 24 * GIB), (8704, 9_000 * token, 0.5))
 
-    def started(self, language, engines, sleeps=True):
-        """``start`` without vLLM: takes the next of ``engines``, or raises it."""
+    def started(self, language, workers, sleeps=True):
+        """Lets ``start`` take the next of ``workers`` for a process of its own, or raise it."""
+        self.torch.cuda.mem_get_info.return_value = (20 * GIB, 24 * GIB)
+        self.commands = []
 
-        def start():
-            engine = engines.pop(0)
-            if isinstance(engine, Exception):
-                raise engine
-            language.engine, language.context, language.sleeps = engine, 8192, sleeps and language.leaves
+        def worker(command, logfile):
+            self.commands.append(command)
+            taken = workers.pop(0)
+            if isinstance(taken, Exception):
+                # The process has started and ends with this.
+                return Mock(start=Mock(side_effect=taken))
+            return taken
 
-        language.start = Mock(side_effect=start)
+        for change in (
+            patch.object(song_lm, "SongWorker", side_effect=worker),
+            patch.object(SongLM, "can_sleep", return_value=sleeps),
+            patch.dict(sys.modules, torch=self.torch),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def worker(self, **values):
+        """A process that runs, with weights that are where ``sleep`` left them."""
+        worker = Mock(spec=SongWorker, running=True, asleep=False)
+
+        def sleep(asleep):
+            worker.asleep = asleep
+
+        worker.sleep.side_effect = sleep
+        worker.write.return_value = [1, 2]
+        worker.configure_mock(**values)
+        return worker
 
     def test_a_sleeping_engine_wakes_and_one_that_cannot_sleep_starts_again(self):
-        language, engine = self.language(leaves=True), Mock()
-        self.started(language, [engine])
+        language, worker = self.language(leaves=True), self.worker()
+        self.started(language, [worker])
         self.assertTrue(language.away)
         self.assertTrue(language.wake())
         self.assertFalse(language.away)
+        self.assertIn("--sleeps", self.commands[0])
         language.rest()
         language.rest()
-        engine.sleep.assert_called_once_with(level=1)
         self.assertTrue(language.away)
         self.assertTrue(language.wake())
-        engine.wake_up.assert_called_once_with()
-        language.start.assert_called_once()
+        self.assertFalse(language.away)
+        self.assertEqual([call.args[0] for call in worker.sleep.call_args_list], [True, True, False])
+        self.assertEqual(len(self.commands), 1)
 
-        engines = [Mock(), Mock()]
+        workers = [self.worker(), self.worker()]
         language = self.language(leaves=True)
-        self.started(language, list(engines), sleeps=False)
+        self.started(language, list(workers), sleeps=False)
         language.wake()
+        self.assertNotIn("--sleeps", self.commands[0])
         language.rest()
-        engines[0].engine_core.shutdown.assert_called_once_with()
+        workers[0].close.assert_called_once_with()
+        workers[0].sleep.assert_not_called()
         language.wake()
-        self.assertIs(language.engine, engines[1])
+        self.assertIs(language.worker, workers[1])
 
     def test_an_engine_beside_the_audio_models_stays(self):
-        language, engine = self.language(), Mock()
-        self.started(language, [engine])
+        language, worker = self.language(), self.worker()
+        self.started(language, [worker])
         language.load()
         language.rest()
-        engine.sleep.assert_not_called()
-        self.assertIs(language.engine, engine)
+        worker.sleep.assert_not_called()
+        worker.close.assert_not_called()
+        self.assertNotIn("--sleeps", self.commands[0])
+        self.assertIs(language.worker, worker)
 
-    def test_an_engine_that_cannot_wake_up_is_replaced_by_a_smaller_one(self):
-        language, first, second = self.language(leaves=True), Mock(), Mock()
-        first.wake_up.side_effect = RuntimeError("out of memory")
-        self.started(language, [first, second])
+    def test_an_engine_that_does_not_start_with_its_sleep_mode_starts_without_it(self):
+        language, worker, second = self.language(leaves=True), self.worker(), self.worker()
+        self.started(language, [RuntimeError("no sleep mode"), worker, second])
+        self.assertTrue(language.wake())
+        self.assertIs(language.worker, worker)
+        language.rest()
+        worker.close.assert_called_once_with()
+        self.assertTrue(language.wake())
+        self.assertIs(language.worker, second)
+        # Tried once, not before every song.
+        self.assertEqual(["--sleeps" in command for command in self.commands], [True, False, False])
+
+    def test_an_engine_that_cannot_wake_up_or_sleep_is_replaced(self):
+        language, first, second = self.language(leaves=True), self.worker(), self.worker()
+        self.started(language, [first, second, self.worker()])
         language.wake()
         language.rest()
+        first.sleep.side_effect = RuntimeError("out of memory")
         self.assertTrue(language.wake())
-        first.engine_core.shutdown.assert_called_once_with()
-        self.assertIs(language.engine, second)
+        first.close.assert_called_once_with()
+        self.assertIs(language.worker, second)
         self.assertEqual(language.backend, "vllm")
+        # The audio needs the card, so an engine that cannot leave it ends.
+        second.sleep.side_effect = RuntimeError("not enough memory")
+        language.rest()
+        second.close.assert_called_once_with()
+        self.assertTrue(language.away)
+        self.assertTrue(language.wake())
 
     def test_pytorch_takes_over_when_vllm_does_not_start(self):
         language = self.language()
@@ -189,7 +235,7 @@ class SongLMTest(unittest.TestCase):
         self.assertIs(language.model, language.checkpoint.pytorch.return_value)
         self.assertIsNone(language.write([1], Sampling(range(5), 10, 1)))
         # It is not tried again for every song.
-        language.start.assert_called_once()
+        self.assertEqual(len(self.commands), 1)
         # Somebody who asked for vLLM hears that it does not run.
         language = self.language(runtime="vllm")
         self.started(language, [RuntimeError("no kernel for this card")])
@@ -197,93 +243,46 @@ class SongLMTest(unittest.TestCase):
             language.load()
 
     def test_a_song_that_does_not_fit_into_the_context_is_left_to_pytorch(self):
-        language, engine = self.language(leaves=True), Mock()
-        self.started(language, [engine])
-        self.assertIsNone(language.write([1] * 200, Sampling(range(5), 8000, 1)))
+        language, worker = self.language(leaves=True), self.worker()
+        self.started(language, [worker])
+        self.assertIsNone(language.write([1] * 200, Sampling(range(5), 16384, 1)))
         # The card is free for PyTorch, and the next song is vLLM's again.
-        engine.sleep.assert_called_once_with(level=1)
+        worker.write.assert_not_called()
+        self.assertTrue(worker.asleep)
         self.assertEqual(language.backend, "vllm")
+        self.assertEqual(language.write([1] * 200, Sampling(range(5), 8000, 1)), [1, 2])
 
     def test_a_dead_engine_is_not_asked_again(self):
-        EngineDeadError = type("EngineDeadError", (Exception,), {})
-        for error, kept in ((EngineDeadError(), False), (InterruptedError(), True)):
-            language, engine = self.language(), Mock()
-            self.started(language, [engine])
-            with (
-                patch.object(song_lm, "follow", side_effect=error),
-                patch.object(Sampling, "vllm"),
-                self.assertRaises(type(error)),
-            ):
+        for error, kept in ((RuntimeError("The language model engine stopped"), False), (InterruptedError(), True)):
+            language, worker, second = self.language(), self.worker(), self.worker()
+            self.started(language, [worker, second])
+
+            def write(*args, worker=worker, error=error, kept=kept):
+                worker.running = kept
+                raise error
+
+            worker.write.side_effect = write
+            with self.assertRaises(type(error)):
                 language.write([1], Sampling(range(5), 10, 1))
-            self.assertEqual(language.engine is engine, kept)
+            self.assertEqual(language.worker is worker, kept)
+        # One that ended between two songs is replaced before the next one.
+        worker.running = False
+        self.assertEqual(language.write([1], Sampling(range(5), 10, 1)), [1, 2])
+        worker.close.assert_called_once_with()
+        self.assertIs(language.worker, second)
 
-    def test_sampling_names_the_tokens_the_end_and_the_penalty(self):
-        vllm = SimpleNamespace(SamplingParams=dict)
-        with patch.dict(sys.modules, vllm=vllm):
-            asked = Sampling(range(3, 7), 20, 5, end=9, min_tokens=2, top_k=40, penalty=1.2, window=50).vllm()
-            plain = Sampling(range(3, 7), 20, 5, window=50).vllm()
-        self.assertEqual((asked["stop_token_ids"], asked["min_tokens"], asked["top_k"]), ([9], 2, 40))
-        self.assertEqual(asked["extra_args"], {"ace_allowed": [3, 7, 9], "ace_window": 50, "ace_penalty": 1.2})
-        # Without a penalty nothing has to look back.
-        self.assertEqual((plain["stop_token_ids"], plain["top_k"]), (None, -1))
-        self.assertEqual(plain["extra_args"], {"ace_allowed": [3, 7, None], "ace_window": 0, "ace_penalty": 1.0})
+    def test_a_service_that_ends_during_a_song_gives_the_reason_of_the_song(self):
+        language, worker = self.language(), self.worker()
 
+        def write(*_):
+            language.close()
+            worker.running = False
+            raise RuntimeError("model worker exited")
 
-class FollowTest(unittest.TestCase):
-    def engine(self, outputs):
-        engine, outputs = Mock(), iter(outputs)
-
-        def step():
-            request_id = engine.add_request.call_args.args[0]
-            other = SimpleNamespace(request_id="somebody else", outputs=[SimpleNamespace(token_ids=[1])])
-            answer = SimpleNamespace(token_ids=next(outputs))
-            return [other, SimpleNamespace(request_id=request_id, outputs=[answer])]
-
-        engine.step.side_effect = step
-        engine.has_unfinished_requests.return_value = True
-        return engine
-
-    def test_every_new_token_is_handed_on_once(self):
-        engine, seen = self.engine([[101], [101], [101, 102, 100]]), []
-        engine.has_unfinished_requests.side_effect = [True, True, True, False, False]
-        self.assertEqual(follow(engine, {"prompt_token_ids": [42]}, "params", seen.append), [101, 102, 100])
-        self.assertEqual(seen, [[101], [102, 100]])
-        self.assertEqual(engine.add_request.call_args.args[1:], ({"prompt_token_ids": [42]}, "params"))
-        engine.abort_request.assert_not_called()
-
-    def test_a_rewritten_prefix_and_a_cancelled_song_end_the_request(self):
-        engine = self.engine([[100], [101, 102]])
-        with self.assertRaisesRegex(ValueError, "prefix"):
-            follow(engine, {}, Mock())
-        engine.abort_request.assert_called_once_with([engine.add_request.call_args.args[0]])
-        engine = self.engine([])
-        with self.assertRaises(InterruptedError):
-            follow(engine, {}, Mock(), cancelled=lambda: True)
-        engine.step.assert_not_called()
-        engine.abort_request.assert_called_once_with([engine.add_request.call_args.args[0]])
-
-
-class AllowedTokensTest(unittest.TestCase):
-    def test_only_the_named_tokens_are_left_and_nothing_stays_for_the_next_request(self):
-        interface = "vllm.v1.worker.gpu.sample.logits_processor.interface"
-        with patch.dict(sys.modules, {interface: SimpleNamespace(LogitsProcessor=object)}):
-            sys.modules.pop("acemusic.backend.song_vocab", None)
-            from acemusic.backend.song_vocab import AllowedTokens
-        self.addCleanup(sys.modules.pop, "acemusic.backend.song_vocab", None)
-
-        class Scores(np.ndarray):
-            clone = np.ndarray.copy
-
-        def left(allowed):
-            asked = processor.add_request(0, SimpleNamespace(extra_args=allowed and {"ace_allowed": allowed}))
-            self.assertEqual(asked, allowed is not None)
-            return np.flatnonzero(np.isfinite(processor.apply(np.zeros((1, 12)).view(Scores), None)[0])).tolist()
-
-        processor = AllowedTokens()
-        self.assertEqual(left([3, 7, None]), [3, 4, 5, 6])
-        self.assertEqual(left([3, 7, 9]), [3, 4, 5, 6, 9])
-        self.assertEqual(left([3, 7, 1]), [1, 3, 4, 5, 6])
-        self.assertEqual(left(None), list(range(12)))
+        worker.write.side_effect = write
+        self.started(language, [worker])
+        with self.assertRaisesRegex(RuntimeError, "model worker exited"):
+            language.write([1], Sampling(range(5), 10, 1))
 
 
 class OwnWeightsTest(unittest.TestCase):

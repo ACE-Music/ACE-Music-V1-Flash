@@ -5,7 +5,7 @@ from vllm.model_executor.models.qwen3 import Qwen3ForCausalLM
 from .fp16 import fit
 from .pytorch.nvrtc import expose_nvrtc_builtins
 from .quantize import pack, width
-from .song_lm import WEIGHTS
+from .song_checkpoint import WEIGHTS
 from ..lora import read
 
 

@@ -18,7 +18,7 @@ class Yue2BackendTests(unittest.TestCase):
         torch.backends.cuda.is_flash_attention_available.return_value = flash
         modules = {"torch": torch, "yue2.protocol": SimpleNamespace(GenerationConfig=Mock())}
         given = dict(lm_backend=None, bits=None, kv_cache_memory_bytes=None, gpu_memory_utilization=None)
-        args = SimpleNamespace(models=Path("models"), audio_device=device, **{**given, **args})
+        args = SimpleNamespace(models=Path("models"), out=Path("out"), audio_device=device, **{**given, **args})
         self.package = Mock()
         with (
             patch.dict(sys.modules, modules),

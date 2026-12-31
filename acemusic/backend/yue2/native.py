@@ -7,7 +7,9 @@ import numpy as np
 
 from . import TAIL, load_yue2
 from ..fp16 import number_format
-from ..song_lm import GIB, Checkpoint, Sampling, SongLM, weight_bytes
+from ..song_checkpoint import GIB, Checkpoint, weight_bytes
+from ..song_lm import SongLM
+from ..song_worker import Sampling
 from ..whole_song import WholeSong, assignment, audio_options
 from ...host.logging_setup import get_logger
 from ...lora import merge_torch
@@ -269,6 +271,7 @@ class NativePipeline(WholeSong):
         self.language = SongLM(
             checkpoint(root),
             device,
+            logs=args.out / "logs",
             runtime=args.lm_backend,
             bits=args.bits,
             cache=args.kv_cache_memory_bytes,

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ...timeline import SAMPLE_RATE, SAMPLES_PER_FRAME
 from ..fp16 import fit, number_format
-from ..song_lm import GIB, weight_bytes
+from ..song_checkpoint import GIB, weight_bytes
 from .cover import initial_state, schedule
 from .lm import CODEBOOK, RATE, validate
 

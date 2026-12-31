@@ -10,7 +10,9 @@ import yaml
 
 from ...lm.contract import cot_retry_seed, usable_caption
 from ..fp16 import fit, number_format
-from ..song_lm import Checkpoint, Sampling, SongLM
+from ..song_checkpoint import Checkpoint
+from ..song_lm import SongLM
+from ..song_worker import Sampling
 
 
 FORMAT = "ace-step-1.5-5hz-v1"

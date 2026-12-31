@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 
-from ..song_lm import ARCHITECTURE as SONG_ARCHITECTURE
+from ..song_checkpoint import ARCHITECTURE as SONG_ARCHITECTURE
 
 PACKAGE = __package__
 AMD_ARCHITECTURE = "AceAmdFlashLoop"
