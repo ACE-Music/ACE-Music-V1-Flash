@@ -25,8 +25,9 @@ pub struct Music {
     pub profile: Profile,
     /// What the user chooses of it, in the order the model program is told.
     pub choices: &'static [Choice],
-    /// The argument that selects it in the model program, where no choice does.
-    flag: Option<&'static str>,
+    /// What selects it in the model program where no choice does, and says whether it is there in
+    /// the list of what is installed.
+    pub flag: Option<&'static str>,
     /// What is said to launch options of the models that run in Python, which this one does not
     /// have. A saved choice of it gives way to `--backend`.
     pub alone: Option<&'static str>,
@@ -280,7 +281,7 @@ pub static YUE2: Music = Music {
     },
     profile: Profile::Yue2,
     choices: &[],
-    flag: Some("--yue2"),
+    flag: Some("yue2"),
     alone: None,
     loras: ONE_LORA,
     without: &[],
@@ -317,7 +318,7 @@ pub static STEP10: Music = Music {
     },
     profile: Profile::Step10,
     choices: &[],
-    flag: Some("--step10"),
+    flag: Some("step10"),
     alone: None,
     loras: ONE_LORA,
     without: &[],
@@ -558,7 +559,8 @@ impl Music {
 
     /// What the model program is told to load.
     pub fn arguments(&self, launch: &Value) -> Vec<String> {
-        let mut arguments: Vec<String> = self.flag.map(String::from).into_iter().collect();
+        let flag = self.flag.map(|name| format!("--{name}"));
+        let mut arguments: Vec<String> = flag.into_iter().collect();
         for choice in self.choices.iter().filter(|choice| !choice.engine) {
             arguments.extend([format!("--{}", choice.option()), choice.of(launch).into()]);
         }

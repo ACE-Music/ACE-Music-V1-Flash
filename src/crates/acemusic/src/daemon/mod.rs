@@ -1041,8 +1041,8 @@ fn serve_once(
     )?;
     let model = music::asked(&launch_options, &saved["launch"]);
     // What was saved beside a model of audio.cpp is not taken for one that Setup brings.
-    let aside = matches!(model.source, Source::Parts { .. })
-        && matches!(music::of(&saved["launch"]).source, Source::AudioCpp);
+    let in_parts = matches!(model.source, Source::Parts { .. });
+    let aside = in_parts && matches!(music::of(&saved["launch"]).source, Source::AudioCpp);
     let kept = if aside {
         &Value::Null
     } else {
@@ -1091,7 +1091,7 @@ fn serve_once(
     }
     let runtime = acemusic::runtime::Launch::resolve(&launch_options, &saved["launch"]);
     let mlx = runtime.executor == acemusic::runtime::Profile::Mlx;
-    if selection.any()
+    if in_parts
         && !mlx
         && (launch_options["backend"] == "mlx" || launch_options["lm-backend"] == "mlx")
     {
@@ -1111,7 +1111,7 @@ fn serve_once(
         _ if cfg!(target_os = "macos") => &["transformers"],
         _ => &["vllm", "transformers"],
     };
-    if selection.any()
+    if in_parts
         && ([
             "target",
             "drafter",
@@ -1182,7 +1182,7 @@ fn serve_once(
     let auto_mlx = mlx
         && chosen.report["mode"] == "auto"
         && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0");
-    if selection.any() {
+    if in_parts {
         // Drop Flash-only precision, drafter, runtime and MLX arguments.
         chosen.arguments = model.arguments(&launch);
         chosen.environment.clear();
