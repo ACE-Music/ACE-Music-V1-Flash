@@ -447,7 +447,7 @@ impl Downloads {
                     if wanted.audio.iter().any(|model| model.sings())
                         || wanted.packages.iter().any(|package| package.sings())
                     {
-                        acemusic::runtime::add_singing(|line| {
+                        acemusic::runtime::add_singing(&downloads.cancel, |line| {
                             downloads.status.lock().unwrap().installing = Some(line.to_owned());
                         })?;
                     }

@@ -91,6 +91,28 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipe.normalize(dict(request, audiocpp_options={"voice_id": "../alba"}))
 
+    def test_omnivoice_is_given_the_words_it_knows(self):
+        # Issue 378: everything else was refused by the engine, after the model was loaded.
+        params = {"instruct": {"type": "string"}}
+        pipe = self.pipeline("omnivoice", params, kind="tts")
+        groups = pipe.fields["instruct"]["words"]
+        self.assertEqual(list(groups), ["voice", "age", "pitch", "delivery", "accent"])
+
+        def tone(text):
+            return pipe.normalize(dict(caption="Hello", audiocpp_options={"instruct": text}))["options"]["audiocpp_options"]["instruct"]
+
+        self.assertEqual(tone("Female, young adult，whisper"), "female, young adult, whisper")
+        # It knows the same words in Chinese.
+        self.assertEqual(tone("女，低音调, 四川话"), "female, low pitch, 四川话")
+        self.assertEqual(tone(""), "")
+        for text in ("heavy industrial metal, male", "male, female", "british accent, 四川话"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "at most one of each group: female, male; child"):
+                tone(text)
+        # Another model is told anything.
+        free = self.pipeline("qwen3_tts", params, kind="tts")
+        self.assertNotIn("words", free.fields["instruct"])
+        self.assertEqual(cpp.checked_options({"instruct": "like a pirate"}, free.fields), {"instruct": "like a pirate"})
+
     def test_qwen3_is_told_a_speaker_of_the_language_when_none_is_chosen(self):
         params = {"voice_id": {"type": "enum", "values": ["ono_anna", "ryan", "sohee", "vivian"]}}
         pipe = self.pipeline("qwen3_tts", params, kind="tts")

@@ -338,8 +338,12 @@ pub fn decide(
             // Nano-vLLM packs MODELS/lm at load time. Only pass an explicit choice:
             // otherwise a pre-packed checkpoint determines its own width.
             let wanted = flags.precision.or_else(|| {
-                if mode == "manual" && environment("ACEMUSIC_NANOVLLM_BITS").is_none() {
-                    saved["precision"].as_str().and_then(Precision::parse)
+                if mode == "manual"
+                    && saved["precision"].is_string()
+                    && environment("ACEMUSIC_NANOVLLM_BITS").is_none()
+                {
+                    // Lowered already when the models did not start with the saved one.
+                    chosen["precision"].as_str().and_then(Precision::parse)
                 } else {
                     None
                 }
@@ -1368,6 +1372,20 @@ mod tests {
             assert_eq!(argument(&manual, "--target"), None);
             assert_eq!(manual.report["applied"]["precision"], precision);
         }
+        // One that did not start is followed by a lighter one.
+        let lighter = Flags {
+            smaller: super::super::fallback::Smaller {
+                precision: true,
+                ..Default::default()
+            },
+            ..Flags::default()
+        };
+        std::fs::create_dir(root.join("lm-int4")).unwrap();
+        std::fs::write(root.join("lm-int4/config.json"), "{}").unwrap();
+        let saved = json!({"mode":"manual", "precision":"bf16"});
+        let lowered = launch(&lighter, saved, None);
+        assert_eq!(argument(&lowered, "--bits"), Some("4"));
+        assert_eq!(lowered.report["applied"]["precision"], "int4");
         let saved = json!({"mode":"manual", "precision":"int8"});
         let cli = Flags {
             precision: Some(Precision::Bf16),

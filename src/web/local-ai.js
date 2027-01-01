@@ -3,6 +3,7 @@
 // model writes for the song form is in song-words.js.
 import {language, serverText, t} from "/i18n.js";
 import {size} from "/pictures.js";
+import {steady} from "/steady.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((one) => one !== null && one !== undefined)); return node; };
@@ -117,7 +118,7 @@ export class LocalAi {
     }
     if (pull?.running && this.progress) this.progress.textContent = new Intl.NumberFormat(language, {style: "percent"}).format(pull.total ? pull.done / pull.total : 0);
     clearTimeout(this.again);
-    if (pull?.running || this.models.starting) this.again = setTimeout(() => this.refresh().catch(() => {}), 1000);
+    if (pull?.running || this.models.starting) this.again = setTimeout(() => steady(() => this.refresh()).catch(() => {}), 1000);
     for (const listener of this.listeners) listener();
   }
 

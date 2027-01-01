@@ -254,9 +254,14 @@ class NativeService(unittest.TestCase):
         steps = [(one["name"], one["state"]) for one in said["messages"] if one["role"] == "step"]
         self.assertEqual(steps, [("edit_project", "done"), ("edit_project", "failed")])
         self.assertEqual(said["messages"][-1]["text"], "The title is there.")
-        # What went wrong is told to the model, and it never sees a field of another project or of money.
+        # What went wrong is told to the model, and it never sees a field of another project, of money
+        # or of the place of a file. A folder of models is the one the user wrote.
         self.assertIn("change has no 'length'", json.dumps(asked[-1]["messages"]))
-        fields = [set(tool["function"]["parameters"]["properties"]) for tool in asked[-1]["tools"]]
+        fields = [
+            set(tool["function"]["parameters"]["properties"])
+            for tool in asked[-1]["tools"]
+            if tool["function"]["name"] != "use_model_folder"
+        ]
         self.assertFalse(set().union(*fields) & {"project", "paid", "folder"})
         clips = self.call(f"/api/projects/{project}")["project"]["clips"]
         self.assertEqual([clip["source"].get("text") for clip in clips], ["Hello"])

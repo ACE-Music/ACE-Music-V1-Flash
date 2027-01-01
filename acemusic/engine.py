@@ -752,14 +752,32 @@ class Executor:
                 raise ValueError("Models are not ready")
             log.info("starting an assignment of {} song(s)", len(data["jobs"]))
             self.rest_voice()
-            sessions = [self.computation(spec) for spec in data["jobs"]]
-            for session, spec in zip(sessions, data["jobs"]):
+            sessions, unreadable = [], []
+            for spec in data["jobs"]:
+                session = self.computation(dict(spec, checkpoint=None))
+                try:
+                    if spec.get("checkpoint"):
+                        session.load(spec["checkpoint"])
+                except Exception as error:
+                    unreadable.append((session, error))
+                    continue
                 session.cancelled.clear()
                 if spec.get("cancel"):
                     session.cancelled.set()
-            self.executions = {s.id: s for s in sessions}
-            self.thread = Thread(target=self.execute, args=(sessions,))
-            self.thread.start()
+                sessions.append(session)
+            # Only the song whose saved files cannot be read fails; refusing the assignment would
+            # leave the service without work until it is started again.
+            for session, error in unreadable:
+                log.opt(exception=error).error("song {} cannot be continued: {}", session.id, error)
+                session.status = "failed"
+                session.fact("progress", data={"event": "error", "message": str(error)})
+                session.fact("finished", outcome="failed")
+            if sessions:
+                self.executions = {s.id: s for s in sessions}
+                self.thread = Thread(target=self.execute, args=(sessions,))
+                self.thread.start()
+            else:
+                self.publish(dict(version=PROTOCOL, kind="idle"))
         return {"accepted": True}
 
     def cancel_assignment(self, data):

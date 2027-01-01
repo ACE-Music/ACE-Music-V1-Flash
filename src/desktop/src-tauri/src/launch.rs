@@ -22,6 +22,10 @@ pub struct Progress {
     pub hint: Option<&'static str>,
 }
 
+/// How long nothing may listen before a service that was waited for counts as ended. One that
+/// starts again by itself is back at once.
+const GONE: Duration = Duration::from_secs(2);
+
 /// How long a starting service may stay silent before the page suggests a macOS prompt.
 const SILENT: Duration = Duration::from_secs(5);
 
@@ -226,7 +230,11 @@ impl Launcher {
                 // A service from an earlier start that is still starting, or waiting for a
                 // permission prompt: wait for it rather than start a second one.
                 self.line("The running service has not answered yet; waiting for it…");
-                return self.wait(begun, None);
+                if self.wait(begun, None)? {
+                    return Ok(());
+                }
+                self.line("It has ended; starting the service again…");
+                None
             }
         };
         if running
@@ -272,21 +280,39 @@ impl Launcher {
             let result = acemusic::runtime::run(&mut command, &mut |line| launcher.line(line));
             let _ = sender.send(result);
         });
-        self.wait(begun, Some(receiver))
+        self.wait(begun, Some(receiver))?;
+        Ok(())
     }
 
-    /// Wait until the service answers. `start` is the CLI starting it, when this client did.
+    /// Wait until the service answers. `start` is the CLI starting it, when this client did;
+    /// without one it is false when the service ended instead.
     /// While it stays silent past SILENT with its models in a folder macOS guards, the page
     /// is told to mention the permission prompt.
     fn wait(
         &self,
         begun: Instant,
         start: Option<std::sync::mpsc::Receiver<Result<()>>>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        let (mut gone, mut lost): (Option<Instant>, Option<Instant>) = (None, None);
         loop {
-            match self.answer()? {
+            let answer = match self.answer() {
+                // A service that ends, or begins anew, breaks off what it was asked.
+                Err(_) if lost.get_or_insert_with(Instant::now).elapsed() < GONE => {
+                    thread::sleep(Duration::from_millis(300));
+                    continue;
+                }
+                answer => answer?,
+            };
+            lost = None;
+            match answer {
                 Answer::Up(_) => return self.connected(start.is_some()),
-                Answer::Down | Answer::Silent => {}
+                Answer::Silent => gone = None,
+                Answer::Down => {
+                    let since = *gone.get_or_insert_with(Instant::now);
+                    if start.is_none() && since.elapsed() >= GONE {
+                        return Ok(false);
+                    }
+                }
             }
             if begun.elapsed() >= SILENT {
                 let hint = self.slow_start_hint();
@@ -310,14 +336,14 @@ impl Launcher {
         }
     }
 
-    fn connected(&self, ours: bool) -> Result<()> {
+    fn connected(&self, ours: bool) -> Result<bool> {
         if ours {
             self.mark_started();
         }
         let mut state = self.progress.lock().unwrap();
         state.hint = None;
         state.ready = true;
-        Ok(())
+        Ok(true)
     }
 
     /// The macOS-guarded folder holding the models, if the start is slow for that reason.
@@ -886,6 +912,39 @@ mod tests {
         assert!(progress.lines.iter().any(|line| line.contains("waiting")));
         // It was not started by this client: closing the window leaves it alone.
         assert!(launcher.started.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_silent_service_that_ends_is_followed_by_a_new_one() {
+        // It leaves one question without an answer and ends in the middle of the next.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let ending = thread::spawn(move || {
+            // Before each question, a connection only asks whether anything listens.
+            let held: Vec<_> = listener.incoming().take(4).collect();
+            thread::sleep(Duration::from_millis(200));
+            drop((listener, held));
+        });
+        let launcher = Arc::new(Launcher {
+            progress: Mutex::new(Progress::default()),
+            url: format!("http://{address}/").parse().unwrap(),
+            cli: PathBuf::from("/missing-fixture-cli"),
+            started: Mutex::new(None),
+            models: None,
+            replace: None,
+        });
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let preparing = Arc::clone(&launcher);
+        thread::spawn(move || sender.send(preparing.prepare().unwrap_err().to_string()));
+        // The fixture has no CLI, which is only missed when another service is to be started.
+        let error = receiver
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the service that ended is still waited for");
+        assert!(
+            error.contains("Missing bundled acemusic program"),
+            "{error}"
+        );
+        ending.join().unwrap();
     }
 
     #[test]

@@ -1,6 +1,7 @@
 // The editor: a project of many tracks with sound, pictures, themes and texts. project-edit.js holds
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
+import {confirmed} from "/ask.js";
 import {serverText, t} from "/i18n.js";
 import {compound, compoundAt, depthOf, dissolve, everyClip, holds, inside, isCompound, placeIn, putInside, viewOf} from "/project-compound.js";
 import {DEEPEST, History, LOOKS, RATE, SHORTEST, SIZES, SOURCES, addTrack, bringsSound, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, maskAt, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, playedAt, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
@@ -128,6 +129,7 @@ export class Editor {
     this.root.tabIndex = -1;
     new ResizeObserver(() => this.redraw(true)).observe(this.stage);
     // Escape leaves the whole screen without a key press reaching the page.
+    addEventListener("pagehide", () => { if (this.project) this.keeper.leave(); });
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.root.classList.remove("full"); });
   }
 
@@ -176,8 +178,8 @@ export class Editor {
   }
 
   /** Open the "mixer" or the "notes" under the tracks, or close what is there. */
-  under(name) {
-    if (name !== "notes" && this.studio?.detail && !this.studio.closeNotes()) return;
+  async under(name) {
+    if (name !== "notes" && this.studio?.detail && !await this.studio.closeNotes()) return;
     this.lower = name; this.edge.hidden = !name;
     this.mixer.node.hidden = name !== "mixer"; this.mixing.ariaPressed = name === "mixer";
     if (name) this.root.dataset.under = name; else delete this.root.dataset.under;
@@ -224,16 +226,16 @@ export class Editor {
   say(text, lasting = false) { clearTimeout(this.quiet); this.toast.textContent = text || ""; if (text && !lasting) this.quiet = setTimeout(() => { this.toast.textContent = ""; }, 5000); }
   fail(error) { if (error?.name !== "AbortError") this.say(serverText(error?.message || String(error))); }
 
-  /** `id` may be on its way: a project that is still being made. */
+  /** `id` may be on its way: a project that is still being made. Whether it is open then; a person may stay with the one there is. */
   async open(id) {
     this.onOpen();
-    if (this.project) await this.close(true);
+    if (this.project && !await this.close(true)) { history.replaceState(null, "", `#project=${this.id}`); return false; }
     const turn = this.turn = {};
     this.root.hidden = false; document.documentElement.classList.add("project-open");
     this.say(t("project.opening"), true);
     try {
       id = await id;
-      if (this.turn !== turn) return;                          // left meanwhile
+      if (this.turn !== turn) return false;                    // left meanwhile
       this.id = id;
       this.keeper = new Keeper(id, {changed: (project, changes, lost) => this.taken(project, changes, lost), crew: (agents) => this.crew?.show(agents), making: (jobs) => this.maker?.take(jobs), state: (state, error) => { this.state.textContent = t(`project.state.${state}`); this.state.dataset.state = state; if (error) this.fail(error); }});
       const project = await this.keeper.open();
@@ -263,19 +265,31 @@ export class Editor {
       this.tick();
       const {scene} = this, listen = () => scene.listen();
       if (globalThis.requestIdleCallback) requestIdleCallback(listen, {timeout: 3000}); else setTimeout(listen, 1500);
+      return true;
     } catch (error) {
-      if (this.turn !== turn) return;
-      if (this.keeper) { this.fail(error); return; }
+      if (this.turn !== turn) return false;
+      if (this.keeper) { this.fail(error); return false; }
       await this.close();                                      // there is nothing to show
       throw error;
     }
   }
 
+  /** Leave the project, `again` when another takes its place; whether it was left. Nothing that was made here is given up without a question. */
   async close(again = false) {
-    if (!again && this.studio && !this.studio.closeNotes()) return;
+    if (this.leaving) return false;
+    this.leaving = true;
+    try {
+      if (this.studio && !await this.studio.closeNotes()) return false;
+      await this.record.stop();                                // what is being recorded becomes a clip
+      if (this.project && !await this.keeper.flush() && !await confirmed(t("project.unsaved"))) return false;
+      await this.shut(again);
+      return true;
+    } finally { this.leaving = false; }
+  }
+  async shut(again) {
     this.turn = null;
     cancelAnimationFrame(this.ticking);
-    this.making?.abort(); await this.record.stop(); this.record.close();
+    this.making?.abort(); this.record.close();
     this.panel.heard?.audio.pause(); this.panel.show_?.close(); this.panel.show_ = null; this.endTrial(); this.shuttle = 0;
     this.sheet(null);
     this.playback?.close();
@@ -363,8 +377,8 @@ export class Editor {
     const id = this.path[depth];
     this.go(this.path.slice(0, depth), time, new Set([id]));
   }
-  go(path, time, selected = new Set()) {
-    if (this.record.busy || !this.studio.closeNotes()) return;
+  async go(path, time, selected = new Set()) {
+    if (this.record.busy || this.studio.detail && !await this.studio.closeNotes()) return;
     this.endTrial(); this.playback.pause(); this.shuttle = 0;
     this.path = path; this.selected = selected; this.join = null; this.track = null; this.loop = null; this.playback.setLoop(null);
     this.take(this.whole);
@@ -1197,7 +1211,14 @@ const withoutStems = (project, clip) => {
 /** A song as a source of a clip. The library's list says how long it is; for a single song its events do. */
 async function songSource({id, title, seconds, song}) {
   let length = Math.round((seconds || 0) * RATE);
-  if (!length) for (const {samples} of (await get(`/api/sessions/${id}/events?since=0`)).events) length = Math.max(length, samples || 0);
+  if (!length) {
+    for (let cursor = 0;;) {
+      const {events} = await get(`/api/sessions/${id}/events?since=${cursor}`);
+      for (const {samples} of events) length = Math.max(length, samples || 0);
+      if (events.length < 256) break;
+      cursor = events.at(-1).seq;
+    }
+  }
   if (!length) throw new Error(t("project.song.empty"));
   return {kind: "song", id, name: title || song?.title || "", length};
 }

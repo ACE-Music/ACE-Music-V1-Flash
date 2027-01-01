@@ -247,19 +247,23 @@ pub(crate) fn check_form(key: &str) -> Result<()> {
 
 /// Keep a key under an id; an empty one removes it.
 pub(crate) fn keep_key(id: &str, key: &str) -> Result<()> {
+    keep_key_in(&keys_path(), id, key)
+}
+
+fn keep_key_in(path: &Path, id: &str, key: &str) -> Result<()> {
     // Two pages may save at the same time, and the file holds the keys of all.
     static WRITE: Mutex<()> = Mutex::new(());
     let _write = WRITE.lock().unwrap();
     let key = key.trim();
     check_form(key)?;
-    let mut keys = saved_keys();
+    let mut keys = settings::to_change(path).context("The key could not be saved")?;
     let entries = keys.as_object_mut().expect("the keys are an object");
     if key.is_empty() {
         entries.remove(id);
     } else {
         entries.insert(id.into(), json!(key));
     }
-    write_private(&keys_path(), &serde_json::to_vec(&keys)?).context("The key could not be saved")
+    write_private(path, &serde_json::to_vec(&keys)?).context("The key could not be saved")
 }
 
 /// Ask the ACE Music API whether it knows a key, which costs nothing, so that a mistyped one is
@@ -957,6 +961,27 @@ mod tests {
         let long = json!({"error": format!("{} secret-key", "x".repeat(295))});
         let said = reason(&long, "secret-key").unwrap();
         assert!(said.ends_with(" …") && !said.contains("sec"), "{said}");
+    }
+
+    #[test]
+    fn a_damaged_file_of_keys_is_not_written_over() {
+        let folder = env::temp_dir().join(format!("acemusic-keys-{}", uuid::Uuid::new_v4()));
+        let path = folder.join("keys.json");
+        keep_key_in(&path, "one", "first").unwrap();
+        keep_key_in(&path, "two", "second").unwrap();
+        let whole = fs::read_to_string(&path).unwrap();
+        let damaged = &whole[..whole.len() - 1];
+        fs::write(&path, damaged).unwrap();
+        keep_key_in(&path, "three", "third").unwrap();
+        let aside = folder.join("keys-damaged-1.json");
+        assert_eq!(fs::read_to_string(aside).unwrap(), damaged);
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"three":"third"}"#);
+        // One that cannot be read at all is left as it is.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(keep_key_in(&path, "four", "fourth").is_err());
+        assert!(path.is_dir());
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[cfg(unix)]

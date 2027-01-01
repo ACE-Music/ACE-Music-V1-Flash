@@ -3,6 +3,7 @@
 // writes or changes the lyrics, and Spin's ingredients are offered as tags.
 import {language, serverText, t} from "/i18n.js";
 import {GENRES, INSTRUMENTS, VIBES} from "/spin-mix.js";
+import {steady} from "/steady.js";
 import {SUBJECTS, shuffled} from "/spin-words.js";
 
 const $ = (id) => document.getElementById(id);
@@ -219,7 +220,7 @@ export class SongWords {
         if (!seen.state) break;
         note.textContent = t(seen.state === "waiting" ? "helper.waiting" : "words.writing");
         await rest(BUSY);
-        seen = {...seen, ...await this.ask(`/api/assistant?place=write&since=${seen.revision}`)};
+        seen = {...seen, ...await steady(() => this.ask(`/api/assistant?place=write&since=${seen.revision}`))};
       }
       if (seen.error) throw new Error(seen.error);
       note.textContent = "";
