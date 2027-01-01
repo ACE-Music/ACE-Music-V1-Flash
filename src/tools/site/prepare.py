@@ -36,7 +36,7 @@ OVERVIEW = "app"
 MENU = {
     "start": [("install", "docs/INSTALL.md"), "app/open-it", "app/the-first-start-of-the-desktop-app", "app/the-screen",
               ("changelog", "docs/CHANGELOG.md")],
-    "make": ["app/make-a-song", "app/write-lyrics-and-descriptions", "app/online-language-models",
+    "make": ["app/make-a-song", "app/the-assistant", "app/write-lyrics-and-descriptions", "app/online-language-models",
              "app/spin-new-songs-one-after-another", "app/songs-made-online", "app/start-from-an-example", "app/cover-a-song",
              ("prompting", "docs/PROMPTING.md"), ("covers", "docs/COVER.md")],
     "finish": ["app/listen-and-download", "app/lyrics-in-time-with-the-song", "app/pause-stop-and-regenerate", "app/the-score", "app/the-studio", "app/change-or-clone-a-voice"],
@@ -56,7 +56,7 @@ MENU = {
                 ("acknowledgements", "docs/ACKNOWLEDGEMENTS.md")],
 }
 # What the home page shows first, in this order. The words and the picture are the section's own.
-SHOWN = ["app/make-a-song", "app/spin-new-songs-one-after-another", "app/the-studio", "app/change-or-clone-a-voice", "app/the-score",
+SHOWN = ["app/make-a-song", "app/the-assistant", "app/spin-new-songs-one-after-another", "app/the-studio", "app/change-or-clone-a-voice", "app/the-score",
          "app/cover-a-song", "app/artwork", "app/music-videos", "app/the-editor", "app/the-library"]
 # Closed in the menu until somebody looks for them.
 CLOSED = {"models", "results", "reference", "machines", "project"}
