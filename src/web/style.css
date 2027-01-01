@@ -84,7 +84,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 @media (max-width:700px) {
   .brand img,.online { display:none }
   /* Large enough for a fingertip. */
-  button.quiet,#generation-model,#lora-open,.song-actions button,.download,.song-row-actions button { min-height:36px }
+  button.quiet,#generation-model,#lora-open,.song-actions button,.download { min-height:36px }
 }
 /* A request to star the repository or to try the hosted model: a card above the player bar. */
 #nudge, #app-update { position:fixed; right:18px; bottom:96px; z-index:60; width:min(360px,calc(100vw - 36px)); padding:16px 18px;
@@ -585,8 +585,6 @@ button svg { pointer-events:none }
 #history-list[data-view=grid] .play-mark svg { width:44px; height:44px }
 #history-list[data-view=grid] .song-rate { padding:0 }
 #history-status { color:var(--dim); font-size:12.5px; min-height:1.2em }
-.history-actions { display:flex; flex-wrap:wrap; gap:8px }
-.history-actions button { height:auto; min-height:var(--h-tool); padding:7px 14px; white-space:normal; text-align:start }
 
 /* Player bar: the song on the left, transport over the waveform in the middle, actions on the right */
 .playbar { position:relative; --glow:255 255 255;
@@ -1354,8 +1352,6 @@ a.set-row:hover { background:var(--hover) }
 #model-license-links a:hover { color:var(--text) }
 html.reduce-motion * { scroll-behavior:auto !important; animation:none !important; transition:none !important }
 
-/* The older music video page covers the library. */
-body.studio-open { overflow:hidden }
 @keyframes studio-spin { to { transform:rotate(360deg) } }
 
 /* Bulk selection mode: a batch action bar above the list and a checkbox over each cover. */
@@ -1387,7 +1383,7 @@ li.song.selected { background:var(--raised) }
 [dir=rtl] #spin-open svg { transform:scaleX(-1) }
 body.spin-shown { overflow:hidden }
 /* What a full-screen page covers is out of reach of the Tab key and of screen readers. */
-:is(body.studio-open,body.spin-shown) > :is(.top,.shell,.playbar) { visibility:hidden }
+body.spin-shown > :is(.top,.shell,.playbar) { visibility:hidden }
 #spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
 #spin button { transition:background .2s,opacity .25s }
 #spin svg { width:18px; height:18px; fill:currentColor }

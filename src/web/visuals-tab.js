@@ -2,18 +2,24 @@
 // open. A video comes from a video model, or is drawn by the page itself from the
 // song's sound: two ways that are told apart. The model is chosen in place, with its download (video-models.js);
 // the keys of online models are in Settings. What is chosen here is handed to the artwork window
-// (pictures.js) and to the music video page (visuals.js), which do the work.
+// (pictures.js) and to the editor (project.js), which do the work.
 import {t} from "/i18n.js";
 import {COUNTS, SHAPES, STYLES, sampleOf, size} from "/pictures.js";
 import {RATIOS} from "/visuals-gl.js";
-import {THEMES} from "/visuals-themes.js";
+import {THEMES, thumbOf} from "/visuals-themes.js";
 import {ClipFrames} from "/clip-frames.js";
 import {styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
-import {thumbOf, shuffled} from "/visuals.js";
 
 const $ = (id) => document.getElementById(id);
-const SHUFFLED = 5;
+const SHUFFLED = 5;         // themes in a random mix
+
+/** Different themes in random order. */
+export function shuffled(ids, count, random = Math.random) {
+  const left = [...ids], out = [];
+  while (left.length && out.length < count) out.push(...left.splice(Math.floor(random() * left.length), 1));
+  return out;
+}
 
 export class VisualsTab {
   /** `song()` is the song that is open; `drop({id})` opens another, `songs()` are those to choose

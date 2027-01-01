@@ -12,7 +12,6 @@ from ...lm.stages import STOPS
 from . import sampled_round
 
 STAGES = {"low": ("plan",), "high": ("plan", "music"), "max": ("plan", "abc", "music")}
-LIMITS = {"plan": 1024, "abc": 8192}
 # Draft tokens per round, by stage and number of requests decoding together. Measured on an
 # M5 Max at 8-bit: a wider batch verifies more rows per round, so shorter drafts pay there.
 DRAFT_CAP = {"plan": {1: 7, 2: 7, 3: 4, 4: 4}, "abc": {1: 7, 2: 7, 3: 7, 4: 7}, "music": {1: 4, 2: 4, 3: 3, 4: 3}}
