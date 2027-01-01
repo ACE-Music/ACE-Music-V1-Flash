@@ -272,6 +272,22 @@ fn preferred(mut installed: Vec<String>, saved: &Value) -> Option<String> {
     }
 }
 
+/// The model a request that names none runs: the chosen one, else the first an engine here runs.
+pub fn usual(models: &Path, kind: &str) -> Option<String> {
+    let list = tools(models, kind);
+    let chosen = chosen(models, kind);
+    let mut ready = list
+        .as_object()?
+        .iter()
+        .filter(|(_, model)| model["available"] == true)
+        .map(|(id, _)| id);
+    let first = ready.clone().next();
+    ready
+        .find(|id| Some(*id) == chosen.as_ref())
+        .or(first)
+        .cloned()
+}
+
 /// Use this installed model wherever a request names none.
 pub fn choose(models: &Path, id: &str) -> Result<()> {
     let folder = models.join("audio.cpp");

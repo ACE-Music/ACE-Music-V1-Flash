@@ -87,6 +87,12 @@ JSON 包含 `stems`（`name`、`file` 或 `url`、`peak`、`rms`）、`scale`、
 
 工作室的其他任务只能通过 HTTP 使用（见 [HTTP API](references/http-api.md#stems)）：把轨识别为 MIDI（`POST …/stems/{name}/notes`，模型为 `rosvot`、`muscriptor`、`dettato`），给人声换一个音色（`…/convert`，`soulx-svc` 或 `seed-vc`），识别人声的歌词（`…/lyrics`，`qwen3-asr` 或 `qwen3-asr-small`），以及按人声的旋律唱新歌词（`…/sing`，`soulx-svs` 加 `rosvot`）。用 `install.py --backend metal --models MODELS --add NAME` 安装这些模型。每项都作为这首歌的任务运行：轮询 `GET …/stems`，直到 `job.status` 不再是 `running`。`POST …/stems/save` 用选定的轨生成曲库中的一首新歌。每个模型的许可都在 `tools` 中，并适用于它生成的结果。
 
+<a id="time-the-lyrics"></a>
+
+## 给歌词标上时间
+
+`acemusic lyrics ID -o song.lrc --json` 给歌曲自己的歌词标上演唱时间，并保存 LRC 文件。歌词识别模型（`qwen3-asr` 或 `qwen3-asr-small`）把歌听一遍，已分轨时只听人声。JSON 中有 `lines`（`text`、以秒计的 `start` 和 `end`、`estimated`）、`sung`（有多少行要唱）和 `file`；没有人唱的行不在其中。不加 `-o` 时直接输出 LRC 文本。
+
 <a id="change-or-clone-a-voice"></a>
 
 ## 换声与人声克隆

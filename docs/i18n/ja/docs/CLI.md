@@ -19,6 +19,7 @@
 - [一時停止、再開、停止、再生成](#pause-continue-stop-regenerate)
 - [カバー曲](#covers)
 - [ステム](#stems)
+- [時間付きの歌詞](#timed-lyrics)
 - [アートワーク](#artwork)
 - [ミュージックビデオ](#music-videos)
 - [サービス](#the-service)
@@ -338,6 +339,20 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 インストールされているモデルが 1 つだけなら、`--model` は不要です。分離済みの曲はすぐにステムを返します。`--again` を付けるか別の `--model` を指定すると、もう一度分離します。`--cancel` は実行中の分離を停止し、以前のステムは残ります。`--json` はステム、セクション、所要時間を出力します。ページの[スタジオ](APP.md#the-studio)でも同じステムを開けます。
+
+<a id="timed-lyrics"></a>
+
+## 時間付きの歌詞
+
+`lyrics` は、ライブラリの曲の歌詞に歌われる時間を付け、LRC ファイルに書き出します。Qwen3-ASR などの[歌詞の書き起こしモデル](AUDIOCPP.md)が必要です。
+
+```sh
+acemusic lyrics 71e7e6b0                              # print the lines with their times
+acemusic lyrics 71e7e6b0 -o song.lrc                  # save them
+acemusic lyrics 71e7e6b0 --language Japanese --again  # listen again, in a given language
+```
+
+モデルが曲を聞き取るのは一度だけで、ステムがあればボーカルだけを聞き取ります。その後は時間がすぐに得られます。時間が付いた行の数と、そのうち推定の行の数が表示されます。`--json` は各行と秒単位の `start`、`end` を出力します。ページでの使い方は[歌に合わせた歌詞](APP.md#lyrics-in-time-with-the-song)にあります。
 
 <a id="artwork"></a>
 

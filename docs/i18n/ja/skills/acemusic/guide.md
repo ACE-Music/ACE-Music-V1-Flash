@@ -87,6 +87,12 @@ JSON には `stems`（`name`、`file` または `url`、`peak`、`rms`）、`sca
 
 スタジオのほかのタスクは HTTP からのみ使えます（[HTTP API](references/http-api.md#stems) を参照）。トラックの MIDI への採譜（`POST …/stems/{name}/notes`、モデルは `rosvot`、`muscriptor`、`dettato`）、ボーカルを別の声に変える処理（`…/convert`、`soulx-svc` または `seed-vc`）、歌詞の書き起こし（`…/lyrics`、`qwen3-asr` または `qwen3-asr-small`）、ボーカルのメロディーで新しい歌詞を歌う処理（`…/sing`、`soulx-svs` と `rosvot`）です。`install.py --backend metal --models MODELS --add NAME` でインストールします。どれも曲のタスクとして実行されるので、`job.status` が `running` でなくなるまで `GET …/stems` をポーリングします。`POST …/stems/save` は選んだトラックからライブラリの新しい曲を作ります。各モデルのライセンスは `tools` にあり、その出力に適用されます。
 
+<a id="time-the-lyrics"></a>
+
+## 歌詞に時間を付ける
+
+`acemusic lyrics ID -o song.lrc --json` は、曲の歌詞に歌われる時間を付け、LRC ファイルに保存します。歌詞の書き起こしモデル（`qwen3-asr` か `qwen3-asr-small`）が曲を一度聞き取り、ステムがあればボーカルだけを聞き取ります。JSON には `lines`（`text`、秒単位の `start` と `end`、`estimated`）、`sung`（歌う行の数）、`file` があり、歌われなかった行は含まれません。`-o` がなければ LRC のテキストを出力します。
+
 <a id="change-or-clone-a-voice"></a>
 
 ## 声を変える・声をクローンする

@@ -17,6 +17,7 @@ This guide goes through the commands by task. Every option of every command is i
 - [Pause, continue, stop, regenerate](#pause-continue-stop-regenerate)
 - [Covers](#covers)
 - [Stems](#stems)
+- [Timed lyrics](#timed-lyrics)
 - [Artwork](#artwork)
 - [Music videos](#music-videos)
 - [The service](#the-service)
@@ -310,6 +311,18 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 With one model installed, `--model` is not needed. A song that was separated before returns its stems at once; `--again`, or another `--model`, separates it again. `--cancel` stops a running separation, and the earlier stems stay. `--json` prints the stems, the sections and the time it took. The page's [Studio](APP.md#the-studio) opens the same stems.
+
+## Timed lyrics
+
+`lyrics` times the lyrics of a song in the library to its singing and writes them as an LRC file. It needs an installed [lyrics transcription model](AUDIOCPP.md), such as Qwen3-ASR.
+
+```sh
+acemusic lyrics 71e7e6b0                              # print the lines with their times
+acemusic lyrics 71e7e6b0 -o song.lrc                  # save them
+acemusic lyrics 71e7e6b0 --language Japanese --again  # listen again, in a given language
+```
+
+The model listens to the song once, to its voice alone when the song has stems; after that the times are there at once. The command says how many lines have a time and how many of these are estimated. `--json` prints the lines with `start` and `end` in seconds. [Lyrics in time with the song](APP.md#lyrics-in-time-with-the-song) describes the same on the page.
 
 ## Artwork
 

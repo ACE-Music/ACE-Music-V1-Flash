@@ -15,6 +15,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [Spin: new songs one after another](#spin-new-songs-one-after-another)
 - [Start from an example](#start-from-an-example)
 - [Listen and download](#listen-and-download)
+- [Lyrics in time with the song](#lyrics-in-time-with-the-song)
 - [Pause, stop and regenerate](#pause-stop-and-regenerate)
 - [The score](#the-score)
 - [Cover a song](#cover-a-song)
@@ -306,11 +307,26 @@ In **Current song**:
 | **Video** | Makes a [music video](#music-videos) |
 | **Stems** | Opens the song in [the Studio](#the-studio) |
 | **Copy** | Copies the description or the lyrics |
+| **Sync lyrics** | Times the lyrics to the singing; see [below](#lyrics-in-time-with-the-song) |
 | **More** › **Reuse inputs** | Puts this song's description, lyrics and settings back into **Songs** |
 | **More** › **Spin** | Starts [Spin](#spin-new-songs-one-after-another) from this song |
 | **More** › **Save this song's description and lyrics as a prompt** | Saves this song's description and lyrics as a prompt |
 | **More** › **Change artwork** | Replaces the cover with a picture of yours, or [draws new ones](#artwork) on this computer |
 | **Stage timings** | How long the language model, the DiT and the decoder took, and the log |
+
+## Lyrics in time with the song
+
+See which line is being sung, go to any line with a click, and save the lyrics with their times as an LRC file, which many music players show while the song plays.
+
+1. Open a finished song. In **Current song**, click **Sync lyrics** beside its lyrics. A recognition model on this computer listens to the song once. If none is installed, the page says so, and the desktop app leads you to the download.
+2. Play the song. The line being sung is lit, and a click on a line goes there. The lyrics of an uploaded song can be edited, so there a click places the cursor instead.
+3. **Save LRC** saves the file.
+
+- **Your lyrics stay as you wrote them.** The model supplies only the times. A line it did not hear between two others gets an estimated time, and lines nobody sang are left out of the file.
+- **The voice alone is heard better than the whole song.** Once the song has stems from [the Studio](#the-studio), **Sync lyrics** is offered again and listens to the vocal. If you already transcribed the vocal there, the times are there at once.
+- Each line has one time; single words have none.
+
+From a terminal: `acemusic lyrics SONG -o song.lrc` ([command line](CLI.md#timed-lyrics)).
 
 ## Pause, stop and regenerate
 

@@ -168,7 +168,9 @@ def track_work(message):
         place.mkdir(exist_ok=True)
         part = {"name": "Voice", "notes": [{"start": 0, "end": 1, "pitch": 60}]}
         lines = [{"start": 0.5, "end": 2, "text": "Hello"}, {"start": 65.25, "end": 67, "text": "again"}]
-        written = {"parts": [part]} if kind == "midi" else {"language": "English", "lines": lines}
+        words = [{"word": "Hello", "start": 0.5, "end": 2}, {"word": "again", "start": 65.25, "end": 67}]
+        heard = {"language": "English", "model": data["model"], "lines": lines, "words": words}
+        written = {"parts": [part]} if kind == "midi" else heard
         (place / f"{data['track']}.json").write_text(json.dumps(written))
         if kind == "midi":
             (place / f"{data['track']}.mid").write_bytes(b"MThd")

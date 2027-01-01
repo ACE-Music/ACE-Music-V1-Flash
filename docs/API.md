@@ -527,6 +527,9 @@ A track with `derived` was made in the Studio from the track `from`: `kind` `svc
 | `GET …/stems/{name}/notes.mid` | The same transcription as a standard MIDI file |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | Transcribes the lyrics of a vocal track with an audio.cpp model from `tools.asr`; an optional `language` (for example `"Chinese"`) skips language detection. Returns the running state; poll the GET until `job.status` changes |
 | `GET …/stems/{name}/lyrics` | The kept lyrics: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines` (`start`, `end` in seconds, `text`) and `words` (`word`, `start`, `end`) |
+| `GET /api/sessions/{id}/timed-lyrics` | The song's own lyrics with their times: `lines` (`row`: the line of `lyrics` from 0, `text`, `start`, `end` in seconds, `estimated`), `sung` (how many lines have words to sing), `track` (`vocals` or `mix`, where the words were heard; `null` before), `source` (the track that would be listened to now; `null` without audio), `model`, `language` and `job` (as in the stems) |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | Listens to the song with a model from `tools.asr`, to the voice alone when it is separated; both fields are optional. Poll the GET until `job.status` is not `running`; `stems/cancel` stops it |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | The timed lyrics as an LRC file; status 400 before there are times |
 | `POST …/stems/{name}/convert` | Gives a vocal track another voice and keeps the melody, words and timing; see below. The result is a new track `{name}-{family}` |
 | `POST …/stems/{name}/sing` | Sings the lyrics again on the vocal's melody in another voice; see below. The result is a new track `{name}-sung` |
 | `POST …/stems/references` | The body is an audio file (at most 50 MB, shorter than 10 minutes). Returns `{"upload": "ref-…"}` to use as a voice reference |

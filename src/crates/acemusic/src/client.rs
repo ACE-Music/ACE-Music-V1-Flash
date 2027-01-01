@@ -1,6 +1,7 @@
 //! Client-side workflows and result formatting; all model operations use the HTTP API.
 use crate::{Interrupted, interrupted, score, service::Service, terminal};
 mod cover;
+mod lyrics;
 mod output;
 mod pictures;
 mod profile;
@@ -232,6 +233,7 @@ impl<'a> Client<'a> {
             "list" => self.list(),
             "show" => self.show(),
             "score" => self.score(),
+            "lyrics" => self.timed_lyrics(),
             "separate" => self.separate(),
             "picture" => self.picture(),
             "video" => self.video(),

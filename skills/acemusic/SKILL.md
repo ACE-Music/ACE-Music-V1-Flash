@@ -73,6 +73,10 @@ The JSON has `stems` (`name`, `file` or `url`, `peak`, `rms`), `scale`, `section
 
 The other Studio tasks are HTTP only (see [HTTP API](references/http-api.md#stems)): transcribing a track to MIDI (`POST …/stems/{name}/notes`, models `rosvot`, `muscriptor`, `dettato`), giving the vocal another voice (`…/convert`, `soulx-svc` or `seed-vc`), transcribing its lyrics (`…/lyrics`, `qwen3-asr` or `qwen3-asr-small`) and singing new words on its melody (`…/sing`, `soulx-svs` with `rosvot`). Install them with `install.py --backend metal --models MODELS --add NAME`. Each runs as a task of the song: poll `GET …/stems` until `job.status` is not `running`. `POST …/stems/save` makes a new library song from chosen tracks. Every model's license is in `tools` and applies to its output.
 
+## Time the lyrics
+
+`acemusic lyrics ID -o song.lrc --json` times the song's own lyrics to its singing and saves an LRC file. A lyrics transcription model (`qwen3-asr` or `qwen3-asr-small`) listens to the song once, to its voice alone when the song has stems. The JSON has `lines` (`text`, `start`, `end` in seconds, `estimated`), `sung` (how many lines there are to sing) and `file`; lines nobody sang are missing. Without `-o` the LRC text is printed.
+
 ## Change or clone a voice
 
 Gives the vocal of a library song the voice of a reference recording and keeps the melody, words and accompaniment. There is no command yet; use the service, which `acemusic service start` starts. Before cloning a voice, make sure the user has the right to use it. The models are installed once with the repository's `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs --add soulx-svc` (`--backend cuda` with an NVIDIA GPU; it builds the engine the first time); `tools.svc` in the last reply lists the installed ones with their licenses.

@@ -314,6 +314,13 @@ form { display:grid; gap:18px }
 .song-text h3 { margin:0 0 8px; font-size:13px; font-weight:500; color:var(--dim) }
 .song-text p { max-width:72ch; line-height:1.7; overflow-wrap:anywhere }
 #song-lyrics { white-space:pre-wrap; font-size:15px }
+/* Lyrics in time with the song: the line that is sung is lit, a click goes to a line. */
+#song-lyrics:has(.sung) { color:var(--dim) }
+.sung { transition:color .2s }
+#song-lyrics:not([data-editable=true]) .sung { cursor:pointer }
+#song-lyrics:not([data-editable=true]) .sung:hover { color:color-mix(in srgb,var(--text) 60%,var(--dim)) }
+#song-lyrics .sung[aria-current] { color:var(--text) }
+#timed-lyrics-note { margin-bottom:10px }
 .song-text p:empty::before { content:"—"; color:var(--dim) }
 .song-comment textarea { width:100%; max-width:72ch; min-height:4.5em; resize:vertical; line-height:1.6 }
 #song-comment-state { font-size:12px }
@@ -516,7 +523,7 @@ button svg { pointer-events:none }
 .wide { width:100%; height:var(--h-field); font-weight:600 }
 .text-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px }
 .text-head h3 { margin:0 }
-.copy { height:26px; font-size:12px; padding:0 10px }
+.copy,.text-tool { height:26px; font-size:12px; padding:0 10px }
 .song { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:4px; border-radius:var(--r-card); padding-left:8px }
 .cover-play { position:relative; height:auto; padding:0; background:transparent; border-radius:var(--r-field); line-height:0 }
 .play-mark { position:absolute; inset:0; display:grid; place-items:center; border-radius:inherit; background:rgba(0,0,0,.45); color:#fff; opacity:0 }
