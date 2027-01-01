@@ -13,7 +13,7 @@ use super::{
     App,
     api::Reply,
     new_id, saved_settings,
-    store::{now, write_json},
+    store::{now, rename_when_released, write_json},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -27,6 +27,8 @@ use std::{
 const STATE: &str = "stems.json";
 const FOLDER: &str = "stems";
 const PARTIAL: &str = "stems-partial";
+/// The stems there were, while new ones take their place.
+const OLD: &str = "stems-old";
 /// Lyrics a recognizer heard in a track, one JSON file per track.
 const LYRICS: &str = "lyrics";
 /// Written by the model executor while a separation or track task runs (acemusic/progress.py).
@@ -92,13 +94,88 @@ fn read_state(directory: &Path) -> Value {
         .unwrap_or_else(|| json!({"status": "none"}))
 }
 
+const STOPPED: &str = "The service stopped during separation. Separate again";
+const JOB_STOPPED: &str = "The service stopped during this task. Run it again";
+
+/// Put right what a service left behind that ended in the middle of a separation or a track task:
+/// the stems there were come back, and the song can be worked on again. Called while none can run.
+pub(super) fn recover(root: &Path) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let folder = entry.path();
+        if let Err(error) = recover_song(&folder) {
+            eprintln!(
+                "Could not put the stems of {} right: {error}",
+                folder.display()
+            );
+        }
+    }
+}
+
+fn recover_song(folder: &Path) -> Result<()> {
+    let _ = fs::remove_dir_all(folder.join(PARTIAL));
+    let mut record = read_state(folder);
+    let (target, old) = (folder.join(FOLDER), folder.join(OLD));
+    let separating = record["status"] == "running";
+    if old.is_dir() {
+        // Until the record of the new stems is written, the old ones are those that count.
+        if separating || !target.is_dir() {
+            if target.is_dir() {
+                fs::remove_dir_all(&target)?;
+            }
+            fs::rename(&old, &target)?;
+        } else {
+            fs::remove_dir_all(&old)?;
+        }
+    }
+    if separating {
+        record["status"] = json!("failed");
+        record["error"] = json!(STOPPED);
+        let previous = record["previous"].take();
+        record = attempted(previous, record);
+    } else if record["job"]["status"] == "running" {
+        record["job"]["status"] = json!("failed");
+        record["job"]["error"] = json!(JOB_STOPPED);
+    } else {
+        return Ok(());
+    }
+    write_json(&folder.join(STATE), &record)
+}
+
+/// The record after a separation that made nothing: that of the stems there are, with a note of
+/// the attempt, or the attempt alone when there are none.
+fn attempted(previous: Value, record: Value) -> Value {
+    if !previous.is_object() {
+        return record;
+    }
+    let mut kept = previous;
+    kept["last_attempt"] = json!({"status": record["status"], "model": record["model"],
+        "error": record["error"], "finished": record["finished"]});
+    kept
+}
+
+/// Put the new stems in the place of the old ones. Those stay beside them in `OLD` until the new
+/// record is written, and come back at once when this does not work.
+fn replace(folder: &Path) -> Result<()> {
+    let (target, old) = (folder.join(FOLDER), folder.join(OLD));
+    if target.exists() {
+        rename_when_released(&target, &old)?;
+    }
+    if let Err(error) = rename_when_released(&folder.join(PARTIAL), &target) {
+        if old.exists() {
+            fs::rename(&old, &target)?;
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 /// The last separation of a song, as the page and the CLI read it.
 fn state(app: &App, id: &str, directory: &Path) -> Value {
     let mut value = read_state(directory);
     let running = app.separations.0.lock().unwrap().contains_key(id);
     if value["job"]["status"] == "running" && !running {
         value["job"]["status"] = json!("failed");
-        value["job"]["error"] = json!("The service stopped during this task. Run it again");
+        value["job"]["error"] = json!(JOB_STOPPED);
     }
     if running && (value["status"] == "running" || value["job"]["status"] == "running") {
         // Chunks done of the running separation or track task, as its model counts them.
@@ -115,9 +192,11 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
         }
     }
     if value["status"] == "running" && !running {
-        // The service stopped while this song was being separated.
         value["status"] = json!("failed");
-        value["error"] = json!("The service stopped during separation. Separate again");
+        value["error"] = json!(STOPPED);
+    }
+    if let Some(map) = value.as_object_mut() {
+        map.remove("previous");
     }
     if let Some(stems) = value.get_mut("stems").and_then(Value::as_array_mut) {
         for stem in stems {
@@ -192,6 +271,11 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
         }
         running.insert(id.to_owned(), false);
     }
+    // What an earlier one could not put right because the disk was full.
+    if let Err(error) = recover_song(directory) {
+        app.separations.0.lock().unwrap().remove(id);
+        return Err(error);
+    }
     app.make_way();
     let mut record = json!({
         "status": "running",
@@ -208,10 +292,16 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
     } else if let Some(map) = previous.as_object_mut() {
         map.remove("last_attempt");
     }
+    // A service that ends before this is done finds the stems there were in the record.
+    record["previous"] = previous.clone();
     if let Err(error) = write_json(&directory.join(STATE), &record) {
         app.separations.0.lock().unwrap().remove(id);
         return Err(error);
     }
+    record
+        .as_object_mut()
+        .expect("the record")
+        .remove("previous");
     let task = json!({
         "id": id,
         "samples": job.samples,
@@ -237,30 +327,19 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
             .unwrap_or(false);
         record["finished"] = json!(now());
         match result {
-            Ok(reply) if !cancelled => {
-                let replaced = (|| -> Result<()> {
-                    let target = folder.join(FOLDER);
-                    if target.exists() {
-                        let old = folder.join(format!("stems-old-{}", new_id()));
-                        fs::rename(&target, &old)?;
-                        let _ = fs::remove_dir_all(old);
-                    }
-                    fs::rename(folder.join(PARTIAL), &target)?;
-                    Ok(())
-                })();
-                match replaced {
-                    Ok(()) => {
-                        record["status"] = json!("complete");
-                        for key in ["stems", "scale", "gain", "sections", "seconds", "duration"] {
-                            record[key] = reply[key].clone();
-                        }
-                    }
-                    Err(error) => {
-                        record["status"] = json!("failed");
-                        record["error"] = json!(error.to_string());
+            Ok(reply) if !cancelled => match replace(&folder) {
+                Ok(()) => {
+                    record["status"] = json!("complete");
+                    for key in ["stems", "scale", "gain", "sections", "seconds", "duration"] {
+                        record[key] = reply[key].clone();
                     }
                 }
-            }
+                Err(error) => {
+                    let _ = fs::remove_dir_all(folder.join(PARTIAL));
+                    record["status"] = json!("failed");
+                    record["error"] = json!(error.to_string());
+                }
+            },
             outcome => {
                 let _ = fs::remove_dir_all(folder.join(PARTIAL));
                 record["status"] = json!(if cancelled { "cancelled" } else { "failed" });
@@ -271,16 +350,18 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
                 }
             }
         }
-        if record["status"] != "complete" && previous.is_object() {
-            let attempt = json!({"status": record["status"], "model": record["model"],
-                "error": record["error"], "finished": record["finished"]});
-            record = previous;
-            record["last_attempt"] = attempt;
+        let complete = record["status"] == "complete";
+        if !complete {
+            record = attempted(previous, record);
         }
-        if folder.is_dir()
-            && let Err(error) = write_json(&folder.join(STATE), &record)
-        {
-            eprintln!("Could not record the separation of {song}: {error}");
+        if folder.is_dir() {
+            match write_json(&folder.join(STATE), &record) {
+                Ok(()) if complete => {
+                    let _ = fs::remove_dir_all(folder.join(OLD));
+                }
+                Ok(()) => {}
+                Err(error) => eprintln!("Could not record the separation of {song}: {error}"),
+            }
         }
         worker.separations.0.lock().unwrap().remove(&song);
     });
@@ -696,6 +777,13 @@ fn run_task(
             Ok(reply) if !cancelled => {
                 job["status"] = json!("complete");
                 job["seconds"] = reply["seconds"].clone();
+                if kind == "midi" {
+                    // These notes are the model's own: an edit from now on goes back to them.
+                    for end in ["original.json", "original.mid"] {
+                        let _ =
+                            fs::remove_file(folder.join("notes").join(format!("{track}.{end}")));
+                    }
+                }
                 if let Some(output) = reply["name"].as_str()
                     && let Some(stems) = record["stems"].as_array_mut()
                 {
@@ -1046,15 +1134,7 @@ pub(super) fn route(
             if data.get("parts").is_some() || data["revert"] == true {
                 return Reply::json(edit_notes(&directory, name, data)?);
             }
-            let reply = run_task(app, id, &directory, "midi", name, data)?;
-            // A new transcription starts again from what the model writes.
-            for file in [
-                format!("{name}.original.json"),
-                format!("{name}.original.mid"),
-            ] {
-                let _ = fs::remove_file(directory.join("notes").join(file));
-            }
-            Reply::json(reply)
+            Reply::json(run_task(app, id, &directory, "midi", name, data)?)
         }
         ("GET", file) if file.ends_with("/notes.mid") => {
             let name = file.trim_end_matches("/notes.mid");
@@ -1160,6 +1240,83 @@ mod tests {
             "stems/Vocals/lyrics",
         ] {
             assert!(!valid_action(action), "{action}");
+        }
+    }
+
+    fn song() -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("acemusic-stems-{}", new_id()));
+        stem(&folder, FOLDER, "old");
+        write_json(
+            &folder.join(STATE),
+            &json!({"status": "complete", "stems": [{"name": "old"}]}),
+        )
+        .unwrap();
+        folder
+    }
+
+    fn stem(folder: &Path, place: &str, name: &str) {
+        fs::create_dir_all(folder.join(place)).unwrap();
+        fs::write(folder.join(place).join(format!("{name}.opus")), name).unwrap();
+    }
+
+    fn there(folder: &Path, place: &str) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(folder.join(place))
+            .into_iter()
+            .flatten()
+            .map(|one| one.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn old_stems_stay_until_the_new_ones_are_in_their_place() {
+        let folder = song();
+        // There is nothing new to put there.
+        assert!(replace(&folder).is_err());
+        assert_eq!(there(&folder, FOLDER), ["old.opus"]);
+        assert!(!folder.join(OLD).exists());
+        stem(&folder, PARTIAL, "new");
+        replace(&folder).unwrap();
+        assert_eq!(there(&folder, FOLDER), ["new.opus"]);
+        assert_eq!(there(&folder, OLD), ["old.opus"]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_service_that_ended_leaves_the_stems_its_record_names() {
+        let previous = json!({"status": "complete", "stems": [{"name": "old"}]});
+        let running = json!({"status": "running", "previous": previous});
+        for (record, files, kept) in [
+            // Ended between the two moves, and after them but before the record was written.
+            (Some(&running), vec![(OLD, "old")], "old"),
+            (Some(&running), vec![(OLD, "old"), (FOLDER, "new")], "old"),
+            // The record was written; only the old files are left over.
+            (None, vec![(OLD, "older"), (FOLDER, "old")], "old"),
+            // It had only begun.
+            (
+                Some(&running),
+                vec![(FOLDER, "old"), (PARTIAL, "new")],
+                "old",
+            ),
+        ] {
+            let folder = song();
+            fs::remove_dir_all(folder.join(FOLDER)).unwrap();
+            for (place, name) in files {
+                stem(&folder, place, name);
+            }
+            if let Some(record) = record {
+                write_json(&folder.join(STATE), record).unwrap();
+            }
+            recover_song(&folder).unwrap();
+            assert_eq!(there(&folder, FOLDER), [format!("{kept}.opus")]);
+            assert!(!folder.join(OLD).exists() && !folder.join(PARTIAL).exists());
+            let after = read_state(&folder);
+            assert_eq!(after["status"], "complete");
+            assert_eq!(after["stems"][0]["name"], "old");
+            assert_eq!(after["last_attempt"]["error"].is_string(), record.is_some());
+            assert!(after.get("previous").is_none());
+            fs::remove_dir_all(folder).unwrap();
         }
     }
 
