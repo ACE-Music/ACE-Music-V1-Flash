@@ -1,12 +1,13 @@
 //! The settings file shared by the service, the command line and the desktop launcher:
 //! the model and song folders, the launch choices and whether setup has been completed.
+use crate::files;
+use crate::music::{self, Source};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::Duration,
 };
 
 /// A recipe is selected by local ID only. Never accept a path or executable from HTTP.
@@ -27,12 +28,39 @@ pub fn read() -> Value {
 }
 
 fn parsed(bytes: &[u8]) -> Value {
-    let mut saved = serde_json::from_slice(bytes)
-        .ok()
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}));
+    let mut saved = object(bytes).unwrap_or_else(|| json!({}));
     retain_launch_fields(&mut saved);
     saved
+}
+
+fn object(bytes: &[u8]) -> Option<Value> {
+    serde_json::from_slice(bytes).ok().filter(Value::is_object)
+}
+
+/// What a file holds that is about to be written again with a change. A damaged one is set aside
+/// under another name first: what it held cannot be read here, but it must not be gone.
+pub(crate) fn to_change(path: &Path) -> io::Result<Value> {
+    let bytes = match fs::read(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(json!({})),
+        bytes => bytes?,
+    };
+    if let Some(saved) = object(&bytes) {
+        return Ok(saved);
+    }
+    if !bytes.trim_ascii().is_empty() {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let aside = (1..)
+            .map(|n| path.with_file_name(format!("{name}-damaged-{n}.json")))
+            .find(|aside| !aside.exists())
+            .expect("a free name");
+        fs::rename(path, &aside)?;
+        eprintln!(
+            "{} is damaged; it was kept as {}",
+            path.display(),
+            aside.display()
+        );
+    }
+    Ok(json!({}))
 }
 
 /// What stands on the desktop while the desktop client's window is minimized: a pet, a mini
@@ -127,22 +155,11 @@ fn is_word(name: &str) -> bool {
 pub const LORA_SLOTS: [(&str, &str); 2] = [("lora", "lora_scale"), ("dit_lora", "dit_lora_scale")];
 
 fn is_launch_field(name: &str) -> bool {
-    matches!(
-        name,
-        "mode"
-            | "loop_depth"
-            | "model"
-            | "audiocpp"
-            | "audiocpp_version"
-            | "api_model"
-            | "step_lm"
-            | "step_dit"
-            | "step_vae"
-            | "lora"
-            | "lora_scale"
-            | "dit_lora"
-            | "dit_lora_scale"
-    )
+    matches!(name, "mode" | "loop_depth")
+        || LORA_SLOTS
+            .iter()
+            .any(|(slot, strength)| name == *slot || name == *strength)
+        || music::fields().any(|field| name == field)
 }
 
 // Apply the same rules to active settings and either side of an interrupted switch.
@@ -173,11 +190,8 @@ fn merge_into(path: &Path, values: &Value) -> io::Result<()> {
     // Not every network drive has locks; there it goes on without.
     let _ = fs2::FileExt::lock_exclusive(&lock);
     // Settings that are there but cannot be read now must not be replaced by these fields alone.
-    let mut saved = match fs::read(path) {
-        Ok(bytes) => parsed(&bytes),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
-        Err(error) => return Err(error),
-    };
+    let mut saved = to_change(path)?;
+    retain_launch_fields(&mut saved);
     for (key, value) in values.as_object().into_iter().flatten() {
         if value.is_null() {
             saved
@@ -188,27 +202,7 @@ fn merge_into(path: &Path, values: &Value) -> io::Result<()> {
             saved[key] = value.clone();
         }
     }
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&temporary, serde_json::to_vec_pretty(&saved)?)?;
-    // Windows refuses while another program, a virus scanner for example, has the file open.
-    let mut attempts = 0;
-    let moved = loop {
-        match fs::rename(&temporary, path) {
-            Err(error)
-                if cfg!(windows)
-                    && attempts < 20
-                    && (error.kind() == io::ErrorKind::PermissionDenied
-                        || error.raw_os_error() == Some(32)) =>
-            {
-                attempts += 1;
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            result => break result,
-        }
-    };
-    moved.inspect_err(|_| {
-        let _ = fs::remove_file(&temporary);
-    })
+    files::write(path, serde_json::to_vec_pretty(&saved)?)
 }
 
 /// Keep the last working selection until the new executor reports ready.
@@ -325,42 +319,31 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
         }
         checked.insert("loop_depth".into(), depth.clone());
     }
-    for (key, allowed) in [
-        (
-            "model",
-            &[
-                "flash",
-                "audiocpp",
-                crate::addons::API_MODEL,
-                crate::addons::STEP_MODEL,
-                "yue2",
-                crate::addons::STEP10_MODEL,
-            ][..],
-        ),
-        ("api_model", &crate::addons::API_VERSIONS[..]),
-        ("step_lm", &crate::addons::STEP_LMS[..]),
-        ("step_dit", &crate::addons::STEP_DITS[..]),
-        ("step_vae", &crate::addons::STEP_VAES[..]),
-    ] {
-        if let Some(value) = fields.get(key) {
-            if !value.as_str().is_some_and(|name| allowed.contains(&name)) {
-                bail!("Invalid value for {key}");
+    if let Some(value) = fields.get("model") {
+        if value.as_str().and_then(music::find).is_none() {
+            bail!("Invalid value for model");
+        }
+        checked.insert("model".into(), value.clone());
+    }
+    // What is installed by name is looked at below.
+    for choice in music::choices().filter(|choice| !choice.values.is_empty()) {
+        if let Some(value) = fields.get(choice.field) {
+            if !value
+                .as_str()
+                .is_some_and(|name| choice.values.contains(&name))
+            {
+                bail!("Invalid value for {}", choice.field);
             }
-            checked.insert(key.into(), value.clone());
+            checked.insert(choice.field.into(), value.clone());
         }
     }
-    if checked.get("model").and_then(Value::as_str) == Some("audiocpp") {
+    let model = music::of(launch);
+    if matches!(model.source, Source::AudioCpp) {
         let id = fields
             .get("audiocpp")
             .and_then(Value::as_str)
             .filter(|id| valid_audiocpp_id(id))
             .context("Choose an installed audio.cpp model")?;
-        if ["lora", "dit_lora"]
-            .iter()
-            .any(|key| fields.get(*key).is_some_and(|v| !v.is_null()))
-        {
-            bail!("Select the recommended backend to use a LoRA");
-        }
         checked.insert("audiocpp".into(), json!(id));
         if let Some(version) = fields.get("audiocpp_version") {
             if !version.as_str().is_some_and(valid_audiocpp_id) {
@@ -369,12 +352,12 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             checked.insert("audiocpp_version".into(), version.clone());
         }
     }
-    if checked.get("model").and_then(Value::as_str) == Some(crate::addons::API_MODEL)
+    if let Err(refusal) = model.loras
         && LORA_SLOTS
             .iter()
-            .any(|(slot, _)| fields.get(*slot).is_some_and(|v| !v.is_null()))
+            .any(|(slot, _)| fields.get(*slot).is_some_and(|value| !value.is_null()))
     {
-        bail!("The ACE Music API does not take local LoRA adapters");
+        bail!(refusal);
     }
     for (slot, strength) in LORA_SLOTS {
         if let Some(path) = fields.get(slot).filter(|v| !v.is_null()) {
@@ -396,10 +379,7 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
     }
     // The other models have one network that takes an adapter, loaded through `lora`.
     if checked.contains_key("dit_lora")
-        && checked
-            .get("model")
-            .and_then(Value::as_str)
-            .is_some_and(|model| model != "flash")
+        && !model.loras.is_ok_and(|slots| slots.contains(&"dit_lora"))
     {
         bail!("A separate DiT LoRA requires Flash");
     }
@@ -476,6 +456,37 @@ mod tests {
             left,
             ["other.json", "other.lock", "settings.json", "settings.lock"]
         );
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_beside_the_new_one() {
+        let folder =
+            std::env::temp_dir().join(format!("acemusic-settings-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("settings.json");
+        let kept = || -> Vec<String> {
+            let mut names: Vec<_> = fs::read_dir(&folder)
+                .unwrap()
+                .map(|one| one.unwrap().path())
+                .filter(|one| one.to_string_lossy().contains("damaged"))
+                .map(|one| fs::read_to_string(one).unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        for text in ["{\"models\": \"/music\", \"lang", "[1, 2]"] {
+            fs::write(&path, text).unwrap();
+            merge_into(&path, &json!({"a": 1})).unwrap();
+            assert_eq!(parsed(&fs::read(&path).unwrap()), json!({"a": 1}));
+        }
+        assert_eq!(kept(), ["[1, 2]", "{\"models\": \"/music\", \"lang"]);
+        // There is nothing to keep of an empty file, and a good one is changed in place.
+        fs::write(&path, "").unwrap();
+        merge_into(&path, &json!({"a": 1})).unwrap();
+        merge_into(&path, &json!({"b": 2})).unwrap();
+        assert_eq!(parsed(&fs::read(&path).unwrap()), json!({"a": 1, "b": 2}));
+        assert_eq!(kept().len(), 2);
         fs::remove_dir_all(folder).unwrap();
     }
 

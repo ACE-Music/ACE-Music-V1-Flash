@@ -1,6 +1,6 @@
 // What a Spin is made of: genres, instruments, words, music already in the library, a voice, a
 // vibe and a speed. Each genre and instrument has a level. recipe() turns a mix into one song.
-import {WORDS, SUBJECTS, dice, shuffled, writeLyrics} from "/spin-words.js";
+import {WORDS, SUBJECTS, dice, writeLyrics} from "/spin-words.js";
 
 // `bpm` is the range the speed moves in; a song takes one of `styles` when the genre leads it.
 export const GENRES = {
@@ -54,6 +54,8 @@ export const STEPS = 5;            // of speed and pitch, the middle one is 2
 export const LIMITS = {genre: 6, instrument: 8, tag: 12, subject: 3, line: 1, music: 3};
 /** The speeds the dial goes through, in beats per minute. */
 export const BPM = {low: 50, high: 200};
+/** The longest song to choose, in minutes: what every model of Spin makes. */
+export const MINUTES = 6;
 /** Keys the way the model's plan writes them, in fifths, so that neighbours on the wheel are related. */
 export const ROOTS = ["C", "G", "D", "A", "E", "B", "F#", "C#", "A♭", "E♭", "B♭", "F"];
 export const SCALES = ["major", "minor"];
@@ -91,7 +93,7 @@ export const PRESETS = {
 };
 
 const words = (locale) => locale === "zh" ? "zh" : "en";
-export const emptyMix = (locale) => ({preset: "", parts: [], voice: {type: "any", words: words(locale), pitch: 2, tone: "any"}, vibe: {x: .5, y: .5}, tempo: 2, bpm: null, key: {root: "", scale: ""}, rhythm: "any"});
+export const emptyMix = (locale) => ({preset: "", parts: [], voice: {type: "any", words: words(locale), pitch: 2, tone: "any"}, vibe: {x: .5, y: .5}, tempo: 2, bpm: null, key: {root: "", scale: ""}, rhythm: "any", length: 0});
 export function presetMix(name, locale) {
   const {parts, voice, vibe, tempo} = PRESETS[name], [x, y] = VIBES[vibe];
   return {...emptyMix(locale), preset: name, parts: parts.map((one) => ({...one})), voice: {...emptyMix(locale).voice, type: voice}, vibe: {x, y}, tempo};
@@ -120,6 +122,7 @@ export function readMix(saved, locale) {
   mix.bpm = Number.isInteger(saved.bpm) && saved.bpm >= BPM.low && saved.bpm <= BPM.high ? saved.bpm : null;
   mix.key = {root: ROOTS.includes(saved.key?.root) ? saved.key.root : "", scale: SCALES.includes(saved.key?.scale) ? saved.key.scale : ""};
   mix.rhythm = Object.hasOwn(RHYTHMS, saved.rhythm) ? saved.rhythm : "any";
+  mix.length = Number.isInteger(saved.length) && saved.length > 0 && saved.length <= MINUTES ? saved.length : 0;
   mix.preset = Object.hasOwn(PRESETS, saved.preset) ? saved.preset : "";
   return mix;
 }
@@ -136,6 +139,8 @@ export const useOf = (level) => level < .4 ? "inspired" : level < .75 ? "loose" 
 /** The speed and the key as settings with a name: "3" is a step, "128 BPM" a number; "A minor", "minor" or "any". */
 export const tempoOf = ({tempo, bpm}) => ({kind: "tempo", name: bpm ? `${bpm} BPM` : String(tempo)});
 export const keyOf = ({key: {root, scale}}) => ({kind: "key", name: [root, scale].filter(Boolean).join(" ") || "any"});
+/** The length in minutes, "0" when the model chooses it. */
+export const lengthOf = ({length}) => ({kind: "length", name: String(length)});
 /** The usual speeds of the genre that leads, and where a step lies among them. */
 export function usualBpm(mix) {
   const [lead] = mix.parts.filter((one) => one.kind === "genre").sort((a, b) => b.level - a.level);
@@ -157,6 +162,7 @@ export function changes(before, after) {
   if (before.tempo !== after.tempo || before.bpm !== after.bpm) out.push(["change", tempoOf(after)]);
   if (before.key.root !== after.key.root || before.key.scale !== after.key.scale) out.push(["change", keyOf(after)]);
   if (before.rhythm !== after.rhythm) out.push(["change", {kind: "rhythm", name: after.rhythm}]);
+  if (before.length !== after.length) out.push(["change", lengthOf(after)]);
   return out;
 }
 
@@ -203,13 +209,13 @@ export function recipe(mix, seed, past = [], source = null) {
   ].filter(Boolean).join(", ");
   const subjects = by("subject").map((one) => one.name), chosen = subjects.length ? subjects : SUBJECTS;
   const subject = sung ? pick(fresh(chosen, past.slice(-Math.min(3, chosen.length - 1) || past.length).map((song) => song.subject))) : null;
-  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name, past.map((song) => song.lyrics));
+  const written = () => writeLyrics(mix.voice.words, subject, roll, by("line")[0]?.name, past.map((song) => song.lyrics), mix.length);
   const lyrics = !sung ? "" : source?.lyrics && use !== "inspired" ? source.lyrics : written();
   return {
     seed, genre: lead, style, subject, bpm, caption, lyrics, use,
     // What was chosen exactly goes into the song's plan, not only into its description.
     plan: scored ? {} : {...(mix.bpm ? {bpm} : {}), ...(keyscale ? {keyscale} : {}), ...(rhythm.metre ? {timesignature: rhythm.metre} : {})},
-    ...(use === "cover" && source.abc ? {score: source.abc, duration: source.seconds} : {}),
+    ...(scored ? {score: source.abc, duration: source.seconds} : mix.length ? {duration: mix.length * 60} : {}),
     moods: [vibeAt(mix.vibe)],
   };
 }

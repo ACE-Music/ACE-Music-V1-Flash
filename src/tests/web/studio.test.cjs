@@ -3,20 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { pathToFileURL } = require('node:url');
+const { WEB, page, read } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-globalThis.ABCJS = require(path.join(web, 'vendor/abcjs-basic-min.js'));
+globalThis.ABCJS = require(path.join(WEB, 'vendor/abcjs-basic-min.js'));
 
-async function load() {
-  const source = fs.readFileSync(path.join(web, 'studio.js'), 'utf8')
-    .replace('from "/score.js"', `from ${JSON.stringify(pathToFileURL(path.join(web, 'score.js')).href)}`)
-    .replace('import {t} from "/i18n.js";', 'const t = (key) => key;');
-  return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-}
+const load = page({ '/i18n.js': 'export const language = "en", t = (key) => key;' });
 
 test('a mix is written as a 16-bit stereo WAV that clips instead of wrapping', async () => {
-  const { encodeWav } = await load();
+  const { encodeWav } = await load('studio.js');
   const bytes = encodeWav([Float32Array.from([0, 1, -1, 2]), Float32Array.from([0.5, 0, 0, -2])], 48000);
   const view = new DataView(bytes.buffer);
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), 'RIFF');
@@ -28,7 +22,7 @@ test('a mix is written as a 16-bit stereo WAV that clips instead of wrapping', a
 });
 
 test('the piano roll reads note times in seconds from a transcribed score', async () => {
-  const { rollNotes } = await load();
+  const { rollNotes } = await load('studio.js');
   const notes = rollNotes('X:1\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\nC D E2|\n');
   assert.deepEqual(notes.map((n) => n.pitch), [60, 62, 64]);
   assert.deepEqual(notes.map((n) => n.time), [0, 0.5, 1]);
@@ -37,39 +31,39 @@ test('the piano roll reads note times in seconds from a transcribed score', asyn
 });
 
 test('section markers become spans that end at the next marker', async () => {
-  const { sectionSpans } = await load();
+  const { sectionSpans } = await load('studio.js');
   assert.deepEqual(sectionSpans([{ start: 20, label: 'B' }, { start: 0, label: 'A' }, { start: 99, label: 'Z' }], 40),
     [{ label: 'A', start: 0, end: 20 }, { label: 'B', start: 20, end: 40 }]);
 });
 
 test('download names keep the title and drop characters file systems refuse', async () => {
-  const { fileName } = await load();
+  const { fileName } = await load('studio.js');
   assert.equal(fileName('Rain: "live"/2', 'vocals', 'flac'), 'Rain live 2 - vocals.flac');
   assert.equal(fileName('', 'drums+bass', 'wav'), 'acemusic - drums+bass.wav');
 });
 
 test('the Studio page ships its controls and every string in all languages', () => {
-  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
-  const scripts = ['studio.js', 'project-studio.js', 'project-mixer.js'].map((name) => fs.readFileSync(path.join(web, name), 'utf8')).join('\n');
+  const html = read('index.html');
+  const scripts = ['studio.js', 'project-studio.js', 'project-mixer.js'].map((name) => read(name)).join('\n');
   // Every part the script reaches for is on the page.
   for (const [, id] of scripts.matchAll(/\$\("([\w-]+)"\)/g)) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(html, /id="song-studio"/);
   const used = new Set([...scripts.matchAll(/t\("((?:studio|project)\.[\w.]+)"/g)]
     .map((m) => m[1]).concat([...html.matchAll(/(?:data-i18n="|:)((?:studio|project)\.[\w.]+)/g)].map((m) => m[1])));
-  const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
+  const catalogs = read('i18n.js') + read('translations.js');
   for (const key of used) {
     assert.equal(catalogs.split(`"${key}":`).length - 1, 13, key);
   }
 });
 
 test('chord symbols do not become piano roll notes', async () => {
-  const { rollNotes } = await load();
+  const { rollNotes } = await load('studio.js');
   const notes = rollNotes('X:1\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\n"C"C "G"D "Am"E2|\n');
   assert.deepEqual(notes.map((n) => n.pitch), [60, 62, 64]);
 });
 
 test('timed notes win over the score and export as a MIDI file in seconds', async () => {
-  const { stemNotes, writeMidi } = await load();
+  const { stemNotes, writeMidi } = await load('studio.js');
   const notes = stemNotes({ abc: 'X:1\nK:C\nC|\n', notes: [[1, 1.5, 60], [0.25, 0.5, 67]] });
   assert.deepEqual(notes, [{ time: 1, length: 0.5, pitch: 60 }, { time: 0.25, length: 0.25, pitch: 67 }]);
   const midi = writeMidi(notes);
@@ -84,7 +78,7 @@ test('timed notes win over the score and export as a MIDI file in seconds', asyn
 });
 
 test('each kind of track starts with its own transcriber, among those installed', async () => {
-  const { defaultTranscriber } = await load();
+  const { defaultTranscriber } = await load('studio.js');
   const all = [
     { id: 'rosvot', family: 'rosvot', available: true },
     { id: 'muscriptor', family: 'muscriptor', available: true },
@@ -102,7 +96,7 @@ test('each kind of track starts with its own transcriber, among those installed'
 });
 
 test('every part of an audio.cpp transcription lands on the piano roll', async () => {
-  const { partNotes } = await load();
+  const { partNotes } = await load('studio.js');
   const notes = partNotes({ parts: [
     { name: 'Singing', notes: [[0.5, 1.0, 60, 90]] },
     { name: 'Drums', drums: true, notes: [[0, 0.1, 36, 120], [1, 1.1, 38, 100]] },
@@ -116,7 +110,7 @@ test('every part of an audio.cpp transcription lands on the piano roll', async (
 });
 
 test('vocal tracks get lyrics: their lines become the words to sing and follow the playhead', async () => {
-  const { isVocal, lyricsText, currentLine } = await load();
+  const { isVocal, lyricsText, currentLine } = await load('studio.js');
   assert.ok(isVocal({ name: 'vocals' }) && isVocal({ name: 'lead_vocal' }));
   assert.ok(isVocal({ name: 'vocals-sung', derived: { from: 'vocals' } }));
   assert.ok(!isVocal({ name: 'drums' }) && !isVocal({ name: 'instrumental' }));
@@ -130,7 +124,7 @@ test('vocal tracks get lyrics: their lines become the words to sing and follow t
 });
 
 test('progress shows chunks done, and a time left only once some work is timed', async () => {
-  const { progressView, clock } = await load();
+  const { progressView } = await load('studio.js');
   assert.equal(progressView(null), null);
   const first = progressView({ steps: ['separate'], step: 'separate', step_index: 0, done: 1, total: 24, fraction: 0.0417, started: 100, updated: 110 });
   assert.equal(first.percent, 4);
@@ -143,12 +137,10 @@ test('progress shows chunks done, and a time left only once some work is timed',
   assert.equal(unknown.left, null);
   assert.equal(unknown.elapsed, 12);
   assert.equal(unknown.count, 2);
-  assert.equal(clock(65.4), '1:05');
-  assert.equal(clock(0), '0:00');
 });
 
 test('a missing engine or model is named, with an install action, in all thirteen languages', async () => {
-  const { readiness, readinessKey, modelLabel } = await load();
+  const { readiness, readinessKey, modelLabel } = await load('studio.js');
   const runs = { family: 'htdemucs', available: true, reason: null };
   const noEngine = { family: 'htdemucs', available: false, reason: 'engine' };
   const otherBuild = { family: 'deformer', available: false, reason: 'build' };
@@ -174,7 +166,7 @@ test('a missing engine or model is named, with an install action, in all thirtee
   assert.equal(readinessKey('download', 'sep'), 'studio.no_models');
   assert.equal(readinessKey('download', 'asr'), 'studio.no_asr');
   assert.equal(readinessKey('engine', 'svc'), 'studio.need_engine');
-  const catalogs = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8');
+  const catalogs = read('i18n.js') + read('translations.js');
   for (const key of keys) {
     const values = [...catalogs.matchAll(new RegExp(`"${key.replace('.', '\\.')}": ("(?:[^"\\\\]|\\\\.)*")`, 'g'))].map((m) => JSON.parse(m[1]));
     assert.equal(values.length, 13, key);
@@ -185,7 +177,7 @@ test('a missing engine or model is named, with an install action, in all thirtee
 });
 
 test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with an estimate', async () => {
-  const { defaultSeparator, modelLabel } = await load();
+  const { defaultSeparator, modelLabel } = await load('studio.js');
   const on = (family, extra = {}) => ({ family, available: true, reason: null, ...extra });
   const deformer = on('deformer', { slow: true, pace: 7.3 });
   // Alphabetical order would put DeFormer or DBS first; the default is chosen, not listed first.
@@ -201,14 +193,14 @@ test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with
   assert.equal(modelLabel('deformer', deformer, 0), 'deformer · studio.slow', 'before the song has loaded');
   assert.equal(modelLabel('deformer', on('deformer', { slow: true, pace: null }), 147), 'deformer · studio.slow');
   for (const key of ['studio.slow', 'studio.slow_about', 'studio.voice_reference_lyrics_hint']) {
-    const found = (fs.readFileSync(path.join(web, 'i18n.js'), 'utf8') + fs.readFileSync(path.join(web, 'translations.js'), 'utf8'))
+    const found = (read('i18n.js') + read('translations.js'))
       .split(`"${key}":`).length - 1;
     assert.equal(found, 13, `${key} in all thirteen languages`);
   }
 });
 
 test('an old cancelled separation does not cover the message of a task that ended after it', async () => {
-  const { endedSeparation } = await load();
+  const { endedSeparation } = await load('studio.js');
   const cancelled = { status: 'cancelled', model: 'deformer', finished: 100 };
   // Just cancelled, with earlier stems kept: say so.
   assert.equal(endedSeparation({ status: 'complete', last_attempt: cancelled }), 'cancelled');
@@ -222,7 +214,7 @@ test('an old cancelled separation does not cover the message of a task that ende
 });
 
 test('time left never grows while the page waits, and is not guessed from phases or a stalled count', async () => {
-  const { progressView } = await load();
+  const { progressView } = await load('studio.js');
   // Singing synthesis as recorded in the app: step 2 reads the reference voice with ROSVOT,
   // whose 0/4 are phases, for 34 s. The estimate used to climb from 0:18 to 2:32.
   const singing = (updated) => progressView({
@@ -262,8 +254,8 @@ test('time left never grows while the page waits, and is not guessed from phases
 });
 
 test('no part of the editor keeps a value under the name of one of its methods', () => {
-  for (const name of fs.readdirSync(web).filter((file) => /^(project|studio)[\w-]*\.js$/.test(file))) {
-    for (const body of fs.readFileSync(path.join(web, name), 'utf8').split(/^(?:export )?class /m).slice(1)) {
+  for (const name of fs.readdirSync(WEB).filter((file) => /^(project|studio)[\w-]*\.js$/.test(file))) {
+    for (const body of read(name).split(/^(?:export )?class /m).slice(1)) {
       const own = body.split(/^}/m)[0], methods = new Set([...own.matchAll(/^ {2}(?:async )?(\w+)\([^\n]*\{/gm)].map((found) => found[1]));
       for (const [, field] of own.matchAll(/\bthis\.(\w+)\s*=(?!=|\s*this\.\1\.bind)/g)) assert.ok(!methods.has(field), `${name}: ${field}`);
     }
@@ -271,7 +263,7 @@ test('no part of the editor keeps a value under the name of one of its methods',
 });
 
 test('the window for a new voice is not inside the notes, which are hidden until somebody opens them', () => {
-  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+  const html = read('index.html');
   assert.ok(html.indexOf('<dialog id="studio-voice"') < html.indexOf('<div id="studio"'));
   const notes = html.slice(html.indexOf('<div id="studio"'));
   assert.ok(!notes.slice(0, notes.indexOf('<script') > 0 ? notes.indexOf('<script') : undefined).includes('studio-voice'));

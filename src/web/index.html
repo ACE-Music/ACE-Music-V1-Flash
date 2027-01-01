@@ -15,7 +15,6 @@
   </style>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/model-picker.css">
-  <link rel="stylesheet" href="/visuals.css">
   <link rel="stylesheet" href="/project.css">
   <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/translations.js">
@@ -523,7 +522,7 @@
         <dl id="metadata" class="facts"></dl>
         <div class="song-text">
           <section><div class="text-head"><h3 data-i18n="meta.caption">描述</h3><button type="button" class="quiet copy" data-copy="song-caption" data-i18n="song.copy">复制</button></div><p id="song-caption" dir="auto"></p></section>
-          <section><div class="text-head"><h3 data-i18n="compose.lyrics">歌词</h3><button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button></div><p id="song-lyrics" dir="auto"></p></section>
+          <section><div class="text-head"><h3 data-i18n="compose.lyrics">歌词</h3><span><button type="button" id="lyrics-sync" class="quiet text-tool" hidden data-i18n-attr="title:lyrics.sync.title"></button><button type="button" id="lyrics-stop" class="quiet text-tool" hidden data-i18n="song.cancel">取消</button><button type="button" id="lyrics-save" class="quiet text-tool" hidden data-i18n="lyrics.save" data-i18n-attr="title:lyrics.save.title">保存 LRC</button><button type="button" class="quiet copy" data-copy="song-lyrics" data-i18n="song.copy">复制</button></span></div><p id="timed-lyrics-note" class="hint" role="status" hidden><span id="timed-lyrics-said"></span> <button type="button" id="lyrics-setup" class="text-tool" data-i18n="project.captions.model">下载识别模型</button></p><p id="song-lyrics" dir="auto"></p></section>
           <section class="song-comment"><div class="text-head"><h3 id="song-comment-title" data-i18n="song.comment">备注</h3><span id="song-comment-state" class="hint" role="status"></span></div><textarea id="song-comment" dir="auto" rows="3" maxlength="4000" aria-labelledby="song-comment-title" disabled data-i18n-attr="placeholder:song.comment.placeholder"></textarea></section>
         </div>
       </div>
@@ -866,6 +865,16 @@
       <div class="section-head">
         <h2 id="lora-title" dir="ltr">LoRA</h2>
         <a class="link" id="lora-community" target="_blank" rel="noopener noreferrer" data-i18n="lora.community">浏览社区 ↗</a>
+      </div>
+      <div id="lora-find" hidden>
+        <input id="lora-search" type="search" dir="auto" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:lora.search;aria-label:lora.search">
+        <div id="lora-found" class="model-list" hidden></div>
+        <p id="lora-found-note" class="hint" role="status"></p>
+        <div id="lora-fetch" class="fetch-card" hidden>
+          <p id="lora-fetching" class="hint figures"></p>
+          <progress id="lora-fetched" max="1" value="0"></progress>
+          <button type="button" id="lora-stop" data-i18n="pictures.stop">停止</button>
+        </div>
       </div>
       <fieldset>
         <legend id="lora-lm" data-i18n="lora.lm" hidden>语言模型：编曲、旋律、演唱</legend>
@@ -1270,92 +1279,6 @@
     <div class="media-foot"><button type="button" id="media-song" data-i18n="library.media.song">打开这首歌</button>
       <button type="button" id="media-edit"></button><a id="media-save" class="button primary" download data-i18n="now.download">下载</a></div>
   </dialog>
-  <section id="visuals" aria-labelledby="visuals-title" hidden>
-    <header class="visuals-top">
-      <button id="visuals-close" type="button" class="glyph" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div class="visuals-name"><span data-i18n="visuals.title">音乐视频</span><h2 id="visuals-title" dir="auto"></h2></div>
-      <div class="visuals-save">
-        <a id="visuals-saved" class="link" hidden download></a>
-        <select id="visuals-length" data-i18n-attr="aria-label:visuals.length;title:visuals.length">
-          <option value="0" data-i18n="visuals.length.all">整首歌</option><option value="15" data-i18n="visuals.length.15">精彩 15 秒</option><option value="30" data-i18n="visuals.length.30">精彩 30 秒</option><option value="60" data-i18n="visuals.length.60">精彩 60 秒</option><option value="custom" hidden data-i18n="visuals.length.custom">自选范围</option>
-        </select>
-        <select id="visuals-quality" data-i18n-attr="aria-label:visuals.quality;title:visuals.quality">
-          <option value="720x30">720p · 30 fps</option><option value="1080x30" selected>1080p · 30 fps</option><option value="1080x60">1080p · 60 fps</option><option value="2160x30">4K · 30 fps</option>
-        </select>
-        <button id="visuals-export" type="button" class="primary" disabled data-i18n="visuals.export">导出 MP4</button>
-      </div>
-    </header>
-    <div class="visuals-stage">
-      <div id="visuals-view"></div>
-      <p id="visuals-status" role="status"></p>
-    </div>
-    <div class="visuals-deck">
-      <div class="timeline-bar" role="toolbar" data-i18n-attr="aria-label:visuals.timeline">
-        <button id="visuals-play" type="button" class="round" data-icon="play" disabled data-i18n-attr="title:studio.play;aria-label:studio.play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6L12.8 8z"/><path class="i-pause" d="M4.5 3.5h2.2v9H4.5zM9.3 3.5h2.2v9H9.3z"/></svg></button>
-        <span id="visuals-clock" class="figures">0:00 / 0:00</span>
-        <span class="bar-gap"></span>
-        <button id="visuals-split" type="button" class="tool" disabled data-i18n-attr="title:visuals.split;aria-label:visuals.split"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="line" d="M8 1.5v13M5.5 4.5h-4v7h4M10.5 4.5h4v7h-4"/></svg></button>
-        <button id="visuals-remove" type="button" class="tool" disabled data-i18n-attr="title:visuals.remove;aria-label:visuals.remove"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="line" d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/></svg></button>
-        <button id="visuals-undo" type="button" class="tool" disabled data-i18n-attr="title:visuals.undo;aria-label:visuals.undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="line" d="M5.5 2.5 2 6l3.5 3.5M2 6h7.5a4 4 0 0 1 0 8H6"/></svg></button>
-        <button id="visuals-redo" type="button" class="tool" disabled data-i18n-attr="title:visuals.redo;aria-label:visuals.redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="line" d="M10.5 2.5 14 6l-3.5 3.5M14 6H6.5a4 4 0 0 0 0 8H10"/></svg></button>
-        <span id="visuals-hint" data-i18n="visuals.hint"></span>
-        <div id="visuals-clip" hidden>
-          <label><span data-i18n="visuals.clip.start">开始</span><input id="visuals-clip-start" type="number" min="0" step="0.1" inputmode="decimal"></label>
-          <label><span data-i18n="visuals.clip.length">时长</span><input id="visuals-clip-length" type="number" min="0.4" step="0.1" inputmode="decimal"></label>
-          <select id="visuals-clip-join" data-i18n-attr="aria-label:visuals.clip.join;title:visuals.clip.join"><option value="" data-i18n="visuals.join.soft">淡入</option><option value="hard" data-i18n="visuals.join.hard">直接切换</option></select>
-          <select id="visuals-clip-fit" data-i18n-attr="aria-label:visuals.clip.fit;title:visuals.clip.fit"><option value="" data-i18n="visuals.fit.fill">铺满画面</option><option value="whole" data-i18n="visuals.fit.whole">完整显示</option></select>
-        </div>
-        <span class="bar-end"></span>
-        <button id="visuals-farther" type="button" class="tool" disabled data-i18n-attr="title:visuals.farther;aria-label:visuals.farther"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="line" cx="7" cy="7" r="4.7"/><path class="line" d="m10.5 10.5 3.5 3.5M5 7h4"/></svg></button>
-        <button id="visuals-closer" type="button" class="tool" disabled data-i18n-attr="title:visuals.closer;aria-label:visuals.closer"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="line" cx="7" cy="7" r="4.7"/><path class="line" d="m10.5 10.5 3.5 3.5M5 7h4M7 5v4"/></svg></button>
-        <button id="visuals-help-open" type="button" data-i18n="visuals.help">怎么剪？</button>
-      </div>
-      <div class="timeline">
-        <div class="timeline-names"><span data-i18n="visuals.track.video">视频</span><span data-i18n="visuals.track.audio">音频</span></div>
-        <div id="visuals-scroll"><div id="visuals-track">
-          <canvas id="visuals-ruler"></canvas>
-          <div id="visuals-clips" role="group" data-i18n-attr="aria-label:visuals.track.video"></div>
-          <div id="visuals-sound">
-            <canvas id="visuals-wave" tabindex="0" role="slider" aria-valuemin="0" data-i18n-attr="aria-label:visuals.position"></canvas>
-            <button id="visuals-from" type="button" class="trim" role="slider" hidden data-i18n-attr="title:visuals.trim.from;aria-label:visuals.trim.from"></button>
-            <button id="visuals-to" type="button" class="trim" role="slider" hidden data-i18n-attr="title:visuals.trim.to;aria-label:visuals.trim.to"></button>
-          </div>
-          <i id="visuals-drop" hidden></i><i id="visuals-head" hidden></i>
-        </div></div>
-      </div>
-    </div>
-    <aside class="visuals-panel">
-      <div id="visuals-target" hidden><span></span><button id="visuals-target-done" type="button" data-i18n="visuals.target.done">完成</button></div>
-      <div class="visuals-row">
-        <div id="visuals-ratio" class="segment" role="group" data-i18n-attr="aria-label:visuals.ratio"></div>
-        <button id="visuals-shuffle" type="button" data-i18n="visuals.shuffle" data-i18n-attr="title:visuals.shuffle.title">随机混剪</button>
-      </div>
-      <label><span data-i18n="visuals.opening">片头标题</span><input id="visuals-name" type="text" dir="auto" maxlength="60" data-i18n-attr="placeholder:visuals.opening.none"></label>
-      <div><h3 data-i18n="visuals.colors">配色</h3><div id="visuals-palettes" role="group" data-i18n-attr="aria-label:visuals.colors"></div></div>
-      <label><span data-i18n="visuals.style">滤镜</span><select id="visuals-style">
-        <option value="" data-i18n="visuals.style.none">无</option><option value="ascii" data-i18n="visuals.style.ascii">ASCII 字符</option><option value="dots" data-i18n="visuals.style.dots">1-bit 像素</option><option value="tube" data-i18n="visuals.style.tube">显像管</option>
-      </select></label>
-      <label class="check"><input id="visuals-facts" type="checkbox" checked><span data-i18n="visuals.facts">在画面底部显示生成数据</span></label>
-      <div id="visuals-shelf">
-        <h3 data-i18n="visuals.media">图片和视频</h3>
-        <p class="hint" data-i18n="visuals.media.hint">点一下放到播放位置，或拖到时间线的某一段上。</p>
-        <div class="visuals-row"><button id="visuals-add" type="button" data-i18n="visuals.media.add">添加文件…</button><button id="visuals-library" type="button" aria-expanded="false" data-i18n="visuals.media.library">曲库里的…</button></div>
-        <div class="visuals-row"><button id="visuals-generate" type="button" data-i18n="visuals.clips.make">用视频模型生成…</button><button id="visuals-fill" type="button" hidden data-i18n="visuals.clips.fill">用生成的片段排满</button></div>
-        <input id="visuals-files" type="file" multiple hidden>
-        <div id="visuals-media" class="visuals-grid"></div>
-        <div id="visuals-library-media" class="visuals-grid" hidden></div>
-        <button id="visuals-library-more" type="button" hidden data-i18n="visuals.media.more">更多</button>
-      </div>
-      <h2 id="visuals-drawn" data-i18n="create.visuals.way.draw">程序绘制</h2>
-      <p id="visuals-pick" class="hint" data-i18n="visuals.pick">可以选多个主题，视频会按所选顺序随段落切换。</p>
-      <div id="visuals-themes"></div>
-    </aside>
-    <dialog id="visuals-help" aria-labelledby="visuals-help-title">
-      <h2 id="visuals-help-title" data-i18n="visuals.help.title">怎么剪这个视频</h2>
-      <dl></dl>
-      <form method="dialog"><button class="primary" data-i18n="visuals.help.done">知道了</button></form>
-    </dialog>
-  </section>
   <script src="/locale.js"></script>
   <script type="module">
     import {applyStatic} from "/i18n.js";

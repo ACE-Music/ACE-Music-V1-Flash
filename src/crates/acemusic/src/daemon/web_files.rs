@@ -1,9 +1,20 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 124] = [
+const STATIC_PATHS: [&str; 134] = [
     "/",
     "/app.js",
+    "/ask.js",
+    "/steady.js",
+    "/runtime-facts.js",
+    "/launch-settings.js",
+    "/lora-window.js",
+    "/selection.js",
+    "/input-files.js",
+    "/volume.js",
+    "/numbers.js",
+    "/request.js",
+    "/dom.js",
     "/stage-timeline.js",
     "/profile.js",
     "/i18n.js",
@@ -18,6 +29,8 @@ const STATIC_PATHS: [&str; 124] = [
     "/spin-swirl.js",
     "/spin-film.js",
     "/studio.js",
+    "/lora-search.js",
+    "/timed-lyrics.js",
     "/studio-roll.js",
     "/studio-synth.js",
     "/score-worker.js",
@@ -64,7 +77,6 @@ const STATIC_PATHS: [&str; 124] = [
     "/project-save.js",
     "/project.css",
     "/mediabunny.js",
-    "/visuals.js",
     "/visuals-tab.js",
     "/report.js",
     "/visuals-song.js",
@@ -86,7 +98,6 @@ const STATIC_PATHS: [&str; 124] = [
     "/pet-card.css",
     "/visuals-edit.js",
     "/visuals-media.js",
-    "/visuals-timeline.js",
     "/visuals-themes.js",
     "/visuals-gl.js",
     "/visuals-real.js",
@@ -96,7 +107,6 @@ const STATIC_PATHS: [&str; 124] = [
     "/visuals-worker.js",
     "/visuals-mp4.js",
     "/visuals-export.js",
-    "/visuals.css",
     "/visuals-themes.jpg",
     "/pictures.js",
     "/video-models.js",
@@ -190,6 +200,14 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/studio.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/studio.js"),
+        ),
+        "/lora-search.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/lora-search.js"),
+        ),
+        "/timed-lyrics.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/timed-lyrics.js"),
         ),
         "/studio-roll.js" => (
             "text/javascript; charset=utf-8",
@@ -310,10 +328,6 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals-media.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-media.js"),
-        ),
-        "/visuals-timeline.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-timeline.js"),
         ),
         "/project.js" => (
             "text/javascript; charset=utf-8",
@@ -483,10 +497,6 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/vendor/mediabunny-read.min.js"),
         ),
-        "/visuals.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals.js"),
-        ),
         "/visuals-themes.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-themes.js"),
@@ -518,10 +528,6 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/visuals-export.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/visuals-export.js"),
-        ),
-        "/visuals.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/visuals.css"),
         ),
         "/visuals-tab.js" => (
             "text/javascript; charset=utf-8",
@@ -610,6 +616,50 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/wsb.json" => (
             "application/json; charset=utf-8",
             include_bytes!(concat!(env!("OUT_DIR"), "/wsb.json")),
+        ),
+        "/ask.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/ask.js"),
+        ),
+        "/steady.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/steady.js"),
+        ),
+        "/dom.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/dom.js"),
+        ),
+        "/request.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/request.js"),
+        ),
+        "/numbers.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/numbers.js"),
+        ),
+        "/volume.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/volume.js"),
+        ),
+        "/input-files.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/input-files.js"),
+        ),
+        "/selection.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/selection.js"),
+        ),
+        "/lora-window.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/lora-window.js"),
+        ),
+        "/launch-settings.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/launch-settings.js"),
+        ),
+        "/runtime-facts.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/runtime-facts.js"),
         ),
         "/prompts.js" => (
             "text/javascript; charset=utf-8",

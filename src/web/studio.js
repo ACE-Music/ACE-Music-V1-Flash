@@ -3,27 +3,8 @@
 import {inspectABC} from "/score.js";
 import {t} from "/i18n.js";
 
-const BUCKETS = 2400;   // waveform resolution shared by every row
-const COLORS = {vocals:"#f472b6", drums:"#fbbf24", bass:"#34d399", other:"#60a5fa", guitar:"#fb923c",
-  piano:"#a78bfa", instrumental:"#38bdf8", dialog:"#f472b6", music:"#60a5fa", effects:"#fbbf24"};
-const color = (name, index) => COLORS[name] || ["#22d3ee","#e879f9","#facc15","#4ade80"][index % 4];
-// A track made from another keeps its family's look in a neighbouring hue.
-const DERIVED = {svc: ["#e879f9", "#c084fc"], svs: ["#fb7185", "#f0abfc"]};
-
 /** A track's name as people read it: "vocals-soulx-singer" becomes "Vocals soulx singer". */
 export const trackLabel = (name) => String(name || "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
-
-// Line icons for each kind of track, drawn in the track's color.
-const ICONS = {
-  voice: '<path d="M8 2.5a2.2 2.2 0 0 1 2.2 2.2v3a2.2 2.2 0 0 1-4.4 0v-3A2.2 2.2 0 0 1 8 2.5z"/><path d="M4.2 7.4a3.8 3.8 0 0 0 7.6 0M8 11.2v2.3"/>',
-  drums: '<ellipse cx="8" cy="6" rx="5" ry="2"/><path d="M3 6v4.2c0 1.1 2.2 2 5 2s5-.9 5-2V6M5 2.5l2 3M11 2.5l-2 3"/>',
-  bass: '<path d="M12.8 2.6 9.3 6.1M10.8 1.8l2.9 2.9"/><path d="M9.3 6.1 6 9.4a2.6 2.6 0 1 1-1.9-.5L7.6 5.4"/><circle cx="4.6" cy="11.3" r=".6"/>',
-  guitar: '<path d="M13 2.5 9 6.5"/><path d="M9 6.5c-1.6-.6-3.3.3-3.7 1.8-.9-.1-1.9.4-2.3 1.4-.7 1.8 1.6 4.1 3.4 3.4 1-.4 1.5-1.4 1.4-2.3 1.5-.4 2.4-2.1 1.8-3.7z"/><path d="M6.2 9.8l.8.8"/>',
-  piano: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M5.7 3.5v5M8 3.5v9M10.3 3.5v5"/>',
-  keys: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M5.7 3.5v5M8 3.5v9M10.3 3.5v5"/>',
-  pad: '<path d="M2 8c1.2-3 2.4-3 3.6 0s2.4 3 3.6 0 2.4-3 3.6 0"/>',
-  original: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.4"/>',
-};
 
 // ---- Pure helpers (tested in src/tests/web/studio.test.cjs) ----
 
@@ -143,12 +124,6 @@ export function progressView(progress) {
     elapsed,
     left,
   };
-}
-
-/** "1:05" for seconds. */
-export function clock(seconds) {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 /**

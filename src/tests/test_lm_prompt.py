@@ -4,13 +4,17 @@ writes the fields after each from there."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import copy
+import re
 import unittest
 
+from acemusic.flash import NO_HISSYFILTER, Flash
 from acemusic.lm import contract
 from acemusic.lm.stages import LMStages, Paused
 from acemusic.options import validate_options
 from acemusic.session import Session
+from acemusic.song_model import chosen
 
 
 class Characters:
@@ -124,49 +128,43 @@ class PromptTest(unittest.TestCase):
                 with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, key):
                     validate_options({"caption": "Brief", key: value})
 
+    def other_models(self):
+        """Every model but Flash, described and not loaded."""
+        from acemusic.song_model import MODELS
+
+        for name, entry in MODELS.items():
+            if name != "flash":
+                model = chosen(SimpleNamespace(**{entry.argument: True}))
+                self.assertEqual(model.name, name)
+                yield name, model.__new__(model)
+
     def test_a_preview_cannot_start_a_whole_song_on_another_model(self):
-        from types import SimpleNamespace
-
-        from acemusic.engine import Executor
-
-        for model in ("step10", "step_dit", "yue2"):
-            session = SimpleNamespace(step10=False, step_dit=None, yue2=False)
-            setattr(session, model, True)
+        for name, model in self.other_models():
             for values in ({"abc": False, "music": False}, {"plan_caption": "Guitar"}):
-                with self.subTest(model=model, values=values), self.assertRaisesRegex(ValueError, "Flash"):
-                    Executor._normalize(session, values)
+                with self.subTest(model=name, values=values), self.assertRaisesRegex(ValueError, "Flash"):
+                    model.check(values)
 
     def test_hissyfilter_is_refused_when_the_flash_decoder_does_not_run(self):
-        import re
-        from types import SimpleNamespace
-
-        from acemusic.engine import NO_HISSYFILTER, Executor
-
         song = {"caption": "Guitar", "hissyfilter": 0.4}
-        for model in ("step10", "step_dit", "yue2", "audiocpp"):
-            session = SimpleNamespace(step10=False, step_dit=None, yue2=False, audiocpp=None)
-            setattr(session, model, True)
-            with self.subTest(model=model), self.assertRaisesRegex(ValueError, "only on Flash"):
-                Executor._normalize(session, song)
-        flash = SimpleNamespace(step10=False, step_dit=None, yue2=False)
-        with self.assertRaisesRegex(ValueError, re.escape(NO_HISSYFILTER)):
-            Executor._normalize(flash, song)
-        # Zero is off. The request is still a plan, so that error stays.
-        preview = SimpleNamespace(step10=False, step_dit=True, yue2=False)
-        with self.assertRaisesRegex(ValueError, "Plan editing requires Flash"):
-            Executor._normalize(preview, {"abc": False, "music": False, "hissyfilter": 0})
-        out_of_range = SimpleNamespace(step10=True, step_dit=None, yue2=False)
+        for name, model in self.other_models():
+            with self.subTest(model=name):
+                with self.assertRaisesRegex(ValueError, "only on Flash"):
+                    model.check(song)
+                # Zero is off. The request is still a plan, so that error stays.
+                with self.assertRaisesRegex(ValueError, "Plan editing requires Flash"):
+                    model.check({"abc": False, "music": False, "hissyfilter": 0})
         with self.assertRaisesRegex(ValueError, "between 0 and 1"):
-            Executor._normalize(out_of_range, {"caption": "Guitar", "hissyfilter": 2})
-        ready = SimpleNamespace(
-            step10=False,
-            step_dit=None,
-            yue2=False,
-            args=SimpleNamespace(fixed_window=False, commands=True),
-            info={"hissyfilter": True, "max_batch": 1},
-        )
-        kept = Executor._normalize(ready, song)
-        self.assertEqual(kept["options"]["hissyfilter"], 0.4)
+            request = {"caption": "Guitar", "hissyfilter": 2}
+            step10 = chosen(SimpleNamespace(step10=True))()
+            step10.check(request)
+            step10.normalize(request)
+        flash = Flash.__new__(Flash)
+        flash.args, flash.facts = SimpleNamespace(fixed_window=False, commands=True), {"max_batch": 1}
+        with self.assertRaisesRegex(ValueError, re.escape(NO_HISSYFILTER)):
+            flash.check(song)
+        flash.facts["hissyfilter"] = True
+        flash.check(song)
+        self.assertEqual(flash.normalize(song)["options"]["hissyfilter"], 0.4)
 
     def test_a_planner_that_ignores_the_edited_prefix_stops_retrying(self):
         class IgnoresPrefix(ScriptedLM):

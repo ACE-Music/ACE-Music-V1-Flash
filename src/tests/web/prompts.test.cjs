@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { plain } = require('./modules.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const json = (name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
@@ -20,10 +21,10 @@ async function dice({ language = 'en', filters = {}, mine = [], ...form } = {}) 
   const page = { simple: false, sings: true, quiet: false, writes() { return this.sings && !this.quiet; },
     random() { taken.push({ made: true }); }, take(idea, quiet) { taken.push({ idea, quiet }); },
     filled() { taken.push({ caption: fields.caption.value, lyrics: fields.lyrics.value }); }, ...form };
-  const ctx = vm.createContext({ document: { getElementById: $, querySelectorAll: () => [] }, uiLanguage: language, t: (key) => key, Intl,
+  const ctx = vm.createContext({ $, document: { querySelectorAll: () => [] }, uiLanguage: language, t: (key) => key, serverText: (text) => text, Intl,
     localStorage: { getItem: () => JSON.stringify(filters), setItem() {} },
     fetch: async (name) => ({ ok: true, json: async () => name === '/api/prompts' ? { prompts: mine } : structuredClone(files[name]) }) });
-  vm.runInContext(fs.readFileSync(path.join(root, 'src/web/prompts.js'), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, ''), ctx);
+  vm.runInContext(plain('request.js', 'prompts.js'), ctx);
   ctx.setupPrompts(page);
   await new Promise((done) => setTimeout(done, 5));
   return { page, $, async throws(times = 200, id = 'random') { taken.length = 0; for (let n = 0; n < times; n++) await $(id).onclick(); return taken.slice(); } };

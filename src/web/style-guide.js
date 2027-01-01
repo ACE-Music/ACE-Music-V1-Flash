@@ -1,9 +1,9 @@
 // The style guide for video clips: pictures of looks, light, camera and movement. Choosing one
 // writes its sentence into the description, where it can be read, changed and taken out again.
 // One answer to each question: another one takes its place. Nothing else is added to the prompt.
+import {el} from "/dom.js";
 import {language, t} from "/i18n.js";
 
-const $ = (id) => document.getElementById(id);
 const COLUMNS = 6;          // examples in a row of style-guide.jpg
 
 /** Tabs, their questions, and the answers: a name for the picture and what is written, in English
@@ -111,30 +111,29 @@ export function looksOnly(text) {
 
 export class StyleGuide {
   constructor() {
-    const make = (tag, set = {}, ...inside) => { const node = Object.assign(document.createElement(tag), set); node.append(...inside); return node; };
-    const named = (tag, key) => { const node = make(tag, {textContent: t(key)}); node.dataset.i18n = key; return node; };
-    this.tabs = make("div", {className: "guide-tabs"});
+    const named = (tag, key) => { const node = el(tag, {textContent: t(key)}); node.dataset.i18n = key; return node; };
+    this.tabs = el("div", {className: "guide-tabs"});
     this.tabs.setAttribute("role", "group");
-    this.pages = make("div", {className: "guide-pages"});
-    const close = make("button", {type: "button", className: "quiet glyph", textContent: "×", onclick: () => this.close()});
+    this.pages = el("div", {className: "guide-pages"});
+    const close = el("button", {type: "button", className: "quiet glyph", textContent: "×", onclick: () => this.close()});
     close.dataset.i18nAttr = "aria-label:cover.setup.close";
     close.setAttribute("aria-label", t("cover.setup.close"));
-    this.panel = make("aside", {id: "style-guide", hidden: true}, make("header", {}, named("h2", "guide"), close), this.tabs, this.pages);
+    this.panel = el("aside", {id: "style-guide", hidden: true}, el("header", {}, named("h2", "guide"), close), this.tabs, this.pages);
     this.panel.setAttribute("aria-labelledby", "style-guide-title");
     this.panel.querySelector("h2").id = "style-guide-title";
     let place = 0;
     const rows = Math.ceil(ANSWERS.length / COLUMNS);
     for (const [tab, groups] of GUIDE) {
-      const button = named("button", `guide.${tab}`), page = make("div", {});
+      const button = named("button", `guide.${tab}`), page = el("div", {});
       Object.assign(button, {type: "button", onclick: () => this.turn(tab)});
       button.dataset.tab = page.dataset.tab = tab;
       for (const [group, items] of groups) {
-        const cards = make("div", {className: "guide-cards"});
+        const cards = el("div", {className: "guide-cards"});
         cards.setAttribute("role", "group");
         cards.setAttribute("aria-label", t(`guide.${group}`));
         cards.dataset.i18nAttr = `aria-label:guide.${group}`;
         for (const [id] of items) {
-          const picture = make("i"), card = make("button", {type: "button", onclick: () => this.pick(id)}, make("span", {className: "guide-frame"}, picture), named("span", `guide.${id}`));
+          const picture = el("i"), card = el("button", {type: "button", onclick: () => this.pick(id)}, el("span", {className: "guide-frame"}, picture), named("span", `guide.${id}`));
           picture.style.backgroundPosition = `${(place % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(place / COLUMNS) / (rows - 1) * 100}%`;
           picture.dataset.motion = tab === "motion" ? id : "";
           card.dataset.id = id;

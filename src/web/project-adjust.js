@@ -1,10 +1,10 @@
 // The colors of what is selected: its filter and its adjustments, and the color that is taken out
 // of a picture, which a person picks on the picture itself.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {ADJUST, ADJUSTED, FILTERED, FILTERS, newChroma} from "/project-color.js";
 import {clipOf} from "/project-edit.js";
 
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 const part = (value) => `${Math.round(value * 100)}%`;
 /** Everything these pages set, for giving it to other clips or taking it back. */
 export const COLORS = ["filter", ...Object.keys(ADJUSTED)];

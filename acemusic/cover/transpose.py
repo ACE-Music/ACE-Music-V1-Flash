@@ -51,6 +51,17 @@ MODES = {
 _KEY = re.compile(r"^(\s*)([A-G])([#b]?)(\s*)([A-Za-z]*)(.*)$", re.DOTALL)
 
 
+def for_voice(score: str, values: dict) -> str:
+    """The score for another voice, as a request asks for it: the whole of it in another key by
+    ``score_semitones``, and the vocal line higher or lower by ``score_octaves``."""
+    for name, limit in (("score_semitones", 12), ("score_octaves", 2)):
+        amount = values.get(name) or 0
+        if not float(amount).is_integer() or not -limit <= int(amount) <= limit:
+            raise ValueError(f"{name} must be a whole number from -{limit} to {limit}")
+    score = transpose(score, int(values.get("score_semitones") or 0))
+    return shift_vocal(score, int(values.get("score_octaves") or 0))
+
+
 # --- octaves of the vocal line --------------------------------------------------------------
 
 

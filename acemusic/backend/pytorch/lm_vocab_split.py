@@ -32,7 +32,6 @@ from __future__ import annotations
 from vllm.v1.worker.gpu.sample.logits_processor.interface import LogitsProcessor
 
 KEY = "ace_stage"
-TEXT_STAGES = ("plan", "abc")
 # The stage of the most recently admitted request. The worker runs one request at a time.
 _current = {"stage": None}
 

@@ -38,18 +38,9 @@ pub(super) fn route(app: &Arc<App>, method: &str, project: &str, data: &Value) -
             }),
         "'language' is its English name, such as Chinese"
     );
-    let known = audiocpp::tools(&models, "asr");
     let model = match data["model"].as_str() {
         Some(model) => model.to_owned(),
-        None => known
-            .as_object()
-            .and_then(|list| {
-                let chosen = audiocpp::chosen(&models, "asr");
-                let mut ready = list.iter().filter(|(_, model)| model["available"] == true);
-                let first = ready.clone().next();
-                ready.find(|(id, _)| Some(*id) == chosen.as_ref()).or(first)
-            })
-            .map(|(id, _)| id.clone())
+        None => audiocpp::usual(&models, "asr")
             .context("Install a lyrics transcription model first: `acemusic download` lists them, and Settings, Models has them too")?,
     };
     let plan = audiocpp::resolve_tool(&models, &model, "asr", project_make::build(app).as_deref())?;

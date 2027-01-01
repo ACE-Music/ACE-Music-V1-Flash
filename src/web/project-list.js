@@ -1,11 +1,11 @@
 // The projects of the editor: go on with one, begin another, or put a song into one of them.
+import {el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-import {THEMES} from "/visuals-themes.js";
+import {THEMES, thumbOf} from "/visuals-themes.js";
 import {clock} from "/project-lanes.js";
 import {menuAt} from "/project-menu.js";
 import {copyProject, deleteProject, listProjects, nameProject} from "/project-save.js";
 
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter(Boolean)); return node; };
 const MORE = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>';
 const UNITS = [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]];
 
@@ -20,8 +20,8 @@ function face({face: source}) {
   if (source?.kind === "image") return el("img", {src: source.url, alt: "", loading: "lazy"});
   if (source?.kind === "video") return el("video", {src: `${source.url}#t=0.1`, muted: true, preload: "metadata", tabIndex: -1});
   if (source?.kind === "song" || source?.kind === "stem") return el("img", {src: `/api/sessions/${source.id}/cover`, alt: "", loading: "lazy", onerror: (event) => event.target.replaceWith(el("i"))});
-  const at = source?.kind === "theme" ? THEMES.findIndex(({id}) => id === source.id) : -1;
-  return el("i", at < 0 ? {} : {style: `background:url("/visuals-themes.jpg") ${at % 8 / 7 * 100}% ${Math.floor(at / 8) / 5 * 100}% / 800% 600%`});
+  const known = source?.kind === "theme" && THEMES.some(({id}) => id === source.id);
+  return el("i", known ? {style: `background:url("/visuals-themes.jpg") ${thumbOf(source.id)} / 800% 600%`} : {});
 }
 
 /** `open(id)` opens a project; without an id it begins one, with `song` on it if there is one. */

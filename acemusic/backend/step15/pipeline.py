@@ -8,12 +8,13 @@ import numpy as np
 
 from ...lm.conditions import dit_language
 from ...lm.contract import cot_retry_seed
+from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
 from ...timeline import FRAME_RATE
+from ...host.accelerator import empty_cache
 from ...host.loading import model_load, report_model_loads
 from .cover import cover_codes, source_seconds
 from .lm import MusicTokens, repeat_start, write_plan
 from .streaming import FIRST, OUTPUT_GAIN, CodeStream, Decoder, LiveCodes, StepTimeline
-from ..whole_song import WholeSong, assignment, audio_options
 from .. import step15
 
 MODEL = "ace-step-1.5"
@@ -21,32 +22,56 @@ MODEL = "ace-step-1.5"
 REPEAT_RETRIES = 4
 
 
-def normalize(values, lm, dit, root=None, *, vae="official"):
-    if "reference_id" in values:
-        seconds = source_seconds(root, values["reference_id"])
-        if values.get("duration") in ("", None) or float(values["duration"]) == -1:
-            values = dict(values, duration=seconds)
-    think = values.get("think", True) not in (False, "false", "off", "0", 0)
-    if not think and "reference_id" in values:
-        raise ValueError("A cover takes its music codes from the recording. Leave thinking on")
-    # Without codes there is nothing to stream: the DiT makes the whole song at once.
-    options = audio_options(values, 10, 600, streaming=think and values.get("streaming", False))
-    if not think:
-        options["think"] = False
-    if "reference_id" in values:
-        if options["duration"] > seconds:
-            raise ValueError("Cover duration exceeds the reference song")
-        options["reference_id"] = values["reference_id"]
-        # Keep the same noise level on every window and after a pause.
-        options["cover_noise_strength"] = 0.20
-    params = step15.sampling_params(step15.DIT_RELEASES[dit]["variant"] == "turbo")
-    options.update(steps=params["num_inference_steps"], cfg_scale=params["guidance_scale"], sampler="flow_match_euler")
-    if options["timesignature"]:
-        meter = options["timesignature"].split("/")[0]
-        if not meter.isdigit() or not 1 <= int(meter) <= 32:
-            raise ValueError("Invalid beats per bar")
-    options["sampling"] = {"music": dict(step15.LM_SAMPLING, penalty=1.0, window=0)}
-    return assignment(options, values.get("batch"), model=MODEL, step_lm=lm, step_dit=dit, step_vae=vae)
+class Step15(SongModel):
+    name = MODEL
+    accepts = frozenset(("recording", "no thinking"))
+    operations = frozenset(("write_words",))
+    seconds = (10, 600)
+    streaming = True
+
+    def __init__(self, args):
+        self.recipe = self.variant(args)
+        self.dit, self.vae = self.recipe["step_dit"], self.recipe["step_vae"]
+        self.songs = args.out.resolve() / "versions"
+
+    @classmethod
+    def variant(cls, args):
+        return dict(step_lm=args.step_lm, step_dit=args.step_dit, step_vae=getattr(args, "step_vae", "official"))
+
+    @classmethod
+    def chosen_dit(cls, args):
+        return args.step_dit
+
+    @classmethod
+    def load(cls, args, on_load):
+        return MetalOwner(StepPipeline, args, on_load) if on_metal(args) else StepPipeline(args, on_load)
+
+    def normalize(self, values):
+        if "reference_id" in values:
+            seconds = source_seconds(self.songs, values["reference_id"])
+            if values.get("duration") in ("", None) or float(values["duration"]) == -1:
+                values = dict(values, duration=seconds)
+        think = values.get("think", True) not in (False, "false", "off", "0", 0)
+        if not think and "reference_id" in values:
+            raise ValueError("A cover takes its music codes from the recording. Leave thinking on")
+        # Without codes there is nothing to stream: the DiT makes the whole song at once.
+        options = audio_options(values, *self.seconds, streaming=think and values.get("streaming", False))
+        if not think:
+            options["think"] = False
+        if "reference_id" in values:
+            if options["duration"] > seconds:
+                raise ValueError("Cover duration exceeds the reference song")
+            options["reference_id"] = values["reference_id"]
+            # Keep the same noise level on every window and after a pause.
+            options["cover_noise_strength"] = 0.20
+        params = step15.sampling_params(step15.DIT_RELEASES[self.dit]["variant"] == "turbo")
+        options.update(steps=params["num_inference_steps"], cfg_scale=params["guidance_scale"], sampler="flow_match_euler")
+        if options["timesignature"]:
+            meter = options["timesignature"].split("/")[0]
+            if not meter.isdigit() or not 1 <= int(meter) <= 32:
+                raise ValueError("Invalid beats per bar")
+        options["sampling"] = {"music": dict(step15.LM_SAMPLING, penalty=1.0, window=0)}
+        return assignment(options, values.get("batch"), model=self.name, **self.recipe)
 
 
 def decode_request(session):
@@ -120,11 +145,12 @@ class LiveMusic(MusicTokens):
                 raise Repeats(start)
 
 
-class StepPipeline(WholeSong):
+class StepPipeline(Step15):
     def __init__(self, args, on_load):
+        super().__init__(args)
         from ...host.accelerator import enable_gpu_compatibility
 
-        if getattr(args, "backend", None) == "mlx":
+        if on_metal(args):
             import mlx.core as mx
 
             mx.set_cache_limit(2 * 1024**3)
@@ -139,9 +165,7 @@ class StepPipeline(WholeSong):
         self.on_load = on_load
         self.root = args.models / "step15"
         self.path = self.root / f"acestep-5Hz-lm-{args.step_lm}"
-        self.dit = args.step_dit
-        self.vae = getattr(args, "step_vae", "official")
-        self.staged = args.staged
+        self.asked_staged = args.staged
         self.tokenizer = step15.load_tokenizer(self.path)
         self.allowed = step15.audio_ids(self.tokenizer)
         self.lm = self.pipe = None
@@ -153,12 +177,11 @@ class StepPipeline(WholeSong):
                 logs=args.out / "logs",
                 runtime=args.lm_backend,
                 bits=args.bits,
-                leaves=self.staged,
+                leaves=self.asked_staged,
                 cache=args.kv_cache_memory_bytes,
                 share=args.gpu_memory_utilization,
+                make_room=self.unload_audio,
             )
-            # Also where nobody asked for it: the card may be too small for both.
-            self.staged = self.lm.leaves
         if self.staged:
             step15.recipe(step15.audio_path(self.root, self.dit), self.dit)
             if getattr(args, "lora", None):
@@ -169,15 +192,24 @@ class StepPipeline(WholeSong):
         else:
             self.load_lm()
             # PyTorch may have taken over, which needs more memory for the LM.
-            self.staged = self.lm.leaves if self.device != "gpu" else False
             if self.staged:
                 self.rest()
             else:
                 self.load_audio()
 
     @property
+    def staged(self):
+        """Whether the LM and the audio models take turns on the card. Also where nobody asked for
+        it: the card may be too small for both, and is when PyTorch takes over from vLLM."""
+        return self.asked_staged if self.device == "gpu" or self.lm is None else self.lm.leaves
+
+    @property
     def backend(self):
         return "mlx" if self.device == "gpu" else self.lm.backend
+
+    @property
+    def audio_backend(self):
+        return "mlx" if self.device == "gpu" else "pytorch"
 
     @property
     def bits(self):
@@ -211,13 +243,16 @@ class StepPipeline(WholeSong):
 
     def rest(self):
         """Leave the card, for the other half of a song or between songs."""
+        if self.device != "gpu":
+            self.lm.rest()
         if not self.staged:
             return
-        self.pipe = None
         if self.device == "gpu":
             self.lm = None
-        else:
-            self.lm.rest()
+        self.unload_audio()
+
+    def unload_audio(self):
+        self.pipe = None
         self.collect()
 
     def close(self):
@@ -233,12 +268,7 @@ class StepPipeline(WholeSong):
 
             mx.clear_cache()
             return
-        import torch
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-        elif torch.backends.mps.is_available():
-            torch.mps.empty_cache()
+        empty_cache()
 
     def plan(self, session, lyrics):
         """The song's description, tempo, key, meter, language and length."""
@@ -348,9 +378,12 @@ class StepPipeline(WholeSong):
         prompt = step15.prompt_ids(self.tokenizer, options["caption"], lyrics, meta)
         if self.away:
             self.load_lm()
+        if self.device != "gpu":
+            # A song that is too long for vLLM: PyTorch may need the place of the audio models.
+            self.lm.load(len(prompt) + meta["duration"] * step15.RATE)
         session.state = dict(session.state or {}, format=step15.FORMAT, metadata=meta, lyrics=lyrics)
         live = None
-        if options["streaming"] and not self.staged:
+        if options["streaming"] and not self.staged and self.pipe is not None:
             live = StepStream(session, self.pipe, self.params)
         start = perf_counter()
         codes = self.sample_codes(session, prompt, live)

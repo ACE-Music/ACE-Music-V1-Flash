@@ -9,6 +9,7 @@
 // itself after an hour unless that is changed.
 // Going on never stops the music: the song that is on plays until the next one can be heard.
 import {t, language, serverText} from "/i18n.js";
+import {modelOf} from "/song-options.js";
 import {changes, emptyMix, readMix, recipe, same, useOf} from "/spin-mix.js";
 
 const SETTLED = ["complete", "stopped", "failed"];
@@ -172,9 +173,9 @@ export class Spin {
     const made = recipe(mix, Math.floor(Math.random() * 2 ** 31), this.past, await this.source());
     const {caption, lyrics, seed, score} = made, {paid} = this;
     // The API reads speed, key and metre in the description, where they are too, and takes whole seconds.
-    const plan = paid ? {} : made.plan, duration = paid ? Math.min(360, Math.max(30, Math.ceil(made.duration))) : made.duration;
+    const plan = paid ? {} : made.plan, duration = paid && made.duration ? Math.min(360, Math.max(30, Math.ceil(made.duration))) : made.duration;
     const version = await this.page.api("/api/sessions", {caption, lyrics, seed, abc: Boolean(score), music: true, streaming: true, batch: 1,
-      ...plan, ...(score ? {score, duration} : {}), workspace: await this.page.workspace()});
+      ...plan, ...(score ? {score} : {}), ...(duration ? {duration} : {}), workspace: await this.page.workspace()});
     // Without words a song would be called by the start of its description, as would the one after it.
     const title = !/^\s*[^[\s]/m.test(lyrics) && this.view.call?.(mix, this.songs.length + 1);
     if (title) { version.song = {...version.song, title}; this.page.rename(version.id, title); }
@@ -388,7 +389,7 @@ export class Spin {
         song.cursor = event.seq;
         if (event.event === "metadata" && event.metadata?.bpm) song.bpm = Number(event.metadata.bpm);
         if (event.event === "decoder") song.decoded = true;
-        if (event.event === "audio" && (song.decoded || song.version.options?.model === "acemusic-api")) song.first = true;
+        if (event.event === "audio" && (song.decoded || modelOf(song.version.options).packets)) song.first = true;
       }
       more = events.length >= 256 && !song.first;
     }

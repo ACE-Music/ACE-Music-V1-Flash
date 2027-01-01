@@ -110,6 +110,10 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択 |
 | `GET /api/encoder` | アップロードした曲に使う音声エンコーダー：`installed`、`download`（残りのダウンロードバイト数）、`install`（ダウンロードの `status`：`running`、`complete`、`cancelled`、`failed` のいずれか、`error`、`bytes`、`bytes_done`） |
 | `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | そのダウンロードを開始または中止します。その間もサービスは動作し続けます |
+| `GET /api/loras` | 実行中のモデル用にダウンロードした LoRA：`installed`（`repository`、`file`、`path`、`slot` は `lora` または `dit_lora`、`trigger`）。`triggers` は使用中のトリガーワード、`install` はダウンロードで、`status`（`running`、`complete`、`cancelled`、`failed`）、`error`、`checking`、`bytes`、`bytes_done`、完了後は `installed` の項目と同じ形の `done` があります |
+| `GET /api/loras/search` | Hugging Face にある、実行中のモデル向けのすべての LoRA。ダウンロード数の多い順です：`loras`（`repository`、`downloads`、`likes`） |
+| `GET /api/loras/files?repository=OWNER/NAME` | LoRA の可能性があるリポジトリ内の `files`（`file`、`bytes`）と、ページに書かれたトリガーワード `trigger` |
+| `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | ファイルが実行中のモデルに合うか調べ、モデルフォルダーの `lora` にダウンロードします。または停止します。読み込みは `POST /api/settings` の `launch.lora` または `launch.dit_lora` で行います |
 | `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
@@ -197,6 +201,9 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 採譜結果の MIDI ファイル |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | `tools.asr` のモデルでボーカルトラックの歌詞を書き起こします。`language` は省略できます。`job.status` が `running` でなくなるまで GET をポーリングします |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end`、`text`）、`words`（`word`、`start`、`end`） |
+| `GET /api/sessions/{id}/timed-lyrics` | 曲の歌詞とその時間：`lines`（`row`：`lyrics` の行番号、0 から。`text`、秒単位の `start` と `end`、`estimated`）、`sung`（歌う行の数）、`track`（聞き取ったトラック、`vocals` か `mix`。その前は `null`）、`source`（今なら聞き取るトラック。音声がなければ `null`）、`model`、`language`、`job`（ステムと同じ） |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": ID, "language"}` | `tools.asr` のモデルで曲を聞き取ります。分離済みならボーカルだけを聞き取ります。どちらの項目も省略できます。`job.status` が `running` でなくなるまで GET をポーリングします。`stems/cancel` で停止します |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 時間付きの歌詞の LRC ファイル。まだ時間がなければステータス 400 |
 | `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | ボーカルトラックを声質変換し、新しいトラック `{name}-{family}`（`job.output`） にします。`reference` は `{"song": ID, "track": "vocals"}` または `{"upload": "ref-…"}`。`pitch_shift` は半音単位（−24〜24） |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | ボーカルのメロディーに乗せ、参考の声で `lyrics`（既定は曲の歌詞）を歌い、新しいトラック `{name}-sung` にします。ROSVOT が必要です。中国語と oh、la などの掛け声。アップロードした参考では `reference.lyrics` を指定します |
 | `POST /api/sessions/{id}/stems/references`（本文：音声ファイル、≤ 50 MB、< 10 分） | `{"upload": "ref-…"}` |

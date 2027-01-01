@@ -450,6 +450,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | モデルまたはエンジンのバージョンのダウンロード、その中止、インストール済みのものの選択、プロバイダーのキーの保存（空のキーで削除）。`{"provider": ID, "prefer": true}` でそのプロバイダーを優先します |
 | `GET /api/encoder` | アップロードした曲に使う音声エンコーダー：`installed`、`download`（残りのダウンロードバイト数）、`install`（ダウンロードの `status`：`running`、`complete`、`cancelled`、`failed` のいずれか、`error`、`bytes`、`bytes_done`） |
 | `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | そのダウンロードを開始または中止します。その間もサービスは動作し続けます |
+| `GET /api/loras` | 実行中のモデル用にダウンロードした LoRA：`installed`（`repository`、`file`、`path`、`slot` は `lora` または `dit_lora`、`trigger`）。`triggers` は使用中のトリガーワード、`install` はダウンロードで、`status`（`running`、`complete`、`cancelled`、`failed`）、`error`、`checking`、`bytes`、`bytes_done`、完了後は `installed` の項目と同じ形の `done` があります |
+| `GET /api/loras/search` | Hugging Face にある、実行中のモデル向けのすべての LoRA。ダウンロード数の多い順です：`loras`（`repository`、`downloads`、`likes`） |
+| `GET /api/loras/files?repository=OWNER/NAME` | LoRA の可能性があるリポジトリ内の `files`（`file`、`bytes`）と、ページに書かれたトリガーワード `trigger` |
+| `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | ファイルが実行中のモデルに合うか調べ、モデルフォルダーの `lora` にダウンロードします。または停止します。読み込みは `POST /api/settings` の `launch.lora` または `launch.dit_lora` で行います |
 | `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルがクリップを作ります。このコンピューターでは WebM、オンラインでは MP4 です。`from` は最初の画像の一覧、`last` は最後の画像で、曲の絵の名前か `data:image/jpeg;base64,` のアドレスを渡します。`seconds` はモデルの `lengths` の 1 つです。`style` のない `scene` はそのまま使われます。`look` は見た目だけを書くもので、場面は曲から選ばれます |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
@@ -548,6 +552,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 同じ採譜結果の標準 MIDI ファイル |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | `tools.asr` の audio.cpp モデルでボーカルトラックの歌詞を書き起こします。任意の `language`（例：`"Chinese"`）を指定すると言語の判別を省きます。実行中の状態を返すので、`job.status` が変わるまで GET をポーリングします |
 | `GET …/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（秒単位の `start` と `end`、`text`）、`words`（`word`、`start`、`end`） |
+| `GET /api/sessions/{id}/timed-lyrics` | 曲の歌詞とその時間：`lines`（`row`：`lyrics` の行番号、0 から。`text`、秒単位の `start` と `end`、`estimated`）、`sung`（歌う行の数）、`track`（聞き取ったトラック、`vocals` か `mix`。その前は `null`）、`source`（今なら聞き取るトラック。音声がなければ `null`）、`model`、`language`、`job`（ステムと同じ） |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | `tools.asr` のモデルで曲を聞き取ります。分離済みならボーカルだけを聞き取ります。どちらの項目も省略できます。`job.status` が `running` でなくなるまで GET をポーリングします。`stems/cancel` で停止します |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 時間付きの歌詞の LRC ファイル。まだ時間がなければステータス 400 |
 | `POST …/stems/{name}/convert` | ボーカルトラックを別の声に変え、メロディー、歌詞、タイミングは保ちます。下記参照。結果は新しいトラック `{name}-{family}` です |
 | `POST …/stems/{name}/sing` | ボーカルのメロディーに乗せて別の声で歌詞を歌い直します。下記参照。結果は新しいトラック `{name}-sung` です |
 | `POST …/stems/references` | 本文は音声ファイル（50 MB 以下、10 分未満）。参考の声として使う `{"upload": "ref-…"}` を返します |

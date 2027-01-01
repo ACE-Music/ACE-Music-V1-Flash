@@ -291,11 +291,11 @@ class ProgressTest(unittest.TestCase):
                 self.assertEqual(tracked.snapshot()["unit"], "chunk")
 
     def test_rosvot_counts_phases_and_other_models_count_chunks(self):
-        from acemusic.backend import audiocpp
+        from acemusic.backend.audiocpp_families import family_of
 
-        self.assertIn("rosvot", audiocpp.PHASED)
+        self.assertTrue(family_of({"family": "rosvot"}).phased)
         for family in ("htdemucs", "deformer", "muscriptor", "seed_vc", "soulx_singer", "qwen3_asr"):
-            self.assertNotIn(family, audiocpp.PHASED)
+            self.assertFalse(family_of({"family": family}).phased)
 
     def test_steps_share_the_bar_and_the_file_goes_when_the_task_ends(self):
         import json

@@ -1,12 +1,13 @@
 // The cover window: upload a picture, take the drawn cover back, or have pictures drawn on
 // this computer and choose one. The same window makes video clips with a video model, for the
 // song's music video. The service does the drawing (daemon/pictures.rs).
+import {$, DESKTOP} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {ClipFrames} from "/clip-frames.js";
+import {size} from "/numbers.js";
 import {looksOnly, styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
 
-const $ = (id) => document.getElementById(id);
 const POLL = 700;
 const COLUMNS = 6;          // samples in a row of pictures-styles.jpg
 
@@ -17,14 +18,6 @@ export const sampleOf = (i, count) => `${(i % COLUMNS) / (COLUMNS - 1) * 100}% $
 /** The shapes a clip can have, by a film's ratio, and how many are made at once. */
 export const SHAPES = {"16:9": "wide", "9:16": "tall", "1:1": "square"};
 export const COUNTS = [1, 2, 4, 6, 8];
-
-/** A size as the page writes it: gigabytes from one up, whole megabytes below. */
-export function size(bytes) {
-  const text = (value, digits) => new Intl.NumberFormat(language, {minimumFractionDigits: digits, maximumFractionDigits: digits}).format(value);
-  const amount = bytes >= 1e9 ? `${text(bytes / 1e9, 1)} GB` : `${text(bytes / 1e6, 0)} MB`;
-  // Kept in one piece, the number first, within right-to-left text.
-  return language === "ar" ? `\u2066${amount}\u2069` : amount;
-}
 
 /** What the drawing part of the window shows. For clips, `maker` is the choice of a video model,
  *  which stands above everything else and has its own download (video-models.js). */
@@ -87,9 +80,9 @@ export class Pictures {
     $("pictures-guide").onclick = () => styleGuide().open({field: $("pictures-scene"), button: $("pictures-guide"), inside: $("pictures-guide-place")});
     $("pictures-seconds").onchange = () => { this.maker.length = Number($("pictures-seconds").value); this.show(); };
     $("pictures-search").oninput = () => this.show();
-    const desktop = new URLSearchParams(location.search).get("client") === "desktop", library = $("pictures-library").getAttribute("href");
-    $("pictures-library").hidden = !desktop;
-    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: desktop ? library.replace("picture", "clip") : "",
+    const library = $("pictures-library").getAttribute("href");
+    $("pictures-library").hidden = !DESKTOP;
+    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: DESKTOP ? library.replace("picture", "clip") : "",
       changed: (overview) => { this.overview = overview; this.show(); }});
   }
 

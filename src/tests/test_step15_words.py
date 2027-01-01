@@ -133,7 +133,6 @@ class WordsTest(unittest.TestCase):
     def test_a_stop_is_heard_while_a_song_has_the_model(self):
         asked = []
         host = SimpleNamespace(
-            step_dit=True,
             shutting_down=Event(),
             device_lock=Lock(),
             info={"readiness": "ready"},

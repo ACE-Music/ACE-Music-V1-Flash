@@ -250,10 +250,6 @@ const ROWS: [Row; 7] = [
 const SMALLEST_GIB: f64 = 3.5;
 
 /// The plan for an NVIDIA GPU of this size and generation.
-pub fn for_gpu(total_bytes: u64, free_bytes: Option<u64>, family: Family) -> Plan {
-    nvidia_plan(std::env::consts::OS, total_bytes, free_bytes, family)
-}
-
 fn nvidia_plan(os: &str, total_bytes: u64, free_bytes: Option<u64>, family: Family) -> Plan {
     let gib = total_bytes as f64 / GIB as f64;
     let row = ROWS
@@ -600,6 +596,10 @@ pub fn resolve_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn for_gpu(total_bytes: u64, free_bytes: Option<u64>, family: Family) -> Plan {
+        nvidia_plan(std::env::consts::OS, total_bytes, free_bytes, family)
+    }
 
     fn plan(gib: f64, family: Family) -> Plan {
         for_gpu((gib * GIB as f64) as u64, None, family)

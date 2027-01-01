@@ -1,10 +1,9 @@
 // The audio encoder an uploaded song needs before its first edit. It is offered where the edit
 // was asked for, downloaded by the service, and the edit goes on when it is there.
+import {$} from "/dom.js";
 import {serverText, t} from "/i18n.js";
-import {size} from "/pictures.js";
-
-const $ = (id) => document.getElementById(id);
-const wait = () => new Promise((resolve) => setTimeout(resolve, 1000));
+import {size} from "/numbers.js";
+import {rest} from "/steady.js";
 
 /** Whether a refusal of the service means that the encoder is not on its computer. */
 export const missing = (message) => message.startsWith("Install the audio encoder first");
@@ -43,7 +42,7 @@ export class EncoderSetup {
     while (visit === this.visit) {
       this.show(state);
       if (state.install?.status !== "running") break;
-      await wait();
+      await rest(1000);
       if (visit !== this.visit) return;
       // The service may miss a question or two while it works.
       state = await this.ask("/api/encoder").catch(() => state);

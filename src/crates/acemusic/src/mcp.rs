@@ -359,7 +359,7 @@ impl Server {
         };
         let reader = thread::spawn(move || {
             let (mut last, mut wrong) = (String::new(), String::new());
-            for line in io::BufReader::new(errors).lines().map_while(Result::ok) {
+            for line in acemusic::runtime::lines(errors) {
                 // What went wrong is said last, and can take several lines.
                 if !wrong.is_empty() || line.starts_with("Error: ") || line.starts_with("error: ") {
                     wrong.push_str(&line);
@@ -502,7 +502,7 @@ impl Server {
     fn billed(&self) -> bool {
         match self.ask(&["ps", "--json"]) {
             Ok(state) if state["running"] == true => state["billed"] == true,
-            _ => acemusic::settings::read()["launch"]["model"] == acemusic::addons::API_MODEL,
+            _ => acemusic::music::of(&acemusic::settings::read()["launch"]).online(),
         }
     }
 

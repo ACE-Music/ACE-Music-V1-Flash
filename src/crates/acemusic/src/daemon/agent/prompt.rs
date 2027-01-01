@@ -5,11 +5,7 @@ use crate::daemon::{
     App, audiocpp, logs, pictures::models_root, project_edits, project_make, projects,
     saved_settings, valid_id,
 };
-use acemusic::{
-    addons::{API_MODEL, STEP_MODEL, STEP10_MODEL},
-    language::Model,
-    online, pictures,
-};
+use acemusic::{language::Model, music, online, pictures};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -199,47 +195,11 @@ fn nearest(view: &Value, sight: &Sight) -> Value {
 
 /// The model that makes the songs: which one it is, what it can do, and whether it is loaded.
 fn music(launch: &Value, info: &Value, key: bool, profiling: bool, busy: bool) -> String {
-    let text = |name: &str| launch[name].as_str().unwrap_or_default();
-    if text("model") == API_MODEL && !key {
+    let model = music::of(launch);
+    if model.online() && !key {
         return "Music model: none that can be used. The ACE Music API is selected, but the user has entered no key for it, so no song can be made. Do not offer it as available: use_model takes an installed model, use_model_folder a folder with models the user has, install_model downloads one, or the user enters a key in Settings, under Providers.".into();
     }
-    let needs = "remix_song, retake_song and replace_part need Flash";
-    let (name, can) = match text("model") {
-        STEP_MODEL => (
-            format!("ACE-Step 1.5 ({}, {})", text("step_dit"), text("step_lm")),
-            format!("songs of 10 to 600 s and covers straight from a recording; {needs}"),
-        ),
-        STEP10_MODEL => (
-            "ACE-Step 1.0".into(),
-            format!("new songs of 10 to 240 s, no covers; {needs}"),
-        ),
-        "yue2" => (
-            "YuE2".into(),
-            format!("songs up to 360 s and covers; {needs}"),
-        ),
-        "audiocpp" => (
-            text("audiocpp").into(),
-            match info["audio_kind"].as_str() {
-                Some("tts") => "speech and no songs: use_model changes to one for songs".into(),
-                Some("sfx") => "sounds and no songs: use_model changes to one for songs".into(),
-                _ => format!("new songs, no covers; {needs}"),
-            },
-        ),
-        API_MODEL => {
-            let new = text("api_model") == "acemusic1.1-preview";
-            (
-                format!("ACE Music {}", if new { "V1.1 Preview" } else { "V1" }),
-                format!(
-                    "songs of 30 to 360 s{}; {needs}",
-                    if new { " and covers" } else { ", no covers" }
-                ),
-            )
-        }
-        _ => (
-            "Flash".into(),
-            "songs up to 600 s, covers, remixes, retakes and replaced parts".into(),
-        ),
-    };
+    let (name, can) = (model.told)(launch, info);
     let state = match info["readiness"].as_str() {
         _ if profiling => "busy with a performance profile, so no song can be made now".into(),
         Some("cold") => "not loaded; making a song loads it".into(),
@@ -252,7 +212,7 @@ fn music(launch: &Value, info: &Value, key: bool, profiling: bool, busy: bool) -
         _ => "ready".to_owned(),
     };
     let mut line = format!("Music model: {name}, {state}. It makes {can}.");
-    if text("model") == API_MODEL {
+    if model.online() {
         line.push_str(" It runs online and the user pays for every song.");
     }
     if busy {
@@ -494,7 +454,7 @@ mod tests {
             ("acemusic1.0", "V1,", ", no covers;"),
             ("acemusic1.1-preview", "V1.1 Preview,", " and covers;"),
         ] {
-            let online = json!({"model": API_MODEL, "api_model": version});
+            let online = json!({"model": "acemusic-api", "api_model": version});
             let told = music(&online, &ready, true, false, false);
             assert!(told.contains("the user pays for every song"), "{told}");
             assert!(told.contains(name) && told.contains(covers), "{told}");

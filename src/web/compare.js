@@ -25,10 +25,6 @@ export function compareView(link, hearing, duration) {
   return {hidden: false, window, hearing};
 }
 
-export function nextHearing(hearing) {
-  return hearing === "source" ? "take" : "source";
-}
-
 // The main player is hearing this take. Once it reaches the end of the window, send it back.
 export function loopSeek(position, window, playing) {
   if (!playing || !window || position + 0.02 < window.end) return null;

@@ -1,5 +1,6 @@
 //! Clips of library songs that give new songs their voice or style.
 use super::*;
+use acemusic::music::{self, Skill};
 use std::time::{Duration, Instant};
 
 impl Client<'_> {
@@ -40,10 +41,7 @@ impl Client<'_> {
             let Some(given) = given.filter(|value| !value.is_empty()) else {
                 continue;
             };
-            if self.get("/api/info")?["model"]
-                .as_str()
-                .is_some_and(|model| model != "flash")
-            {
+            if !music::of(&self.get("/api/info")?).can(Skill::Reference) {
                 bail!("Voice and style references require Flash");
             }
             let song = self.reference_song(given)?;
@@ -153,7 +151,11 @@ impl Client<'_> {
         Ok(())
     }
 
-    fn wait_for_stems(&self, route: &str, running: impl Fn(&Value) -> bool) -> Result<Value> {
+    pub(super) fn wait_for_stems(
+        &self,
+        route: &str,
+        running: impl Fn(&Value) -> bool,
+    ) -> Result<Value> {
         let started = Instant::now();
         let mut reported = 0;
         loop {

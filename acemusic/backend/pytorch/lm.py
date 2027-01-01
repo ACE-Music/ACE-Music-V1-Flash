@@ -64,6 +64,7 @@ _musa_environment()
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
 from .. import checkpoint_scheme  # noqa: E402
+from ..fp16 import has_bf16  # noqa: E402
 from ...lm.stages import LMStages, Paused, serve  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
 
@@ -101,7 +102,7 @@ def compute_dtype(platform):
         return chosen
     if platform.is_cuda():
         capability = platform.get_device_capability()
-        if capability is not None and capability[0] < 8:
+        if capability is not None and not has_bf16(capability[0]):
             return "float16"
     return "bfloat16"
 

@@ -1,5 +1,5 @@
 // A menu at a place of the page, for the editor and the list of its projects.
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter(Boolean)); return node; };
+import {el} from "/dom.js";
 
 /**
  * A list of things to do at a place of the page: [text, icon, act, disabled, keys], or null for a line.

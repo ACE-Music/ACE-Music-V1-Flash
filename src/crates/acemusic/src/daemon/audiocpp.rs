@@ -272,6 +272,22 @@ fn preferred(mut installed: Vec<String>, saved: &Value) -> Option<String> {
     }
 }
 
+/// The model a request that names none runs: the chosen one, else the first an engine here runs.
+pub fn usual(models: &Path, kind: &str) -> Option<String> {
+    let list = tools(models, kind);
+    let chosen = chosen(models, kind);
+    let mut ready = list
+        .as_object()?
+        .iter()
+        .filter(|(_, model)| model["available"] == true)
+        .map(|(id, _)| id);
+    let first = ready.clone().next();
+    ready
+        .find(|id| Some(*id) == chosen.as_ref())
+        .or(first)
+        .cloned()
+}
+
 /// Use this installed model wherever a request names none.
 pub fn choose(models: &Path, id: &str) -> Result<()> {
     let folder = models.join("audio.cpp");
@@ -502,7 +518,6 @@ pub fn resolve_separator(models: &Path, id: &str, preferred: Option<&str>) -> Re
 
 /// What starts the resident service with one model.
 pub struct Resident {
-    pub id: String,
     pub version: String,
     pub server: String,
     pub graphics: Option<String>,
@@ -517,7 +532,6 @@ pub fn resolve(models: &Path, id: &str, version: &str) -> Result<Resident> {
         .context("Choose an installed audio.cpp model in MODELS/audio.cpp")?;
     let (version, server) = resolve_build(&selected, version)?;
     Ok(Resident {
-        id: id.into(),
         graphics: graphics(&selected, &version),
         version,
         server,
@@ -777,13 +791,14 @@ mod tests {
 
     #[test]
     fn checked_launch_rejects_paths_and_native_overrides_win() {
-        use acemusic::{runtime::uses_audiocpp, settings::checked_launch};
+        use acemusic::{music, settings::checked_launch};
         let mut launch =
             json!({"mode":"auto","model":"audiocpp","audiocpp":"speech","audiocpp_version":PIN});
         assert_eq!(checked_launch(&launch).unwrap(), launch);
-        assert!(uses_audiocpp(&json!({}), &launch));
-        assert!(!uses_audiocpp(&json!({"model":"flash"}), &launch));
-        assert!(!uses_audiocpp(&json!({"backend":"cpp"}), &launch));
+        assert_eq!(music::asked(&json!({}), &launch).id, "audiocpp");
+        for native in [json!({"model":"flash"}), json!({"backend":"cpp"})] {
+            assert_eq!(music::asked(&native, &launch).id, "flash");
+        }
         for name in ["", "dir/model", "..", "../bin", "an id"] {
             launch["audiocpp_version"] = json!(name);
             assert!(checked_launch(&launch).is_err());

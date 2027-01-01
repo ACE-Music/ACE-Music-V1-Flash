@@ -6,8 +6,10 @@ files and reports facts only after the corresponding write has completed.
 """
 
 import argparse
+from contextlib import contextmanager
 from copy import copy
 from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property
 import hashlib
 import json
 import os
@@ -23,30 +25,25 @@ from time import perf_counter
 import numpy as np
 
 from . import reference
-from .backend import add_model_arguments, worker_commands
+from .backend import add_model_arguments
+from .flash import NO_HISSYFILTER
 from .host.encoding import child_environment, utf8_streams
 from .host.failure import told
 from .host.logging_setup import configure, get_logger
 from .host.worker_startup import noninteractive_dll_errors
 from .lm.conditions import dit_language
-from .lm.contract import is_instrumental_lyric, line_after_edit, prepare_user_prompt, replace_cot_caption
+from .lm.contract import is_instrumental_lyric, line_after_edit, replace_cot_caption
 from .options import SAMPLING_DEFAULTS, resolve_seed, validate_options
-from .pipeline import Pipeline
 from .process import NO_WINDOW
 from .session import Session
-from .timeline import CONTEXT, FRAME_RATE, HOP, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
+from .song_model import OPERATIONS, chosen, keeps_latent
+from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
 from .visuals import model_data
 
 log = get_logger("engine")
 
 PROTOCOL = 1
 MAX_MESSAGE = 4 * 1024 * 1024
-
-
-NO_HISSYFILTER = (
-    "The Hissyfilter needs the PyTorch or MLX audio backend and its weights: "
-    "run acemusic setup --audio-encoder, then restart the service"
-)
 
 
 def small_mac():
@@ -175,7 +172,7 @@ class Computation(Session):
             return
         with np.load(self.directory / filename, allow_pickle=False) as saved:
             metadata = json.loads(saved["metadata"].item())
-            requires_latent = not self.options.get("upload") and self.options.get("model") not in ("ace-step-1.5", "yue2", "ace-step-1.0", "audiocpp", "acemusic-api")
+            requires_latent = not self.options.get("upload") and keeps_latent(self.options)
             self.state = metadata["state"]
             if "cover_latent" in saved:
                 self.cover_latent = saved["cover_latent"]
@@ -230,13 +227,6 @@ def timed_notes(path, limit=20000):
 class Executor:
     def __init__(self, args, publish):
         self.args, self.publish = args, publish
-        self.step_dit = getattr(args, "step_dit", None)
-        self.step_vae = getattr(args, "step_vae", "official")
-        self.yue2 = getattr(args, "yue2", False)
-        self.step10 = getattr(args, "step10", False)
-        self.audiocpp = getattr(args, "audiocpp", None)
-        self.api_model = getattr(args, "api_model", None)
-        self.whole_song = bool(self.step_dit or self.yue2 or self.step10 or self.audiocpp or self.api_model)
         # worker_commands resolves defaults in-place. Preserve the explicit launch options
         # when probing another backend, whose default drafter and device may differ.
         self.launch_args = copy(args)
@@ -254,15 +244,13 @@ class Executor:
         self.words_cancelled = Event()
         self.encoder = None  # the running encoder process
         self.encoding = False  # set for all of an encode, with any unloading and reloading of the models
-        # One separation at a time, apart from exports and transcriptions.
+        # One Studio task or clip of the editor at a time, apart from exports and transcriptions:
+        # its ID, its audio.cpp server, and the IDs of those given up.
         self.separation_lock = Lock()
-        self.separation_server = None
-        # Speech and sounds for the editor: the model, the clip being made, clips given up.
-        self.voice = None
-        self.speaking = None
+        self.working = self.separation_server = None
         self.unwanted = set()
-        # Set by a cancel: stops the running server and any later piece from starting one.
-        self.tool_cancelled = Event()
+        # Speech and sounds for the editor.
+        self.voice = None
         # One playback worker owns the scalar gains. Never cache a mapped file.
         self.playback_gains = {}
         self.warmup_started = perf_counter()
@@ -282,134 +270,50 @@ class Executor:
             "dit_window_frames": WINDOW_FRAMES if args.fixed_window else None,
         }
 
+    @cached_property
+    def model(self):
+        """The class of the model. A package that is missing there is a failed start, which says why."""
+        return chosen(self.args)
+
     def report_hardware(self):
         """Publish best-effort device facts independently from model readiness."""
         from .host.hardware import detect
 
         self.publish(dict(version=PROTOCOL, kind="hardware", data=detect()))
 
+    def examine_lora(self, data):
+        """Whether an adapter of which only the header was read fits the model that is loaded, and where it goes."""
+        return dict(slot=self.model.examine_lora(self.args, data["header"], data.get("config") or {}))
+
     def report_load(self, event):
         """Forward loader measurements; the service owns their public snapshot."""
         self.publish(dict(version=PROTOCOL, kind=event["event"], data=event))
 
     def bootstrap(self):
-        warm = adapter_info = dit_info = None
+        warm, adapters = None, {}
         # Detect hardware alongside loading; slow system tools must not delay inference.
         Thread(target=self.report_hardware, daemon=True).start()
         log.info("loading the models for the service")
         try:
-            from .lora import FLASH_DIT, configure as configure_lora
-
-            if self.api_model:
-                from .backend.acemusic_api import MODEL, Pipeline as ApiPipeline
-
-                if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
-                    raise ValueError("The ACE Music API does not take local LoRA adapters")
-                self.pipeline = ApiPipeline(self.api_model)
-                self.info.update(readiness="ready", model=MODEL, dit_window_frames=None, **self.pipeline.describe())
-                return
-            if self.audiocpp:
-                from .backend.audiocpp import MODEL, Pipeline as AudioCppPipeline
-
-                if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
-                    raise ValueError("audio.cpp does not support local LoRA adapters")
-                self.pipeline = AudioCppPipeline(self.args)
-                self.info.update(
-                    readiness="ready", model=MODEL, audio_backend=MODEL,
-                    audio_device=self.pipeline.device, dit_window_frames=None,
-                    **self.pipeline.describe(),
-                )
-                return
-            if self.step10:
-                model = "ace-step-1.0"
-            elif self.yue2:
-                model = "yue2"
-            else:
-                model = "ace-step-1.5" if self.step_dit else "flash"
-            adapter_info = configure_lora(
-                getattr(self.args, "lora", None), getattr(self.args, "lora_scale", 1.0), model, self.step_dit
-            )
-            dit_lora = getattr(self.args, "dit_lora", None)
-            if dit_lora and model != "flash":
-                raise ValueError("A separate DiT LoRA requires Flash")
-            if dit_lora and getattr(self.args, "backend", None) == "cpp":
-                raise ValueError("The C++ audio backend cannot load a DiT LoRA. Use the PyTorch or MLX backend")
-            dit_info = configure_lora(dit_lora, getattr(self.args, "dit_lora_scale", 1.0), FLASH_DIT)
-            if self.whole_song:
-                mlx = getattr(self.args, "backend", None) == "mlx"
-                from .backend.whole_song import MetalOwner
-
-                params = (self.args,)
-                if self.step10:
-                    from .backend.step10.pipeline import MODEL
-
-                    if mlx:
-                        from .backend.step10.mlx import Pipeline as adapter
-                    else:
-                        from .backend.step10.pipeline import Step10Pipeline as adapter
-                elif self.yue2:
-                    from .backend.yue2.native import MODEL
-
-                    if mlx:
-                        from .backend.yue2.mlx import Pipeline as adapter
-                    else:
-                        from .backend.yue2.native import NativePipeline as adapter
-                else:
-                    from .backend.step15.pipeline import MODEL, StepPipeline as adapter
-
-                    params = (self.args, self.report_load)
-                    self.info.update(step_lm=self.args.step_lm, step_dit=self.step_dit, step_vae=self.step_vae)
-                self.pipeline = MetalOwner(adapter, *params) if mlx else adapter(*params)
-                if mlx and not self.step10:
-                    bits = self.args.bits or 4
-                    self.info["lm_precision"] = "BF16" if bits == 16 else f"{bits}-bit"
-                self.info.update(
-                    readiness="ready",
-                    model=MODEL,
-                    audio_backend="mlx" if mlx else "pytorch",
-                    audio_device=self.pipeline.device,
-                    # The web client uses mode="live" for a connected service.
-                    streaming=bool(self.step_dit),
-                    dit_window_frames=None,
-                )
-                self.refresh_info()
-                return
-            commands = (
-                json.loads(self.args.commands.read_text(encoding="utf-8"))
-                if self.args.commands
-                else worker_commands(self.args)
-            )
-            self.pipeline = Pipeline(
-                commands, self.root.parent / "logs", staged=self.args.staged, on_load=self.report_load, quiet=True
-            )
-            if "--hissyfilter" in commands.get("audio", []):
-                self.info["hissyfilter"] = True
-            self.pipeline.warmup = True
-            preset = json.loads((Path(__file__).parent / "data" / "warmup.json").read_text())
-            frames = WINDOW_FRAMES + HOP if self.args.fixed_window else WINDOW_FRAMES
-            options = validate_options(
-                dict(
-                    preset,
-                    abc=False,
-                    music=True,
-                    seed=831001,
-                    duration=frames / FRAME_RATE,
-                    fixed_window=self.args.fixed_window,
-                )
-            )
-            with TemporaryDirectory(prefix="warmup-", dir=self.root.parent) as folder:
-                # Private warmup has no service job, and its files disappear on completion.
-                warm = Session(Path(folder), options)
-                self.executions = {warm.id: warm}
-                self.pipeline.run(warm)
-                self.check_warmup(warm)
+            adapters = self.model.adapters(self.args)
+            self.info.update(self.model.variant(self.args))
+            self.pipeline = self.model.load(self.args, self.report_load)
+            if (options := self.pipeline.warmup_song()) is not None:
+                self.pipeline.warmup = True
+                with TemporaryDirectory(prefix="warmup-", dir=self.root.parent) as folder:
+                    # Private warmup has no service job, and its files disappear on completion.
+                    warm = Session(Path(folder), options)
+                    self.executions = {warm.id: warm}
+                    self.pipeline.run(warm)
+                    self.pipeline.check_warmup(warm)
             self.refresh_info()
             self.info["readiness"] = "ready"
-            log.success(
-                "models ready: {} language model on {} audio",
-                self.info.get("lm_backend"),
-                self.info.get("audio_backend"),
-            )
+            if warm is not None:
+                log.success(
+                    "models ready: {} language model on {} audio",
+                    self.info.get("lm_backend"),
+                    self.info.get("audio_backend"),
+                )
         except Exception as error:
             if self.shutting_down.is_set():
                 log.info("the program was closed during the model warm-up")
@@ -420,10 +324,8 @@ class Executor:
             if getattr(self.args, "lora", None) or getattr(self.args, "dit_lora", None):
                 self.info["lora_error"] = str(error)[:500]
         finally:
-            if self.info["readiness"] == "ready" and adapter_info:
-                self.info["lora"] = adapter_info
-            if self.info["readiness"] == "ready" and dit_info:
-                self.info["dit_lora"] = dit_info
+            if self.info["readiness"] == "ready":
+                self.info.update(adapters)
             if self.pipeline is not None:
                 self.pipeline.warmup = False
             self.executions = {}
@@ -455,26 +357,6 @@ class Executor:
                     )
                 )
 
-    def check_warmup(self, session):
-        """The models are ready only after the warm-up song produced both expected windows."""
-        expected = (
-            [(0, WINDOW_FRAMES), (HOP, HOP + WINDOW_FRAMES)]
-            if self.args.fixed_window
-            else [(0, CONTEXT), (0, WINDOW_FRAMES)]
-        )
-        actual = [(event["start"], event["end"]) for event in session.events if event["event"] == "decoder"]
-        same = (
-            len(actual) == len(expected)
-            and actual[:-1] == expected[:-1]
-            and actual[-1][0] == expected[-1][0]
-            and actual[-1][0] < actual[-1][1] <= expected[-1][1]
-        )
-        if session.status != "complete" or not same:
-            for event in session.events:
-                if event["event"] == "error":
-                    raise RuntimeError(event["message"])
-            raise RuntimeError(f"warmup {session.status}, expected {expected}, got {actual}")
-
     def capabilities(self):
         """Read current worker metadata without owning HTTP or service task state."""
         if self.pipeline is not None:
@@ -489,35 +371,11 @@ class Executor:
         return {**self.info, "warmup_seconds": round(end - self.warmup_started, 1)}
 
     def refresh_info(self):
-        if self.whole_song:
-            # Where vLLM turns out not to run, PyTorch goes on in its place.
-            backend = None if self.step10 else self.pipeline.backend
-            self.info.update(lm_backend=backend, staged=self.pipeline.staged)
-            if backend not in (None, "mlx") and not (self.audiocpp or self.api_model):
-                self.info["lm_precision"] = f"{self.pipeline.bits}-bit"
-            return
-        lm = self.pipeline.workers.get("lm")
-        audio = self.pipeline.workers.get("dit")
-        ready = (lm.ready if lm else None) or {}
-        ar = (audio.ready if audio else None) or {}
-        precision = ready.get("weight_precision")
-        if lm is None and self.pipeline.staged and self.pipeline.can_initialize:
-            # The LM exits during the audio stage. Its selected precision still applies.
-            bits = self.args.bits or 4
-            precision = "BF16" if bits == 16 else f"{bits}-bit"
-        if ready.get("loop_depth") is not None:
-            self.info["loop_depth"] = ready["loop_depth"]
-        self.info.update(
-            flash_precision=precision,
-            lm_backend=ready.get("backend"),
-            audio_backend=ar.get("backend"),
-            audio_device=ar.get("device"),
-            max_batch=self.pipeline.max_batch,
-            can_initialize=self.pipeline.can_initialize,
-        )
-        if not self.args.commands:
-            dit = json.loads((self.args.dit / "config.json").read_text())
-            self.info.update(dit_patch_size=dit["patch_size"])
+        self.pipeline.describe(self.info)
+
+    def _normalize(self, values):
+        self.pipeline.check(values)
+        return self.pipeline.normalize(values)
 
     def normalize(self, values):
         result = self._normalize(values)
@@ -531,100 +389,6 @@ class Executor:
             key = result["group_key"] + json.dumps(adapter, sort_keys=True)
             result["group_key"] = hashlib.sha256(key.encode()).hexdigest()
         return result
-
-    def _normalize(self, values):
-        # Another program or service makes the songs: audio.cpp or the ACE Music API.
-        outside = getattr(self, "audiocpp", None) or getattr(self, "api_model", None)
-        # A plan-only request must never start an expensive whole-song generation.
-        plan_only = values.get("music") is False and values.get("abc") is False
-        if (self.step10 or self.yue2 or self.step_dit or outside) and (
-            plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
-        ):
-            raise ValueError("Plan editing requires Flash")
-        whole_song = self.step10 or self.yue2 or self.step_dit or getattr(self, "audiocpp", None)
-        if whole_song and any(values.get(kind) for kind in reference.KINDS):
-            raise ValueError("Voice and style references require Flash")
-        if "reference_id" in values and not self.step_dit:
-            raise ValueError("Direct source audio requires ACE-Step 1.5. Use a score for Flash or YuE2")
-        if values.get("think") is False and not self.step_dit:
-            raise ValueError("Generation without thinking requires ACE-Step 1.5")
-        # Those models never run the Flash decoder. A stored strength would not filter the song.
-        not_flash = bool(self.step10 or self.yue2 or self.step_dit or outside)
-        strength = values.get("hissyfilter")
-        if strength not in (None, "", False):
-            try:
-                number = float(strength)
-            except (TypeError, ValueError):
-                number = 0
-            loaded = getattr(self, "info", {}).get("hissyfilter")
-            if 0 < number <= 1 and (not_flash or not loaded):
-                if not_flash:
-                    raise ValueError("The Hissyfilter runs only on Flash, after its audio decoder")
-                raise ValueError(NO_HISSYFILTER)
-        if outside:
-            return self.pipeline.normalize(values)
-        if self.step10:
-            from .backend.step10.pipeline import normalize
-
-            return normalize(values)
-        if self.yue2:
-            from .backend.yue2.native import normalize
-
-            return normalize(values)
-        if self.step_dit:
-            from .backend.step15.pipeline import normalize
-
-            return normalize(values, self.args.step_lm, self.step_dit, self.root, vae=self.step_vae)
-        normalized = validate_options({**values, "fixed_window": self.args.fixed_window})
-        if any(normalized.get(kind) for kind in reference.KINDS):
-            self.check_references(normalized)
-        # Custom workers can supply the depth they actually loaded in the ready message.
-        depth = self.info.get("loop_depth")
-        if depth is None and not self.args.commands:
-            from .lm.loop_config import loop_depth
-
-            depth = loop_depth()
-        revision = {"precision": self.info.get("flash_precision")}
-        if depth is not None:
-            normalized["loop_depth"] = revision["loop_depth"] = depth
-        if self.info.get("flash_precision"):
-            normalized["flash_precision"] = self.info["flash_precision"]
-        # This mirrors Pipeline.run_group's compatibility contract in one model-owned place.
-        compatible = json.dumps(
-            [
-                normalized["sampling"],
-                normalized["concurrency"],
-                normalized.get("flash_precision"),
-            ],
-            sort_keys=True,
-        )
-        return dict(
-            options=normalized,
-            batch_count=int(values.get("batch") or 1),
-            schema=1,
-            model_revision=revision,
-            group_key=hashlib.sha256(compatible.encode()).hexdigest(),
-            capacity=min(normalized["concurrency"], self.info["max_batch"]),
-        )
-
-    def check_references(self, options):
-        """Refuse a song whose clips are not prepared, or whose words do not fit with them."""
-        for kind in reference.KINDS:
-            if not options.get(kind):
-                continue
-            if self.info.get("audio_backend") == "cpp":
-                raise ValueError("Voice and style references need the PyTorch or MLX audio backend")
-            clip = reference.load(self.root / options[kind], kind)
-            if clip is None:
-                raise ValueError(f"Prepare this song as a {kind} reference first")
-            if kind == "voice":
-                try:
-                    for caption in filter(None, (options["caption"], options.get("plan_caption"))):
-                        prepare_user_prompt(caption, reference.voice_lyrics(clip["lyrics"], options["lyrics"]), strict=True)
-                except ValueError:
-                    raise ValueError(
-                        "The description, the lyrics and the words of the voice clip must fit 4096 characters together"
-                    ) from None
 
     def computation(self, spec):
         session = Computation(self.root, spec["options"], spec["id"], spec["attempt"], self.publish)
@@ -678,6 +442,8 @@ class Executor:
             return self.cancel_assignment(data)
         if op == "import":
             return self.legacy_metadata(data)
+        if op == "examine_lora":
+            return self.examine_lora(data)
         if op == "validate":
             # Restore on first access; a malformed PCM file or latent is reported as an error.
             try:
@@ -691,8 +457,8 @@ class Executor:
             except FileNotFoundError:
                 return {"missing": True}
             return {"missing": False}
-        if self.whole_song and op in ("initialize", "retake", "encode", "make_reference", "profile", "profile_options", "profile_validate"):
-            raise ValueError("This operation requires Flash")
+        if op in OPERATIONS and op not in self.model.operations:
+            raise ValueError(OPERATIONS[op])
         if op == "retake":
             return self.retake(data)
         if op == "encode":
@@ -722,29 +488,24 @@ class Executor:
             # Each range reads committed samples and has its own destination file.
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
-        if op == "separate_cancel":
-            return {"cancelled": self.cancel_tool()}
+        if op in ("separate_cancel", "speak_cancel"):
+            return {"cancelled": self.cancel_tool(data["job"])}
         if op == "separate":
-            with self.separation_lock:
-                self.tool_cancelled.clear()
+            with self.tool(data["job"]):
                 return self.separate(data)
         if op == "write_words_cancel":
             self.words_cancelled.set()
             return {}
         if op == "write_words":
             return self.write_words(data)
-        if op == "speak_cancel":
-            return {"cancelled": self.cancel_speech(data["job"])}
         if op == "speak":
-            with self.separation_lock:
+            with self.tool(data["job"], speaks=True):
                 return self.speak(data)
         if op == "listen":
-            with self.separation_lock:
+            with self.tool(data["job"]):
                 return self.listen(data)
         if op == "track_task":
-            # One audio.cpp model process at a time, the same lock as separation.
-            with self.separation_lock:
-                self.tool_cancelled.clear()
+            with self.tool(data["job"]):
                 return self.track_task(data)
         with self.media_lock:
             return self.media(op, data)
@@ -757,14 +518,33 @@ class Executor:
             if self.info["readiness"] != "ready":
                 raise ValueError("Models are not ready")
             log.info("starting an assignment of {} song(s)", len(data["jobs"]))
-            sessions = [self.computation(spec) for spec in data["jobs"]]
-            for session, spec in zip(sessions, data["jobs"]):
+            self.rest_voice()
+            sessions, unreadable = [], []
+            for spec in data["jobs"]:
+                session = self.computation(dict(spec, checkpoint=None))
+                try:
+                    if spec.get("checkpoint"):
+                        session.load(spec["checkpoint"])
+                except Exception as error:
+                    unreadable.append((session, error))
+                    continue
                 session.cancelled.clear()
                 if spec.get("cancel"):
                     session.cancelled.set()
-            self.executions = {s.id: s for s in sessions}
-            self.thread = Thread(target=self.execute, args=(sessions,))
-            self.thread.start()
+                sessions.append(session)
+            # Only the song whose saved files cannot be read fails; refusing the assignment would
+            # leave the service without work until it is started again.
+            for session, error in unreadable:
+                log.opt(exception=error).error("song {} cannot be continued: {}", session.id, error)
+                session.status = "failed"
+                session.fact("progress", data={"event": "error", "message": str(error)})
+                session.fact("finished", outcome="failed")
+            if sessions:
+                self.executions = {s.id: s for s in sessions}
+                self.thread = Thread(target=self.execute, args=(sessions,))
+                self.thread.start()
+            else:
+                self.publish(dict(version=PROTOCOL, kind="idle"))
         return {"accepted": True}
 
     def cancel_assignment(self, data):
@@ -974,9 +754,7 @@ class Executor:
         return {"latent": latent.astype(np.float32, copy=False), "tokens": tokens, "first": first, "seconds": seconds}
 
     def write_words(self, data):
-        """A description and lyrics by the loaded ACE-Step 1.5, after the song that is being made."""
-        if not self.step_dit:
-            raise ValueError("Only ACE-Step 1.5 writes the words of a song by itself")
+        """A description and lyrics by the loaded model, after the song that is being made."""
         cancelled = data.pop("cancelled")
         stop = lambda: cancelled.is_set() or self.shutting_down.is_set()  # noqa: E731
         # A song takes a minute or more: a stop is heard while this waits for it.
@@ -1220,28 +998,47 @@ class Executor:
             self.playback_gains[key] = gain
         return self.playback_gains[key]
 
+    @contextmanager
+    def tool(self, job, speaks=False):
+        """One Studio task or clip of the editor, when its turn comes."""
+        with self.separation_lock:
+            self.working = job
+            try:
+                self.check_tool()
+                if not speaks:
+                    self.rest_voice()
+                yield
+            finally:
+                self.working = self.separation_server = None
+                self.unwanted.discard(job)
+
+    def check_tool(self):
+        if self.shutting_down.is_set() or self.working in self.unwanted:
+            raise RuntimeError("Cancelled")
+
     def remember_tool(self, server):
         """Called with each audio.cpp server of a Studio task before it starts."""
-        if self.tool_cancelled.is_set():
-            # A cancel between two pieces: start no more servers.
-            raise RuntimeError("Cancelled")
         self.separation_server = server
+        # A cancel between two pieces: start no more servers.
+        self.check_tool()
 
-    def cancel_tool(self):
-        """Stop the running Studio task now: kill its audio.cpp server mid-chunk."""
-        self.tool_cancelled.set()
+    def cancel_tool(self, job=None):
+        """Stop this task now, killing its audio.cpp server mid-chunk, or keep it from beginning.
+
+        Without a name it is the one that runs. Whether a server was stopped."""
+        if job is not None:
+            self.unwanted.add(job)
+        # Read before the name: a server found here never belongs to a later task.
         server = self.separation_server
-        if server is not None:
-            server.interrupt()
-        return server is not None
+        if server is None or job not in (None, self.working):
+            return False
+        server.interrupt()
+        return True
 
-    def cancel_speech(self, job):
-        """Stop one clip of the editor, whether it is being made or still waits."""
-        self.unwanted.add(job)
-        if self.speaking == job and self.separation_server is not None:
-            self.separation_server.interrupt()
-            return True
-        return False
+    def rest_voice(self):
+        """A speech model that waits for another line leaves the memory to what begins now."""
+        if self.voice is not None:
+            self.voice.leave()
 
     def speak(self, data):
         """One line of speech or one sound for the editor, written as a file of its project."""
@@ -1249,34 +1046,21 @@ class Executor:
 
         from .backend import audiocpp as cpp
 
-        job = data["job"]
         output = Path(data["output"]).resolve()
         if self.root.resolve().parent / "projects" not in output.parents:
             raise ValueError("Output outside the projects")
         started = perf_counter()
-        self.tool_cancelled.clear()
-        self.speaking = job
-
-        def remember(server):
-            if job in self.unwanted:
-                raise RuntimeError("Cancelled")
-            self.remember_tool(server)
-
-        try:
-            self.voice = self.voice or cpp.Voice()
-            pcm = self.voice.make(
-                data["recipe"], data["server"], data["text"], data.get("options") or {}, data.get("seconds"), remember
-            )
-            if data["recipe"]["kind"] == "tts":
-                pcm = cpp.quiet_ends(pcm)
-            if not len(pcm) or not float(np.abs(pcm).max()) > 0:
-                raise RuntimeError("The model returned silence")
-            output.parent.mkdir(parents=True, exist_ok=True)
-            sf.write(str(output), np.clip(pcm, -1, 1), 48000, subtype="PCM_16", format="WAV")
-        finally:
-            self.speaking = None
-            self.separation_server = None
-            self.unwanted.discard(job)
+        self.voice = self.voice or cpp.Voice()
+        pcm = self.voice.make(
+            data["recipe"], data["server"], data["text"], data.get("options") or {}, data.get("seconds"),
+            self.remember_tool,
+        )
+        if data["recipe"]["kind"] == "tts":
+            pcm = cpp.quiet_ends(pcm)
+        if not len(pcm) or not float(np.abs(pcm).max()) > 0:
+            raise RuntimeError("The model returned silence")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(output), np.clip(pcm, -1, 1), 48000, subtype="PCM_16", format="WAV")
         return {"samples": len(pcm), "seconds": round(perf_counter() - started, 2)}
 
     def listen(self, data):
@@ -1286,31 +1070,18 @@ class Executor:
         from .backend import audiocpp as cpp
         from .captions import captions
 
-        job, source = data["job"], Path(data["file"]).resolve()
+        source = Path(data["file"]).resolve()
         if self.root.resolve().parent / "projects" not in source.parents:
             raise ValueError("File outside the projects")
         started = perf_counter()
-        self.tool_cancelled.clear()
-        self.speaking = job
-
-        def remember(server):
-            if job in self.unwanted:
-                raise RuntimeError("Cancelled")
-            self.remember_tool(server)
-
-        try:
-            audio, rate = sf.read(str(source), dtype="float32", always_2d=True)
-            heard = {"text": "", "words": [], "language": None}
-            if len(audio) and float(np.abs(audio).max()) > 1e-3:
-                with TemporaryDirectory(prefix="ace-listen-") as temp:
-                    heard = cpp.lyrics(
-                        data["recipe"], data["server"], audio, temp, remember, data["recipe"].get("vad"),
-                        data.get("language"), rate,
-                    )
-        finally:
-            self.speaking = None
-            self.separation_server = None
-            self.unwanted.discard(job)
+        audio, rate = sf.read(str(source), dtype="float32", always_2d=True)
+        heard = {"text": "", "words": [], "language": None}
+        if len(audio) and float(np.abs(audio).max()) > 1e-3:
+            with TemporaryDirectory(prefix="ace-listen-") as temp:
+                heard = cpp.lyrics(
+                    data["recipe"], data["server"], audio, temp, self.remember_tool, data["recipe"].get("vad"),
+                    data.get("language"), rate,
+                )
         return {
             "lines": captions(heard["text"], heard["words"]), "language": heard["language"],
             "seconds": round(perf_counter() - started, 2),
@@ -1868,10 +1639,9 @@ def main():
         encoder = executor.encoder
         if encoder is not None:
             encoder.terminate()
-        tools.shutdown(wait=True)
-        words.shutdown(wait=True)
-        playback.shutdown(wait=True)
-        slow.shutdown(wait=True)
+        # What still waits is not begun.
+        for pool in (tools, words, playback, slow):
+            pool.shutdown(wait=True, cancel_futures=True)
         executor.close()
 
 

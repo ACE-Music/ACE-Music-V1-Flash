@@ -21,6 +21,7 @@ import time
 import tomllib
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import venv
 import zipfile
@@ -254,9 +255,14 @@ class NativeService(unittest.TestCase):
         steps = [(one["name"], one["state"]) for one in said["messages"] if one["role"] == "step"]
         self.assertEqual(steps, [("edit_project", "done"), ("edit_project", "failed")])
         self.assertEqual(said["messages"][-1]["text"], "The title is there.")
-        # What went wrong is told to the model, and it never sees a field of another project or of money.
+        # What went wrong is told to the model, and it never sees a field of another project, of money
+        # or of the place of a file. A folder of models is the one the user wrote.
         self.assertIn("change has no 'length'", json.dumps(asked[-1]["messages"]))
-        fields = [set(tool["function"]["parameters"]["properties"]) for tool in asked[-1]["tools"]]
+        fields = [
+            set(tool["function"]["parameters"]["properties"])
+            for tool in asked[-1]["tools"]
+            if tool["function"]["name"] != "use_model_folder"
+        ]
         self.assertFalse(set().union(*fields) & {"project", "paid", "folder"})
         clips = self.call(f"/api/projects/{project}")["project"]["clips"]
         self.assertEqual([clip["source"].get("text") for clip in clips], ["Hello"])
@@ -656,6 +662,83 @@ exec "$here/server.py" "$@"
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.call("/api/settings", dict(settings, launch=dict(model="yue2", dit_lora=str(sound))))
         self.assertIn("requires Flash", error.exception.read().decode())
+
+    def test_a_lora_is_found_checked_and_downloaded(self):
+        def adapter(name, **metadata):
+            header = json.dumps({f"{name}.lora_A": dict(dtype="F32", shape=[1, 2], data_offsets=[0, 8]), "__metadata__": metadata})
+            return len(header).to_bytes(8, "little") + header.encode() + b"weights!"
+
+        files = {
+            "sound.safetensors": adapter("model.transformer.layers.0.mlp.up_proj", trigger_word="wrm"),
+            "fused.safetensors": adapter("layers.0.mlp.gate_up_proj"),
+            "README.md": b"# Warm",
+        }
+        listing = [dict(type="file", path=name, size=len(body)) for name, body in files.items()]
+        found = [dict(id="maker/warm-lora", downloads=12, likes=3, tags=["lora", "base_model:ACE-Music/ACE-Music-V1-Flash"])]
+        asked = []
+
+        class Hub(BaseHTTPRequestHandler):
+            def do_GET(self):
+                path = urllib.parse.unquote(self.path)
+                asked.append(path)
+                if path.startswith("/api/models?"):
+                    body = json.dumps(found).encode()
+                elif path == "/api/models/maker/warm-lora/tree/main?recursive=true":
+                    body = json.dumps(listing).encode()
+                else:
+                    body = files.get(path.removeprefix("/maker/warm-lora/resolve/main/"))
+                self.send_response(200 if body else 404)
+                self.send_header("Content-Length", str(len(body or b"")))
+                self.end_headers()
+                self.wfile.write(body or b"")
+
+            def log_message(self, *args):
+                pass
+
+        hub = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        self.stop()
+        models = self.root / "models"
+        self.env.update(HF_ENDPOINT=f"http://127.0.0.1:{hub.server_port}", FAKE_MODEL="flash", ACEMUSIC_MODELS=str(models))
+        self.start("--models", str(models))
+        # Nothing is asked of the hub before somebody searches.
+        self.assertEqual(self.call("/api/loras"), dict(installed=[], triggers=[], install=None))
+        self.assertEqual(asked, [])
+        listed = [dict(repository="maker/warm-lora", downloads=12, likes=3)]
+        self.assertEqual(self.call("/api/loras/search"), dict(loras=listed))
+        count = len(asked)
+        self.assertEqual(self.call("/api/loras/search"), dict(loras=listed))
+        self.assertEqual(len(asked), count)
+        offered = self.call("/api/loras/files?repository=https%3A%2F%2Fhuggingface.co%2Fmaker%2Fwarm-lora")
+        self.assertEqual([one["file"] for one in offered["files"]], ["sound.safetensors", "fused.safetensors"])
+
+        def bring(name):
+            self.call("/api/loras", dict(install=dict(repository="maker/warm-lora", file=name)))
+            self.wait(lambda: self.call("/api/loras")["install"]["status"] != "running")
+            return self.call("/api/loras")["install"]
+
+        refused = bring("fused.safetensors")
+        self.assertEqual(refused["status"], "failed")
+        self.assertEqual(
+            refused["error"], "This LoRA does not fit the model in use: flash has no LoRA target gate_up_proj"
+        )
+        self.assertFalse((models / "lora").exists())
+        done = bring("sound.safetensors")
+        self.assertEqual(done["status"], "complete", done)
+        path = models / "lora/maker/warm-lora/sound.safetensors"
+        self.assertEqual(path.read_bytes(), files["sound.safetensors"])
+        self.assertEqual(
+            {name: done["done"][name] for name in ("slot", "trigger", "path")},
+            dict(slot="dit_lora", trigger="wrm", path=str(path)),
+        )
+        self.assertEqual(self.call("/api/loras")["installed"], [done["done"]])
+        self.assertEqual(self.call("/api/loras")["triggers"], [])
+        # The trigger word of the one that is loaded, however the service was told of it.
+        self.stop()
+        self.start("--models", str(models), "--dit-lora", str(path))
+        self.assertEqual(self.call("/api/loras")["triggers"], ["wrm"])
 
     def test_cli_lora_strength_must_match_to_resume(self):
         adapter = self.root / "style.safetensors"

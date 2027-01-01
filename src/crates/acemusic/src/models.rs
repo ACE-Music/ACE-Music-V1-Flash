@@ -1,6 +1,7 @@
 //! What a models folder holds, including optional audio dependencies.
 use crate::addons::Addons;
 use crate::plan::{self, Precision};
+use crate::runtime::Profile;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -199,18 +200,13 @@ pub fn inspect(folder: &Path, wanted: Option<Precision>) -> Inspection {
         }
         .files_present(folder),
     };
-    // Unavailable optional PyTorch environments require setup. The shared
-    // MLX environment is prepared by service start, just like Flash.
-    let shared = crate::runtime::Profile::shared_mlx();
-    let step15 =
-        if !weights.step15.is_empty() && (shared || crate::runtime::Profile::Step15.available()) {
-            weights.step15.clone()
-        } else {
-            Vec::new()
-        };
+    let step15 = match !weights.step15.is_empty() && Profile::Step15.start_prepares() {
+        true => weights.step15.clone(),
+        false => Vec::new(),
+    };
     Inspection {
-        step10: weights.step10 && (shared || crate::runtime::Profile::Step10.available()),
-        yue2: weights.yue2 && (shared || crate::runtime::Profile::Yue2.available()),
+        step10: weights.step10 && Profile::Step10.start_prepares(),
+        yue2: weights.yue2 && Profile::Yue2.start_prepares(),
         weights,
         step15,
         path: folder.to_string_lossy().into_owned(),

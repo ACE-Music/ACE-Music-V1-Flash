@@ -12,11 +12,12 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import threading
 import unittest
 import urllib.request
 
-from tests.assistant_service import BINARY, ServiceTest
+from tests.assistant_service import BINARY, ROOT, ServiceTest
 
 PIN = "4b3ff2cc39a4"
 
@@ -45,10 +46,17 @@ FAMILIES = [
 ]
 
 
+WRITERS = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text(encoding="utf-8"))["models"]
+# One that is small enough for every computer.
+WRITER_ID, WRITER = min(WRITERS.items(), key=lambda one: one[1]["files"][0]["size"])
+
+
 class Hub(BaseHTTPRequestHandler):
     """A repository for each family. The file of `split_b` stops half way until the gate opens."""
 
     gate = threading.Event()
+    # Whether whoever fetched a writing model has hung up.
+    left = threading.Event()
 
     def log_message(self, *_):
         pass
@@ -76,11 +84,24 @@ class Hub(BaseHTTPRequestHandler):
                 )
             return self.send(json.dumps(files).encode())
         name = urllib.request.unquote(self.path.split("?")[0].rsplit("/", 1)[1])
+        if name == WRITER["files"][0]["path"]:
+            return self.send_for_ever(WRITER["files"][0]["size"])
         data = self.weights(name)
         begin = 0
         if (span := self.headers.get("Range", "")).startswith("bytes="):
             begin = int(span[6:].split("-")[0])
         self.send(data, begin, slow=name == "split_b.gguf")
+
+    def send_for_ever(self, size):
+        """Gigabytes at the pace of a slow line."""
+        self.send_response(200)
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+        try:
+            while not self.gate.wait(0.05):
+                self.wfile.write(bytes(100_000))
+        except OSError:
+            self.left.set()
 
     def send(self, data, begin=0, slow=False):
         self.send_response(206 if begin else 200)
@@ -103,11 +124,14 @@ class Hub(BaseHTTPRequestHandler):
 class ModelsServiceTest(ServiceTest):
     def setUp(self):
         Hub.gate.clear()
+        Hub.left.clear()
         self.addCleanup(Hub.gate.set)
         self.prepare(
             ACEMUSIC_DOWNLOAD_SOURCE="official",
             HF_ENDPOINT=self.stand_in(Hub),
             ACE_API_BASE_URL="http://127.0.0.1:9",
+            # An engine is there already; nobody starts it here.
+            ACEMUSIC_LLAMA_SERVER=sys.executable,
         )
         self.env.pop("HF_TOKEN", None)
         self.install_engine()
@@ -152,6 +176,10 @@ class ModelsServiceTest(ServiceTest):
         self.assertGreater(by_id["yue2"]["download"], 10**9)
         self.assertTrue(by_id["acemusic1.0"]["online"])
         self.assertTrue(by_id["cpp-midi-closed"]["gated"])
+        # For somebody who needs a smaller one: what a model of audio.cpp weighs, where that is known.
+        self.assertEqual((by_id["cpp-sep-split_a"]["family"], by_id["cpp-sep-split_a"]["size"]), ("htdemucs", None))
+        self.assertGreater(max(one["size"] or 0 for one in models), 10**8)
+        self.assertEqual((by_id["yue2"]["family"], by_id["yue2"]["size"]), ("", None))
         steps = [one for one in models if one["id"].startswith("ace-step-1.5-")]
         self.assertEqual([one["id"] for one in steps if one["recommended"]], ["ace-step-1.5-4b-xl-sft"])
         self.assertEqual(self.call("/api/models")["installs"], [])
@@ -216,6 +244,25 @@ class ModelsServiceTest(ServiceTest):
         self.assertIn("models", self.call("/api/models", {"use": "cpp-music-tunes"}))
         self.assertEqual(self.call("/api/info")["readiness"], "ready")
         self.assertEqual(len(starts.read_text().splitlines()), count)
+
+    def test_a_writing_model_is_not_fetched_by_a_service_that_has_ended(self):
+        starts = self.root / "audio/engine-starts.jsonl"
+        count = len(starts.read_text().splitlines())
+        self.call("/api/models", {"install": "cpp-music-tunes"})
+        self.wait(lambda: self.installing("cpp-music-tunes")["status"] == "complete")
+        self.assertNotIn("error", self.call("/api/language", {"pull": WRITER_ID}))
+        self.wait(lambda: self.call("/api/language")["pull"]["done"])
+        # The settings of the page do not wait for a download, as the list of models does.
+        change = {"models": str(self.models), "audio": str(self.root / "audio")}
+        change["launch"] = {"model": "audiocpp", "audiocpp": "cpp-music-tunes"}
+        self.assertEqual(self.call("/api/settings", change), {"restarting": True})
+        self.wait(lambda: len(starts.read_text().splitlines()) > count)
+        self.ready()
+        self.assertTrue(Hub.left.wait(10), "two services would write one file")
+        # What arrived is there for the next one.
+        self.assertIsNone(self.call("/api/language")["pull"])
+        self.assertNotIn("error", self.call("/api/language", {"pull": WRITER_ID}))
+        self.wait(lambda: self.call("/api/language")["pull"]["done"])
 
     def test_another_music_model_waits_for_what_a_restart_would_end(self):
         self.call("/api/models", {"install": "cpp-music-tunes"})

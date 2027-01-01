@@ -1,10 +1,12 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
+import {confirmed, entered} from "/ask.js";
+import {el} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, WRITES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {chromaFacts, colorFacts} from "/project-adjust.js";
 import {ADJUSTED, FILTERS} from "/project-color.js";
-import {everyClip, isCompound} from "/project-compound.js";
+import {isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {lineFacts} from "/project-lines.js";
 import {menuAt} from "/project-menu.js";
@@ -43,7 +45,6 @@ const PATHS = {
   left: '<path d="M3 4h10M3 8h6M3 12h8"/>', center: '<path d="M3 4h10M5 8h6M4 12h8"/>', right: '<path d="M3 4h10M7 8h6M5 12h8"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 /** The masks as small pictures. */
 const SHAPE = {none: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', linear: '<path class="solid" d="M2.5 3h11v5h-11z"/><path d="M2 8h12"/>', band: '<path class="solid" d="M2.5 5.5h11v5h-11z"/>', circle: '<circle class="solid" cx="8" cy="8" r="5.5"/>', box: '<rect class="solid" x="2.5" y="4" width="11" height="8" rx="1"/>',
   heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>', pen: '<path d="M3 13l.9-3.4 7-7 2.5 2.5-7 7zM9.3 4.2l2.5 2.5"/>'};
@@ -146,7 +147,7 @@ export class Panel {
     const load = async () => {
       this.wanted = search.value.trim();
       try {
-        const reply = await fetch(`/api/sessions?offset=0&sort=newest${this.wanted ? `&query=${encodeURIComponent(this.wanted)}` : ""}`), {sessions = []} = await reply.json();
+        const reply = await fetch(`/api/sessions?offset=0&sort=newest${this.wanted ? `&q=${encodeURIComponent(this.wanted)}` : ""}`), {sessions = []} = await reply.json();
         if (this.tab !== "songs") return;
         const ready = sessions.filter(({status, seconds}) => ["complete", "stopped"].includes(status) && seconds > 0);
         list.replaceChildren(...ready.map((song) => this.item({title: song.title || t("project.untitled"), detail: clock(song.seconds * RATE, 0), className: "with-cover",
@@ -502,7 +503,7 @@ export class Panel {
   /** What can be done with a mark of the ruler. */
   flagMenu(event, {id, name}) {
     const {editor} = this;
-    this.menu({x: event.clientX, y: event.clientY}, [[t("project.mark.name"), "text", () => { const text = prompt(t("project.mark.name"), name); if (text !== null) editor.nameMark(id, text.trim()); }], [t("project.remove"), "bin", () => editor.dropMark(id)]]);
+    this.menu({x: event.clientX, y: event.clientY}, [[t("project.mark.name"), "text", async () => { const text = await entered(t("project.mark.name"), name); if (text !== null) editor.nameMark(id, text.trim()); }], [t("project.remove"), "bin", () => editor.dropMark(id)]]);
   }
   /** What can be done with a clip, or with a track. */
   context(event, id, trackId, key, when) {
@@ -558,7 +559,7 @@ export class Panel {
       if (waiting) list.querySelector(`[data-key=${waiting}]`)?.focus({preventScroll: true});
     };
     const dialog = this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(set), SETS.map((name, i) => [String(i), name]), (next) => { set = Number(next); given = {...ownKeys(set)}; waiting = null; changed = true; draw(); }), list, el("div", {className: "project-row end"}, reset, save));
-    dialog.onkeydown = (event) => {
+    dialog.onkeydown = async (event) => {
       event.stopPropagation();
       if (!waiting || ["Shift", "Alt", "Control", "Meta", "CapsLock", "Dead", "Process"].includes(event.key)) return;
       event.preventDefault();
@@ -566,15 +567,16 @@ export class Panel {
       waiting = null;
       if (event.key !== "Escape") {
         const clear = ["Backspace", "Delete"].includes(event.key) && name !== "remove", key = clear ? "" : pressed(event), holder = key && holderOf(key, name, given, set);
-        if (holder && !confirm(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
+        if (holder && !await confirmed(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
         if (holder) given[holder] = "";
         given[name] = key; changed = true;
       }
       draw();
       list.querySelector(`[data-key=${name}]`)?.focus({preventScroll: true});
     };
-    dialog.oncancel = (event) => { if (changed && !confirm(t("project.keys.lose"))) event.preventDefault(); };
-    dialog.querySelector("header button").onclick = () => { if (!changed || confirm(t("project.keys.lose"))) dialog.close(); };
+    const leave = async () => { if (!changed || await confirmed(t("project.keys.lose"))) dialog.close(); };
+    dialog.oncancel = (event) => { event.preventDefault(); leave(); };
+    dialog.querySelector("header button").onclick = leave;
     dialog.onclick = (event) => { if (event.target === dialog) dialog.querySelector("header button").click(); };
     draw();
   }

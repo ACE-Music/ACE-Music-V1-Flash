@@ -12,7 +12,7 @@ test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
 const words = path.join(folder, 'spin-words.mjs');
 fs.copyFileSync(path.join(web, 'spin-words.js'), words);
 fs.writeFileSync(path.join(folder, 'i18n.mjs'), 'export const t = (key) => key; export const language = "en"; export const serverText = (text) => text;');
-for (const name of ['spin', 'spin-mix', 'spin-swirl']) fs.writeFileSync(path.join(folder, `${name}.mjs`), fs.readFileSync(path.join(web, `${name}.js`), 'utf8')
+for (const name of ['spin', 'spin-mix', 'spin-swirl', 'song-options']) fs.writeFileSync(path.join(folder, `${name}.mjs`), fs.readFileSync(path.join(web, `${name}.js`), 'utf8')
   .replace(/"\/([\w-]+)\.js"/g, '"./$1.mjs"'));
 const load = (name) => import(pathToFileURL(path.join(folder, name)).href);
 
@@ -43,13 +43,29 @@ test('a song has two verses, one chorus three times and a bridge, and the seed d
   assert.equal(writeLyrics('en', 'sea', dice(1), 'My own line').match(/Chorus\]\nMy own line\n/g).length, 3);
 });
 
+test('a longer song has more words and room for the instruments, a shorter one fewer, and none sings a verse twice', async () => {
+  const { WORDS, SUBJECTS, dice, writeLyrics } = await load('spin-words.mjs');
+  for (const language of Object.keys(WORDS)) for (const subject of SUBJECTS) for (let seed = 0; seed < 5; seed++) {
+    const parts = [0, 1, 2, 3, 4, 5, 6].map((minutes) => writeLyrics(language, subject, dice(seed), '', [], minutes).split('\n\n').map((part) => part.split('\n')));
+    const sung = parts.map((one) => one.flatMap((part) => part.slice(1)).length);
+    assert.deepEqual(sung, [22, 8, 16, 22, 30, 32, 36]);
+    assert.deepEqual(parts[3], parts[0], 'three minutes is the song Spin always wrote');
+    for (const one of parts) {
+      assert.deepEqual([one[0][0], one.at(-2)[0], one.at(-1)], ['[Verse 1]', one.length > 3 ? '[Final Chorus]' : '[Chorus]', ['[Outro]']]);
+      const lines = one.filter(([tag]) => !/Chorus/.test(tag)).flatMap((part) => part.slice(1));
+      assert.equal(new Set(lines).size, lines.length);
+    }
+    assert.deepEqual(parts.map((one) => one.filter(([tag]) => tag === '[Instrumental Break]').length), [0, 0, 0, 0, 0, 1, 2]);
+  }
+});
+
 test('two songs in a row on one subject share no line', async () => {
   const { WORDS, SUBJECTS, dice, writeLyrics } = await load('spin-words.mjs');
   const linesOf = (text) => text.split('\n').filter((line) => line && !line.startsWith('['));
-  for (const language of Object.keys(WORDS)) for (const subject of SUBJECTS) {
+  for (const language of Object.keys(WORDS)) for (const subject of SUBJECTS) for (const minutes of [0, 1, 2, 6]) {
     const before = [];
     for (let seed = 0; seed < 12; seed++) {
-      const text = writeLyrics(language, subject, dice(seed), '', before), last = linesOf(before.at(-1) || '');
+      const text = writeLyrics(language, subject, dice(seed), '', before, minutes), last = linesOf(before.at(-1) || '');
       assert.deepEqual(linesOf(text).filter((line) => last.includes(line)), []);
       before.push(text);
     }
@@ -113,8 +129,8 @@ test('saved mixes are read as far as they are known, and presets are whole', asy
   const { readMix, emptyMix, presetMix, changes, PRESETS, GENRES, INSTRUMENTS } = await load('spin-mix.mjs');
   assert.deepEqual(readMix('nonsense', 'zh'), emptyMix('zh'));
   const read = readMix({ parts: [part('genre', 'jazz', 7), part('genre', 'Jazz'), part('potion', 'x'), part('subject', 'war'), null, part('music', 'abc'), part('music', 'abc', 0.3, { title: 'T' })],
-    voice: { type: 'toString', words: 'fr', pitch: 9 }, vibe: { x: -1, y: 0.2 }, tempo: 1.5, bpm: 999, key: { root: 'H', scale: 'odd' }, rhythm: 'toString' }, 'en');
-  assert.deepEqual(read, { preset: '', parts: [part('genre', 'jazz'), part('music', 'abc', 0.3, { title: 'T', list: false })], voice: { type: 'any', words: 'en', pitch: 2, tone: 'any' }, vibe: { x: 0.5, y: 0.2 }, tempo: 2, bpm: null, key: { root: '', scale: '' }, rhythm: 'any' });
+    voice: { type: 'toString', words: 'fr', pitch: 9 }, vibe: { x: -1, y: 0.2 }, tempo: 1.5, bpm: 999, key: { root: 'H', scale: 'odd' }, rhythm: 'toString', length: 7 }, 'en');
+  assert.deepEqual(read, { preset: '', parts: [part('genre', 'jazz'), part('music', 'abc', 0.3, { title: 'T', list: false })], voice: { type: 'any', words: 'en', pitch: 2, tone: 'any' }, vibe: { x: 0.5, y: 0.2 }, tempo: 2, bpm: null, key: { root: '', scale: '' }, rhythm: 'any', length: 0 });
   for (const name of Object.keys(PRESETS)) {
     const mix = presetMix(name, 'en');
     assert.deepEqual(readMix(JSON.parse(JSON.stringify(mix)), 'en'), mix, name);
@@ -508,6 +524,31 @@ test('speed, key and rhythm chosen exactly go into the plan, and a cover keeps i
   assert.deepEqual(changes(await mixOf(pop), exact).map(([, one]) => one.name), ['97 BPM', 'A minor', 'waltz']);
   assert.deepEqual(usualBpm(await mixOf(pop, { tempo: 4 })), { low: 84, high: 128, lead: 'pop', at: 128 });
   for (const { beats = '' } of Object.values(RHYTHMS)) assert.match(beats, /^[0-3]*$/);
+});
+
+test('the length that was chosen is asked for, with words to fill it, and a cover keeps its own', async () => {
+  const { recipe, readMix, changes } = await load('spin-mix.mjs');
+  const pop = [part('genre', 'pop')], open = await mixOf(pop), long = await mixOf(pop, { length: 5 });
+  assert.ok(!('duration' in recipe(open, 5)), 'what is open stays open');
+  assert.equal(recipe(long, 5).duration, 300);
+  assert.match(recipe(long, 5).lyrics, /\[Verse 3\]/);
+  assert.equal(recipe(long, 5).caption, recipe(open, 5).caption);
+  assert.equal(recipe({ ...long, voice: { ...long.voice, type: 'none' } }, 5).duration, 300);
+  const source = { title: 'Old', caption: 'c', lyrics: 'w', abc: 'X:1', seconds: 9, level: 0.9 };
+  assert.deepEqual([recipe(long, 5, [], source).duration, recipe(long, 5, [], { ...source, level: 0.5 }).duration], [9, 300]);
+  assert.deepEqual(readMix(JSON.parse(JSON.stringify(long)), 'en'), long);
+  assert.equal(readMix({ length: '5' }, 'en').length, 0);
+  assert.deepEqual(changes(open, long), [['change', { kind: 'length', name: '5' }]]);
+  for (const paid of [false, true]) {
+    const { spin, page, saved, settle } = await stream({ parts: pop });
+    page.paid = () => paid;
+    await spin.begin(long); await settle();
+    try { assert.equal(saved.get('s1').sent.duration, 300); } finally { spin.stop(); }
+    const other = await stream({ parts: pop });
+    other.page.paid = () => paid;
+    await other.spin.begin(open); await other.settle();
+    try { assert.ok(!('duration' in other.saved.get('s1').sent)); } finally { other.spin.stop(); }
+  }
 });
 
 test('tags of one\'s own are kept, renamed and deleted, and reach the description', async () => {

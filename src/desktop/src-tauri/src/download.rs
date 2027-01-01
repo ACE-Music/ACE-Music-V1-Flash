@@ -102,8 +102,8 @@ pub fn inputs_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, St
 pub const SCORE_PATH: &str = "/__desktop/score";
 const SCORE_LIMIT: usize = 1_000_000;
 
-/// A score the page saves as ABC text or as the drawn staff (SVG). Like the inputs, the
-/// text travels in the fragment, and only its name comes from the page.
+/// A score the page saves as ABC text or as the drawn staff (SVG), or timed lyrics (LRC).
+/// Like the inputs, the text travels in the fragment, and only its name comes from the page.
 pub fn score_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, String)> {
     if &url.origin() != origin || url.path() != SCORE_PATH || url.query().is_some() {
         return None;
@@ -120,6 +120,7 @@ pub fn score_export(url: &url::Url, origin: &url::Origin) -> Option<(Source, Str
     let format = match fields.get("format")?.as_ref() {
         "abc" => "abc",
         "svg" if text.starts_with("<?xml") || text.starts_with("<svg") => "svg",
+        "lrc" if text.starts_with('[') => "lrc",
         _ => return None,
     };
     let title = fields
@@ -171,18 +172,13 @@ fn write_export(
     destination: &std::path::Path,
     labels: &HashMap<String, String>,
 ) -> Result<()> {
-    let parent = destination
+    destination
         .parent()
         .context(labels["save_no_folder"].clone())?;
-    // Publish the selected file only after writing the entire export.
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    match source {
-        Source::Service(url) => receive(url, &mut temporary, labels)?,
-        Source::Text(text) => std::io::Write::write_all(&mut temporary, text.as_bytes())?,
-    }
-    temporary.as_file().sync_all()?;
-    temporary.persist(destination)?;
-    Ok(())
+    acemusic::files::fill(destination, |file| match source {
+        Source::Service(url) => receive(url, file, labels),
+        Source::Text(text) => Ok(std::io::Write::write_all(file, text.as_bytes())?),
+    })
 }
 
 fn export_agent() -> ureq::Agent {
@@ -199,7 +195,7 @@ fn export_agent() -> ureq::Agent {
 
 fn receive(
     url: &url::Url,
-    temporary: &mut tempfile::NamedTempFile,
+    file: &mut std::fs::File,
     labels: &HashMap<String, String>,
 ) -> Result<()> {
     let mut response = export_agent().get(url.as_str()).call()?;
@@ -208,7 +204,7 @@ fn receive(
         .get("content-length")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
-    let copied = std::io::copy(&mut response.body_mut().as_reader(), temporary)?;
+    let copied = std::io::copy(&mut response.body_mut().as_reader(), file)?;
     if length.is_some_and(|length| length != copied) {
         anyhow::bail!(labels["save_incomplete"].clone());
     }
@@ -375,6 +371,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(path).unwrap(), abc);
         url.set_fragment(Some("title=&format=svg&text=%3Csvg%3E%3C%2Fsvg%3E"));
         assert_eq!(score_export(&url, &origin).unwrap().1, "score.svg");
+        url.set_fragment(Some("title=Song&format=lrc&text=%5B00:01.00%5DWords"));
+        assert_eq!(score_export(&url, &origin).unwrap().1, "Song.lrc");
         url.set_port(Some(8901)).unwrap();
         assert!(score_export(&url, &origin).is_none());
         url.set_port(Some(8900)).unwrap();

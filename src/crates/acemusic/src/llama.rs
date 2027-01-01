@@ -4,15 +4,14 @@
 //! and one release of llama.cpp (`src/tools/llamacpp/write_catalog.py` writes it). Weights go
 //! into `llama.cpp/` in the models folder, the engine into a private folder of this program.
 //! The service starts and stops it (`daemon/writer.rs`).
-use crate::engine_archive::{Archive, fetch_archive, try_start};
+use crate::engine_archive::{Archive, Engine, Staging};
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     env, fs,
-    io::{self, Read},
     path::{Path, PathBuf},
     sync::{
         LazyLock,
@@ -22,12 +21,19 @@ use std::{
 
 /// A `llama-server` to use instead of the installed one, for a computer without a build.
 pub const ENGINE_VARIABLE: &str = "ACEMUSIC_LLAMA_SERVER";
-/// How messages call it.
-const ENGINE: &str = "The writing engine";
 const EXECUTABLE: &str = if cfg!(windows) {
     "llama-server.exe"
 } else {
     "llama-server"
+};
+const ENGINE: Engine = Engine {
+    name: "The writing engine",
+    project: "llama.cpp",
+    executable: EXECUTABLE,
+    // Everything lies in one folder.
+    place: |parts| parts.last().filter(|name| wanted(name)).map(PathBuf::from),
+    prepare: |_, _| {},
+    told: |error| error,
 };
 
 #[derive(Deserialize)]
@@ -201,28 +207,25 @@ fn without_vulkan(folder: &Path) -> Result<PathBuf> {
     if target.join(EXECUTABLE).is_file() {
         return Ok(target.join(EXECUTABLE));
     }
-    let staging = root.join(format!(".{}", uuid::Uuid::new_v4().simple()));
-    fs::create_dir(&staging)?;
-    let result: Result<PathBuf> = (|| {
+    (|| {
+        let staging = Staging::beside(&target)?;
+        let fresh = staging.0.join("engine");
+        fs::create_dir(&fresh)?;
         for file in fs::read_dir(folder)?.flatten() {
             let name = file.file_name();
             if name.to_str().is_some_and(vulkan) {
                 continue;
             }
             // The same files under a second name, where the disk can do that.
-            let to = staging.join(&name);
+            let to = fresh.join(&name);
             if fs::hard_link(file.path(), &to).is_err() {
                 fs::copy(file.path(), &to)?;
             }
         }
-        if target.exists() {
-            fs::remove_dir_all(&target)?;
-        }
-        fs::rename(&staging, &target)?;
-        Ok(target.join(EXECUTABLE))
-    })();
-    let _ = fs::remove_dir_all(&staging);
-    result.context("The writing engine could not be prepared for the processor")
+        staging.publish(&fresh, &target)
+    })()
+    .context("The writing engine could not be prepared for the processor")?;
+    Ok(target.join(EXECUTABLE))
 }
 
 fn archive() -> Result<&'static Archive> {
@@ -373,7 +376,8 @@ pub fn install(
     let model = model(id)?;
     let root = engine_root();
     if !own_engine() && !root.join(&CATALOG.pin).join(EXECUTABLE).is_file() {
-        let update = archive().and_then(|archive| install_engine(archive, &root, cancel, progress));
+        let update = archive()
+            .and_then(|archive| ENGINE.install(&CATALOG.pin, archive, &root, cancel, progress));
         // An older engine still runs the model.
         if update.is_err() && (cancel.load(atomic::Ordering::Relaxed) || engine_in(&root).is_none())
         {
@@ -404,45 +408,6 @@ pub fn install(
     Ok(())
 }
 
-fn install_engine(
-    archive: &Archive,
-    root: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(&Progress),
-) -> Result<()> {
-    let tag = &CATALOG.pin;
-    fs::create_dir_all(root)?;
-    let staging = root.join(format!(".{}", uuid::Uuid::new_v4().simple()));
-    fs::create_dir(&staging)?;
-    let result = (|| {
-        let packed = staging.join("packed");
-        let name = format!("llama.cpp · {tag}");
-        fetch_archive(ENGINE, &name, archive, &packed, cancel, progress)?;
-        let folder = staging.join("engine");
-        fs::create_dir(&folder)?;
-        if archive.url.ends_with(".zip") {
-            unzip(&packed, &folder)?;
-        } else {
-            untar(&packed, &folder)?;
-        }
-        ensure!(
-            folder.join(EXECUTABLE).is_file(),
-            "The writing engine's archive holds no {EXECUTABLE}"
-        );
-        // Before gigabytes of weights are fetched for it.
-        try_start(ENGINE, &folder.join(EXECUTABLE))?;
-        let target = root.join(tag);
-        if target.exists() {
-            // Left without its program, or it would have been used.
-            fs::rename(&target, staging.join("previous"))?;
-        }
-        fs::rename(folder, target)?;
-        Ok(())
-    })();
-    let _ = fs::remove_dir_all(&staging);
-    result
-}
-
 /// Whether a file of the archive is needed: the server, the libraries it loads and the
 /// licenses. The other programs stay out.
 fn wanted(name: &str) -> bool {
@@ -453,104 +418,11 @@ fn wanted(name: &str) -> bool {
         || name.contains(".so")
 }
 
-/// Everything lies in one folder of the archive, and only plain file names are taken from it.
-fn plain(path: &Path) -> Result<String> {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_owned)
-        .context("Unusable file name in the writing engine's archive")
-}
-
-fn put(entry: &mut impl Read, folder: &Path, name: &str) -> Result<()> {
-    let target = folder.join(name);
-    let mut output = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&target)?;
-    io::copy(entry, &mut output)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = if name == EXECUTABLE { 0o755 } else { 0o644 };
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode))?;
-    }
-    Ok(())
-}
-
-fn unzip(packed: &Path, folder: &Path) -> Result<()> {
-    let mut archive = zip::ZipArchive::new(fs::File::open(packed)?)?;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        if entry.is_dir() {
-            continue;
-        }
-        let path = entry
-            .enclosed_name()
-            .context("The writing engine's archive names a file outside its folder")?;
-        ensure!(
-            !entry.is_symlink(),
-            "The writing engine's archive holds a link"
-        );
-        let name = plain(&path)?;
-        if wanted(&name) {
-            put(&mut entry, folder, &name)?;
-        }
-    }
-    Ok(())
-}
-
-fn untar(packed: &Path, folder: &Path) -> Result<()> {
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(packed)?));
-    let mut links = Vec::new();
-    for entry in archive.entries()? {
-        let mut entry = entry?;
-        let kind = entry.header().entry_type();
-        if kind.is_dir() {
-            continue;
-        }
-        let name = plain(&entry.path()?)?;
-        if !wanted(&name) {
-            continue;
-        }
-        if kind.is_symlink() {
-            // A library's shorter names: libllama.so -> libllama.so.1 -> libllama.so.1.2.0
-            let to = entry.link_name()?.context("A link to nothing")?;
-            ensure!(
-                to.components().count() == 1,
-                "The writing engine's archive links to a file outside its folder"
-            );
-            links.push((name, plain(&to)?));
-            continue;
-        }
-        ensure!(
-            kind.is_file(),
-            "The writing engine's archive holds more than files"
-        );
-        put(&mut entry, folder, &name)?;
-    }
-    for (name, to) in links {
-        link(&to, &folder.join(name))?;
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn link(to: &str, name: &Path) -> Result<()> {
-    Ok(std::os::unix::fs::symlink(to, name)?)
-}
-
-/// The archives for Windows are zip files, which hold no links.
-#[cfg(not(unix))]
-fn link(to: &str, name: &Path) -> Result<()> {
-    bail!(
-        "The writing engine's archive holds a link: {} to {to}",
-        name.display()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::engine_archive::testing::{taken, tarred};
 
     #[test]
     fn the_catalog_is_whole() {
@@ -642,41 +514,12 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn only_the_server_and_its_libraries_are_taken_from_the_archive() {
-        let folder = env::temp_dir().join(format!("acemusic-llama-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(folder.join("out")).unwrap();
-        let pack = |name: &str, links: &[(&str, &str)]| {
-            let path = folder.join(name);
-            let file = fs::File::create(&path).unwrap();
-            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-                file,
-                flate2::Compression::fast(),
-            ));
-            for name in ["llama-server", "llama-cli", "libllama.so.1.2.0", "LICENSE"] {
-                let mut header = tar::Header::new_gnu();
-                header.set_size(4);
-                header.set_mode(0o777);
-                tar.append_data(&mut header, format!("llama-b1/{name}"), &b"data"[..])
-                    .unwrap();
-            }
-            for (name, to) in links {
-                let mut header = tar::Header::new_gnu();
-                header.set_entry_type(tar::EntryType::Symlink);
-                header.set_size(0);
-                tar.append_link(&mut header, format!("llama-b1/{name}"), to)
-                    .unwrap();
-            }
-            tar.into_inner().unwrap().finish().unwrap();
-            path
-        };
-        let good = pack("good", &[("libllama.so", "libllama.so.1.2.0")]);
-        untar(&good, &folder.join("out")).unwrap();
-        let mut names: Vec<_> = fs::read_dir(folder.join("out"))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
+        let names = ["llama-server", "llama-cli", "libllama.so.1.2.0", "LICENSE"];
+        let names = names.map(|name| format!("llama-b1/{name}"));
+        let entries: Vec<_> = names.iter().map(|name| (&name[..], &b"data"[..])).collect();
+        let pack = |to: &str| tarred(&entries, &[("llama-b1/libllama.so", to)]);
         assert_eq!(
-            names,
+            taken(&ENGINE, &pack("libllama.so.1.2.0"), false).unwrap(),
             [
                 "LICENSE",
                 "libllama.so",
@@ -684,13 +527,6 @@ mod tests {
                 "llama-server"
             ]
         );
-        assert_eq!(
-            fs::read_to_string(folder.join("out/libllama.so")).unwrap(),
-            "data"
-        );
-        let bad = pack("bad", &[("libllama.so", "../../etc/passwd")]);
-        fs::create_dir(folder.join("bad-out")).unwrap();
-        assert!(untar(&bad, &folder.join("bad-out")).is_err());
-        fs::remove_dir_all(folder).unwrap();
+        taken(&ENGINE, &pack("../../etc/passwd"), false).unwrap_err();
     }
 }

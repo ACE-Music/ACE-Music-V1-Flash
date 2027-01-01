@@ -14,10 +14,10 @@ from uuid import uuid4
 import numpy as np
 
 from acemusic.engine import Executor
+from acemusic.flash import Flash
 from acemusic.lm.contract import music_id_count
 from acemusic.lm.stages import SECTION_RETRIES, LMStages
 from acemusic.options import validate_options
-from acemusic.pipeline import Pipeline
 from acemusic.section import FADE, MARGIN, Section
 from acemusic.timeline import CONTEXT, SAMPLES_PER_FRAME
 
@@ -90,10 +90,11 @@ class SectionTests(unittest.TestCase):
         self.executor = Executor(args, lambda _: None)
         self.executor.info.update(readiness="ready", audio_backend="pytorch")
         self.audio = Audio()
-        self.pipeline = Pipeline.__new__(Pipeline)
+        self.pipeline = Flash.__new__(Flash)
         self.pipeline.__dict__.update(
-            workers={"dit": self.audio, "decoder": self.audio}, warmup=False, staged=False, pause_lm=False
-        )
+            workers={"dit": self.audio, "decoder": self.audio}, warmup=False, staged=False, pause_lm=False,
+            args=args, songs=self.executor.root, facts=self.executor.info,
+        )  # fmt: skip
         self.pipeline.audio = Lock()
         self.executor.pipeline = self.pipeline
         self.song = self.make_song()

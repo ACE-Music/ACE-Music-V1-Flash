@@ -12,6 +12,7 @@
 use super::local_ai::{TURNS, WRONG};
 use acemusic::{
     address::config_dir,
+    files,
     language::{self, Call, Model},
     language_providers,
     pi::program,
@@ -154,7 +155,7 @@ fn keep(path: &Path, text: &[u8]) -> Result<()> {
     if fs::read(path).is_ok_and(|now| now == text) {
         return Ok(());
     }
-    super::store::write_atomic(path, |file| Ok(file.write_all(text)?))
+    Ok(files::write(path, text)?)
 }
 
 /// The tokens pi leaves unused when it tells a provider how long a reply may be.

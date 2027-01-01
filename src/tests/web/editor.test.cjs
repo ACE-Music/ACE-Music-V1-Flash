@@ -1,11 +1,9 @@
 // Choosing a part of a song on its waveform. No browser and no service.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const source = fs.readFileSync(path.resolve(__dirname, '../../web/editor.js'), 'utf8');
-const load = () => import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const load = () => page()('editor.js');
 
 function canvas() {
   return { style: {}, clientWidth: 0, clientHeight: 0, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, width: 100 }) };

@@ -259,6 +259,47 @@ class SongLMTest(unittest.TestCase):
         self.assertTrue(language.away)
         self.assertIs(language.worker, worker)
 
+    @patch.object(Checkpoint, "size", lambda self, bits=16: 2 * GIB * bits // 16)
+    def test_a_long_song_never_has_two_copies_of_the_model_on_the_card(self):
+        # Both fit beside the audio, in 16 bits or only in 8: then PyTorch needs the place of the audio.
+        for total, moves in ((24 * GIB, 0), (13 * GIB, 1)):
+            language, first, second = self.language(torch=fake_torch(total=total)), self.worker(), self.worker()
+            self.started(language, [first, second])
+            self.assertEqual((language.leaves, language.bits), (False, 8 if moves else 16))
+            order = Mock()
+            language.make_room, first.close = order.make_room, order.close
+            language.checkpoint.pytorch.side_effect = lambda order=order: order.load()
+            language.load()
+            long = Sampling(range(5), 16384, 1)
+            self.assertIsNone(language.write([1] * 200, long))
+            copy = language.pytorch()
+            self.assertEqual([call[0] for call in order.mock_calls], ["close"] + ["make_room"] * moves + ["load"])
+            # PyTorch writes on where the codes got stuck, without vLLM coming back beside it.
+            self.assertIsNone(language.write([1] * 300, long))
+            self.assertIs(language.pytorch(), copy)
+            self.assertEqual(len(self.commands), 1)
+            # The next song is vLLM's again, without the copy.
+            language.rest()
+            self.assertTrue(language.away)
+            self.assertEqual(language.write([1], Sampling(range(5), 10, 1)), [1, 2])
+            self.assertIs(language.worker, second)
+            self.assertIsNone(language.model)
+
+    @patch.object(Checkpoint, "size", lambda self, bits=16: 2 * GIB * bits // 16)
+    def test_pytorch_waits_for_the_audio_models_to_leave_when_it_takes_over_later(self):
+        language, worker = self.language(torch=fake_torch(total=13 * GIB)), self.worker()
+        self.started(language, [worker, RuntimeError("the driver was replaced")])
+        language.make_room = Mock()
+        language.load()
+        language.rest()
+        self.assertFalse(language.leaves or language.away)
+        # Its process ends between two songs and does not start again.
+        worker.running = False
+        self.assertTrue(language.away)
+        language.load()
+        language.make_room.assert_called_once_with()
+        self.assertEqual((language.backend, language.leaves), ("transformers", True))
+
     def test_a_dead_engine_is_not_asked_again(self):
         for error, kept in ((RuntimeError("The language model engine stopped"), False), (InterruptedError(), True)):
             language, worker, second = self.language(), self.worker(), self.worker()

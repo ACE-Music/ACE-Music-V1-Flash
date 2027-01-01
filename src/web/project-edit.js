@@ -594,12 +594,6 @@ export function toggleBeat(project, id, time, reach = RATE / 60) {
   return setBeats(project, id, near === undefined ? [...clip.beats || [], Math.round((clip.from || 0) + sourceAt(clip, time - clip.start))] : clip.beats.filter((beat) => beat !== near));
 }
 
-/** A clip no longer moves with the sound that came with it. */
-export function unlink(project, ids) {
-  const all = together(project, ids);
-  return withClips(project, project.clips.map((clip) => all.has(clip.id) && clip.link ? (({link, ...rest}) => rest)(clip) : clip));
-}
-
 /** The sound tracks heard: those set to solo, or without any all that are not muted. */
 export function heard(project) {
   const list = project.tracks.filter(({kind}) => kind === "sound"), alone = list.some(({solo}) => solo);

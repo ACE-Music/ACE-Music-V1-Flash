@@ -6,7 +6,7 @@
 //! written scene, the style and the chosen picture are sent, and only when somebody asks for
 //! a clip with one of these models. Keys stay in `keys.json` beside the settings, readable by
 //! this user alone; they are never shown again, logged or returned by the service.
-use crate::{address::config_dir, fetch, settings};
+use crate::{address::config_dir, fetch, files, settings};
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::Deserialize;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     env, fs,
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
@@ -247,19 +247,25 @@ pub(crate) fn check_form(key: &str) -> Result<()> {
 
 /// Keep a key under an id; an empty one removes it.
 pub(crate) fn keep_key(id: &str, key: &str) -> Result<()> {
+    keep_key_in(&keys_path(), id, key)
+}
+
+fn keep_key_in(path: &Path, id: &str, key: &str) -> Result<()> {
     // Two pages may save at the same time, and the file holds the keys of all.
     static WRITE: Mutex<()> = Mutex::new(());
     let _write = WRITE.lock().unwrap();
     let key = key.trim();
     check_form(key)?;
-    let mut keys = saved_keys();
+    let mut keys = settings::to_change(path).context("The key could not be saved")?;
     let entries = keys.as_object_mut().expect("the keys are an object");
     if key.is_empty() {
         entries.remove(id);
     } else {
         entries.insert(id.into(), json!(key));
     }
-    write_private(&keys_path(), &serde_json::to_vec(&keys)?).context("The key could not be saved")
+    fs::create_dir_all(path.parent().expect("the file has a folder"))
+        .and_then(|()| files::write_private(path, &serde_json::to_vec(&keys)?))
+        .context("The key could not be saved")
 }
 
 /// Ask the ACE Music API whether it knows a key, which costs nothing, so that a mistyped one is
@@ -299,22 +305,6 @@ pub fn prefer(id: &str) -> Result<Value> {
         "Unknown provider: {id}"
     );
     Ok(json!({PREFERRED: id}))
-}
-
-/// Replace a file that only this user can read, from its first byte on.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(path.parent().expect("the file has a folder"))?;
-    let part = path.with_extension("part");
-    let _ = fs::remove_file(&part);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&part)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&part, path)
 }
 
 /// The providers as the page shows them. Of a key only its presence is told.
@@ -959,15 +949,35 @@ mod tests {
         assert!(said.ends_with(" …") && !said.contains("sec"), "{said}");
     }
 
+    #[test]
+    fn a_damaged_file_of_keys_is_not_written_over() {
+        let folder = env::temp_dir().join(format!("acemusic-keys-{}", uuid::Uuid::new_v4()));
+        let path = folder.join("keys.json");
+        keep_key_in(&path, "one", "first").unwrap();
+        keep_key_in(&path, "two", "second").unwrap();
+        let whole = fs::read_to_string(&path).unwrap();
+        let damaged = &whole[..whole.len() - 1];
+        fs::write(&path, damaged).unwrap();
+        keep_key_in(&path, "three", "third").unwrap();
+        let aside = folder.join("keys-damaged-1.json");
+        assert_eq!(fs::read_to_string(aside).unwrap(), damaged);
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"three":"third"}"#);
+        // One that cannot be read at all is left as it is.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(keep_key_in(&path, "four", "fourth").is_err());
+        assert!(path.is_dir());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn keys_can_be_read_by_this_user_alone() {
         use std::os::unix::fs::PermissionsExt;
         let folder = env::temp_dir().join(format!("acemusic-keys-{}", std::process::id()));
         let path = folder.join("keys.json");
-        for text in ["one", "two"] {
-            write_private(&path, text.as_bytes()).unwrap();
-            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        for text in ["first", "second"] {
+            keep_key_in(&path, "one", text).unwrap();
             assert_eq!(
                 fs::metadata(&path).unwrap().permissions().mode() & 0o777,
                 0o600

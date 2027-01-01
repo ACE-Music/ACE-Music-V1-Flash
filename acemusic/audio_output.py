@@ -72,11 +72,6 @@ def aac_encoder():
     return None
 
 
-def available_formats():
-    """Each download format and, when it cannot be written here, why."""
-    return {kind: (None if FORMATS[kind][1] != "aac" or aac_encoder() else NO_AAC) for kind in FORMATS}
-
-
 def encode_aac(source, destination):
     """Encode a WAV file as AAC in an M4A container and publish it atomically."""
     command = aac_encoder()

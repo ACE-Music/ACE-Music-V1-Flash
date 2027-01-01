@@ -1,5 +1,6 @@
 // The pen: a mask of any shape, drawn on the picture point by point. A click sets a point, a click
 // with a pull a round one, and a click on the first point closes the shape.
+import {whileHeld} from "/dom.js";
 import {clipOf, maskAt, setAt, setKeys, trackOf} from "/project-edit.js";
 import {bent} from "/project-effects.js";
 import {t} from "/i18n.js";
@@ -132,24 +133,19 @@ export class Pen {
 
   /** Follow the pointer; `made` gives the mask for where it is. `always` keeps it without a movement too, `every` is for `put`. */
   drag(event, made, always = false, every = undefined) {
-    const {editor} = this, before = editor.project, {pointerId, clientX, clientY} = event, {mask} = this.clip;
+    const {editor} = this, before = editor.project, {clientX, clientY} = event, {mask} = this.clip;
     let moved = false, next = always ? this.put(made(this.back(mask, event), false, event), every) : null;
     const show = () => { editor.project = next || before; editor.paint(); };
     this.held = true;
     if (next) show();
-    const on = (last) => {
-      if (last.pointerId !== pointerId) return;
+    whileHeld(event, (last) => {
       moved ||= Math.hypot(last.clientX - clientX, last.clientY - clientY) > 3;
       if (!moved) return;
       editor.project = before; next = this.put(made(this.back(mask, last), true, last), every); show();
-    };
-    const off = (last) => {
-      if (last.pointerId !== pointerId) return;
-      for (const [name, act] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) removeEventListener(name, act);
+    }, (last) => {
       this.held = false; editor.project = before;
       if (next && last.type === "pointerup") editor.commit(next, t("project.mask")); else editor.redraw();
-    };
-    for (const [name, act] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) addEventListener(name, act);
+    });
   }
 
   /** The place on the shape nearest to one: the point before it, and the part of the way to the next. */

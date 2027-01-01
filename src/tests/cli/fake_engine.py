@@ -51,7 +51,8 @@ else:
 lock = threading.Lock()
 active = {}
 threads = []
-track_stop = threading.Event()
+# Studio tasks by the ID the service gave them, which is what a cancel names.
+track_stops = {}
 
 
 def send(value):
@@ -149,8 +150,7 @@ def track_work(message):
     """The stems of a song, or what a model makes of one of them: files with nothing to hear in them."""
     op, data = message["op"], message["data"]
     folder = root / data["id"]
-    track_stop.clear()
-    stopped = track_stop.wait(float(os.environ.get("FAKE_TRACK_SECONDS", 0)))
+    stopped = track_stops[data["job"]].wait(float(os.environ.get("FAKE_TRACK_SECONDS", 0)))
     sound = {"peak": 0.5, "rms": 0.1}
     kind = data["recipe"]["kind"]
     if stopped or os.environ.get("FAKE_TRACK_FAIL") == kind:
@@ -168,7 +168,9 @@ def track_work(message):
         place.mkdir(exist_ok=True)
         part = {"name": "Voice", "notes": [{"start": 0, "end": 1, "pitch": 60}]}
         lines = [{"start": 0.5, "end": 2, "text": "Hello"}, {"start": 65.25, "end": 67, "text": "again"}]
-        written = {"parts": [part]} if kind == "midi" else {"language": "English", "lines": lines}
+        words = [{"word": "Hello", "start": 0.5, "end": 2}, {"word": "again", "start": 65.25, "end": 67}]
+        heard = {"language": "English", "model": data["model"], "lines": lines, "words": words}
+        written = {"parts": [part]} if kind == "midi" else heard
         (place / f"{data['track']}.json").write_text(json.dumps(written))
         if kind == "midi":
             (place / f"{data['track']}.mid").write_bytes(b"MThd")
@@ -217,6 +219,10 @@ for line in sys.stdin:
             # Status queries inspect this optional dependency without loading it.
             ready = (out / "sheetsage2").exists()
             result = {"ready": ready, "folder": data["folder"] if ready else None, "python": None}
+        elif op == "examine_lora":
+            if any("gate_up_proj" in name for name in data["header"]):
+                raise ValueError("flash has no LoRA target gate_up_proj")
+            result = {"slot": "dit_lora" if any(name.startswith("model.transformer.") for name in data["header"]) else "lora"}
         elif op == "import":
             result = {"records": [], "next": None}
         elif op == "validate":
@@ -280,11 +286,12 @@ for line in sys.stdin:
                 active[data["id"]].set()
             result = {"accepted": True}
         elif op in ("separate", "track_task"):
+            track_stops.setdefault(data["job"], threading.Event())
             threading.Thread(target=track_work, args=(message,), daemon=True).start()
             continue
         elif op == "separate_cancel":
-            track_stop.set()
-            result = {}
+            track_stops.setdefault(data["job"], threading.Event()).set()
+            result = {"cancelled": True}
         elif op == "wake":
             info["readiness"] = "warming"
             send(dict(kind="capabilities", data=info))

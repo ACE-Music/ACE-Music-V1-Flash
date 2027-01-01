@@ -1,16 +1,14 @@
-// The cuts of a music video as a person edits them. A clip is what the picture shows from its
-// `time` until the next clip begins: a theme, or a picture or video of the person's own. Every
-// function takes the clips and gives new ones, so a step can be taken back.
+// The cuts of a music video: what the page plans for a song, and what versions before the editor of
+// many tracks saved with one. A clip is what the picture shows from its `time` until the next clip
+// begins: a theme, or a picture or video of the person's own.
 import {beatTimes, driftAt} from "/visuals-analysis.js";
 import {ENDING, THEMES} from "/visuals-themes.js";
 
-export const SHORTEST = 0.4;       // seconds a clip lasts at least
-export const STILL_SECONDS = 4;    // how long an added picture stays
 const groupOf = Object.fromEntries(THEMES.map(({id, group}) => [id, group]));
 
 let made = 0;
 /** A name for a clip that no other has, in this visit or a saved one. */
-export const newId = () => `${Date.now().toString(36)}-${(++made).toString(36)}`;
+const newId = () => `${Date.now().toString(36)}-${(++made).toString(36)}`;
 
 /**
  * The film nobody has edited: a new theme on each section of the song, in the order they were
@@ -92,106 +90,9 @@ export async function suggested(seed) {
 
 export const planCuts = (song, picks, range) => cutsOf(song, planClips(song, picks, range), range);
 
-/** The clip on screen at `time`. */
-export function indexAt(clips, time) {
-  return Math.max(0, clips.findLastIndex((clip) => clip.time <= time + 1e-6));
-}
-
-/** Cut the clip at `time` in two. Null when one half would be too short to see. */
-export function split(clips, time, range) {
-  const at = shown(clips, range).find(({start, end}) => time > start && time < end);
-  if (!at || time - at.start < SHORTEST || at.end - time < SHORTEST) return null;
-  const {clip, index, start} = at, second = {...clip, id: newId(), time, shot: (clip.shot || 0) + 1, hard: true};
-  if (clip.media?.kind === "video") second.offset = (clip.offset || 0) + time - (index ? clip.time : start);
-  return clips.toSpliced(index + 1, 0, second);
-}
-
-/** Take a clip out. The one before it stays on screen for longer; the first gives its place to the next. */
-export function remove(clips, index) {
-  if (clips.length < 2) return null;
-  const out = clips.toSpliced(index, 1);
-  if (index === 0) out[0] = {...out[0], time: clips[0].time};
-  return out;
-}
-
-/** Move where a clip begins, and so where the one before it ends. */
-export function moveStart(clips, index, time, range) {
-  if (index < 1) return clips;
-  const low = Math.max(range.from, index > 1 ? clips[index - 1].time : range.from) + SHORTEST, high = Math.min(range.to, clips[index + 1]?.time ?? range.to) - SHORTEST;
-  if (high < low) return clips;
-  const clip = clips[index], to = Math.max(low, Math.min(high, time));
-  const moved = {...clip, time: to};
-  // The video stays where it is under the cut, as if a curtain were drawn over it.
-  if (clip.media?.kind === "video") moved.offset = Math.max(0, (clip.offset || 0) + to - clip.time);
-  return clips.with(index, moved);
-}
-
-/** Put a clip at another place in the order. Every clip keeps its length. */
-export function reorder(clips, index, place, range) {
-  const list = shown(clips, range), from = list.findIndex((entry) => entry.index === index);
-  if (from < 0 || place === from || place < 0 || place >= list.length) return clips;
-  const moved = list.toSpliced(from, 1);
-  moved.splice(place, 0, list[from]);
-  let time = range.from;
-  return moved.map(({clip, start, end, index: was}) => {
-    const next = {...clip, time};
-    if (clip.media?.kind === "video" && was) next.offset = (clip.offset || 0) + start - clip.time;
-    time += end - start;
-    return next;
-  });
-}
-
-/** Show something else in a clip: `{theme}` or `{media}`. */
-export function replace(clips, index, what) {
-  const {id, time, hard, shot = 0} = clips[index];
-  return clips.with(index, {id, time, shot, ...hard && {hard}, ...what.media ? {theme: "media", media: what.media, offset: 0} : {theme: what.theme}});
-}
-
-/** Lay a clip of `length` seconds over what is there from `time` on. */
-export function insert(clips, what, time, length, range) {
-  const from = Math.max(range.from, Math.min(range.to - SHORTEST, time)), to = Math.min(range.to, from + Math.max(SHORTEST, length));
-  const list = shown(clips, range), added = {id: newId(), time: from, shot: 0, hard: true, ...what.media ? {theme: "media", media: what.media, offset: 0} : {theme: what.theme}};
-  const before = list.filter(({start}) => start < from - SHORTEST / 2).map(({clip, start}) => ({...clip, time: start, ...clip.media?.kind === "video" && {offset: (clip.offset || 0) + Math.max(0, start - clip.time)}}));
-  const after = list.filter(({end}) => end > to + SHORTEST / 2).map(({clip, start}, i) => {
-    const begin = Math.max(start, to);
-    return {...clip, ...start < from && {id: newId()}, time: begin, ...i === 0 && {hard: true}, ...clip.media?.kind === "video" && {offset: (clip.offset || 0) + begin - clip.time}};
-  });
-  if (!before.length) added.time = range.from;
-  return {clips: [...before, added, ...after], index: before.length};
-}
-
 /** Times worth cutting at: the sections, the beats, and `also`. */
 export function marks(song) {
   return {beats: beatTimes(song), sections: song.sections.slice(1)};
-}
-
-/** The nearest of `times` (in order) within `reach` seconds, else the time itself. */
-export function snap(time, times, reach) {
-  let low = 0, high = times.length;
-  while (low < high) { const middle = (low + high) >> 1; if (times[middle] < time) low = middle + 1; else high = middle; }
-  const near = [times[low - 1], times[low]].filter((value) => value !== undefined).sort((a, b) => Math.abs(a - time) - Math.abs(b - time))[0];
-  return near !== undefined && Math.abs(near - time) <= reach ? near : time;
-}
-
-/** The steps that can be taken back and made again. A step is any value that can be written as JSON. */
-export class Steps {
-  constructor(first) { this.list = [JSON.stringify(first)]; this.at = 0; }
-  add(step) {
-    const text = JSON.stringify(step);
-    if (text === this.list[this.at]) return false;
-    this.list.splice(this.at + 1, Infinity, text);
-    if (this.list.length > 200) this.list.shift();
-    this.at = this.list.length - 1;
-    return true;
-  }
-  get canUndo() { return this.at > 0; }
-  get canRedo() { return this.at < this.list.length - 1; }
-  move(by) {
-    const to = this.at + by;
-    if (to < 0 || to >= this.list.length) return null;
-    this.at = to;
-    return JSON.parse(this.list[to]);
-  }
 }
 
 /** A saved edit as it can be used, or null: a file may be from another version or damaged. */

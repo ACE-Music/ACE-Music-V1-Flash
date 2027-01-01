@@ -251,7 +251,8 @@ class PiServiceTest(ServiceTest):
         (file,) = self.kept(film)
         self.assertIn("provided: …", file.read_text(encoding="utf-8"))
         for path in self.folder(film).iterdir():
-            self.assertNotIn(KEY, path.read_text(encoding="utf-8"))
+            if path.suffix != ".tmp":  # one that is being written, and gone the next moment
+                self.assertNotIn(KEY, path.read_text(encoding="utf-8"))
         left = self.tell(film, delete=True)["talks"]
         self.assertEqual([talk["id"] for talk in left], [page])
         self.assertFalse(self.folder(film).exists())

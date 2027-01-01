@@ -1,6 +1,7 @@
 // The pictures clips begin with and the one they end with: drawn ones of the song, or files of
 // one's own, which go with the request and are kept nowhere. Two buttons, and the pictures to
 // choose from below the one that was pressed.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 
 const MOST = 8, SIDE = 720;
@@ -23,17 +24,16 @@ export class ClipFrames {
   constructor(box, {problem}) {
     Object.assign(this, {box, problem, pictures: [], own: [], first: [], last: "", ends: false, locked: false, opened: ""});
     box.classList.add("clip-frames");
-    const make = (tag, set = {}) => Object.assign(document.createElement(tag), set);
     this.slots = {};
     for (const slot of ["first", "last"]) {
-      const holder = make("span"), button = make("button", {type: "button", onclick: () => { this.opened = this.opened === slot ? "" : slot; this.show(); }});
-      const clear = make("button", {type: "button", className: "quiet", textContent: "×", onclick: () => { this[slot] = slot === "first" ? [] : ""; this.show(); }});
+      const holder = el("span"), button = el("button", {type: "button", onclick: () => { this.opened = this.opened === slot ? "" : slot; this.show(); }});
+      const clear = el("button", {type: "button", className: "quiet", textContent: "×", onclick: () => { this[slot] = slot === "first" ? [] : ""; this.show(); }});
       holder.append(button, clear);
       box.append(holder);
       this.slots[slot] = {holder, button, clear};
     }
-    this.strip = make("div");
-    this.file = make("input", {type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true, onchange: () => this.add()});
+    this.strip = el("div");
+    this.file = el("input", {type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true, onchange: () => this.add()});
     box.append(this.strip, this.file);
     this.show();
   }

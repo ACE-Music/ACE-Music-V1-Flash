@@ -1,12 +1,12 @@
 // The desktop client's small window: a pet or a mini player in place of the minimized main window.
 // The music page plays the song and says what the play bar shows (desktop-mini.js); the client
 // moves the window and changes its size (mini.rs), asked by opening an address below /__desktop/.
+import {$} from "/dom.js";
 import {t, applyStatic} from "/i18n.js";
-import {clock} from "/player.js";
 import {CHANNEL} from "/desktop-mini.js";
+import {clock} from "/numbers.js";
 import {PET_IDS, MOMENTS, drawPet, petCard, petName, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
 
-const $ = (id) => document.getElementById(id);
 const body = document.body, figure = $("figure"), root = document.documentElement;
 const PET_WIDTH = 250, CARD_HEIGHT = 300;    // a narrower window holds the pet, a higher one its card
 const SLEEPY = 3 * 60 * 1000;  // nothing plays, nothing is made, nobody comes near
@@ -185,12 +185,12 @@ function show() {
     ring.classList.toggle("unknown", now.part == null);
     ring.style.strokeDasharray = now.part == null ? "" : `${100 * now.part} 100`;
   }
-  const said = Date.now() < hatching ? "" : Date.now() < greeted ? t("pet.hello", {name: now.pet.shiny ? t("pet.shiny", {name: petName(pet)}) : petName(pet)}) : Date.now() < own ? t("pet.say." + pet) : Date.now() < grown ? t("pet.grown", {name: petName(pet), level: levelOf(times[pet])}) : feeling === "cheer" ? t("mini.ready", {title: now.title}) : Date.now() < poked ? now.title || t("mini.empty") : busy;
+  const said = Date.now() < hatching ? "" : Date.now() < greeted ? t("pet.hello", {name: now.pet.shiny ? t("pet.shiny", {name: petName(pet)}) : petName(pet)}) : Date.now() < own ? t("pet.say." + pet) : Date.now() < grown ? t("pet.grown", {name: petName(pet), level: levelOf(times[pet])}) : feeling === "cheer" ? t("mini.ready", {title: now.title}) : Date.now() < poked ? now.title || t("mini.empty") : busy || now.line;
   $("bubble").hidden = !said;
   setText($("bubble"), said);
 
   setText($("title"), now.title || t("mini.empty"));
-  setText($("state"), busy || now.state || "");
+  setText($("state"), busy || now.line || now.state || "");
   const cover = $("art");
   cover.hidden = !now.cover;
   if (now.cover && cover.getAttribute("src") !== now.cover) cover.src = now.cover;

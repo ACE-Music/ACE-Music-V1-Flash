@@ -2,6 +2,7 @@
 //! engine's specs. The GUI sends IDs, never repository names or local paths.
 use crate::audio_install::{PIN, catalog_path};
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
+use crate::files;
 use crate::settings::valid_audiocpp_id;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -686,9 +687,8 @@ impl Selection {
         let sources = self.package.files.iter().map(|(remote, _)| remote.as_str());
         fetch::download_from(&hub, &files, sources, &folder, cancel, progress)?;
         if !configured {
-            let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
-            serde_json::to_writer_pretty(temp.as_file_mut(), &self.package.recipe)?;
-            temp.persist_noclobber(self.path())?;
+            let recipe = serde_json::to_vec_pretty(&self.package.recipe)?;
+            files::write_new(&self.path(), &recipe)?;
         }
         Ok(())
     }

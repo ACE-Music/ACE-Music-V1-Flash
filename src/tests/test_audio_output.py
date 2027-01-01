@@ -149,7 +149,6 @@ class ExportFormatTest(unittest.TestCase):
         self.assertEqual(command[:5], ["/usr/bin/afconvert", "-f", "m4af", "-d", "aac"])
         with patch.object(output.shutil, "which", return_value=None):
             self.assertIsNone(output.aac_encoder())
-            self.assertEqual(output.available_formats()["m4a"], output.NO_AAC)
             with TemporaryDirectory() as folder:
                 path = Path(folder) / "song.m4a"
                 with self.assertRaisesRegex(RuntimeError, "AAC needs FFmpeg"):

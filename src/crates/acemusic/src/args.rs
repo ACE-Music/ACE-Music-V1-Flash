@@ -1,4 +1,6 @@
 //! The public command contract. Background start and foreground serve share model flags.
+use acemusic::music::{self, Source};
+use anyhow::Context;
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, value_parser};
 
 fn text(name: &'static str, help: &'static str) -> Arg {
@@ -52,7 +54,7 @@ fn audio(command: Command) -> Command {
 }
 
 fn model_options(command: Command, multiple: bool) -> Command {
-    use acemusic::addons::{STEP_DITS, STEP_LMS, STEP_MODEL};
+    use acemusic::addons::{STEP_DITS, STEP_LMS};
     let dit = text(
         "step-dit",
         if multiple {
@@ -62,11 +64,16 @@ fn model_options(command: Command, multiple: bool) -> Command {
         },
     )
     .value_parser(STEP_DITS);
-    let mut models = vec!["flash", STEP_MODEL, "yue2", acemusic::addons::STEP10_MODEL];
-    // The ACE Music API has nothing to install.
-    if !multiple {
-        models.push(acemusic::addons::API_MODEL);
-    }
+    // Those of audio.cpp are named with --audiocpp, and what runs online has nothing to install.
+    let models: Vec<_> = music::ALL
+        .into_iter()
+        .filter(|model| match model.source {
+            Source::AudioCpp => false,
+            Source::Online => !multiple,
+            _ => true,
+        })
+        .map(|model| model.id)
+        .collect();
     command
         .arg(text("model", "Generation model (default flash)").value_parser(models))
         .arg(text("step-lm", "ACE-Step 1.5 LM size (default 4B)").value_parser(STEP_LMS))
@@ -112,11 +119,13 @@ pub fn model_selection(
         } else {
             saved["model"].as_str()
         })
-        .unwrap_or("flash");
-    if model == "audiocpp" {
+        .unwrap_or(music::FLASH.id);
+    let model = music::find(model);
+    let source = model.map(|model| model.source);
+    if matches!(source, Some(Source::AudioCpp)) {
         anyhow::bail!("Use the audio.cpp installer for GGUF weights, or choose a native --model");
     }
-    if !explicit && (model == "flash" || model == acemusic::addons::API_MODEL) {
+    if !explicit && matches!(source, Some(Source::Flash | Source::Online)) {
         return Ok(Default::default());
     }
     if options.contains_id("precision") {
@@ -132,20 +141,11 @@ pub fn model_selection(
             "ACE-Step and YuE2 weights are available from Hugging Face. Use --source huggingface"
         );
     }
-    if model == acemusic::addons::STEP10_MODEL && !explicit {
-        return Ok(acemusic::addons::Addons {
-            step10: true,
-            ..Default::default()
-        });
-    }
-    if model == "yue2" && !explicit {
-        return Ok(acemusic::addons::Addons {
-            yue2: true,
-            ..Default::default()
-        });
-    }
-    if model != STEP_MODEL {
-        anyhow::bail!("ACE-Step options require --model {STEP_MODEL}");
+    let model = model
+        .filter(|model| !explicit || model.id == STEP_MODEL)
+        .with_context(|| format!("ACE-Step options require --model {STEP_MODEL}"))?;
+    if !explicit {
+        return model.parts(&model.launch(&serde_json::Value::Null, saved));
     }
     let lm = lm
         .map(String::as_str)
@@ -516,6 +516,12 @@ pub fn parser() -> Command {
             .arg(text("output", "Score file; '-' writes the score to stdout").short('o'))
             .arg(text("format", "Score format; defaults to output extension, otherwise abc")
                 .value_parser(["abc", "midi", "musicxml"])))
+        .subcommand(client("lyrics", "Time a song's lyrics to its singing, as an LRC file").arg(song(true))
+            .arg(text("output", "LRC file; printed when left out").short('o'))
+            .arg(text("model", "Installed lyrics transcription model ID"))
+            .arg(text("language", "English name of the sung language, such as Japanese; recognized when left out"))
+            .arg(flag("again", "Listen to the song again"))
+            .after_help("A lyrics transcription model such as qwen3-asr listens to the song once, to its voice alone when it has stems. The times follow the song's own lyrics; lines nobody sang are left out."))
         .subcommand(client("separate", "Split a library song into stems with an audio.cpp separation model").arg(song(true))
             .arg(text("model", "Installed separation model ID; see --list"))
             .arg(text("output", "Folder for one file per stem").short('o'))

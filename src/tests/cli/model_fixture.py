@@ -165,6 +165,9 @@ if __name__ == "__main__":
     if sys.argv.pop(1) == "-m":
         sys.argv.pop(1)
     from acemusic import engine
+    from acemusic.flash import Flash
+    from acemusic.song_model import SongModel
 
-    engine.Pipeline = ModelFixture
+    # Flash still checks its requests and tells its facts itself.
+    Flash.__bases__ = (ModelFixture, SongModel)
     engine.main()

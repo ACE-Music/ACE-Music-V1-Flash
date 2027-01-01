@@ -161,12 +161,16 @@ impl Hub {
         mirrors::best_first(places)
     }
 
-    /// Every file of the repository, with its size and, where the hub gives one, SHA-256.
-    pub fn list(&self) -> Result<Vec<RemoteFile>> {
+    /// What `read` makes of the first place that answers.
+    fn ask<T>(
+        &self,
+        url: impl Fn(&Hub) -> String,
+        read: impl Fn(&Place) -> Result<T>,
+    ) -> Result<T> {
         let mut failure = None;
-        for place in self.with_mirrors(Hub::listing) {
-            match self.list_from(&place) {
-                Ok(files) => return Ok(files),
+        for place in self.with_mirrors(url) {
+            match read(&place) {
+                Ok(answer) => return Ok(answer),
                 Err(error) => {
                     // What the hub itself says is what the user can do something about.
                     let refused = error.is::<Refused>();
@@ -180,6 +184,50 @@ impl Hub {
             }
         }
         Err(failure.unwrap_or_else(|| anyhow::anyhow!("No address for {}", self.repository)))
+    }
+
+    /// Every file of the repository, with its size and, where the hub gives one, SHA-256.
+    pub fn list(&self) -> Result<Vec<RemoteFile>> {
+        self.ask(Hub::listing, |place| self.list_from(place))
+    }
+
+    /// What Hugging Face tells of the repositories a query finds, such as `search=yue2+lora`.
+    pub fn search(&self, query: &str) -> Result<Vec<Value>> {
+        self.ask(
+            |hub| format!("{}/api/models?{query}", hub.endpoint),
+            |place| {
+                open(place, "models", 0)?
+                    .body_mut()
+                    .with_config()
+                    .limit(64 << 20)
+                    .read_json()
+                    .context("The hub's answer could not be read")
+            },
+        )
+    }
+
+    /// The beginning of a text of the repository, such as its README.
+    pub fn text(&self, path: &str, limit: u64) -> Result<String> {
+        self.ask(
+            |hub| hub.url(path),
+            |place| {
+                let mut bytes = Vec::new();
+                open(place, &self.repository, 0)?
+                    .into_body()
+                    .into_reader()
+                    .take(limit)
+                    .read_to_end(&mut bytes)?;
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            },
+        )
+    }
+
+    /// The names and shapes of the tensors of a `.safetensors` file, without its weights.
+    pub fn tensors(&self, path: &str) -> Result<Value> {
+        self.ask(
+            |hub| hub.url(path),
+            |place| tensors(open(place, &self.repository, 0)?.into_body().into_reader()),
+        )
     }
 
     fn listing(&self) -> String {
@@ -234,6 +282,23 @@ impl Hub {
             ),
         }
     }
+}
+
+/// The header of a `.safetensors` file, which is all that is read of it.
+pub fn tensors(mut file: impl Read) -> Result<Value> {
+    let mut size = [0; 8];
+    file.read_exact(&mut size)?;
+    let size = u64::from_le_bytes(size);
+    // A LoRA of every layer needs about 120 KB. The engine takes 4 MiB.
+    if !(2..3 << 20).contains(&size) {
+        bail!("This is not a .safetensors file of a LoRA");
+    }
+    let mut header = vec![0; size as usize];
+    file.read_exact(&mut header)?;
+    serde_json::from_slice::<Value>(&header)
+        .ok()
+        .filter(Value::is_object)
+        .context("This is not a .safetensors file of a LoRA")
 }
 
 /// The proxy for an address: macOS has one of its own for plain HTTP.

@@ -7,7 +7,7 @@
 //! `<name>.json` recipe adds a model of the user's own. Engine versions stay side by side in
 //! a private folder of this program. A request only names a model or an installed version,
 //! never a path or a program.
-use crate::engine_archive::{Archive, fetch_archive, try_start};
+use crate::engine_archive::{Archive, Engine};
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
 use crate::settings::valid_audiocpp_id as valid_id;
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    env, fs, io,
+    env, fs,
     path::{Path, PathBuf},
     process::Command,
     sync::{LazyLock, atomic::AtomicBool},
@@ -30,7 +30,19 @@ pub const ENGINE_VARIABLE: &str = "ACEMUSIC_SD_CLI";
 /// The setting that holds the version chosen in place of the recommended one.
 pub const VERSION: &str = "sdcpp_version";
 /// How messages call it.
-const ENGINE: &str = "The picture engine";
+const ENGINE: Engine = Engine {
+    name: "The picture engine",
+    project: "sd.cpp",
+    executable: EXECUTABLE,
+    // The server program is left out: nothing here starts it.
+    place: |parts| {
+        let name = parts.last()?;
+        let server = name.starts_with("sd-server") || name.starts_with("start-server");
+        (!server).then(|| PathBuf::from(name))
+    },
+    prepare: |_, _| {},
+    told: |error| error,
+};
 const EXTERNAL: &str = "external";
 const RELEASES: &str = "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases";
 const DOWNLOADS: &str = "https://github.com/leejet/stable-diffusion.cpp/releases/download/";
@@ -684,7 +696,7 @@ pub fn install_version(
         starts(&found.archive)?;
         found.archive
     };
-    install_engine(tag, &archive, &engine_root(), cancel, progress)
+    ENGINE.install(tag, &archive, &engine_root(), cancel, progress)
 }
 
 fn archive() -> Result<&'static Archive> {
@@ -892,90 +904,9 @@ pub fn install(
 ) -> Result<()> {
     let model = model(id)?;
     if engine().is_none() {
-        install_engine(&CATALOG.pin, archive()?, &engine_root(), cancel, progress)?;
+        ENGINE.install(&CATALOG.pin, archive()?, &engine_root(), cancel, progress)?;
     }
     model.install(models, cancel, progress)
-}
-
-fn install_engine(
-    tag: &str,
-    archive: &Archive,
-    root: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(&Progress),
-) -> Result<()> {
-    fs::create_dir_all(root)?;
-    let staging = root.join(format!(".{}", uuid::Uuid::new_v4().simple()));
-    fs::create_dir(&staging)?;
-    let result = (|| {
-        let zip = staging.join("engine.zip");
-        fetch_archive(
-            ENGINE,
-            &format!("sd.cpp · {tag}"),
-            archive,
-            &zip,
-            cancel,
-            progress,
-        )?;
-        let folder = staging.join("engine");
-        unpack(&zip, &folder)?;
-        ensure!(
-            folder.join(EXECUTABLE).is_file(),
-            "The picture engine's archive holds no {EXECUTABLE}"
-        );
-        // Before gigabytes of weights are fetched for it.
-        try_start(ENGINE, &folder.join(EXECUTABLE))?;
-        let target = root.join(tag);
-        if target.exists() {
-            // Left without its program, or it would have been used.
-            fs::rename(&target, staging.join("previous"))?;
-        }
-        fs::rename(folder, target)?;
-        Ok(())
-    })();
-    let _ = fs::remove_dir_all(&staging);
-    result
-}
-
-/// The release archives are flat. Only plain file names are taken from them, and the
-/// server program is left out: nothing here starts it.
-fn unpack(zip: &Path, folder: &Path) -> Result<()> {
-    fs::create_dir(folder)?;
-    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        if entry.is_dir() {
-            continue;
-        }
-        let path = entry
-            .enclosed_name()
-            .context("The picture engine's archive names a file outside its folder")?;
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .context("Unusable file name in the picture engine's archive")?
-            .to_owned();
-        ensure!(
-            !entry.is_symlink(),
-            "The picture engine's archive holds a link"
-        );
-        if name.starts_with("sd-server") || name.starts_with("start-server") {
-            continue;
-        }
-        let target = folder.join(&name);
-        let mut output = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&target)?;
-        io::copy(&mut entry, &mut output)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = if name == EXECUTABLE { 0o755 } else { 0o644 };
-            fs::set_permissions(&target, fs::Permissions::from_mode(mode))?;
-        }
-    }
-    Ok(())
 }
 
 /// One picture or clip to draw.
@@ -1070,9 +1001,7 @@ pub fn bar(line: &str) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fetch::Cancelled;
-    use std::io::Write;
-    use std::sync::atomic::Ordering;
+    use crate::engine_archive::testing::{taken, zipped};
 
     #[test]
     fn the_catalog_is_pinned_and_names_only_plain_files() {
@@ -1411,81 +1340,14 @@ mod tests {
         assert_eq!(ubuntu_glibc(name), Some(38));
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn an_engine_that_cannot_start_says_which_library_is_missing() {
-        use std::os::unix::fs::PermissionsExt;
-        let path = env::temp_dir().join(format!("acemusic-start-{}", uuid::Uuid::new_v4()));
-        let write = |body: &str| {
-            fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        };
-        write("echo version 1");
-        try_start(ENGINE, &path).unwrap();
-        write("echo \"$0: error while loading shared libraries: libgomp.so.1\" >&2; exit 127");
-        let error = try_start(ENGINE, &path).unwrap_err().to_string();
-        assert!(
-            error.ends_with("computer: error while loading shared libraries: libgomp.so.1"),
-            "{error}"
-        );
-        fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn a_silent_engine_download_stops_when_asked() {
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/x.zip", server.local_addr().unwrap());
-        let (done, wait) = std::sync::mpsc::channel::<()>();
-        let serving = std::thread::spawn(move || {
-            let (mut stream, _) = server.accept().unwrap();
-            let _ = io::Read::read(&mut stream, &mut [0; 4096]);
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789")
-                .unwrap();
-            let _ = wait.recv();
-        });
-        let archive = Archive {
-            url,
-            size: 100,
-            sha256: String::new(),
-            macos: None,
-            glibc: None,
-        };
-        let target = env::temp_dir().join(format!("acemusic-silent-{}", uuid::Uuid::new_v4()));
-        let cancel = AtomicBool::new(false);
-        let error = fetch_archive(ENGINE, "test", &archive, &target, &cancel, &mut |state| {
-            if state.bytes_done == 10 {
-                cancel.store(true, Ordering::Release);
-            }
-        })
-        .unwrap_err();
-        assert!(error.is::<Cancelled>(), "{error}");
-        done.send(()).unwrap();
-        serving.join().unwrap();
-        fs::remove_file(target).unwrap();
-    }
-
     #[test]
     fn unpacking_keeps_files_inside_and_leaves_the_server_out() {
-        let folder = env::temp_dir().join(format!("acemusic-zip-{}", uuid::Uuid::new_v4()));
-        fs::create_dir(&folder).unwrap();
-        let write = |name: &str, entries: &[&str]| {
-            let path = folder.join(name);
-            let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
-            for entry in entries {
-                zip.start_file(*entry, zip::write::SimpleFileOptions::default())
-                    .unwrap();
-                zip.write_all(b"x").unwrap();
-            }
-            zip.finish().unwrap();
-            path
+        let pack = |names: &[&str]| {
+            let entries: Vec<_> = names.iter().map(|name| (*name, &b"x"[..])).collect();
+            zipped(&entries)
         };
-        let good = write("good.zip", &[EXECUTABLE, "sd-server", "lib.so"]);
-        unpack(&good, &folder.join("good")).unwrap();
-        assert!(folder.join("good").join(EXECUTABLE).is_file());
-        assert!(!folder.join("good/sd-server").exists());
-        let bad = write("bad.zip", &["../../outside"]);
-        assert!(unpack(&bad, &folder.join("bad")).is_err());
-        fs::remove_dir_all(folder).unwrap();
+        let good = pack(&[EXECUTABLE, "sd-server", "start-server.sh", "bin/lib.so"]);
+        assert_eq!(taken(&ENGINE, &good, true).unwrap(), ["lib.so", EXECUTABLE]);
+        taken(&ENGINE, &pack(&[EXECUTABLE, "../../outside"]), true).unwrap_err();
     }
 }

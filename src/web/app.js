@@ -1,11 +1,14 @@
+import {$, DESKTOP, store, stored} from "/dom.js";
 import {renderTimeline} from "/stage-timeline.js";
-import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
+import {AudioPlayer, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Passage} from "/passage.js";
 import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
+import {confirmed, entered} from "/ask.js";
+import {rest, steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -13,13 +16,21 @@ import {Assistants} from "/assistants.js";
 import {LocalAi} from "/local-ai.js";
 import {Assistant} from "/assistant.js";
 import {SongWords} from "/song-words.js";
-import {audioRows, changed, modelOptions} from "/song-options.js";
+import {TimedLyrics} from "/timed-lyrics.js";
+import {setupLora} from "/lora-window.js";
+import {audioRows, changed, installedChoices, kindOf, modelId, modelName, modelOf, modelOptions, wordName} from "/song-options.js";
 import {Providers} from "/providers.js";
 import {LanguageProviders} from "/language-providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
+import {clock, size} from "/numbers.js";
+import {ask, refusal, send} from "/request.js";
+import {setupVolume} from "/volume.js";
+import {directInputs, planFields, planOnly, readGenerationInputFile, saveGenerationInputs, saveText, versionInputs} from "/input-files.js";
+import {deleteSelected, noteRendered, refreshBulkLabels, rendered, resetRendered, setupSelection, syncSelectionUI} from "/selection.js";
+import {launchChoices, launchMode, launchPlan, setupLaunch, showAudioEngines, showLaunch, showServiceLog} from "/launch-settings.js";
+import {BACKEND_NAMES, refreshRuntime, renderRuntime, setupRuntime} from "/runtime-facts.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
-const $ = (id) => document.getElementById(id);
 const STATES = ["idle","queued","running","pausing","paused","stopped","complete","failed"];
 const statusText = (state) => STATES.includes(state) ? t("status."+state) : state;
 const versions = new Map();
@@ -56,7 +67,6 @@ const metadataCells = new Map(["bpm","keyscale","timesignature","duration","lang
   return [key,dd];
 }));
 let currentState="idle", lastInfo, audioView=["paused",0,0];
-let launchPlan=null;                // how the service was started, once it is known
 // The small window of the desktop client, in place of the minimized main one.
 let mini, pets, savedPet;
 
@@ -97,6 +107,17 @@ function error(message,retry) {
 function problem(message,retry) {
   if(message===serverText("Enter an ACE Music API key first")) { needsKey=true; enterSongKey(); return; }
   showProblem(message,retry);
+  if(message===serverText(NO_ROOM)) smallerModels().then((names)=>{
+    if(names&&$("problem-text").textContent===message) $("problem-text").textContent+="\n"+t("model.smaller.names",{models:names});
+  }).catch(()=>{});
+}
+const NO_ROOM="There is not enough memory for this model. Close other programs, or choose a smaller model or a shorter length";
+/** Up to three models of audio.cpp that take less than the one in use: smaller ones of its family, then those that are recommended for the same work. */
+async function smallerModels() {
+  const {models}=await (await api("/api/models")).json(), now=models.find(({id})=>id===lastInfo?.audiocpp);
+  const akin=(one)=>Boolean(one.family)&&one.family===now.family;
+  return models.filter((one)=>one.size&&one.size<now?.size*.9&&one.kind===now.kind&&!one.reason&&(akin(one)||one.recommended))
+    .sort((a,b)=>akin(b)-akin(a)||b.size-a.size).slice(0,3).map((one)=>`${one.name} (${size(one.size)})`).join(", ");
 }
 // Progress and results, in the same place but not in the colour of a failure.
 function notice(message) { error(message); $("notice").dataset.kind="info"; }
@@ -195,10 +216,6 @@ let scoreTranscribed=false;
 // options carry the default abc=true, and a retake has no model state to start from. A
 // generated song whose model wrote no complete bar is transcribed too, and that score is not
 // a prefix of the model's own either.
-function planOnly(version) {
-  const options=version?.options;
-  return options?.abc===false && options.music===false && !options.upload;
-}
 function modelScore() {
   return Boolean(active?.options?.abc&&!active.options.upload&&!scoreTranscribed);
 }
@@ -208,9 +225,9 @@ const needsEncoding=version=>Boolean(version?.options?.upload&&!version.song?.en
 const encoding=new Set();
 function showScoreActions() {
   const whole=wholeSongModel();
-  const recordedWhole=["ace-step-1.5","yue2","ace-step-1.0","audiocpp","acemusic-api"].includes(active?.options?.model);
+  const loaded=modelOf(lastInfo);
   // A Flash retake needs a Flash latent even after changing the active service.
-  $("retake-panel").hidden=!active||whole||recordedWhole||planOnly(active);
+  $("retake-panel").hidden=!active||whole||Boolean(modelOf(active.options).whole)||planOnly(active);
   showSection();
   const nonMusic=["tts","sfx"].includes(active?.options?.audio_kind);
   $("song-score").hidden=nonMusic||planOnly(active)||!coverable();
@@ -221,10 +238,10 @@ function showScoreActions() {
   if(scoreTranscribed) $("score-retake").disabled=true;
   $("score-audio").disabled=wholeSongModel()||!modelReady||!(own||(score.edited&&score.source));
   $("song-score").disabled=!active||active.status!=="complete";
-  $("song-remix").hidden=$("song-score").hidden||!flashModel();
+  $("song-remix").hidden=$("song-score").hidden||!loaded.remix;
   $("song-remix").disabled=$("song-score").disabled;
   for(const id of ["song-singer","song-style"]) {
-    $(id).hidden=nonMusic||planOnly(active)||!flashModel();
+    $(id).hidden=nonMusic||planOnly(active)||!loaded.clips;
     $(id).disabled=$("song-score").disabled;
   }
   // Any finished song with audio can be separated, uploads included.
@@ -385,6 +402,7 @@ function showAudio(state, position, frontier) {
     });
   }
   spin?.heard(state,position,frontier);
+  timedLyrics.follow(position,player.requested);
   setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
@@ -471,6 +489,9 @@ function onScore(model, edited) {
 }
 
 let spin;            // set further down, when everything it uses exists
+const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=>player.seek(at),
+  save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
+  setup:DESKTOP?()=>location.assign("/__desktop/setup?task=studio"):null});
 const player = new AudioPlayer($("waveform"), showAudio);
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
@@ -628,14 +649,13 @@ async function api(path, data) {
   }).catch(()=>{ serviceLost(); throw new Error(t("error.service_gone")); });
   notePageVersion(response);
   if (!response.ok) {
-    const message=(await response.json().catch(()=>({}))).error;
-    const error=new Error(message||t("error.request",{status:response.status}));
-    error.status=response.status;
-    fault=error.message;
-    throw error;
+    const failure=await refusal(response);
+    fault=failure.message;
+    throw failure;
   }
   return response;
 }
+const asked=async(path,data)=>(await api(path,data)).json();
 
 // The service was stopped or is restarting: say so, and pick up again when it answers.
 let answered=false, lost=false;     // answered: it has told its state once
@@ -646,7 +666,7 @@ async function serviceLost() {
   $("model-state").textContent=$("model-chip").querySelector("summary").title=t("model.offline");
   $("model-readiness").textContent=t("error.service_gone");
   while(lost) {
-    await new Promise((resolve)=>setTimeout(resolve,2000));
+    await rest(2000);
     const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
     if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); assistant.back(); loadLaunch().catch(()=>{}); if($("settings-dialog").open && !$("settings-providers").hidden) showProviders(); }
   }
@@ -654,63 +674,14 @@ async function serviceLost() {
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
 
 const THUMB='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M2 10h4v11H2zM8 21h9.2a2 2 0 0 0 1.9-1.4l2.6-7.5a2 2 0 0 0-1.9-2.6H14l.8-4.2a2.3 2.3 0 0 0-2.2-2.7L8 9.2z"/></svg>';
-function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function store(key, value) { try { localStorage.setItem(key,value); } catch { /* storage may be unavailable */ } }
 
-function setupVolume() {
-  const control = $("volume-control");
-  const button = $("volume-button");
-  const panel = $("volume-panel");
-  const slider = $("volume");
-  const mute = $("volume-mute");
-  // Remember the last audible level, including across reloads while muted.
-  const saved = Number(stored("playback-volume"));
-  let audible = Number.isInteger(saved) && saved > 0 && saved <= 100 ? saved : 100;
-
-  function apply(level) {
-    slider.value = level;
-    slider.setAttribute("aria-valuetext", level + "%");
-    $("volume-value").textContent = level + "%";
-    button.dataset.level = !level ? "off" : level <= 50 ? "low" : "high";
-    mute.setAttribute("aria-pressed", String(level === 0));
-    player.setVolume(level / 100);
-    $("native-audio").muted = level === 0;
-    $("native-audio").volume = level / 100;
-    score.setVolume(level / 100);
-    if (compareClip.gain) compareClip.gain.gain.value = (level / 100) * player.playbackGain;
-  }
-  function change(level) {
-    if (level > 0) {
-      audible = level;
-      store("playback-volume", String(level));
-    }
-    store("playback-muted", String(level === 0));
-    apply(level);
-  }
-  apply(stored("playback-muted") === "true" ? 0 : audible);
-  slider.oninput = () => change(slider.valueAsNumber);
-  mute.onclick = () => change(slider.valueAsNumber ? 0 : audible);
-
-  function expand(open) {
-    panel.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-    if (open) slider.focus({preventScroll:true});
-  }
-  button.onclick = () => expand(panel.hidden);
-  control.onkeydown = (event) => {
-    if (event.key === "Escape" && !panel.hidden) {
-      event.stopPropagation();
-      expand(false);
-      button.focus({preventScroll:true});
-    }
-  };
-  function dismiss(event) {
-    if (!panel.hidden && !control.contains(event.target)) expand(false);
-  }
-  document.addEventListener("pointerdown", dismiss);
-  document.addEventListener("focusin", dismiss);
-}
-setupVolume();
+setupVolume((level) => {
+  player.setVolume(level);
+  $("native-audio").muted = level === 0;
+  $("native-audio").volume = level;
+  score.setVolume(level);
+  if (compareClip.gain) compareClip.gain.gain.value = level * player.playbackGain;
+});
 
 // Two requests the page makes of its listener: star the repository, and try the hosted model.
 // Each is shown at most NUDGE_LIMIT times, at most once a day, and never again once its link
@@ -770,7 +741,7 @@ $("download").addEventListener("click",event=>{
   nudge("star","song");
   // Give the native Save As dialog a title before the first HTTP request.
   const link=event.currentTarget;
-  if (DESKTOP_CLIENT && link.href) {
+  if (DESKTOP && link.href) {
     link.hash=new URLSearchParams({title:active?.song?.title||""}).toString();
   }
 });
@@ -835,7 +806,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
   const current=noun==="workspace"?collections.workspaces.find((item)=>item.id===workspace):collections.playlists.find((item)=>item.id===playlist);
   try {
     if(verb==="create") {
-      const name=window.prompt(t("library.name"));
+      const name=await entered(t("library.name"));
       if(!name) return;
       await changeLibrary(action,{name});
       // Show the new one.
@@ -844,7 +815,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
       showCollections();
       loadHistory();
     } else if(current && verb==="rename") {
-      const name=window.prompt(t("library.name"),noun==="workspace"?workspaceName(current):current.name);
+      const name=await entered(t("library.name"),noun==="workspace"?workspaceName(current):current.name);
       if(name) await changeLibrary(action,{id:current.id,name});
     } else if(current && verb==="delete") {
       await changeLibrary(action,{id:current.id});
@@ -885,18 +856,30 @@ showView(stored("view-mode")||"list");
 function songGone(id, title) {
   title ||= versions.get(id)?.song?.title || rendered.get(id)?.title || id.slice(0,8);
   versions.delete(id);
+  forgetSource(id);
   if(active?.id===id && !spin?.on) { autoplay=false; displayVersion(null); }
   error(t("song.gone",{name:title}));
   loadHistory();
 }
+let opening=0;      // the last click on a song: an answer to an earlier one comes too late
+async function openSong(id, play) {
+  const turn=++opening;
+  try {
+    const version=await (await api(`/api/sessions/${id}`)).json();
+    if(turn!==opening) return;
+    autoplay=play;
+    openVersion(version);
+  } catch(e) { if(turn!==opening) return; if(e.status===404) songGone(id); else error(e.message); }
+}
 async function playSong(id) {
   secureAudioNotice();
-  try {
-    if(active?.id===id) { await player.toggle(); return; }
-    player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
-    autoplay=true;
-    openVersion(await (await api(`/api/sessions/${id}`)).json());
-  } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
+  if(active?.id===id) {
+    opening++;
+    try { await player.toggle(); } catch(e) { error(e.message); }
+    return;
+  }
+  player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
+  await openSong(id,true);
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
@@ -972,6 +955,7 @@ async function saveSongText(id, field) {
     typedTexts.delete(key);
     if(active?.id!==id) return;
     showSong();
+    if(field==="lyrics") showLyrics();
     if(field==="comment") {
       $("song-comment-state").textContent=t("song.saved");
       setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
@@ -1074,7 +1058,7 @@ $("delete-song-confirm").onclick=async()=>{
   if(!deleteDialog.open) return;
   const {session:id,source}=deleteDialog.dataset;
   deleteDialog.close();
-  if(source==="bulk") { await bulkDelete(); return; }
+  if(source==="bulk") { await deleteSelected(); return; }
   // A history row can refer to a song with no loadable session. The service
   // rechecks queue membership when it receives the confirmed ID.
   if(source==="player" && (active?.id!==id || $("delete-song").disabled)) return;
@@ -1102,7 +1086,7 @@ async function removeSong(id) {
     await changeLibrary("delete_song",{id});
     versions.delete(id);
     dropSongText(id);
-    if(reference?.id===id) { reference=null; showReference(); }
+    forgetSource(id);
     if(active?.id===id) {
       autoplay=false;
       showSongFull(false);
@@ -1134,8 +1118,7 @@ async function openPictures(version,choice) {
     pictures ||= new Pictures({api,
       changed:coverChanged,
       upload:async(id,file)=>{
-        const response=await fetch(`/api/sessions/${id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-        if(!response.ok) throw new Error(t("error.request",{status:response.status}));
+        await send(`/api/sessions/${id}/cover`,file,{headers:{"Content-Type":file.type}});
         await pictures.moved();
       },
       film:openFilm, settings:openProviders,
@@ -1226,18 +1209,13 @@ function songSource(options, compact=false) {
     tag.textContent=t("library.uploaded");
     return tag;
   }
-  const model=options.model || "flash";
-  const info=generationModel({...options, model});
+  const model=modelId(options);
+  const name=generationModel({...options, model});
   tag.dataset.model=model;
   if(options.api_model) tag.dataset.api=options.api_model;
   tag.dir="ltr";
-  tag.textContent=compact && info?.brief ? info.brief : info?.label || model;
-  const details=[info?.label || model];
-  if(model==="ace-step-1.5") {
-    if(options.step_lm) details.push(options.step_lm+" LM");
-    if(options.step_vae==="official") details.push(t("settings.official")+" VAE");
-    if(options.step_vae==="scragvae") details.push("ScragVAE");
-  }
+  tag.textContent=(compact ? name?.brief : name?.label) || model;
+  const details=[name?.title || model];
   for (const adapter of [options.lora,options.dit_lora]) {
     if (!adapter?.name) continue;
     const label=adapter.name+" × "+adapter.scale;
@@ -1254,7 +1232,7 @@ function showSongSource(options) {
   source.replaceChildren();
   if(options) source.append(songSource(options));
   // Uploaded audio and songs made online have an internal placeholder seed, not a generation seed.
-  $("seed").textContent=options?.seed!=null && options.upload==null && options.model!=="acemusic-api" ? t("now.seed",{seed:options.seed}) : "";
+  $("seed").textContent=options?.seed!=null && options.upload==null && !modelOf(options).online ? t("now.seed",{seed:options.seed}) : "";
 }
 
 // The library can show speech while a music model is loaded, and vice versa.
@@ -1286,16 +1264,16 @@ function showDay(heading) {
   heading.querySelector(".day-count").textContent=count;
 }
 async function loadHistory(append=false) {
-  const request=++historyRequest;
-  if(!append) { historyOffset=0; historyDay=undefined; }
+  const request=++historyRequest, offset=append?historyOffset:0;
+  let arrived=false;
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  const params=new URLSearchParams({q:$("history-query").value,offset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
     showModelFilter(page.models||[]);
-    if(!append) { list.replaceChildren(); resetRendered(); }
+    if(!append) { list.replaceChildren(); resetRendered(); historyDay=undefined; }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
@@ -1365,11 +1343,7 @@ async function loadHistory(append=false) {
         note.title=item.comment;
         open.append(note);
       }
-      open.onclick=async()=>{
-        autoplay=false;
-        try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
-        catch(e) { if(e.status===404) songGone(item.id); else error(e.message); }
-      };
+      open.onclick=()=>openSong(item.id,false);
       li.append(play,open);
       list.append(li);
       if(item.orphaned) {
@@ -1412,20 +1386,25 @@ async function loadHistory(append=false) {
       }
       li.append(rating);
     }
-    historyOffset+=page.sessions.length;
+    historyOffset=offset+page.sessions.length;
     historyMore=page.more;
+    arrived=true;
     list.querySelectorAll(".day").forEach(showDay);
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
     $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist||libraryKind||libraryModel?"history.none":"history.empty");
   } catch(e) {
-    if(request===historyRequest) $("history-status").textContent=serverText(e.message);
+    if(request===historyRequest) {
+      $("history-status").textContent=serverText(e.message);
+      // The songs that are shown stay; what follows them may belong to another list now.
+      if(!append) historyMore=false;
+    }
   }
   if(request===historyRequest) {
     historyLoading=false;
     // Keep loading while the list does not fill its box (folded days, tall windows).
-    if(historyMore && nearEnd()) loadHistory(true);
+    if(arrived && historyMore && nearEnd()) loadHistory(true);
   }
 }
 
@@ -1473,121 +1452,11 @@ $("song-prompt-save").onclick=()=>{
   if(active) savePrompt({caption:active.options.caption,lyrics:active.options.lyrics,name:$("song-title").value})
     .then(()=>flash($("song-prompt-save"),"prompts.saved")).catch((e)=>error(e.message));
 };
-// A portable input file is deliberately separate from session checkpoints and
-// local references. Import fills Create; it never starts a model or submits a job.
-const INPUT_FILE_FORMAT="acemusic-generation-inputs";
-function directInputs(source) {
-  return source && typeof source==="object" && !Array.isArray(source) &&
-    (!source.model||source.model==="flash") && !source.upload && !source.score && !source.reference_id && !source.voice && !source.style;
-}
 function showInputExport(version) {
   const button=$("export-inputs");
   const unsupported=version&&!directInputs(version.options);
   button.disabled=!version||unsupported||(planOnly(version)&&!version.plan);
   button.title=unsupported?t("inputs.direct_only"):"";
-}
-function portableInputs(source) {
-  if(!directInputs(source)) throw new Error(t("inputs.direct_only"));
-  const invalid=()=>{ throw new Error(t("inputs.invalid")); };
-  const out={};
-  for(const key of ["caption","lyrics","keyscale","timesignature","sampler"]) {
-    if(!Object.hasOwn(source,key)) continue;
-    const value=source[key];
-    if(value!==null&&typeof value!=="string") invalid();
-    out[key]=value;
-  }
-  if(typeof out.caption!=="string"||!out.caption.trim()||
-     typeof out.lyrics!=="string"||[...out.caption,...out.lyrics].length>4096) invalid();
-  for(const key of ["timesignature","keyscale"]) {
-    if(out[key] && /[\r\n]|<\/?think>|<\|[^|]*\|>/.test(out[key])) invalid();
-  }
-  if(Object.hasOwn(source,"language")) {
-    if(typeof source.language!=="string"||!/^[a-z]{2,3}$/i.test(source.language)) invalid();
-    out.language=source.language.toLowerCase();
-  }
-  if(Object.hasOwn(source,"plan_caption")) {
-    if(typeof source.plan_caption!=="string") invalid();
-    const caption=source.plan_caption.trim().replace(/\s+/g," ");
-    if(!caption||[...caption].length>2048||/^(n\/a|none|null)$/i.test(caption)||
-       /<\/?think>|<\|[^|]*\|>/.test(caption)) invalid();
-    out.plan_caption=caption;
-  }
-  if(Object.hasOwn(source,"plan_caption_prompt")) {
-    if(typeof source.plan_caption_prompt!=="boolean"||(source.plan_caption_prompt&&!out.plan_caption)) invalid();
-    out.plan_caption_prompt=source.plan_caption_prompt;
-  }
-  for(const key of ["abc","music","streaming"]) {
-    if(!Object.hasOwn(source,key)||typeof source[key]!=="boolean") invalid();
-    out[key]=source[key];
-  }
-  if(!out.abc&&!out.music) invalid();
-  const ranges={seed:[0,Number.MAX_SAFE_INTEGER],concurrency:[1,4],duration:[.08,600],
-    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],hissyfilter:[0,1],
-    redo:[12,32],score_batch:[4,8]};
-  for(const [key,[min,max]] of Object.entries(ranges)) {
-    if(!Object.hasOwn(source,key)) continue;
-    const value=source[key];
-    if(value===null&&["duration","max_duration","bpm"].includes(key)) { out[key]=null; continue; }
-    if(!Number.isFinite(value)||value<min||value>max||
-       (["seed","concurrency","steps","redo","score_batch"].includes(key)&&!Number.isInteger(value))) invalid();
-    out[key]=value;
-  }
-  if(out.plan_caption_prompt) {
-    // The model's prompt limit includes both headings. Trim lyric lines as the service does.
-    const lyrics=out.lyrics.split(/\r?\n/).map(line=>line.trim()).join("\n");
-    const prompt="# Caption\n"+out.plan_caption+"\n\n# Lyric\n"+lyrics+"\n";
-    if([...prompt].length>4096) invalid();
-  }
-  if(!Number.isSafeInteger(out.seed)||
-     (out.redo!==undefined&&![12,16,32].includes(out.redo))||
-     (out.score_batch!==undefined&&![4,8].includes(out.score_batch))||
-     (out.sampler!==undefined&&!["midpoint","ab3","euler","euler50","euler16"].includes(out.sampler))) invalid();
-  if(Object.hasOwn(source,"sampling")) {
-    const ranges={temperature:[.05,2],top_k:[1,1000],top_p:[.01,1],penalty:[1,2],window:[0,100]};
-    out.sampling={};
-    for(const stage of ["plan","abc","music"]) {
-      const given=source.sampling?.[stage];
-      if(!given||typeof given!=="object"||Array.isArray(given)) invalid();
-      out.sampling[stage]={};
-      for(const [key,[min,max]] of Object.entries(ranges)) {
-        const value=given[key];
-        if(!Number.isFinite(value)||value<min||value>max||
-           (["top_k","window"].includes(key)&&!Number.isInteger(value))) invalid();
-        out.sampling[stage][key]=value;
-      }
-    }
-  }
-  return out;
-}
-// Only portable identity goes in JSON. Never load an adapter from an imported path.
-function adapterIdentity(adapter) {
-  if(adapter==null) return null;
-  const {name,scale,sha256}=adapter;
-  if(typeof name!=="string"||!name.trim()||/[\\/\x00-\x1f]/.test(name)||
-     typeof sha256!=="string"||!/^[a-f0-9]{64}$/i.test(sha256)||
-     !Number.isFinite(scale)||scale<=0||scale>2) throw new Error(t("inputs.invalid"));
-  return {name,scale,sha256:sha256.toLowerCase()};
-}
-function generationInputFile(source) {
-  const runtime={model:"flash",lora:adapterIdentity(source?.lora)};
-  if(source?.dit_lora) runtime.dit_lora=adapterIdentity(source.dit_lora);
-  if(["4-bit","8-bit","BF16","FP8","MXFP8"].includes(source?.flash_precision)) runtime.flash_precision=source.flash_precision;
-  if([1,2,3].includes(source?.loop_depth)) runtime.loop_depth=source.loop_depth;
-  if(typeof source?.fixed_window==="boolean") runtime.fixed_window=source.fixed_window;
-  return {format:INPUT_FILE_FORMAT,version:1,options:portableInputs(source),runtime};
-}
-function readGenerationInputFile(text,currentLora=null,currentDitLora=null) {
-  let file;
-  try { file=JSON.parse(text); } catch { throw new Error(t("inputs.invalid")); }
-  if(file?.format!==INPUT_FILE_FORMAT||file.version!==1||file.runtime?.model!=="flash") throw new Error(t("inputs.invalid"));
-  const options=portableInputs(file.options);
-  for(const [saved,current] of [[file.runtime.lora,currentLora],[file.runtime.dit_lora,currentDitLora]]) {
-    const adapter=adapterIdentity(saved);
-    if(adapter?.sha256!==current?.sha256||adapter?.scale!==current?.scale) {
-      throw new Error(adapter?t("inputs.lora",adapter):t("inputs.remove_lora"));
-    }
-  }
-  return options;
 }
 function applyGenerationInputs(options) {
   const form=$("form");
@@ -1601,14 +1470,14 @@ function applyGenerationInputs(options) {
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
     if(!field) continue;
-    if(["ace-step-1.5","ace-step-1.0","acemusic-api"].includes(options.model) && ["sampler","steps","cfg_scale"].includes(key)) continue;
+    if(modelOf(options).apart?.includes(key)) continue;
     // A cover always needs a score, even when reusing a direct generation.
     if(key==="yue2_cot" && value==="off" && $("yue2-direct").disabled) continue;
     if(field.type==="checkbox") field.checked=Boolean(value);
     else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
-  if(options.sampling && (!options.model||options.model==="flash")) fillSampling(options.sampling);
+  if(options.sampling && modelOptions(options).sampling) fillSampling(options.sampling);
   planOpen=Boolean(options.plan_caption);
   $("form").elements.output.value=wholeSongModel()||!options.abc?"audio":options.music?"both":"score";
   chooseClips(options);
@@ -1625,70 +1494,11 @@ $("reuse-inputs").onclick=()=>{
   flash($("reuse-inputs"),"history.reused");
 };
 
-// A saved preview contains no audio. Reuse it as an editable request for a song.
-function versionInputs(version) {
-  const {options,plan}=version;
-  if(!planOnly(version)||!plan) return options;
-  return {...options,...planFields(plan),music:true};
-}
-
-function planFields(plan) {
-  const language=typeof plan.language==="string"?plan.language.split(",")[0].trim().toLowerCase():"";
-  const fields={};
-  if(/^[a-z]{2,3}$/.test(language)) fields.language=language;
-  if(plan.caption) fields.plan_caption=plan.caption;
-  for(const key of ["bpm","duration","keyscale","timesignature"]) {
-    if(plan[key]!=null) fields[key]=plan[key];
-  }
-  return fields;
-}
-
-function saveGenerationInputs(options,title) {
-  const data=generationInputFile(options);
-  const json=JSON.stringify(data,null,2)+"\n";
-  const file=new Blob([json],{type:"application/json"});
-  // A blob URL belongs to this WebView. A compatible desktop shell saves the
-  // JSON directly, without an HTTP request or native IPC access for the page.
-  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_inputs")==="1") {
-    if (file.size>65536) throw new Error(t("inputs.invalid"));
-    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),json});
-    location.assign("/__desktop/inputs#"+fragment);
-    return;
-  }
-  const url=URL.createObjectURL(file);
-  const link=document.createElement("a");
-  link.href=url;
-  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+".json";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-
 $("export-inputs").onclick=()=>{
   if(!active) return;
   try { saveGenerationInputs(versionInputs(active),active.song.title||active.id); }
   catch(e) { error(e.message); }
 };
-
-// Save a small text file. A compatible desktop shell receives it in the fragment of an
-// intercepted navigation and asks where to save it; browsers download a blob.
-function saveText(text,title,format,type) {
-  if (DESKTOP_CLIENT && new URLSearchParams(location.search).get("save_score")==="1") {
-    if (text.length>1_000_000) throw new Error(t("score.too_large"));
-    const fragment=new URLSearchParams({title:Array.from(title).slice(0,60).join(""),format,text});
-    location.assign("/__desktop/score#"+fragment);
-    return;
-  }
-  const url=URL.createObjectURL(new Blob([text],{type}));
-  const link=document.createElement("a");
-  link.href=url;
-  link.download=title.replace(/[\\/:*?"<>|]/g,"_")+"."+format;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 
 const scoreTitle=()=>$("song-title").value.trim()||active?.song?.title||"score";
 
@@ -1863,7 +1673,7 @@ function describedTempo(text) {
 }
 /** The tempo asked for a cover: the field's, else the description's. The speed that is set by hand comes first. */
 function coverTempo(cover=reference,simple=songWords?.simple) {
-  if(!flashModel()||!scoreTempo(cover?.abc||"")||Number($("reference-speed").value)!==100) return 0;
+  if(!modelOf(lastInfo).remix||!scoreTempo(cover?.abc||"")||Number($("reference-speed").value)!==100) return 0;
   const field=Number(shownField("bpm",simple));
   if(field) return field>=30&&field<=300?field:0;
   return describedTempo(simple?$("idea").value:$("form").elements.caption.value);
@@ -1911,8 +1721,7 @@ function showLyrics() {
     $(id).dataset.placeholder=editable?t(key):"";
   }
   if(editable) $("song-caption").textContent=songText(active,"caption");
-  const lyrics=active ? songText(active,"lyrics") : "";
-  $("song-lyrics").textContent=lyrics||(editable?"":active?t("now.no_lyrics"):"");
+  timedLyrics.show(active,active ? songText(active,"lyrics") : "",editable||!active?"":t("now.no_lyrics"));
 }
 
 // The states a song stays in until someone acts on it.
@@ -1939,6 +1748,7 @@ async function consume(event, version, token, replay=false) {
     if (event.status==="complete"||event.status==="stopped") {
       if(version.options?.upload) showUploadMetadata(version,rawABC,event.samples/48000);
       player.finish();
+      showLyrics();
       // The finished song gets its final cover, drawn from its audio.
       api(`/api/sessions/${version.id}`).then((response)=>response.json()).then((saved)=>{
         version.song=saved.song;
@@ -2044,7 +1854,7 @@ async function consume(event, version, token, replay=false) {
       if (token!==epoch) return;
       player.append(start,end,values);
       showAudio(player.state,player.position,player.frontier);
-      if(autoplay && startsPlayback(event,windowDecoded,end===event.end,version.options.model)) {
+      if(autoplay && startsPlayback(event,windowDecoded,end===event.end,modelOf(version.options).packets)) {
         startPlayback(token);
       }
     }
@@ -2080,7 +1890,7 @@ async function watch(version, token, cursor=0, replay=false) {
           break;
         }
       }
-      await new Promise((resolve)=>setTimeout(resolve,data.events.length>=256?0:220));
+      await rest(data.events.length>=256?0:220);
     }
   } catch(e) {
     if (token===epoch) {
@@ -2208,14 +2018,14 @@ $("form").addEventListener("submit",async(e)=>{
   if(!cover) { startSong({...clips,...words},false,simple); return; }
   if(cover.direct) { startSong({reference_id:cover.id,abc:false,music:true,...words},false,simple); return; }
   if(!cover.abc) return;
-  const extra={score:cover.abc,abc:true,music:true,...clips,...words};
+  const extra={score:cover.abc,abc:true,music:true,...clips,...words}, model=modelOf(lastInfo);
   // Another voice can sing it: a man's song an octave or a fourth higher for a woman, a
   // woman's lower for a man. "o" moves the vocal line by octaves, "s" the whole score by semitones.
   const shift=$("reference-voice").value, amount=Number(shift.slice(1))||0;
   if(shift[0]==="o"&&amount) extra.score_octaves=amount;
   if(shift[0]==="s"&&amount) extra.score_semitones=amount;
   // A remix: another tempo, chords of the model's choice, and the description as it is written.
-  if(flashModel()) {
+  if(model.remix) {
     const caption=(words.caption??$("form").elements.caption.value).trim();
     const speed=Number($("reference-speed").value);
     if(scoreTempo(cover.abc)&&speed!==100) extra.score_speed=speed/100;
@@ -2227,12 +2037,10 @@ $("form").addEventListener("submit",async(e)=>{
     }
   }
   if(!shownField("duration",simple)) {
-    extra.duration=onlineModel() ? Math.min(360,Math.max(30,Math.ceil(cover.seconds))) :
-      lastInfo?.model==="yue2" ? Math.min(360,Math.max(1,Math.ceil(cover.seconds))) :
-      Math.round(cover.seconds*100)/100;
+    extra.duration=model.cover(lastInfo).length(cover.seconds);
     // The same bars at another tempo take another time.
     const bpm=Number(shownField("bpm",simple)), own=scoreTempo(cover.abc);
-    if(!extra.score_speed && !tempo && !onlineModel() && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
+    if(!extra.score_speed && !tempo && !model.online && bpm>0 && own) extra.duration=Math.min(600,Math.max(1,Math.round(extra.duration*own/bpm*100)/100));
   } else if(tempo) {
     // The service takes this for the length at the old tempo.
     extra.duration=Math.min(600,Number(shownField("duration",simple))*coverPace(tempo,scoreTempo(cover.abc)));
@@ -2259,7 +2067,7 @@ function formRequest(form,simple=songWords?.simple) {
     const {streaming}=form.elements;
     return {caption:values.caption,lyrics:values.lyrics,batch:values.batch,abc:false,music:true,streaming:!streaming.disabled&&streaming.checked};
   }
-  if(lastInfo?.model==="audiocpp") values.audiocpp_options=audioTaskOptions();
+  if(modelOf(lastInfo).fields) values.audiocpp_options=audioTaskOptions();
   values.abc=values.output!=="audio";
   values.music=values.output!=="score";
   delete values.output;
@@ -2451,7 +2259,7 @@ $("rerender").onclick=()=>{
   const strength=Number($("variation-strength").value)/100;
   editSong({rerender:true,...(strength===1?{}:{strength}),seed:seedForRetake(),...retakeFilter()});
 };
-const encoder=new EncoderSetup({ask:async(path,body)=>(await api(path,body)).json()});
+const encoder=new EncoderSetup({ask:asked});
 async function encodeSong(version,again) {
   if(encoding.has(version.id)) return false;
   encoding.add(version.id);
@@ -2516,15 +2324,6 @@ $("apply-abc").onclick=()=>{
   catch(e) { error(e.message); }
 };
 
-// The file a background service writes to; a service run in a terminal writes there instead.
-// Declared before the first readiness is shown, which names it after a failed warmup.
-let serviceLog=null;
-const showServiceLog=()=>{
-  const line=$("service-log");
-  line.hidden=!serviceLog;
-  line.textContent=serviceLog ? t("model.failed.log",{path:serviceLog}) : "";
-};
-
 // Icons for what the model chip reports: the language model's precision, its core passes,
 // and the DiT's audio window.
 const MODEL_ICONS={
@@ -2532,53 +2331,18 @@ const MODEL_ICONS={
   loop:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7"/><path d="M12.4 1.8v2.9H9.5"/></svg>',
   window:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h-2v11h2M12.5 2.5h2v11h-2"/><path d="M5.5 7v2M8 4.5v7M10.5 6v4"/></svg>',
 };
-// Use the running service only. A pending Settings edit or a song from the
-// library can refer to a different generator.
+// What the model is called that runs, is chosen or made a song (song-options.js). Use the running
+// service only: a pending Settings edit or a song from the library can refer to a different generator.
 function generationModel(info) {
-  if(info.model==="audiocpp") {
-    const id=info.audiocpp||"audio.cpp";
-    const names={supertonic:"Supertonic 3","moss-sfx":"MOSS SoundEffect v2",
-      "flash-q4":"Flash · Q4","flash-q8":"Flash · Q8","flash-f16":"Flash · F16"};
-    const kokoro=id.match(/^cpp-tts-kokoro_82m_(q8_0|bf16)$/);
-    if(kokoro) return {label:"Kokoro 82M · "+kokoro[1].toUpperCase(),path:"audio.cpp"};
-    const label=names[id]||id.replace(/^cpp-(tts|sfx|music)-/,"").replaceAll("_"," ")
-      .replace(/\b[a-z]/g,char=>char.toUpperCase()).replace(/\bTts\b/g,"TTS");
-    return {label,path:info.family||"audio.cpp"};
-  }
-  if(info.model==="acemusic-api") {
-    return {label:(info.api_model==="acemusic1.1-preview"?"V1.1 Preview":"V1")+" API",path:"ACE Music API"};
-  }
-  if(info.model==="ace-step-1.0") {
-    return {label:"ACE-Step 1.0", path:"UMT5 → DiT → MusicDCAE + Vocoder"};
-  }
-  if(info.model==="yue2") {
-    return {label:"YuE2", path:"YuE2 AR → NAR → VAE"};
-  }
-  if(info.model==="ace-step-1.5") {
-    const xl=info.step_dit?.startsWith("xl-");
-    const variant=info.step_dit?.endsWith("sft")?"SFT":"Turbo";
-    const brief=xl ? "ACE-Step 1.5 XL" : "ACE-Step 1.5";
-    const label=info.step_dit ? `${brief} · ${variant}` : brief;
-    const lm=info.step_lm ? `${info.step_lm} LM` : "LM";
-    const dit=info.step_dit ? `${xl?"4B":"2B"} ${variant} DiT` : "DiT";
-    return {label, brief, path:`${lm} → ${dit} → ${info.step_vae==="scragvae"?"ScragVAE":"VAE"}`};
-  }
-  if(info.model==="flash" || (!info.model && info.readiness==="ready")) {
-    return {label:"Flash", path:"Flash LM → DiT → Decoder"};
-  }
-  return null;
+  return info.model||info.readiness==="ready" ? modelName(info,t) : null;
 }
-
-// Songs made by the ACE Music API, not on this computer.
-function onlineModel(info=lastInfo) { return info?.model==="acemusic-api"; }
-const BACKEND_NAMES={audiocpp:"audio.cpp",vllm:"vLLM",mlx:"MLX",pytorch:"PyTorch",cpp:"C++",nanovllm:"nano-vLLM",transformers:"Transformers"};
 function showRunningModel(info) {
   // Without a model that runs, another one can still be chosen, such as one that runs online.
   const model=generationModel(info) || (info.readiness==="failed" ? {label:t("settings.generation_model"),path:""} : null);
   const button=$("generation-model");
   const details=$("model-details");
   const lora=$("lora-open");
-  lora.hidden=info.model==="audiocpp"||onlineModel(info)||(!model && info.readiness!=="failed");
+  lora.hidden=!modelOf(info).lora||(!model && info.readiness!=="failed");
   const adapters=[info.lora,info.dit_lora].filter(Boolean);
   lora.textContent=adapters.length ? "LoRA · "+adapters.map(a=>a.name).join(" + ") : "LoRA ＋";
   lora.title=adapters.length ? "LoRA · "+adapters.map(a=>a.name+" × "+a.scale).join(" + ") : "LoRA";
@@ -2599,50 +2363,18 @@ function showRunningModel(info) {
   }
   const backends=[...new Set([info.lm_backend,info.audio_backend].filter(Boolean))];
   const runtime=backends.map(name=>BACKEND_NAMES[name]||name).join(" / ");
-  details.textContent=[...new Set([onlineModel(info)?"":model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean))].join(" · ");
+  details.textContent=[...new Set([modelOf(info).online?"":model.path,runtime,info.lm_precision||info.flash_precision].filter(Boolean))].join(" · ");
 }
-// Offer complete local recipes only. In particular, never pair an installed
-// 1.5 LM with a DiT or VAE that would require a download.
-function installedChoices(found, launch) {
-  if (launch.model_source==="cli") return [];
-  const choices=[];
-  if (found.flash) choices.push({model:"flash"});
-  if (found.yue2) choices.push({model:"yue2"});
-  for (const [step_lm,step_dit,step_vae] of found.step15) {
-    choices.push({model:"ace-step-1.5",step_lm,step_dit,step_vae});
-  }
-  if (found.step10) choices.push({model:"ace-step-1.0"});
-  for (const api_model of found.api?.models||[]) choices.push({model:"acemusic-api",api_model});
-  const catalog=found.audiocpp;
-  if(catalog?.versions.length) {
-    // Keep the user's explicit build when switching tasks. Without a pin,
-    // a custom build needs one deliberate choice in Advanced settings first.
-    const version=catalog.versions.includes("external")?"external":
-      launch.audiocpp_version||launch.saved?.audiocpp_version||catalog.recommended;
-    if(catalog.versions.includes(version)) {
-      for(const id of catalog.supported?.[version]||Object.keys(catalog.models)) {
-        choices.push({model:"audiocpp",audiocpp:id});
-      }
-    }
-  }
-  return choices;
-}
-
-function switchLabel(choice) {
-  const {label}=generationModel(choice);
-  if (choice.model==="audiocpp") return label+" · audio.cpp";
-  if (choice.model!=="ace-step-1.5") return label;
-  const vae=choice.step_vae==="scragvae" ? "ScragVAE" : t("settings.official")+" VAE";
-  return [label, choice.step_lm+" LM", vae].join(" · ");
-}
+// A launch as a choice to compare with: what it does not say is what it began with.
+const launched=(launch)=>({model:"flash",step_vae:"official",...launch});
 
 function confirmSwitch(choice, launch) {
   const dialog=$("switch-dialog");
   const confirm=$("switch-confirm");
   const cancel=$("switch-cancel");
   const notice=$("switch-notice");
-  $("switch-target").textContent=switchLabel(choice);
-  notice.textContent=onlineModel(choice)?t("online.songs"):"";
+  $("switch-target").textContent=generationModel(choice).full;
+  notice.textContent=modelOf(choice).online?t("online.songs"):"";
   cancel.onclick=()=>dialog.close();
   dialog.oncancel=event=>{ if (confirm.disabled) event.preventDefault(); };
   confirm.onclick=async()=>{
@@ -2667,15 +2399,15 @@ function confirmSwitch(choice, launch) {
 // The music models for the editor. A change is confirmed in the same window as here.
 async function songModels() {
   const [launch,found]=await Promise.all(["/api/launch","/api/models/installed"].map(async path=>(await api(path)).json()));
-  const current={model:"flash",step_vae:"official",...launch,...(onlineModel(launch)?{model:launch.model}:{})};
+  const current=launched(launch);
   if(launch.model_source==="cli") {
-    return [{name:switchLabel(current),current:true}];
+    return [{name:generationModel(current).full,current:true}];
   }
-  return installedChoices(found,launch).filter(choice=>choice.model!=="audiocpp"||found.audiocpp.models[choice.audiocpp]==="music").map(choice=>({
-    name:switchLabel(choice),
+  return installedChoices(found,launch).filter(choice=>kindOf(choice,found)==="music").map(choice=>({
+    name:generationModel(choice).full,
     current:Object.keys(choice).every(key=>current[key]===choice[key]),
     use:async()=>{
-      if(onlineModel(choice) && !found.api.key) {
+      if(modelOf(choice).online && !found.api.key) {
         await openProviders("ACE Music API");
         if(!(await (await api("/api/models/installed")).json()).api?.key) return;
       }
@@ -2707,7 +2439,7 @@ function showTask(kind) {
   const preview=kind!==running;
   $("create-visuals").hidden=!pictured;
   previewTask=preview ? kind : null;
-  $("flash-edition").hidden=kind!=="music" || lastInfo?.model!=="flash";
+  $("flash-edition").hidden=kind!=="music" || !lastInfo?.model || !modelOf(lastInfo).edition;
   $("spin-open").hidden=kind!=="music";
   for(const tab of document.querySelectorAll("#create-tasks button")) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
@@ -2752,15 +2484,14 @@ $("task-preview").oninput=()=>{
 // What is missing before the first song, and the way to it: a model, or the key of an online one.
 // With a model on this computer the key is never the only way on: that model can be used instead.
 let needsKey=false, localSongs=false, startState="";
-const madeHere=(found)=>installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice)&&
-  (choice.model!=="audiocpp"||found.audiocpp.models[choice.audiocpp]==="music"));
+const madeHere=(found)=>installedChoices(found,{saved:{}}).some(choice=>!modelOf(choice).online&&kindOf(choice,found)==="music");
 async function chooseModel() {
   if($("model-switcher").hidden) await openTaskModels("music",false);
   $("model-switcher").scrollIntoView({block:"center"});
   $("installed-models").querySelector("button:not(:disabled)")?.focus({preventScroll:true});
 }
 async function showStart(again=false) {
-  const info=lastInfo, box=$("start-guide"), online=onlineModel(info);
+  const info=lastInfo, box=$("start-guide"), online=modelOf(info).online;
   const state=online||info?.readiness==="failed" ? info.readiness+info.model : "";
   if(!state) { startState=""; needsKey=localSongs=false; box.hidden=true; return; }
   if(state===startState && !again) return;
@@ -2770,7 +2501,7 @@ async function showStart(again=false) {
   if(state!==startState) return;
   needsKey=online && found.api?.key===false;
   localSongs=needsKey && madeHere(found);
-  const none=!online && found.api && !installedChoices(found,{saved:{}}).some(choice=>!onlineModel(choice));
+  const none=!online && found.api && !installedChoices(found,{saved:{}}).some(choice=>!modelOf(choice).online);
   box.hidden=!needsKey && !none;
   if(box.hidden) return;
   const say=(id,key)=>{ $(id).dataset.i18n=key; $(id).textContent=t(key); };
@@ -2782,8 +2513,8 @@ async function showStart(again=false) {
   $("start-local").onclick=chooseModel;
   const add=$("start-add");
   add.hidden=localSongs;
-  add.href=DESKTOP_CLIENT?"/__desktop/setup?task=music":"https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md";
-  add.target=DESKTOP_CLIENT?"":"_blank";
+  add.href=DESKTOP?"/__desktop/setup?task=music":"https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md";
+  add.target=DESKTOP?"":"_blank";
   add.rel="noopener";
 }
 async function enterSongKey() {
@@ -2819,28 +2550,26 @@ async function openTaskModels(requested,preview) {
     }
     const found=await (await api("/api/models/installed")).json();
     if (scan!==modelScan) return;
-    add.hidden=!DESKTOP_CLIENT;
+    add.hidden=!DESKTOP;
     add.onclick=()=>{
       const {caption,lyrics,seed}=$("form").elements;
       storeDraft(lastInfo?.audio_kind||"music",caption.value,lyrics.value,seed.value);
       location.assign("/__desktop/setup?task="+requested);
     };
     status.textContent="";
-    const current={model:"flash",step_vae:"official",...launch,...(onlineModel(launch)?{model:launch.model}:{})};
+    const current=launched(launch);
     const choices=installedChoices(found,launch);
-    const task=choice=>choice.model==="audiocpp"?found.audiocpp.models[choice.audiocpp]:"music";
-    const matching=choices.filter(choice=>task(choice)===requested);
+    const matching=choices.filter(choice=>kindOf(choice,found)===requested);
     // Without a model on this computer there may still be those that run online.
-    const bare=!matching.some(choice=>!onlineModel(choice));
+    const bare=!matching.some(choice=>!modelOf(choice).online);
     if(bare) {
       status.textContent=matching.length?"":t("create.missing");
       // Setup belongs to the desktop client. In a browser, say where it is.
-      $("task-setup-elsewhere").hidden=DESKTOP_CLIENT;
+      $("task-setup-elsewhere").hidden=DESKTOP;
     }
     let previous;
     for (const choice of matching) {
-      const online=onlineModel(choice);
-      const source=choice.model==="audiocpp"?"audio.cpp":online?"ACE Music API":"ACE Music";
+      const {online,source="ACE Music",picture}=modelOf(choice);
       if(previous!==source) {
         const heading=document.createElement("h4");
         heading.textContent=source;
@@ -2860,8 +2589,8 @@ async function openTaskModels(requested,preview) {
       row.dir="ltr";
       const logo=document.querySelector('input[name="generation-model"][value="'+choice.model+'"] + .model-face img');
       if(logo) row.append(logo.cloneNode());
-      else if(online) row.append(Object.assign(new Image(),{src:choice.api_model==="acemusic1.1-preview"?"/v1.1.webp":"/v1.webp",alt:""}));
-      row.append(choice.model==="audiocpp"?generationModel(choice).label:online?switchLabel(choice).replace(/ API$/,""):switchLabel(choice));
+      else if(picture) row.append(Object.assign(new Image(),{src:picture(choice),alt:""}));
+      row.append(generationModel(choice).short);
       if (Object.keys(choice).every(key=>current[key]===choice[key])) {
         row.setAttribute("aria-current","true");
         row.disabled=true;
@@ -2897,86 +2626,6 @@ async function openTaskModels(requested,preview) {
   }
 };
 
-// The community opens externally. A local path is never part of the search.
-const loraSearch={
-  flash:"ACE-Music-V1-Flash LoRA", yue2:"YuE2 LoRA",
-  "ace-step-1.5":"ACE-Step-v1.5 LoRA", "ace-step-1.0":"ACE-Step-v1 LoRA",
-};
-$("lora-open").onclick=async()=>{
-  const dialog=$("lora-dialog");
-  const notice=$("lora-notice");
-  const path=$("lora-path");
-  const scale=$("lora-scale");
-  const ditPath=$("dit-lora-path");
-  const ditScale=$("dit-lora-scale");
-  const load=$("lora-load");
-  const remove=$("lora-remove");
-  const cancel=$("lora-cancel");
-  const model=lastInfo?.model||"flash";
-  $("lora-title").textContent=(generationModel({...lastInfo,model})?.label||model)+" · LoRA";
-  // XL adapters are published separately and cannot load on the smaller DiT.
-  const query=model==="ace-step-1.5" && lastInfo.step_dit?.startsWith("xl-")
-    ? "acestep-1.5-"+lastInfo.step_dit+" LoRA" : loraSearch[model];
-  $("lora-community").href="https://huggingface.co/models?search="+encodeURIComponent(query);
-  // Flash takes one adapter for each of its two models. C++ audio cannot load the DiT one.
-  const dit=model==="flash" && lastInfo?.audio_backend!=="cpp";
-  $("lora-lm").hidden=$("dit-lora").hidden=!dit;
-  path.required=!dit;
-  path.value=ditPath.value="";
-  scale.value=lastInfo?.lora?.scale??1;
-  ditScale.value=lastInfo?.dit_lora?.scale??1;
-  notice.textContent="";
-  remove.hidden=true;
-  const fields=[load,path,scale,ditPath,ditScale];
-  for (const field of fields) field.disabled=true;
-  cancel.disabled=false;
-  cancel.onclick=()=>dialog.close();
-  dialog.oncancel=event=>{ if (cancel.disabled) event.preventDefault(); };
-  dialog.showModal();
-  try {
-    const launch=await (await api("/api/launch")).json();
-    if (launch.model_source==="cli") {
-      notice.textContent=t("settings.launch.restart");
-      return;
-    }
-    const saved=launch.saved||{};
-    path.value=saved.lora||"";
-    scale.value=saved.lora_scale??1;
-    ditPath.value=saved.dit_lora||"";
-    ditScale.value=saved.dit_lora_scale??1;
-    remove.hidden=!saved.lora && !saved.dit_lora;
-    for (const field of [...fields,remove]) field.disabled=false;
-    notice.textContent=lastInfo?.lora_error || t("lora.restart");
-    path.focus();
-    const apply=async(unload)=>{
-      if (load.disabled) return;
-      const next={mode:"auto",...saved};
-      const set=(slot,input,strength)=>{
-        // An empty path unloads that adapter. Explicit null reaches the service as an edit.
-        next[slot]=unload ? null : input.value.trim()||null;
-        if (next[slot]) next[slot+"_scale"]=Number(strength.value);
-        else delete next[slot+"_scale"];
-      };
-      set("lora",path,scale);
-      if (dit) set("dit_lora",ditPath,ditScale);
-      load.disabled=remove.disabled=cancel.disabled=true;
-      try {
-        const {models,audio}=await (await api("/api/settings")).json();
-        await api("/api/settings",{models,audio,launch:next});
-        notice.textContent=t("settings.restarting");
-        reloadAfterRestart({waitForLoRA:true});
-      } catch (failure) {
-        notice.textContent=serverText(failure.message);
-        load.disabled=remove.disabled=cancel.disabled=false;
-      }
-    };
-    $("lora-form").onsubmit=event=>{ event.preventDefault(); return apply(false); };
-    remove.onclick=()=>apply(true);
-  } catch (failure) {
-    notice.textContent=failure.status===404 ? t("settings.upstream") : serverText(failure.message);
-  }
-};
-
 // The others write a score or a plan of their own, or none, and make whole songs only.
 const wholeSongModel=()=>!modelOptions(lastInfo).output;
 // What the loaded model can be asked for, by name (song-options.js).
@@ -2986,8 +2635,8 @@ function showGenerationControls(info) {
   const whole=wholeSongModel(), {elements}=$("form"), {streaming}=elements;
   if(whole) elements.output.value="audio";
   // Each model begins with its own choice. Polling readiness must never undo a user's.
-  if((streaming.dataset.model||"flash")!==(info.model||"flash")) streaming.checked=Boolean(options.streaming?.on);
-  streaming.dataset.model=info.model||"flash";
+  if(modelId(streaming.dataset)!==modelId(info)) streaming.checked=Boolean(options.streaming?.on);
+  streaming.dataset.model=modelId(info);
   for(const row of document.querySelectorAll("[data-has]")) {
     const limits=options[row.dataset.has];
     row.hidden=!limits;
@@ -2999,7 +2648,7 @@ function showGenerationControls(info) {
   elements.duration.placeholder=options.duration?.first>0?String(options.duration.first):(options.duration?.auto?"-1 · ":"")+t("compose.auto");
   $("plan").disabled=!options.plan;
   $("profile-open").hidden=$("input-files").hidden=whole;
-  if(info.model==="audiocpp") audioTaskFields(info);
+  if(modelOf(info).fields) audioTaskFields(info);
   else clearAudioRows();
   showOutput();
 }
@@ -3047,11 +2696,14 @@ function audioTaskFields(info) {
     const row=document.createElement("label"), inForm=group==="form";
     const title=document.createElement("span");
     title.textContent=label?t(label):name;
-    const input=document.createElement(spec.type==="enum"?"select":"input");
+    const word=spec.type==="word", input=document.createElement(word||spec.type==="enum"?"select":"input");
     input.dataset.option=key;
     input.dataset.kind=spec.type;
-    const value=previous[key]??spec.default;
-    if(spec.type==="enum") {
+    const value=word?previous[key]?.split(", ").find((one)=>spec.values.includes(one)):previous[key]??spec.default;
+    if(word) {
+      input.add(new Option(t("compose.auto"),""));
+      for(const v of spec.values) input.add(new Option(wordName(v,t,language),v));
+    } else if(spec.type==="enum") {
       if(spec.default==null) input.add(new Option(t("compose.auto"),""));
       for(const v of spec.values) input.add(new Option(v,v));
     } else if(spec.type==="bool") {
@@ -3085,14 +2737,30 @@ function audioTaskOptions() {
   for(const field of audioFields()) {
     const {option,kind}=field.dataset;
     if(kind==="bool") chosen[option]=field.checked;
+    // The words of several lists are one tone.
+    else if(kind==="word") { if(field.value) chosen[option]=[chosen[option],field.value].filter(Boolean).join(", "); }
     else if(field.value!=="") chosen[option]=["int","float"].includes(kind)?Number(field.value):field.value;
   }
   return chosen;
 }
 
+// The trigger words of the LoRAs in use come from the service. After a restart that loaded another
+// LoRA they begin the description, in place of those of the one before.
+const loraKey="acemusic-lora-triggers";
+let loraKnown=null;
+async function triggersFor(info) {
+  const names=[info.lora,info.dit_lora].filter(Boolean).map(({name})=>name).join("/");
+  if(!songWords || (info.readiness??"ready")!=="ready" || names===loraKnown) return;
+  loraKnown=names;
+  const triggers=names ? await api("/api/loras").then((reply)=>reply.json()).then((state)=>state.triggers,()=>[]) : [];
+  let before=null;
+  try { before=JSON.parse(sessionStorage.getItem(loraKey)); sessionStorage.removeItem(loraKey); } catch { /* storage can be unavailable */ }
+  songWords.triggered(triggers,before);
+}
 /** What the loaded model asks of the form's words. The page may know the model before the words are there. */
 function wordsFor(info) {
-  songWords?.model({music:(info.audio_kind||"music")==="music",sings:info.model!=="audiocpp"||Boolean(info.supports_lyrics),name:info.model,
+  void triggersFor(info);
+  songWords?.model({music:(info.audio_kind||"music")==="music",sings:modelOf(info).sings?.(info)??true,name:info.model,
     loaded:(info.readiness??"ready")==="ready"});
 }
 /** What is known about models that are not ready: the reason, and what is done about it. */
@@ -3101,7 +2769,7 @@ function readinessNote({readiness,failure,smaller}) {
     : ({cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note");
   const short=({graphics:"model.failed.graphics",memory:"model.failed.memory",compiler:"model.failed.compiler"})[failure?.kind];
   return [t(short||"model.failed.note"),failure&&t("model.failed.cause",{cause:failure.cause}),
-    serviceLog&&t("model.failed.log",{path:serviceLog})].filter(Boolean).join("\n");
+    launchPlan?.log&&t("model.failed.log",{path:launchPlan.log})].filter(Boolean).join("\n");
 }
 function showModelReadiness(info) {
   // Never reuse a source from a different model after a service restart.
@@ -3119,7 +2787,7 @@ function showModelReadiness(info) {
   const kind=info.audio_kind||"music";
   $("form").dataset.task=kind;
   wordsFor(info);
-  $("flash-edition").hidden=Boolean(previewTask) || info.model!=="flash";
+  $("flash-edition").hidden=Boolean(previewTask) || !info.model || !modelOf(info).edition;
   if(!previewTask || previewTask===kind) {
     if(previewTask) showTask(kind);
     $("spin-open").hidden=kind!=="music";
@@ -3174,7 +2842,7 @@ function showModelReadiness(info) {
   again.dataset.i18n=readiness==="failed"?"report.retry":"model.smaller.retry";
   again.textContent=t(again.dataset.i18n);
   $("model-readiness").textContent=!modelReady?readinessNote({...info,readiness}):info.smaller?t("model.smaller"):
-    parts.join(t("list.separator"))||(onlineModel(info)?t("online.songs"):generationModel(info)?.label||"");
+    parts.join(t("list.separator"))||(modelOf(info).online?t("online.songs"):generationModel(info)?.label||"");
   $("model-readiness").title=info.smaller?t("model.failed.cause",{cause:info.smaller.cause}):"";
   changeState(active?.status||"idle");
   if(info.busy) $("initialize-model").disabled=$("weight-bits").disabled=true;
@@ -3225,7 +2893,7 @@ setupProfile(api, async () => {
 async function waitForModel() {
   let restarted=false;
   while(!modelReady) {
-    await new Promise((resolve)=>setTimeout(resolve,1000));
+    await rest(1000);
     try {
       const info=await (await api("/api/info")).json();
       restarted||=Boolean(info.smaller?.retrying);
@@ -3246,7 +2914,7 @@ async function connectToModel() {
       return await (await api("/api/info")).json();
     } catch {
       $("model-readiness").textContent=t("model.wait.note");
-      await new Promise((resolve)=>setTimeout(resolve,1000));
+      await rest(1000);
     }
   }
 }
@@ -3436,136 +3104,7 @@ function renderText() {
   showSources();
 }
 $("language").onchange=()=>{ setLanguage($("language").value); renderText(); pets?.show(); };
-// --- Bulk selection: checkboxes, Shift+click ranges and batch actions on the library list ---
-const rendered=new Map();          // id -> song item of every row currently listed
-const selection=new Map();         // id -> song item chosen by the user
-let selecting=false;               // in this mode a row click toggles instead of opening
-let selectAnchor=null;             // index of the last plain click, for Shift+click ranges
-
-function resetRendered() { rendered.clear(); selectAnchor=null; }
-function noteRendered(item) {
-  rendered.set(item.id,item);
-  if(selection.has(item.id)) selection.set(item.id,item);
-}
-function songRows() { return [...$("history-list").querySelectorAll("li.song")]; }
-function selectedSongs() { return [...selection.values()]; }
-
-function setSelecting(on) {
-  selecting=on;
-  if(!on) { selection.clear(); selectAnchor=null; }
-  $("select-mode").setAttribute("aria-pressed",String(on));
-  $("history-list").classList.toggle("selecting",on);
-  $("bulk-bar").hidden=!on;
-  syncSelectionUI();
-}
-
-function toggleSong(item, shift, row) {
-  const rows=songRows();
-  const index=rows.indexOf(row);
-  if(shift && selectAnchor!==null && index>=0) {
-    const [from,to]=selectAnchor<=index?[selectAnchor,index]:[index,selectAnchor];
-    for(let i=from;i<=to;i++) {
-      const listed=rendered.get(rows[i].dataset.session);
-      if(listed) selection.set(listed.id,listed);
-    }
-  } else if(selection.has(item.id)) {
-    selection.delete(item.id);
-    selectAnchor=index;
-  } else {
-    selection.set(item.id,item);
-    selectAnchor=index;
-  }
-  syncSelectionUI();
-}
-
-function syncSelectionUI() {
-  // Songs that left the list (filter, sort or a new page) leave the choice with them.
-  for(const id of [...selection.keys()]) if(!rendered.has(id)) selection.delete(id);
-  for(const row of songRows()) {
-    const on=selection.has(row.dataset.session);
-    row.classList.toggle("selected",on);
-    const check=row.querySelector(".song-check");
-    if(check) check.checked=on;
-  }
-  updateBulkBar();
-}
-
-function updateBulkBar() {
-  const songs=selectedSongs();
-  $("bulk-count").textContent=t("library.selected_count",{n:songs.length});
-  $("bulk-delete").textContent=t("library.delete_selected",{n:songs.length});
-  $("bulk-delete").disabled=!songs.length;
-  $("bulk-download").textContent=packing?t("library.packing"):t("library.download_selected",{n:songs.length});
-  $("bulk-download").disabled=packing||!songs.length;
-}
-
-function refreshBulkLabels() { if(selecting) updateBulkBar(); }
-
-// One ZIP in the format chosen beside the song's own download link.
-let packing=false;
-async function bulkDownload() {
-  packing=true;
-  updateBulkBar();
-  try {
-    const packed=await (await api("/api/archives",{ids:selectedSongs().map(item=>item.id),format:$("download-format").value})).json();
-    const link=document.createElement("a");
-    link.href=packed.url;
-    link.download="ACE Music.zip";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    if(packed.skipped) error(t("library.bulk_download_partial",{done:packed.songs,skipped:packed.skipped}));
-  } catch(e) { error(e.message); }
-  packing=false;
-  updateBulkBar();
-}
-
-async function bulkDelete() {
-  const songs=selectedSongs();
-  // The service refuses a song that is still being made, so never offer it.
-  const deletable=songs.filter(item=>item.orphaned||SETTLED.includes(item.status));
-  let done=0;
-  for(const item of deletable) if(await deleteSong(item.id)) done++;
-  setSelecting(false);
-  await loadHistory();
-  const failed=songs.length-done;
-  if(failed) error(t("library.bulk_delete_partial",{done,failed}));
-}
-
-$("select-mode").onclick=()=>setSelecting(!selecting);
-$("bulk-exit").onclick=()=>setSelecting(false);
-$("bulk-select-all").onclick=()=>{ for(const item of rendered.values()) selection.set(item.id,item); selectAnchor=null; syncSelectionUI(); };
-$("bulk-deselect").onclick=()=>{ selection.clear(); selectAnchor=null; syncSelectionUI(); };
-$("bulk-download").onclick=()=>bulkDownload();
-$("bulk-delete").onclick=()=>{
-  const songs=selectedSongs();
-  if(!songs.length) return;
-  $("delete-song-title").textContent=t("library.delete_selected",{n:songs.length});
-  $("delete-song-message").textContent=t("library.bulk_delete_confirm",{n:songs.length});
-  deleteDialog.dataset.source="bulk";
-  deleteDialog.showModal();
-};
-$("history-list").addEventListener("click",(event)=>{
-  if(!selecting) return;
-  const row=event.target.closest?.("li.song");
-  if(!row) return;
-  if(!event.target.matches?.(".song-check")) event.preventDefault();
-  event.stopPropagation();
-  const item=rendered.get(row.dataset.session);
-  if(item) toggleSong(item,event.shiftKey,row);
-},true);
-window.addEventListener("keydown",(event)=>{
-  if(!selecting||document.querySelector("dialog[open]")) return;
-  if(event.key==="Escape") setSelecting(false);
-  else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="a") {
-    if(event.target?.matches?.("input:not([type=checkbox]),textarea,select")||event.target?.isContentEditable) return;
-    event.preventDefault();
-    for(const item of rendered.values()) selection.set(item.id,item);
-    selectAnchor=null;
-    syncSelectionUI();
-  }
-});
-// --- End bulk selection ---
+setupSelection({api,error,remove:deleteSong,reload:loadHistory,settled:(song)=>song.orphaned||SETTLED.includes(song.status)});
 // Before the page waits for the service, so that its button answers from the start.
 // Spin: songs that keep coming, in a workspace of their own.
 async function spinWorkspace() {
@@ -3579,10 +3118,10 @@ async function spinWorkspace() {
   return id;
 }
 spin=new Spin({
-  api:async(path,data)=>(await api(path,data)).json(),
+  api:asked,
   problem,
   ready:spinReady,
-  paid:()=>lastInfo?.model==="acemusic-api",   // each song costs the listener money
+  paid:()=>Boolean(modelOf(lastInfo).online),   // each song costs the listener money
   scores:()=>scoreCovers(),
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
   play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
@@ -3700,10 +3239,13 @@ $("cover-check").onclick=async()=>{
 // The score of a library song, transcribed by SheetSage2 if it has none. Resolves to null when
 // SheetSage2 still has to be installed: the action runs again after the install.
 async function songScore(id, retry) {
-  const response=await fetch(`/api/sessions/${id}/score`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-  const body=await response.json().catch(()=>({}));
-  if(response.status===409&&body.install) { error(""); askInstall(retry); return null; }
-  if(!response.ok) throw new Error(body.error||t("error.request",{status:response.status}));
+  let body;
+  try { body=await ask(`/api/sessions/${id}/score`,{}); } catch(failure) {
+    if(failure.status!==409||!failure.reply.install) throw failure;
+    error("");
+    askInstall(retry);
+    return null;
+  }
   if(active?.id===id && active.options?.upload) showUploadMetadata(active,body.abc,body.seconds);
   return body;
 }
@@ -3834,6 +3376,8 @@ async function moveSource(kind,to) {
   // A song that could not be covered stays what it was.
   if(to==="cover"&&!reference) { sourceClips[kind]=song; showSources(); }
 }
+/** A song that is gone is not covered any more, and neither sings nor colours the new one. */
+function forgetSource(id) { for(const kind of ["cover","voice","style"]) if(sourceOf(kind)?.id===id) dropSource(kind); }
 function clearClipWords() {
   $("clip-words-row").hidden=true;
   $("clip-words").value="";
@@ -3907,7 +3451,7 @@ async function prepareVocal(path,words) {
   const read=async()=>(await api(`${path}/stems`)).json();
   const wait=async(running)=>{
     let state=await read();
-    for(;running(state);state=await read()) await new Promise((done)=>setTimeout(done,1000));
+    for(;running(state);state=await steady(read)) await rest(1000);
     return state;
   };
   const vocal=(state)=>(state.stems||[]).find((stem)=>!stem.derived&&/^(vocal|singing|lead)/.test(stem.name));
@@ -3949,7 +3493,7 @@ $("form").addEventListener("input",()=>{ if(reference?.abc) showSpeed(); });
 function showReference() {
   const plan=$("form").elements.yue2_cot;
   const group=$("yue2-plan");
-  const cover=lastInfo?.model==="yue2" && Boolean(reference);
+  const cover=Boolean(reference && modelOptions(lastInfo).yue2_cot);
   // A reference supplies ABC. Preserve the choice for original songs on removal.
   if(cover && !$("yue2-direct").disabled) {
     group.dataset.original=plan.value;
@@ -3961,7 +3505,7 @@ function showReference() {
   showOutput();
   // Only a cover that follows a score can move it to another voice's register.
   $("reference-voice-row").hidden=!reference?.abc;
-  $("reference-remix").hidden=!reference?.abc||!flashModel();
+  $("reference-remix").hidden=!reference?.abc||!modelOf(lastInfo).remix;
   if(!reference) {
     $("reference-voice").value="0";
     $("reference-speed").value="100";
@@ -3974,7 +3518,7 @@ function showReference() {
   // A score-based reference stays with the page: a reload keeps it without transcribing or
   // pasting it again.
   if(reference?.abc&&!reference.direct) {
-    store("reference",JSON.stringify({model:lastInfo?.model||"flash",id:reference.id??null,
+    store("reference",JSON.stringify({model:modelId(lastInfo),id:reference.id??null,
       title:reference.title,abc:reference.abc,seconds:reference.seconds,lyrics:reference.lyrics}));
   } else if(!reference) {
     try { localStorage.removeItem("reference"); } catch { /* storage can be unavailable */ }
@@ -3983,24 +3527,18 @@ function showReference() {
   showSources();
   showGenerate();
 }
-// Whether this model makes a cover from a score (Flash, YuE2 and the online V1.1) rather than from audio.
-function scoreCovers(info=lastInfo) {
-  if(info?.model==="acemusic-api") return info.supports_score===true;
-  return !["ace-step-1.5","ace-step-1.0","audiocpp"].includes(info?.model);
-}
+// Whether this model makes a cover from a score rather than from audio.
+function scoreCovers(info=lastInfo) { return Boolean(modelOf(info).cover(info).score); }
 // Whether it can make a cover at all.
-function coverable(info=lastInfo) { return info?.model==="ace-step-1.5"||scoreCovers(info); }
-// Spin asks for one song after another in words, which Flash and the online models follow.
-function spinReady() { return modelReady&&(!wholeSongModel()||onlineModel()); }
-function flashModel() {
-  return (lastInfo?.model||"flash")==="flash";
-}
+function coverable(info=lastInfo) { return scoreCovers(info)||Boolean(modelOf(info).cover(info).recording); }
+// Spin asks for one song after another in words.
+function spinReady() { return modelReady&&Boolean(modelOf(lastInfo).spin); }
 // The reference kept from the last visit, if it was chosen for this model.
 function savedReference(model,info={model}) {
   if(!scoreCovers(info)) return null;
   try {
     const saved=JSON.parse(stored("reference")||"null");
-    if(saved?.model===(model||"flash")&&saved.abc&&Number.isFinite(saved.seconds)) {
+    if(saved?.model===modelId({model})&&saved.abc&&Number.isFinite(saved.seconds)) {
       return {id:saved.id,title:saved.title,abc:saved.abc,seconds:saved.seconds,lyrics:saved.lyrics,direct:false};
     }
   } catch { /* an unreadable entry is dropped */ }
@@ -4032,7 +3570,7 @@ $("abc-paste-use").onclick=()=>{
 };
 async function setReference(song) {
   if(!coverable()) return;
-  const selected={...song,abc:"",direct:lastInfo?.model==="ace-step-1.5"};
+  const selected={...song,abc:"",direct:Boolean(modelOf(lastInfo).cover(lastInfo).recording)};
   reference=selected;
   showReference();
   try {
@@ -4098,11 +3636,9 @@ $("source-file").onchange=(e)=>{
 const isAudio=(file)=>file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(file.name);
 // Add an audio file to the library; the new song comes back.
 async function uploadAudio(file) {
-  const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
+  return (await send("/api/library/upload",file,{headers:{
     "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
-    "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}});
-  if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
-  return response.json();
+    "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}})).json();
 }
 let uploadingSource=false;
 async function uploadSource(kind,file) {
@@ -4178,375 +3714,8 @@ $("upload-file").onchange=async(e)=>{
   finally { $("upload-song").disabled=false; }
 };
 
-// Settings: how the models run, where they are read from and where generated audio is
-// kept. Saving restarts the service with them; the page reloads once it answers again.
-const LAUNCH_SWITCHES=["low_vram","split_vocab","decoder_half"];
-// The cap only applies while the audio models take turns.
-const showAudioBudget=()=>{
-  $("launch-audio_vram_gib").disabled=!$("launch-low_vram").checked;
-};
-const launchMode=()=>document.querySelector('input[name="launch-mode"]:checked')?.value;
-// On Apple silicon only streamed or staged is chosen; the precision has its own switch.
-const launchMlx=()=>launchPlan?.recommended?.runtime==="mlx";
-// An empty precision, memory share or cache size keeps the recommendation's. The cache is
-// entered in MiB; a byte count divided by a power of two converts back exactly.
-const fillLaunch=(choices)=>{
-  $("launch-precision").value=choices.precision ?? "";
-  $("launch-staged").value=String(Boolean(choices.staged));
-  LAUNCH_SWITCHES.forEach((name)=>{ $(`launch-${name}`).checked=Boolean(choices[name]); });
-  $("launch-audio_vram_gib").value=choices.audio_vram_gib ?? "";
-  $("launch-gpu_memory_utilization").value=choices.gpu_memory_utilization ?? "";
-  $("launch-kv_cache_mib").value=choices.kv_cache_memory_bytes ? String(choices.kv_cache_memory_bytes/2**20) : "";
-  showAudioBudget();
-};
-const recommendedChoices=()=>({...launchPlan.recommended,precision:"",gpu_memory_utilization:null,kv_cache_memory_bytes:null});
-// The form edits what was saved; the runtime readout above it shows what this launch applied.
-const savedChoices=(found)=>{
-  const saved=found.saved||{};
-  return {...found.recommended,...saved,precision:saved.precision,
-    gpu_memory_utilization:saved.gpu_memory_utilization,kv_cache_memory_bytes:saved.kv_cache_memory_bytes};
-};
-const showLaunchMode=()=>{
-  const manual=launchMode()==="manual";
-  // The recommendation is shown, greyed, while it is the one in use.
-  if (!manual && launchPlan?.recommended) fillLaunch(recommendedChoices());
-  $("launch-manual").disabled=!manual;
-};
-// The GPU the models run on, as the service picks it: the first whose vendor has a plan.
-// Windows lists an integrated adapter before the discrete one.
-const planningGpu=(gpus=[])=>gpus.find((gpu)=>["nvidia","apple","amd","musa"].includes(gpu.vendor))||gpus[0];
-const stepRecipe=()=>({
-  step_lm:$("launch-step-lm").value,
-  step_vae:$("launch-step-vae").value,
-  step_dit:($("launch-step-size").value==="4B"?"xl-":"")+$("launch-step-variant").value,
-});
-function showGenerationModel(found) {
-  const model=$("launch-model");
-  model.value=found.model||"flash";
-  const dit=found.step_dit||found.saved?.step_dit||"xl-sft";
-  $("launch-step-lm").value=found.step_lm||found.saved?.step_lm||"4B";
-  $("launch-step-vae").value=found.step_vae||found.saved?.step_vae||"official";
-  $("launch-step-size").value=dit.startsWith("xl-")?"4B":"2B";
-  $("launch-step-variant").value=dit.endsWith("turbo")?"turbo":"sft";
-  const update=()=>{
-    const step=model.value==="ace-step-1.5";
-    $("launch-step").hidden=!step;
-    const native=model.value==="yue2";
-    const step10=model.value==="ace-step-1.0";
-    $("launch-step10").hidden=!step10;
-    $("step10-install").hidden=DESKTOP_CLIENT||found.step10_ready;
-    $("launch-native").hidden=!native;
-    $("native-install").hidden=DESKTOP_CLIENT||found.yue2_ready;
-    $("launch-flash").hidden=step||native||step10||["audiocpp","acemusic-api"].includes(model.value);
-    const note=$("directories-note");
-    if(note.dataset.i18n!=="settings.upstream") {
-      if(model.value==="audiocpp") {
-        delete note.dataset.i18n;
-        note.textContent="audio.cpp · "+$("audio-recipe").value;
-      } else if(model.value==="acemusic-api") {
-        delete note.dataset.i18n;
-        note.textContent=t("online.songs");
-      } else if(step||native||step10) {
-        delete note.dataset.i18n;
-        note.textContent=step10?"ACE-Step 1.0 · step10/":native?"YuE2 · yue2/ + yue2/vae/":"ACE-Step 1.5 · step15/";
-      } else {
-        note.dataset.i18n="settings.hint";
-        note.textContent=t("settings.hint");
-      }
-    }
-    const recipe=stepRecipe();
-    const command=$("step-install");
-    command.hidden=DESKTOP_CLIENT || (found.model===model.value &&
-      recipe.step_lm===found.step_lm && recipe.step_dit===found.step_dit && recipe.step_vae===(found.step_vae||"official"));
-    command.textContent=`acemusic setup --model ace-step-1.5 --step-lm ${recipe.step_lm} --step-dit ${recipe.step_dit}`;
-    if(recipe.step_vae==="scragvae") command.textContent+=" --step-vae scragvae";
-  };
-  // Mirror the native radio group into the same launch value used for saving and Setup.
-  for (const radio of document.querySelectorAll('input[name="generation-model"]')) {
-    radio.checked=radio.value===model.value;
-    radio.disabled=found.model_source==="cli";
-    radio.onchange=()=>{
-      if (!radio.checked) return;
-      model.value=radio.value;
-      update();
-    };
-  }
-  for (const input of [model,...$("launch-step").querySelectorAll("select")]) {
-    input.disabled=found.model_source==="cli";
-    input.onchange=update;
-  }
-  update();
-}
-const showLaunch=(found)=>{
-  launchPlan=found;
-  if (found.lora_error) error(t("lora.failed")+" "+found.lora_error);
-  if (found.model_restored) {
-    const log = found.log ? " " + t("model.failed.log", {path: found.log}) : "";
-    error(t("model.restored") + log);
-  }
-  showGenerationModel(found);
-  serviceLog=found.log||null;
-  showServiceLog();
-  // Shown before the log and the launch were known.
-  if(lastInfo?.readiness==="failed"||lastInfo?.smaller) showModelReadiness(lastInfo);
-  const depth=$("launch-loop-depth");
-  depth.value=String(found.loop_depth ?? 2);
-  depth.disabled=["cli","env"].includes(found.loop_depth_source);
-  $("launch-settings").hidden=false;
-  renderRuntime();
-  // Depth still applies to runtimes without a hardware recommendation.
-  if (!found.recommended) {
-    document.querySelectorAll('input[name="launch-mode"]').forEach((input)=>{ input.closest("label").hidden=true; });
-    $("launch-manual").hidden=true;
-    return;
-  }
-  const plan=found.recommended;
-  const gpu=planningGpu(found.hardware?.gpus);
-  $("launch-device").textContent=gpu?.total_bytes ? `${gpu.name} · ${(gpu.total_bytes/2**30).toFixed(1)} GiB` : gpu?.name||"";
-  const mlx=launchMlx();
-  const parts=[...(mlx?[]:[plan.precision.toUpperCase()]),t(plan.staged?"settings.staged.short":"settings.streamed.short"),
-    ...LAUNCH_SWITCHES.filter((name)=>plan[name]).map((name)=>t(`settings.${name}.short`))];
-  $("launch-precision").closest("label").hidden=mlx;
-  LAUNCH_SWITCHES.forEach((name)=>{ $(`launch-${name}`).closest("label").hidden=mlx; });
-  $("launch-audio_vram_gib").closest("label").hidden=mlx;
-  $("launch-vllm").hidden=mlx;
-  $("launch-recommended").textContent=parts.join(" · ");
-  // "Recommended" names the precision it stands for; the empty memory fields show theirs.
-  const recommended=$("launch-precision").options[0];
-  recommended.dataset.i18nValues=JSON.stringify({value:plan.precision.toUpperCase()});
-  recommended.textContent=t("settings.precision.auto",{value:plan.precision.toUpperCase()});
-  $("launch-gpu_memory_utilization").placeholder=plan.gpu_memory_utilization ? String(plan.gpu_memory_utilization) : "";
-  $("launch-kv_cache_mib").placeholder=plan.kv_cache_memory_bytes ? String(plan.kv_cache_memory_bytes/2**20) : "";
-  const saved=["manual","off"].includes(found.mode) ? found.mode : "auto";
-  document.querySelector(`input[name="launch-mode"][value="${saved}"]`).checked=true;
-  fillLaunch(saved==="manual" ? savedChoices(found) : recommendedChoices());
-  showLaunchMode();
-};
-const launchChoices=()=>{
-  if (!launchPlan) return undefined;
-  const select=$("launch-loop-depth");
-  const depth=select.disabled ? launchPlan.saved?.loop_depth : Number(select.value);
-  const shared={loop_depth:depth};
-  const model=$("launch-model");
-  if (!model.disabled && model.value) {
-    shared.model=model.value;
-    if(model.value==="audiocpp") {
-      return {mode:"auto",...launchPlan.saved,...shared,audiocpp:$("audio-recipe").value,
-        audiocpp_version:$("audio-build").value};
-    }
-    if (["yue2","ace-step-1.0","acemusic-api"].includes(model.value)) return {mode:"auto",...launchPlan.saved,...shared};
-    if (model.value==="ace-step-1.5") {
-      // Flash tuning remains untouched while the other family is active.
-      return {mode:"auto",...launchPlan.saved,...shared,...stepRecipe()};
-    }
-  }
-  if (!launchPlan.recommended) return {...launchPlan.saved,mode:launchPlan.mode,...shared};
-  const chosen=launchMode()||"auto";
-  if (chosen!=="manual") return {mode:chosen,...shared};
-  // Saving replaces the whole launch object. Keep manual settings that
-  // have no controls here, including an explicit false for the drafter.
-  const manual={mode:"manual",...shared,staged:$("launch-staged").value==="true"};
-  for(const key of ["with_drafter","compile_audio"]) {
-    const value=launchPlan.saved?.[key];
-    if(typeof value==="boolean") manual[key]=value;
-  }
-  if (launchMlx()) return manual;
-  const precision=$("launch-precision").value;
-  const budget=Number($("launch-audio_vram_gib").value);
-  const share=Number($("launch-gpu_memory_utilization").value);
-  const cache=Number($("launch-kv_cache_mib").value);
-  return {...manual,...(precision ? {precision} : {}),
-    ...Object.fromEntries(LAUNCH_SWITCHES.map((name)=>[name,$(`launch-${name}`).checked])),
-    ...($("launch-low_vram").checked && budget>0 ? {audio_vram_gib:budget} : {}),
-    ...(share>0 ? {gpu_memory_utilization:share} : {}),
-    ...(cache>0 ? {kv_cache_memory_bytes:Math.round(cache*2**20)} : {})};
-};
-document.querySelectorAll('input[name="launch-mode"]').forEach((input)=>{ input.onchange=showLaunchMode; });
-$("launch-low_vram").addEventListener("change",showAudioBudget);
-
-// Runtime and hardware: what this launch found, applied and loaded, from /api/launch,
-// /api/info, /api/startup and /api/service/config. The choices below it change the next start.
-let runtimeStartup=null, runtimeConfig=null, runtimeRequest=null;
-const gibText=(bytes)=>(bytes/2**30).toFixed(1);
-const secondsText=(seconds)=>`${seconds.toFixed(1)} s`;
-// Saved manual choices this start did not use: a flag, an ACEMUSIC_ variable or a missing
-// model folder came first. Only the fields the launch reports can be compared.
-function appliedChoices(found, config) {
-  // Explicit CLI budgets are strings in /api/service/config. The launcher
-  // omits them from "applied" because it did not supply those arguments.
-  const applied={...found?.applied};
-  for(const key of ["gpu_memory_utilization","kv_cache_memory_bytes"]) {
-    const value=Number(config?.[key.replaceAll("_","-")]);
-    if(Number.isFinite(value) && value>0) applied[key]=value;
-  }
-  return applied;
-}
-function overriddenChoices(found, applied) {
-  const saved=found?.saved;
-  if (saved?.mode!=="manual") return [];
-  return ["precision","staged",...LAUNCH_SWITCHES,"audio_vram_gib","gpu_memory_utilization","kv_cache_memory_bytes","compile_audio"]
-    .filter((key)=>key in saved && key in applied && saved[key]!==applied[key]);
-}
-function runtimeFacts() {
-  const info=lastInfo||{}, found=launchPlan||{}, startup=runtimeStartup||{};
-  const applied=appliedChoices(found,runtimeConfig);
-  const rows=[];
-  const add=(key,value,state)=>{ if (value!=null && value!=="") rows.push({key,value,state}); };
-  if (info.readiness) add("settings.runtime.status",t("model."+info.readiness),info.readiness);
-  const gpu=planningGpu(found.hardware?.gpus);
-  // The engine samples memory again when it starts; it names the GPU the same way.
-  const sampledGpus=startup.hardware?.gpus||[];
-  const sampled=sampledGpus.find((item)=>item.name===gpu?.name)||(sampledGpus.length===1||!gpu ? sampledGpus[0] : null);
-  const name=gpu?.name||sampled?.name;
-  if (name) add("settings.runtime.gpu",[name,gpu?.driver&&t("settings.runtime.driver",{version:gpu.driver}),
-    found.hardware?.simulated&&t("settings.runtime.simulated")].filter(Boolean).join(" · "));
-  const total=gpu?.total_bytes||sampled?.total_bytes;
-  const free=gpu?.free_bytes ?? sampled?.available_bytes;
-  const sampledFree=Boolean(total) && Number.isFinite(free);
-  if (total) {
-    const unified=found.hardware?.unified_memory ?? sampled?.memory_kind==="Unified memory";
-    add(unified ? "settings.runtime.unified" : "settings.runtime.vram",
-      sampledFree ? t("settings.runtime.free",{total:gibText(total),free:gibText(free)}) : `${gibText(total)} GiB`);
-  }
-  const lm=info.lm_backend||applied.language_model, audio=info.audio_backend||applied.audio;
-  if (lm||audio) add("settings.runtime.backend",t("settings.runtime.backend.value",{
-    lm:BACKEND_NAMES[lm]||lm||"—",
-    audio:(BACKEND_NAMES[audio]||audio||"—")+(info.audio_device ? ` (${info.audio_device})` : "")}));
-  const precision=info.lm_precision||info.flash_precision||applied.precision?.toUpperCase();
-  add("settings.runtime.precision",precision);
-  const model=generationModel(info);
-  if(model) add("settings.generation_model",model.label);
-  if(info.model==="ace-step-1.5") add("settings.precision",info.step_lm);
-  if(!wholeSongModel()) add("settings.loop_depth",found.loop_depth ?? info.loop_depth);
-  // The options the service runs with say what this start did, also when nothing was planned.
-  const staged=runtimeConfig?.staged!=null ? runtimeConfig.staged==="true" : applied.staged;
-  if (["yue2","ace-step-1.5","ace-step-1.0"].includes(info.model)) add("settings.generation",
-    options.streaming ? [t("profile.whole"),t("compose.streaming")].join(" / ") : t("profile.whole"));
-  else if (staged!=null) add("settings.generation",t(staged ? "settings.staged.short" : "settings.streamed.short"));
-  if (LAUNCH_SWITCHES.some((key)=>key in applied)) {
-    const on=LAUNCH_SWITCHES.filter((key)=>applied[key]===true).map((key)=>t(`settings.${key}.short`));
-    if (applied.audio_vram_gib) on.push(t("settings.runtime.audio_cap",{n:applied.audio_vram_gib}));
-    add("settings.runtime.switches",on.length ? on.join(t("list.separator")) : t("settings.runtime.none"));
-  }
-  const memory=[];
-  if (applied.gpu_memory_utilization) memory.push(t("settings.runtime.share",{percent:Math.round(applied.gpu_memory_utilization*100)}));
-  if (applied.kv_cache_memory_bytes) memory.push(t("settings.runtime.kv",{n:Math.round(applied.kv_cache_memory_bytes/2**20)}));
-  add("settings.runtime.vllm",memory.join(" · "));
-  if (found.mode) {
-    const chosen=found.mode==="off" ? "off" : found.applied ? found.mode : "unapplied";
-    add("settings.runtime.config",[t(`settings.runtime.mode.${chosen}`),found.applied&&found.recommended?.tier].filter(Boolean).join(" · "));
-  }
-  const took=startup.seconds ?? info.warmup_seconds;
-  if (Number.isFinite(took)) add("settings.runtime.startup",secondsText(took));
-  const models=startup.models||[];
-  if (models.length) add("settings.runtime.load",models.map((model)=>model.status==="failed"
-    ? t("settings.runtime.load_failed",{name:model.name,error:serverText(model.error||"")})
-    : `${model.name} ${model.status==="loaded"&&Number.isFinite(model.seconds) ? secondsText(model.seconds) : "…"}`).join(" · "),
-    models.some((model)=>model.status==="failed") ? "failed" : "");
-  const warmup=Object.entries(startup.warmup||{}).filter(([,item])=>item&&typeof item==="object");
-  if (warmup.length) {
-    const label={lm:"LM",dit:"DiT",decoder:t("settings.runtime.decoder")};
-    add("settings.runtime.warmup",warmup.map(([component,item])=>`${label[component]||component} ${item.status==="warmed"&&Number.isFinite(item.seconds) ? secondsText(item.seconds) : "…"}`).join(" · "),
-      warmup.some(([,item])=>item.status==="failed") ? "failed" : "");
-  }
-  const overridden=overriddenChoices(found,applied);
-  return {rows,summary:[name,BACKEND_NAMES[lm]||lm,precision].filter(Boolean).join(" · "),sampledFree,overridden};
-}
-function renderRuntime() {
-  const {rows,summary,sampledFree,overridden}=runtimeFacts();
-  $("runtime-settings").hidden=!rows.length;
-  $("runtime-summary").textContent=summary;
-  $("runtime-facts").replaceChildren(...rows.map(({key,value,state})=>{
-    const row=document.createElement("div"), term=document.createElement("dt"), detail=document.createElement("dd");
-    term.textContent=t(key);
-    detail.textContent=value;
-    if (state) detail.dataset.state=state;
-    row.append(term,detail);
-    return row;
-  }));
-  $("runtime-notes").replaceChildren(...(launchPlan?.notes||[]).map((note)=>{
-    const item=document.createElement("li");
-    item.textContent=serverText(note);
-    return item;
-  }));
-  $("runtime-overridden").hidden=!overridden.length;
-  $("runtime-overridden").textContent=overridden.length ? t("settings.runtime.overridden",{names:overridden.join(", ")}) : "";
-  $("runtime-sampled").hidden=!sampledFree;
-}
-// The launch and its hardware are fixed for a run; readiness and loading change, and are read
-// again whenever the readout is shown or asked for.
-function refreshRuntime() {
-  runtimeRequest??=(async()=>{
-    const read=(path)=>api(path).then((response)=>response.json()).catch(()=>null);
-    const [info,startup,config]=await Promise.all([read("/api/info"),read("/api/startup"),runtimeConfig ?? read("/api/service/config")]);
-    if (startup) runtimeStartup=startup;
-    if (config) runtimeConfig=config;
-    if (info && mode==="live") showModelReadiness(info);
-    renderRuntime();
-  })().finally(()=>{ runtimeRequest=null; });
-  return runtimeRequest;
-}
-$("runtime-refresh").onclick=()=>refreshRuntime();
-$("runtime-panel").addEventListener("toggle",()=>{
-  store("runtime-open",String($("runtime-panel").open));
-  if ($("runtime-panel").open) refreshRuntime();
-});
-if (stored("runtime-open")==="true") $("runtime-panel").open=true;
-// Builds are managed independently of ACE Music. Never select a newly
-// installed engine automatically or change the backend on an inventory refresh.
-async function showAudioEngines(launch) {
-  const engine=$("audio-backend"), recipe=$("audio-recipe"), build=$("audio-build");
-  const model=$("launch-model");
-  if(!launch) return;
-  const inventory=await (await api("/api/models/installed")).json();
-  const {versions=[],models={},supported={},recommended}=inventory.audiocpp||{};
-  const version=build.value||launch.audiocpp_version||launch.saved?.audiocpp_version||recommended;
-  function listRecipes() {
-    const selection=recipe.value||launch.audiocpp||launch.saved?.audiocpp;
-    const available=supported[build.value]||[];
-    recipe.replaceChildren();
-    for(const kind of ["music","tts","sfx"]) {
-      const group=document.createElement("optgroup");
-      group.label=t("task."+kind);
-      for(const id of available) {
-        if(kind===models[id]) group.append(new Option(id,id));
-      }
-      if(group.childElementCount) recipe.append(group);
-    }
-    if(available.includes(selection)) recipe.value=selection;
-  }
-  build.replaceChildren();
-  for(const id of versions) {
-    build.add(new Option(id===recommended?id+" · "+t("settings.runtime.mode.auto"):id,id));
-  }
-  build.value=versions.includes("external")?"external":version;
-  engine.value=model.value==="audiocpp"?"audiocpp":"auto";
-  engine.disabled=recipe.disabled=build.disabled=launch.model_source==="cli";
-  function changeEngine() {
-    const custom=engine.value==="audiocpp";
-    const available=Boolean(recipe.value&&build.value);
-    $("audio-missing").hidden=!custom||available;
-    $("audio-guide").hidden=!custom;
-    $("audio-recipe-row").hidden=!custom||!recipe.value;
-    $("audio-builds").hidden=!custom||!versions.length;
-    for(const element of document.querySelectorAll("#model-picker-label,.model-picker,.model-guide")) {
-      element.hidden=custom;
-    }
-    if(custom) model.value="audiocpp";
-    else if(model.value==="audiocpp") model.value="flash";
-    for(const radio of document.querySelectorAll('input[name="generation-model"]')) radio.checked=radio.value===model.value;
-    model.onchange();
-  }
-  listRecipes();
-  build.onchange=()=>{
-    listRecipes();
-    changeEngine();
-  };
-  recipe.onchange=()=>model.onchange();
-  engine.onchange=changeEngine;
-  changeEngine();
-}
-
+setupLaunch({api,error});
+setupRuntime({api, info:()=>lastInfo, named:generationModel, live:()=>mode==="live", ready:showModelReadiness});
 let pictureVersions;
 async function showPictureVersions() {
   const {Versions}=await import("/pictures.js");
@@ -4570,7 +3739,7 @@ async function songLength(id) {
 /** Leave the editor and Spin for a song, and do something with it. */
 const withSong=(work)=>async(id)=>{
   try {
-    if(projects?.project) await projects.close();
+    if(projects?.project && !await projects.close()) return;
     if(!spin.view.hidden) spin.view.close();
     await work(await songOf(id));
   } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
@@ -4609,11 +3778,11 @@ const assistant=new Assistant({api, models:localAi,
   free:()=>!typingElsewhere()&&!player.requested&&!projects?.playback?.playing&&!document.querySelector("dialog[open]")&&spin.view.hidden});
 $("helper-open").onclick=()=>assistant.toggle();
 songWords=new SongWords({
-  ask:async(path,data)=>(await api(path,data)).json(), helper:localAi,
+  ask:asked, helper:localAi,
   changed(){ showSources(); showGenerate(); showSpeed(); },
   tempo:()=>scoreTempo(reference?.abc||""),
   add() {
-    if(!DESKTOP_CLIENT) { openSettings("assistants"); return; }
+    if(!DESKTOP) { openSettings("assistants"); return; }
     const {caption,lyrics,seed}=$("form").elements;
     storeDraft(lastInfo?.audio_kind||"music",caption.value,lyrics.value,seed.value);
     location.assign("/__desktop/setup?task=write");
@@ -4621,10 +3790,11 @@ songWords=new SongWords({
 if(lastInfo) wordsFor(lastInfo);
 setupPrompts(songWords);
 // A video provider and one of language models can have the same key, so each hears of the other.
-const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json(), close(){ $("settings-dialog").close(); },
+const providers=new Providers({ask:asked, close(){ $("settings-dialog").close(); },
   changed:()=>languageProviders.again(), both:(id)=>languageProviders.both(id)});
-const languageProviders=new LanguageProviders({ask:async(path,body)=>(await api(path,body)).json(), helper:localAi,
+const languageProviders=new LanguageProviders({ask:asked, helper:localAi,
   shared:(id)=>providers.list?.find((one)=>one.id===id), changed:()=>providers.again()});
+setupLora({api, info:()=>lastInfo, restart:reloadAfterRestart});
 // The keys of online models are entered in Settings alone. Answers once Settings are closed.
 function openProviders(model) {
   return new Promise((done)=>{
@@ -4677,21 +3847,19 @@ function openSettings(name=settingsTabs.find((tab)=>tab.getAttribute("aria-selec
   pets?.show();
   showDownloadSource();
   refreshRuntime();
-  showAudioEngines(launchPlan).catch(failure=>error(failure.message));
+  showAudioEngines().catch(failure=>error(failure.message));
   showPictureVersions().catch(failure=>error(failure.message));
   showSettingsPane(name);
 }
 // The desktop client opens the page with ?client=desktop; only there is there a tray.
-if (new URLSearchParams(location.search).get("client")==="desktop") {
+if (DESKTOP) {
   $("cover-model-command").hidden=true;
   $("cover-model-setup").hidden=false;
   $("cover-model-setup").onclick=()=>location.assign("/__desktop/setup?add=sheet");
   $("model-setup-row").hidden=false;
   $("model-setup").onclick=()=>{
-    const family=$("launch-model").value;
-    if(family==="audiocpp") return location.assign("/__desktop/setup");
-    const choice=family==="ace-step-1.0" ? {add:"step10"} : family==="yue2" ? {add:"yue2"} : family==="ace-step-1.5" ? stepRecipe() : {add:"flash"};
-    location.assign("/__desktop/setup?"+new URLSearchParams(choice));
+    const choice=modelOf({model:$("launch-model").value}).setup($);
+    location.assign("/__desktop/setup"+(choice ? "?"+new URLSearchParams(choice) : ""));
   };
   api("/api/desktop").then((response)=>response.json()).then((desktop)=>{
     $("minimized-look").value=desktop.minimized;
@@ -4725,7 +3893,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
         const [,position,frontier]=audioView, {current,total}=active?.progress||{};
         return {
           song:active?.id, title:$("bar-title").textContent, cover:$("bar-cover-play").hidden?"":$("bar-cover").getAttribute("src"),
-          playing:player.requested, state:$("audio-state").textContent, beat:beat(player.spectrum()),
+          playing:player.requested, state:$("audio-state").textContent, line:player.requested?timedLyrics.words(position):"", beat:beat(player.spectrum()),
           position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
           sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
           ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,
@@ -4748,13 +3916,12 @@ $("settings-close").onclick=()=>$("settings-dialog").close();
 // In a browser the page asks once per service start and offers the release page. The desktop
 // client checks at its own start and installs from a native dialog: there "Check now" opens
 // /__desktop/update, which the client intercepts instead of loading.
-const DESKTOP_CLIENT=new URLSearchParams(location.search).get("client")==="desktop";
-$("setup-elsewhere").hidden=DESKTOP_CLIENT;
+$("setup-elsewhere").hidden=DESKTOP;
 const UPDATE_LATER_MS=24*3600*1000;
 function showUpdateStatus(state) {
   $("update-auto").checked=Boolean(state.auto);
   // Only the desktop client can install by itself; a browser is offered the release page.
-  $("update-download-row").hidden=!DESKTOP_CLIENT;
+  $("update-download-row").hidden=!DESKTOP;
   $("update-download").checked=Boolean(state.auto_download);
   const status=$("update-status");
   if (!state.checked) status.textContent="";
@@ -4764,7 +3931,7 @@ function showUpdateStatus(state) {
 }
 function offerUpdate(state, asked=false) {
   const notice=$("app-update");
-  if (DESKTOP_CLIENT || !state.available) { notice.hidden=true; return; }
+  if (DESKTOP || !state.available) { notice.hidden=true; return; }
   if (!asked && (state.latest===state.skipped || Date.now()-Number(stored("update-later")||0)<UPDATE_LATER_MS)) return;
   $("app-update-text").textContent=t("update.available",{version:state.latest,current:state.current});
   $("app-update-go").href=state.url;
@@ -4779,7 +3946,7 @@ $("app-update-go").addEventListener("click",()=>{ $("app-update").hidden=true; }
 service.then(()=>api("/api/update")).then((response)=>response.json()).then(async(state)=>{
   $("update-settings").hidden=false;
   showUpdateStatus(state);
-  if (!DESKTOP_CLIENT && state.auto && !state.checked) {
+  if (!DESKTOP && state.auto && !state.checked) {
     state=await (await api("/api/update",{check:true})).json();
     showUpdateStatus(state);
   }
@@ -4794,7 +3961,7 @@ $("update-download").onchange=async(event)=>{
   catch (failure) { event.target.checked=!event.target.checked; $("update-status").textContent=serverText(failure.message); }
 };
 $("update-check").onclick=async()=>{
-  if (DESKTOP_CLIENT) { location.assign("/__desktop/update"); return; }
+  if (DESKTOP) { location.assign("/__desktop/update"); return; }
   const button=$("update-check");
   button.disabled=true;
   $("update-status").textContent=t("settings.updates.checking");
@@ -4822,12 +3989,15 @@ service.then(()=>api("/api/settings")).then((response)=>response.json()).then((d
 async function loadLaunch() {
   const launch=await (await api("/api/launch")).json();
   showLaunch(launch);
-  if($("settings-dialog").open) await showAudioEngines(launch);
+  // Shown before the log and the launch were known.
+  if(lastInfo?.readiness==="failed"||lastInfo?.smaller) showModelReadiness(lastInfo);
+  renderRuntime();
+  if($("settings-dialog").open) await showAudioEngines();
 }
 service.then(loadLaunch).catch(()=>{});
 $("save-directories").onclick=async()=>{
   // The service takes any positive share and size; the fields hold them to what vLLM accepts.
-  if ($("launch-model").value==="flash" && launchMode()==="manual" && !$("launch-vllm").hidden) {
+  if (!modelOf({model:$("launch-model").value}).recipe && launchMode()==="manual" && !$("launch-vllm").hidden) {
     for (const field of [$("launch-gpu_memory_utilization"),$("launch-kv_cache_mib")]) if (!field.reportValidity()) return;
   }
   const launch=launchChoices();
@@ -4876,6 +4046,7 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
     const {caption,lyrics,seed}=$("form").elements;
     try {
       sessionStorage.setItem(draftKey+"-"+(draftTask||"music"),JSON.stringify({caption:caption.value,lyrics:lyrics.value,seed:seed.value}));
+      sessionStorage.setItem(loraKey,JSON.stringify(songWords?.triggers||[]));
     } catch { /* The restart still works without storage. */ }
     window.location.reload();
   },1500);
@@ -4883,9 +4054,9 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
 
 // Stopping the service from the page, for people who never open a terminal. The desktop
 // client has "Quit completely" in the General settings, in its menus and in the tray.
-if (new URLSearchParams(location.search).get("client")==="desktop") $("service-settings").hidden=true;
+if (DESKTOP) $("service-settings").hidden=true;
 $("stop-service").onclick=async()=>{
-  if (!confirm(t("settings.stop.confirm"))) return;
+  if (!await confirmed(t("settings.stop.confirm"))) return;
   $("stop-service").disabled=true;
   try {
     await api("/api/shutdown",{});
@@ -4903,25 +4074,18 @@ $("stop-service").onclick=async()=>{
 
 // Only one player sounds at a time.
 const beforeMainPlay=player.beforePlay;
-player.beforePlay=()=>{ beforeMainPlay?.(); visuals?.pause(); projects?.pause(); };
+player.beforePlay=()=>{ beforeMainPlay?.(); projects?.pause(); };
 // The stems of a song are worked on in the editor: in the project that has them, or in a new one.
 $("song-studio").onclick=()=>{ if(active) openStems(active); };
-// A song's music video is a project of the editor. The older page is still there at #video=.
+// A song's music video is a project of the editor.
 let afterProject=null;      // where the page goes when the project is left; null is the library
 async function openFilm(song,choice,after=null) {
   try {
     const {startFilm}=await import("/project.js"), editor=await editorPage();
+    const before=afterProject;
     afterProject=after;
-    await editor.open(startFilm(song,choice));
+    if(!await editor.open(startFilm(song,choice)) && editor.project) afterProject=before;
   } catch(e) { error(e.message); if(afterProject===after) { afterProject=null; after?.(); } }
-}
-let visuals;
-async function openVisuals(song) {
-  try {
-    const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:openPictures,onClose:()=>loadHistory()});
-    await visuals.open(song);
-  } catch(e) { error(e.message); }
 }
 $("song-visuals").onclick=()=>{ if(active) openFilm(active); };
 let visualsTab;
@@ -4933,8 +4097,8 @@ async function showVisualsTab() {
       upload:()=>$("upload-song").click(),
       songs:async()=>(await (await api("/api/sessions?offset=0&sort=newest&kind=music")).json()).sessions,
       drop:async({id})=>{ try { openVersion(await (await api(`/api/sessions/${id}`)).json()); } catch(e) { error(e.message); } },
-      ask:async(path,body)=>(await api(path,body)).json(),
-      library:new URLSearchParams(location.search).get("client")==="desktop"?"/__desktop/setup?task=clip":"",
+      ask:asked,
+      library:DESKTOP?"/__desktop/setup?task=clip":"",
       problem:error, settings:openProviders, video:openFilm, image:openPictures});
     visualsTab.offer();
   } catch(e) { error(e.message); }
@@ -4948,15 +4112,13 @@ async function editorPage() {
 async function openProject(id,song=null) {
   try {
     const {startProject}=await import("/project.js"), editor=await editorPage();
-    await editor.open(id||startProject(song));
-    if(id && song) await editor.addSong(song);
+    if(await editor.open(id||startProject(song)) && id && song) await editor.addSong(song);
   } catch(e) { error(e.message); }
 }
 async function openStems(song) {
   try {
     const {startStems}=await import("/project.js"), editor=await editorPage();
-    await editor.open(startStems(song));
-    editor.showStems(song.id);
+    if(await editor.open(startStems(song))) editor.showStems(song.id);
   } catch(e) { error(e.message); }
 }
 async function chooseProject(song=null) {
@@ -4985,7 +4147,7 @@ async function openStudioFromAddress() {
   try {
     const song=await response.json();
     if(page==="studio") await openStems(song);
-    else if(!visuals?.shows(id)) await openVisuals(song);
+    else await openFilm(song);
   } catch(e) { error(e.message); }
 }
 window.addEventListener("hashchange",openStudioFromAddress);

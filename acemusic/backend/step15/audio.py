@@ -7,6 +7,7 @@ import math
 from contextlib import contextmanager
 from pathlib import Path
 
+from ...host.accelerator import empty_cache
 from ...timeline import SAMPLE_RATE, SAMPLES_PER_FRAME
 from ..fp16 import fit, number_format
 from ..song_checkpoint import GIB, weight_bytes
@@ -299,12 +300,7 @@ def release_diffusion(pipe):
         if hasattr(pipe, name):
             setattr(pipe, name, None)
     gc.collect()
-    import torch
-
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
-        torch.mps.empty_cache()
+    empty_cache()
 
 
 def decode_latents(vae, latent, cancelled=None, *, tile=VAE_DECODE_TILE, halo=VAE_DECODE_HALO):

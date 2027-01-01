@@ -32,6 +32,7 @@ Commands:
   list        List the song library
   show        Show song details, lyrics and score
   score       Read, transcribe or export a song's score
+  lyrics      Time a song's lyrics to its singing, as an LRC file
   separate    Split a library song into stems with an audio.cpp separation model
   picture     Draw artwork or video clips for a library song with an image or video model on this computer
   video       Make a music video of a library song, drawn from its sound
@@ -510,6 +511,28 @@ Options:
   -o, --output <output>  Score file; '-' writes the score to stdout
       --format <format>  Score format; defaults to output extension, otherwise abc [possible values: abc, midi, musicxml]
   -h, --help             Print help
+```
+
+## lyrics
+
+```text
+Time a song's lyrics to its singing, as an LRC file
+
+Usage: acemusic lyrics [OPTIONS] <song>
+
+Arguments:
+  <song>  Song ID, unique ID prefix or exact title
+
+Options:
+      --json                 Print one JSON result
+  -q, --quiet                Suppress progress on stderr
+  -o, --output <output>      LRC file; printed when left out
+      --model <model>        Installed lyrics transcription model ID
+      --language <language>  English name of the sung language, such as Japanese; recognized when left out
+      --again                Listen to the song again
+  -h, --help                 Print help
+
+A lyrics transcription model such as qwen3-asr listens to the song once, to its voice alone when it has stems. The times follow the song's own lyrics; lines nobody sang are left out.
 ```
 
 ## separate

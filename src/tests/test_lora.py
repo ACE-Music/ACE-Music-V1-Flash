@@ -117,6 +117,111 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires yue2"):
             lora.configure(self.write_dit(base_model="m-a-p/YuE2-3B"), 1, lora.FLASH_DIT)
 
+    def header(self, *modules, sides=("lora_A.weight", "lora_B.weight"), a=(8, 3), b=(4, 8), **metadata):
+        """The header of a file that was not downloaded, as the service reads it from the hub."""
+        found = {f"{m}.{side}": dict(dtype="F32", shape=list(shape), data_offsets=[0, 1]) for m in modules for side, shape in zip(sides, (a, b))}
+        return dict(found, **({"__metadata__": metadata} if metadata else {}))
+
+    def test_a_header_tells_the_place_of_a_flash_adapter(self):
+        def place(header, **options):
+            return lora.examine(header, {}, "flash", **options)
+
+        # Both models of Flash have layers of the same names and shapes.
+        self.assertEqual(place(self.header("base_model.model.model.layers.0.linear_attn.in_proj_a")), "lora")
+        self.assertEqual(place(self.header("base_model.model.model.language_model.layers.0.mlp.up_proj")), "lora")
+        slashes = {f"8/mlp.down_proj/{side}": dict(dtype="BF16", shape=shape) for side, shape in (("A", [8, 3]), ("B", [4, 8]))}
+        self.assertEqual(place(slashes), "lora")
+        self.assertEqual(place(self.header("model.transformer.layers.0.mlp.up_proj")), "dit_lora")
+        self.assertEqual(place(self.header("diffusion_model.layers.0.mlp.up_proj")), "dit_lora")
+        self.assertEqual(place(self.header("layers.0.mlp.up_proj", target="dit")), "dit_lora")
+        down = ("lora_down.weight", "lora_up.weight")
+        self.assertEqual(place(self.header("diffusion_model.layers.0.mlp.up_proj", sides=down)), "dit_lora")
+        with self.assertRaisesRegex(ValueError, "C\\+\\+"):
+            place(self.header("model.transformer.layers.0.mlp.up_proj"), takes_dit=False)
+        with self.assertRaisesRegex(ValueError, "requires yue2"):
+            place(self.header("model.layers.0.mlp.up_proj", base_model="m-a-p/YuE2-3B"))
+
+    def test_a_header_is_compared_with_the_weights_of_the_model(self):
+        name = "layers.0.cross_attn.k_proj"
+        weights = {"layers.0.cross_attn.to_k.weight": (4, 3), "proj_in_conv.weight": (4, 3, 2)}
+        for prefix in ("", "base_model.model.", "base_model.model.decoder."):
+            header = self.header(prefix + name)
+            self.assertEqual(lora.examine(header, {}, "ace-step-1.5", "xl-sft", weights=weights), "lora")
+        with self.assertRaisesRegex(ValueError, "needs"):
+            lora.examine(self.header(name, a=(8, 2)), {}, "ace-step-1.5", "xl-sft", weights=weights)
+        with self.assertRaisesRegex(ValueError, "no LoRA target"):
+            lora.examine(self.header("layers.24.cross_attn.k_proj"), {}, "ace-step-1.5", weights=weights)
+        with self.assertRaisesRegex(ValueError, "no LoRA target"):
+            lora.examine(self.header("model.layers.0.mlp.gate_up_proj"), {}, "yue2", weights={"model.layers.0.mlp.up_proj.weight": (4, 3)})
+
+    def test_down_up_pairs_with_an_alpha_load_for_every_model(self):
+        """As kohya's and ComfyUI's tools write them, here with the names of LoRAs people published."""
+        for model, module, target in (
+            ("ace-step-1.5", "base_model.model.layers.0.cross_attn.k_proj", "decoder.layers.0.cross_attn.k_proj.weight"),
+            ("ace-step-1.0", "transformer_blocks.0.attn.to_q", "transformer_blocks.0.attn.to_q.weight"),
+            ("yue2", "model.layers.0.mlp.down_proj", "model.layers.0.mlp.down_proj.weight"),
+        ):
+            with self.subTest(model):
+                lora.configure(self.write_dit(4, module), 0.5, model)
+                pair = lora.read(model, "np")[target]
+                self.assertEqual(pair.factor, 1)
+                np.testing.assert_array_equal(pair.a, self.a)
+
+    def test_a_dit_file_of_comfyui_is_not_loaded_into_the_language_model(self):
+        with self.assertRaisesRegex(ValueError, "--dit-lora"):
+            lora.configure(self.write_dit(4), 1, "flash")
+            lora.read("flash", "np")
+        self.assertEqual(lora.examine(self.header("diffusion_model.layers.0.mlp.up_proj"), {}, "flash"), "dit_lora")
+
+    def test_an_adapter_that_was_wrapped_more_than_once_loads(self):
+        wrapped = "base_model.model." * 3 + "layers.0.cross_attn.k_proj"
+        weights = {"layers.0.cross_attn.to_k.weight": (4, 3)}
+        self.assertEqual(lora.examine(self.header(wrapped), {}, "ace-step-1.5", weights=weights), "lora")
+
+    def test_a_header_of_another_kind_is_refused(self):
+        module = "base_model.model.layers.0.cross_attn.k_proj"
+        good = self.header(module)
+        for sides in (("lora_magnitude_vector", "lora_A.weight"), ("lokr_w1", "lokr_w2"), ("hada_w1_a", "hada_w1_b")):
+            with self.subTest(sides), self.assertRaisesRegex(ValueError, "Unsupported"):
+                lora.examine(self.header(module, sides=sides), {}, "ace-step-1.5")
+        with self.assertRaisesRegex(ValueError, "standard linear"):
+            lora.examine(good, {"use_dora": True}, "ace-step-1.5")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            lora.examine({k: v for k, v in good.items() if "lora_A" in k}, {}, "ace-step-1.5")
+        with self.assertRaisesRegex(ValueError, "turbo"):
+            lora.examine(good, {"base_model_name_or_path": "acestep-v15-xl-sft"}, "ace-step-1.5", "turbo")
+        with self.assertRaisesRegex(ValueError, "Empty"):
+            lora.examine({"__metadata__": {"format": "pt"}}, {}, "yue2")
+
+    def test_the_weights_are_read_from_the_files_of_the_model(self):
+        for folder, name in (
+            ("yue2", "model.layers.0.mlp.up_proj.weight"),
+            ("step10/ace_step_transformer", "transformer_blocks.0.attn.to_q.weight"),
+            ("step15/acestep-v15-turbo", "decoder.layers.0.cross_attn.k_proj.weight"),
+            ("step15/acestep-v15-xl-sft-diffusers/transformer", "layers.0.cross_attn.to_k.weight"),
+        ):
+            (self.root / folder).mkdir(parents=True)
+            extra = {"encoder.proj.weight": self.a} if folder.endswith("turbo") else {}
+            save_file({name: self.a, **extra}, str(self.root / folder / "model.safetensors"))
+        attention = {"layers.0.cross_attn.to_k.weight": (2, 3)}
+        self.assertEqual(lora.weights("yue2", self.root), {"model.layers.0.mlp.up_proj.weight": (2, 3)})
+        self.assertEqual(lora.weights("ace-step-1.0", self.root), {"transformer_blocks.0.attn.to_q.weight": (2, 3)})
+        self.assertEqual(lora.weights("ace-step-1.5", self.root, "turbo"), attention)
+        self.assertEqual(lora.weights("ace-step-1.5", self.root, "xl-sft"), attention)
+        # The C++ files of Flash have no such header.
+        self.assertIsNone(lora.weights("flash", self.root))
+        (self.root / "dit").mkdir()
+        layers = {"model.transformer.layers.0.mlp.up_proj.weight": self.a, "flow_head.weight": self.b}
+        save_file(layers, str(self.root / "dit/weights.safetensors"))
+        found = lora.weights("flash", self.root)
+        self.assertEqual(found, {"layers.0.mlp.up_proj.weight": (2, 3)})
+        for prefix, slot in (("", "lora"), ("model.transformer.", "dit_lora")):
+            header = self.header(prefix + "layers.0.mlp.up_proj", b=(2, 8))
+            self.assertEqual(lora.examine(header, {}, "flash", weights=found), slot)
+        # One of YuE2, which has the same layers and more of them.
+        with self.assertRaisesRegex(ValueError, "no LoRA target"):
+            lora.examine(self.header("layers.27.mlp.up_proj"), {}, "flash", weights=found)
+
     @unittest.skipUnless(TORCH, "optional torch runtime")
     def test_flash_dit_merge(self):
         import torch

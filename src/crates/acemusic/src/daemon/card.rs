@@ -2,8 +2,8 @@
 //! language models that write words, which can also do that on the processor.
 use super::{App, pictures::Hold};
 use acemusic::{
-    addons::API_MODEL,
     language::{self, Model},
+    music,
 };
 use std::{
     sync::{
@@ -92,7 +92,7 @@ impl App {
 
     /// Whether songs are made elsewhere, so that they need nothing of this computer.
     pub(super) fn songs_online(&self) -> bool {
-        self.launch["model"] == API_MODEL
+        music::of(&self.launch).online()
     }
 
     /// Whether the card belongs to something that takes more of its memory as it goes, so that a
@@ -112,10 +112,9 @@ impl App {
 /// of its own by the end of its warm-up; models that take turns on the card come and go.
 fn leaves_room(launch: &serde_json::Value) -> bool {
     let applied = &launch["applied"];
-    launch["model"] == API_MODEL
-        || (launch["model"].as_str().unwrap_or("flash") == "flash"
-            && applied["staged"] == false
-            && applied["low_vram"] != true)
+    let model = music::of(launch);
+    model.online()
+        || (model.holds_memory && applied["staged"] == false && applied["low_vram"] != true)
 }
 
 #[cfg(test)]
@@ -145,7 +144,7 @@ mod tests {
                 json!({"model": "ace-step-1.5", "applied": {"staged": false}}),
                 false,
             ),
-            (json!({"model": API_MODEL, "applied": {}}), true),
+            (json!({"model": "acemusic-api", "applied": {}}), true),
         ] {
             assert_eq!(leaves_room(&launch), room, "{launch}");
         }

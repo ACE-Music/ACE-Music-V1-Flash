@@ -5,15 +5,17 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { Node, parse } = require('./markup.cjs');
+const models = require('./models.cjs');
+const { plain } = require('./modules.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
-const optionTable = import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../../web/song-options.js')).toString('base64'));
-const settings = source.slice(source.indexOf('const LAUNCH_SWITCHES='), source.indexOf('function runtimeFacts()'));
+const settings = plain('launch-settings.js');
 
 function context() {
   const fields = new Map();
   return vm.createContext({
+    ...models,
     document: {
       querySelector: () => ({ value: 'manual' }),
       querySelectorAll: () => [],
@@ -47,7 +49,8 @@ test('manual edits preserve hidden choices without saving environment overrides'
 
 test('CLI vLLM budgets take precedence and warn only when the value changed', () => {
   const page = context();
-  vm.runInContext(settings, page);
+  page.LAUNCH_SWITCHES = [];
+  vm.runInContext(plain('runtime-facts.js'), page);
   const launch = {
     saved: { mode: 'manual', gpu_memory_utilization: 0.5, kv_cache_memory_bytes: 2 ** 30 },
     applied: {},
@@ -63,7 +66,7 @@ test('CLI vLLM budgets take precedence and warn only when the value changed', ()
 test('ACE-Step has one selector and keeps both Flash tuning and CLI overrides', () => {
   const page = context();
   page.launch = {saved:{mode:'manual',precision:'int8',loop_depth:2}};
-  page.DESKTOP_CLIENT = false;
+  page.DESKTOP = false;
   page.t = (key)=>key;
   page.$('directories-note').dataset = {};
   page.$('launch-step').querySelectorAll = () => [];
@@ -132,7 +135,7 @@ test('the composer identifies the running model independently of pending setting
   page.t = key => key;
   page.api = async () => ({ json: () => ({ model_source:'cli' }) });
   const model = source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel='));
-  vm.runInContext(model, page);
+  vm.runInContext(plain('runtime-facts.js') + model, page);
   page.showRunningModel({readiness:'warming'});
   assert.equal(button.hidden, true);
   page.showRunningModel({readiness:'ready', lm_backend:'mlx', audio_backend:'mlx', flash_precision:'4-bit'});
@@ -169,7 +172,7 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   const requests = [];
   let restarts = 0;
   Object.assign(page, {
-    lastInfo: {model: 'yue2'}, t: key => key, serverText: String,
+    lastInfo: {model: 'yue2'}, t: key => key, serverText: String, LoraSearch: class { start() {} },
     reloadAfterRestart() { restarts++; },
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
@@ -180,8 +183,9 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   });
   page.$('lora-dialog').showModal = () => {};
   page.$('lora-path').focus = () => {};
-  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  vm.runInContext(plain('lora-window.js') + source.match(/^setupLora\(.*$/m)[0], page);
   await page.$('lora-open').onclick();
+  assert.equal(page.$('lora-find').hidden, false);
   const link = new URL(page.$('lora-community').href);
   assert.equal(link.searchParams.get('search'), 'YuE2 LoRA');
   assert.equal(page.$('lora-path').value, saved.lora);
@@ -208,7 +212,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   let saved = {};
   const requests = [];
   Object.assign(page, {
-    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {},
+    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {}, LoraSearch: class { start() {} },
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
       if (data) requests.push({...data.launch});
@@ -217,7 +221,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   });
   page.$('lora-dialog').showModal = () => {};
   page.$('lora-path').focus = () => {};
-  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  vm.runInContext(plain('lora-window.js') + source.match(/^setupLora\(.*$/m)[0], page);
   await page.$('lora-open').onclick();
   assert.equal(page.$('dit-lora').hidden, false);
   assert.equal(page.$('lora-path').required, false);
@@ -242,7 +246,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
 
 test('models that did not start say why and what is done about it', () => {
   const page = vm.createContext({
-    serviceLog: '/log', t: (key, values) => [key, ...Object.values(values || {})].join(' '),
+    launchPlan: { log: '/log' }, t: (key, values) => [key, ...Object.values(values || {})].join(' '),
   });
   vm.runInContext(source.slice(source.indexOf('function readinessNote('), source.indexOf('function showModelReadiness(')), page);
   const note = (info) => page.readinessNote(info).split('\n');
@@ -262,7 +266,7 @@ test('models that did not start say why and what is done about it', () => {
 async function form() {
   const root = parse(html.slice(html.indexOf('<form id="form"'), html.indexOf('</form>') + 7)), entries = new Map();
   const page = vm.createContext({
-    ...await optionTable, console, entries,
+    ...models, console, entries,
     $: (id) => { const node = root.querySelectorAll('[id]').find((one) => one.id === id); if (!node) root.append(Object.assign(new Node('div', { id }))); return node || root.children.at(-1); },
     document: {
       querySelectorAll: (selector) => root.querySelectorAll(selector),
@@ -286,11 +290,10 @@ async function form() {
 }
 
 test('every option of a model has its row in the settings, and every row a model', async () => {
-  const { modelOptions } = await optionTable;
+  const { modelOptions } = models;
   const rows = [...html.matchAll(/data-has="(\w+)"/g)].map((match) => match[1]);
   assert.equal(new Set(rows).size, rows.length);
-  const models = ['flash', 'ace-step-1.5', 'ace-step-1.0', 'yue2', 'acemusic-api', 'audiocpp'];
-  const known = new Set(models.flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
+  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
   assert.deepEqual([...known].sort(), rows.sort());
   // A model the page does not know yet is offered nothing rather than the choices of another.
   assert.deepEqual(modelOptions({ model: 'next' }), {});
@@ -298,8 +301,39 @@ test('every option of a model has its row in the settings, and every row a model
   assert.deepEqual(modelOptions(), modelOptions({ model: 'flash' }));
 });
 
+test('every music model has an entry in the table, and one of a newer program is not taken for another', () => {
+  const { MODELS, modelName, modelOf, modelOptions, kindOf } = models, t = (key) => key;
+  const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../reference/requests.json'), 'utf8'));
+  const known = Object.entries(recorded).filter(([, one]) => one.info);
+  assert.deepEqual(new Set(known.map(([name]) => name.split(' ')[0])), new Set(Object.keys(MODELS)));
+  for (const [id, entry] of Object.entries(MODELS)) {
+    assert.equal(modelOf({ model: id }), entry);
+    for (const part of ['name', 'installed', 'cover', 'setup']) assert.equal(typeof entry[part], 'function', `${id} ${part}`);
+    // Its part of the settings is there, with the command that installs it, and so is what the form calls its options.
+    for (const at of [entry.panel, entry.install?.line].filter(Boolean)) assert.ok(html.includes(`id="${at}"`), at);
+    for (const key of entry.apart || []) assert.ok(html.includes(`name="${key}"`), key);
+    // Only Flash can go on with a part of a song, and only it has settings for the hardware.
+    assert.deepEqual([Boolean(entry.whole), Boolean(entry.recipe)], [id !== 'flash', id !== 'flash'], id);
+  }
+  for (const [name, { info }] of known) {
+    const { label, title, full, short, path: way } = modelName(info, t);
+    assert.ok(label && title.startsWith(label) && full.startsWith(title) && title.startsWith(short) && way, name);
+  }
+  // What a cover lasts is what music.rs allows for the same score.
+  const lengths = (model, ...seconds) => seconds.map((one) => modelOf({ model }).cover({}).length(one));
+  assert.deepEqual(lengths('flash', 42.374, 700), [42.37, 700]);
+  assert.deepEqual(lengths('yue2', 0.2, 42.37, 700), [1, 43, 360]);
+  assert.deepEqual(lengths('acemusic-api', 12, 42.37, 700), [30, 43, 360]);
+  // Flash goes without a name. A name that is not known is nobody's, also where it is a word of JavaScript.
+  for (const info of [undefined, null, {}, { model: '' }]) assert.equal(modelOf(info), MODELS.flash);
+  for (const model of ['next', 'constructor', ['flash']]) {
+    assert.deepEqual([modelName({ model }, t), modelOptions({ model }), kindOf({ model }, {})], [null, {}, 'music']);
+    assert.ok(!modelOf({ model }).inputs && !modelOf({ model }).remix);
+  }
+});
+
 test('what the program of a model cannot do is not offered', async () => {
-  const { modelOptions } = await optionTable;
+  const { modelOptions } = models;
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'mlx' }), true);
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'pytorch' }), false);
   assert.equal('hissyfilter' in modelOptions({ model: 'flash' }), false);
@@ -358,13 +392,14 @@ test('each model shows its own options, with its own limits', async () => {
 test('ACE-Step 1.5 playback starts at the end of the first packet without a Flash decoder event', async () => {
   const player = fs.readFileSync(path.resolve(__dirname, '../../web/player.js'), 'utf8');
   const { startsPlayback } = await import('data:text/javascript;base64,' + Buffer.from(player).toString('base64'));
-  assert.equal(startsPlayback({}, false, false, 'ace-step-1.5'), false);
-  assert.equal(startsPlayback({}, false, true, 'ace-step-1.5'), true);
-  assert.equal(startsPlayback({}, false, true, 'acemusic-api'), true);
+  const starts = (event, decoded, last, model) => startsPlayback(event, decoded, last, models.modelOf({ model }).packets);
+  assert.equal(starts({}, false, false, 'ace-step-1.5'), false);
+  assert.equal(starts({}, false, true, 'ace-step-1.5'), true);
+  assert.equal(starts({}, false, true, 'acemusic-api'), true);
   for (const model of ['flash', undefined]) {
-    assert.equal(startsPlayback({}, false, true, model), false);
-    assert.equal(startsPlayback({}, true, true, model), true);
-    assert.equal(startsPlayback({retained:true}, false, false, model), true);
+    assert.equal(starts({}, false, true, model), false);
+    assert.equal(starts({}, true, true, model), true);
+    assert.equal(starts({retained:true}, false, false, model), true);
   }
 });
 
@@ -437,7 +472,7 @@ test('quick switching shows installed recipes and waits for explicit confirmatio
   assert.equal(page.installedChoices(found,{model_source:'cli'}).length,0);
   const choices = page.installedChoices(found,launch);
   assert.deepEqual(Array.from(choices,c=>c.model),['flash','yue2','ace-step-1.5','ace-step-1.5']);
-  assert.equal(page.switchLabel(choices[3]),'ACE-Step 1.5 · Turbo · 0.6B LM · ScragVAE');
+  assert.equal(page.generationModel(choices[3]).full,'ACE-Step 1.5 · Turbo · 0.6B LM · ScragVAE');
   const dialog = page.$('switch-dialog');
   dialog.showModal = () => { opened=true; };
   dialog.close = () => { opened=false; };
@@ -466,9 +501,6 @@ test('YuE2 uses the same segmented radio controls as Flash and sends the backend
 });
 
 test('audio.cpp respects the pin, saved build, compiled families and CLI ownership', () => {
-  const page = context();
-  const controls = source.slice(source.indexOf('function installedChoices('), source.indexOf('function switchLabel('));
-  vm.runInContext(controls, page);
   const found = {
     flash:true, step15:[],
     audiocpp:{
@@ -477,7 +509,7 @@ test('audio.cpp respects the pin, saved build, compiled families and CLI ownersh
       supported:{stable:['pop','voice'], other:['rain']},
     },
   };
-  const choices = launch => Array.from(page.installedChoices(found,launch), c=>c.audiocpp||c.model);
+  const choices = launch => models.installedChoices(found,launch).map(c=>c.audiocpp||c.model);
   assert.deepEqual(choices({}), ['flash','pop','voice']);
   assert.deepEqual(choices({saved:{audiocpp_version:'other'}}), ['flash','rain']);
   assert.deepEqual(choices({model_source:'cli'}), []);
@@ -497,7 +529,7 @@ test('task previews only offer matching models and do not restart the service', 
     },
   };
   Object.assign(page, {
-    DESKTOP_CLIENT: true, t: key => key, serverText: String,
+    DESKTOP: true, t: key => key, serverText: String,
     async api(path, data) {
       calls.push([path, data]);
       return {json: () => path === '/api/launch' ? {model: 'flash'} : inventory};
@@ -523,7 +555,7 @@ test('task previews only offer matching models and do not restart the service', 
   // With no model installed, the desktop offers Setup and a browser says where Setup is.
   inventory.audiocpp.models = {};
   for (const desktop of [true, false]) {
-    page.DESKTOP_CLIENT = desktop;
+    page.DESKTOP = desktop;
     await page.openTaskModels('tts', true);
     assert.equal(page.$('switch-status').textContent, 'create.missing');
     assert.equal(page.$('add-task-model').hidden, !desktop);
@@ -570,6 +602,45 @@ test('speech and effects use the model fields and keep their drafts apart', asyn
   // A model of songs leaves none of these rows behind.
   page.load({ model: 'flash' });
   assert.equal(page.audioFields().length, 0);
+});
+
+test('a tone made of words of the model is chosen, and any other is typed', async () => {
+  // Issue 378: OmniVoice takes some words alone, and the page took any text for them.
+  const page = await form(), tone = () => [...page.audioFields()].filter((one) => one.dataset.option === 'instruct');
+  const words = { voice: ['female', 'male'], age: ['child', 'elderly'], delivery: ['whisper'], accent: ['british accent', 'korean accent', '四川话'] };
+  const model = (version, instruct) => ({ model: 'audiocpp', audiocpp: 'omni', audiocpp_version: version, audio_kind: 'tts', audiocpp_fields: { instruct: { type: 'string', max_length: 512, ...instruct } } });
+  page.load(model(1, { words }));
+  assert.deepEqual(tone().map((one) => one.closest('label').querySelector('span').textContent), ['task.voice', 'task.age', 'create.tone', 'task.accent']);
+  assert.deepEqual(tone()[0].children.map((one) => [one.value, one.textContent]), [['', 'compose.auto'], ['female', 'spin.voice.female'], ['male', 'spin.voice.male']]);
+  assert.deepEqual(tone()[3].children.slice(1).map((one) => one.textContent), ['British English', 'Korean', '四川话']);
+  assert.deepEqual({ ...page.audioTaskOptions() }, {});
+  tone()[0].value = 'female'; tone()[2].value = 'whisper';
+  assert.deepEqual({ ...page.audioTaskOptions() }, { instruct: 'female, whisper' });
+  // The rows are drawn anew, and the choice stays.
+  page.load(model(2, { words }));
+  assert.deepEqual(tone().map((one) => one.value), ['female', '', 'whisper', '']);
+  page.load(model(3));
+  assert.deepEqual(tone().map((one) => one.type), ['text']);
+});
+
+test('a model that needs too much memory is told with the smaller ones there are', async () => {
+  const begin = source.indexOf('function problem('), code = source.slice(begin, source.indexOf('// Progress and results', begin));
+  const box = { textContent: '' }, gb = (n) => n * 1e9, one = (id, size, more) => ({ id, name: id.toUpperCase(), kind: 'speech', family: id, size: gb(size), reason: null, recommended: false, ...more });
+  const page = vm.createContext({
+    lastInfo: { audiocpp: 'big' }, $: () => box, serverText: (text) => text, size: (bytes) => `${bytes / 1e9} GB`, showProblem: (text) => { box.textContent = text; }, t: (key, { models }) => `${key} ${models}`,
+    api: async () => ({ json: async () => ({ models: [one('danish', 0.2), one('big', 4), one('same', 3.9, { family: 'big' }), one('song', 1, { kind: 'music', recommended: true }),
+      one('broken', 1, { family: 'big', reason: 'no engine' }), one('usual', 0.5, { recommended: true }), one('q4', 1, { family: 'big' }), one('q8', 2, { family: 'big' }),
+      one('large', 8, { recommended: true }), { id: 'flash', kind: 'speech', family: '', size: null }] }) }),
+  });
+  vm.runInContext(code + '\nglobalThis.room = NO_ROOM;', page);
+  page.problem(page.room);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(box.textContent, page.room + '\nmodel.smaller.names Q8 (2 GB), Q4 (1 GB), USUAL (0.5 GB)');
+  page.problem('CUDA error');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(box.textContent, 'CUDA error');
+  const table = fs.readFileSync(path.join(__dirname, '../../../acemusic/backend/audiocpp.py'), 'utf8');
+  assert.ok(table.includes(`NO_ROOM = ${JSON.stringify(page.room)}`), 'the page knows the sentence of the engine');
 });
 
 test('a draft typed while its model loads is shown, one that is only kept is not', () => {
@@ -635,15 +706,12 @@ test('what differs from the start is named on the line of the settings, and goes
 test('a restored model reports the failed switch and the available service log', () => {
   const page = context();
   const notices = [];
-  vm.runInContext(settings, page);
   Object.assign(page, {
-    error: text => notices.push(text),
+    api() {}, error: text => notices.push(text),
     t: (key, values) => values ? values.path : key,
-    showGenerationModel() {},
-    showServiceLog() {},
-    renderRuntime() {},
-    lastInfo: null,
   });
+  vm.runInContext(settings + source.match(/^setupLaunch\(.*$/m)[0], page);
+  page.showGenerationModel = () => {};
   vm.runInContext('showLaunch({model_restored:true, log:"/tmp/service.log"})', page);
   vm.runInContext('showLaunch({model_restored:true})', page);
   vm.runInContext('showLaunch({})', page);

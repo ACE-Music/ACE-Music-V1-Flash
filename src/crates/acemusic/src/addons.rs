@@ -2,6 +2,7 @@
 //! The frozen inventory also pins the Python code run by the audio and transcription workers.
 use crate::{
     fetch::{self, Hub, Progress, RemoteFile, Source},
+    music::{self, Music},
     runtime::{self, Profile},
 };
 use anyhow::{Context, Result, bail};
@@ -103,6 +104,11 @@ impl Step15 {
             .map(Some)
     }
 
+    /// As the settings have it. One is loaded at a time.
+    pub fn launch(self) -> serde_json::Value {
+        serde_json::json!({"model": STEP_MODEL, "step_lm": self.lm, "step_dit": self.dits()[0], "step_vae": self.vae})
+    }
+
     pub fn dits(self) -> Vec<&'static str> {
         STEP_DITS
             .into_iter()
@@ -181,6 +187,17 @@ impl Addons {
         self.step10 || self.yue2 || self.sheetsage2 || self.audio_encoder || self.step.is_some()
     }
 
+    /// The music model that these parts are of.
+    pub fn music(self) -> Option<&'static Music> {
+        [
+            (self.step.is_some(), &music::STEP15),
+            (self.step10, &music::STEP10),
+            (self.yue2, &music::YUE2),
+        ]
+        .into_iter()
+        .find_map(|(selected, model)| selected.then_some(model))
+    }
+
     /// The folders as people read them. The BF16 language model's component is the models
     /// folder itself, because its files carry their `lm/` in the repository.
     pub fn folders(self) -> Vec<&'static str> {
@@ -228,19 +245,24 @@ impl Addons {
         (self.bytes(), remaining)
     }
 
-    /// On Apple silicon all three music models share Flash's environment.
-    /// Service start prepares it once, before the engine's strict preflight.
-    /// SheetSage still needs its own interpreter, even on Apple silicon.
+    /// The start of the service prepares the environment of the music models, before the
+    /// engine's strict preflight. SheetSage needs an interpreter of its own.
     pub fn needs_install(self, root: &Path) -> bool {
         if !self.files_present(root) || (self.sheetsage2 && !sheet_ready(root)) {
             return true;
         }
-        if Profile::shared_mlx() {
-            return false;
-        }
-        self.step10 && !Profile::Step10.available()
-            || self.yue2 && !Profile::Yue2.available()
-            || self.step.is_some() && !Profile::Step15.available()
+        !self.profiles().all(Profile::start_prepares)
+    }
+
+    /// The environments of what was selected.
+    fn profiles(self) -> impl Iterator<Item = Profile> {
+        [
+            (self.yue2, Profile::Yue2),
+            (self.step10, Profile::Step10),
+            (self.step.is_some(), Profile::Step15),
+        ]
+        .into_iter()
+        .filter_map(|(selected, profile)| selected.then_some(profile))
     }
 
     pub fn download(
@@ -288,22 +310,18 @@ impl Addons {
             return Err(fetch::Cancelled.into());
         }
         let mut prepared = Vec::new();
-        for (selected, profile) in [
-            (self.yue2, Profile::Yue2),
-            (self.step10, Profile::Step10),
-            (self.step.is_some(), Profile::Step15),
-        ] {
-            if !selected || cancel.load(Ordering::Relaxed) {
-                continue;
+        for profile in self.profiles() {
+            if cancel.load(Ordering::Relaxed) {
+                break;
             }
             let profile = profile.preferred();
             if !prepared.contains(&profile) {
-                profile.prepare(&mut log)?;
+                profile.prepare_until(cancel, &mut log)?;
                 prepared.push(profile);
             }
         }
         if self.sheetsage2 && !cancel.load(Ordering::Relaxed) {
-            install_sheetsage2(root, &mut log)?;
+            install_sheetsage2(root, cancel, &mut log)?;
         }
         if cancel.load(Ordering::Relaxed) {
             return Err(fetch::Cancelled.into());
@@ -316,14 +334,20 @@ impl Addons {
     }
 }
 
+/// Whether the parts are there, and an environment for them.
+fn prepared(parts: Addons, root: &Path) -> bool {
+    parts.files_present(root)
+        && parts
+            .profiles()
+            .all(|profile| profile.preferred().available() || profile.available())
+}
+
 pub fn check_step10(root: &Path) -> Result<()> {
-    let selection = Addons {
+    let parts = Addons {
         step10: true,
         ..Default::default()
     };
-    if !selection.files_present(root)
-        || !(Profile::Step10.preferred().available() || Profile::Step10.available())
-    {
+    if !prepared(parts, root) {
         bail!(
             "Prepare ACE-Step 1.0 with acemusic setup --model {STEP10_MODEL} --models \"{}\"",
             root.display()
@@ -334,13 +358,11 @@ pub fn check_step10(root: &Path) -> Result<()> {
 
 /// Fast preflight for Settings. Setup does the full hash verification.
 pub fn check_yue2(models: &Path) -> Result<()> {
-    let yue = Addons {
+    let parts = Addons {
         yue2: true,
         ..Default::default()
     };
-    if !yue.files_present(models)
-        || !(Profile::Yue2.preferred().available() || Profile::Yue2.available())
-    {
+    if !prepared(parts, models) {
         bail!(
             "Install YuE2 first with acemusic setup --model yue2 --models \"{}\"",
             models.display()
@@ -360,7 +382,11 @@ pub fn sheet_ready(models: &Path) -> bool {
         && sheet.files_present(models)
 }
 
-fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<()> {
+fn install_sheetsage2(
+    models: &Path,
+    cancel: &AtomicBool,
+    progress: &mut impl FnMut(&str),
+) -> Result<()> {
     let root = models.join("sheetsage2");
     fs::create_dir_all(&root)?;
     let lock = fs::OpenOptions::new()
@@ -382,7 +408,7 @@ fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<
         return Ok(());
     }
     let runtime_root = runtime::root();
-    let uv = runtime::find_uv(&runtime_root, progress)?;
+    let uv = runtime::find_uv(&runtime_root, cancel, progress)?;
     if !python.is_file() {
         let mut create = Command::new(&uv);
         runtime::isolate(&mut create);
@@ -396,7 +422,7 @@ fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<
         }
         create.arg(&venv);
         runtime::python_mirror(&mut create, 0);
-        runtime::run(&mut create, progress)?;
+        runtime::run_until(&mut create, cancel, progress)?;
     }
     let mut pip = Command::new(&uv);
     runtime::isolate(&mut pip);
@@ -413,7 +439,7 @@ fn install_sheetsage2(models: &Path, progress: &mut impl FnMut(&str)) -> Result<
         pip.args(["--torch-backend", "auto"]);
     }
     runtime::package_mirror(&mut pip);
-    runtime::run(&mut pip, progress)?;
+    runtime::run_until(&mut pip, cancel, progress)?;
     probe(progress)?;
     fs::write(marker, "ready")?;
     Ok(())
@@ -515,7 +541,7 @@ mod tests {
         assert!(scan.weights.step10 && scan.weights.yue2 && scan.weights.sheetsage2);
         assert_eq!(scan.weights.step15, vec![("4B", "xl-sft", "official")]);
         assert!(!scan.sheetsage2);
-        if Profile::shared_mlx() {
+        if Profile::Step15.start_prepares() {
             let music = Addons {
                 step10: true,
                 yue2: true,

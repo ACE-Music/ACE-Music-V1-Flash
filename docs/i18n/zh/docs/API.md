@@ -446,6 +446,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | 下载模型或引擎版本、停止下载、选择已安装的，或保存 Provider 的 Key（空 Key 表示删除）。`{"provider": ID, "prefer": true}` 表示优先使用这一家 |
 | `GET /api/encoder` | 上传歌曲所用的音频编码器：`installed`、`download`（还需下载的字节数）和 `install`，即下载任务的 `status`（`running`、`complete`、`cancelled` 或 `failed`）、`error`、`bytes` 和 `bytes_done` |
 | `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | 开始或停止这个下载，期间服务照常工作 |
+| `GET /api/loras` | 为当前模型下载的 LoRA：`installed`（`repository`、`file`、`path`、`slot` 为 `lora` 或 `dit_lora`、`trigger`）。`triggers` 是正在使用的触发词；`install` 是下载任务，有 `status`（`running`、`complete`、`cancelled` 或 `failed`）、`error`、`checking`、`bytes`、`bytes_done`，完成后还有 `done`，内容同 `installed` 的一项 |
+| `GET /api/loras/search` | Hugging Face 上适用于当前模型的全部 LoRA，按下载量排列：`loras`（`repository`、`downloads`、`likes`） |
+| `GET /api/loras/files?repository=OWNER/NAME` | 仓库中可能是 LoRA 的 `files`（`file`、`bytes`），以及页面写明的触发词 `trigger` |
+| `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 先检查文件是否适用于当前模型，再下载到模型文件夹的 `lora`；或停止下载。用 `POST /api/settings` 的 `launch.lora` 或 `launch.dit_lora` 加载 |
 | `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall`。`"kind": "video"` 时由视频模型生成片段：本机为 WebM，在线为 MP4。`from` 列出作为首帧的图片，`last` 是尾帧，写这首歌的图片名称，或 `data:image/jpeg;base64,` 地址。`seconds` 取模型 `lengths` 中的一个。只有 `scene`、没有 `style` 时按原文使用；`look` 只写画面风格，具体画面仍按歌曲来选 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
@@ -544,6 +548,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的 audio.cpp 模型转录人声轨的歌词；可选的 `language`（例如 `"Chinese"`）可跳过语言检测。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
 | `GET …/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end` 以秒计，`text`）和 `words`（`word`、`start`、`end`） |
+| `GET /api/sessions/{id}/timed-lyrics` | 歌曲自己的歌词和时间：`lines`（`row`：`lyrics` 的第几行，从 0 起；`text`；`start`、`end` 以秒计；`estimated`）、`sung`（有多少行要唱）、`track`（在 `vocals` 还是 `mix` 上听到；之前为 `null`）、`source`（现在会听哪条轨道；没有音频时为 `null`）、`model`、`language` 和 `job`（同分轨） |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的模型听这首歌，已分轨时只听人声；两个字段都可省略。轮询 GET，直到 `job.status` 不再是 `running`；`stems/cancel` 可停止 |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 带时间的歌词，LRC 文件；还没有时间时返回状态 400 |
 | `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{family}` |
 | `POST …/stems/{name}/sing` | 按人声的旋律用另一个音色重唱歌词；见下文。结果是新轨 `{name}-sung` |
 | `POST …/stems/references` | 请求体是一个音频文件（不超过 50 MB，短于 10 分钟）。返回 `{"upload": "ref-…"}`，用作参考音色 |

@@ -54,10 +54,11 @@ pub fn music_mlx_bits(step_lm: Option<&str>, staged: bool, ram: Option<u64>) -> 
     }
 }
 
-/// ACE-Step 1.5 stages the LM and DiT when the caller, the saved or recommended plan, or the
-/// unified-memory floor asks to keep peak memory down. On other cards the model process also
-/// does so by itself where the two do not fit together (`song_lm.py`).
-pub fn step15_staged(
+/// Whether the language model and the audio models of another model than Flash take turns on the
+/// card: when the caller, the saved or recommended plan, or the unified-memory floor asks to keep
+/// peak memory down. On other cards the model process also does so by itself where the two do not
+/// fit together (`song_lm.py`).
+pub fn parts_take_turns(
     cli_staged: bool,
     planned_staged: bool,
     low_vram: bool,
@@ -338,8 +339,12 @@ pub fn decide(
             // Nano-vLLM packs MODELS/lm at load time. Only pass an explicit choice:
             // otherwise a pre-packed checkpoint determines its own width.
             let wanted = flags.precision.or_else(|| {
-                if mode == "manual" && environment("ACEMUSIC_NANOVLLM_BITS").is_none() {
-                    saved["precision"].as_str().and_then(Precision::parse)
+                if mode == "manual"
+                    && saved["precision"].is_string()
+                    && environment("ACEMUSIC_NANOVLLM_BITS").is_none()
+                {
+                    // Lowered already when the models did not start with the saved one.
+                    chosen["precision"].as_str().and_then(Precision::parse)
                 } else {
                     None
                 }
@@ -1368,6 +1373,20 @@ mod tests {
             assert_eq!(argument(&manual, "--target"), None);
             assert_eq!(manual.report["applied"]["precision"], precision);
         }
+        // One that did not start is followed by a lighter one.
+        let lighter = Flags {
+            smaller: super::super::fallback::Smaller {
+                precision: true,
+                ..Default::default()
+            },
+            ..Flags::default()
+        };
+        std::fs::create_dir(root.join("lm-int4")).unwrap();
+        std::fs::write(root.join("lm-int4/config.json"), "{}").unwrap();
+        let saved = json!({"mode":"manual", "precision":"bf16"});
+        let lowered = launch(&lighter, saved, None);
+        assert_eq!(argument(&lowered, "--bits"), Some("4"));
+        assert_eq!(lowered.report["applied"]["precision"], "int4");
         let saved = json!({"mode":"manual", "precision":"int8"});
         let cli = Flags {
             precision: Some(Precision::Bf16),
@@ -1696,12 +1715,12 @@ mod tests {
     #[test]
     fn step15_staging_honors_the_plan_and_small_unified_memory() {
         // Manual or planned staged mode applies on CUDA/ROCm even when low_vram is off.
-        assert!(step15_staged(false, true, false, false, None));
-        assert!(step15_staged(false, false, true, false, None));
-        assert!(step15_staged(true, false, false, false, None));
-        assert!(!step15_staged(false, false, false, false, None));
+        assert!(parts_take_turns(false, true, false, false, None));
+        assert!(parts_take_turns(false, false, true, false, None));
+        assert!(parts_take_turns(true, false, false, false, None));
+        assert!(!parts_take_turns(false, false, false, false, None));
         // Automatic MLX stages below 24 GiB unified memory and stays resident at 24 GiB+.
-        assert!(step15_staged(false, false, false, true, Some(16 << 30)));
-        assert!(!step15_staged(false, false, false, true, Some(24 << 30)));
+        assert!(parts_take_turns(false, false, false, true, Some(16 << 30)));
+        assert!(!parts_take_turns(false, false, false, true, Some(24 << 30)));
     }
 }

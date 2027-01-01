@@ -21,6 +21,17 @@ log = get_logger("worker")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def drain(packets: Queue):
+    """Read what is left of a cancelled job's answer, or the next job would get it.
+
+    Returns its last message: an event "result" or "error", or the exception that ended the process.
+    """
+    while True:
+        reply = packets.get()
+        if isinstance(reply, Exception) or reply.get("event") in ("error", "result"):
+            return reply
+
+
 class Worker:
     """Read exactly one JSON message per line from a persistent model process.
 

@@ -1,14 +1,9 @@
 // Where the shots of a video begin, and texts that are written letter by letter.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js'));
-const cuts = import(url(read('project-cuts.js').replace('"/project-edit.js"', JSON.stringify(edit)))), text = import(url(read('project-text.js').replace('"/project-edit.js"', JSON.stringify(edit))));
+const load = page(), cuts = load('project-cuts.js'), text = load('project-text.js');
 const RATE = 48000;
 
 test('a cut stands out from the pictures around it', async () => {

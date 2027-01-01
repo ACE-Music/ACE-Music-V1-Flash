@@ -12,6 +12,7 @@ import numpy as np
 from acemusic.backend import AUDIO_ENCODER, ENCODER_FILES
 from acemusic.cover.encoded import describe, encoded_state
 from acemusic.engine import Executor
+from acemusic.flash import Flash
 from acemusic.lm.contract import parse_cot_metadata
 from acemusic.lm.stages import LMStages
 from acemusic.options import validate_options
@@ -39,8 +40,9 @@ np.savez(arguments["--out"], latent=np.full((frames, 128), 0.5, np.float32),
 """
 
 
-class FakePipeline:
-    def __init__(self):
+class FakePipeline(Flash):
+    def __init__(self, executor):
+        self.args, self.songs, self.facts = executor.args, executor.root, executor.info
         self.workers = {"lm": self, "dit": self}
         self.calls = []
 
@@ -72,7 +74,7 @@ class EncodedUploadTests(unittest.TestCase):
         )  # fmt: skip
         self.executor = Executor(args, lambda _: None)
         self.executor.info.update(readiness="ready", loop_depth=3, flash_precision="4-bit")
-        self.pipeline = self.executor.pipeline = FakePipeline()
+        self.pipeline = self.executor.pipeline = FakePipeline(self.executor)
         self.id = "a" * 32
         folder = self.executor.root / self.id
         folder.mkdir()

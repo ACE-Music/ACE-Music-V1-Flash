@@ -1,8 +1,9 @@
 // The assistants on this computer (ChatGPT, Claude, …): offered once beside the song form, and
 // connected and disconnected in Settings. The service finds them and gives them the skill.
+import {$} from "/dom.js";
 import {t} from "/i18n.js";
 
-const $ = (id) => document.getElementById(id), OFFERED = "assistants-offered";
+const OFFERED = "assistants-offered";
 const remember = () => { try { localStorage.setItem(OFFERED, "1"); } catch { /* asked again next time */ } };
 const offered = () => { try { return !!localStorage.getItem(OFFERED); } catch { return false; } };
 

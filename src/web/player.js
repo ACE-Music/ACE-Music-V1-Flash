@@ -1,8 +1,4 @@
 // Thin browser transport for absolute stereo PCM and a compact waveform.
-export const clock = (value) => {
-  const s = Math.max(0, Math.floor(value || 0));
-  return [Math.floor(s / 60), s % 60].map((part) => String(part).padStart(2, "0")).join(":");
-};
 
 // Whether a song that should start by itself starts now, after one stretch of an audio
 // event has been appended.
@@ -14,10 +10,10 @@ export const clock = (value) => {
 // window is complete gives the second window that much more time. `windowDecoded` says
 // that a decoder event has been seen for this song, `last` that the stretch just
 // appended ends the event.
-// ACE-Step 1.5 and the ACE Music API publish whole packets without a separate
-// Flash decoder event. Use the song's model even when replaying on another service.
-export const startsPlayback = (event, windowDecoded, last, model) =>
-  Boolean(event.retained) || (last && (windowDecoded || ["ace-step-1.5","acemusic-api"].includes(model)));
+// Some models publish whole `packets` without a separate decoder event (song-options.js).
+// Ask the song's model even when replaying on another service.
+export const startsPlayback = (event, windowDecoded, last, packets = false) =>
+  Boolean(event.retained) || (last && (windowDecoded || packets));
 
 // Plain HTTP and browsers that cannot load the worklet use scheduled Web Audio
 // buffers. Store each range once so seeking never copies the rest of the song.

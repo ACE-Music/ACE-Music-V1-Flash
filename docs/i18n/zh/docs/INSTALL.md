@@ -154,7 +154,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 ## 模型
 
-在 Apple 芯片的 Mac 上，Flash、ACE-Step 1.0、1.5 和 YuE2 共用 MLX 环境。从源码安装时，请安装 `mlx` 可选依赖组；下文各模型的 Torch 依赖仅用于 PyTorch 安装。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
+Flash、ACE-Step 1.0、1.5 和 YuE2 共用一个 Python 环境，更新后只要依赖没变就继续使用。Apple 芯片的 Mac 用的是 MLX 环境，从源码安装时，请安装 `mlx` 可选依赖组；下文各模型的 Torch 依赖仅用于 PyTorch 安装。切换后端直接复用原版权重，无需转换或重复下载。SheetSage2 继续使用独立环境。
 
 在 MLX 自动模式下，ACE-Step 1.5 的 0.6B 语言模型使用 8 位投影层；统一内存至少 24 GiB 时，其他语言模型也使用 8 位。统一内存低于 24 GiB 时，1.5 分阶段运行。分阶段运行的 4B 语言模型和 YuE2 在至少 16 GiB 时使用 8 位，小于 16 GiB 则使用 4 位。内存分界为估算值。可用 `--bits 4`、`--bits 8` 或 `--bits 16` 手动指定。量化在内存中完成，音频模型和磁盘文件保持原样。ACE-Step 1.0 没有音乐语言模型。用 `--backend pytorch` 可指定 PyTorch。在 NVIDIA 显卡上，ACE-Step 1.5 和 YuE2 的语言模型用 vLLM 运行，安装模型时会一并装好；vLLM 无法运行时改用 Transformers。权重保持 16 位，或改用 8 位，只要这样能和音频模型一起留在显卡上。显卡较小时两者轮流使用，语言模型用 8 位，8 位放不下时用 4 位。这里同样可用 `--bits` 指定位宽，磁盘文件也保持原样。内置 C++ 后端仅用于 Flash。可选的 [audio.cpp](AUDIOCPP.md) 后端还可运行其他兼容的 GGUF 模型，详见[模型选择指南](MODELS.md)。
 
@@ -184,7 +184,7 @@ acemusic service start --model yue2
 
 社区版 [ScragVAE](https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE) 可在 Setup 中选装。使用命令行时，在 `setup` 和 `service start` 后都加上 `--step-vae scragvae`。两个版本分目录存放，安装后可在设置页切换，也可以用 `--step-vae official` 切回官方版。
 
-Setup 从 Hugging Face 下载所选权重。使用 PyTorch 时为 1.5 的各个规格准备同一套独立环境。各环境复用 uv 缓存。用户手动指定的 Python 只做检查，不自动修改。从源码安装 PyTorch 环境时，使用 `step15` 可选依赖组。以下命令可以预览下载量、安装并启动服务。
+Setup 从 Hugging Face 下载所选权重。并补上模型需要的几个小依赖包。用户手动指定的 Python 只做检查，不自动修改。从源码安装 PyTorch 环境时，使用 `step15` 可选依赖组。以下命令可以预览下载量、安装并启动服务。
 
 ```sh
 acemusic download --model ace-step-1.5 --dry-run --json
@@ -200,7 +200,7 @@ ACE-Step 1.5 可在创作页打开流式试听。CLI 默认流式，使用 `--wh
 
 **ACE-Step 1.0（可选）**
 
-在 Setup 勾选，或从设置重新进入 Setup 补装。约需 7.71 GiB 权重。使用 PyTorch 时有独立环境，源码安装加上 `--extra step15 --extra step10`。1.0 没有音乐 LM，由文本编码器和 DiT 整曲生成，支持 10 至 240 秒。歌词采用简化处理，中文转带声调拼音。
+在 Setup 勾选，或从设置重新进入 Setup 补装。约需 7.71 GiB 权重。使用 PyTorch 从源码安装时加上 `--extra step15 --extra step10`。1.0 没有音乐 LM，由文本编码器和 DiT 整曲生成，支持 10 至 240 秒。歌词采用简化处理，中文转带声调拼音。
 
 ```sh
 acemusic download --model ace-step-1.0 --dry-run --json
@@ -248,7 +248,11 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 ## LoRA
 
-点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。
+点当前模型旁的 **LoRA ＋**，再点搜索框。列表里是 Hugging Face 上适用于当前模型的 LoRA，按下载量排列；输入文字可以筛选，列表里没有的可以直接填 `作者/名称`。先选仓库，再选文件。程序会先读取文件头，不适用于当前模型的文件不会下载。文件保存在模型文件夹的 `lora` 里，路径会自动填好，点 **加载 LoRA** 即可使用。
+
+如果 LoRA 有触发词，加载后会自动写在描述开头；删掉后，描述下方仍可一键加回。触发词来自文件本身或它的页面，不确定时请看一下页面。
+
+也可以粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。不支持 LoKr、LoHa 和 DoRA。
 
 一次启用一个标准线性 LoRA，Flash 的两个模型可各用一个。Flash 的 DiT LoRA 需要 PyTorch 或 MLX 音频后端。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
 

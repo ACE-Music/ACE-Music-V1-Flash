@@ -1,29 +1,13 @@
 // The parts of the music videos that need no graphics card, encoder or browser.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-
-const web = path.resolve(__dirname, '../../web');
-const cache = new Map();
-
-// Load a page module with its "/name.js" imports resolved; `stubs` replace whole modules.
-function load(name, stubs = {}) {
-  if (cache.has(name)) return cache.get(name);
-  const url = (file) => stubs[file] ? 'data:text/javascript,' + encodeURIComponent(stubs[file]) : source(file);
-  const source = (file) => {
-    const text = fs.readFileSync(path.join(web, file), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(url(other))}`);
-    return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-  };
-  cache.set(name, import(source(name)));
-  return cache.get(name);
-}
+const { WORDS, page, read } = require('./modules.cjs');
 
 // What the page's modules read of modules that need a browser.
-const PAGE = {
-  'i18n.js': 'export const t = (key) => key, serverText = (text) => text, language = "en";',
-  'score.js': 'export const inspectABC = () => null;', 'studio.js': 'export const withoutChords = (abc) => abc;',
-};
+const load = page({
+  '/i18n.js': WORDS, '/score.js': 'export const inspectABC = () => null;', '/studio.js': 'export const withoutChords = (abc) => abc;',
+});
 
 const RATE = 48000;
 // Clicks on every beat over a held note, louder on the bar.
@@ -86,12 +70,12 @@ test('every theme has a shader, a palette and a name', async () => {
   const { REAL } = await load('visuals-real.js'), { PICTURES } = await load('visuals-pictures.js');
   const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
   assert.equal(THEMES.length, 41);
-  const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
+  const names = read('i18n.js');
   for (const theme of [...THEMES, ENDING]) {
     const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || PICTURES[theme.id] || SCENES[theme.id];
     assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
     assert.equal(theme.palette.length, 4);
-    if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`) && names.includes(`"visuals.group.${theme.group}"`), theme.id);
+    if (theme !== ENDING) assert.ok(names.includes(`"visuals.theme.${theme.id}"`), theme.id);
   }
   // A long comment folded over two lines once became code.
   for (const [id, source] of Object.entries({ ...SCENES, ...REAL, ...PICTURES })) assert.ok(!/^\s+[a-z]+ [a-z]+ [a-z]+ [a-z]+ /m.test(source.replace(/\/\/.*/g, '')), id);
@@ -190,8 +174,7 @@ test('pictures sent out of order are put back by their times', async () => {
 });
 
 test('a random mix never repeats a theme, and the latent arrives as it was sent', async () => {
-  const page = PAGE;
-  const { latentOf } = await load('visuals-song.js', page), { shuffled } = await load('visuals.js', page);
+  const { latentOf } = await load('visuals-song.js'), { shuffled } = await load('visuals-tab.js');
   const ids = ['a', 'b', 'c', 'd'];
   assert.deepEqual(shuffled(ids, 3, () => 0), ['a', 'b', 'c']);
   assert.equal(new Set(shuffled(ids, 9)).size, 4);
@@ -289,7 +272,7 @@ test('a clip takes the loudest part, starts on a beat and fades where it cuts', 
 });
 
 test('Spin picks known themes for every style and mood, the same ones for the same song', async () => {
-  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js', PAGE), { THEMES } = await load('visuals-themes.js');
+  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js'), { THEMES } = await load('visuals-themes.js');
   const { GENRES, VIBES } = await load('spin-mix.js');
   const known = new Set(THEMES.map(({ id }) => id));
   assert.deepEqual([Object.keys(LOOKS).sort(), Object.keys(MOOD_LOOKS).sort()], [Object.keys(GENRES).sort(), Object.keys(VIBES).sort()]);
@@ -325,67 +308,20 @@ test('the beat grid follows a recording that drifts, and the notes of the game a
 const film = { duration: 60, beat: 0.5, phase: 0, sections: [0, 20, 40] }, whole = { from: 0, to: 60 };
 const lengths = (shown) => shown.map(({ start, end }) => +(end - start).toFixed(3));
 
-test('cutting by hand: split, lengths, order, taking out and putting over', async () => {
-  const E = await load('visuals-edit.js');
-  const clips = E.planClips(film, ['city', 'rain', 'ocean'], whole), look = (list, range = whole) => E.shown(list, range).map(({ clip }) => clip.theme);
-  assert.deepEqual(look(clips), ['city', 'rain', 'ocean']);
-  const cut = E.split(clips, 30, whole);
-  assert.deepEqual(lengths(E.shown(cut, whole)), [20, 10, 10, 20]);
-  assert.equal(new Set(cut.map(({ id }) => id)).size, 4);
-  assert.equal(E.split(clips, 20.1, whole), null);
-  assert.equal(clips.length, 3);
-  // An edge moves between its neighbors and never past them.
-  assert.deepEqual(lengths(E.shown(E.moveStart(clips, 1, 25, whole), whole)), [25, 15, 20]);
-  assert.equal(E.moveStart(clips, 1, 99, whole)[1].time, 40 - E.SHORTEST);
-  assert.equal(E.moveStart(clips, 1, -5, whole)[1].time, E.SHORTEST);
-  assert.equal(E.moveStart(clips, 0, 5, whole), clips);
-  // Another order, the same lengths.
-  const moved = E.reorder(E.moveStart(clips, 1, 5, whole), 0, 2, whole);
-  assert.deepEqual(look(moved), ['rain', 'ocean', 'city']);
-  assert.deepEqual(lengths(E.shown(moved, whole)), [35, 20, 5]);
-  assert.deepEqual(look(E.remove(clips, 0)), ['rain', 'ocean']);
-  assert.equal(E.remove(clips, 0)[0].time, 0);
-  assert.equal(E.remove([clips[0]], 0), null);
-  // Laid over the middle of a clip: what was there goes on behind it.
-  const laid = E.insert(clips, { theme: 'fire' }, 5, 4, whole);
-  assert.deepEqual(look(laid.clips), ['city', 'fire', 'city', 'rain', 'ocean']);
-  assert.deepEqual(lengths(E.shown(laid.clips, whole)), [5, 4, 11, 20, 20]);
-  assert.equal(laid.index, 1);
-  assert.equal(new Set(laid.clips.map(({ id }) => id)).size, 5);
-  assert.deepEqual(look(E.insert(clips, { theme: 'fire' }, 0, 100, whole).clips), ['fire']);
-  // A part of the song shows only the clips in it.
+test('a part of the song shows only the clips in it, and a video in them keeps its place', async () => {
+  const E = await load('visuals-edit.js'), { placeIn } = await load('visuals-media.js');
+  const clips = E.planClips(film, ['city', 'rain', 'ocean'], whole);
+  assert.deepEqual(E.shown(clips, whole).map(({ clip }) => clip.theme), ['city', 'rain', 'ocean']);
+  assert.deepEqual(lengths(E.shown(clips, whole)), [20, 20, 20]);
   assert.deepEqual(lengths(E.shown(clips, { from: 10, to: 30 })), [10, 10]);
-});
-
-test('a video in the film keeps its place under every cut', async () => {
-  const E = await load('visuals-edit.js');
   const media = { url: '/api/sessions/a/video/media?file=x.mp4', kind: 'video', name: 'x' };
-  const { clips, index } = E.insert(E.planClips(film, ['city'], whole), { media }, 10, 8, whole);
-  // What is seen at a moment: how far into the video the film is.
-  const place = (list, time) => { const clip = list[E.indexAt(list, time)]; return (clip.offset || 0) + time - clip.time; };
-  assert.equal(place(clips, 14), 4);
-  assert.equal(place(E.split(clips, 13, whole), 14), 4);
-  assert.equal(place(E.moveStart(clips, index, 12, whole), 14), 4);
-  assert.equal(place(E.insert(clips, { theme: 'rain' }, 11, 2, whole).clips, 14), 4);
-  const cut = E.cutsOf(film, clips, { from: 12, to: 30 })[0];
+  const cut = E.cutsOf(film, [{ id: 'a', time: 0, theme: 'city' }, { id: 'b', time: 10, theme: 'media', media, offset: 0, hard: true }, { id: 'c', time: 18, theme: 'city' }], { from: 12, to: 30 })[0];
   assert.deepEqual([cut.theme, cut.time, cut.offset, cut.end], ['media', 12, 2, 18]);
-  const { placeIn, kindOf } = await load('visuals-media.js', PAGE);
   assert.equal(placeIn({ time: 10, offset: 1 }, 14, 3), 2);     // a short video starts again
-  assert.deepEqual(kindOf({ name: 'A.MOV' }), { ending: 'mov', kind: 'video' });
-  assert.deepEqual(kindOf({ name: 'a', type: 'image/jpeg' }), { ending: 'jpg', kind: 'image' });
-  assert.equal(kindOf({ name: 'a.txt', type: 'text/plain' }), null);
 });
 
-test('steps go back and forth, and a saved edit is read only when it can be used', async () => {
-  const { Steps, planClips, readEdit, snap } = await load('visuals-edit.js');
-  const steps = new Steps({ n: 0 });
-  assert.equal(steps.add({ n: 0 }), false);
-  steps.add({ n: 1 }); steps.add({ n: 2 });
-  assert.deepEqual([steps.move(-1), steps.move(-1), steps.move(-1)], [{ n: 1 }, { n: 0 }, null]);
-  steps.add({ n: 3 });
-  assert.equal(steps.canRedo, false);
-  assert.equal(snap(10.1, [5, 10, 15], 0.2), 10);
-  assert.equal(snap(10.5, [5, 10, 15], 0.2), 10.5);
+test('a saved edit is read only when it can be used', async () => {
+  const { planClips, readEdit } = await load('visuals-edit.js');
   const clips = planClips(film, ['city', 'rain'], whole), edit = JSON.parse(JSON.stringify({ version: 1, clips, range: whole, picks: ['city', 'gone'], edited: true }));
   const read = readEdit(edit, 60);
   assert.deepEqual(read.clips.map(({ time, theme }) => [time, theme]), clips.map(({ time, theme }) => [time, theme]));

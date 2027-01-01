@@ -115,7 +115,10 @@ test('translated service and native messages are still the ones the programs pro
   // The precision messages are listed once per precision, which the service fills in.
   for (const message of Object.keys(vm.runInContext('SERVER_TEXT.zh', ctx))) {
     // So are those of the engines that are downloaded.
-    const template = message.replace(/ at (BF16|8-bit|4-bit) /, ' at {precision} ').replace(/^The (picture|writing) engine /, '{engine} ');
+    const template = message.replace(/ at (BF16|8-bit|4-bit) /, ' at {precision} ')
+      .replace(/^(The (picture|writing) engine|pi) (?=does not start|could not be downloaded)/, '{engine} ')
+      // The name and the reason are put together where the engine is started.
+      .replace('start on this computer: it does', 'start on this computer: {reason}it does');
     assertProduced(template, service, 'service');
   }
   for (const message of Object.keys(vm.runInContext('CLIENT_MESSAGES', ctx))) {

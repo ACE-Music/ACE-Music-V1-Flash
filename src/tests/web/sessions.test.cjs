@@ -5,6 +5,8 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { setImmediate: nextTurn } = require('node:timers/promises');
+const models = require('./models.cjs');
+const { plain } = require('./modules.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 function section(start, end) {
@@ -29,7 +31,7 @@ function element() {
 
 function page(api) {
   const elements = new Map();
-  const ctx = vm.createContext({ mini: null,
+  const ctx = vm.createContext({ mini: null, ...models,
     knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
@@ -44,13 +46,13 @@ function page(api) {
     },
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
-    showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
-    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {},
+    showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {}, showLyrics() {},
+    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {}, forgetSource() {},
     // The library list grew a bulk-selection layer; these slices do not run it.
     resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
   // Use the actual handlers without running the page's model setup.
-  vm.runInContext([
+  vm.runInContext([plain('steady.js', 'request.js'),
     section('function changeState(', 'function metaText('),
     section('const SETTLED=', 'function openVersion('),
     section('async function control(', '$("form").addEventListener("submit"'),
@@ -76,10 +78,10 @@ test('an editor link to a missing song clears only its own hash', async () => {
       assert.equal(saved, state);
       location.href = url.href;
     } } },
-    rendered: new Map(), visuals: null, unloaded: () => false, notePageVersion() {},
+    rendered: new Map(), unloaded: () => false, notePageVersion() {},
     showProblem: message => problems.push(message),
     openStems: song => opened.push(['studio', song.id]),
-    openVisuals: song => opened.push(['video', song.id]),
+    openFilm: song => opened.push(['video', song.id]),
   });
   vm.runInContext([
     section('let fault=', 'function secureAudioNotice('),
@@ -117,7 +119,7 @@ test('an editor link to a missing song clears only its own hash', async () => {
   ctx.fetch = async () => ({ ok: false, status: 500, ...json({ error: 'offline' }) });
   await ctx.openStudioFromAddress();
   ctx.fetch = async path => path === '/api/sessions/' + id ? found : missing;
-  ctx.openVisuals = () => ctx.api('/editor');
+  ctx.openFilm = () => ctx.api('/editor');
   await ctx.openStudioFromAddress();
   assert.deepEqual(problems, ['offline', 'unknown session or range']);
   assert.equal(location.hash, '#video=' + id);
@@ -407,7 +409,7 @@ test('song attribution follows saved options, including legacy Flash and uploade
     t: (key, values) => values ? 'Seed ' + values.seed : key,
   });
   vm.runInContext([
-    section('function generationModel(', 'const BACKEND_NAMES='),
+    section('function generationModel(', 'function showRunningModel('),
     section('function songSource(', '// Days the user folded away'),
   ].join('\n'), ctx);
   for (const [options, label] of [
@@ -447,7 +449,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
     return elements.get(id);
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
-  const ctx = vm.createContext({ mini: null,
+  const ctx = vm.createContext({ mini: null, ...models,
     $, songWords: null, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     sourceClips: { voice: {} }, store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
@@ -565,9 +567,8 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
 
 test('input export explains unsupported versions and resets on the next selection', () => {
   const buttons = { 'reuse-inputs': element(), 'export-inputs': element() };
-  const ctx = vm.createContext({ $: id => buttons[id], t: key => key });
-  vm.runInContext(section('function planOnly(', 'function modelScore(') +
-    section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const ctx = vm.createContext({ ...models, $: id => buttons[id], t: key => key });
+  vm.runInContext(plain('input-files.js') + section('function showInputExport(', 'function applyGenerationInputs('), ctx);
   const select = section('  $("reuse-inputs").disabled=!version;', '  if(planOnly(version)) $("reuse-inputs")');
   const button = buttons['export-inputs'];
   for (const options of [{ score: 'supplied' }, { upload: true }, { reference_id: 'ref' }, { model: 'other' }]) {
@@ -594,8 +595,8 @@ test('input export explains unsupported versions and resets on the next selectio
 });
 
 test('portable generation inputs round-trip without local paths or automatic generation', () => {
-  const ctx = vm.createContext({t: key => key});
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const ctx = vm.createContext({...models, t: key => key});
+  vm.runInContext(plain('input-files.js'), ctx);
   const source = {caption:'Folk',lyrics:'[Verse] Hello',abc:false,music:true,streaming:false,
     seed:123,duration:280,max_duration:600,bpm:96,sampler:'ab3',steps:15,redo:16,
     concurrency:3,score_batch:4,cfg_scale:1,keyscale:'Eb major',timesignature:'4',
@@ -619,8 +620,8 @@ test('portable generation inputs round-trip without local paths or automatic gen
 });
 
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
-  const ctx = vm.createContext({t: key => key});
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  const ctx = vm.createContext({...models, t: key => key});
+  vm.runInContext(plain('input-files.js'), ctx);
   const lora = {name:'Folk', sha256:'ab'.repeat(32), scale:0.75};
   const options = {caption:'Folk', lyrics:'', abc:false, music:true, streaming:true, seed:9,
     plan_caption:'Soft guitar', language:'zh', plan_caption_prompt:true,
@@ -656,6 +657,7 @@ test('a file dropped on the page is imported like one chosen with the button', a
   const applied = [];
   const notices = [];
   const ctx = vm.createContext({
+    ...models,
     $(id) {
       if (!elements.has(id)) elements.set(id, { reset() {} });
       return elements.get(id);
@@ -666,7 +668,7 @@ test('a file dropped on the page is imported like one chosen with the button', a
     applyGenerationInputs: options => applied.push(options.caption),
     reference: { id: 'song' }, samplingDefaults: null, lastInfo: null,
   });
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs(') +
+  vm.runInContext(plain('input-files.js') +
     section('async function importGenerationInputs(', 'function changeState('), ctx);
   const inputs = caption => ({ size: 200, text: async () => JSON.stringify({
     format: 'acemusic-generation-inputs', version: 1, runtime: { model: 'flash' },
@@ -848,8 +850,7 @@ test('a dropped score is covered, and inputs JSON is left to the page importer',
 
 test('a saved preview can be reused without changing the original session', () => {
   const ctx = vm.createContext({});
-  vm.runInContext(section('function planOnly(', 'function modelScore(') +
-    section('function versionInputs(', 'function saveGenerationInputs('), ctx);
+  vm.runInContext(plain('input-files.js'), ctx);
   const session = {options:{caption:'Brief', abc:false, music:false, seed:7},
     plan:{caption:'Strings', language:'en, ko', bpm:100, duration:30, keyscale:'F major', timesignature:'3'}};
   const next = ctx.versionInputs(session);
@@ -911,7 +912,7 @@ test('only desktop audio links carry a Save As suggestion', () => {
     const link = new URL('http://localhost/api/sessions/id/flac');
     vm.runInNewContext(section('$("download").addEventListener("click"', "// The header's own star"), {
       $: () => ({ addEventListener: (_, fn) => { click = fn; } }),
-      nudge() {}, DESKTOP_CLIENT: desktop, URLSearchParams,
+      nudge() {}, DESKTOP: desktop, URLSearchParams,
       active: { song: { title: '音楽 #1 & 2' } },
     });
     click({ currentTarget: link });
@@ -926,14 +927,12 @@ test('desktop inputs travel in the fragment and browsers keep blob downloads', (
   for (const desktop of [true, false]) {
     let navigation, clicked;
     const ctx = vm.createContext({
-      generationInputFile: () => data, DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      DESKTOP: desktop, Blob, URLSearchParams,
       location: { search: '?client=desktop&save_inputs=1', assign: url => { navigation = url; } },
-      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
-      document: { body: { append() {} }, createElement: () => ({
-        click() { clicked = this.href; }, remove() {},
-      }) },
+      URL: { createObjectURL: () => 'blob:local' }, t: key => key, give: url => { clicked = url; },
     });
-    vm.runInContext(section('function saveGenerationInputs(', '$("export-inputs").onclick'), ctx);
+    vm.runInContext(plain('input-files.js'), ctx);
+    ctx.generationInputFile = () => data;
     ctx.saveGenerationInputs({}, title);
     if (desktop) {
       assert.equal(clicked, undefined);
@@ -956,14 +955,11 @@ test('desktop scores travel in the fragment and browsers keep blob downloads', (
   for (const desktop of [true, false]) {
     let navigation, clicked, name;
     const ctx = vm.createContext({
-      DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      DESKTOP: desktop, Blob, URLSearchParams,
       location: { search: '?client=desktop&save_score=1', assign: url => { navigation = url; } },
-      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
-      document: { body: { append() {} }, createElement: () => ({
-        click() { clicked = this.href; name = this.download; }, remove() {},
-      }) },
+      URL: { createObjectURL: () => 'blob:local' }, t: key => key, give: (...file) => { [clicked, name] = file; },
     });
-    vm.runInContext(section('function saveText(', 'const scoreTitle='), ctx);
+    vm.runInContext(plain('input-files.js'), ctx);
     ctx.saveText(abc, 'Song/#1 + 中文', 'abc', 'text/vnd.abc');
     if (desktop) {
       assert.equal(clicked, undefined);
@@ -993,6 +989,82 @@ test('autoplay waiting for permission does not block the next PCM range', async 
   assert.deepEqual(ctx.player.chunks, [[0, 480000], [480000, 960000]]);
 });
 
+/** The library list over a service that answers with `answers`, one after another. */
+function library(answers) {
+  const asked = [], ctx = page(async url => {
+    asked.push(new URL(url, 'http://localhost').searchParams);
+    const answer = answers.shift();
+    if (answer instanceof Error || !answer) throw answer || new Error('offline');
+    return json(await answer);
+  });
+  Object.assign(ctx, {
+    document: { createElement: element }, URLSearchParams, language: 'en',
+    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    clock: () => '0:00', neighbour() {},
+  });
+  vm.runInContext(section('let historyTimer,', '$("history-query").oninput') + ';const shown=()=>({more:historyMore,offset:historyOffset});', ctx);
+  let near = false;
+  ctx.nearEnd = () => near && asked.length < 20;       // so that a list that never stops asking ends here
+  return { ctx, asked, near(value) { near = value; }, ids: () => ctx.$('history-list').children.map(row => row.dataset.session), shown: () => JSON.parse(JSON.stringify(vm.runInContext('shown()', ctx))) };
+}
+const songs = (...ids) => ids.map(id => ({ id, title: id, status: 'complete', rating: 0, updated: 1 }));
+
+test('a page of the library that does not come is not asked for without an end', async () => {
+  const { ctx, asked, near, ids, shown } = library([{ sessions: songs('a', 'b'), more: true }, new Error('offline'), { sessions: songs('c'), more: false }]);
+  await ctx.loadHistory();
+  near(true);
+  await ctx.loadHistory(true);
+  await nextTurn();
+  assert.equal(asked.length, 2);
+  assert.deepEqual(shown(), { more: true, offset: 2 }, 'scrolling asks again');
+  await ctx.loadHistory(true);
+  assert.deepEqual(ids(), ['a', 'b', 'c']);
+  assert.equal(asked[2].get('offset'), '2');
+});
+
+test('songs are not listed twice after the library could not be read anew', async () => {
+  const { ctx, ids, shown } = library([{ sessions: songs('a', 'b'), more: true }, new Error('offline')]);
+  await ctx.loadHistory();
+  await ctx.loadHistory();
+  assert.deepEqual(ids(), ['a', 'b']);
+  assert.equal(shown().more, false, 'the next page may be one of another list');
+});
+
+test('the song that was clicked last is the one that opens', async () => {
+  const replies = {}, opened = [], gone = [];
+  const ctx = page(url => new Promise((resolve, reject) => { replies[url.at(-1)] = { resolve: () => resolve(json({ id: url.at(-1) })), reject }; }));
+  Object.assign(ctx, { secureAudioNotice() {}, openVersion: version => opened.push(version.id), console });
+  ctx.player.initialize = async () => {};
+  ctx.player.toggle = async () => opened.push('toggle');
+  vm.runInContext(section('let opening=0', '// The song before or after the current one') + section('/** Deleted elsewhere', 'let opening=0'), ctx);
+  ctx.songGone = id => gone.push(id);
+  const first = ctx.playSong('B'), second = ctx.playSong('C');
+  replies.C.resolve();
+  await second;
+  replies.B.resolve();
+  await first;
+  assert.deepEqual(opened, ['C']);
+  const late = ctx.playSong('D');
+  await ctx.playSong('A');                               // the current one: it plays or pauses
+  replies.D.reject(Object.assign(new Error('unknown session or range'), { status: 404 }));
+  await late;
+  assert.deepEqual(opened, ['C', 'toggle']);
+  assert.deepEqual(gone, [], 'nobody waits for it any more');
+});
+
+test('a song that is deleted sings and colours no new one', async () => {
+  const ctx = page(), shown = [];
+  Object.assign(ctx, { sourceClips: { voice: { id: 'A' }, style: { id: 'B' } }, changeLibrary: async () => {}, showSongFull() {}, displayVersion() {}, clearClipWords: () => shown.push('words'), showSources: () => shown.push('sources'), showReference: () => shown.push('reference'), sourceNote() {} });
+  vm.runInContext(section('function sourceOf(', '// Clips are Flash') + section('function dropSource(', '// The same song for another use.') + section('function forgetSource(', 'function clearClipWords('), ctx);
+  ctx.reference = { id: 'B' };
+  await confirmDelete(ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.sourceClips)), { voice: null, style: { id: 'B' } });
+  assert.equal(ctx.reference.id, 'B');
+  ctx.forgetSource('B');
+  assert.equal(ctx.sourceClips.style, null);
+  assert.equal(ctx.reference, null);
+});
+
 test('a library row shows the song\'s comment under its facts', async () => {
   const ctx = page(async url => {
     assert.ok(url.startsWith('/api/sessions?'));
@@ -1020,7 +1092,7 @@ test('the speed slider says the tempo of the score and the new one', () => {
   const fields = new Map(), $ = id => { if (!fields.has(id)) fields.set(id, { value: '100' }); return fields.get(id); };
   const elements = { bpm: { value: '' }, caption: { value: 'Deep house' } }, listeners = [];
   Object.assign($('form'), { elements, addEventListener: (kind, run) => listeners.push(run) });
-  const ctx = vm.createContext({ mini: null, $, songWords: { simple: false }, flashModel: () => true, shownField: (name, simple) => simple ? '' : elements[name].value, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
+  const ctx = vm.createContext({ mini: null, $, songWords: { simple: false }, ...models, lastInfo: {}, shownField: (name, simple) => simple ? '' : elements[name].value, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
   vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
     section('function showSpeed()', '// The song that is covered'), ctx);
   const text = () => $('reference-speed-text').textContent, type = () => listeners.forEach(run => run());
@@ -1042,7 +1114,7 @@ test('the speed slider says the tempo of the score and the new one', () => {
   ctx.songWords.simple = true;
   $('idea').value = 'at 100 bpm';
   assert.equal(ctx.coverTempo(), 100);
-  ctx.flashModel = () => false;
+  ctx.lastInfo = { model: 'yue2' };
   assert.equal(ctx.coverTempo(), 0);
   ctx.reference = { abc: 'X:1\nK:C\n' };
   ctx.showSpeed();

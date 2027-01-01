@@ -2829,6 +2829,13 @@ export const THEMES = [
 /** Closes a film made only of Flash scenes; not offered in the menu. */
 export const ENDING = theme("fneon", "flash", ["#0a0505", "#b87a54", "#ff6f26", "#ffe6cf"]);
 
+const ROW = 8;              // pictures in a row of visuals-themes.jpg
+/** Where the picture of a theme is in visuals-themes.jpg. */
+export function thumbOf(id) {
+  const i = THEMES.findIndex((theme) => theme.id === id);
+  return `${(i % ROW) / (ROW - 1) * 100}% ${Math.floor(i / ROW) / (Math.ceil(THEMES.length / ROW) - 1) * 100}%`;
+}
+
 // ---- the film look, applied to every theme ----
 
 // Bright parts, for the glow.

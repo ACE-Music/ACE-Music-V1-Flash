@@ -11,10 +11,11 @@
 //! also come from an online service (`acemusic::online`), which uses nothing of this computer
 //! and waits for nothing.
 use super::{
-    App, api::Reply, new_id, saved_settings, store::now, store::write_json, write_settings,
+    App, api::Reply, jobs::Job, new_id, saved_settings, store::now, store::write_json,
+    write_settings,
 };
 use acemusic::{
-    fetch::{Cancelled, Progress},
+    fetch::Progress,
     online,
     pictures::{self, Drawing, Ready},
 };
@@ -29,7 +30,7 @@ use std::{
     process::{Child, ChildStdout, Stdio},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -38,7 +39,13 @@ const FOLDER: &str = "pictures";
 const LIST: &str = "pictures.json";
 
 #[derive(Default)]
-pub(super) struct Pictures(Mutex<State>, AtomicUsize);
+pub(super) struct Pictures(
+    Mutex<State>,
+    /// How much work has asked them to wait.
+    AtomicUsize,
+    /// The download of a model or of an engine version.
+    Job<Install>,
+);
 
 /// While this lives, no picture is drawn.
 pub(super) struct Hold<'a>(&'a Pictures);
@@ -51,20 +58,15 @@ impl Drop for Hold<'_> {
 
 #[derive(Default)]
 struct State {
-    install: Option<Install>,
     drawing: Option<Task>,
     /// Why the last drawing of a song ended early: song ID and message.
     failed: Option<(String, String)>,
 }
 
-struct Install {
+pub(super) struct Install {
     /// The model, or the engine version when `engine` is set.
-    id: String,
-    engine: bool,
-    progress: Progress,
-    cancel: Arc<AtomicBool>,
-    status: &'static str,
-    error: Option<String>,
+    pub id: String,
+    pub engine: bool,
 }
 
 struct Task {
@@ -134,14 +136,15 @@ impl Pictures {
 
     /// The service is closing.
     pub(super) fn stop(&self) {
-        let mut state = self.0.lock().unwrap();
-        if let Some(install) = &state.install {
-            install.cancel.store(true, Ordering::Release);
-        }
-        if let Some(task) = &mut state.drawing {
+        self.2.stop();
+        if let Some(task) = &mut self.0.lock().unwrap().drawing {
             task.cancelled = true;
             task.interrupt();
         }
+    }
+
+    pub(super) fn install(&self) -> &Job<Install> {
+        &self.2
     }
 }
 
@@ -244,7 +247,10 @@ pub(super) fn overview(app: &App) -> Result<Value> {
     }
     models.extend(online::cards());
     let reason = pictures::unsupported();
-    let install = install(app);
+    let install = app.pictures.2.look(|job| {
+        let Install { id, engine } = &job.about;
+        job.shown(json!({"model": (!engine).then_some(id), "version": engine.then_some(id)}))
+    });
     let state = app.pictures.0.lock().unwrap();
     Ok(json!({
         "supported": reason.is_none(),
@@ -267,20 +273,6 @@ pub(super) fn overview(app: &App) -> Result<Value> {
     }))
 }
 
-/// The download that runs, or the last one.
-pub(super) fn install(app: &App) -> Value {
-    let state = app.pictures.0.lock().unwrap();
-    json!(state.install.as_ref().map(|install| json!({
-        "model": (!install.engine).then_some(&install.id),
-        "version": install.engine.then_some(&install.id),
-        "status": install.status,
-        "error": install.error,
-        "checking": install.progress.checking,
-        "bytes": install.progress.bytes,
-        "bytes_done": install.progress.bytes_done,
-    })))
-}
-
 /// `GET /api/pictures/versions`: the newest published engine versions for this computer.
 /// GitHub is asked only here, when the user looks for them.
 pub(super) fn published() -> Result<Value> {
@@ -298,9 +290,7 @@ pub(super) fn published() -> Result<Value> {
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     let root = models_root(app)?;
     if data["cancel"] == true {
-        if let Some(install) = &app.pictures.0.lock().unwrap().install {
-            install.cancel.store(true, Ordering::Release);
-        }
+        app.pictures.2.stop();
     } else if let Some(id) = data["install"].as_str() {
         pictures::model(id)?;
         if let Some(reason) = pictures::unsupported() {
@@ -335,54 +325,29 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
 }
 
 fn start_install(app: &Arc<App>, id: &str, engine: bool, root: PathBuf) -> Result<()> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut state = app.pictures.0.lock().unwrap();
-        if state
-            .install
-            .as_ref()
-            .is_some_and(|install| install.status == "running")
-        {
-            bail!("Another picture download is running");
-        }
-        state.install = Some(Install {
-            id: id.into(),
-            engine,
-            progress: Progress::default(),
-            cancel: cancel.clone(),
-            status: "running",
-            error: None,
-        });
-    }
-    let app = app.clone();
+    let about = Install {
+        id: id.into(),
+        engine,
+    };
     let id = id.to_owned();
-    std::thread::spawn(move || {
-        let mut follow = |progress: &Progress| {
-            if let Some(install) = &mut app.pictures.0.lock().unwrap().install {
-                install.progress = progress.clone();
+    let begun = app
+        .pictures
+        .2
+        .begin(about, Progress::default(), move |work| {
+            let follow = &mut |progress: &Progress| work.follow(progress);
+            // A new engine version never becomes the one in use by itself.
+            if engine {
+                return pictures::install_version(&id, &work.cancel, follow);
             }
-        };
-        // A new engine version never becomes the one in use by itself.
-        let result = if engine {
-            pictures::install_version(&id, &cancel, &mut follow)
-        } else {
-            pictures::install(&id, &root, &cancel, &mut follow)
-        };
-        if result.is_ok()
-            && !engine
-            && let Err(error) = pictures::model(&id)
+            pictures::install(&id, &root, &work.cancel, follow)?;
+            if let Err(error) = pictures::model(&id)
                 .and_then(|model| write_settings(&json!({setting(model.video()): id})))
-        {
-            eprintln!("Could not save the picture model: {error:#}");
-        }
-        if let Some(install) = &mut app.pictures.0.lock().unwrap().install {
-            (install.status, install.error) = match result {
-                Ok(()) => ("complete", None),
-                Err(error) if error.is::<Cancelled>() => ("cancelled", None),
-                Err(error) => ("failed", Some(format!("{error:#}"))),
-            };
-        }
-    });
+            {
+                eprintln!("Could not save the picture model: {error:#}");
+            }
+            Ok(())
+        });
+    ensure!(begun, "Another picture download is running");
     Ok(())
 }
 
@@ -1102,6 +1067,9 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let settings = &drawing.model.settings;
     let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
+        // On Windows a program goes on when the one that began it ends without a word.
+        #[cfg(windows)]
+        let mut _job = None;
         // Free memory is read right before each start: a song may have changed it.
         let hardware = (idle(app) && app.writers_gone()).then(acemusic::hardware::detect);
         let output = {
@@ -1121,6 +1089,15 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
                         .stderr(Stdio::piped())
                         .spawn()
                         .context("The picture engine could not be started")?;
+                    #[cfg(windows)]
+                    match super::windows_job::JobObject::attach(&child) {
+                        Ok(job) => _job = Some(job),
+                        Err(error) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            return Err(error);
+                        }
+                    }
                     let output = child.stdout.take().zip(child.stderr.take());
                     task.child = Some(child);
                     output

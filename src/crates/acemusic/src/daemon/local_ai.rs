@@ -5,14 +5,17 @@
 use super::{
     App,
     agent::Sight,
+    jobs::Job,
     new_id, own_skills, pi,
     pictures::{jpeg_size, models_root},
     song_words::Request,
     valid_id,
 };
 use acemusic::{
+    fetch::Progress,
     language::{self, Model},
     llama,
+    music::{self, Skill},
 };
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -21,7 +24,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
@@ -50,22 +53,13 @@ const THOUGHT: usize = 12_000;
 /// How long the end of the service waits for the turns at work. pi is given half of it to end.
 const END: Duration = Duration::from_secs(10);
 
-#[derive(Default)]
-struct Pull {
-    model: String,
-    done: u64,
-    total: u64,
-    running: bool,
-    error: Option<String>,
-}
-
 pub(super) struct LocalAi {
     port: u16,
     talks: Talks,
     /// How many turns are at work.
     busy: AtomicUsize,
-    pull: Mutex<Pull>,
-    cancel: Mutex<Arc<AtomicBool>>,
+    /// The download of a writing model, by its name.
+    pub(super) pull: Job<String>,
 }
 
 impl LocalAi {
@@ -78,8 +72,7 @@ impl LocalAi {
             port,
             talks,
             busy: AtomicUsize::new(0),
-            pull: Mutex::default(),
-            cancel: Mutex::default(),
+            pull: Job::default(),
         }
     }
 
@@ -113,11 +106,12 @@ fn own_models(app: &App) -> Vec<Model> {
         .collect()
 }
 
-/// ACE-Step 1.5 while it is loaded: it was also trained to write the words of its songs.
+/// The music model while it is loaded, where it was also trained to write the words of its songs.
 fn song_model(app: &App) -> Option<Model> {
     let info = app.info.lock().unwrap();
-    (info["readiness"] == "ready" && info["model"] == "ace-step-1.5")
-        .then(|| Model::of_songs("ace-step-1.5", "ACE-Step 1.5"))
+    let model = music::of(&info);
+    (info["readiness"] == "ready" && model.can(Skill::Words))
+        .then(|| Model::of_songs(model.id, model.name))
 }
 
 /// Every model that can write now, with those that run `online`.
@@ -199,12 +193,14 @@ pub(super) fn waits(app: &App) -> bool {
 
 /// The download that runs, or how the last one failed.
 pub(super) fn pull(app: &App) -> Value {
-    let pull = app.local_ai.pull.lock().unwrap();
-    if pull.model.is_empty() {
-        return Value::Null;
-    }
-    json!({"model": pull.model, "done": pull.done, "total": pull.total,
-        "running": pull.running, "error": pull.error})
+    let shown = app.local_ai.pull.look(|pull| {
+        ["running", "failed"].contains(&pull.status).then(|| {
+            json!({"model": pull.about, "done": pull.progress.bytes_done,
+                "total": pull.progress.bytes, "running": pull.status == "running",
+                "error": pull.error})
+        })
+    });
+    json!(shown.flatten())
 }
 
 /// `POST /api/language`: choose a model, enter an address, or download a model.
@@ -230,46 +226,25 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     } else if let Some(model) = data["pull"].as_str() {
         llama::check(&[model.to_owned()])?;
         let root = models_root(app)?;
-        let cancel = Arc::new(AtomicBool::new(false));
-        {
-            let mut pull = app.local_ai.pull.lock().unwrap();
-            ensure!(!pull.running, "Another model is being downloaded");
-            *pull = Pull {
-                model: model.into(),
-                running: true,
-                ..Pull::default()
-            };
-            *app.local_ai.cancel.lock().unwrap() = cancel.clone();
-        }
         // `keep`: whoever writes now goes on, also a model nobody chose.
-        let keep = data["keep"] == true;
-        let (app, model) = (app.clone(), model.to_owned());
-        thread::spawn(move || {
-            let done = llama::install(&model, &root, &cancel, &mut |step| {
-                let mut pull = app.local_ai.pull.lock().unwrap();
-                (pull.done, pull.total) = (step.bytes_done, step.bytes);
-            })
-            // Who downloads a model wants to use it.
-            .and_then(|()| match keep {
-                true => Ok(()),
-                false => Ok(language::remember(language::OWN, &model)?),
+        let (keep, id) = (data["keep"] == true, model.to_owned());
+        let begun = app
+            .local_ai
+            .pull
+            .begin(model.into(), Progress::default(), move |work| {
+                let follow = &mut |step: &Progress| work.follow(step);
+                let done = llama::install(&id, &root, &work.cancel, follow)
+                    // Who downloads a model wants to use it.
+                    .and_then(|()| match keep {
+                        true => Ok(()),
+                        false => Ok(language::remember(language::OWN, &id)?),
+                    });
+                pi::choice_changed();
+                done
             });
-            pi::choice_changed();
-            let mut pull = app.local_ai.pull.lock().unwrap();
-            match done {
-                Err(error) if !cancel.load(Ordering::Acquire) => {
-                    pull.running = false;
-                    pull.error = Some(format!("{error:#}"));
-                }
-                _ => *pull = Pull::default(),
-            }
-        });
+        ensure!(begun, "Another model is being downloaded");
     } else if data["stop"] == true {
-        app.local_ai
-            .cancel
-            .lock()
-            .unwrap()
-            .store(true, Ordering::Release);
+        app.local_ai.pull.stop();
     } else {
         bail!("Choose a model");
     }

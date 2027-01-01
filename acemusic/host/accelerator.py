@@ -57,6 +57,18 @@ def gpu_api(kind: str):
     return torch.cuda
 
 
+def empty_cache() -> None:
+    """Give back the memory that PyTorch keeps of models that left the GPU, or that were dropped."""
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif hasattr(torch, "musa") and torch.musa.is_available():
+        torch.musa.empty_cache()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+
 def enable_gpu_compatibility() -> bool:
     """Load the MUSA compatibility layer when it is installed, before ``import torch``.
 

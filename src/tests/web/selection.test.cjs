@@ -1,15 +1,11 @@
-// Drive the bulk-selection block of the page with a stubbed DOM and service calls.
+// Drive the selection of several songs with a stubbed DOM and service calls.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
-const first = source.indexOf('// --- Bulk selection:');
-const last = source.indexOf('// --- End bulk selection');
-assert.ok(first >= 0 && last > first, 'the bulk-selection block must be delimited by its banner comments');
-const block = source.slice(first, last);
+const { plain, read } = require('./modules.cjs');
+
+const block = plain('selection.js') + read('app.js').match(/^setupSelection\(.*$/m)[0];
 
 const COPY = {
   'library.select': 'Select',
@@ -37,6 +33,7 @@ function page(items, rows) {
   const elements = new Map();
   const notices = [];
   const deleted = [];
+  const links = [];
   const state = { deleteResults: null, dialogOpen: false, reloads: 0 };
   let listClick = null;
   let keydown = null;
@@ -49,7 +46,8 @@ function page(items, rows) {
     error: (message) => notices.push(message),
     loadHistory: async () => { state.reloads += 1; },
     deleteSong: async (id) => { deleted.push(id); return state.deleteResults ? state.deleteResults.includes(id) : true; },
-    deleteDialog: { dataset: {}, open: false, showModal() { this.open = true; }, close() { this.open = false; } },
+    api: (...given) => state.api(...given),
+    give: (url) => links.push(url),
     document: {
       querySelector: () => state.dialogOpen ? { open: true } : null,
     },
@@ -70,7 +68,7 @@ function page(items, rows) {
   });
   vm.runInContext(block, ctx);
   for (const item of items) ctx.noteRendered(item);
-  return { ctx, state, notices, deleted, rows, elements, keydown: () => keydown, listClick: () => listClick };
+  return { ctx, state, notices, deleted, links, rows, elements, keydown: () => keydown, listClick: () => listClick };
 }
 
 function click(p, rowEl, shift = false) {
@@ -83,10 +81,8 @@ function click(p, rowEl, shift = false) {
 test('chosen songs download as one archive in the chosen format', async () => {
   const rows = [row('a'), row('b')];
   const p = page([{ id: 'a', status: 'complete' }, { id: 'b', status: 'complete' }], rows);
-  const calls = [], links = [];
-  p.ctx.api = async (path, data) => { calls.push([path, JSON.parse(JSON.stringify(data))]); return { json: async () => ({ url: '/api/archives/x.zip', songs: 1, skipped: 1 }) }; };
-  p.ctx.document.createElement = () => ({ click() { links.push(this.href); }, remove() {} });
-  p.ctx.document.body = { append() {} };
+  const calls = [];
+  p.state.api = async (path, data) => { calls.push([path, JSON.parse(JSON.stringify(data))]); return { json: async () => ({ url: '/api/archives/x.zip', songs: 1, skipped: 1 }) }; };
   p.elements.get('select-mode').onclick();
   assert.equal(p.elements.get('bulk-download').disabled, true);
   p.elements.get('bulk-select-all').onclick();
@@ -97,7 +93,7 @@ test('chosen songs download as one archive in the chosen format', async () => {
   assert.equal(p.elements.get('bulk-download').textContent, 'Preparing…');
   await done;
   assert.deepEqual(calls, [['/api/archives', { ids: ['a', 'b'], format: 'mp3' }]]);
-  assert.deepEqual(links, ['/api/archives/x.zip']);
+  assert.deepEqual(p.links, ['/api/archives/x.zip']);
   assert.deepEqual(p.notices, ['Downloaded 1. 1 have no audio yet.']);
   assert.equal(p.elements.get('bulk-download').disabled, false);
 });
@@ -161,7 +157,7 @@ test('bulk delete uses the refreshed status of songs that stay selected', async 
   p.ctx.noteRendered({ id: 'B', status: 'running' });
   p.ctx.syncSelectionUI();
   assert.equal(p.elements.get('bulk-count').textContent, '2 selected');
-  await p.ctx.bulkDelete();
+  await p.ctx.deleteSelected();
   assert.deepEqual(p.deleted, ['A']);
 });
 
@@ -172,7 +168,7 @@ test('bulk delete skips unfinished songs and reports what could not go', async (
   p.ctx.setSelecting(true);
   p.elements.get('bulk-select-all').onclick();
   p.state.deleteResults = ['A'];
-  await p.ctx.bulkDelete();
+  await p.ctx.deleteSelected();
   assert.deepEqual(p.deleted, ['A', 'C']);
   assert.equal(p.notices.at(-1), 'Deleted 1, but 2 songs could not be deleted.');
   assert.equal(p.elements.get('bulk-bar').hidden, true);

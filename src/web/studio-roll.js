@@ -1,5 +1,7 @@
 // The Studio's piano roll: one track's notes, drawn and edited on a canvas.
 // Time runs left to right in seconds; a row is a MIDI pitch (or a drum, for a kit).
+import {whileHeld} from "/dom.js";
+import {minutes} from "/numbers.js";
 import {DRUM_NAMES} from "/studio-synth.js";
 
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
@@ -207,9 +209,7 @@ export class PianoRoll {
     this.ruler.addEventListener("pointerdown", (event) => {
       const seek = (e) => this.onSeek?.(Math.max(0, Math.min(this.duration(), this.timeAt(this.point(e, this.ruler)[0]))));
       seek(event);
-      const move = (e) => seek(e);
-      const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-      addEventListener("pointermove", move); addEventListener("pointerup", up);
+      whileHeld(event, seek);
     });
     this.overview.addEventListener("pointerdown", (event) => {
       const go = (e) => {
@@ -221,8 +221,7 @@ export class PianoRoll {
         this.draw();
       };
       go(event);
-      const up = () => { removeEventListener("pointermove", go); removeEventListener("pointerup", up); };
-      addEventListener("pointermove", go); addEventListener("pointerup", up);
+      whileHeld(event, go);
     });
   }
 
@@ -271,13 +270,12 @@ export class PianoRoll {
         this.draw();
       };
       const up = (e) => {
-        removeEventListener("pointermove", move); removeEventListener("pointerup", up);
         this.dragging = false; this.marquee = null;
         const [ux] = this.point(e);
         if (Math.abs(ux - start[0]) < 3 && !event.shiftKey) this.onSeek?.(Math.max(0, this.timeAt(ux)));
         this.draw();
       };
-      addEventListener("pointermove", move); addEventListener("pointerup", up);
+      whileHeld(event, move, up);
       this.draw();
       return;
     }
@@ -320,11 +318,10 @@ export class PianoRoll {
       this.draw();
     };
     const up = () => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
       this.dragging = false;
       if (moved) this.changed(); else this.draw();
     };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    whileHeld(event, move, up);
     this.draw();
   }
 
@@ -504,7 +501,7 @@ export class PianoRoll {
       ctx.fillStyle = "rgb(255 255 255 / .25)"; ctx.fillRect(x, height - 6, 1, 6);
       if (Math.abs(t - Math.round(t)) < 1e-6) {
         ctx.fillStyle = "#7c7c88";
-        ctx.fillText(`${Math.floor(t / 60)}:${String(Math.round(t) % 60).padStart(2, "0")}`, x + 3, height - 9);
+        ctx.fillText(minutes(t), x + 3, height - 9);
       }
     }
     const px = this.x(this.position());

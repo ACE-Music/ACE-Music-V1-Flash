@@ -7,6 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -52,7 +53,7 @@ class ApiTest(unittest.TestCase):
 
     def test_request_fields(self):
         self.service()
-        old, new = (online.Pipeline(version) for version in online.VERSIONS)
+        old, new = (online.Pipeline(SimpleNamespace(api_model=version)) for version in online.VERSIONS)
         body = old.body(old.normalize(dict(caption=" Pop ", lyrics="[Verse]\nHi", duration=60))["options"])
         self.assertEqual(body, {"capability": "song_generate", "params": {
             "model": "acemusic1.0", "caption": "Pop", "formats": ["flac"], "lyrics": "[Verse]\nHi",
@@ -86,7 +87,7 @@ class ApiTest(unittest.TestCase):
 
     def test_a_song_is_played_while_it_is_made_and_ends_lossless(self):
         api = self.service(seconds=12, working=2.0)
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         session = self.song(pipeline)
         pipeline.run(session)
         self.assertEqual(session.status, "complete")
@@ -114,7 +115,7 @@ class ApiTest(unittest.TestCase):
 
     def test_waits_for_a_busy_service_and_submits_the_same_task(self):
         api = self.service(refusals=[(429, "busy", dict(retry_after_sec=0.05)), (502, "unsure", {}), (503, "later", {})])
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         session = self.song(pipeline, streaming=False)
         pipeline.run(session)
         self.assertEqual(session.status, "complete")
@@ -149,7 +150,7 @@ class ApiTest(unittest.TestCase):
 
     def test_a_refusal_fails_in_the_words_of_the_service_without_the_key(self):
         api = self.service(refusals=[(402, "Insufficient balance", {})])
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         with self.assertRaisesRegex(RuntimeError, "balance is too low"):
             pipeline.run(self.song(pipeline))
         self.assertEqual((len(api.requests), len(api.tasks)), (1, 0))
@@ -161,7 +162,7 @@ class ApiTest(unittest.TestCase):
     def test_a_failed_task_is_tried_again_as_a_new_one(self):
         again = dict(message="hiccup", retryable=True)
         api = self.service(failures=[again])
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         session = self.song(pipeline, streaming=False)
         pipeline.run(session)
         self.assertEqual((session.status, len(api.tasks)), ("complete", 2))
@@ -169,9 +170,23 @@ class ApiTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Lyrics too long"):
             pipeline.run(self.song(pipeline, name="b", streaming=False))
 
+    def test_a_song_made_anew_is_not_played_after_the_beginning_of_the_first(self):
+        api = self.service(seconds=12, working=3.0, failures=[dict(message="hiccup", retryable=True)])
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
+        session = self.song(pipeline)
+        pipeline.run(session)
+        self.assertEqual((session.status, len(api.tasks)), ("complete", 2))
+        audio = self.events("audio")
+        # Pieces of the first one, and then the finished second one in their place.
+        self.assertGreater(len(audio), 1)
+        self.assertLess(audio[-2]["end"], 12 * 48000)
+        self.assertTrue(audio[-1]["replaced"])
+        heard = json.loads((session.directory / "api-task.json").read_text())["after"]
+        self.assertEqual(heard, audio[-2]["end"])
+
     def test_a_paused_song_goes_on_with_its_task(self):
         api = self.service(seconds=12, working=3.0)
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         session = self.song(pipeline)
         thread = Thread(target=pipeline.run, args=(session,))
         thread.start()
@@ -192,7 +207,7 @@ class ApiTest(unittest.TestCase):
 
     def test_a_lost_connection_pauses_a_paid_song(self):
         api = self.service(working=60)
-        pipeline = online.Pipeline("acemusic1.0")
+        pipeline = online.Pipeline(SimpleNamespace(api_model="acemusic1.0"))
         session = self.song(pipeline, streaming=False)
         with patch.object(online, "SILENCE", 0.2):
             thread = Thread(target=pipeline.run, args=(session,))

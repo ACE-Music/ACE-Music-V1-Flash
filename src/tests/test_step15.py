@@ -15,6 +15,13 @@ from acemusic.backend import step15
 from acemusic.backend.step15 import lm as step15_lm, weights as step15_weights
 
 
+def described():
+    """ACE-Step 1.5 before it is loaded."""
+    from acemusic.backend.step15.pipeline import Step15
+
+    return Step15(SimpleNamespace(step_lm="4B", step_dit="xl-sft", out=Path("songs")))
+
+
 class Step15CodesTest(unittest.TestCase):
     def plan(self, answers, **given):
         """Write a plan with an LM that answers with these texts, one for each call."""
@@ -94,7 +101,7 @@ class Step15CodesTest(unittest.TestCase):
     def step_plan(self, written, **values):
         from acemusic.backend.step15 import pipeline
 
-        options = pipeline.normalize({"caption": "Jazz", **values}, "4B", "xl-sft")["options"]
+        options = described().normalize({"caption": "Jazz", **values})["options"]
         pipe = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
         pipe.device, pipe.tokenizer, pipe.lm, pipe.allowed = "gpu", Mock(), Mock(), range(1)
         session = SimpleNamespace(options=options, emit=Mock(), cancelled=Mock())
@@ -112,18 +119,18 @@ class Step15CodesTest(unittest.TestCase):
         from acemusic.backend.step15 import audio, pipeline
 
         values = dict(caption="Jazz", streaming=True, think=False)
-        options = pipeline.normalize(values, "4B", "xl-sft")["options"]
+        options = described().normalize(values)["options"]
         self.assertEqual((options["think"], options["streaming"]), (False, False))
-        self.assertNotIn("think", pipeline.normalize(dict(values, think=True), "4B", "xl-sft")["options"])
+        self.assertNotIn("think", described().normalize(dict(values, think=True))["options"])
         with (
             patch.object(pipeline, "source_seconds", return_value=60),
             self.assertRaisesRegex(ValueError, "cover"),
         ):
-            pipeline.normalize(dict(values, reference_id="a" * 32), "4B", "xl-sft", "songs")
+            described().normalize(dict(values, reference_id="a" * 32))
 
         adapter = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
-        adapter.device, adapter.staged, adapter.pipe, adapter.params = "cuda", False, object(), {}
-        adapter.lm = Mock(backend="vllm")
+        adapter.device, adapter.pipe, adapter.params = "cuda", object(), {}
+        adapter.lm = Mock(backend="vllm", leaves=False)
         adapter.plan = Mock(return_value=dict(caption="Smoky jazz", duration=12, bpm=90, language="en"))
         adapter.sample_codes = Mock(side_effect=AssertionError("No music tokens without thinking"))
         session = SimpleNamespace(
@@ -141,6 +148,39 @@ class Step15CodesTest(unittest.TestCase):
         self.assertEqual(args["instruction"], "Fill the audio semantic mask based on the given conditions:")
         self.assertIsNone(args["audio_codes"])
         self.assertIn(args["instruction"], audio.cover_prompts(data)[0])
+
+    def test_the_audio_models_leave_when_pytorch_takes_over_between_songs(self):
+        from acemusic.backend.step15 import pipeline
+
+        adapter = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
+        adapter.device, adapter.params, adapter.pipe = "cuda", {}, object()
+        adapter.allowed, adapter.tokenizer, adapter.asked_staged = range(10), None, False
+        adapter.lm = Mock(backend="vllm", leaves=False, away=False)
+        adapter.collect = Mock()
+        adapter.load_audio = lambda: setattr(adapter, "pipe", object())
+        codes = list(range(10)) * 5
+        adapter.plan = Mock(return_value=dict(caption="Piano", duration=10, language="en"))
+        adapter.sample_codes = Mock(return_value=codes)
+        options = described().normalize(dict(caption="Piano"))["options"]
+
+        def song():
+            session = SimpleNamespace(
+                options=dict(options, seed=3), state=None, emit=Mock(), save=Mock(), cancelled=Mock(), dit_progress=Mock()
+            )
+            with patch.object(step15, "decode", return_value="pcm") as decode, patch.object(step15, "prompt_ids", return_value=[1, 2]):
+                adapter.render(session)
+                adapter.rest()
+            return decode.call_args.kwargs["staged"]
+
+        kept = adapter.pipe
+        self.assertFalse(song())
+        self.assertIs(adapter.pipe, kept)
+        # The song's length is known before PyTorch has to take the card.
+        adapter.lm.load.assert_called_with(2 + 50)
+        # As SongLM says it from now on.
+        adapter.lm.leaves, adapter.lm.backend = True, "transformers"
+        self.assertTrue(song())
+        self.assertIsNone(adapter.pipe)
 
     def test_repeating_codes_are_found_and_changing_ones_are_not(self):
         rng = np.random.default_rng(1)
@@ -548,9 +588,8 @@ class Step15DecodeMemoryTest(unittest.TestCase):
             dit_progress=Mock(),
         )
         pipeline = StepPipeline.__new__(StepPipeline)
-        pipeline.staged = True
         pipeline.device = "cuda"
-        pipeline.lm = Mock(backend="transformers")
+        pipeline.lm = Mock(backend="transformers", leaves=True)
         pipeline.pipe = object()
         pipeline.params = step15.sampling_params(True)
         with patch("acemusic.backend.step15.decode", return_value="pcm") as decode_mock:

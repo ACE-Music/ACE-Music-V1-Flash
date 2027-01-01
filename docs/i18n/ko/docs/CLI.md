@@ -19,6 +19,7 @@
 - [일시 중지, 재개, 중지, 다시 생성](#pause-continue-stop-regenerate)
 - [커버](#covers)
 - [스템](#stems)
+- [시간이 표시된 가사](#timed-lyrics)
 - [아트워크](#artwork)
 - [뮤직비디오](#music-videos)
 - [서비스](#the-service)
@@ -338,6 +339,20 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 설치된 모델이 하나뿐이면 `--model`은 필요 없습니다. 이전에 분리한 곡은 스템을 바로 반환합니다. `--again`을 붙이거나 다른 `--model`을 지정하면 다시 분리합니다. `--cancel`은 실행 중인 분리를 중지하며 이전 스템은 남습니다. `--json`은 스템, 구간, 소요 시간을 출력합니다. 페이지의 [스튜디오](APP.md#the-studio)에서도 같은 스템을 열 수 있습니다.
+
+<a id="timed-lyrics"></a>
+
+## 시간이 표시된 가사
+
+`lyrics`는 라이브러리 곡의 가사에 부르는 시간을 넣어 LRC 파일로 씁니다. Qwen3-ASR 같은 [가사 인식 모델](AUDIOCPP.md)이 필요합니다.
+
+```sh
+acemusic lyrics 71e7e6b0                              # print the lines with their times
+acemusic lyrics 71e7e6b0 -o song.lrc                  # save them
+acemusic lyrics 71e7e6b0 --language Japanese --again  # listen again, in a given language
+```
+
+모델은 곡을 한 번만 들으며, 스템이 있으면 보컬만 듣습니다. 그다음부터는 시간이 바로 나옵니다. 시간이 들어간 줄의 수와 그중 추정한 줄의 수를 알려 줍니다. `--json`은 각 줄과 초 단위 `start`, `end`를 출력합니다. 페이지에서 쓰는 방법은 [노래에 맞춘 가사](APP.md#lyrics-in-time-with-the-song)에 있습니다.
 
 <a id="artwork"></a>
 

@@ -442,6 +442,10 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}`, `{"provider": ID, "key": KEY}` | 모델이나 엔진 버전을 다운로드하거나 중지하고, 설치된 것을 선택하거나, 제공업체의 키를 보관합니다(빈 키는 삭제합니다). `{"provider": ID, "prefer": true}`는 해당 제공업체를 우선 사용합니다 |
 | `GET /api/encoder` | 업로드한 곡에 쓰는 오디오 인코더: `installed`, `download`(더 받아야 할 바이트 수), `install`(다운로드의 `status`: `running`, `complete`, `cancelled`, `failed` 중 하나, `error`, `bytes`, `bytes_done`) |
 | `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | 그 다운로드를 시작하거나 중지합니다. 그동안에도 서비스는 계속 작동합니다 |
+| `GET /api/loras` | 실행 중인 모델용으로 내려받은 LoRA: `installed`(`repository`, `file`, `path`, `slot`은 `lora` 또는 `dit_lora`, `trigger`). `triggers`는 사용 중인 트리거 단어이고, `install`은 다운로드로 `status`(`running`, `complete`, `cancelled`, `failed`), `error`, `checking`, `bytes`, `bytes_done`이 있으며 끝나면 `installed` 항목과 같은 `done`이 있습니다 |
+| `GET /api/loras/search` | 실행 중인 모델에 맞는 Hugging Face의 모든 LoRA, 다운로드가 많은 순서: `loras`(`repository`, `downloads`, `likes`) |
+| `GET /api/loras/files?repository=OWNER/NAME` | 저장소에서 LoRA일 수 있는 `files`(`file`, `bytes`)와 페이지에 적힌 트리거 단어 `trigger` |
+| `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 파일이 실행 중인 모델에 맞는지 확인한 뒤 모델 폴더의 `lora`에 내려받습니다. 또는 중지합니다. `POST /api/settings`의 `launch.lora` 또는 `launch.dit_lora`로 불러옵니다 |
 | `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`이면 영상 모델이 클립을 만듭니다: 이 컴퓨터에서는 WebM, 온라인에서는 MP4입니다. `from`은 클립이 시작하는 그림 목록이고 `last`는 끝나는 그림이며, 각각 노래의 그림 이름이나 `data:image/jpeg;base64,` 주소입니다. `seconds`는 모델의 `lengths` 중 하나입니다. `style` 없는 `scene`은 그대로 사용되고, `look`은 스타일에 관한 단어만 담으며, 장면은 노래에서 나옵니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
@@ -540,6 +544,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 같은 채보 결과의 표준 MIDI 파일 |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | `tools.asr`의 audio.cpp 모델로 보컬 트랙의 가사를 받아 적습니다. 선택 항목인 `language`(예: `"Chinese"`)를 지정하면 언어 감지를 건너뜁니다. 실행 중 상태를 반환하므로 `job.status`가 바뀔 때까지 GET을 폴링하세요 |
 | `GET …/stems/{name}/lyrics` | 보관된 가사: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines`(초 단위 `start`, `end`와 `text`), `words`(`word`, `start`, `end`) |
+| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | `tools.asr`의 모델로 곡을 듣습니다. 분리되어 있으면 보컬만 듣습니다. 두 필드 모두 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다. `stems/cancel`로 멈춥니다 |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 시간이 표시된 가사의 LRC 파일. 아직 시간이 없으면 상태 400 |
 | `POST …/stems/{name}/convert` | 보컬 트랙에 다른 목소리를 입히고 멜로디, 가사, 타이밍은 유지합니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-{family}`입니다 |
 | `POST …/stems/{name}/sing` | 보컬의 멜로디에 맞춰 다른 목소리로 가사를 다시 부릅니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-sung`입니다 |
 | `POST …/stems/references` | 본문은 오디오 파일입니다(최대 50 MB, 10분 미만). 참고 목소리로 쓸 `{"upload": "ref-…"}`를 반환합니다 |

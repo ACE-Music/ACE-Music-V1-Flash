@@ -1,10 +1,10 @@
 // Captions as a list: every line of a track under the other with its time, to be read, changed,
 // parted and joined; and as files, which other programs write and read.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {clock} from "/project-lanes.js";
 import {RATE, clipOf, endOf, onTrack, split} from "/project-edit.js";
 
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 /** The endings of the files that can be read. */
 export const LINES = ["srt", "vtt", "lrc", "ass"];
 

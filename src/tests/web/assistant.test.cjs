@@ -4,16 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { Node } = require('./markup.cjs');
+const { page, read } = require('./modules.cjs');
 
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8');
-const module_ = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const STAND_INS = {
-  '/i18n.js': module_('export const t=(k,v)=>v?k+JSON.stringify(v):k, serverText=(x)=>x, hasWords=(x)=>!x.startsWith("raw"), language="en";'),
-  '/pictures.js': module_('export const size=(n)=>n+" B";'),
-  '/player.js': module_('export const clock=(n)=>n+" s";'),
-};
-const file = (name) => module_(read(name).replace(/from "(\/[\w-]+\.js)"/g, (_, from) => `from "${STAND_INS[from] ||= file(from.slice(1))}"`));
-const text = import(file('assistant-text.js')), cards = import(file('assistant-cards.js')), panel_ = import(file('assistant.js'));
+const load = page({
+  '/i18n.js': 'export const t=(k,v)=>v?k+JSON.stringify(v):k, serverText=(x)=>x, hasWords=(x)=>!x.startsWith("raw"), language="en";',
+  '/numbers.js': 'export const clock=(n)=>n+" s", size=(n)=>n+" B";',
+});
+const text = load('assistant-text.js'), cards = load('assistant-cards.js'), panel_ = load('assistant.js');
 
 // What the panel uses of the DOM beyond the nodes of markup.cjs.
 let active = null, body = null;

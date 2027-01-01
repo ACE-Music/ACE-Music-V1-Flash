@@ -1,13 +1,9 @@
 // The style guide writes sentences into the description, one for each question.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const root = path.resolve(__dirname, '../../..');
-const source = fs.readFileSync(path.join(root, 'src/web/style-guide.js'), 'utf8')
-  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,language=`en`;"');
-const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const module_ = page({ '/i18n.js': WORDS })('style-guide.js');
 
 test('one card answers a question, another replaces it, and a second click takes it back', async () => {
   const { GUIDE, choose, holds: has, looksOnly } = await module_;

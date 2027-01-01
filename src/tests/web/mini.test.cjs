@@ -1,15 +1,10 @@
 // The small window of the desktop client: what the music page tells it, and what it shows and asks.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
-const web = path.resolve(__dirname, '../../web');
 const { parse } = require('./markup.cjs');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const script = (text) => 'data:text/javascript,' + encodeURIComponent(text);
-const pets = import(script(read('pets.js')));
-const source = import(script(read('desktop-mini.js').replace('"/pets.js"', JSON.stringify(script(read('pets.js'))))));
+const { page, plain, read } = require('./modules.cjs');
+const load = page(), pets = load('pets.js'), source = load('desktop-mini.js');
 
 const song = { song: 's1', title: 'Night Train', cover: '/c.png', playing: true, state: 'Playing', beat: 0.5, position: 30, length: 120,
   status: 'complete', part: null, ready: true, previous: false, next: true };
@@ -65,6 +60,7 @@ async function small(width, storage = {}) {
   const soon = [];
   class Clock extends Date { static now() { return clock; } }
   const ctx = vm.createContext({
+    URLSearchParams,
     document: { body, documentElement: root, getElementById: (id) => all.find((node) => node.id === id), querySelector: (q) => document.querySelector(q), querySelectorAll: (q) => document.querySelectorAll(q) },
     location: { assign: (address) => asked.push(address) }, localStorage: { getItem: (key) => storage[key] ?? null, setItem(key, value) { storage[key] = value; } }, matchMedia: () => ({ matches: false }),
     BroadcastChannel: class { constructor() { ctx.channel = this; } postMessage(message) { told.push({ ...message }); } },
@@ -74,7 +70,7 @@ async function small(width, storage = {}) {
     t: (key, values = {}) => [key, ...Object.values(values)].join(' '), applyStatic() {}, clock: (seconds) => String(Math.floor(seconds)), CHANNEL: 'acemusic-mini', console,
   });
   ctx.window = ctx;
-  vm.runInContext(read('mini.js').replace(/^import .*$/gm, ''), ctx);
+  vm.runInContext(plain('dom.js', 'mini.js'), ctx);
   return { ctx, body, document, asked, told, styles, heard, say: (state) => ctx.channel.onmessage({ data: JSON.stringify(state) }),
     at: (id) => all.find((node) => node.id === id), later(ms) { clock += ms; for (const wait of soon) if (wait[0] <= clock) { wait[0] = Infinity; wait[1](); } tick(); } };
 }
@@ -111,6 +107,28 @@ test('the player shows the play bar and asks the music page', async () => {
   assert.equal(at('seek').value, '61');
   for (const node of document.querySelectorAll('[data-ask]')) node.onclick();
   assert.deepEqual([...new Set(asked)].sort(), ['/__desktop/main', '/__desktop/mini?look=pet', '/__desktop/mini?look=player']);
+});
+
+test('the line that is sung is under the title and said by the pet, after its own words', async () => {
+  const player = await small(364);
+  player.say({ ...song, line: 'The rain is over' });
+  assert.equal(player.at('state').textContent, 'The rain is over');
+  player.say({ ...song, line: '' });
+  assert.equal(player.at('state').textContent, 'Playing');
+
+  const { say, at, later } = await small(176);
+  say(song);
+  assert.equal(at('bubble').hidden, true);
+  say({ ...song, line: 'The rain is over' });
+  assert.deepEqual([at('bubble').hidden, at('bubble').textContent], [false, 'The rain is over']);
+  // A song that is ready is told first.
+  say({ ...song, playing: false, status: 'running' });
+  say({ ...song, line: 'The rain is over' });
+  assert.equal(at('bubble').textContent, 'mini.ready Night Train');
+  later(6000);
+  assert.equal(at('bubble').textContent, 'The rain is over');
+  say({ ...song, line: '' });
+  assert.equal(at('bubble').hidden, true);
 });
 
 test('the pet plays, works, cheers and falls asleep', async () => {

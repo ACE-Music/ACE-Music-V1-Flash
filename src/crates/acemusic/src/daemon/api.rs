@@ -192,6 +192,9 @@ async fn shutdown(app: Arc<App>) {
         app.writer.stop();
         app.encoder.stop();
         app.shop.stop();
+        app.loras.install.stop();
+        app.local_ai.pull.stop();
+        app.pi.stop();
         app.engine().shutdown();
     })
     .await;
@@ -626,6 +629,10 @@ fn dispatch(
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/encoder") => super::encoder::overview(app)?,
         ("POST", "/api/encoder") => super::encoder::configure(app, &data)?,
+        ("GET", "/api/loras") => super::lora::overview(app)?,
+        ("GET", "/api/loras/search") => super::lora::search(app)?,
+        ("GET", "/api/loras/files") => super::lora::files(&query)?,
+        ("POST", "/api/loras") => super::lora::configure(app, &data)?,
         ("GET", "/api/models") => super::shop::overview(app)?,
         ("POST", "/api/models") => {
             let value = super::shop::configure(app, &data)?;
@@ -863,6 +870,9 @@ fn session_route(
     }
     if super::stems::valid_action(action) {
         return super::stems::route(app, method, id, action, &data);
+    }
+    if super::timed_lyrics::valid_action(action) {
+        return super::timed_lyrics::route(app, method, id, action, &data);
     }
     if super::pictures::valid_action(action) {
         let turn = query.get("turn").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1226,7 +1236,9 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
             (id, action)
         }
         Some((id, action))
-            if super::stems::valid_action(action) || super::pictures::valid_action(action) =>
+            if super::stems::valid_action(action)
+                || super::pictures::valid_action(action)
+                || super::timed_lyrics::valid_action(action) =>
         {
             (id, action)
         }
