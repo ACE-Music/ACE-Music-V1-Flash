@@ -55,6 +55,9 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 - 🖼️ **Artwork.** Draw a song's cover on your computer with one of 39 image models. See [Artwork](docs/APP.md#artwork).
 - 🎬 **Music videos.** 41 themes drawn from the song itself, or clips made by a video model on your computer or an online service, saved as MP4 in 16:9, 9:16 or 1:1. See [Music videos](docs/APP.md#music-videos).
 - 🎞️ **One editor for everything.** Songs, stems, speech, sounds, videos, pictures and texts on as many tracks as you need, with models that make clips right on the timeline, and AI agents that can edit along. See [The editor](docs/APP.md#the-editor).
+- 💬 **An assistant.** Say what you want: it writes songs, makes covers, artwork and videos, edits your projects and installs models. It runs on a language model of your computer, or an online one with your own API key. See [The assistant](docs/APP.md#the-assistant).
+- 📝 **Lyrics in time.** The line being sung lights up while a song plays; save the lyrics with their times as LRC. See [Lyrics in time](docs/APP.md#lyrics-in-time-with-the-song).
+- 🧩 **LoRAs.** Find and download LoRAs for your model from Hugging Face without leaving the app. See [LoRA](docs/INSTALL.md#lora).
 - 🎛️ **Plan · JSON** Preview a Flash plan before making audio. Edit the description, language, tempo, key, meter and duration. Save the inputs as JSON to reuse them later.
 - 🧰 **One program for every use.** `acemusic` is a desktop app, a web page, a command line, a background service with an HTTP API, and an agent skill.
 

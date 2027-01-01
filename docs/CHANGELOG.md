@@ -8,29 +8,34 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.5.0
+
 - **An assistant for the whole program.** Say what you want, on the first page or in the editor: it writes songs, makes covers and other versions, changes voices, draws artwork, makes clips and music videos, and edits your projects with the models you have. It can install models and change the one that makes the songs, and asks you before a download or anything that is charged to your account. What it makes can be played in the conversation, and your conversations are kept. Attach recordings and pictures with **+**, add skills of your own, or name a folder with models you already have. See [The assistant](APP.md#the-assistant).
 - **Online language models.** A model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics and descriptions and run the assistant, with your own API key. Choose a provider from the list, or enter an address with the protocol of OpenAI, Anthropic or Google. An online model is used only when you choose it. See [Online language models](APP.md#online-language-models). The program it needs, pi, can be installed in Setup or later in Settings.
 - **Lyrics in time with the song.** **Sync lyrics** beside the lyrics of a finished song has a recognition model on this computer listen to it once. The line being sung is then lit, a click on a line goes there, and **Save LRC** saves the lyrics with their times. While the window is minimized, the mini player shows the line and the desktop pet says it. Your lyrics stay as you wrote them. `acemusic lyrics` does the same in a terminal ([#126](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/126), [#196](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/196)).
 - **LoRAs from Hugging Face.** The LoRA window finds the LoRAs for the model that runs and downloads them. A file that does not fit your model is refused before it is downloaded, and the trigger word is written at the beginning of your description. LoRAs saved as `lora_down` and `lora_up` pairs, which many training tools write, now load with every model. See [LoRA](INSTALL.md#lora) ([#271](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/271)).
-- **Spin: choose the length of its songs**, from 1 to 6 minutes. Before, the model always decided. The lyrics Spin writes get longer or shorter with it ([#373](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/373)).
-- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
-- **The desktop app asks before it deletes.** Removing an API key, deleting a saved prompt or discarding note edits happened at once, without a question. On a Mac, creating or renaming a workspace or a playlist did nothing.
-- **The editor keeps your last changes.** They are sent when the page is closed or reloaded, and the editor asks before you leave with changes that could not be saved. Searching for a song in the editor works again.
-- **The library:** the song you clicked last is the one that opens, no song is listed twice after the service was away, and a deleted song is no longer used as singer or style.
-- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
-- **GroovaMusic.** audio.cpp is the version of 31 December 2026 and brings [GroovaMusic](https://huggingface.co/audio-cpp/GroovaMusic-GGUF), which makes songs of up to 400 seconds from a style and lyrics, and six families for speech and sound. The models that were there before give the same results.
-- **A song that cannot be continued no longer stops the others.** When its saved files are damaged, that song fails and the next one is made. Before, no song was made until the service was started again.
-- **Cancel also ends the installation of Python packages**, and a download of a writing model ends when the service starts again with other settings.
-- **The desktop app no longer waits for a service that has ended.** It starts a new one.
-- Singing synthesis is prepared again when its first preparation failed, for example without a network.
-- An engine that hangs when it is tried after the download is reported after two minutes. Messages that are not in UTF-8 no longer cut off the log of an installation or of the writing model.
-- On Windows with an AMD card, a smaller precision is really used when the models did not start with the one chosen by hand. On Windows, drawing a picture also ends when the service is closed from outside.
 - **ACE-Step 1.5 and YuE2 write songs much faster on NVIDIA cards.** Their language models now run in vLLM, as Flash's does. In detail:
   - **Speed:** on an H100 the 4B model of ACE-Step 1.5 writes about 250 tokens a second instead of 18. A YuE2 song of four minutes takes about 30 seconds instead of 65, and the first one after the start about 60.
   - **Memory:** the weights use 16, 8 or 4 bits, whichever suits the card; `--bits` chooses by hand. YuE2 and ACE-Step 1.5 with a Turbo DiT ran with 8 GB, XL SFT with 16 GB. On cards that cannot hold both models at once, the language model and the audio models take turns.
   - **Where vLLM does not run,** PyTorch writes the song as before. The packages come with the next preparation of the environment; the models are not downloaded again.
   - **Tried so far** on an H100 with its memory limited to these sizes. No other card, and no card in Windows, has been tried.
 - **YuE2 and ACE-Step 1.5 on the RTX 20 series.** They compute in FP16 there. Before, they used a format that these cards only imitate, and ran out of memory. Tried with FP16 on an H100, not yet on such a card.
+- **Updates install less.** All music models share one Python environment. YuE2 and ACE-Step no longer install PyTorch and vLLM once more for themselves, and after an update Setup opens only when model files are missing.
+- **On a computer with several NVIDIA cards every model uses the largest.** Before, only Flash did, and the others took the card that the system lists first.
+- **GroovaMusic.** audio.cpp is the version of 31 December 2026 and brings [GroovaMusic](https://huggingface.co/audio-cpp/GroovaMusic-GGUF), which makes songs of up to 400 seconds from a style and lyrics, and six families for speech and sound. The models that were there before give the same results.
+- **Spin: choose the length of its songs**, from 1 to 6 minutes. Before, the model always decided. The lyrics Spin writes get longer or shorter with it ([#373](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/373)).
+- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
+- **The desktop app asks before it deletes.** Removing an API key, deleting a saved prompt or discarding note edits happened at once, without a question. On a Mac, creating or renaming a workspace or a playlist did nothing.
+- **The editor keeps your last changes.** They are sent when the page is closed or reloaded, and the editor asks before you leave with changes that could not be saved. Searching for a song in the editor works again.
+- **The library:** the song you clicked last is the one that opens, no song is listed twice after the service was away, and a deleted song is no longer used as singer or style.
+- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
+- **A song that cannot be continued no longer stops the others.** When its saved files are damaged, that song fails and the next one is made. Before, no song was made until the service was started again.
+- **Cancel also ends the installation of Python packages**, and a download of a writing model ends when the service starts again with other settings.
+- **The desktop app no longer waits for a service that has ended.** It starts a new one.
+- Singing synthesis is prepared again when its first preparation failed, for example without a network.
+- An engine that hangs when it is tried after the download is reported after two minutes. Messages that are not in UTF-8 no longer cut off the log of an installation or of the writing model.
+- On Windows with an AMD card, a smaller precision is really used when the models did not start with the one chosen by hand. On Windows, drawing a picture also ends when the service is closed from outside.
+- YuE2 and the ACE Music API refuse what they cannot do with a cover, such as another tempo or a score without its chords. In a terminal and through the HTTP API these options were ignored before.
 - The tone of OmniVoice is chosen from the words it knows: voice, age, pitch, whisper and accent. Before, the page took any text and the model then refused it ([#378](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/378)).
 - A model of audio.cpp that runs out of memory says so and names smaller ones, instead of "bad allocation" ([#374](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/374)).
 - **YuE2 as an audio.cpp package is installed with its decoder.** Without it the model started and no song came out.
