@@ -60,6 +60,13 @@ def cause(text: str) -> str | None:
     return best and (best if len(best) <= LONGEST else best[:LONGEST - 1] + "…")
 
 
+def reason(message: str, *workers) -> str:
+    """``message``, or what the log of one of the ``workers`` names as the cause where it only follows from that."""
+    if not FOLLOWS.search(message):
+        return message
+    return next(filter(None, (worker.cause() for worker in workers)), message)
+
+
 def told(error: Exception) -> str:
     """The message of an error, with its name where the message alone says little: a KeyError's is the key."""
     message = str(error)

@@ -1,5 +1,6 @@
 """The worker of YuE2 and ACE-Step 1.5 as a real process with Flash's protocol; only vLLM is missing."""
 
+from queue import Queue
 import sys
 import tempfile
 import textwrap
@@ -9,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from acemusic.backend.song_worker import Sampling, SongWorker
+from acemusic.process import drain
 
 ROOT = Path(__file__).resolve().parents[2]
 # Writes prompt[0], prompt[0] + 1 and so on, so that a token tells which job it belongs to.
@@ -43,6 +45,17 @@ MODEL = """
         raise SystemExit("torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 96.00 MiB.")
     serve(Model, Path("."), backend="vllm")
 """
+
+
+class DrainTest(unittest.TestCase):
+    def test_the_rest_of_an_answer_ends_with_its_result_its_error_or_the_process(self):
+        for last in ({"event": "result"}, {"event": "error", "message": "no memory"}, RuntimeError("model worker exited: 1")):
+            packets = Queue()
+            for reply in ({"event": "delta", "ids": [1]}, {"event": "stage_end"}, last, {"event": "the next job's"}):
+                packets.put(reply)
+            with self.subTest(last=last):
+                self.assertIs(drain(packets), last)
+                self.assertEqual(packets.get_nowait(), {"event": "the next job's"})
 
 
 class SongWorkerTest(unittest.TestCase):

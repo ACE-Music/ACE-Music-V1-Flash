@@ -10,9 +10,9 @@ import subprocess
 import sys
 from uuid import uuid4
 
-from ..host.failure import FOLLOWS
+from ..host.failure import reason
 from ..host.logging_setup import get_logger
-from ..process import Worker
+from ..process import Worker, drain
 
 log = get_logger("song-lm")
 # How often a waiting song looks whether somebody cancelled it.
@@ -72,15 +72,8 @@ def cancel(process, key, packets):
         process.send({"control": "cancel", "job_id": key})
     except (OSError, ValueError):
         pass  # It has ended. The reader says so.
-    while True:
-        reply = packets.get()
-        if isinstance(reply, Exception) or reply["event"] in ("error", "result"):
-            return not isinstance(reply, Exception) and reply["event"] == "result"
-
-
-def reason(process, message):
-    """As in Flash's pipeline: where a message only says that the engine ended, its log says why."""
-    return FOLLOWS.search(message) and process.cause() or message
+    last = drain(packets)
+    return not isinstance(last, Exception) and last["event"] == "result"
 
 
 class SongWorker:
@@ -102,7 +95,7 @@ class SongWorker:
         try:
             self.process.wait_ready()
         except RuntimeError as error:
-            message = reason(self.process, str(error))
+            message = reason(str(error), self.process)
             self.close()
             raise RuntimeError(message) from error
         except BaseException:
@@ -127,10 +120,10 @@ class SongWorker:
                     continue
                 if isinstance(reply, Exception):
                     open_job, failed = False, True
-                    raise RuntimeError(reason(process, str(reply))) from reply
+                    raise RuntimeError(reason(str(reply), process)) from reply
                 if reply["event"] == "error":
                     open_job, failed = False, True
-                    raise RuntimeError(reason(process, reply["message"]))
+                    raise RuntimeError(reason(reply["message"], process))
                 if reply["event"] == "result":
                     open_job = False
                     return tokens
@@ -153,7 +146,7 @@ class SongWorker:
         self.process.send({"sleep": asleep})
         while (reply := self.process.read())["event"] != "result":
             if reply["event"] == "error":
-                raise RuntimeError(reason(self.process, reply["message"]))
+                raise RuntimeError(reason(reply["message"], self.process))
         self.asleep = asleep
 
     def close(self):

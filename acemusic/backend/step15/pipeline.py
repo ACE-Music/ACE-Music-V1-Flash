@@ -10,6 +10,7 @@ from ...lm.conditions import dit_language
 from ...lm.contract import cot_retry_seed
 from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
 from ...timeline import FRAME_RATE
+from ...host.accelerator import empty_cache
 from ...host.loading import model_load, report_model_loads
 from .cover import cover_codes, source_seconds
 from .lm import MusicTokens, repeat_start, write_plan
@@ -267,12 +268,7 @@ class StepPipeline(Step15):
 
             mx.clear_cache()
             return
-        import torch
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-        elif torch.backends.mps.is_available():
-            torch.mps.empty_cache()
+        empty_cache()
 
     def plan(self, session, lyrics):
         """The song's description, tempo, key, meter, language and length."""

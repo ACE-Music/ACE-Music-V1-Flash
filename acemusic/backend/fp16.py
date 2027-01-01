@@ -13,6 +13,11 @@ SCALE = 1 / 128
 WRITERS = ("o_proj", "to_out.0", ".up_proj", "gate_up_proj")
 
 
+def has_bf16(capability):
+    """Whether NVIDIA cards of this compute capability (its major number) have BF16: from the RTX 30 series on."""
+    return capability >= 8
+
+
 def number_format(device):
     """The dtype of a model on ``device``: BF16, or FP16 on NVIDIA cards before the RTX 30 series.
 
@@ -25,8 +30,9 @@ def number_format(device):
     device = torch.device(device)
     if device.type == "cpu":
         return torch.float32
-    if device.type == "cuda" and not torch.version.hip and torch.cuda.get_device_properties(device).major < 8:
-        return torch.float16
+    if device.type == "cuda" and not torch.version.hip:
+        if not has_bf16(torch.cuda.get_device_properties(device).major):
+            return torch.float16
     return torch.bfloat16
 
 
