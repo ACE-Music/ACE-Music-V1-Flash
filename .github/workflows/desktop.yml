@@ -156,7 +156,7 @@ jobs:
       - name: Compare what every music model answers and starts with to the recorded files
         if: contains(matrix.tasks, 'check-cli') && runner.os != 'Windows'
         run: |
-          python -m pip install loguru numpy PyYAML safetensors scipy soundfile
+          python -m pip install loguru numpy packaging PyYAML safetensors scipy soundfile
           for name in model_branches model_reference launch_reference; do
             python -m unittest discover -s src/tests -t src -p "test_$name.py"
           done

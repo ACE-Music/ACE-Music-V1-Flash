@@ -1608,9 +1608,11 @@ fn complete(
     #[cfg(target_os = "macos")]
     crate::fetch::mac_proxy::installer(&mut install);
     // What they need themselves is there already, where uv does not see it when the environment
-    // uses the packages of an earlier version.
+    // uses the packages of an earlier version. The folder this was called from is none of uv's
+    // business: in a checkout it would take the rules of its pyproject.toml.
     install
-        .args(["pip", "install", "--no-deps", "--require-hashes"])
+        .args(["pip", "install", "--no-config", "--no-deps"])
+        .arg("--require-hashes")
         .arg("--python")
         .arg(python)
         .arg("--requirements")

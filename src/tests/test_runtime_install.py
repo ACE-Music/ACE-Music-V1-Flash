@@ -347,7 +347,8 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(self.added(), [[f"pypinyin=={pinned['version']}"]])
         line = json.loads((self.root / "added.jsonl").read_text())[0]
         self.assertEqual(line.split(" ")[1:], ["--hash=" + file["hash"] for file in (pinned["sdist"], *pinned["wheels"])])
-        self.assertIn("--no-deps", self.calls()[-1]["args"])
+        # uv would take the rules of a pyproject.toml in the folder this was called from.
+        self.assertLessEqual({"--no-deps", "--no-config"}, set(self.calls()[-1]["args"]))
 
     @unittest.skipIf(sys.platform == "darwin", "the packages for a Mac hold those of all models")
     def test_an_update_keeps_every_model_and_flash_needs_no_network_for_it(self):
