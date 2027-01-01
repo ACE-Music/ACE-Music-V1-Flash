@@ -145,7 +145,7 @@ See the [command reference](../skills/acemusic/references/cli.md) and the [servi
 
 ## Models
 
-Apple silicon uses the same MLX environment for Flash, both ACE-Step versions and YuE2. Install the `mlx` extra from source. The model-specific Torch extras below apply to PyTorch installations. The original model files work directly. Switching backends needs no converted weights. SheetSage2 stays separate.
+Flash, both ACE-Step versions and YuE2 share one Python environment, and an update keeps its packages where it needs the same ones. On Apple silicon it is the MLX one: install the `mlx` extra from source. The model-specific Torch extras below apply to PyTorch installations. The original model files work directly. Switching backends needs no converted weights. SheetSage2 stays separate.
 
 On MLX, ACE-Step 1.5 automatically uses 8-bit LM projections for the 0.6B LM, and on Macs with at least 24 GiB of memory. Below 24 GiB, ACE-Step 1.5 runs in stages. The staged 4B LM and YuE2 use 8 bits with at least 16 GiB, otherwise 4 bits. These thresholds are estimates. Override with `--bits 4`, `--bits 8` or `--bits 16`. This is an in-memory choice. It leaves the audio models and files unchanged. ACE-Step 1.0 has no music LM. Use `--backend pytorch` for the Torch path. On NVIDIA cards the language models of ACE-Step 1.5 and YuE2 run in vLLM, which setup installs with them, and in Transformers where vLLM does not run. Their weights keep 16 bits, or use 8, where that lets them stay on the card beside the audio models. On smaller cards the two take turns, with 8 bits, or 4 where 8 do not fit. `--bits` chooses the width here too, and the files stay unchanged as well. The built-in C++ backend is specific to Flash. [audio.cpp](AUDIOCPP.md) is a separate backend for compatible GGUF models. See the [model guide](MODELS.md) to choose by task.
 
@@ -177,7 +177,7 @@ Select ACE-Step 1.5 in desktop Setup, on its own or alongside Flash. The default
 
 Choose [ScragVAE](https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE) in Setup or pass `--step-vae scragvae` to both setup and service start to use the community decoder. Switch back in Settings or use `--step-vae official`. Each decoder has its own folder. Installing both keeps your selection.
 
-Setup downloads the selected files from Hugging Face and, on PyTorch, prepares an isolated environment for all 1.5 recipes. Managed environments reuse the uv cache. Explicit developer interpreters are checked and left unchanged. For PyTorch from source use the `step15` extra. To preview an installation or run the model from the command line, use
+Setup downloads the selected files from Hugging Face and adds the few packages the model needs. Explicit developer interpreters are checked and left unchanged. For PyTorch from source use the `step15` extra. To preview an installation or run the model from the command line, use
 
 ```sh
 acemusic download --model ace-step-1.5 --dry-run --json
@@ -193,7 +193,7 @@ On ACE-Step 1.5, enable streaming in the composer to listen before the song fini
 
 **ACE-Step 1.0 (optional)**
 
-Choose ACE-Step 1.0 in Setup or reopen Setup from Settings. This downloads 7.71 GiB and, on PyTorch, prepares a separate environment. PyTorch source installs use `--extra step15 --extra step10`. The text encoder and DiT generate whole songs of 10–240 seconds. This model has no music LM. Lyrics use simplified normalization with Mandarin pinyin.
+Choose ACE-Step 1.0 in Setup or reopen Setup from Settings. This downloads 7.71 GiB. PyTorch source installs use `--extra step15 --extra step10`. The text encoder and DiT generate whole songs of 10–240 seconds. This model has no music LM. Lyrics use simplified normalization with Mandarin pinyin.
 
 ```sh
 acemusic download --model ace-step-1.0 --dry-run --json
