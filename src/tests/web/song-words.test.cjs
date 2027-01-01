@@ -17,7 +17,7 @@ function context() {
   const ctx = vm.createContext({ t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
   // Spin's lists are spread over two files that share helpers by name.
   vm.runInContext(`{${words}\nObject.assign(globalThis, {GENRES, INSTRUMENTS, VIBES, SUBJECTS, shuffled});}`, ctx);
-  vm.runInContext(`{${read('steady.js')}\n${read('song-words.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {written, suggest, tagged, SongWords});}`, ctx);
+  vm.runInContext(`{${read('steady.js')}\n${read('song-words.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {written, suggest, tagged, led, SongWords});}`, ctx);
   return Object.assign(ctx, { $ });
 }
 const ctx = context();
@@ -59,6 +59,31 @@ test('a tag is added the way the language separates words', () => {
   assert.equal(ctx.tagged('フォーク', 'ピアノ', 'ja'), 'フォーク、ピアノ');
 });
 
+test('trigger words begin a description, and those of another LoRA take their place', () => {
+  assert.equal(ctx.led('Warm folk', ['wrm']), 'wrm, Warm folk');
+  assert.equal(ctx.led('', ['wrm']), 'wrm, ');
+  assert.equal(ctx.led('Warm WRM folk', ['wrm']), 'Warm WRM folk');
+  assert.equal(ctx.led('wrm, Warm folk', ['rck', 'sv x'], ['wrm']), 'rck, sv x, Warm folk');
+  assert.equal(ctx.led('wrm，暖', [], ['wrm']), '暖');
+  // One that stays in use is not written again over somebody who took it out.
+  assert.equal(ctx.led('Warm folk', ['wrm'], ['wrm']), 'Warm folk');
+  assert.equal(ctx.led('Warm folk', []), 'Warm folk');
+});
+
+test('what a model writes begins with the trigger words, and expanding keeps the ones that were there', async () => {
+  const { page, self, fields } = writer({ answers: [said('Folk.\n---\n[Verse]\nSnow'), said('Long folk.'), said('Longer folk.')] });
+  self.triggers = ['wrm'];
+  page.$('idea').value = 'snow';
+  assert.equal((await self.song()).caption, 'wrm, Folk.');
+  self.before = {};
+  fields.caption.value = 'wrm, folk';
+  await self.expand();
+  assert.equal(fields.caption.value, 'wrm, Long folk.');
+  fields.caption.value = 'folk';
+  await self.expand();
+  assert.equal(fields.caption.value, 'Longer folk.');
+});
+
 function writer({ chosen = { name: 'Small', edits: true }, sings = true, quiet = false, answers = [] } = {}) {
   const page = context(), asked = [], fields = { caption: { value: '' }, lyrics: { value: '' } };
   page.$('form').dataset.mode = 'simple';
@@ -66,7 +91,7 @@ function writer({ chosen = { name: 'Small', edits: true }, sings = true, quiet =
   page.$('idea-instrumental').checked = quiet;
   const self = Object.assign(Object.create(page.SongWords.prototype), {
     tempo: () => 0,
-    sings, before: {}, helper: { models: { chosen }, refresh: async () => {} }, show() {}, tags() {},
+    sings, before: {}, triggers: [], helper: { models: { chosen }, refresh: async () => {} }, show() {}, tags() {},
     ask: async (path, data) => { if (data) asked.push(data); return answers.shift() || { state: '' }; },
   });
   return { page, self, asked, fields };
@@ -147,11 +172,29 @@ test('a speech model that was loaded before the page has no help for songs', () 
   const app = read('app.js'), told = [];
   const slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const page = vm.createContext({
-    SongWords: class { model(facts) { told.push({ ...facts }); } }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
+    SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
     lastInfo: { model: 'audiocpp', audio_kind: 'tts', readiness: 'ready' },
   });
-  vm.runInContext(slice('function wordsFor(', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);
+  vm.runInContext(slice('const loraKey=', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);
   assert.deepEqual(told, [{ music: false, sings: false, name: 'audiocpp', loaded: true }]);
+});
+
+test('the trigger words of a LoRA are asked for once, and written after the restart that loaded it', async () => {
+  const app = read('app.js'), written = [], asked = [], stored = { 'acemusic-lora-triggers': '["old"]' };
+  const page = vm.createContext({
+    songWords: { triggered: (...words) => written.push(JSON.parse(JSON.stringify(words))) },
+    sessionStorage: { getItem: (key) => stored[key] ?? null, removeItem: (key) => delete stored[key] },
+    api: async (url) => { asked.push(url); return { json: async () => ({ triggers: ['wrm'] }) }; },
+  });
+  vm.runInContext(app.slice(app.indexOf('const loraKey='), app.indexOf('function wordsFor(')), page);
+  const loaded = { readiness: 'ready', lora: { name: 'warm' } };
+  await page.triggersFor({ ...loaded, readiness: 'warming' });
+  assert.deepEqual(asked, []);
+  for (const info of [loaded, loaded]) await page.triggersFor(info);
+  assert.deepEqual([asked, written, stored], [['/api/loras'], [[['wrm'], ['old']]], {}]);
+  // Without a LoRA nothing is asked, and a change that was not made here writes nothing.
+  await page.triggersFor({ readiness: 'ready' });
+  assert.deepEqual([asked.length, written[1]], [1, [[], null]]);
 });
 
 test('models are looked for again when the song model changes or has loaded', () => {

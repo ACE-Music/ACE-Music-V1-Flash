@@ -240,7 +240,11 @@ Files are checked against their published checksums, and updates of the app agai
 
 ## LoRA
 
-Choose **LoRA ＋** beside the running model. Browse the community on Hugging Face, download a matching adapter, then paste the absolute path to its `.safetensors` file or PEFT folder on the service machine. Flash takes an LM adapter (arrangement, melody, singing), a DiT adapter (timbre and sound), or one of each. YuE2 uses LM adapters. ACE-Step 1.0 and 1.5 use DiT adapters. Match the 1.5 size and variant.
+Choose **LoRA ＋** beside the running model and click the search field. It lists the LoRAs on Hugging Face for the model that runs, the most downloaded first; type to narrow the list, or enter `owner/name` for one it does not show. Choose a repository, then a file. Its header is read first, and a file that does not fit your model is refused before it is downloaded. The file goes into `lora` in the models folder and its path into the form. Press **Load LoRA** to use it.
+
+If the LoRA has a trigger word, it is written at the beginning of your description once the LoRA is loaded, and it is offered again below the description when you take it out. It is read from the file or from the LoRA's page; check the page when you are unsure.
+
+You can also paste the absolute path to a `.safetensors` file or PEFT folder on the service machine. Flash takes an LM adapter (arrangement, melody, singing), a DiT adapter (timbre and sound), or one of each. YuE2 uses LM adapters. ACE-Step 1.0 and 1.5 use DiT adapters. Match the 1.5 size and variant. LoKr, LoHa and DoRA are not supported.
 
 One standard linear LoRA is active at a time, or one per model on Flash. A Flash DiT LoRA needs the PyTorch or MLX audio backend. Strength defaults to 1 and must be above 0 and at most 2. Loading and unloading restart the service. Changing models clears the adapter. Songs keep their LoRA label and strength. To resume, restore the same weights and strength.
 

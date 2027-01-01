@@ -110,6 +110,10 @@
 | `POST /api/pictures` `{"install": ID}`, `{"install_version": VERSION}`, `{"cancel": true}`, `{"model": ID}`, `{"version": VERSION}` | 모델이나 엔진 버전을 다운로드하거나, 중지하거나, 설치된 것을 선택합니다 |
 | `GET /api/encoder` | 업로드한 곡에 쓰는 오디오 인코더: `installed`, `download`(더 받아야 할 바이트 수), `install`(다운로드의 `status`: `running`, `complete`, `cancelled`, `failed` 중 하나, `error`, `bytes`, `bytes_done`) |
 | `POST /api/encoder` `{"install": true}`, `{"cancel": true}` | 그 다운로드를 시작하거나 중지합니다. 그동안에도 서비스는 계속 작동합니다 |
+| `GET /api/loras` | 실행 중인 모델용으로 내려받은 LoRA: `installed`(`repository`, `file`, `path`, `slot`은 `lora` 또는 `dit_lora`, `trigger`). `triggers`는 사용 중인 트리거 단어이고, `install`은 다운로드로 `status`(`running`, `complete`, `cancelled`, `failed`), `error`, `checking`, `bytes`, `bytes_done`이 있으며 끝나면 `installed` 항목과 같은 `done`이 있습니다 |
+| `GET /api/loras/search` | 실행 중인 모델에 맞는 Hugging Face의 모든 LoRA, 다운로드가 많은 순서: `loras`(`repository`, `downloads`, `likes`) |
+| `GET /api/loras/files?repository=OWNER/NAME` | 저장소에서 LoRA일 수 있는 `files`(`file`, `bytes`)와 페이지에 적힌 트리거 단어 `trigger` |
+| `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 파일이 실행 중인 모델에 맞는지 확인한 뒤 모델 폴더의 `lora`에 내려받습니다. 또는 중지합니다. `POST /api/settings`의 `launch.lora` 또는 `launch.dit_lora`로 불러옵니다 |
 | `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
 | `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |

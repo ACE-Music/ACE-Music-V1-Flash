@@ -16,6 +16,7 @@ mod launch;
 mod library;
 mod local_ai;
 mod logs;
+mod lora;
 mod own_skills;
 mod pi;
 mod pictures;
@@ -109,6 +110,7 @@ pub struct App {
     guest: card::Guest,
     encoder: encoder::Encoder,
     shop: shop::Shop,
+    loras: lora::Loras,
 }
 
 impl App {
@@ -1469,6 +1471,7 @@ fn serve_once(
         guest: card::Guest::default(),
         encoder: encoder::Encoder::default(),
         shop: shop::Shop::default(),
+        loras: lora::Loras::default(),
     });
     let mut arguments = vec![
         "--out".into(),

@@ -169,7 +169,7 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   const requests = [];
   let restarts = 0;
   Object.assign(page, {
-    lastInfo: {model: 'yue2'}, t: key => key, serverText: String,
+    lastInfo: {model: 'yue2'}, t: key => key, serverText: String, loraFinder: {start() {}},
     reloadAfterRestart() { restarts++; },
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
@@ -182,6 +182,7 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   page.$('lora-path').focus = () => {};
   vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
   await page.$('lora-open').onclick();
+  assert.equal(page.$('lora-find').hidden, false);
   const link = new URL(page.$('lora-community').href);
   assert.equal(link.searchParams.get('search'), 'YuE2 LoRA');
   assert.equal(page.$('lora-path').value, saved.lora);
@@ -208,7 +209,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   let saved = {};
   const requests = [];
   Object.assign(page, {
-    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {},
+    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {}, loraFinder: {start() {}},
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
       if (data) requests.push({...data.launch});

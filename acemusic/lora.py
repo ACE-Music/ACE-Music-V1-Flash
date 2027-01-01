@@ -15,6 +15,7 @@ ENV = "ACEMUSIC_ENGINE_LORA"
 # Flash runs its language model and its DiT in separate processes, and each takes its own adapter.
 DIT_ENV = "ACEMUSIC_ENGINE_DIT_LORA"
 FLASH_DIT = "flash-dit"
+DIT_LAYERS = "model.transformer."
 FILES = ("adapter_model.safetensors", "pytorch_lora_weights.safetensors")
 
 
@@ -45,27 +46,17 @@ def identity(path):
     return digest.hexdigest(), json.loads(raw) if raw else {}
 
 
-def configure(path, scale, model, dit=None):
-    """Called once in the executor, before spawning any model processes."""
-    os.environ.pop(_env(model), None)
-    if path is None:
-        return None
-    if not 0 < scale <= 2:
-        raise ValueError("LoRA strength must be above 0 and at most 2")
-    path = resolve(path)
-    digest, config = identity(path)
+def _accept(config, metadata, tensors, model, dit=None):
+    """Refuse an adapter of another kind, or one for another model. ``tensors`` maps each name to its format and shape."""
     if config.get("peft_type", "LORA") != "LORA" or any(
         config.get(k) for k in ("use_dora", "alpha_pattern", "fan_in_fan_out", "modules_to_save")
     ):
         raise ValueError("Only standard linear LoRA adapters are supported")
-    with safe_open(str(path), framework="np") as file:
-        metadata = file.metadata() or {}
-        if not file.keys():
-            raise ValueError("Empty LoRA file")
-        for key in file.keys():
-            tensor = file.get_slice(key)
-            if tensor.get_dtype() not in {"BF16", "F16", "F32"} or 0 in tensor.get_shape():
-                raise ValueError(f"Expected a nonempty floating-point LoRA matrix for {key}")
+    if not tensors:
+        raise ValueError("Empty LoRA file")
+    for key, (dtype, shape) in tensors.items():
+        if dtype not in {"BF16", "F16", "F32"} or 0 in shape:
+            raise ValueError(f"Expected a nonempty floating-point LoRA matrix for {key}")
     base = str(config.get("base_model_name_or_path") or metadata.get("base_model") or "").lower()
     if dit:
         variant = re.search(r"acestep-v15-((?:xl-)?(?:turbo|sft))", base)
@@ -78,6 +69,21 @@ def configure(path, scale, model, dit=None):
     for marker, expected in (("yue2", "yue2"), ("acestep-v15", "ace-step-1.5"), ("v1-flash", "flash")):
         if marker in base and expected != ("flash" if model == FLASH_DIT else model):
             raise ValueError(f"LoRA requires {expected}, selected {model}")
+
+
+def configure(path, scale, model, dit=None):
+    """Called once in the executor, before spawning any model processes."""
+    os.environ.pop(_env(model), None)
+    if path is None:
+        return None
+    if not 0 < scale <= 2:
+        raise ValueError("LoRA strength must be above 0 and at most 2")
+    path = resolve(path)
+    digest, config = identity(path)
+    with safe_open(str(path), framework="np") as file:
+        metadata = file.metadata() or {}
+        slices = {key: file.get_slice(key) for key in file.keys()}
+        _accept(config, metadata, {k: (v.get_dtype(), v.get_shape()) for k, v in slices.items()}, model, dit)
     name = path.parent.name if path.name in FILES else path.stem
     info = dict(name=name, scale=scale, sha256=digest)
     os.environ[_env(model)] = json.dumps(dict(path=str(path), model=model, **info))
@@ -86,7 +92,11 @@ def configure(path, scale, model, dit=None):
 
 def _target(name, model):
     """Canonical names in the original checkpoint, relative to the selected component."""
-    name = name.removeprefix("base_model.model.").removeprefix("diffusion_model.")
+    # An adapter that was wrapped again to train it further has the prefix once more.
+    name = re.sub(r"^(?:base_model\.model\.)+", "", name)
+    if model == "flash" and name.startswith("diffusion_model."):
+        raise ValueError("This is a DiT LoRA. Load it as the DiT adapter (--dit-lora)")
+    name = name.removeprefix("diffusion_model.")
     if model == "flash":
         name = re.sub(r"^(?:model\.language_model|language_model\.model|model)\.", "", name)
         if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
@@ -95,7 +105,7 @@ def _target(name, model):
         name = re.sub(r"^(?:model\.)?(?:transformer\.)?", "", name)
         if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
             raise ValueError(f"Unsupported Flash DiT LoRA layer {name}")
-        name = "model.transformer." + name
+        name = DIT_LAYERS + name
     elif model == "yue2":
         if name.startswith("layers."):
             name = "model." + name
@@ -117,11 +127,10 @@ def _key(key, model):
     match = re.fullmatch(r"(.+)\.lora_([AB])(?:\.default)?(?:\.weight)?", key)
     if match:
         return _target(match[1], model), match[2]
-    if model == FLASH_DIT:
-        # ComfyUI and kohya trainers write down/up pairs and one alpha per module.
-        match = re.fullmatch(r"(.+)\.(?:lora_(down|up)\.weight|(alpha))", key)
-        if match:
-            return _target(match[1], model), {"down": "A", "up": "B"}.get(match[2], "alpha")
+    # ComfyUI and kohya trainers write down/up pairs and one alpha per module.
+    match = re.fullmatch(r"(.+)\.(?:lora_(down|up)\.weight|(alpha))", key)
+    if match:
+        return _target(match[1], model), {"down": "A", "up": "B"}.get(match[2], "alpha")
     if model == "flash":
         match = re.fullmatch(r"(?:layers/)?(\d+)/(.+)/([AB])", key)
         if match:
@@ -135,6 +144,94 @@ def _key(key, model):
                     module = "self_attn." + module
             return _target(f"layers.{match[1]}.{module}", model), match[3]
     raise ValueError(f"Unsupported LoRA tensor {key}")
+
+
+def _pairs(shapes, model):
+    """The names of the matrices of each weight: ``{weight: {"A": name, "B": name, "alpha": name}}``."""
+    parts = {}
+    for key, shape in shapes.items():
+        name, side = _key(key, model)
+        group = parts.setdefault(name, {})
+        # Per-module alphas are scalars, stored with zero or one dimension.
+        valid = math.prod(shape) == 1 if side == "alpha" else len(shape) == 2
+        if side in group or not valid:
+            raise ValueError(f"Invalid LoRA matrix {key}")
+        group[side] = key
+    for name, group in parts.items():
+        if group.keys() - {"alpha"} != {"A", "B"}:
+            raise ValueError(f"Incomplete LoRA pair for {name}")
+        rank = shapes[group["A"]][0]
+        if not rank or rank != shapes[group["B"]][1]:
+            raise ValueError(f"Invalid LoRA rank for {name}")
+    return parts
+
+
+def weights(model, models, dit=None):
+    """The shapes of the weights an adapter can change, from the files of the model, or nothing without them."""
+    own = str
+    if model == "flash":
+        # Its language model may be quantized on disk. The layers of its DiT are the same.
+        folder = models / "dit"
+
+        def own(name):
+            return name.removeprefix(DIT_LAYERS) if name.startswith(DIT_LAYERS) else None
+    elif model == "yue2":
+        folder = models / "yue2"
+    elif model == "ace-step-1.0":
+        folder = models / "step10" / "ace_step_transformer"
+    else:
+        from .backend.step15.audio import audio_path
+        from .backend.step15.weights import parameter
+
+        folder = audio_path(models / "step15", dit)
+        if (folder / "transformer").is_dir():
+            folder = folder / "transformer"
+        else:
+
+            def own(name):
+                group, name = parameter(name)
+                return name if group == "decoder" else None
+    found = {}
+    for path in folder.glob("*.safetensors"):
+        with safe_open(str(path), framework="np") as file:
+            found.update((own(key), tuple(file.get_slice(key).get_shape())) for key in file.keys())
+    found.pop(None, None)
+    return found or None
+
+
+def examine(header, config, model, dit=None, *, weights=None, takes_dit=True):
+    """The slot an adapter belongs in, from the header of its file, or why it cannot be used:
+    asked before it is downloaded. ``weights`` are the shapes of the weights of the model."""
+    metadata = header.get("__metadata__") or {}
+    tensors = {k: (v["dtype"], v["shape"]) for k, v in header.items() if k != "__metadata__"}
+    slots = [("lora", model)]
+    if model == "flash":
+        # Its two models have layers of the same names and shapes. ComfyUI's name for a DiT counts.
+        slots.insert(0 if any(key.startswith("diffusion_model.") for key in tensors) else 1, ("dit_lora", FLASH_DIT))
+    failure = None
+    for slot, target in slots:
+        try:
+            _accept(config, metadata, tensors, target, dit)
+            pairs = _pairs({key: shape for key, (_, shape) in tensors.items()}, target)
+        except ValueError as error:
+            # What is wrong with the language model's is told, unless it is one for the DiT.
+            failure = failure or error
+            continue
+        if slot == "dit_lora" and not takes_dit:
+            raise ValueError("The C++ audio backend cannot load a DiT LoRA. Use the PyTorch or MLX backend")
+        for name, pair in pairs.items() if weights is not None else ():
+            name = name.removeprefix(DIT_LAYERS)
+            if target == "ace-step-1.5":
+                from .backend.step15.weights import parameter
+
+                name = parameter(name)[1]
+            if name not in weights:
+                raise ValueError(f"{target} has no LoRA target {name}")
+            needed = (tensors[pair["B"]][1][0], tensors[pair["A"]][1][1])
+            if tuple(weights[name]) != needed:
+                raise ValueError(f"LoRA {name} needs {needed}, model has {tuple(weights[name])}")
+        return slot
+    raise failure
 
 
 @dataclass
@@ -217,27 +314,13 @@ def read(model, framework):
     if not finite:
         raise ValueError("LoRA contains non-finite weights")
 
-    parts = {}
-    for key, value in tensors.items():
-        name, side = _key(key, model)
-        group = parts.setdefault(name, {})
-        # Per-module alphas are scalars, stored with zero or one dimension.
-        valid = math.prod(value.shape) == 1 if side == "alpha" else value.ndim == 2
-        if side in group or not valid:
-            raise ValueError(f"Invalid LoRA matrix {key}")
-        group[side] = value
     result = {}
-    for name, group in parts.items():
-        module_alpha = group.pop("alpha", None)
-        if group.keys() != {"A", "B"}:
-            raise ValueError(f"Incomplete LoRA pair for {name}")
-        a, b = group["A"], group["B"]
+    for name, group in _pairs({key: tuple(value.shape) for key, value in tensors.items()}, model).items():
+        a, b = tensors[group["A"]], tensors[group["B"]]
         rank = a.shape[0]
-        if not rank or rank != b.shape[1]:
-            raise ValueError(f"Invalid LoRA rank for {name}")
         alpha = config.get("lora_alpha", meta.get("alpha", meta.get("lora_alpha")))
-        if module_alpha is not None:
-            alpha = module_alpha.item()
+        if "alpha" in group:
+            alpha = tensors[group["alpha"]].item()
         divisor = math.sqrt(rank) if config.get("use_rslora") else rank
         factor = float(alpha) / divisor if alpha is not None else float(meta.get("lora_scale", 1))
         if not math.isfinite(factor) or factor <= 0:
