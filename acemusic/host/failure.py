@@ -8,10 +8,10 @@ from pathlib import Path
 import re
 
 MEMORY = re.compile(
-    r"out[ _]of[ _](?:device |gpu |system |host )?memory|OutOfMemory|bad_alloc|"
+    r"out[ _]of[ _](?:device |gpu |system |host )?memory|OutOf(?:Device|Host)?Memory|bad[ _]alloc|"
     r"cannot allocate memory|insufficient memory|not enough memory|MemoryError|"
     r"no available memory for the cache blocks|less than (?:the )?desired GPU memory utilization|reduce GPU memory used by other processes|"
-    r"failed to allocate (?:a |compute |backend )?buffer|memory allocation of \d+ bytes failed|"
+    r"failed to allocate (?:[\w.-]+ ){0,6}(?:buffer|tensor)|memory allocation of \d+ bytes failed|"
     r"paging file is too small|WinError 1455|"
     r"VK_ERROR_OUT_OF_(?:DEVICE|HOST)_MEMORY|kIOGPUCommandBufferCallbackErrorOutOfMemory",
     re.IGNORECASE,

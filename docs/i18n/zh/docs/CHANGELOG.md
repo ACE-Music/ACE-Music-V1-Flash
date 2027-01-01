@@ -20,6 +20,8 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
   - **vLLM 无法运行时**仍由 PyTorch 写歌，和以前一样。所需的包会在下次准备环境时装好，模型不用重新下载。
   - **目前的测试范围：** 只在 H100 上把显存限制到上述大小测过，其他显卡和 Windows 都还没有试过。
 - **RTX 20 系列可以用 YuE2 和 ACE-Step 1.5。** 在这些显卡上改用 FP16 计算。以前用的格式这些显卡只能模拟，会显存不足。目前是在 H100 上用 FP16 测的，还没有在这类显卡上试过。
+- OmniVoice 的语气改为从它认识的词里选：音色、年龄、音高、耳语和口音。以前页面可以随便填，模型却会拒绝（[#378](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/378)）。
+- audio.cpp 的模型内存不够时，会直接说明并列出更小的模型，不再只显示 “bad allocation”（[#374](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/374)）。
 - **安装 audio.cpp 的 YuE2 时会一并装好解码器。** 以前缺少它，模型能启动，但出不了歌。
 - **audio.cpp 里的 Qwen3-TTS 不选音色也能朗读。** 它会按文字的语言选一个合适的音色，以前会直接报错。
 
