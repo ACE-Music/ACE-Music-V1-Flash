@@ -534,6 +534,7 @@ mod tests {
         told: |error| error,
     };
 
+    #[cfg(unix)]
     fn start(program: &Path, patience: u64, cancel: bool) -> Result<()> {
         let patience = Duration::from_secs(patience);
         let staging = program.parent().unwrap();

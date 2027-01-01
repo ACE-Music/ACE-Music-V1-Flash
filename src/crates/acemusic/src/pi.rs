@@ -437,8 +437,8 @@ mod tests {
         fs::write(folder.join("package.json"), "{}").unwrap();
         fs::write(folder.join(EXECUTABLE), harmless()).unwrap();
         let mut running = Command::new(folder.join(EXECUTABLE))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
         let error = remove_from(&root.0, Duration::ZERO).unwrap_err();
