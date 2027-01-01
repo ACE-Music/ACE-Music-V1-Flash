@@ -25,6 +25,12 @@ def wave(data, rate=48000):
     return base64.b64encode(stream.getvalue()).decode("ascii")
 
 
+def described(pipe):
+    info = {}
+    pipe.describe(info)
+    return info
+
+
 class AudioCppTest(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
@@ -58,7 +64,7 @@ class AudioCppTest(unittest.TestCase):
         options = pipe.normalize(request)["options"]
         self.assertEqual(pipe.request(options)["options"], {"lyrics": "river", "seed": 0, "natural_duration": True})
         self.assertTrue(options["streaming"])
-        self.assertIsNone(pipe.describe()["duration_default"])
+        self.assertIsNone(described(pipe)["duration_default"])
         del pipe.params["natural_duration"]
         with self.assertRaisesRegex(ValueError, "30 seconds"):
             pipe.normalize(request)
@@ -72,14 +78,14 @@ class AudioCppTest(unittest.TestCase):
         (data / "phontab").write_bytes(b"dictionary")
         loader = SimpleNamespace(get_library_path=lambda: "libespeak", get_data_path=lambda: str(data))
         with patch.dict("sys.modules", espeakng_loader=loader), patch.dict("os.environ", {}, clear=True):
-            env = cpp.server_environment("kokoro_tts", self.folder)
+            env = cpp.server_environment({"family": "kokoro_tts"}, self.folder)
             self.assertEqual(env["AUDIOCPP_ESPEAK_LIBRARY"], "libespeak")
             alias = Path(env["AUDIOCPP_ESPEAK_DATA"])
             self.assertEqual(alias, self.folder / "espeak-ng-data")
             self.assertEqual((alias / "phontab").read_bytes(), b"dictionary")
-            self.assertNotIn("AUDIOCPP_ESPEAK_DATA", cpp.server_environment("supertonic", self.folder))
+            self.assertNotIn("AUDIOCPP_ESPEAK_DATA", cpp.server_environment({"family": "supertonic"}, self.folder))
             with patch.dict("os.environ", AUDIOCPP_ESPEAK_DATA="custom"):
-                self.assertEqual(cpp.server_environment("kokoro_tts", self.folder)["AUDIOCPP_ESPEAK_DATA"], "custom")
+                self.assertEqual(cpp.server_environment({"family": "kokoro_tts"}, self.folder)["AUDIOCPP_ESPEAK_DATA"], "custom")
 
     def test_pocket_voice_is_a_task_field_and_must_ship_with_the_package(self):
         pipe = self.pipeline("pocket_tts", {}, kind="tts", voices=["alba", "lola"])
@@ -235,7 +241,7 @@ class AudioCppTest(unittest.TestCase):
         options = pipe.normalize(request)["options"]
         self.assertEqual(options["steps"], 50)
         self.assertEqual(pipe.request(options)["options"], request["audiocpp_options"])
-        self.assertFalse(pipe.describe()["supports_lyrics"])
+        self.assertFalse(described(pipe)["supports_lyrics"])
         with self.assertRaises(ValueError):
             pipe.normalize(dict(request, duration=90))
         with self.assertRaises(ValueError):

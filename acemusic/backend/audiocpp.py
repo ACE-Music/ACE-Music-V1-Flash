@@ -28,7 +28,8 @@ import numpy as np
 from ..host.failure import MEMORY
 from ..host.logging_setup import get_logger
 from ..process import NO_WINDOW
-from .whole_song import WholeSong, assignment, audio_options
+from ..song_model import SongModel, assignment, audio_options
+from .audiocpp_families import family_of, tone
 
 log = get_logger("audiocpp")
 MODEL = "audiocpp"
@@ -106,44 +107,11 @@ def controls(params, streaming):
     return result
 
 
-# The tone of OmniVoice is made of these words, at most one of each group: anything else its engine
-# refuses (resolve_instruct in src/models/omnivoice/prompt_builder.cpp).
-OMNIVOICE_WORDS = {
-    "voice": ["female", "male"],
-    "age": ["child", "teenager", "young adult", "middle-aged", "elderly"],
-    "pitch": ["very low pitch", "low pitch", "moderate pitch", "high pitch", "very high pitch"],
-    "delivery": ["whisper"],
-    "accent": [
-        "american accent", "british accent", "australian accent", "canadian accent", "indian accent",
-        "chinese accent", "japanese accent", "korean accent", "portuguese accent", "russian accent",
-        "东北话", "四川话", "河南话", "陕西话", "甘肃话", "宁夏话", "济南话", "青岛话", "石家庄话", "贵州话", "云南话", "桂林话",
-    ],
-}
-# It takes most of them in Chinese too.
-OMNIVOICE_CHINESE = {
-    "女": "female", "男": "male",
-    "儿童": "child", "少年": "teenager", "青年": "young adult", "中年": "middle-aged", "老年": "elderly",
-    "极低音调": "very low pitch", "低音调": "low pitch", "中音调": "moderate pitch", "高音调": "high pitch", "极高音调": "very high pitch",
-    "耳语": "whisper",
-}
-
-
-def tone(text, groups):
-    """A tone that is made of the words of a model, as the model writes them."""
-    words = [OMNIVOICE_CHINESE.get(word, word) for word in re.split(r"\s*[,，]\s*", text.strip().lower()) if word]
-    words = list(dict.fromkeys(words))
-    found = [sum(word in group for word in words) for group in groups.values()]
-    if max(found) > 1 or sum(found) < len(words):
-        known = "; ".join(", ".join(group) for group in groups.values())
-        raise ValueError(f"The tone of this model is made of these words, at most one of each group: {known}")
-    return ", ".join(words)
-
-
 def fields_of(config, params, streaming=False):
     """The options somebody can choose for one installed model."""
     fields = controls(params, streaming)
-    if config["family"] == "omnivoice" and "instruct" in fields:
-        fields["instruct"]["words"] = OMNIVOICE_WORDS
+    if (words := family_of(config).tone_words) and "instruct" in fields:
+        fields["instruct"]["words"] = words
     # Pocket TTS has other voices in every language package: they are files beside its weights.
     if voices := config.get("voices"):
         if not isinstance(voices, list) or not all(isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices):
@@ -152,21 +120,13 @@ def fields_of(config, params, streaming=False):
     return fields
 
 
-# The speakers of Qwen3-TTS by the language they were recorded in; without one the model refuses.
-QWEN3_SPEAKERS = (
-    ("[\uac00-\ud7af]", "sohee"),
-    ("[\u3040-\u30ff]", "ono_anna"),
-    ("[\u4e00-\u9fff]", "vivian"),
-    ("", "ryan"),
-)
-
-
 def spoken(config, fields, text, chosen):
     """The request for a line of text, with a voice where the model has to be told one."""
     request = {"text": text, "options": chosen}
-    if config["family"] == "qwen3_tts" and "voice_id" in fields and not chosen.get("voice_id"):
-        chosen["voice_id"] = next(name for letters, name in QWEN3_SPEAKERS if re.search(letters, text))
-    if config["family"] in ("pocket_tts", "pocket_tts_small") and "voice_id" in fields:
+    family = family_of(config)
+    if family.speaker and "voice_id" in fields and not chosen.get("voice_id"):
+        chosen["voice_id"] = family.speaker(text)
+    if family.voice_beside_options and "voice_id" in fields:
         # The engine reads this one before it prepares the session.
         request["voice_id"] = chosen.pop("voice_id", fields["voice_id"]["default"])
     return request
@@ -231,10 +191,10 @@ class LocalConnection(HTTPConnection):
         self.sock.connect(self.host[5:])
 
 
-def server_environment(family, folder):
+def server_environment(config, folder):
     """Pass the managed phonemizer only to the server, preserving explicit overrides."""
     env = os.environ.copy()
-    if family == "kokoro_tts":
+    if family_of(config).espeak:
         try:
             import espeakng_loader
         except ImportError:
@@ -412,8 +372,7 @@ class Server:
             self.host = "unix:" + str(folder / "s")
         entry = {k: self.config[k] for k in ("family", "mode", "path", "session_options") if k in self.config}
         kind = self.config.get("kind", "music")
-        # MiniMax-H3 uses the generation API even for spoken prompts.
-        speech = kind == "tts" and entry["family"] != "minimax_h3"
+        speech = kind == "tts" and family_of(entry).speech_route
         entry.update(id="output", task=TOOLS[kind][1] if kind in TOOLS else "tts" if speech else "gen")
         config = dict(host=self.host, port=self.port, backend=self.device, threads=4, lazy_load=False, models=[entry])
         if card:
@@ -431,7 +390,7 @@ class Server:
             self.child = subprocess.Popen(
                 [str(binary), "--config", str(path), "--no-ui"],
                 cwd=folder,
-                env={**server_environment(entry["family"], folder), **environment},
+                env={**server_environment(entry, folder), **environment},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 creationflags=NO_WINDOW,
@@ -532,10 +491,6 @@ def write_input(pcm, rate, path, channels=2, given=48000):
     return path
 
 
-# Families whose counter is a fixed list of stages, not chunks of the audio: ROSVOT reports
-# its four phases. Their counts fill the bar but give no estimate of the time left.
-PHASED = {"rosvot"}
-
 
 class Watcher(threading.Thread):
     """Copy the server's chunk counter of the running task into the task's progress.
@@ -599,7 +554,7 @@ def run(config, binary, request, started=None, limit=4 * MAX_REPLY, optional=(),
     def once():
         watcher = None
         if (progress := current()) is not None:
-            watcher = Watcher(server, progress, unit="phase" if config.get("family") in PHASED else "chunk")
+            watcher = Watcher(server, progress, unit="phase" if family_of(config).phased else "chunk")
             watcher.start()
         try:
             with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
@@ -677,10 +632,6 @@ def recording(result, length):
     return fit(samples(result["audio"], seconds=length / 48000 + 5), length)
 
 
-# Families that read only a bounded window per request: the window in seconds.
-WINDOWS = {"rosvot": 150.0}
-
-
 def windows(pcm, seconds, rate=48000):
     """Cut points at most `seconds` apart, each moved to the quietest moment of its last 10 s."""
     size, cuts, start = int(seconds * rate), [0], 0
@@ -728,7 +679,7 @@ def transcribe(config, binary, audio, folder, started=None):
 
     if config.get("kind") != "midi":
         raise ValueError("Choose an audio.cpp transcription recipe")
-    window = WINDOWS.get(config["family"])
+    window = family_of(config).window
     cuts = windows(audio, window) if window else [0, len(audio)]
     pieces = []
     for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
@@ -828,9 +779,10 @@ def sung_notes(config, binary, audio, folder, started=None):
 
     Times are seconds in the track; word indices run on across ROSVOT's windows.
     """
-    if config.get("family") != "rosvot":
+    family = family_of(config)
+    if not family.words_of_notes:
         raise ValueError("Singing synthesis reads the vocal's notes with ROSVOT; install it first")
-    cuts = windows(audio, WINDOWS["rosvot"])
+    cuts = windows(audio, family.window)
     notes, words = [], 0
     for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
         piece(index, len(cuts) - 1)
@@ -852,14 +804,6 @@ def sung_notes(config, binary, audio, folder, started=None):
     return notes
 
 
-# Voice conversion families that stay faithful only within one context: the window in
-# seconds. Seed-VC's own long-input path leaves sound in the source's silences (measured:
-# -7 dB against its sung level over 60 s, -24 dB within one 20 s window).
-CONVERSION_WINDOWS = {"seed_vc": 25.0}
-# The request option each family reads as a pitch shift in semitones.
-PITCH_OPTION = {"soulx_singer": "pitch_shift", "seed_vc": "semitone_shift"}
-
-
 def convert(config, binary, source, reference, folder, started=None, options=None):
     """A vocal sung again in the voice of a reference recording, by one `svc` model.
 
@@ -871,14 +815,13 @@ def convert(config, binary, source, reference, folder, started=None, options=Non
     rate = config["sample_rate"]
     folder = Path(folder)
     options = dict(options or {})
+    family = family_of(config)
     if "pitch_shift" in options:
         shift = options.pop("pitch_shift")
-        name = PITCH_OPTION.get(config["family"])
-        if name and shift:
-            options[name] = int(round(shift)) if name == "semitone_shift" else shift
+        if family.pitch_option and shift:
+            options[family.pitch_option] = int(round(shift)) if family.whole_semitones else shift
     voice = write_input(reference, rate, folder / "reference.wav", 1)
-    window = CONVERSION_WINDOWS.get(config["family"])
-    cuts = windows(source, window) if window else [0, len(source)]
+    cuts = windows(source, family.window) if family.window else [0, len(source)]
     out = np.zeros((len(source), 2), dtype="float32")
     fade = 480
     for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
@@ -962,10 +905,10 @@ class Voice:
                 limits = self.params["duration_sec"]
                 seconds = min(max(float(seconds), limits.get("min") or 0.1), limits.get("max") or 600)
                 chosen["duration_sec"] = seconds
-            if config["family"] == "stable_audio":
-                chosen["prompt"] = text
-            if config["family"] == "minimax_h3":
-                chosen.update(height=32, width=32, return_video=False)
+            family = family_of(config)
+            chosen.update(family.always)
+            if family.description:
+                chosen[family.description] = text
             request = spoken(config, fields, text, chosen)
             (pcm,) = attempt(self.server, lambda: list(self.server.audio(request, False)))
         except BaseException:
@@ -1006,13 +949,14 @@ def quiet_ends(pcm, rate=48000, keep=0.08):
     return pcm[max(0, loud[0] - room) : loud[-1] + 1 + room]
 
 
-class Pipeline(WholeSong):
-    backend = MODEL
+class Pipeline(SongModel):
+    name = backend = audio_backend = MODEL
+    no_lora = "audio.cpp does not support local LoRA adapters"
 
     def __init__(self, args):
-        self.name = args.audiocpp
-        self.config = config = recipe(args.models, self.name)
-        self.family = config["family"]
+        self.chosen = args.audiocpp
+        self.config = config = recipe(args.models, self.chosen)
+        self.family = family_of(config)
         self.kind = config.get("kind", "music")
         self.version = os.environ.get("ACEMUSIC_AUDIOCPP_VERSION", "external")
         self.streaming = config.get("mode") == "streaming"
@@ -1030,16 +974,20 @@ class Pipeline(WholeSong):
     def device(self):
         return self.server.device
 
-    def describe(self):
+    @property
+    def seconds(self):
+        return 1, min(600, self.params.get("duration_sec", {}).get("max", 600))
+
+    def describe(self, info):
+        super().describe(info)
         duration = self.params.get("duration_sec", {})
-        return dict(
-            audiocpp=self.name,
-            family=self.family,
-            streaming=self.streaming,
+        info.update(
+            audiocpp=self.chosen,
+            family=self.config["family"],
             audio_kind=self.kind,
             audiocpp_version=self.version,
-            duration_default=duration.get("default") if self.family != "ace_music" else None,
-            duration_max=min(600, duration.get("max", 600)),
+            duration_default=None if self.family.natural_length else duration.get("default"),
+            duration_max=self.seconds[1],
             supports_lyrics="lyrics" in self.params,
             supports_duration="duration_sec" in self.params,
             audiocpp_fields=self.fields,
@@ -1048,13 +996,12 @@ class Pipeline(WholeSong):
     def normalize(self, values):
         if values.get("max_duration") not in (None, ""):
             raise ValueError("audio.cpp does not support a separate maximum duration")
-        ceiling = min(600, self.params.get("duration_sec", {}).get("max", 600))
-        options = audio_options(values, 1, ceiling, streaming=self.streaming and values.get("streaming", True))
+        options = audio_options(values, *self.seconds, streaming=self.streaming and values.get("streaming", True))
         if options["seed"] > 0xFFFFFFFF:
             raise ValueError("audio.cpp seed must fit an unsigned 32-bit integer")
         if options["lyrics"] and "lyrics" not in self.params:
             raise ValueError("This audio.cpp model does not accept lyrics")
-        needs_lyrics = self.params.get("lyrics", {}).get("required") or self.family in ("heartmula", "yue2")
+        needs_lyrics = self.params.get("lyrics", {}).get("required") or self.family.lyrics_as_text
         if not options["lyrics"] and needs_lyrics:
             raise ValueError("This audio.cpp model requires lyrics")
         if options["duration"] is not None:
@@ -1062,7 +1009,7 @@ class Pipeline(WholeSong):
                 raise ValueError("This audio.cpp model does not accept duration")
             if options["duration"] < self.params["duration_sec"].get("min", 0):
                 raise ValueError("Duration below the audio.cpp model minimum")
-        if self.family == "ace_music" and options["duration"] is None and "natural_duration" not in self.params:
+        if self.family.natural_length and options["duration"] is None and "natural_duration" not in self.params:
             raise ValueError(
                 "This audio.cpp build defaults to 30 seconds. Install the natural-duration build or set a duration"
             )
@@ -1076,9 +1023,9 @@ class Pipeline(WholeSong):
         return assignment(
             options,
             values.get("batch"),
-            model=MODEL,
-            audiocpp=self.name,
-            family=self.family,
+            model=self.name,
+            audiocpp=self.chosen,
+            family=self.config["family"],
             recipe_hash=self.revision,
             audio_kind=self.kind,
             audiocpp_version=self.version,
@@ -1093,20 +1040,16 @@ class Pipeline(WholeSong):
             fields["lyrics"] = lyrics
         if options["duration"] is not None:
             fields["duration_sec"] = options["duration"]
-        elif self.family == "ace_music":
+        elif self.family.natural_length:
             fields["natural_duration"] = True
-        if self.family == "stable_audio":
-            fields["prompt"] = caption
-        if self.family == "minimax_h3":
-            fields.update(height=32, width=32, return_video=False)
-        if self.family in ("heartmula", "yue2"):
-            fields["tags" if self.family == "heartmula" else "style"] = caption
-            caption = lyrics
-        return spoken(self.config, self.fields, caption, fields)
+        fields.update(self.family.always)
+        if self.family.description:
+            fields[self.family.description] = caption
+        return spoken(self.config, self.fields, lyrics if self.family.lyrics_as_text else caption, fields)
 
     def render(self, session):
         options = session.options
-        if options["audiocpp"] != self.name or options["recipe_hash"] != self.revision:
+        if options["audiocpp"] != self.chosen or options["recipe_hash"] != self.revision:
             raise ValueError("Select the original audio.cpp recipe before resuming")
         if session.cancelled.is_set():
             raise InterruptedError

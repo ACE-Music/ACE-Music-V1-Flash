@@ -24,7 +24,7 @@ from uuid import uuid4
 import numpy as np
 
 from ..host.logging_setup import get_logger
-from .whole_song import WholeSong, assignment, audio_options
+from ..song_model import SongModel, assignment, audio_options
 
 log = get_logger("api")
 
@@ -227,11 +227,17 @@ def two_voices(score):
     return "\n".join(lines) + "\n"
 
 
-class Pipeline(WholeSong):
-    backend = MODEL
-    device = "online"
+class Pipeline(SongModel):
+    name = backend = MODEL
+    # A voice or style clip is kept with the options, and the service is not told of it.
+    accepts = frozenset(("references",))
+    seconds = (30, 360)
+    streaming = True
+    audio_backend = None
+    no_lora = "The ACE Music API does not take local LoRA adapters"
 
-    def __init__(self, version):
+    def __init__(self, args):
+        version = args.api_model
         if version not in VERSIONS:
             raise ValueError(f"Unknown ACE Music API model: {version}")
         self.version = version
@@ -239,10 +245,11 @@ class Pipeline(WholeSong):
         https = HTTPSHandler(context=_tls())
         self.asking, self.fetching = build_opener(https, _NoRedirect), build_opener(https)
 
-    def describe(self):
-        return dict(
-            api_model=self.version, streaming=True, supports_score=self.version in SCORES,
-            duration_min=30, duration_max=360,
+    def describe(self, info):
+        super().describe(info)
+        shortest, longest = self.seconds
+        info.update(
+            api_model=self.version, supports_score=self.version in SCORES, duration_min=shortest, duration_max=longest
         )
 
     def normalize(self, values):
@@ -265,7 +272,7 @@ class Pipeline(WholeSong):
             values = dict(values, abc=False, score=None)
         if values.get("max_duration") not in (None, ""):
             raise ValueError("The ACE Music API does not support a separate maximum duration")
-        options = audio_options(values, 30, 360, streaming=values.get("streaming", True))
+        options = audio_options(values, *self.seconds, streaming=values.get("streaming", True))
         if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
             raise ValueError("For the ACE Music API, include tempo, key and meter in the description")
         if len(options["caption"]) > 2000:
@@ -275,7 +282,7 @@ class Pipeline(WholeSong):
         # The service chooses these itself.
         for name in ("sampling", "sampler", "steps", "cfg_scale"):
             options.pop(name, None)
-        return assignment(options, values.get("batch"), model=MODEL, api_model=self.version)
+        return assignment(options, values.get("batch"), model=self.name, api_model=self.version)
 
     def body(self, options):
         params = dict(model=options["api_model"], caption=options["caption"], formats=["flac"])

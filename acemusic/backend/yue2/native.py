@@ -10,43 +10,55 @@ from ..fp16 import number_format
 from ..song_checkpoint import GIB, Checkpoint, weight_bytes
 from ..song_lm import SongLM
 from ..song_worker import Sampling
-from ..whole_song import WholeSong, assignment, audio_options
 from ...host.logging_setup import get_logger
 from ...lora import merge_torch
+from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
 from ...timeline import FRAME_RATE, SAMPLES_PER_FRAME
 
 MODEL = "yue2"
 log = get_logger("yue2")
 
 
-def normalize(values):
-    # An external score conditions YuE2 AR and NAR. It is never a request
-    # for a separate Flash score track or for a new symbolic plan.
-    score = values.get("score")
-    mode = values.get("yue2_cot", "melody" if score else "full")
-    if mode not in ("full", "melody", "off"):
-        raise ValueError("YuE2 planning must be full, melody or off")
-    if score:
-        if mode == "off":
-            raise ValueError("A reference score requires full or melody planning")
-        from ...lm.stages import completed_abc_prefix
+class YuE2(SongModel):
+    name = MODEL
+    seconds = (1, 360)
 
-        if not isinstance(score, str) or not completed_abc_prefix(score):
-            raise ValueError("The musical score needs a K: header and at least one complete bar")
-        # For a cover in another voice, as Flash moves it.
-        from ...cover.transpose import for_voice
+    @classmethod
+    def load(cls, args, on_load):
+        if on_metal(args):
+            from .mlx import Pipeline
 
-        score = for_voice(score.strip(), values)
-        values = dict(values, abc=False, score=None)
-    options = audio_options(values, 1, 360)
-    options["yue2_cot"] = mode
-    if score:
-        options["score"] = score
-    if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
-        raise ValueError("For native YuE2, include tempo, key and meter in the description")
-    # Sampling settings are defined by the native YuE2 package.
-    options.pop("sampling")
-    return assignment(options, values.get("batch"), model=MODEL)
+            return MetalOwner(Pipeline, args)
+        return NativePipeline(args)
+
+    def normalize(self, values):
+        # An external score conditions YuE2 AR and NAR. It is never a request
+        # for a separate Flash score track or for a new symbolic plan.
+        score = values.get("score")
+        mode = values.get("yue2_cot", "melody" if score else "full")
+        if mode not in ("full", "melody", "off"):
+            raise ValueError("YuE2 planning must be full, melody or off")
+        if score:
+            if mode == "off":
+                raise ValueError("A reference score requires full or melody planning")
+            from ...lm.stages import completed_abc_prefix
+
+            if not isinstance(score, str) or not completed_abc_prefix(score):
+                raise ValueError("The musical score needs a K: header and at least one complete bar")
+            # For a cover in another voice, as Flash moves it.
+            from ...cover.transpose import for_voice
+
+            score = for_voice(score.strip(), values)
+            values = dict(values, abc=False, score=None)
+        options = audio_options(values, *self.seconds)
+        options["yue2_cot"] = mode
+        if score:
+            options["score"] = score
+        if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
+            raise ValueError("For native YuE2, include tempo, key and meter in the description")
+        # Sampling settings are defined by the native YuE2 package.
+        options.pop("sampling")
+        return assignment(options, values.get("batch"), model=self.name)
 
 
 def song_request(options):
@@ -232,7 +244,7 @@ def song_pipeline(language, *, staged):
     return Pipeline
 
 
-class NativePipeline(WholeSong):
+class NativePipeline(YuE2):
     @property
     def backend(self):
         return "vllm" if self.language.fast else "pytorch"
