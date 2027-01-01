@@ -11,6 +11,7 @@ mod engine;
 mod fallback;
 mod film_tools;
 mod guard;
+mod jobs;
 mod language_providers;
 mod launch;
 mod library;
@@ -55,7 +56,6 @@ use std::{
     },
     time::Duration,
 };
-pub(crate) use store::write_atomic;
 use store::{Job, Store, now};
 use uuid::Uuid;
 
@@ -109,9 +109,11 @@ pub struct App {
     local_ai: local_ai::LocalAi,
     writer: writer::Writer,
     guest: card::Guest,
-    encoder: encoder::Encoder,
+    encoder: jobs::Job,
     shop: shop::Shop,
     loras: lora::Loras,
+    /// The installation of pi.
+    pi: jobs::Job,
 }
 
 impl App {
@@ -1355,9 +1357,10 @@ fn serve_once(
         local_ai: local_ai::LocalAi::new(port, &out),
         writer: writer::Writer::default(),
         guest: card::Guest::default(),
-        encoder: encoder::Encoder::default(),
+        encoder: jobs::Job::default(),
         shop: shop::Shop::default(),
         loras: lora::Loras::default(),
+        pi: jobs::Job::default(),
     });
     let mut arguments = vec![
         "--out".into(),

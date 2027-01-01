@@ -3,19 +3,10 @@
 //! Its files are new to the models folder, so the service that holds the folder goes on
 //! running, and the engine looks for them again with every upload it encodes.
 use super::App;
-use acemusic::{
-    addons::Addons,
-    fetch::{Cancelled, Progress},
-};
+use acemusic::{addons::Addons, fetch::Progress};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::{path::PathBuf, sync::Arc};
 
 const PARTS: Addons = Addons {
     step10: false,
@@ -24,17 +15,6 @@ const PARTS: Addons = Addons {
     audio_encoder: true,
     step: None,
 };
-
-#[derive(Default)]
-pub(super) struct Encoder(Mutex<Option<Install>>);
-
-struct Install {
-    cancel: Arc<AtomicBool>,
-    status: &'static str,
-    error: Option<String>,
-    checking: bool,
-    done: Tally,
-}
 
 /// Each folder of the download reports its own bytes; the page shows one sum.
 #[derive(Default)]
@@ -74,15 +54,6 @@ impl Tally {
     }
 }
 
-impl Encoder {
-    /// The service is closing.
-    pub(super) fn stop(&self) {
-        if let Some(install) = &*self.0.lock().unwrap() {
-            install.cancel.store(true, Ordering::Release);
-        }
-    }
-}
-
 fn models_root(app: &App) -> Result<PathBuf> {
     Ok(PathBuf::from(
         app.settings.lock().unwrap()["models"]
@@ -101,20 +72,8 @@ pub(super) fn overview(app: &App) -> Result<Value> {
     Ok(json!({
         "installed": missing == 0,
         "download": missing,
-        "install": install(app),
+        "install": app.encoder.look(|job| job.shown(json!({}))),
     }))
-}
-
-/// The download that runs, or the last one.
-pub(super) fn install(app: &App) -> Value {
-    let install = app.encoder.0.lock().unwrap();
-    json!(install.as_ref().map(|install| json!({
-        "status": install.status,
-        "error": install.error,
-        "checking": install.checking,
-        "bytes": PARTS.bytes(),
-        "bytes_done": install.done.bytes(),
-    })))
 }
 
 /// `POST /api/encoder`: `install` starts the download and `cancel` stops it.
@@ -131,36 +90,20 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
 
 fn start(app: &Arc<App>) -> Result<()> {
     let root = models_root(app)?;
-    let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut install = app.encoder.0.lock().unwrap();
-        // Asked for twice, for example from two open pages: both follow the one download.
-        if install.as_ref().is_some_and(|one| one.status == "running") {
-            return Ok(());
-        }
-        *install = Some(Install {
-            cancel: cancel.clone(),
-            status: "running",
-            error: None,
-            checking: false,
-            done: Tally::default(),
-        });
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let result = PARTS.download(&root, None, &cancel, &mut |progress| {
-            if let Some(install) = &mut *app.encoder.0.lock().unwrap() {
-                install.checking = progress.checking;
-                install.done.follow(progress);
-            }
-        });
-        if let Some(install) = &mut *app.encoder.0.lock().unwrap() {
-            (install.status, install.error) = match result {
-                Ok(()) => ("complete", None),
-                Err(error) if error.is::<Cancelled>() => ("cancelled", None),
-                Err(error) => ("failed", Some(format!("{error:#}"))),
-            };
-        }
+    let whole = Progress {
+        bytes: PARTS.bytes(),
+        ..Progress::default()
+    };
+    // Asked for twice, for example from two open pages: both follow the one download.
+    app.encoder.begin((), whole, move |work| {
+        let mut tally = Tally::default();
+        PARTS.download(&root, None, &work.cancel, &mut |progress| {
+            tally.follow(progress);
+            work.change(|job| {
+                job.progress.checking = progress.checking;
+                job.progress.bytes_done = tally.bytes();
+            });
+        })
     });
     Ok(())
 }

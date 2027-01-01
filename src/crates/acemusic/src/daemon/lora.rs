@@ -4,7 +4,7 @@
 //! model they are based on, the others have it in their name. Before a file is downloaded its
 //! header is read, and the engine says whether it fits. It lies in `lora/OWNER/NAME` of the
 //! models folder, with a note beside it of where it came from and of its trigger word.
-use super::{App, engine::ExecutionError, pictures::models_root};
+use super::{App, engine::ExecutionError, jobs::Job, pictures::models_root};
 use acemusic::fetch::{self, Cancelled, Hub, Progress, RemoteFile, Source};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -413,35 +413,16 @@ fn loaded(app: &App, slot: &str) -> Option<PathBuf> {
 
 #[derive(Default)]
 pub(super) struct Loras {
-    install: Mutex<Option<Install>>,
+    pub(super) install: Job<Install>,
     /// What was found for a model, and when: typing in the search asks nobody.
     found: Mutex<HashMap<&'static str, (Instant, Value)>>,
 }
 
-struct Install {
-    cancel: Arc<AtomicBool>,
+pub(super) struct Install {
     repository: String,
     file: String,
-    status: &'static str,
-    progress: Progress,
-    error: Option<String>,
     /// What is used: its path, its slot and its trigger word.
     done: Value,
-}
-
-impl Loras {
-    /// The service is closing.
-    pub(super) fn stop(&self) {
-        if let Some(install) = &*self.install.lock().unwrap() {
-            install.cancel.store(true, Ordering::Release);
-        }
-    }
-
-    fn change(&self, change: impl FnOnce(&mut Install)) {
-        if let Some(install) = &mut *self.install.lock().unwrap() {
-            change(install);
-        }
-    }
 }
 
 /// `GET /api/loras`: those downloaded for this model, the trigger words of those in use, and the
@@ -456,18 +437,13 @@ pub(super) fn overview(app: &App) -> Result<Value> {
         .iter()
         .filter_map(|(slot, _)| trigger_here(&loaded(app, slot)?))
         .collect();
-    let install = app.loras.install.lock().unwrap();
-    let install = install.as_ref().map(|one| {
-        json!({
-            "repository": one.repository,
-            "file": one.file,
-            "status": one.status,
-            "error": one.error,
-            "checking": one.progress.checking,
-            "bytes": one.progress.bytes,
-            "bytes_done": one.progress.bytes_done,
-            "done": one.done,
-        })
+    let install = app.loras.install.look(|job| {
+        let Install {
+            repository,
+            file,
+            done,
+        } = &job.about;
+        job.shown(json!({"repository": repository, "file": file, "done": done}))
     });
     Ok(json!({"installed": installed, "triggers": triggers, "install": install}))
 }
@@ -531,7 +507,7 @@ fn choices(files: Vec<RemoteFile>) -> Vec<RemoteFile> {
 /// `POST /api/loras`: `{install: {repository, file}}` downloads one, `{cancel: true}` stops.
 pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
     if data["cancel"] == true {
-        app.loras.stop();
+        app.loras.install.stop();
     } else if let Some(wanted) = data["install"].as_object() {
         let text = |name: &str| wanted.get(name).and_then(Value::as_str).unwrap_or_default();
         let (name, file) = (repository(text("repository"))?, text("file").to_string());
@@ -547,42 +523,29 @@ pub(super) fn configure(app: &Arc<App>, data: &Value) -> Result<Value> {
 
 fn start(app: &Arc<App>, repository: String, file: String) -> Result<()> {
     let (family, root) = (family(app)?, models_root(app)?);
-    let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut install = app.loras.install.lock().unwrap();
-        // Asked for twice, for example from two open pages: both follow the one download.
-        if install.as_ref().is_some_and(|one| one.status == "running") {
-            return Ok(());
-        }
-        *install = Some(Install {
-            cancel: cancel.clone(),
-            repository: repository.clone(),
-            file: file.clone(),
-            status: "running",
-            progress: Progress {
-                checking: true,
-                ..Progress::default()
-            },
-            error: None,
-            done: Value::Null,
-        });
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let result = bring(
+    let about = Install {
+        repository: repository.clone(),
+        file: file.clone(),
+        done: Value::Null,
+    };
+    let first = Progress {
+        checking: true,
+        ..Progress::default()
+    };
+    let service = app.clone();
+    // Asked for twice, for example from two open pages: both follow the one download.
+    app.loras.install.begin(about, first, move |work| {
+        let done = bring(
             &hub(&repository),
             &file,
             family.name,
             &root,
-            &cancel,
-            &mut |progress| app.loras.change(|one| one.progress = progress.clone()),
-            |header, config| fits(&app, header, config),
-        );
-        app.loras.change(|one| match result {
-            Ok(done) => (one.status, one.done) = ("complete", done),
-            Err(error) if error.is::<Cancelled>() => one.status = "cancelled",
-            Err(error) => (one.status, one.error) = ("failed", Some(format!("{error:#}"))),
-        });
+            &work.cancel,
+            &mut |progress| work.follow(progress),
+            |header, config| fits(&service, header, config),
+        )?;
+        work.change(|job| job.about.done = done);
+        Ok(())
     });
     Ok(())
 }

@@ -577,15 +577,10 @@ impl Client<'_> {
         let output = self
             .option("output")
             .map_or_else(|| format!("{}.mp4", short(id)), str::to_owned);
-        let partial = format!("{output}.partial");
-        let saved = fs::File::create(&partial)
-            .map_err(anyhow::Error::from)
-            .and_then(|mut file| self.service.download(&format!("{route}/film"), &mut file))
-            .and_then(|()| Ok(fs::rename(&partial, &output)?));
-        if let Err(error) = saved {
-            let _ = fs::remove_file(&partial);
-            return Err(error.context(format!("Cannot write {output}")));
-        }
+        files::fill(Path::new(&output), |file| {
+            self.service.download(&format!("{route}/film"), file)
+        })
+        .with_context(|| format!("Cannot write {output}"))?;
         self.emit(&json!({"id": id, "file": output, "bytes": bytes}), &output)
     }
 }

@@ -7,6 +7,7 @@ pub mod audio_install;
 pub mod audio_models;
 pub mod engine_archive;
 pub mod fetch;
+pub mod files;
 pub mod hardware;
 pub mod language;
 pub mod language_providers;

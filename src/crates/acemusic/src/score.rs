@@ -3,7 +3,6 @@
 use anyhow::{Context, Result, bail};
 use std::{
     env, fs,
-    io::Write,
     path::Path,
     process::{Command, Stdio},
 };
@@ -132,39 +131,4 @@ fn convert(source: &str, kind: &str, directory: &Path) -> Result<Vec<u8>> {
         );
     }
     Ok(bytes)
-}
-
-/// Commit a complete export only after conversion succeeds. A failed conversion
-/// or write leaves any previous score at the destination untouched.
-pub fn save(path: &Path, bytes: &[u8]) -> Result<String> {
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        fs::create_dir_all(parent)?;
-    }
-    let name = path.file_name().context("Invalid score output path")?;
-    let temporary = path.with_file_name(format!(
-        ".{}.{}.tmp",
-        name.to_string_lossy(),
-        rand::random::<u64>()
-    ));
-    let result = (|| -> Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        file.write_all(bytes)?;
-        file.flush()?;
-        drop(file);
-        fs::rename(&temporary, path)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result?;
-    Ok(crate::service::canonical(path)?
-        .to_string_lossy()
-        .into_owned())
 }

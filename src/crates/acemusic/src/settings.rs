@@ -1,5 +1,6 @@
 //! The settings file shared by the service, the command line and the desktop launcher:
 //! the model and song folders, the launch choices and whether setup has been completed.
+use crate::files;
 use crate::music::{self, Source};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -7,7 +8,6 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::Duration,
 };
 
 /// A recipe is selected by local ID only. Never accept a path or executable from HTTP.
@@ -202,27 +202,7 @@ fn merge_into(path: &Path, values: &Value) -> io::Result<()> {
             saved[key] = value.clone();
         }
     }
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&temporary, serde_json::to_vec_pretty(&saved)?)?;
-    // Windows refuses while another program, a virus scanner for example, has the file open.
-    let mut attempts = 0;
-    let moved = loop {
-        match fs::rename(&temporary, path) {
-            Err(error)
-                if cfg!(windows)
-                    && attempts < 20
-                    && (error.kind() == io::ErrorKind::PermissionDenied
-                        || error.raw_os_error() == Some(32)) =>
-            {
-                attempts += 1;
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            result => break result,
-        }
-    };
-    moved.inspect_err(|_| {
-        let _ = fs::remove_file(&temporary);
-    })
+    files::write(path, serde_json::to_vec_pretty(&saved)?)
 }
 
 /// Keep the last working selection until the new executor reports ready.

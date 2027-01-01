@@ -334,7 +334,9 @@ impl Client<'_> {
             return Ok(());
         }
         let default = format!("{}.{}", short(&key), score::extension(&kind));
-        let path = score::save(Path::new(output.unwrap_or(&default)), &bytes)?;
+        let path = output::export(Path::new(output.unwrap_or(&default)), |file| {
+            Ok(file.write_all(&bytes)?)
+        })?;
         result["file"] = json!(path);
         result["format"] = json!(kind);
         self.emit(&result, path)

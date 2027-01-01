@@ -3,7 +3,9 @@
 //! beside the others are no matter for the service, which holds the folder of the models for
 //! reading. A file that would have to be replaced stays, and the user is sent to Setup.
 use super::super::{
-    App, audiocpp, encoder, local_ai,
+    App, audiocpp, encoder,
+    jobs::{self, Job, Work},
+    local_ai,
     pictures::{self, models_root},
     write_settings,
 };
@@ -20,18 +22,18 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
 };
 
-/// The last download of music models, and the last one for audio.cpp.
+/// The downloads of music models, and those for audio.cpp. One of each at a time: the parts of
+/// music models share folders, and what audio.cpp runs shares the engine.
 #[derive(Default)]
-pub(in crate::daemon) struct Shop(Mutex<Vec<Install>>);
+pub(in crate::daemon) struct Shop {
+    music: Job<Install>,
+    audio: Job<Install>,
+}
 
-/// One download of each at a time: the parts of music models share folders, and what an engine
-/// runs shares the engine.
+/// The downloads of which one runs at a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Lane {
     #[default]
@@ -54,10 +56,11 @@ fn lane(way: &Way) -> Option<Lane> {
 }
 
 struct Install {
-    state: State,
+    id: String,
+    /// What is set up after the download.
+    text: String,
     /// Parts come from several repositories, so what is there is counted instead of what comes.
     parts: Option<(Addons, PathBuf)>,
-    cancel: Arc<AtomicBool>,
 }
 
 /// How far a download has come.
@@ -67,6 +70,8 @@ pub(in crate::daemon) struct State {
     pub id: String,
     /// `running`, `complete`, `cancelled` or `failed`.
     pub status: String,
+    /// It was asked to end, so another can begin.
+    stopped: bool,
     pub bytes: u64,
     pub done: u64,
     /// What arrived is compared with its checksum.
@@ -77,6 +82,20 @@ pub(in crate::daemon) struct State {
 }
 
 impl State {
+    fn of<T>(lane: Lane, id: &str, job: &jobs::State<T>) -> Self {
+        Self {
+            lane,
+            id: id.into(),
+            status: job.status.into(),
+            stopped: job.stopped(),
+            bytes: job.progress.bytes,
+            done: job.progress.bytes_done,
+            checking: job.progress.checking,
+            text: String::new(),
+            error: job.error.clone(),
+        }
+    }
+
     pub fn running(&self) -> bool {
         self.status == "running"
     }
@@ -88,9 +107,11 @@ impl State {
 }
 
 impl Install {
-    fn seen(&self) -> State {
-        let mut state = self.state.clone();
-        if let Some((parts, root)) = &self.parts {
+    fn seen(lane: Lane, job: &jobs::State<Self>) -> State {
+        let about = &job.about;
+        let mut state = State::of(lane, &about.id, job);
+        state.text.clone_from(&about.text);
+        if let Some((parts, root)) = &about.parts {
             state.bytes = parts.bytes();
             state.done = state.bytes.saturating_sub(missing(*parts, root));
         }
@@ -99,67 +120,55 @@ impl Install {
 }
 
 impl Shop {
-    /// The service is closing.
-    pub(in crate::daemon) fn stop(&self) {
-        for install in &*self.0.lock().unwrap() {
-            install.cancel.store(true, Ordering::Release);
-        }
+    fn all(&self) -> [(Lane, &Job<Install>); 2] {
+        [(Lane::Music, &self.music), (Lane::Audio, &self.audio)]
     }
 
-    fn change(&self, lane: Lane, act: impl FnOnce(&mut State)) {
-        let mut all = self.0.lock().unwrap();
-        if let Some(install) = all.iter_mut().find(|install| install.state.lane == lane) {
-            act(&mut install.state);
+    /// The service is closing.
+    pub(in crate::daemon) fn stop(&self) {
+        for (_, job) in self.all() {
+            job.stop();
         }
     }
 }
 
 /// Every download that runs, and the last ones.
 pub(in crate::daemon) fn states(app: &App) -> Vec<State> {
-    let mut all: Vec<_> = app
-        .shop
-        .0
-        .lock()
-        .unwrap()
+    let jobs = app.shop.all();
+    let mut all: Vec<_> = jobs
         .iter()
-        .map(Install::seen)
+        .filter_map(|(lane, job)| job.look(|job| Install::seen(*lane, job)))
         .collect();
-    let picture = &pictures::install(app);
-    if let Some(id) = picture["model"].as_str() {
-        let mut state = read(Lane::Pictures, id, picture);
+    let picture = app.pictures.install().look(|job| {
+        let model = !job.about.engine;
+        model.then(|| State::of(Lane::Pictures, &job.about.id, job))
+    });
+    if let Some(mut state) = picture.flatten() {
         if acemusic::pictures::engine().is_none() {
             state.bytes += rest(app, |root| {
-                Some(acemusic::pictures::model(id).ok()?.remaining(root))
+                Some(acemusic::pictures::model(&state.id).ok()?.remaining(root))
             });
         }
         all.push(state);
     }
-    let edits = &encoder::install(app);
-    if edits.is_object() {
-        all.push(read(Lane::Encoder, super::list::ENCODER, edits));
-    }
-    let pull = local_ai::pull(app);
-    if let Some(id) = pull["model"].as_str() {
-        let mut bytes = pull["total"].as_u64().unwrap_or(0);
-        if let Ok(model) = llama::model(id)
-            && bytes < model.size()
+    let encoder = |job: &jobs::State<()>| State::of(Lane::Encoder, super::list::ENCODER, job);
+    all.extend(app.encoder.look(encoder));
+    let pull = app.local_ai.pull.look(|job| {
+        // Once it is there, or nobody wants it any more, there is nothing to tell.
+        let told = ["running", "failed"].contains(&job.status);
+        told.then(|| State {
+            // As `/api/language` tells it, which has no word for this.
+            checking: false,
+            ..State::of(Lane::Writing, &job.about, job)
+        })
+    });
+    if let Some(mut state) = pull.flatten() {
+        if let Ok(model) = llama::model(&state.id)
+            && state.bytes < model.size()
         {
-            bytes += rest(app, |root| Some(model.remaining(root)));
+            state.bytes += rest(app, |root| Some(model.remaining(root)));
         }
-        all.push(State {
-            lane: Lane::Writing,
-            id: id.into(),
-            status: if pull["running"] == true {
-                "running"
-            } else {
-                "failed"
-            }
-            .into(),
-            bytes,
-            done: pull["done"].as_u64().unwrap_or(0),
-            error: pull["error"].as_str().map(String::from),
-            ..State::default()
-        });
+        all.push(state);
     }
     all
 }
@@ -168,20 +177,6 @@ pub(in crate::daemon) fn states(app: &App) -> Vec<State> {
 fn rest(app: &App, remaining: impl FnOnce(&Path) -> Option<u64>) -> u64 {
     let root = models_root(app).ok();
     root.and_then(|root| remaining(&root)).unwrap_or(0)
-}
-
-/// A download as the picture tools and the encoder tell it.
-fn read(lane: Lane, id: &str, told: &Value) -> State {
-    State {
-        lane,
-        id: id.into(),
-        status: told["status"].as_str().unwrap_or_default().into(),
-        bytes: told["bytes"].as_u64().unwrap_or(0),
-        done: told["bytes_done"].as_u64().unwrap_or(0),
-        checking: told["checking"] == true,
-        text: String::new(),
-        error: told["error"].as_str().map(String::from),
-    }
 }
 
 pub(in crate::daemon) fn state(app: &App, id: &str) -> Option<State> {
@@ -194,7 +189,7 @@ pub(in crate::daemon) fn running(app: &App, model: &Model) -> Result<bool> {
     let states = states(app);
     let Some(state) = states
         .iter()
-        .find(|state| state.running() && Some(state.lane) == lane)
+        .find(|state| state.running() && !state.stopped && Some(state.lane) == lane)
     else {
         return Ok(false);
     };
@@ -292,81 +287,65 @@ pub(in crate::daemon) fn start(app: &Arc<App>, model: &Model) -> Result<()> {
 
 /// Stop the download of a model. What arrived is kept for the next time.
 pub(in crate::daemon) fn cancel(app: &Arc<App>, id: &str) -> Result<()> {
-    let running = state(app, id).is_some_and(|state| state.running());
-    ensure!(running, "{id} is not being downloaded");
-    for install in &*app.shop.0.lock().unwrap() {
-        if install.state.id == id {
-            install.cancel.store(true, Ordering::Release);
-            return Ok(());
-        }
-    }
-    if id == super::list::ENCODER {
-        app.encoder.stop();
-    } else if local_ai::pull(app)["model"] == id {
-        local_ai::configure(app, &json!({"stop": true}))?;
-    } else {
-        pictures::configure(app, &json!({"cancel": true}))?;
+    let state = state(app, id).filter(State::running);
+    match state
+        .with_context(|| format!("{id} is not being downloaded"))?
+        .lane
+    {
+        Lane::Music => app.shop.music.stop(),
+        Lane::Audio => app.shop.audio.stop(),
+        Lane::Pictures => app.pictures.install().stop(),
+        Lane::Writing => app.local_ai.pull.stop(),
+        Lane::Encoder => app.encoder.stop(),
     }
     Ok(())
 }
 
 fn begin(app: &Arc<App>, model: &Model) -> Result<()> {
     let root = models_root(app)?;
-    let lane = lane(&model.way).context("Nothing to download")?;
-    let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut all = app.shop.0.lock().unwrap();
-        // Two asked at the same moment.
-        ensure!(
-            !all.iter()
-                .any(|install| install.state.lane == lane && install.state.running()),
-            "Another download has just begun"
-        );
-        all.retain(|install| install.state.lane != lane);
-        all.push(Install {
-            state: State {
-                lane,
-                id: model.id.clone(),
-                status: "running".into(),
-                ..State::default()
-            },
-            parts: match &model.way {
-                Way::Parts(parts, _) => Some((*parts, root.clone())),
-                Way::Cover => Some((SHEET, root.clone())),
-                _ => None,
-            },
-            cancel: cancel.clone(),
-        });
-    }
+    let job = match lane(&model.way) {
+        Some(Lane::Music) => &app.shop.music,
+        Some(Lane::Audio) => &app.shop.audio,
+        _ => bail!("Nothing to download"),
+    };
+    let about = Install {
+        id: model.id.clone(),
+        text: String::new(),
+        parts: match &model.way {
+            Way::Parts(parts, _) => Some((*parts, root.clone())),
+            Way::Cover => Some((SHEET, root.clone())),
+            _ => None,
+        },
+    };
     let (app, model) = (app.clone(), model.clone());
-    std::thread::spawn(move || {
-        let result = work(&app, lane, &model, &root, &cancel);
-        app.shop.change(lane, |state| {
-            state.text.clear();
-            (state.status, state.error) = match result {
-                Ok(()) => ("complete".into(), None),
-                Err(error) if error.is::<fetch::Cancelled>() => ("cancelled".into(), None),
-                Err(error) => ("failed".into(), Some(said(&model, error).to_string())),
-            };
-        });
+    let begun = job.begin(about, Progress::default(), move |job| {
+        let done = work(&app, job, &model, &root);
+        job.change(|job| job.about.text.clear());
+        done.map_err(|error| match error.is::<fetch::Cancelled>() {
+            true => error,
+            false => said(&model, error),
+        })
     });
+    // Two asked at the same moment.
+    ensure!(begun, "Another download has just begun");
     Ok(())
 }
 
-fn work(app: &App, lane: Lane, model: &Model, root: &Path, cancel: &AtomicBool) -> Result<()> {
-    let mut follow = |progress: &Progress| {
-        app.shop.change(lane, |state| {
-            state.checking = progress.checking;
+fn work(app: &App, job: &Work<Install>, model: &Model, root: &Path) -> Result<()> {
+    let cancel = &*job.cancel;
+    let mut follow = |step: &Progress| {
+        job.change(|job| {
             // While a file is checked the numbers are the file's own.
-            if !progress.checking {
-                (state.bytes, state.done) = (progress.bytes, progress.bytes_done);
+            if !step.checking {
+                job.progress = step.clone();
             }
+            job.progress.checking = step.checking;
         });
     };
     let mut log = |line: &str| {
-        app.shop.change(lane, |state| {
-            state.checking = false;
-            state.text = line.into();
+        job.change(|job| {
+            job.progress.checking = false;
+            job.about.text = line.into();
         });
     };
     match &model.way {
@@ -492,12 +471,14 @@ mod tests {
     #[test]
     fn the_parts_of_a_model_count_as_they_arrive() {
         let root = tempfile::tempdir().unwrap();
-        let install = Install {
-            state: State::default(),
+        let job = Job::default();
+        let about = Install {
+            id: "sheetsage2".into(),
+            text: String::new(),
             parts: Some((SHEET, root.path().into())),
-            cancel: Arc::default(),
         };
-        let seen = install.seen();
+        job.begin(about, Progress::default(), |_| Ok(()));
+        let seen = job.look(|job| Install::seen(Lane::Music, job)).unwrap();
         assert_eq!((seen.bytes, seen.done), (SHEET.bytes(), 0));
     }
 }

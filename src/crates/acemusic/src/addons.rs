@@ -412,7 +412,7 @@ fn install_sheetsage2(
         return Ok(());
     }
     let runtime_root = runtime::root();
-    let uv = runtime::find_uv(&runtime_root, progress)?;
+    let uv = runtime::find_uv(&runtime_root, cancel, progress)?;
     if !python.is_file() {
         let mut create = Command::new(&uv);
         runtime::isolate(&mut create);

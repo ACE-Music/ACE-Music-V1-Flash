@@ -197,15 +197,8 @@ impl Client<'_> {
         {
             fs::create_dir_all(parent)?;
         }
-        let partial = path.with_extension(format!("{run}.partial"));
-        let saved = fs::File::create(&partial)
-            .map_err(anyhow::Error::from)
-            .and_then(|mut file| self.service.download(&route, &mut file))
-            .and_then(|()| Ok(fs::rename(&partial, path)?));
-        if let Err(error) = saved {
-            let _ = fs::remove_file(&partial);
-            return Err(error.context(format!("Cannot write {output}")));
-        }
+        files::fill(path, |file| self.service.download(&route, file))
+            .with_context(|| format!("Cannot write {output}"))?;
         self.emit(
             &json!({"id": key, "title": title, "file": output, "bytes": bytes}),
             &output,

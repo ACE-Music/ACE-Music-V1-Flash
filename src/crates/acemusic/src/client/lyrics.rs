@@ -55,7 +55,7 @@ impl Client<'_> {
         self.service.download(&format!("{route}.lrc"), &mut text)?;
         match self.option("output").filter(|output| *output != "-") {
             Some(output) => {
-                let path = score::save(Path::new(output), &text)?;
+                let path = output::export(Path::new(output), |file| Ok(file.write_all(&text)?))?;
                 state["file"] = json!(path);
                 self.emit(&state, path)
             }
