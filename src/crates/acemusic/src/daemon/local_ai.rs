@@ -83,6 +83,11 @@ impl LocalAi {
         }
     }
 
+    /// The service is closing: a download goes on with the next one only when it is asked for.
+    pub(super) fn stop(&self) {
+        self.cancel.lock().unwrap().store(true, Ordering::Release);
+    }
+
     /// The service ends: wait until the turns have written down how far they came. After this the
     /// conversations belong to the next one.
     pub(super) fn rest(&self) {

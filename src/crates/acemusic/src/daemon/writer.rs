@@ -9,7 +9,6 @@ use acemusic::llama;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader},
     net::TcpListener,
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
@@ -361,11 +360,7 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics, aside: bool) ->
     let told: Arc<Mutex<VecDeque<String>>> = Arc::default();
     let (errors, keep) = (child.stderr.take(), told.clone());
     thread::spawn(move || {
-        for line in errors
-            .into_iter()
-            .flat_map(|pipe| BufReader::new(pipe).lines())
-        {
-            let Ok(line) = line else { return };
+        for line in errors.into_iter().flat_map(acemusic::runtime::lines) {
             let mut keep = keep.lock().unwrap();
             keep.push_back(line);
             if keep.len() > 60 {

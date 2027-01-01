@@ -21,7 +21,7 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, atomic::AtomicBool},
 };
 
 const STATE: &str = "stems.json";
@@ -742,7 +742,7 @@ fn run_task(
         // A singing model installed before the app prepared singing synthesis, or by the
         // command line: add the lyric reader to the app's environments on first use.
         let prepared = if kind == "svs" && !acemusic::runtime::singing_ready() {
-            acemusic::runtime::add_singing(|_| {})
+            acemusic::runtime::add_singing(&AtomicBool::new(false), |_| {})
         } else {
             Ok(())
         };

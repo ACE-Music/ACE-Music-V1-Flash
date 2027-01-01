@@ -1102,6 +1102,9 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let settings = &drawing.model.settings;
     let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
+        // On Windows a program goes on when the one that began it ends without a word.
+        #[cfg(windows)]
+        let mut _job = None;
         // Free memory is read right before each start: a song may have changed it.
         let hardware = (idle(app) && app.writers_gone()).then(acemusic::hardware::detect);
         let output = {
@@ -1121,6 +1124,15 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
                         .stderr(Stdio::piped())
                         .spawn()
                         .context("The picture engine could not be started")?;
+                    #[cfg(windows)]
+                    match super::windows_job::JobObject::attach(&child) {
+                        Ok(job) => _job = Some(job),
+                        Err(error) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            return Err(error);
+                        }
+                    }
                     let output = child.stdout.take().zip(child.stderr.take());
                     task.child = Some(child);
                     output
