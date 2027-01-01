@@ -1197,7 +1197,14 @@ const withoutStems = (project, clip) => {
 /** A song as a source of a clip. The library's list says how long it is; for a single song its events do. */
 async function songSource({id, title, seconds, song}) {
   let length = Math.round((seconds || 0) * RATE);
-  if (!length) for (const {samples} of (await get(`/api/sessions/${id}/events?since=0`)).events) length = Math.max(length, samples || 0);
+  if (!length) {
+    for (let cursor = 0;;) {
+      const {events} = await get(`/api/sessions/${id}/events?since=${cursor}`);
+      for (const {samples} of events) length = Math.max(length, samples || 0);
+      if (events.length < 256) break;
+      cursor = events.at(-1).seq;
+    }
+  }
   if (!length) throw new Error(t("project.song.empty"));
   return {kind: "song", id, name: title || song?.title || "", length};
 }
