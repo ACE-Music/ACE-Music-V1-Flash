@@ -405,23 +405,9 @@ pub fn decide(
         launch.report = report;
         return launch;
     }
-    // Both workers default to CUDA device zero. Present the planned card as device
-    // zero to the executor and its children without changing the service environment.
-    if !flags.explicit_device
-        && environment("CUDA_VISIBLE_DEVICES").is_none()
-        && hardware
-            .gpus
-            .iter()
-            .filter(|gpu| gpu.vendor == "nvidia")
-            .count()
-            > 1
-        && let Some(gpu) = hardware.gpu()
-        && let Some(uuid) = &gpu.cuda_uuid
-    {
-        launch
-            .environment
-            .push(("CUDA_VISIBLE_DEVICES".into(), uuid.clone()));
-        applied.insert("gpu_index".into(), json!(gpu.index));
+    if let Some((variable, index)) = planned_card(hardware, flags.explicit_device, environment) {
+        launch.environment.push(variable);
+        applied.insert("gpu_index".into(), json!(index));
     }
     let mut target = flags.target.clone().unwrap_or_else(|| models.join("lm"));
     if flags.target.is_none() {
@@ -544,6 +530,28 @@ pub fn decide(
     report["notes"] = json!(notes);
     launch.report = report;
     launch
+}
+
+/// The models take CUDA's first device, which need not be the card that was planned for. With
+/// several of them, the variable that shows the executor and its children that card alone, and
+/// the card's number. A device or a variable of the user's own stays.
+pub fn planned_card(
+    hardware: &Hardware,
+    explicit_device: bool,
+    environment: &dyn Fn(&str) -> Option<String>,
+) -> Option<((String, String), u32)> {
+    let several = hardware
+        .gpus
+        .iter()
+        .filter(|gpu| gpu.vendor == "nvidia")
+        .count()
+        > 1;
+    if !several || explicit_device || environment("CUDA_VISIBLE_DEVICES").is_some() {
+        return None;
+    }
+    let gpu = hardware.gpu()?;
+    let uuid = gpu.cuda_uuid.clone()?;
+    Some((("CUDA_VISIBLE_DEVICES".into(), uuid), gpu.index))
 }
 
 /// The saved `compile_audio` choice as `ACEMUSIC_COMPILE` for the PyTorch audio workers.

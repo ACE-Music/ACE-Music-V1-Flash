@@ -1146,6 +1146,7 @@ fn serve_once(
             audio_leases.push(acemusic::fetch::model_read_lease(&models.join(folder))?);
         }
     }
+    let explicit_device = given("audio-device") || given("lm-device");
     let mut chosen = launch::decide(
         &hardware,
         &launch::Flags {
@@ -1160,7 +1161,7 @@ fn serve_once(
             staged: options.get_flag("staged"),
             kv_cache: given("kv-cache-memory-bytes"),
             gpu_memory_utilization: given("gpu-memory-utilization"),
-            explicit_device: given("audio-device") || given("lm-device"),
+            explicit_device,
             // The plan describes MLX on Apple silicon, and elsewhere vLLM with the PyTorch
             // audio models.
             other_runtime: model.alone.is_some()
@@ -1242,6 +1243,16 @@ fn serve_once(
         )];
         chosen.staged = false;
         chosen.report["applied"] = json!({});
+    }
+    if !matches!(model.source, Source::Flash)
+        && !model.online()
+        && chosen.report["mode"] != "off"
+        && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0")
+        && let Some((variable, index)) =
+            launch::planned_card(&hardware, explicit_device, &|name| std::env::var(name).ok())
+    {
+        chosen.environment.push(variable);
+        chosen.report["applied"]["gpu_index"] = json!(index);
     }
     if !matches!(model.source, Source::Flash) {
         // The plan and its notes are about Flash.
