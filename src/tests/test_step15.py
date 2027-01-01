@@ -15,6 +15,13 @@ from acemusic.backend import step15
 from acemusic.backend.step15 import lm as step15_lm, weights as step15_weights
 
 
+def described():
+    """ACE-Step 1.5 before it is loaded."""
+    from acemusic.backend.step15.pipeline import Step15
+
+    return Step15(SimpleNamespace(step_lm="4B", step_dit="xl-sft", out=Path("songs")))
+
+
 class Step15CodesTest(unittest.TestCase):
     def plan(self, answers, **given):
         """Write a plan with an LM that answers with these texts, one for each call."""
@@ -94,7 +101,7 @@ class Step15CodesTest(unittest.TestCase):
     def step_plan(self, written, **values):
         from acemusic.backend.step15 import pipeline
 
-        options = pipeline.normalize({"caption": "Jazz", **values}, "4B", "xl-sft")["options"]
+        options = described().normalize({"caption": "Jazz", **values})["options"]
         pipe = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
         pipe.device, pipe.tokenizer, pipe.lm, pipe.allowed = "gpu", Mock(), Mock(), range(1)
         session = SimpleNamespace(options=options, emit=Mock(), cancelled=Mock())
@@ -112,14 +119,14 @@ class Step15CodesTest(unittest.TestCase):
         from acemusic.backend.step15 import audio, pipeline
 
         values = dict(caption="Jazz", streaming=True, think=False)
-        options = pipeline.normalize(values, "4B", "xl-sft")["options"]
+        options = described().normalize(values)["options"]
         self.assertEqual((options["think"], options["streaming"]), (False, False))
-        self.assertNotIn("think", pipeline.normalize(dict(values, think=True), "4B", "xl-sft")["options"])
+        self.assertNotIn("think", described().normalize(dict(values, think=True))["options"])
         with (
             patch.object(pipeline, "source_seconds", return_value=60),
             self.assertRaisesRegex(ValueError, "cover"),
         ):
-            pipeline.normalize(dict(values, reference_id="a" * 32), "4B", "xl-sft", "songs")
+            described().normalize(dict(values, reference_id="a" * 32))
 
         adapter = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
         adapter.device, adapter.pipe, adapter.params = "cuda", object(), {}
@@ -154,7 +161,7 @@ class Step15CodesTest(unittest.TestCase):
         codes = list(range(10)) * 5
         adapter.plan = Mock(return_value=dict(caption="Piano", duration=10, language="en"))
         adapter.sample_codes = Mock(return_value=codes)
-        options = pipeline.normalize(dict(caption="Piano"), "4B", "xl-sft")["options"]
+        options = described().normalize(dict(caption="Piano"))["options"]
 
         def song():
             session = SimpleNamespace(

@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from acemusic.backend import step15
-from acemusic.backend.whole_song import MetalOwner
 from acemusic.engine import Executor
+from acemusic.song_model import MetalOwner
 
 
 class NativeMusicTests(unittest.TestCase):
@@ -55,16 +55,20 @@ class NativeMusicTests(unittest.TestCase):
     def test_bootstrap_reports_native_precision(self):
         from tempfile import TemporaryDirectory
 
+        from acemusic.backend.step15.pipeline import StepPipeline
+
         with TemporaryDirectory() as directory:
             args = SimpleNamespace(
-                fixed_window=True, out=Path(directory), step_lm="4B", step_dit="xl-sft", backend="mlx", bits=8
-            )
+                fixed_window=True, out=Path(directory), models=Path(directory), step_lm="4B", step_dit="xl-sft",
+                backend="mlx", bits=8, staged=False,
+            )  # fmt: skip
             executor = Executor(args, Mock())
             with (
-                patch("acemusic.backend.step15.pipeline.StepPipeline") as factory,
+                patch.dict("sys.modules", {"mlx": Mock(), "mlx.core": Mock()}),
+                patch.multiple(step15, load_tokenizer=Mock(), audio_ids=Mock()),
+                patch.multiple(StepPipeline, load_lm=Mock(), load_audio=Mock(), close=Mock()),
                 patch.object(executor, "report_hardware"),
             ):
-                factory.return_value.staged = False
                 executor.bootstrap()
                 try:
                     info = executor.capabilities()

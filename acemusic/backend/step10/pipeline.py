@@ -8,9 +8,9 @@ import re
 import numpy as np
 
 from ...lm.conditions import dit_language
+from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
 from ...timeline import SAMPLE_RATE
 from ..fp16 import number_format
-from ..whole_song import WholeSong, assignment, audio_options
 
 MODEL = "ace-step-1.0"
 RATE = 44100
@@ -55,18 +55,30 @@ def apg(positive, negative, momentum, scale):
     return (positive + (scale - 1) * delta).to(positive.dtype), momentum
 
 
-def normalize(values):
-    options = audio_options(values, 10, 240)
-    if options["duration"] is None:
-        # The original 1.0 pipeline draws 30–240 seconds without a music LM.
-        # Keep the draw reproducible and resolve it once before queueing.
-        limit = options["max_duration"] or 240
-        options["duration"] = random.Random(options["seed"]).randint(min(30, limit), limit)
-    if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
-        raise ValueError("For ACE-Step 1.0, include tempo, key and meter in the description")
-    options.pop("sampling")
-    options.update(sampler="flow_match_euler", steps=STEPS, cfg_scale=GUIDANCE)
-    return assignment(options, values.get("batch"), model=MODEL)
+class Step10(SongModel):
+    name = MODEL
+    seconds = (10, 240)
+
+    @classmethod
+    def load(cls, args, on_load):
+        if on_metal(args):
+            from .mlx import Pipeline
+
+            return MetalOwner(Pipeline, args)
+        return Step10Pipeline(args)
+
+    def normalize(self, values):
+        options = audio_options(values, *self.seconds)
+        if options["duration"] is None:
+            # The original 1.0 pipeline draws 30–240 seconds without a music LM.
+            # Keep the draw reproducible and resolve it once before queueing.
+            limit = options["max_duration"] or 240
+            options["duration"] = random.Random(options["seed"]).randint(min(30, limit), limit)
+        if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
+            raise ValueError("For ACE-Step 1.0, include tempo, key and meter in the description")
+        options.pop("sampling")
+        options.update(sampler="flow_match_euler", steps=STEPS, cfg_scale=GUIDANCE)
+        return assignment(options, values.get("batch"), model=self.name)
 
 
 def lyrics_ids(tokenizer, lyrics):
@@ -104,9 +116,7 @@ def resample(stereo, seconds):
     return np.clip(pcm, -1, 1).astype(np.float32, copy=False)
 
 
-class Step10Pipeline(WholeSong):
-    backend = "pytorch"
-
+class Step10Pipeline(Step10):
     def __init__(self, args):
         from ...host.accelerator import enable_gpu_compatibility
 

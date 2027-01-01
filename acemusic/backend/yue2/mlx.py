@@ -7,10 +7,9 @@ import mlx.nn as nn
 import numpy as np
 
 from . import TAIL, load_yue2
-from .native import finish_codes, report_codes, semantic_sampling, song_request
+from .native import YuE2, finish_codes, report_codes, semantic_sampling, song_request
 from ..mlx.oobleck import Oobleck
 from ..mlx.weights import Qwen, sinusoid
-from ..whole_song import WholeSong
 from ...solver import midpoint
 from ...timeline import SAMPLES_PER_FRAME
 
@@ -71,14 +70,15 @@ class AcousticModel(Qwen):
         return result
 
 
-class Pipeline(WholeSong):
-    backend = "mlx"
+class Pipeline(YuE2):
+    backend = audio_backend = "mlx"
     device = "gpu"
 
     def __init__(self, args):
         root = args.models / "yue2"
         mx.set_cache_limit(2 * 1024**3)
-        self.model = AcousticModel(root, args.bits or 4)
+        self.bits = args.bits or 4
+        self.model = AcousticModel(root, self.bits)
         self.decoder = Oobleck(root / "vae")
 
     def close(self):

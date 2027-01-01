@@ -46,11 +46,13 @@ class ReferenceAudioTest(unittest.TestCase):
             for invalid in ("../" + key, "b" * 32, None):
                 with self.assertRaises(ValueError):
                     source_path(root, invalid)
+            step15 = pipeline.Step15(SimpleNamespace(step_lm="4B", step_dit="xl-sft", out=root.parent))
+            step15.songs = root
             values = dict(caption="Jazz", reference_id=key)
-            options = pipeline.normalize(values, "4B", "xl-sft", root)["options"]
+            options = step15.normalize(values)["options"]
             self.assertEqual(options["duration"], 12)
             with self.assertRaisesRegex(ValueError, "exceeds"):
-                pipeline.normalize(dict(values, duration=13), "4B", "xl-sft", root)
+                step15.normalize(dict(values, duration=13))
 
             adapter = pipeline.StepPipeline.__new__(pipeline.StepPipeline)
             adapter.pipe = object()
@@ -79,11 +81,11 @@ class ReferenceAudioTest(unittest.TestCase):
 
     def test_yue2_accepts_input_score_without_requesting_output_score(self):
         abc = "X:1\nK:C\nCDEF|"
-        options = native.normalize(dict(caption="Jazz", abc=True, score=abc))["options"]
+        options = native.YuE2().normalize(dict(caption="Jazz", abc=True, score=abc))["options"]
         self.assertEqual(options["score"], abc)
         self.assertFalse(options["abc"])
         with self.assertRaisesRegex(ValueError, "complete bar"):
-            native.normalize(dict(caption="Jazz", score="X:1\nK:C\n"))
+            native.YuE2().normalize(dict(caption="Jazz", score="X:1\nK:C\n"))
 
     def test_cover_uses_exact_source_codes_and_resumes_with_the_same_latents(self):
         from acemusic.backend.step15.cover import saved_codes
@@ -91,7 +93,9 @@ class ReferenceAudioTest(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            options = pipeline.normalize(dict(caption="Folk", duration=108), "4B", "xl-sft")["options"]
+            options = pipeline.Step15(
+                SimpleNamespace(step_lm="4B", step_dit="xl-sft", out=root)
+            ).normalize(dict(caption="Folk", duration=108))["options"]
             source = Computation(root, options, "a" * 32, "b" * 32, lambda _: None)
             source.state = dict(format=lm.FORMAT, metadata=dict(duration=108), codes=list(range(540)))
             source.status = "complete"

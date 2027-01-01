@@ -6,9 +6,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
-from .pipeline import OMEGA, RATE, STRIDE, guidance_active, lyrics_ids, resample
+from .pipeline import OMEGA, RATE, STRIDE, Step10, guidance_active, lyrics_ids, resample
 from ..mlx.weights import Weights, attend, sinusoid, tensors
-from ..whole_song import WholeSong
 
 
 def linear_attention(q, k, v):
@@ -255,8 +254,8 @@ class Vocoder(Layers):
         return mx.tanh(self.conv("head.conv_post", nn.silu(x))[:, :, 0]).T
 
 
-class Pipeline(WholeSong):
-    backend = "mlx"
+class Pipeline(Step10):
+    audio_backend = "mlx"
     device = "gpu"
 
     def __init__(self, args):

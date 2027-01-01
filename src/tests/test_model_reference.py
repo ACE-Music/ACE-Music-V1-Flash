@@ -10,6 +10,7 @@ No weights, no GPU and no audio.cpp are needed. Write the answers anew with
 """
 
 from contextlib import ExitStack
+from importlib import import_module
 import itertools
 import json
 import os
@@ -24,6 +25,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from acemusic.engine import Computation, Executor
+from acemusic.flash import Flash
 
 REFERENCE = Path(__file__).parent / "reference"
 RECORDED = REFERENCE / "requests.json"
@@ -140,6 +142,13 @@ def said(action):
         return f"{type(error).__name__}: {error}"
 
 
+def without_loading(loaded, **facts):
+    """The class that loads a model, but for the loading: ``facts`` is what it has then."""
+    (described,) = loaded.__bases__
+    begin = described.__init__ if "__init__" in vars(described) else lambda self, args: None
+    return type(loaded.__name__, (loaded,), dict(facts, __init__=lambda self, args, on_load=None: begin(self, args)))
+
+
 class Models:
     """An executor for every model, begun as the service begins it but without anything that loads."""
 
@@ -178,23 +187,27 @@ class Models:
 
     def flash(self, name, *, adapter=None, filtered=False, **ready):
         """Flash tells its precision and depth when its workers are ready, and warms up before that."""
-        executor = Executor(self.arguments(name, commands=self.folder / "commands.json"), Mock())
-        lm = dict(dict(backend="vllm", weight_precision="4-bit", loop_depth=2), **ready)
-        executor.pipeline = SimpleNamespace(
-            workers=dict(lm=SimpleNamespace(ready=lm), dit=SimpleNamespace(ready=dict(backend="pytorch", device="cuda"))),
-            max_batch=2, can_initialize=True, staged=False,
+        commands = self.folder / "commands.json"
+        commands.write_text(json.dumps(dict(audio=["--hissyfilter"] if filtered else [])), encoding="utf-8")
+        executor = Executor(self.arguments(name, commands=commands), Mock())
+        with patch.object(Flash, "start"):
+            executor.pipeline = executor.model.load(executor.args, None)
+        lm = dict(dict(backend="vllm", weight_precision="4-bit", loop_depth=2, max_batch=2), **ready)
+        executor.pipeline.workers = dict(
+            lm=SimpleNamespace(ready=lm), dit=SimpleNamespace(ready=dict(backend="pytorch", device="cuda"))
         )
+        executor.pipeline.can_initialize = True
         executor.info["readiness"] = "ready"
         if adapter:
             executor.info.update(lora=adapter, dit_lora=adapter)
-        if filtered:
-            executor.info["hissyfilter"] = True
         executor.refresh_info()
         return executor
 
     def whole_song(self, name, target, *, backend="vllm", bits=8, staged=False, **values):
-        model = Mock(return_value=SimpleNamespace(backend=backend, bits=bits, staged=staged, device="cuda"))
-        return self.begun(name, (target, model), **values)
+        module, _, loaded = target.rpartition(".")
+        loaded = getattr(import_module(module), loaded)
+        loaded = without_loading(loaded, backend=backend, bits=bits, staged=staged, device="cuda")
+        return self.begun(name, (target, loaded), **values)
 
     def step15(self, name, lm="4B", dit="xl-sft", vae="official", **values):
         target = "acemusic.backend.step15.pipeline.StepPipeline"
@@ -227,7 +240,7 @@ class Models:
         yield "flash with adapters and filter", self.flash("flash 2", adapter=adapter, filtered=True, weight_precision="BF16")
         yield "ace-step-1.5", self.step15("step15")
         yield "ace-step-1.5 turbo", self.step15("step15 turbo", "0.6B", "turbo", "scragvae")
-        yield "ace-step-1.0", self.whole_song("step10", "acemusic.backend.step10.pipeline.Step10Pipeline", backend="pytorch", step10=True)
+        yield "ace-step-1.0", self.whole_song("step10", "acemusic.backend.step10.pipeline.Step10Pipeline", backend=None, bits=None, step10=True)
         yield "yue2", self.whole_song("yue2", "acemusic.backend.yue2.native.NativePipeline", yue2=True)
         for version in ("acemusic1.0", "acemusic1.1-preview"):
             yield f"acemusic-api {version}", self.begun(version, api_model=version)
@@ -250,11 +263,8 @@ class Models:
 
 def asked(executor, options):
     """What a program or service outside is sent for these options, where the model is one."""
-    pipeline = executor.pipeline
-    if executor.audiocpp:
-        return pipeline.request(options)
-    if executor.api_model:
-        return pipeline.body(options)
+    told = getattr(executor.pipeline, "request", None) or getattr(executor.pipeline, "body", None)
+    return told and told(options)
 
 
 def short(value):
@@ -267,7 +277,7 @@ def short(value):
 def answer(executor, changes):
     def ask():
         # Speech, sounds and some music have no lyrics, and are not asked for any.
-        silent = executor.audiocpp and not executor.info["supports_lyrics"]
+        silent = executor.info.get("supports_lyrics") is False
         values = {**PLAIN, **(dict(lyrics="") if silent else {}), **changes}
         result = executor.handle("normalize", values)
         sent = asked(executor, result["options"])
@@ -318,11 +328,11 @@ def recorded(name, executor):
     info.pop("warmup_seconds")
     info.pop("sampling_defaults")
     result = dict(info=info, plain=plain, same=same, answers=answers, resumes=resumes(executor, plain["options"]))
-    if executor.whole_song:
+    if executor.model is not Flash:
         result["operations"] = {
             op: said(lambda: executor.handle(op, {"cancelled": Event(), "id": SONG, "caption": "x"})) for op in OPERATIONS
             # ACE-Step 1.5 would write.
-            if op != "write_words" or not executor.step_dit
+            if op != "write_words" or op not in executor.model.operations
         }
     return json.loads(json.dumps(result))
 

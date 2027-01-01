@@ -1,6 +1,7 @@
 """Local LoRAs: one per engine, plus one for the Flash DiT. Match physical layers before the Flash loop expands."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 import hashlib
 import json
 import math
@@ -19,8 +20,124 @@ DIT_LAYERS = "model.transformer."
 FILES = ("adapter_model.safetensors", "pytorch_lora_weights.safetensors")
 
 
-def _env(model):
-    return DIT_ENV if model == FLASH_DIT else ENV
+NO_DIT_LORA = "The C++ audio backend cannot load a DiT LoRA. Use the PyTorch or MLX backend"
+
+
+@dataclass(frozen=True)
+class Target:
+    """A network that an adapter can change: what its layers are called in adapters and in its own files."""
+
+    model: str  # the music model it is a part of
+    # The name of a layer in the original checkpoint, from the name an adapter has for it.
+    layer: Callable
+    # For the folder of all models and the chosen DiT: where the weights are, and what an
+    # adapter calls one of them (None for a weight that no adapter changes).
+    files: Callable
+    slot: str = "lora"
+    # The name of a weight in the files and in the loaded network, where that is another one.
+    parameter: Callable = str
+    base: str | None = None  # what the name of its model contains, as adapters write it down
+    others: dict = field(default_factory=dict)  # what an adapter for the other part of this model is told
+    numbered: bool = False  # its own trainer writes 3/gate_proj/A
+
+
+LAYER = r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+"
+
+
+def _flash_lm_layer(name):
+    name = re.sub(r"^(?:model\.language_model|language_model\.model|model)\.", "", name)
+    if not re.fullmatch(LAYER, name):
+        raise ValueError(f"Unsupported Flash LM LoRA layer {name}")
+    return name
+
+
+def _flash_dit_layer(name):
+    name = re.sub(r"^(?:model\.)?(?:transformer\.)?", "", name)
+    if not re.fullmatch(LAYER, name):
+        raise ValueError(f"Unsupported Flash DiT LoRA layer {name}")
+    return DIT_LAYERS + name
+
+
+def _step15_layer(name):
+    from .backend.step15.weights import PROJECTIONS
+
+    name = name.removeprefix("decoder.").removeprefix("transformer.")
+    for src, dst in PROJECTIONS.items():
+        if name.endswith("." + dst):
+            name = name.removesuffix(dst) + src
+            break
+    return "decoder." + name
+
+
+def _step15_parameter(name):
+    from .backend.step15.weights import parameter
+
+    return parameter(name)[1]
+
+
+def _flash_files(models, dit):
+    # Its language model may be quantized on disk. The layers of its DiT are the same.
+    return models / "dit", lambda name: name.removeprefix(DIT_LAYERS) if name.startswith(DIT_LAYERS) else None
+
+
+def _step15_files(models, dit):
+    from .backend.step15.audio import audio_path
+    from .backend.step15.weights import parameter
+
+    folder = audio_path(models / "step15", dit)
+    if (folder / "transformer").is_dir():
+        return folder / "transformer", str
+
+    def own(name):
+        group, name = parameter(name)
+        return name if group == "decoder" else None
+
+    return folder, own
+
+
+# By the name that is handed to the processes of a model. Of two parts of one model the
+# language model stands first.
+TARGETS = {
+    "yue2": Target(
+        "yue2",
+        layer=lambda name: "model." + name if name.startswith("layers.") else name,
+        files=lambda models, dit: (models / "yue2", str),
+        base="yue2",
+    ),
+    "ace-step-1.5": Target(
+        "ace-step-1.5", layer=_step15_layer, files=_step15_files, parameter=_step15_parameter, base="acestep-v15"
+    ),
+    "ace-step-1.0": Target(
+        "ace-step-1.0",
+        layer=lambda name: name.removeprefix("transformer.").removeprefix("ace_step_transformer."),
+        files=lambda models, dit: (models / "step10" / "ace_step_transformer", str),
+    ),
+    "flash": Target(
+        "flash",
+        layer=_flash_lm_layer,
+        files=_flash_files,
+        base="v1-flash",
+        others={"dit": "This is a DiT LoRA. Load it as the DiT adapter (--dit-lora)"},
+        numbered=True,
+    ),
+    FLASH_DIT: Target(
+        "flash",
+        layer=_flash_dit_layer,
+        files=_flash_files,
+        slot="dit_lora",
+        base="v1-flash",
+        others={"lm": "This is an LM LoRA. Load it as the language model adapter (--lora)"},
+    ),
+}
+
+
+def slots(model):
+    """Which adapters a music model takes: the target of each, by its slot."""
+    return {target.slot: name for name, target in TARGETS.items() if target.model == model}
+
+
+def _env(target):
+    return DIT_ENV if TARGETS[target].slot == "dit_lora" else ENV
 
 
 def resolve(path):
@@ -62,13 +179,11 @@ def _accept(config, metadata, tensors, model, dit=None):
         variant = re.search(r"acestep-v15-((?:xl-)?(?:turbo|sft))", base)
         if variant and variant[1] != dit:
             raise ValueError(f"LoRA is for {variant[1]}, selected DiT is {dit}")
-    if model == "flash" and metadata.get("target", "").lower() == "dit":
-        raise ValueError("This is a DiT LoRA. Load it as the DiT adapter (--dit-lora)")
-    if model == FLASH_DIT and metadata.get("target", "").lower() == "lm":
-        raise ValueError("This is an LM LoRA. Load it as the language model adapter (--lora)")
-    for marker, expected in (("yue2", "yue2"), ("acestep-v15", "ace-step-1.5"), ("v1-flash", "flash")):
-        if marker in base and expected != ("flash" if model == FLASH_DIT else model):
-            raise ValueError(f"LoRA requires {expected}, selected {model}")
+    if refusal := TARGETS[model].others.get(metadata.get("target", "").lower()):
+        raise ValueError(refusal)
+    for other in TARGETS.values():
+        if other.base and other.base in base and other.model != TARGETS[model].model:
+            raise ValueError(f"LoRA requires {other.model}, selected {model}")
 
 
 def configure(path, scale, model, dit=None):
@@ -94,33 +209,11 @@ def _target(name, model):
     """Canonical names in the original checkpoint, relative to the selected component."""
     # An adapter that was wrapped again to train it further has the prefix once more.
     name = re.sub(r"^(?:base_model\.model\.)+", "", name)
-    if model == "flash" and name.startswith("diffusion_model."):
-        raise ValueError("This is a DiT LoRA. Load it as the DiT adapter (--dit-lora)")
-    name = name.removeprefix("diffusion_model.")
-    if model == "flash":
-        name = re.sub(r"^(?:model\.language_model|language_model\.model|model)\.", "", name)
-        if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
-            raise ValueError(f"Unsupported Flash LM LoRA layer {name}")
-    elif model == FLASH_DIT:
-        name = re.sub(r"^(?:model\.)?(?:transformer\.)?", "", name)
-        if not re.fullmatch(r"layers\.\d+\.(?:mlp|linear_attn|self_attn)\.\w+", name):
-            raise ValueError(f"Unsupported Flash DiT LoRA layer {name}")
-        name = DIT_LAYERS + name
-    elif model == "yue2":
-        if name.startswith("layers."):
-            name = "model." + name
-    elif model == "ace-step-1.5":
-        from .backend.step15.weights import PROJECTIONS
-
-        name = name.removeprefix("decoder.").removeprefix("transformer.")
-        for src, dst in PROJECTIONS.items():
-            if name.endswith("." + dst):
-                name = name.removesuffix(dst) + src
-                break
-        name = "decoder." + name
-    else:
-        name = name.removeprefix("transformer.").removeprefix("ace_step_transformer.")
-    return name + ".weight"
+    target = TARGETS[model]
+    # ComfyUI's name for a DiT.
+    if name.startswith("diffusion_model.") and "dit" in target.others:
+        raise ValueError(target.others["dit"])
+    return target.layer(name.removeprefix("diffusion_model.")) + ".weight"
 
 
 def _key(key, model):
@@ -131,7 +224,7 @@ def _key(key, model):
     match = re.fullmatch(r"(.+)\.(?:lora_(down|up)\.weight|(alpha))", key)
     if match:
         return _target(match[1], model), {"down": "A", "up": "B"}.get(match[2], "alpha")
-    if model == "flash":
+    if TARGETS[model].numbered:
         match = re.fullmatch(r"(?:layers/)?(\d+)/(.+)/([AB])", key)
         if match:
             module = match[2].replace("/", ".")
@@ -168,29 +261,7 @@ def _pairs(shapes, model):
 
 def weights(model, models, dit=None):
     """The shapes of the weights an adapter can change, from the files of the model, or nothing without them."""
-    own = str
-    if model == "flash":
-        # Its language model may be quantized on disk. The layers of its DiT are the same.
-        folder = models / "dit"
-
-        def own(name):
-            return name.removeprefix(DIT_LAYERS) if name.startswith(DIT_LAYERS) else None
-    elif model == "yue2":
-        folder = models / "yue2"
-    elif model == "ace-step-1.0":
-        folder = models / "step10" / "ace_step_transformer"
-    else:
-        from .backend.step15.audio import audio_path
-        from .backend.step15.weights import parameter
-
-        folder = audio_path(models / "step15", dit)
-        if (folder / "transformer").is_dir():
-            folder = folder / "transformer"
-        else:
-
-            def own(name):
-                group, name = parameter(name)
-                return name if group == "decoder" else None
+    folder, own = TARGETS[model].files(models, dit)
     found = {}
     for path in folder.glob("*.safetensors"):
         with safe_open(str(path), framework="np") as file:
@@ -204,12 +275,12 @@ def examine(header, config, model, dit=None, *, weights=None, takes_dit=True):
     asked before it is downloaded. ``weights`` are the shapes of the weights of the model."""
     metadata = header.get("__metadata__") or {}
     tensors = {k: (v["dtype"], v["shape"]) for k, v in header.items() if k != "__metadata__"}
-    slots = [("lora", model)]
-    if model == "flash":
-        # Its two models have layers of the same names and shapes. ComfyUI's name for a DiT counts.
-        slots.insert(0 if any(key.startswith("diffusion_model.") for key in tensors) else 1, ("dit_lora", FLASH_DIT))
+    parts = list(slots(model).items())
+    # The two models of Flash have layers of the same names and shapes. ComfyUI's name for a DiT counts.
+    if any(key.startswith("diffusion_model.") for key in tensors):
+        parts.reverse()
     failure = None
-    for slot, target in slots:
+    for slot, target in parts:
         try:
             _accept(config, metadata, tensors, target, dit)
             pairs = _pairs({key: shape for key, (_, shape) in tensors.items()}, target)
@@ -218,13 +289,9 @@ def examine(header, config, model, dit=None, *, weights=None, takes_dit=True):
             failure = failure or error
             continue
         if slot == "dit_lora" and not takes_dit:
-            raise ValueError("The C++ audio backend cannot load a DiT LoRA. Use the PyTorch or MLX backend")
+            raise ValueError(NO_DIT_LORA)
         for name, pair in pairs.items() if weights is not None else ():
-            name = name.removeprefix(DIT_LAYERS)
-            if target == "ace-step-1.5":
-                from .backend.step15.weights import parameter
-
-                name = parameter(name)[1]
+            name = TARGETS[target].parameter(name.removeprefix(DIT_LAYERS))
             if name not in weights:
                 raise ValueError(f"{target} has no LoRA target {name}")
             needed = (tensors[pair["B"]][1][0], tensors[pair["A"]][1][1])
@@ -340,10 +407,7 @@ def merge_torch(model, module):
 
     parameters = dict(module.named_parameters())
     for name, pair in pairs.items():
-        if model == "ace-step-1.5":
-            from .backend.step15.weights import parameter
-
-            _, name = parameter(name)
+        name = TARGETS[model].parameter(name)
         if name not in parameters:
             raise ValueError(f"{model} has no LoRA target {name}")
         weight = parameters[name]
