@@ -252,6 +252,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `workspace` | text | ID of the library workspace the song goes to |
 | `sampling` | object | Language-model sampling per stage (`plan`, `abc`, `music`), for example `{"music": {"temperature": 0.9, "top_k": 80}}`. Fields: `temperature`, `top_k`, `top_p`, `penalty`, `window`. |
 | `hissyfilter` | 0 to 1 | Strength of the optional [filter after the audio decoder](COVER.md#continue-or-re-render-an-uploaded-song). Default 0, off. Status 400 when `/api/info` has no `hissyfilter: true` |
+| `frame_filter` | 0 to 1 | Strength of the optional [filter inside the audio decoder](COVER.md#continue-or-re-render-an-uploaded-song). Default 0, off. Status 400 when `/api/info` has no `frame_filter: true` |
 | `sampler`, `steps`, `cfg_scale`, `redo`, `score_batch` | | DiT solver (`ab3`, `euler16`), steps, guidance, frames recomputed at a window seam, and bars per score update. The defaults are the evaluated recipe. |
 | `audiocpp_options` | object | Options of the selected audio.cpp model; see [CLI and API](AUDIOCPP.md#cli-and-api) |
 
@@ -380,7 +381,7 @@ Starts a new song that keeps the beginning of this one and writes the rest again
 | `{"rerender": true, "seed": 43}` | The music tokens; all of the audio is made again. The song must be complete. `strength` (above 0, up to 1) below 1 starts from the song's own latent; lower stays closer to it. |
 | `{"seconds": 30, "until": 45, "seed": 43}` | Everything outside 30 to 45 seconds. `length` sets the seconds of new music: without it the part keeps its length, 0 cuts it out, and with `until` equal to `seconds` the music is inserted. `next_line` is the number, from 1, of the line of the lyrics sung right after the part, which lets the model read what follows; the default is the line after the changed words, or 0, which turns it off, when they begin a verse. The song must be complete. Times are rounded to 80 ms, and up to 0.64 seconds next to each join is rendered again. |
 
-The reply is the new song's object. Its `fork` event names the source and the real cut. `lyrics` and `caption` replace the song's text for whatever is made again, except with `abc_prefix`; the new song then has no score. `until` and `strength` need the PyTorch or MLX audio backend. `hissyfilter` changes the filter's strength for the new song; without it the source's setting stays. If the source has one and the loaded models do not have the filter, the request is refused unless it sets `hissyfilter` to 0.
+The reply is the new song's object. Its `fork` event names the source and the real cut. `lyrics` and `caption` replace the song's text for whatever is made again, except with `abc_prefix`; the new song then has no score. `until` and `strength` need the PyTorch or MLX audio backend. `hissyfilter` and `frame_filter` change the strength of their filter for the new song; without them the source's settings stay. If the source has one and the loaded models do not have that filter, the request is refused unless it sets that filter to 0.
 
 An uploaded song needs a description and one `encode` first.
 

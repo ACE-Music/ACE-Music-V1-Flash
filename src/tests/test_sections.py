@@ -171,13 +171,14 @@ class SectionTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in version.directory.glob("section*")), [])
 
     def test_the_new_part_goes_through_the_songs_filter(self):
-        self.executor.info["hissyfilter"] = True
-        for given, used in ((0.5, 0.5), (None, 0.25)):
-            self.song.options["hissyfilter"] = 0.25
-            version = self.version(seconds=12, until=20, **({} if given is None else {"hissyfilter": given}))
-            self.write(version)
-            self.pipeline.render_ready(version, closed=True)
-            self.assertEqual(self.audio.requests[-1]["hissyfilter"], used)
+        for name in ("hissyfilter", "frame_filter"):
+            self.executor.info[name] = True
+            for given, used in ((0.5, 0.5), (None, 0.25)):
+                self.song.options[name] = 0.25
+                version = self.version(seconds=12, until=20, **({} if given is None else {name: given}))
+                self.write(version)
+                self.pipeline.render_ready(version, closed=True)
+                self.assertEqual(self.audio.requests[-1][name], used)
 
     def test_music_is_inserted_and_a_part_is_cut_out(self):
         version = self.version(seconds=20, until=20, length=10)

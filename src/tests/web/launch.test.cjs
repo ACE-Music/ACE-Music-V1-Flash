@@ -295,7 +295,7 @@ test('every option of a model has its row in the settings, and every row a model
   const { modelOptions } = models;
   const rows = [...html.matchAll(/data-has="(\w+)"/g)].map((match) => match[1]);
   assert.equal(new Set(rows).size, rows.length);
-  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
+  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, frame_filter: true, supports_duration: true }))));
   assert.deepEqual([...known].sort(), rows.sort());
   // A model the page does not know yet is offered nothing rather than the choices of another.
   assert.deepEqual(modelOptions({ model: 'next' }), {});
@@ -338,9 +338,11 @@ test('what the program of a model cannot do is not offered', async () => {
   const { modelOptions } = models;
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'mlx' }), true);
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'pytorch' }), false);
-  assert.equal('hissyfilter' in modelOptions({ model: 'flash' }), false);
-  assert.equal('hissyfilter' in modelOptions({ model: 'flash', hissyfilter: true }), true);
-  assert.equal('hissyfilter' in modelOptions({ model: 'yue2', hissyfilter: true }), false);
+  for (const filter of ['hissyfilter', 'frame_filter']) {
+    assert.equal(filter in modelOptions({ model: 'flash' }), false);
+    assert.equal(filter in modelOptions({ model: 'flash', [filter]: true }), true);
+    assert.equal(filter in modelOptions({ model: 'yue2', [filter]: true }), false);
+  }
   assert.equal('streaming' in modelOptions({ model: 'ace-step-1.5' }), false);
   // A cached capability of the previous model must not enable playback.
   assert.equal('streaming' in modelOptions({ model: 'yue2', streaming: true }), false);

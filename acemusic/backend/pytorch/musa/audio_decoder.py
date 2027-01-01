@@ -292,6 +292,7 @@ class MusaFlashAudioDecoder(AceMusicFlashAudioDecoder):
             super().__init__(assets, device)
             return
 
+        self.frame_filter = None  # the fused kernels go from the network to the audio in one step
         self.device = dev
         self.use_graph = os.environ.get("ACEMUSIC_DEC_GRAPH", "0") == "1"
         self.dtype = torch.float16

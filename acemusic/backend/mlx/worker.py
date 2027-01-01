@@ -1,6 +1,7 @@
 """Run the DiT and the audio decoder in one MLX worker."""
 
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import sys
@@ -57,13 +58,17 @@ def serve(args):
 
         post_filter = loader(args.hissyfilter)
     handle = audio_handler(
-        dit, decoder, backend="mlx", to_array=mx.array, to_numpy=np.asarray, measure=memory, post_filter=post_filter
+        dit,
+        decoder,
+        backend="mlx",
+        to_array=mx.array,
+        to_numpy=np.asarray,
+        measure=memory,
+        post_filter=post_filter,
+        set_frame_filter=partial(setattr, decoder, "frame_filter"),
     )
-    serve_requests(
-        output,
-        {"ready": "audio", "backend": "mlx", "device": "gpu", "text_encoder_bits": dit.text_encoder_bits},
-        handle,
-    )
+    ready = {"ready": "audio", "backend": "mlx", "device": "gpu", "text_encoder_bits": dit.text_encoder_bits}
+    serve_requests(output, {**ready, "frame_filter": True}, handle)
 
 
 def main():

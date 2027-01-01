@@ -55,12 +55,13 @@ def _make_device_event(backend: str):
     return None
 
 
-def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, post_filter=None):
+def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, post_filter=None, set_frame_filter=None):
     """Answer the coordinator's requests with ``dit`` and ``decoder``.
 
     ``to_array`` moves a NumPy array to the backend's device and ``to_numpy`` brings a result
     back. ``measure`` returns extra fields for every reply, such as the device's memory use.
     ``post_filter`` wraps the decoder for a request that asks for the Hissyfilter.
+    ``set_frame_filter`` gives the decoder the strength of its frame filter for one request.
     """
     shm = ShmWorkerClient()
     cached_latents: OrderedDict = OrderedDict()
@@ -68,7 +69,12 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, po
     has_prep_seed = _accepts_keyword(dit.prepare_condition, "seed")
 
     def decoder_for(request):
-        """The decoder, with the Hissyfilter behind it when the song asks for one."""
+        """The decoder with the filters the song asks for: one inside it, the Hissyfilter behind it."""
+        frame_filter = request.get("frame_filter") or 0.0
+        if set_frame_filter is not None:
+            set_frame_filter(frame_filter)
+        elif frame_filter:
+            raise ValueError("This audio backend has no frame filter")
         strength = request.get("hissyfilter")
         if not strength:
             return decoder

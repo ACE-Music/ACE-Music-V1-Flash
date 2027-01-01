@@ -76,4 +76,6 @@ acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 
 **Hissyfilter**도 같은 설치에 포함됩니다. 오디오 디코더 뒤에서 동작하는 선택적 필터이며 기본값은 꺼짐이고 모든 Flash 곡에 쓸 수 있습니다. DiT 설정 옆의 스위치나 0에서 1 사이의 강도를 지정하는 `--hissyfilter`를 사용하세요. PyTorch 또는 MLX 오디오 백엔드가 필요합니다. 설치 후 서비스를 다시 시작하세요.
 
+**프레임 필터**는 또 하나의 선택적 필터이며 기본값은 꺼짐이고 다운로드가 필요 없습니다. Flash의 오디오 디코더는 잡음의 일부를 40밀리초마다 반복하며, 이것이 3 kHz 위에서 일정한 지글거림으로 들립니다. 이 필터는 디코더 안에서 그 일부를 없앱니다. DiT 설정 옆의 스위치나 0에서 1 사이의 강도를 지정하는 `--frame-filter`를 사용하세요. 모든 Flash 곡에 쓸 수 있고 PyTorch 또는 MLX 오디오 백엔드가 필요하며, Hissyfilter와 함께 쓸 수 있습니다. Moore Threads GPU용 융합 디코더에는 없습니다.
+
 가중치는 [MS2 잠재 인코더](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder), [LM 오디오 토크나이저](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer), [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)이며 ACE Music v1 Flash Community License를 따릅니다. 세 페이지 모두 연구, 학습, 개인 용도로만 사용할 수 있다고 안내합니다.

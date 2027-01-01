@@ -141,6 +141,8 @@ class EncodedUploadTests(unittest.TestCase):
         checkpoint = self.encode()["checkpoint"]
         with self.assertRaisesRegex(ValueError, "acemusic setup --audio-encoder"):
             self.retake(checkpoint, seed=1, rerender=True, hissyfilter=1)
+        with self.assertRaisesRegex(ValueError, "frame filter needs the PyTorch or MLX"):
+            self.retake(checkpoint, seed=1, rerender=True, frame_filter=1)
         self.options["caption"] = " "
         with self.assertRaisesRegex(ValueError, "Describe the uploaded song first"):
             self.retake(checkpoint, seed=1, rerender=True)
@@ -158,6 +160,23 @@ class EncodedUploadTests(unittest.TestCase):
                 self.executor.handle("retake", {**data, **change})
         self.assertEqual(list(folder.iterdir()), [])
         self.assertNotIn("hissyfilter", self.executor.handle("retake", {**data, "hissyfilter": 0})["options"])
+
+    def test_a_frame_filter_kept_from_the_source_must_be_loaded(self):
+        self.executor.info["frame_filter"] = True
+        reply, _ = self.retake(self.encode()["checkpoint"], seed=1, rerender=True, frame_filter=0.4)
+        source = {"id": "c" * 32, "attempt": "", "options": reply["options"], "checkpoint": reply["checkpoint"]}
+        folder = self.executor.root / ("e" * 32)
+        folder.mkdir()
+        data = {"id": folder.name, "attempt": "f" * 32, "source": source, "seed": 2, "rerender": True}
+        self.assertEqual(self.executor.handle("retake", data)["options"]["frame_filter"], 0.4)
+        del self.executor.info["frame_filter"]
+        for path in folder.iterdir():
+            path.unlink()
+        for change in ({}, {"rerender": False, "seconds": 2}):
+            with self.assertRaisesRegex(ValueError, "needs the PyTorch or MLX"):
+                self.executor.handle("retake", {**data, **change})
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertNotIn("frame_filter", self.executor.handle("retake", {**data, "frame_filter": 0})["options"])
 
     def test_a_full_gpu_unloads_the_models_and_loads_them_again(self):
         (self.executor.args.models / AUDIO_ENCODER / "full").touch()
@@ -228,13 +247,14 @@ class EncodedStateTests(unittest.TestCase):
         self.assertTrue(model.text.endswith(state["plan"] + "\n\n"))
         self.assertIn("use_abc: false", model.text)
 
-    def test_hissyfilter_is_stored_only_when_on(self):
-        for value in (None, "", False, 0):
-            self.assertNotIn("hissyfilter", validate_options({"caption": "x", "hissyfilter": value}))
-        self.assertEqual(validate_options({"caption": "x", "hissyfilter": "1"})["hissyfilter"], 1.0)
-        for value in (-0.1, 1.1, float("nan")):
-            with self.assertRaisesRegex(ValueError, "between 0 and 1"):
-                validate_options({"caption": "x", "hissyfilter": value})
+    def test_a_filter_is_stored_only_when_on(self):
+        for name in ("hissyfilter", "frame_filter"):
+            for value in (None, "", False, 0):
+                self.assertNotIn(name, validate_options({"caption": "x", name: value}))
+            self.assertEqual(validate_options({"caption": "x", name: "1"})[name], 1.0)
+            for value in (-0.1, 1.1, float("nan")):
+                with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+                    validate_options({"caption": "x", name: value})
 
 
 class TorchTests(unittest.TestCase):

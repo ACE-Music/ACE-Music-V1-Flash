@@ -78,4 +78,6 @@ acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 
 **Hissyfilter** 随同一安装提供。它是音频解码器之后的可选滤波器，默认关闭，适用于任何 Flash 歌曲：使用 DiT 设置旁的开关，或用 `--hissyfilter` 指定 0 到 1 的强度。它需要 PyTorch 或 MLX 音频后端，安装后请重启服务。
 
+**帧滤波器** 是另一个可选滤波器，默认关闭，无需下载。Flash 的音频解码器每 40 毫秒会重复一部分噪声，在 3 kHz 以上听起来是持续的沙沙声。这个滤波器在解码器内部去掉其中一部分：使用 DiT 设置旁的开关，或用 `--frame-filter` 指定 0 到 1 的强度。它适用于任何 Flash 歌曲，需要 PyTorch 或 MLX 音频后端，可以和 Hissyfilter 同时使用。摩尔线程 GPU 的融合解码器没有这个滤波器。
+
 权重为 [MS2 潜变量编码器](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音频分词器](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) 和 [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter)，采用 ACE Music v1 Flash Community License。三个模型的页面都另外注明仅供研究、学习和个人使用。

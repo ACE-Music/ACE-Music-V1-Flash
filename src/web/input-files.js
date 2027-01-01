@@ -48,7 +48,7 @@ export function portableInputs(source) {
   }
   if(!out.abc&&!out.music) invalid();
   const ranges={seed:[0,Number.MAX_SAFE_INTEGER],concurrency:[1,4],duration:[.08,600],
-    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],hissyfilter:[0,1],
+    max_duration:[.08,600],bpm:[.08,300],steps:[1,100],cfg_scale:[1,20],hissyfilter:[0,1],frame_filter:[0,1],
     redo:[12,32],score_batch:[4,8]};
   for(const [key,[min,max]] of Object.entries(ranges)) {
     if(!Object.hasOwn(source,key)) continue;

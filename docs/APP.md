@@ -121,6 +121,7 @@ The song appears in the library and becomes the current song. The model first wr
 | | **BPM**, **Key**, **Time signature**, **Language** | Fix the tempo, the key (`A minor`), the metre (`4/4`) or the language (`en`) |
 | | **Thinking** | ACE-Step 1.5 only. Off: the language model writes only the plan. |
 | **Sound** | **DiT solver**, **DiT steps**, **DiT guidance**, **Recompute tail** | How the audio model renders. The defaults are the tested ones. |
+| | **Frame filter** | Flash only. Reduces the steady fizz of the audio decoder above 3 kHz. Off by default. |
 | **Advanced** | **Seed (-1 for random)** | −1 draws a random one. The same seed with the same settings gives the same song. |
 | | **Concurrency (songs at once)** | How many songs may be generated at once, 1 to 4 |
 | | **Maximum length (s)** | The song is ended there at the latest |

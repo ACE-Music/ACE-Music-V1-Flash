@@ -124,6 +124,18 @@ def score_header(options: dict) -> dict:
     return lines
 
 
+# The optional filters of Flash's audio decoder, by the name of their option.
+FILTERS = {"hissyfilter": "Hissyfilter", "frame_filter": "frame filter"}
+
+
+def filter_strength(name, value):
+    """The strength of an optional filter, 0 (off) to 1."""
+    strength = 0.0 if value in (None, "", False) else float(value)
+    if not 0 <= strength <= 1:
+        raise ValueError(f"{FILTERS[name].capitalize()} strength must be between 0 and 1")
+    return strength
+
+
 def resolve_seed(seed):
     """Draw a missing or negative seed once so the saved inputs are reproducible."""
     return secrets.randbits(32) if seed is None or seed == "" or int(seed) < 0 else int(seed)
@@ -219,13 +231,11 @@ def validate_options(values: dict) -> dict:
     out["cfg_scale"] = 1.0 if raw_cfg in (None, "") else float(raw_cfg)  # evaluated: no guidance
     if not 1 <= out["cfg_scale"] <= 20:
         raise ValueError("DiT guidance scale must be between 1 and 20")
-    # The optional filter after the audio decoder; kept only when on.
-    strength = values.get("hissyfilter")
-    strength = 0.0 if strength in (None, "", False) else float(strength)
-    if not 0 <= strength <= 1:
-        raise ValueError("Hissyfilter strength must be between 0 and 1")
-    if strength:
-        out["hissyfilter"] = strength
+    # The optional filters of the audio decoder; kept only when on.
+    for name in FILTERS:
+        strength = filter_strength(name, values.get(name))
+        if strength:
+            out[name] = strength
     out["sampling"] = validate_sampling(values)
     # A given musical score (ABC), for a cover: the language model writes its plan, then takes
     # this score in place of writing one, and goes on to the music tokens.

@@ -9,7 +9,7 @@ import copy
 import re
 import unittest
 
-from acemusic.flash import NO_HISSYFILTER, Flash
+from acemusic.flash import NO_FILTER, Flash
 from acemusic.lm import contract
 from acemusic.lm.stages import LMStages, Paused
 from acemusic.options import validate_options
@@ -144,27 +144,28 @@ class PromptTest(unittest.TestCase):
                 with self.subTest(model=name, values=values), self.assertRaisesRegex(ValueError, "Flash"):
                     model.check(values)
 
-    def test_hissyfilter_is_refused_when_the_flash_decoder_does_not_run(self):
-        song = {"caption": "Guitar", "hissyfilter": 0.4}
-        for name, model in self.other_models():
-            with self.subTest(model=name):
-                with self.assertRaisesRegex(ValueError, "only on Flash"):
-                    model.check(song)
-                # Zero is off. The request is still a plan, so that error stays.
-                with self.assertRaisesRegex(ValueError, "Plan editing requires Flash"):
-                    model.check({"abc": False, "music": False, "hissyfilter": 0})
-        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
-            request = {"caption": "Guitar", "hissyfilter": 2}
-            step10 = chosen(SimpleNamespace(step10=True))()
-            step10.check(request)
-            step10.normalize(request)
-        flash = Flash.__new__(Flash)
-        flash.args, flash.facts = SimpleNamespace(fixed_window=False, commands=True), {"max_batch": 1}
-        with self.assertRaisesRegex(ValueError, re.escape(NO_HISSYFILTER)):
+    def test_the_filters_are_refused_when_the_flash_decoder_does_not_run(self):
+        for filter_name, missing in NO_FILTER.items():
+            song = {"caption": "Guitar", filter_name: 0.4}
+            for name, model in self.other_models():
+                with self.subTest(model=name, filter=filter_name):
+                    with self.assertRaisesRegex(ValueError, "only on Flash"):
+                        model.check(song)
+                    # Zero is off. The request is still a plan, so that error stays.
+                    with self.assertRaisesRegex(ValueError, "Plan editing requires Flash"):
+                        model.check({"abc": False, "music": False, filter_name: 0})
+            with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+                request = {"caption": "Guitar", filter_name: 2}
+                step10 = chosen(SimpleNamespace(step10=True))()
+                step10.check(request)
+                step10.normalize(request)
+            flash = Flash.__new__(Flash)
+            flash.args, flash.facts = SimpleNamespace(fixed_window=False, commands=True), {"max_batch": 1}
+            with self.assertRaisesRegex(ValueError, re.escape(missing)):
+                flash.check(song)
+            flash.facts[filter_name] = True
             flash.check(song)
-        flash.facts["hissyfilter"] = True
-        flash.check(song)
-        self.assertEqual(flash.normalize(song)["options"]["hissyfilter"], 0.4)
+            self.assertEqual(flash.normalize(song)["options"][filter_name], 0.4)
 
     def test_a_planner_that_ignores_the_edited_prefix_stops_retrying(self):
         class IgnoresPrefix(ScriptedLM):

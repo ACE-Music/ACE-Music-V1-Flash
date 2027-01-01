@@ -82,8 +82,8 @@ def _without_plan(values):
     return plan_only or values.get("plan_caption") or values.get("plan_caption_prompt")
 
 
-def _filtered(values):
-    strength = values.get("hissyfilter")
+def _filtered(values, name):
+    strength = values.get(name)
     if strength in (None, "", False):
         return False
     try:
@@ -108,7 +108,14 @@ FEATURES = {
         lambda values: values.get("think") is False,
         "Generation without thinking requires ACE-Step 1.5",
     ),
-    "hissyfilter": (_filtered, "The Hissyfilter runs only on Flash, after its audio decoder"),
+    "hissyfilter": (
+        lambda values: _filtered(values, "hissyfilter"),
+        "The Hissyfilter runs only on Flash, after its audio decoder",
+    ),
+    "frame_filter": (
+        lambda values: _filtered(values, "frame_filter"),
+        "The frame filter runs only on Flash, inside its audio decoder",
+    ),
 }
 # The same for what the engine does with a model beside making songs.
 OPERATIONS = {

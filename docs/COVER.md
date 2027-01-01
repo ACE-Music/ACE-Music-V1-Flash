@@ -74,4 +74,6 @@ On the page, open the uploaded song and use **Edit this song**: the first edit e
 
 **Hissyfilter** comes with the same setup. It's an optional filter behind the audio decoder, off by default, for any Flash song: use the switch next to the DiT settings, or `--hissyfilter` with a strength from 0 to 1. It needs the PyTorch or MLX audio backend. Restart the service after installing it.
 
+**Frame filter** is a second optional filter, off by default, and needs no download. Flash's audio decoder repeats part of its noise every 40 ms, which is heard as a steady fizz above 3 kHz. The filter takes part of it out inside the decoder: use the switch next to the DiT settings, or `--frame-filter` with a strength from 0 to 1. It works for any Flash song, needs the PyTorch or MLX audio backend, and can be used together with the Hissyfilter. The fused decoder for Moore Threads GPUs doesn't have it.
+
 The weights are the [MS2 latent encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder), the [LM audio tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) and the [Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter), under the ACE Music v1 Flash Community License. Their pages add that all three are for research, learning and personal use only.
