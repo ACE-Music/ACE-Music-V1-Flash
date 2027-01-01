@@ -2,7 +2,7 @@
 // middle. Tap one to change it, or slide along it for more or less of it.
 import {t, language} from "/i18n.js";
 import {SUBJECTS} from "/spin-words.js";
-import {BPM, GENRES, INSTRUMENTS, LIMITS, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
+import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
 import {Swirl, lookOf} from "/spin-swirl.js";
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,7 @@ const ICONS = {
   tempo: "M3 12a6 6 0 1 1 10 0M8 9l2.5-3.5", music: "M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM8 6.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z",
   key: "M10.2 9.4a3.6 3.6 0 1 0-3.6-3.6c0 .5.1.9.2 1.3L2.5 11.4v2.1h2.3v-1.6h1.6v-1.6h1.2l1-1c.5.1 1 .1 1.6.1zM11 5h.01",
   rhythm: "M2.5 13V9M5.3 13V3M8 13V7.5M10.8 13V5M13.5 13V9.5", tag: "M2.5 7.4V2.5h4.9l6.1 6.1-4.9 4.9zM5.4 5.4h.01",
+  length: "M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM8 4.8V8l2.3 1.5",
   add: "M8 3v10M3 8h10",
 };
 function icon(name) {
@@ -45,6 +46,7 @@ export function nameOf(one) {
   if (one.kind === "vibe") return t(`spin.vibe.${one.name}`);
   if (one.kind === "tempo") return one.name.length > 1 ? one.name : t(`spin.tempo.${one.name}`);
   if (one.kind === "rhythm") return t(`spin.rhythm.${one.name}`);
+  if (one.kind === "length") return one.name === "0" ? t("compose.auto") : new Intl.NumberFormat(language, {style: "unit", unit: "minute", unitDisplay: "long"}).format(one.name);
   if (one.kind === "key") {
     const words = one.name.split(" "), scale = SCALES.includes(words.at(-1)) ? words.pop() : "", [root] = words;
     return one.name === "any" ? t("spin.key.any") : !root ? t(`spin.scale.${scale}`) : scale ? t(`spin.key.${scale}`, {key: root}) : root;
@@ -276,10 +278,12 @@ export class SpinView {
       pill(tempoOf(mix), () => this.editTempo()),
       pill(keyOf(mix), () => this.editKey()),
       pill({kind: "rhythm", name: mix.rhythm}, () => this.editRhythm()),
+      pill(lengthOf(mix), () => this.editLength()),
     ];
     // What was left open is called by what it is.
-    if (keyOf(mix).name === "any") settings.at(-2).lastChild.textContent = t("spin.key");
-    if (mix.rhythm === "any") settings.at(-1).lastChild.textContent = t("spin.rhythm");
+    if (keyOf(mix).name === "any") settings.at(-3).lastChild.textContent = t("spin.key");
+    if (mix.rhythm === "any") settings.at(-2).lastChild.textContent = t("spin.rhythm");
+    if (!mix.length) settings.at(-1).lastChild.textContent = t("meta.duration");
     settings[0].lastChild.textContent = mix.voice.type === "any" ? t("spin.voice") : settings[0].lastChild.textContent;
     const add = make("button", "spin-pill spin-plus");
     add.append(icon("add"), make("span", "", t("spin.add")));
@@ -356,7 +360,7 @@ export class SpinView {
     const box = make("div", "spin-choice");
     box.setAttribute("role", "group");
     for (const name of names) {
-      const button = make("button", "", prefix ? t(`${prefix}.${name}`) : {zh: "中文", en: "English"}[name]);
+      const button = make("button", "", prefix === "length" ? nameOf(lengthOf({length: name})) : prefix ? t(`${prefix}.${name}`) : {zh: "中文", en: "English"}[name]);
       button.setAttribute("aria-pressed", String(name === chosen));
       button.onclick = () => { for (const other of box.children) other.setAttribute("aria-pressed", String(other === button)); pick(name); };
       box.append(button);
@@ -534,6 +538,13 @@ export class SpinView {
       box.append(button);
     }
     this.editor("spin.rhythm", [make("p", "spin-hint", t("spin.rhythm")), box, ...this.scored()], () => spin.apply({...spin.mix, rhythm}));
+  }
+
+  editLength() {
+    const {spin} = this, big = this.big("length", t("meta.duration"), nameOf(lengthOf(spin.mix)));
+    let {length} = spin.mix;
+    this.editor("meta.duration", [big, this.row([...Array(MINUTES + 1).keys()], "length", length, (minutes) => { length = minutes; big.say(t("meta.duration"), nameOf(lengthOf({length}))); }), ...this.scored()],
+      () => spin.apply({...spin.mix, length}));
   }
 
   editVoice() {

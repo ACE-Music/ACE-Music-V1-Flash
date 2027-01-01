@@ -215,6 +215,7 @@ We tested this against stand-ins, not yet with a paid account.
 | Speed | A dial from 50 to 200 BPM: drag the needle, or pick one of five steps and let the genre decide |
 | Key | Major, minor, or one of the 24 keys |
 | Rhythm | Steady, four on the floor, swing, syncopated, half-time, waltz or 6/8 |
+| Length | 1 to 6 minutes, or automatic. The lyrics Spin writes get longer or shorter with it |
 | Tags | Your own words, such as *tape warmth*. The **Mine** tab keeps up to 300; **Manage tags** renames and deletes them |
 | Lyrics | A subject, or a line of your own that opens every chorus |
 | Music | A song or playlist from your library. Low: **Inspired by**, only its style. Middle: **Loose cover**, its lyrics with a new tune. High: **Cover**, its melody and lyrics in the new style |

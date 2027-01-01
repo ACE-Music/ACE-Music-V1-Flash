@@ -199,22 +199,40 @@ export function shuffled(list, roll) {
   return out;
 }
 
-/** The words of one song: two verses, a chorus that returns, a bridge. `line` opens every chorus.
- *  `before` are the words of the songs before it, the latest last: the groups they used wait longest. */
-export function writeLyrics(language, subject, roll, line = "", before = []) {
-  const used = (group) => before.findLastIndex((text) => group.b.every((bridge) => text.includes(bridge)) || group.v.every((verse) => text.includes(verse)));
+// The parts of a song of so many minutes, in order: about as many lines a minute as Flash sings
+// without hurry. Too many would be cut off at the end, too few sung again and again.
+const PARTS = [
+  null,
+  "verse1 chorus outro",
+  "verse1 chorus verse2 final outro",
+  "verse1 chorus verse2 chorus bridge final outro",
+  "verse1 chorus verse2 chorus verse3 chorus bridge final outro",
+  "verse1 chorus verse2 chorus turn break verse3 chorus bridge final outro",
+  "verse1 chorus verse2 chorus turn break verse3 chorus bridge chorus break final outro",
+];
+const USUAL = 3;
+
+/** The words of one song: verses, a chorus that returns, a bridge. `line` opens every chorus.
+ *  `before` are the words of the songs before it, the latest last: the groups they used wait longest.
+ *  `minutes` is how long the song will be, 0 when that is open. */
+export function writeLyrics(language, subject, roll, line = "", before = [], minutes = 0) {
+  const used = (group) => before.findLastIndex((text) => [...group.v, ...group.c, ...group.b].some((one) => text.includes(one)));
   const oldest = shuffled(WORDS[language][subject], roll).sort((a, b) => used(a) - used(b)).slice(0, 2);
   const [first, second] = shuffled(oldest, roll);
   // The verses rhyme one way and the chorus and bridge the other, as in many songs.
   const verses = shuffled(first.v, roll), chorus = shuffled(second.c, roll).slice(0, 4);
   if (line) chorus.splice(0, 1, line);
-  return [
-    ["[Verse 1]", ...verses.slice(0, 4)],
-    ["[Chorus]", ...chorus],
-    ["[Verse 2]", ...verses.slice(4), ...shuffled(second.v, roll).slice(0, 2)],
-    ["[Chorus]", ...chorus],
-    ["[Bridge]", ...second.b],
-    ["[Final Chorus]", ...chorus],
-    ["[Outro]"],
-  ].map((part) => part.join("\n")).join("\n\n");
+  const more = shuffled(second.v, roll);
+  const parts = {
+    verse1: ["[Verse 1]", ...verses.slice(0, 4)],
+    verse2: ["[Verse 2]", ...verses.slice(4), ...more.slice(0, 2)],
+    verse3: ["[Verse 3]", ...more.slice(2)],
+    chorus: ["[Chorus]", ...chorus],
+    final: ["[Final Chorus]", ...chorus],
+    turn: ["[Bridge]", ...first.b],
+    bridge: ["[Bridge]", ...second.b],
+    break: ["[Instrumental Break]"],
+    outro: ["[Outro]"],
+  };
+  return PARTS[minutes || USUAL].split(" ").map((name) => parts[name].join("\n")).join("\n\n");
 }
