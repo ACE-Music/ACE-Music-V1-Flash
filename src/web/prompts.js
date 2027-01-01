@@ -6,6 +6,7 @@
 // simple one, a description with its lyrics for the advanced one. "Use" fills the same
 // fields. Saved prompts live on the service
 // (/api/prompts) so the page, the command line and agents share them.
+import {confirmed} from "/ask.js";
 import {language as uiLanguage, t} from "/i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -122,7 +123,7 @@ function card(row) {
     const remove=document.createElement("button");
     remove.type="button"; remove.className="quiet glyph"; remove.title=t("prompts.delete"); remove.setAttribute("aria-label",t("prompts.delete"));
     remove.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></svg>';
-    remove.onclick=async()=>{ if(confirm(t("prompts.delete_confirm",{name:row.name}))) await change({action:"delete",id:row.id}); };
+    remove.onclick=async()=>{ if(await confirmed(t("prompts.delete_confirm",{name:row.name}))) await change({action:"delete",id:row.id}); };
     actions.append(remove);
   }
   item.append(open,actions,detail);

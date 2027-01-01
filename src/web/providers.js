@@ -1,6 +1,7 @@
 // The providers that run the online models, in Settings: one key each, entered, changed and
 // removed here alone. The ACE Music API, which makes songs, stands apart from those that make
 // video. Somebody who asked for a song or a clip without a key is led here, and back.
+import {confirmed} from "/ask.js";
 import {language, serverText, t} from "/i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +106,7 @@ export class Providers {
 
   async remove(one) {
     const question = await this.both?.(one.id);
-    if (!question || confirm(question)) await this.change(one, {key: ""});
+    if (!question || await confirmed(question)) await this.change(one, {key: ""});
   }
 
   /** Keep, remove or prefer. The page forgets a key at once. */

@@ -17,7 +17,7 @@ function context() {
   const ctx = vm.createContext({ t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
   // Spin's lists are spread over two files that share helpers by name.
   vm.runInContext(`{${words}\nObject.assign(globalThis, {GENRES, INSTRUMENTS, VIBES, SUBJECTS, shuffled});}`, ctx);
-  vm.runInContext(`{${read('song-words.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {written, suggest, tagged, SongWords});}`, ctx);
+  vm.runInContext(`{${read('steady.js')}\n${read('song-words.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {written, suggest, tagged, SongWords});}`, ctx);
   return Object.assign(ctx, { $ });
 }
 const ctx = context();

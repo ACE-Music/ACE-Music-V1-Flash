@@ -1,5 +1,6 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
+import {confirmed, entered} from "/ask.js";
 import {serverText, t} from "/i18n.js";
 import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, WRITES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {chromaFacts, colorFacts} from "/project-adjust.js";
@@ -146,7 +147,7 @@ export class Panel {
     const load = async () => {
       this.wanted = search.value.trim();
       try {
-        const reply = await fetch(`/api/sessions?offset=0&sort=newest${this.wanted ? `&query=${encodeURIComponent(this.wanted)}` : ""}`), {sessions = []} = await reply.json();
+        const reply = await fetch(`/api/sessions?offset=0&sort=newest${this.wanted ? `&q=${encodeURIComponent(this.wanted)}` : ""}`), {sessions = []} = await reply.json();
         if (this.tab !== "songs") return;
         const ready = sessions.filter(({status, seconds}) => ["complete", "stopped"].includes(status) && seconds > 0);
         list.replaceChildren(...ready.map((song) => this.item({title: song.title || t("project.untitled"), detail: clock(song.seconds * RATE, 0), className: "with-cover",
@@ -502,7 +503,7 @@ export class Panel {
   /** What can be done with a mark of the ruler. */
   flagMenu(event, {id, name}) {
     const {editor} = this;
-    this.menu({x: event.clientX, y: event.clientY}, [[t("project.mark.name"), "text", () => { const text = prompt(t("project.mark.name"), name); if (text !== null) editor.nameMark(id, text.trim()); }], [t("project.remove"), "bin", () => editor.dropMark(id)]]);
+    this.menu({x: event.clientX, y: event.clientY}, [[t("project.mark.name"), "text", async () => { const text = await entered(t("project.mark.name"), name); if (text !== null) editor.nameMark(id, text.trim()); }], [t("project.remove"), "bin", () => editor.dropMark(id)]]);
   }
   /** What can be done with a clip, or with a track. */
   context(event, id, trackId, key, when) {
@@ -558,7 +559,7 @@ export class Panel {
       if (waiting) list.querySelector(`[data-key=${waiting}]`)?.focus({preventScroll: true});
     };
     const dialog = this.window(t("project.keys.title"), this.pick(t("project.keys.set"), String(set), SETS.map((name, i) => [String(i), name]), (next) => { set = Number(next); given = {...ownKeys(set)}; waiting = null; changed = true; draw(); }), list, el("div", {className: "project-row end"}, reset, save));
-    dialog.onkeydown = (event) => {
+    dialog.onkeydown = async (event) => {
       event.stopPropagation();
       if (!waiting || ["Shift", "Alt", "Control", "Meta", "CapsLock", "Dead", "Process"].includes(event.key)) return;
       event.preventDefault();
@@ -566,15 +567,16 @@ export class Panel {
       waiting = null;
       if (event.key !== "Escape") {
         const clear = ["Backspace", "Delete"].includes(event.key) && name !== "remove", key = clear ? "" : pressed(event), holder = key && holderOf(key, name, given, set);
-        if (holder && !confirm(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
+        if (holder && !await confirmed(t("project.keys.taken", {key: keysOf(name, set, {[name]: key}), name: t(`project.do.${holder}`)}))) { draw(); return; }
         if (holder) given[holder] = "";
         given[name] = key; changed = true;
       }
       draw();
       list.querySelector(`[data-key=${name}]`)?.focus({preventScroll: true});
     };
-    dialog.oncancel = (event) => { if (changed && !confirm(t("project.keys.lose"))) event.preventDefault(); };
-    dialog.querySelector("header button").onclick = () => { if (!changed || confirm(t("project.keys.lose"))) dialog.close(); };
+    const leave = async () => { if (!changed || await confirmed(t("project.keys.lose"))) dialog.close(); };
+    dialog.oncancel = (event) => { event.preventDefault(); leave(); };
+    dialog.querySelector("header button").onclick = leave;
     dialog.onclick = (event) => { if (event.target === dialog) dialog.querySelector("header button").click(); };
     draw();
   }

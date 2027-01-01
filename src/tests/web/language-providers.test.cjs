@@ -9,7 +9,10 @@ const { Node, parse } = require('./markup.cjs');
 const root = path.resolve(__dirname, '../../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const words = 'export const t=(k,v)=>v?k+JSON.stringify(v):k,serverText=(x)=>x,language="en";';
+const asks = 'export const confirmed=async(question)=>confirm(question);';
 const load = (file) => import('data:text/javascript;base64,' + Buffer.from(read(file)
+  .replace('"/ask.js"', JSON.stringify('data:text/javascript,' + encodeURIComponent(asks)))
+  .replace('"/steady.js"', JSON.stringify('data:text/javascript,' + encodeURIComponent(read('src/web/steady.js'))))
   .replace(/from "\/i18n\.js"/, `from ${JSON.stringify('data:text/javascript,' + encodeURIComponent(words))}`)
   .replace(/from "\/pictures\.js"/, 'from "data:text/javascript,export const size=(n)=>n+%27 B%27;"')).toString('base64'));
 const module_ = load('src/web/language-providers.js'), assistant = load('src/web/local-ai.js'), videos = load('src/web/providers.js');
@@ -533,7 +536,7 @@ test('whatever ends the model in use says so before', async () => {
   await Object.assign(at('on:deepseek'), { checked: false }).onchange();
   assert.equal(at('on:deepseek').checked, true);
   at('edit:deepseek').onclick();
-  Object.assign(at('model:chat'), { checked: false }).onchange();
+  await Object.assign(at('model:chat'), { checked: false }).onchange();
   assert.equal(at('model:chat').checked, true);
   await all(page).find((node) => node.textContent === 'language_providers.remove' && node.tag === 'button').onclick();
   await at('uninstall').onclick();

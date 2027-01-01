@@ -45,7 +45,7 @@ function page(api) {
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
     showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
-    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {},
+    showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {}, forgetSource() {},
     // The library list grew a bulk-selection layer; these slices do not run it.
     resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
@@ -991,6 +991,82 @@ test('autoplay waiting for permission does not block the next PCM range', async 
   await ctx.consume({ event: 'audio', start: 0, end: 960000 }, ctx.active, ctx.epoch);
   assert.equal(attempts, 1);
   assert.deepEqual(ctx.player.chunks, [[0, 480000], [480000, 960000]]);
+});
+
+/** The library list over a service that answers with `answers`, one after another. */
+function library(answers) {
+  const asked = [], ctx = page(async url => {
+    asked.push(new URL(url, 'http://localhost').searchParams);
+    const answer = answers.shift();
+    if (answer instanceof Error || !answer) throw answer || new Error('offline');
+    return json(await answer);
+  });
+  Object.assign(ctx, {
+    document: { createElement: element }, URLSearchParams, language: 'en',
+    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    clock: () => '0:00', neighbour() {},
+  });
+  vm.runInContext(section('let historyTimer,', '$("history-query").oninput') + ';const shown=()=>({more:historyMore,offset:historyOffset});', ctx);
+  let near = false;
+  ctx.nearEnd = () => near && asked.length < 20;       // so that a list that never stops asking ends here
+  return { ctx, asked, near(value) { near = value; }, ids: () => ctx.$('history-list').children.map(row => row.dataset.session), shown: () => JSON.parse(JSON.stringify(vm.runInContext('shown()', ctx))) };
+}
+const songs = (...ids) => ids.map(id => ({ id, title: id, status: 'complete', rating: 0, updated: 1 }));
+
+test('a page of the library that does not come is not asked for without an end', async () => {
+  const { ctx, asked, near, ids, shown } = library([{ sessions: songs('a', 'b'), more: true }, new Error('offline'), { sessions: songs('c'), more: false }]);
+  await ctx.loadHistory();
+  near(true);
+  await ctx.loadHistory(true);
+  await nextTurn();
+  assert.equal(asked.length, 2);
+  assert.deepEqual(shown(), { more: true, offset: 2 }, 'scrolling asks again');
+  await ctx.loadHistory(true);
+  assert.deepEqual(ids(), ['a', 'b', 'c']);
+  assert.equal(asked[2].get('offset'), '2');
+});
+
+test('songs are not listed twice after the library could not be read anew', async () => {
+  const { ctx, ids, shown } = library([{ sessions: songs('a', 'b'), more: true }, new Error('offline')]);
+  await ctx.loadHistory();
+  await ctx.loadHistory();
+  assert.deepEqual(ids(), ['a', 'b']);
+  assert.equal(shown().more, false, 'the next page may be one of another list');
+});
+
+test('the song that was clicked last is the one that opens', async () => {
+  const replies = {}, opened = [], gone = [];
+  const ctx = page(url => new Promise((resolve, reject) => { replies[url.at(-1)] = { resolve: () => resolve(json({ id: url.at(-1) })), reject }; }));
+  Object.assign(ctx, { secureAudioNotice() {}, openVersion: version => opened.push(version.id), console });
+  ctx.player.initialize = async () => {};
+  ctx.player.toggle = async () => opened.push('toggle');
+  vm.runInContext(section('let opening=0', '// The song before or after the current one') + section('/** Deleted elsewhere', 'let opening=0'), ctx);
+  ctx.songGone = id => gone.push(id);
+  const first = ctx.playSong('B'), second = ctx.playSong('C');
+  replies.C.resolve();
+  await second;
+  replies.B.resolve();
+  await first;
+  assert.deepEqual(opened, ['C']);
+  const late = ctx.playSong('D');
+  await ctx.playSong('A');                               // the current one: it plays or pauses
+  replies.D.reject(Object.assign(new Error('unknown session or range'), { status: 404 }));
+  await late;
+  assert.deepEqual(opened, ['C', 'toggle']);
+  assert.deepEqual(gone, [], 'nobody waits for it any more');
+});
+
+test('a song that is deleted sings and colours no new one', async () => {
+  const ctx = page(), shown = [];
+  Object.assign(ctx, { sourceClips: { voice: { id: 'A' }, style: { id: 'B' } }, changeLibrary: async () => {}, showSongFull() {}, displayVersion() {}, clearClipWords: () => shown.push('words'), showSources: () => shown.push('sources'), showReference: () => shown.push('reference'), sourceNote() {} });
+  vm.runInContext(section('function sourceOf(', '// Clips are Flash') + section('function dropSource(', '// The same song for another use.') + section('function forgetSource(', 'function clearClipWords('), ctx);
+  ctx.reference = { id: 'B' };
+  await confirmDelete(ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.sourceClips)), { voice: null, style: { id: 'B' } });
+  assert.equal(ctx.reference.id, 'B');
+  ctx.forgetSource('B');
+  assert.equal(ctx.sourceClips.style, null);
+  assert.equal(ctx.reference, null);
 });
 
 test('a library row shows the song\'s comment under its facts', async () => {

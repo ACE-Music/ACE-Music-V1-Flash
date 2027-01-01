@@ -6,6 +6,8 @@ import {Passage} from "/passage.js";
 import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
+import {confirmed, entered} from "/ask.js";
+import {steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -835,7 +837,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
   const current=noun==="workspace"?collections.workspaces.find((item)=>item.id===workspace):collections.playlists.find((item)=>item.id===playlist);
   try {
     if(verb==="create") {
-      const name=window.prompt(t("library.name"));
+      const name=await entered(t("library.name"));
       if(!name) return;
       await changeLibrary(action,{name});
       // Show the new one.
@@ -844,7 +846,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
       showCollections();
       loadHistory();
     } else if(current && verb==="rename") {
-      const name=window.prompt(t("library.name"),noun==="workspace"?workspaceName(current):current.name);
+      const name=await entered(t("library.name"),noun==="workspace"?workspaceName(current):current.name);
       if(name) await changeLibrary(action,{id:current.id,name});
     } else if(current && verb==="delete") {
       await changeLibrary(action,{id:current.id});
@@ -885,18 +887,30 @@ showView(stored("view-mode")||"list");
 function songGone(id, title) {
   title ||= versions.get(id)?.song?.title || rendered.get(id)?.title || id.slice(0,8);
   versions.delete(id);
+  forgetSource(id);
   if(active?.id===id && !spin?.on) { autoplay=false; displayVersion(null); }
   error(t("song.gone",{name:title}));
   loadHistory();
 }
+let opening=0;      // the last click on a song: an answer to an earlier one comes too late
+async function openSong(id, play) {
+  const turn=++opening;
+  try {
+    const version=await (await api(`/api/sessions/${id}`)).json();
+    if(turn!==opening) return;
+    autoplay=play;
+    openVersion(version);
+  } catch(e) { if(turn!==opening) return; if(e.status===404) songGone(id); else error(e.message); }
+}
 async function playSong(id) {
   secureAudioNotice();
-  try {
-    if(active?.id===id) { await player.toggle(); return; }
-    player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
-    autoplay=true;
-    openVersion(await (await api(`/api/sessions/${id}`)).json());
-  } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
+  if(active?.id===id) {
+    opening++;
+    try { await player.toggle(); } catch(e) { error(e.message); }
+    return;
+  }
+  player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
+  await openSong(id,true);
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
@@ -1102,7 +1116,7 @@ async function removeSong(id) {
     await changeLibrary("delete_song",{id});
     versions.delete(id);
     dropSongText(id);
-    if(reference?.id===id) { reference=null; showReference(); }
+    forgetSource(id);
     if(active?.id===id) {
       autoplay=false;
       showSongFull(false);
@@ -1286,16 +1300,16 @@ function showDay(heading) {
   heading.querySelector(".day-count").textContent=count;
 }
 async function loadHistory(append=false) {
-  const request=++historyRequest;
-  if(!append) { historyOffset=0; historyDay=undefined; }
+  const request=++historyRequest, offset=append?historyOffset:0;
+  let arrived=false;
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  const params=new URLSearchParams({q:$("history-query").value,offset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
     showModelFilter(page.models||[]);
-    if(!append) { list.replaceChildren(); resetRendered(); }
+    if(!append) { list.replaceChildren(); resetRendered(); historyDay=undefined; }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
@@ -1365,11 +1379,7 @@ async function loadHistory(append=false) {
         note.title=item.comment;
         open.append(note);
       }
-      open.onclick=async()=>{
-        autoplay=false;
-        try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
-        catch(e) { if(e.status===404) songGone(item.id); else error(e.message); }
-      };
+      open.onclick=()=>openSong(item.id,false);
       li.append(play,open);
       list.append(li);
       if(item.orphaned) {
@@ -1412,20 +1422,25 @@ async function loadHistory(append=false) {
       }
       li.append(rating);
     }
-    historyOffset+=page.sessions.length;
+    historyOffset=offset+page.sessions.length;
     historyMore=page.more;
+    arrived=true;
     list.querySelectorAll(".day").forEach(showDay);
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
     $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist||libraryKind||libraryModel?"history.none":"history.empty");
   } catch(e) {
-    if(request===historyRequest) $("history-status").textContent=serverText(e.message);
+    if(request===historyRequest) {
+      $("history-status").textContent=serverText(e.message);
+      // The songs that are shown stay; what follows them may belong to another list now.
+      if(!append) historyMore=false;
+    }
   }
   if(request===historyRequest) {
     historyLoading=false;
     // Keep loading while the list does not fill its box (folded days, tall windows).
-    if(historyMore && nearEnd()) loadHistory(true);
+    if(arrived && historyMore && nearEnd()) loadHistory(true);
   }
 }
 
@@ -3834,6 +3849,8 @@ async function moveSource(kind,to) {
   // A song that could not be covered stays what it was.
   if(to==="cover"&&!reference) { sourceClips[kind]=song; showSources(); }
 }
+/** A song that is gone is not covered any more, and neither sings nor colours the new one. */
+function forgetSource(id) { for(const kind of ["cover","voice","style"]) if(sourceOf(kind)?.id===id) dropSource(kind); }
 function clearClipWords() {
   $("clip-words-row").hidden=true;
   $("clip-words").value="";
@@ -3907,7 +3924,7 @@ async function prepareVocal(path,words) {
   const read=async()=>(await api(`${path}/stems`)).json();
   const wait=async(running)=>{
     let state=await read();
-    for(;running(state);state=await read()) await new Promise((done)=>setTimeout(done,1000));
+    for(;running(state);state=await steady(read)) await new Promise((done)=>setTimeout(done,1000));
     return state;
   };
   const vocal=(state)=>(state.stems||[]).find((stem)=>!stem.derived&&/^(vocal|singing|lead)/.test(stem.name));
@@ -4570,7 +4587,7 @@ async function songLength(id) {
 /** Leave the editor and Spin for a song, and do something with it. */
 const withSong=(work)=>async(id)=>{
   try {
-    if(projects?.project) await projects.close();
+    if(projects?.project && !await projects.close()) return;
     if(!spin.view.hidden) spin.view.close();
     await work(await songOf(id));
   } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
@@ -4885,7 +4902,7 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
 // client has "Quit completely" in the General settings, in its menus and in the tray.
 if (new URLSearchParams(location.search).get("client")==="desktop") $("service-settings").hidden=true;
 $("stop-service").onclick=async()=>{
-  if (!confirm(t("settings.stop.confirm"))) return;
+  if (!await confirmed(t("settings.stop.confirm"))) return;
   $("stop-service").disabled=true;
   try {
     await api("/api/shutdown",{});
@@ -4911,8 +4928,9 @@ let afterProject=null;      // where the page goes when the project is left; nul
 async function openFilm(song,choice,after=null) {
   try {
     const {startFilm}=await import("/project.js"), editor=await editorPage();
+    const before=afterProject;
     afterProject=after;
-    await editor.open(startFilm(song,choice));
+    if(!await editor.open(startFilm(song,choice)) && editor.project) afterProject=before;
   } catch(e) { error(e.message); if(afterProject===after) { afterProject=null; after?.(); } }
 }
 let visuals;
@@ -4948,15 +4966,13 @@ async function editorPage() {
 async function openProject(id,song=null) {
   try {
     const {startProject}=await import("/project.js"), editor=await editorPage();
-    await editor.open(id||startProject(song));
-    if(id && song) await editor.addSong(song);
+    if(await editor.open(id||startProject(song)) && id && song) await editor.addSong(song);
   } catch(e) { error(e.message); }
 }
 async function openStems(song) {
   try {
     const {startStems}=await import("/project.js"), editor=await editorPage();
-    await editor.open(startStems(song));
-    editor.showStems(song.id);
+    if(await editor.open(startStems(song))) editor.showStems(song.id);
   } catch(e) { error(e.message); }
 }
 async function chooseProject(song=null) {
