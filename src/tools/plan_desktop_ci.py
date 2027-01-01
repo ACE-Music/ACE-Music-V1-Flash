@@ -50,12 +50,15 @@ def affected_tasks(paths, platform):
             # The SDK that the engine for graphics cards is built with.
             if path.startswith(f"src/cpp/ci/{platform}-"):
                 tasks.add("package-desktop")
-        elif path.startswith("src/tests/cli/") or path in {
+        elif path.startswith(("src/tests/cli/", "src/tests/reference/")) or path in {
             "src/tools/write_cli_reference.py",
             "src/tests/test_runtime_install.py",
             "src/tests/test_pi_service.py",
             "src/tests/assistant_service.py",
             "src/tests/fake_pi.mjs",
+            "src/tests/test_launch_reference.py",
+            "src/tests/test_model_branches.py",
+            "src/tests/test_model_reference.py",
         }:
             tasks.add("check-cli")
         elif path.startswith(("src/crates/", "acemusic/", "src/web/", ".cargo/")) or path in {
