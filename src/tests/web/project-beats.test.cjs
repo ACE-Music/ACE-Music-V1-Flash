@@ -1,11 +1,9 @@
 // Beats: found in a recording, and marked on a clip so that they stay on the music.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const load = (name) => import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8')).toString('base64'));
+const load = page();
 const model = load('project-edit.js'), analysis = load('visuals-analysis.js'), RATE = 48000;
 
 test('the beats of a drum are found, and the first of each bar', async () => {

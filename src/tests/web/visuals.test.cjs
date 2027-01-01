@@ -1,29 +1,13 @@
 // The parts of the music videos that need no graphics card, encoder or browser.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-
-const web = path.resolve(__dirname, '../../web');
-const cache = new Map();
-
-// Load a page module with its "/name.js" imports resolved; `stubs` replace whole modules.
-function load(name, stubs = {}) {
-  if (cache.has(name)) return cache.get(name);
-  const url = (file) => stubs[file] ? 'data:text/javascript,' + encodeURIComponent(stubs[file]) : source(file);
-  const source = (file) => {
-    const text = fs.readFileSync(path.join(web, file), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(url(other))}`);
-    return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-  };
-  cache.set(name, import(source(name)));
-  return cache.get(name);
-}
+const { WORDS, page, read } = require('./modules.cjs');
 
 // What the page's modules read of modules that need a browser.
-const PAGE = {
-  'i18n.js': 'export const t = (key) => key, serverText = (text) => text, language = "en";',
-  'score.js': 'export const inspectABC = () => null;', 'studio.js': 'export const withoutChords = (abc) => abc;',
-};
+const load = page({
+  '/i18n.js': WORDS, '/score.js': 'export const inspectABC = () => null;', '/studio.js': 'export const withoutChords = (abc) => abc;',
+});
 
 const RATE = 48000;
 // Clicks on every beat over a held note, louder on the bar.
@@ -86,7 +70,7 @@ test('every theme has a shader, a palette and a name', async () => {
   const { REAL } = await load('visuals-real.js'), { PICTURES } = await load('visuals-pictures.js');
   const drawn = ['path', 'orbit'];   // lines in the dark room, not a scene of their own
   assert.equal(THEMES.length, 41);
-  const names = fs.readFileSync(path.join(web, 'i18n.js'), 'utf8');
+  const names = read('i18n.js');
   for (const theme of [...THEMES, ENDING]) {
     const source = theme.id === 'city' ? CITY.fragment : drawn.includes(theme.id) ? REAL.room : REAL[theme.id] || PICTURES[theme.id] || SCENES[theme.id];
     assert.ok(source.trim().startsWith('#version 300 es'), theme.id);
@@ -190,8 +174,7 @@ test('pictures sent out of order are put back by their times', async () => {
 });
 
 test('a random mix never repeats a theme, and the latent arrives as it was sent', async () => {
-  const page = PAGE;
-  const { latentOf } = await load('visuals-song.js', page), { shuffled } = await load('visuals-tab.js', page);
+  const { latentOf } = await load('visuals-song.js'), { shuffled } = await load('visuals-tab.js');
   const ids = ['a', 'b', 'c', 'd'];
   assert.deepEqual(shuffled(ids, 3, () => 0), ['a', 'b', 'c']);
   assert.equal(new Set(shuffled(ids, 9)).size, 4);
@@ -289,7 +272,7 @@ test('a clip takes the loudest part, starts on a beat and fades where it cuts', 
 });
 
 test('Spin picks known themes for every style and mood, the same ones for the same song', async () => {
-  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js', PAGE), { THEMES } = await load('visuals-themes.js');
+  const { LOOKS, MOOD_LOOKS, looksOf } = await load('spin-film.js'), { THEMES } = await load('visuals-themes.js');
   const { GENRES, VIBES } = await load('spin-mix.js');
   const known = new Set(THEMES.map(({ id }) => id));
   assert.deepEqual([Object.keys(LOOKS).sort(), Object.keys(MOOD_LOOKS).sort()], [Object.keys(GENRES).sort(), Object.keys(VIBES).sort()]);
@@ -326,7 +309,7 @@ const film = { duration: 60, beat: 0.5, phase: 0, sections: [0, 20, 40] }, whole
 const lengths = (shown) => shown.map(({ start, end }) => +(end - start).toFixed(3));
 
 test('a part of the song shows only the clips in it, and a video in them keeps its place', async () => {
-  const E = await load('visuals-edit.js'), { placeIn } = await load('visuals-media.js', PAGE);
+  const E = await load('visuals-edit.js'), { placeIn } = await load('visuals-media.js');
   const clips = E.planClips(film, ['city', 'rain', 'ocean'], whole);
   assert.deepEqual(E.shown(clips, whole).map(({ clip }) => clip.theme), ['city', 'rain', 'ocean']);
   assert.deepEqual(lengths(E.shown(clips, whole)), [20, 20, 20]);

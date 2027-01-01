@@ -1,12 +1,13 @@
 // What is made right on the timeline: speech, sounds, music, pictures and videos. What is asked for
 // lies there at once as a clip that can be moved, and the service puts the finished thing into it.
 // A clip that was made keeps its words, so that it can be made again, and its earlier tries.
+import {el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
+import {size} from "/numbers.js";
 import {chooseModel, licenseLink} from "/project-models.js";
-import {size} from "/pictures.js";
 import {RATE, clipOf, endOf, swap, trackOf} from "/project-edit.js";
+import {ask} from "/request.js";
 
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 const KINDS = ["speech", "sound", "music", "picture", "video"];
 const LENGTHS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
 /** The parts of a storyboard somebody pastes: a blank line begins the next clip. */
@@ -36,12 +37,7 @@ export class Maker {
   }
   keep() { try { sessionStorage.setItem(KEPT, JSON.stringify({kind: this.kind, parts: this.parts, chosen: this.chosen})); localStorage.setItem(KEPT, JSON.stringify(this.chosen)); } catch { /* kept for as long as the page is open */ } }
 
-  async ask(path, body) {
-    const response = await fetch(`/api/projects/${this.editor.id}/${path}`, body === undefined ? {} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}}).catch(() => { throw new Error(t("error.service_gone")); });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(serverText(data.error || response.statusText));
-    return data;
-  }
+  ask(path, body) { return ask(`/api/projects/${this.editor.id}/${path}`, body); }
 
   /** What is being made, as the service says with every look at the changes. */
   take(jobs = []) {
@@ -168,9 +164,7 @@ export class Maker {
     }
     const act = async (body_) => {
       try {
-        const answer = await fetch("/api/pictures", {method: "POST", body: JSON.stringify(body_), headers: {"Content-Type": "application/json"}}), data = await answer.json();
-        if (!answer.ok) throw new Error(serverText(data.error));
-        this.overview = data;
+        this.overview = await ask("/api/pictures", body_);
       } catch (error) { editor.fail(error); }
       this.loading?.();
       this.follow(body);

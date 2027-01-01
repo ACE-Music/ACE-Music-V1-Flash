@@ -1,13 +1,10 @@
 // A project edited here while others change it.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const edit = url(fs.readFileSync(path.join(web, 'project-edit.js'), 'utf8'));
-const model = import(edit), save = import(url(fs.readFileSync(path.join(web, 'project-save.js'), 'utf8').replace('"/project-edit.js"', JSON.stringify(edit))));
+const load = page({'/i18n.js': WORDS}), model = load('project-edit.js'), save = load('project-save.js');
 const S = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: 10 * S};
 
 /** The service in a few lines: revisions, a log, and a refusal when the same clip was changed since. */

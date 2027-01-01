@@ -1,14 +1,9 @@
 // The comparison a listener can hear. No browser and no service.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const source = fs.readFileSync(path.resolve(__dirname, '../../web/compare.js'), 'utf8');
-
-async function load() {
-  return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-}
+const load = () => page()('compare.js');
 
 const take = 'a'.repeat(32);
 const original = 'b'.repeat(32);

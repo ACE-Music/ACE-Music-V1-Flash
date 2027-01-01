@@ -1,6 +1,7 @@
 // The panels around the timeline: what can be added on the left, what is selected on the right,
 // the head of each track, and the window that writes the file.
 import {confirmed, entered} from "/ask.js";
+import {el} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, WRITES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {chromaFacts, colorFacts} from "/project-adjust.js";
@@ -44,7 +45,6 @@ const PATHS = {
   left: '<path d="M3 4h10M3 8h6M3 12h8"/>', center: '<path d="M3 4h10M5 8h6M4 12h8"/>', right: '<path d="M3 4h10M7 8h6M5 12h8"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 /** The masks as small pictures. */
 const SHAPE = {none: '<circle cx="8" cy="8" r="5.5"/><path d="m4.2 11.8 7.6-7.6"/>', linear: '<path class="solid" d="M2.5 3h11v5h-11z"/><path d="M2 8h12"/>', band: '<path class="solid" d="M2.5 5.5h11v5h-11z"/>', circle: '<circle class="solid" cx="8" cy="8" r="5.5"/>', box: '<rect class="solid" x="2.5" y="4" width="11" height="8" rx="1"/>',
   heart: '<path class="solid" d="M8 13.5C2.5 9.6 2 7.4 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 1.5-.5 3.7-6 7.6z"/>', star: '<path class="solid" d="m8 1.8 1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z"/>', pen: '<path d="M3 13l.9-3.4 7-7 2.5 2.5-7 7zM9.3 4.2l2.5 2.5"/>'};

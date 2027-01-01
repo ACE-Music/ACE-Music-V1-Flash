@@ -1,14 +1,13 @@
 // A finished song as a film needs it, and the film's way into a file. The music videos and Spin share it.
-import {language, serverText, t} from "/i18n.js";
+import {language, t} from "/i18n.js";
+import {minutes} from "/numbers.js";
+import {answer, sendFile} from "/request.js";
 import {inspectABC} from "/score.js";
 import {withoutChords} from "/studio.js";
 import {exportFilm, encoders} from "/visuals-export.js";
 import {frameSize} from "/visuals-gl.js";
 
 const RATE = 48000;
-export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-export const megabytes = (bytes) => new Intl.NumberFormat(language, {maximumFractionDigits: 0}).format(Math.max(1, bytes / 1e6));
-const reason = async (response) => serverText((await response.json().catch(() => ({}))).error || response.statusText);
 
 /** The latent as the service sends it, or null. */
 export function latentOf(data) {
@@ -62,11 +61,7 @@ function measure(recording, options) {
  * `made` is what factsLine tells. `widest` is the widest texture the graphics card takes.
  */
 export async function readSong(song, widest) {
-  const get = async (path) => {
-    const response = await fetch(`/api/sessions/${song.id}/${path}`).catch(() => { throw new Error(t("error.service_gone")); });
-    if (!response.ok) throw new Error(await reason(response));
-    return response;
-  };
+  const get = (path) => answer(`/api/sessions/${song.id}/${path}`);
   // What the model wrote makes the Flash scene show the real thing; a film needs only the audio.
   const written = get("visuals").then((response) => response.json()).catch(() => ({}));
   const bytes = await (await get("wav")).arrayBuffer();
@@ -97,22 +92,16 @@ export function factsLine({tokens = 0, seed, seconds} = {}, duration = 0) {
   if (!tokens) return "";
   return [t("visuals.facts.tokens", {count: new Intl.NumberFormat(language).format(tokens)}), seed == null ? "" : `seed ${seed}`,
     // Worth saying only when the song took less time to make than it plays.
-    seconds > 0 && seconds < duration ? t("visuals.facts.speed", {length: clock(duration), time: clock(seconds)}) : ""].filter(Boolean).join("  ·  ");
+    seconds > 0 && seconds < duration ? t("visuals.facts.speed", {length: minutes(Math.floor(duration)), time: minutes(Math.floor(seconds))}) : ""].filter(Boolean).join("  ·  ");
 }
 
 /** Draw `range` of the film into the song's MP4, kept by the service. Returns its size in bytes. */
 export async function writeVideo({id, film, recording, ratio, short, fps, range, signal, progress, detail = 1}) {
-  const post = async (query, body) => {
-    const response = await fetch(`/api/sessions/${id}/video?${query}`, {method: "POST", body, headers: {"Content-Type": "application/octet-stream"}});
-    if (!response.ok) throw new Error(await reason(response));
-  };
   const [width, height] = frameSize(ratio, short);
   if (!await encoders({width, height, fps})) throw new Error(t("visuals.no_encoder"));
   try {
     film.resize(ratio, short, detail);
     const channels = [0, recording.numberOfChannels - 1].map((c) => recording.getChannelData(c));
-    const file = await exportFilm({film, channels, fps, signal, range, send: (at, bytes) => post(`at=${at}`, bytes), progress});
-    await post(`finish=${file.bytes}`);
-    return file.bytes;
-  } catch (error) { post("cancel=1").catch(() => {}); throw film.gl.isContextLost() ? new Error(t("visuals.lost")) : error; }
+    return await sendFile(`/api/sessions/${id}/video`, async (send) => (await exportFilm({film, channels, fps, signal, range, send, progress})).bytes);
+  } catch (error) { throw film.gl.isContextLost() ? new Error(t("visuals.lost")) : error; }
 }

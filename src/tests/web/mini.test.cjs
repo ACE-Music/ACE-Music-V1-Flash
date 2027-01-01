@@ -1,15 +1,10 @@
 // The small window of the desktop client: what the music page tells it, and what it shows and asks.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
-const web = path.resolve(__dirname, '../../web');
 const { parse } = require('./markup.cjs');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const script = (text) => 'data:text/javascript,' + encodeURIComponent(text);
-const pets = import(script(read('pets.js')));
-const source = import(script(read('desktop-mini.js').replace('"/pets.js"', JSON.stringify(script(read('pets.js'))))));
+const { page, read } = require('./modules.cjs');
+const load = page(), pets = load('pets.js'), source = load('desktop-mini.js');
 
 const song = { song: 's1', title: 'Night Train', cover: '/c.png', playing: true, state: 'Playing', beat: 0.5, position: 30, length: 120,
   status: 'complete', part: null, ready: true, previous: false, next: true };

@@ -1,5 +1,6 @@
 // The files of a project before they are on its timeline: what is chosen or dropped waits here with
 // its picture and length, can be tried, and goes to the tracks one by one or several together.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {everyClip} from "/project-compound.js";
 import {RATE} from "/project-edit.js";
@@ -8,7 +9,6 @@ import {keysOf} from "/project-keys.js";
 import {clock} from "/project-lanes.js";
 import {LINES} from "/project-lines.js";
 
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 
 export class Bin {
   constructor(editor) { Object.assign(this, {editor, kept: [], coming: [], picked: new Set(), last: null}); }

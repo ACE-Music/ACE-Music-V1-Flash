@@ -6,8 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const models = require('./models.cjs');
-
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8');
+const { plain, read } = require('./modules.cjs');
 
 function card(answers) {
   const boxes = {}, asked = [];
@@ -17,8 +16,7 @@ function card(answers) {
     size: (bytes) => `${bytes} B`, serverText: (text) => text,
     t: (key, values) => `${key}${values ? JSON.stringify(values) : ''}`,
   });
-  const source = read('encoder.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  vm.runInContext(`${source}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
+  vm.runInContext(`${plain('steady.js', 'encoder.js')}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
   const setup = context.make(async (route, body) => {
     asked.push(body ? JSON.parse(JSON.stringify(body)) : 'state');
     const answer = answers.shift();

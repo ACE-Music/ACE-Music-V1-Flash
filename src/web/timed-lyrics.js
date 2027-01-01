@@ -2,7 +2,7 @@
 // line goes there, and the lines can be saved as an LRC file. A model of this computer
 // listens to the song once when somebody asks for it.
 import {serverText, t} from "/i18n.js";
-import {steady} from "/steady.js";
+import {rest, steady} from "/steady.js";
 import {currentLine, readiness, readinessKey} from "/studio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -64,7 +64,7 @@ export class TimedLyrics {
       this.state = state;
       this.draw();
       if (state.job?.status !== "running") return state;
-      await new Promise((done) => setTimeout(done, 700));
+      await rest(700);
       if (round !== this.round) return null;
     }
   }

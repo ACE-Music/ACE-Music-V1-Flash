@@ -1,6 +1,7 @@
 // Which video model makes the clips: those on this computer, with their download, and those that
 // run online. The Visuals tab and the clips window show it. Which provider runs an online model,
 // and its API key, are a matter of Settings (providers.js): from here a button leads there.
+import {el} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 
 const POLL = 700;
@@ -32,16 +33,15 @@ export class VideoModels {
    *  `settings(model)` opens the providers in Settings and answers once they are closed. */
   constructor(box, {ask, size, changed, library, settings}) {
     Object.assign(this, {box, ask, size, changed, library, settings, note: "", locked: false});
-    const make = (tag, set = {}) => Object.assign(document.createElement(tag), set);
     const name = `video-model-${count += 1}`;
-    this.label = make("label", {htmlFor: name});
-    this.select = make("select", {id: name, onchange: () => this.choose(this.select.value)});
-    this.about = make("p", {className: "hint"});
-    this.go = make("button", {type: "button", className: "primary", onclick: () => this.act({install: this.id})});
-    this.bar = make("progress", {max: 1, value: 0});
-    this.stop = make("button", {type: "button", onclick: () => this.act({cancel: true})});
-    this.links = make("p", {className: "hint video-model-links"});
-    this.fault = make("p", {className: "video-model-fault"});
+    this.label = el("label", {htmlFor: name});
+    this.select = el("select", {id: name, onchange: () => this.choose(this.select.value)});
+    this.about = el("p", {className: "hint"});
+    this.go = el("button", {type: "button", className: "primary", onclick: () => this.act({install: this.id})});
+    this.bar = el("progress", {max: 1, value: 0});
+    this.stop = el("button", {type: "button", onclick: () => this.act({cancel: true})});
+    this.links = el("p", {className: "hint video-model-links"});
+    this.fault = el("p", {className: "video-model-fault"});
     this.fault.setAttribute("role", "alert");
     this.box.classList.add("video-models");
     this.box.append(this.label, this.select, this.about, this.go, this.bar, this.stop, this.links, this.fault);

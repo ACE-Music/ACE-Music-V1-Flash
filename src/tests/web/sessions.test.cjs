@@ -6,6 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 const models = require('./models.cjs');
+const { plain } = require('./modules.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 function section(start, end) {
@@ -51,7 +52,7 @@ function page(api) {
     resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
   // Use the actual handlers without running the page's model setup.
-  vm.runInContext([
+  vm.runInContext([plain('steady.js', 'request.js'),
     section('function changeState(', 'function metaText('),
     section('const SETTLED=', 'function openVersion('),
     section('async function control(', '$("form").addEventListener("submit"'),

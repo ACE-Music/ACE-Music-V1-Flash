@@ -1,5 +1,5 @@
 import {renderTimeline} from "/stage-timeline.js";
-import {AudioPlayer, clock, playbackContext, startsPlayback} from "/player.js";
+import {AudioPlayer, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Passage} from "/passage.js";
@@ -7,7 +7,7 @@ import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
 import {confirmed, entered} from "/ask.js";
-import {steady} from "/steady.js";
+import {rest, steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
 import {savePrompt, setupPrompts} from "/prompts.js";
 import {setupProfile} from "/profile.js";
@@ -21,6 +21,8 @@ import {MODELS, audioRows, changed, installedChoices, kindOf, modelId, modelName
 import {Providers} from "/providers.js";
 import {LanguageProviders} from "/language-providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
+import {clock, size} from "/numbers.js";
+import {ask, refusal, send} from "/request.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -109,7 +111,6 @@ const NO_ROOM="There is not enough memory for this model. Close other programs, 
 /** Up to three models of audio.cpp that take less than the one in use: smaller ones of its family, then those that are recommended for the same work. */
 async function smallerModels() {
   const {models}=await (await api("/api/models")).json(), now=models.find(({id})=>id===lastInfo?.audiocpp);
-  const {size}=await import("/pictures.js");
   const akin=(one)=>Boolean(one.family)&&one.family===now.family;
   return models.filter((one)=>one.size&&one.size<now?.size*.9&&one.kind===now.kind&&!one.reason&&(akin(one)||one.recommended))
     .sort((a,b)=>akin(b)-akin(a)||b.size-a.size).slice(0,3).map((one)=>`${one.name} (${size(one.size)})`).join(", ");
@@ -648,11 +649,9 @@ async function api(path, data) {
   }).catch(()=>{ serviceLost(); throw new Error(t("error.service_gone")); });
   notePageVersion(response);
   if (!response.ok) {
-    const message=(await response.json().catch(()=>({}))).error;
-    const error=new Error(message||t("error.request",{status:response.status}));
-    error.status=response.status;
-    fault=error.message;
-    throw error;
+    const failure=await refusal(response);
+    fault=failure.message;
+    throw failure;
   }
   return response;
 }
@@ -666,7 +665,7 @@ async function serviceLost() {
   $("model-state").textContent=$("model-chip").querySelector("summary").title=t("model.offline");
   $("model-readiness").textContent=t("error.service_gone");
   while(lost) {
-    await new Promise((resolve)=>setTimeout(resolve,2000));
+    await rest(2000);
     const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
     if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); assistant.back(); loadLaunch().catch(()=>{}); if($("settings-dialog").open && !$("settings-providers").hidden) showProviders(); }
   }
@@ -1167,8 +1166,7 @@ async function openPictures(version,choice) {
     pictures ||= new Pictures({api,
       changed:coverChanged,
       upload:async(id,file)=>{
-        const response=await fetch(`/api/sessions/${id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-        if(!response.ok) throw new Error(t("error.request",{status:response.status}));
+        await send(`/api/sessions/${id}/cover`,file,{headers:{"Content-Type":file.type}});
         await pictures.moved();
       },
       film:openFilm, settings:openProviders,
@@ -2109,7 +2107,7 @@ async function watch(version, token, cursor=0, replay=false) {
           break;
         }
       }
-      await new Promise((resolve)=>setTimeout(resolve,data.events.length>=256?0:220));
+      await rest(data.events.length>=256?0:220);
     }
   } catch(e) {
     if (token===epoch) {
@@ -3197,7 +3195,7 @@ setupProfile(api, async () => {
 async function waitForModel() {
   let restarted=false;
   while(!modelReady) {
-    await new Promise((resolve)=>setTimeout(resolve,1000));
+    await rest(1000);
     try {
       const info=await (await api("/api/info")).json();
       restarted||=Boolean(info.smaller?.retrying);
@@ -3218,7 +3216,7 @@ async function connectToModel() {
       return await (await api("/api/info")).json();
     } catch {
       $("model-readiness").textContent=t("model.wait.note");
-      await new Promise((resolve)=>setTimeout(resolve,1000));
+      await rest(1000);
     }
   }
 }
@@ -3672,10 +3670,13 @@ $("cover-check").onclick=async()=>{
 // The score of a library song, transcribed by SheetSage2 if it has none. Resolves to null when
 // SheetSage2 still has to be installed: the action runs again after the install.
 async function songScore(id, retry) {
-  const response=await fetch(`/api/sessions/${id}/score`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-  const body=await response.json().catch(()=>({}));
-  if(response.status===409&&body.install) { error(""); askInstall(retry); return null; }
-  if(!response.ok) throw new Error(body.error||t("error.request",{status:response.status}));
+  let body;
+  try { body=await ask(`/api/sessions/${id}/score`,{}); } catch(failure) {
+    if(failure.status!==409||!failure.reply.install) throw failure;
+    error("");
+    askInstall(retry);
+    return null;
+  }
   if(active?.id===id && active.options?.upload) showUploadMetadata(active,body.abc,body.seconds);
   return body;
 }
@@ -3881,7 +3882,7 @@ async function prepareVocal(path,words) {
   const read=async()=>(await api(`${path}/stems`)).json();
   const wait=async(running)=>{
     let state=await read();
-    for(;running(state);state=await steady(read)) await new Promise((done)=>setTimeout(done,1000));
+    for(;running(state);state=await steady(read)) await rest(1000);
     return state;
   };
   const vocal=(state)=>(state.stems||[]).find((stem)=>!stem.derived&&/^(vocal|singing|lead)/.test(stem.name));
@@ -4066,11 +4067,9 @@ $("source-file").onchange=(e)=>{
 const isAudio=(file)=>file.type.startsWith("audio/")||/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(file.name);
 // Add an audio file to the library; the new song comes back.
 async function uploadAudio(file) {
-  const response=await fetch("/api/library/upload",{method:"POST",body:file,headers:{
+  return (await send("/api/library/upload",file,{headers:{
     "Content-Type":file.type||"application/octet-stream","X-Filename":encodeURIComponent(file.name),
-    "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}});
-  if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
-  return response.json();
+    "X-Workspace":encodeURIComponent(ownWorkspace()||"default")}})).json();
 }
 let uploadingSource=false;
 async function uploadSource(kind,file) {

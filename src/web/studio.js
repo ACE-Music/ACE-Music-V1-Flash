@@ -143,12 +143,6 @@ export function progressView(progress) {
   };
 }
 
-/** "1:05" for seconds. */
-export function clock(seconds) {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
 /**
  * Why a Studio tool cannot run, or null when one of its models can: "download" when no
  * model of that kind is installed, "engine" when no audio.cpp engine is installed, and

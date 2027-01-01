@@ -1,6 +1,6 @@
 // The words of a language model as nodes of the page. Models write Markdown; this knows what they
 // use of it. Everything stays text: nothing a model writes becomes markup or runs.
-export const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((one) => one !== null && one !== undefined)); return node; };
+import {el} from "/dom.js";
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/, HEADING = /^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/, RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/, QUOTE = /^\s{0,3}>\s?/;
 const ENTRY = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/, UNDER_HEADS = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;

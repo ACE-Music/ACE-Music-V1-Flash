@@ -6,10 +6,10 @@ import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
 import {spoken} from "/project-hear.js";
 import {Sounds} from "/project-sound.js";
+import {rest} from "/steady.js";
 
 const OPEN = 3;              // projects kept open
 const open = new Map();
-const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
 async function projectOf(id, revision) {
   let entry = open.get(id);
@@ -112,7 +112,7 @@ async function write({job, project: id, revision, short, fps, from, to}) {
 // Looks take turns, as they share a screen; a film is written beside them.
 let turn = Promise.resolve();
 function take(work) {
-  const fail = (more) => (error) => bring({job: work.job, ...more, error: error?.message || String(error)}).catch(() => {});
+  const fail = (more) => (error) => bring({job: work.job, ...more, error: error?.reply?.error || error?.message || String(error)}).catch(() => {});
   if (work.do === "export") write(work).catch(fail({export: work.project}));
   else turn = turn.then(async () => bring({job: work.job, media: {probe: "application/json", hear: "audio/wav"}[work.do] || "image/jpeg"}, await {look, still, probe, hear}[work.do](work))).catch(fail({}));
 }
@@ -123,7 +123,7 @@ for (let missed = 0; missed < 20;) {
     missed = 0;
     if (work.end) break;
     if (work.job) take(work);
-  } catch { missed++; await wait(500); }
+  } catch { missed++; await rest(500); }
 }
 // The service has gone, or has no more use for this page.
 window.close();

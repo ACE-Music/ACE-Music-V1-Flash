@@ -3,6 +3,7 @@
 // song's music video. The service does the drawing (daemon/pictures.rs).
 import {language, serverText, t} from "/i18n.js";
 import {ClipFrames} from "/clip-frames.js";
+import {size} from "/numbers.js";
 import {looksOnly, styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
 
@@ -17,14 +18,6 @@ export const sampleOf = (i, count) => `${(i % COLUMNS) / (COLUMNS - 1) * 100}% $
 /** The shapes a clip can have, by a film's ratio, and how many are made at once. */
 export const SHAPES = {"16:9": "wide", "9:16": "tall", "1:1": "square"};
 export const COUNTS = [1, 2, 4, 6, 8];
-
-/** A size as the page writes it: gigabytes from one up, whole megabytes below. */
-export function size(bytes) {
-  const text = (value, digits) => new Intl.NumberFormat(language, {minimumFractionDigits: digits, maximumFractionDigits: digits}).format(value);
-  const amount = bytes >= 1e9 ? `${text(bytes / 1e9, 1)} GB` : `${text(bytes / 1e6, 0)} MB`;
-  // Kept in one piece, the number first, within right-to-left text.
-  return language === "ar" ? `\u2066${amount}\u2069` : amount;
-}
 
 /** What the drawing part of the window shows. For clips, `maker` is the choice of a video model,
  *  which stands above everything else and has its own download (video-models.js). */

@@ -1,13 +1,13 @@
 // What one sees of Spin: the discs to start from, and the player with its ingredients in the
 // middle. Tap one to change it, or slide along it for more or less of it.
 import {t, language} from "/i18n.js";
+import {clock, minutes} from "/numbers.js";
 import {SUBJECTS} from "/spin-words.js";
 import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
 import {Swirl, lookOf} from "/spin-swirl.js";
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, className = "", text = "") => { const node = document.createElement(tag); node.className = className; if (tag === "button") node.type = "button"; node.textContent = text; return node; };
-const clock = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const within = (value) => Math.min(1, Math.max(0, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 1080px) and (min-height: 600px)");      // as in style.css
@@ -726,7 +726,7 @@ export class SpinView {
       link.href = `/api/sessions/${saved.song.id}/video`;
       link.click();
       const took = (performance.now() - from) / 1000;
-      say(t("visuals.done", {size: Math.max(1, Math.round(saved.bytes / 1e6)), time: `${Math.floor(took / 60)}:${String(Math.floor(took % 60)).padStart(2, "0")}`}));
+      say(t("visuals.done", {size: Math.max(1, Math.round(saved.bytes / 1e6)), time: minutes(Math.floor(took))}));
     } catch (error) { say(t("visuals.failed", {error: error.message})); }
   }
 

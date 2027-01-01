@@ -1,11 +1,11 @@
 // The projects of the editor: go on with one, begin another, or put a song into one of them.
+import {el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {THEMES, thumbOf} from "/visuals-themes.js";
 import {clock} from "/project-lanes.js";
 import {menuAt} from "/project-menu.js";
 import {copyProject, deleteProject, listProjects, nameProject} from "/project-save.js";
 
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter(Boolean)); return node; };
 const MORE = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>';
 const UNITS = [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]];
 

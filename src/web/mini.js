@@ -2,8 +2,8 @@
 // The music page plays the song and says what the play bar shows (desktop-mini.js); the client
 // moves the window and changes its size (mini.rs), asked by opening an address below /__desktop/.
 import {t, applyStatic} from "/i18n.js";
-import {clock} from "/player.js";
 import {CHANNEL} from "/desktop-mini.js";
+import {clock} from "/numbers.js";
 import {PET_IDS, MOMENTS, drawPet, petCard, petName, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
 
 const $ = (id) => document.getElementById(id);

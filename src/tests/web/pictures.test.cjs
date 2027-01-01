@@ -3,14 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
 const root = path.resolve(__dirname, '../../..');
-const source = fs.readFileSync(path.join(root, 'src/web/pictures.js'), 'utf8')
-  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x,language=%27en%27;"')
-  .replace(/from "\/video-models\.js"/, 'from "data:text/javascript,export class VideoModels{}"')
-  .replace(/from "\/clip-frames\.js"/, 'from "data:text/javascript,export class ClipFrames{}"')
-  .replace(/from "\/style-guide\.js"/, 'from "data:text/javascript,export const looksOnly=()=>false,styleGuide=()=>({});"');
-const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const load = page({ '/i18n.js': WORDS, '/video-models.js': 'export class VideoModels{}', '/clip-frames.js': 'export class ClipFrames{}',
+  '/style-guide.js': 'export const looksOnly=()=>false,styleGuide=()=>({});' });
+const module_ = load('pictures.js');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('the window offers the next step that is possible', async () => {
@@ -42,7 +40,7 @@ test('weights without their engine are not downloaded again', async () => {
 });
 
 test('sizes read as the hub writes them', async () => {
-  const { size } = await module_;
+  const { size } = await load('numbers.js');
   assert.equal(size(5293871164), '5.3 GB');
   assert.equal(size(48797770), '49 MB');
 });

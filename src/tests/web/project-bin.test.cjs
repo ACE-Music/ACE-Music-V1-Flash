@@ -1,17 +1,10 @@
 // The files that wait beside the timeline: what is there, what is picked, and what may go.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js')), stub = (text) => JSON.stringify(url(text));
-const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
-const files = url(read('project-files.js').replace('"/project-lines.js"', stub('export const LINES = ["srt", "lrc"];')));
-const bin = import(url(read('project-bin.js').replace('"/i18n.js"', stub('export const t = (key, {name = ""} = {}) => `${key} ${name}`.trim();')).replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit))
-  .replace('"/project-files.js"', JSON.stringify(files)).replace('"/project-keys.js"', stub('export const keysOf = 0;')).replace('"/project-lanes.js"', stub('export const clock = 0;')).replace('"/project-lines.js"', stub('export const LINES = ["srt", "lrc"];'))));
+const bin = page({'/i18n.js': 'export const language = "en", t = (key, {name = ""} = {}) => `${key} ${name}`.trim();', '/project-keys.js': 'export const keysOf = 0;'})('project-bin.js');
 const at = (name) => `/api/projects/p/media?file=${name}`, S = 48000;
 
 /** An editor without a page, that remembers what it is asked. */

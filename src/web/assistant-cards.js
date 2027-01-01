@@ -1,8 +1,8 @@
 // What the assistant did: one quiet line for each use of a tool, and below it what came of it, which
 // can be played, looked at and opened.
+import {el} from "/dom.js";
 import {hasWords, serverText, t} from "/i18n.js";
-import {clock} from "/player.js";
-import {el} from "/assistant-text.js";
+import {clock} from "/numbers.js";
 
 const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
 const PLAY = icon('<path d="M4.700 2.700 13 8l-8.300 5.300z"/>'), PAUSE = icon('<path d="M4 3h2.700v10H4zM9.300 3H12v10H9.300z"/>');

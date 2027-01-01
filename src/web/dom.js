@@ -1,0 +1,26 @@
+// What every part of the page does with its elements.
+
+/** An element with its properties and children. Children that are null, undefined or false are left out. */
+export const el = (tag, set = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), set);
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+};
+
+/** Hand a file over as a download. */
+export function give(url, name) {
+  const link = el("a", {href: url, download: name});
+  document.body.append(link); link.click(); link.remove();
+  if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Follow the pointer that was pressed until it is let go. `end` is told of a drag that was taken away, too: its event is then "pointercancel". */
+export function whileHeld({pointerId}, move, end = () => {}) {
+  const on = (event) => { if (event.pointerId === pointerId) move(event); };
+  const off = (event) => {
+    if (event.pointerId !== pointerId) return;
+    removeEventListener("pointermove", on); removeEventListener("pointerup", off); removeEventListener("pointercancel", off);
+    end(event);
+  };
+  addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
+}

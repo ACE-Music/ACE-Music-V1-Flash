@@ -1,12 +1,13 @@
 // The assistant at the side of every page: its conversations, what it is doing, what it made and
 // what it asks. The service keeps the conversations and does the work (daemon/local_ai.rs), and a
 // conversation goes on while nobody looks. Which language model is used is chosen in local-ai.js.
+import {el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-import {size} from "/pictures.js";
+import {clock, size} from "/numbers.js";
 import {asJpeg} from "/clip-frames.js";
-import {clock} from "/player.js";
-import {el, shown} from "/assistant-text.js";
+import {shown} from "/assistant-text.js";
 import {changes, step} from "/assistant-cards.js";
+import {rest} from "/steady.js";
 
 const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
 const ICONS = {
@@ -34,7 +35,6 @@ const NOTES = ["model_ready", "model_failed", "interrupted", "shortened", "cut",
 /** The service began anew with a music model before it said one of these. */
 const RESTARTED = ["model_ready", "model_failed"];
 const NOBODY = {id: "", title: "", revision: -1, state: "", messages: []};
-const rest = (time) => new Promise((done) => setTimeout(done, time));
 const recall = (store, key) => { try { return store.getItem(key) || ""; } catch { return ""; } };
 const keep = (store, key, value) => { try { if (value) store.setItem(key, value); else store.removeItem(key); } catch { /* it is forgotten with the page, then */ } };
 

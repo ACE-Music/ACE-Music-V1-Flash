@@ -2,14 +2,11 @@
 // page, or an agent. Only the clips and tracks that differ are sent. When two have changed the
 // same clip, the one in front of the page wins, and nothing else is lost.
 import {apply, diff, readProject} from "/project-edit.js";
+import {ask} from "/request.js";
 
 const WAIT = 500, LOOK = 1500, AGAIN = 4000;
-const json = async (path, body, signal) => {
-  const response = await fetch(path, body === undefined ? {signal} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}, signal});
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok && response.status !== 409) throw new Error(data.error || response.statusText);
-  return {...data, conflict: response.status === 409};
-};
+/** Two that changed the same project are told apart by the service, which is no failure. */
+const json = (path, body) => ask(path, body).catch((error) => { if (error.status !== 409) throw error; return {...error.reply, conflict: true}; });
 
 export const listProjects = async () => (await json("/api/projects")).projects;
 /** `film` is the song whose music video the project is, `stems` the song it takes apart. */

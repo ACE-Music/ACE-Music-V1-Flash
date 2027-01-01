@@ -2,7 +2,7 @@
 // that is moved and heard. Nothing chosen leaves the choice to the service.
 import {RegionPicker} from "/editor.js";
 import {t} from "/i18n.js";
-import {clock} from "/player.js";
+import {clock} from "/numbers.js";
 
 export const LONGEST = 20;   // seconds, as in acemusic/reference.py
 const PEAKS = 100;           // per second, as the picker draws them

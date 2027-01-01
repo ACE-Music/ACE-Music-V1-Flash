@@ -625,12 +625,12 @@ test('a model that needs too much memory is told with the smaller ones there are
   const begin = source.indexOf('function problem('), code = source.slice(begin, source.indexOf('// Progress and results', begin));
   const box = { textContent: '' }, gb = (n) => n * 1e9, one = (id, size, more) => ({ id, name: id.toUpperCase(), kind: 'speech', family: id, size: gb(size), reason: null, recommended: false, ...more });
   const page = vm.createContext({
-    lastInfo: { audiocpp: 'big' }, $: () => box, serverText: (text) => text, showProblem: (text) => { box.textContent = text; }, t: (key, { models }) => `${key} ${models}`,
+    lastInfo: { audiocpp: 'big' }, $: () => box, serverText: (text) => text, size: (bytes) => `${bytes / 1e9} GB`, showProblem: (text) => { box.textContent = text; }, t: (key, { models }) => `${key} ${models}`,
     api: async () => ({ json: async () => ({ models: [one('danish', 0.2), one('big', 4), one('same', 3.9, { family: 'big' }), one('song', 1, { kind: 'music', recommended: true }),
       one('broken', 1, { family: 'big', reason: 'no engine' }), one('usual', 0.5, { recommended: true }), one('q4', 1, { family: 'big' }), one('q8', 2, { family: 'big' }),
       one('large', 8, { recommended: true }), { id: 'flash', kind: 'speech', family: '', size: null }] }) }),
   });
-  vm.runInContext(code.replace('await import("/pictures.js")', '({size:(bytes)=>bytes/1e9+" GB"})') + '\nglobalThis.room = NO_ROOM;', page);
+  vm.runInContext(code + '\nglobalThis.room = NO_ROOM;', page);
   page.problem(page.room);
   await new Promise((done) => setTimeout(done, 5));
   assert.equal(box.textContent, page.room + '\nmodel.smaller.names Q8 (2 GB), Q4 (1 GB), USUAL (0.5 GB)');

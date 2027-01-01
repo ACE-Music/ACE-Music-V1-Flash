@@ -1,6 +1,8 @@
 // The timeline: a lane for each track, drawn only where it is on screen. Shapes of sounds and
 // frames of videos are painted on one canvas for each lane; the clips over it are elements, so
 // that they can be reached with the keyboard and read aloud.
+import {whileHeld} from "/dom.js";
+import {minutes} from "/numbers.js";
 import {isCompound} from "/project-compound.js";
 import {RATE, SHORTEST, beatsIn, catchOn, clipOf, edges, endOf, insert, joinRoom, lengthOf, mainOf, marksOf, move, moveKeys, moveTrack, nearestCut, onTrack, pack, setClips, setJoin, setKeys, setMarks, soundOf, sourceAt, span, together, trackOf, trim, valueAt} from "/project-edit.js";
 
@@ -15,7 +17,7 @@ export const HUES = {song: "#7c9cff", stem: "#5fd0b5", audio: "#c79bff", video: 
 const STEMS = {vocals: "#ff8fb1", drums: "#ffb35c", bass: "#6fd3ff", guitar: "#9be07a", piano: "#c79bff", other: "#5fd0b5"};
 const MAKES = {speech: "audio", sound: "audio", music: "song", picture: "image", video: "video"};
 export const hueOf = ({source}) => source.kind === "pending" ? HUES[MAKES[source.of]] : source.kind === "stem" ? STEMS[source.stem?.split("-")[0]] || HUES.stem : HUES[source.kind];
-export const clock = (samples, parts = 1) => { const seconds = Number((Math.max(0, samples) / RATE).toFixed(parts)); return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(parts).padStart(parts ? parts + 3 : 2, "0")}`; };
+export const clock = (samples, parts = 1) => minutes(samples / RATE, parts);
 
 /** The middle of a volume slider is full level, its end twice that; the line on a sound is as high as its slider is far. */
 export const toSlider = (value) => value <= 1 ? Math.sqrt(value) * 0.75 : 0.75 + (value - 1) * 0.25, fromSlider = (at) => at <= 0.75 ? (at / 0.75) ** 2 : 1 + (at - 0.75) / 0.25;
@@ -377,26 +379,22 @@ export class Lanes {
 
   /** `along` is whether the timeline moves with a hand that is held at its side. */
   drag(event, moved, done = () => {}, along = true) {
-    const {pointerId} = event, startX = event.clientX, startY = event.clientY, scrolled = this.root.scrollLeft;
-    let far = false, last = event, timer;
+    const startX = event.clientX, startY = event.clientY, scrolled = this.root.scrollLeft;
+    let far = false, last = event;
     const run = () => { this.free = last.ctrlKey || last.metaKey; if (far) moved((last.clientX - startX + this.root.scrollLeft - scrolled) / this.zoom * RATE, last); };
-    const on = (next) => { if (next.pointerId !== pointerId) return; last = next; far ||= Math.hypot(next.clientX - startX, next.clientY - startY) > 3; run(); };
-    const off = (next) => {
-      if (next.pointerId !== pointerId) return;
-      clearInterval(timer);
-      for (const [name, call] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) removeEventListener(name, call);
-      this.aim(null); this.free = false;
-      done(far && next.type === "pointerup", next);
-    };
     // Held at the side, the timeline moves along.
-    timer = setInterval(() => {
+    const timer = setInterval(() => {
       if (!far) return;
       const {left, right, top, bottom} = this.root.getBoundingClientRect(), out = !along ? 0 : last.clientX > right - 24 ? last.clientX - right + 24 : last.clientX < left + this.side + 16 ? last.clientX - left - this.side - 16 : 0;
       const up = last.clientY > bottom - 14 ? 8 : last.clientY < top + 34 && this.root.scrollTop ? -8 : 0;
       if (up && this.sorting) { this.root.scrollTop += up; run(); }
       if (out) { this.root.scrollLeft += Math.max(-30, Math.min(30, out)); run(); }
     }, 30);
-    for (const [name, call] of [["pointermove", on], ["pointerup", off], ["pointercancel", off]]) addEventListener(name, call);
+    whileHeld(event, (next) => { last = next; far ||= Math.hypot(next.clientX - startX, next.clientY - startY) > 3; run(); }, (next) => {
+      clearInterval(timer);
+      this.aim(null); this.free = false;
+      done(far && next.type === "pointerup", next);
+    });
   }
 
   scrub(event) {

@@ -1,11 +1,9 @@
 // The main track, groups, transitions, a video's own sound and the keys, as CapCut has them.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const load = (name) => import('data:text/javascript;base64,' + fs.readFileSync(path.join(web, name)).toString('base64'));
+const load = page();
 const model = load('project-edit.js'), keys = load('project-keys.js');
 const S = 48000, video = (name, sound = true) => ({kind: 'video', url: `/api/projects/a/media?file=${name}.mp4`, name, length: 10 * S, sound});
 

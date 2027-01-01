@@ -1,6 +1,6 @@
-const {test} = require('node:test'), assert = require('node:assert/strict'), {readFileSync} = require('node:fs'), {join} = require('node:path');
-const read = (name) => readFileSync(join(__dirname, '../../web', name), 'utf8'), url = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-const editAt = url(read('project-edit.js')), edit = import(editAt), comp = import(url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(editAt))));
+// Compound clips: some clips as one, and back.
+const {test} = require('node:test'), assert = require('node:assert/strict'), {page} = require('./modules.cjs');
+const load = page(), edit = load('project-edit.js'), comp = load('project-compound.js');
 const S = 48000, film = (length = 60 * S) => ({kind: 'video', url: '/api/projects/x/media?file=a.mp4', length});
 async function start() {
   const e = await edit, c = await comp, pic = {...e.newTrack('picture'), id: 'pic'}, over = {...e.newTrack('picture'), id: 'over'}, snd = {...e.newTrack('sound'), id: 'snd'}, txt = {...e.newTrack('text'), id: 'txt'};

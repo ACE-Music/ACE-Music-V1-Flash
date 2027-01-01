@@ -1,12 +1,12 @@
 // The others at work on a project: agents, each with a colour, a name and what it does. When one
 // changes a clip its pointer goes there, so a person sees who did what, and where. The pointers
 // show changes that were made; nothing here changes anything.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {clipOf} from "/project-edit.js";
 
 const COLORS = ["#ff8f3f", "#4fc3ff", "#b48bff", "#5fd68a", "#ff7eb6", "#f2c94c", "#5ee0d3", "#ff6b6b"];
 const STEP = 260, SHOWN = 8, REST = 6000;
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 const POINTER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1.5 13.5 8 8.2 9.3 5.6 14.2z"/></svg>';
 
 /** The program's own assistant has a name in the language of the page; the others call themselves what they like. */

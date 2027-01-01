@@ -3,24 +3,20 @@
 // run in the service, one task at a time for a song; what they make belongs to the song, and every
 // project with that song can use it.
 import {confirmed} from "/ask.js";
+import {el, give} from "/dom.js";
 import {serverText, t} from "/i18n.js";
+import {minutes} from "/numbers.js";
+import {ask, send} from "/request.js";
 import {steady} from "/steady.js";
 import {RATE, clipOf, endOf, onTrack, place, playedAt, setClips, sourceAt, swap} from "/project-edit.js";
 import {PianoRoll} from "/studio-roll.js";
 import {INSTRUMENTS, NotePlayer, audition, instrumentFor, voice} from "/studio-synth.js";
-import {currentLine, clock, defaultSeparator, defaultTranscriber, editedParts, encodeWav, endedSeparation, fileName, isVocal, lyricsText, modelLabel, partNotes, progressView, readiness, readinessKey, sectionSpans, snapChoices, stemNotes, trackLabel, writeMidi} from "/studio.js";
+import {currentLine, defaultSeparator, defaultTranscriber, editedParts, encodeWav, endedSeparation, fileName, isVocal, lyricsText, modelLabel, partNotes, progressView, readiness, readinessKey, sectionSpans, snapChoices, stemNotes, trackLabel, writeMidi} from "/studio.js";
 import {hueOf} from "/project-lanes.js";
 import {heardAs, madeFrom} from "/project-convert.js";
 
 const $ = (id) => document.getElementById(id);
 const BUCKETS = 2400;                          // places of the small waveform over the notes
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
-const request = async (path, body, options) => {
-  const response = await fetch(path, options || (body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})).catch(() => { throw new Error(t("error.service_gone")); });
-  const reply = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(serverText(reply.error || response.statusText)), {status: response.status});
-  return reply;
-};
 const usable = (models) => Object.entries(models || {}).filter(([, model]) => model.available);
 /** Fills a list with the models of one kind; those that cannot run are there and say why. */
 const offer = (select, models, chosen, seconds = 0) => {
@@ -33,7 +29,7 @@ export const told = (progress) => {
   const view = progressView(progress);
   if (!view) return "";
   return [view.count > 1 && view.step ? t("studio.progress_step", {index: view.index, count: view.count, name: t(`studio.step_${view.step}`)}) : "", view.percent === null ? "" : `${view.percent}%`,
-    view.left === null ? t("studio.progress_elapsed", {time: clock(view.elapsed)}) : t("studio.progress_left", {time: clock(view.left)})].filter(Boolean).join(" · ");
+    view.left === null ? t("studio.progress_elapsed", {time: minutes(view.elapsed)}) : t("studio.progress_left", {time: minutes(view.left)})].filter(Boolean).join(" · ");
 };
 export class Studio {
   constructor(editor) {
@@ -71,7 +67,7 @@ export class Studio {
     const entry = this.entry(id);
     clearTimeout(entry.timer);
     entry.asked = Date.now();
-    const ask = () => request(`/api/sessions/${id}/stems`), state = await (entry.busy ? steady(ask) : ask());
+    const read = () => ask(`/api/sessions/${id}/stems`), state = await (entry.busy ? steady(read) : read());
     if (this.closed) return null;
     entry.state = state;
     const job = state.job?.status === "running" ? state.job : null, running = state.status === "running";
@@ -149,7 +145,7 @@ export class Studio {
       const known = state.stems?.find(({name}) => name === clip.source.stem);
       if (vocal && !known?.derived) for (const kind of ["svc", "svs"]) row.append(act(t(kind === "svs" ? "studio.menu_sing" : "studio.menu_convert"), fails(() => this.openVoice(clip, kind)), {disabled: busy}));
       out.push(row);
-      if (known) out.push(el("div", {className: "project-row"}, act(t("project.studio.download"), () => editor.give(`${known.export}.${$("download-format")?.value || "flac"}`, "")), known.derived ? act(t("studio.menu_remove"), fails(() => this.forget(clip))) : null));
+      if (known) out.push(el("div", {className: "project-row"}, act(t("project.studio.download"), () => give(`${known.export}.${$("download-format")?.value || "flac"}`, "")), known.derived ? act(t("studio.menu_remove"), fails(() => this.forget(clip))) : null));
     } else {
       const reason = readiness(state.models, state.engine), select = this.model = el("select", {ariaLabel: t("studio.model")});
       if (reason) out.push(el("p", {className: "hint", textContent: t(readinessKey(reason, "sep"))}), el("div", {className: "project-row"}, act(t(reason === "download" ? "studio.get_models" : "studio.install_engine"), () => this.setup())));
@@ -167,7 +163,7 @@ export class Studio {
     }
     if (busy) {
       const progress = state.status === "running" ? state.progress : state.job.progress, view = progressView(progress), bar = el("progress", {max: 100, ...view?.percent != null && {value: view.percent}});
-      out.push(bar, el("div", {className: "project-row spread"}, el("small", {textContent: told(progress)}), act(t("studio.cancel"), (event) => { event.target.disabled = true; request(`/api/sessions/${clip.source.id}/stems/cancel`, {}).catch((error) => editor.fail(error)); })));
+      out.push(bar, el("div", {className: "project-row spread"}, el("small", {textContent: told(progress)}), act(t("studio.cancel"), (event) => { event.target.disabled = true; ask(`/api/sessions/${clip.source.id}/stems/cancel`, {}).catch((error) => editor.fail(error)); })));
     }
     part.replaceChildren(...out.filter(Boolean));
   }
@@ -176,7 +172,7 @@ export class Studio {
 
   async separate(clip, model) {
     const {id} = clip.source;
-    await request(`/api/sessions/${id}/stems`, {model});
+    await ask(`/api/sessions/${id}/stems`, {model});
     this.entry(id).busy = {kind: "sep", clip: clip.id};
     await this.refresh(id);
   }
@@ -185,7 +181,7 @@ export class Studio {
   async forget(clip) {
     const {source} = clip, {editor} = this;
     if (!await confirmed(t("studio.remove_confirm", {name: trackLabel(source.stem)}))) return;
-    await request(`/api/sessions/${source.id}/stems/${source.stem}/delete`, {});
+    await ask(`/api/sessions/${source.id}/stems/${source.stem}/delete`, {});
     if (this.detail?.name === source.stem) this.closeNotes(true);
     editor.selected = new Set(editor.project.clips.filter((one) => one.source.id === source.id && one.source.stem === source.stem).map(({id}) => id));
     editor.remove();
@@ -211,7 +207,7 @@ export class Studio {
       if (!track) entry.tracks.set(stem, track = {name: stem, song: id, parts: [], notes: null, dirty: false});
       Object.assign(track, {clip: clip.id, color: hueOf(clip), derived: entry.state.stems?.find(({name}) => name === stem)?.derived || null});
       this.detail = track; this.part_ = undefined;
-      const bpm = Number(entry.bpm ??= await request(`/api/sessions/${id}`).then((song) => song.options?.bpm || song.input?.bpm || 0, () => 0)) || 0, snaps = $("studio-snap");
+      const bpm = Number(entry.bpm ??= await ask(`/api/sessions/${id}`).then((song) => song.options?.bpm || song.input?.bpm || 0, () => 0)) || 0, snaps = $("studio-snap");
       snaps.replaceChildren(...snapChoices(bpm).map(([value, label]) => new Option(label === "off" ? t("studio.snap_off") : label, String(value))));
       snaps.selectedIndex = bpm ? 1 : 2; this.roll.step = Number(snaps.value);
       $("studio-instrument").value = instrumentFor(track.derived?.from || stem);
@@ -250,14 +246,14 @@ export class Studio {
   async show(choose = false) {
     const track = this.detail, {state} = this.entry(track.song), stem = state.stems?.find(({name}) => name === track.name), path = `/api/sessions/${track.song}/stems/${track.name}`;
     if (!track.notes && stem?.notes) {
-      const result = await request(`${path}/notes`).catch(() => null);
+      const result = await ask(`${path}/notes`).catch(() => null);
       if (result) Object.assign(track, {notes: partNotes(result), parts: result.parts || [], edited: Boolean(result.edited), midi: result.edited ? null : `${path}/notes.mid`, model: result.model, voiced: result.vocal || null, from: "model", dirty: false});
     }
     if (!track.notes && stem?.score) {
-      const result = await request(`${path}/score`).catch(() => null);
+      const result = await ask(`${path}/score`).catch(() => null);
       if (result) Object.assign(track, {abc: result.abc || null, notes: stemNotes(result).map((note) => ({...note, velocity: 100, part: 0})), from: "score"});
     }
-    if (isVocal(track) && stem?.lyrics && !track.lyrics) track.lyrics = await request(`${path}/lyrics`).catch(() => null);
+    if (isVocal(track) && stem?.lyrics && !track.lyrics) track.lyrics = await ask(`${path}/lyrics`).catch(() => null);
     if (this.detail !== track) return;
     const offered = this.transcribers(), select = $("studio-midi-model"), chosen = choose ? "" : select.value;
     select.replaceChildren(...offered.map((model) => Object.assign(new Option(model.score ? t("studio.sheetsage_score") : modelLabel(model.id, model), model.id), {disabled: !model.available})));
@@ -322,7 +318,7 @@ export class Studio {
   async saveNotes() {
     const track = this.detail;
     try {
-      const result = await request(`/api/sessions/${track.song}/stems/${track.name}/notes`, {parts: editedParts(track.notes, track.parts.length)});
+      const result = await ask(`/api/sessions/${track.song}/stems/${track.name}/notes`, {parts: editedParts(track.notes, track.parts.length)});
       Object.assign(track, {parts: result.parts || track.parts, dirty: false, edited: true, midi: null});
       this.editor.say(t("studio.notes_saved"));
       this.tools();
@@ -334,7 +330,7 @@ export class Studio {
     const track = this.detail;
     if (!await confirmed(t("studio.revert_confirm"))) return;
     try {
-      if (track.edited) await request(`/api/sessions/${track.song}/stems/${track.name}/notes`, {revert: true});
+      if (track.edited) await ask(`/api/sessions/${track.song}/stems/${track.name}/notes`, {revert: true});
       Object.assign(track, {notes: null, dirty: false});
       await this.show();
       this.editor.say(t("studio.notes_reverted"));
@@ -347,7 +343,7 @@ export class Studio {
     if (model !== "sheetsage2") { track.dirty = false; await this.job("notes", {model}); return; }
     this.editor.say(t("studio.transcribing"), true); $("studio-transcribe").disabled = true;
     try {
-      const result = await request(`/api/sessions/${track.song}/stems/${track.name}/score`, {});
+      const result = await ask(`/api/sessions/${track.song}/stems/${track.name}/score`, {});
       Object.assign(track, {abc: result.abc || null, notes: stemNotes(result).map((note) => ({...note, velocity: 100, part: 0})), parts: [], from: "score", dirty: false});
       this.editor.say(track.notes.length ? "" : t("studio.no_notes"));
       if (this.detail === track) this.draw();
@@ -358,18 +354,18 @@ export class Studio {
   async job(what, body) {
     const {song, name} = this.detail;
     try {
-      await request(`/api/sessions/${song}/stems/${name}/${what}`, body);
+      await ask(`/api/sessions/${song}/stems/${name}/${what}`, body);
       this.entry(song).busy = {kind: what === "notes" ? "midi" : "asr"};
       await this.refresh(song);
     } catch (error) { this.editor.fail(error); }
   }
 
   save(kind) {
-    const track = this.detail, {name: title} = this.clip.source, give = (data, type, ending) => this.editor.give(URL.createObjectURL(new Blob([data], {type})), fileName(title, track.name, ending));
-    if (kind === "abc") { give(track.abc, "text/vnd.abc", "abc"); return; }
+    const track = this.detail, {name: title} = this.clip.source, hand = (data, type, ending) => give(URL.createObjectURL(new Blob([data], {type})), fileName(title, track.name, ending));
+    if (kind === "abc") { hand(track.abc, "text/vnd.abc", "abc"); return; }
     // The model's own file has every part it found.
-    if (track.midi && !track.dirty && !track.edited) { this.editor.give(track.midi, fileName(title, track.name, "mid")); return; }
-    give(writeMidi(track.notes, {drumParts: new Set(track.parts.flatMap((part, i) => part.drums ? [i] : []))}), "audio/midi", "mid");
+    if (track.midi && !track.dirty && !track.edited) { give(track.midi, fileName(title, track.name, "mid")); return; }
+    hand(writeMidi(track.notes, {drumParts: new Set(track.parts.flatMap((part, i) => part.drums ? [i] : []))}), "audio/midi", "mid");
   }
 
   // ---- notes that sound ----
@@ -445,7 +441,7 @@ export class Studio {
   words() {
     const {lyrics, song} = this.detail, lines = lyrics?.lines || [], {state} = this.entry(song), reason = readiness(state.tools?.asr, state.engine);
     this.line = -1;
-    $("studio-lyrics-lines").replaceChildren(...lines.length ? lines.map((line) => el("li", {onclick: () => this.seek(line.start + 0.01)}, el("time", {textContent: clock(Math.floor(line.start))}), el("span", {textContent: line.text}))) : [el("li", {}, el("span", {className: "studio-fine", textContent: t(reason ? readinessKey(reason, "asr") : "studio.lyrics_empty")}))]);
+    $("studio-lyrics-lines").replaceChildren(...lines.length ? lines.map((line) => el("li", {onclick: () => this.seek(line.start + 0.01)}, el("time", {textContent: minutes(Math.floor(line.start))}), el("span", {textContent: line.text}))) : [el("li", {}, el("span", {className: "studio-fine", textContent: t(reason ? readinessKey(reason, "asr") : "studio.lyrics_empty")}))]);
     $("studio-lyrics-clips").disabled = !lines.length; $("studio-lyrics-use").disabled = !lines.length || !usable(state.tools?.svs).length;
     this.moved();
   }
@@ -464,18 +460,18 @@ export class Studio {
     $("studio-voice-lyrics-row").hidden = $("studio-voice-reference-lyrics-row").hidden = kind !== "svs"; $("studio-voice-pitch").value = "0";
     $("studio-voice").showModal();
     try {
-      for (const song of (await request("/api/sessions?offset=0&source=1")).sessions || []) if (song.id !== id && song.status === "complete") songs.add(new Option(song.title || song.id.slice(0, 8), song.id));
+      for (const song of (await ask("/api/sessions?offset=0&source=1")).sessions || []) if (song.id !== id && song.status === "complete") songs.add(new Option(song.title || song.id.slice(0, 8), song.id));
       // The first recent song with a vocal stem is the likely voice to copy.
       for (const option of [...songs.options].slice(1, 12)) if (await this.sings(option.value)) { songs.value = option.value; break; }
       if (kind === "svs") {
-        const song = await request(`/api/sessions/${id}`), own = song.options?.lyrics || song.song?.lyrics;
-        if (!words && !own) words = lyricsText((await request(`/api/sessions/${id}/stems/${stem}/lyrics`).catch(() => null))?.lines);
+        const song = await ask(`/api/sessions/${id}`), own = song.options?.lyrics || song.song?.lyrics;
+        if (!words && !own) words = lyricsText((await ask(`/api/sessions/${id}/stems/${stem}/lyrics`).catch(() => null))?.lines);
         $("studio-voice-lyrics").value = words || own || "";
       }
     } catch (error) { note.textContent = error.message; }
     await this.showReference();
   }
-  async sings(id) { const state = await request(`/api/sessions/${id}/stems`).catch(() => ({})); return state.status === "complete" && state.stems.some(({name}) => name === "vocals"); }
+  async sings(id) { const state = await ask(`/api/sessions/${id}/stems`).catch(() => ({})); return state.status === "complete" && state.stems.some(({name}) => name === "vocals"); }
   async showReference() {
     const song = $("studio-voice-song").value, upload = song === "upload", note = $("studio-voice-note");
     $("studio-voice-upload-row").hidden = !upload; $("studio-voice-reference-lyrics").placeholder = upload ? "" : t("studio.voice_reference_lyrics_hint");
@@ -489,10 +485,10 @@ export class Studio {
         const [file] = $("studio-voice-file").files;
         if (!file) { note.textContent = t("studio.voice_choose_file"); return; }
         note.textContent = t("studio.voice_uploading");
-        body.reference = {upload: (await request(`/api/sessions/${id}/stems/references`, null, {method: "POST", body: file})).upload, ...kind === "svs" && {lyrics: words}};
+        body.reference = {upload: (await (await send(`/api/sessions/${id}/stems/references`, file)).json()).upload, ...kind === "svs" && {lyrics: words}};
       } else body.reference = {song, track: "vocals", ...kind === "svs" && words && {lyrics: words}};
       if (kind === "svs") body.lyrics = $("studio-voice-lyrics").value;
-      await request(`/api/sessions/${id}/stems/${stem}/${kind === "svs" ? "sing" : "convert"}`, body);
+      await ask(`/api/sessions/${id}/stems/${stem}/${kind === "svs" ? "sing" : "convert"}`, body);
       $("studio-voice").close();
       this.entry(id).busy = {kind};
       await this.refresh(id);

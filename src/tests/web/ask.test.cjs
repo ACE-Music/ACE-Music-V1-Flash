@@ -2,18 +2,14 @@
 // confirm() nor prompt(); and answers of the service that are asked for again.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const { Node } = require('./markup.cjs');
+const { WEB, WORDS, page, read } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const words = 'data:text/javascript,' + encodeURIComponent('export const t=(key)=>key;');
-let loaded = 0;
 /** A module as the page at this address loads it. */
-async function load(name, search = '') {
+function load(name, search = '') {
   globalThis.location = { search };
-  return import('data:text/javascript;base64,' + Buffer.from(`${read(name).replace('"/i18n.js"', JSON.stringify(words))}\n//${loaded += 1}`).toString('base64'));
+  return page({ '/i18n.js': WORDS })(name);
 }
 
 class Element extends Node {
@@ -30,7 +26,7 @@ function client() {
 }
 
 test('no page asks with a window that the desktop client does not have', () => {
-  for (const file of fs.readdirSync(web).filter((name) => name.endsWith('.js') && !['abcjs.js', 'ask.js', 'i18n.js', 'translations.js'].includes(name)))
+  for (const file of fs.readdirSync(WEB).filter((name) => name.endsWith('.js') && !['abcjs.js', 'ask.js', 'i18n.js', 'translations.js'].includes(name)))
     assert.doesNotMatch(read(file), /(?<![\w.$])(?:window\.)?(?:confirm|prompt|alert)\(/, file);
 });
 
