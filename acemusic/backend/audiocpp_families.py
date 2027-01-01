@@ -63,6 +63,8 @@ class Family:
     # place: then the text is the lyrics, and the model needs some.
     description: str | None = None
     lyrics_as_text: bool = False
+    # What it takes for lyrics where nothing is sung. Most understand lyrics that are empty.
+    no_words: str | None = None
     # It ends a song without a length by itself, where the build has the option for that.
     natural_length: bool = False
 
@@ -79,6 +81,8 @@ class Family:
     # give no estimate of the time left.
     phased: bool = False
     words_of_notes: bool = False  # says which word each note is sung on
+    # It is asked for timed notes, because the chords are notes too in the MIDI file it writes.
+    lead_sheet: bool = False
     pitch_option: str | None = None  # the option that moves the voice by semitones
     whole_semitones: bool = False
 
@@ -87,6 +91,8 @@ FAMILIES = {
     "ace_music": Family(natural_length=True),
     "heartmula": Family(description="tags", lyrics_as_text=True),
     "yue2": Family(description="style", lyrics_as_text=True),
+    # Without lyrics it would sing its text, and it hums to section marks alone.
+    "groovamusic": Family(description="style", lyrics_as_text=True, no_words="[instrumental]"),
     "stable_audio": Family(description="prompt"),
     # A model of videos: the smallest picture, which is not asked for. Its spoken lines are made like its sounds.
     "minimax_h3": Family(always=dict(height=32, width=32, return_video=False), speech_route=False),
@@ -95,6 +101,7 @@ FAMILIES = {
     "pocket_tts": Family(voice_beside_options=True),
     "pocket_tts_small": Family(voice_beside_options=True),
     "kokoro_tts": Family(espeak=True),
+    "sheetsage2": Family(lead_sheet=True),
     "rosvot": Family(window=150.0, phased=True, words_of_notes=True),
     "soulx_singer": Family(pitch_option="pitch_shift"),
     # It stays faithful only within one context. Its own long-input path leaves sound in the

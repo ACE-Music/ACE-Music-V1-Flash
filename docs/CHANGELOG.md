@@ -18,6 +18,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **The editor keeps your last changes.** They are sent when the page is closed or reloaded, and the editor asks before you leave with changes that could not be saved. Searching for a song in the editor works again.
 - **The library:** the song you clicked last is the one that opens, no song is listed twice after the service was away, and a deleted song is no longer used as singer or style.
 - pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
+- **GroovaMusic.** audio.cpp is the version of 31 December 2026 and brings [GroovaMusic](https://huggingface.co/audio-cpp/GroovaMusic-GGUF), which makes songs of up to 400 seconds from a style and lyrics, and six families for speech and sound. The models that were there before give the same results.
 - **A song that cannot be continued no longer stops the others.** When its saved files are damaged, that song fails and the next one is made. Before, no song was made until the service was started again.
 - **Cancel also ends the installation of Python packages**, and a download of a writing model ends when the service starts again with other settings.
 - **The desktop app no longer waits for a service that has ended.** It starts a new one.

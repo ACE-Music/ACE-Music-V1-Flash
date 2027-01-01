@@ -1,11 +1,11 @@
-Checked against audio.cpp b677fc9b75177cc4cafb23a0912c0668f74039ee
+Checked against audio.cpp 4b3ff2cc39a452565c17411df8aeee820fe5b9e4
 (install.py --check-patches; a test fails when PIN moves until this line does)
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f8d2070d..5f7f8b39 100644
+index c36b4d80..250e35a5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -573,6 +573,7 @@ add_library(engine_core OBJECT
+@@ -575,6 +575,7 @@ add_library(engine_core OBJECT
      src/framework/runtime/moe_options.cpp
      src/framework/core/host_memory.cpp
      src/framework/core/load_progress.cpp
@@ -14,7 +14,7 @@ index f8d2070d..5f7f8b39 100644
      src/framework/model_spec/metadata.cpp
      src/framework/runtime/session.cpp
 diff --git a/app/server/api.md b/app/server/api.md
-index fa8b5380..d21af699 100644
+index bc4bb279..5a84c117 100644
 --- a/app/server/api.md
 +++ b/app/server/api.md
 @@ -31,6 +31,7 @@ The JSON contract is maintained alongside the handlers. Regenerate this referenc
@@ -25,7 +25,7 @@ index fa8b5380..d21af699 100644
  - [POST /v1/tasks/batch](#post-v1tasksbatch)
  - [POST /v1/tasks/unload_models](#post-v1tasksunload_models)
  - [POST /v1/tasks/unload_all_models](#post-v1tasksunload_all_models)
-@@ -1140,6 +1141,33 @@ Each frame is `data: <JSON>` followed by a blank line. See the operation descrip
+@@ -1142,6 +1143,33 @@ Each frame is `data: <JSON>` followed by a blank line. See the operation descrip
  - [TaskStreamDone](#schema-taskstreamdone)
  - [StreamError](#schema-streamerror)
  
@@ -60,10 +60,10 @@ index fa8b5380..d21af699 100644
  
  Runs multiple generic requests through a model's native offline batch path. The
 diff --git a/app/server/main.cpp b/app/server/main.cpp
-index 5cdf2aee..d4fb62b2 100644
+index bba3c208..711ee458 100644
 --- a/app/server/main.cpp
 +++ b/app/server/main.cpp
-@@ -230,6 +230,8 @@ void print_help() {
+@@ -231,6 +231,8 @@ void print_help() {
          << "  POST /v1/tasks/batch\n"
          << "  POST /v1/tasks/stream\n"
          << "       events and result in one JSON body, or as SSE with stream_format=sse\n"
@@ -114,10 +114,10 @@ index 95fd0610..f479dfd8 100644
      // (min_free_memory_mb) is active, so two concurrent lazy loads cannot both
      // pass the eviction/memory check and overshoot. Not taken when both are off:
 diff --git a/app/server/request_dispatch.h b/app/server/request_dispatch.h
-index 6fa444be..44e63bbd 100644
+index cb594e12..7b29bd9b 100644
 --- a/app/server/request_dispatch.h
 +++ b/app/server/request_dispatch.h
-@@ -5,6 +5,8 @@
+@@ -6,6 +6,8 @@
  #include "model_memory.h"
  #include "server_protocol.h"
  
@@ -126,7 +126,7 @@ index 6fa444be..44e63bbd 100644
  #include "engine/framework/debug/trace.h"
  #include "engine/framework/runtime/errors.h"
  
-@@ -47,6 +49,8 @@ struct RequestDispatcher {
+@@ -48,6 +50,8 @@ struct RequestDispatcher {
          response.content_type = "image/x-icon";
        } else if (request.method == "GET" && request.path == "/openapi.json") {
          response = openapi_response();
@@ -136,10 +136,10 @@ index 6fa444be..44e63bbd 100644
          response = state.handle_health();
        } else if (request.method == "GET" && request.path == "/v1/models") {
 diff --git a/app/server/runtime.cpp b/app/server/runtime.cpp
-index 0a10c703..120792d5 100644
+index e3774f62..3c9a96f6 100644
 --- a/app/server/runtime.cpp
 +++ b/app/server/runtime.cpp
-@@ -19,6 +19,7 @@
+@@ -20,6 +20,7 @@
  
  #include "engine/framework/core/host_memory.h"
  #include "engine/framework/core/load_progress.h"
@@ -147,17 +147,17 @@ index 0a10c703..120792d5 100644
  #include "engine/framework/debug/trace.h"
  #include "engine/framework/io/json.h"
  #include "engine/framework/model_spec/metadata.h"
-@@ -868,6 +869,8 @@ ServerState::TimedTaskResult ServerState::run_model(
-     }
-     const auto started = Clock::now();
-     model.session->prepare(engine::runtime::build_preparation_request(request));
-+    // Counted chunks of this run, for GET /v1/tasks/progress.
-+    engine::core::TaskProgressRegistry::Run progress(task_runs_, model.config.id);
-     auto result = model.offline->run(request);
-     // Mark activity at completion too: idle unload must measure from when the
-     // request finished, not when it started, or a long inference would look idle
+@@ -892,6 +893,8 @@ ServerState::TimedTaskResult ServerState::run_model(
+         const CancelRunOnDisconnect cancellation;
+         try {
+             model.session->prepare(engine::runtime::build_preparation_request(request));
++            // Counted chunks of this run, for GET /v1/tasks/progress.
++            engine::core::TaskProgressRegistry::Run progress(task_runs_, model.config.id);
+             result = model.offline->run(request);
+         } catch (...) {
+             if (!cancellation.stopped()) {
 diff --git a/app/server/runtime.h b/app/server/runtime.h
-index 8d937d91..2cd89956 100644
+index 04dc2597..dfbd41ff 100644
 --- a/app/server/runtime.h
 +++ b/app/server/runtime.h
 @@ -1,5 +1,6 @@
@@ -167,7 +167,7 @@ index 8d937d91..2cd89956 100644
  #include "busy_guard.h"
  #include "config.h"
  #include "cors.h"
-@@ -232,6 +233,8 @@ private:
+@@ -237,6 +238,8 @@ private:
      // The server config's model definitions by id, kept for WebUI loads of those ids.
      std::unordered_map<std::string, ServerModelConfig> configured_models_;
      mutable std::mutex models_mutex_;
@@ -177,10 +177,10 @@ index 8d937d91..2cd89956 100644
      // (min_free_memory_mb) is active, so two concurrent lazy loads cannot both
      // pass the eviction/memory check and overshoot. Not taken when both are off:
 diff --git a/app/server/server_protocol.cpp b/app/server/server_protocol.cpp
-index bb07dac1..5bc419df 100644
+index ca87e886..b72b95ca 100644
 --- a/app/server/server_protocol.cpp
 +++ b/app/server/server_protocol.cpp
-@@ -395,6 +395,19 @@ ModelDiscoveryJson model_discovery_json(
+@@ -398,6 +398,19 @@ ModelDiscoveryJson model_discovery_json(
            json::stringify(spec)};
  }
  
@@ -524,7 +524,7 @@ index 34659207..7f04f78f 100644
              emit_stream_events(
                  tokenizer_.decode_chunks(generated),
 diff --git a/src/models/qwen3_asr/session.cpp b/src/models/qwen3_asr/session.cpp
-index a609c8ee..8b88060f 100644
+index 262c012f..5bc1ca78 100644
 --- a/src/models/qwen3_asr/session.cpp
 +++ b/src/models/qwen3_asr/session.cpp
 @@ -1,4 +1,5 @@
@@ -533,7 +533,7 @@ index a609c8ee..8b88060f 100644
  
  #include "engine/framework/assets/bundled_assets.h"
  #include "engine/framework/audio/chunking.h"
-@@ -425,6 +426,8 @@ runtime::TaskResult Qwen3ASRSession::run(const runtime::TaskRequest & request) {
+@@ -437,6 +438,8 @@ runtime::TaskResult Qwen3ASRSession::run_offline_request(const runtime::TaskRequ
      const bool trim_overlap = trim_option && runtime::parse_bool_option(*trim_option, "trim_chunk_overlap") &&
          request_return_timestamps(request) && request_preserve_punctuation(request);
      std::vector<runtime::TaskResult> batch_results;
@@ -542,7 +542,7 @@ index a609c8ee..8b88060f 100644
      for (size_t chunk_index = 0; chunk_index < chunks.size(); ++chunk_index) {
          const auto & chunk = chunks[chunk_index];
          if (chunk_index % perf_.offline_batch_size == 0) {
-@@ -435,6 +438,10 @@ runtime::TaskResult Qwen3ASRSession::run(const runtime::TaskRequest & request) {
+@@ -447,6 +450,10 @@ runtime::TaskResult Qwen3ASRSession::run_offline_request(const runtime::TaskRequ
                  batch.push_back(make_request(item_request));
              }
              batch_results = run_batch(batch.data(), batch.size());
@@ -661,7 +661,7 @@ index 92117f4d..63c360b9 100644
      apply_rms_mix(content_audio, converted, output_sample_rate, config.rms_mix_rate);
      const int target_sr = config.output_sample_rate > 0 ? config.output_sample_rate : output_sample_rate;
 diff --git a/src/models/seed_vc/session.cpp b/src/models/seed_vc/session.cpp
-index 58d3c0ff..4ed5438b 100644
+index 1837853e..aa10d8fa 100644
 --- a/src/models/seed_vc/session.cpp
 +++ b/src/models/seed_vc/session.cpp
 @@ -1,4 +1,5 @@
@@ -688,7 +688,7 @@ index 58d3c0ff..4ed5438b 100644
          const bool is_last_chunk = processed_frames + max_source_window >= source_condition.tokens;
          const auto cat_condition = concat_conditions(
 diff --git a/src/models/sheetsage/session.cpp b/src/models/sheetsage/session.cpp
-index 75db8b51..818c9b05 100644
+index be3e82fe..bffde7d0 100644
 --- a/src/models/sheetsage/session.cpp
 +++ b/src/models/sheetsage/session.cpp
 @@ -1,4 +1,5 @@
@@ -697,7 +697,7 @@ index 75db8b51..818c9b05 100644
  #include "engine/models/sheetsage/processing.h"
  
  #include "engine/framework/assets/tensor_source.h"
-@@ -1004,6 +1005,8 @@ runtime::TaskResult SheetSage2Session::run(const runtime::TaskRequest & request)
+@@ -1008,6 +1009,8 @@ runtime::TaskResult SheetSage2Session::run(const runtime::TaskRequest & request)
      const double window_seconds =
          static_cast<double>(assets_->config.input_audio_length_samples) / static_cast<double>(assets_->config.sampling_rate);
  
@@ -706,7 +706,7 @@ index 75db8b51..818c9b05 100644
      for (const auto & window : windows) {
          const auto window_frontend_start = Clock::now();
          const auto window_audio = slice_window_audio(waveform, window.start_sample, assets_->config.input_audio_length_samples);
-@@ -1056,6 +1059,7 @@ runtime::TaskResult SheetSage2Session::run(const runtime::TaskRequest & request)
+@@ -1060,6 +1063,7 @@ runtime::TaskResult SheetSage2Session::run(const runtime::TaskRequest & request)
          engine::debug::trace_log_scalar("sheetsage2.window.index", window.index);
          engine::debug::trace_log_scalar("sheetsage2.window.prefix_tokens", static_cast<int64_t>(prefix_tokens.size()));
          engine::debug::trace_log_scalar("sheetsage2.window.tokens", static_cast<int64_t>(last_ids.size()));
@@ -715,7 +715,7 @@ index 75db8b51..818c9b05 100644
      encoder_.release_runtime_graphs();
      decoder_.release_runtime_graphs();
 diff --git a/src/models/silero_vad/runtime.cpp b/src/models/silero_vad/runtime.cpp
-index ec516d2c..f2721483 100644
+index cb7f9ee7..e307526e 100644
 --- a/src/models/silero_vad/runtime.cpp
 +++ b/src/models/silero_vad/runtime.cpp
 @@ -1,4 +1,5 @@
@@ -724,7 +724,7 @@ index ec516d2c..f2721483 100644
  
  #include "engine/framework/audio/conversion.h"
  #include "engine/framework/core/backend.h"
-@@ -393,6 +394,10 @@ std::vector<float> SileroRuntime::audio_forward(
+@@ -396,6 +397,10 @@ std::vector<float> SileroRuntime::audio_forward(
          for (int64_t b = 0; b < batch; ++b) {
              probabilities[static_cast<size_t>(b * chunks + chunk_index)] = chunk_result.probability[static_cast<size_t>(b)];
          }
@@ -736,7 +736,7 @@ index ec516d2c..f2721483 100644
      return probabilities;
  }
 diff --git a/src/models/soulx_singer/runtime.cpp b/src/models/soulx_singer/runtime.cpp
-index 48f81ab6..df3074b0 100644
+index fcc649be..e2d883f7 100644
 --- a/src/models/soulx_singer/runtime.cpp
 +++ b/src/models/soulx_singer/runtime.cpp
 @@ -1,4 +1,5 @@

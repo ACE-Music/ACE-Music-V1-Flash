@@ -30,8 +30,8 @@ class PatchesTest(unittest.TestCase):
         # that changes at the same revision therefore needs another name, or nobody gets it.
         digests = {
             "euler-constructor.patch": "30de4609a669037b",
-            "natural-duration.patch": "21c8f671d65f32aa",
-            "task-progress.patch": "989af95596775081",
+            "natural-duration.patch": "4f080213e04a8a25",
+            "task-progress.patch": "755dd9bbf78db755",
         }
         for name, digest in digests.items():
             text = (ROOT / "src/tools/audiocpp" / name).read_text(encoding="utf-8").split("\n", 1)[1]

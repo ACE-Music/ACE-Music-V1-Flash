@@ -37,7 +37,7 @@ def references(upstream):
     for line in (upstream / "docs/model_licenses.md").read_text(encoding="utf-8").splitlines():
         if not line.startswith("| `"):
             continue
-        family, original, license_name, use, _, _ = (s.strip() for s in line.split("|")[1:-1])
+        family, original, license_name, use, *_ = (s.strip() for s in line.split("|")[1:-1])
         for key in re.findall(r"`(\w+)`", family):
             qualifier = family.partition("(")[2].rstrip(")")
             prefix = f"{qualifier} — " if qualifier else ""
