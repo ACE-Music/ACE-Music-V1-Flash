@@ -329,10 +329,70 @@ class Pipeline:
             for name in (SOURCE_FILE, "variation-window.npy"):
                 (session.directory / name).unlink(missing_ok=True)
 
+    @staticmethod
+    def scratch(session: Session) -> tuple[str, str, str]:
+        """The files of one pass: the latent before it, its own latent and its audio."""
+        return tuple(str(session.directory / name) for name in ("overlap.npy", "window.npy", "decoded.npy"))
+
+    def dit_request(self, session: Session, tokens, **fields) -> dict:
+        """What every pass of the DiT asks for; ``fields`` adds what only this one needs."""
+        options = session.options
+        return dict(
+            music_tokens=tokens,
+            condition=session.state["condition"],
+            # Every window of a song uses the song's seed, as the reference implementation does.
+            seed=options["seed"],
+            out=self.scratch(session)[1],
+            sampler=options["sampler"],
+            steps=options.get("steps"),
+            cfg_scale=options.get("cfg_scale"),
+            hissyfilter=options.get("hissyfilter"),
+            **fields,
+        )
+
+    def denoise(self, session: Session, tokens, before, **fields) -> dict:
+        """One pass of the DiT that goes on from the latent ``before``. Its own latent is then in a file."""
+        ref = self.scratch(session)[0]
+        np.save(ref, before, allow_pickle=False)
+        return self.call_audio("dit", self.dit_request(session, tokens, reference=ref, **fields))
+
+    def decode(self, session: Session, **fields) -> dict:
+        """Decode the latent of the last pass. The audio is then in a file."""
+        self.workers["decoder"].wait_ready()
+        _, latent, pcm = self.scratch(session)
+        options = session.options
+        return self.call_audio(
+            "decoder",
+            dict(latent=latent, seed=options["seed"], out=pcm, hissyfilter=options.get("hissyfilter"), **fields),
+        )
+
+    def fused(self, session: Session, tokens, before, part: str, **fields):
+        """One pass of the DiT and, in the same call, ``part`` of its decoding.
+
+        Returns both replies with the audio and the latent that belong to ``part``. They travel
+        in shared memory, or in the files of the pass where there is none.
+        """
+        ref, latent, pcm = self.scratch(session)
+        reply, arrays = self._call_audio_ipc(
+            "dit",
+            self.dit_request(session, tokens, out_pcm=pcm, **fields),
+            shm_inputs=(("shm_ref", "ref", before, "reference", ref),),
+            shm_out_slots=(("shm_pcm", "pcm"), ("shm_lat", "lat")),
+            read_slots=(
+                ("pcm", part, "pcm_shape", "pcm", pcm),
+                ("latent", part, "lat_shape", "lat", latent),
+            ),
+        )
+        return reply["dit"], reply[part], arrays["pcm"], arrays["latent"]
+
+    def fuses(self) -> bool:
+        """Whether the audio worker runs the DiT and the decoder in one call."""
+        return self._audio_worker_supports("fused_audio") and not self.warmup
+
     def render_section(self, session: Session):
         """Render a replaced section in one pass between the kept audio before and after it."""
         state, work, timeline = session.state, session.directory, session.timeline
-        section, seed = state["section"], session.options["seed"]
+        section = state["section"]
         path = work / SECTION_FILE
         with np.load(path, allow_pickle=False) as saved:
             files = {name: saved[name] for name in saved.files}
@@ -341,34 +401,21 @@ class Pipeline:
         if section["before"] or section["after"] or frames:
             plan = render_plan(section, timeline.latent, after)
             begin, end = plan["begin"], plan["end"]
-            names = ("overlap.npy", "tail.npy", "window.npy", "decoded.npy")
-            ref, tail, latent, pcm = (str(work / name) for name in names)
-            np.save(ref, plan["reference"], allow_pickle=False)
+            tail = str(work / "tail.npy")
             np.save(tail, plan["tail"], allow_pickle=False)
-            dit = self.call_audio(
-                "dit",
-                dict(
-                    music_tokens=state["music_tokens"][begin:end],
-                    condition=state["condition"],
-                    seed=seed,
-                    reference=ref,
-                    redo=section["before"],
-                    tail=tail,
-                    tail_redo=section["after"],
-                    out=latent,
-                    sampler=session.options["sampler"],
-                    steps=session.options.get("steps"),
-                    cfg_scale=session.options.get("cfg_scale"),
-                    full_context=True,
-                ),
+            dit = self.denoise(
+                session,
+                state["music_tokens"][begin:end],
+                plan["reference"],
+                redo=section["before"],
+                tail=tail,
+                tail_redo=section["after"],
+                full_context=True,
             )
             session.emit("dit", start=begin, end=end, locked=start - begin, redo=section["before"], **dit)
             if session.cancelled.is_set():
                 return
-            self.workers["decoder"].wait_ready()
-            decoded = self.call_audio(
-                "decoder", dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
-            )
+            decoded = self.decode(session)
             session.emit("decoder", start=begin, end=end, **decoded)
             log.info(
                 "section {}-{}: {} frames rendered in {:.2f} s, decoded in {:.2f} s",
@@ -376,6 +423,7 @@ class Pipeline:
             )  # fmt: skip
             if session.cancelled.is_set():
                 return
+            _, latent, pcm = self.scratch(session)
             rendered = np.load(latent, allow_pickle=False)
             audio = join(section, np.load(pcm, allow_pickle=False), begin, files)
             if not np.isfinite(rendered).all() or not np.isfinite(audio).all():
@@ -398,34 +446,114 @@ class Pipeline:
 
     def render_window(self, session: Session, window):
         """Denoise and decode one window, then accept it into the timeline."""
-        if self._audio_worker_supports("fused_audio") and not self.warmup:
-            self._render_window_fused(session, window)
-            return
-        state = session.state
-        work = session.directory
-        ref = str(work / "overlap.npy")
-        latent = str(work / "window.npy")
-        pcm = str(work / "decoded.npy")
-        np.save(ref, session.timeline.reference(window), allow_pickle=False)
-        # Every window of a song uses the song's seed, as the reference implementation does.
-        seed = session.options["seed"]
+        render = self._window_fused if self.fuses() else self._window_apart
+        timeline = session.timeline
+        # The first packet is published while the rest of its window still decodes. A retake at
+        # zero can have old audio to blend even with no latent overlap.
+        first = (
+            window.start == 0
+            and window.overlap == 0
+            and window.stable_pcm_end > 0
+            and timeline.committed == 0
+            and not len(timeline.pending)
+        )
         log.debug("DiT window {}-{} ({} frames) starts", window.start, window.end, window.end - window.start)
-        dit = self.call_audio(
-            "dit",
+        rendered = render(
+            session,
+            window,
+            first,
+            session.state["music_tokens"][window.start : window.end],
+            timeline.reference(window),
+            dict(redo=window.redo, **self.variation(session, window.start, window.end)),
+        )
+        if rendered is None:
+            return
+        decoded, pcm, latent = rendered
+        # The event keeps its original name: saved songs and the page's timeline read it.
+        session.emit("decoder", start=window.start, end=window.end, **decoded)
+        log.info(
+            "decoder window {}-{}: {} samples in {:.2f} s",
+            window.start,
+            window.end,
+            decoded.get("samples", 0),
+            decoded.get("seconds", 0.0),
+        )
+        if session.cancelled.is_set():
+            return
+        with session.lock:
+            session.append(
+                *timeline.accept(
+                    window,
+                    latent,
+                    pcm,
+                    pcm_start=decoded.get("pcm_start", 0),
+                    codec_tail=decoded.get("codec_tail", CODEC_TAIL),
+                )
+            )
+
+    def _window_apart(self, session: Session, window, first: bool, tokens, before, fields):
+        """A window in calls of their own, through files. Nothing when the song was stopped."""
+        _, latent, pcm = self.scratch(session)
+        self._window_denoised(session, window, self.denoise(session, tokens, before, **fields))
+        if session.cancelled.is_set():
+            return None
+        first_seconds = 0.0
+        if first:
+            first_seconds = self.decode(session, first_piece=True)["seconds"]
+            prefix, packet = (np.load(path, allow_pickle=False) for path in (pcm, latent))
+            if not self._publish_first(session, window, prefix, packet):
+                return None
+        decoded = self.decode(session, pcm_start=self._pcm_start(session, window))
+        decoded["seconds"] += first_seconds
+        decoded["first_piece_seconds"] = first_seconds
+        return decoded, np.load(pcm), np.load(latent)
+
+    def _window_fused(self, session: Session, window, first: bool, tokens, before, fields):
+        """The same window where one worker holds both models: the latent stays on its device."""
+        if not first:
+            fields.update(fused_decode=True, pcm_start=self._pcm_start(session, window))
+            dit, decoded, pcm, latent = self.fused(session, tokens, before, "decoder", **fields)
+            decoded["first_piece_seconds"] = 0.0
+            self._window_denoised(session, window, dit)
+            return None if session.cancelled.is_set() else (decoded, pcm, latent)
+        kept = f"{session.id}:{window.start}:{window.end}:{uuid4().hex[:8]}"
+        fields.update(fused_first_piece=True, stable_pcm_end=window.stable_pcm_end, cache_latent_key=kept)
+        dit, piece, prefix, packet = self.fused(session, tokens, before, "first_piece", **fields)
+        self._window_denoised(session, window, dit)
+        if not self._publish_first(session, window, prefix, packet):
+            try:
+                self.call_audio("decoder", {"drop_cached_latent": kept})
+            except Exception:
+                pass
+            return None
+        _, latent, pcm = self.scratch(session)
+        decoded, arrays = self._call_audio_ipc(
+            "decoder",
             dict(
-                music_tokens=state["music_tokens"][window.start : window.end],
-                condition=state["condition"],
-                seed=seed,
-                reference=ref,
-                redo=window.redo,
-                out=latent,
-                sampler=session.options["sampler"],
-                steps=session.options.get("steps"),
-                cfg_scale=session.options.get("cfg_scale"),
-                **self.variation(session, window.start, window.end),
+                use_cached_latent=kept,
                 hissyfilter=session.options.get("hissyfilter"),
+                seed=session.options["seed"],
+                out=pcm,
+                out_latent=latent,
+                pcm_start=self._pcm_start(session, window),
+            ),
+            shm_out_slots=(("shm_pcm", "pcm"), ("shm_lat_out", "lat")),
+            read_slots=(
+                ("pcm", None, "pcm_shape", "pcm", pcm),
+                ("latent", None, "lat_shape", "lat", latent),
             ),
         )
+        decoded["seconds"] += piece["seconds"]
+        decoded["first_piece_seconds"] = piece["seconds"]
+        return decoded, arrays["pcm"], arrays["latent"]
+
+    @staticmethod
+    def _pcm_start(session: Session, window) -> int:
+        """The first sample of the window that has not been published."""
+        return session.timeline.committed - window.start * SAMPLES_PER_FRAME
+
+    @staticmethod
+    def _window_denoised(session: Session, window, dit: dict):
         session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
         log.info(
             "DiT window {}-{}: {} frames, {} steps in {:.2f} s ({})",
@@ -436,250 +564,30 @@ class Pipeline:
             dit.get("seconds", 0.0),
             dit.get("sampler", session.options["sampler"]),
         )
-        if session.cancelled.is_set():
-            return
-        worker = self.workers["decoder"]
-        worker.wait_ready()
-        request = dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
-        first_seconds = 0.0
-        # A retake at zero can have old audio to blend even with no latent overlap.
-        if (
-            window.start == 0
-            and window.overlap == 0
-            and window.stable_pcm_end > 0
-            and session.timeline.committed == 0
-            and not len(session.timeline.pending)
-        ):
-            # Publish the first packet and its edit data together under the session lock.
-            first = self.call_audio("decoder", dict(request, first_piece=True))
-            first_seconds = first["seconds"]
-            prefix = np.load(pcm, allow_pickle=False)
-            prefix = prefix[: window.stable_pcm_end]
-            with session.lock:
-                if session.cancelled.is_set():
-                    return
-                frames = len(prefix) // SAMPLES_PER_FRAME
-                packet_latent = np.load(latent, allow_pickle=False)[:frames].copy()
-                session.append(0, prefix)
-                session.timeline.first_packet_latent = packet_latent
-                session.timeline.committed = len(prefix)
-        request["pcm_start"] = session.timeline.committed - window.start * SAMPLES_PER_FRAME
-        decoded = self.call_audio("decoder", request)
-        decoded["seconds"] += first_seconds
-        decoded["first_piece_seconds"] = first_seconds
-        # The event keeps its original name: saved songs and the page's timeline read it.
-        session.emit("decoder", start=window.start, end=window.end, **decoded)
-        log.info(
-            "decoder window {}-{}: {} samples in {:.2f} s",
-            window.start,
-            window.end,
-            decoded.get("samples", 0),
-            decoded.get("seconds", 0.0),
-        )
-        if session.cancelled.is_set():
-            return
+
+    @staticmethod
+    def _publish_first(session: Session, window, prefix, latent) -> bool:
+        """Publish the first packet and its edit data together, unless the song was stopped."""
+        prefix = prefix[: window.stable_pcm_end]
         with session.lock:
-            session.append(
-                *session.timeline.accept(
-                    window,
-                    np.load(latent),
-                    np.load(pcm),
-                    pcm_start=decoded.get("pcm_start", 0),
-                    codec_tail=decoded.get("codec_tail", CODEC_TAIL),
-                )
-            )
-
-    def _render_window_fused(self, session: Session, window):
-        """Fused window render using shared memory and in-worker latent reuse."""
-        state = session.state
-        work = session.directory
-        ref = str(work / "overlap.npy")
-        latent = str(work / "window.npy")
-        pcm = str(work / "decoded.npy")
-        ref_array = session.timeline.reference(window)
-        seed = session.options["seed"]
-        want_first_piece = (
-            window.start == 0
-            and window.overlap == 0
-            and window.stable_pcm_end > 0
-            and session.timeline.committed == 0
-            and not len(session.timeline.pending)
-        )
-        log.debug("DiT window {}-{} ({} frames) starts", window.start, window.end, window.end - window.start)
-        base_req = dict(
-            music_tokens=state["music_tokens"][window.start : window.end],
-            condition=state["condition"],
-            seed=seed,
-            redo=window.redo,
-            out=latent,
-            out_pcm=pcm,
-            sampler=session.options["sampler"],
-            steps=session.options.get("steps"),
-            cfg_scale=session.options.get("cfg_scale"),
-            **self.variation(session, window.start, window.end),
-            hissyfilter=session.options.get("hissyfilter"),
-        )
-        shm_inputs = (("shm_ref", "ref", ref_array, "reference", ref),)
-        shm_out_slots = (("shm_pcm", "pcm"), ("shm_lat", "lat"))
-
-        if want_first_piece:
-            cache_key = f"{session.id}:{window.start}:{window.end}:{uuid4().hex[:8]}"
-            reply, arrays = self._call_audio_ipc(
-                "dit",
-                dict(
-                    base_req,
-                    fused_first_piece=True,
-                    stable_pcm_end=window.stable_pcm_end,
-                    cache_latent_key=cache_key,
-                ),
-                shm_inputs=shm_inputs,
-                shm_out_slots=shm_out_slots,
-                read_slots=(
-                    ("prefix", "first_piece", "pcm_shape", "pcm", pcm),
-                    ("packet_latent", "first_piece", "lat_shape", "lat", latent),
-                ),
-            )
-            dit = reply["dit"]
-            first = reply["first_piece"]
-            first_seconds = first["seconds"]
-            session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
-            log.info(
-                "DiT window {}-{}: {} frames, {} steps in {:.2f} s ({})",
-                window.start,
-                window.end,
-                dit.get("frames", window.end - window.start),
-                dit.get("steps", "?"),
-                dit.get("seconds", 0.0),
-                dit.get("sampler", session.options["sampler"]),
-            )
-            cancelled = False
-            with session.lock:
-                if session.cancelled.is_set():
-                    cancelled = True
-                else:
-                    prefix = arrays["prefix"][: window.stable_pcm_end]
-                    frames = len(prefix) // SAMPLES_PER_FRAME
-                    packet_latent = arrays["packet_latent"][:frames].copy()
-                    session.append(0, prefix)
-                    session.timeline.first_packet_latent = packet_latent
-                    session.timeline.committed = len(prefix)
-            if cancelled:
-                try:
-                    self.call_audio("decoder", {"drop_cached_latent": cache_key})
-                except Exception:
-                    pass
-                return
-            pcm_start = session.timeline.committed - window.start * SAMPLES_PER_FRAME
-            decoded, dec_arrays = self._call_audio_ipc(
-                "decoder",
-                dict(
-                    use_cached_latent=cache_key,
-                    hissyfilter=session.options.get("hissyfilter"),
-                    seed=seed,
-                    out=pcm,
-                    out_latent=latent,
-                    pcm_start=pcm_start,
-                ),
-                shm_out_slots=(("shm_pcm", "pcm"), ("shm_lat_out", "lat")),
-                read_slots=(
-                    ("pcm", None, "pcm_shape", "pcm", pcm),
-                    ("latent", None, "lat_shape", "lat", latent),
-                ),
-            )
-            decoded["seconds"] += first_seconds
-            decoded["first_piece_seconds"] = first_seconds
-            window_latent = dec_arrays["latent"]
-            decoded_pcm = dec_arrays["pcm"]
-        else:
-            pcm_start = session.timeline.committed - window.start * SAMPLES_PER_FRAME
-            reply, arrays = self._call_audio_ipc(
-                "dit",
-                dict(base_req, fused_decode=True, pcm_start=pcm_start),
-                shm_inputs=shm_inputs,
-                shm_out_slots=shm_out_slots,
-                read_slots=(
-                    ("pcm", "decoder", "pcm_shape", "pcm", pcm),
-                    ("latent", "decoder", "lat_shape", "lat", latent),
-                ),
-            )
-            dit = reply["dit"]
-            decoded = reply["decoder"]
-            decoded["first_piece_seconds"] = 0.0
-            session.emit("dit", start=window.start, end=window.end, locked=window.locked, redo=window.redo, **dit)
-            log.info(
-                "DiT window {}-{}: {} frames, {} steps in {:.2f} s ({})",
-                window.start,
-                window.end,
-                dit.get("frames", window.end - window.start),
-                dit.get("steps", "?"),
-                dit.get("seconds", 0.0),
-                dit.get("sampler", session.options["sampler"]),
-            )
             if session.cancelled.is_set():
-                return
-            window_latent = arrays["latent"]
-            decoded_pcm = arrays["pcm"]
-
-        # The event keeps its original name: saved songs and the page's timeline read it.
-        session.emit("decoder", start=window.start, end=window.end, **decoded)
-        log.info(
-            "decoder window {}-{}: {} samples in {:.2f} s",
-            window.start,
-            window.end,
-            decoded.get("samples", 0),
-            decoded.get("seconds", 0.0),
-        )
-        if session.cancelled.is_set():
-            return
-        with session.lock:
-            session.append(
-                *session.timeline.accept(
-                    window,
-                    window_latent,
-                    decoded_pcm,
-                    pcm_start=decoded.get("pcm_start", 0),
-                    codec_tail=decoded.get("codec_tail", CODEC_TAIL),
-                )
-            )
+                return False
+            session.append(0, prefix)
+            session.timeline.first_packet_latent = latent[: len(prefix) // SAMPLES_PER_FRAME].copy()
+            session.timeline.committed = len(prefix)
+        return True
 
     def render_whole(self, session: Session, collect_condition=None):
         """Non-streaming: one DiT pass over every frame of the song, then one decode."""
         if collect_condition is not None:
             collect_condition()
-        state, work, seed = session.state, session.directory, session.options["seed"]
-        ref, latent, pcm = (str(work / name) for name in ("overlap.npy", "window.npy", "decoded.npy"))
-        empty_ref = np.empty((0, session.timeline.latent_dim), np.float32)
-        frames = len(state["music_tokens"])
+        tokens = session.state["music_tokens"]
+        _, latent, pcm = self.scratch(session)
+        empty = np.empty((0, session.timeline.latent_dim), np.float32)
+        frames = len(tokens)
         clip = reference.audible(self.clips(session))
-        log.info("whole-song DiT pass over {} frames starts", frames)
-        if self._audio_worker_supports("fused_audio") and not self.warmup and clip is None:
-            reply, arrays = self._call_audio_ipc(
-                "dit",
-                dict(
-                    music_tokens=state["music_tokens"],
-                    condition=state["condition"],
-                    seed=seed,
-                    redo=0,
-                    out=latent,
-                    out_pcm=pcm,
-                    sampler=session.options["sampler"],
-                    steps=session.options.get("steps"),
-                    cfg_scale=session.options.get("cfg_scale"),
-                    hissyfilter=session.options.get("hissyfilter"),
-                    full_context=True,
-                    **self.variation(session, 0, frames),
-                    fused_decode=True,
-                    pcm_start=0,
-                ),
-                shm_inputs=(("shm_ref", "ref", empty_ref, "reference", ref),),
-                shm_out_slots=(("shm_pcm", "pcm"), ("shm_lat", "lat")),
-                read_slots=(
-                    ("pcm", "decoder", "pcm_shape", "pcm", pcm),
-                    ("latent", "decoder", "lat_shape", "lat", latent),
-                ),
-            )
-            dit = reply["dit"]
-            decoded = reply["decoder"]
+
+        def denoised(dit):
             session.emit("dit", start=0, end=frames, locked=0, redo=0, **dit)
             log.info(
                 "whole-song DiT: {} frames, {} steps in {:.2f} s",
@@ -687,64 +595,34 @@ class Pipeline:
                 dit.get("steps", "?"),
                 dit.get("seconds", 0.0),
             )
-            if session.cancelled.is_set():
+            return not session.cancelled.is_set()
+
+        log.info("whole-song DiT pass over {} frames starts", frames)
+        if clip is None and self.fuses():
+            fields = dict(redo=0, full_context=True, **self.variation(session, 0, frames))
+            dit, decoded, audio, rendered = self.fused(
+                session, tokens, empty, "decoder", fused_decode=True, pcm_start=0, **fields
+            )
+            if not denoised(dit):
                 return
-            session.emit("decoder", start=0, end=frames, **decoded)
-            log.info("whole-song decode: {} samples in {:.2f} s", decoded.get("samples", 0), decoded.get("seconds", 0.0))
-            if session.cancelled.is_set():
+        else:
+            before = clip["latent"] if clip else empty
+            fields = dict(redo=0, full_context=True, **self.variation(session, 0, frames, before))
+            dit = self.denoise(session, (clip["tokens"] if clip else []) + tokens, before, **fields)
+            if clip:
+                # Only the song itself is decoded and kept.
+                np.save(latent, np.load(latent, allow_pickle=False)[len(before) :], allow_pickle=False)
+                dit["frames"] = frames
+            if not denoised(dit):
                 return
-            with session.lock:
-                audio = arrays["pcm"]
-                session.timeline.latent = arrays["latent"].astype(np.float32, copy=False)
-                session.timeline.validate_latent()
-                session.append(0, audio)
-                session.timeline.committed = len(audio)
-                self.drop_variation(session)
-            return
-        before = clip["latent"] if clip else empty_ref
-        np.save(ref, before, allow_pickle=False)
-        dit = self.call_audio(
-            "dit",
-            dict(
-                music_tokens=(clip["tokens"] if clip else []) + state["music_tokens"],
-                condition=state["condition"],
-                seed=seed,
-                reference=ref,
-                redo=0,
-                out=latent,
-                sampler=session.options["sampler"],
-                steps=session.options.get("steps"),
-                cfg_scale=session.options.get("cfg_scale"),
-                hissyfilter=session.options.get("hissyfilter"),
-                full_context=True,
-                **self.variation(session, 0, frames, before),
-            ),
-        )
-        if clip:
-            # Only the song itself is decoded and kept.
-            np.save(latent, np.load(latent, allow_pickle=False)[len(before) :], allow_pickle=False)
-            dit["frames"] = frames
-        session.emit("dit", start=0, end=frames, locked=0, redo=0, **dit)
-        log.info(
-            "whole-song DiT: {} frames, {} steps in {:.2f} s",
-            dit.get("frames", frames),
-            dit.get("steps", "?"),
-            dit.get("seconds", 0.0),
-        )
-        if session.cancelled.is_set():
-            return
-        worker = self.workers["decoder"]
-        worker.wait_ready()
-        decoded = self.call_audio(
-            "decoder", dict(latent=latent, seed=seed, out=pcm, hissyfilter=session.options.get("hissyfilter"))
-        )
+            decoded = self.decode(session)
+            audio, rendered = np.load(pcm), np.load(latent)
         session.emit("decoder", start=0, end=frames, **decoded)
         log.info("whole-song decode: {} samples in {:.2f} s", decoded.get("samples", 0), decoded.get("seconds", 0.0))
         if session.cancelled.is_set():
             return
         with session.lock:
-            audio = np.load(pcm)
-            session.timeline.latent = np.load(latent).astype(np.float32, copy=False)
+            session.timeline.latent = rendered.astype(np.float32, copy=False)
             session.timeline.validate_latent()
             session.append(0, audio)
             session.timeline.committed = len(audio)
