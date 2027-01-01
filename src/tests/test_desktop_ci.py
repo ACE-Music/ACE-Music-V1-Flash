@@ -89,6 +89,11 @@ class DesktopCI(unittest.TestCase):
         self.assertEqual(pull_request("src/desktop/launcher/strings.js"), {"linux": {"check-desktop"}})
         self.assertEqual(pull_request("src/tests/web/launch.test.cjs"), {"linux": {"check-desktop"}})
 
+    def test_what_was_recorded_of_the_models_is_compared(self):
+        for path in ("src/tests/reference/requests.json", "src/tests/test_launch_reference.py"):
+            with self.subTest(path=path):
+                self.assertEqual(pull_request(path)["linux"], {"check-cli"})
+
     def test_embedded_inputs_check_both_native_consumers(self):
         for path in (
             "src/web/app.js",
