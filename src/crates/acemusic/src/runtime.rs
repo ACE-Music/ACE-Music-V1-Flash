@@ -2,7 +2,7 @@
 //!
 //! Setup never starts models. Environments are keyed by the bundled source revision:
 //! an upgrade cannot replace packages underneath a running inference process.
-use crate::mirrors;
+use crate::{fetch::Cancelled, mirrors};
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use fs2::FileExt;
@@ -11,7 +11,10 @@ use std::{
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{atomic::AtomicBool, mpsc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
@@ -586,7 +589,16 @@ impl Profile {
             .is_ok_and(|out| out.status.success())
     }
 
-    pub fn prepare(self, mut progress: impl FnMut(&str)) -> Result<PathBuf> {
+    pub fn prepare(self, progress: impl FnMut(&str)) -> Result<PathBuf> {
+        self.prepare_until(&AtomicBool::new(false), progress)
+    }
+
+    /// As `prepare`, until `cancel` is set. What arrived is kept for the next time.
+    pub fn prepare_until(
+        self,
+        cancel: &AtomicBool,
+        mut progress: impl FnMut(&str),
+    ) -> Result<PathBuf> {
         if let Some(python) = self.python() {
             if self.has_packages(&python) {
                 return Ok(python);
@@ -600,7 +612,7 @@ impl Profile {
             }
         }
         progress(&format!("Preparing the {} environment…", self.name()));
-        ensure_profile(self, progress)
+        ensure_profile(self, cancel, progress)
     }
 
     pub fn command(self) -> Command {
@@ -874,9 +886,28 @@ impl std::fmt::Display for CommandFailed {
 
 impl std::error::Error for CommandFailed {}
 
+/// What a program writes, line by line to its end. A line need not be UTF-8: on Windows paths and
+/// messages can come in the code page of the system. Stopping there would close the pipe, and
+/// programs end when they cannot write.
+pub fn lines(output: impl std::io::Read) -> impl Iterator<Item = String> {
+    BufReader::new(output)
+        .split(b'\n')
+        .map_while(std::io::Result::ok)
+        .map(|line| String::from_utf8_lossy(&line).trim_end_matches('\r').into())
+}
+
 /// Stream both pipes while the child runs, so dependency downloads cannot deadlock
 /// behind a full stderr buffer and the desktop can show the same output as the CLI.
 pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()> {
+    run_until(command, &AtomicBool::new(false), progress)
+}
+
+/// As `run`, and the program is ended when `cancel` is set.
+pub fn run_until(
+    command: &mut Command,
+    cancel: &AtomicBool,
+    progress: &mut impl FnMut(&str),
+) -> Result<()> {
     quiet_console(command);
     let mut child = command
         .stdin(Stdio::null())
@@ -893,19 +924,24 @@ pub fn run(command: &mut Command, progress: &mut impl FnMut(&str)) -> Result<()>
     for reader in readers {
         let sender = sender.clone();
         thread::spawn(move || {
-            for line in BufReader::new(reader).lines() {
-                match line {
-                    Ok(line) => {
-                        let _ = sender.send(line);
-                    }
-                    Err(_) => break,
-                }
+            for line in lines(reader) {
+                let _ = sender.send(line);
             }
         });
     }
     drop(sender);
     let mut output = std::collections::VecDeque::new();
-    for line in receiver {
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Cancelled.into());
+        }
+        let line = match receiver.recv_timeout(Duration::from_millis(100)) {
+            Ok(line) => line,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         progress(&line);
         if output.len() == KEPT_LINES {
             output.pop_front();
@@ -1159,6 +1195,7 @@ fn did_not_arrive(error: &anyhow::Error) -> bool {
 /// change one. Afterwards it is what was published: a later version compares it with its own.
 fn from_best_source(
     lock: &Path,
+    cancel: &AtomicBool,
     progress: &mut impl FnMut(&str),
     mut uv: impl FnMut(usize) -> Command,
 ) -> Result<()> {
@@ -1177,7 +1214,7 @@ fn from_best_source(
             text = text.replace(official, mirror);
         }
         fs::write(lock, text)?;
-        let result = run(&mut uv(turn), progress);
+        let result = run_until(&mut uv(turn), cancel, progress);
         turn += 1;
         match result {
             Err(error) if turn < turns && did_not_arrive(&error) => {
@@ -1221,6 +1258,14 @@ const ROCM_PYTHON: &str = "3.14";
 const MANUAL_ROCM: &str = "Installing the ROCm environment failed. Run setup again to retry, or \
      prepare the environment by hand as the AMD GPU section of docs/INSTALL.md shows and point \
      ACEMUSIC_PYTHON at its interpreter; the program then uses it and skips setup";
+
+/// The same failure with that hint, unless somebody stopped the installation.
+fn with_rocm_help(result: Result<()>) -> Result<()> {
+    result.map_err(|error| match error.is::<Cancelled>() {
+        true => error,
+        false => error.context(MANUAL_ROCM),
+    })
+}
 
 /// Whether setup prepares the ROCm environment instead of the locked CUDA one.
 fn rocm_setup(os: &str, vendor: Option<&str>) -> bool {
@@ -1335,7 +1380,7 @@ fn refuse_musa(name: Option<&str>) -> Result<()> {
 
 /// Explicit base setup stays independent of all downloaded model directories.
 pub fn ensure(progress: impl FnMut(&str)) -> Result<PathBuf> {
-    ensure_profile(Profile::Flash, progress)
+    ensure_profile(Profile::Flash, &AtomicBool::new(false), progress)
 }
 
 /// Only successful installs are reusable. A failed or interrupted setup is retried.
@@ -1352,7 +1397,11 @@ fn publish(directory: &Path, revision: &Path) -> Result<()> {
     Ok(())
 }
 
-fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<PathBuf> {
+fn ensure_profile(
+    profile: Profile,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(&str),
+) -> Result<PathBuf> {
     let root = root();
     let base = profile.base(&root);
     let platform = extras(env::consts::OS, env::consts::ARCH)?;
@@ -1509,19 +1558,19 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         .env("UV_PYTHON_INSTALL_DIR", root.join("python"))
         .env("UV_PYTHON_DOWNLOADS", "automatic");
         python_mirror(&mut venv, 0);
-        run(&mut venv, &mut progress)?;
+        run_until(&mut venv, cancel, &mut progress)?;
         let mut vllm = Command::new(&uv);
         isolate(&mut vllm);
         configure_uv_cache(&mut vllm, &root);
         vllm.args(["pip", "install", "--python"])
             .arg(interpreter(&venv_path))
             .args([ROCM_VLLM, "--extra-index-url", ROCM_VLLM_INDEX]);
-        run(&mut vllm, &mut progress).context(MANUAL_ROCM)?;
+        with_rocm_help(run_until(&mut vllm, cancel, &mut progress))?;
     }
     progress(&format!(
         "Preparing Python {python_version} and the inference dependencies…"
     ));
-    let synced = from_best_source(&project.join("uv.lock"), &mut progress, |turn| {
+    let synced = from_best_source(&project.join("uv.lock"), cancel, &mut progress, |turn| {
         let mut sync = Command::new(&uv);
         isolate(&mut sync);
         managed_python(&mut sync);
@@ -1567,7 +1616,7 @@ fn ensure_profile(profile: Profile, mut progress: impl FnMut(&str)) -> Result<Pa
         sync
     });
     if rocm {
-        synced.context(MANUAL_ROCM)?;
+        with_rocm_help(synced)?;
     } else {
         synced?;
     }
@@ -1591,11 +1640,17 @@ fn singing_marker(root: &Path) -> PathBuf {
     root.join("extras").join(SINGING)
 }
 
+/// Written once every environment there is has the package. The other marker alone says only that
+/// it was wanted: the download may have failed.
+fn singing_done(root: &Path) -> PathBuf {
+    root.join("extras").join("singing-installed")
+}
+
 /// Prepare singing synthesis when its model is installed rather than for everyone: add
 /// pypinyin to each managed environment that is already installed, and mark the runtime so
 /// that environments set up later include it. An explicitly chosen interpreter
 /// (`ACEMUSIC_PYTHON`, a checkout) is left to its owner.
-pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
+pub fn add_singing(cancel: &AtomicBool, mut progress: impl FnMut(&str)) -> Result<()> {
     let root = root();
     fs::create_dir_all(singing_marker(&root).parent().unwrap())?;
     fs::write(singing_marker(&root), SINGING_PACKAGE)?;
@@ -1630,15 +1685,16 @@ pub fn add_singing(mut progress: impl FnMut(&str)) -> Result<()> {
             .arg(&python)
             .arg(SINGING_PACKAGE);
         package_mirror(&mut install);
-        run(&mut install, &mut progress)?;
+        run_until(&mut install, cancel, &mut progress)?;
         done.push(python);
     }
+    fs::write(singing_done(&root), SINGING_PACKAGE)?;
     Ok(())
 }
 
 /// Whether singing synthesis was prepared, so the service need not check again.
 pub fn singing_ready() -> bool {
-    singing_marker(&root()).is_file()
+    singing_done(&root()).is_file()
 }
 
 fn has_module(python: &Path, name: &str) -> bool {
@@ -1720,6 +1776,34 @@ fn validate_python(python: &Path, directory: &Path, extras: &[&str]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_end_the_log() {
+        let mut said = Vec::new();
+        let mut shell = Command::new("sh");
+        shell.args(["-c", r"printf 'first\n\377 second\r\nthird'"]);
+        run(&mut shell, &mut |line| said.push(line.to_owned())).unwrap();
+        assert_eq!(said, ["first", "\u{fffd} second", "third"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_installation_ends_when_it_is_cancelled() {
+        let cancel = AtomicBool::new(false);
+        let since = std::time::Instant::now();
+        let mut shell = Command::new("sh");
+        shell.args(["-c", "echo begun; exec sleep 30"]);
+        let error = run_until(&mut shell, &cancel, &mut |line| {
+            assert_eq!(line, "begun");
+            cancel.store(true, Ordering::Relaxed);
+        })
+        .unwrap_err();
+        assert!(error.is::<Cancelled>(), "{error:#}");
+        assert!(since.elapsed() < Duration::from_secs(10));
+        // What somebody stopped is not explained as an installation that failed.
+        assert!(with_rocm_help(Err(error)).unwrap_err().is::<Cancelled>());
+    }
 
     #[test]
     fn only_the_version_of_ace_music_may_differ() {

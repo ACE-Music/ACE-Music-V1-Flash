@@ -373,7 +373,7 @@ fn work(app: &App, lane: Lane, model: &Model, root: &Path, cancel: &AtomicBool) 
         Way::Flash => {
             let flash = Flash::wanted(root, None, None)?;
             fetch::download(&flash.hub, &flash.files, root, cancel, &mut follow)?;
-            runtime::Profile::Flash.prepare(&mut log)?;
+            runtime::Profile::Flash.prepare_until(cancel, &mut log)?;
         }
         Way::Parts(parts, _) => parts.setup(root, None, cancel, &mut follow, &mut log)?,
         Way::Cover => {
@@ -413,7 +413,7 @@ fn work(app: &App, lane: Lane, model: &Model, root: &Path, cancel: &AtomicBool) 
                 one.install(None, cancel, &mut follow)?;
             }
             if model.kind == "singing" {
-                runtime::add_singing(&mut log)?;
+                runtime::add_singing(cancel, &mut log)?;
             }
             // Who downloads a model wants to use it; a music model is changed on its own.
             if model.kind != "music" {

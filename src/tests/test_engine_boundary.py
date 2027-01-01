@@ -194,6 +194,40 @@ with protocol_output() as output:
             self.assertEqual(resumed.pcm.read_bytes(), b"\0" * 16)
             self.assertEqual(resumed.checkpoint.name, "compute-" + "c" * 32 + ".npz")
 
+    def test_a_song_that_cannot_be_read_fails_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            facts, made = [], []
+            executor = Executor(SimpleNamespace(out=Path(directory), fixed_window=False), facts.append)
+            executor.info["readiness"] = "ready"
+
+            def run(session):
+                made.append(session.id)
+                session.status = "complete"
+
+            executor.pipeline = SimpleNamespace(run=run)
+            options = validate_options({"caption": "Test"})
+            jobs = [{"id": name * 32, "attempt": "c" * 32, "options": options} for name in "ab"]
+            jobs[0]["checkpoint"] = "compute-damaged.npz"
+            (executor.root / jobs[0]["id"]).mkdir(parents=True)
+            (executor.root / jobs[0]["id"] / "compute-damaged.npz").write_bytes(b"half of a file")
+
+            def outcomes():
+                return [(fact["job"][0], fact["outcome"]) for fact in facts if fact["kind"] == "finished"]
+
+            # Alone, and beside a song that can be made.
+            self.assertEqual(executor.handle("start", {"jobs": jobs[:1]}), {"accepted": True})
+            self.assertEqual(outcomes(), [("a", "failed")])
+            self.assertEqual([fact["kind"] for fact in facts], ["progress", "finished", "idle"])
+            self.assertEqual(facts[0]["data"]["event"], "error")
+            self.assertTrue(facts[0]["data"]["message"])
+            facts.clear()
+            executor.handle("start", {"jobs": jobs})
+            executor.thread.join(10)
+            self.assertEqual(made, ["b" * 32])
+            self.assertEqual(outcomes(), [("a", "failed"), ("b", "complete")])
+            self.assertEqual([fact["kind"] for fact in facts].count("idle"), 1)
+            self.assertEqual(facts[-1]["kind"], "idle")
+
     def test_legacy_checkpoint_uses_original_restore_validation(self):
         from acemusic.session import Session
 

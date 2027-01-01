@@ -4,7 +4,7 @@
 //! and one release of llama.cpp (`src/tools/llamacpp/write_catalog.py` writes it). Weights go
 //! into `llama.cpp/` in the models folder, the engine into a private folder of this program.
 //! The service starts and stops it (`daemon/writer.rs`).
-use crate::engine_archive::{Archive, fetch_archive, try_start};
+use crate::engine_archive::{Archive, START, fetch_archive, try_start};
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -430,7 +430,7 @@ fn install_engine(
             "The writing engine's archive holds no {EXECUTABLE}"
         );
         // Before gigabytes of weights are fetched for it.
-        try_start(ENGINE, &folder.join(EXECUTABLE))?;
+        try_start(ENGINE, &folder.join(EXECUTABLE), START, cancel)?;
         let target = root.join(tag);
         if target.exists() {
             // Left without its program, or it would have been used.

@@ -12,6 +12,12 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Online language models.** A model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics and descriptions and run the assistant, with your own API key. Choose a provider from the list, or enter an address with the protocol of OpenAI, Anthropic or Google. An online model is used only when you choose it. See [Online language models](APP.md#online-language-models). The program it needs, pi, can be installed in Setup or later in Settings.
 - The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
 - pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
+- **A song that cannot be continued no longer stops the others.** When its saved files are damaged, that song fails and the next one is made. Before, no song was made until the service was started again.
+- **Cancel also ends the installation of Python packages**, and a download of a writing model ends when the service starts again with other settings.
+- **The desktop app no longer waits for a service that has ended.** It starts a new one.
+- Singing synthesis is prepared again when its first preparation failed, for example without a network.
+- An engine that hangs when it is tried after the download is reported after two minutes. Messages that are not in UTF-8 no longer cut off the log of an installation or of the writing model.
+- On Windows with an AMD card, a smaller precision is really used when the models did not start with the one chosen by hand. On Windows, drawing a picture also ends when the service is closed from outside.
 - **ACE-Step 1.5 and YuE2 write songs much faster on NVIDIA cards.** Their language models now run in vLLM, as Flash's does. In detail:
   - **Speed:** on an H100 the 4B model of ACE-Step 1.5 writes about 250 tokens a second instead of 18. A YuE2 song of four minutes takes about 30 seconds instead of 65, and the first one after the start about 60.
   - **Memory:** the weights use 16, 8 or 4 bits, whichever suits the card; `--bits` chooses by hand. YuE2 and ACE-Step 1.5 with a Turbo DiT ran with 8 GB, XL SFT with 16 GB. On cards that cannot hold both models at once, the language model and the audio models take turns.
