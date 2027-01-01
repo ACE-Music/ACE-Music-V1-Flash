@@ -28,6 +28,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 - [音乐视频](#music-videos)
 - [曲库](#the-library)
 - [设置](#settings)
+- [助手](#the-assistant)
 - [AI 助手](#ai-assistants)
 - [桌宠](#the-desktop-pet)
 - [停止 ACE Music](#stop-ace-music)
@@ -867,23 +868,15 @@ OpenAI、Anthropic、Google、DeepSeek 等 Provider 的语言模型也能替你�
 
 保存会重启服务并重新加载模型。正在生成歌曲时，无法保存设置。
 
-<a id="ai-assistants"></a>
-
-## AI 助手
-
-ChatGPT、Claude、Cursor 和 Gemini CLI 可以替你使用 ACE Music：在它们自己的窗口里说一声，就能在这台电脑上写歌、画封面、做音乐视频。
-
-1. 打开 **设置** › **AI 助手**，这台电脑上找到的助手会列在这里。第一次使用时，写歌表单上方也会提示一次。
-2. 点 **连接**。它只把 ACE Music 的 [skill](../skills/acemusic/guide.md) 放进助手的 skill 文件夹，不改助手的任何设置。
-3. 新开一个对话，直接说，例如“用 ACE Music 写一首关于冬天回家的民谣，再给它做一个音乐视频”。
-
-在 Claude 应用里，请在 **Code** 中使用，那里的 Claude 才能运行这台电脑上的程序。助手运行命令前可能会先问你。**断开** 会把 skill 拿掉。如果你的助手支持的是 MCP，页面上有可以直接填写的启动命令。
-
 <a id="the-assistant"></a>
 
-### 助手
+## 助手
 
-ACE Music 自带一个助手。点页面顶部或[剪辑](#the-editor)里的 **助手**，直接说要做什么：
+说出想要什么，ACE Music 的助手就去做：写歌、翻唱、画封面、做音乐视频、剪辑你的项目、安装模型。
+
+<p align="center"><img src="../../../images/assistant.jpg" width="760" alt="曲库旁边的助手：已经打开一首歌，并写好了要求"></p>
+
+点页面顶部或[剪辑](#the-editor)里的 **助手**，写下要求，例如：
 
 - “写一首关于夏天海边的歌，轻快一点。”
 - “把这首歌改成爵士版，用男声唱。”
@@ -906,7 +899,7 @@ ACE Music 自带一个助手。点页面顶部或[剪辑](#the-editor)里的 **�
 
 <a id="skills-for-the-assistant"></a>
 
-#### 助手的 Skill
+### 助手的 Skill
 
 Skill 教助手一种做事的方法，比如你自己的歌词风格，或者一个视频系列的制作步骤。它是一个文件夹，里面有一个以名称和说明开头的 `SKILL.md`，格式见 [Agent Skills](https://agentskills.io/specification)：
 
@@ -924,6 +917,18 @@ Write short lines with pictures of the city at night…
 ACE Music 会在设置旁边的 `skills` 文件夹里保存一份副本；添加同名的 Skill 会替换原来的。点 Skill 旁边的垃圾桶可以删除副本。Skill 里的脚本不会运行。Skill 就是给助手的指令，请只添加你信任的；下载和扣费之前，助手仍然会先问你。
 
 其他程序里的一些模型只能写文字，不能使用工具，列表里会标明。小模型会出错，做完请看一下结果。
+
+<a id="ai-assistants"></a>
+
+## AI 助手
+
+ChatGPT、Claude、Cursor 和 Gemini CLI 可以替你使用 ACE Music：在它们自己的窗口里说一声，就能在这台电脑上写歌、画封面、做音乐视频。ACE Music 也有[自己的助手](#the-assistant)。
+
+1. 打开 **设置** › **AI 助手**，这台电脑上找到的助手会列在这里。第一次使用时，写歌表单上方也会提示一次。
+2. 点 **连接**。它只把 ACE Music 的 [skill](../skills/acemusic/guide.md) 放进助手的 skill 文件夹，不改助手的任何设置。
+3. 新开一个对话，直接说，例如“用 ACE Music 写一首关于冬天回家的民谣，再给它做一个音乐视频”。
+
+在 Claude 应用里，请在 **Code** 中使用，那里的 Claude 才能运行这台电脑上的程序。助手运行命令前可能会先问你。**断开** 会把 skill 拿掉。如果你的助手支持的是 MCP，页面上有可以直接填写的启动命令。
 
 <a id="with-the-ace-music-api-or-the-online-mcp"></a>
 

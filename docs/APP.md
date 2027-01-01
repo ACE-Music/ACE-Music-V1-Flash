@@ -26,6 +26,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [Music videos](#music-videos)
 - [The library](#the-library)
 - [Settings](#settings)
+- [The assistant](#the-assistant)
 - [AI assistants](#ai-assistants)
 - [The desktop pet](#the-desktop-pet)
 - [Stop ACE Music](#stop-ace-music)
@@ -788,19 +789,13 @@ In the desktop app, **Models** also opens Setup, to add, change or repair models
 
 Saving restarts the service, which loads the models again. It is refused while a song is being generated.
 
-## AI assistants
+## The assistant
 
-ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write songs, draw covers and make music videos on this computer when you ask them in their own window.
+Say what you want, and the assistant of ACE Music does it: it writes songs, makes covers, artwork and music videos, edits your projects and installs models.
 
-1. Open **Settings** › **AI assistants**. The ones found on this computer are listed. The first time, a line above the song form offers it too.
-2. Press **Connect**. This puts the ACE Music [skill](../skills/acemusic/SKILL.md) into the assistant's skills folder and changes none of its settings.
-3. Start a new conversation and ask, for example, *Use ACE Music to write a folk song about going home in winter, then make a music video for it*.
+<p align="center"><img src="images/assistant.jpg" width="760" alt="The assistant beside the library, with a song open and a wish written down"></p>
 
-In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
-
-### The assistant
-
-ACE Music has an assistant of its own. Press **Assistant** at the top of the page, or in the [editor](#the-editor), and say what you want:
+Press **Assistant** at the top of the page, or in the [editor](#the-editor), and write for example:
 
 - *Write a song about summer at the sea, something light.*
 - *Turn this song into a jazz version, sung by a man.*
@@ -821,7 +816,7 @@ It does the work with the models you have. Every step is shown, and a finished s
 
 It never deletes a song, a project or a model, and it cannot open files on your computer, except what you attach and the skills you add, or run other programs. What it changes in a project can be undone like your own changes.
 
-#### Skills for the assistant
+### Skills for the assistant
 
 A skill teaches the assistant a way of working, such as your own style of lyrics or the steps of a series of videos. It is a folder with a file `SKILL.md` that begins with a name and a description, in the format of [Agent Skills](https://agentskills.io/specification):
 
@@ -839,6 +834,16 @@ Press **+** › **Add a skill** and choose the folder. A folder that holds sever
 ACE Music keeps a copy in the folder `skills` beside its settings, and adding a skill with the same name replaces it. The bin beside a skill removes the copy. Scripts in a skill are not run. A skill is an instruction to the assistant, so add only those you trust; it still asks before downloads and before anything is charged.
 
 Some models of other programs can write but not use tools; the list says so. Small models make mistakes, so look at what they did.
+
+## AI assistants
+
+ChatGPT, Claude, Cursor and Gemini CLI can use ACE Music for you: they write songs, draw covers and make music videos on this computer when you ask them in their own window. ACE Music also has an [assistant of its own](#the-assistant).
+
+1. Open **Settings** › **AI assistants**. The ones found on this computer are listed. The first time, a line above the song form offers it too.
+2. Press **Connect**. This puts the ACE Music [skill](../skills/acemusic/SKILL.md) into the assistant's skills folder and changes none of its settings.
+3. Start a new conversation and ask, for example, *Use ACE Music to write a folk song about going home in winter, then make a music video for it*.
+
+In the Claude app this works in **Code**, where Claude can run programs on your computer. An assistant may ask before it runs a command. **Disconnect** takes the skill out again. For an assistant that supports MCP instead, the page shows the command to enter.
 
 ### With the ACE Music API or the online MCP
 
