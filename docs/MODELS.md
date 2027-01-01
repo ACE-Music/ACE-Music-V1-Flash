@@ -21,6 +21,7 @@ For a [cover](COVER.md), choose **ACE-Step 1.5** to work directly from a recordi
 | Task | Model and install ID | What to enter |
 | --- | --- | --- |
 | Music | Flash GGUF · `flash-q4`, `flash-q8`, `flash-f16` | Describe the song and add lyrics for vocals. Leave length blank on the recommended build for a full song. Q4 has the smallest download. |
+| Music | GroovaMusic · Q8_0 GGUF | Enter a style and lyrics, up to 400 seconds. [License](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt) |
 | Text to speech | Kokoro 82M · Q8_0 GGUF | For English narration, try `af_heart` at speed 1. The model is 181 MiB and offers 54 voices. |
 | Text to speech | Supertonic 3 · `supertonic` | Enter the exact words to read. Choose a voice and speed. The default recipe uses the CPU. |
 | Sound effects | MOSS-SoundEffect v2 · `moss-sfx` | Try “Rain on a train window, distant thunder”. Exclude voices with the negative prompt and set the length in seconds. |

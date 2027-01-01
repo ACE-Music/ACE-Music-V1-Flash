@@ -27,6 +27,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
 - **The desktop app asks before it deletes.** Removing an API key, deleting a saved prompt or discarding note edits happened at once, without a question. On a Mac, creating or renaming a workspace or a playlist did nothing.
 - **The editor keeps your last changes.** They are sent when the page is closed or reloaded, and the editor asks before you leave with changes that could not be saved. Searching for a song in the editor works again.
+- **Video** and **Editor** open every new song. Before, some said "This song has no sound yet." or came too short ([#379](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/379)).
 - **The library:** the song you clicked last is the one that opens, no song is listed twice after the service was away, and a deleted song is no longer used as singer or style.
 - pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
 - **A song that cannot be continued no longer stops the others.** When its saved files are damaged, that song fails and the next one is made. Before, no song was made until the service was started again.
