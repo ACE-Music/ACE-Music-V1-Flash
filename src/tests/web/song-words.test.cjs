@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const models = require('./models.cjs');
 
 const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const words = read('spin-words.js') + read('spin-mix.js');
@@ -172,7 +173,7 @@ test('a speech model that was loaded before the page has no help for songs', () 
   const app = read('app.js'), told = [];
   const slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const page = vm.createContext({
-    SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
+    ...models, SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
     lastInfo: { model: 'audiocpp', audio_kind: 'tts', readiness: 'ready' },
   });
   vm.runInContext(slice('const loraKey=', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);
@@ -222,8 +223,8 @@ test('a song from the simple form is made of what was chosen when it was asked f
   $('reference-speed').value = '100'; $('reference-exact').checked = true;
   let tempo = 0;
   const page = vm.createContext({
-    $, console, modelReady: true, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
-    flashModel: () => true, onlineModel: () => false, scoreTempo: () => 100, coverTempo: () => tempo, coverPace: (bpm, own) => bpm / own, store() {},
+    ...models, $, console, modelReady: true, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
+    scoreTempo: () => 100, coverTempo: () => tempo, coverPace: (bpm, own) => bpm / own, store() {},
     clipOptions: async () => { order.push('clips'); return clips; },
     startSong: (options, preview, simple) => sent.push([{ ...options }, preview, simple]),
     songWords: { simple: true, quiet: false, idea: () => idea, async song(words) { order.push(['words', words]); page.songWords.simple = false; page.reference = { direct: true, id: 'other' }; return { caption: 'Folk.', lyrics: 'L' }; } },

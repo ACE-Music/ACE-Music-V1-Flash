@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const models = require('./models.cjs');
 
 const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8');
 
@@ -99,8 +100,8 @@ test('with a model on this computer the missing key is not the only way on', asy
   const source = slice('const madeHere=', 'async function chooseModel') + slice('async function showStart(', '$("generation-model").onclick');
   async function start(info, found) {
     const boxes = {}, $ = (id) => (boxes[id] ??= { dataset: {}, close() {} });
-    const context = vm.createContext({ $, found, lastInfo: info, DESKTOP_CLIENT: true, t: (key) => key, chooseModel: () => 'local',
-      onlineModel: (one) => one?.model === 'acemusic-api', openProviders: async () => 'closed',
+    const context = vm.createContext({ ...models, $, found, lastInfo: info, DESKTOP_CLIENT: true, t: (key) => key, chooseModel: () => 'local',
+      openProviders: async () => 'closed',
       api: async () => ({ json: async () => found }),
       installedChoices: (all) => [...all.local, { model: 'acemusic-api' }] });
     vm.runInContext(`let needsKey = false, localSongs = false, startState = "";\n${source}\nthis.key = enterSongKey; this.show = showStart; this.needs = () => needsKey;`, context);

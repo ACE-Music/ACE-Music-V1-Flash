@@ -5,6 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { setImmediate: nextTurn } = require('node:timers/promises');
+const models = require('./models.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 function section(start, end) {
@@ -29,7 +30,7 @@ function element() {
 
 function page(api) {
   const elements = new Map();
-  const ctx = vm.createContext({ mini: null,
+  const ctx = vm.createContext({ mini: null, ...models,
     knownLength() {},
     api, epoch: 1, active: { id: 'A', status: 'paused' }, modelReady: true,
     autoplay: false, reference: null, versions: new Map(),
@@ -447,7 +448,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
     return elements.get(id);
   };
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
-  const ctx = vm.createContext({ mini: null,
+  const ctx = vm.createContext({ mini: null, ...models,
     $, songWords: null, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
     sourceClips: { voice: {} }, store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
@@ -565,7 +566,7 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
 
 test('input export explains unsupported versions and resets on the next selection', () => {
   const buttons = { 'reuse-inputs': element(), 'export-inputs': element() };
-  const ctx = vm.createContext({ $: id => buttons[id], t: key => key });
+  const ctx = vm.createContext({ ...models, $: id => buttons[id], t: key => key });
   vm.runInContext(section('function planOnly(', 'function modelScore(') +
     section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
   const select = section('  $("reuse-inputs").disabled=!version;', '  if(planOnly(version)) $("reuse-inputs")');
@@ -594,7 +595,7 @@ test('input export explains unsupported versions and resets on the next selectio
 });
 
 test('portable generation inputs round-trip without local paths or automatic generation', () => {
-  const ctx = vm.createContext({t: key => key});
+  const ctx = vm.createContext({...models, t: key => key});
   vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
   const source = {caption:'Folk',lyrics:'[Verse] Hello',abc:false,music:true,streaming:false,
     seed:123,duration:280,max_duration:600,bpm:96,sampler:'ab3',steps:15,redo:16,
@@ -619,7 +620,7 @@ test('portable generation inputs round-trip without local paths or automatic gen
 });
 
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
-  const ctx = vm.createContext({t: key => key});
+  const ctx = vm.createContext({...models, t: key => key});
   vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
   const lora = {name:'Folk', sha256:'ab'.repeat(32), scale:0.75};
   const options = {caption:'Folk', lyrics:'', abc:false, music:true, streaming:true, seed:9,
@@ -656,6 +657,7 @@ test('a file dropped on the page is imported like one chosen with the button', a
   const applied = [];
   const notices = [];
   const ctx = vm.createContext({
+    ...models,
     $(id) {
       if (!elements.has(id)) elements.set(id, { reset() {} });
       return elements.get(id);
@@ -1096,7 +1098,7 @@ test('the speed slider says the tempo of the score and the new one', () => {
   const fields = new Map(), $ = id => { if (!fields.has(id)) fields.set(id, { value: '100' }); return fields.get(id); };
   const elements = { bpm: { value: '' }, caption: { value: 'Deep house' } }, listeners = [];
   Object.assign($('form'), { elements, addEventListener: (kind, run) => listeners.push(run) });
-  const ctx = vm.createContext({ mini: null, $, songWords: { simple: false }, flashModel: () => true, shownField: (name, simple) => simple ? '' : elements[name].value, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
+  const ctx = vm.createContext({ mini: null, $, songWords: { simple: false }, ...models, lastInfo: {}, shownField: (name, simple) => simple ? '' : elements[name].value, reference: { abc: 'X:1\nQ:1/8=240\nK:C\n' } });
   vm.runInContext(section('/** Quarter notes per minute', '// Uploads have no generated plan') +
     section('function showSpeed()', '// The song that is covered'), ctx);
   const text = () => $('reference-speed-text').textContent, type = () => listeners.forEach(run => run());
@@ -1118,7 +1120,7 @@ test('the speed slider says the tempo of the score and the new one', () => {
   ctx.songWords.simple = true;
   $('idea').value = 'at 100 bpm';
   assert.equal(ctx.coverTempo(), 100);
-  ctx.flashModel = () => false;
+  ctx.lastInfo = { model: 'yue2' };
   assert.equal(ctx.coverTempo(), 0);
   ctx.reference = { abc: 'X:1\nK:C\n' };
   ctx.showSpeed();

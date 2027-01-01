@@ -12,7 +12,7 @@ test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
 const words = path.join(folder, 'spin-words.mjs');
 fs.copyFileSync(path.join(web, 'spin-words.js'), words);
 fs.writeFileSync(path.join(folder, 'i18n.mjs'), 'export const t = (key) => key; export const language = "en"; export const serverText = (text) => text;');
-for (const name of ['spin', 'spin-mix', 'spin-swirl']) fs.writeFileSync(path.join(folder, `${name}.mjs`), fs.readFileSync(path.join(web, `${name}.js`), 'utf8')
+for (const name of ['spin', 'spin-mix', 'spin-swirl', 'song-options']) fs.writeFileSync(path.join(folder, `${name}.mjs`), fs.readFileSync(path.join(web, `${name}.js`), 'utf8')
   .replace(/"\/([\w-]+)\.js"/g, '"./$1.mjs"'));
 const load = (name) => import(pathToFileURL(path.join(folder, name)).href);
 

@@ -5,15 +5,16 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { Node, parse } = require('./markup.cjs');
+const models = require('./models.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
-const optionTable = import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../../web/song-options.js')).toString('base64'));
 const settings = source.slice(source.indexOf('const LAUNCH_SWITCHES='), source.indexOf('function runtimeFacts()'));
 
 function context() {
   const fields = new Map();
   return vm.createContext({
+    ...models,
     document: {
       querySelector: () => ({ value: 'manual' }),
       querySelectorAll: () => [],
@@ -263,7 +264,7 @@ test('models that did not start say why and what is done about it', () => {
 async function form() {
   const root = parse(html.slice(html.indexOf('<form id="form"'), html.indexOf('</form>') + 7)), entries = new Map();
   const page = vm.createContext({
-    ...await optionTable, console, entries,
+    ...models, console, entries,
     $: (id) => { const node = root.querySelectorAll('[id]').find((one) => one.id === id); if (!node) root.append(Object.assign(new Node('div', { id }))); return node || root.children.at(-1); },
     document: {
       querySelectorAll: (selector) => root.querySelectorAll(selector),
@@ -287,11 +288,10 @@ async function form() {
 }
 
 test('every option of a model has its row in the settings, and every row a model', async () => {
-  const { modelOptions } = await optionTable;
+  const { modelOptions } = models;
   const rows = [...html.matchAll(/data-has="(\w+)"/g)].map((match) => match[1]);
   assert.equal(new Set(rows).size, rows.length);
-  const models = ['flash', 'ace-step-1.5', 'ace-step-1.0', 'yue2', 'acemusic-api', 'audiocpp'];
-  const known = new Set(models.flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
+  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
   assert.deepEqual([...known].sort(), rows.sort());
   // A model the page does not know yet is offered nothing rather than the choices of another.
   assert.deepEqual(modelOptions({ model: 'next' }), {});
@@ -299,8 +299,39 @@ test('every option of a model has its row in the settings, and every row a model
   assert.deepEqual(modelOptions(), modelOptions({ model: 'flash' }));
 });
 
+test('every music model has an entry in the table, and one of a newer program is not taken for another', () => {
+  const { MODELS, modelName, modelOf, modelOptions, kindOf } = models, t = (key) => key;
+  const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../reference/requests.json'), 'utf8'));
+  const known = Object.entries(recorded).filter(([, one]) => one.info);
+  assert.deepEqual(new Set(known.map(([name]) => name.split(' ')[0])), new Set(Object.keys(MODELS)));
+  for (const [id, entry] of Object.entries(MODELS)) {
+    assert.equal(modelOf({ model: id }), entry);
+    for (const part of ['name', 'installed', 'cover', 'setup']) assert.equal(typeof entry[part], 'function', `${id} ${part}`);
+    // Its part of the settings is there, with the command that installs it, and so is what the form calls its options.
+    for (const at of [entry.panel, entry.install?.line].filter(Boolean)) assert.ok(html.includes(`id="${at}"`), at);
+    for (const key of entry.apart || []) assert.ok(html.includes(`name="${key}"`), key);
+    // Only Flash can go on with a part of a song, and only it has settings for the hardware.
+    assert.deepEqual([Boolean(entry.whole), Boolean(entry.recipe)], [id !== 'flash', id !== 'flash'], id);
+  }
+  for (const [name, { info }] of known) {
+    const { label, title, full, short, path: way } = modelName(info, t);
+    assert.ok(label && title.startsWith(label) && full.startsWith(title) && title.startsWith(short) && way, name);
+  }
+  // What a cover lasts is what music.rs allows for the same score.
+  const lengths = (model, ...seconds) => seconds.map((one) => modelOf({ model }).cover({}).length(one));
+  assert.deepEqual(lengths('flash', 42.374, 700), [42.37, 700]);
+  assert.deepEqual(lengths('yue2', 0.2, 42.37, 700), [1, 43, 360]);
+  assert.deepEqual(lengths('acemusic-api', 12, 42.37, 700), [30, 43, 360]);
+  // Flash goes without a name. A name that is not known is nobody's, also where it is a word of JavaScript.
+  for (const info of [undefined, null, {}, { model: '' }]) assert.equal(modelOf(info), MODELS.flash);
+  for (const model of ['next', 'constructor', ['flash']]) {
+    assert.deepEqual([modelName({ model }, t), modelOptions({ model }), kindOf({ model }, {})], [null, {}, 'music']);
+    assert.ok(!modelOf({ model }).inputs && !modelOf({ model }).remix);
+  }
+});
+
 test('what the program of a model cannot do is not offered', async () => {
-  const { modelOptions } = await optionTable;
+  const { modelOptions } = models;
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'mlx' }), true);
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'pytorch' }), false);
   assert.equal('hissyfilter' in modelOptions({ model: 'flash' }), false);
@@ -359,13 +390,14 @@ test('each model shows its own options, with its own limits', async () => {
 test('ACE-Step 1.5 playback starts at the end of the first packet without a Flash decoder event', async () => {
   const player = fs.readFileSync(path.resolve(__dirname, '../../web/player.js'), 'utf8');
   const { startsPlayback } = await import('data:text/javascript;base64,' + Buffer.from(player).toString('base64'));
-  assert.equal(startsPlayback({}, false, false, 'ace-step-1.5'), false);
-  assert.equal(startsPlayback({}, false, true, 'ace-step-1.5'), true);
-  assert.equal(startsPlayback({}, false, true, 'acemusic-api'), true);
+  const starts = (event, decoded, last, model) => startsPlayback(event, decoded, last, models.modelOf({ model }).packets);
+  assert.equal(starts({}, false, false, 'ace-step-1.5'), false);
+  assert.equal(starts({}, false, true, 'ace-step-1.5'), true);
+  assert.equal(starts({}, false, true, 'acemusic-api'), true);
   for (const model of ['flash', undefined]) {
-    assert.equal(startsPlayback({}, false, true, model), false);
-    assert.equal(startsPlayback({}, true, true, model), true);
-    assert.equal(startsPlayback({retained:true}, false, false, model), true);
+    assert.equal(starts({}, false, true, model), false);
+    assert.equal(starts({}, true, true, model), true);
+    assert.equal(starts({retained:true}, false, false, model), true);
   }
 });
 
@@ -438,7 +470,7 @@ test('quick switching shows installed recipes and waits for explicit confirmatio
   assert.equal(page.installedChoices(found,{model_source:'cli'}).length,0);
   const choices = page.installedChoices(found,launch);
   assert.deepEqual(Array.from(choices,c=>c.model),['flash','yue2','ace-step-1.5','ace-step-1.5']);
-  assert.equal(page.switchLabel(choices[3]),'ACE-Step 1.5 · Turbo · 0.6B LM · ScragVAE');
+  assert.equal(page.generationModel(choices[3]).full,'ACE-Step 1.5 · Turbo · 0.6B LM · ScragVAE');
   const dialog = page.$('switch-dialog');
   dialog.showModal = () => { opened=true; };
   dialog.close = () => { opened=false; };
@@ -467,9 +499,6 @@ test('YuE2 uses the same segmented radio controls as Flash and sends the backend
 });
 
 test('audio.cpp respects the pin, saved build, compiled families and CLI ownership', () => {
-  const page = context();
-  const controls = source.slice(source.indexOf('function installedChoices('), source.indexOf('function switchLabel('));
-  vm.runInContext(controls, page);
   const found = {
     flash:true, step15:[],
     audiocpp:{
@@ -478,7 +507,7 @@ test('audio.cpp respects the pin, saved build, compiled families and CLI ownersh
       supported:{stable:['pop','voice'], other:['rain']},
     },
   };
-  const choices = launch => Array.from(page.installedChoices(found,launch), c=>c.audiocpp||c.model);
+  const choices = launch => models.installedChoices(found,launch).map(c=>c.audiocpp||c.model);
   assert.deepEqual(choices({}), ['flash','pop','voice']);
   assert.deepEqual(choices({saved:{audiocpp_version:'other'}}), ['flash','rain']);
   assert.deepEqual(choices({model_source:'cli'}), []);

@@ -9,6 +9,7 @@
 // itself after an hour unless that is changed.
 // Going on never stops the music: the song that is on plays until the next one can be heard.
 import {t, language, serverText} from "/i18n.js";
+import {modelOf} from "/song-options.js";
 import {changes, emptyMix, readMix, recipe, same, useOf} from "/spin-mix.js";
 
 const SETTLED = ["complete", "stopped", "failed"];
@@ -388,7 +389,7 @@ export class Spin {
         song.cursor = event.seq;
         if (event.event === "metadata" && event.metadata?.bpm) song.bpm = Number(event.metadata.bpm);
         if (event.event === "decoder") song.decoded = true;
-        if (event.event === "audio" && (song.decoded || song.version.options?.model === "acemusic-api")) song.first = true;
+        if (event.event === "audio" && (song.decoded || modelOf(song.version.options).packets)) song.first = true;
       }
       more = events.length >= 256 && !song.first;
     }
