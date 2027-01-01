@@ -2,7 +2,7 @@
 //!
 //! Setup never starts models. Environments are keyed by the bundled source revision:
 //! an upgrade cannot replace packages underneath a running inference process.
-use crate::{fetch::Cancelled, mirrors};
+use crate::{fetch::Cancelled, mirrors, music};
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use fs2::FileExt;
@@ -476,7 +476,7 @@ impl Profile {
         self
     }
 
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Mlx => "mlx",
             Self::Flash => "flash",
@@ -639,45 +639,10 @@ pub struct Launch {
     pub executor: Profile,
 }
 
-/// Explicit native selections override a remembered audio.cpp recipe.
-pub fn uses_audiocpp(options: &serde_json::Value, saved: &serde_json::Value) -> bool {
-    options["audiocpp"].is_string()
-        || (saved["model"] == "audiocpp"
-            && [
-                "model",
-                "commands",
-                "step-lm",
-                "step-dit",
-                "step-vae",
-                "backend",
-                "lm-backend",
-            ]
-            .iter()
-            .all(|name| options[*name].is_null()))
-}
-
-/// The ACE Music API makes the songs: asked for, or saved and not overridden.
-pub fn uses_api(options: &serde_json::Value, saved: &serde_json::Value) -> bool {
-    use crate::addons::API_MODEL;
-    options["model"] == API_MODEL
-        || (saved["model"] == API_MODEL
-            && [
-                "model",
-                "audiocpp",
-                "commands",
-                "step-lm",
-                "step-dit",
-                "step-vae",
-                "backend",
-                "lm-backend",
-            ]
-            .iter()
-            .all(|name| options[*name].is_null()))
-}
-
 impl Launch {
     pub fn resolve(options: &serde_json::Value, saved: &serde_json::Value) -> Self {
-        if uses_api(options, saved) {
+        let model = music::asked(options, saved);
+        if model.online() {
             // It loads nothing, so any environment will do; where there is none, the light
             // one without PyTorch is prepared, also on a computer without a GPU.
             let executor = if Profile::Flash.python().is_some() {
@@ -687,30 +652,7 @@ impl Launch {
             };
             return Self { executor };
         }
-        if uses_audiocpp(options, saved) {
-            return Self {
-                executor: Profile::AudioCpp,
-            };
-        }
-        let flash = options["commands"].is_string();
-        let step = options["step-lm"].is_string()
-            || options["step-dit"].is_string()
-            || options["step-vae"].is_string();
-        let model = options["model"].as_str().unwrap_or_else(|| {
-            if step {
-                crate::addons::STEP_MODEL
-            } else if flash {
-                "flash"
-            } else {
-                saved["model"].as_str().unwrap_or("flash")
-            }
-        });
-        let profile = match model {
-            crate::addons::STEP_MODEL => Profile::Step15,
-            "yue2" => Profile::Yue2,
-            crate::addons::STEP10_MODEL => Profile::Step10,
-            _ => Profile::Flash,
-        };
+        let profile = model.profile;
         let force_torch = options["backend"].as_str().is_some_and(|v| v != "mlx")
             || options["audio-device"].is_string()
             || (profile != Profile::Flash
@@ -2233,14 +2175,14 @@ mod tests {
     fn the_api_is_chosen_unless_a_local_model_is_asked_for() {
         use serde_json::json;
         let api = json!({"model": "acemusic-api"});
-        assert!(uses_api(&api, &json!({})));
-        assert!(uses_api(&json!({}), &api));
+        assert!(music::asked(&api, &json!({})).online());
+        assert!(music::asked(&json!({}), &api).online());
         for option in [
             json!({"model": "flash"}),
             json!({"audiocpp": "flash-q4"}),
             json!({"backend": "mlx"}),
         ] {
-            assert!(!uses_api(&option, &api), "{option}");
+            assert!(!music::asked(&option, &api).online(), "{option}");
         }
         // It never brings the accelerator packages of another model with it.
         let executor = Launch::resolve(&api, &json!({})).executor;

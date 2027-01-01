@@ -9,7 +9,9 @@ use acemusic::{
     addons::{self, Addons, Step15},
     audio_catalog, audio_install, audio_models,
     hardware::{self, Hardware},
-    language, llama, plan,
+    language, llama,
+    music::{self, Music, Source},
+    plan,
     runtime::Profile,
 };
 use anyhow::Result;
@@ -121,6 +123,18 @@ impl Model {
         }
     }
 
+    /// A music model, with what its entry says to people.
+    fn of(music: &Music, id: impl Into<String>, name: impl Into<String>, way: Way) -> Self {
+        let card = &music.card;
+        Self {
+            about: card.about.into(),
+            license: card.license.into(),
+            commercial: card.commercial.into(),
+            page: card.page.into(),
+            ..Self::new(id, name, "music", way)
+        }
+    }
+
     /// The licence, with what matters most of it.
     pub fn terms(&self) -> String {
         let named = self.license.to_lowercase().contains("non-commercial");
@@ -208,17 +222,13 @@ fn playing(app: &App) -> Option<String> {
 
 /// The music model of a launch, by its id in this list.
 pub(super) fn loaded(launch: &Value) -> String {
-    let text = |name: &str, usual: &str| launch[name].as_str().unwrap_or(usual).to_owned();
-    match launch["model"].as_str() {
-        Some(addons::API_MODEL) => text("api_model", addons::API_VERSIONS[0]),
-        Some("audiocpp") => text("audiocpp", ""),
-        Some(addons::STEP_MODEL) => step_id(
-            &text("step_lm", addons::DEFAULT_LM),
-            &text("step_dit", addons::DEFAULT_DIT),
-            &text("step_vae", addons::DEFAULT_VAE),
-        ),
-        Some(model) => model.to_owned(),
-        None => "flash".into(),
+    let model = music::of(launch);
+    let chosen: Vec<&str> = model.choices.iter().map(|one| one.of(launch)).collect();
+    match (model.source, chosen.as_slice()) {
+        // Each of their models has its own place in the list.
+        (Source::Online | Source::AudioCpp, [name, ..]) => name.to_string(),
+        (_, [lm, dit, vae]) => step_id(lm, dit, vae),
+        _ => model.id.into(),
     }
 }
 
@@ -249,18 +259,17 @@ pub(super) fn no_packages(hardware: &Hardware, profile: Profile) -> Option<Strin
 
 fn music(app: &App, root: &Path) -> Result<Vec<Model>> {
     let found = switch::installed(app)?;
+    let flash = &music::FLASH;
     let mut list = vec![Model {
-        about: "The default for a wide range of genres, detailed prompts and experimental sounds. It plays while it is made.".into(),
         installed: found["flash"] == true,
         recommended: true,
         bytes: None,
         license: FLASH_TERMS.into(),
         commercial: audio_catalog::commercial("ace_music").into(),
-        page: "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash".into(),
         packages: Profile::Flash.python().is_none(),
         reason: no_packages(hardware::known(), Profile::Flash).filter(|_| found["flash"] != true),
         note: caution(hardware::known()),
-        ..Model::new("flash", "ACE Music V1 Flash", "music", Way::Flash)
+        ..Model::of(flash, flash.id, flash.name, Way::Flash)
     }];
 
     let mut steps: Vec<(String, String, String)> = STEPS
@@ -274,80 +283,49 @@ fn music(app: &App, root: &Path) -> Result<Vec<Model>> {
     }
     for (lm, dit, vae) in steps {
         let step = Step15::new(&lm, &[&dit])?.with_vae(&vae)?;
-        let parts = Addons {
-            step: Some(step),
-            ..Default::default()
-        };
-        let launch =
-            json!({"model": addons::STEP_MODEL, "step_lm": lm, "step_dit": dit, "step_vae": vae});
         let pace = if dit.ends_with("turbo") {
             "Turbo takes 8 steps."
         } else {
             "SFT takes 50 steps."
         };
+        let model = part(
+            root,
+            &music::STEP15,
+            step_id(&lm, &dit, &vae),
+            &step_name(&lm, &dit, &vae),
+            step.launch(),
+        )?;
         list.push(Model {
-            about: format!(
-                "For covers from a recording and new arrangements, and for songs. {pace}"
-            ),
+            about: format!("{} {pace}", model.about),
             installed: here.contains(&(lm.clone(), dit.clone(), vae.clone())),
             recommended: (lm.as_str(), dit.as_str()) == STEPS[0],
-            license: "MIT".into(),
-            commercial: "yes".into(),
-            page: "https://huggingface.co/ACE-Music/Ace-Step1.5".into(),
-            ..part(
-                root,
-                parts,
-                Profile::Step15,
-                step_id(&lm, &dit, &vae),
-                &step_name(&lm, &dit, &vae),
-                launch,
-            )
+            ..model
         });
     }
-    let step10 = Addons {
-        step10: true,
-        ..Default::default()
-    };
-    list.push(Model {
-        about: "Makes songs directly from tags and lyrics, without a music language model.".into(),
-        installed: found["step10"] == true,
-        license: "Apache-2.0".into(),
-        commercial: "yes".into(),
-        page: "https://huggingface.co/ACE-Music/ACE-Step-v1-3.5B".into(),
-        ..part(
-            root,
-            step10,
-            Profile::Step10,
-            addons::STEP10_MODEL.into(),
-            "ACE-Step 1.0",
-            json!({"model": addons::STEP10_MODEL}),
-        )
-    });
-    let yue2 = Addons {
-        yue2: true,
-        ..Default::default()
-    };
-    list.push(Model {
-        about: "Mandarin pop with melody and chords, melody alone or no score. On a graphics card it needs 8 GB.".into(),
-        installed: found["yue2"] == true,
-        license: "CC-BY-NC-4.0".into(),
-        commercial: "no".into(),
-        page: "https://huggingface.co/m-a-p/YuE2-3B".into(),
-        ..part(root, yue2, Profile::Yue2, "yue2".into(), "YuE2", json!({"model": "yue2"}))
-    });
+    // The others come in one form each.
+    let mut single: Vec<&Music> = music::ALL
+        .into_iter()
+        .filter(|model| matches!(model.source, Source::Parts { .. }) && model.choices.is_empty())
+        .collect();
+    single.sort_by_key(|model| model.name);
+    for model in single {
+        let launch = json!({"model": model.id});
+        list.push(Model {
+            installed: found[model.profile.name()] == true,
+            ..part(root, model, model.id.into(), model.name, launch)?
+        });
+    }
     for (version, name) in addons::API_VERSIONS
         .into_iter()
         .zip(["ACE Music V1", "ACE Music V1.1 Preview"])
     {
-        let launch = json!({"model": addons::API_MODEL, "api_model": version});
+        let launch = json!({"model": music::API.id, "api_model": version});
         list.push(Model {
-            about: "Songs made online by the ACE Music API and billed per song. It needs no graphics card."
-                .into(),
             installed: found["api"]["key"] == true,
             online: true,
-            provider: "ACE Music API".into(),
+            provider: music::API.name.into(),
             page: found["api"]["prices"].as_str().unwrap_or("").into(),
-            ..Model::new(version, name, "music", Way::Songs(launch))
+            ..Model::of(&music::API, version, name, Way::Songs(launch))
         });
     }
     let used = playing(app);
@@ -359,21 +337,15 @@ fn music(app: &App, root: &Path) -> Result<Vec<Model>> {
 }
 
 /// A music model made of parts, with what is still missing of them.
-fn part(
-    root: &Path,
-    parts: Addons,
-    profile: Profile,
-    id: String,
-    name: &str,
-    launch: Value,
-) -> Model {
-    Model {
+fn part(root: &Path, model: &Music, id: String, name: &str, launch: Value) -> Result<Model> {
+    let parts = model.parts(&launch)?;
+    Ok(Model {
         bytes: Some(missing(parts, root)),
-        packages: profile.preferred().python().is_none(),
-        reason: no_packages(hardware::known(), profile),
+        packages: model.profile.preferred().python().is_none(),
+        reason: no_packages(hardware::known(), model.profile),
         note: caution(hardware::known()),
-        ..Model::new(id, name, "music", Way::Parts(parts, launch))
-    }
+        ..Model::of(model, id, name, Way::Parts(parts, launch))
+    })
 }
 
 pub(super) fn missing(parts: Addons, root: &Path) -> u64 {
@@ -471,7 +443,7 @@ fn audio(app: &App, root: &Path) -> Vec<Model> {
             .map_or(0, |asset| asset.size)
     };
     let mut chosen = vec![];
-    if app.launch["model"] == "audiocpp" {
+    if matches!(music::of(&app.launch).source, Source::AudioCpp) {
         chosen.extend(playing(app));
     }
     for kind in audiocpp::TOOLS.iter().chain(&audiocpp::SOUNDS) {

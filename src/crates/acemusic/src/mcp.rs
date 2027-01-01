@@ -502,7 +502,7 @@ impl Server {
     fn billed(&self) -> bool {
         match self.ask(&["ps", "--json"]) {
             Ok(state) if state["running"] == true => state["billed"] == true,
-            _ => acemusic::settings::read()["launch"]["model"] == acemusic::addons::API_MODEL,
+            _ => acemusic::music::of(&acemusic::settings::read()["launch"]).online(),
         }
     }
 

@@ -1,7 +1,12 @@
 //! Every model the program can use, whichever part of it runs the model: one list, one way to
 //! download one and one way to use it. The page asks here, and so does the assistant.
 use super::{App, audiocpp, local_ai, pictures, project_make, stage, switch, write_settings};
-use acemusic::{addons::API_MODEL, language, runtime::Profile, settings::LORA_SLOTS};
+use acemusic::{
+    language,
+    music::{self, Source},
+    runtime::Profile,
+    settings::LORA_SLOTS,
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -114,11 +119,11 @@ pub(super) fn folder(app: &App, typed: &str, talk: &str) -> Result<Folder> {
     }
     let flash = acemusic::models::inspect(&path, None).complete
         && list::no_packages(acemusic::hardware::known(), Profile::Flash).is_none();
-    let kept = match app.launch["model"].as_str() {
-        Some(API_MODEL) => acemusic::online::songs_ready(),
-        None | Some("flash") => true,
+    let kept = match music::of(&app.launch).source {
+        Source::Online => acemusic::online::songs_ready(),
+        Source::Flash => true,
         // They are parts beside each other, so another folder seldom has them.
-        Some(_) => !flash,
+        _ => !flash,
     };
     Ok(Folder {
         path,
@@ -142,14 +147,14 @@ fn same_file(one: &Path, other: &Path) -> bool {
 /// Look for models there from now on. The service begins anew; `leaving` hears the music model.
 pub(super) fn move_to(app: &App, folder: &Folder, leaving: impl FnOnce(&Model)) -> Result<()> {
     let id = match folder.flash {
-        true => "flash".into(),
+        true => music::FLASH.id.into(),
         false => list::loaded(&app.launch),
     };
     let model = find(app, &id)?;
     let mut data = app.settings.lock().unwrap().clone();
     data["models"] = json!(folder.path);
     if folder.flash {
-        data["launch"] = launch(&app.launch["saved"], &json!({"model": "flash"}));
+        data["launch"] = launch(&app.launch["saved"], &json!({"model": music::FLASH.id}));
     }
     switch::change(app, &data, || leaving(&model))
 }
@@ -192,11 +197,11 @@ pub(super) fn choose(
     check(app, model, talk)?;
     let root = pictures::models_root(app)?;
     match &model.way {
-        Way::Flash => play(app, &json!({"model": "flash"}), leaving)?,
+        Way::Flash => play(app, &json!({"model": music::FLASH.id}), leaving)?,
         Way::Parts(_, launch) | Way::Songs(launch) => play(app, launch, leaving)?,
         Way::Audio if model.kind == "music" => play(
             app,
-            &json!({"model": "audiocpp", "audiocpp": model.id}),
+            &json!({"model": music::AUDIO_CPP.id, "audiocpp": model.id}),
             leaving,
         )?,
         Way::Audio => audiocpp::choose(&root, &model.id)?,

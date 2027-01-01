@@ -611,9 +611,7 @@ impl Store {
                 "running" | "pausing" | "dispatching" | "preparing"
             ) {
                 // The song goes on at the ACE Music API and is paid for: resuming fetches it.
-                if job.saved_status == "paused"
-                    && job.options["model"] == acemusic::addons::API_MODEL
-                {
+                if job.saved_status == "paused" && acemusic::music::of(&job.options).online() {
                     job.samples = job.saved_samples;
                     job.intent = None;
                     self.transition(&mut job, "paused")?;

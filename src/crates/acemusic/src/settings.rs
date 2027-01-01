@@ -1,5 +1,6 @@
 //! The settings file shared by the service, the command line and the desktop launcher:
 //! the model and song folders, the launch choices and whether setup has been completed.
+use crate::music::{self, Source};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
@@ -154,22 +155,11 @@ fn is_word(name: &str) -> bool {
 pub const LORA_SLOTS: [(&str, &str); 2] = [("lora", "lora_scale"), ("dit_lora", "dit_lora_scale")];
 
 fn is_launch_field(name: &str) -> bool {
-    matches!(
-        name,
-        "mode"
-            | "loop_depth"
-            | "model"
-            | "audiocpp"
-            | "audiocpp_version"
-            | "api_model"
-            | "step_lm"
-            | "step_dit"
-            | "step_vae"
-            | "lora"
-            | "lora_scale"
-            | "dit_lora"
-            | "dit_lora_scale"
-    )
+    matches!(name, "mode" | "loop_depth")
+        || LORA_SLOTS
+            .iter()
+            .any(|(slot, strength)| name == *slot || name == *strength)
+        || music::fields().any(|field| name == field)
 }
 
 // Apply the same rules to active settings and either side of an interrupted switch.
@@ -349,42 +339,31 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
         }
         checked.insert("loop_depth".into(), depth.clone());
     }
-    for (key, allowed) in [
-        (
-            "model",
-            &[
-                "flash",
-                "audiocpp",
-                crate::addons::API_MODEL,
-                crate::addons::STEP_MODEL,
-                "yue2",
-                crate::addons::STEP10_MODEL,
-            ][..],
-        ),
-        ("api_model", &crate::addons::API_VERSIONS[..]),
-        ("step_lm", &crate::addons::STEP_LMS[..]),
-        ("step_dit", &crate::addons::STEP_DITS[..]),
-        ("step_vae", &crate::addons::STEP_VAES[..]),
-    ] {
-        if let Some(value) = fields.get(key) {
-            if !value.as_str().is_some_and(|name| allowed.contains(&name)) {
-                bail!("Invalid value for {key}");
+    if let Some(value) = fields.get("model") {
+        if value.as_str().and_then(music::find).is_none() {
+            bail!("Invalid value for model");
+        }
+        checked.insert("model".into(), value.clone());
+    }
+    // What is installed by name is looked at below.
+    for choice in music::choices().filter(|choice| !choice.values.is_empty()) {
+        if let Some(value) = fields.get(choice.field) {
+            if !value
+                .as_str()
+                .is_some_and(|name| choice.values.contains(&name))
+            {
+                bail!("Invalid value for {}", choice.field);
             }
-            checked.insert(key.into(), value.clone());
+            checked.insert(choice.field.into(), value.clone());
         }
     }
-    if checked.get("model").and_then(Value::as_str) == Some("audiocpp") {
+    let model = music::of(launch);
+    if matches!(model.source, Source::AudioCpp) {
         let id = fields
             .get("audiocpp")
             .and_then(Value::as_str)
             .filter(|id| valid_audiocpp_id(id))
             .context("Choose an installed audio.cpp model")?;
-        if ["lora", "dit_lora"]
-            .iter()
-            .any(|key| fields.get(*key).is_some_and(|v| !v.is_null()))
-        {
-            bail!("Select the recommended backend to use a LoRA");
-        }
         checked.insert("audiocpp".into(), json!(id));
         if let Some(version) = fields.get("audiocpp_version") {
             if !version.as_str().is_some_and(valid_audiocpp_id) {
@@ -393,12 +372,12 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
             checked.insert("audiocpp_version".into(), version.clone());
         }
     }
-    if checked.get("model").and_then(Value::as_str) == Some(crate::addons::API_MODEL)
+    if let Err(refusal) = model.loras
         && LORA_SLOTS
             .iter()
-            .any(|(slot, _)| fields.get(*slot).is_some_and(|v| !v.is_null()))
+            .any(|(slot, _)| fields.get(*slot).is_some_and(|value| !value.is_null()))
     {
-        bail!("The ACE Music API does not take local LoRA adapters");
+        bail!(refusal);
     }
     for (slot, strength) in LORA_SLOTS {
         if let Some(path) = fields.get(slot).filter(|v| !v.is_null()) {
@@ -420,10 +399,7 @@ pub fn checked_launch(launch: &Value) -> Result<Value> {
     }
     // The other models have one network that takes an adapter, loaded through `lora`.
     if checked.contains_key("dit_lora")
-        && checked
-            .get("model")
-            .and_then(Value::as_str)
-            .is_some_and(|model| model != "flash")
+        && !model.loras.is_ok_and(|slots| slots.contains(&"dit_lora"))
     {
         bail!("A separate DiT LoRA requires Flash");
     }

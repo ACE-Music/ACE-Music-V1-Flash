@@ -2,6 +2,7 @@
 //! The frozen inventory also pins the Python code run by the audio and transcription workers.
 use crate::{
     fetch::{self, Hub, Progress, RemoteFile, Source},
+    music::{self, Music},
     runtime::{self, Profile},
 };
 use anyhow::{Context, Result, bail};
@@ -103,6 +104,11 @@ impl Step15 {
             .map(Some)
     }
 
+    /// As the settings have it. One is loaded at a time.
+    pub fn launch(self) -> serde_json::Value {
+        serde_json::json!({"model": STEP_MODEL, "step_lm": self.lm, "step_dit": self.dits()[0], "step_vae": self.vae})
+    }
+
     pub fn dits(self) -> Vec<&'static str> {
         STEP_DITS
             .into_iter()
@@ -181,6 +187,17 @@ impl Addons {
         self.step10 || self.yue2 || self.sheetsage2 || self.audio_encoder || self.step.is_some()
     }
 
+    /// The music model that these parts are of.
+    pub fn music(self) -> Option<&'static Music> {
+        [
+            (self.step.is_some(), &music::STEP15),
+            (self.step10, &music::STEP10),
+            (self.yue2, &music::YUE2),
+        ]
+        .into_iter()
+        .find_map(|(selected, model)| selected.then_some(model))
+    }
+
     /// The folders as people read them. The BF16 language model's component is the models
     /// folder itself, because its files carry their `lm/` in the repository.
     pub fn folders(self) -> Vec<&'static str> {
@@ -238,9 +255,18 @@ impl Addons {
         if Profile::shared_mlx() {
             return false;
         }
-        self.step10 && !Profile::Step10.available()
-            || self.yue2 && !Profile::Yue2.available()
-            || self.step.is_some() && !Profile::Step15.available()
+        self.profiles().any(|profile| !profile.available())
+    }
+
+    /// The environments of what was selected.
+    fn profiles(self) -> impl Iterator<Item = Profile> {
+        [
+            (self.yue2, Profile::Yue2),
+            (self.step10, Profile::Step10),
+            (self.step.is_some(), Profile::Step15),
+        ]
+        .into_iter()
+        .filter_map(|(selected, profile)| selected.then_some(profile))
     }
 
     pub fn download(
@@ -288,13 +314,9 @@ impl Addons {
             return Err(fetch::Cancelled.into());
         }
         let mut prepared = Vec::new();
-        for (selected, profile) in [
-            (self.yue2, Profile::Yue2),
-            (self.step10, Profile::Step10),
-            (self.step.is_some(), Profile::Step15),
-        ] {
-            if !selected || cancel.load(Ordering::Relaxed) {
-                continue;
+        for profile in self.profiles() {
+            if cancel.load(Ordering::Relaxed) {
+                break;
             }
             let profile = profile.preferred();
             if !prepared.contains(&profile) {
@@ -316,14 +338,20 @@ impl Addons {
     }
 }
 
+/// Whether the parts are there, and an environment for them.
+fn prepared(parts: Addons, root: &Path) -> bool {
+    parts.files_present(root)
+        && parts
+            .profiles()
+            .all(|profile| profile.preferred().available() || profile.available())
+}
+
 pub fn check_step10(root: &Path) -> Result<()> {
-    let selection = Addons {
+    let parts = Addons {
         step10: true,
         ..Default::default()
     };
-    if !selection.files_present(root)
-        || !(Profile::Step10.preferred().available() || Profile::Step10.available())
-    {
+    if !prepared(parts, root) {
         bail!(
             "Prepare ACE-Step 1.0 with acemusic setup --model {STEP10_MODEL} --models \"{}\"",
             root.display()
@@ -334,13 +362,11 @@ pub fn check_step10(root: &Path) -> Result<()> {
 
 /// Fast preflight for Settings. Setup does the full hash verification.
 pub fn check_yue2(models: &Path) -> Result<()> {
-    let yue = Addons {
+    let parts = Addons {
         yue2: true,
         ..Default::default()
     };
-    if !yue.files_present(models)
-        || !(Profile::Yue2.preferred().available() || Profile::Yue2.available())
-    {
+    if !prepared(parts, models) {
         bail!(
             "Install YuE2 first with acemusic setup --model yue2 --models \"{}\"",
             models.display()

@@ -4,8 +4,8 @@
 //! until the program, the graphics driver or the saved choices change, or somebody asks for the
 //! recommended configuration again. The saved choices themselves are never changed.
 use acemusic::{
-    addons::STEP_MODEL,
     hardware::Hardware,
+    music::{self, Without},
     plan::{self, Precision},
 };
 use serde::{Deserialize, Serialize};
@@ -109,8 +109,11 @@ impl Smaller {
             return None;
         }
         let applied = &report["applied"];
-        let model = report["model"].as_str().unwrap_or("flash");
-        if model == "flash" && applied["drafter"].is_string() && !self.no_drafter {
+        let model = music::of(report);
+        if model.does_without(Without::Drafter)
+            && applied["drafter"].is_string()
+            && !self.no_drafter
+        {
             return Some(Self {
                 no_drafter: true,
                 ..self
@@ -119,7 +122,7 @@ impl Smaller {
         if kind == Kind::Other {
             return None;
         }
-        if matches!(model, "flash" | STEP_MODEL) && applied["staged"] == false && !self.staged {
+        if model.does_without(Without::Resident) && applied["staged"] == false && !self.staged {
             return Some(Self {
                 staged: true,
                 ..self
@@ -134,7 +137,8 @@ impl Smaller {
                 plan::lighter(models, now)
             }
         };
-        (model == "flash" && !fixed && !self.precision && lighter().is_some()).then_some(Self {
+        let lower = model.does_without(Without::Precision) && !fixed && !self.precision;
+        (lower && lighter().is_some()).then_some(Self {
             precision: true,
             ..self
         })
@@ -337,7 +341,7 @@ mod tests {
         ] {
             assert_eq!(NOTHING.next(Kind::Graphics, &report, &models, false), None);
         }
-        let step = json!({"model": STEP_MODEL, "applied": {"staged": false}});
+        let step = json!({"model": "ace-step-1.5", "applied": {"staged": false}});
         assert!(
             NOTHING
                 .next(Kind::Memory, &step, &models, false)

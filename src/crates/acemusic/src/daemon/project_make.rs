@@ -158,7 +158,7 @@ fn no_music(app: &App) -> Option<String> {
 
 /// Whether songs are ordered from the ACE Music API, which costs credit.
 fn billed_music(app: &App) -> bool {
-    app.launch["model"] == acemusic::addons::API_MODEL
+    app.songs_online()
 }
 
 /// What this computer can make, with the choices of every model, and what is being made.

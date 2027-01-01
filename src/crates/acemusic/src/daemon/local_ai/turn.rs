@@ -238,12 +238,7 @@ fn loaded(app: &App) -> String {
     if app.info.lock().unwrap()["readiness"] == "failed" {
         return "No music model is loaded.".into();
     }
-    let name = match app.launch["model"].as_str().unwrap_or("flash") {
-        "flash" => "ACE Music V1 Flash",
-        "yue2" => "YuE2",
-        "ace-step-1.5" => "ACE-Step 1.5",
-        name => name,
-    };
+    let name = acemusic::music::of(&app.launch).name;
     format!("{name} is loaded as before.")
 }
 

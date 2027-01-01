@@ -13,6 +13,7 @@ use super::{
 use acemusic::{
     language::{self, Model},
     llama,
+    music::{self, Skill},
 };
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -118,11 +119,12 @@ fn own_models(app: &App) -> Vec<Model> {
         .collect()
 }
 
-/// ACE-Step 1.5 while it is loaded: it was also trained to write the words of its songs.
+/// The music model while it is loaded, where it was also trained to write the words of its songs.
 fn song_model(app: &App) -> Option<Model> {
     let info = app.info.lock().unwrap();
-    (info["readiness"] == "ready" && info["model"] == "ace-step-1.5")
-        .then(|| Model::of_songs("ace-step-1.5", "ACE-Step 1.5"))
+    let model = music::of(&info);
+    (info["readiness"] == "ready" && model.can(Skill::Words))
+        .then(|| Model::of_songs(model.id, model.name))
 }
 
 /// Every model that can write now, with those that run `online`.
