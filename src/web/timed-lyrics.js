@@ -12,6 +12,9 @@ const PAUSE = 4;               // seconds without singing that clear the line, a
 /** A line of the lyrics as it is sung, without tags. */
 const sungPart = (row) => row.replace(/[[【［][^\]】］]*[\]】］]?/g, "").trim();
 
+/** What to say when no line was heard: a voice under the music is often heard once it is alone. */
+const unheard = (state) => t(state?.source === "mix" ? "lyrics.unheard.mix" : "lyrics.unheard");
+
 /** The text in pieces: a string, or a line of it with its time. Together they are the text. */
 export function pieces(text, lines) {
   const timed = new Map(lines.map((line) => [line.row, line])), parts = [""];
@@ -79,7 +82,7 @@ export class TimedLyrics {
     if (round !== this.round) return;
     const state = await this.load();
     if (state?.job?.status === "failed") throw new Error(serverText(state.job.error));
-    if (state?.job?.status === "complete" && !state.lines.length) { this.missing = t("lyrics.unheard"); this.draw(); }
+    if (state?.job?.status === "complete" && !state.lines.length) { this.missing = unheard(state); this.draw(); }
   }
 
   async keep() {
@@ -109,7 +112,7 @@ export class TimedLyrics {
     $("lyrics-save").hidden = busy || !lines.length;
     $("timed-lyrics-note").hidden = !this.missing;
     $("timed-lyrics-said").textContent = this.missing;
-    $("lyrics-setup").hidden = !this.setup || this.missing === t("lyrics.unheard");
+    $("lyrics-setup").hidden = !this.setup || this.missing === unheard(this.state);
   }
 
   /** The words that are sung at a time, for the small window; none in a pause. */

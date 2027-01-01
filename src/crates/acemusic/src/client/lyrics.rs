@@ -39,6 +39,12 @@ impl Client<'_> {
             }
         }
         if empty(&state) {
+            if state["source"] == "mix" {
+                bail!(
+                    "No lyrics were heard in the whole song. Separate its voice with \"acemusic separate {}\", then run this again",
+                    short(&key)
+                );
+            }
             bail!("None of these lyrics were heard in the song");
         }
         let lines = rows(&state["lines"])?;
