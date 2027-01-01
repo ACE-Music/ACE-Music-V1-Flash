@@ -26,6 +26,7 @@ import time
 import numpy as np
 
 from ..host.logging_setup import get_logger
+from ..lm.contract import is_instrumental_lyric
 from ..process import NO_WINDOW
 from .whole_song import WholeSong, assignment, audio_options
 
@@ -1046,8 +1047,8 @@ class Pipeline(WholeSong):
             fields.update(height=32, width=32, return_video=False)
         if self.family in ("heartmula", "yue2", "groovamusic"):
             fields["tags" if self.family == "heartmula" else "style"] = caption
-            if self.family == "groovamusic" and not lyrics:
-                # Without lyrics it would sing the text.
+            if self.family == "groovamusic" and is_instrumental_lyric(lyrics):
+                # Without lyrics it would sing the text, and it hums to section marks alone.
                 lyrics = fields["lyrics"] = "[instrumental]"
             caption = lyrics
         return spoken(self.config, self.fields, caption, fields)

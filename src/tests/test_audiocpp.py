@@ -73,10 +73,12 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(
             pipe.request(sung), {"text": "[verse]\nriver", "options": {"style": "folk", "lyrics": "[verse]\nriver"}}
         )
-        played = pipe.normalize(dict(caption="folk"))["options"]
-        self.assertEqual(
-            pipe.request(played), {"text": "[instrumental]", "options": {"style": "folk", "lyrics": "[instrumental]"}}
-        )
+        for silent in ("", "[Intro - Solo Oud]\n\n[Outro]"):
+            played = pipe.normalize(dict(caption="folk", lyrics=silent))["options"]
+            self.assertEqual(
+                pipe.request(played),
+                {"text": "[instrumental]", "options": {"style": "folk", "lyrics": "[instrumental]"}},
+            )
 
     def test_kokoro_uses_short_lived_dictionary_path_and_preserves_overrides(self):
         data = self.root / ("long-" * 32) / "espeak-ng-data"
