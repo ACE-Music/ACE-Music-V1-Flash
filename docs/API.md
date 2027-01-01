@@ -234,10 +234,10 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `reference_id` | text | ACE-Step 1.5 only. The full ID of a finished library song with audio, to cover it directly from the recording. Leave out `score` and `abc`. |
 | `score_octaves` | -2 to 2 | Move the vocal line of `score` by whole octaves before following it, for a cover sung by another voice: `1` lets a woman sing a man's song, `-1` the reverse. The moved score is what the song keeps. |
 | `score_semitones` | -12 to 12 | Move the whole of `score` to another key by semitones before following it: the key, every note and the chord names. A man's song is often sung by a woman a fourth or fifth higher (5 or 7). |
-| `score_speed` | 0.5 to 2 | Play `score` this many times faster, instead of `score_bpm`. `duration` changes with it in the same way. |
-| `score_bpm` | 30 to 300 | Play `score` at another tempo. The melody keeps the pace nearest to its own: the tempo given, half or double. `duration` is then the original song's length and changes with the tempo. |
-| `score_chords` | boolean | `false`: take the chord names out of `score`, so that the model chooses the chords |
-| `score_instrumental` | boolean | `true`: give the sung melody of `score` to an instrument and make the song without words, whatever `lyrics` holds |
+| `score_speed` | 0.5 to 2 | Flash only. Play `score` this many times faster, instead of `score_bpm`. `duration` changes with it in the same way. |
+| `score_bpm` | 30 to 300 | Flash only. Play `score` at another tempo. The melody keeps the pace nearest to its own: the tempo given, half or double. `duration` is then the original song's length and changes with the tempo. |
+| `score_chords` | boolean | Flash only. `false`: take the chord names out of `score`, so that the model chooses the chords |
+| `score_instrumental` | boolean | Flash only. `true`: give the sung melody of `score` to an instrument and make the song without words, whatever `lyrics` holds |
 | `voice` | song ID | Flash only. Sing the song with the voice of this song, whose voice clip must exist (see [References](#post-apisessionsidreference)). Needs `lyrics` and `music`, refuses `score`, and turns `abc` on. |
 | `style` | song ID | Flash only. Follow the style of this song, whose style clip must exist |
 | `style_slot`, `style_turn` | boolean | Give the style clip in the prompt's reference slot (default `true`), in an earlier chat turn (default `false`), or both |

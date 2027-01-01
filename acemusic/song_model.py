@@ -98,6 +98,23 @@ OPERATIONS = {
 }
 
 
+def cover_score(values):
+    """The score a cover follows, moved for another voice, for a model that only follows it."""
+    from .cover.transpose import for_voice
+    from .lm.stages import completed_abc_prefix
+
+    score = values["score"]
+    if not isinstance(score, str) or not completed_abc_prefix(score):
+        raise ValueError("The musical score needs a K: header and at least one complete bar")
+    if (
+        any(values.get(name) not in (None, "") for name in ("score_bpm", "score_speed"))
+        or values.get("score_chords", True) in (False, "false")
+        or values.get("score_instrumental") in (True, "true")
+    ):
+        raise ValueError("A score at another tempo, without its chords or without a singer requires Flash")
+    return for_voice(score.strip(), values)
+
+
 def audio_options(values, minimum, maximum, *, streaming=False):
     if values.get("score") or values.get("abc") or not values.get("music", True):
         raise ValueError("Select Flash for ABC output or use a supported reference song")

@@ -13,7 +13,7 @@ from ..song_worker import Sampling
 from ...host.accelerator import empty_cache
 from ...host.logging_setup import get_logger
 from ...lora import merge_torch
-from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
+from ...song_model import MetalOwner, SongModel, assignment, audio_options, cover_score, on_metal
 from ...timeline import FRAME_RATE, SAMPLES_PER_FRAME
 
 MODEL = "yue2"
@@ -42,14 +42,7 @@ class YuE2(SongModel):
         if score:
             if mode == "off":
                 raise ValueError("A reference score requires full or melody planning")
-            from ...lm.stages import completed_abc_prefix
-
-            if not isinstance(score, str) or not completed_abc_prefix(score):
-                raise ValueError("The musical score needs a K: header and at least one complete bar")
-            # For a cover in another voice, as Flash moves it.
-            from ...cover.transpose import for_voice
-
-            score = for_voice(score.strip(), values)
+            score = cover_score(values)
             values = dict(values, abc=False, score=None)
         options = audio_options(values, *self.seconds)
         options["yue2_cot"] = mode
