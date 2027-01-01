@@ -266,6 +266,11 @@ fn mail(word: &str) -> bool {
         .is_some_and(|(name, host)| !name.is_empty() && host.contains('.') && !host.contains('/'))
 }
 
+/// A message without names, private folders and keys.
+pub(super) fn clean(app: &App, text: &str) -> String {
+    Private::of(app).clean(text)
+}
+
 fn lines(app: &App, text: &str) -> Vec<String> {
     let private = Private::of(app);
     text.lines()

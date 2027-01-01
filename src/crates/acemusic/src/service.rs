@@ -287,10 +287,13 @@ impl Service {
         self.wait_for_service(quiet, options, false)
     }
 
-    /// Separation runs its own audio.cpp model: start the service without loading the
-    /// generation models, and use a running one in whatever state it is.
+    /// The library, separation, pictures and projects do without the music models: start the
+    /// service without loading them, and use a running one in whatever state it is.
     pub fn for_media(&self, quiet: bool) -> Result<()> {
-        if !quiet && self.reachable()?.is_none() {
+        if self.startup_info()?.is_some() {
+            return Ok(());
+        }
+        if !quiet {
             eprintln!("Starting ACE Music in the background without loading song models…");
         }
         self.wait_for_service(true, &json!({}), true)

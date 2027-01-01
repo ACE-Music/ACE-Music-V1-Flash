@@ -240,7 +240,7 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 | --- | --- | --- |
 | ACE Music V1 Flash | Hugging Face | ModelScope、hf-mirror.com |
 | 其他模型 | Hugging Face | hf-mirror.com |
-| llama.cpp、stable-diffusion.cpp、audio.cpp、uv、Python、应用更新 | GitHub | gh-proxy.com、ghproxy.net |
+| llama.cpp、stable-diffusion.cpp、audio.cpp、pi、uv、Python、应用更新 | GitHub | gh-proxy.com、ghproxy.net |
 | Python 包 | PyPI | 阿里云、清华大学 |
 | Windows 版 PyTorch | download.pytorch.org | 阿里云、南京大学 |
 

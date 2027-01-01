@@ -183,7 +183,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 Claude Code에서는 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`를 실행한 다음 `/plugin install acemusic@acemusic`을 실행합니다. Gemini에서는 `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`을 사용합니다.
 
-앱에서는 **설정** › **AI 어시스턴트**에서 ChatGPT, Claude, Cursor, Gemini CLI에 대해 한 번의 클릭으로 이 작업을 합니다. 페이지에서는 내 컴퓨터의 언어 모델로 [가사와 설명을 쓸](docs/APP.md#write-lyrics-and-descriptions) 수 있고, 편집기의 어시스턴트도 같은 모델을 사용합니다.
+앱에서는 **설정** › **AI 어시스턴트**에서 ChatGPT, Claude, Cursor, Gemini CLI에 대해 한 번의 클릭으로 이 작업을 합니다. 페이지에서는 내 컴퓨터의 언어 모델이나 [온라인 언어 모델](docs/APP.md#online-language-models)로 [가사와 설명을 쓸](docs/APP.md#write-lyrics-and-descriptions) 수 있고, 편집기의 어시스턴트도 같은 모델을 사용합니다.
 
 <a id="docs"></a>
 

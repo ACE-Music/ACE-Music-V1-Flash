@@ -240,7 +240,7 @@ Apple silicon では、MLX が `drafter/` の完全なモデルを使います�
 | --- | --- | --- |
 | ACE Music V1 Flash | Hugging Face | ModelScope、hf-mirror.com |
 | その他のモデル | Hugging Face | hf-mirror.com |
-| llama.cpp、stable-diffusion.cpp、audio.cpp、uv、Python、アプリの更新 | GitHub | gh-proxy.com、ghproxy.net |
+| llama.cpp、stable-diffusion.cpp、audio.cpp、pi、uv、Python、アプリの更新 | GitHub | gh-proxy.com、ghproxy.net |
 | Python パッケージ | PyPI | Alibaba Cloud、清華大学 |
 | Windows 用 PyTorch | download.pytorch.org | Alibaba Cloud、南京大学 |
 

@@ -43,7 +43,12 @@ pub(super) fn route(app: &Arc<App>, method: &str, project: &str, data: &Value) -
         Some(model) => model.to_owned(),
         None => known
             .as_object()
-            .and_then(|list| list.iter().find(|(_, model)| model["available"] == true))
+            .and_then(|list| {
+                let chosen = audiocpp::chosen(&models, "asr");
+                let mut ready = list.iter().filter(|(_, model)| model["available"] == true);
+                let first = ready.clone().next();
+                ready.find(|(id, _)| Some(*id) == chosen.as_ref()).or(first)
+            })
             .map(|(id, _)| id.clone())
             .context("Install a lyrics transcription model first: `acemusic download` lists them, and Settings, Models has them too")?,
     };

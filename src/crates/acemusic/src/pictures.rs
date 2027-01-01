@@ -876,13 +876,12 @@ impl Selection {
 }
 
 /// Bytes an installation of `id` downloads, engine included.
-pub fn download_bytes(id: &str, models: &Path) -> Result<u64> {
-    let engine = if engine().is_some() {
-        0
-    } else {
-        archive().map_or(0, |archive| archive.size)
-    };
-    Ok(engine + model(id)?.remaining(models))
+/// Bytes of the engine while it is missing.
+pub fn engine_bytes() -> u64 {
+    match engine() {
+        Some(_) => 0,
+        None => archive().map_or(0, |archive| archive.size),
+    }
 }
 
 pub fn install(

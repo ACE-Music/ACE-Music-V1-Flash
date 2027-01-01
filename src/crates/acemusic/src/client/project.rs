@@ -112,17 +112,30 @@ impl Client<'_> {
             .context("Which project? See `acemusic project list`")?;
         let list = self.get("/api/projects")?;
         let all = rows(&list["projects"])?;
-        let found: Vec<&Value> = all
+        let mut found: Vec<&Value> = all
             .iter()
-            .filter(|project| {
-                string(&project["id"]).starts_with(wanted)
-                    || search_fold(string(&project["name"])) == search_fold(wanted)
-            })
+            .filter(|project| search_fold(string(&project["name"])) == search_fold(wanted))
             .collect();
+        if found.is_empty() {
+            let begins = |project: &&Value| string(&project["id"]).starts_with(wanted);
+            found = all.iter().filter(begins).collect();
+        }
         match found[..] {
             [project] => Ok(string(&project["id"]).to_owned()),
             [] => bail!("No project {wanted}"),
-            _ => bail!("Several projects match {wanted}; use the id"),
+            _ => bail!(
+                "Several projects match {wanted}; use the id: {}",
+                found
+                    .iter()
+                    .take(5)
+                    .map(|project| format!(
+                        "{} ({})",
+                        short(string(&project["id"])),
+                        string(&project["name"])
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 

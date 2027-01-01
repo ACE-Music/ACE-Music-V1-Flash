@@ -185,7 +185,7 @@ npx skills add ACE-Music/ACE-Music-V1-Flash
 
 在 Claude Code 中：先运行 `/plugin marketplace add ACE-Music/ACE-Music-V1-Flash`，再运行 `/plugin install acemusic@acemusic`。在 Gemini 中：运行 `gemini skills install https://github.com/ACE-Music/ACE-Music-V1-Flash.git --path skills/acemusic`。
 
-在应用里，打开 **设置** › **AI 助手**，点一下就能为 ChatGPT、Claude、Cursor 和 Gemini CLI 装好。页面还能用你电脑上的语言模型[写歌词和描述](docs/APP.md#write-lyrics-and-descriptions)，剪辑里的助手也使用它。
+在应用里，打开 **设置** › **AI 助手**，点一下就能为 ChatGPT、Claude、Cursor 和 Gemini CLI 装好。页面还能用你电脑上的语言模型或[在线语言模型](docs/APP.md#online-language-models)来[写歌词和描述](docs/APP.md#write-lyrics-and-descriptions)，剪辑里的助手也使用它。
 
 <a id="docs"></a>
 

@@ -966,6 +966,14 @@ impl Desk<'_> {
         let kind = track_kind(&source).context(
             "'source' needs a kind: song, stem, audio, video, image, theme, effect, text or code",
         )?;
+        if source["kind"] == "theme" {
+            let themes = &crate::client::THEMES;
+            ensure!(
+                themes.iter().any(|id| source["id"] == *id),
+                "A theme is one of {}",
+                themes.join(", ")
+            );
+        }
         if kind == "effect" {
             ensure!(
                 EFFECTS.iter().any(|id| source["id"] == *id),
@@ -2417,6 +2425,10 @@ mod tests {
             (
                 json!({"op": "place", "source": {"kind": "effect", "id": "blur"}, "beat": true}),
                 "Only shake",
+            ),
+            (
+                json!({"op": "place", "source": {"kind": "theme", "id": "sun"}}),
+                "A theme is one of",
             ),
             (
                 json!({"op": "place", "source": {"kind": "theme", "id": "ocean"}, "amount": 1}),

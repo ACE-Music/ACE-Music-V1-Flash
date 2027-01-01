@@ -1,12 +1,11 @@
 //! Model downloads for the setup page: what this computer's configuration needs from the
 //! hub, and one download at a time that the page follows and can stop.
-use crate::audio_models as audio;
-
 use acemusic::addons::{Addons, Step15};
+use acemusic::audio_models as audio;
 use acemusic::fetch::{self, Hub, Progress};
 use acemusic::mirrors::{self, Choice};
 use acemusic::pictures::Selection;
-use acemusic::plan::{Precision, Runtime};
+use acemusic::plan::Precision;
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -51,7 +50,7 @@ struct Wanted {
     files: Vec<fetch::RemoteFile>,
     extra: Addons,
     audio: Vec<audio::Model>,
-    packages: Vec<crate::audio_catalog::Selection>,
+    packages: Vec<acemusic::audio_catalog::Selection>,
     pictures: Selection,
     writers: Vec<String>,
     reuse_engine: bool,
@@ -88,7 +87,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
         "" => fetch::default_directory(),
         path => PathBuf::from(path),
     };
-    let packages = crate::audio_catalog::select(&root, &request.audiocpp)?;
+    let packages = acemusic::audio_catalog::select(&root, &request.audiocpp)?;
     let audio = audio::select(&root, &request.audiocpp)?;
     let pictures = Selection::new(&request.pictures)?;
     let writers = request.writers.clone();
@@ -98,7 +97,7 @@ fn wanted(request: &Request) -> Result<Wanted> {
             request
                 .audiocpp
                 .iter()
-                .all(|model| *model == id || !crate::audio_catalog::launchable(model))
+                .all(|model| *model == id || !acemusic::audio_catalog::launchable(model))
         });
     // Returning from Settings to add a component must not change a working
     // Flash installation or depend on the main model registry being online.
@@ -116,19 +115,12 @@ fn wanted(request: &Request) -> Result<Wanted> {
             reuse_engine,
         });
     }
-    let hub = Hub::of(None, token);
-    let plan = acemusic::plan::recommend(&acemusic::hardware::detect());
-    let runtime = plan.as_ref().map_or(Runtime::Vllm, |plan| plan.runtime);
-    let precision = request
-        .precision
-        .as_deref()
-        .and_then(Precision::parse)
-        .or(plan.as_ref().map(|plan| plan.precision))
-        .unwrap_or(Precision::Bf16);
-    let remote = hub.list()?;
-    let mut folders = fetch::folders(runtime, precision, &remote);
-    fetch::include_installed(&mut folders, &remote, &root);
-    let files = fetch::select(&remote, &folders);
+    let precision = request.precision.as_deref().and_then(Precision::parse);
+    let fetch::Flash {
+        hub,
+        folders,
+        files,
+    } = fetch::Flash::wanted(&root, precision, token)?;
     Ok(Wanted {
         hub,
         root,
@@ -200,7 +192,7 @@ impl Wanted {
         if !self.runs_audio() {
             return Ok(None);
         }
-        crate::audio_engine::pending()
+        acemusic::audio_engine::pending()
     }
 }
 
@@ -298,7 +290,7 @@ pub fn offer(request: &Request) -> Result<Value> {
             wanted
                 .packages
                 .iter()
-                .map(crate::audio_catalog::Selection::preview),
+                .map(acemusic::audio_catalog::Selection::preview),
         );
     for preview in previews {
         let (id, total, left, pending) = preview?;
@@ -387,11 +379,11 @@ impl Downloads {
                         downloads.status.lock().unwrap().progress = state.clone()
                     };
                     if let Some(engine) = wanted.engine()? {
-                        crate::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
+                        acemusic::audio_engine::install(&engine, &downloads.cancel, &mut progress)?;
                     }
                     if wanted.runs_audio()
                         && let Err(error) =
-                            crate::audio_engine::add_graphics(&downloads.cancel, &mut progress)
+                            acemusic::audio_engine::add_graphics(&downloads.cancel, &mut progress)
                     {
                         // The next start of the app tries again; the models run without it.
                         if error.is::<fetch::Cancelled>() {
@@ -555,6 +547,33 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "downloads Supertonic using a locally installed pinned engine"]
+    fn download_speech_model() {
+        let root = PathBuf::from(std::env::var_os("ACEMUSIC_TEST_AUDIO_ROOT").unwrap());
+        let request: Request = serde_json::from_value(json!({
+            "path": root, "source": "auto", "addons_only": true,
+            "sheetsage2": false, "audiocpp": ["supertonic"]
+        }))
+        .unwrap();
+        let before = offer(&request).unwrap();
+        assert_eq!(before["bytes"], audio::cards()["supertonic"]["size"]);
+        let downloads = Arc::new(Downloads::default());
+        downloads.start(request.clone(), |_| Ok(()));
+        loop {
+            let status = downloads.status.lock().unwrap().clone();
+            if !status.running {
+                assert!(status.done, "{:?}", status.error);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let after = offer(&request).unwrap();
+        assert_eq!(after["remaining_bytes"], 0);
+        assert_eq!(after["needs_install"], false);
+        assert!(audio::installed(&root).contains(&"supertonic"));
+    }
+
+    #[test]
     fn picture_models_are_offered_with_their_engine_and_without_music_models() {
         let folder = tempfile::tempdir().unwrap();
         let request = |pictures: &[&str]| -> Request {
@@ -627,7 +646,7 @@ mod tests {
         let catalog = audio::cards();
         let cards = catalog.as_object().unwrap();
         assert!(cards.contains_key("supertonic"));
-        let asset = crate::audio_engine::pending().unwrap().unwrap();
+        let asset = acemusic::audio_engine::pending().unwrap().unwrap();
         assert!(wanted(&request).unwrap().engine().unwrap().is_none());
         let other = cards.iter().find(|(_, c)| c["kind"] == "other").unwrap().0;
         request.audiocpp = vec![other.clone()];
@@ -644,14 +663,14 @@ mod tests {
             1
         );
         assert!(!engine_root.exists());
-        crate::audio_engine::install(&asset, &AtomicBool::new(false), &mut |_| {}).unwrap();
-        assert!(crate::audio_engine::ready());
+        acemusic::audio_engine::install(&asset, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        assert!(acemusic::audio_engine::ready());
         let second = offer(&request).unwrap();
         assert_eq!(
             plan["remaining_bytes"].as_u64().unwrap() - second["remaining_bytes"].as_u64().unwrap(),
             asset.size
         );
-        assert!(crate::audio_engine::pending().unwrap().is_none());
+        assert!(acemusic::audio_engine::pending().unwrap().is_none());
     }
 
     #[test]
@@ -689,7 +708,7 @@ mod tests {
                 panic!("Download timed out at {:?}", status.progress);
             }
         }
-        assert!(crate::audio_engine::ready());
+        assert!(acemusic::audio_engine::ready());
         assert!(audio::installed(&home.join("models")).contains(&id));
         assert_eq!(offer(&request).unwrap()["remaining_bytes"], 0);
         eprintln!("Installed and ready in {:?}", start.elapsed());

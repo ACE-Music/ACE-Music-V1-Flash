@@ -546,6 +546,12 @@ fn ram_bytes() -> Option<u64> {
     None
 }
 
+/// The computer as it was when somebody first asked, for what does not change while a program runs.
+pub fn known() -> &'static Hardware {
+    static KNOWN: std::sync::LazyLock<Hardware> = std::sync::LazyLock::new(detect);
+    &KNOWN
+}
+
 /// Less than this is the part of the system memory that a processor's own graphics borrows.
 const CARD_BYTES: u64 = 3 * GIB;
 

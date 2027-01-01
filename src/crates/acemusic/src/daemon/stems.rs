@@ -175,21 +175,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
         bail!("Wait until the song has finished");
     }
     let root = models_root(app)?;
-    let separators = super::audiocpp::separators(&root);
-    let model = match data["model"].as_str() {
-        Some(model) => model.to_owned(),
-        // One installed model needs no choice.
-        None => match separators
-            .as_object()
-            .map(|list| list.keys().collect::<Vec<_>>())
-        {
-            Some(names) if names.len() == 1 => names[0].clone(),
-            Some(names) if names.is_empty() => {
-                bail!("Install an audio.cpp separation model first")
-            }
-            _ => bail!("Choose a separation model"),
-        },
-    };
+    let model = chosen_model(app, super::audiocpp::SEPARATION, data)?;
     let preferred = app.launch["audiocpp_version"]
         .as_str()
         .map(String::from)
@@ -419,24 +405,19 @@ fn preferred_build(app: &App) -> Option<String> {
         })
 }
 
-/// The model to run for one tool: the one asked for, or the only one installed.
+/// The model to run for one tool: the one asked for, the chosen one, or the only one installed.
 fn chosen_model(app: &App, kind: &str, data: &Value) -> Result<String> {
     if let Some(model) = data["model"].as_str() {
         return Ok(model.to_owned());
     }
     let root = models_root(app)?;
-    let list = super::audiocpp::tools(&root, kind);
-    let names: Vec<_> = list
-        .as_object()
-        .map(|map| map.keys().cloned().collect())
-        .unwrap_or_default();
-    match names.len() {
-        1 => Ok(names[0].clone()),
-        0 => bail!(
-            "Install an audio.cpp {} model first",
-            super::audiocpp::tool_name(kind)
-        ),
-        _ => bail!("Choose a {} model", super::audiocpp::tool_name(kind)),
+    if let Some(model) = super::audiocpp::chosen(&root, kind) {
+        return Ok(model);
+    }
+    let name = super::audiocpp::tool_name(kind);
+    match super::audiocpp::tools(&root, kind).as_object() {
+        Some(list) if !list.is_empty() => bail!("Choose a {name} model"),
+        _ => bail!("Install an audio.cpp {name} model first"),
     }
 }
 
@@ -764,17 +745,19 @@ fn run_task(
     Ok(state(app, id, directory))
 }
 
+/// Whether a stem is a separated voice, by its name.
+pub(super) fn is_voice(name: &str) -> bool {
+    ["vocal", "singing", "lead"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
 /// Whether a track is a voice: a vocal stem, or a voice made from one.
 fn vocal(record: &Value, track: &str) -> bool {
-    let sung = |name: &str| {
-        ["vocal", "singing", "lead"]
-            .iter()
-            .any(|p| name.starts_with(p))
-    };
-    sung(track)
+    is_voice(track)
         || record["stems"].as_array().is_some_and(|stems| {
             stems.iter().any(|stem| {
-                stem["name"] == track && stem["derived"]["from"].as_str().is_some_and(sung)
+                stem["name"] == track && stem["derived"]["from"].as_str().is_some_and(is_voice)
             })
         })
 }

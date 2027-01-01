@@ -543,6 +543,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 악보 변환 도구 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 직접 준비한 [audio.cpp](AUDIOCPP.md) 서버 프로그램의 절대 경로입니다. 설치된 버전 대신 사용합니다. |
 | `ACEMUSIC_SD_CLI` | [아트워크](SDCPP.md)에 쓸 직접 준비한 `sd-cli` 프로그램의 경로입니다. 설치된 버전 대신 사용합니다. |
+| `ACEMUSIC_PI` | [온라인 언어 모델](APP.md#online-language-models)에 쓸 직접 준비한 [pi](https://github.com/earendil-works/pi) 프로그램의 경로입니다. 설치된 버전 대신 사용합니다. |
 | `ACEMUSIC_ALLOWED_HOSTS` | 리버스 프록시를 위해 서비스가 추가로 응답할 호스트 이름을 쉼표로 구분해 적습니다. 서비스를 시작할 때 읽습니다. |
 | `ACEMUSIC_AUDIO_IPC` | `file`로 설정하면 모델 프로세스 사이에서 공유 메모리 대신 파일로 오디오를 전달합니다. 공유 메모리에 문제가 있는 컴퓨터에서 사용합니다. |
 | `ACEMUSIC_LOG_LEVEL` | 모델 프로세스의 로그 수준: `DEBUG`, `INFO`(기본값), `WARNING`, `ERROR` |

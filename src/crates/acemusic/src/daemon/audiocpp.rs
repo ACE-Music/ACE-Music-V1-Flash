@@ -134,6 +134,11 @@ fn compatible(build: Option<&Value>, recipe: &Recipe) -> bool {
             .is_some_and(|names| names.split(',').any(|s| s == recipe.family))
 }
 
+/// Whether the user brings their own server.
+pub fn external() -> bool {
+    env::var_os("ACEMUSIC_AUDIOCPP_SERVER").is_some()
+}
+
 /// Whether the app's engine for graphics cards may run a recipe instead of the one that
 /// `version` names. The apps for Windows and Linux write "cpu" for every model, as their first
 /// engine knows nothing else; speech is written so everywhere, as it is quick on a processor.
@@ -155,7 +160,7 @@ fn graphics(recipe: &Recipe, version: &str) -> Option<String> {
 }
 
 fn versions() -> Vec<String> {
-    if env::var_os("ACEMUSIC_AUDIOCPP_SERVER").is_some() {
+    if external() {
         return vec!["external".into()];
     }
     let mut builds = Vec::new();
@@ -216,7 +221,73 @@ pub fn inventory(value: &mut Value, models: &Path) {
         json!({"versions":builds, "models":kinds, "supported":supported, "recommended":PIN});
 }
 
-/// Installed separation models, each with its license and whether an installed build runs it.
+/// An installed model of audio.cpp, whichever its kind.
+pub struct Installed {
+    pub id: String,
+    pub kind: String,
+    /// Known for the track tools only.
+    pub license: Option<String>,
+    /// Whether an installed build runs it.
+    pub runs: bool,
+}
+
+pub fn installed(models: &Path) -> Vec<Installed> {
+    let builds: Vec<_> = versions()
+        .iter()
+        .map(|id| {
+            (id != "external")
+                .then(|| manifest(&manifest_path(id)))
+                .flatten()
+        })
+        .collect();
+    let mut all = recipes(models, None);
+    for kind in TOOLS {
+        all.extend(recipes(models, Some(kind)));
+    }
+    all.into_iter()
+        .map(|(id, recipe)| Installed {
+            runs: builds
+                .iter()
+                .any(|build| compatible(build.as_ref(), &recipe)),
+            id,
+            kind: recipe.kind,
+            license: recipe.license,
+        })
+        .collect()
+}
+
+/// The setting that holds the chosen model of each tool, of speech and of sounds.
+const CHOSEN: &str = "audio_tools";
+
+/// The model a tool uses when a request names none: the chosen one, or the only one.
+pub fn chosen(models: &Path, kind: &str) -> Option<String> {
+    let saved = &super::saved_settings()[CHOSEN][kind];
+    preferred(recipes(models, Some(kind)).into_keys().collect(), saved)
+}
+
+fn preferred(mut installed: Vec<String>, saved: &Value) -> Option<String> {
+    match installed.iter().position(|id| saved == id) {
+        Some(at) => Some(installed.swap_remove(at)),
+        None => installed.pop().filter(|_| installed.is_empty()),
+    }
+}
+
+/// Use this installed model wherever a request names none.
+pub fn choose(models: &Path, id: &str) -> Result<()> {
+    let folder = models.join("audio.cpp");
+    let kind = valid_audiocpp_id(id)
+        .then(|| recipe(&folder.join(format!("{id}.json"))))
+        .flatten()
+        .map(|(_, recipe)| recipe.kind)
+        .with_context(|| format!("{id} is not installed"))?;
+    let mut all = super::saved_settings()[CHOSEN].take();
+    if !all.is_object() {
+        all = json!({});
+    }
+    all[kind] = json!(id);
+    super::write_settings(&json!({CHOSEN: all}))
+}
+
 /// The installed models of one track tool, with license and whether a build runs them.
 pub fn tools(models: &Path, kind: &str) -> Value {
     let builds: Vec<_> = versions()
@@ -486,6 +557,16 @@ fn resolve_build(selected: &Recipe, version: &str) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_uses_the_chosen_model_or_the_only_one() {
+        let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect();
+        let chosen = |list: &[&str], saved: &str| preferred(ids(list), &json!(saved));
+        assert_eq!(chosen(&["a", "b", "c"], "a").as_deref(), Some("a"));
+        assert_eq!(chosen(&["a"], "gone").as_deref(), Some("a"));
+        assert_eq!(chosen(&["a", "b"], "gone"), None);
+        assert_eq!(preferred(vec![], &Value::Null), None);
+    }
 
     #[test]
     fn a_speech_model_says_which_voices_it_has() {

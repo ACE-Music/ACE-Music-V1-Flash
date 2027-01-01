@@ -8,6 +8,10 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **An assistant for the whole program.** Say what you want, on the first page or in the editor: it writes songs, makes covers and other versions, changes voices, draws artwork, makes clips and music videos, and edits your projects with the models you have. It can install models and change the one that makes the songs, and asks you before a download or anything that is charged to your account. What it makes can be played in the conversation, and your conversations are kept. Attach recordings and pictures with **+**, add skills of your own, or name a folder with models you already have. See [The assistant](APP.md#the-assistant).
+- **Online language models.** A model of a provider such as OpenAI, Anthropic, Google or DeepSeek can write lyrics and descriptions and run the assistant, with your own API key. Choose a provider from the list, or enter an address with the protocol of OpenAI, Anthropic or Google. An online model is used only when you choose it. See [Online language models](APP.md#online-language-models).
+- The assistant asks before it orders video clips for a song from an online service. Before, it asked only for songs and for clips in the editor.
+- pi, llama.cpp, stable-diffusion.cpp, audio.cpp and uv are downloaded over several connections at once. This is faster where the network limits each connection.
 - **ACE-Step 1.5 and YuE2 write songs much faster on NVIDIA cards.** Their language models now run in vLLM, as Flash's does. In detail:
   - **Speed:** on an H100 the 4B model of ACE-Step 1.5 writes about 250 tokens a second instead of 18. A YuE2 song of four minutes takes about 30 seconds instead of 65, and the first one after the start about 60.
   - **Memory:** the weights use 16, 8 or 4 bits, whichever suits the card; `--bits` chooses by hand. YuE2 and ACE-Step 1.5 with a Turbo DiT ran with 8 GB, XL SFT with 16 GB. On cards that cannot hold both models at once, the language model and the audio models take turns.

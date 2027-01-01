@@ -53,6 +53,9 @@ def affected_tasks(paths, platform):
         elif path.startswith("src/tests/cli/") or path in {
             "src/tools/write_cli_reference.py",
             "src/tests/test_runtime_install.py",
+            "src/tests/test_pi_service.py",
+            "src/tests/assistant_service.py",
+            "src/tests/fake_pi.mjs",
         }:
             tasks.add("check-cli")
         elif path.startswith(("src/crates/", "acemusic/", "src/web/", ".cargo/")) or path in {

@@ -13,6 +13,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 - [界面介绍](#the-screen)
 - [制作歌曲](#make-a-song)
 - [写歌词和描述](#write-lyrics-and-descriptions)
+- [在线语言模型](#online-language-models)
 - [Spin：停不下来的新歌](#spin-new-songs-one-after-another)
 - [从示例开始](#start-from-an-example)
 - [收听与下载](#listen-and-download)
@@ -140,7 +141,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 ## 写歌词和描述
 
-你电脑上的语言模型能把一句话写成一首完整的歌，也能扩写描述、写歌词、改歌词，不用联网。
+语言模型能把一句话写成一首完整的歌，也能扩写描述、写歌词、改歌词。它可以在你的电脑上运行，不用联网，也可以用你自己的 API Key 在线运行。
 
 <p align="center"><img src="../../../images/app-write.jpg" width="900" alt="写歌表单：简单模式只有一句话，高级模式的描述下方有标签，歌词下方有修改建议"></p>
 
@@ -172,11 +173,50 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 
 ACE Music 用 [llama.cpp](https://github.com/ggml-org/llama.cpp) 运行这些模型，下载第一个模型时会一起装好。要写东西时才加载模型，生成歌曲前会先让出内存；如果正在写，歌曲会等它写完。显卡没有空余显存时，写词模型改用处理器。如果你的电脑没有对应的 llama.cpp 版本，可以用 `ACEMUSIC_LLAMA_SERVER` 指定自己的 `llama-server`。
 
-也可以使用你已有的模型：
+也可以使用其他模型：
 
 - 选用 **ACE-Step 1.5** 生成歌曲时，它可以自己写词，但不能修改已有的歌词。
 - [Ollama](https://ollama.com) 和 [LM Studio](https://lmstudio.ai) 运行时，会列出其中的模型。在 Ollama 云端运行的模型不会列出。
 - llama.cpp、vLLM 等兼容 OpenAI 接口的程序，在 **设置** › **AI 助手** › **其他地址** 里填写。如果这个地址是另一台电脑，你写的内容会发到那里。
+- [在线语言模型](#online-language-models)由 OpenAI、DeepSeek 等 Provider 运行，用你自己的 API Key。
+
+<a id="online-language-models"></a>
+
+## 在线语言模型
+
+OpenAI、Anthropic、Google、DeepSeek 等 Provider 的语言模型也能替你写歌词、操作剪辑，用的是你自己的 API Key。不需要显卡，也不用下载很大的模型。
+
+1. 打开 **设置** › **AI 助手**，找到 **在线语言模型**。
+2. 点 **pi** 旁边的 **安装**。[pi](https://github.com/earendil-works/pi) 是连接这些模型的小工具，采用 MIT 许可。ACE Music 会下载它的官方版本并校验文件，Windows 上约 62 MB。如果安装中断了，重新开始就行。安装时可以先做下一步。
+3. 在 **添加 Provider** 里选一家，填写 Key，点 **保存**。还没有 Key 时，点 **获取 API Key** 可以打开申请页面。如果 Key 已经在环境变量里，例如 `DEEPSEEK_API_KEY`，页面会说明，直接点 **保存** 就行。
+4. 勾选想用的模型；数量不多时，一开始就已全部选中。**测试** 会让模型简短地回复一次，看看 Key 和模型能不能用。
+5. 在这一页最上面的 **语言模型** 里选一个。以后可以在这里更换，也可以在 **简单** 模式的 **写词** 旁边更换。
+
+之后，[写歌词和描述](#write-lyrics-and-descriptions)和[助手](#the-assistant)都会使用这个模型。在线模型只有你自己选了才会使用。这台电脑上的模型照常可用，想换回来，在同一个地方选它就行。如果选好的在线模型不能用了，页面会指出是哪一个，请你另选；它不会自动换成别的模型。
+
+<a id="a-provider-that-is-not-in-the-list"></a>
+
+### 列表里没有的 Provider
+
+选 **其他地址**，填写名称、协议、地址和 Key。用哪种协议，请看这家 Provider 的文档：**OpenAI Chat Completions**（大多数都支持）、**OpenAI Responses**、**Anthropic Messages** 或 **Google Gemini**。
+
+保存后，ACE Music 会向它获取模型列表。点 **获取列表**，会先保存你填写的内容，再重新获取。如果它不提供列表，就在搜索框里填写模型 ID，再点 **添加**；不想要了，取消勾选后点 **移除**。你自己电脑上或局域网里的程序可以不填 Key。
+
+修改地址时，Key 留空就会沿用已保存的那个，并发送到新地址。
+
+列表里有 **OpenCode Go**。它需要知道哪些请求属于同一个对话，所以每个对话都会带上自己的 ID（`x-opencode-session`）；你自己填写 opencode.ai 的地址时也一样。
+
+<a id="what-is-sent-and-what-it-costs"></a>
+
+### 发送的内容和费用
+
+- **发送的内容。** 你写的话，以及表单里的描述和歌词。助手还会告诉模型你打开了什么、装了哪些模型；在剪辑里，还包括项目中的文字和文件名，模型能看图时也包括画面。你附上的图片会发给能看图的模型；你添加的 Skill 的名称、说明，以及助手读到的内容也会发送。对话中途换成在线模型时，前面说过的内容也会发过去。助手查看曲库时，还包括相关歌曲的标题、描述和歌词。录音不会发送。和大多数程序一样，pi 会附上自己的名称、版本和你的操作系统。
+- **费用。** 如果 Provider 收费，费用记在你在那里的账户上，**测试** 也算在内。助手完成一个要求，模型往往要回复好几次。
+- **Key** 保存在设置旁边的 `keys.json` 里，只有你的用户账户能读取，也只会发给它所属的 Provider，不会再次显示，也不会写进日志。
+- **模型能做什么。** 它只能使用 ACE Music 的工具，除了你添加的 Skill，不能打开你电脑上的文件，也不能运行命令。遇到会从你账户扣费的歌曲或片段，以及下载之前，助手都会先问你。
+- **不想用了。** 关掉 Provider 旁边的开关，它的模型就不再列出，Key 会保留。列表下方的 **移除 pi** 会删除这个程序。
+
+我们用模拟服务做了测试，还没有用付费账户实际试过。
 
 <a id="spin-new-songs-one-after-another"></a>
 
@@ -798,7 +838,7 @@ ACE Music 用 [llama.cpp](https://github.com/ggml-org/llama.cpp) 运行这些模
 | **Provider** | [ACE Music API](#songs-made-online) 和[在线视频模型](#video-models-of-an-online-service)的 API Key，以及优先使用哪一家 |
 | **存储位置** | 模型文件和歌曲的存放位置 |
 | **更新** | **启动时检查新版本**、**立即检查**，桌面应用中还有 **自动下载更新** |
-| **AI 助手** | [连接 ChatGPT、Claude](#ai-assistants) 等助手 |
+| **AI 助手** | 写词和[助手](#the-assistant)用的[语言模型](#the-model-that-writes)，可以在这台电脑上运行，也可以用自己的 Key [在线使用](#online-language-models)；[连接 ChatGPT、Claude](#ai-assistants) 等助手 |
 | **日志与反馈** | [反馈问题](#report-a-problem)，查看、复制和导出日志 |
 | **高级** | **性能评测** 测量这台电脑生成歌曲的速度（[PROFILE.md](PROFILE.md)）。**运行环境与硬件** 显示显卡、显存、后端、精度和启动耗时。在浏览器中使用时，**停止服务** 也在这里。 |
 | **关于** | 版本号，以及官网、使用帮助、GitHub、Hugging Face 和 Discord 的链接 |
@@ -819,15 +859,53 @@ ChatGPT、Claude、Cursor 和 Gemini CLI 可以替你使用 ACE Music：在它�
 
 在 Claude 应用里，请在 **Code** 中使用，那里的 Claude 才能运行这台电脑上的程序。助手运行命令前可能会先问你。**断开** 会把 skill 拿掉。如果你的助手支持的是 MCP，页面上有可以直接填写的启动命令。
 
+<a id="the-assistant"></a>
+
+### 助手
+
+ACE Music 自带一个助手。点页面顶部或[剪辑](#the-editor)里的 **助手**，直接说要做什么：
+
+- “写一首关于夏天海边的歌，轻快一点。”
+- “把这首歌改成爵士版，用男声唱。”
+- “给最近的一首歌画封面，再做一个音乐视频。”
+- “在开头加一个 3 秒的标题。”
+- “想在这台电脑上生成视频，可以装什么模型？”
+
+它用你已经安装的模型来做。每一步都会显示出来，做好的歌曲、图片、视频和项目会出现在对话里，可以直接播放或打开。它知道你打开了什么，所以说“这首歌”“这个片段”就行。点输入框下面的 **+**，或者直接拖入文件，可以把歌曲、录音或最多四张图片交给它处理，也可以选 [Skill](#skills-for-the-assistant)。
+
+- **用你选的语言模型。** 在输入框下面选：可以是[这台电脑上的](#the-model-that-writes)，不用联网；也可以是[在线的](#online-language-models)。对话中途也能换。
+- **可以帮你安装模型。** 下载前会列出模型名称、大小和许可，等你确认。需要单独的账号或令牌的模型，还是在 **设置** 或安装向导里安装。
+- **可以用你已有的模型。** 告诉它文件夹在哪里，例如 `D:\Models`。你确认后，服务会用这个文件夹重新启动。也可以在 **设置** › **存储位置** 里填写。
+- **可以使用你的图片。** 能把图片设为歌曲封面，或者放进你的项目。模型能看图时也会看图片内容；看不了时，助手栏会提示。
+- **要扣费时先问你**，并说明要做什么。
+- **可以更换生成歌曲的模型。** 服务会自动重启，模型准备好以后对话会接着进行。正在生成或下载内容时，要等做完才能换。
+- **它工作时可以继续输入。** 它会在下一步看到你的消息。点 **停止** 就会停下。
+- **对话会保留** 在这台电脑上，放在歌曲旁边的 `assistant` 文件夹里。点助手栏左上角的列表，可以打开、改名或删除对话。
+
+它不会删除歌曲、项目或模型，也不能运行其他程序；你电脑上的文件，它只能读你附上的和你添加的 Skill。它对项目的修改，可以像你自己的修改一样撤销。
+
+<a id="skills-for-the-assistant"></a>
+
+#### 助手的 Skill
+
+Skill 教助手一种做事的方法，比如你自己的歌词风格，或者一个视频系列的制作步骤。它是一个文件夹，里面有一个以名称和说明开头的 `SKILL.md`，格式见 [Agent Skills](https://agentskills.io/specification)：
+
+```markdown
+---
+name: city-pop-lyrics
+description: Lyrics for city pop. Use when a song should sound like Tokyo in the 1980s.
+---
+
+Write short lines with pictures of the city at night…
+```
+
+点 **+** › **添加 Skill**，选择这个文件夹。文件夹里有好几个 Skill 时会全部添加。助手一直知道每个 Skill 的名称和说明，其余内容在用得上时才读取。想确保用上某一个，就在 **+** 里选它，它会随下一条消息一起发出。
+
+ACE Music 会在设置旁边的 `skills` 文件夹里保存一份副本；添加同名的 Skill 会替换原来的。点 Skill 旁边的垃圾桶可以删除副本。Skill 里的脚本不会运行。Skill 就是给助手的指令，请只添加你信任的；下载和扣费之前，助手仍然会先问你。
+
+其他程序里的一些模型只能写文字，不能使用工具，列表里会标明。小模型会出错，做完请看一下结果。
+
 <a id="with-the-ace-music-api-or-the-online-mcp"></a>
-
-### 在这台电脑上，不用联网
-
-[剪辑](#the-editor)里有一个自带的助手，可以操作你打开的项目，使用的就是[写词的语言模型](#the-model-that-writes)。
-
-点剪辑里的 **助手**，直接说要做什么，例如“在开头加一个 3 秒的标题”。每一步都会显示出来，也能像自己的修改一样撤销。遇到会从你账户扣费的片段，助手会先问你。
-
-其他程序里的一些模型只能写词，不能剪辑，列表里会标明。小模型会出错，做完请看一下结果。
 
 ### 使用 ACE Music API 或在线 MCP
 

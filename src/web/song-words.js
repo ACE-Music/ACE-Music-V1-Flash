@@ -90,7 +90,7 @@ export class SongWords {
     // Asked again each time: a program with models may have been started since.
     $("writer-model").onclick = () => { this.open = $("writer-switcher").hidden; this.helper.refresh().catch(() => {}); this.show(); };
     $("writer-add").onclick = () => this.add();
-    helper.onmodels = () => this.show();
+    helper.hear(() => this.show());
     this.choose(this.mode);
     this.tags(true);
   }
@@ -332,6 +332,7 @@ export class SongWords {
       }
     }
     if (!rows.length) rows.push(el("h4", {textContent: t("create.local")}), el("p", {className: "hint", textContent: t("create.missing")}));
+    if (this.helper.gone) rows.unshift(el("p", {className: "hint", textContent: t("helper.gone", {name: this.helper.gone})}));
     const {pull} = models;
     if (pull?.running) rows.push(el("p", {className: "hint", textContent: `${models.library?.models[pull.model]?.name || pull.model} · ${new Intl.NumberFormat(language, {style: "percent"}).format(pull.total ? pull.done / pull.total : 0)}`}));
     list.replaceChildren(...rows);

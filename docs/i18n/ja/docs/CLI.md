@@ -543,6 +543,7 @@ acemusic run "Acoustic folk, soft female vocal, 96 BPM" \
 | `ACEMUSIC_ABC2MIDI`, `ACEMUSIC_ABC2XML` | 楽譜の変換ツールです。 |
 | `ACEMUSIC_AUDIOCPP_SERVER` | 自分で用意した [audio.cpp](AUDIOCPP.md) サーバープログラムの絶対パスです。インストール済みの版の代わりに使われます。 |
 | `ACEMUSIC_SD_CLI` | [アートワーク](SDCPP.md)用に自分で用意した `sd-cli` プログラムのパスです。インストール済みの版の代わりに使われます。 |
+| `ACEMUSIC_PI` | [オンラインの言語モデル](APP.md#online-language-models)用に自分で用意した [pi](https://github.com/earendil-works/pi) プログラムのパスです。インストール済みの版の代わりに使われます。 |
 | `ACEMUSIC_ALLOWED_HOSTS` | リバースプロキシ向けに、サービスが追加で応答するホスト名をコンマ区切りで指定します。サービスの起動時に読み込まれます。 |
 | `ACEMUSIC_AUDIO_IPC` | `file` を指定すると、モデルのプロセス間で、共有メモリの代わりにファイルを使ってオーディオを受け渡します。共有メモリで問題が起きるコンピューター向けです。 |
 | `ACEMUSIC_LOG_LEVEL` | モデルのプロセスが出力するログの詳しさです。`DEBUG`、`INFO`（デフォルト）、`WARNING`、`ERROR` のいずれかを指定します。 |
