@@ -245,17 +245,13 @@ impl Addons {
         (self.bytes(), remaining)
     }
 
-    /// On Apple silicon all three music models share Flash's environment.
-    /// Service start prepares it once, before the engine's strict preflight.
-    /// SheetSage still needs its own interpreter, even on Apple silicon.
+    /// The start of the service prepares the environment of the music models, before the
+    /// engine's strict preflight. SheetSage needs an interpreter of its own.
     pub fn needs_install(self, root: &Path) -> bool {
         if !self.files_present(root) || (self.sheetsage2 && !sheet_ready(root)) {
             return true;
         }
-        if Profile::shared_mlx() {
-            return false;
-        }
-        self.profiles().any(|profile| !profile.available())
+        !self.profiles().all(Profile::start_prepares)
     }
 
     /// The environments of what was selected.
@@ -545,7 +541,7 @@ mod tests {
         assert!(scan.weights.step10 && scan.weights.yue2 && scan.weights.sheetsage2);
         assert_eq!(scan.weights.step15, vec![("4B", "xl-sft", "official")]);
         assert!(!scan.sheetsage2);
-        if Profile::shared_mlx() {
+        if Profile::Step15.start_prepares() {
             let music = Addons {
                 step10: true,
                 yue2: true,

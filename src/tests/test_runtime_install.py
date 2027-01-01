@@ -4,6 +4,7 @@ The fixture writes a stand-in interpreter after a successful sync. This checks
 process invocation, environment isolation, retries and concurrent installation.
 """
 
+import ast
 import json
 import os
 import platform
@@ -12,14 +13,43 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from unittest.mock import patch
+
+from packaging.markers import Marker
 
 from acemusic.host.windows_cache import _long_rename_fails, configure_vllm_cache
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "target/debug/acemusic"
+LOCK = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+# An update makes a small environment, and adds what Flash's packages lack for the other models.
+UPDATE = ["venv"] if sys.platform == "darwin" else ["venv", "pip"]
+
+
+def locked_names(extras, system, machine):
+    """The packages that uv.lock installs for ACE Music with these extras."""
+    place = {"sys_platform": system, "platform_machine": machine, "python_version": "3.13", "python_full_version": "3.13.5"}
+    place |= {"os_name": "nt" if system == "win32" else "posix", "platform_python_implementation": "CPython"}
+    place |= {"platform_system": "Windows" if system == "win32" else "Linux", "implementation_name": "cpython"}
+    (own,) = (package for package in LOCK["package"] if package["name"] == "acemusic")
+    wanted = own["dependencies"] + [need for extra in extras for need in own["optional-dependencies"][extra]]
+    found = set()
+    while wanted:
+        need = wanted.pop()
+        # uv writes of extras that exclude each other in markers of its own; there are none here.
+        if "marker" in need and not Marker(need["marker"]).evaluate(place):
+            continue
+        for extra in (None, *need.get("extra", [])):
+            if (need["name"], extra) in found:
+                continue
+            found.add((need["name"], extra))
+            for package in LOCK["package"]:
+                if package["name"] == need["name"] and package["version"] == need.get("version", package["version"]):
+                    wanted += package["optional-dependencies"][extra] if extra else package.get("dependencies", [])
+    return {name for name, _ in found}
 
 FAKE_UV = r"""
 import json, os, pathlib, sys, time
@@ -36,6 +66,21 @@ if "--managed-python" in sys.argv and "UV_PYTHON_PREFERENCE" in os.environ:
 if sys.argv[1] == "venv":
     import subprocess
     sys.exit(subprocess.call([sys.executable, "-m", "venv", "--without-pip", sys.argv[-1]]))
+if sys.argv[1] == "pip":
+    wanted = pathlib.Path(sys.argv[sys.argv.index("--requirements") + 1]).read_text().splitlines()
+    with (root / "added.jsonl").open("a") as out:
+        out.write(json.dumps(wanted) + "\n")
+    if (root / "no network").exists():
+        print("error: Failed to fetch: `https://pypi.org/simple/`", file=sys.stderr)
+        sys.exit(2)
+    packages = next(pathlib.Path(sys.argv[sys.argv.index("--python") + 1]).parents[1].glob("lib/python*/site-packages"))
+    for name, version in (line.split(" ")[0].split("==") for line in wanted):
+        (packages / name.replace("-", "_")).mkdir()
+        (packages / name.replace("-", "_") / "__init__.py").touch()
+        info = packages / f"{name.replace('-', '_')}-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+    sys.exit(0)
 print("fixture dependency progress", file=sys.stderr, flush=True)
 time.sleep(0.15)
 lock = pathlib.Path("uv.lock").read_text(encoding="utf-8")
@@ -209,10 +254,10 @@ class RuntimeInstallTest(unittest.TestCase):
         _, stderr = self.complete(self.command(), success=False)
         self.assertIn(f"ACE Music cannot write to {self.root / 'gone/runtime'}", stderr)
 
-    def earlier_version(self, change=lambda lock: lock):
+    def earlier_version(self, change=lambda lock: lock, base=""):
         """The environment an update finds: this version's packages under an earlier version."""
         name = "ab" * 32
-        folder = self.root / "runtime" / name
+        folder = self.root / "runtime" / base / name
         project = folder / "project"
         project.mkdir(parents=True)
         for file in ("uv.lock", "pyproject.toml"):
@@ -226,7 +271,7 @@ class RuntimeInstallTest(unittest.TestCase):
         # What setup checks, plus one package that a .pth file adds, as editable installs do.
         for package in (
             "numpy", "scipy", "soundfile", "transformers", "loguru", "yaml", "torch", "vllm", "mlx", "mlx_lm", "mlx_dspark",
-            "pypinyin", "tiktoken",
+            "tiktoken", *(["pypinyin"] if sys.platform == "darwin" and not base else []),
         ):  # fmt: skip
             (packages / package).mkdir()
             (packages / package / "__init__.py").write_text(
@@ -247,7 +292,7 @@ class RuntimeInstallTest(unittest.TestCase):
         stdout, stderr = self.complete(self.command())
         python = json.loads(stdout)["python"]
         self.assertIn("nothing to install", stderr)
-        self.assertEqual([call["args"][0] for call in self.calls()], ["venv"])
+        self.assertEqual([call["args"][0] for call in self.calls()], UPDATE)
         self.assertNotIn(earlier.name, python)
         code = "import acemusic, numpy, importlib.metadata as m; print(acemusic.__file__, numpy.__file__, m.version('acemusic'), sep='\\n')"
         found = subprocess.run([python, "-I", "-c", code], capture_output=True, text=True, check=True).stdout.split("\n")
@@ -257,10 +302,80 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(before, sorted(str(p) for p in earlier.rglob("*") if "__pycache__" not in str(p)))
         # Ready from now on, and no longer once the packages it uses are gone.
         self.complete(self.command())
-        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(len(self.calls()), len(UPDATE))
         shutil.rmtree(earlier)
         self.complete(self.command())
         self.assertEqual(self.calls()[-1]["args"][0], "sync")
+
+    def added(self):
+        """What was added with uv pip, each time the names with their versions."""
+        lines = (self.root / "added.jsonl").read_text().splitlines()
+        return [[line.split(" ")[0] for line in json.loads(added)] for added in lines]
+
+    def start_online(self, *calls):
+        """Start with the online model, which is satisfied with the environment of audio.cpp."""
+        command = [str(BINARY), "serve", "--port", "0", "--out", str(self.root / "songs"), "--model", "acemusic-api"]
+        log, asked = self.root / "log", self.root / "calls.jsonl"
+        asked.unlink(missing_ok=True)
+        with log.open("w") as out:
+            process = subprocess.Popen(command, cwd=self.root, env=self.env, stdout=out, stderr=out)
+        try:
+            for _ in range(600):
+                done = asked.exists() and len(self.calls()) >= len(calls) and "nothing to install" in log.read_text()
+                if done or process.poll() is not None:
+                    break
+                time.sleep(0.05)
+        finally:
+            process.terminate()
+            process.wait(20)
+        self.assertEqual([call["args"][0] for call in self.calls()], [*calls], log.read_text())
+
+    def test_singing_is_added_to_the_packages_of_an_earlier_version(self):
+        system = "metal" if sys.platform == "darwin" else "cuda"
+        platform_name = f"{'macos' if system == 'metal' else 'linux'}-{platform.machine().replace('arm64', 'aarch64')}-{system}-py3.13"
+        self.earlier_version(base=f"profiles/{platform_name}/audiocpp")
+        self.start_online("venv")
+        # The singing model was installed: its Mandarin reader comes too, exactly as uv.lock has it.
+        marker = self.root / "runtime/extras/singing"
+        marker.parent.mkdir()
+        marker.touch()
+        for folder in (self.root / f"runtime/profiles/{platform_name}/audiocpp").iterdir():
+            if folder.name != "ab" * 32:
+                shutil.rmtree(folder)
+        self.start_online("venv", "pip")
+        pinned = next(p for p in LOCK["package"] if p["name"] == "pypinyin")
+        self.assertEqual(self.added(), [[f"pypinyin=={pinned['version']}"]])
+        line = json.loads((self.root / "added.jsonl").read_text())[0]
+        self.assertEqual(line.split(" ")[1:], ["--hash=" + file["hash"] for file in (pinned["sdist"], *pinned["wheels"])])
+        self.assertIn("--no-deps", self.calls()[-1]["args"])
+
+    @unittest.skipIf(sys.platform == "darwin", "the packages for a Mac hold those of all models")
+    def test_an_update_keeps_every_model_and_flash_needs_no_network_for_it(self):
+        self.earlier_version()
+        (self.root / "no network").touch()
+        stdout, _ = self.complete(self.command())
+        self.assertTrue(json.loads(stdout)["ready"])
+        needed = self.launch_until_preflight("--model", "ace-step-1.5")
+        self.assertIn("Failed to fetch", needed)
+        # YuE2 needs nothing that Flash does not have.
+        self.assertIn("Install YuE2", self.launch_until_preflight("--model", "yue2"))
+        (self.root / "no network").unlink()
+        for model in ("ace-step-1.0", "ace-step-1.5"):
+            self.assertIn("Prepare ACE-Step", self.launch_until_preflight("--model", model))
+        self.assertEqual([call["args"][0] for call in self.calls()], ["venv", "pip", "pip", "pip"])
+        names = [[line.split("==")[0] for line in added] for added in self.added()]
+        self.assertEqual(names[-1], ["diffusers", "importlib-metadata", "lazy-importer", "zipp", "pypinyin"])
+
+    def test_what_the_other_models_need_is_what_uv_lock_says(self):
+        """They are added without their own needs, so these have to be there already."""
+        source = (ROOT / "src/crates/acemusic/src/runtime.rs").read_text(encoding="utf-8")
+        table = source.split("const MORE:")[1].split("];\n")[0].split("= [", 1)[1].replace("SINGING", '"singing"')
+        more = dict(ast.literal_eval("[" + table.replace("&[", "[") + "]"))
+        for system, machine, flash in (("linux", "x86_64", ["pytorch", "vllm"]), ("win32", "AMD64", ["vllm"])):
+            have = locked_names(flash, system, machine)
+            for extra in ("yue2", "step15", "step10", "singing"):
+                with self.subTest(system=system, extra=extra):
+                    self.assertEqual(sorted(locked_names([extra], system, machine) - have), sorted(more.get(extra, [])))
 
     def test_other_packages_are_installed(self):
         self.earlier_version(lambda lock: lock.replace('name = "numpy"', 'name = "numpy-other"', 1))
@@ -429,43 +544,39 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(call["args"].count("--extra"), 1)
         self.assertNotIn("profiles", Path(call["env"]["UV_PROJECT_ENVIRONMENT"]).parts)
 
-    def test_step10_uses_the_shared_libraries_in_its_own_environment(self):
-        self.assertIn(
-            "Prepare ACE-Step 1.0", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.0")
-        )
+    @unittest.skipIf(sys.platform == "darwin", "a Mac has an environment of its own for PyTorch")
+    def test_all_music_models_share_one_environment(self):
+        for model, missing in (("ace-step-1.5", "Prepare ACE-Step"), ("yue2", "Install YuE2"), ("ace-step-1.0", "Prepare ACE-Step 1.0")):
+            self.assertIn(missing, self.launch_until_preflight("--backend", "pytorch", "--model", model))
+        self.complete(self.command())
         (call,) = self.calls()
-        self.assertEqual(call["args"][-4:], ["--extra", "step15", "--extra", "step10"])
-        self.assertIn("step10", call["env"]["UV_PROJECT_ENVIRONMENT"])
+        self.assertEqual(call["args"][call["args"].index("--extra") :], ["--extra", "pytorch", "--extra", "vllm"])
+        self.assertNotIn("--inexact", call["args"])
+        self.assertNotIn("profiles", Path(call["env"]["UV_PROJECT_ENVIRONMENT"]).parts)
 
-    def test_standalone_step_and_yue2_share_only_the_cache(self):
-        for _ in range(2):
-            self.assertIn(
-                "Prepare ACE-Step", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5")
-            )
-            self.assertIn("Install YuE2", self.launch_until_preflight("--backend", "pytorch", "--model", "yue2"))
-        step, yue = self.calls()
-        for call, name in ((step, "step15"), (yue, "yue2")):
-            # Their language models write in vLLM, which a Mac does not have.
-            extras = ["--extra", name] + ([] if sys.platform == "darwin" else ["--extra", "vllm"])
-            self.assertEqual(call["args"][call["args"].index("--extra") :], extras)
-            self.assertNotIn("--inexact", call["args"])
-            self.assertNotIn("--no-install-project", call["args"])
-        self.assertNotEqual(step["env"]["UV_PROJECT_ENVIRONMENT"], yue["env"]["UV_PROJECT_ENVIRONMENT"])
-        self.assertEqual(step["env"]["UV_PYTHON_INSTALL_DIR"], yue["env"]["UV_PYTHON_INSTALL_DIR"])
-
-    def test_failed_addon_install_preserves_flash_and_can_retry(self):
+    @unittest.skipUnless(sys.platform == "darwin", "elsewhere Flash's environment has PyTorch")
+    def test_pytorch_on_a_mac_has_environments_beside_the_one_of_mlx(self):
         flash, _ = self.complete(self.command())
         python = Path(json.loads(flash)["python"])
         original = python.stat().st_mtime_ns
+        models = {
+            "ace-step-1.5": ("step15", ["step15"], "Prepare ACE-Step"),
+            "ace-step-1.0": ("step10", ["step15", "step10"], "Prepare ACE-Step 1.0"),
+            "yue2": ("yue2", ["yue2"], "Install YuE2"),
+        }
         error = self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5", FIXTURE_FAIL="yes")
         self.assertIn("fixture download failed", error)
         self.assertEqual(list((self.root / "runtime/profiles").rglob("ready")), [])
+        for model, (name, extras, missing) in models.items():
+            for _ in range(2):
+                self.assertIn(missing, self.launch_until_preflight("--backend", "pytorch", "--model", model))
+            call = self.calls()[-1]
+            self.assertEqual(call["args"][call["args"].index("--extra") :], [a for extra in extras for a in ("--extra", extra)])
+            self.assertIn(name, Path(call["env"]["UV_PROJECT_ENVIRONMENT"]).parts)
+            self.assertEqual(call["env"]["UV_PYTHON_INSTALL_DIR"], self.calls()[0]["env"]["UV_PYTHON_INSTALL_DIR"])
+        self.assertEqual(len(self.calls()), 5)
         self.assertEqual(self.complete(self.command())[0], flash)
-        self.assertIn(
-            "Prepare ACE-Step", self.launch_until_preflight("--backend", "pytorch", "--model", "ace-step-1.5")
-        )
         self.assertEqual(python.stat().st_mtime_ns, original)
-        self.assertEqual(len(self.calls()), 3)
 
     def test_repair_publishes_a_new_environment_only_after_success(self):
         self.launch_until_preflight("--model", "yue2")

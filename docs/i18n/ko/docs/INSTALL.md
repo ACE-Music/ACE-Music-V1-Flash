@@ -154,7 +154,7 @@ powershell -ExecutionPolicy Bypass -File src/tools/install.ps1 -Rollback
 
 ## 모델
 
-Apple silicon에서는 Flash, ACE-Step 1.0과 1.5, YuE2가 같은 MLX 환경을 사용합니다. 소스에서는 `mlx` 추가 항목을 설치하세요. 아래 모델별 Torch 추가 항목은 PyTorch 설치용입니다. 원본 모델 파일을 그대로 사용하며, 백엔드를 바꿀 때 가중치를 변환할 필요가 없습니다. SheetSage2는 독립 환경에서 실행됩니다.
+Flash, ACE-Step 1.0과 1.5, YuE2는 Python 환경 하나를 함께 쓰고, 업데이트 후에도 필요한 패키지가 같으면 그대로 사용합니다. Apple silicon에서는 MLX 환경입니다. 소스에서는 `mlx` 추가 항목을 설치하세요. 아래 모델별 Torch 추가 항목은 PyTorch 설치용입니다. 원본 모델 파일을 그대로 사용하며, 백엔드를 바꿀 때 가중치를 변환할 필요가 없습니다. SheetSage2는 독립 환경에서 실행됩니다.
 
 MLX에서 ACE-Step 1.5는 0.6B LM을 쓰거나 Mac의 메모리가 24 GiB 이상이면 자동으로 LM을 8비트로 실행합니다. 24 GiB 미만이면 ACE-Step 1.5를 단계별로 실행합니다. 단계별로 실행하는 4B LM과 YuE2는 16 GiB 이상에서 8비트, 그 미만에서는 4비트를 사용합니다. 메모리 기준은 추정치입니다. `--bits 4`, `--bits 8`, `--bits 16`으로 직접 지정할 수 있습니다. 이 선택은 메모리에서만 적용되며 오디오 모델과 파일은 변경되지 않습니다. ACE-Step 1.0에는 음악 LM이 없습니다. `--backend pytorch`로 PyTorch를 지정할 수 있습니다. NVIDIA 카드에서는 ACE-Step 1.5와 YuE2의 언어 모델이 vLLM으로 실행됩니다. vLLM은 설정할 때 모델과 함께 설치되며, 실행할 수 없는 환경에서는 Transformers를 사용합니다. 가중치는 16비트 그대로 또는 8비트로 두어 오디오 모델과 함께 카드에 올릴 수 있는 쪽을 고릅니다. 작은 카드에서는 둘이 번갈아 사용하며 언어 모델은 8비트, 그래도 들어가지 않으면 4비트를 씁니다. 여기에서도 `--bits`로 지정할 수 있고 파일은 변경되지 않습니다. 내장 C++ 백엔드는 Flash 전용입니다. [audio.cpp](AUDIOCPP.md)에서 다른 호환 GGUF 모델도 사용할 수 있습니다. [모델 선택 가이드](MODELS.md)를 참고하세요.
 
@@ -184,7 +184,7 @@ acemusic service start --model yue2
 
 커뮤니티 버전 [ScragVAE](https://huggingface.co/scragnog/Ace-Step-1.5-ScragVAE)는 설정 화면에서 선택할 수 있습니다. 명령줄에서는 환경 설정과 서비스 시작 명령에 모두 `--step-vae scragvae`를 추가하세요. 두 디코더는 별도 폴더에 저장되며, 둘 다 설치해도 선택은 바뀌지 않습니다. 설정이나 `--step-vae official`로 공식 버전으로 돌아갈 수 있습니다.
 
-설정 화면은 Hugging Face에서 선택한 가중치를 받고 PyTorch 사용 시 1.5의 모든 조합에 공통으로 쓰는 별도 환경을 준비합니다. 각 환경은 uv 캐시를 공유합니다. 직접 지정한 Python은 확인만 하고 변경하지 않습니다. PyTorch를 소스에서 설치할 때는 `step15` 추가 항목을 사용하세요. 설치할 내용을 미리 보거나 명령줄에서 모델을 실행하려면 다음 명령을 사용합니다.
+설정 화면은 Hugging Face에서 선택한 가중치를 받고 모델에 필요한 몇 가지 패키지를 추가합니다. 직접 지정한 Python은 확인만 하고 변경하지 않습니다. PyTorch를 소스에서 설치할 때는 `step15` 추가 항목을 사용하세요. 설치할 내용을 미리 보거나 명령줄에서 모델을 실행하려면 다음 명령을 사용합니다.
 
 ```sh
 acemusic download --model ace-step-1.5 --dry-run --json
@@ -200,7 +200,7 @@ ACE-Step 1.5는 만들기 화면에서 스트리밍을 켜면 곡이 끝나기 �
 
 **ACE-Step 1.0(선택 사항)**
 
-설정 화면에서 ACE-Step 1.0을 선택합니다. 페이지의 **설정**에서 설정 화면을 다시 열 수도 있습니다. 7.71 GiB를 다운로드하고, PyTorch 사용 시 별도 환경을 준비합니다. PyTorch를 소스에서 설치할 때는 `--extra step15 --extra step10`을 추가합니다. 음악 LM 없이 텍스트 인코더와 DiT로 10~240초 곡을 한 번에 생성합니다. 가사는 간단하게 정규화하며 중국어는 성조가 있는 병음으로 변환합니다.
+설정 화면에서 ACE-Step 1.0을 선택합니다. 페이지의 **설정**에서 설정 화면을 다시 열 수도 있습니다. 7.71 GiB를 다운로드합니다. PyTorch를 소스에서 설치할 때는 `--extra step15 --extra step10`을 추가합니다. 음악 LM 없이 텍스트 인코더와 DiT로 10~240초 곡을 한 번에 생성합니다. 가사는 간단하게 정규화하며 중국어는 성조가 있는 병음으로 변환합니다.
 
 ```sh
 acemusic download --model ace-step-1.0 --dry-run --json
