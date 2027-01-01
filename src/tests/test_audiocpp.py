@@ -131,8 +131,41 @@ class AudioCppTest(unittest.TestCase):
             self.assertEqual(begun.call_count, 2)
             with self.assertRaises(ValueError):
                 voice.make({**config, "kind": "sep"}, "server", "x", {})
+        # A song that begins has the memory of a voice that waits, and not of one that speaks.
+        server.close.reset_mock()
+        voice.leave()
+        server.close.assert_called_once_with()
+        voice.leave()
+        server.close.assert_called_once_with()
+        server.audio.side_effect = lambda request, streaming: [voice.leave(), np.ones((480, 2), "float32")][1:]
+        with patch.object(cpp, "Server", return_value=server) as begun:
+            voice.make(config, "server", "Again", {})
+            begun.assert_called_once()
+            server.close.assert_called_once_with()
+            # Given up at the last moment, its server does not stay behind for good.
+            with self.assertRaises(RuntimeError):
+                voice.make(config, "server", "Never", {}, None, Mock(side_effect=RuntimeError("Cancelled")))
+            self.assertEqual(server.close.call_count, 2)
         quiet = np.concatenate([np.zeros((48000, 2)), np.ones((4800, 2)), np.zeros((48000, 2))])
         self.assertEqual(len(cpp.quiet_ends(quiet)), 4800 + 2 * 3840)
+
+    def test_a_cancel_before_the_process_exists_is_not_lost(self):
+        binary = self.root / "audiocpp_server"
+        binary.touch()
+        server = cpp.Server(dict(family="htdemucs", kind="sep", path="split.gguf", backend="cpu"), binary)
+        child = Mock(**{"poll.return_value": None})
+
+        def begin(*args, **options):
+            # While the configuration was written and the cards were listed.
+            server.interrupt()
+            return child
+
+        with patch.object(cpp.subprocess, "Popen", side_effect=begin), patch.object(server, "request") as asked:
+            with self.assertRaises(InterruptedError):
+                server.start()
+        asked.assert_not_called()
+        child.kill.assert_called_once_with()
+        self.assertIsNone(server.child)
 
     def test_language_control_follows_the_model_schema(self):
         for spec in ({"type": "string"}, {"type": "enum", "values": ["zh", "en"]}):

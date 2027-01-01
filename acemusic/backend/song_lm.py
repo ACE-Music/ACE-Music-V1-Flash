@@ -41,9 +41,13 @@ class SongLM:
     ``runtime`` is what the person chose: "vllm", another name for PyTorch, or None for vLLM
     where it runs. ``bits`` is the width of the weights, ``cache`` and ``share`` are vLLM's memory
     where somebody set them by hand. The worker writes its diagnostics to lm.log in ``logs``.
+    ``make_room`` takes the audio models off the card: PyTorch has the weights in 16 bits, and there
+    may be no room for them beside the audio where vLLM has narrower ones.
     """
 
-    def __init__(self, checkpoint, device, *, logs, runtime=None, bits=None, leaves=False, cache=None, share=None):
+    def __init__(
+        self, checkpoint, device, *, logs, runtime=None, bits=None, leaves=False, cache=None, share=None, make_room=None
+    ):
         self.checkpoint = checkpoint
         self.device = device
         self.logfile = logs / "lm.log"
@@ -58,6 +62,7 @@ class SongLM:
         self.chosen = bits
         self.bits, together = self.width(bits)
         self.leaves = leaves or not together
+        self.make_room = make_room
 
     @property
     def backend(self):
@@ -156,6 +161,10 @@ class SongLM:
                 log.warning("the language model's process has ended; starting it again")
                 self.close()
             if self.worker is not None and self.worker.asleep:
+                import torch
+
+                # What PyTorch has kept of the models that left the card.
+                torch.cuda.empty_cache()
                 try:
                     self.worker.sleep(False)
                 except Exception as error:
@@ -170,7 +179,6 @@ class SongLM:
             if self.demanded:
                 raise
             self.fast = False
-            # PyTorch has the weights in 16 bits: there may be no room for them beside the audio.
             self.bits, together = self.width()
             self.leaves = self.leaves or not together
             log.opt(exception=error).warning(
@@ -181,11 +189,22 @@ class SongLM:
     @property
     def away(self):
         """Whether nothing is on the card, so that the next song has to load the model first."""
-        return (self.worker is None or self.worker.asleep) and self.model is None
+        return (self.worker is None or self.worker.asleep or not self.worker.running) and self.model is None
 
-    def load(self):
-        """Load what will write the songs before the first one."""
-        if not self.wake() and self.checkpoint.pytorch:
+    def ready(self, tokens=0):
+        """Have vLLM on the card with room for that many. Where it has not, PyTorch writes the song."""
+        # PyTorch goes on with a song that it has begun.
+        if self.model is not None or not self.wake():
+            return False
+        if tokens <= self.context:
+            return True
+        log.info("this song needs a longer context than vLLM has room for here; PyTorch writes it")
+        self.step_aside()
+        return False
+
+    def load(self, tokens=0):
+        """Load what will write the songs before the first one, or one song of that many tokens."""
+        if not self.ready(tokens) and self.checkpoint.pytorch:
             self.pytorch()
 
     def write(self, prompt, sampling, on_tokens=None, cancelled=None):
@@ -193,11 +212,7 @@ class SongLM:
 
         ``on_tokens`` gets them as they come.
         """
-        if not self.wake():
-            return None
-        if len(prompt) + sampling.max_tokens > self.context:
-            log.info("this song needs a longer context than vLLM has room for here; PyTorch writes it")
-            self.rest()
+        if not self.ready(len(prompt) + sampling.max_tokens):
             return None
         # A service that ends closes this from another thread while a song is being written.
         worker = self.worker
@@ -209,17 +224,24 @@ class SongLM:
                 self.close()
 
     def pytorch(self):
-        """The model for PyTorch, loaded when it is needed."""
+        """The model for PyTorch, loaded when it is needed. vLLM is not on the card then."""
         if self.model is None:
+            if self.make_room is not None and not self.fits(16, self.checkpoint.audio):
+                self.make_room()
             self.model = self.checkpoint.pytorch()
         return self.model
 
     def rest(self):
         """Leave the card to the audio models until the next song."""
-        if not self.leaves:
-            return
-        # PyTorch's copy, after a song that was too long for vLLM.
-        self.model = None
+        if self.model is not None and (self.leaves or self.fast):
+            # Where vLLM writes the songs, this was one that is too long for it.
+            self.model = None
+            gc.collect()
+        if self.leaves:
+            self.step_aside()
+
+    def step_aside(self):
+        """Take vLLM off the card: asleep where it can sleep, and ended otherwise."""
         if self.worker is not None and self.sleeps and self.worker.running:
             try:
                 self.worker.sleep(True)

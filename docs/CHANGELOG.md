@@ -19,6 +19,12 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
   - **Tried so far** on an H100 with its memory limited to these sizes. No other card, and no card in Windows, has been tried.
 - **YuE2 and ACE-Step 1.5 on the RTX 20 series.** They compute in FP16 there. Before, they used a format that these cards only imitate, and ran out of memory. Tried with FP16 on an H100, not yet on such a card.
 - **YuE2 as an audio.cpp package is installed with its decoder.** Without it the model started and no song came out.
+- A cover with YuE2 is sung in the range you choose. Before, the choice was ignored.
+- Cancelling the separation of one song no longer stops that of another. One that still waits is not begun, and quitting begins none either.
+- A song that fails in the middle keeps what was already heard. Before, a song of a model other than Flash could then not be opened.
+- ACE-Step 1.5 no longer loads its language model twice for a very long song. Where vLLM stops working between two songs, the audio models make room for PyTorch.
+- The speech model of the editor leaves the memory as soon as a song or a separation begins, instead of after 45 seconds.
+- A song of the ACE Music API that had to be made again is no longer played after the beginning of the failed one.
 - **Qwen3-TTS in audio.cpp speaks when no voice is chosen.** It takes a voice that suits the language of the text. Before, it stopped with an error.
 
 ## 0.4.4
