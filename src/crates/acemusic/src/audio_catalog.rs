@@ -912,12 +912,14 @@ mod tests {
                 .values()
                 .find(|p| p.card["package"] == row["id"])
                 .unwrap();
-            // Lyrics packages add the forced aligner the recognizer's word times come from.
+            // Lyrics packages add the forced aligner the recognizer's word times come from, and
+            // YuE2 the decoder it cannot work without.
+            let extra = companion(row["id"].as_str().unwrap());
             let local: Vec<_> = item
                 .files
                 .iter()
                 .map(|(_, local)| local)
-                .filter(|local| local.as_str() != ALIGNER.1)
+                .filter(|local| extra.is_none_or(|(_, name)| name != local.as_str()))
                 .collect();
             assert_eq!(row["package"]["files"], json!(local));
         }

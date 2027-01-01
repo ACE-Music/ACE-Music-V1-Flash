@@ -175,7 +175,7 @@ python src/tools/build_desktop.py --debug --no-bundle   # compile a local develo
 python src/tools/build_desktop.py                     # build native installers
 # Local Apple silicon trial with an offline catalog and a separate engine.
 python src/tools/build_desktop.py --bundles app,dmg --audiocpp-local \
-  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/b677fc9b7517"
+  --audiocpp-dir "$HOME/.local/share/acemusic/audiocpp/4b3ff2cc39a4"
 ```
 
 首次安装前，请保留 `src/desktop/src-tauri/target/aarch64-apple-darwin/engine/` 下生成的 `audio-metal-arm64-*.gz`：本机试用包会读取构建机上的这个文件。如需更小的本地镜像，可以对临时签名（ad hoc）的 DMG 运行 `hdiutil convert -format ULMO -tasks 2 -o trial.dmg "$DMG"`，使用前请验证生成的镜像。

@@ -66,6 +66,18 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(pipe.request(fixed)["options"]["duration_sec"], 210)
         self.assertNotIn("natural_duration", pipe.request(fixed)["options"])
 
+    def test_groovamusic_gets_the_style_apart_and_does_not_sing_it(self):
+        names = ("style", "lyrics", "max_patches")
+        pipe = self.pipeline("groovamusic", {n: {"type": "int" if n == "max_patches" else "string"} for n in names})
+        sung = pipe.normalize(dict(caption="folk", lyrics="[verse]\nriver"))["options"]
+        self.assertEqual(
+            pipe.request(sung), {"text": "[verse]\nriver", "options": {"style": "folk", "lyrics": "[verse]\nriver"}}
+        )
+        played = pipe.normalize(dict(caption="folk"))["options"]
+        self.assertEqual(
+            pipe.request(played), {"text": "[instrumental]", "options": {"style": "folk", "lyrics": "[instrumental]"}}
+        )
+
     def test_kokoro_uses_short_lived_dictionary_path_and_preserves_overrides(self):
         data = self.root / ("long-" * 32) / "espeak-ng-data"
         data.mkdir(parents=True)

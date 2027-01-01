@@ -1040,8 +1040,11 @@ class Pipeline(WholeSong):
             fields["prompt"] = caption
         if self.family == "minimax_h3":
             fields.update(height=32, width=32, return_video=False)
-        if self.family in ("heartmula", "yue2"):
+        if self.family in ("heartmula", "yue2", "groovamusic"):
             fields["tags" if self.family == "heartmula" else "style"] = caption
+            if self.family == "groovamusic" and not lyrics:
+                # Without lyrics it would sing the text.
+                lyrics = fields["lyrics"] = "[instrumental]"
             caption = lyrics
         return spoken(self.config, self.fields, caption, fields)
 
