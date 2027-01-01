@@ -406,6 +406,34 @@ test('Setup installs writing models with their engine beside the music model', (
   assert.equal(page.besideProblem(undefined), '');
 });
 
+test('Setup installs pi for online language models only when it was chosen', () => {
+  const page = setup();
+  const card = { family: 'pi', title: 'pi', variant: '1.2.3', name: 'pi', license: 'MIT', page: 'https://github.com/x', recommended: true, ranking: {}, size: 5e7 };
+  page.onboarding.online = { pin: '1.2.3', supported: true, needs_system: null, models: { pi: card } };
+  const [[id, shown]] = vm.runInContext("besideCards('online')", page);
+  assert.deepEqual([id, shown.label, shown.backend, shown.beside], ['pi', 'pi 1.2.3', 'pi', 'online']);
+  assert.deepEqual([...page.usesOf(shown)], ['words'], 'it stands with the models that write');
+  assert.equal(page.describe({ variants: [[id, shown]], description: 'x' }), 'models.pi.about');
+  page.inspection.online = [];
+  page.showModels();
+  assert.equal(page.$('begin').disabled, false, 'nothing waits for it');
+  assert.equal(vm.runInContext('downloadRequest().pi', page), false);
+  page.$('pi').checked = true;
+  page.showModels();
+  const rows = () => Object.entries(page.$('models-status').rows).filter(([name]) => name.startsWith('pi'));
+  assert.deepEqual(rows(), [['pi · 1.2.3', 'models.pending_engine']], 'one row, for it has no engine beside it');
+  assert.equal(page.$('begin').disabled, true);
+  assert.equal(vm.runInContext('downloadRequest().pi', page), true);
+  assert.deepEqual([...vm.runInContext('playableModels()', page)], ['flash'], 'it is no model to start with');
+  assert.equal(page.$('third-party').hidden, true, 'it does not come from Hugging Face');
+  Object.assign(page.inspection, { online: ['pi'], online_ready: true });
+  page.showModels();
+  assert.deepEqual(rows(), [['pi · 1.2.3', 'models.found']]);
+  assert.equal(page.$('begin').disabled, false);
+  page.onboarding.online.supported = false;
+  assert.equal(page.besideProblem('online'), 'models.pi.unsupported');
+});
+
 test('sd.cpp models share the library, its filters and its search with audio.cpp', () => {
   const page = setup();
   const card = { family: 'flux2-klein', title: 'FLUX.2 klein 4B', variant: 'Q4', name: 'FLUX.2 klein 4B · Q4', tags: ['photo', 'art'],
