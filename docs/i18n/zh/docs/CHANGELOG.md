@@ -14,6 +14,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - **在线语言模型。** 写歌词、写描述，还有助手，现在也能使用 OpenAI、Anthropic、Google、DeepSeek 等 Provider 的模型，用你自己的 API Key。可以从列表里选一家，也可以填写兼容 OpenAI、Anthropic 或 Google 协议的地址。在线模型只有你自己选了才会使用。见 [在线语言模型](APP.md#online-language-models)。所需的程序 pi 可以在安装向导里勾选，也可以以后在设置里安装。
 - 助手用在线服务为歌曲制作视频片段前，会先问你是否付费。以前只有做歌和在剪辑里生成片段时才问。
 - 下载 pi、llama.cpp、stable-diffusion.cpp、audio.cpp 和 uv 时，会同时使用多个连接。网络限制单个连接的速度时，下载会更快。
+- **GroovaMusic。** audio.cpp 更新到 2026 年 12 月 31 日的版本，新增 [GroovaMusic](https://huggingface.co/audio-cpp/GroovaMusic-GGUF)：按风格和歌词写歌，最长 400 秒。另外新增六个语音和声音模型系列。原有模型的结果不变。
 - **ACE-Step 1.5 和 YuE2 在 NVIDIA 显卡上写歌快了很多。** 它们的语言模型现在和 Flash 一样用 vLLM 运行。具体来说：
   - **速度：** 在 H100 上，ACE-Step 1.5 的 4B 模型每秒写约 250 个 token，以前是 18 个。YuE2 写一首四分钟的歌约 30 秒，以前是 65 秒；启动后的第一首约 60 秒。
   - **显存：** 权重按显卡大小自动用 16、8 或 4 位，也可以用 `--bits` 指定。YuE2 和搭配 Turbo DiT 的 ACE-Step 1.5 在 8 GB 下跑通，XL SFT 在 16 GB 下跑通。显卡装不下两个模型时，语言模型和音频模型轮流使用显卡。
