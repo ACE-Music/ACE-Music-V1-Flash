@@ -825,12 +825,10 @@ impl App {
                     reserved: false,
                 };
                 // Existing JSONL events remain in place; importing must not append them again.
-                if let Some(line) = fs::read_to_string(directory.join("events.jsonl"))
-                    .unwrap_or_default()
-                    .lines()
-                    .last()
+                if let Some((_, event)) = fs::File::open(directory.join("events.jsonl"))
+                    .ok()
+                    .and_then(|file| store::saved_events(file).last())
                 {
-                    let event: Value = serde_json::from_str(line)?;
                     job.elapsed = event["elapsed"].as_f64().unwrap_or(0.0);
                 }
                 store.register(&job)?;
@@ -1512,6 +1510,7 @@ fn serve_once(
     assistants::refresh();
     std::thread::spawn(acemusic::pi::tidy);
     visuals::clear(&app.root);
+    stems::recover(&app.root);
     visuals::clear(&app.projects());
     // Ollama may still hold the model that wrote words in an earlier run of this program.
     if !app.songs_online()
