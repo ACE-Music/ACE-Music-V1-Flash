@@ -4,6 +4,7 @@ use super::{
     App, new_id,
     store::{Job, now, write_json},
 };
+use acemusic::music::{self, Skill};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::Path};
@@ -95,15 +96,11 @@ fn song_source(options: &Value) -> Value {
         return json!({"upload": true});
     }
     let mut source = json!({});
-    for key in [
-        "model",
-        "step_lm",
-        "step_dit",
-        "step_vae",
-        "audiocpp",
-        "api_model",
-        "audio_kind",
-    ] {
+    let chosen = music::choices().filter(|choice| !choice.engine);
+    for key in ["model", "audio_kind"]
+        .into_iter()
+        .chain(chosen.map(|choice| choice.field))
+    {
         if let Some(value) = options[key].as_str() {
             source[key] = json!(value);
         }
@@ -114,7 +111,7 @@ fn song_source(options: &Value) -> Value {
         }
     }
     if source["model"].is_null() {
-        source["model"] = json!("flash");
+        source["model"] = json!(music::FLASH.id);
     }
     source
 }
@@ -756,10 +753,7 @@ impl App {
         if job.options.get("upload").is_none() {
             bail!("Only an uploaded song needs to be encoded");
         }
-        if self.info.lock().unwrap()["model"]
-            .as_str()
-            .is_some_and(|model| model != "flash")
-        {
+        if !music::of(&self.info.lock().unwrap()).can(Skill::Encode) {
             bail!("The audio encoder requires Flash");
         }
         let _held = self.take_card();
@@ -794,10 +788,7 @@ impl App {
         if job.status != "complete" || job.samples == 0 {
             bail!("Choose a completed song with audio");
         }
-        if self.info.lock().unwrap()["model"]
-            .as_str()
-            .is_some_and(|model| model != "flash")
-        {
+        if !music::of(&self.info.lock().unwrap()).can(Skill::Reference) {
             bail!("Voice and style references require Flash");
         }
         let directory = self.root.join(&job.id);

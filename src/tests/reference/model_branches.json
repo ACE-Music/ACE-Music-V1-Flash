@@ -1,6 +1,6 @@
 {
  "acemusic": 8,
- "src/crates/acemusic/src": 190,
- "src/desktop/src-tauri/src": 14,
+ "src/crates/acemusic/src": 82,
+ "src/desktop/src-tauri/src": 12,
  "src/web": 128
 }

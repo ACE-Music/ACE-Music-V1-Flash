@@ -1,5 +1,6 @@
 //! Commands that make, list, inspect and steer songs.
 use super::*;
+use acemusic::music::{self, Cover, Skill};
 
 impl Client<'_> {
     pub(super) fn lyrics(&self, fallback: Option<&str>, auto_stdin: bool) -> Result<String> {
@@ -116,50 +117,36 @@ impl Client<'_> {
         }
         // Reject unsupported requests before uploading a cover or starting a song.
         if (!music || self.option("plan").is_some() || has_caption)
-            && self.get("/api/info")?["model"]
-                .as_str()
-                .is_some_and(|model| model != "flash")
+            && !music::of(&self.get("/api/info")?).can(Skill::Plan)
         {
             bail!("Plan editing requires Flash");
         }
-        if no_think && self.get("/api/info")?["model"].as_str() != Some("ace-step-1.5") {
+        if no_think && !music::of(&self.get("/api/info")?).can(Skill::NoThink) {
             bail!("--no-think requires ACE-Step 1.5");
         }
         if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;
-            let model = info["model"].as_str().unwrap_or("flash");
-            if model == "audiocpp" {
-                bail!("Switch to the recommended backend to use Cover");
-            }
-            if model == "ace-step-1.0" {
-                bail!("ACE-Step 1.0 does not support covers");
-            }
-            let api = model == acemusic::addons::API_MODEL;
-            if api && info["supports_score"] != true {
-                bail!("Covers with the ACE Music API require its V1.1 Preview model");
-            }
+            let length = match (music::of(&info).cover)(&info) {
+                Cover::None(why) => bail!(why),
+                Cover::Recording => None,
+                Cover::Score(length) => Some(length),
+            };
             let source = if Path::new(reference).is_file() {
                 id(&self.service.upload(reference)?)?.to_string()
             } else {
                 self.song_id(reference)?
             };
-            if model == "ace-step-1.5" {
-                // 1.5 derives its own 5 Hz codes from the recording. It needs
-                // neither SheetSage2 nor the source song's existing ABC.
-                request["reference_id"] = json!(source);
-            } else {
+            if let Some(length) = length {
                 let score = self.song_score(&source)?;
                 request["score"] = score["abc"].clone();
                 if request.get("duration").is_none() {
                     let seconds = score["seconds"].as_f64().unwrap_or(0.0);
-                    request["duration"] = if api {
-                        json!(seconds.ceil().clamp(30.0, 360.0))
-                    } else if model == "yue2" {
-                        json!(seconds.ceil().clamp(1.0, 360.0))
-                    } else {
-                        json!((seconds * 100.0).round_ties_even() / 100.0)
-                    };
+                    request["duration"] = json!(length(seconds));
                 }
+            } else {
+                // ACE-Step 1.5 derives its own 5 Hz codes from the recording. It needs
+                // neither SheetSage2 nor the source song's existing ABC.
+                request["reference_id"] = json!(source);
             }
             if string(&request["lyrics"]).is_empty() {
                 request["lyrics"] =
@@ -518,10 +505,7 @@ impl Client<'_> {
             request["score_instrumental"] = json!(true);
         }
         self.ensure()?;
-        if self.get("/api/info")?["model"]
-            .as_str()
-            .is_some_and(|model| model != "flash")
-        {
+        if !music::of(&self.get("/api/info")?).can(Skill::Remix) {
             bail!("Remix requires Flash; other models make a cover with `acemusic run --cover`");
         }
         let source = self.song_id(self.required("song"))?;

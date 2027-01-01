@@ -13,6 +13,7 @@ pub mod language_providers;
 pub mod llama;
 pub mod mirrors;
 pub mod models;
+pub mod music;
 pub mod online;
 pub mod pi;
 pub mod pictures;

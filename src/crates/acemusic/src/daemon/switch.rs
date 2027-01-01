@@ -2,6 +2,7 @@
 //! of either saves them and starts the service again. A model that does not load gives way to the
 //! one before it (`acemusic::settings::ModelSwitch`).
 use super::{App, write_settings};
+use acemusic::music::{self, Source};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
@@ -27,8 +28,6 @@ pub(super) fn installed(app: &App) -> Result<Value> {
     };
     // Setup may prepare a shared environment on first launch. A quick
     // switch must already pass the service's runtime checks.
-    let yue2 = found.weights.yue2 && acemusic::addons::check_yue2(&root).is_ok();
-    let step10 = found.weights.step10 && acemusic::addons::check_step10(&root).is_ok();
     let step15 =
         if !found.step15.is_empty() && acemusic::runtime::Profile::Step15.preferred().available() {
             found.step15
@@ -37,13 +36,65 @@ pub(super) fn installed(app: &App) -> Result<Value> {
         };
     let mut inventory = json!({
         "flash": flash && found.dit && found.decoder,
-        "yue2": yue2,
-        "step10": step10,
         "step15": step15,
         "api": acemusic::online::songs(),
     });
+    // Those that come in one form; of the others there is a list of what is installed.
+    for model in music::ALL
+        .into_iter()
+        .filter(|model| model.choices.is_empty())
+    {
+        if let Source::Parts { check, .. } = model.source {
+            let launch = json!({"model": model.id});
+            let ready = check(&root, &launch, model.profile.preferred()).is_ok();
+            inventory[model.profile.name()] = json!(ready);
+        }
+    }
     super::audiocpp::inventory(&mut inventory, &root);
     Ok(inventory)
+}
+
+/// Whether the model of a launch can be used from this folder.
+fn check(app: &App, launch: &Value, models: &Path, changing: bool) -> Result<()> {
+    let model = music::of(launch);
+    match model.source {
+        Source::Parts { check, .. } => check(models, launch, model.profile.preferred())?,
+        Source::AudioCpp => {
+            let named = |field: &str| launch[field].as_str();
+            super::audiocpp::resolve(
+                models,
+                named("audiocpp").context("Choose an audio.cpp model")?,
+                named("audiocpp_version").unwrap_or(super::audiocpp::PIN),
+            )?;
+        }
+        // Nothing to look for in the folder of the models.
+        Source::Online => {
+            if changing && !acemusic::online::songs_ready() {
+                bail!("Enter an ACE Music API key first");
+            }
+        }
+        Source::Flash if changing && app.launch["recommended"]["runtime"] == "mlx" => {
+            let found = acemusic::models::inspect(models, None);
+            if !found.mlx_ready(app.launch_options["bits"].as_str()) {
+                bail!(
+                    "The models directory must contain an MLX language model, drafter, dit and decoder"
+                );
+            }
+        }
+        Source::Flash => {
+            if !acemusic::plan::Precision::ALL
+                .into_iter()
+                .map(|precision| precision.directory())
+                .chain(acemusic::fetch::MLX_FOLDERS)
+                .any(|name| models.join(name).is_dir())
+                || !models.join("dit").is_dir()
+                || !models.join("decoder").is_dir()
+            {
+                bail!("The models directory must contain the lm, dit and decoder folders");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `POST /api/settings`: check the folders and the launch choices, save them and begin anew with
@@ -92,15 +143,7 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
         .transpose()?;
     // Older clients may only edit the directories or Flash tuning.
     if let Some(next) = &mut launch {
-        for key in [
-            "model",
-            "step_lm",
-            "step_dit",
-            "step_vae",
-            "audiocpp",
-            "audiocpp_version",
-            "api_model",
-        ] {
+        for key in music::fields() {
             if next.get(key).is_none()
                 && let Some(saved) = app.launch["saved"].get(key)
             {
@@ -115,30 +158,7 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
     };
     let selection = requested.clone();
     let requested = &selection;
-    let step = acemusic::addons::Step15::from_launch(requested)?;
-    let native = requested["model"] == "yue2";
-    let step10 = requested["model"] == acemusic::addons::STEP10_MODEL;
-    let audio_cpp = requested["model"] == "audiocpp";
-    let api = requested["model"] == acemusic::addons::API_MODEL;
-    let api_model = |launch: &Value| {
-        launch["api_model"]
-            .as_str()
-            .unwrap_or(acemusic::addons::API_VERSIONS[0])
-            .to_owned()
-    };
-    let changed_backend = api != (app.launch["model"] == acemusic::addons::API_MODEL)
-        || (api && api_model(requested) != api_model(&app.launch))
-        || audio_cpp != (app.launch["model"] == "audiocpp")
-        || (audio_cpp
-            && (requested["audiocpp"] != app.launch["audiocpp"]
-                || requested["audiocpp_version"]
-                    .as_str()
-                    .unwrap_or(super::audiocpp::PIN)
-                    != app.launch["audiocpp_version"].as_str().unwrap_or_default()));
-    let changing_model = changed_backend
-        || step10 != (app.launch["model"] == acemusic::addons::STEP10_MODEL)
-        || native != (app.launch["model"] == "yue2")
-        || step != acemusic::addons::Step15::from_launch(&app.launch)?;
+    let changing_model = !music::same(requested, &app.launch);
     // An omitted adapter keeps the current one during unrelated settings edits.
     // Changing model drops it. Explicit null always unloads, even after file deletion.
     let edits = |slot: &str| data["launch"].get(slot).is_some();
@@ -169,44 +189,7 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
             }
         }
     }
-    if api {
-        // Nothing to look for in the folder of the models.
-        if changing_model && !acemusic::online::songs_ready() {
-            bail!("Enter an ACE Music API key first");
-        }
-    } else if audio_cpp {
-        super::audiocpp::resolve(
-            &models,
-            requested["audiocpp"]
-                .as_str()
-                .context("Choose an audio.cpp model")?,
-            requested["audiocpp_version"]
-                .as_str()
-                .unwrap_or(super::audiocpp::PIN),
-        )?;
-    } else if let Some(recipe) = step {
-        recipe.check(&models)?;
-    } else if step10 {
-        acemusic::addons::check_step10(&models)?;
-    } else if native {
-        acemusic::addons::check_yue2(&models)?;
-    } else if changing_model && app.launch["recommended"]["runtime"] == "mlx" {
-        let found = acemusic::models::inspect(&models, None);
-        if !found.mlx_ready(app.launch_options["bits"].as_str()) {
-            bail!(
-                "The models directory must contain an MLX language model, drafter, dit and decoder"
-            );
-        }
-    } else if !acemusic::plan::Precision::ALL
-        .into_iter()
-        .map(|precision| precision.directory())
-        .chain(acemusic::fetch::MLX_FOLDERS)
-        .any(|name| models.join(name).is_dir())
-        || !models.join("dit").is_dir()
-        || !models.join("decoder").is_dir()
-    {
-        bail!("The models directory must contain the lm, dit and decoder folders");
-    }
+    check(app, requested, &models, changing_model)?;
     let changing_model = changing_model || edit_lora;
     if !app.current_group()?.is_empty() {
         bail!("A song is being generated; change the directories when it has finished");

@@ -92,14 +92,10 @@ fn download_optional(
     }
     if json {
         let mut report = serde_json::json!({
-            "models": root, "source":"huggingface", "model": "yue2",
+            "models": root, "source":"huggingface", "model": extra.music().map(|model| model.id),
             "folders":folders, "bytes":bytes, "remaining_bytes":if dry {remaining} else {0}, "downloaded": !dry,
         });
-        if extra.step10 {
-            report["model"] = acemusic::addons::STEP10_MODEL.into();
-        }
         if let Some(step) = extra.step {
-            report["model"] = acemusic::addons::STEP_MODEL.into();
             report["step_lm"] = step.lm.into();
             report["step_dit"] = serde_json::json!(step.dits());
             report["step_vae"] = step.vae.into();
@@ -511,16 +507,10 @@ fn run() -> anyhow::Result<i32> {
             if extra.sheetsage2 {
                 values["sheetsage2"] = serde_json::json!(root.join("sheetsage2"));
             }
-            if install_model && selection.any() {
-                let mut recipe = serde_json::json!({"model":"yue2"});
-                if selection.step10 {
-                    recipe["model"] = acemusic::addons::STEP10_MODEL.into();
-                }
+            if install_model && let Some(model) = selection.music() {
+                let mut recipe = serde_json::json!({"model": model.id});
                 if let Some(step) = selection.step {
-                    recipe["model"] = acemusic::addons::STEP_MODEL.into();
-                    recipe["step_lm"] = step.lm.into();
-                    recipe["step_dit"] = step.dits()[0].into();
-                    recipe["step_vae"] = step.vae.into();
+                    recipe = step.launch();
                     report["step_lm"] = step.lm.into();
                     report["step_dit"] = serde_json::json!(step.dits());
                     report["step_vae"] = step.vae.into();
@@ -557,12 +547,8 @@ fn run() -> anyhow::Result<i32> {
             let runtime =
                 acemusic::runtime::Launch::resolve(&serde_json::Value::Null, &saved["launch"]);
             Some(runtime.executor.prepare(progress)?)
-        } else if selection.step10 {
-            acemusic::runtime::Profile::Step10.preferred().python()
-        } else if selection.step.is_some() {
-            acemusic::runtime::Profile::Step15.preferred().python()
-        } else if selection.yue2 {
-            acemusic::runtime::Profile::Yue2.preferred().python()
+        } else if let Some(model) = selection.music() {
+            model.profile.preferred().python()
         } else if extra.sheetsage2 && !options.get_flag("with-drafter") {
             Some(acemusic::runtime::Profile::Flash.prepare(progress)?)
         } else {
