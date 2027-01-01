@@ -944,7 +944,8 @@ mod tests {
             .join("lora/a/rock/best/adapter_model.safetensors");
         assert_eq!(fs::read(&path).unwrap(), weights);
         assert!(path.with_file_name(PEFT_CONFIG).is_file());
-        assert_eq!(done["path"], json!(path));
+        // As paths: Windows writes them with other separators.
+        assert_eq!(Path::new(done["path"].as_str().unwrap()), path);
         assert_eq!(
             (&done["slot"], &done["trigger"]),
             (&json!("dit_lora"), &json!("rck"))
