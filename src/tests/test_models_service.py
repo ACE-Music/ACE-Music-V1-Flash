@@ -19,7 +19,7 @@ import urllib.request
 
 from tests.assistant_service import BINARY, ROOT, ServiceTest
 
-PIN = "b677fc9b7517"
+PIN = "4b3ff2cc39a4"
 
 def family(name, title, task, *packages, gated=False):
     """A model family as audio.cpp describes it, with packages of one file."""

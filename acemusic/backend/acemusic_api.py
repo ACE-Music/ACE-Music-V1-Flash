@@ -24,7 +24,7 @@ from uuid import uuid4
 import numpy as np
 
 from ..host.logging_setup import get_logger
-from ..song_model import SongModel, assignment, audio_options
+from ..song_model import SongModel, assignment, audio_options, cover_score
 
 log = get_logger("api")
 
@@ -229,8 +229,6 @@ def two_voices(score):
 
 class Pipeline(SongModel):
     name = backend = MODEL
-    # A voice or style clip is kept with the options, and the service is not told of it.
-    accepts = frozenset(("references",))
     seconds = (30, 360)
     streaming = True
     audio_backend = None
@@ -257,16 +255,9 @@ class Pipeline(SongModel):
             raise ValueError("Enter an ACE Music API key first")
         score = values.get("score")
         if score:
-            from ..lm.stages import completed_abc_prefix
-
             if self.version not in SCORES:
                 raise ValueError("Only ACE Music V1.1 Preview follows a score")
-            if not isinstance(score, str) or not completed_abc_prefix(score):
-                raise ValueError("The musical score needs a K: header and at least one complete bar")
-            # For a cover in another voice, as Flash moves it.
-            from ..cover.transpose import for_voice
-
-            score = for_voice(score.strip(), values)
+            score = cover_score(values)
             if len(score.encode()) > 200_000:
                 raise ValueError("The ACE Music API accepts a score of up to 200 KB")
             values = dict(values, abc=False, score=None)

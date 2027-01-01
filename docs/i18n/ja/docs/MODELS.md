@@ -27,6 +27,7 @@
 | 用途 | モデルとインストール ID | 入力方法 |
 | --- | --- | --- |
 | 音楽 | Flash GGUF · `flash-q4`、`flash-q8`、`flash-f16` | 曲調を説明し、歌声が必要なら歌詞を入力します。推奨ビルドでは長さを空欄にすると曲の最後まで生成します。Q4 はダウンロード容量が最小です。 |
+| 音楽 | GroovaMusic · Q8_0 GGUF | スタイルと歌詞を入力します。最長 400 秒。[ライセンス](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt) |
 | 読み上げ | Kokoro 82M · Q8_0 GGUF | 英語のナレーションなら `af_heart`、速度 1 から試せます。約 181 MiB で 54 種類の声を選べます。 |
 | 読み上げ | Supertonic 3 · `supertonic` | 読み上げる本文を入力し、声と速度を選びます。既定では CPU を使います。 |
 | 効果音 | MOSS-SoundEffect v2 · `moss-sfx` | 「Rain on a train window, distant thunder」などを試してください。声を入れたくない場合は**除外する音**に指定します。長さは秒単位で設定できます。 |

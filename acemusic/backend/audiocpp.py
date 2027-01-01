@@ -27,6 +27,7 @@ import numpy as np
 
 from ..host.failure import MEMORY
 from ..host.logging_setup import get_logger
+from ..lm.contract import is_instrumental_lyric
 from ..process import NO_WINDOW
 from ..song_model import SongModel, assignment, audio_options
 from .audiocpp_families import family_of, tone
@@ -645,7 +646,7 @@ def windows(pcm, seconds, rate=48000):
     return cuts + [len(pcm)]
 
 
-# Lead-sheet families answer with timed note events instead of a MIDI file: track names by index.
+# Track names of timed note events by index.
 EVENT_TRACKS = {0: ("Vocal melody", 53), 1: ("Instrument melody", 0)}
 
 
@@ -672,21 +673,24 @@ def event_parts(result):
 def transcribe(config, binary, audio, folder, started=None):
     """A track's notes from one audio.cpp `midi` model, as a Standard MIDI File.
 
-    Every family is asked for MIDI, so one reader serves them all. A family with a
-    bounded window gets the track in pieces cut at quiet moments, merged into one file.
+    Families are asked for MIDI, so one reader serves them all, and lead sheets for their
+    events. A family with a bounded window gets the track in pieces cut at quiet moments,
+    merged into one file.
     """
     from .. import midi
 
     if config.get("kind") != "midi":
         raise ValueError("Choose an audio.cpp transcription recipe")
-    window = family_of(config).window
+    family = family_of(config)
+    wanted = "json" if family.lead_sheet else "midi"
+    window = family.window
     cuts = windows(audio, window) if window else [0, len(audio)]
     pieces = []
     for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
         piece(index, len(cuts) - 1)
         source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
         try:
-            request = {"audio": str(source), "options": {"output_format": "midi"}}
+            request = {"audio": str(source), "options": {"output_format": wanted}}
             result = run(config, binary, request, started, optional=("output_format",))
         finally:
             source.unlink(missing_ok=True)
@@ -1002,7 +1006,7 @@ class Pipeline(SongModel):
         if options["lyrics"] and "lyrics" not in self.params:
             raise ValueError("This audio.cpp model does not accept lyrics")
         needs_lyrics = self.params.get("lyrics", {}).get("required") or self.family.lyrics_as_text
-        if not options["lyrics"] and needs_lyrics:
+        if not options["lyrics"] and needs_lyrics and not self.family.no_words:
             raise ValueError("This audio.cpp model requires lyrics")
         if options["duration"] is not None:
             if "duration_sec" not in self.params:
@@ -1043,6 +1047,8 @@ class Pipeline(SongModel):
         elif self.family.natural_length:
             fields["natural_duration"] = True
         fields.update(self.family.always)
+        if self.family.no_words and is_instrumental_lyric(lyrics):
+            lyrics = fields["lyrics"] = self.family.no_words
         if self.family.description:
             fields[self.family.description] = caption
         return spoken(self.config, self.fields, lyrics if self.family.lyrics_as_text else caption, fields)

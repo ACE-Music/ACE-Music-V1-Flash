@@ -36,7 +36,7 @@ from .lm.contract import is_instrumental_lyric, line_after_edit, replace_cot_cap
 from .options import SAMPLING_DEFAULTS, resolve_seed, validate_options
 from .process import NO_WINDOW
 from .session import Session
-from .song_model import OPERATIONS, chosen, keeps_latent
+from .song_model import OPERATIONS, add_arguments, chosen, keeps_latent
 from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
 from .visuals import model_data
 
@@ -1052,7 +1052,11 @@ class Executor:
         started = perf_counter()
         self.voice = self.voice or cpp.Voice()
         pcm = self.voice.make(
-            data["recipe"], data["server"], data["text"], data.get("options") or {}, data.get("seconds"),
+            data["recipe"],
+            data["server"],
+            data["text"],
+            data.get("options") or {},
+            data.get("seconds"),
             self.remember_tool,
         )
         if data["recipe"]["kind"] == "tts":
@@ -1079,11 +1083,18 @@ class Executor:
         if len(audio) and float(np.abs(audio).max()) > 1e-3:
             with TemporaryDirectory(prefix="ace-listen-") as temp:
                 heard = cpp.lyrics(
-                    data["recipe"], data["server"], audio, temp, self.remember_tool, data["recipe"].get("vad"),
-                    data.get("language"), rate,
+                    data["recipe"],
+                    data["server"],
+                    audio,
+                    temp,
+                    self.remember_tool,
+                    data["recipe"].get("vad"),
+                    data.get("language"),
+                    rate,
                 )
         return {
-            "lines": captions(heard["text"], heard["words"]), "language": heard["language"],
+            "lines": captions(heard["text"], heard["words"]),
+            "language": heard["language"],
             "seconds": round(perf_counter() - started, 2),
         }
 
@@ -1104,7 +1115,10 @@ class Executor:
             self.remember_tool(server)
 
         try:
-            with TemporaryDirectory(prefix="ace-sep-") as temp, progress.track(directory, "sep", [("separate", 1)]) as tracked:
+            with (
+                TemporaryDirectory(prefix="ace-sep-") as temp,
+                progress.track(directory, "sep", [("separate", 1)]) as tracked,
+            ):
                 tracked.step("separate")
                 stems = separate(data["recipe"], data["server"], np.array(audio), temp, remember)
         finally:
@@ -1229,8 +1243,11 @@ class Executor:
                     folder.mkdir(exist_ok=True)
                     (folder / f"{track}.mid").write_bytes(data_midi)
                     record = {
-                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
-                        "seconds": round(perf_counter() - started, 2), **parsed,
+                        "model": data["model"],
+                        "family": recipe["family"],
+                        "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2),
+                        **parsed,
                     }
                     if filtered:
                         record["vocal"] = filtered
@@ -1250,9 +1267,13 @@ class Executor:
                         recipe, data["server"], audio, temp, remember, recipe.get("vad"), data.get("language")
                     )
                     record = {
-                        "model": data["model"], "family": recipe["family"], "license": data.get("license"),
-                        "seconds": round(perf_counter() - started, 2), "language": heard["language"],
-                        "text": heard["text"], "lines": lyrics.lines(heard["text"], heard["words"]),
+                        "model": data["model"],
+                        "family": recipe["family"],
+                        "license": data.get("license"),
+                        "seconds": round(perf_counter() - started, 2),
+                        "language": heard["language"],
+                        "text": heard["text"],
+                        "lines": lyrics.lines(heard["text"], heard["words"]),
                         "words": heard["words"],
                     }
                     folder = directory / "lyrics"
@@ -1293,9 +1314,7 @@ class Executor:
         voice = self.track_audio(directory, data["reference"], None)
         tracked.step("reference_notes")
         voice_notes = cpp.sung_notes(notes_recipe, notes_server, voice, temp, remember)
-        voice_segments = singing.segments(
-            singing.align(voice_notes, voice_lines), len(voice) / 48000
-        )
+        voice_segments = singing.segments(singing.align(voice_notes, voice_lines), len(voice) / 48000)
         prompt, start, end = singing.reference(voice_segments)
         # The model counts the score's frames from its rounded durations, which can end a
         # frame past the segment; it trims the extra 0.1 s itself.
@@ -1427,7 +1446,12 @@ class Executor:
                     import soundfile as sf
 
                     decoded = folder / "stem.wav"
-                    sf.write(str(decoded), stem_files.read(source, data.get("scale") or 1.0).clip(-1, 1), 48000, subtype="PCM_24")
+                    sf.write(
+                        str(decoded),
+                        stem_files.read(source, data.get("scale") or 1.0).clip(-1, 1),
+                        48000,
+                        subtype="PCM_24",
+                    )
                     source = decoded
             else:
                 source = folder / "song.flac"
@@ -1481,14 +1505,7 @@ def main():
     noninteractive_dll_errors()
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
-    model = parser.add_mutually_exclusive_group()
-    model.add_argument("--audiocpp")
-    model.add_argument("--api-model")
-    model.add_argument("--step10", action="store_true")
-    model.add_argument("--yue2", action="store_true")
-    parser.add_argument("--step-lm", choices=("4B", "0.6B"), default="4B")
-    parser.add_argument("--step-vae", choices=("official", "scragvae"), default="official")
-    model.add_argument("--step-dit", choices=("turbo", "sft", "xl-turbo", "xl-sft"))
+    add_arguments(parser)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--commands", type=Path)
     parser.add_argument("--lora", type=Path)

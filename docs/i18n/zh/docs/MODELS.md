@@ -27,6 +27,7 @@
 | 任务 | 模型与安装 ID | 怎么用 |
 | --- | --- | --- |
 | 音乐 | Flash GGUF · `flash-q4`、`flash-q8`、`flash-f16` | 描述曲风，需要人声时填入歌词。推荐版本支持留空时长，让模型自行完成整首歌。Q4 下载量最小。 |
+| 音乐 | GroovaMusic · Q8_0 GGUF | 填写风格和歌词，最长 400 秒。[许可证](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt) |
 | 语音合成 | Kokoro 82M · Q8_0 GGUF | 英文旁白可以先试 `af_heart`，语速设为 1。模型约 181 MiB，可选 54 个音色。 |
 | 语音合成 | Supertonic 3 · `supertonic` | 直接输入要朗读的原文，选择音色和语速。默认配置使用 CPU。 |
 | 音效 | MOSS-SoundEffect v2 · `moss-sfx` | 输入「雨点打在车窗上，远处传来雷声」，在「排除的声音」里填「人声」，按需设置秒数。 |

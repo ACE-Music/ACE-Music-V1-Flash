@@ -72,6 +72,20 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(pipe.request(fixed)["options"]["duration_sec"], 210)
         self.assertNotIn("natural_duration", pipe.request(fixed)["options"])
 
+    def test_groovamusic_gets_the_style_apart_and_does_not_sing_it(self):
+        names = ("style", "lyrics", "max_patches")
+        pipe = self.pipeline("groovamusic", {n: {"type": "int" if n == "max_patches" else "string"} for n in names})
+        sung = pipe.normalize(dict(caption="folk", lyrics="[verse]\nriver"))["options"]
+        self.assertEqual(
+            pipe.request(sung), {"text": "[verse]\nriver", "options": {"style": "folk", "lyrics": "[verse]\nriver"}}
+        )
+        for silent in ("", "[Intro - Solo Oud]\n\n[Outro]"):
+            played = pipe.normalize(dict(caption="folk", lyrics=silent))["options"]
+            self.assertEqual(
+                pipe.request(played),
+                {"text": "[instrumental]", "options": {"style": "folk", "lyrics": "[instrumental]"}},
+            )
+
     def test_kokoro_uses_short_lived_dictionary_path_and_preserves_overrides(self):
         data = self.root / ("long-" * 32) / "espeak-ng-data"
         data.mkdir(parents=True)
@@ -350,6 +364,19 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(parts[0]["notes"], [[0.5, 0.75, 76, 100], [1.0, 1.25, 78, 100]])
         self.assertEqual(parts[1]["notes"], [[1.0, 1.5, 64, 100]])
         self.assertIsNone(cpp.event_parts({"artifacts": [result["artifacts"][0]]}))
+
+    def test_lead_sheets_are_asked_for_events_and_others_for_midi(self):
+        asked = []
+
+        def run(config, binary, request, started, optional=()):
+            asked.append(request["options"]["output_format"])
+            return {"artifacts": [{"kind": "midi", "payload": base64.b64encode(b"MThd").decode()}]}
+
+        with TemporaryDirectory() as folder, patch.object(cpp, "run", run):
+            for family in ("sheetsage2", "dettato"):
+                config = {"kind": "midi", "family": family, "sample_rate": 48000}
+                cpp.transcribe(config, None, np.zeros((480, 2), "float32"), folder)
+        self.assertEqual(asked, ["json", "midi"])
 
     def test_installer_checks_hash_before_publishing_and_preserves_edits(self):
         item = dict(

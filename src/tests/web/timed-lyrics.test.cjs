@@ -142,13 +142,17 @@ test('a missing model, a failure and words that were not heard are said', async 
   await turn();
   assert.deepEqual(failed.errors, ['said: No room']);
 
-  const unheard = page({ replies: [none, none, { ...none, track: 'mix', job: { status: 'complete' } }] });
-  unheard.view.show(song, TEXT);
-  await turn();
-  unheard.$('lyrics-sync').onclick();
-  await turn();
-  await turn();
-  assert.equal(unheard.$('timed-lyrics-said').textContent, 'lyrics.unheard');
+  // A voice under the music may be heard once it is alone; after that nothing better can be told.
+  for (const [track, words] of [['mix', 'lyrics.unheard.mix'], ['vocals', 'lyrics.unheard']]) {
+    const before = { ...none, source: track }, unheard = page({ replies: [before, before, { ...before, track, job: { status: 'complete' } }] });
+    unheard.view.show(song, TEXT);
+    await turn();
+    unheard.$('lyrics-sync').onclick();
+    await turn();
+    await turn();
+    assert.equal(unheard.$('timed-lyrics-said').textContent, words);
+    assert.equal(unheard.$('lyrics-setup').hidden, true);
+  }
 });
 
 test('songs without lyrics or sound are not asked about, and an answer that comes late is dropped', async () => {

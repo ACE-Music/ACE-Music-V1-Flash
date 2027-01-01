@@ -21,6 +21,7 @@
 | 작업 | 모델 및 설치 ID | 사용 방법 |
 | --- | --- | --- |
 | 음악 | Flash GGUF · `flash-q4`, `flash-q8`, `flash-f16` | 곡을 설명하고 보컬이 필요하면 가사를 넣으세요. 권장 빌드에서는 길이를 비워 두면 끝까지 생성합니다. Q4의 다운로드 용량이 가장 작습니다. |
+| 음악 | GroovaMusic · Q8_0 GGUF | 스타일과 가사를 입력합니다. 최대 400초. [라이선스](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt) |
 | 음성 합성 | Kokoro 82M · Q8_0 GGUF | 영어 내레이션은 `af_heart`와 속도 1로 시작하세요. 약 181 MiB이며 목소리 54개를 제공합니다. |
 | 음성 합성 | Supertonic 3 · `supertonic` | 읽을 원문을 입력하고 목소리와 속도를 고르세요. 기본 설정에서는 CPU를 사용합니다. |
 | 효과음 | MOSS-SoundEffect v2 · `moss-sfx` | “Rain on a train window, distant thunder”를 입력해 보세요. 제외할 소리에 목소리를 지정하고 길이는 초 단위로 설정합니다. |

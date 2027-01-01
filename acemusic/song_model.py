@@ -17,20 +17,42 @@ from .options import validate_options
 class Entry(NamedTuple):
     argument: str | None  # the option of the engine that chooses it
     where: str  # its class, imported only when it is chosen
+    takes: dict = {}  # how argparse reads that option
+    others: dict = {}  # further options of the model, each in the same way
     # Whether a song is kept with the latent of its audio. It stands here because a song can be
     # opened while another model is loaded.
     keeps_latent: bool = False
 
 
+FLAG = dict(action="store_true")
+
 # By the name that is saved with a song. Flash's songs have none, and no option chooses it.
 MODELS = {
     "acemusic-api": Entry("api_model", "acemusic.backend.acemusic_api:Pipeline"),
     "audiocpp": Entry("audiocpp", "acemusic.backend.audiocpp:Pipeline"),
-    "ace-step-1.0": Entry("step10", "acemusic.backend.step10.pipeline:Step10"),
-    "yue2": Entry("yue2", "acemusic.backend.yue2.native:YuE2"),
-    "ace-step-1.5": Entry("step_dit", "acemusic.backend.step15.pipeline:Step15"),
+    "ace-step-1.0": Entry("step10", "acemusic.backend.step10.pipeline:Step10", FLAG),
+    "yue2": Entry("yue2", "acemusic.backend.yue2.native:YuE2", FLAG),
+    "ace-step-1.5": Entry(
+        "step_dit",
+        "acemusic.backend.step15.pipeline:Step15",
+        dict(choices=("turbo", "sft", "xl-turbo", "xl-sft")),
+        {
+            "step_lm": dict(choices=("4B", "0.6B"), default="4B"),
+            "step_vae": dict(choices=("official", "scragvae"), default="official"),
+        },
+    ),
     "flash": Entry(None, "acemusic.flash:Flash", keeps_latent=True),
 }
+
+
+def add_arguments(parser):
+    """The options that choose a model, of which one can be given, and what else a model takes."""
+    choice = parser.add_mutually_exclusive_group()
+    for entry in MODELS.values():
+        if entry.argument:
+            choice.add_argument(f"--{entry.argument.replace('_', '-')}", **entry.takes)
+        for name, takes in entry.others.items():
+            parser.add_argument(f"--{name.replace('_', '-')}", **takes)
 
 
 def chosen(args):
@@ -96,6 +118,23 @@ OPERATIONS = {
     ),
     "write_words": "Only ACE-Step 1.5 writes the words of a song by itself",
 }
+
+
+def cover_score(values):
+    """The score a cover follows, moved for another voice, for a model that only follows it."""
+    from .cover.transpose import for_voice
+    from .lm.stages import completed_abc_prefix
+
+    score = values["score"]
+    if not isinstance(score, str) or not completed_abc_prefix(score):
+        raise ValueError("The musical score needs a K: header and at least one complete bar")
+    if (
+        any(values.get(name) not in (None, "") for name in ("score_bpm", "score_speed"))
+        or values.get("score_chords", True) in (False, "false")
+        or values.get("score_instrumental") in (True, "true")
+    ):
+        raise ValueError("A score at another tempo, without its chords or without a singer requires Flash")
+    return for_voice(score.strip(), values)
 
 
 def audio_options(values, minimum, maximum, *, streaming=False):

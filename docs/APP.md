@@ -215,7 +215,7 @@ We tested this against stand-ins, not yet with a paid account.
 | Speed | A dial from 50 to 200 BPM: drag the needle, or pick one of five steps and let the genre decide |
 | Key | Major, minor, or one of the 24 keys |
 | Rhythm | Steady, four on the floor, swing, syncopated, half-time, waltz or 6/8 |
-| Length | 1 to 6 minutes, or automatic. The lyrics Spin writes get longer or shorter with it |
+| Length | 1 to 6 minutes, or automatic. The lyrics Spin writes get longer or shorter with it. A song without singing can end earlier |
 | Tags | Your own words, such as *tape warmth*. The **Mine** tab keeps up to 300; **Manage tags** renames and deletes them |
 | Lyrics | A subject, or a line of your own that opens every chorus |
 | Music | A song or playlist from your library. Low: **Inspired by**, only its style. Middle: **Loose cover**, its lyrics with a new tune. High: **Cover**, its melody and lyrics in the new style |
@@ -324,7 +324,7 @@ See which line is being sung, go to any line with a click, and save the lyrics w
 3. **Save LRC** saves the file.
 
 - **Your lyrics stay as you wrote them.** The model supplies only the times. A line it did not hear between two others gets an estimated time, and lines nobody sang are left out of the file.
-- **The voice alone is heard better than the whole song.** Once the song has stems from [the Studio](#the-studio), **Sync lyrics** is offered again and listens to the vocal. If you already transcribed the vocal there, the times are there at once.
+- **The voice alone is heard better than the whole song.** With loud music a small model may hear no lyrics at all; the page then asks you to separate the song first. Once the song has stems from [the Studio](#the-studio), **Sync lyrics** is offered again and listens to the vocal. If you already transcribed the vocal there, the times are there at once.
 - **While the window is minimized,** the mini player shows the line being sung, and [the desktop pet](#the-desktop-pet) says it.
 - Each line has one time; single words have none.
 
