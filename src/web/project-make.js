@@ -1,7 +1,7 @@
 // What is made right on the timeline: speech, sounds, music, pictures and videos. What is asked for
 // lies there at once as a clip that can be moved, and the service puts the finished thing into it.
 // A clip that was made keeps its words, so that it can be made again, and its earlier tries.
-import {el} from "/dom.js";
+import {DESKTOP, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {size} from "/numbers.js";
 import {chooseModel, licenseLink} from "/project-models.js";
@@ -12,9 +12,9 @@ const KINDS = ["speech", "sound", "music", "picture", "video"];
 const LENGTHS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
 /** The parts of a storyboard somebody pastes: a blank line begins the next clip. */
 export const partsOf = (text) => text.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
-const DESKTOP = new URLSearchParams(globalThis.location?.search).get("client") === "desktop", TASKS = {speech: "tts", sound: "sfx", picture: "picture", video: "clip"};
+const TASKS = {speech: "tts", sound: "sfx", picture: "picture", video: "clip"};
 
-const KEPT = "acemusic-project-make", ADD = "+";
+const KEPT = "acemusic-project-make";
 const kept = (store) => { try { return JSON.parse(store.getItem(KEPT)); } catch { return null; } };
 
 /** The models of a kind that can be chosen, those that are ready first. For pictures and videos also those that

@@ -1,11 +1,10 @@
 // The LoRAs of other people, in the window that loads one. The service knows what Hugging Face has
 // for the model that runs, checks a file before it downloads it, and tells the trigger word.
-import {el} from "/dom.js";
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {size} from "/numbers.js";
 import {rest, steady} from "/steady.js";
 
-const $ = (id) => document.getElementById(id);
 const SHOWN = 60;
 
 /** A repository somebody typed or pasted instead of words to search for. */

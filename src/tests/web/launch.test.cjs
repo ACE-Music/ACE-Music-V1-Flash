@@ -6,10 +6,11 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { Node, parse } = require('./markup.cjs');
 const models = require('./models.cjs');
+const { plain } = require('./modules.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
-const settings = source.slice(source.indexOf('const LAUNCH_SWITCHES='), source.indexOf('function runtimeFacts()'));
+const settings = plain('launch-settings.js');
 
 function context() {
   const fields = new Map();
@@ -48,7 +49,8 @@ test('manual edits preserve hidden choices without saving environment overrides'
 
 test('CLI vLLM budgets take precedence and warn only when the value changed', () => {
   const page = context();
-  vm.runInContext(settings, page);
+  page.LAUNCH_SWITCHES = [];
+  vm.runInContext(plain('runtime-facts.js'), page);
   const launch = {
     saved: { mode: 'manual', gpu_memory_utilization: 0.5, kv_cache_memory_bytes: 2 ** 30 },
     applied: {},
@@ -64,7 +66,7 @@ test('CLI vLLM budgets take precedence and warn only when the value changed', ()
 test('ACE-Step has one selector and keeps both Flash tuning and CLI overrides', () => {
   const page = context();
   page.launch = {saved:{mode:'manual',precision:'int8',loop_depth:2}};
-  page.DESKTOP_CLIENT = false;
+  page.DESKTOP = false;
   page.t = (key)=>key;
   page.$('directories-note').dataset = {};
   page.$('launch-step').querySelectorAll = () => [];
@@ -133,7 +135,7 @@ test('the composer identifies the running model independently of pending setting
   page.t = key => key;
   page.api = async () => ({ json: () => ({ model_source:'cli' }) });
   const model = source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel='));
-  vm.runInContext(model, page);
+  vm.runInContext(plain('runtime-facts.js') + model, page);
   page.showRunningModel({readiness:'warming'});
   assert.equal(button.hidden, true);
   page.showRunningModel({readiness:'ready', lm_backend:'mlx', audio_backend:'mlx', flash_precision:'4-bit'});
@@ -170,7 +172,7 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   const requests = [];
   let restarts = 0;
   Object.assign(page, {
-    lastInfo: {model: 'yue2'}, t: key => key, serverText: String, loraFinder: {start() {}},
+    lastInfo: {model: 'yue2'}, t: key => key, serverText: String, LoraSearch: class { start() {} },
     reloadAfterRestart() { restarts++; },
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
@@ -181,7 +183,7 @@ test('LoRA uses the running model for discovery and retains tuning on load and u
   });
   page.$('lora-dialog').showModal = () => {};
   page.$('lora-path').focus = () => {};
-  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  vm.runInContext(plain('lora-window.js') + source.match(/^setupLora\(.*$/m)[0], page);
   await page.$('lora-open').onclick();
   assert.equal(page.$('lora-find').hidden, false);
   const link = new URL(page.$('lora-community').href);
@@ -210,7 +212,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   let saved = {};
   const requests = [];
   Object.assign(page, {
-    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {}, loraFinder: {start() {}},
+    lastInfo: {model: 'flash', audio_backend: 'pytorch'}, t: key => key, serverText: String, reloadAfterRestart() {}, LoraSearch: class { start() {} },
     async api(route, data) {
       if (route === '/api/launch') return { json: () => ({saved}) };
       if (data) requests.push({...data.launch});
@@ -219,7 +221,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
   });
   page.$('lora-dialog').showModal = () => {};
   page.$('lora-path').focus = () => {};
-  vm.runInContext(source.slice(source.indexOf('function generationModel('), source.indexOf('const wholeSongModel=')), page);
+  vm.runInContext(plain('lora-window.js') + source.match(/^setupLora\(.*$/m)[0], page);
   await page.$('lora-open').onclick();
   assert.equal(page.$('dit-lora').hidden, false);
   assert.equal(page.$('lora-path').required, false);
@@ -244,7 +246,7 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
 
 test('models that did not start say why and what is done about it', () => {
   const page = vm.createContext({
-    serviceLog: '/log', t: (key, values) => [key, ...Object.values(values || {})].join(' '),
+    launchPlan: { log: '/log' }, t: (key, values) => [key, ...Object.values(values || {})].join(' '),
   });
   vm.runInContext(source.slice(source.indexOf('function readinessNote('), source.indexOf('function showModelReadiness(')), page);
   const note = (info) => page.readinessNote(info).split('\n');
@@ -527,7 +529,7 @@ test('task previews only offer matching models and do not restart the service', 
     },
   };
   Object.assign(page, {
-    DESKTOP_CLIENT: true, t: key => key, serverText: String,
+    DESKTOP: true, t: key => key, serverText: String,
     async api(path, data) {
       calls.push([path, data]);
       return {json: () => path === '/api/launch' ? {model: 'flash'} : inventory};
@@ -553,7 +555,7 @@ test('task previews only offer matching models and do not restart the service', 
   // With no model installed, the desktop offers Setup and a browser says where Setup is.
   inventory.audiocpp.models = {};
   for (const desktop of [true, false]) {
-    page.DESKTOP_CLIENT = desktop;
+    page.DESKTOP = desktop;
     await page.openTaskModels('tts', true);
     assert.equal(page.$('switch-status').textContent, 'create.missing');
     assert.equal(page.$('add-task-model').hidden, !desktop);
@@ -704,15 +706,12 @@ test('what differs from the start is named on the line of the settings, and goes
 test('a restored model reports the failed switch and the available service log', () => {
   const page = context();
   const notices = [];
-  vm.runInContext(settings, page);
   Object.assign(page, {
-    error: text => notices.push(text),
+    api() {}, error: text => notices.push(text),
     t: (key, values) => values ? values.path : key,
-    showGenerationModel() {},
-    showServiceLog() {},
-    renderRuntime() {},
-    lastInfo: null,
   });
+  vm.runInContext(settings + source.match(/^setupLaunch\(.*$/m)[0], page);
+  page.showGenerationModel = () => {};
   vm.runInContext('showLaunch({model_restored:true, log:"/tmp/service.log"})', page);
   vm.runInContext('showLaunch({model_restored:true})', page);
   vm.runInContext('showLaunch({})', page);

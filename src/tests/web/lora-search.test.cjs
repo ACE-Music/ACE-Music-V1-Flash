@@ -17,7 +17,7 @@ function page(replies = {}) {
   const element = () => ({ children: [], classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; } },
     append(...list) { this.children.push(...list); }, replaceChildren(...list) { this.children = list; } });
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, { value: '', ...element() }); return nodes.get(id); };
-  const ctx = vm.createContext({ document: { getElementById: $, createElement: element }, setTimeout: (next) => setImmediate(next), Intl, language: 'en',
+  const ctx = vm.createContext({ URLSearchParams, document: { getElementById: $, createElement: element }, setTimeout: (next) => setImmediate(next), Intl, language: 'en',
     size: (bytes) => `${bytes / 1e6} MB`, t: (key, values) => key + (values ? ` ${Object.values(values).join(' ')}` : ''), serverText: (text) => `said: ${text}` });
   vm.runInContext(`{${plain('steady.js', 'dom.js', 'lora-search.js')}\nObject.assign(globalThis, {LoraSearch, repositoryOf, loraName});}`, ctx);
   const answers = { '/api/loras': [idle], '/api/loras/search': [FOUND], ...replies };

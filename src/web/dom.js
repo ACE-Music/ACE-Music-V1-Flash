@@ -1,4 +1,12 @@
-// What every part of the page does with its elements.
+// What every part of the page does with its elements, and what it keeps in the browser.
+
+export const $ = (id) => document.getElementById(id);
+
+/** Whether the page is shown by the desktop client, which has Setup, a tray and its own windows. */
+export const DESKTOP = new URLSearchParams(globalThis.location?.search).get("client") === "desktop";
+
+export const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+export const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage may be unavailable */ } };
 
 /** An element with its properties and children. Children that are null, undefined or false are left out. */
 export const el = (tag, set = {}, ...children) => {

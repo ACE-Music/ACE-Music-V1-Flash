@@ -1,13 +1,13 @@
 // The cover window: upload a picture, take the drawn cover back, or have pictures drawn on
 // this computer and choose one. The same window makes video clips with a video model, for the
 // song's music video. The service does the drawing (daemon/pictures.rs).
+import {$, DESKTOP} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {ClipFrames} from "/clip-frames.js";
 import {size} from "/numbers.js";
 import {looksOnly, styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
 
-const $ = (id) => document.getElementById(id);
 const POLL = 700;
 const COLUMNS = 6;          // samples in a row of pictures-styles.jpg
 
@@ -80,9 +80,9 @@ export class Pictures {
     $("pictures-guide").onclick = () => styleGuide().open({field: $("pictures-scene"), button: $("pictures-guide"), inside: $("pictures-guide-place")});
     $("pictures-seconds").onchange = () => { this.maker.length = Number($("pictures-seconds").value); this.show(); };
     $("pictures-search").oninput = () => this.show();
-    const desktop = new URLSearchParams(location.search).get("client") === "desktop", library = $("pictures-library").getAttribute("href");
-    $("pictures-library").hidden = !desktop;
-    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: desktop ? library.replace("picture", "clip") : "",
+    const library = $("pictures-library").getAttribute("href");
+    $("pictures-library").hidden = !DESKTOP;
+    this.maker = new VideoModels($("pictures-clip-model"), {ask: this.ask, size, settings: this.settings, library: DESKTOP ? library.replace("picture", "clip") : "",
       changed: (overview) => { this.overview = overview; this.show(); }});
   }
 

@@ -2,12 +2,11 @@
 // with them, and the user's providers with their keys and models. The service keeps what is entered
 // here (daemon/language_providers.rs), and pi does the rest. The model that is used is chosen above
 // them (local-ai.js).
-import {el} from "/dom.js";
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {confirmed} from "/ask.js";
 import {size} from "/numbers.js";
 
-const $ = (id) => document.getElementById(id);
 const say = (key, values) => t(`language_providers.${key}`, values);
 const PATH = "/api/language/providers", POLL = 1000, MOST = 1000;
 /** pi is brought without its licence in the archive. */

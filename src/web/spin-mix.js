@@ -1,6 +1,6 @@
 // What a Spin is made of: genres, instruments, words, music already in the library, a voice, a
 // vibe and a speed. Each genre and instrument has a level. recipe() turns a mix into one song.
-import {WORDS, SUBJECTS, dice, shuffled, writeLyrics} from "/spin-words.js";
+import {WORDS, SUBJECTS, dice, writeLyrics} from "/spin-words.js";
 
 // `bpm` is the range the speed moves in; a song takes one of `styles` when the genre leads it.
 export const GENRES = {

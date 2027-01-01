@@ -2,7 +2,7 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {confirmed} from "/ask.js";
-import {el, give, whileHeld} from "/dom.js";
+import {el, whileHeld} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {compound, compoundAt, depthOf, dissolve, everyClip, holds, inside, isCompound, placeIn, putInside, viewOf} from "/project-compound.js";
 import {DEEPEST, History, LOOKS, RATE, SHORTEST, SIZES, SOURCES, addTrack, bringsSound, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, maskAt, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, playedAt, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
@@ -137,7 +137,7 @@ export class Editor {
 
   /** A line between two areas that can be dragged, or moved with the arrow keys; two clicks set it back. */
   grip(name) {
-    const [least, most, usual] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
+    const [least, most] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
     node.dataset.of = name; node.setAttribute("role", "separator"); node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal"); node.setAttribute("aria-label", t("project.area"));
     const size = () => upright ? this[name].offsetWidth : this.time.parentNode.offsetHeight - (this.lower ? parseFloat(this.root.style.getPropertyValue("--lower")) || 0 : 0);
     const set = (value) => { this.areas = {...this.areas, [name]: Math.round(Math.max(least, Math.min(most, upright ? innerWidth * 0.4 : innerHeight * 0.75, value)))}; this.arrange(); };

@@ -1,13 +1,11 @@
 // The captions of a project: what is said in its clips, written down by a model on this computer.
-import {el} from "/dom.js";
+import {DESKTOP, el} from "/dom.js";
 import {addTrack, place, remove} from "/project-edit.js";
 import {captionClips, spoken} from "/project-hear.js";
 import {language as shown, t} from "/i18n.js";
 import {LINES, decoded, readLines} from "/project-lines.js";
 import {ask} from "/request.js";
 import {readiness, readinessKey} from "/studio.js";
-
-const DESKTOP = new URLSearchParams(globalThis.location?.search).get("client") === "desktop";
 
 /** The languages whose words the aligner can place in time, as the model names them. */
 const LANGUAGES = {Chinese: "zh", Cantonese: "yue", English: "en", Japanese: "ja", Korean: "ko", French: "fr", German: "de", Italian: "it", Portuguese: "pt", Russian: "ru", Spanish: "es"};

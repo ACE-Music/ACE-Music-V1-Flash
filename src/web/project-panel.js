@@ -6,7 +6,7 @@ import {serverText, t} from "/i18n.js";
 import {EASES, KINDS, LOOPS, MOVES, RATE, SHORTEST, SIZES, SOURCES, WRITES, bringsSound, clipOf, closeGap, easeKeys, endOf, gapOf, hasBeats, joinRoom, keyAt, marksOf, maskAt, onTrack, removeKeys, setJoin, setKeys, span, trackOf, valueAt} from "/project-edit.js";
 import {chromaFacts, colorFacts} from "/project-adjust.js";
 import {ADJUSTED, FILTERS} from "/project-color.js";
-import {everyClip, isCompound} from "/project-compound.js";
+import {isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
 import {lineFacts} from "/project-lines.js";
 import {menuAt} from "/project-menu.js";

@@ -2,10 +2,8 @@
 // removed here alone. The ACE Music API, which makes songs, stands apart from those that make
 // video. Somebody who asked for a song or a clip without a key is led here, and back.
 import {confirmed} from "/ask.js";
-import {el} from "/dom.js";
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-
-const $ = (id) => document.getElementById(id);
 
 export class Providers {
   /** `ask(path, body)` asks the service, `close()` closes Settings. `changed()` is told when a key

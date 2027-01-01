@@ -1,12 +1,12 @@
 // What one sees of Spin: the discs to start from, and the player with its ingredients in the
 // middle. Tap one to change it, or slide along it for more or less of it.
+import {$} from "/dom.js";
 import {t, language} from "/i18n.js";
 import {clock, minutes} from "/numbers.js";
 import {SUBJECTS} from "/spin-words.js";
 import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
 import {Swirl, lookOf} from "/spin-swirl.js";
 
-const $ = (id) => document.getElementById(id);
 const make = (tag, className = "", text = "") => { const node = document.createElement(tag); node.className = className; if (tag === "button") node.type = "button"; node.textContent = text; return node; };
 const within = (value) => Math.min(1, Math.max(0, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");

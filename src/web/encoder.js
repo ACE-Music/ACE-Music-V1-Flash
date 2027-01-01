@@ -1,10 +1,9 @@
 // The audio encoder an uploaded song needs before its first edit. It is offered where the edit
 // was asked for, downloaded by the service, and the edit goes on when it is there.
+import {$} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {size} from "/numbers.js";
 import {rest} from "/steady.js";
-
-const $ = (id) => document.getElementById(id);
 
 /** Whether a refusal of the service means that the encoder is not on its computer. */
 export const missing = (message) => message.startsWith("Install the audio encoder first");

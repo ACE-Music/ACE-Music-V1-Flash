@@ -12,11 +12,12 @@ function card(answers) {
   const boxes = {}, asked = [];
   const $ = (id) => (boxes[id] ??= { hidden: id === 'encoder-setup' });
   const context = vm.createContext({
+    URLSearchParams,
     document: { getElementById: $ }, setTimeout: (next) => setImmediate(next),
     size: (bytes) => `${bytes} B`, serverText: (text) => text,
     t: (key, values) => `${key}${values ? JSON.stringify(values) : ''}`,
   });
-  vm.runInContext(`${plain('steady.js', 'encoder.js')}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
+  vm.runInContext(`${plain('steady.js', 'dom.js', 'encoder.js')}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
   const setup = context.make(async (route, body) => {
     asked.push(body ? JSON.parse(JSON.stringify(body)) : 'state');
     const answer = answers.shift();
@@ -98,7 +99,7 @@ test('with a model on this computer the missing key is not the only way on', asy
   const source = slice('const madeHere=', 'async function chooseModel') + slice('async function showStart(', '$("generation-model").onclick');
   async function start(info, found) {
     const boxes = {}, $ = (id) => (boxes[id] ??= { dataset: {}, close() {} });
-    const context = vm.createContext({ ...models, $, found, lastInfo: info, DESKTOP_CLIENT: true, t: (key) => key, chooseModel: () => 'local',
+    const context = vm.createContext({ ...models, $, found, lastInfo: info, DESKTOP: true, t: (key) => key, chooseModel: () => 'local',
       openProviders: async () => 'closed',
       api: async () => ({ json: async () => found }),
       installedChoices: (all) => [...all.local, { model: 'acemusic-api' }] });

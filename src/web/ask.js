@@ -1,10 +1,8 @@
 // What the page asks a person: yes or no, or a line of text. A browser has windows of its own for
 // that. The desktop client shows none of them (its webview takes confirm() for a yes at once, and
 // has no prompt()), so there the page draws the window itself, as it does before it deletes a song.
-import {el} from "/dom.js";
+import {DESKTOP, el} from "/dom.js";
 import {t} from "/i18n.js";
-
-const CLIENT = new URLSearchParams(location.search).get("client") === "desktop";
 
 /** Show the question with what is under it; whether OK was pressed. */
 function show(text, first, ...fields) {
@@ -24,11 +22,11 @@ function show(text, first, ...fields) {
 }
 
 /** Whether the person agrees. */
-export const confirmed = async (question) => CLIENT ? show(question) : confirm(question);
+export const confirmed = async (question) => DESKTOP ? show(question) : confirm(question);
 
 /** The line the person enters, or null when they think better of it. */
 export async function entered(label, value = "") {
-  if (!CLIENT) return prompt(label, value);
+  if (!DESKTOP) return prompt(label, value);
   const field = el("input", {type: "text", value, autocomplete: "off", dir: "auto"});
   field.setAttribute("aria-labelledby", "ask-text");
   return await show(label, field, field) ? field.value : null;

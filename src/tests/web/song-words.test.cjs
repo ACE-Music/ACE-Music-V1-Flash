@@ -14,7 +14,7 @@ function context() {
     if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', dataset: {}, classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; } }, reportValidity() { this.reported = true; } });
     return nodes.get(id);
   };
-  const ctx = vm.createContext({ t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
+  const ctx = vm.createContext({ URLSearchParams, t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
   // Spin's lists are spread over two files that share helpers by name.
   vm.runInContext(`{${words}\nObject.assign(globalThis, {GENRES, INSTRUMENTS, VIBES, SUBJECTS, shuffled});}`, ctx);
   vm.runInContext(`{${plain('steady.js', 'dom.js', 'song-words.js')}\nObject.assign(globalThis, {written, suggest, tagged, led, SongWords});}`, ctx);
@@ -172,7 +172,7 @@ test('a speech model that was loaded before the page has no help for songs', () 
   const app = read('app.js'), told = [];
   const slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const page = vm.createContext({
-    ...models, SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
+    ...models, SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, asked() {}, songWords: null,
     lastInfo: { model: 'audiocpp', audio_kind: 'tts', readiness: 'ready' },
   });
   vm.runInContext(slice('const loraKey=', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);

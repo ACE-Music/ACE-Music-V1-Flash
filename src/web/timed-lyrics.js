@@ -1,11 +1,11 @@
 // The lyrics of the open song in time with its sound: the line that is sung is lit, a click on a
 // line goes there, and the lines can be saved as an LRC file. A model of this computer
 // listens to the song once when somebody asks for it.
+import {$} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {rest, steady} from "/steady.js";
 import {currentLine, readiness, readinessKey} from "/studio.js";
 
-const $ = (id) => document.getElementById(id);
 const FINISHED = ["complete", "stopped"];
 const PAUSE = 4;               // seconds without singing that clear the line, as in the LRC file
 

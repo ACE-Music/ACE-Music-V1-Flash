@@ -2,7 +2,7 @@
 import {el, give} from "/dom.js";
 import {t} from "/i18n.js";
 import {size as inBytes} from "/numbers.js";
-import {RATE, clipOf, lengthOf, trackOf} from "/project-edit.js";
+import {RATE, lengthOf, trackOf} from "/project-edit.js";
 import {clock} from "/project-lanes.js";
 import {linesOf, writeLines} from "/project-lines.js";
 import {Files, Screen} from "/project-picture.js";

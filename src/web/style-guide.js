@@ -4,7 +4,6 @@
 import {el} from "/dom.js";
 import {language, t} from "/i18n.js";
 
-const $ = (id) => document.getElementById(id);
 const COLUMNS = 6;          // examples in a row of style-guide.jpg
 
 /** Tabs, their questions, and the answers: a name for the picture and what is written, in English

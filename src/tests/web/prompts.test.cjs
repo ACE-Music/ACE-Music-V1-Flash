@@ -21,7 +21,7 @@ async function dice({ language = 'en', filters = {}, mine = [], ...form } = {}) 
   const page = { simple: false, sings: true, quiet: false, writes() { return this.sings && !this.quiet; },
     random() { taken.push({ made: true }); }, take(idea, quiet) { taken.push({ idea, quiet }); },
     filled() { taken.push({ caption: fields.caption.value, lyrics: fields.lyrics.value }); }, ...form };
-  const ctx = vm.createContext({ document: { getElementById: $, querySelectorAll: () => [] }, uiLanguage: language, t: (key) => key, serverText: (text) => text, Intl,
+  const ctx = vm.createContext({ $, document: { querySelectorAll: () => [] }, uiLanguage: language, t: (key) => key, serverText: (text) => text, Intl,
     localStorage: { getItem: () => JSON.stringify(filters), setItem() {} },
     fetch: async (name) => ({ ok: true, json: async () => name === '/api/prompts' ? { prompts: mine } : structuredClone(files[name]) }) });
   vm.runInContext(plain('request.js', 'prompts.js'), ctx);

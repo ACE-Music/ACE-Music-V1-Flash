@@ -3,7 +3,7 @@
 // run in the service, one task at a time for a song; what they make belongs to the song, and every
 // project with that song can use it.
 import {confirmed} from "/ask.js";
-import {el, give} from "/dom.js";
+import {$, DESKTOP, el, give} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {minutes} from "/numbers.js";
 import {ask, send} from "/request.js";
@@ -13,9 +13,8 @@ import {PianoRoll} from "/studio-roll.js";
 import {INSTRUMENTS, NotePlayer, audition, instrumentFor, voice} from "/studio-synth.js";
 import {currentLine, defaultSeparator, defaultTranscriber, editedParts, encodeWav, endedSeparation, fileName, isVocal, lyricsText, modelLabel, partNotes, progressView, readiness, readinessKey, sectionSpans, snapChoices, stemNotes, trackLabel, writeMidi} from "/studio.js";
 import {hueOf} from "/project-lanes.js";
-import {heardAs, madeFrom} from "/project-convert.js";
+import {madeFrom} from "/project-convert.js";
 
-const $ = (id) => document.getElementById(id);
 const BUCKETS = 2400;                          // places of the small waveform over the notes
 const usable = (models) => Object.entries(models || {}).filter(([, model]) => model.available);
 /** Fills a list with the models of one kind; those that cannot run are there and say why. */
@@ -168,7 +167,7 @@ export class Studio {
     part.replaceChildren(...out.filter(Boolean));
   }
 
-  setup() { if (new URLSearchParams(location.search).get("client") === "desktop") location.assign("/__desktop/setup?task=studio"); else this.editor.say(t("studio.engine_hint")); }
+  setup() { if (DESKTOP) location.assign("/__desktop/setup?task=studio"); else this.editor.say(t("studio.engine_hint")); }
 
   async separate(clip, model) {
     const {id} = clip.source;
