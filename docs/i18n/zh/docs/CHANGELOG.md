@@ -11,7 +11,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 ## 未发布
 
 - **整个程序都能用的助手。** 在首页或剪辑里直接说要做什么：它会用你已安装的模型写歌、翻唱、改版本、换音色、画封面、做视频和音乐视频，也能修改你的剪辑项目。它可以安装模型、更换生成歌曲的模型，下载或扣费之前会先问你。做好的内容可以直接在对话里播放，对话也会保留下来。用 **+** 可以附上录音和图片、添加自己的 Skill，也可以告诉它你已有模型的文件夹。见 [助手](APP.md#the-assistant)。
-- **在线语言模型。** 写歌词、写描述，还有助手，现在也能使用 OpenAI、Anthropic、Google、DeepSeek 等 Provider 的模型，用你自己的 API Key。可以从列表里选一家，也可以填写兼容 OpenAI、Anthropic 或 Google 协议的地址。在线模型只有你自己选了才会使用。见 [在线语言模型](APP.md#online-language-models)。
+- **在线语言模型。** 写歌词、写描述，还有助手，现在也能使用 OpenAI、Anthropic、Google、DeepSeek 等 Provider 的模型，用你自己的 API Key。可以从列表里选一家，也可以填写兼容 OpenAI、Anthropic 或 Google 协议的地址。在线模型只有你自己选了才会使用。见 [在线语言模型](APP.md#online-language-models)。所需的程序 pi 可以在安装向导里勾选，也可以以后在设置里安装。
 - 助手用在线服务为歌曲制作视频片段前，会先问你是否付费。以前只有做歌和在剪辑里生成片段时才问。
 - 下载 pi、llama.cpp、stable-diffusion.cpp、audio.cpp 和 uv 时，会同时使用多个连接。网络限制单个连接的速度时，下载会更快。
 - **ACE-Step 1.5 和 YuE2 在 NVIDIA 显卡上写歌快了很多。** 它们的语言模型现在和 Flash 一样用 vLLM 运行。具体来说：

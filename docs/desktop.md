@@ -34,6 +34,8 @@ The sd.cpp image models are optional and work the same way: Setup adds the recom
 
 The models that [write lyrics](APP.md#the-model-that-writes) are optional too. Setup adds a pinned llama.cpp to the plan once, checks it and every file, and keeps the models in `llama.cpp/` in your model folder.
 
+**pi**, the program that connects to [online language models](APP.md#online-language-models), is optional as well. It stands in the library under **Lyric writing** and is downloaded only when you select it. Enter your API key afterwards in **Settings › AI assistants**, where pi can also be installed later or removed.
+
 On a fresh installation, choosing an audio.cpp generator replaces the initial Flash selection. Select Flash again to install both. Choices stay checked when you change the filter. Use **Start with** to choose which model loads first. Setup stores packages and generation recipes under `audio.cpp/` in your model folder.
 
 In the composer, switch between **Songs**, **Speech** and **Sounds** above the editor. You can write a draft before choosing a model. Select an installed model and confirm the service restart, or open Setup to add one. The library and player stay shared. Voice, speed, tone and duration controls depend on the selected model.

@@ -463,6 +463,13 @@ fn inspect_models(
             .concat()
     );
     result["writers"] = serde_json::json!(acemusic::llama::installed(root));
+    let pi = acemusic::pi::missing_bytes().is_ok_and(|bytes| bytes == 0);
+    result["online"] = if pi {
+        serde_json::json!(["pi"])
+    } else {
+        serde_json::json!([])
+    };
+    result["online_ready"] = serde_json::json!(pi);
     result["writer_engine_ready"] = serde_json::json!(acemusic::llama::engine().is_some());
     result["picture_engine_ready"] = serde_json::json!(acemusic::pictures::engine().is_some());
     result["audio_engine_ready"] = serde_json::json!(acemusic::audio_engine::ready());
