@@ -248,7 +248,11 @@ MLX 和 PyTorch/vLLM 也支持通过 `--target`、`--drafter`、`--dit` 和 `--d
 
 ## LoRA
 
-点当前模型旁的 **LoRA ＋**，可前往 Hugging Face 社区。下载匹配的权重后，粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。
+点当前模型旁的 **LoRA ＋**，再点搜索框。列表里是 Hugging Face 上适用于当前模型的 LoRA，按下载量排列；输入文字可以筛选，列表里没有的可以直接填 `作者/名称`。先选仓库，再选文件。程序会先读取文件头，不适用于当前模型的文件不会下载。文件保存在模型文件夹的 `lora` 里，路径会自动填好，点 **加载 LoRA** 即可使用。
+
+如果 LoRA 有触发词，加载后会自动写在描述开头；删掉后，描述下方仍可一键加回。触发词来自文件本身或它的页面，不确定时请看一下页面。
+
+也可以粘贴服务所在机器上的 `.safetensors` 文件或 PEFT 文件夹的绝对路径。Flash 可用 LM LoRA（编曲、旋律、演唱）、DiT LoRA（音色与音质），或两者各一个。YuE2 使用 LM LoRA，ACE-Step 1.0 和 1.5 使用 DiT LoRA。1.5 还需匹配模型大小和版本。不支持 LoKr、LoHa 和 DoRA。
 
 一次启用一个标准线性 LoRA，Flash 的两个模型可各用一个。Flash 的 DiT LoRA 需要 PyTorch 或 MLX 音频后端。强度默认 1，范围大于 0 且不超过 2。加载和卸载会重启服务，切换模型会卸载 LoRA。历史歌曲会保留 LoRA 标识和强度，续作时需恢复相同的权重和强度。
 

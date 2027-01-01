@@ -287,6 +287,25 @@ class Executor:
 
         self.publish(dict(version=PROTOCOL, kind="hardware", data=detect()))
 
+    def adapted_model(self):
+        """The model that is loaded, by the name ``lora`` has for it."""
+        if self.step10:
+            return "ace-step-1.0"
+        return "yue2" if self.yue2 else "ace-step-1.5" if self.step_dit else "flash"
+
+    def examine_lora(self, data):
+        """Whether an adapter of which only the header was read fits the model that is loaded, and where it goes."""
+        from .lora import examine, weights
+
+        if self.audiocpp or self.api_model:
+            raise ValueError("This model does not take LoRA adapters")
+        model = self.adapted_model()
+        return dict(slot=examine(
+            data["header"], data.get("config") or {}, model, self.step_dit,
+            weights=weights(model, self.args.models, self.step_dit),
+            takes_dit=getattr(self.args, "backend", None) != "cpp",
+        ))
+
     def report_load(self, event):
         """Forward loader measurements; the service owns their public snapshot."""
         self.publish(dict(version=PROTOCOL, kind=event["event"], data=event))
@@ -319,12 +338,7 @@ class Executor:
                     **self.pipeline.describe(),
                 )
                 return
-            if self.step10:
-                model = "ace-step-1.0"
-            elif self.yue2:
-                model = "yue2"
-            else:
-                model = "ace-step-1.5" if self.step_dit else "flash"
+            model = self.adapted_model()
             adapter_info = configure_lora(
                 getattr(self.args, "lora", None), getattr(self.args, "lora_scale", 1.0), model, self.step_dit
             )
@@ -677,6 +691,8 @@ class Executor:
             return self.cancel_assignment(data)
         if op == "import":
             return self.legacy_metadata(data)
+        if op == "examine_lora":
+            return self.examine_lora(data)
         if op == "validate":
             # Restore on first access; a malformed PCM file or latent is reported as an error.
             try:

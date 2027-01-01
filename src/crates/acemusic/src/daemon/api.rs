@@ -192,6 +192,7 @@ async fn shutdown(app: Arc<App>) {
         app.writer.stop();
         app.encoder.stop();
         app.shop.stop();
+        app.loras.stop();
         app.local_ai.stop();
         app.engine().shutdown();
     })
@@ -627,6 +628,10 @@ fn dispatch(
         ("POST", "/api/pictures") => super::pictures::configure(app, &data)?,
         ("GET", "/api/encoder") => super::encoder::overview(app)?,
         ("POST", "/api/encoder") => super::encoder::configure(app, &data)?,
+        ("GET", "/api/loras") => super::lora::overview(app)?,
+        ("GET", "/api/loras/search") => super::lora::search(app)?,
+        ("GET", "/api/loras/files") => super::lora::files(&query)?,
+        ("POST", "/api/loras") => super::lora::configure(app, &data)?,
         ("GET", "/api/models") => super::shop::overview(app)?,
         ("POST", "/api/models") => {
             let value = super::shop::configure(app, &data)?;

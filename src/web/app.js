@@ -16,6 +16,7 @@ import {LocalAi} from "/local-ai.js";
 import {Assistant} from "/assistant.js";
 import {SongWords} from "/song-words.js";
 import {TimedLyrics} from "/timed-lyrics.js";
+import {LoraSearch} from "/lora-search.js";
 import {audioRows, changed, modelOptions, wordName} from "/song-options.js";
 import {Providers} from "/providers.js";
 import {LanguageProviders} from "/language-providers.js";
@@ -2959,7 +2960,7 @@ $("lora-open").onclick=async()=>{
   scale.value=lastInfo?.lora?.scale??1;
   ditScale.value=lastInfo?.dit_lora?.scale??1;
   notice.textContent="";
-  remove.hidden=true;
+  remove.hidden=$("lora-find").hidden=true;
   const fields=[load,path,scale,ditPath,ditScale];
   for (const field of fields) field.disabled=true;
   cancel.disabled=false;
@@ -2980,6 +2981,8 @@ $("lora-open").onclick=async()=>{
     remove.hidden=!saved.lora && !saved.dit_lora;
     for (const field of [...fields,remove]) field.disabled=false;
     notice.textContent=lastInfo?.lora_error || t("lora.restart");
+    $("lora-find").hidden=false;
+    void loraFinder.start();
     path.focus();
     const apply=async(unload)=>{
       if (load.disabled) return;
@@ -3128,8 +3131,22 @@ function audioTaskOptions() {
   return chosen;
 }
 
+// The trigger words of the LoRAs in use come from the service. After a restart that loaded another
+// LoRA they begin the description, in place of those of the one before.
+const loraKey="acemusic-lora-triggers";
+let loraKnown=null;
+async function triggersFor(info) {
+  const names=[info.lora,info.dit_lora].filter(Boolean).map(({name})=>name).join("/");
+  if(!songWords || (info.readiness??"ready")!=="ready" || names===loraKnown) return;
+  loraKnown=names;
+  const triggers=names ? await api("/api/loras").then((reply)=>reply.json()).then((state)=>state.triggers,()=>[]) : [];
+  let before=null;
+  try { before=JSON.parse(sessionStorage.getItem(loraKey)); sessionStorage.removeItem(loraKey); } catch { /* storage can be unavailable */ }
+  songWords.triggered(triggers,before);
+}
 /** What the loaded model asks of the form's words. The page may know the model before the words are there. */
 function wordsFor(info) {
+  void triggersFor(info);
   songWords?.model({music:(info.audio_kind||"music")==="music",sings:info.model!=="audiocpp"||Boolean(info.supports_lyrics),name:info.model,
     loaded:(info.readiness??"ready")==="ready"});
 }
@@ -4665,6 +4682,9 @@ const providers=new Providers({ask:async(path,body)=>(await api(path,body)).json
   changed:()=>languageProviders.again(), both:(id)=>languageProviders.both(id)});
 const languageProviders=new LanguageProviders({ask:async(path,body)=>(await api(path,body)).json(), helper:localAi,
   shared:(id)=>providers.list?.find((one)=>one.id===id), changed:()=>providers.again()});
+const loraFinder=new LoraSearch({ask:async(path,body)=>(await api(path,body)).json(),
+  use:({slot,path})=>{ $(slot==="dit_lora"?"dit-lora-path":"lora-path").value=path; }});
+$("lora-dialog").addEventListener("close",()=>loraFinder.leave());
 // The keys of online models are entered in Settings alone. Answers once Settings are closed.
 function openProviders(model) {
   return new Promise((done)=>{
@@ -4916,6 +4936,7 @@ function reloadAfterRestart({waitForLoRA=false}={}) {
     const {caption,lyrics,seed}=$("form").elements;
     try {
       sessionStorage.setItem(draftKey+"-"+(draftTask||"music"),JSON.stringify({caption:caption.value,lyrics:lyrics.value,seed:seed.value}));
+      sessionStorage.setItem(loraKey,JSON.stringify(songWords?.triggers||[]));
     } catch { /* The restart still works without storage. */ }
     window.location.reload();
   },1500);

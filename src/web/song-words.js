@@ -54,6 +54,15 @@ export function tagged(text, tag, code) {
   return bare + ({zh: "，", ja: "、", ar: "، "}[code] || ", ") + tag;
 }
 
+const missing = (text, triggers) => triggers.filter((word) => !text.toLowerCase().includes(word.toLowerCase()));
+/** A description that begins with the trigger words of the LoRAs in use, in place of those `before`.
+ *  One that is in use as before is left as it is: somebody may have taken it out. */
+export function led(text, triggers, before = []) {
+  let rest = text;
+  for (const word of before) if (!triggers.includes(word) && rest.startsWith(word)) rest = rest.slice(word.length).replace(/^[\s,，、،]+/, "");
+  return [...missing(rest, triggers.filter((word) => !before.includes(word))), rest].join(", ");
+}
+
 // What can be asked of lyrics with one click. The model is told in English, more exactly than a button can say.
 const CHANGES = {
   plain: "Say every line the way people talk to each other every day, with the same meaning. Keep the sections and the number of lines.",
@@ -65,7 +74,7 @@ const CHANGES = {
 export class SongWords {
   /** `ask` speaks to the service, `helper` knows the models, `changed` is told when Generate may have changed, `add` opens the place where a model is downloaded, `tempo` is that of a song that is covered. */
   constructor({ask, helper, changed, add, tempo = () => 0}) {
-    Object.assign(this, {ask, helper, changed, add, tempo, writing: "", sings: true, before: {}, missing: ""});
+    Object.assign(this, {ask, helper, changed, add, tempo, writing: "", sings: true, before: {}, missing: "", triggers: []});
     const {caption, lyrics} = this.fields, idea = $("idea");
     this.mode = this.stored("mode") === "simple" ? "simple" : "advanced";
     for (const choice of document.querySelectorAll("#mode input")) choice.onchange = () => this.choose(choice.value);
@@ -174,14 +183,27 @@ export class SongWords {
 
   // ── Tags ──────────────────────────────────────────────────────────────
 
+  /** Other trigger words. With `before`, those of the LoRA until now, they are written into the description. */
+  triggered(triggers, before) {
+    this.triggers = triggers;
+    const {caption} = this.fields;
+    if (before) caption.value = led(caption.value, triggers, before);
+    this.tags(true); this.show();
+  }
+
   tags(again = false) {
     const {caption} = this.fields, name = (kind, key) => t(`spin.${kind}.${key}`);
     const genres = KINDS.genre.filter((key) => caption.value.toLowerCase().includes(name("genre", key).toLowerCase())).join();
     // The row stays while somebody types, until the genre changes or one of its tags was written.
     const used = [...$("caption-list").children].some((node) => caption.value.includes(node.textContent));
-    if (!again && !used && genres === this.genres) return;
-    this.genres = genres;
-    $("caption-list").replaceChildren(...suggest(caption.value, name).map((tag) => el("button", {type: "button", textContent: tag, onclick: () => {
+    const triggers = missing(caption.value, this.triggers), now = `${genres}|${triggers}`;
+    if (!again && !used && now === this.genres) return;
+    this.genres = now;
+    $("caption-list").replaceChildren(...triggers.map((word) => el("button", {type: "button", textContent: word, onclick: () => {
+      caption.value = led(caption.value, [word]);
+      $("caption-undo").hidden = true;
+      this.tags(true); this.show();
+    }})), ...suggest(caption.value, name).map((tag) => el("button", {type: "button", textContent: tag, onclick: () => {
       caption.value = tagged(caption.value, tag, language);
       $("caption-undo").hidden = true;
       this.tags(true); this.show();
@@ -261,7 +283,9 @@ export class SongWords {
     if (this.writing) { this.stop(); return; }
     const {caption, lyrics} = this.fields, idea = caption.value.trim();
     if (!idea) { caption.focus(); return; }
-    if (await this.ready("caption")) await this.fill("caption", {text: idea, want: "caption", lyrics: lyrics.value, tempo: this.tempo()}, described);
+    if (await this.ready("caption")) await this.fill("caption", {text: idea, want: "caption", lyrics: lyrics.value, tempo: this.tempo()},
+      // A trigger word that was there stays, whatever the model makes of it.
+      (text) => led(described(text), this.triggers.filter((word) => idea.includes(word))));
   }
 
   async lyric(asked) {
@@ -287,10 +311,11 @@ export class SongWords {
     if (!this.chosen) await this.helper.refresh().catch(() => {});
     const words = quiet ? this.sings ? INSTRUMENTAL : "" : lyrics;
     // An idea is description enough when nothing has to be sung.
-    if (!this.chosen) { this.show(); return quiet ? {caption: idea, lyrics: words} : null; }
+    if (!this.chosen) { this.show(); return quiet ? {caption: led(idea, this.triggers), lyrics: words} : null; }
     const text = await this.write("idea", {text: idea, ...(quiet ? {instrumental: true} : words ? {want: "description", lyrics: words} : {}), tempo: this.tempo()});
     if (!text) return null;
     const song = quiet || words ? {caption: described(text), lyrics: words} : written(text);
+    if (song.caption) song.caption = led(song.caption, this.triggers);
     if (!song.caption || (!quiet && !song.lyrics)) { $("idea-note").textContent = t("words.none"); $("idea-note").classList.add("error"); return null; }
     // The advanced form shows what was sung, unless it holds words of somebody's own.
     const {fields} = this, own = Object.entries(fields).some(([name, field]) => field.value.trim() && field.value !== this.made?.[name]);

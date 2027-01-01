@@ -219,6 +219,10 @@ for line in sys.stdin:
             # Status queries inspect this optional dependency without loading it.
             ready = (out / "sheetsage2").exists()
             result = {"ready": ready, "folder": data["folder"] if ready else None, "python": None}
+        elif op == "examine_lora":
+            if any("gate_up_proj" in name for name in data["header"]):
+                raise ValueError("flash has no LoRA target gate_up_proj")
+            result = {"slot": "dit_lora" if any(name.startswith("model.transformer.") for name in data["header"]) else "lora"}
         elif op == "import":
             result = {"records": [], "next": None}
         elif op == "validate":
