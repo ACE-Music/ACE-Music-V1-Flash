@@ -1157,3 +1157,19 @@ test('pictures and films stand in the library beside the songs, without a player
   assert.ok(rows.every(row => !row.dataset.session), 'next and previous go over songs only');
   assert.equal(shown[0].key, 'flux');
 });
+
+test('when the service answers again, the open providers are asked for anew', async () => {
+  const elements = new Map(), done = [];
+  const $ = (id) => elements.get(id) || elements.set(id, { ...element(), textContent: '', querySelector: element }).get(id);
+  $('settings-dialog').open = true;
+  const replies = [() => Promise.reject(new Error('gone')), async () => ({ ok: true, json: async () => ({ readiness: 'ready' }) })];
+  const ctx = vm.createContext({
+    $, answered: true, lost: false, modelReady: true, t: (key) => key, rest: async () => {}, error() {},
+    fetch: () => replies.shift()(), showModelReadiness: () => done.push('model'), waitForModel() {},
+    loadHistory: () => done.push('songs'), loadLaunch: async () => {}, assistant: { back() {} },
+    providers: { refresh: () => done.push('providers') },
+  });
+  vm.runInContext(section('async function serviceLost()', 'document.addEventListener("visibilitychange"'), ctx);
+  await ctx.serviceLost();
+  assert.deepEqual(done, ['model', 'songs', 'providers']);
+});
