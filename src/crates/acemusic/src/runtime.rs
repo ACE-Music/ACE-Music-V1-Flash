@@ -2,7 +2,8 @@
 //!
 //! Setup never starts models. Environments are keyed by the bundled source revision:
 //! an upgrade cannot replace packages underneath a running inference process.
-use crate::{fetch::Cancelled, mirrors, music};
+use crate::engine_archive::{Engine, Staging};
+use crate::{fetch::Cancelled, files, mirrors, music};
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use fs2::FileExt;
@@ -932,8 +933,12 @@ fn at_least(version: &str, minimum: &str) -> bool {
     version.len() == 3 && version >= minimum
 }
 
-pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<PathBuf> {
-    let name = if cfg!(windows) { "uv.exe" } else { "uv" };
+pub(crate) fn find_uv(
+    root: &Path,
+    cancel: &AtomicBool,
+    progress: &mut impl FnMut(&str),
+) -> Result<PathBuf> {
+    let name = UV.executable;
     if let Some(path) = env::var_os("ACEMUSIC_UV") {
         let path = PathBuf::from(path);
         if !uv_compatible(&path) {
@@ -957,7 +962,7 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
         }
     }
     progress("Installing uv for ACE Music (shell configuration stays unchanged)…");
-    install_uv(root, progress)?;
+    install_uv(root, cancel, progress)?;
     if !uv_compatible(&private) {
         bail!("uv installation did not produce a usable executable");
     }
@@ -1016,23 +1021,35 @@ fn uv_file(os: &str, arch: &str) -> Option<(String, u64, &'static str)> {
 
 const UV_RELEASES: &str = "https://github.com/astral-sh/uv/releases/download";
 
+const UV: Engine = Engine {
+    name: "uv",
+    project: "uv",
+    executable: if cfg!(windows) { "uv.exe" } else { "uv" },
+    // The one program, whatever folder it lies in there.
+    place: |parts| {
+        let name = parts.last().filter(|name| **name == UV.executable);
+        name.map(PathBuf::from)
+    },
+    prepare: |_, _| {},
+    told: |error| error,
+};
+
 /// Put uv into the runtime's own `tools` folder.
-fn install_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<()> {
+fn install_uv(root: &Path, cancel: &AtomicBool, progress: &mut impl FnMut(&str)) -> Result<()> {
     let (url, size, sha256) = uv_file(env::consts::OS, env::consts::ARCH).context(
         "uv has to be installed by hand on this system: https://docs.astral.sh/uv/getting-started/installation/",
     )?;
-    let tools = root.join("tools");
-    // With ACEMUSIC_PYTHON set, nothing has made the runtime folder yet.
-    fs::create_dir_all(&tools)?;
-    let packed = tools.join(format!(".uv-{}", uuid::Uuid::new_v4().simple()));
+    let target = root.join("tools").join(UV.executable);
+    let staging = Staging::beside(&target)?;
+    let packed = staging.0.join("packed");
     let mut from = String::new();
-    let result = crate::fetch::fetch_file(
+    crate::fetch::fetch_file(
         &url,
         "uv",
         size,
         Some(sha256),
         &packed,
-        &AtomicBool::new(false),
+        cancel,
         &mut |state| {
             if state.mirror != from {
                 from.clone_from(&state.mirror);
@@ -1042,49 +1059,13 @@ fn install_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<()> {
             }
         },
     )
-    .context("Could not download uv")
-    .and_then(|()| unpack_uv(&packed, &tools));
-    let _ = fs::remove_file(&packed);
-    result
-}
-
-/// Take the one program out of uv's archive, whatever folder it lies in there.
-fn unpack_uv(packed: &Path, tools: &Path) -> Result<()> {
-    let name = if cfg!(windows) { "uv.exe" } else { "uv" };
-    let fresh = tools.join(format!(".{name}.new"));
-    let ours = |path: &Path| path.file_name().is_some_and(|file| file == name);
-    let mut found = false;
-    let mut put = |entry: &mut dyn std::io::Read| -> Result<()> {
-        std::io::copy(entry, &mut fs::File::create(&fresh)?)?;
-        found = true;
-        Ok(())
-    };
-    if cfg!(windows) {
-        let mut archive = zip::ZipArchive::new(fs::File::open(packed)?)?;
-        for index in 0..archive.len() {
-            let mut entry = archive.by_index(index)?;
-            if entry.is_file() && entry.enclosed_name().is_some_and(|path| ours(&path)) {
-                put(&mut entry)?;
-            }
-        }
-    } else {
-        for entry in tar::Archive::new(GzDecoder::new(fs::File::open(packed)?)).entries()? {
-            let mut entry = entry?;
-            if entry.header().entry_type().is_file() && ours(&entry.path()?) {
-                put(&mut entry)?;
-            }
-        }
-    }
-    if !found {
-        bail!("uv's archive holds no {name}");
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&fresh, fs::Permissions::from_mode(0o755))?;
-    }
-    fs::rename(fresh, tools.join(name))?;
-    Ok(())
+    .map_err(|error| match error.is::<Cancelled>() {
+        true => error,
+        false => error.context("Could not download uv"),
+    })?;
+    let folder = staging.0.join("unpacked");
+    let folder = UV.unpack(&packed, url.ends_with(".zip"), &folder, cancel)?;
+    Ok(staging.publish(&folder.join(UV.executable), &target)?)
 }
 
 /// Let uv fetch the Python interpreter where GitHub is reached best. uv checks what it gets
@@ -1329,12 +1310,8 @@ pub fn ensure(progress: impl FnMut(&str)) -> Result<PathBuf> {
 fn publish(directory: &Path, revision: &Path) -> Result<()> {
     fs::write(directory.join("ready"), REVISION)?;
     if directory != revision {
-        let temporary = revision.join("active.tmp");
-        fs::write(
-            &temporary,
-            directory.file_name().unwrap().to_string_lossy().as_bytes(),
-        )?;
-        fs::rename(temporary, revision.join("active"))?;
+        let name = directory.file_name().unwrap().to_string_lossy();
+        files::write(&revision.join("active"), name.as_bytes())?;
     }
     Ok(())
 }
@@ -1440,7 +1417,7 @@ fn ensure_profile(
         );
         return Ok(existing);
     }
-    let uv = find_uv(&root, &mut progress)?;
+    let uv = find_uv(&root, cancel, &mut progress)?;
     // Build beside the revision, not inside a repair folder. The repair id is a
     // UUID, and on Windows that extra segment pushes setuptools' build directory
     // past the 248-character limit. The venv still gets its own directory.
@@ -1616,7 +1593,7 @@ pub fn add_singing(cancel: &AtomicBool, mut progress: impl FnMut(&str)) -> Resul
             continue;
         }
         progress("Adding the Mandarin lyric reader for singing synthesis…");
-        let uv = find_uv(&root, &mut progress)?;
+        let uv = find_uv(&root, cancel, &mut progress)?;
         let mut install = Command::new(uv);
         isolate(&mut install);
         configure_uv_cache(&mut install, &root);
@@ -1890,6 +1867,18 @@ mod tests {
         assert!(!at_least("0.13", UV_VERSION));
         let lock = include_str!("../../../../uv.lock");
         assert!(lock.lines().any(|line| line == "revision = 5"));
+    }
+
+    #[test]
+    fn of_its_archive_only_uv_itself_is_taken() {
+        use crate::engine_archive::testing::{taken, tarred, zipped};
+        let program = format!("uv-here/{}", UV.executable);
+        let files = [(&program[..], &b"data"[..]), ("uv-here/uvx", b"data")];
+        for (packed, zip) in [(tarred(&files, &[]), false), (zipped(&files), true)] {
+            assert_eq!(taken(&UV, &packed, zip).unwrap(), [UV.executable]);
+        }
+        let without = zipped(&[("uv-here/uvx", b"data")]);
+        taken(&UV, &without, true).unwrap_err();
     }
 
     #[test]

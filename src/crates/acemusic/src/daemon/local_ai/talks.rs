@@ -5,17 +5,17 @@
 use super::history;
 use crate::daemon::{
     agent::{Progress, Sight},
-    new_id, pi,
-    store::write_atomic,
-    valid_id,
+    new_id, pi, valid_id,
 };
-use acemusic::language::{Call, Message};
+use acemusic::{
+    files,
+    language::{Call, Message},
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard,
@@ -679,11 +679,7 @@ impl Talks {
             return;
         }
         let folder = self.folder(id);
-        let done = pi::private(&folder).and_then(|()| {
-            write_atomic(&folder.join(FILE), |file| {
-                Ok(file.write_all(text.as_bytes())?)
-            })
-        });
+        let done = pi::private(&folder).and_then(|()| Ok(files::write(&folder.join(FILE), text)?));
         match done {
             Ok(()) => {
                 written.insert(id.into(), revision);

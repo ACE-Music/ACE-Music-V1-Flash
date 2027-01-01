@@ -131,14 +131,11 @@ fn environment_note(reported: Option<&str>) -> Option<String> {
     })
 }
 
-/// Write the report as `--json` prints it, through a temporary file beside `path`: a reader
-/// never sees half a report, and a failed write leaves the earlier file as it was.
+/// Write the report as `--json` prints it.
 fn save_report(path: &Path, report: &Value) -> Result<()> {
     let mut bytes = serde_json::to_vec_pretty(report)?;
     bytes.push(b'\n');
-    // The temporary file is made in the report's folder, so a bare file name needs its own.
-    let path = std::path::absolute(path)?;
-    crate::daemon::write_atomic(&path, |file| Ok(file.write_all(&bytes)?))
+    Ok(files::write(path, bytes)?)
 }
 
 fn connection_interrupted(error: &anyhow::Error) -> bool {

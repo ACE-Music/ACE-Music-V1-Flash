@@ -1,6 +1,7 @@
 //! The music video of a song: what the model wrote, for the page to draw, and the file the
 //! page encodes. The page sends the file in pieces, so neither side holds all of it.
 use super::{App, api::Reply, new_id};
+use acemusic::files;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -216,9 +217,7 @@ pub(super) fn save_edit(directory: &Path, edit: &Value) -> Result<Value> {
     if fields.is_empty() {
         let _ = fs::remove_file(path);
     } else {
-        let partial = path.with_extension("json.partial");
-        fs::write(&partial, serde_json::to_vec(edit)?)?;
-        fs::rename(partial, path)?;
+        files::write(&path, serde_json::to_vec(edit)?)?;
     }
     Ok(json!({"saved": true}))
 }

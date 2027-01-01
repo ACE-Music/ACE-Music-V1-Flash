@@ -13,8 +13,9 @@ use super::{
     App,
     api::Reply,
     new_id, saved_settings,
-    store::{now, rename_when_released, write_json},
+    store::{now, write_json},
 };
+use acemusic::files;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -174,9 +175,9 @@ fn attempted(previous: Value, record: Value) -> Value {
 fn replace(folder: &Path) -> Result<()> {
     let (target, old) = (folder.join(FOLDER), folder.join(OLD));
     if target.exists() {
-        rename_when_released(&target, &old)?;
+        files::move_folder(&target, &old)?;
     }
-    if let Err(error) = rename_when_released(&folder.join(PARTIAL), &target) {
+    if let Err(error) = files::move_folder(&folder.join(PARTIAL), &target) {
         if old.exists() {
             fs::rename(&old, &target)?;
         }

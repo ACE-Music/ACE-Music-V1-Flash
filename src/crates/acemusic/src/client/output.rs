@@ -1,6 +1,20 @@
 //! Saving a song to disk: the audio file, the score file and the printed result.
 use super::*;
 
+/// Write a file where somebody asked for it, and its folder. The path in full.
+pub(super) fn export(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> Result<()>,
+) -> Result<String> {
+    path.file_name().context("Invalid output path")?;
+    if let Some(folder) = path.parent().filter(|path| !path.as_os_str().is_empty()) {
+        fs::create_dir_all(folder)?;
+    }
+    files::fill(path, write)?;
+    let path = crate::service::canonical(path)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 impl Client<'_> {
     pub(super) fn audio_target(&self, title: &str, key: &str) -> Result<(String, String)> {
         let kind = self
@@ -62,36 +76,9 @@ impl Client<'_> {
             stdout.flush()?;
             return Ok("-".into());
         }
-        let path = Path::new(output);
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent)?;
-        }
-        // Do not truncate an existing export unless the request succeeded completely.
-        let temp = path.with_file_name(format!(
-            ".{}.{}.tmp",
-            path.file_name()
-                .context("Invalid output path")?
-                .to_string_lossy(),
-            rand::random::<u64>()
-        ));
-        let result = (|| -> Result<()> {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp)?;
-            self.service.download(&endpoint, &mut file)?;
-            file.flush()?;
-            drop(file);
-            fs::rename(&temp, path)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temp);
-        }
-        result?;
-        Ok(crate::service::canonical(path)?
-            .to_string_lossy()
-            .into_owned())
+        export(Path::new(output), |file| {
+            self.service.download(&endpoint, file)
+        })
     }
 
     pub(super) fn finish(&self, key: &str, status: &str) -> Result<()> {
@@ -166,7 +153,7 @@ impl Client<'_> {
         }
         let bytes = score::encode(source, &kind)
             .with_context(|| format!("Audio saved to {audio}; could not export its score"))?;
-        let path = score::save(&target, &bytes)?;
+        let path = export(&target, |file| Ok(file.write_all(&bytes)?))?;
         // Binary audio owns stdout; only this mode needs its score path on stderr.
         // File exports report both paths together in the final result.
         if audio == "-" {

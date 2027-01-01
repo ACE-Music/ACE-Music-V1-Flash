@@ -244,12 +244,8 @@ pub fn announced() -> Option<String> {
 pub fn announce(port: u16) -> std::io::Result<()> {
     let path = state_path();
     fs::create_dir_all(path.parent().expect("the state file has a folder"))?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(
-        &temporary,
-        serde_json::to_vec(&json!({"url": url(port), "port": port, "pid": std::process::id()}))?,
-    )?;
-    fs::rename(temporary, path)
+    let state = json!({"url": url(port), "port": port, "pid": std::process::id()});
+    crate::files::write(&path, serde_json::to_vec(&state)?)
 }
 
 /// Called by the service when it stops; leaves another service's announcement alone.

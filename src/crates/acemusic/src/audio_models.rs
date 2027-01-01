@@ -2,6 +2,7 @@
 //! Only IDs cross the webview boundary. URLs and digests come from the package.
 use crate::audio_install::catalog_path;
 use crate::fetch::{self, Hub, Progress, RemoteFile, Source};
+use crate::files;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -202,9 +203,7 @@ impl Model {
         )?;
         // Publish the recipe only after the GGUF passed checksum validation.
         if !configured {
-            let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
-            serde_json::to_writer_pretty(temp.as_file_mut(), &self.recipe)?;
-            temp.persist_noclobber(self.path())?;
+            files::write_new(&self.path(), &serde_json::to_vec_pretty(&self.recipe)?)?;
         }
         Ok(())
     }

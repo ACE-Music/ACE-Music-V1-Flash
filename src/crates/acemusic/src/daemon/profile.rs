@@ -1,9 +1,9 @@
 //! One exclusive benchmark per service. The durable report is separate from the song library.
 use super::{App, new_id, now, read_json, store::write_json, valid_id};
 use crate::profile_report;
+use acemusic::files;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::io::Write;
 use std::{fs, path::PathBuf, sync::Arc, sync::atomic::Ordering};
 
 fn difference(current: &Value, baseline: &Value) -> Option<f64> {
@@ -157,10 +157,10 @@ impl Profiles {
         self.save()?;
         let id = self.current["id"].as_str().context("Missing profile ID")?;
         let path = self.path(id).with_extension("md");
-        super::store::write_atomic(&path, |file| {
-            file.write_all(profile_report::markdown(&self.current).as_bytes())?;
-            Ok(())
-        })
+        Ok(files::write(
+            &path,
+            profile_report::markdown(&self.current),
+        )?)
     }
 
     pub fn stop(&self, id: &str) -> Result<Value> {

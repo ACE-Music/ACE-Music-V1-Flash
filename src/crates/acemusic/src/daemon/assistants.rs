@@ -4,6 +4,7 @@
 //! Each reads skills from a folder in the home folder and looks there by itself, so connecting one
 //! is putting the skill of this repository into that folder, and nothing of its settings is touched.
 //! The copy names the program to run: inside a desktop app it is not on the PATH.
+use acemusic::files;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
@@ -169,9 +170,7 @@ impl Computer {
                 continue;
             }
             // It may be read at any moment, so it appears in one step.
-            let next = file.with_extension("new");
-            fs::write(&next, text)?;
-            fs::rename(next, file)?;
+            files::write(&file, text)?;
         }
         Ok(())
     }
@@ -255,9 +254,7 @@ fn program(this: &Path) -> PathBuf {
 fn keep(this: &Path, program: &Path) -> Result<()> {
     if this != program {
         fs::create_dir_all(program.parent().context("No folder")?)?;
-        let next = program.with_extension("new");
-        fs::copy(this, &next)?;
-        fs::rename(next, program)?;
+        files::replace(program, |next| fs::copy(this, next).map(|_| ()))?;
     }
     Ok(())
 }

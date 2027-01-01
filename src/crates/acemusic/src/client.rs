@@ -12,6 +12,7 @@ mod service_control;
 mod songs;
 mod stems;
 mod video;
+use acemusic::files;
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
 use serde_json::{Value, json};

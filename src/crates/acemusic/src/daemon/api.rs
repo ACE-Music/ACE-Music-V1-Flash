@@ -192,8 +192,9 @@ async fn shutdown(app: Arc<App>) {
         app.writer.stop();
         app.encoder.stop();
         app.shop.stop();
-        app.loras.stop();
-        app.local_ai.stop();
+        app.loras.install.stop();
+        app.local_ai.pull.stop();
+        app.pi.stop();
         app.engine().shutdown();
     })
     .await;

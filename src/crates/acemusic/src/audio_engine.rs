@@ -1,6 +1,7 @@
 //! Fetch a single compressed executable. Paths, the digest and all model specs
 //! come from the application, never from a model repository or the webview.
 use crate::audio_install::{self, Asset, PIN, SERVER};
+use crate::engine_archive::Staging;
 use crate::fetch::{self, Progress};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
@@ -82,6 +83,7 @@ fn check_cancel(cancel: &AtomicBool) -> Result<()> {
 
 fn unpack(
     asset: &Asset,
+    packed: &Path,
     folder: &Path,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
@@ -94,9 +96,8 @@ fn unpack(
         ..Default::default()
     };
     progress(&state);
-    let packed = tempfile::NamedTempFile::new_in(folder)?;
-    bring(asset, packed.path(), cancel, progress)?;
-    let archive = fs::File::open(packed.path())?;
+    bring(asset, packed, cancel, progress)?;
+    let archive = fs::File::open(packed)?;
     ensure!(
         archive.metadata()?.len() == asset.size,
         "Incorrect audio.cpp download size"
@@ -209,17 +210,15 @@ fn stage(
     } else {
         standard
     };
-    let parent = destination.parent().context("Missing engine directory")?;
-    fs::create_dir_all(parent)?;
-    let stage = tempfile::Builder::new()
-        .prefix(".install-")
-        .tempdir_in(parent)?;
-    unpack(asset, stage.path(), cancel, progress)?;
-    fs::copy(build, stage.path().join("build.json"))?;
+    let staging = Staging::beside(&destination)?;
+    let fresh = staging.0.join("engine");
+    fs::create_dir(&fresh)?;
+    unpack(asset, &staging.0.join("packed"), &fresh, cancel, progress)?;
+    fs::copy(build, fresh.join("build.json"))?;
     for name in ["LICENSE.audio.cpp", "NOTICES.audio.cpp"] {
-        fs::copy(catalog.join(name), stage.path().join(name))?;
+        fs::copy(catalog.join(name), fresh.join(name))?;
     }
-    let specs = stage.path().join("model_specs");
+    let specs = fresh.join("model_specs");
     fs::create_dir(&specs)?;
     for entry in fs::read_dir(catalog.join("model_specs"))? {
         check_cancel(cancel)?;
@@ -234,22 +233,12 @@ fn stage(
         return Ok(());
     }
     // Only publish the engine after the last checksum and metadata copy.
-    if destination.try_exists()? {
-        ensure!(
-            destination == asset.alternate(root) && !destination.is_symlink(),
-            "Engine directory changed"
-        );
-        let backup = tempfile::tempdir_in(parent)?;
-        let saved = backup.path().join("previous");
-        fs::rename(&destination, &saved)?;
-        if let Err(error) = fs::rename(stage.path(), &destination) {
-            fs::rename(saved, &destination)?;
-            return Err(error.into());
-        }
-    } else {
-        fs::rename(stage.path(), &destination)?;
-    }
-    Ok(())
+    ensure!(
+        !destination.try_exists()?
+            || destination == asset.alternate(root) && !destination.is_symlink(),
+        "Engine directory changed"
+    );
+    Ok(staging.publish(&fresh, &destination)?)
 }
 
 #[cfg(test)]

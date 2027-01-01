@@ -172,18 +172,13 @@ fn write_export(
     destination: &std::path::Path,
     labels: &HashMap<String, String>,
 ) -> Result<()> {
-    let parent = destination
+    destination
         .parent()
         .context(labels["save_no_folder"].clone())?;
-    // Publish the selected file only after writing the entire export.
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    match source {
-        Source::Service(url) => receive(url, &mut temporary, labels)?,
-        Source::Text(text) => std::io::Write::write_all(&mut temporary, text.as_bytes())?,
-    }
-    temporary.as_file().sync_all()?;
-    temporary.persist(destination)?;
-    Ok(())
+    acemusic::files::fill(destination, |file| match source {
+        Source::Service(url) => receive(url, file, labels),
+        Source::Text(text) => Ok(std::io::Write::write_all(file, text.as_bytes())?),
+    })
 }
 
 fn export_agent() -> ureq::Agent {
@@ -200,7 +195,7 @@ fn export_agent() -> ureq::Agent {
 
 fn receive(
     url: &url::Url,
-    temporary: &mut tempfile::NamedTempFile,
+    file: &mut std::fs::File,
     labels: &HashMap<String, String>,
 ) -> Result<()> {
     let mut response = export_agent().get(url.as_str()).call()?;
@@ -209,7 +204,7 @@ fn receive(
         .get("content-length")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
-    let copied = std::io::copy(&mut response.body_mut().as_reader(), temporary)?;
+    let copied = std::io::copy(&mut response.body_mut().as_reader(), file)?;
     if length.is_some_and(|length| length != copied) {
         anyhow::bail!(labels["save_incomplete"].clone());
     }
