@@ -324,6 +324,7 @@ See which line is being sung, go to any line with a click, and save the lyrics w
 
 - **Your lyrics stay as you wrote them.** The model supplies only the times. A line it did not hear between two others gets an estimated time, and lines nobody sang are left out of the file.
 - **The voice alone is heard better than the whole song.** Once the song has stems from [the Studio](#the-studio), **Sync lyrics** is offered again and listens to the vocal. If you already transcribed the vocal there, the times are there at once.
+- **While the window is minimized,** the mini player shows the line being sung, and [the desktop pet](#the-desktop-pet) says it.
 - Each line has one time; single words have none.
 
 From a terminal: `acemusic lyrics SONG -o song.lrc` ([command line](CLI.md#timed-lyrics)).
@@ -865,7 +866,7 @@ You have one pet at a time. It is shown under **Settings** › **General**; clic
 
 | You | The pet |
 | --- | --- |
-| Play a song | Dances on the beat, and gets excited when the music does |
+| Play a song | Dances on the beat, gets excited when the music does, and says each line of [synced lyrics](#lyrics-in-time-with-the-song) |
 | Make a song | Waits with you, and cheers when the song is ready |
 | Leave it alone for three minutes | Falls asleep |
 | Click, stroke, carry or shake it | Tells you what is playing, likes it, dangles, gets dizzy |

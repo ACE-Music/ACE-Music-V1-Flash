@@ -75,6 +75,23 @@ test('the line that is sung is lit, and the page follows somebody who reads', as
   assert.deepEqual([$('lyrics-sync').hidden, $('lyrics-save').hidden, $('lyrics-stop').hidden], [true, false, true]);
 });
 
+test('the words of the moment are told without tags, and nothing in a pause', async () => {
+  const { view } = page({ replies: [known] });
+  assert.equal(view.words(1), '');
+  view.show(song, TEXT);
+  assert.equal(view.words(1), '');
+  await turn();
+  assert.deepEqual([0.1, 1, 2.1, 30, 66, 67.1].map((at) => view.words(at)), ['', 'Hello there', '', '', 'Again', '']);
+  view.show({ id: 'b', status: 'complete' }, TEXT);
+  assert.equal(view.words(1), '', 'not those of the song before');
+
+  // A breath between two lines is no pause.
+  const near = page({ replies: [{ ...known, lines: [LINES[0], { ...LINES[1], start: 5 }] }] });
+  near.view.show(song, TEXT);
+  await turn();
+  assert.equal(near.view.words(4), 'Hello there');
+});
+
 test('a click on a line goes there, but marking or editing words does not', async () => {
   const { $, view, seeks, selection } = page({ replies: [known] });
   view.show(song, TEXT);

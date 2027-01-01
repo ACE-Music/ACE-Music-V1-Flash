@@ -7,6 +7,7 @@ import {currentLine, readiness, readinessKey} from "/studio.js";
 
 const $ = (id) => document.getElementById(id);
 const FINISHED = ["complete", "stopped"];
+const PAUSE = 4;               // seconds without singing that clear the line, as in the LRC file
 
 /** A line of the lyrics as it is sung, without tags. */
 const sungPart = (row) => row.replace(/[[【［][^\]】］]*[\]】］]?/g, "").trim();
@@ -109,6 +110,12 @@ export class TimedLyrics {
     $("timed-lyrics-note").hidden = !this.missing;
     $("timed-lyrics-said").textContent = this.missing;
     $("lyrics-setup").hidden = !this.setup || this.missing === t("lyrics.unheard");
+  }
+
+  /** The words that are sung at a time, for the small window; none in a pause. */
+  words(at) {
+    const lines = this.state?.lines || [], now = currentLine(lines, at), line = lines[now], next = lines[now + 1];
+    return line && (at < line.end || next?.start - line.end < PAUSE) ? line.text : "";
   }
 
   /** Light the line that is sung at a time. */

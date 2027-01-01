@@ -4765,7 +4765,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
         const [,position,frontier]=audioView, {current,total}=active?.progress||{};
         return {
           song:active?.id, title:$("bar-title").textContent, cover:$("bar-cover-play").hidden?"":$("bar-cover").getAttribute("src"),
-          playing:player.requested, state:$("audio-state").textContent, beat:beat(player.spectrum()),
+          playing:player.requested, state:$("audio-state").textContent, line:player.requested?timedLyrics.words(position):"", beat:beat(player.spectrum()),
           position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
           sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
           ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,
