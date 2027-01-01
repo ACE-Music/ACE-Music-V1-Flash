@@ -27,6 +27,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
   - **Where vLLM does not run,** PyTorch writes the song as before. The packages come with the next preparation of the environment; the models are not downloaded again.
   - **Tried so far** on an H100 with its memory limited to these sizes. No other card, and no card in Windows, has been tried.
 - **YuE2 and ACE-Step 1.5 on the RTX 20 series.** They compute in FP16 there. Before, they used a format that these cards only imitate, and ran out of memory. Tried with FP16 on an H100, not yet on such a card.
+- The tone of OmniVoice is chosen from the words it knows: voice, age, pitch, whisper and accent. Before, the page took any text and the model then refused it ([#378](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/378)).
+- A model of audio.cpp that runs out of memory says so and names smaller ones, instead of "bad allocation" ([#374](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/374)).
 - **YuE2 as an audio.cpp package is installed with its decoder.** Without it the model started and no song came out.
 - **Qwen3-TTS in audio.cpp speaks when no voice is chosen.** It takes a voice that suits the language of the text. Before, it stopped with an error.
 - **Work in the Studio is not lost.** The stems of a song stay until new ones are finished, also when separating again fails or the app is closed during it. Notes as the model wrote them stay until a new transcription is finished. A song whose task was cut off by closing the app can be worked on again.

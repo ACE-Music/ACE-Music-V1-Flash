@@ -15,7 +15,7 @@ import {Assistants} from "/assistants.js";
 import {LocalAi} from "/local-ai.js";
 import {Assistant} from "/assistant.js";
 import {SongWords} from "/song-words.js";
-import {audioRows, changed, modelOptions} from "/song-options.js";
+import {audioRows, changed, modelOptions, wordName} from "/song-options.js";
 import {Providers} from "/providers.js";
 import {LanguageProviders} from "/language-providers.js";
 import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
@@ -99,6 +99,18 @@ function error(message,retry) {
 function problem(message,retry) {
   if(message===serverText("Enter an ACE Music API key first")) { needsKey=true; enterSongKey(); return; }
   showProblem(message,retry);
+  if(message===serverText(NO_ROOM)) smallerModels().then((names)=>{
+    if(names&&$("problem-text").textContent===message) $("problem-text").textContent+="\n"+t("model.smaller.names",{models:names});
+  }).catch(()=>{});
+}
+const NO_ROOM="There is not enough memory for this model. Close other programs, or choose a smaller model or a shorter length";
+/** Up to three models of audio.cpp that take less than the one in use: smaller ones of its family, then those that are recommended for the same work. */
+async function smallerModels() {
+  const {models}=await (await api("/api/models")).json(), now=models.find(({id})=>id===lastInfo?.audiocpp);
+  const {size}=await import("/pictures.js");
+  const akin=(one)=>Boolean(one.family)&&one.family===now.family;
+  return models.filter((one)=>one.size&&one.size<now?.size*.9&&one.kind===now.kind&&!one.reason&&(akin(one)||one.recommended))
+    .sort((a,b)=>akin(b)-akin(a)||b.size-a.size).slice(0,3).map((one)=>`${one.name} (${size(one.size)})`).join(", ");
 }
 // Progress and results, in the same place but not in the colour of a failure.
 function notice(message) { error(message); $("notice").dataset.kind="info"; }
@@ -3062,11 +3074,14 @@ function audioTaskFields(info) {
     const row=document.createElement("label"), inForm=group==="form";
     const title=document.createElement("span");
     title.textContent=label?t(label):name;
-    const input=document.createElement(spec.type==="enum"?"select":"input");
+    const word=spec.type==="word", input=document.createElement(word||spec.type==="enum"?"select":"input");
     input.dataset.option=key;
     input.dataset.kind=spec.type;
-    const value=previous[key]??spec.default;
-    if(spec.type==="enum") {
+    const value=word?previous[key]?.split(", ").find((one)=>spec.values.includes(one)):previous[key]??spec.default;
+    if(word) {
+      input.add(new Option(t("compose.auto"),""));
+      for(const v of spec.values) input.add(new Option(wordName(v,t,language),v));
+    } else if(spec.type==="enum") {
       if(spec.default==null) input.add(new Option(t("compose.auto"),""));
       for(const v of spec.values) input.add(new Option(v,v));
     } else if(spec.type==="bool") {
@@ -3100,6 +3115,8 @@ function audioTaskOptions() {
   for(const field of audioFields()) {
     const {option,kind}=field.dataset;
     if(kind==="bool") chosen[option]=field.checked;
+    // The words of several lists are one tone.
+    else if(kind==="word") { if(field.value) chosen[option]=[chosen[option],field.value].filter(Boolean).join(", "); }
     else if(field.value!=="") chosen[option]=["int","float"].includes(kind)?Number(field.value):field.value;
   }
   return chosen;

@@ -41,6 +41,8 @@ pub fn kind(cause: &str) -> Kind {
     if says(&[
         "defaultcpuallocator",
         "bad_alloc",
+        // The same in Microsoft's words.
+        "bad allocation",
         "cannot allocate memory",
         "paging file is too small",
         "winerror 1455",

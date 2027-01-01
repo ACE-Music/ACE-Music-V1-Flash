@@ -68,6 +68,10 @@ pub(in crate::daemon) struct Model {
     pub recommended: bool,
     /// Bytes to download, with the program that runs it. Nothing when only the hub knows them.
     pub bytes: Option<u64>,
+    /// For a model of audio.cpp: its family, and the bytes of its weights, which is about what
+    /// it needs in memory.
+    pub family: String,
+    pub size: Option<u64>,
     pub license: String,
     /// Commercial use: `yes`, `conditional`, `no`, or `unknown` when nobody says it.
     pub commercial: String,
@@ -103,6 +107,8 @@ impl Model {
             used: false,
             recommended: false,
             bytes: Some(0),
+            family: String::new(),
+            size: None,
             license: String::new(),
             commercial: "unknown".into(),
             page: String::new(),
@@ -132,6 +138,7 @@ impl Model {
             "id": self.id, "name": self.name, "kind": self.kind, "about": self.about,
             "installed": self.installed, "used": self.used, "recommended": self.recommended,
             "download": if self.installed { Some(0) } else { self.bytes },
+            "family": self.family, "size": self.size,
             "packages": self.packages && !self.installed,
             "license": self.license, "commercial": self.commercial, "page": self.page,
             "gated": self.gated, "online": self.online, "provider": self.provider,
@@ -489,6 +496,8 @@ fn audio(app: &App, root: &Path) -> Vec<Model> {
             used: chosen.contains(id),
             recommended: AUDIO_FIRST.contains(&id.as_str()),
             bytes: card["size"].as_u64().map(|size| size + engine),
+            family: text("family").into(),
+            size: card["size"].as_u64(),
             license: found
                 .as_ref()
                 .and_then(|one| one.license.clone())

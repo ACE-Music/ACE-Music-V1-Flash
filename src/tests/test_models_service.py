@@ -176,6 +176,10 @@ class ModelsServiceTest(ServiceTest):
         self.assertGreater(by_id["yue2"]["download"], 10**9)
         self.assertTrue(by_id["acemusic1.0"]["online"])
         self.assertTrue(by_id["cpp-midi-closed"]["gated"])
+        # For somebody who needs a smaller one: what a model of audio.cpp weighs, where that is known.
+        self.assertEqual((by_id["cpp-sep-split_a"]["family"], by_id["cpp-sep-split_a"]["size"]), ("htdemucs", None))
+        self.assertGreater(max(one["size"] or 0 for one in models), 10**8)
+        self.assertEqual((by_id["yue2"]["family"], by_id["yue2"]["size"]), ("", None))
         steps = [one for one in models if one["id"].startswith("ace-step-1.5-")]
         self.assertEqual([one["id"] for one in steps if one["recommended"]], ["ace-step-1.5-4b-xl-sft"])
         self.assertEqual(self.call("/api/models")["installs"], [])

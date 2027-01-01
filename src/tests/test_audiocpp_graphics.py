@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
         if run == "wait":
             time.sleep(30)
         if isinstance(run, int):
-            return self.reply(run, {"error": "ErrorOutOfDeviceMemory"})
+            return self.reply(run, {"error": {"message": act.get("said", "no such thing"), "type": "server_error"}})
         self.reply(200, {"audio": recording(math.nan if run == "nan" else act["value"])})
 
 
@@ -175,6 +175,21 @@ class GraphicsTest(unittest.TestCase):
                 self.assertEqual([start[0] for start in self.starts()], ["graphics", "first"])
         self.act("graphics", value=0.5, devices=CARDS)
         self.assertEqual(self.separate(), "graphics")
+
+    def test_memory_that_runs_out_is_told_in_words(self):
+        # Issue 374: all that was shown was "bad allocation". The others are ggml's with Vulkan and audio.cpp's own.
+        for said in ("bad allocation", "std::bad_alloc", "vk::Device::allocateMemory: ErrorOutOfDeviceMemory",
+                     "failed to allocate OmniVoice step graph buffer"):
+            with self.subTest(said=said):
+                for name in ("graphics", "first"):
+                    self.act(name, devices=CARDS, run=500, said=said)
+                with self.assertRaises(RuntimeError) as caught:
+                    self.separate()
+                self.assertEqual(str(caught.exception), cpp.NO_ROOM)
+                self.assertEqual([start[0] for start in self.starts()], ["graphics", "first"])
+        self.act("first", run=500)
+        with self.assertRaisesRegex(RuntimeError, "HTTP 500.*no such thing"):
+            self.separate()
 
     def test_what_the_processor_would_refuse_as_well_is_told_at_once(self):
         self.act("graphics", devices=CARDS, run=400)

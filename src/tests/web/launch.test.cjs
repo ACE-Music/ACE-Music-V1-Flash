@@ -572,6 +572,45 @@ test('speech and effects use the model fields and keep their drafts apart', asyn
   assert.equal(page.audioFields().length, 0);
 });
 
+test('a tone made of words of the model is chosen, and any other is typed', async () => {
+  // Issue 378: OmniVoice takes some words alone, and the page took any text for them.
+  const page = await form(), tone = () => [...page.audioFields()].filter((one) => one.dataset.option === 'instruct');
+  const words = { voice: ['female', 'male'], age: ['child', 'elderly'], delivery: ['whisper'], accent: ['british accent', 'korean accent', '四川话'] };
+  const model = (version, instruct) => ({ model: 'audiocpp', audiocpp: 'omni', audiocpp_version: version, audio_kind: 'tts', audiocpp_fields: { instruct: { type: 'string', max_length: 512, ...instruct } } });
+  page.load(model(1, { words }));
+  assert.deepEqual(tone().map((one) => one.closest('label').querySelector('span').textContent), ['task.voice', 'task.age', 'create.tone', 'task.accent']);
+  assert.deepEqual(tone()[0].children.map((one) => [one.value, one.textContent]), [['', 'compose.auto'], ['female', 'spin.voice.female'], ['male', 'spin.voice.male']]);
+  assert.deepEqual(tone()[3].children.slice(1).map((one) => one.textContent), ['British English', 'Korean', '四川话']);
+  assert.deepEqual({ ...page.audioTaskOptions() }, {});
+  tone()[0].value = 'female'; tone()[2].value = 'whisper';
+  assert.deepEqual({ ...page.audioTaskOptions() }, { instruct: 'female, whisper' });
+  // The rows are drawn anew, and the choice stays.
+  page.load(model(2, { words }));
+  assert.deepEqual(tone().map((one) => one.value), ['female', '', 'whisper', '']);
+  page.load(model(3));
+  assert.deepEqual(tone().map((one) => one.type), ['text']);
+});
+
+test('a model that needs too much memory is told with the smaller ones there are', async () => {
+  const begin = source.indexOf('function problem('), code = source.slice(begin, source.indexOf('// Progress and results', begin));
+  const box = { textContent: '' }, gb = (n) => n * 1e9, one = (id, size, more) => ({ id, name: id.toUpperCase(), kind: 'speech', family: id, size: gb(size), reason: null, recommended: false, ...more });
+  const page = vm.createContext({
+    lastInfo: { audiocpp: 'big' }, $: () => box, serverText: (text) => text, showProblem: (text) => { box.textContent = text; }, t: (key, { models }) => `${key} ${models}`,
+    api: async () => ({ json: async () => ({ models: [one('danish', 0.2), one('big', 4), one('same', 3.9, { family: 'big' }), one('song', 1, { kind: 'music', recommended: true }),
+      one('broken', 1, { family: 'big', reason: 'no engine' }), one('usual', 0.5, { recommended: true }), one('q4', 1, { family: 'big' }), one('q8', 2, { family: 'big' }),
+      one('large', 8, { recommended: true }), { id: 'flash', kind: 'speech', family: '', size: null }] }) }),
+  });
+  vm.runInContext(code.replace('await import("/pictures.js")', '({size:(bytes)=>bytes/1e9+" GB"})') + '\nglobalThis.room = NO_ROOM;', page);
+  page.problem(page.room);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(box.textContent, page.room + '\nmodel.smaller.names Q8 (2 GB), Q4 (1 GB), USUAL (0.5 GB)');
+  page.problem('CUDA error');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(box.textContent, 'CUDA error');
+  const table = fs.readFileSync(path.join(__dirname, '../../../acemusic/backend/audiocpp.py'), 'utf8');
+  assert.ok(table.includes(`NO_ROOM = ${JSON.stringify(page.room)}`), 'the page knows the sentence of the engine');
+});
+
 test('a draft typed while its model loads is shown, one that is only kept is not', () => {
   const app = source.slice(source.indexOf('function restoreTaskDraft('), source.indexOf('\n}\n', source.indexOf('function restoreTaskDraft(')) + 3);
   const kept = source.slice(source.indexOf('function storeDraft('), source.indexOf('\n}\n', source.indexOf('function storeDraft(')) + 3);

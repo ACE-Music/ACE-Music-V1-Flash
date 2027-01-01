@@ -25,6 +25,7 @@ import time
 
 import numpy as np
 
+from ..host.failure import MEMORY
 from ..host.logging_setup import get_logger
 from ..process import NO_WINDOW
 from .whole_song import WholeSong, assignment, audio_options
@@ -105,9 +106,44 @@ def controls(params, streaming):
     return result
 
 
+# The tone of OmniVoice is made of these words, at most one of each group: anything else its engine
+# refuses (resolve_instruct in src/models/omnivoice/prompt_builder.cpp).
+OMNIVOICE_WORDS = {
+    "voice": ["female", "male"],
+    "age": ["child", "teenager", "young adult", "middle-aged", "elderly"],
+    "pitch": ["very low pitch", "low pitch", "moderate pitch", "high pitch", "very high pitch"],
+    "delivery": ["whisper"],
+    "accent": [
+        "american accent", "british accent", "australian accent", "canadian accent", "indian accent",
+        "chinese accent", "japanese accent", "korean accent", "portuguese accent", "russian accent",
+        "东北话", "四川话", "河南话", "陕西话", "甘肃话", "宁夏话", "济南话", "青岛话", "石家庄话", "贵州话", "云南话", "桂林话",
+    ],
+}
+# It takes most of them in Chinese too.
+OMNIVOICE_CHINESE = {
+    "女": "female", "男": "male",
+    "儿童": "child", "少年": "teenager", "青年": "young adult", "中年": "middle-aged", "老年": "elderly",
+    "极低音调": "very low pitch", "低音调": "low pitch", "中音调": "moderate pitch", "高音调": "high pitch", "极高音调": "very high pitch",
+    "耳语": "whisper",
+}
+
+
+def tone(text, groups):
+    """A tone that is made of the words of a model, as the model writes them."""
+    words = [OMNIVOICE_CHINESE.get(word, word) for word in re.split(r"\s*[,，]\s*", text.strip().lower()) if word]
+    words = list(dict.fromkeys(words))
+    found = [sum(word in group for word in words) for group in groups.values()]
+    if max(found) > 1 or sum(found) < len(words):
+        known = "; ".join(", ".join(group) for group in groups.values())
+        raise ValueError(f"The tone of this model is made of these words, at most one of each group: {known}")
+    return ", ".join(words)
+
+
 def fields_of(config, params, streaming=False):
     """The options somebody can choose for one installed model."""
     fields = controls(params, streaming)
+    if config["family"] == "omnivoice" and "instruct" in fields:
+        fields["instruct"]["words"] = OMNIVOICE_WORDS
     # Pocket TTS has other voices in every language package: they are files beside its weights.
     if voices := config.get("voices"):
         if not isinstance(voices, list) or not all(isinstance(v, str) and re.fullmatch(r"[\w-]+", v) for v in voices):
@@ -156,7 +192,7 @@ def checked_options(values, fields):
             valid = valid and (kind != "int" or isinstance(value, int))
         if not valid:
             raise ValueError(f"Invalid audio.cpp parameter: {key}")
-        result[key] = value
+        result[key] = tone(value, spec["words"]) if "words" in spec else value
     return result
 
 
@@ -224,10 +260,13 @@ def server_environment(family, folder):
 PATIENCE = 30 * 60
 
 
-# What to do when that time is over. The page translates these (SERVER_TEXT in src/web/i18n.js).
+# What to do when that time is over, or the memory. The page translates these (SERVER_TEXT in src/web/i18n.js).
 SLOW = "The model did not finish within 30 minutes. Choose a smaller model or a shorter length"
 SLOW_PROCESSOR = "The model did not finish within 30 minutes on the processor. Choose a smaller model or a shorter length"
 SLOW_WITHOUT_CARD = "The graphics card could not run this model, and the processor did not finish within 30 minutes. Update the graphics driver or choose a smaller model"
+
+
+NO_ROOM = "There is not enough memory for this model. Close other programs, or choose a smaller model or a shorter length"
 
 
 class TooSlow(RuntimeError):
@@ -263,6 +302,14 @@ def graphics_card(binary):
         return None
     log.info("audio.cpp graphics card: {}", card["description"] if card else "none")
     return card
+
+
+def failed(said, reason):
+    """The error for what the engine answered: what to do about it where its memory did not suffice."""
+    if not MEMORY.search(reason):
+        return RuntimeError(f"{said}: {reason}")
+    log.error("{}: {}", said, reason)
+    return RuntimeError(NO_ROOM)
 
 
 def crashed(code):
@@ -302,7 +349,9 @@ class Server:
             response = conn.getresponse()
             if response.status != 200:
                 reason = response.read(2048).decode(errors="replace")
-                raise RuntimeError(f"audio.cpp HTTP {response.status}: {reason}")
+                said = f"audio.cpp HTTP {response.status}"
+                # Below 500 the request itself is refused.
+                raise failed(said, reason) if response.status >= 500 else RuntimeError(f"{said}: {reason}")
             yield response
         except TimeoutError:
             if body is None:
@@ -463,7 +512,7 @@ class Server:
                     return
                 message = json.loads(b"".join(parts)[6:])
                 if message.get("type") != "task.stream.event":
-                    raise RuntimeError(f"audio.cpp stream failed: {str(message)[:500]}")
+                    raise failed("audio.cpp stream failed", str(message)[:500])
                 if audio := message["event"].get("audio"):
                     yield samples(audio)
         raise RuntimeError("audio.cpp stream closed before completion")

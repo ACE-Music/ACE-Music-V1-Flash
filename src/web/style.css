@@ -764,7 +764,7 @@ a.set-row:hover { background:var(--hover) }
 #problem:popover-open { display:flex }
 #problem[data-open] { display:flex }
 #problem > svg { color:var(--alarm) }
-#problem p { flex:1; min-width:0; max-height:6em; overflow:auto; overflow-wrap:anywhere; font-size:13.5px }
+#problem p { flex:1; min-width:0; max-height:6em; overflow:auto; overflow-wrap:anywhere; white-space:pre-line; font-size:13.5px }
 #problem button:not(.glyph) { background:#3a3a3a; font-size:13px; font-weight:500 }
 #problem .glyph { flex:none }
 @media (max-width:540px) { #problem { flex-wrap:wrap } #problem p { flex-basis:70% } }
