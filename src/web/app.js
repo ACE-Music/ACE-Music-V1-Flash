@@ -4851,10 +4851,10 @@ $("stop-service").onclick=async()=>{
 
 // Only one player sounds at a time.
 const beforeMainPlay=player.beforePlay;
-player.beforePlay=()=>{ beforeMainPlay?.(); visuals?.pause(); projects?.pause(); };
+player.beforePlay=()=>{ beforeMainPlay?.(); projects?.pause(); };
 // The stems of a song are worked on in the editor: in the project that has them, or in a new one.
 $("song-studio").onclick=()=>{ if(active) openStems(active); };
-// A song's music video is a project of the editor. The older page is still there at #video=.
+// A song's music video is a project of the editor.
 let afterProject=null;      // where the page goes when the project is left; null is the library
 async function openFilm(song,choice,after=null) {
   try {
@@ -4863,14 +4863,6 @@ async function openFilm(song,choice,after=null) {
     afterProject=after;
     if(!await editor.open(startFilm(song,choice)) && editor.project) afterProject=before;
   } catch(e) { error(e.message); if(afterProject===after) { afterProject=null; after?.(); } }
-}
-let visuals;
-async function openVisuals(song) {
-  try {
-    const {Visuals}=await import("/visuals.js");
-    visuals ||= new Visuals({problem:showProblem,onOpen:()=>player.pause(),setup:openPictures,onClose:()=>loadHistory()});
-    await visuals.open(song);
-  } catch(e) { error(e.message); }
 }
 $("song-visuals").onclick=()=>{ if(active) openFilm(active); };
 let visualsTab;
@@ -4932,7 +4924,7 @@ async function openStudioFromAddress() {
   try {
     const song=await response.json();
     if(page==="studio") await openStems(song);
-    else if(!visuals?.shows(id)) await openVisuals(song);
+    else await openFilm(song);
   } catch(e) { error(e.message); }
 }
 window.addEventListener("hashchange",openStudioFromAddress);

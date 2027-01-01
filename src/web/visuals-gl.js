@@ -370,12 +370,6 @@ export class Film {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** Free the textures of files no clip shows any more. */
-  keepMedia(cuts) {
-    const used = new Set(cuts.flatMap((cut) => cut.media ? [cut.id, cut.media.url] : []));
-    for (const [key, {texture}] of this.media) if (!used.has(key)) { this.gl.deleteTexture(texture); this.media.delete(key); }
-  }
-
   camera(eye, look, above, view, aspect) {
     const forward = unit(sub(look, eye)), right = unit(cross(forward, above)), up = cross(right, forward), near = 0.1, far = 400;
     const a = (far + near) / (near - far), b = 2 * far * near / (near - far), x = 1 / (view * aspect), y = 1 / view;

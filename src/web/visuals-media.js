@@ -1,38 +1,13 @@
 // Pictures and videos of the person's own in a music video: loading them, keeping a video at the
 // film's time while it is watched, and at the exact frame while the file is written.
-import {serverText, t} from "/i18n.js";
+import {t} from "/i18n.js";
 
-const PIECE = 8 << 20;          // bytes sent to the service at a time
 const DISSOLVE = 1.8;
-const ENDINGS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"};
-export const ACCEPTED = Object.keys(ENDINGS).join();
-
-/** The file's ending and whether it is a picture or a video, or null. Some systems send no type. */
-export function kindOf({name = "", type = ""}) {
-  const last = name.toLowerCase().split(".").pop(), ending = ENDINGS[type] || {jpeg: "jpg", m4v: "mp4"}[last] || (Object.values(ENDINGS).includes(last) ? last : null);
-  return ending && {ending, kind: ["mp4", "webm", "mov"].includes(ending) ? "video" : "image"};
-}
 
 /** Where a video of `length` seconds is when its clip has run from `cut.time` to `time`. A short one starts again. */
 export function placeIn(cut, time, length) {
   const at = Math.max(0, (cut.offset || 0) + time - cut.time);
   return length > 0 ? at % length : 0;
-}
-
-/** Keep a file with the song. Returns what a clip shows: {url, kind, name}. */
-export async function addFile(id, file, progress = () => {}) {
-  const found = kindOf(file);
-  if (!found) throw new Error(t("visuals.media.unknown", {name: file.name}));
-  const name = `${crypto.randomUUID?.().replaceAll("-", "") ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}.${found.ending}`;
-  const post = async (query, body) => {
-    const response = await fetch(`/api/sessions/${id}/video/media?file=${name}&${query}`, {method: "POST", body, headers: {"Content-Type": "application/octet-stream"}});
-    if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
-  };
-  try {
-    for (let at = 0; at < file.size; at += PIECE) { await post(`at=${at}`, file.slice(at, at + PIECE)); progress(Math.min(1, (at + PIECE) / file.size)); }
-    await post(`finish=${file.size}`);
-  } catch (error) { post("cancel=1").catch(() => {}); throw error; }
-  return {url: `/api/sessions/${id}/video/media?file=${name}`, kind: found.kind, name: file.name};
 }
 
 export class Media {

@@ -77,10 +77,10 @@ test('an editor link to a missing song clears only its own hash', async () => {
       assert.equal(saved, state);
       location.href = url.href;
     } } },
-    rendered: new Map(), visuals: null, unloaded: () => false, notePageVersion() {},
+    rendered: new Map(), unloaded: () => false, notePageVersion() {},
     showProblem: message => problems.push(message),
     openStems: song => opened.push(['studio', song.id]),
-    openVisuals: song => opened.push(['video', song.id]),
+    openFilm: song => opened.push(['video', song.id]),
   });
   vm.runInContext([
     section('let fault=', 'function secureAudioNotice('),
@@ -118,7 +118,7 @@ test('an editor link to a missing song clears only its own hash', async () => {
   ctx.fetch = async () => ({ ok: false, status: 500, ...json({ error: 'offline' }) });
   await ctx.openStudioFromAddress();
   ctx.fetch = async path => path === '/api/sessions/' + id ? found : missing;
-  ctx.openVisuals = () => ctx.api('/editor');
+  ctx.openFilm = () => ctx.api('/editor');
   await ctx.openStudioFromAddress();
   assert.deepEqual(problems, ['offline', 'unknown session or range']);
   assert.equal(location.hash, '#video=' + id);

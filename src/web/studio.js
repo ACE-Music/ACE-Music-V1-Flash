@@ -3,12 +3,10 @@
 import {inspectABC} from "/score.js";
 import {t} from "/i18n.js";
 
-const BUCKETS = 2400;   // waveform resolution shared by every row
 const COLORS = {vocals:"#f472b6", drums:"#fbbf24", bass:"#34d399", other:"#60a5fa", guitar:"#fb923c",
   piano:"#a78bfa", instrumental:"#38bdf8", dialog:"#f472b6", music:"#60a5fa", effects:"#fbbf24"};
 const color = (name, index) => COLORS[name] || ["#22d3ee","#e879f9","#facc15","#4ade80"][index % 4];
 // A track made from another keeps its family's look in a neighbouring hue.
-const DERIVED = {svc: ["#e879f9", "#c084fc"], svs: ["#fb7185", "#f0abfc"]};
 
 /** A track's name as people read it: "vocals-soulx-singer" becomes "Vocals soulx singer". */
 export const trackLabel = (name) => String(name || "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());

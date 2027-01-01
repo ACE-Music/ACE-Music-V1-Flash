@@ -426,11 +426,6 @@ def qk_norm_rope_gate(gated, key, q_norm, k_norm, cos, sin, *, heads, kv_heads, 
     )
 
 
-def _cos_sin(cos, sin):
-    """The table rows for the flattened token order, ``[tokens, half]`` each."""
-    return (cos.reshape(-1, cos.shape[-1]).contiguous(), sin.reshape(-1, sin.shape[-1]).contiguous())
-
-
 def default_rope_theta(config):
     rope = getattr(config, "rope_parameters", None) or {}
     return rope.get("rope_theta", 10_000_000.0)
