@@ -373,7 +373,7 @@ class Server:
             except Exception as error:
                 if not self.give_way(error):
                     raise
-        raise InterruptedError
+        raise InterruptedError("Cancelled")
 
     def give_way(self, error):
         """Whether to start again after a failure on the graphics card, with less of it."""
@@ -437,7 +437,8 @@ class Server:
                 creationflags=NO_WINDOW,
             )
             until = time.monotonic() + 600
-            while self.child.poll() is None and time.monotonic() < until:
+            # An interruption finds no process to end before this point.
+            while not self.interrupted and self.child.poll() is None and time.monotonic() < until:
                 try:
                     with self.request("/v1/models?include_params=true&include_spec=true") as response:
                         (model,) = json.loads(response.read(1024 * 1024))["data"]
@@ -453,6 +454,8 @@ class Server:
                     return {field["name"]: field for field in model["params"]}
                 except (ConnectionRefusedError, FileNotFoundError):
                     time.sleep(0.15)
+            if self.interrupted:
+                raise InterruptedError("Cancelled")
             raise RuntimeError("audio.cpp failed to load the selected model. Check the service log")
         except BaseException:
             self.close()
@@ -931,6 +934,8 @@ class Voice:
 
     def __init__(self):
         self.key = self.server = self.params = self.timer = None
+        # The timer and a song that begins end the server from other threads.
+        self.lock = threading.RLock()
 
     def make(self, config, binary, text, options, seconds=None, started=None):
         """The sound as 48 kHz stereo float PCM."""
@@ -938,15 +943,15 @@ class Voice:
             raise ValueError("Choose an audio.cpp speech or sound effect model")
         self._stay()
         key = json.dumps([config, str(binary)], sort_keys=True)
-        if self.key != key or self.server.child is None or self.server.child.poll() is not None:
-            self.close()
-            self.server = Server(config, binary)
+        try:
+            anew = self.key != key or self.server.child is None or self.server.child.poll() is not None
+            if anew:
+                self.close()
+                self.server = Server(config, binary)
             if started is not None:
                 started(self.server)
-            self.params, self.key = self.server.start(), key
-        elif started is not None:
-            started(self.server)
-        try:
+            if anew:
+                self.params, self.key = self.server.start(), key
             fields = fields_of(config, self.params)
             # What one model knows and another does not is left out, not refused: a clip can
             # be made again with another model.
@@ -966,25 +971,30 @@ class Voice:
         except BaseException:
             self.close()
             raise
-        self.timer = threading.Timer(self.KEEP, self._rest, [self.server])
-        self.timer.daemon = True
-        self.timer.start()
+        with self.lock:
+            self.timer = threading.Timer(self.KEEP, self.leave)
+            self.timer.daemon = True
+            self.timer.start()
         return pcm
 
     def _stay(self):
-        if self.timer is not None:
-            self.timer.cancel()
-            self.timer = None
+        with self.lock:
+            if self.timer is not None:
+                self.timer.cancel()
+                self.timer = None
 
-    def _rest(self, server):
-        # Ends the process alone: the next clip sees that it has gone and starts another.
-        server.interrupt()
+    def leave(self):
+        """End a server that waits for the next clip. One that is making a clip goes on."""
+        with self.lock:
+            if self.timer is not None:
+                self.close()
 
     def close(self):
-        self._stay()
-        if self.server is not None:
-            self.server.close()
-        self.key = self.server = self.params = None
+        with self.lock:
+            self._stay()
+            if self.server is not None:
+                self.server.close()
+            self.key = self.server = self.params = None
 
 
 def quiet_ends(pcm, rate=48000, keep=0.08):

@@ -141,7 +141,7 @@ class StepPipeline(WholeSong):
         self.path = self.root / f"acestep-5Hz-lm-{args.step_lm}"
         self.dit = args.step_dit
         self.vae = getattr(args, "step_vae", "official")
-        self.staged = args.staged
+        self.asked_staged = args.staged
         self.tokenizer = step15.load_tokenizer(self.path)
         self.allowed = step15.audio_ids(self.tokenizer)
         self.lm = self.pipe = None
@@ -153,12 +153,11 @@ class StepPipeline(WholeSong):
                 logs=args.out / "logs",
                 runtime=args.lm_backend,
                 bits=args.bits,
-                leaves=self.staged,
+                leaves=self.asked_staged,
                 cache=args.kv_cache_memory_bytes,
                 share=args.gpu_memory_utilization,
+                make_room=self.unload_audio,
             )
-            # Also where nobody asked for it: the card may be too small for both.
-            self.staged = self.lm.leaves
         if self.staged:
             step15.recipe(step15.audio_path(self.root, self.dit), self.dit)
             if getattr(args, "lora", None):
@@ -169,11 +168,16 @@ class StepPipeline(WholeSong):
         else:
             self.load_lm()
             # PyTorch may have taken over, which needs more memory for the LM.
-            self.staged = self.lm.leaves if self.device != "gpu" else False
             if self.staged:
                 self.rest()
             else:
                 self.load_audio()
+
+    @property
+    def staged(self):
+        """Whether the LM and the audio models take turns on the card. Also where nobody asked for
+        it: the card may be too small for both, and is when PyTorch takes over from vLLM."""
+        return self.asked_staged if self.device == "gpu" or self.lm is None else self.lm.leaves
 
     @property
     def backend(self):
@@ -211,13 +215,16 @@ class StepPipeline(WholeSong):
 
     def rest(self):
         """Leave the card, for the other half of a song or between songs."""
+        if self.device != "gpu":
+            self.lm.rest()
         if not self.staged:
             return
-        self.pipe = None
         if self.device == "gpu":
             self.lm = None
-        else:
-            self.lm.rest()
+        self.unload_audio()
+
+    def unload_audio(self):
+        self.pipe = None
         self.collect()
 
     def close(self):
@@ -348,9 +355,12 @@ class StepPipeline(WholeSong):
         prompt = step15.prompt_ids(self.tokenizer, options["caption"], lyrics, meta)
         if self.away:
             self.load_lm()
+        if self.device != "gpu":
+            # A song that is too long for vLLM: PyTorch may need the place of the audio models.
+            self.lm.load(len(prompt) + meta["duration"] * step15.RATE)
         session.state = dict(session.state or {}, format=step15.FORMAT, metadata=meta, lyrics=lyrics)
         live = None
-        if options["streaming"] and not self.staged:
+        if options["streaming"] and not self.staged and self.pipe is not None:
             live = StepStream(session, self.pipe, self.params)
         start = perf_counter()
         codes = self.sample_codes(session, prompt, live)

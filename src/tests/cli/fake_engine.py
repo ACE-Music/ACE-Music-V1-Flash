@@ -51,7 +51,8 @@ else:
 lock = threading.Lock()
 active = {}
 threads = []
-track_stop = threading.Event()
+# Studio tasks by the ID the service gave them, which is what a cancel names.
+track_stops = {}
 
 
 def send(value):
@@ -149,8 +150,7 @@ def track_work(message):
     """The stems of a song, or what a model makes of one of them: files with nothing to hear in them."""
     op, data = message["op"], message["data"]
     folder = root / data["id"]
-    track_stop.clear()
-    stopped = track_stop.wait(float(os.environ.get("FAKE_TRACK_SECONDS", 0)))
+    stopped = track_stops[data["job"]].wait(float(os.environ.get("FAKE_TRACK_SECONDS", 0)))
     sound = {"peak": 0.5, "rms": 0.1}
     kind = data["recipe"]["kind"]
     if stopped or os.environ.get("FAKE_TRACK_FAIL") == kind:
@@ -280,11 +280,12 @@ for line in sys.stdin:
                 active[data["id"]].set()
             result = {"accepted": True}
         elif op in ("separate", "track_task"):
+            track_stops.setdefault(data["job"], threading.Event())
             threading.Thread(target=track_work, args=(message,), daemon=True).start()
             continue
         elif op == "separate_cancel":
-            track_stop.set()
-            result = {}
+            track_stops.setdefault(data["job"], threading.Event()).set()
+            result = {"cancelled": True}
         elif op == "wake":
             info["readiness"] = "warming"
             send(dict(kind="capabilities", data=info))

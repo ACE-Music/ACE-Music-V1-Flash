@@ -237,14 +237,9 @@ def validate_options(values: dict) -> dict:
         # the vocal line by whole octaves (up one to have a man's song sung by a woman). The
         # moved score is what is kept with the song, so the shifts themselves are not stored
         # and a retake does not move it again.
-        from .cover.transpose import instrumental, melody_only, retime, shift_vocal, transpose
+        from .cover.transpose import for_voice, instrumental, melody_only, retime
 
-        for name, limit in (("score_semitones", 12), ("score_octaves", 2)):
-            amount = values.get(name) or 0
-            if not float(amount).is_integer() or not -limit <= int(amount) <= limit:
-                raise ValueError(f"{name} must be a whole number from -{limit} to {limit}")
-        score = transpose(score, int(values.get("score_semitones") or 0))
-        score = shift_vocal(score, int(values.get("score_octaves") or 0))
+        score = for_voice(score, values)
         # A remix in another style can have its own tempo and choose its own chords. The length
         # given with a new tempo is the original song's, and changes with it.
         tempo, speed = (

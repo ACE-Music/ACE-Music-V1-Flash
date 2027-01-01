@@ -34,9 +34,25 @@ const LYRICS: &str = "lyrics";
 /// Written by the model executor while a separation or track task runs (acemusic/progress.py).
 const PROGRESS: &str = "progress.json";
 
-/// Separations running in this process: song ID to whether a cancel was asked for.
+/// Separations running in this process: song ID to its task.
 #[derive(Default)]
-pub(super) struct Running(std::sync::Mutex<HashMap<String, bool>>);
+pub(super) struct Running(std::sync::Mutex<HashMap<String, Task>>);
+
+/// The engine knows a task by an ID of its own: a cancel that comes too late for one must not
+/// stop the next one of the same song.
+struct Task {
+    job: String,
+    cancelled: bool,
+}
+
+impl Task {
+    fn new(job: &str) -> Self {
+        Self {
+            job: job.to_owned(),
+            cancelled: false,
+        }
+    }
+}
 
 impl Running {
     pub(super) fn idle(&self) -> bool {
@@ -264,12 +280,13 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
                 .map(String::from)
         });
     let plan = super::audiocpp::resolve_separator(&root, &model, preferred.as_deref())?;
+    let job_id = new_id();
     {
         let mut running = app.separations.0.lock().unwrap();
         if running.contains_key(id) {
             bail!("This song is already being separated");
         }
-        running.insert(id.to_owned(), false);
+        running.insert(id.to_owned(), Task::new(&job_id));
     }
     // What an earlier one could not put right because the disk was full.
     if let Err(error) = recover_song(directory) {
@@ -303,6 +320,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
         .expect("the record")
         .remove("previous");
     let task = json!({
+        "job": job_id,
         "id": id,
         "samples": job.samples,
         "folder": PARTIAL,
@@ -323,8 +341,7 @@ fn start(app: &Arc<App>, id: &str, directory: &Path, data: &Value) -> Result<Val
             .lock()
             .unwrap()
             .get(&song)
-            .copied()
-            .unwrap_or(false);
+            .is_some_and(|task| task.cancelled);
         record["finished"] = json!(now());
         match result {
             Ok(reply) if !cancelled => match replace(&folder) {
@@ -581,7 +598,9 @@ fn run_task(
     let model = chosen_model(app, kind, data)?;
     let root = models_root(app)?;
     let plan = super::audiocpp::resolve_tool(&root, &model, kind, preferred_build(app).as_deref())?;
+    let job_id = new_id();
     let mut task = json!({
+        "job": job_id,
         "id": id,
         "samples": song.samples,
         "track": track,
@@ -723,7 +742,7 @@ fn run_task(
         if running.contains_key(id) {
             bail!("Wait for the current task on this song to finish");
         }
-        running.insert(id.to_owned(), false);
+        running.insert(id.to_owned(), Task::new(&job_id));
     }
     app.make_way();
     let mut saved = record.clone();
@@ -753,8 +772,7 @@ fn run_task(
                 .lock()
                 .unwrap()
                 .get(&song_id)
-                .copied()
-                .unwrap_or(false)
+                .is_some_and(|task| task.cancelled)
         };
         let result = prepared.and_then(|()| {
             if asked(&worker) {
@@ -768,8 +786,7 @@ fn run_task(
             .lock()
             .unwrap()
             .get(&song_id)
-            .copied()
-            .unwrap_or(false);
+            .is_some_and(|task| task.cancelled);
         // Re-read: nothing else writes this song's record while the task runs.
         let mut record = read_state(&folder);
         job["finished"] = json!(now());
@@ -1103,17 +1120,14 @@ pub(super) fn route(
         }
         ("POST", "save") => Reply::json(save(app, id, &directory, data)?),
         ("POST", "cancel") => {
-            let asked = match app.separations.0.lock().unwrap().get_mut(id) {
-                Some(flag) => {
-                    *flag = true;
-                    true
-                }
-                None => false,
-            };
-            if asked {
-                app.engine().call("separate_cancel", json!({}))?;
+            let asked = app.separations.0.lock().unwrap().get_mut(id).map(|task| {
+                task.cancelled = true;
+                task.job.clone()
+            });
+            if let Some(job) = &asked {
+                app.engine().call("separate_cancel", json!({"job": job}))?;
             }
-            Reply::json(json!({"cancelled": asked}))
+            Reply::json(json!({"cancelled": asked.is_some()}))
         }
         (method, file) if file.ends_with(".opus") && !file.contains('/') && method == "GET" => {
             let path = directory.join(FOLDER).join(file);

@@ -33,11 +33,15 @@ def normalize(values):
 
         if not isinstance(score, str) or not completed_abc_prefix(score):
             raise ValueError("The musical score needs a K: header and at least one complete bar")
+        # For a cover in another voice, as Flash moves it.
+        from ...cover.transpose import for_voice
+
+        score = for_voice(score.strip(), values)
         values = dict(values, abc=False, score=None)
     options = audio_options(values, 1, 360)
     options["yue2_cot"] = mode
     if score:
-        options["score"] = score.strip()
+        options["score"] = score
     if any(options.get(key) is not None for key in ("bpm", "keyscale", "timesignature")):
         raise ValueError("For native YuE2, include tempo, key and meter in the description")
     # Sampling settings are defined by the native YuE2 package.
