@@ -67,7 +67,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `abc` | `true`: write a score before the music |
 | `music` | `false`: score only |
 | `score` | ABC input for Flash or YuE2. Flash also uses its tempo, key and metre in the plan |
-| `score_instrumental` | `true`: an instrument plays the sung melody of `score`, and nobody sings |
+| `score_instrumental` | Flash only. `true`: an instrument plays the sung melody of `score`, and nobody sings |
 | `score_bpm`, `score_speed`, `score_chords` | For a remix on Flash: a new tempo for `score`, 30 to 300, or how many times faster it plays, 0.5 to 2 (`duration` is then the original length and changes with it). `score_bpm` keeps the melody at the nearest pace, half or double, so a higher number can slow it down; `false` takes its chord names out |
 | `voice`, `style` | Flash only. Song IDs whose voice or style the new song takes; make their clips with `/reference` first. `voice` needs `lyrics` and refuses `score` |
 | `style_slot`, `style_turn` | Where the style clip goes: the reference slot (default `true`), an earlier chat turn (default `false`) |
