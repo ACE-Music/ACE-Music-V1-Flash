@@ -40,14 +40,10 @@ pub(super) fn installed(app: &App) -> Result<Value> {
         "api": acemusic::online::songs(),
     });
     // Those that come in one form; of the others there is a list of what is installed.
-    for model in music::ALL
-        .into_iter()
-        .filter(|model| model.choices.is_empty())
-    {
-        if let Source::Parts { check, .. } = model.source {
+    for model in music::ALL {
+        if let (Source::Parts { check, .. }, Some(name)) = (model.source, model.flag) {
             let launch = json!({"model": model.id});
-            let ready = check(&root, &launch, model.profile.preferred()).is_ok();
-            inventory[model.profile.name()] = json!(ready);
+            inventory[name] = json!(check(&root, &launch, model.profile.preferred()).is_ok());
         }
     }
     super::audiocpp::inventory(&mut inventory, &root);

@@ -161,6 +161,10 @@ jobs:
           for name in model_branches model_reference launch_reference; do
             python -m unittest discover -s src/tests -t src -p "test_$name.py"
           done
+          # A model that does not exist goes through a program that is built with it.
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            ACEMUSIC_TEST_NEW_MODEL=1 python -m unittest discover -s src/tests -t src -p "test_new_model.py"
+          fi
 
       - name: Install Linux desktop build libraries
         if: runner.os == 'Linux' && (contains(matrix.tasks, 'check-desktop') || contains(matrix.tasks, 'package-desktop'))

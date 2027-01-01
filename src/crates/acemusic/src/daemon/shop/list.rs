@@ -303,15 +303,16 @@ fn music(app: &App, root: &Path) -> Result<Vec<Model>> {
         });
     }
     // The others come in one form each.
-    let mut single: Vec<&Music> = music::ALL
+    let mut single: Vec<(&Music, &str)> = music::ALL
         .into_iter()
-        .filter(|model| matches!(model.source, Source::Parts { .. }) && model.choices.is_empty())
+        .filter(|model| matches!(model.source, Source::Parts { .. }))
+        .filter_map(|model| Some((model, model.flag?)))
         .collect();
-    single.sort_by_key(|model| model.name);
-    for model in single {
+    single.sort_by_key(|(model, _)| model.name);
+    for (model, name) in single {
         let launch = json!({"model": model.id});
         list.push(Model {
-            installed: found[model.profile.name()] == true,
+            installed: found[name] == true,
             ..part(root, model, model.id.into(), model.name, launch)?
         });
     }
