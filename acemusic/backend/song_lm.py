@@ -12,6 +12,7 @@ import importlib.util
 
 from .song_checkpoint import GIB
 from .song_worker import SongWorker, command
+from ..host.accelerator import empty_cache
 from ..host.logging_setup import get_logger
 
 # What vLLM takes beside the weights and the cache: the CUDA contexts of its two processes, the
@@ -123,7 +124,7 @@ class SongLM:
     def start(self):
         import torch
 
-        torch.cuda.empty_cache()
+        empty_cache()
         self.context, cache, share = self.plan(*torch.cuda.mem_get_info(0))
         self.sleeps = self.leaves and not self.sleepless and self.can_sleep()
 
@@ -161,10 +162,8 @@ class SongLM:
                 log.warning("the language model's process has ended; starting it again")
                 self.close()
             if self.worker is not None and self.worker.asleep:
-                import torch
-
                 # What PyTorch has kept of the models that left the card.
-                torch.cuda.empty_cache()
+                empty_cache()
                 try:
                     self.worker.sleep(False)
                 except Exception as error:

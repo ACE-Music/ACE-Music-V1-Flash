@@ -10,6 +10,7 @@ from ..fp16 import number_format
 from ..song_checkpoint import GIB, Checkpoint, weight_bytes
 from ..song_lm import SongLM
 from ..song_worker import Sampling
+from ...host.accelerator import empty_cache
 from ...host.logging_setup import get_logger
 from ...lora import merge_torch
 from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
@@ -162,9 +163,7 @@ def place(model, device, stage):
         else:
             module.to("cpu")
     if device.type == "cuda":
-        import torch
-
-        torch.cuda.empty_cache()
+        empty_cache()
     for module in arriving:
         module.to(device)
 

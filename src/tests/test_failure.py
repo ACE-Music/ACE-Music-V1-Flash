@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from acemusic.host.failure import cause, cause_in, told
+from acemusic.host.failure import cause, cause_in, reason, told
 from acemusic.pipeline import Pipeline
 from acemusic.process import Worker
 
@@ -87,6 +87,15 @@ class WorkerTest(unittest.TestCase):
             # What the warm-up song says is only that the worker ended.
             self.assertEqual(Pipeline.why(pipeline, RuntimeError("model worker exited: 1")), "ValueError: no config.json here")
             self.assertEqual(Pipeline.why(pipeline, RuntimeError("wrong shape")), "wrong shape")
+
+    def test_the_reason_comes_from_the_first_worker_that_names_one(self):
+        silent, told_why = (SimpleNamespace(cause=lambda line=line: line) for line in (None, "ValueError: no config.json here"))
+        ended = "model worker exited: 1"
+        self.assertEqual(reason(ended, silent, told_why), "ValueError: no config.json here")
+        self.assertEqual(reason(ended, silent), ended)
+        self.assertEqual(reason(ended), ended)
+        # A message that says something itself stays as it is.
+        self.assertEqual(reason("wrong shape", told_why), "wrong shape")
 
 
 if __name__ == "__main__":

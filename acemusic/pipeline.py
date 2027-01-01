@@ -12,9 +12,9 @@ import numpy as np
 
 from . import reference
 from .backend.audio_ipc import ShmBufferPool, fused_supported, shm_supported
-from .host.failure import FOLLOWS, told
+from .host.failure import FOLLOWS, reason, told
 from .host.logging_setup import get_logger
-from .process import Worker
+from .process import Worker, drain
 from .section import FILE as SECTION_FILE, join, render_plan, soften
 from .session import SOURCE_FILE, Session
 from .timeline import CODEC_TAIL, CONTEXT, FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, WINDOW_FRAMES
@@ -200,12 +200,12 @@ class Pipeline:
         """The message of an error. One that only says that a model process or its engine ended
         is replaced by the reason in that process's log."""
         message = str(error)
-        if FOLLOWS.search(message):
-            workers = [worker for worker in dict.fromkeys(self.workers.values()) if hasattr(worker, "cause")]
-            # Of two, the one that ended.
-            workers.sort(key=lambda worker: worker.process.poll() is None)
-            return next(filter(None, (worker.cause() for worker in workers)), message)
-        return told(error)
+        if not FOLLOWS.search(message):
+            return told(error)
+        workers = [worker for worker in dict.fromkeys(self.workers.values()) if hasattr(worker, "cause")]
+        # Of two, the one that ended.
+        workers.sort(key=lambda worker: worker.process.poll() is None)
+        return reason(message, *workers)
 
     @property
     def max_batch(self):
@@ -1000,10 +1000,7 @@ class Pipeline:
             session.emit("error", message=message, **extra)
             if sent:
                 session.request_cancel()
-                while True:
-                    reply = packets.get()
-                    if isinstance(reply, Exception) or reply.get("event") in ("error", "result"):
-                        break
+                drain(packets)
         finally:
             if reader is not None:
                 reader.join()
