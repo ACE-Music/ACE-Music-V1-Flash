@@ -544,6 +544,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 同一识别结果，标准 MIDI 文件 |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的 audio.cpp 模型转录人声轨的歌词；可选的 `language`（例如 `"Chinese"`）可跳过语言检测。返回运行中的状态；轮询 GET，直到 `job.status` 改变 |
 | `GET …/stems/{name}/lyrics` | 保存的歌词：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end` 以秒计，`text`）和 `words`（`word`、`start`、`end`） |
+| `GET /api/sessions/{id}/timed-lyrics` | 歌曲自己的歌词和时间：`lines`（`row`：`lyrics` 的第几行，从 0 起；`text`；`start`、`end` 以秒计；`estimated`）、`sung`（有多少行要唱）、`track`（在 `vocals` 还是 `mix` 上听到；之前为 `null`）、`source`（现在会听哪条轨道；没有音频时为 `null`）、`model`、`language` 和 `job`（同分轨） |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | 用 `tools.asr` 中的模型听这首歌，已分轨时只听人声；两个字段都可省略。轮询 GET，直到 `job.status` 不再是 `running`；`stems/cancel` 可停止 |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 带时间的歌词，LRC 文件；还没有时间时返回状态 400 |
 | `POST …/stems/{name}/convert` | 给人声轨换一个音色，保留旋律、歌词和节奏；见下文。结果是新轨 `{name}-{family}` |
 | `POST …/stems/{name}/sing` | 按人声的旋律用另一个音色重唱歌词；见下文。结果是新轨 `{name}-sung` |
 | `POST …/stems/references` | 请求体是一个音频文件（不超过 50 MB，短于 10 分钟）。返回 `{"upload": "ref-…"}`，用作参考音色 |

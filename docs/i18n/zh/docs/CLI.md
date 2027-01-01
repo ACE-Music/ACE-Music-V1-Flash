@@ -19,6 +19,7 @@
 - [暂停、继续、停止、重新生成](#pause-continue-stop-regenerate)
 - [翻唱](#covers)
 - [分轨](#stems)
+- [同步歌词](#timed-lyrics)
 - [封面](#artwork)
 - [音乐视频](#music-videos)
 - [服务](#the-service)
@@ -338,6 +339,20 @@ acemusic separate 71e7e6b0 --model bs-roformer-sw --again
 ```
 
 只安装了一个模型时，不需要 `--model`。分离过的歌曲会立即返回已有分轨；使用 `--again` 或换一个 `--model` 会重新分离。`--cancel` 停止正在进行的分离，原有分轨会保留。`--json` 输出分轨、段落和耗时。网页的[分轨工作室](APP.md#the-studio)打开的是同一组分轨。
+
+<a id="timed-lyrics"></a>
+
+## 同步歌词
+
+`lyrics` 给曲库中一首歌的歌词标上演唱时间，并写成 LRC 文件。需要先安装一个[歌词识别模型](AUDIOCPP.md)，例如 Qwen3-ASR。
+
+```sh
+acemusic lyrics 71e7e6b0                              # print the lines with their times
+acemusic lyrics 71e7e6b0 -o song.lrc                  # save them
+acemusic lyrics 71e7e6b0 --language Japanese --again  # listen again, in a given language
+```
+
+模型只需听一遍，歌曲已分轨时只听人声；之后时间会直接给出。命令会说明多少行有时间，其中多少行是估计的。`--json` 输出每一行和以秒计的 `start`、`end`。页面上的用法见[同步歌词](APP.md#lyrics-in-time-with-the-song)。
 
 <a id="artwork"></a>
 

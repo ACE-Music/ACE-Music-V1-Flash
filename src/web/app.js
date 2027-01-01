@@ -15,6 +15,7 @@ import {Assistants} from "/assistants.js";
 import {LocalAi} from "/local-ai.js";
 import {Assistant} from "/assistant.js";
 import {SongWords} from "/song-words.js";
+import {TimedLyrics} from "/timed-lyrics.js";
 import {audioRows, changed, modelOptions, wordName} from "/song-options.js";
 import {Providers} from "/providers.js";
 import {LanguageProviders} from "/language-providers.js";
@@ -399,6 +400,7 @@ function showAudio(state, position, frontier) {
     });
   }
   spin?.heard(state,position,frontier);
+  timedLyrics.follow(position,player.requested);
   setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
   setText($("clock-total"), clock(length));
@@ -485,6 +487,9 @@ function onScore(model, edited) {
 }
 
 let spin;            // set further down, when everything it uses exists
+const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=>player.seek(at),
+  save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
+  setup:new URLSearchParams(location.search).get("client")==="desktop"?()=>location.assign("/__desktop/setup?task=studio"):null});
 const player = new AudioPlayer($("waveform"), showAudio);
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
@@ -998,6 +1003,7 @@ async function saveSongText(id, field) {
     typedTexts.delete(key);
     if(active?.id!==id) return;
     showSong();
+    if(field==="lyrics") showLyrics();
     if(field==="comment") {
       $("song-comment-state").textContent=t("song.saved");
       setTimeout(()=>{ if($("song-comment-state").textContent===t("song.saved")) $("song-comment-state").textContent=""; },1500);
@@ -1938,8 +1944,7 @@ function showLyrics() {
     $(id).dataset.placeholder=editable?t(key):"";
   }
   if(editable) $("song-caption").textContent=songText(active,"caption");
-  const lyrics=active ? songText(active,"lyrics") : "";
-  $("song-lyrics").textContent=lyrics||(editable?"":active?t("now.no_lyrics"):"");
+  timedLyrics.show(active,active ? songText(active,"lyrics") : "",editable||!active?"":t("now.no_lyrics"));
 }
 
 // The states a song stays in until someone acts on it.
@@ -1966,6 +1971,7 @@ async function consume(event, version, token, replay=false) {
     if (event.status==="complete"||event.status==="stopped") {
       if(version.options?.upload) showUploadMetadata(version,rawABC,event.samples/48000);
       player.finish();
+      showLyrics();
       // The finished song gets its final cover, drawn from its audio.
       api(`/api/sessions/${version.id}`).then((response)=>response.json()).then((saved)=>{
         version.song=saved.song;
@@ -4759,7 +4765,7 @@ if (new URLSearchParams(location.search).get("client")==="desktop") {
         const [,position,frontier]=audioView, {current,total}=active?.progress||{};
         return {
           song:active?.id, title:$("bar-title").textContent, cover:$("bar-cover-play").hidden?"":$("bar-cover").getAttribute("src"),
-          playing:player.requested, state:$("audio-state").textContent, beat:beat(player.spectrum()),
+          playing:player.requested, state:$("audio-state").textContent, line:player.requested?timedLyrics.words(position):"", beat:beat(player.spectrum()),
           position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
           sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
           ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,

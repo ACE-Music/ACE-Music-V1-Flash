@@ -68,6 +68,7 @@ function page({ windowFocused = true } = {}) {
       });
     }),
     t: key => key, flash() {}, neighbour() {}, loadHistory() {},
+    timedLyrics: { show(song, text, empty) { $('song-lyrics').textContent = text || empty; } },
     error: message => { if (message) errors.push(message); },
   });
   vm.runInContext([

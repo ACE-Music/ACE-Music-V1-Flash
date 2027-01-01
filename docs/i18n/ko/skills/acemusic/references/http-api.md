@@ -197,6 +197,9 @@
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 채보 결과의 MIDI 파일 |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | `tools.asr`의 모델로 보컬 트랙의 가사를 받아 적습니다. `language`는 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다 |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 보관된 가사: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines`(`start`, `end`, `text`), `words`(`word`, `start`, `end`) |
+| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
+| `POST /api/sessions/{id}/timed-lyrics` `{"model": ID, "language"}` | `tools.asr`의 모델로 곡을 듣습니다. 분리되어 있으면 보컬만 듣습니다. 두 필드 모두 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다. `stems/cancel`로 멈춥니다 |
+| `GET /api/sessions/{id}/timed-lyrics.lrc` | 시간이 표시된 가사의 LRC 파일. 아직 시간이 없으면 상태 400 |
 | `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 보컬 트랙의 음색을 변환해 새 트랙 `{name}-{family}`(`job.output`)로 만듭니다. `reference`는 `{"song": ID, "track": "vocals"}` 또는 `{"upload": "ref-…"}`; `pitch_shift`는 반음 단위(−24~24) |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | 보컬의 멜로디에 맞춰 참고 목소리로 `lyrics`(기본값: 곡의 가사)를 불러 새 트랙 `{name}-sung`로 만듭니다. ROSVOT이 필요합니다. 중국어와 oh, la 같은 추임새; 업로드한 참고에는 `reference.lyrics`를 지정합니다 |
 | `POST /api/sessions/{id}/stems/references`(본문: 오디오 파일, ≤ 50 MB, < 10분) | `{"upload": "ref-…"}` |

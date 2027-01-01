@@ -44,7 +44,7 @@ function page(api) {
     },
     t: (key, values) => values?.name ?? key, statusText: state => state,
     serverText: String, error(message) { if (message) assert.fail(message); },
-    showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {},
+    showGenerate() {}, showScoreActions() {}, drawTimeline() {}, showSong() {}, showLyrics() {},
     showAudio() {}, mark() {}, loadHistory() {}, dropSongText() {}, forgetSource() {},
     // The library list grew a bulk-selection layer; these slices do not run it.
     resetRendered() {}, noteRendered() {}, syncSelectionUI() {},

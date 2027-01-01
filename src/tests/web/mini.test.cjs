@@ -113,6 +113,28 @@ test('the player shows the play bar and asks the music page', async () => {
   assert.deepEqual([...new Set(asked)].sort(), ['/__desktop/main', '/__desktop/mini?look=pet', '/__desktop/mini?look=player']);
 });
 
+test('the line that is sung is under the title and said by the pet, after its own words', async () => {
+  const player = await small(364);
+  player.say({ ...song, line: 'The rain is over' });
+  assert.equal(player.at('state').textContent, 'The rain is over');
+  player.say({ ...song, line: '' });
+  assert.equal(player.at('state').textContent, 'Playing');
+
+  const { say, at, later } = await small(176);
+  say(song);
+  assert.equal(at('bubble').hidden, true);
+  say({ ...song, line: 'The rain is over' });
+  assert.deepEqual([at('bubble').hidden, at('bubble').textContent], [false, 'The rain is over']);
+  // A song that is ready is told first.
+  say({ ...song, playing: false, status: 'running' });
+  say({ ...song, line: 'The rain is over' });
+  assert.equal(at('bubble').textContent, 'mini.ready Night Train');
+  later(6000);
+  assert.equal(at('bubble').textContent, 'The rain is over');
+  say({ ...song, line: '' });
+  assert.equal(at('bubble').hidden, true);
+});
+
 test('the pet plays, works, cheers and falls asleep', async () => {
   const { say, body, at, later, ctx } = (await small(176));
   assert.equal(body.dataset.mood, 'idle');

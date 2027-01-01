@@ -865,6 +865,9 @@ fn session_route(
     if super::stems::valid_action(action) {
         return super::stems::route(app, method, id, action, &data);
     }
+    if super::timed_lyrics::valid_action(action) {
+        return super::timed_lyrics::route(app, method, id, action, &data);
+    }
     if super::pictures::valid_action(action) {
         let turn = query.get("turn").and_then(|v| v.parse().ok()).unwrap_or(0);
         return super::pictures::route(app, method, id, action, turn, &data);
@@ -1227,7 +1230,9 @@ pub(super) fn session_path(path: &str) -> Option<(&str, &str)> {
             (id, action)
         }
         Some((id, action))
-            if super::stems::valid_action(action) || super::pictures::valid_action(action) =>
+            if super::stems::valid_action(action)
+                || super::pictures::valid_action(action)
+                || super::timed_lyrics::valid_action(action) =>
         {
             (id, action)
         }

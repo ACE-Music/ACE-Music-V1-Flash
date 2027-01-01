@@ -87,6 +87,12 @@ JSON에는 `stems`(`name`, `file` 또는 `url`, `peak`, `rms`), `scale`, `sectio
 
 스튜디오의 다른 작업은 HTTP로만 사용할 수 있습니다([HTTP API](references/http-api.md#stems) 참조). 트랙을 MIDI로 채보하기(`POST …/stems/{name}/notes`, 모델은 `rosvot`, `muscriptor`, `dettato`), 보컬에 다른 목소리 입히기(`…/convert`, `soulx-svc` 또는 `seed-vc`), 보컬의 가사 받아쓰기(`…/lyrics`, `qwen3-asr` 또는 `qwen3-asr-small`), 보컬의 멜로디로 새 가사 부르기(`…/sing`, `soulx-svs`와 `rosvot`)입니다. `install.py --backend metal --models MODELS --add NAME`으로 설치합니다. 각 작업은 곡의 작업으로 실행되므로 `job.status`가 `running`이 아닐 때까지 `GET …/stems`를 폴링하세요. `POST …/stems/save`는 고른 트랙으로 라이브러리에 새 곡을 만듭니다. 모델마다 라이선스는 `tools`에 있으며 그 출력물에 적용됩니다.
 
+<a id="time-the-lyrics"></a>
+
+## 가사에 시간 넣기
+
+`acemusic lyrics ID -o song.lrc --json`은 곡의 가사에 부르는 시간을 넣고 LRC 파일로 저장합니다. 가사 인식 모델(`qwen3-asr` 또는 `qwen3-asr-small`)이 곡을 한 번 듣고, 스템이 있으면 보컬만 듣습니다. JSON에는 `lines`(`text`, 초 단위 `start`와 `end`, `estimated`), `sung`(부를 줄의 수), `file`이 있으며 부르지 않은 줄은 빠집니다. `-o`가 없으면 LRC 텍스트를 출력합니다.
+
 <a id="change-or-clone-a-voice"></a>
 
 ## 목소리 바꾸기 또는 복제

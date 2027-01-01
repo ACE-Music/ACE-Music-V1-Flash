@@ -619,9 +619,6 @@ fn run_task(
         // passages voice activity detection finds, and other instruments' parts.
         "midi" => task["vocal"] = json!(vocal(&record, track)),
         "asr" => {
-            if track == "mix" {
-                bail!("Choose the vocal track: lyrics are read from the separated voice");
-            }
             if let Some(language) = data["language"].as_str() {
                 if language.is_empty()
                     || language.len() > 32
@@ -891,16 +888,57 @@ fn heard_lyrics(directory: &Path, track: &str) -> Option<String> {
     (!lines.is_empty()).then_some(lines)
 }
 
-/// The separated vocal of a song as a track the executor can read, and its transcribed words.
-pub(super) fn voice(id: &str, directory: &Path) -> Result<(Value, Value)> {
-    let record = read_state(directory);
-    let name = record["stems"]
+fn separated_voice(record: &Value) -> Option<&str> {
+    record["stems"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|stem| !stem["derived"].is_object())
         .filter_map(|stem| stem["name"].as_str())
-        .find(|name| vocal(&record, name))
+        .find(|name| vocal(record, name))
+}
+
+/// The track a song's words are read from: its separated voice, else the song itself.
+fn sung_track(record: &Value) -> &str {
+    separated_voice(record)
+        .filter(|_| record["status"] == "complete")
+        .unwrap_or("mix")
+}
+
+/// The words heard in a song (`heard`) and in which `track`, the `source` they would be read
+/// from now, and the `job` that reads them.
+pub(super) fn words(app: &App, id: &str) -> Value {
+    let directory = app.root.join(id);
+    let mut state = state(app, id, &directory);
+    let source = sung_track(&state).to_owned();
+    let found = [source.as_str(), "mix"]
+        .into_iter()
+        .find_map(|track| Some((track, lyrics(&directory, track).ok()?)));
+    let (track, heard) = found.map_or((Value::Null, Value::Null), |(track, heard)| {
+        (json!(track), heard)
+    });
+    let job = Some(state["job"].take())
+        .filter(|job| job["kind"] == "asr" && job["track"] == source.as_str());
+    json!({"heard": heard, "track": track, "source": source, "job": job})
+}
+
+/// Read a song's words, with the usual recognizer unless `data` names another.
+pub(super) fn listen(app: &Arc<App>, id: &str, data: &Value) -> Result<Value> {
+    let directory = app.root.join(id);
+    let mut data = data.clone();
+    if data["model"].is_null()
+        && let Some(model) = super::audiocpp::usual(&models_root(app)?, "asr")
+    {
+        data = json!({"model": model, "language": data["language"]});
+    }
+    let record = read_state(&directory);
+    run_task(app, id, &directory, "asr", sung_track(&record), &data)
+}
+
+/// The separated vocal of a song as a track the executor can read, and its transcribed words.
+pub(super) fn voice(id: &str, directory: &Path) -> Result<(Value, Value)> {
+    let record = read_state(directory);
+    let name = separated_voice(&record)
         .context("Separate this song first: its vocal track is the voice")?;
     let heard = lyrics(directory, name).unwrap_or(Value::Null);
     Ok((source(id, &record, name)?, heard))
@@ -1166,14 +1204,13 @@ pub(super) fn route(
         ("GET", file) if file.ends_with("/lyrics") => {
             Reply::json(lyrics(&directory, file.trim_end_matches("/lyrics"))?)
         }
-        ("POST", file) if file.ends_with("/lyrics") => Reply::json(run_task(
-            app,
-            id,
-            &directory,
-            "asr",
-            file.trim_end_matches("/lyrics"),
-            data,
-        )?),
+        ("POST", file) if file.ends_with("/lyrics") => {
+            let name = file.trim_end_matches("/lyrics");
+            if name == "mix" {
+                bail!("Choose the vocal track: lyrics are read from the separated voice");
+            }
+            Reply::json(run_task(app, id, &directory, "asr", name, data)?)
+        }
         ("POST", file) if file.ends_with("/convert") => Reply::json(run_task(
             app,
             id,
