@@ -197,13 +197,13 @@ fn append(path: &Path, lines: &[u8]) -> Result<()> {
         .create(true)
         .open(path)?;
     let length = file.metadata()?.len();
-    let mut last = [b'\n'];
+    let mut last = *b"\n";
     if length > 0 {
         file.seek(SeekFrom::End(-1))?;
         file.read_exact(&mut last)?;
     }
     // After a line that was cut off, a new one begins.
-    let written = if last == [b'\n'] {
+    let written = if last == *b"\n" {
         file.write_all(lines)
     } else {
         file.write_all(&[b"\n", lines].concat())
