@@ -2,10 +2,8 @@
 // removed here alone. The ACE Music API, which makes songs, stands apart from those that make
 // video. Somebody who asked for a song or a clip without a key is led here, and back.
 import {confirmed} from "/ask.js";
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-
-const $ = (id) => document.getElementById(id);
-const make = (tag, set = {}, ...inside) => { const one = Object.assign(document.createElement(tag), set); one.append(...inside); return one; };
 
 export class Providers {
   /** `ask(path, body)` asks the service, `close()` closes Settings. `changed()` is told when a key
@@ -55,18 +53,18 @@ export class Providers {
   }
 
   row(one, several) {
-    const open = this.editing === one.id, name = make("bdi", {textContent: one.name});
-    const title = make("span", {}, name);
-    if (one.recommended) title.append(make("em", {textContent: t("pictures.recommended")}));
-    const about = make("span", {}, title, make("small", {textContent: one.models.join({zh: "、", ja: "、", ar: "، "}[language] || ", ")}));
+    const open = this.editing === one.id, name = el("bdi", {textContent: one.name});
+    const title = el("span", {}, name);
+    if (one.recommended) title.append(el("em", {textContent: t("pictures.recommended")}));
+    const about = el("span", {}, title, el("small", {textContent: one.models.join({zh: "、", ja: "、", ar: "، "}[language] || ", ")}));
     const state = this.note[one.id] || (one.key ? one.saved ? t("providers.on") : t("providers.env", {env: one.env}) : "");
-    if (state) about.append(make("small", {className: this.note[one.id] ? "error" : "on", role: "status", textContent: state}));
-    const tools = make("span", {className: "provider-tools"});
-    if (several && one.preferred) tools.append(make("small", {textContent: t("providers.first")}));
+    if (state) about.append(el("small", {className: this.note[one.id] ? "error" : "on", role: "status", textContent: state}));
+    const tools = el("span", {className: "provider-tools"});
+    if (several && one.preferred) tools.append(el("small", {textContent: t("providers.first")}));
     else if (several && one.key) tools.append(this.button("providers.prefer", one, () => this.change(one, {prefer: true})));
     tools.append(this.button(one.key ? "providers.change" : "providers.enter", one, () => { this.editing = open ? "" : one.id; this.note = {}; this.open = null; this.show(); this.focus(one.id); }));
     tools.lastChild.setAttribute("aria-expanded", String(open));
-    const row = make("div", {className: "set-row"}, about, tools);
+    const row = el("div", {className: "set-row"}, about, tools);
     row.dataset.provider = one.id;
     if (!open) return [row];
     // A form that is there stays, with what was typed.
@@ -76,20 +74,20 @@ export class Providers {
   }
 
   button(key, one, onclick) {
-    const button = make("button", {type: "button", textContent: t(key), onclick});
+    const button = el("button", {type: "button", textContent: t(key), onclick});
     button.setAttribute("aria-label", `${button.textContent} ${one.name}`);
     return button;
   }
 
   form(one) {
-    const link = (href, key) => make("a", {href, target: "_blank", rel: "noreferrer", textContent: t(key)});
-    const save = make("button", {type: "submit", className: "primary", disabled: true, textContent: t("providers.save")});
-    const field = make("input", {type: "password", autocomplete: "off", spellcheck: false, maxLength: 500, dir: "ltr", placeholder: t("providers.key", {name: one.name}), oninput: () => { save.disabled = !field.value.trim(); }});
+    const link = (href, key) => el("a", {href, target: "_blank", rel: "noreferrer", textContent: t(key)});
+    const save = el("button", {type: "submit", className: "primary", disabled: true, textContent: t("providers.save")});
+    const field = el("input", {type: "password", autocomplete: "off", spellcheck: false, maxLength: 500, dir: "ltr", placeholder: t("providers.key", {name: one.name}), oninput: () => { save.disabled = !field.value.trim(); }});
     field.setAttribute("aria-label", field.placeholder);
-    const links = make("p", {className: "hint"}, link(one.keys, "providers.get"), link(one.prices, "providers.prices"));
+    const links = el("p", {className: "hint"}, link(one.keys, "providers.get"), link(one.prices, "providers.prices"));
     // A key from the environment is not this page's to remove.
-    if (one.saved) links.append(make("button", {type: "button", className: "quiet", textContent: t("providers.remove"), onclick: () => this.remove(one)}));
-    const form = make("form", {className: "provider-key", onsubmit: (event) => {
+    if (one.saved) links.append(el("button", {type: "button", className: "quiet", textContent: t("providers.remove"), onclick: () => this.remove(one)}));
+    const form = el("form", {className: "provider-key", onsubmit: (event) => {
       event.preventDefault();
       const key = field.value.trim();
       field.value = "";

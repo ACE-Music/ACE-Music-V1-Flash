@@ -1,9 +1,9 @@
 // The page of a clip's speed: one speed for all of it, or a curve that a person bends by its points.
+import {el, whileHeld} from "/dom.js";
 import {t} from "/i18n.js";
 import {CURVED, PACES, RATE, SPEEDS, clipOf, playedAt, pointsOf, sourceAt, speedAt} from "/project-edit.js";
 import {PITCHED} from "/project-sound.js";
 
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter((child) => child !== null && child !== undefined)); return node; };
 const W = 264, H = 132, IN = 12, LEFT = 32;
 const yOf = (speed) => H / 2 - Math.log10(speed) * (H / 2 - IN), speedOf = (y) => Math.max(CURVED[0], Math.min(CURVED[1], 10 ** ((H / 2 - y) / (H / 2 - IN))));
 const xOf = (x) => LEFT + x * (W - LEFT - IN), partOf = (x) => Math.max(0, Math.min(1, (x - LEFT) / (W - LEFT - IN)));
@@ -78,13 +78,12 @@ function bend(panel, clip, now) {
     event.preventDefault(); svg.setPointerCapture(event.pointerId);
     const {left, width, top, height} = svg.getBoundingClientRect(), points = pointsOf(now().curve.points);
     editor.pause?.();
-    svg.onpointermove = (move) => {
+    whileHeld(event, (move) => {
       const inner = i > 0 && i < points.length - 1, x = partOf((move.clientX - left) / width * W), speed = speedOf((move.clientY - top) / height * H), snapped = Math.abs(yOf(speed) - yOf(1)) < 3 ? 1 : Number(speed.toFixed(2));
       put(points.with(i, [inner ? Math.max(points[i - 1][0] + 0.02, Math.min(points[i + 1][0] - 0.02, x)) : points[i][0], snapped]));
       said.textContent = `${snapped.toFixed(1)}x`;
       const one = now(); editor.seek(one.start + playedAt(one, one.curve.points[i][0] * one.length * one.speed));
-    };
-    svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = svg.onpointerup = svg.onpointercancel = null; said.textContent = ""; panel.facts(); };
+    }, () => { said.textContent = ""; panel.facts(); });
   };
   mark.onclick = () => {
     const x = place(), there = near(), points = pointsOf(now().curve.points);

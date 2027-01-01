@@ -2,6 +2,7 @@
 // what a change means, project-sound.js and project-picture.js play and draw it, project-lanes.js is
 // its timeline, project-save.js keeps it. This file joins them and has the panels around them.
 import {confirmed} from "/ask.js";
+import {el, whileHeld} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 import {compound, compoundAt, depthOf, dissolve, everyClip, holds, inside, isCompound, placeIn, putInside, viewOf} from "/project-compound.js";
 import {DEEPEST, History, LOOKS, RATE, SHORTEST, SIZES, SOURCES, addTrack, bringsSound, clipOf, closeGap, cutsOf, edges, endOf, freeze, grouped, hasBeats, insert, isPacked, joinAll, lengthOf, mainOf, marksOf, maskAt, nearestCut, newId, moveTrack, newProject, onTrack, pack, paste, place, playedAt, putSound, remove, removeTrack, setAt, setBeats, setClips, setCurve, setGroup, setJoin, setMarks, setSpeed, setTrack, sourceAt, split, swap, takeSound, tidy, together, toggleBeat, toggleKey, toggleMark, trackOf, valueAt} from "/project-edit.js";
@@ -18,6 +19,7 @@ import {HEIGHTS, Lanes, clock, tall} from "/project-lanes.js";
 import {JOIN_LENGTH} from "/project-joins.js";
 import {commandOf, keysOf} from "/project-keys.js";
 import {Keeper, createProject, deleteProject, listProjects} from "/project-save.js";
+import {ask, sendFile, sendPieces} from "/request.js";
 import {trackLabel as stemName} from "/studio.js";
 import {heardAs, filmProject, splitStems, videosOf} from "/project-convert.js";
 import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
@@ -34,19 +36,12 @@ import {Panel, icon} from "/project-panel.js";
 import {Mixer} from "/project-mixer.js";
 import {Studio} from "/project-studio.js";
 
-const PIECE = 8 << 20;
 const VIEWS = [0.25, 0.5, 1, 2];
 const TOOLS = ["files", "songs", "text", "effects", "joins", "filters", "themes", "make"];
 /** What a person switches on or off beside the tracks; it stays as it was left. */
 const SWITCHES = {magnet: true, snap: true, linked: true, axis: true}, KEPT = "acemusic-project-switches";
 // The sizes of the areas that a person can drag: their least, their most, and as they are at first.
 const AREAS = {shelf: [260, 560, 340], facts: [230, 460, 284], deck: [180, 900, 0]}, PLACES = "acemusic-project-areas";
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
-const get = async (path, body) => {
-  const response = await fetch(path, body === undefined ? {} : {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json"}}).catch(() => { throw new Error(t("error.service_gone")); });
-  if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText));
-  return response.json();
-};
 
 export class Editor {
   areas = null;
@@ -142,28 +137,28 @@ export class Editor {
 
   /** A line between two areas that can be dragged, or moved with the arrow keys; two clicks set it back. */
   grip(name) {
-    const [least, most, usual] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
+    const [least, most] = AREAS[name], upright = name !== "deck", node = el("div", {className: "project-grip", tabIndex: 0, title: t("project.area")});
     node.dataset.of = name; node.setAttribute("role", "separator"); node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal"); node.setAttribute("aria-label", t("project.area"));
     const size = () => upright ? this[name].offsetWidth : this.time.parentNode.offsetHeight - (this.lower ? parseFloat(this.root.style.getPropertyValue("--lower")) || 0 : 0);
     const set = (value) => { this.areas = {...this.areas, [name]: Math.round(Math.max(least, Math.min(most, upright ? innerWidth * 0.4 : innerHeight * 0.75, value)))}; this.arrange(); };
-    const keep = () => { try { localStorage.setItem(PLACES, JSON.stringify(this.areas)); } catch { /* for as long as the page is open */ } };
     const way = () => upright ? (name === "shelf" ? 1 : -1) * (getComputedStyle(this.root).direction === "rtl" ? -1 : 1) : -1;
     node.onpointerdown = (event) => {
       if (event.button) return;
       const was = size(), from = upright ? event.clientX : event.clientY, sign = way();
       node.setPointerCapture(event.pointerId); event.preventDefault();
-      node.onpointermove = (next) => set(was + ((upright ? next.clientX : next.clientY) - from) * sign);
-      node.onpointerup = node.onpointercancel = () => { node.onpointermove = node.onpointerup = node.onpointercancel = null; keep(); };
+      whileHeld(event, (next) => set(was + ((upright ? next.clientX : next.clientY) - from) * sign), () => this.keepAreas());
     };
-    node.ondblclick = () => { const {[name]: gone, ...rest} = this.areas; this.areas = rest; this.arrange(); keep(); };
+    node.ondblclick = () => { const {[name]: gone, ...rest} = this.areas; this.areas = rest; this.arrange(); this.keepAreas(); };
     node.onkeydown = (event) => {
       const step = {ArrowLeft: upright ? -1 : 0, ArrowRight: upright ? 1 : 0, ArrowUp: upright ? 0 : -1, ArrowDown: upright ? 0 : 1}[event.key];
       if (!step) return;
       event.preventDefault(); event.stopPropagation();
-      set(size() + step * 24 * way()); keep();
+      set(size() + step * 24 * way()); this.keepAreas();
     };
     return node;
   }
+
+  keepAreas() { try { localStorage.setItem(PLACES, JSON.stringify(this.areas)); } catch { /* for as long as the page is open */ } }
 
   /** The upper edge of what is under the tracks can be dragged. */
   lowerGrip() {
@@ -171,8 +166,7 @@ export class Editor {
     node.onpointerdown = (event) => {
       const from = event.clientY, was = this.areas.lower || 320;
       node.setPointerCapture(event.pointerId); event.preventDefault();
-      node.onpointermove = (next) => { this.areas = {...this.areas, lower: Math.round(Math.max(200, Math.min(innerHeight * 0.7, was + from - next.clientY)))}; this.arrange(); };
-      node.onpointerup = node.onpointercancel = () => { node.onpointermove = node.onpointerup = node.onpointercancel = null; try { localStorage.setItem(PLACES, JSON.stringify(this.areas)); } catch { /* for as long as the page is open */ } };
+      whileHeld(event, (next) => { this.areas = {...this.areas, lower: Math.round(Math.max(200, Math.min(innerHeight * 0.7, was + from - next.clientY)))}; this.arrange(); }, () => this.keepAreas());
     };
     return node;
   }
@@ -711,18 +705,17 @@ export class Editor {
       // What is cut off at one end now was at the other end then.
       const {source, from, length} = was; put(source, Math.max(0, Math.round(from + length - clip.from - clip.length * (clip.speed || 1)))); return;
     }
-    const abort = this.making = new AbortController(), name = this.mediaName("mp4"), address = `/api/projects/${this.id}/media?file=${name}`, post = this.poster(address);
+    const abort = this.making = new AbortController(), name = this.mediaName("mp4"), address = `/api/projects/${this.id}/media?file=${name}`;
     this.bar();
     try {
       const {writeReversed} = await import("/project-reverse.js"), length = Math.min(Math.round(clip.length * (clip.speed || 1)), clip.source.length - clip.from);
-      const bytes = await writeReversed({clip, files: this.files, sounds: this.sounds, fps: this.project.fps, signal: abort.signal, send: (at, part) => post(`at=${at}`, part), progress: (share) => this.say(`${t("project.reverse")} ${Math.round(share * 100)}%`, true)});
-      await post(`finish=${bytes}`);
+      await sendFile(address, (send) => writeReversed({clip, files: this.files, sounds: this.sounds, fps: this.project.fps, signal: abort.signal, send, progress: (share) => this.say(`${t("project.reverse")} ${Math.round(share * 100)}%`, true)}));
       this.say("");
       const now = clipOf(this.project, id);
       if (now?.source.url !== clip.source.url || now.from !== clip.from || now.length !== clip.length) throw new Error(t("project.reverse.changed"));
       this.making = null;
       put({...clip.source, url: address, length, forward: {source: clip.source, from: clip.from, length}}, 0);
-    } catch (error) { post("cancel=1").catch(() => {}); this.fail(error); } finally { this.making = null; this.bar(); }
+    } catch (error) { this.fail(error); } finally { this.making = null; this.bar(); }
   }
   /** Take a video apart where one shot ends and the next one begins. */
   async scenes(id) {
@@ -903,7 +896,7 @@ export class Editor {
 
   /** Put a song's stems, each on a track of its own, in the place of its clip; `mix` as in `splitStems`. */
   async stems(clip, mix) {
-    const state = await get(`/api/sessions/${clip.source.id}/stems`);
+    const state = await ask(`/api/sessions/${clip.source.id}/stems`);
     if (!state.stems?.length) { this.say(t("project.stems.none")); return; }
     this.selected = new Set();
     let next = splitStems(withoutStems(this.project, clip), clip, stamped(state), {name: stemName, mix, keep: true});
@@ -922,8 +915,8 @@ export class Editor {
 
   /** Put the words of a song on a text track, each line at its time. */
   async lyrics(clip, found = null) {
-    const state = found ? {} : await get(`/api/sessions/${clip.source.id}/stems`), names = (state.stems || []).map(({name}) => name).filter((name) => name.startsWith("vocals"));
-    for (const name of names) { found = await get(`/api/sessions/${clip.source.id}/stems/${name}/lyrics`).catch(() => null); if (found?.lines?.length) break; }
+    const state = found ? {} : await ask(`/api/sessions/${clip.source.id}/stems`), names = (state.stems || []).map(({name}) => name).filter((name) => name.startsWith("vocals"));
+    for (const name of names) { found = await ask(`/api/sessions/${clip.source.id}/stems/${name}/lyrics`).catch(() => null); if (found?.lines?.length) break; }
     if (!found?.lines?.length) { this.say(t("project.lyrics.none")); return; }
     const made = addTrack(this.project, "text", {name: t("project.lyrics")});
     let next = made.project;
@@ -935,15 +928,11 @@ export class Editor {
   addFiles(files, where = null) { return this.pool.bring(files, where || (matchMedia("(max-width:820px)").matches ? {} : null)); }
 
   mediaName(ending) { return `${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}.${ending}`; }
-  poster(address) { return async (query, body) => { const response = await fetch(`${address}&${query}`, {method: "POST", body}); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText); }; }
   /** Send a file to the project. Gives its address. */
   async upload(file, ending, tell = (percent) => this.say(t("project.file.adding", {name: file.name, percent}), true)) {
-    const address = `/api/projects/${this.id}/media?file=${this.mediaName(ending)}`, post = this.poster(address);
-    try {
-      for (let at = 0; at < file.size; at += PIECE) { tell(Math.round(at / file.size * 100)); await post(`at=${at}`, file.slice(at, at + PIECE)); }
-      await post(`finish=${file.size}`);
-      return address;
-    } catch (error) { post("cancel=1").catch(() => {}); throw error; }
+    const address = `/api/projects/${this.id}/media?file=${this.mediaName(ending)}`;
+    await sendPieces(address, file, {tell: (share) => tell(Math.round(share * 100))});
+    return address;
   }
 
   /** Put files on the timeline, pictures after pictures and sounds after sounds; a video plays its own sound. */
@@ -1115,17 +1104,13 @@ export class Editor {
 
   /** Follow the pointer: `made` gives the project for where it is, and the last one is kept. */
   pull(event, made) {
-    const before = this.project, {pointerId} = event;
+    const before = this.project;
     let next = null;
-    const on = (last) => { if (last.pointerId !== pointerId) return; const one = made(last); if (one) { this.project = next = one; this.paint(); this.panel.moved(); } };
-    const off = (last) => {
-      if (last.pointerId !== pointerId) return;
-      removeEventListener("pointermove", on); removeEventListener("pointerup", off); removeEventListener("pointercancel", off);
+    whileHeld(event, (last) => { const one = made(last); if (one) { this.project = next = one; this.paint(); this.panel.moved(); } }, (last) => {
       this.project = before;
       for (const line of this.lines) line.hidden = true;
       if (next && last.type === "pointerup") this.commit(next, t("project.note.look")); else this.redraw();
-    };
-    addEventListener("pointermove", on); addEventListener("pointerup", off); addEventListener("pointercancel", off);
+    });
   }
 
   /** What of the picture is under the pointer. */
@@ -1195,7 +1180,6 @@ export class Editor {
 
   askExport() { (this.exporter ||= new Export(this)).open(); }
 
-  give(url, name) { const link = el("a", {href: url, download: name}); document.body.append(link); link.click(); link.remove(); if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000); }
 }
 
 /** The stems of a song, with an address that changes when they are separated again. */
@@ -1213,7 +1197,7 @@ async function songSource({id, title, seconds, song}) {
   let length = Math.round((seconds || 0) * RATE);
   if (!length) {
     for (let cursor = 0;;) {
-      const {events} = await get(`/api/sessions/${id}/events?since=${cursor}`);
+      const {events} = await ask(`/api/sessions/${id}/events?since=${cursor}`);
       for (const {samples} of events) length = Math.max(length, samples || 0);
       if (events.length < 256) break;
       cursor = events.at(-1).seq;
@@ -1232,7 +1216,7 @@ export async function startProject(song, apart = false) {
   if (song) {
     const source = await songSource(song), put = place(project, source);
     project = {...put.project, name: source.name};
-    const state = apart && await get(`/api/sessions/${song.id}/stems`);
+    const state = apart && await ask(`/api/sessions/${song.id}/stems`);
     if (state?.stems?.length) project = splitStems(project, put.clip, stamped(state), {name: stemName, keep: true});
   }
   return createProject(project, undefined, apart && song ? song.id : undefined);
@@ -1247,13 +1231,13 @@ export async function startProject(song, apart = false) {
 export async function startFilm(song, choice) {
   const fresh = choice && !choice.suggested, kept = !fresh && (await listProjects()).find(({film}) => film === song.id);
   if (kept) return kept.id;
-  const source = await songSource(song), saved = !fresh && (await get(`/api/sessions/${song.id}/video/edit`)).edit;
+  const source = await songSource(song), saved = !fresh && (await ask(`/api/sessions/${song.id}/video/edit`)).edit;
   let edit = saved ? readEdit(saved, source.length / RATE) : null;
   if (!edit) {
     const [{highlight, readSong}, {clipsOf}] = await Promise.all([import("/visuals-song.js"), import("/visuals-pictures.js")]);
     const {measured} = await readSong(song, 4096), ratio = choice?.ratio || "16:9", length = Number(choice?.length) || 0;
     const range = length ? highlight(measured, length) : {from: 0, to: source.length / RATE};
-    const videos = choice?.clips ? clipsOf((await get(`/api/sessions/${song.id}/pictures`)).pictures, ratio) : [];
+    const videos = choice?.clips ? clipsOf((await ask(`/api/sessions/${song.id}/pictures`)).pictures, ratio) : [];
     edit = {range, ratio, clips: videos.length ? planMedia(measured, videos, range) : planClips(measured, choice?.picks?.length ? choice.picks : await suggested(song.options?.seed), range)};
   }
   const files = new Files(() => {}), known = new Map();

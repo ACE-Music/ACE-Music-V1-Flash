@@ -1,12 +1,11 @@
 // LoRAs found on Hugging Face, in the window that loads one: what is listed, when somebody is
 // asked, and that a download ends in the form with its trigger word.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { plain, read } = require('./modules.cjs');
 
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const MINE = { repository: 'maker/warm-lora', file: 'best/adapter_model.safetensors', model: 'flash', slot: 'dit_lora', trigger: 'wrm', path: '/models/lora/maker/warm-lora/best/adapter_model.safetensors' };
 const FOUND = { loras: [{ repository: 'a/rock-lora', downloads: 1200 }, { repository: 'b/jazz-lora', downloads: 7 }] };
 const FILES = { repository: 'a/rock-lora', trigger: 'rck', files: [{ file: 'rock.safetensors', bytes: 9e6 }, { file: 'old/rock.safetensors', bytes: 8e6 }] };
@@ -18,9 +17,9 @@ function page(replies = {}) {
   const element = () => ({ children: [], classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; } },
     append(...list) { this.children.push(...list); }, replaceChildren(...list) { this.children = list; } });
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, { value: '', ...element() }); return nodes.get(id); };
-  const ctx = vm.createContext({ document: { getElementById: $, createElement: element }, setTimeout: (next) => setImmediate(next), Intl, language: 'en',
+  const ctx = vm.createContext({ URLSearchParams, document: { getElementById: $, createElement: element }, setTimeout: (next) => setImmediate(next), Intl, language: 'en',
     size: (bytes) => `${bytes / 1e6} MB`, t: (key, values) => key + (values ? ` ${Object.values(values).join(' ')}` : ''), serverText: (text) => `said: ${text}` });
-  vm.runInContext(`{${read('steady.js')}\n${read('lora-search.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {LoraSearch, repositoryOf, loraName});}`, ctx);
+  vm.runInContext(`{${plain('steady.js', 'dom.js', 'lora-search.js')}\nObject.assign(globalThis, {LoraSearch, repositoryOf, loraName});}`, ctx);
   const answers = { '/api/loras': [idle], '/api/loras/search': [FOUND], ...replies };
   const finder = new ctx.LoraSearch({ use: (one) => used.push(one), ask: async (url, body) => {
     asked.push(body ? [url, JSON.parse(JSON.stringify(body))] : url);
@@ -34,7 +33,7 @@ function page(replies = {}) {
 const refused = (message, status) => Object.assign(new Error(message), { status });
 
 test('every part of the page that the module uses is there once', () => {
-  const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
+  const html = read('index.html');
   for (const [, id] of read('lora-search.js').matchAll(/\$\("([^"]+)"\)/g)) assert.equal(html.split(`id="${id}"`).length, 2, id);
 });
 

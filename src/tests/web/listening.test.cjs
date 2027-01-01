@@ -5,7 +5,10 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const read = file => fs.readFileSync(path.resolve(__dirname, '../../web', file), 'utf8');
+const { plain, read } = require('./modules.cjs');
+
+// The volume control with everything of the page that it makes louder.
+const volume = plain('volume.js') + read('app.js').match(/^setupVolume\([\s\S]*?^}\);/m)[0];
 
 test('seeking and replaying a finished preview reuse the buffered audio', async () => {
   const source = read('app.js');
@@ -61,9 +64,7 @@ test('muting before playback preserves the last level for both players across re
       return fields.get(id);
     };
     const levels = {};
-    const source = read('app.js');
-    const volume = source.slice(source.indexOf('function setupVolume()'), source.indexOf('\nsetupVolume();'));
-    vm.runInNewContext(volume + '\nsetupVolume();', {
+    vm.runInNewContext(volume, {
       $: get,
       stored: key => saved.get(key),
       store: (key, value) => saved.set(key, value),
@@ -473,8 +474,6 @@ test('a device that rejects 48 kHz can still play the original take', () => {
 });
 
 test('the volume slider moves the original take while it plays', () => {
-  const source = read('app.js');
-  const volume = source.slice(source.indexOf('function setupVolume()'), source.indexOf('\nsetupVolume();'));
   const gain = { value: 1 };
   const player = {
     volume: 1,
@@ -489,7 +488,7 @@ test('the volume slider moves the original take while it plays', () => {
     });
     return fields.get(id);
   };
-  vm.runInNewContext(volume + '\nsetupVolume();', {
+  vm.runInNewContext(volume, {
     $: get,
     stored: () => null,
     store() {},

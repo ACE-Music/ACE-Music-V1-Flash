@@ -11,11 +11,8 @@ import {THEMES} from "/visuals-themes.js";
 /** Themes made of the song's own pictures. */
 const PICTURED = new Set(THEMES.filter(({group}) => group === "own").map(({id}) => id));
 
-const get = async (path) => {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
-  return response.json();
-};
+/** Loaded when a song is read: a page that only draws does without the texts of every language. */
+const get = async (path) => (await import("/request.js")).ask(path);
 
 export class Scene {
   /** `project()` gives the project as it is, `arrived` is called when something can be drawn that could not before. */
@@ -144,18 +141,15 @@ export class Scene {
 
 /** Write a project as an MP4 file at the service. Returns its size. */
 export async function writeFilm({id, project, sounds, short = 1080, fps = project.fps, rate, codec, from = 0, to, signal, progress = () => {}}) {
-  const [{Files, Screen}, {render}, {encoders, exportFilm}, {t}] = await Promise.all([import("/project-picture.js"), import("/project-sound.js"), import("/visuals-export.js"), import("/i18n.js")]);
+  const [{Files, Screen}, {render}, {encoders, exportFilm}, {t}, {sendFile}] = await Promise.all([import("/project-picture.js"), import("/project-sound.js"), import("/visuals-export.js"), import("/i18n.js"), import("/request.js")]);
   const scale = short / Math.min(project.width, project.height), even = (value) => Math.round(value * scale / 2) * 2;
   if (!await encoders({width: even(project.width), height: even(project.height), fps, rate, codec})) throw new Error(t("visuals.no_encoder"));
   const channels = await render(project, sounds, {from, to, signal, progress: (share) => progress("sound", share * 0.08)});
   const files = new Files(() => {}), scene = new Scene({project: () => project}), canvas = document.createElement("canvas"), screen = new Screen(canvas, {files, scene});
-  const post = async (query, body) => { const response = await fetch(`/api/projects/${id}/film?${query}`, {method: "POST", body}); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText); };
   try {
     screen.resize(project, even(project.width));
     await scene.read();
     const film = {canvas, width: screen.width, height: screen.height, gl: screen.gl, prepare: (seconds) => screen.drawExact(project, from + Math.round(seconds * RATE)), draw() {}, close() {}};
-    const made = await exportFilm({film, channels, fps, rate, codec, signal, send: (at, bytes) => post(`at=${at}`, bytes), progress: (share) => progress("picture", 0.08 + share * 0.92)});
-    await post(`finish=${made.bytes}`);
-    return made.bytes;
-  } catch (error) { post("cancel=1").catch(() => {}); throw error; } finally { screen.close(); files.close(); scene.close(); }
+    return await sendFile(`/api/projects/${id}/film`, async (send) => (await exportFilm({film, channels, fps, rate, codec, signal, send, progress: (share) => progress("picture", 0.08 + share * 0.92)})).bytes);
+  } finally { screen.close(); files.close(); scene.close(); }
 }

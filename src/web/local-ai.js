@@ -1,12 +1,11 @@
 // The language models: which there are, which one is used and the way to another. The service finds
 // and runs them (daemon/local_ai.rs). The assistant's conversations are in assistant.js, and what a
 // model writes for the song form is in song-words.js.
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-import {size} from "/pictures.js";
+import {size} from "/numbers.js";
 import {steady} from "/steady.js";
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((one) => one !== null && one !== undefined)); return node; };
 /** In the place of an address: the online models, which pi asks. */
 const ONLINE = "pi";
 /** What an online model is called, and the provider that runs it: "Name · Provider". */

@@ -1,12 +1,12 @@
 // The desktop client's small window: a pet or a mini player in place of the minimized main window.
 // The music page plays the song and says what the play bar shows (desktop-mini.js); the client
 // moves the window and changes its size (mini.rs), asked by opening an address below /__desktop/.
+import {$} from "/dom.js";
 import {t, applyStatic} from "/i18n.js";
-import {clock} from "/player.js";
 import {CHANNEL} from "/desktop-mini.js";
+import {clock} from "/numbers.js";
 import {PET_IDS, MOMENTS, drawPet, petCard, petName, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
 
-const $ = (id) => document.getElementById(id);
 const body = document.body, figure = $("figure"), root = document.documentElement;
 const PET_WIDTH = 250, CARD_HEIGHT = 300;    // a narrower window holds the pet, a higher one its card
 const SLEEPY = 3 * 60 * 1000;  // nothing plays, nothing is made, nobody comes near

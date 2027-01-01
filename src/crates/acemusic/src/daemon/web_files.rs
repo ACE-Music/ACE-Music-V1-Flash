@@ -1,11 +1,20 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 125] = [
+const STATIC_PATHS: [&str; 134] = [
     "/",
     "/app.js",
     "/ask.js",
     "/steady.js",
+    "/runtime-facts.js",
+    "/launch-settings.js",
+    "/lora-window.js",
+    "/selection.js",
+    "/input-files.js",
+    "/volume.js",
+    "/numbers.js",
+    "/request.js",
+    "/dom.js",
     "/stage-timeline.js",
     "/profile.js",
     "/i18n.js",
@@ -615,6 +624,42 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/steady.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/steady.js"),
+        ),
+        "/dom.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/dom.js"),
+        ),
+        "/request.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/request.js"),
+        ),
+        "/numbers.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/numbers.js"),
+        ),
+        "/volume.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/volume.js"),
+        ),
+        "/input-files.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/input-files.js"),
+        ),
+        "/selection.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/selection.js"),
+        ),
+        "/lora-window.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/lora-window.js"),
+        ),
+        "/launch-settings.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/launch-settings.js"),
+        ),
+        "/runtime-facts.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/runtime-facts.js"),
         ),
         "/prompts.js" => (
             "text/javascript; charset=utf-8",

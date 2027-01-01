@@ -1,11 +1,9 @@
 // The editor's projects: what a change does to the tracks and clips.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page, read: pageFile } = require('./modules.cjs');
 
-const file = path.resolve(__dirname, '../../web/project-edit.js');
-const model = import('data:text/javascript;base64,' + fs.readFileSync(file).toString('base64'));
+const load = page(), model = load('project-edit.js');
 const S = 48000;
 const song = (seconds = 100) => ({kind: 'song', id: 'a', length: seconds * S});
 const video = (seconds = 10) => ({kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: seconds * S});
@@ -257,15 +255,15 @@ test('another try takes the place of a clip and keeps its looks', async () => {
 });
 
 test('the editor finds the whole song even when the plan fills a page of events', async () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../web/project.js'), 'utf8');
+  const source = pageFile('project.js');
   const body = source.match(/async function songSource.*?^}/ms)[0];
   const plan = Array.from({length: 256}, (_, i) => ({event: 'plan', seq: i + 1}));
   const complete = {event: 'status', status: 'complete', seq: 257, samples: 2 * S};
-  const songSource = new Function('RATE', 'get', 't', 'song', `${body} return songSource(song);`);
+  const songSource = new Function('RATE', 'ask', 't', 'song', `${body} return songSource(song);`);
   const calls = [];
   function read(song, ...pages) {
-    const get = async (url) => { calls.push(url); return {events: pages.shift()}; };
-    return songSource(S, get, (key) => key, song);
+    const ask = async (url) => { calls.push(url); return {events: pages.shift()}; };
+    return songSource(S, ask, (key) => key, song);
   }
   assert.equal((await read({id: 'a'}, plan, [complete])).length, 2 * S);
   assert.deepEqual(calls, ['/api/sessions/a/events?since=0', '/api/sessions/a/events?since=256']);
@@ -280,14 +278,7 @@ test('the editor finds the whole song even when the plan fills a page of events'
 
 // ---- what the older pages made ----
 
-const convert = (() => {
-  const web = path.resolve(__dirname, '../../web'), cache = new Map();
-  const address = (name) => {
-    if (!cache.has(name)) cache.set(name, 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/(from\s+)"(\/[\w-]+\.js)"/g, (_, word, other) => `${word}${JSON.stringify(address(other.slice(1)))}`)).toString('base64'));
-    return cache.get(name);
-  };
-  return Promise.all([import(address('project-convert.js')), import(address('visuals-edit.js')), import(address('project-edit.js'))]);
-})();
+const convert = Promise.all([load('project-convert.js'), load('visuals-edit.js'), model]);
 
 test('a music video becomes a project with every cut where it was', async () => {
   const [{filmProject, videosOf}, {readEdit}, m] = await convert, url = '/api/sessions/a/video/media?file=x.mp4', picture = '/api/sessions/a/video/media?file=y.png';

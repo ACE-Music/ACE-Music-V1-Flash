@@ -6,19 +6,18 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const models = require('./models.cjs');
-
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8');
+const { plain, read } = require('./modules.cjs');
 
 function card(answers) {
   const boxes = {}, asked = [];
   const $ = (id) => (boxes[id] ??= { hidden: id === 'encoder-setup' });
   const context = vm.createContext({
+    URLSearchParams,
     document: { getElementById: $ }, setTimeout: (next) => setImmediate(next),
     size: (bytes) => `${bytes} B`, serverText: (text) => text,
     t: (key, values) => `${key}${values ? JSON.stringify(values) : ''}`,
   });
-  const source = read('encoder.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  vm.runInContext(`${source}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
+  vm.runInContext(`${plain('steady.js', 'dom.js', 'encoder.js')}\nthis.make = (ask) => new EncoderSetup({ask}); this.missing = missing;`, context);
   const setup = context.make(async (route, body) => {
     asked.push(body ? JSON.parse(JSON.stringify(body)) : 'state');
     const answer = answers.shift();
@@ -100,7 +99,7 @@ test('with a model on this computer the missing key is not the only way on', asy
   const source = slice('const madeHere=', 'async function chooseModel') + slice('async function showStart(', '$("generation-model").onclick');
   async function start(info, found) {
     const boxes = {}, $ = (id) => (boxes[id] ??= { dataset: {}, close() {} });
-    const context = vm.createContext({ ...models, $, found, lastInfo: info, DESKTOP_CLIENT: true, t: (key) => key, chooseModel: () => 'local',
+    const context = vm.createContext({ ...models, $, found, lastInfo: info, DESKTOP: true, t: (key) => key, chooseModel: () => 'local',
       openProviders: async () => 'closed',
       api: async () => ({ json: async () => found }),
       installedChoices: (all) => [...all.local, { model: 'acemusic-api' }] });

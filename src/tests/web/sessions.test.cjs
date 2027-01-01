@@ -6,6 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 const models = require('./models.cjs');
+const { plain } = require('./modules.cjs');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
 function section(start, end) {
@@ -51,7 +52,7 @@ function page(api) {
     resetRendered() {}, noteRendered() {}, syncSelectionUI() {},
   });
   // Use the actual handlers without running the page's model setup.
-  vm.runInContext([
+  vm.runInContext([plain('steady.js', 'request.js'),
     section('function changeState(', 'function metaText('),
     section('const SETTLED=', 'function openVersion('),
     section('async function control(', '$("form").addEventListener("submit"'),
@@ -408,7 +409,7 @@ test('song attribution follows saved options, including legacy Flash and uploade
     t: (key, values) => values ? 'Seed ' + values.seed : key,
   });
   vm.runInContext([
-    section('function generationModel(', 'const BACKEND_NAMES='),
+    section('function generationModel(', 'function showRunningModel('),
     section('function songSource(', '// Days the user folded away'),
   ].join('\n'), ctx);
   for (const [options, label] of [
@@ -567,8 +568,7 @@ test('Generate audio from a transcribed score makes a cover, not an ABC Retake',
 test('input export explains unsupported versions and resets on the next selection', () => {
   const buttons = { 'reuse-inputs': element(), 'export-inputs': element() };
   const ctx = vm.createContext({ ...models, $: id => buttons[id], t: key => key });
-  vm.runInContext(section('function planOnly(', 'function modelScore(') +
-    section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  vm.runInContext(plain('input-files.js') + section('function showInputExport(', 'function applyGenerationInputs('), ctx);
   const select = section('  $("reuse-inputs").disabled=!version;', '  if(planOnly(version)) $("reuse-inputs")');
   const button = buttons['export-inputs'];
   for (const options of [{ score: 'supplied' }, { upload: true }, { reference_id: 'ref' }, { model: 'other' }]) {
@@ -596,7 +596,7 @@ test('input export explains unsupported versions and resets on the next selectio
 
 test('portable generation inputs round-trip without local paths or automatic generation', () => {
   const ctx = vm.createContext({...models, t: key => key});
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  vm.runInContext(plain('input-files.js'), ctx);
   const source = {caption:'Folk',lyrics:'[Verse] Hello',abc:false,music:true,streaming:false,
     seed:123,duration:280,max_duration:600,bpm:96,sampler:'ab3',steps:15,redo:16,
     concurrency:3,score_batch:4,cfg_scale:1,keyscale:'Eb major',timesignature:'4',
@@ -621,7 +621,7 @@ test('portable generation inputs round-trip without local paths or automatic gen
 
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
   const ctx = vm.createContext({...models, t: key => key});
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs('), ctx);
+  vm.runInContext(plain('input-files.js'), ctx);
   const lora = {name:'Folk', sha256:'ab'.repeat(32), scale:0.75};
   const options = {caption:'Folk', lyrics:'', abc:false, music:true, streaming:true, seed:9,
     plan_caption:'Soft guitar', language:'zh', plan_caption_prompt:true,
@@ -668,7 +668,7 @@ test('a file dropped on the page is imported like one chosen with the button', a
     applyGenerationInputs: options => applied.push(options.caption),
     reference: { id: 'song' }, samplingDefaults: null, lastInfo: null,
   });
-  vm.runInContext(section('const INPUT_FILE_FORMAT=', 'function applyGenerationInputs(') +
+  vm.runInContext(plain('input-files.js') +
     section('async function importGenerationInputs(', 'function changeState('), ctx);
   const inputs = caption => ({ size: 200, text: async () => JSON.stringify({
     format: 'acemusic-generation-inputs', version: 1, runtime: { model: 'flash' },
@@ -850,8 +850,7 @@ test('a dropped score is covered, and inputs JSON is left to the page importer',
 
 test('a saved preview can be reused without changing the original session', () => {
   const ctx = vm.createContext({});
-  vm.runInContext(section('function planOnly(', 'function modelScore(') +
-    section('function versionInputs(', 'function saveGenerationInputs('), ctx);
+  vm.runInContext(plain('input-files.js'), ctx);
   const session = {options:{caption:'Brief', abc:false, music:false, seed:7},
     plan:{caption:'Strings', language:'en, ko', bpm:100, duration:30, keyscale:'F major', timesignature:'3'}};
   const next = ctx.versionInputs(session);
@@ -913,7 +912,7 @@ test('only desktop audio links carry a Save As suggestion', () => {
     const link = new URL('http://localhost/api/sessions/id/flac');
     vm.runInNewContext(section('$("download").addEventListener("click"', "// The header's own star"), {
       $: () => ({ addEventListener: (_, fn) => { click = fn; } }),
-      nudge() {}, DESKTOP_CLIENT: desktop, URLSearchParams,
+      nudge() {}, DESKTOP: desktop, URLSearchParams,
       active: { song: { title: '音楽 #1 & 2' } },
     });
     click({ currentTarget: link });
@@ -928,14 +927,12 @@ test('desktop inputs travel in the fragment and browsers keep blob downloads', (
   for (const desktop of [true, false]) {
     let navigation, clicked;
     const ctx = vm.createContext({
-      generationInputFile: () => data, DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      DESKTOP: desktop, Blob, URLSearchParams,
       location: { search: '?client=desktop&save_inputs=1', assign: url => { navigation = url; } },
-      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
-      document: { body: { append() {} }, createElement: () => ({
-        click() { clicked = this.href; }, remove() {},
-      }) },
+      URL: { createObjectURL: () => 'blob:local' }, t: key => key, give: url => { clicked = url; },
     });
-    vm.runInContext(section('function saveGenerationInputs(', '$("export-inputs").onclick'), ctx);
+    vm.runInContext(plain('input-files.js'), ctx);
+    ctx.generationInputFile = () => data;
     ctx.saveGenerationInputs({}, title);
     if (desktop) {
       assert.equal(clicked, undefined);
@@ -958,14 +955,11 @@ test('desktop scores travel in the fragment and browsers keep blob downloads', (
   for (const desktop of [true, false]) {
     let navigation, clicked, name;
     const ctx = vm.createContext({
-      DESKTOP_CLIENT: desktop, Blob, URLSearchParams,
+      DESKTOP: desktop, Blob, URLSearchParams,
       location: { search: '?client=desktop&save_score=1', assign: url => { navigation = url; } },
-      URL: { createObjectURL: () => 'blob:local' }, setTimeout() {}, t: key => key,
-      document: { body: { append() {} }, createElement: () => ({
-        click() { clicked = this.href; name = this.download; }, remove() {},
-      }) },
+      URL: { createObjectURL: () => 'blob:local' }, t: key => key, give: (...file) => { [clicked, name] = file; },
     });
-    vm.runInContext(section('function saveText(', 'const scoreTitle='), ctx);
+    vm.runInContext(plain('input-files.js'), ctx);
     ctx.saveText(abc, 'Song/#1 + 中文', 'abc', 'text/vnd.abc');
     if (desktop) {
       assert.equal(clicked, undefined);

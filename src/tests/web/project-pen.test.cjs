@@ -1,14 +1,9 @@
 // The pen: a mask of any shape, point by point.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const effects = url(read('project-effects.js').replace('"/project-color.js"', JSON.stringify(url(read('project-color.js')))));
-const shapes = import(effects), pen = import(url(read('project-pen.js').replace('"/project-edit.js"', JSON.stringify(url(read('project-edit.js')))).replace('"/project-effects.js"', JSON.stringify(effects)).replace('"/i18n.js"', JSON.stringify(url('export const t = (name) => name;')))));
+const load = page({'/i18n.js': WORDS}), shapes = load('project-effects.js'), pen = load('project-pen.js');
 const drop = [[0, -0.4], [0.4, 0.1, 0, -0.2, 0, 0.2], [-0.4, 0.1, 0, 0.2, 0, -0.2]];
 
 test('a point put on the line leaves the shape as it is', async () => {

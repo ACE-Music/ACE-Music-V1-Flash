@@ -5,17 +5,16 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { Node, parse } = require('./markup.cjs');
+const { page } = require('./modules.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const words = 'export const t=(k,v)=>v?k+JSON.stringify(v):k,serverText=(x)=>x,language="en";';
-const asks = 'export const confirmed=async(question)=>confirm(question);';
-const load = (file) => import('data:text/javascript;base64,' + Buffer.from(read(file)
-  .replace('"/ask.js"', JSON.stringify('data:text/javascript,' + encodeURIComponent(asks)))
-  .replace('"/steady.js"', JSON.stringify('data:text/javascript,' + encodeURIComponent(read('src/web/steady.js'))))
-  .replace(/from "\/i18n\.js"/, `from ${JSON.stringify('data:text/javascript,' + encodeURIComponent(words))}`)
-  .replace(/from "\/pictures\.js"/, 'from "data:text/javascript,export const size=(n)=>n+%27 B%27;"')).toString('base64'));
-const module_ = load('src/web/language-providers.js'), assistant = load('src/web/local-ai.js'), videos = load('src/web/providers.js');
+const load = page({
+  '/i18n.js': 'export const t=(k,v)=>v?k+JSON.stringify(v):k,serverText=(x)=>x,language="en";',
+  '/ask.js': 'export const confirmed=async(question)=>confirm(question);',
+  '/numbers.js': 'export const size=(n)=>n+" B";',
+});
+const module_ = load('language-providers.js'), assistant = load('local-ai.js'), videos = load('providers.js');
 
 // What this page uses of the DOM beyond the nodes of markup.cjs.
 let active = null, scrolled = 0;

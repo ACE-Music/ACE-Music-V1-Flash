@@ -1,17 +1,16 @@
 // Edit a score on the piano roll without a canvas or a sound device.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { WEB, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-globalThis.ABCJS = require(path.join(web, 'vendor/abcjs-basic-min.js'));
+const load = page();
+globalThis.ABCJS = require(path.join(WEB, 'vendor/abcjs-basic-min.js'));
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.devicePixelRatio = 1;
 
 async function open(source) {
-  const script = fs.readFileSync(path.join(web, 'score.js'));
-  const { Score } = await import('data:text/javascript;base64,' + script.toString('base64'));
+  const { Score } = await load('score.js');
   const handlers = {};
   const canvas = {
     clientWidth: 0, clientHeight: 0,

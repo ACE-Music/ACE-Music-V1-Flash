@@ -1,14 +1,9 @@
 // Captions as files and as a list: what is read, what is written, and how lines are parted and joined.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js'));
-const lines = import(url(read('project-lines.js').replace('"/project-edit.js"', JSON.stringify(edit)).replace('"/i18n.js"', JSON.stringify(url('export const t = (key) => key;'))).replace('"/project-lanes.js"', JSON.stringify(url('export const clock = 0;')))));
+const lines = page({'/i18n.js': WORDS})('project-lines.js');
 const S = 48000;
 
 test('caption files of four kinds give the same lines', async () => {

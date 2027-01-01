@@ -1,13 +1,12 @@
 // The words of a new song: read while they are written, offered as tags, and sent by the simple form.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const models = require('./models.cjs');
+const { plain, read } = require('./modules.cjs');
 
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const words = read('spin-words.js') + read('spin-mix.js');
+const words = plain('spin-words.js', 'spin-mix.js');
 
 function context() {
   const nodes = new Map();
@@ -15,10 +14,10 @@ function context() {
     if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', dataset: {}, classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; } }, reportValidity() { this.reported = true; } });
     return nodes.get(id);
   };
-  const ctx = vm.createContext({ t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
+  const ctx = vm.createContext({ URLSearchParams, t: (key) => key, language: 'en', serverText: (text) => text, document: { getElementById: $ }, setTimeout: (done) => done() });
   // Spin's lists are spread over two files that share helpers by name.
   vm.runInContext(`{${words}\nObject.assign(globalThis, {GENRES, INSTRUMENTS, VIBES, SUBJECTS, shuffled});}`, ctx);
-  vm.runInContext(`{${read('steady.js')}\n${read('song-words.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {written, suggest, tagged, led, SongWords});}`, ctx);
+  vm.runInContext(`{${plain('steady.js', 'dom.js', 'song-words.js')}\nObject.assign(globalThis, {written, suggest, tagged, led, SongWords});}`, ctx);
   return Object.assign(ctx, { $ });
 }
 const ctx = context();
@@ -173,7 +172,7 @@ test('a speech model that was loaded before the page has no help for songs', () 
   const app = read('app.js'), told = [];
   const slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const page = vm.createContext({
-    ...models, SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, songWords: null,
+    ...models, SongWords: class { model(facts) { told.push({ ...facts }); } triggered() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, setupPrompts() {}, localAi: {}, api() {}, asked() {}, songWords: null,
     lastInfo: { model: 'audiocpp', audio_kind: 'tts', readiness: 'ready' },
   });
   vm.runInContext(slice('const loraKey=', 'function showModelReadiness(') + slice('songWords=new SongWords(', 'const providers='), page);

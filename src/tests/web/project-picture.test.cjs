@@ -1,13 +1,9 @@
 // What a project shows at a time, and where.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (name, uses = {}) => 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(web, name), 'utf8').replace(/from "\/([\w-]+\.js)"/g, (_, other) => `from ${JSON.stringify(uses[other])}`)).toString('base64');
-const edit = url('project-edit.js'), words = url('project-text.js', {'project-edit.js': edit}), compound = url('project-compound.js', {'project-edit.js': edit});
-const model = import(edit), text = import(words), colors = url('project-color.js'), effects = url('project-effects.js', {'project-color.js': colors}), joins = url('project-joins.js', {'project-effects.js': effects}), picture = import(url('project-picture.js', {'project-compound.js': compound, 'project-edit.js': edit, 'project-text.js': words, 'project-color.js': colors, 'project-effects.js': effects, 'project-joins.js': joins}));
+const load = page(), model = load('project-edit.js'), text = load('project-text.js'), picture = load('project-picture.js');
 const S = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=b.mp4', length: 10 * S};
 
 test('higher tracks and texts lie over lower ones', async () => {
@@ -97,8 +93,7 @@ test('tracks that are seen lie over each other in the order of the timeline', as
 });
 
 test('after a transition is mixed neither of its pictures is bound, or the next frame could not be drawn into them', async () => {
-  const text = fs.readFileSync(path.join(web, 'project-joins.js'), 'utf8').replace(/^import .*programOf.*$/m, 'const programOf = () => ({program: {}, at: {}});');
-  const {Joins} = await import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'));
+  const {Joins} = await page({'/project-effects.js': 'export const programOf = () => ({program: {}, at: {}});'})('project-joins.js');
   const bound = [null, null]; let unit = 0, target = null, clashes = 0, drawn = 0;
   const names = {TEXTURE0: 0, TEXTURE_2D: 1, FRAMEBUFFER: 2};
   const calls = {
@@ -116,7 +111,7 @@ test('after a transition is mixed neither of its pictures is bound, or the next 
 });
 
 test('the colors of a clip change over time, and a filter goes with them', async () => {
-  const m = await model, {gradeOf, FILTERS, ADJUST, ADJUSTED, setGrade} = await import(colors);
+  const m = await model, {gradeOf, FILTERS, ADJUST, ADJUSTED, setGrade} = await load('project-color.js');
   assert.deepEqual(Object.values(ADJUST).flat().sort(), Object.keys(ADJUSTED).sort());
   for (const name of Object.keys(ADJUSTED)) assert.ok(m.LOOKS.includes(name), name);
   let {project, clip} = m.place(m.newProject(), video, {filter: {id: 'teal', amount: 0.5}});

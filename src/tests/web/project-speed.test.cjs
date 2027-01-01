@@ -1,15 +1,9 @@
 // Clips played faster, slower, and at a speed that changes, in the picture and in the sound.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js'));
-const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
-const model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit))));
+const load = page(), model = load('project-edit.js'), sound = load('project-sound.js');
 const RATE = 48000, video = {kind: 'video', url: '/api/projects/a/media?file=a.mp4', length: 60 * RATE};
 const put = (m, more) => m.place(m.newProject(), video, {start: RATE, from: 5 * RATE, length: 10 * RATE, own: true, ...more});
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what || ''} ${a} is not ${b}`);
@@ -70,7 +64,7 @@ test('faster and slower at the same pitch, unless the voice may change', async (
 test('stretched sound is the same whichever part is asked for first, and after a cut', async () => {
   const m = await model, noise = async (_, from, count) => [0, 1].map((c) => Float32Array.from({length: count}, (_, i) => { const x = Math.sin((from + i + c) * 12.9898) * 43758.5453; return x - Math.floor(x) - 0.5; }));
   const make = async (curve) => {
-    const {mixBlock} = await import(`${url(read('project-sound.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit)))}#${Math.random()}`);
+    const {mixBlock} = await page()('project-sound.js');
     const {project, clip} = m.place(m.newProject(), {...video, kind: 'audio'}, {from: 5 * RATE, length: 12 * RATE});
     return {mixBlock, clip, project: curve ? m.setCurve(project, clip.id, {id: 'jump', points: m.PACES.jump}) : m.setSpeed(project, clip.id, 1.5)};
   };

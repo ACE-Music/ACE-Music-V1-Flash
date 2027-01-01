@@ -1,8 +1,8 @@
 // The window in which a model is chosen for what is made on the timeline: those that are ready,
 // those that are recommended, and all the others, with what each is good at and how big it is.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child || child === 0)); return node; };
 
 /** One entry for each model, with its sizes: `[{title, items}]`, in the order they came. It stands where its first size does. */
 export function families(list) {

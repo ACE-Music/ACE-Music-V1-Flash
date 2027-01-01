@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { plain, read } = require('./modules.cjs');
 
-const read = (name) => fs.readFileSync(path.resolve(__dirname, '../../web', name), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const TEXT = '[Verse]\nHello there\n\n[Chorus] Again\nNobody sang this';
 const LINES = [{ row: 1, text: 'Hello there', start: 0.5, end: 2 }, { row: 3, text: 'Again', start: 65, end: 67 }];
 const turn = () => new Promise((done) => setImmediate(done));
@@ -25,8 +25,8 @@ function page({ replies = [], setup = null, tools = { asr: { 'qwen3-asr': { avai
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   const document = { getElementById: $, activeElement: null, createTextNode: (text) => ({ textContent: text }), createElement: element };
   const selection = { isCollapsed: true };
-  const ctx = vm.createContext({ document, innerHeight: 800, getSelection: () => selection, setTimeout: (done) => waits.push(done), t: (key) => key, serverText: (text) => `said: ${text}` });
-  vm.runInContext(`{${read('steady.js')}\n${read('studio.js')}\n${read('timed-lyrics.js').replace(/^const \$ = .*$/m, 'const $ = (id) => document.getElementById(id);')}\nObject.assign(globalThis, {TimedLyrics, pieces});}`, ctx);
+  const ctx = vm.createContext({ URLSearchParams, document, innerHeight: 800, getSelection: () => selection, setTimeout: (done) => waits.push(done), t: (key) => key, serverText: (text) => `said: ${text}` });
+  vm.runInContext(`{${plain('steady.js', 'dom.js', 'studio.js', 'timed-lyrics.js')}\nObject.assign(globalThis, {TimedLyrics, pieces});}`, ctx);
   const api = async (url, body) => {
     calls.push(body === undefined ? url : [url, { ...body }]);
     if (url.endsWith('/stems')) return { json: async () => ({ tools, engine: true }) };

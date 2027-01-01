@@ -2,12 +2,11 @@
 // with them, and the user's providers with their keys and models. The service keeps what is entered
 // here (daemon/language_providers.rs), and pi does the rest. The model that is used is chosen above
 // them (local-ai.js).
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-import {size} from "/pictures.js";
 import {confirmed} from "/ask.js";
+import {size} from "/numbers.js";
 
-const $ = (id) => document.getElementById(id);
-const make = (tag, set = {}, ...inside) => { const one = Object.assign(document.createElement(tag), set); one.append(...inside); return one; };
 const say = (key, values) => t(`language_providers.${key}`, values);
 const PATH = "/api/language/providers", POLL = 1000, MOST = 1000;
 /** pi is brought without its licence in the archive. */
@@ -184,8 +183,8 @@ export class LanguageProviders {
     const foot = $("language-providers-pi");
     foot.hidden = pi.own || !pi.installed;
     if (!foot.hidden) {
-      const button = (textContent, onclick, name) => { const one = make("button", {type: "button", textContent, onclick}); one.dataset.at = name; return one; };
-      foot.replaceChildren(make("span", {textContent: providers.length ? say("pi.version", {version: pi.installed}) : `pi ${pi.installed}`}),
+      const button = (textContent, onclick, name) => { const one = el("button", {type: "button", textContent, onclick}); one.dataset.at = name; return one; };
+      foot.replaceChildren(el("span", {textContent: providers.length ? say("pi.version", {version: pi.installed}) : `pi ${pi.installed}`}),
         ...(pi.installed !== pi.pin && !pi.job?.running ? [button(t("engine.sd_install", {version: pi.pin, size: size(pi.size)}), () => this.install(), "install")] : []),
         ...(pi.job?.running ? [] : [button(say("pi.remove"), () => this.uninstall(), "uninstall")]));
     }
@@ -225,13 +224,13 @@ export class LanguageProviders {
   }
 
   line(title, note, className = "", ...tools) {
-    const about = make("span", {}, typeof title === "string" ? make("span", {textContent: title}) : title);
-    if (note) { const small = make("small", {className, textContent: note}); small.setAttribute("role", "status"); about.append(small); }
-    return make("div", {className: "set-row"}, about, ...tools);
+    const about = el("span", {}, typeof title === "string" ? el("span", {textContent: title}) : title);
+    if (note) { const small = el("small", {className, textContent: note}); small.setAttribute("role", "status"); about.append(small); }
+    return el("div", {className: "set-row"}, about, ...tools);
   }
 
   button(at, text, onclick, {name, ...set} = {}) {
-    const button = make("button", {type: "button", textContent: text, onclick, ...set});
+    const button = el("button", {type: "button", textContent: text, onclick, ...set});
     button.dataset.at = at;
     if (name) button.setAttribute("aria-label", `${text} ${name}`);
     return button;
@@ -245,7 +244,7 @@ export class LanguageProviders {
     if (!pi.supported) return this.line("pi", say("pi.unsupported"));
     if (job?.running) {
       const row = this.line(title, "", "", this.halt = this.button("pi", t("compose.stop"), () => this.stop(), {name: "pi"}));
-      row.firstChild.append(this.progress = make("small"));
+      row.firstChild.append(this.progress = el("small"));
       this.showProgress();
       return row;
     }
@@ -256,7 +255,7 @@ export class LanguageProviders {
     }
     const row = this.line(title, note || (job?.error ? serverText(job.error) : say("pi.about")), note || job?.error ? "error" : "",
       this.button("pi", job?.error ? t("report.retry") : say("pi.install"), () => this.install(), {name: "pi", className: "primary"}));
-    row.firstChild.lastChild.append(make("a", {href: LICENSE.page, target: "_blank", rel: "noreferrer", title: LICENSE.name, textContent: `${t("project.license")} ↗`}));
+    row.firstChild.lastChild.append(el("a", {href: LICENSE.page, target: "_blank", rel: "noreferrer", title: LICENSE.name, textContent: `${t("project.license")} ↗`}));
     return row;
   }
 
@@ -297,11 +296,11 @@ export class LanguageProviders {
   // ── The user's providers ──────────────────────────────────────────────
 
   row(one) {
-    const open = this.open === one.id, name = make("bdi", {textContent: one.name}), note = this.notes[one.id];
+    const open = this.open === one.id, name = el("bdi", {textContent: one.name}), note = this.notes[one.id];
     // Its settings cannot be read, so there is nothing to change.
     if (one.error) return this.line(name, note || serverText(one.error), "error", this.button(`remove:${one.id}`, t("visuals.media.away"), () => this.remove(one), {name: one.name}));
     const row = this.line(name, note || this.about(one), note ? "error" : "",
-      make("span", {className: "provider-tools"}, this.power(one),
+      el("span", {className: "provider-tools"}, this.power(one),
         this.button(`edit:${one.id}`, t("project.tab.edit"), () => this.edit(open ? "" : one.id), {name: one.name})));
     row.lastChild.lastChild.setAttribute("aria-expanded", String(open));
     row.dataset.provider = one.id;
@@ -317,7 +316,7 @@ export class LanguageProviders {
   }
 
   power(one) {
-    const field = make("input", {type: "checkbox", checked: one.on, onchange: async () => {
+    const field = el("input", {type: "checkbox", checked: one.on, onchange: async () => {
       const ends = field.checked ? "" : this.ends(one.id);
       if (ends && !await confirmed(say("off.sure", {name: one.name}) + ends)) { field.checked = true; return; }
       if (!await this.send(one.id, {save: {id: one.id, on: field.checked}})) field.checked = !field.checked;
@@ -327,7 +326,7 @@ export class LanguageProviders {
     field.setAttribute("role", "switch");
     field.setAttribute("aria-label", one.name);
     field.dataset.at = `on:${one.id}`;
-    return make("span", {className: "switch"}, field);
+    return el("span", {className: "switch"}, field);
   }
 
   close() { Object.assign(this, {open: "", adding: null, kept: null, missing: ""}); }
@@ -358,17 +357,17 @@ export class LanguageProviders {
 
   /** An open provider: what was entered of it, and its models. */
   editor(one) {
-    const box = make("div", {className: "language-provider"}, this.form(one.id, one));
+    const box = el("div", {className: "language-provider"}, this.form(one.id, one));
     const {kept} = this;
-    kept.many = make("p", {className: "hint"});
+    kept.many = el("p", {className: "hint"});
     kept.many.setAttribute("role", "status");
-    kept.models = make("div", {className: "language-models"});
+    kept.models = el("div", {className: "language-models"});
     kept.rows = new Map();
-    kept.query = kept.fields.query = make("input", {type: "text", dir: "auto", spellcheck: false, autocomplete: "off", maxLength: 200, oninput: () => { kept.all = false; this.showModels(); kept.models.scrollTop = 0; }});
+    kept.query = kept.fields.query = el("input", {type: "text", dir: "auto", spellcheck: false, autocomplete: "off", maxLength: 200, oninput: () => { kept.all = false; this.showModels(); kept.models.scrollTop = 0; }});
     kept.query.placeholder = one.builtin ? say("search") : say("search_or_id");
     kept.query.setAttribute("aria-label", kept.query.placeholder);
     kept.query.dataset.at = "query";
-    kept.search = make("form", {className: "language-search", onsubmit: (event) => { event.preventDefault(); if (kept.add && !kept.models.childElementCount) this.add(one.id, kept.query); }}, kept.query);
+    kept.search = el("form", {className: "language-search", onsubmit: (event) => { event.preventDefault(); if (kept.add && !kept.models.childElementCount) this.add(one.id, kept.query); }}, kept.query);
     if (!one.builtin) {
       kept.add = this.button("add-model", t("spin.add"), () => this.add(one.id, kept.query));
       kept.find = this.button("find", say("find"), () => this.fetch(one.id));
@@ -385,17 +384,17 @@ export class LanguageProviders {
   /** The fields of a provider, or of a preset that becomes one: `id` is empty until then. A provider
    *  pi knows needs its key alone. */
   form(id, one) {
-    const {kept} = this, save = make("button", {type: "submit", className: "primary", disabled: true, textContent: t("providers.save")});
+    const {kept} = this, save = el("button", {type: "submit", className: "primary", disabled: true, textContent: t("providers.save")});
     const known = (name, node) => { node.dataset.at = `${name}:${id}`; return kept.fields[name] = node; };
-    const field = (name, set) => known(name, make("input", {type: "text", autocomplete: "off", spellcheck: false, dir: "auto", oninput: () => kept.check(), ...set}));
+    const field = (name, set) => known(name, el("input", {type: "text", autocomplete: "off", spellcheck: false, dir: "auto", oninput: () => kept.check(), ...set}));
     const label = one.name ? t("providers.key", {name: one.name}) : say("key");
     const key = field("key", {type: "password", dir: "ltr", maxLength: 4096, placeholder: label});
     key.setAttribute("aria-label", label);
-    const links = make("p", {className: "hint"});
-    if (one.keys) links.append(make("a", {href: one.keys, target: "_blank", rel: "noreferrer", textContent: t("providers.get")}));
+    const links = el("p", {className: "hint"});
+    if (one.keys) links.append(el("a", {href: one.keys, target: "_blank", rel: "noreferrer", textContent: t("providers.get")}));
     // A key from the environment is not this page's to remove.
-    if (id && one.saved && !one.builtin) links.append(make("button", {type: "button", textContent: t("providers.remove"), onclick: () => this.save(id, {id, key: ""})}));
-    if (id) links.append(make("button", {type: "button", textContent: say("remove"), onclick: () => this.remove(one)}));
+    if (id && one.saved && !one.builtin) links.append(el("button", {type: "button", textContent: t("providers.remove"), onclick: () => this.save(id, {id, key: ""})}));
+    if (id) links.append(el("button", {type: "button", textContent: say("remove"), onclick: () => this.remove(one)}));
 
     let given = () => ({}), fields = [key, save, links];
     // A new provider can have its key already.
@@ -403,15 +402,15 @@ export class LanguageProviders {
     if (!one.builtin) {
       const name = field("name", {value: one.name || "", maxLength: 80, placeholder: say("optional")});
       const url = field("url", {value: one.url || "", dir: "ltr", maxLength: 500, inputMode: "url", placeholder: "https://api.example.com/v1"});
-      const protocol = known("protocol", make("select", {onchange: () => kept.check()}, ...this.state.protocols.map((kind) => make("option", {value: kind, textContent: PROTOCOLS[kind] || kind, selected: kind === one.protocol}))));
+      const protocol = known("protocol", el("select", {onchange: () => kept.check()}, ...this.state.protocols.map((kind) => el("option", {value: kind, textContent: PROTOCOLS[kind] || kind, selected: kind === one.protocol}))));
       protocol.value = one.protocol || this.state.protocols[0];
-      const moved = make("p", {className: "hint", textContent: say("moved")});
+      const moved = el("p", {className: "hint", textContent: say("moved")});
       moved.setAttribute("role", "status");
       given = () => ({name: name.value.trim(), protocol: protocol.value, url: url.value.trim()});
       ready = () => { const now = given(); return Boolean(now.url) && (!id || Boolean(key.value.trim()) || Object.keys(now).some((part) => now[part] !== one[part])); };
       // The saved key goes to the new address too, which is said before.
       settle = () => { moved.hidden = !(id && one.saved && !key.value.trim() && elsewhere(one.url, url.value.trim())); };
-      const row = (text, node) => make("label", {}, make("span", {textContent: text}), node);
+      const row = (text, node) => el("label", {}, el("span", {textContent: text}), node);
       fields = [row(t("library.name"), name), row(say("protocol"), protocol), row(say("address"), url), row(say("key"), key), save, moved, links];
       // A program of one's own mostly wants none.
       key.placeholder = one.saved || (id ? one.preset : one.id) ? "" : say("key.optional");
@@ -431,7 +430,7 @@ export class LanguageProviders {
       return answer;
     };
     kept.check();
-    return make("form", {className: one.builtin ? "provider-key" : "provider-key language-own", onsubmit: (event) => { event.preventDefault(); return kept.submit(); }}, ...fields);
+    return el("form", {className: one.builtin ? "provider-key" : "provider-key language-own", onsubmit: (event) => { event.preventDefault(); return kept.submit(); }}, ...fields);
   }
 
   /** Keep what was entered. A new provider is opened then, since its models come next; a form that
@@ -479,17 +478,17 @@ export class LanguageProviders {
       const cancel = providers.length ? [this.button("add", t("song.cancel"), () => { go(null); this.focus("add"); })] : [];
       return [this.line(say("add"), "", "", ...cancel), this.part("list", () => this.presets((one) => { go(one); this.enter(); }))];
     }
-    const title = adding.id ? make("bdi", {textContent: adding.name}) : t("helper.address");
+    const title = adding.id ? el("bdi", {textContent: adding.name}) : t("helper.address");
     return [this.line(title, note || this.had(adding), note ? "error" : "", this.button("add", t("song.cancel"), () => { go("list"); this.focus(`preset:${adding.id}`); })),
-      this.part(`new:${adding.id}`, () => make("div", {className: "language-provider"}, this.form("", adding)))];
+      this.part(`new:${adding.id}`, () => el("div", {className: "language-provider"}, this.form("", adding)))];
   }
 
   presets(take) {
     const all = [...offered(this.state), {id: "", name: t("helper.address"), builtin: false, protocol: this.state.protocols[0]}];
-    const box = make("div", {className: "language-presets"}), none = make("p", {className: "hint", textContent: say("nothing"), hidden: true});
+    const box = el("div", {className: "language-presets"}), none = el("p", {className: "hint", textContent: say("nothing"), hidden: true});
     const choose = (one) => take({...one, name: one.id ? one.name : ""}), buttons = all.map((one) => this.button(`preset:${one.id}`, one.name, () => choose(one)));
     let found = all;
-    const field = this.kept.fields.search = make("input", {type: "text", spellcheck: false, autocomplete: "off", dir: "auto", placeholder: say("search_provider"), oninput: () => this.kept.check(),
+    const field = this.kept.fields.search = el("input", {type: "text", spellcheck: false, autocomplete: "off", dir: "auto", placeholder: say("search_provider"), oninput: () => this.kept.check(),
       onkeydown: (event) => { if (event.key === "Enter" && !event.isComposing && field.value.trim() && found.length === 1) { event.preventDefault(); choose(found[0]); } }});
     this.kept.check = () => {
       found = matching(all, field.value);
@@ -501,7 +500,7 @@ export class LanguageProviders {
     field.dataset.at = "search";
     field.hidden = all.length <= 12;
     box.append(...buttons);
-    return make("div", {className: "language-provider"}, field, none, box);
+    return el("div", {className: "language-provider"}, field, none, box);
   }
 
   // ── Models ────────────────────────────────────────────────────────────
@@ -549,12 +548,12 @@ export class LanguageProviders {
     const typed = !one.builtin && !model.chosen && !model.context && name === model.id && one.models.length <= LONG;
     const says = JSON.stringify([model, test, typed, this.usable]), old = rows.get(model.id);
     if (old?.says === says) return old.row;
-    const field = make("input", {type: "checkbox", checked: model.chosen, onchange: () => this.tick(one.id, model, field)});
+    const field = el("input", {type: "checkbox", checked: model.chosen, onchange: () => this.tick(one.id, model, field)});
     field.dataset.at = `model:${model.id}`;
-    const result = make("small", {className: test?.error ? "error" : test?.seconds ? "on" : "", textContent: !test ? "" : test.error || (test.seconds
+    const result = el("small", {className: test?.error ? "error" : test?.seconds ? "on" : "", textContent: !test ? "" : test.error || (test.seconds
       ? say("works", {seconds: new Intl.NumberFormat(language, {maximumFractionDigits: 1}).format(test.seconds)}) : say("testing"))});
     result.setAttribute("role", "status");
-    const row = make("div", {}, make("label", {title: model.id}, field, make("bdi", {textContent: name})), result);
+    const row = el("div", {}, el("label", {title: model.id}, field, el("bdi", {textContent: name})), result);
     // One that is not offered needs no test, and without pi there is none.
     if (model.chosen && this.usable) row.append(this.button(`test:${model.id}`, say("test"), () => this.test(one.id, model.id), {name, disabled: Boolean(test && !test.error && !test.seconds)}));
     else if (typed) row.append(this.button(`drop:${model.id}`, t("visuals.media.away"), () => this.drop(one.id, model.id), {name}));

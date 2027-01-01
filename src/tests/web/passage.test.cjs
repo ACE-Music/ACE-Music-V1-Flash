@@ -1,16 +1,9 @@
 // The passage of a song that gives a new one its singer or its style. No browser and no service.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const data = (code) => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const load = () => import(data(read('passage.js')
-  .replace('"/editor.js"', JSON.stringify(data(read('editor.js'))))
-  .replace('"/i18n.js"', JSON.stringify(data('export const t = (key) => key;')))
-  .replace('"/player.js"', JSON.stringify(data('export const clock = (seconds) => String(Math.floor(seconds));')))));
+const load = () => page({ '/i18n.js': WORDS, '/numbers.js': 'export const clock = (seconds) => String(Math.floor(seconds));' })('passage.js');
 
 globalThis.ResizeObserver ||= class { observe() {} };
 globalThis.devicePixelRatio ||= 1;

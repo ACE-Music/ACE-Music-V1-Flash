@@ -1,15 +1,9 @@
 // Captions: what of a project is listened to, and how the lines come onto the timeline.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js'));
-const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
-const hear = import(url(read('project-hear.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit)).replace('"/project-sound.js"', JSON.stringify(url('export const render = 0;'))).replace('"/studio.js"', JSON.stringify(url('export const encodeWav = 0;')))));
+const hear = page({'/project-sound.js': 'export const render = 0;', '/studio.js': 'export const encodeWav = 0;'})('project-hear.js');
 const RATE = 48000;
 
 test('speech is looked for in videos and sounds, songs only for lyrics', async () => {

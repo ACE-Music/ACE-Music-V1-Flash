@@ -1,21 +1,24 @@
 // The window that writes files: the film, its sound, its captions or one picture of it.
-import {serverText, t} from "/i18n.js";
-import {RATE, clipOf, lengthOf, trackOf} from "/project-edit.js";
+import {el, give} from "/dom.js";
+import {t} from "/i18n.js";
+import {size as inBytes} from "/numbers.js";
+import {RATE, lengthOf, trackOf} from "/project-edit.js";
 import {clock} from "/project-lanes.js";
 import {linesOf, writeLines} from "/project-lines.js";
 import {Files, Screen} from "/project-picture.js";
 import {Scene, writeFilm} from "/project-scene.js";
 import {render} from "/project-sound.js";
+import {send, sendPieces} from "/request.js";
 import {SOUND_BITS, bitsFor, encoders} from "/visuals-export.js";
 import {encodeWav} from "/studio.js";
 
-const el = (tag, set = {}, ...children) => { const node = Object.assign(document.createElement(tag), set); node.append(...children.filter((child) => child !== null && child !== undefined && child !== false)); return node; };
 export const SHORTS = [480, 720, 1080, 1440, 2160], SPEEDS = [24, 25, 30, 50, 60], RATES = {less: 0.5, usual: 1, more: 2};
-const KEPT = "acemusic-project-export", PIECE = 8 << 20, SOUND = {wav: RATE * 32, flac: RATE * 32 * 0.75, mp3: 320000, m4a: 256000};
+const KEPT = "acemusic-project-export", SOUND = {wav: RATE * 32, flac: RATE * 32 * 0.75, mp3: 320000, m4a: 256000};
 const even = (value) => Math.round(value / 2) * 2;
+/** What so many bits will weigh, small files to a tenth of a megabyte. */
+export const weight = (bits) => { const bytes = Math.max(1e5, bits / 8); return inBytes(bytes, bytes < 1e7 ? 1 : 0); };
 /** The size of the film whose shorter side has `short` lines. */
 export const sizeFor = ({width, height}, short) => { const scale = short / Math.min(width, height); return {width: even(width * scale), height: even(height * scale)}; };
-export const inMegabytes = (bits, seconds) => { const mb = bits * seconds / 8e6; return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb >= 10 ? Math.round(mb) : Math.max(0.1, mb).toFixed(1)} MB`; };
 
 export class Export {
   constructor(editor) {
@@ -41,7 +44,7 @@ export class Export {
       if (kind === "sound") rows.push(choice(t("project.export.kind"), wish.sound, Object.keys(SOUND).map((name) => [name, name.toUpperCase()]), set("sound")));
       if (kind === "lines") rows.push(choice(t("project.export.kind"), wish.lines, [["srt", "SRT"], ["lrc", "LRC"]], set("lines")));
       choices.replaceChildren(...rows.filter(Boolean));
-      facts.textContent = kind === "mp4" ? [clock(to - from, 0), `${size.width} × ${size.height}`, t("project.export.size", {size: inMegabytes(bitsFor({...size, fps, rate: RATES[wish.rate], codec}) + SOUND_BITS, seconds)})].join(" · ") : kind === "sound" ? [clock(to - from, 0), t("project.export.size", {size: inMegabytes(SOUND[wish.sound], seconds)})].join(" · ") : kind === "still" ? [clock(editor.playback.time), `${editor.project.width} × ${editor.project.height}`].join(" · ") : clock(to - from, 0);
+      facts.textContent = kind === "mp4" ? [clock(to - from, 0), `${size.width} × ${size.height}`, t("project.export.size", {size: weight((bitsFor({...size, fps, rate: RATES[wish.rate], codec}) + SOUND_BITS) * seconds)})].join(" · ") : kind === "sound" ? [clock(to - from, 0), t("project.export.size", {size: weight(SOUND[wish.sound] * seconds)})].join(" · ") : kind === "still" ? [clock(editor.playback.time), `${editor.project.width} × ${editor.project.height}`].join(" · ") : clock(to - from, 0);
       if (part) part.hidden = kind === "still";
       // Which encoders a computer has depends on the size, so it is asked anew.
       const asked = this.asked = {};
@@ -69,11 +72,11 @@ export class Export {
     const {editor, wish} = this, abort = editor.making = new AbortController(), {signal} = abort, project = editor.whole, {id} = editor;
     editor.playback.pause(); editor.bar();
     try {
-      if (kind === "still") editor.give(URL.createObjectURL(await this.still()), `${name || "picture"}.png`);
+      if (kind === "still") give(URL.createObjectURL(await this.still()), `${name || "picture"}.png`);
       else if (kind === "lines") this.words(name, wish.lines, {from, to});
       else if (kind === "mp4") {
         await writeFilm({id, project, sounds: editor.sounds, short: wish.short, fps, rate: RATES[wish.rate], codec, from, to, signal, progress: (part, share) => this.progress(`project.export.${part}`, share)});
-        editor.give(`/api/projects/${id}/film`, `${name || "video"}.mp4`);
+        give(`/api/projects/${id}/film`, `${name || "video"}.mp4`);
         if (wish.srt && linesOf(project).length) this.words(name, "srt", {from, to});
       } else {
         const channels = await render(project, editor.sounds, {from, to, signal, progress: (share) => this.progress("project.export.sound", share)});
@@ -84,25 +87,23 @@ export class Export {
     } catch (error) { editor.fail(error); return false; } finally { editor.making = null; editor.redraw(true); }
   }
 
-  words(name, kind, range) { this.editor.give(URL.createObjectURL(new Blob([writeLines(this.editor.whole, kind, range)], {type: "text/plain"})), `${name || "captions"}.${kind}`); }
+  words(name, kind, range) { give(URL.createObjectURL(new Blob([writeLines(this.editor.whole, kind, range)], {type: "text/plain"})), `${name || "captions"}.${kind}`); }
 
   /** A WAV file is written here; the service makes the other kinds out of it. */
   async sound(wav, kind, name, id, signal) {
     const file = `${name || "mix"}.${kind}`;
-    if (kind === "wav") { this.editor.give(URL.createObjectURL(new Blob([wav], {type: "audio/wav"})), file); return; }
-    const send = async (query, body) => { const response = await fetch(`/api/projects/${id}/sound?${query}`, {method: "POST", body, signal}); if (!response.ok) throw new Error(serverText((await response.json().catch(() => ({}))).error || response.statusText)); };
-    for (let at = 0; at < wav.length; at += PIECE) await send(`at=${at}`, wav.subarray(at, at + PIECE));
-    await send(`finish=${wav.length}`);
-    await send(`format=${kind}`);
-    this.editor.give(`/api/projects/${id}/sound?format=${kind}`, file);
+    if (kind === "wav") { give(URL.createObjectURL(new Blob([wav], {type: "audio/wav"})), file); return; }
+    const address = `/api/projects/${id}/sound`;
+    await sendPieces(address, wav, {signal});
+    await send(`${address}?format=${kind}`, undefined, {signal});
+    give(`/api/projects/${id}/sound?format=${kind}`, file);
   }
 
   async song(channels, name, signal) {
     // A song in the library is not louder than a file can hold.
     const peak = channels.reduce((most, data) => data.reduce((a, v) => Math.max(a, Math.abs(v)), most), 0);
     if (peak > 1) for (const data of channels) for (let i = 0; i < data.length; i++) data[i] /= peak;
-    const response = await fetch("/api/library/upload", {method: "POST", signal, body: encodeWav(channels, RATE), headers: {"Content-Type": "audio/wav", "X-Filename": encodeURIComponent(`${name || "mix"}.wav`)}}), song = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(serverText(song.error || response.statusText));
+    await send("/api/library/upload", encodeWav(channels, RATE), {signal, headers: {"Content-Type": "audio/wav", "X-Filename": encodeURIComponent(`${name || "mix"}.wav`)}});
     document.dispatchEvent(new CustomEvent("library-changed"));
   }
 

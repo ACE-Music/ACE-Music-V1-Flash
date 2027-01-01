@@ -1,8 +1,8 @@
 // Something went wrong: say so, show the logs, and prepare an issue on GitHub. Nothing is sent
 // from here. The person reads the text, changes it, and submits it on GitHub.
+import {$} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 
-const $ = (id) => document.getElementById(id);
 const ISSUES = "https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/new";
 // GitHub answers an address of about 7000 characters with an error. Somebody who is not signed
 // in is sent on with the address encoded once more, and there a long one is dropped with the

@@ -1,10 +1,12 @@
 // Recording: a voice over what plays, laid where the line stands. While it runs, nothing else can
 // be changed.
+import {el} from "/dom.js";
+import {minutes} from "/numbers.js";
 import {RATE, addTrack, isFree, lengthOf, place, trackOf} from "/project-edit.js";
 import {t} from "/i18n.js";
+import {rest} from "/steady.js";
 
 const LONGEST = 3 * 3600 * RATE, COUNT = 3;
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 
 /** What was heard from the sample `from` of the sound card on, as one piece. What lies before is left out. */
 export function takeOf(pieces, from) {
@@ -101,7 +103,7 @@ export class Record {
     this.shield = el("div", {className: "project-record-shield", onpointerdown: (event) => { event.preventDefault(); editor.say(t("project.record.busy")); }}, this.count = el("b"));
     editor.root.append(this.shield, this.box);
     this.show("count");
-    for (let left = COUNT; left; left--) { this.count.textContent = left; await new Promise((resolve) => setTimeout(resolve, 1000)); if (turn !== this.run) return; }
+    for (let left = COUNT; left; left--) { this.count.textContent = left; await rest(1000); if (turn !== this.run) return; }
     this.count.textContent = "";
     this.at = playback.time; this.loop = playback.loop; playback.loop = null; this.pieces = [];
     this.show("on");
@@ -121,7 +123,7 @@ export class Record {
     playback.length = LONGEST;
     editor.project = place(home.next, {kind: "pending", of: "sound", live: true, name: t("project.record")}, {start: this.at, length, track: home.track}).project;
     editor.lanes.draw(); editor.redraw();
-    this.says.textContent = `${t("project.record.stop")} · ${Math.floor(length / RATE / 60)}:${String(Math.floor(length / RATE % 60)).padStart(2, "0")}`;
+    this.says.textContent = `${t("project.record.stop")} · ${minutes(Math.floor(length / RATE))}`;
     if (length >= LONGEST - this.at - RATE) this.stop();
   }
   /** The track it lies on: the first that is empty from here on, or a new one. */
@@ -138,7 +140,7 @@ export class Record {
     this.run = null; clearInterval(this.timer); this.timer = null;
     const {time} = playback;
     playback.pause(); playback.loop = this.loop ?? playback.loop;
-    if (was === "on") await new Promise((resolve) => setTimeout(resolve, 120));        // the last words are still on their way
+    if (was === "on") await rest(120);        // the last words are still on their way
     this.show("saving", "");
     const take = was === "on" && this.first ? takeOf(this.pieces, this.first).subarray(0, Math.max(0, time - this.at)) : [];
     const {next, track} = this.home || {};

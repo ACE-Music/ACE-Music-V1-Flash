@@ -6,10 +6,11 @@
 // simple one, a description with its lyrics for the advanced one. "Use" fills the same
 // fields. Saved prompts live on the service
 // (/api/prompts) so the page, the command line and agents share them.
+import {$} from "/dom.js";
 import {confirmed} from "/ask.js";
 import {language as uiLanguage, t} from "/i18n.js";
+import {ask} from "/request.js";
 
-const $ = (id) => document.getElementById(id);
 const FILTERS = "prompt-filters";
 let examples = [], mine = [];
 let filters = {source:"examples", collection:"", language:"", family:"", query:""};
@@ -166,13 +167,11 @@ function render() {
 }
 
 async function load() {
-  try { mine=(await (await fetch("/api/prompts")).json()).prompts||[]; } catch { mine=[]; }
+  try { mine=(await ask("/api/prompts")).prompts||[]; } catch { mine=[]; }
 }
 
 async function change(data) {
-  const response=await fetch("/api/prompts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
-  const reply=await response.json();
-  if(!response.ok) throw new Error(reply.error||response.status);
+  const reply=await ask("/api/prompts",data);
   await load();
   render();
   return reply;

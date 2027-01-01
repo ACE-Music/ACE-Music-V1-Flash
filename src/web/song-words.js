@@ -1,14 +1,12 @@
 // The words of a new song. The simple form makes a whole song of one idea, which a language model
 // of this computer writes out. In the advanced form the same model expands the description and
 // writes or changes the lyrics, and Spin's ingredients are offered as tags.
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {GENRES, INSTRUMENTS, VIBES} from "/spin-mix.js";
-import {steady} from "/steady.js";
+import {rest, steady} from "/steady.js";
 import {SUBJECTS, shuffled} from "/spin-words.js";
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
-const rest = (time) => new Promise((done) => setTimeout(done, time));
 const BUSY = 300, INSTRUMENTAL = "[Instrumental]";
 
 const plain = (text) => text.replace(/\*\*/g, "").replace(/^```\w*$/gm, "").replace(/^#+ */gm, "").replace(/[ \t]+$/gm, "").trim();

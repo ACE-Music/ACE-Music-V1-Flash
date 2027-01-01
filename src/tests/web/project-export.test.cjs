@@ -1,15 +1,9 @@
 // How loud a clip is and what is known about a file before it is written.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const edit = url(read('project-edit.js'));
-const compound = url(read('project-compound.js').replace('"/project-edit.js"', JSON.stringify(edit)));
-const loud = import(url(read('project-loud.js'))), model = import(edit), sound = import(url(read('project-sound.js').replace('"/project-compound.js"', JSON.stringify(compound)).replace('"/project-edit.js"', JSON.stringify(edit))));
+const load = page({'/i18n.js': WORDS}), loud = load('project-loud.js'), model = load('project-edit.js'), sound = load('project-sound.js');
 const RATE = 48000;
 const tone = (level, seconds) => { const data = Float32Array.from({length: seconds * RATE}, (_, i) => level * Math.sin(2 * Math.PI * 997 * i / RATE)); return [data, data]; };
 
@@ -50,10 +44,9 @@ test('an evened clip keeps the volume and the fades of its own', async () => {
   assert.deepEqual([m.clipOf(apart, film.clip.id).even, sounds.even], [undefined, 2]);
 });
 
-test('the window tells the size of a file and offers what the project can be', () => {
-  const code = read('project-export.js'), part = (name) => /export const (.*)/.exec(code.split('\n').find((line) => line.startsWith(`export const ${name}`)))[0].replaceAll('export ', '');
-  const {sizeFor, inMegabytes} = new Function(`const even = (value) => Math.round(value / 2) * 2;${part('sizeFor')};${part('inMegabytes')}; return {sizeFor, inMegabytes};`)();
+test('the window tells the size of a file and offers what the project can be', async () => {
+  const {sizeFor, weight} = await load('project-export.js');
   assert.deepEqual(sizeFor({width: 1920, height: 1080}, 2160), {width: 3840, height: 2160});
   assert.deepEqual(sizeFor({width: 1080, height: 1350}, 480), {width: 480, height: 600});
-  assert.equal(inMegabytes(8e6, 3), '3.0 MB'); assert.equal(inMegabytes(8e6, 60), '60 MB'); assert.equal(inMegabytes(8e6, 2500), '2.5 GB');
+  assert.equal(weight(8e6 * 3), '3.0 MB'); assert.equal(weight(8e6 * 60), '60 MB'); assert.equal(weight(8e6 * 2500), '2.5 GB');
 });

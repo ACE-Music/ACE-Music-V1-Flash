@@ -1,13 +1,9 @@
 // The choice of a video model: what is offered first, and when clips can be made.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const root = path.resolve(__dirname, '../../..');
-const source = fs.readFileSync(path.join(root, 'src/web/video-models.js'), 'utf8')
-  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x;"');
-const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const module_ = page({ '/i18n.js': WORDS })('video-models.js');
 
 const video = { seconds: 5 };
 const overview = (change = {}) => ({

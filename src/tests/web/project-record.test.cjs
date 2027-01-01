@@ -1,13 +1,9 @@
 // Recording: what the microphone heard, cut to the moment the project began to play.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
-const web = path.resolve(__dirname, '../../web');
-const url = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
-const record = import(url(read('project-record.js').replace('"/project-edit.js"', JSON.stringify(url(read('project-edit.js')))).replace('"/i18n.js"', JSON.stringify(url('export const t = (name) => name;')))));
+const record = page({'/i18n.js': WORDS})('project-record.js');
 const piece = (frame, length) => ({frame, data: Int16Array.from({length}, (_, i) => frame + i)});
 
 test('a take begins with its first sample and keeps its time where a piece is lost', async () => {

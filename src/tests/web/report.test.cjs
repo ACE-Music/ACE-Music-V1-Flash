@@ -3,12 +3,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const source = read('src/web/report.js')
-  .replace(/from "\/i18n\.js"/, 'from "data:text/javascript,export const t=(k)=>k,serverText=(x)=>x;"');
-const module_ = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const module_ = page({ '/i18n.js': WORDS })('report.js');
 
 test('a report names the error, the system and the log', async () => {
   const { details } = await module_;

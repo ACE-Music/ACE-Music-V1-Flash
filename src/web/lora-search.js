@@ -1,12 +1,10 @@
 // The LoRAs of other people, in the window that loads one. The service knows what Hugging Face has
 // for the model that runs, checks a file before it downloads it, and tells the trigger word.
+import {$, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
-import {size} from "/pictures.js";
-import {steady} from "/steady.js";
+import {size} from "/numbers.js";
+import {rest, steady} from "/steady.js";
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
-const wait = () => new Promise((done) => setTimeout(done, 1000));
 const SHOWN = 60;
 
 /** A repository somebody typed or pasted instead of words to search for. */
@@ -80,7 +78,7 @@ export class LoraSearch {
         this.show();
         if (state.install?.status !== "running") break;
         fresh = true;
-        await wait();
+        await rest(1000);
         state = await steady(() => this.ask("/api/loras"));
       }
       if (visit !== this.visit || !fresh) return;

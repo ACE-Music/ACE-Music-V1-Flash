@@ -1,8 +1,8 @@
 // The mixer: a strip for each sound track of a project beside each other, and one for all of them.
+import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {fromSlider, toSlider} from "/project-lanes.js";
 
-const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 export const decibels = (value) => value <= 0.001 ? "−∞" : `${value >= 1 ? "+" : "−"}${Math.abs(20 * Math.log10(value)).toFixed(1)}`.replace("+0.0", "0.0").replace("−0.0", "0.0");
 
 export class Mixer {

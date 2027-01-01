@@ -3,15 +3,16 @@
 // song's sound: two ways that are told apart. The model is chosen in place, with its download (video-models.js);
 // the keys of online models are in Settings. What is chosen here is handed to the artwork window
 // (pictures.js) and to the editor (project.js), which do the work.
+import {$} from "/dom.js";
 import {t} from "/i18n.js";
-import {COUNTS, SHAPES, STYLES, sampleOf, size} from "/pictures.js";
+import {size} from "/numbers.js";
+import {COUNTS, SHAPES, STYLES, sampleOf} from "/pictures.js";
 import {RATIOS} from "/visuals-gl.js";
 import {THEMES, thumbOf} from "/visuals-themes.js";
 import {ClipFrames} from "/clip-frames.js";
 import {styleGuide} from "/style-guide.js";
 import {VideoModels} from "/video-models.js";
 
-const $ = (id) => document.getElementById(id);
 const SHUFFLED = 5;         // themes in a random mix
 
 /** Different themes in random order. */

@@ -1,8 +1,4 @@
 // Thin browser transport for absolute stereo PCM and a compact waveform.
-export const clock = (value) => {
-  const s = Math.max(0, Math.floor(value || 0));
-  return [Math.floor(s / 60), s % 60].map((part) => String(part).padStart(2, "0")).join(":");
-};
 
 // Whether a song that should start by itself starts now, after one stretch of an audio
 // event has been appended.
