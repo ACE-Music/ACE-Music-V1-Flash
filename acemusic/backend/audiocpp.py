@@ -642,7 +642,9 @@ def windows(pcm, seconds, rate=48000):
     return cuts + [len(pcm)]
 
 
-# Lead-sheet families answer with timed note events instead of a MIDI file: track names by index.
+# Lead-sheet families are asked for timed note events: their MIDI file has the chords as notes too.
+LEAD_SHEETS = {"sheetsage2"}
+# Track names of such events by index.
 EVENT_TRACKS = {0: ("Vocal melody", 53), 1: ("Instrument melody", 0)}
 
 
@@ -669,13 +671,15 @@ def event_parts(result):
 def transcribe(config, binary, audio, folder, started=None):
     """A track's notes from one audio.cpp `midi` model, as a Standard MIDI File.
 
-    Every family is asked for MIDI, so one reader serves them all. A family with a
-    bounded window gets the track in pieces cut at quiet moments, merged into one file.
+    Families are asked for MIDI, so one reader serves them all, and lead sheets for their
+    events. A family with a bounded window gets the track in pieces cut at quiet moments,
+    merged into one file.
     """
     from .. import midi
 
     if config.get("kind") != "midi":
         raise ValueError("Choose an audio.cpp transcription recipe")
+    wanted = "json" if config["family"] in LEAD_SHEETS else "midi"
     window = WINDOWS.get(config["family"])
     cuts = windows(audio, window) if window else [0, len(audio)]
     pieces = []
@@ -683,7 +687,7 @@ def transcribe(config, binary, audio, folder, started=None):
         piece(index, len(cuts) - 1)
         source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
         try:
-            request = {"audio": str(source), "options": {"output_format": "midi"}}
+            request = {"audio": str(source), "options": {"output_format": wanted}}
             result = run(config, binary, request, started, optional=("output_format",))
         finally:
             source.unlink(missing_ok=True)

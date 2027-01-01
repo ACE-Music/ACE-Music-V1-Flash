@@ -302,6 +302,19 @@ class AudioCppTest(unittest.TestCase):
         self.assertEqual(parts[1]["notes"], [[1.0, 1.5, 64, 100]])
         self.assertIsNone(cpp.event_parts({"artifacts": [result["artifacts"][0]]}))
 
+    def test_lead_sheets_are_asked_for_events_and_others_for_midi(self):
+        asked = []
+
+        def run(config, binary, request, started, optional=()):
+            asked.append(request["options"]["output_format"])
+            return {"artifacts": [{"kind": "midi", "payload": base64.b64encode(b"MThd").decode()}]}
+
+        with TemporaryDirectory() as folder, patch.object(cpp, "run", run):
+            for family in ("sheetsage2", "dettato"):
+                config = {"kind": "midi", "family": family, "sample_rate": 48000}
+                cpp.transcribe(config, None, np.zeros((480, 2), "float32"), folder)
+        self.assertEqual(asked, ["json", "midi"])
+
     def test_installer_checks_hash_before_publishing_and_preserves_edits(self):
         item = dict(
             url="https://example.invalid/m.gguf",
