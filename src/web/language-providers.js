@@ -4,6 +4,7 @@
 // them (local-ai.js).
 import {language, serverText, t} from "/i18n.js";
 import {size} from "/pictures.js";
+import {confirmed} from "/ask.js";
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, set = {}, ...inside) => { const one = Object.assign(document.createElement(tag), set); one.append(...inside); return one; };
@@ -283,7 +284,7 @@ export class LanguageProviders {
   }
 
   async uninstall() {
-    if (!confirm(say("pi.sure") + this.ends())) return;
+    if (!await confirmed(say("pi.sure") + this.ends())) return;
     this.close();
     await this.send("pi", {uninstall: true});
     this.show(); this.focus("pi", "uninstall");
@@ -318,7 +319,7 @@ export class LanguageProviders {
   power(one) {
     const field = make("input", {type: "checkbox", checked: one.on, onchange: async () => {
       const ends = field.checked ? "" : this.ends(one.id);
-      if (ends && !confirm(say("off.sure", {name: one.name}) + ends)) { field.checked = true; return; }
+      if (ends && !await confirmed(say("off.sure", {name: one.name}) + ends)) { field.checked = true; return; }
       if (!await this.send(one.id, {save: {id: one.id, on: field.checked}})) field.checked = !field.checked;
       this.show();
       this.models();
@@ -339,7 +340,7 @@ export class LanguageProviders {
 
   async remove(one) {
     const key = !one.saved ? "" : `\n${say(this.shared(one.id) ? "remove.shared" : "remove.key")}`;
-    if (!confirm(say("remove.sure", {name: one.name}) + key + this.ends(one.id))) return;
+    if (!await confirmed(say("remove.sure", {name: one.name}) + key + this.ends(one.id))) return;
     this.ticked.delete(one.id);
     const gone = await this.send(one.id, {remove: one.id});
     if (gone && this.open === one.id) this.close();
@@ -561,8 +562,8 @@ export class LanguageProviders {
     return row;
   }
 
-  tick(id, {id: model, name}, field) {
-    if (!field.checked && this.helper.used?.(id, model) && !confirm(say("untick.sure", {name: name || model}))) { field.checked = true; return; }
+  async tick(id, {id: model, name}, field) {
+    if (!field.checked && this.helper.used?.(id, model) && !await confirmed(say("untick.sure", {name: name || model}))) { field.checked = true; return; }
     const {models} = this.provider(id);
     models.find((one) => one.id === model).chosen = field.checked;
     this.ticked.set(id, chosen(models));

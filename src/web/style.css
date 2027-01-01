@@ -826,11 +826,15 @@ a.set-row:hover { background:var(--hover) }
 #directories input { width:100%; font-size:12.5px }
 #service-settings button { justify-self:start; height:34px; padding:0 14px; border:1px solid var(--line); border-radius:var(--r-field); background:transparent }
 #service-settings button:not(:disabled):hover { background:var(--hover) }
-#stopped-dialog,#delete-song-dialog,#switch-dialog { max-width:28rem; padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
+#stopped-dialog,#delete-song-dialog,#switch-dialog,.ask-dialog { max-width:28rem; padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
 #stopped-dialog h2,#delete-song-dialog h2,#switch-dialog h2 { margin:0 0 8px; font-size:18px }
-#delete-song-dialog,#switch-dialog { width:min(28rem,92vw); overflow-wrap:anywhere }
-#delete-song-dialog::backdrop,#switch-dialog::backdrop { background:rgb(0 0 0 / .72) }
-#delete-song-dialog > div,#switch-dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:22px }
+#delete-song-dialog,#switch-dialog,.ask-dialog { width:min(28rem,92vw); overflow-wrap:anywhere }
+#delete-song-dialog::backdrop,#switch-dialog::backdrop,.ask-dialog::backdrop { background:rgb(0 0 0 / .72) }
+#delete-song-dialog > div,#switch-dialog > div,.ask-dialog form > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:22px }
+.ask-dialog form { display:block }
+.ask-dialog p { margin:0; line-height:1.55; white-space:pre-line }
+.ask-dialog input { width:100%; margin-top:12px }
+.ask-dialog .primary { font-size:inherit }
 /* Paste a score to cover. */
 #abc-dialog { width:min(46rem,94vw); padding:24px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) }
 #abc-dialog h2 { margin:0 0 6px; font-size:18px }
