@@ -668,7 +668,7 @@ async function serviceLost() {
   while(lost) {
     await rest(2000);
     const info=await fetch("/api/info").then((response)=>response.ok?response.json():null).catch(()=>null);
-    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); assistant.back(); loadLaunch().catch(()=>{}); if($("settings-dialog").open && !$("settings-providers").hidden) showProviders(); }
+    if(info) { lost=false; showModelReadiness(info); if($("notice").textContent===t("error.service_gone")) error(""); if(!modelReady) waitForModel(); loadHistory(); assistant.back(); loadLaunch().catch(()=>{}); if($("settings-dialog").open && !$("settings-providers").hidden) providers.refresh(); }
   }
 }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && answered) fetch("/api/info").catch(serviceLost); });
