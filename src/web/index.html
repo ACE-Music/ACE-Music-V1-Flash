@@ -311,6 +311,7 @@
                 <option value="32" data-i18n="compose.frames" data-i18n-values='{"n":32}'>32 帧</option>
                 <option value="12" data-i18n="compose.frames" data-i18n-values='{"n":12}'>12 帧</option></select></label>
               <label class="switch" data-has="hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><bdi>Hissyfilter</bdi><input type="checkbox" role="switch" name="hissyfilter" value="1" disabled></label>
+              <label class="switch" data-has="frame_filter" hidden data-i18n-attr="title:compose.frame_filter.title"><span data-i18n="compose.frame_filter">帧滤波器</span><input type="checkbox" role="switch" name="frame_filter" value="1" disabled></label>
             </div></section>
             <section id="options-more"><h3 data-i18n="settings.pane.advanced">高级</h3><div class="option-rows">
               <label class="short" data-has="seed"><span data-i18n="compose.seed">Seed（-1 为随机）</span><input name="seed" type="number" min="-1" value="-1"></label>
@@ -481,6 +482,7 @@
               <label id="edit-next" data-i18n-attr="title:edit.next.why"><span data-i18n="edit.next">这一段之后接着唱</span><select id="retake-next" dir="auto"></select></label>
               <label><span data-i18n="retake.seed">新 Seed</span><input id="retake-seed" type="number" min="0" data-i18n-attr="placeholder:retake.random"></label>
               <label class="switch hissyfilter" hidden data-i18n-attr="title:compose.hissyfilter.title"><span>Hissyfilter</span><input type="checkbox" role="switch" id="retake-hissyfilter"></label>
+              <label class="switch frame-filter" hidden data-i18n-attr="title:compose.frame_filter.title"><span data-i18n="compose.frame_filter">帧滤波器</span><input type="checkbox" role="switch" id="retake-frame-filter"></label>
               <label class="switch" id="duration-row"><span data-i18n="retake.use_duration">使用左侧时长</span><input id="retake-use-duration" type="checkbox" role="switch"></label>
             </div>
           </details>

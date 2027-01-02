@@ -86,7 +86,7 @@ impl Client<'_> {
         if let Some(value) = self.args.get_one::<i64>("seed") {
             request["seed"] = json!(value);
         }
-        self.add_hissyfilter(&mut request)?;
+        self.add_filters(&mut request)?;
         // `plan` shares these inputs but has no --no-think.
         let no_think = self.args.try_get_one::<bool>("no-think").ok().flatten() == Some(&true);
         if no_think {
@@ -410,14 +410,19 @@ impl Client<'_> {
             .unwrap_or_else(|| (rand::random::<u32>() % (i32::MAX as u32)) as i64)
     }
 
-    fn add_hissyfilter(&self, request: &mut Value) -> Result<()> {
-        // `plan` shares the inputs of `run` but renders no audio.
-        let strength = self.args.try_get_one::<f64>("hissyfilter").ok().flatten();
-        if let Some(strength) = strength {
-            if !(0.0..=1.0).contains(strength) {
-                bail!("Hissyfilter strength must be between 0 and 1");
+    fn add_filters(&self, request: &mut Value) -> Result<()> {
+        for (flag, option, label) in [
+            ("hissyfilter", "hissyfilter", "Hissyfilter"),
+            ("frame-filter", "frame_filter", "Frame filter"),
+        ] {
+            // `plan` shares the inputs of `run` but renders no audio.
+            let strength = self.args.try_get_one::<f64>(flag).ok().flatten();
+            if let Some(strength) = strength {
+                if !(0.0..=1.0).contains(strength) {
+                    bail!("{label} strength must be between 0 and 1");
+                }
+                request[option] = json!(strength);
             }
-            request["hissyfilter"] = json!(strength);
         }
         Ok(())
     }
@@ -431,7 +436,7 @@ impl Client<'_> {
             }
             request["strength"] = json!(strength);
         }
-        self.add_hissyfilter(&mut request)?;
+        self.add_filters(&mut request)?;
         self.ensure()?;
         let source = self.song_id(self.required("song"))?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
@@ -453,7 +458,7 @@ impl Client<'_> {
         }
         let mut request = json!({"seconds":at,"seed":self.new_seed()});
         self.add_text(&mut request)?;
-        self.add_hissyfilter(&mut request)?;
+        self.add_filters(&mut request)?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;
         let key = id(&reply)?;
         self.say(format!(
@@ -561,7 +566,7 @@ impl Client<'_> {
             request["next_line"] = json!(line);
         }
         self.add_text(&mut request)?;
-        self.add_hissyfilter(&mut request)?;
+        self.add_filters(&mut request)?;
         self.ensure()?;
         let source = self.song_id(self.required("song"))?;
         let reply = self.post(&format!("/api/sessions/{source}/retake"), request)?;

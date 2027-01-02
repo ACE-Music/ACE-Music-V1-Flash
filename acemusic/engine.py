@@ -26,14 +26,14 @@ import numpy as np
 
 from . import reference
 from .backend import add_model_arguments
-from .flash import NO_HISSYFILTER
+from .flash import NO_FILTER
 from .host.encoding import child_environment, utf8_streams
 from .host.failure import told
 from .host.logging_setup import configure, get_logger
 from .host.worker_startup import noninteractive_dll_errors
 from .lm.conditions import dit_language
 from .lm.contract import is_instrumental_lyric, line_after_edit, replace_cot_caption
-from .options import SAMPLING_DEFAULTS, resolve_seed, validate_options
+from .options import SAMPLING_DEFAULTS, filter_strength, resolve_seed, validate_options
 from .process import NO_WINDOW
 from .session import Session
 from .song_model import OPERATIONS, add_arguments, chosen, keeps_latent
@@ -591,12 +591,13 @@ class Executor:
         if "abc_prefix" not in data:
             written = source.options["lyrics"]
             self.describe_again(source, data.get("caption"), data.get("lyrics"))
-        hissyfilter = data.get("hissyfilter")
-        if hissyfilter is None:
-            # A strength kept from the source is checked too: these models may not have the filter.
-            hissyfilter = source.options.get("hissyfilter")
-        if hissyfilter is not None:
-            source.options = self.with_hissyfilter(source.options, hissyfilter)
+        for name in ("hissyfilter", "frame_filter"):
+            value = data.get(name)
+            if value is None:
+                # A strength kept from the source is checked too: these models may not have the filter.
+                value = source.options.get(name)
+            if value is not None:
+                source.options = self.with_filter(source.options, name, value)
         source.branch_spec = (data["id"], data["attempt"])
         strength = data.get("strength")
         edits = "until" in data or (strength is not None and float(strength) != 1)
@@ -672,11 +673,12 @@ class Executor:
         validate_options(options)
         source.options, source.state = options, {**state, "condition": condition}
 
-    def with_hissyfilter(self, options, strength):
+    def with_filter(self, options, name, strength):
         """A copy of the options with another filter strength; the source song keeps its own."""
-        if float(strength) and not self.info.get("hissyfilter"):
-            raise ValueError(NO_HISSYFILTER)
-        return {**options, "hissyfilter": strength}
+        strength = filter_strength(name, strength)
+        if strength and not self.info.get(name):
+            raise ValueError(NO_FILTER[name])
+        return {**options, name: strength}
 
     def prepare_upload(self, source):
         """Give an encoded upload the plan and model settings a new version of it starts from."""

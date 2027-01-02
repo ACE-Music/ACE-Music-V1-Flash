@@ -213,6 +213,7 @@ export function modelOptions(info) {
   if (!options.streaming?.always && info?.streaming !== true) delete options.streaming;
   if (info?.audio_backend === "pytorch") delete options.cfg_scale;
   if (options.steps && info?.hissyfilter) options.hissyfilter = {};
+  if (options.steps && info?.frame_filter) options.frame_filter = {};
   return options;
 }
 

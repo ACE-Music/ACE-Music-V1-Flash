@@ -1,6 +1,7 @@
 """Run the PyTorch DiT and spectral decoder for the music session coordinator."""
 
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import sys
@@ -266,6 +267,9 @@ def serve(args):
         with model_load("Audio decoder", args.decoder):
             decoder = decoder_cls(args.decoder, device=device)
             synchronize()
+    has_frame_filter = decoder.frame_filter is not None
+    # Set on the decoder itself: the wrappers below only pass its requests on.
+    set_frame_filter = partial(setattr, decoder, "frame_filter") if has_frame_filter else None
     if low_vram:
         dit, decoder = take_turns(dit, decoder, device)
     elif shared:
@@ -286,9 +290,10 @@ def serve(args):
             to_array=lambda values: torch.from_numpy(values).to(device),
             to_numpy=lambda values: torch.as_tensor(values).float().cpu().numpy(),
             post_filter=hissyfilter.loader(args.hissyfilter, device) if args.hissyfilter else None,
+            set_frame_filter=set_frame_filter,
         )
     )
-    ready = {"ready": "audio", "backend": "pytorch", "device": str(device)}
+    ready = {"ready": "audio", "backend": "pytorch", "device": str(device), "frame_filter": has_frame_filter}
     serve_requests(output, ready, handle)
 
 

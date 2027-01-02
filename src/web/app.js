@@ -223,11 +223,15 @@ function modelScore() {
 const needsEncoding=version=>Boolean(version?.options?.upload&&!version.song?.encoded);
 // Songs whose encoder is running, by ID: the user can open another song meanwhile.
 const encoding=new Set();
-/** The filter's switch for a new version. Without the filter it is there only for a song made with it, to turn it off. */
+// The filters of the audio decoder, each with its switch for a new version.
+const RETAKE_FILTERS={hissyfilter:"retake-hissyfilter",frame_filter:"retake-frame-filter"};
+/** The filters' switches for a new version. Without a filter its switch is there only for a song made with it, to turn it off. */
 function showRetakeFilter() {
-  const field=$("retake-hissyfilter"), row=field.closest("label");
-  row.hidden=!(lastInfo?.hissyfilter||modelReady&&active?.options?.hissyfilter);
-  field.disabled=row.hidden;
+  for(const [name,id] of Object.entries(RETAKE_FILTERS)) {
+    const field=$(id), row=field.closest("label");
+    row.hidden=!(lastInfo?.[name]||modelReady&&active?.options?.[name]);
+    field.disabled=row.hidden;
+  }
 }
 function showScoreActions() {
   const whole=wholeSongModel();
@@ -1490,7 +1494,9 @@ function applyGenerationInputs(options) {
     form.elements[name].value="";
   }
   form.elements.plan_caption_prompt.checked=false;
-  if(form.elements.hissyfilter) Object.assign(form.elements.hissyfilter,{checked:false,value:1});
+  for(const name of ["hissyfilter","frame_filter"]) {
+    if(form.elements[name]) Object.assign(form.elements[name],{checked:false,value:1});
+  }
   if(form.elements.think) form.elements.think.checked=true;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
@@ -1501,7 +1507,7 @@ function applyGenerationInputs(options) {
     if(field.type==="checkbox") {
       field.checked=Boolean(value);
       // The value of this switch is the strength of the filter.
-      if(value&&key==="hissyfilter") field.value=value;
+      if(value&&(key==="hissyfilter"||key==="frame_filter")) field.value=value;
     } else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
@@ -1570,7 +1576,7 @@ $("export-form").onclick=()=>{
         options.sampling[stage]??={};
         options.sampling[stage][key]=Number(value);
         delete options[name];
-      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch"||name==="hissyfilter") {
+      } else if(form.elements.namedItem(name)?.type==="number"||["redo","score_batch","hissyfilter","frame_filter"].includes(name)) {
         options[name]=Number(value);
       }
     }
@@ -1985,6 +1991,7 @@ function displayVersion(version, fresh=false) {
   $("retake-lyrics").value=version?.options?.lyrics||"";
   $("variation-strength").value=100;
   $("retake-hissyfilter").checked=Boolean(version?.options?.hissyfilter);
+  $("retake-frame-filter").checked=Boolean(version?.options?.frame_filter);
   rawABC="";
   scoreShown=false;
   scoreTranscribed=false;
@@ -2251,9 +2258,14 @@ const nextLine=()=>$("edit-next").hidden?{}:{next_line:Number($("retake-next").v
 $("retake-next").onchange=()=>{ ownNext=true; };
 $("retake-lyrics").addEventListener("input",()=>{ ownNext=false; showNextLine(); });
 const retakeLyrics=()=>$("retake-lyrics").value.trim()===(active.options.lyrics||"").trim()?{}:{lyrics:$("retake-lyrics").value.trim()};
-// Without the filter, a new version of a song made with it is refused unless the switch is turned off.
-const withoutFilter=()=>!lastInfo?.hissyfilter&&active.options.hissyfilter&&!$("retake-hissyfilter").checked?{hissyfilter:0}:{};
-const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:withoutFilter();
+const eachFilter=(strength)=>Object.fromEntries(Object.entries(RETAKE_FILTERS).flatMap(([name,id])=>{
+  const value=strength(name,()=>$(id).checked);
+  return value===undefined?[]:[[name,value]];
+}));
+// Without a filter, a new version of a song made with it is refused unless its switch is turned off.
+const withoutFilter=()=>eachFilter((name,on)=>!lastInfo?.[name]&&active.options[name]&&!on()?0:undefined);
+const retakeFilter=()=>({...withoutFilter(),
+  ...eachFilter((name,on)=>lastInfo?.[name]?(on()?(active.options[name]||1):0):undefined)});
 $("retake").onclick=()=>{
   const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeLyrics(),...retakeFilter()};
   if($("retake-use-duration").checked) {
@@ -3042,7 +3054,7 @@ $("options-reset").onclick=()=>{
     else if(field.type==="checkbox") field.checked=Boolean(first);
     else field.value=first??"";
     // An import can leave another strength behind in this switch.
-    if(field.name==="hissyfilter") field.value=1;
+    if(field.name==="hissyfilter"||field.name==="frame_filter") field.value=1;
   }
   showOutput();
 };

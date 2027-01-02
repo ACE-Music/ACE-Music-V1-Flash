@@ -363,6 +363,14 @@ fn hissyfilter() -> Arg {
     .value_parser(value_parser!(f64))
 }
 
+fn frame_filter() -> Arg {
+    text(
+        "frame-filter",
+        "Filter strength inside the audio decoder, 0 to 1 (0 turns it off)",
+    )
+    .value_parser(value_parser!(f64))
+}
+
 fn model_source(command: Command) -> Command {
     model_options(command, true)
         .arg(flag(
@@ -448,6 +456,7 @@ pub fn parser() -> Command {
         .conflicts_with("cover"),
     )
     .arg(hissyfilter())
+    .arg(frame_filter())
     .arg(
         flag(
             "plan-caption-prompt",
@@ -609,14 +618,16 @@ pub fn parser() -> Command {
         .subcommand(new_text(audio(client("retake", "Keep a prefix and regenerate the rest").arg(song(true)))
             .arg(text("at", "Seconds to keep").required(true).allow_negative_numbers(true).value_parser(value_parser!(f64)))
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
-            .arg(hissyfilter())))
+            .arg(hissyfilter())
+            .arg(frame_filter())))
         .subcommand(new_text(audio(client("replace", "Write part of a finished song again, insert music or cut a part out").arg(song(true)))
             .arg(text("from", "Start of the section in seconds").required(true).value_parser(value_parser!(f64)))
             .arg(text("to", "End of the section in seconds; the same as --from inserts music there").required(true).value_parser(value_parser!(f64)))
             .arg(text("next-line", "Number of the lyrics line sung right after the section; default: the line after the changed words, or 0 (not used) when they begin a verse").value_parser(value_parser!(u32)))
             .arg(text("length", "Seconds of new music; default: as long as the section, 0 cuts it out").value_parser(value_parser!(f64)))
             .arg(text("seed", "New sampling seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
-            .arg(hissyfilter()))
+            .arg(hissyfilter())
+            .arg(frame_filter()))
             .after_help("Give all of the song's lyrics with --lyrics or --lyrics-file, with the section's words changed. The song outside the section keeps its audio, except for up to 0.64 seconds next to each join."))
         .subcommand(style_reference(audio(lyrics(client("remix", "Make a song again in another style, with its melody and words").arg(song(true)))))
             .arg(Arg::new("description").required(true).help("The new style; the song follows it word for word"))
@@ -637,7 +648,8 @@ pub fn parser() -> Command {
         .subcommand(audio(client("rerender", "Make a finished song's audio again from its music tokens").arg(song(true)))
             .arg(text("seed", "New DiT seed").allow_negative_numbers(true).value_parser(value_parser!(i64)))
             .arg(text("strength", "How far the audio may move from the song's, above 0 and up to 1 (default 1: made from noise alone)").value_parser(value_parser!(f64)))
-            .arg(hissyfilter()))
+            .arg(hissyfilter())
+            .arg(frame_filter()))
         .subcommand(audio(client("export", "Save a song's audio").arg(song(true))))
         .subcommand(client("upload", "Add an audio file to the library")
             .arg(Arg::new("file").required(true)))

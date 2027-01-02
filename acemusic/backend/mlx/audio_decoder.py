@@ -14,7 +14,8 @@ converted to FP32 before the inverse STFT; run with ``MLX_CONV_WINOGRAD=0`` (dir
 convolution is both faster and closer to the reference on these shapes). Long inputs follow the reference
 chunking: 128-frame chunks every 96 frames, the last chunk aligned to the end, and each
 chunk contributes its samples away from the 16-frame overlap margins. Full M4 Pro
-decodes with direct FP16 convolutions use 10-frame margins and a 108-frame hop.
+decodes with direct FP16 convolutions use 10-frame margins and a 108-frame hop, except
+with the frame filter, which looks further to each side.
 """
 
 import json
@@ -24,6 +25,7 @@ from pathlib import Path
 import mlx.core as mx
 
 from . import tensor_conv
+from .frame_filter import reduce_frame_texture
 from .istft import FFT_SIZE, overlap_add
 
 # (time stride, frequency stride) of the seven upsampling blocks.
@@ -92,6 +94,9 @@ def _interleave_kernel():
 
 
 class AceMusicFlashAudioDecoder:
+    # Strength of the optional frame filter (frame_filter.py) for the next decode, 0 to 1.
+    frame_filter = 0.0
+
     def __init__(self, assets, *, chunk_batch=1, dtype=mx.float16):
         assets = Path(assets)
         self.config = json.loads((assets / "config.json").read_text())
@@ -346,6 +351,7 @@ class AceMusicFlashAudioDecoder:
         """[n, frames, 128] -> [n, 2, frames * samples_per_latent]."""
         count, frames, _ = chunks.shape
         spectrum = self._spectrum(chunks.astype(self.dtype), trim).astype(mx.float32)
+        spectrum = reduce_frame_texture(spectrum, self.frame_filter)
         # Complex bins last, plus the zero Nyquist bin the model does not predict.
         bins = mx.pad(spectrum[..., 0] + 1j * spectrum[..., 1], [(0, 0), (0, 0), (0, 1)])
         signal = mx.fft.irfft(bins, n=FFT_SIZE, stream=mx.gpu)
@@ -367,6 +373,7 @@ class AceMusicFlashAudioDecoder:
         compact = (
             offline
             and not start_sample
+            and not self.frame_filter
             and not self.tensor
             and self.dtype == mx.float16
             and (self.chunk, self.overlap, self.chunk_batch) == (128, 32, 1)

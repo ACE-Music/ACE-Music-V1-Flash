@@ -14,6 +14,7 @@ from . import reference
 from .backend.audio_ipc import ShmBufferPool, fused_supported, shm_supported
 from .host.failure import FOLLOWS, reason, told
 from .host.logging_setup import get_logger
+from .options import FILTERS
 from .process import Worker, drain
 from .section import FILE as SECTION_FILE, join, render_plan, soften
 from .session import SOURCE_FILE, Session
@@ -36,6 +37,11 @@ def report_music(session, *, finished=False):
         target = int(seconds * FRAME_RATE) if seconds else None
         first = WINDOW_FRAMES if session.timeline.fixed_window else CONTEXT
         session.music_progress(count, target, first, finished=finished)
+
+
+def filters(options):
+    """The strengths of the audio decoder's optional filters, for a request to the audio worker."""
+    return {name: options.get(name) for name in FILTERS}
 
 
 def rate(tokens: int, seconds: float) -> str:
@@ -346,7 +352,7 @@ class Pipeline:
             sampler=options["sampler"],
             steps=options.get("steps"),
             cfg_scale=options.get("cfg_scale"),
-            hissyfilter=options.get("hissyfilter"),
+            **filters(options),
             **fields,
         )
 
@@ -363,7 +369,7 @@ class Pipeline:
         options = session.options
         return self.call_audio(
             "decoder",
-            dict(latent=latent, seed=options["seed"], out=pcm, hissyfilter=options.get("hissyfilter"), **fields),
+            dict(latent=latent, seed=options["seed"], out=pcm, **filters(options), **fields),
         )
 
     def fused(self, session: Session, tokens, before, part: str, **fields):
@@ -531,7 +537,7 @@ class Pipeline:
             "decoder",
             dict(
                 use_cached_latent=kept,
-                hissyfilter=session.options.get("hissyfilter"),
+                **filters(session.options),
                 seed=session.options["seed"],
                 out=pcm,
                 out_latent=latent,

@@ -19,6 +19,10 @@ NO_HISSYFILTER = (
     "The Hissyfilter needs the PyTorch or MLX audio backend and its weights: "
     "run acemusic setup --audio-encoder, then restart the service, or turn the filter off"
 )
+NO_FRAME_FILTER = "The frame filter needs the PyTorch or MLX audio backend: change the backend, or turn the filter off"
+NO_FILTER = {"hissyfilter": NO_HISSYFILTER, "frame_filter": NO_FRAME_FILTER}
+# The audio workers whose decoder has the frame filter.
+FRAME_FILTER_WORKERS = {"acemusic.backend.mlx.worker", "acemusic.backend.pytorch.worker"}
 
 
 class Flash(Pipeline, SongModel):
@@ -34,6 +38,8 @@ class Flash(Pipeline, SongModel):
         self.facts = {"max_batch": 1}
         if "--hissyfilter" in commands.get("audio", []):
             self.facts["hissyfilter"] = True
+        if FRAME_FILTER_WORKERS.intersection(commands.get("audio", [])):
+            self.facts["frame_filter"] = True
         super().__init__(commands, args.out.resolve() / "logs", staged=args.staged, on_load=on_load, quiet=True)
 
     @classmethod
@@ -86,6 +92,10 @@ class Flash(Pipeline, SongModel):
             precision = "BF16" if bits == 16 else f"{bits}-bit"
         if ready.get("loop_depth") is not None:
             self.facts["loop_depth"] = ready["loop_depth"]
+        decoder = self.workers.get("decoder")
+        if self.facts.get("frame_filter") and decoder and decoder.ready and not decoder.ready.get("frame_filter"):
+            # Only the worker knows whether it took a decoder without the filter (Moore Threads).
+            self.facts["frame_filter"] = False
         self.facts.update(
             flash_precision=precision,
             lm_backend=ready.get("backend"),
@@ -101,9 +111,10 @@ class Flash(Pipeline, SongModel):
 
     def check(self, values):
         super().check(values)
-        filtered, _ = FEATURES["hissyfilter"]
-        if filtered(values) and not self.facts.get("hissyfilter"):
-            raise ValueError(NO_HISSYFILTER)
+        for name, missing in NO_FILTER.items():
+            filtered, _ = FEATURES[name]
+            if filtered(values) and not self.facts.get(name):
+                raise ValueError(missing)
 
     def normalize(self, values):
         normalized = validate_options({**values, "fixed_window": self.args.fixed_window})

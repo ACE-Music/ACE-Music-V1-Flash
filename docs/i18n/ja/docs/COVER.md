@@ -78,4 +78,6 @@ acemusic rerender SONG_ID --hissyfilter 1 -o again.flac
 
 **Hissyfilter** も同じセットアップに含まれます。音声デコーダーの後に働くオプションのフィルターで、既定ではオフです。どの Flash の曲にも使えます。DiT 設定の横のスイッチか、0 から 1 の強さを指定する `--hissyfilter` を使います。PyTorch か MLX の音声バックエンドが必要です。インストール後はサービスを再起動してください。
 
+**フレームフィルター** はもう一つのオプションのフィルターです。既定ではオフで、ダウンロードは不要です。Flash の音声デコーダーは雑音の一部を 40 ミリ秒ごとに繰り返し、3 kHz より上で一定のジリジリした音として聞こえます。このフィルターは、デコーダーの中でその一部を取り除きます。DiT 設定の横のスイッチか、0 から 1 の強さを指定する `--frame-filter` を使います。どの Flash の曲にも使え、PyTorch か MLX の音声バックエンドが必要です。Hissyfilter と同時に使えます。Moore Threads GPU 用の融合デコーダーにはありません。
+
 重みは [MS2 潜在エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[LM 音声トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)、[Hissyfilter](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-hissyfilter) で、ACE Music v1 Flash Community License に従います。いずれのページにも、研究、学習、個人利用専用と書かれています。

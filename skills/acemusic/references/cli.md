@@ -364,6 +364,7 @@ Options:
       --whole-song                   Render once after all music tokens
       --no-think                     ACE-Step 1.5: the language model writes only the plan, and the DiT makes the song from it without music tokens
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
+      --frame-filter <frame-filter>  Filter strength inside the audio decoder, 0 to 1 (0 turns it off)
       --plan-caption-prompt          After the plan, use its given description in place of the prompt's
       --concurrency <concurrency>    Allow grouping with other requests; does not create N songs
   -h, --help                         Print help
@@ -772,6 +773,7 @@ Options:
       --at <at>                      Seconds to keep
       --seed <seed>                  New sampling seed
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
+      --frame-filter <frame-filter>  Filter strength inside the audio decoder, 0 to 1 (0 turns it off)
       --lyrics <lyrics>              Lyrics text
       --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
       --description <description>    New description for the music to be made; default: the song's
@@ -801,6 +803,7 @@ Options:
       --length <length>              Seconds of new music; default: as long as the section, 0 cuts it out
       --seed <seed>                  New sampling seed
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
+      --frame-filter <frame-filter>  Filter strength inside the audio decoder, 0 to 1 (0 turns it off)
       --lyrics <lyrics>              Lyrics text
       --lyrics-file <lyrics-file>    UTF-8 lyrics file; '-' reads stdin
       --description <description>    New description for the music to be made; default: the song's
@@ -901,6 +904,7 @@ Options:
       --seed <seed>                  New DiT seed
       --strength <strength>          How far the audio may move from the song's, above 0 and up to 1 (default 1: made from noise alone)
       --hissyfilter <hissyfilter>    Filter strength after the audio decoder, 0 to 1 (0 turns it off)
+      --frame-filter <frame-filter>  Filter strength inside the audio decoder, 0 to 1 (0 turns it off)
   -h, --help                         Print help
 ```
 

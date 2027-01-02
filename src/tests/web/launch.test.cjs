@@ -295,7 +295,7 @@ test('every option of a model has its row in the settings, and every row a model
   const { modelOptions } = models;
   const rows = [...html.matchAll(/data-has="(\w+)"/g)].map((match) => match[1]);
   assert.equal(new Set(rows).size, rows.length);
-  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, supports_duration: true }))));
+  const known = new Set(Object.keys(models.MODELS).flatMap((model) => Object.keys(modelOptions({ model, streaming: true, hissyfilter: true, frame_filter: true, supports_duration: true }))));
   assert.deepEqual([...known].sort(), rows.sort());
   // A model the page does not know yet is offered nothing rather than the choices of another.
   assert.deepEqual(modelOptions({ model: 'next' }), {});
@@ -338,9 +338,11 @@ test('what the program of a model cannot do is not offered', async () => {
   const { modelOptions } = models;
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'mlx' }), true);
   assert.equal('cfg_scale' in modelOptions({ model: 'flash', audio_backend: 'pytorch' }), false);
-  assert.equal('hissyfilter' in modelOptions({ model: 'flash' }), false);
-  assert.equal('hissyfilter' in modelOptions({ model: 'flash', hissyfilter: true }), true);
-  assert.equal('hissyfilter' in modelOptions({ model: 'yue2', hissyfilter: true }), false);
+  for (const filter of ['hissyfilter', 'frame_filter']) {
+    assert.equal(filter in modelOptions({ model: 'flash' }), false);
+    assert.equal(filter in modelOptions({ model: 'flash', [filter]: true }), true);
+    assert.equal(filter in modelOptions({ model: 'yue2', [filter]: true }), false);
+  }
   assert.equal('streaming' in modelOptions({ model: 'ace-step-1.5' }), false);
   // A cached capability of the previous model must not enable playback.
   assert.equal('streaming' in modelOptions({ model: 'yue2', streaming: true }), false);
@@ -666,12 +668,12 @@ test('a draft typed while its model loads is shown, one that is only kept is not
   assert.deepEqual(modes, ['advanced', 'shown']);
 });
 
-test('a reset gives the Hissyfilter its full strength back', async () => {
-  const page = await form(), filter = page.fields.hissyfilter;
+for (const [name, words] of [['hissyfilter', 'the Hissyfilter'], ['frame_filter', 'the frame filter']]) test(`a reset gives ${words} its full strength back`, async () => {
+  const page = await form(), filter = page.fields[name];
   vm.runInContext(source.slice(source.indexOf('function applyGenerationInputs('), source.indexOf('$("reuse-inputs").onclick')), page);
   Object.assign(page, { chooseClips() {}, songWords: { filled() {} } });
-  page.load({ model: 'flash', hissyfilter: true });
-  page.applyGenerationInputs({ caption: 'Folk', hissyfilter: 0.4 });
+  page.load({ model: 'flash', [name]: true });
+  page.applyGenerationInputs({ caption: 'Folk', [name]: 0.4 });
   assert.deepEqual([filter.checked, Number(filter.value)], [true, 0.4]);
   page.$('options-reset').onclick();
   assert.equal(filter.checked, false);

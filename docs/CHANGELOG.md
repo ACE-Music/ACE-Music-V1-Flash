@@ -26,6 +26,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Smaller fixes on the page.** Copy buttons work when the page is opened from another computer or a phone. A download in the editor is no longer taken for finished when one answer is missing. Closing a project frees the memory of its sounds. The **v1 Flash** badge beside the name is back while Flash runs.
 - **A damaged file no longer keeps the service from starting.** A song that cannot be read, or a copy of a song's folder, is left out and named in the log. Damaged lists of workspaces, playlists or prompts are kept under another name and begin anew. No file is deleted, and songs whose workspace was lost are in the first one.
 - **Writing goes on when the system ended the language model.** The request after that failed before; now the model is loaded again. A picture engine no longer keeps the graphics card when the service was ended by force on Linux or a Mac.
+- The frame filter is an optional filter inside Flash's audio decoder, off by default. It reduces the steady fizz above 3 kHz that the decoder repeats every 40 ms. Use the switch next to the DiT settings, or `--frame-filter`. It needs no download. PyTorch and MLX audio only. See [Covers](COVER.md).
 
 ## 0.5.0
 

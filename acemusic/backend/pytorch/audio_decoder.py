@@ -13,6 +13,7 @@ from torch.nn.utils.parametrize import remove_parametrizations
 from ...host.accelerator import is_gpu_type
 from . import compiled
 from .compiled import Compiled
+from .frame_filter import reduce_frame_texture
 from .audio_decoder_model import SnakeBeta1d, SnakeBeta2d, SpecDecoder, istft_center_true
 
 
@@ -73,6 +74,10 @@ class AceMusicFlashAudioDecoder:
 
     Pass the distributed decoder directory (config.json and weights.safetensors).
     """
+
+    # Strength of the optional frame filter (frame_filter.py) for the next decode, 0 to 1.
+    # None: this decoder does not have it.
+    frame_filter = 0.0
 
     def __init__(self, assets: Path, device):
         assets = Path(assets)
@@ -144,6 +149,8 @@ class AceMusicFlashAudioDecoder:
         network = self.forward if len(latent) == self.chunk else self.model
         left, right = network(features.half() if self.half else features)
         stereo = torch.cat((left, right), dim=0).float()
+        if self.frame_filter:
+            stereo = reduce_frame_texture(stereo.permute(0, 2, 3, 1), self.frame_filter).permute(0, 3, 1, 2)
         spectrum = torch.complex(stereo[:, 0], stereo[:, 1]).transpose(1, 2)
         spectrum = F.pad(spectrum, (0, 0, 0, 1))  # the head omits the Nyquist bin
         waveforms = self._istft(spectrum, len(latent) * self.samples_per_latent)
