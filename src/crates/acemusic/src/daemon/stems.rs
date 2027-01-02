@@ -936,6 +936,19 @@ pub(super) fn listen(app: &Arc<App>, id: &str, data: &Value) -> Result<Value> {
     run_task(app, id, &directory, "asr", sung_track(&record), &data)
 }
 
+/// Read a song's words and wait for them.
+pub(super) fn listen_out(app: &Arc<App>, id: &str) -> Result<()> {
+    listen(app, id, &Value::Null)?;
+    while app.separations.0.lock().unwrap().contains_key(id) {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let job = &state(app, id, &app.root.join(id))["job"];
+    if job["status"] != "complete" {
+        bail!("{}", job["error"].as_str().unwrap_or(JOB_STOPPED));
+    }
+    Ok(())
+}
+
 /// The separated vocal of a song as a track the executor can read, and its transcribed words.
 pub(super) fn voice(id: &str, directory: &Path) -> Result<(Value, Value)> {
     let record = read_state(directory);

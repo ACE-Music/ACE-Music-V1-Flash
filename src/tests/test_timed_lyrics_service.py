@@ -62,6 +62,18 @@ class TimedLyricsTest(ServiceTest):
             self.assertRegex(reply.headers["Content-Disposition"], r'filename="acemusic-\w{8}\.lrc"')
             lines = reply.read().decode().splitlines()
         self.assertEqual(lines[1:], ["[00:00.50]Hello", "[00:02.00]", "[01:05.25]Again!", "[01:07.00]"])
+        # A time that is written counts, in the file too, and is there after the song was heard again.
+        self.assertEqual(after["untimed"], [{"row": 7, "text": "Nobody sang these words"}])
+        edit = {"lines": [{"row": 1, "start": 1.5}, {"row": 7, "start": 80}]}
+        self.assertIn("within the song", self.call(f"{song}/timed-lyrics/edit", edit)["error"])
+        written = self.call(f"{song}/timed-lyrics/edit", {"lines": [{"row": 1, "start": 0.02}]})
+        self.assertEqual([(line["start"], line["entered"]) for line in written["lines"]], [(0.02, True), (65.25, False)])
+        self.call(f"{song}/timed-lyrics", {})
+        self.assertEqual(self.done(song)["lines"][0]["start"], 0.02)
+        with urllib.request.urlopen(self.address + f"{song}/timed-lyrics.lrc") as reply:
+            self.assertIn("[00:00.02]Hello", reply.read().decode())
+        back = self.call(f"{song}/timed-lyrics/edit", {"lines": [{"row": 1, "start": None}]})
+        self.assertEqual((back["lines"][0]["start"], back["lines"][0]["entered"]), (0.5, False))
         # The voice alone is better, when there is one, and what the editor heard counts as well.
         self.call(f"{song}/stems", {})
         self.wait(lambda: self.call(f"{song}/stems")["status"] == "complete")
@@ -69,6 +81,36 @@ class TimedLyricsTest(ServiceTest):
         self.assertEqual(self.call(f"{song}/timed-lyrics")["track"], "mix")
         self.call(f"{song}/stems/vocals/lyrics", {})
         self.assertEqual(self.done(song)["track"], "vocals")
+
+    def test_times_are_there_after_a_restart_and_a_film_uses_them(self):
+        song = self.song()
+        key = song.rsplit("/", 1)[1]
+        rate = 48000
+        source = {"kind": "song", "id": key, "name": "Song", "length": 90 * rate}
+        clip = {"id": "song1", "track": "s", "start": 10 * rate, "length": 90 * rate, "from": 0, "source": source}
+        film = {"version": 1, "name": "Film", "width": 1920, "height": 1080, "fps": 30, "volume": 1,
+                "tracks": [{"id": "s", "kind": "sound"}], "clips": [clip]}
+        film = f"/api/projects/{self.call('/api/projects', {'project': film})['id']}"
+
+        def sung():
+            heard = self.call(f"{film}/captions", {"what": "lyrics", "by": "tester"})
+            self.assertNotIn("error", heard)
+            texts = [one for one in self.call(film)["project"]["clips"] if one["source"]["kind"] == "text"]
+            return [(one["start"] / rate, one["source"]["text"], one["source"]["song"]) for one in texts]
+
+        # The song is heard for it, as on its page, and its page has the times then.
+        self.assertEqual(sung(), [(10.5, "Hello", key), (75.25, "Again!", key)])
+        before = self.call(f"{song}/timed-lyrics")
+        self.assertEqual([line["words"] for line in before["lines"]], [[[0.5, "Hello"]], [[65.25, "Again"]]])
+        # The sound of the stand-in ends before the chorus, and no section begins after the end.
+        self.assertEqual([(part["row"], part["text"], part["start"]) for part in before["sections"]], [(0, "Verse", 0.5)])
+        edited = self.call(f"{song}/timed-lyrics/edit", {"lines": [{"row": 1, "start": 0.02}]})
+        self.end()
+        self.again()
+        after = self.call(f"{song}/timed-lyrics")
+        self.assertEqual((after["lines"], after["sections"], after["track"]), (edited["lines"], edited["sections"], "mix"))
+        # The newer times take the place of the older ones.
+        self.assertEqual(sung(), [(10.02, "Hello", key), (75.25, "Again!", key)])
 
     def test_what_cannot_be_heard_says_so(self):
         silent = self.song("[Instrumental]")

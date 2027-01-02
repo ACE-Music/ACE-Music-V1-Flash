@@ -3,7 +3,8 @@
 import {el} from "/dom.js";
 import {t} from "/i18n.js";
 import {clock} from "/project-lanes.js";
-import {RATE, clipOf, endOf, onTrack, split} from "/project-edit.js";
+import {RATE, addTrack, clipOf, endOf, onTrack, place, remove, split, trackOf} from "/project-edit.js";
+import {lyricClips} from "/project-text.js";
 
 /** The endings of the files that can be read. */
 export const LINES = ["srt", "vtt", "lrc", "ass"];
@@ -55,6 +56,21 @@ export function writeLines(project, kind = "srt", {from = 0, to = Infinity} = {}
 }
 
 // ---- changes ----
+
+/** The lines of a song's lyrics that lie where a clip plays it. */
+export const lyricsAt = (project, song, {start, length}) => project.clips.filter(({source, ...clip}) => source.kind === "text" && source.song === song && clip.start < start + length && endOf(clip) > start && !trackOf(project, clip.track).locked);
+/**
+ * Put lyrics on the timeline: `parts` are clips of songs with the lines `found` for each. Lyrics of
+ * the same song that are there already give way, and the new ones look like them and lie where they did.
+ */
+export function withLyrics(project, parts, name = "") {
+  const old = parts.flatMap(({clip}) => lyricsAt(project, clip.source.id, clip));
+  const {id: _, start, length, from, link, group, track: home, source: {text, words, ...look}, ...more} = old[0] || {y: 0.34, source: {}};
+  let next = remove(project, new Set(old.map(({id}) => id))), track = home;
+  if (!track) ({project: next, track: {id: track}} = addTrack(next, "text", {name}));
+  for (const {clip, found} of parts) for (const {source, ...where} of lyricClips(found, clip)) next = place(next, {...source, ...look, song: clip.source.id}, {...more, ...where, track}).project;
+  return next;
+}
 
 const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/;
 const written = (project, texts) => ({...project, clips: project.clips.map((clip) => texts.has(clip.id) ? {...clip, source: {...clip.source, ...texts.get(clip.id)}} : clip)});

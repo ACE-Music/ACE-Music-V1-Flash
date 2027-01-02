@@ -8,7 +8,7 @@ import {chromaFacts, colorFacts} from "/project-adjust.js";
 import {ADJUSTED, FILTERS} from "/project-color.js";
 import {isCompound} from "/project-compound.js";
 import {BLENDS, EFFECTS, MASKS, effectOf, examples, newMask} from "/project-effects.js";
-import {lineFacts} from "/project-lines.js";
+import {lineFacts, lyricsAt} from "/project-lines.js";
 import {menuAt} from "/project-menu.js";
 import {JOINS, JoinShow} from "/project-joins.js";
 import {COMMANDS, SETS, chooseSet, chosenSet, holderOf, keysOf, ownKeys, pressed, setOwnKeys} from "/project-keys.js";
@@ -394,7 +394,7 @@ export class Panel {
     if (sound) {
       if (["song", "stem"].includes(kind)) first.push(editor.studio.facts(clip));
       out.push(this.group(t("project.sound"), loud(), this.even(clip), ...fades(["fadeIn", "fadeOut"])), eased);
-      if (kind === "song") out.push(el("div", {className: "project-row"}, this.act(t("project.lyrics.add"), () => editor.lyrics(clip).catch((error) => editor.fail(error)))));
+      if (kind === "song") out.push(el("div", {className: "project-row"}, this.act(t(lyricsAt(editor.project, clip.source.id, clip).length ? "project.lyrics.update" : "project.lyrics.add"), () => editor.lyrics(clip).catch((error) => editor.fail(error)))));
       return this.pages(title, {basic: [...first, ...out], speed: pace()});
     }
     const crop = clip.crop || [0, 0, 0, 0], sides = ["left", "top", "right", "bottom"], still = kind === "text" || kind === "theme";

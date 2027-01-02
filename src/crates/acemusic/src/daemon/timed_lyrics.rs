@@ -3,12 +3,19 @@
 //!
 //! A recognizer hears words and their times in the voice of the song (`lyrics/TRACK.json`, the
 //! file the editor's transcription writes too). Here those words are laid on the lyrics the song
-//! was made from, which are right where the recognizer misheard. Nothing else is kept: lyrics
-//! that are changed afterwards, and a song transcribed in the editor, have their times at once.
+//! was made from, which are right where the recognizer misheard. Beside them only the times that
+//! somebody entered are kept (`timed-lyrics.json`): lyrics that are changed afterwards, and a song
+//! transcribed in the editor, have their times at once.
 use super::{App, api::Reply, stems};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// The lines whose beginning somebody entered, in the folder of the song.
+const ENTERED: &str = "timed-lyrics.json";
 
 /// Words further apart than this belong to different places of the song, in seconds.
 const APART: f64 = 4.0;
@@ -22,9 +29,23 @@ struct Heard {
 }
 
 /// One line of the lyrics that is sung. `row` counts all lines of the text, tags and empty ones
-/// too. An `estimated` line was not heard itself: its time follows from the lines around it.
+/// too. An `estimated` line was not heard itself: its time follows from the lines around it. The
+/// beginning of an `entered` one is what somebody wrote or marked.
 #[derive(Debug, Clone, PartialEq)]
 struct Line {
+    row: usize,
+    text: String,
+    start: f64,
+    end: f64,
+    estimated: bool,
+    entered: bool,
+    /// Its words as they are written, each with its beginning.
+    words: Vec<(f64, String)>,
+}
+
+/// A section of the song, such as `[Chorus]`: from its tag to the next one.
+#[derive(Debug, Clone, PartialEq)]
+struct Section {
     row: usize,
     text: String,
     start: f64,
@@ -39,34 +60,38 @@ fn wide(c: char) -> bool {
         | 0x3400..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF)
 }
 
-/// The words of a text as they are compared: small letters, without marks.
-fn words(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut word = String::new();
-    for c in text.chars().flat_map(char::to_lowercase) {
-        let c = match u32::from(c) {
-            full @ 0xFF01..=0xFF5E => char::from_u32(full - 0xFEE0).unwrap_or(c),
-            katakana @ 0x30A1..=0x30F6 => char::from_u32(katakana - 0x60).unwrap_or(c),
-            _ => c,
-        };
-        if matches!(c, '\'' | '’') {
-            continue;
+/// The words of a text as they are compared, small letters without marks, and where each stands.
+fn parts(text: &str) -> Vec<(String, Range<usize>)> {
+    let mut found: Vec<(String, Range<usize>)> = Vec::new();
+    let mut open = false;
+    for (at, whole) in text.char_indices() {
+        let place = at..at + whole.len_utf8();
+        for c in whole.to_lowercase() {
+            let c = match u32::from(c) {
+                full @ 0xFF01..=0xFF5E => char::from_u32(full - 0xFEE0).unwrap_or(c),
+                katakana @ 0x30A1..=0x30F6 => char::from_u32(katakana - 0x60).unwrap_or(c),
+                _ => c,
+            };
+            if matches!(c, '\'' | '’') {
+                continue;
+            }
+            if !c.is_alphanumeric() {
+                open = false;
+            } else if let Some((word, range)) = found.last_mut().filter(|_| open && !wide(c)) {
+                word.push(c);
+                range.end = place.end;
+            } else {
+                found.push((c.to_string(), place.clone()));
+                open = !wide(c);
+            }
         }
-        if c.is_alphanumeric() && !wide(c) {
-            word.push(c);
-            continue;
-        }
-        if !word.is_empty() {
-            found.push(std::mem::take(&mut word));
-        }
-        if c.is_alphanumeric() {
-            found.push(c.to_string());
-        }
-    }
-    if !word.is_empty() {
-        found.push(word);
     }
     found
+}
+
+/// The words of a text as they are compared.
+fn words(text: &str) -> Vec<String> {
+    parts(text).into_iter().map(|(word, _)| word).collect()
 }
 
 /// What the recognizer heard, in the same words; one it wrote together shares its time out.
@@ -249,19 +274,27 @@ fn place(
     Some((start, end + word * (pairs.len() - 1 - last) as f64, sure))
 }
 
-/// The lines of the lyrics with their times. Those nobody sang are left out.
-fn timed(lyrics: &str, heard: &[Heard], length: f64) -> Vec<Line> {
+/// The lines of the lyrics with their times. Those nobody sang are left out. What somebody
+/// `entered` for a row counts, and what was heard elsewhere than between two such lines does not.
+fn timed(lyrics: &str, heard: &[Heard], length: f64, entered: &BTreeMap<usize, f64>) -> Vec<Line> {
     let sung = sung(lyrics);
     let written: Vec<Vec<String>> = sung.iter().map(|(_, _, text, _)| words(text)).collect();
     let pairs = pairs(&written.concat(), heard);
     let mut times: Vec<Option<(f64, f64, bool)>> = Vec::with_capacity(sung.len());
     let (mut at, mut after) = (0, 0.0);
+    let mut own = Vec::with_capacity(sung.len());
     for line in &written {
-        let time = place(&pairs[at..at + line.len()], heard, after);
+        let pairs = &pairs[at..at + line.len()];
+        let time = place(pairs, heard, after);
         after = time.map_or(after, |(_, end, _)| end);
         at += line.len();
         times.push(time);
+        own.push((pairs, time));
     }
+    let by_hand: Vec<Option<f64>> = (sung.iter())
+        .map(|(row, ..)| entered.get(row).copied())
+        .collect();
+    enter(&by_hand, &mut times);
     // Words that were heard, but not as these, count between lines that are sure.
     let sure = |time: &Option<(f64, f64, bool)>| time.is_some_and(|(.., sure)| sure);
     let (first, last) = (times.iter().position(sure), times.iter().rposition(sure));
@@ -271,17 +304,28 @@ fn timed(lyrics: &str, heard: &[Heard], length: f64) -> Vec<Line> {
         }
     }
     estimate(&sung, &mut times, length);
+    let usual = pace(&sung, &times).unwrap_or(PAUSE);
     let mut lines: Vec<Line> = sung
         .into_iter()
         .zip(times)
-        .filter_map(|((row, _, text, _), time)| {
+        .zip(by_hand)
+        .zip(&own)
+        .filter_map(|((((row, _, text, _), time), by_hand), (pairs, was))| {
             let (start, end, sure) = time?;
             Some(Line {
                 row,
+                // A line that was moved by hand takes its words along.
+                words: starts(pairs, heard, *was, start)
+                    .into_iter()
+                    .zip(parts(&text))
+                    .map(|(start, (_, place))| (start, text[place].to_owned()))
+                    .collect(),
                 text,
                 start,
-                end,
+                // Nobody heard how long a line is that was entered where there was none.
+                end: if end > start { end } else { start + usual },
                 estimated: !sure,
+                entered: by_hand.is_some(),
             })
         })
         .collect();
@@ -291,7 +335,337 @@ fn timed(lyrics: &str, heard: &[Heard], length: f64) -> Vec<Line> {
         lines[index].end = lines[index].end.max(start);
         lines[index - 1].end = lines[index - 1].end.min(start);
     }
+    for line in &mut lines {
+        spread(line);
+    }
     lines
+}
+
+/// When the words of a line that begins at `start` were heard, NaN for one that was not. `was` is
+/// where the line was heard; a word of it may also have turned up far away.
+fn starts(
+    pairs: &[Option<(usize, usize)>],
+    heard: &[Heard],
+    was: Option<(f64, f64, bool)>,
+    start: f64,
+) -> Vec<f64> {
+    pairs
+        .iter()
+        .map(|pair| {
+            let (from, to, _) = was?;
+            let word = heard[pair.as_ref()?.0].start;
+            (from..=to).contains(&word).then_some(word - from + start)
+        })
+        .map(|word| word.unwrap_or(f64::NAN))
+        .collect()
+}
+
+/// Give the words of a line that were not heard a time between the others, and keep all in order.
+fn spread(line: &mut Line) {
+    let count = line.words.len();
+    let mut last = (0, line.start);
+    for index in 0..count {
+        if !line.words[index].0.is_nan() {
+            last = (index, line.words[index].0.clamp(last.1, line.end));
+            line.words[index].0 = last.1;
+            continue;
+        }
+        if index == 0 {
+            line.words[0].0 = line.start;
+            continue;
+        }
+        let (next, until) = (index..count)
+            .find(|at| !line.words[*at].0.is_nan())
+            .map_or((count, line.end), |at| (at, line.words[at].0));
+        let step = (until.clamp(last.1, line.end) - last.1) / (next - last.0) as f64;
+        last = (index, last.1 + step);
+        line.words[index].0 = last.1;
+    }
+}
+
+/// What the tags of sections are called, as the beginning of a word. Songs are written in many
+/// languages, and a tag often goes on: `[Verse 2 - soft piano]`, `[Final Chorus]`.
+const SECTIONS: &[&str] = &[
+    "intro",
+    "verse",
+    "vers",
+    "chorus",
+    "prechorus",
+    "postchorus",
+    "refrain",
+    "hook",
+    "bridge",
+    "interlude",
+    "instrumental",
+    "break",
+    "solo",
+    "drop",
+    "buildup",
+    "build",
+    "outro",
+    "coda",
+    "couplet",
+    "pont",
+    "strophe",
+    "brücke",
+    "zwischenspiel",
+    "zwischenteil",
+    "estrofa",
+    "estribillo",
+    "coro",
+    "precoro",
+    "puente",
+    "interludio",
+    "refrão",
+    "ponte",
+    "strofa",
+    "ritornello",
+    "bait",
+    "reff",
+    "nakarat",
+    "köprü",
+    "kıta",
+    "куплет",
+    "припев",
+    "предприпев",
+    "бридж",
+    "проигрыш",
+    "вступление",
+    "интро",
+    "аутро",
+    "концовка",
+    "соло",
+    "مقدمة",
+    "المقدمة",
+    "مقطع",
+    "المقطع",
+    "لازمة",
+    "اللازمة",
+    "كورس",
+    "الكورس",
+    "جسر",
+    "الجسر",
+    "فاصل",
+    "خاتمة",
+    "الخاتمة",
+    "मुखड़ा",
+    "अंतरा",
+    "कोरस",
+    "điệp",
+    "phiên",
+    "dạo",
+];
+/// The same where words are written without spaces or joined to others.
+const JOINED: &[&str] = &[
+    "前奏",
+    "主歌",
+    "副歌",
+    "导歌",
+    "導歌",
+    "桥段",
+    "橋段",
+    "过门",
+    "過門",
+    "间奏",
+    "間奏",
+    "尾奏",
+    "尾声",
+    "尾聲",
+    "独奏",
+    "獨奏",
+    "独唱",
+    "イントロ",
+    "メロ",
+    "サビ",
+    "ブリッジ",
+    "ソロ",
+    "アウトロ",
+    "ヴァース",
+    "コーラス",
+    "인트로",
+    "벌스",
+    "후렴",
+    "코러스",
+    "브릿지",
+    "브리지",
+    "간주",
+    "아웃트로",
+    "솔로",
+    "훅",
+];
+
+/// The tag a row begins with, without its brackets.
+fn tag(row: &str) -> Option<&str> {
+    let row = row.trim_start_matches(|c: char| c.is_whitespace() || unseen(c));
+    let inside = row.strip_prefix(['[', '【', '［'])?;
+    let inside = inside.split([']', '】', '］']).next()?;
+    let text = inside.trim_matches(|c: char| c.is_whitespace() || unseen(c) || "[【［".contains(c));
+    (!words(text).is_empty()).then_some(text)
+}
+
+/// Characters that are written but not seen.
+fn unseen(c: char) -> bool {
+    matches!(u32::from(c), 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF)
+}
+
+/// Whether a tag names a section, and not how it is sung or played: what stands before the
+/// first ":" or " - " says it, as in `[Chorus - male & female vocals]` or `[Piano fades out]`.
+fn names_section(tag: &str) -> bool {
+    let tag: String = (tag.chars().flat_map(char::to_lowercase))
+        .filter(|c| !unseen(*c))
+        .collect();
+    let head = [":", "：", " - ", " – ", " — ", ",", "，", "(", "（", "|"]
+        .iter()
+        .fold(tag.as_str(), |head, mark| {
+            head.split(mark).next().unwrap_or(head)
+        });
+    JOINED.iter().any(|name| head.contains(name))
+        || head
+            .split(|c: char| c.is_whitespace() || matches!(c, '-' | '/' | '&' | '+' | '_' | '.'))
+            .any(|word| {
+                let word = word.trim_end_matches(|c: char| c.is_numeric());
+                SECTIONS.contains(&word)
+                    || word
+                        .strip_suffix('s')
+                        .is_some_and(|one| SECTIONS.contains(&one))
+            })
+}
+
+/// The sections of the lyrics in time, as their order and the times of the lines tell.
+///
+/// One with words begins with the first of them that is sung. One without, such as an intro or a
+/// solo, fills the time between its neighbours. Where there is no such time it was not played.
+fn sections(lyrics: &str, lines: &[Line], length: f64) -> Vec<Section> {
+    const LEAST: f64 = 1.0;
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let sung = sung(lyrics);
+    let tags: Vec<(usize, &str)> = (lines_of(lyrics).enumerate())
+        .filter_map(|(row, text)| Some((row, tag(text)?)))
+        .collect();
+    let within = |from: usize, to: usize| {
+        let all = sung
+            .iter()
+            .filter(move |(row, .., aside)| (from..to).contains(row) && !aside);
+        all.count()
+    };
+    let mut known: Vec<(usize, &str)> = (tags.iter().copied())
+        .filter(|(_, text)| names_section(text))
+        .collect();
+    if known.is_empty() {
+        // Names nobody foresaw: a tag with words of its own.
+        let after = |at: usize| tags.get(at + 1).map_or(usize::MAX, |(row, _)| *row);
+        known = (tags.iter().copied().enumerate())
+            .filter(|(at, (row, _))| within(*row, after(*at)) > 0)
+            .map(|(_, tag)| tag)
+            .collect();
+    }
+    let usual = {
+        let mut long: Vec<f64> = lines.iter().map(|line| line.end - line.start).collect();
+        long.sort_by(f64::total_cmp);
+        long[long.len() / 2].max(LEAST)
+    };
+    // (first row, row after the last, lines to sing, its timed lines)
+    let parts: Vec<(usize, usize, usize, Range<usize>)> = (0..known.len())
+        .map(|at| {
+            let from = known[at].0;
+            let to = known.get(at + 1).map_or(usize::MAX, |(row, _)| *row);
+            let first = lines.partition_point(|line| line.row < from);
+            let last = lines.partition_point(|line| line.row < to);
+            (from, to, within(from, to), first..last)
+        })
+        .collect();
+    let mut found: Vec<Option<(f64, bool)>> = vec![None; known.len()];
+    let mut at = 0;
+    while at < known.len() {
+        let (from, _, _, ref own) = parts[at];
+        if let Some(line) = lines[own.clone()].first() {
+            // The first line to sing may not have been heard, and the section begins before it.
+            let first = (sung.iter()).find(|(row, .., aside)| *row >= from && !aside);
+            let whole = first.is_some_and(|(row, ..)| *row == line.row) && !line.estimated;
+            found[at] = Some((line.start, !whole));
+            at += 1;
+            continue;
+        }
+        let next = (at..known.len())
+            .find(|at| !parts[*at].3.is_empty())
+            .unwrap_or(known.len());
+        let before = parts[at].3.start.checked_sub(1);
+        let begin = before.map_or(0.0, |line| lines[line].end);
+        let until = lines
+            .get(parts[at].3.start)
+            .map_or(length, |line| line.start);
+        let room = until - begin;
+        // Lines nobody heard take the time of as many others, if there is half as much.
+        let needs = |at: usize| parts[at].2 as f64 * usual;
+        let mut here: Vec<usize> = (at..next).collect();
+        if here.iter().map(|at| needs(*at)).sum::<f64>() / 2.0 > room {
+            here.retain(|at| parts[*at].2 == 0);
+        }
+        let played = here.iter().filter(|at| parts[**at].2 == 0).count();
+        let needed: f64 = here.iter().map(|at| needs(*at)).sum();
+        // Before the first line there is always something, however short.
+        if !here.is_empty() && (room >= LEAST * here.len() as f64 || before.is_none() && room > 0.0)
+        {
+            let (scale, rest) = if played == 0 {
+                (room / needed, 0.0)
+            } else {
+                let scale = (room * 0.8 / needed).min(1.0);
+                (scale, (room - needed * scale) / played as f64)
+            };
+            let mut start = begin;
+            for (count, one) in here.iter().enumerate() {
+                found[*one] = Some((start, here.len() > 1 && count > 0 || parts[*one].2 > 0));
+                start += if parts[*one].2 == 0 {
+                    rest
+                } else {
+                    needs(*one) * scale
+                };
+            }
+        }
+        at = next;
+    }
+    let mut sections: Vec<Section> = (known.iter().zip(found))
+        .filter_map(|((row, text), time)| {
+            let (start, estimated) = time?;
+            Some(Section {
+                row: *row,
+                text: (*text).to_owned(),
+                start,
+                end: length.max(start),
+                estimated,
+            })
+        })
+        .collect();
+    for index in 1..sections.len() {
+        sections[index - 1].end = sections[index].start;
+    }
+    sections.retain(|section| section.end - section.start >= 0.05);
+    sections
+}
+
+/// Put the beginnings somebody entered in place of what was heard. A line keeps the length it was
+/// heard with, and one that was heard before or after the entered lines around it was not there.
+fn enter(by_hand: &[Option<f64>], times: &mut [Option<(f64, f64, bool)>]) {
+    let mut from = f64::NEG_INFINITY;
+    for (time, entered) in times.iter_mut().zip(by_hand) {
+        if let Some(start) = *entered {
+            let long = time.map_or(0.0, |(start, end, _)| end - start);
+            *time = Some((start, start + long, true));
+            from = start;
+        } else if time.is_some_and(|(start, ..)| start <= from) {
+            *time = None;
+        }
+    }
+    let mut until = f64::INFINITY;
+    for (time, entered) in times.iter_mut().zip(by_hand).rev() {
+        if let Some(start) = *entered {
+            until = start;
+        } else if time.is_some_and(|(start, ..)| start >= until) {
+            *time = None;
+        }
+    }
 }
 
 /// The usual time from one line of a stanza to the next in this song.
@@ -353,6 +727,10 @@ fn estimate(
     }
 }
 
+fn thousandths(seconds: f64) -> f64 {
+    (seconds * 1000.0).round() / 1000.0
+}
+
 fn stamp(seconds: f64) -> String {
     let hundredths = (seconds.max(0.0) * 100.0).round() as u64;
     format!(
@@ -379,13 +757,85 @@ fn lrc(title: &str, lines: &[Line]) -> String {
     text
 }
 
+/// The beginnings that were entered for lines these lyrics still have, by their row: a line that
+/// moved because others were added or removed is found again by its words.
+fn entered(directory: &Path, lyrics: &str) -> BTreeMap<usize, f64> {
+    let kept: Value = std::fs::read(directory.join(ENTERED))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let sung = sung(lyrics);
+    let mut found = BTreeMap::new();
+    let mut next = 0;
+    for line in kept["lines"].as_array().into_iter().flatten() {
+        let (Some(row), Some(text), Some(start)) = (
+            line["row"].as_u64(),
+            line["text"].as_str(),
+            line["start"].as_f64(),
+        ) else {
+            continue;
+        };
+        let same = |at: &usize| sung[*at].2 == text;
+        let at = (next..sung.len())
+            .find(|at| sung[*at].0 as u64 == row && same(at))
+            .or_else(|| (next..sung.len()).find(same));
+        if let Some(at) = at {
+            found.insert(sung[at].0, start);
+            next = at + 1;
+        }
+    }
+    found
+}
+
+/// Write down the beginnings in `data["lines"]` (`row`, `start`); a line without one is where it was
+/// heard again. The other lines keep what was entered for them.
+fn enter_lines(directory: &Path, lyrics: &str, data: &Value, length: f64) -> Result<()> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _one = WRITING.lock().unwrap();
+    let sung = sung(lyrics);
+    let mut kept = entered(directory, lyrics);
+    for line in data["lines"].as_array().context("Send the lines")? {
+        let row = (line["row"].as_u64().map(|row| row as usize))
+            .filter(|row| sung.iter().any(|(at, ..)| at == row))
+            .context("There is no such line to sing")?;
+        if line["start"].is_null() {
+            kept.remove(&row);
+            continue;
+        }
+        let start = (line["start"].as_f64())
+            .filter(|start| (0.0..=length).contains(start))
+            .context("A line must begin within the song")?;
+        kept.insert(row, start);
+    }
+    ensure!(
+        kept.values().is_sorted_by(|one, next| one < next),
+        "A line must begin after the one before it and before the next one"
+    );
+    let path = directory.join(ENTERED);
+    if kept.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        };
+    }
+    let lines: Vec<Value> = (sung.iter())
+        .filter_map(|(row, _, text, _)| {
+            (kept.get(row)).map(|start| json!({"row": row, "text": text, "start": start}))
+        })
+        .collect();
+    super::store::write_json(&path, &json!({"lines": lines}))
+}
+
 pub(super) fn valid_action(action: &str) -> bool {
-    matches!(action, "timed-lyrics" | "timed-lyrics.lrc")
+    matches!(
+        action,
+        "timed-lyrics" | "timed-lyrics.lrc" | "timed-lyrics/edit"
+    )
 }
 
 /// `GET /api/sessions/{id}/timed-lyrics` has the lines there are, `.lrc` is the file of them, and
 /// `POST` has the song listened to. That runs like the tasks of the editor: one at a time for a
-/// song, and `stems/cancel` ends it.
+/// song, and `stems/cancel` ends it. `POST .../edit` keeps the times somebody entered.
 pub(super) fn route(
     app: &Arc<App>,
     method: &str,
@@ -394,15 +844,23 @@ pub(super) fn route(
     data: &Value,
 ) -> Result<Reply> {
     let song = app.store.lock().unwrap().get(id)?;
-    let lyrics = song.options["lyrics"].as_str().unwrap_or_default();
-    let count = sung(lyrics).len();
     if method == "POST" {
-        ensure!(count > 0, "This song has no lyrics to sing");
-        stems::listen(app, id, data)?;
+        let lyrics = song.options["lyrics"].as_str().unwrap_or_default();
+        ensure!(!sung(lyrics).is_empty(), "This song has no lyrics to sing");
+        if action.ends_with("/edit") {
+            enter_lines(
+                &app.root.join(id),
+                lyrics,
+                data,
+                song.samples as f64 / 48000.0,
+            )?;
+        } else {
+            stems::listen(app, id, data)?;
+        }
+    } else {
+        ensure!(!action.ends_with("/edit"), "Not found");
     }
-    let found = stems::words(app, id);
-    let length = song.samples as f64 / 48000.0;
-    let lines = timed(lyrics, &heard(&found["heard"]["words"]), length);
+    let (state, lines) = now(app, id)?;
     if action.ends_with(".lrc") {
         ensure!(method == "GET", "Not found");
         ensure!(!lines.is_empty(), "These lyrics have no times yet");
@@ -416,26 +874,61 @@ pub(super) fn route(
         ));
         return Ok(reply);
     }
-    Reply::json(json!({
+    Reply::json(state)
+}
+
+/// The lyrics of a song with their times as they are now, as the page, an agent and the editor of
+/// videos read them.
+pub(super) fn state(app: &App, id: &str) -> Result<Value> {
+    Ok(now(app, id)?.0)
+}
+
+fn now(app: &App, id: &str) -> Result<(Value, Vec<Line>)> {
+    let song = app.store.lock().unwrap().get(id)?;
+    let lyrics = song.options["lyrics"].as_str().unwrap_or_default();
+    let words = sung(lyrics);
+    let length = song.samples as f64 / 48000.0;
+    let found = stems::words(app, id);
+    let lines = timed(
+        lyrics,
+        &heard(&found["heard"]["words"]),
+        length,
+        &entered(&app.root.join(id), lyrics),
+    );
+    let state = json!({
         "id": id,
         "lines": lines.iter().map(|line| json!({
-            "row": line.row, "text": line.text, "estimated": line.estimated,
-            "start": (line.start * 1000.0).round() / 1000.0,
-            "end": (line.end * 1000.0).round() / 1000.0,
+            "row": line.row, "text": line.text, "estimated": line.estimated, "entered": line.entered,
+            "start": thousandths(line.start), "end": thousandths(line.end),
+            "words": line.words.iter().map(|(start, word)| json!([thousandths(*start), word])).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "sung": count,
+        "sections": sections(lyrics, &lines, length).iter().map(|section| json!({
+            "row": section.row, "text": section.text, "estimated": section.estimated,
+            "start": thousandths(section.start), "end": thousandths(section.end),
+        })).collect::<Vec<_>>(),
+        "untimed": words.iter()
+            .filter(|(row, ..)| lines.iter().all(|line| line.row != *row))
+            .map(|(row, _, text, _)| json!({"row": row, "text": text}))
+            .collect::<Vec<_>>(),
+        "sung": words.len(),
         "track": found["track"],
         // A song that is only written has nothing to listen to.
         "source": if song.samples > 0 { found["source"].clone() } else { Value::Null },
         "model": found["heard"]["model"],
         "language": found["heard"]["language"],
         "job": found["job"],
-    }))
+    });
+    Ok((state, lines))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lines of a song nobody entered a time for.
+    fn timed(lyrics: &str, heard: &[Heard], length: f64) -> Vec<Line> {
+        super::timed(lyrics, heard, length, &BTreeMap::new())
+    }
 
     /// Words as a recognizer gives them: "word@start", each ending where the next one begins,
     /// half a second later at most.
@@ -608,6 +1101,149 @@ Sing us home
         assert_eq!(alike("we", "me"), 0);
     }
 
+    /// The sections of a song as "row@start-end", a guessed one with "?".
+    fn parted(lyrics: &str, said: &[Heard], length: f64) -> String {
+        sections(lyrics, &timed(lyrics, said, length), length)
+            .iter()
+            .map(|one| {
+                let sure = if one.estimated { "?" } else { "" };
+                format!("{}@{:.1}-{:.1}{sure}", one.row, one.start, one.end)
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn the_words_of_a_line_have_times_and_go_along_with_it() {
+        let lyrics = "[Verse]\nDon't stop, my love\n慢慢 亮起";
+        let heard = said("dont@10 stop@10.5 love@12 慢@14 慢@14.5 亮@15 起@15.5");
+        let words = |entered: &[(usize, f64)]| -> Vec<String> {
+            super::timed(lyrics, &heard, 60.0, &entered.iter().copied().collect())
+                .iter()
+                .flat_map(|line| {
+                    line.words
+                        .iter()
+                        .map(|(at, word)| format!("{word}@{at:.2}"))
+                })
+                .collect()
+        };
+        let chinese = ["慢@14.00", "慢@14.50", "亮@15.00", "起@15.50"];
+        // "my" was not heard: it lies between its neighbours.
+        let line = ["Don't@10.00", "stop@10.50", "my@11.25", "love@12.00"];
+        assert_eq!(words(&[]), [line, chinese].concat());
+        let moved = ["Don't@9.00", "stop@9.50", "my@10.25", "love@11.00"];
+        assert_eq!(words(&[(1, 9.0)]), [moved, chinese].concat());
+        // The words of a line nobody heard share its time.
+        let lyrics = "one two\nthree four\nred sun\nfive six";
+        let heard = said("one@1 two@1.5 three@4 four@4.5 five@10 six@10.5");
+        let line = timed(lyrics, &heard, 20.0).remove(2);
+        assert!(line.estimated && line.words[0].0 == line.start, "{line:?}");
+        assert!(line.words[1].0 > line.start && line.words[1].0 < line.end);
+    }
+
+    #[test]
+    fn sections_follow_from_their_lines_and_their_order() {
+        // The last "[Outro]" was not sung, but music follows the last line that was.
+        assert_eq!(
+            parted(SONG, &said(WORDS), 102.0),
+            "0@0.3-18.5 6@18.5-49.1 12@49.1-67.1 18@67.1-83.3? 24@83.3-102.0?"
+        );
+        let verse = "red sun rising blue moon falling";
+        let lyrics = "[Intro - guitar riff]\n\n[Verse 1: male vocal]\nred sun rising\nblue moon falling\n[whispered]\nnobody knows my name\n\n[Guitar Solo]\n[Drums fade]\n\n【副歌】 hold me tonight\n\n[Interlude]\n[Bridge]\nred sun rising\n\n[Outro]\n[End]";
+        let heard = said(
+            &[
+                steady(verse, 10.0),
+                steady("nobody knows my name", 14.0),
+                steady("hold me tonight", 30.0),
+                steady("red sun rising", 32.0),
+            ]
+            .concat(),
+        );
+        // How something is sung ends no section, and an interlude without room was not played.
+        assert_eq!(
+            parted(lyrics, &heard, 50.0),
+            "0@0.0-10.0 2@10.0-16.0 8@16.0-30.0 11@30.0-32.0 14@32.0-33.5 17@33.5-50.0"
+        );
+    }
+
+    #[test]
+    fn sections_that_follow_each_other_without_words_share_the_time_between() {
+        let lyrics = "[Verse]\nred sun rising\n[Solo]\n[Break]\n[Verse]\nblue moon falling\n[Chorus]\nnobody knows\nmy name\n[Verse]\nlast words now";
+        let heard = said(
+            &[
+                steady("red sun rising", 2.0),
+                steady("blue moon falling", 23.5),
+                steady("last words now", 45.0),
+            ]
+            .concat(),
+        );
+        // Nobody heard the chorus; there is time for it, so it is most likely there.
+        assert_eq!(
+            parted(lyrics, &heard, 50.0),
+            "0@2.0-3.5 2@3.5-13.5 3@13.5-23.5? 4@23.5-25.0 6@25.0-45.0? 9@45.0-50.0"
+        );
+        // Without that time it was not sung.
+        let heard = said(
+            &[
+                steady("red sun rising", 2.0),
+                steady("blue moon falling", 23.5),
+                steady("last words now", 25.2),
+            ]
+            .concat(),
+        );
+        assert!(!parted(lyrics, &heard, 50.0).contains("6@"));
+        assert_eq!(parted(lyrics, &[], 50.0), "");
+    }
+
+    #[test]
+    fn tags_name_sections_in_many_ways() {
+        for tag in [
+            "Verse",
+            "verse 2",
+            "Verse1",
+            "Pre-Chorus",
+            "PRECHORUS",
+            "Chorus\u{200B}",
+            "Final Chorus",
+            "Chorus - male & female vocals",
+            "Instrumental break with saxophone",
+            "Guitar Solo",
+            "副歌",
+            "主歌1",
+            "第二段主歌",
+            "Aメロ",
+            "サビ",
+            "후렴",
+            "Припев",
+            "Куплет 2",
+            "Estribillo",
+            "Refrão",
+            "Nakarat",
+            "अंतरा",
+        ] {
+            assert!(names_section(tag), "{tag}");
+        }
+        for tag in [
+            "Male vocal",
+            "whispered",
+            "Piano fades out - solo piano, gentle decay",
+            "Full band enters",
+            "End",
+            "Warm voice: as in the chorus",
+            "女声",
+        ] {
+            assert!(!names_section(tag), "{tag}");
+        }
+        assert_eq!(tag(" \u{200f}[[Chorus\u{200b}]] la"), Some("Chorus"));
+        assert_eq!(tag("［副歌］ 让风带我走"), Some("副歌"));
+        assert_eq!(tag("hold [me] tonight"), None);
+        assert_eq!(tag("[…]"), None);
+        // Where no tag has a name that is known, those with words of their own count.
+        let lyrics = "[Abschnitt A]\nred sun rising\n[leise]\n\n[Abschnitt B]\nblue moon falling";
+        let heard = said(&steady("red sun rising blue moon falling", 2.0));
+        assert_eq!(parted(lyrics, &heard, 9.0), "0@2.0-3.5 4@3.5-9.0");
+    }
+
     #[test]
     fn only_words_to_sing_are_lines() {
         let found =
@@ -655,6 +1291,8 @@ Sing us home
             start,
             end,
             estimated: false,
+            entered: false,
+            words: Vec::new(),
         };
         let lines = [
             line(1, "First", 0.344, 2.0),
@@ -665,5 +1303,89 @@ Sing us home
             lrc("My [new]\nsong", &lines),
             "[ti:My  new  song]\n[00:00.34]First\n[00:03.00]Second\n[00:05.00]\n[01:06.00]Third\n[01:10.50]\n"
         );
+    }
+
+    #[test]
+    fn a_time_that_was_entered_counts_and_moves_what_follows_from_it() {
+        let lyrics = "red sun rising\nblue moon falling\nnever ever heard\ngreen leaves dancing\n\nlast words sung";
+        let heard = said(
+            &[
+                steady("red sun rising", 10.0),
+                steady("blue moon falling", 14.0),
+                steady("green leaves dancing", 22.0),
+            ]
+            .concat(),
+        );
+        let found = |entered: &[(usize, f64)]| {
+            let lines = super::timed(lyrics, &heard, 60.0, &entered.iter().copied().collect());
+            (lines.iter())
+                .map(|line| (line.row, line.start, line.estimated, line.entered))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            found(&[]),
+            [
+                (0, 10.0, false, false),
+                (1, 14.0, false, false),
+                (2, 18.0, true, false),
+                (3, 22.0, false, false)
+            ]
+        );
+        // The second line was heard too early: the one after it follows from where it is now.
+        assert_eq!(
+            found(&[(1, 16.0)])[1..3],
+            [(1, 16.0, false, true), (2, 19.0, true, false)]
+        );
+        // A line nobody heard gets its time by hand, in a stanza of its own too.
+        assert_eq!(found(&[(5, 40.0)]).last(), Some(&(5, 40.0, false, true)));
+        // What was heard after a line that begins later was another place of the song.
+        let lines = found(&[(2, 30.0)]);
+        assert_eq!(lines[2], (2, 30.0, false, true));
+        assert!(lines[3].1 > 30.0 && lines[3].2, "{lines:?}");
+        // Without a recognizer every time can come from somebody.
+        let lines = super::timed(lyrics, &[], 60.0, &[(0, 5.0), (1, 8.0)].into());
+        assert_eq!((lines[0].start, lines[0].end), (5.0, 8.0));
+        assert_eq!((lines[1].start, lines[1].end), (8.0, 11.0));
+    }
+
+    #[test]
+    fn entered_times_are_kept_with_their_words() {
+        let folder = tempfile::tempdir().unwrap();
+        let lyrics = "[Verse]\none two\nthree four\n\none two";
+        let save = |lines: Value| {
+            enter_lines(folder.path(), lyrics, &json!({"lines": lines}), 60.0)
+                .map_err(|error| error.to_string())
+        };
+        assert!(entered(folder.path(), lyrics).is_empty());
+        save(json!([{"row": 2, "start": 3.5}, {"row": 4, "start": 9}])).unwrap();
+        assert_eq!(entered(folder.path(), lyrics), [(2, 3.5), (4, 9.0)].into());
+        // A line above them was added, and a line was changed.
+        assert_eq!(
+            entered(
+                folder.path(),
+                "[Verse]\nzero\none two\nthree four\n\none two"
+            ),
+            [(3, 3.5), (5, 9.0)].into()
+        );
+        assert_eq!(entered(folder.path(), "one two\nthree"), [(0, 9.0)].into());
+        for wrong in [
+            json!([{"row": 0, "start": 1}]),
+            json!([{"row": 1, "start": 61}]),
+            json!([{"row": 1, "start": "5"}]),
+            json!([{"row": 1, "start": 3.5}]),
+            json!([{"row": 1, "start": 5}, {"row": 2, "start": 5}]),
+            json!(null),
+        ] {
+            assert!(save(wrong.clone()).is_err(), "{wrong}");
+        }
+        // Each line is written for itself, and one is taken back without the others.
+        save(json!([{"row": 1, "start": 1}])).unwrap();
+        save(json!([{"row": 2, "start": null}])).unwrap();
+        assert_eq!(entered(folder.path(), lyrics), [(1, 1.0), (4, 9.0)].into());
+        for _ in 0..2 {
+            save(json!([{"row": 1, "start": null}, {"row": 4, "start": null}])).unwrap();
+            assert!(entered(folder.path(), lyrics).is_empty());
+        }
+        assert!(!folder.path().join(ENTERED).exists());
     }
 }

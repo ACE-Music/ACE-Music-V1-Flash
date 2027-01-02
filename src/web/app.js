@@ -489,7 +489,8 @@ function onScore(model, edited) {
 }
 
 let spin;            // set further down, when everything it uses exists
-const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=>player.seek(at),
+const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=>player.seek(at), position:()=>player.position,
+  hear:(at)=>{ playUntil=0; player.seek(at); return player.setPlaying(true); }, pause:()=>player.pause(),
   save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
   setup:DESKTOP?()=>location.assign("/__desktop/setup?task=studio"):null});
 const player = new AudioPlayer($("waveform"), showAudio);
