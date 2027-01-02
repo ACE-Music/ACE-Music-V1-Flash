@@ -332,7 +332,7 @@ test('the set is whole on every screen, and nothing beside the picture is seen',
 
 test('every scene has all its keys on every screen, and one that does not exist is the first', async () => {
   const { chosen, placeOf } = await load('radio-places.js');
-  for (const name of ['cassette', 'record', 'cartoon']) {
+  for (const name of ['cassette', 'record', 'booth', 'cartoon']) {
     const [found, place] = await placeOf(name);
     assert.equal(found, name);
     for (const [wide, high] of [[1440, 900], [3440, 1440], [900, 620], [390, 844], [768, 1024], [320, 568]]) {

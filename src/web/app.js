@@ -3213,6 +3213,7 @@ const streamPage={
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
   levels:()=>player.levels(),
+  peaks:()=>player.peaks,
   beat:()=>player.beat(),
   line:(at)=>timedLyrics.line(at),
   hear:(id)=>timedLyrics.ahead(id),
@@ -3221,6 +3222,7 @@ const streamPage={
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
   volume:$("volume"),
+  tone,
   pet:()=>pets?.pet&&{pet:pets.pet,choices:pets.choices},
   rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
   quiet:1500,                         // someone choosing several things is not done after the first
