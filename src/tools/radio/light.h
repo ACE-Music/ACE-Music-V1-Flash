@@ -87,13 +87,15 @@ DI Hit trace(float3 o, float3 d, bool panes, bool alone = false) {
       h.b = b;
     }
   }
-  if (panes && look.pane && fabsf(d.z) > 1e-5f)
+  if (panes && look.pane)
     for (int i = 0; i < pane_count(); i++) {
       Pane g = pane(i);
-      t = (g.z - o.z) / d.z;
+      float3 n = g.n();
+      float fall = dot(d, n);
+      if (fabsf(fall) < 1e-5f) continue;
+      t = dot(v3(g.c.x, g.c.y, g.z) - o, n) / fall;
       if (t > 1e-3f && t < h.t) {
-        float2 q = v2(o.x + d.x * t, o.y + d.y * t);
-        if (rr2(q, g.c, g.h, g.r) < 0) {
+        if (rr2(g.on(o + d * t), v2(0, 0), g.h, g.r) < 0) {
           h.t = t;
           h.kind = 2;
           h.i = i;
@@ -231,7 +233,8 @@ __global__ void render(float* out, float* aux, Params P) {
       }
       if (h.kind == 2) {  // glass: a little of the room, and what lies behind
         skips++;
-        float c = fabsf(d.z), f = .04f + .96f * powf(1 - c, 5.f);
+        float3 gn = pane(h.i).n();
+        float c = fabsf(dot(d, gn)), f = .04f + .96f * powf(1 - c, 5.f);
         f = 2 * f / (1 + f);
         float2 q = v2(h.p.x, h.p.y);
         float smear = step01(.5f, .78f, fbm(q.x * .035f + h.i * 7, q.y * .05f, 4)), sc = scratches(q, 26.f, .05f, .5f, 60 + h.i);
@@ -239,18 +242,18 @@ __global__ void render(float* out, float* aux, Params P) {
         float veil = .012f * smear + .03f * dust + .05f * sc, u = R();
         if (u < f) {
           float ro = .006f + .03f * smear;
-          d.z = -d.z;
+          d = d - gn * (2 * dot(d, gn));
           d = norm(d + v3((R() - .5f), (R() - .5f), 0) * ro * 2 +
                    v3((noise2(q.x * .05f, q.y * .05f) - .5f), (noise2(q.x * .05f + 9, q.y * .05f) - .5f), 0) * .012f);
-          o = h.p + v3(0, 0, d.z > 0 ? .01f : -.01f);
+          o = h.p + gn * (dot(d, gn) > 0 ? .01f : -.01f);
           if (first) {
             cover += 1;
             first = false;
           }
           continue;
         }
-        if (u < f + veil && d.z < 0) {  // lit dust on the pane
-          h.p.z += .01f;
+        if (u < f + veil && dot(d, gn) < 0) {  // lit dust on the pane
+          h.p = h.p + gn * .01f;
           if (first) {
             cover += 1;
             first = false;
@@ -264,8 +267,8 @@ __global__ void render(float* out, float* aux, Params P) {
             float dd = length(e);
             e = e / dd;
             float c2 = -dot(e, l.n);
-            if (c2 > 0 && e.z > 0 && clear(h.p + v3(0, 0, .02f), e, dd))
-              sum[l.group] = sum[l.group] + T * glow(l, a, b, v3(0) - e) * (e.z / PI * c2 * 4 * l.hu * l.hv / (dd * dd));
+            if (c2 > 0 && dot(e, gn) > 0 && clear(h.p + gn * .02f, e, dd))
+              sum[l.group] = sum[l.group] + T * glow(l, a, b, v3(0) - e) * (dot(e, gn) / PI * c2 * 4 * l.hu * l.hv / (dd * dd));
           }
           break;
         }

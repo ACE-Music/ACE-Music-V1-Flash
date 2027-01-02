@@ -8,7 +8,7 @@ import {$, el, store, stored} from "/dom.js";
 import {t} from "/i18n.js";
 import * as cassette from "/radio-scene.js";
 
-const PLACES = {cassette: async () => cassette, record: () => import("/radio-record.js"), booth: () => import("/radio-booth.js"), cartoon: () => import("/radio-cartoon.js")};
+const PLACES = {cassette: async () => cassette, record: () => import("/radio-record.js"), booth: () => import("/radio-booth.js"), console: () => import("/radio-console.js"), cartoon: () => import("/radio-cartoon.js")};
 /** The one that was chosen last. */
 export const chosen = () => Object.hasOwn(PLACES, stored("radio-place")) ? stored("radio-place") : "cassette";
 /** A scene that does not come leaves one with the first. */

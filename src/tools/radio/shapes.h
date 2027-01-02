@@ -191,10 +191,12 @@ struct Lamp {
   int group;
   int kind;
 };  // middle, sides, direction, half sizes, light; kind is for glow()
-/* A sheet of glass: middle, half size, where it is, and its corners. */
+/* A sheet of glass: middle, half size, where it is, and its corners. `lean` turns it round its own level axis, the lower edge nearer. */
 struct Pane {
   float2 c, h;
-  float z, r;
+  float z, r, lean = 0;
+  DI float3 n() const { return v3(0, -sinf(lean), cosf(lean)); }
+  DI float2 on(float3 p) const { return v2(p.x - c.x, (p.y - c.y) * cosf(lean) + (p.z - z) * sinf(lean)); }
 };
 struct Box {
   float3 a, b;

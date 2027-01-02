@@ -2,7 +2,7 @@
 // the box, the back of the box, and the words on the display of the set.
 import {CARD, DOTS, FINE, SPINE, STICKER} from "/radio-scene.js";
 const W = 100.4, H = 63.8;                                   // the sheet the prints are drawn for, in millimetres
-const FONT = `"Avenir Next","Segoe UI Variable Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
+export const FONT = `"Avenir Next","Segoe UI Variable Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
 
 export const WRITTEN = `"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive`;
 /** By the name of a mix that Spin comes with. Lamps: the window, neon from the right, the desk lamp, those in the set, the city behind. */

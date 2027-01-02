@@ -28,7 +28,7 @@ export const DOTS = [240, 40];
 
 const VERTEX = `attribute vec2 at; varying vec2 mm; uniform vec4 room;
 void main(){ gl_Position = vec4(at, 0., 1.); mm = room.xy + vec2(at.x * .5 + .5, .5 - at.y * .5) * room.zw; }`;
-const COMMON = `precision highp float;
+export const COMMON = `precision highp float;
 varying vec2 mm;
 uniform float time;
 float rnd(vec2 p){ p = fract(p * vec2(.1031, .11369)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x * 7.13); }
@@ -168,19 +168,21 @@ void main(){
 
 /** What of a tape is not printed, in linear light. */
 export const plastic = ({hub, oxide, print}) => ({hub: linear(hub), oxide: linear(oxide, 1.5), lining: linear(print[0], .5)});
-const linear = (hex, by = 1) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2 * by);
+export const linear = (hex, by = 1) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2 * by);
 const LAMPS = ["window", "neon", "lamp", "set", "city"];
 const PICTURES = ["window", "neon", "lamp", "set", "city", "edge", "keys", "bay", "cone", "hubs"];
 
-/** The pictures of one arrangement, ready to be drawn. */
-export async function pictures({name}) {
-  return Object.fromEntries(await Promise.all(PICTURES.map(async (one) => {
+/** Pictures by name, ready to be drawn. */
+export async function load(names) {
+  return Object.fromEntries(await Promise.all(Object.entries(names).map(async ([one, file]) => {
     const image = new Image();
-    image.src = `/${one === "hubs" ? "radio" : name}-${one}.webp`;      // the hubs turn alike in both
+    image.src = `/${file}.webp`;
     await image.decode();
     return [one, image];
   })));
 }
+/** The pictures of one arrangement. */
+export const pictures = ({name}) => load(Object.fromEntries(PICTURES.map((one) => [one, `${one === "hubs" ? "radio" : name}-${one}`])));      // the hubs turn alike in both
 
 /** What can be seen, in millimetres, and how many pixels one of them has: the set in the middle, the room as far as the window goes. In a small window only the set. */
 export function fit({view, close = view, sheet}, width, height) {
@@ -191,17 +193,22 @@ export function fit({view, close = view, sheet}, width, height) {
 }
 
 export class Scene {
+  /** What another picture replaces: what draws the set, what draws the small picture behind it, and the pictures they read. */
+  static set = SET;
+  static city = CITY;
+  static samplers = ["window", "neon", "lamp", "set", "city", "edge", "pressed", "empty", "cone", "hubs", "back", "prints", "dots"];
   constructor(canvas) {
+    const {set, city, samplers} = this.constructor;
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext("webgl", {alpha: false, antialias: false, depth: false, powerPreference: "low-power"});
-    if (!gl || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 13) throw new Error("WebGL is missing");
+    if (!gl || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < samplers.length) throw new Error("WebGL is missing");
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    this.city = this.program(CITY);
-    this.set = this.program(SET);
+    this.city = city && this.program(city);
+    this.set = this.program(set);
     this.units = {};
-    for (const [unit, sampler] of ["window", "neon", "lamp", "set", "city", "edge", "pressed", "empty", "cone", "hubs", "back", "prints", "dots"].entries()) {
+    for (const [unit, sampler] of samplers.entries()) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, this.units[sampler] = Object.assign(gl.createTexture(), {unit}));
       for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
@@ -268,12 +275,19 @@ export class Scene {
     const now = this.mood, goal = this.goal;
     this.mood = !now ? goal : Object.fromEntries(Object.entries(goal).map(([name, colour]) => [name, colour.map((value, i) => now[name][i] + (value - now[name][i]) * part)]));
   }
+  /** The canvas as large as it is seen, and what it shows; nothing when there is nothing to draw. */
+  size() {
+    const {canvas, mood, layout} = this, width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5.6e6 / (width * height))), w = Math.round(width * scale), h = Math.round(height * scale);
+    if (!w || !mood || !layout) return null;
+    const fresh = canvas.width !== w || canvas.height !== h || !this.sized;
+    if (fresh) { canvas.width = w; canvas.height = h; this.sized = true; }
+    return {w, h, fresh, room: fit(layout, width, height).room};
+  }
   draw() {
-    const {gl, canvas, side, mood, tape} = this, width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5.6e6 / (width * height))), w = Math.round(width * scale), h = Math.round(height * scale);
-    if (!w || !mood || !this.layout) return;
-    const {room} = fit(this.layout, width, height), sw = Math.ceil(w / 4), sh = Math.ceil(h / 4), times = (colour, by) => colour.map((value) => value * by);
-    if (canvas.width !== w || canvas.height !== h || !this.sized) {
-      canvas.width = w; canvas.height = h; this.sized = true;
+    const size = this.size();
+    if (!size) return;
+    const {gl, side, mood, tape} = this, {w, h, fresh, room} = size, sw = Math.ceil(w / 4), sh = Math.ceil(h / 4), times = (colour, by) => colour.map((value) => value * by);
+    if (fresh) {
       gl.activeTexture(gl.TEXTURE0 + this.units.back.unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, sw, sh, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.small);

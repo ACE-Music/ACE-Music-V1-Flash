@@ -1,0 +1,13 @@
+/* The mixing desk of Radio. What one reads and presses lies on its slope, put there by radio-console-hands.js. The words on the keys are dark where enough light falls on them, else they glow. */
+#radio[data-place=console] { --key:max(10.5px,calc(5.6*var(--mm))) } #radio[data-place=console][data-tall=true] { --key:max(11px,calc(4.5*var(--mm))) }
+#radio[data-place=console] #radio-stack { display:none }
+#radio[data-place=console] #radio-scale button { font-size:clamp(12.5px,calc(4.5*var(--mm)),17px); font-weight:700; opacity:.9 }
+#radio[data-place=console] #radio-keys button { padding-inline:0; gap:calc(.3*var(--mm)); color:var(--ink-key); transition:color .5s } #radio[data-place=console] #radio-keys button > * { filter:none }
+#radio[data-place=console] #radio-keys :is([aria-pressed=true],[aria-expanded=true]) { color:var(--ink-down) }
+#radio[data-place=console] #radio-keys #radio-auto,#radio[data-place=console] #radio-keys #radio-auto[aria-pressed=true] svg { color:var(--ink-red) }
+#radio[data-place=console] #radio-keys span { padding:0 2px; font-size:var(--key); font-weight:700; letter-spacing:-.01em } #radio[data-place=console][data-tall=true] #radio-keys span { padding:0; letter-spacing:-.025em }
+#radio[data-place=console] #radio-keys svg { width:calc(1.5*var(--key)); height:calc(1.5*var(--key)) }
+
+#radio .radio-fader { position:absolute; margin:0; padding:0; appearance:none; -webkit-appearance:none; writing-mode:vertical-lr; direction:rtl; background:none; border-radius:5px; cursor:grab; touch-action:none } #radio .radio-fader:active { cursor:grabbing }
+#radio .radio-fader::-webkit-slider-runnable-track { width:100%; height:100%; background:none } #radio .radio-fader::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:100%; height:var(--cap); margin:0; border:0; background:none }
+#radio .radio-fader::-moz-range-track { background:none } #radio .radio-fader::-moz-range-thumb { width:100%; height:var(--cap); border:0; background:none }
