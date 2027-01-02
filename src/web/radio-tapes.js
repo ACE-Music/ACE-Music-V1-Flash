@@ -67,9 +67,9 @@ export class Drawer {
     const fronts = [...lists.filter((one) => one.album), ...this.picked], backs = lists.filter((one) => !one.album);
     const group = (word, tapes, make) => tapes.length ? el("section", {}, el("h3", {}, t(word)), el("div", {}, ...tapes.map(make))) : null;
     const held = document.activeElement?.dataset?.tape;
-    const groups = [group("radio.featured", fronts, (one) => this.front(one)), group("radio.recorded", reels, (one) => this.white(one)), group("library.playlist", backs, (one) => this.back(one))];
+    const groups = [el("section", {}, el("h3", {}, t("radio.featured")), el("div", {}, this.make(), ...fronts.map((one) => this.front(one)))), group("radio.recorded", reels, (one) => this.white(one)), group("library.playlist", backs, (one) => this.back(one))];
     // Nothing has been heard yet: a white tape for every station.
-    if (!groups.some(Boolean)) groups.push(group("radio.auto", radio.stations.map((station) => ({id: station.id, name: this.named(station), print: station.id, station})), (one) => this.back(one, true)));
+    if (!fronts.length && !reels.length && !backs.length) groups.push(group("radio.auto", radio.stations.map((station) => ({id: station.id, name: this.named(station), print: station.id, station})), (one) => this.back(one, true)));
     else groups.push(group("radio.blank", [radio.station], (station) => this.blank(station)));
     $("radio-spines").replaceChildren(...groups.filter(Boolean));
     if (held) $("radio-spines").querySelector(`[data-tape="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
@@ -91,7 +91,18 @@ export class Drawer {
   front(one) {
     const paper = el("canvas", {width: 1, height: 1});
     draw(paper, one, 424, 1.61);
-    return this.tape(one, "case", paper);
+    const node = this.tape(one, "case", paper);
+    if (!one.album) return node;
+    const change = el("button", {type: "button", className: "name"}, t("radio.make.change"));
+    change.onclick = (event) => { event.stopPropagation(); this.view.make(one); };
+    return el("div", {className: "recorded"}, node, change);
+  }
+  /** An empty case: an album one makes. */
+  make() {
+    const sign = el("span", {innerHTML: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>'}, el("b", {}, t("radio.make"))), node = el("button", {type: "button", className: "tape case empty"}, sign);
+    node.dataset.tape = "make";
+    node.onclick = (event) => { event.stopPropagation(); this.view.make(true); };
+    return node;
   }
   /** A white one, as it came out of the deck. Naming it keeps it. */
   white(one) {

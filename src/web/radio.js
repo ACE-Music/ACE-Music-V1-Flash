@@ -126,7 +126,7 @@ export class Radio extends Spin {
     } catch (error) { if (this.turned === turn) this.fail(error); return; }
     if (this.turned !== turn) return;
     const known = new Map(rows.filter((row) => ["complete", "stopped"].includes(row.status)).map((row) => [row.id, row]));
-    this.songs = list.songs.filter((id) => known.has(id)).map((id) => this.finished(known.get(id)));
+    this.songs = list.songs.filter((id) => known.has(id)).map((id) => ({...this.finished(known.get(id)), turned: id === list.side_b}));
     this.side = sideFor(this.songs);
     if (this.songs.length) await this.onward(turn); else this.stop();
   }

@@ -11,6 +11,7 @@ import * as cassette from "/radio-scene.js";
 import {Hands, LOW, within} from "/radio-hands.js";
 import {Mechanism} from "/radio-noise.js";
 import {Drawer} from "/radio-tapes.js";
+import {Maker} from "/radio-make.js";
 import {chosen, placeOf, Places} from "/radio-places.js";
 import {coverOf} from "/albums-art.js";
 import {fill, Lit} from "/full-screen.js";
@@ -29,6 +30,7 @@ export class RadioView {
     this.room = {one: 3, room: [0, 0]};
     this.noise = new Mechanism(() => Number(radio.page.volume.value) / Number(radio.page.volume.max || 1));
     this.drawer = new Drawer(this, stationName);
+    this.maker = new Maker(this);
     this.screen = new Lit();
     this.places = new Places(this);
     this.furnish("cassette", cassette);
@@ -113,6 +115,7 @@ export class RadioView {
   }
   close() {
     this.shelf(false);
+    this.make(false);
     this.full(false);
     this.noise.hiss(0);
     this.noise.whirr(false);
@@ -142,7 +145,7 @@ export class RadioView {
     clearTimeout(this.resting);
     delete $("radio").dataset.still;
     if (this.whole) this.resting = setTimeout(() => {
-      if (this.drawer.shown || this.places.shown || !this.radio.on || !this.radio.page.playing() || document.querySelector("dialog[open]")) { this.touched(); return; }
+      if (this.drawer.shown || this.maker.shown || this.places.shown || !this.radio.on || !this.radio.page.playing() || document.querySelector("dialog[open]")) { this.touched(); return; }
       document.activeElement?.blur?.();
       $("radio").dataset.still = "true";
     }, 2600);
@@ -432,9 +435,17 @@ export class RadioView {
   /** The drawer with the tapes. */
   shelf(open) {
     if (open) this.drawer.open(); else if (this.drawer.shown) this.drawer.close(); else return;
-    // The picture goes up, so that one sees the deck and its keys above the drawer.
-    const {keys} = this.layout, {one, room} = this.room, low = (keys[1] + keys[3] - room[1]) * one + 14, free = innerHeight - $("radio-shelf").offsetHeight;
-    $("radio").style.setProperty("--up", `${open ? Math.round(within(low - free, 0, innerHeight - free)) : 0}px`);
+    this.raise($("radio-shelf"));
+  }
+  /** The card of an album one makes (`true`) or changes (the album), or nothing. */
+  make(list) {
+    if (list) { this.shelf(false); this.maker.open(list === true ? null : list); } else if (this.maker.shown) this.maker.close().catch((error) => this.radio.page.problem(error.message)); else return;
+    this.raise($("radio-make"));
+  }
+  /** The picture goes up, so that one sees the deck and its keys above what lies open. */
+  raise(sheet) {
+    const {keys} = this.layout, {one, room} = this.room, low = (keys[1] + keys[3] - room[1]) * one + 14, free = innerHeight - sheet.offsetHeight;
+    $("radio").style.setProperty("--up", `${sheet.hidden ? 0 : Math.round(within(low - free, 0, innerHeight - free))}px`);
   }
   /** The lamp on the desk. Without it the set, the neon and the city are the light. */
   lamp(on) {
@@ -468,8 +479,8 @@ export class RadioView {
       const fits = COUNTS.filter((count) => !count || count >= radio.songs.length);
       radio.count(fits[(fits.indexOf(radio.limit) + 1) % fits.length]);
     };
-    $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.shelf($("radio-shelf").hidden); };
-    $("radio").addEventListener("click", (event) => { if (this.places.shown && !event.target.closest("#radio-places")) this.places.show(false); if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); });
+    $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.make(false); this.shelf($("radio-shelf").hidden); };
+    $("radio").addEventListener("click", (event) => { if (this.places.shown && !event.target.closest("#radio-places")) this.places.show(false); if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); if (this.maker.shown && event.target.closest("#radio-scene,#radio-set") && !event.target.closest("#radio-keys,#radio-glass,#radio-knob")) this.make(false); });
     $("radio-full").onclick = () => this.full();
     for (const name of ["pointermove", "pointerdown", "keydown"]) $("radio").addEventListener(name, () => { if (this.whole) this.touched(); });
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.full(false); });
@@ -499,13 +510,13 @@ export class RadioView {
     addEventListener("keyup", (event) => { if (event.key === " " && !this.hidden && !pressed(event)) event.preventDefault(); });
     document.addEventListener("keydown", (event) => {
       if (this.hidden || document.querySelector("dialog[open]")) return;
-      if (event.key === "Escape") { if (this.places.shown) { this.places.show(false); $("radio-style").focus(); } else if (this.drawer.shown) this.shelf(false); else if (this.whole) this.full(false); else this.close(); return; }
-      if (this.drawer.shown || this.places.shown || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape") { if (this.places.shown) { this.places.show(false); $("radio-style").focus(); } else if (this.drawer.shown) this.shelf(false); else if (this.maker.shown) this.make(false); else if (this.whole) this.full(false); else this.close(); return; }
+      if (this.drawer.shown || this.maker.shown || this.places.shown || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code === "KeyF") { if (!event.repeat) this.full(); return; }
       if (event.key === " ") { if (pressed(event)) return; event.preventDefault(); if (!event.repeat) { this.noise.clunk(.8); radio.toggle(); } return; }
       const step = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
       if (step) { event.preventDefault(); this.beside(step); }
     });
-    addEventListener("resize", () => { if (!this.hidden) { this.shelf(false); this.fit(); this.printed = null; this.print(); } });
+    addEventListener("resize", () => { if (!this.hidden) { this.shelf(false); this.fit(); this.printed = null; this.print(); if (this.maker.shown) this.raise($("radio-make")); } });
   }
 }

@@ -3240,6 +3240,7 @@ radio=new Radio({...streamPage, ...inWorkspace("Radio"), view:(radio)=>new Radio
   async list(name,print){ await changeLibrary("create_playlist",{name}); const {id}=collections.playlists.at(-1); await changeLibrary("edit_playlist",{id,print}); return id; },
   put:(id,song)=>changeLibrary("add_song",{id,song}),
   drop:(id)=>changeLibrary("delete_playlist",{id}),
+  change:changeLibrary, dress:(list)=>albums.choose(list),
 });
 function closeStreams() { for(const {view} of [spin,radio]) if(!view.hidden) view.close(); }
 

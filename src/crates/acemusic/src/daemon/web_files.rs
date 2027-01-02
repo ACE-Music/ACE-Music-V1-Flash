@@ -106,6 +106,7 @@ const WEB: &[(&str, &[u8])] = web![
     "radio-ink.js"
     "radio-keys.webp"
     "radio-lamp.webp"
+    "radio-make.js"
     "radio-neon.webp"
     "radio-noise.js"
     "radio-places.js"

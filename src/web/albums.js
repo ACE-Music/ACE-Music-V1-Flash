@@ -114,7 +114,7 @@ export class Albums {
       front.className = "list-front";
       front.title = t("library.cover");
       front.setAttribute("aria-label", front.title);
-      front.onclick = () => this.choose();
+      front.onclick = () => this.tell(this.choose());
       this.takes(front);
     }
     $("list-head").replaceChildren(front, el("div", {className: "list-about"},
@@ -176,10 +176,11 @@ export class Albums {
   }
 
   // ---- The cover ----
-  /** Something to put on the album: a picture of one's own, one of a song, or a print. */
-  async choose() {
-    const {list} = this;
+  /** Something to put on the album: a picture of one's own, one of a song, or a print. It is over once the window is closed. */
+  async choose({id} = this.list ?? {}) {
+    const list = this.page.lists().find((one) => one.id === id);
     if (!list) return;
+    this.dressed = id;
     $("sleeve-now").replaceChildren(this.look(list, 560));
     const upload = button(ICON.picture, el("span", {}, t("library.cover.upload"))), pick = (node, change, on) => { node.setAttribute("aria-pressed", String(on)); node.onclick = () => this.tell(change()); return node; };
     upload.className = "cover-upload";
@@ -193,17 +194,18 @@ export class Albums {
       const paper = el("canvas", {width: 1, height: 1}), node = button("", paper);
       draw(paper, {print}, 128);
       node.setAttribute("aria-label", print);
-      return pick(node, () => this.page.change("edit_playlist", {id: list.id, print, cover: null}).then(() => this.choose()), !list.cover && list.print === print);
+      return pick(node, () => this.page.change("edit_playlist", {id, print, cover: null}).then(() => this.choose({id})), !list.cover && list.print === print);
     });
     $("sleeve-choices").replaceChildren(upload, ...prints, ...songs);
-    if (!$("sleeve-dialog").open) $("sleeve-dialog").showModal();
+    if ($("sleeve-dialog").open) return;
+    $("sleeve-dialog").showModal();
+    await new Promise((done) => { $("sleeve-dialog").addEventListener("close", done, {once: true}); });
   }
   async wear(source) {
-    const {list} = this;
-    const {picture, print} = await square(source);
-    await this.page.cover(list.id, picture);
-    await this.page.change("edit_playlist", {id: list.id, print});
-    if ($("sleeve-dialog").open) await this.choose();
+    const id = $("sleeve-dialog").open ? this.dressed : this.list.id, {picture, print} = await square(source);
+    await this.page.cover(id, picture);
+    await this.page.change("edit_playlist", {id, print});
+    if ($("sleeve-dialog").open) await this.choose({id});
   }
 
   async tell(work) { try { await work; } catch (error) { this.page.problem(error.message); } }
@@ -215,7 +217,7 @@ export class Albums {
       const artist = await entered(t("library.artist"), this.list.artist ?? "");
       if (artist !== null) edit({artist: artist.trim() || null});
     };
-    $("list-cover").onclick = () => this.choose();
+    $("list-cover").onclick = () => this.tell(this.choose());
     $("sleeve-file").onchange = () => { const [file] = $("sleeve-file").files; $("sleeve-file").value = ""; if (file) this.tell(this.wear(file)); };
     $("sleeve-close").onclick = () => $("sleeve-dialog").close();
     $("sleeve-dialog").onclick = (event) => { if (event.target === $("sleeve-dialog")) $("sleeve-dialog").close(); };

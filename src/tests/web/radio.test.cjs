@@ -347,3 +347,60 @@ test('every scene has all its keys on every screen, and one that does not exist 
   assert.equal(chosen(), 'cartoon');
   delete localStorage.saved['radio-place'];
 });
+
+/** The card of an album in front of a library that keeps what it is told. */
+async function card(library) {
+  const { Maker } = await load('radio-make.js'), told = [];
+  const lists = () => library, find = (id) => library.find((one) => one.id === id);
+  const page = {
+    playlists: lists, playlist: (id) => find(id)?.songs,
+    async list(name, print) { library.push({ id: 'new', name, print, songs: [] }); return 'new'; },
+    async change(action, { id, ...rest }) {
+      told.push(action);
+      const list = find(id);
+      if (action === 'add_song') list.songs.push(rest.song);
+      if (action === 'remove_song') list.songs = list.songs.filter((song) => song !== rest.song);
+      if (action === 'order_playlist') list.songs = rest.songs;
+      if (action === 'rename_playlist') list.name = rest.name;
+      if (action === 'edit_playlist') for (const [key, value] of Object.entries(rest)) if (value === null) delete list[key]; else list[key] = value;
+    },
+  };
+  const songs = (...ids) => ids.map((id) => ({ id, title: `Song ${id}`, seconds: 200 })), maker = Object.create(Maker.prototype, {
+    page: { value: page }, sides: { writable: true, value: [[], []] },
+  });
+  Object.assign(maker, { id: null, print: 'night', name: { value: '' }, artist: { value: '' }, rows: new Map(songs('a', 'b', 'c', 'd').map((one) => [one.id, one])) });
+  return { maker, told, songs };
+}
+
+test('an album made in Radio is kept as it lies on its card', async () => {
+  const library = [], { maker, told, songs } = await card(library);
+  await maker.keep();
+  assert.deepEqual(library, [], 'nothing is made before there is a song');
+  maker.sides = [songs('b'), []];
+  await maker.keep();
+  assert.deepEqual(library, [{ id: 'new', name: 'Song b', print: 'night', songs: ['b'], album: true }], 'called like its first song until it has a name');
+  maker.sides = [songs('a', 'b'), songs('c', 'd')];
+  Object.assign(maker, { name: { value: ' Night ' }, artist: { value: 'South Bank' } });
+  await maker.keep();
+  assert.deepEqual(library, [{ id: 'new', name: 'Night', print: 'night', songs: ['a', 'b', 'c', 'd'], album: true, artist: 'South Bank', side_b: 'c' }]);
+  told.length = 0;
+  await maker.keep();
+  assert.deepEqual(told, [], 'nothing has changed');
+  library[0].cover = 'own.jpg';
+  maker.sides = [songs('a'), songs('d')];
+  await maker.keep();
+  assert.deepEqual([library[0].songs, library[0].side_b, library[0].cover], [['a', 'd'], 'd', 'own.jpg']);
+  Object.assign(maker, { print: 'rock', plain: true });
+  await maker.keep();
+  assert.deepEqual([library[0].print, library[0].cover], ['rock', undefined], 'a print that is chosen takes the place of the picture');
+});
+
+test('songs go onto side A until it is full, and side B begins where the album says', async () => {
+  const { sideOf } = await load('radio-make.js'), long = { seconds: 900 };
+  assert.deepEqual([sideOf([[], []], 2400), sideOf([[long], []], 300), sideOf([[long, long], []], 200), sideOf([[long], [long]], 200)], [0, 0, 1, 1]);
+  const { one } = await radio([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  await one.open({ id: 'list', name: 'Night', songs: ['a', 'b', 'c'], side_b: 'b' });
+  await turns();
+  const { lay } = await load('radio.js');
+  assert.deepEqual(lay(one.songs, one.side).map(({ side }) => side), [0, 1, 1]);
+});
