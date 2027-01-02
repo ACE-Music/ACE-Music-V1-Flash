@@ -17,6 +17,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
   - **Sections:** a click on a tag such as `[Chorus]` goes to the beginning of that section.
   - **Music videos use the same lyrics and times.** A new one of a synced song has them from the start, and **Update lyrics** takes over what you changed since.
 - **The Hissyfilter keeps its strength.** Inputs that are reused or imported keep the strength of their song, a draft with the filter on can be exported, and a new version of a song made with the filter is refused at once when the loaded models do not have it, or made without it when you turn the switch off.
+- **The library stays where you are.** Liking, renaming or opening a song no longer takes the list back to its beginning, and **Next** no longer jumps to the first song when the current one is in another list. While Spin or the editor is open, the library loads nothing more.
+- **Smaller fixes on the page.** Copy buttons work when the page is opened from another computer or a phone. A download in the editor is no longer taken for finished when one answer is missing. Closing a project frees the memory of its sounds.
 
 ## 0.5.0
 

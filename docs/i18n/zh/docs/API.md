@@ -591,6 +591,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 | 参数 | 含义 |
 | --- | --- |
+| `limit` | 返回多少首，不写为 20。 |
 | `source` | 加上 `source=1` 可为每首歌返回 `source`。上传音频返回 `{"upload": true}`，不包含文件名。生成歌曲返回 `model` 和已保存的 `step_lm`、`step_dit`、`step_vae`。 |
 | `q` | 搜索文本 |
 | `offset` | 跳过的歌曲数量；当 `more` 为 `true` 时，将其增加 20 以获取下一页 |

@@ -164,7 +164,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 
 | Request | Reply |
 | --- | --- |
-| `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}` with `id`, `title`, `caption`, `status`, `seconds`, `updated`, `seed`, `rating`, `workspace`. A queued song left outside the queue after restart also has `"orphaned": true`. Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
+| `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows, or limit=], "more"}` with `id`, `title`, `caption`, `status`, `seconds`, `updated`, `seed`, `rating`, `workspace`. A queued song left outside the queue after restart also has `"orphaned": true`. Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
 | `POST /api/library/upload` (body: the audio file; headers `X-Filename`, `X-Workspace`, URL-encoded) | A new song with only audio; title, description and lyrics come from the file's tags |
 | `GET /api/library` | Workspaces and playlists |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`, `rename_…` `{id, name}`, `delete_…` `{id}`, `add_song` / `remove_song` `{id, song}` |

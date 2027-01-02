@@ -146,6 +146,9 @@ export async function mixBlock(row, start, count, read) {
 export class Sounds {
   constructor({media = () => import("/mediabunny.js")} = {}) { this.media = media; this.open = new Map(); this.pieces = new Map(); this.bytes = 0; this.files = new Map(); this.read = this.read.bind(this); }
 
+  /** Let go of all that was read: up to 100 MB of pieces, and every stem that was decoded whole. */
+  close() { this.open.clear(); this.pieces.clear(); this.files.clear(); this.bytes = 0; }
+
   /** `count` samples from `from`, two channels. Rejects when the source cannot be read. */
   async read(source, from, count) {
     const out = [new Float32Array(count), new Float32Array(count)], gain = source.gain ?? 1;

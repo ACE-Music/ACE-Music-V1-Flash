@@ -587,6 +587,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 | 매개변수 | 의미 |
 | --- | --- |
+| `limit` | 돌려줄 곡의 수. 없으면 20. |
 | `source` | `source=1`을 추가하면 각 행에 `source`가 포함됩니다. 업로드한 오디오는 파일 이름 없이 `{"upload": true}`를 반환합니다. 생성한 곡은 `model`과 저장된 `step_lm`, `step_dit`, `step_vae` 값을 반환합니다. |
 | `q` | 검색할 텍스트 |
 | `offset` | 건너뛸 곡 수입니다. `more`가 `true`인 동안 20씩 늘립니다. |

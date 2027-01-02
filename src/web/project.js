@@ -288,7 +288,7 @@ export class Editor {
     this.sheet(null);
     this.playback?.close();
     await this.keeper?.close();
-    this.screen?.close(); this.files?.close(); this.lanes?.close();
+    this.screen?.close(); this.files?.close(); this.lanes?.close(); this.sounds?.close();
     this.scene?.close(); this.crew?.close(); this.studio?.close(); this.studio = null; this.under(null);
     // A lost context stays lost on its canvas.
     const fresh = el("canvas", {ariaLabel: t("project.picture")});

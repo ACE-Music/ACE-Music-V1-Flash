@@ -1145,6 +1145,47 @@ test('songs are not listed twice after the library could not be read anew', asyn
   assert.equal(shown().more, false, 'the next page may be one of another list');
 });
 
+test('the library stays where it is when one of its songs was changed', async () => {
+  const many = (first, count) => songs(...Array.from({ length: count }, (_, n) => `s${first + n}`));
+  const { ctx, asked, ids } = library([{ sessions: many(0, 20), more: true }, { sessions: many(20, 20), more: true }, { sessions: many(0, 40), more: true }, { sessions: many(0, 3), more: false }]);
+  const list = ctx.$('history-list');
+  await ctx.loadHistory();
+  assert.equal(asked[0].has('limit'), false);
+  await ctx.loadHistory(true);
+  list.scrollTop = 900;
+  await ctx.loadHistory();                                // a song was liked, renamed or finished
+  assert.equal(asked[2].get('offset'), '0');
+  assert.equal(asked[2].get('limit'), '40');
+  assert.equal(ids().length, 40);
+  assert.equal(list.scrollTop, 900);
+  ctx.sort = 'newest';                                   // another list is shown from its beginning
+  await ctx.loadHistory();
+  assert.equal(asked[3].has('limit'), false);
+  assert.equal(list.scrollTop, 0);
+});
+
+test('a library that is not on screen asks for no more songs', () => {
+  const ctx = vm.createContext({ getComputedStyle: () => ({ overflowY: ctx.overflowY }), window: { innerHeight: 900 } });
+  const list = { scrollTop: 0, clientHeight: 0, scrollHeight: 0, getBoundingClientRect: () => ({ bottom: 0 }), getClientRects: () => [] };
+  ctx.$ = () => list;
+  vm.runInContext(section('function nearEnd()', 'const loadMore='), ctx);
+  for (const overflowY of ['auto', 'visible']) { ctx.overflowY = overflowY; assert.equal(ctx.nearEnd(), false); }
+  Object.assign(list, { clientHeight: 500, scrollHeight: 400, getClientRects: () => [{}] });
+  for (const overflowY of ['auto', 'visible']) { ctx.overflowY = overflowY; assert.equal(ctx.nearEnd(), true); }
+});
+
+test('the next song is the one after the current one, or none', () => {
+  const ctx = vm.createContext({ spin: null, active: { id: 'b' }, document: { querySelectorAll: () => ['a', 'b', 'c'].map(session => ({ dataset: { session } })) } });
+  vm.runInContext(section('function neighbour(', "// The current song's title"), ctx);
+  assert.equal(ctx.neighbour(1), 'c');
+  assert.equal(ctx.neighbour(-1), 'a');
+  ctx.active = { id: 'c' };
+  assert.equal(ctx.neighbour(1), undefined);
+  ctx.active = { id: 'another list' };
+  assert.equal(ctx.neighbour(1), undefined);
+  assert.equal(ctx.neighbour(-1), undefined);
+});
+
 test('the song that was clicked last is the one that opens', async () => {
   const replies = {}, opened = [], gone = [];
   const ctx = page(url => new Promise((resolve, reject) => { replies[url.at(-1)] = { resolve: () => resolve(json({ id: url.at(-1) })), reject }; }));
