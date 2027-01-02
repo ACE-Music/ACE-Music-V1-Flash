@@ -3990,7 +3990,7 @@ const TEXT = {
     "spin.shape.beat": "Beat",
     "spin.shape.hue": "Colors",
     "spin.shape.dice": "Surprise me",
-    "spin.shape.plain": "As the mix",
+    "spin.shape.plain": "Follow the mix",
     "spin.sleep": "Sleep timer",
     "spin.sleep.off": "Off",
     "spin.sleep.minutes": "In {count} minutes",

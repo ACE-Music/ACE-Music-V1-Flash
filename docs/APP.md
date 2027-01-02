@@ -226,6 +226,8 @@ In a wide window the songs you have heard stand on the left and everything you c
 
 A cover needs a score. A song without one is transcribed by SheetSage2; if that is not installed, the page offers it and the song becomes a loose cover.
 
+**Picture**, in **New Spin** and in the player, shapes what you see: a vortex, a kaleidoscope, a canyon, a temple, pearls or an echo, each with its mirrors, twist, depth, speed, beat and colors. The die finds one for you, and the arrow beside it takes it back. Or use the picture itself: drag to change it, turn the wheel or pinch to go deeper, and hold Shift to turn it. The picture belongs to your mix, and changing it makes no new song. **Follow the mix** lets the ingredients decide again, and **Save** keeps a picture for other mixes, in this browser.
+
 The clock opens the songs you have heard, where you can also go back to an earlier mix. The bookmark at the top saves the mix as a disc, in this browser. The moon stops Spin after a while. After 30 seconds without a touch, everything but the picture fades, and any movement brings it back. The frame beside the moon does this at once and leaves **only the picture and the music**, on the whole screen where possible: move the pointer or tap to see the playing controls for a moment, and press Esc or the frame again to bring everything back. The arrow at the top left returns to the page, and Spin plays on; **End this Spin** is under **More**. Playing a song that Spin did not make also ends it.
 
 **More** also saves the best 15 seconds of the song as a tall video, in [themes](#music-videos) that suit it, and listening goes on meanwhile.
