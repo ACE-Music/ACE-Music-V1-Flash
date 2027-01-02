@@ -1167,6 +1167,7 @@
           <button id="spin-next" type="button" data-i18n-attr="title:now.next;aria-label:now.next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.7 3.5h1.8v9h-1.8zM3 3.6v8.8L9.6 8z"/></svg></button>
           <button id="spin-tone" type="button" aria-pressed="false" aria-expanded="false" data-i18n-attr="title:fx.title;aria-label:fx.title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5v4M3.5 10v3.5M8 2.5v6.5M8 12.5v1M12.5 2.5v1.5M12.5 7.5v6" class="line"/><circle cx="3.5" cy="8.2" r="1.7" class="line"/><circle cx="8" cy="10.7" r="1.7" class="line"/><circle cx="12.5" cy="5.7" r="1.7" class="line"/></svg></button>
           <button id="spin-sleep-open" type="button" aria-pressed="false" data-i18n-attr="title:spin.sleep;aria-label:spin.sleep"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" class="line"/></svg><span id="spin-left"></span></button>
+          <button id="spin-shape-open" type="button" aria-pressed="false" data-i18n-attr="title:spin.tab.picture;aria-label:spin.tab.picture"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 13.3 5v6L8 14.1 2.7 11V5zM8 1.9v12.2M2.7 5l10.6 6M13.3 5 2.7 11" class="line"/></svg></button>
           <button id="spin-pure" type="button" aria-pressed="false" data-i18n-attr="title:spin.pure;aria-label:spin.pure"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" class="line"/><circle cx="8" cy="8" r="1.7" class="line"/></svg></button>
         </div>
         <div class="spin-extra">
@@ -1185,6 +1186,7 @@
       <button id="spin-editor-remove" type="button" class="quiet" data-i18n="spin.take_out">移除</button>
     </div>
     <div id="spin-add" class="spin-layer spin-sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.add" hidden>
+      <div id="spin-live" class="spin-disc" aria-hidden="true"></div>
       <div id="spin-tabs" role="tablist"></div>
       <input id="spin-search" type="search" maxlength="80" dir="auto" autocomplete="off">
       <div id="spin-kinds" class="spin-choice" hidden><button type="button" data-kind="songs" data-i18n="spin.songs">歌曲</button><button type="button" data-kind="lists" data-i18n="spin.playlists">歌单</button></div>
@@ -1192,6 +1194,14 @@
       <div class="spin-end"><button id="spin-add-cancel" type="button" data-i18n="song.cancel">取消</button><button id="spin-add-done" type="button" class="spin-done" data-i18n="spin.done">完成</button></div>
     </div>
     <div id="spin-history" class="spin-layer spin-sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.history" hidden><h3 data-i18n="spin.history">历史</h3><div id="spin-past"></div></div>
+    <div id="spin-shape" class="spin-layer spin-sheet" role="dialog" data-i18n-attr="aria-label:spin.tab.picture" hidden>
+      <div class="spin-shape-top"><h3 data-i18n="spin.tab.picture">画面</h3><button id="spin-shape-close" type="button" data-i18n-attr="title:prompts.close;aria-label:prompts.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" class="line"/></svg></button></div>
+      <div id="spin-shaping">
+        <div id="spin-faces"></div>
+        <div id="spin-sliders"></div>
+        <div id="spin-shape-do"><button id="spin-shape-dice" type="button" data-i18n-attr="title:spin.shape.dice;aria-label:spin.shape.dice"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 2.6h6.6a2.1 2.1 0 0 1 2.1 2.1v6.6a2.1 2.1 0 0 1-2.1 2.1H4.7a2.1 2.1 0 0 1-2.1-2.1V4.7a2.1 2.1 0 0 1 2.1-2.1z" class="line"/><path d="M5.6 5.6h.01M10.4 5.6h.01M8 8h.01M5.6 10.4h.01M10.4 10.4h.01" class="line dots"/></svg></button><button id="spin-shape-undo" type="button" data-i18n-attr="title:helper.undo;aria-label:helper.undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H7" class="line"/></svg></button><button id="spin-shape-plain" type="button" data-i18n="spin.shape.plain">跟随配料</button><button id="spin-shape-save" type="button" data-i18n="prompts.save_changes">保存</button></div>
+      </div>
+    </div>
     <div id="spin-sleep" class="spin-layer spin-sheet spin-list" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.sleep" hidden><h3 data-i18n="spin.sleep">定时停止</h3></div>
     <div id="spin-menu" class="spin-layer spin-sheet spin-list" role="dialog" aria-modal="true" data-i18n-attr="aria-label:spin.more" hidden>
       <button id="spin-clip" type="button" data-i18n="spin.clip">保存最精彩的 15 秒短片</button>

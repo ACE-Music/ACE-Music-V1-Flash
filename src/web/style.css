@@ -1620,7 +1620,7 @@ body:is(.spin-shown,.radio-shown) > :is(.top,.shell,.playbar) { visibility:hidde
 .spin-cell { position:relative; min-width:0 }
 .spin-disc-button { width:100%; height:auto; padding:0; background:none; display:grid; justify-items:center; gap:3px; border-radius:18px }
 #spin .spin-disc-button:hover { background:none }
-.spin-disc { width:min(100%,150px); aspect-ratio:1; margin-bottom:8px; border-radius:50%; display:grid; place-items:center; box-shadow:0 14px 40px rgb(0 0 0 / .5);
+.spin-disc { width:min(100%,150px); aspect-ratio:1; align-self:start; margin-bottom:8px; border-radius:50%; display:grid; place-items:center; box-shadow:0 14px 40px rgb(0 0 0 / .5);
   -webkit-mask:radial-gradient(circle,transparent 9%,#000 9.6%); mask:radial-gradient(circle,transparent 9%,#000 9.6%) }
 .spin-fresh .spin-disc { -webkit-mask:none; mask:none; background:rgb(255 255 255 / .09); border:1px dashed rgb(255 255 255 / .32); box-shadow:none }
 #spin .spin-fresh svg { width:30px; height:30px }
@@ -1644,7 +1644,7 @@ html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:any
 @keyframes spin-new { 50% { border-color:rgb(255 255 255 / .2) } }
 #spin #spin-pills[data-sliding=true] .spin-pill { opacity:.35 }
 #spin #spin-pills[data-sliding=true] .spin-pill[data-sliding=true] { opacity:1; transform:scale(1.18); z-index:1 }
-.spin-now { flex:none; width:min(460px,100%); display:grid; gap:14px }
+.spin-now { flex:none; width:min(460px,100%); display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
 .spin-line { display:flex; align-items:center; gap:8px }
 #spin-title { flex:1; min-width:0; margin:0; font-size:17px; line-height:1.35; overflow-wrap:anywhere }
 .spin-line button { flex:none; width:40px; height:40px; padding:0; display:grid; place-items:center; background:rgb(255 255 255 / .12) }
@@ -1662,9 +1662,9 @@ html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:any
 :is(#spin-next,#next)[data-ahead=due]::after { border-color:rgb(255 255 255 / .22); border-top-color:#fff; animation-duration:.9s }
 :is(#spin-next,#next)[data-ahead=ready]::after { content:""; position:absolute; bottom:5px; left:50%; width:5px; height:5px; margin-left:-2.5px; border-radius:50%; background:currentColor; pointer-events:none }
 .spin-buttons { display:flex; justify-content:space-between; align-items:center }
-.spin-buttons button { position:relative; width:48px; height:48px; padding:0; display:grid; place-items:center; background:none }
+.spin-buttons button { position:relative; flex-shrink:1; width:48px; min-width:36px; height:48px; padding:0; display:grid; place-items:center; background:none }
 @media (max-width:400px) { .spin-buttons button { width:42px } }
-#spin .spin-buttons #spin-play { width:62px; height:62px; background:#fff; color:#000 }
+#spin .spin-buttons #spin-play { flex:none; width:62px; height:62px; background:#fff; color:#000 }
 #spin #spin-play svg { width:24px; height:24px }
 #spin-play[aria-pressed=true] .i-play,#spin-play[aria-pressed=false] .i-pause { display:none }
 [dir=rtl] #spin-back svg,[dir=rtl] #spin-next svg { transform:scaleX(-1) }
@@ -1768,6 +1768,61 @@ html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:any
 #spin-past { overflow:auto; display:grid; gap:8px }
 .spin-past-play { flex:1; min-width:0; height:auto; padding:0; text-align:start; background:none }
 .spin-past-play[aria-current=true] b { color:#ff9ab9 }
+/* The picture, shaped by hand. In the player it lies free, and its controls stand beside or under it. */
+#spin[data-place=player] { cursor:grab }
+#spin[data-held=true] { cursor:grabbing }
+#spin :is(.spin-top,.spin-now,.spin-layer) { cursor:auto }
+#spin:is([data-shaping=true],[data-pure=true]),#spin:is([data-shaping=true],[data-pure=true]) :is(#spin-swirl,.spin-table,#spin-stage),#spin-live { touch-action:none }
+#spin-swirl:focus-visible { outline:none }
+#spin-swirl:focus-visible canvas { outline:2px solid #fff; outline-offset:-44px }
+#spin[data-sheet="spin-shape"] #spin-shade { visibility:hidden; opacity:0 }
+#spin[data-shaping=true] .spin-table { opacity:0; visibility:hidden }
+#spin-shape-open[aria-pressed=true] { background:rgb(255 255 255 / .16) }
+#spin-tabs[data-rows="2"] { flex:none; display:grid; grid-template-columns:repeat(3,auto); justify-content:space-between; gap:0 }
+#spin[data-plain=true] :is(#spin-shape-open,#spin-live,[data-tab=picture]) { display:none }
+#spin #spin-shape { inset:auto 0 0; width:min(560px,100%); height:auto; margin:0 auto; gap:16px; border-radius:26px 26px 0 0; background:rgb(26 24 33 / .86) }
+.spin-shape-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:-6px }
+#spin-shape-close { width:36px; height:36px; margin:-6px -6px -6px 0; padding:0; display:grid; place-items:center; background:none }
+#spin-shaping:not([hidden]) { min-height:0; display:flex; flex-direction:column; gap:16px }
+#spin-add #spin-shaping { flex:1; overflow:hidden auto }
+#spin-faces { flex:none; display:flex; gap:6px; margin:0 -18px; padding:5px 14px 2px; overflow-x:auto; scrollbar-width:none }
+#spin-add #spin-faces { flex:0 1 auto; min-height:106px; flex-wrap:wrap; gap:14px 6px; margin:0; padding-inline:2px; overflow:hidden auto }
+.spin-face,.spin-face-own { flex:0 0 82px; position:relative; min-width:0 }
+#spin .spin-face { width:82px; height:auto; padding:0; display:grid; justify-items:center; gap:7px; font-size:12px; font-weight:500; line-height:1.3; border-radius:14px; background:none; color:rgb(255 255 255 / .72) }
+.spin-face :is(canvas,img) { display:block; width:60px; height:60px; border-radius:50%; object-fit:cover; background:rgb(255 255 255 / .1); transition:box-shadow .2s }
+.spin-face span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#spin .spin-face:hover,#spin .spin-face[aria-pressed=true] { color:#fff }
+.spin-face:hover :is(canvas,img) { box-shadow:0 0 0 2px rgb(255 255 255 / .35) }
+.spin-face[aria-pressed=true] :is(canvas,img) { box-shadow:0 0 0 2px rgb(26 24 33),0 0 0 4px #fff }
+#spin .spin-face-own .spin-forget { top:-5px; inset-inline-end:3px; width:24px; height:24px; font-size:14px; line-height:1 }
+#spin-sliders { flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+#spin #spin-sliders .spin-pill { justify-content:space-between; border-radius:999px; touch-action:pan-y; cursor:ew-resize }
+#spin-sliders b { font-weight:600; font-variant-numeric:tabular-nums }
+#spin-shape-do { flex:none; display:grid; grid-template-columns:44px 44px minmax(0,1fr) minmax(0,1fr); gap:9px }
+#spin #spin-shape-do button { height:44px; padding:0 6px; display:grid; place-items:center; font-size:14px; white-space:normal; line-height:1.2; background:rgb(255 255 255 / .12) }
+#spin #spin-shape-do svg { width:22px; height:22px }
+#spin #spin-shape-do #spin-shape-undo svg { width:19px; height:19px }
+#spin #spin-shape-dice svg { transition:transform .55s cubic-bezier(.3,1.6,.5,1) }
+#spin-shape-dice[data-thrown=true] svg { transform:rotate(1turn) }
+#spin #spin-shape-dice .dots { stroke-width:2 }
+/* The disc of the mix that is being made: above the sheet on a phone, where nothing else is, beside it where there is room. */
+#spin-live { --room:max(22dvh,100dvh - 680px); position:absolute; bottom:calc(100% + 15px); left:50%; width:min(190px,var(--room) - 32px - env(safe-area-inset-top)); margin:0; translate:-50% 0; overflow:hidden; cursor:grab; outline:none }
+#spin[data-held=true] #spin-live { cursor:grabbing }
+#spin-live canvas { grid-area:1/1; width:100%; height:100%; animation:spin-round 16s linear infinite }
+#spin[data-held=true] #spin-live canvas { animation-play-state:paused }
+#spin:not([data-sheet="spin-add"]) #spin-live { display:none }
+#spin[data-sheet="spin-add"] .spin-top { opacity:0 }
+#spin[data-sheet="spin-add"] #spin-shade { background:rgb(8 7 11 / .84) }
+@media (min-width:821px) and (min-height:620px) {
+  #spin[data-sheet="spin-add"] #spin-add { width:min(980px,100% - 48px); height:min(84%,580px); display:grid; grid-template:"live tabs" auto "live search" auto "live kinds" auto "live offers" minmax(0,1fr) "live end" auto / 320px minmax(0,1fr); gap:14px 40px; padding:26px 34px 26px 44px }
+  #spin-tabs { grid-area:tabs }
+  #spin-search { grid-area:search }
+  #spin-kinds { grid-area:kinds }
+  #spin-offers { grid-area:offers }
+  #spin-add #spin-shaping { grid-row:search-start/offers-end; grid-column:tabs }
+  #spin-add .spin-end { grid-area:end }
+  #spin-live { grid-area:live; position:static; align-self:center; width:100%; translate:none }
+}
 .spin-list button,.spin-list label { flex:none; min-height:48px; padding:10px 16px; display:flex; align-items:center; gap:10px; border-radius:14px; background:rgb(255 255 255 / .08); font-size:14px; white-space:normal; text-align:start }
 @media (min-width:821px) and (min-height:620px) { .spin-sheet { bottom:0; top:0; height:fit-content; margin:auto; border-radius:26px } #spin-pills { max-width:420px } }
 /* A wide screen: what was heard, the player, and what can be added, side by side. The same size as in spin-view.js. */
@@ -1811,12 +1866,16 @@ html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:any
   .spin-extra label { display:flex; align-items:center; gap:8px }
   #spin-volume { width:110px; height:28px; margin:0; accent-color:#fff; cursor:pointer }
   #spin-editor { grid-area:table; width:min(420px,100% - 24px) }
+  #spin[data-place=player] #spin-add #spin-faces { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 6px }
+  #spin[data-place=player] #spin-add .spin-face { width:100% }
+  #spin-add .spin-face :is(canvas,img) { width:70px; height:70px }
+  #spin[data-place=player] #spin-live { display:none }
   #spin[data-place=player] :is(#spin-menu,#spin-sleep) { inset:auto auto 104px 24px; width:340px; margin:0; border-radius:22px }
   #spin[data-place=player] #spin-sleep { inset:auto 0 104px 0; margin:0 auto; width:280px }
   [dir=rtl] #spin[data-place=player] #spin-menu { inset:auto 24px 104px auto }
 }
 @media (max-height:560px) { .spin-table { padding:8px 0 } }
-@media (prefers-reduced-motion:reduce) { .spin-pill[data-new=true] { animation:none } #spin-swirl { transition:none } }
+@media (prefers-reduced-motion:reduce) { .spin-pill[data-new=true] { animation:none } #spin-swirl,#spin #spin-shape-dice svg { transition:none } #spin-live canvas { animation:none } }
 
 /* The cover window: the cover on the left, drawing on the right, the drawn pictures below. */
 #pictures { width:min(900px,94vw); max-height:92dvh; padding:0; outline:none; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }

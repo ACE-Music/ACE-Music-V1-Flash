@@ -5,18 +5,21 @@ import {t, language} from "/i18n.js";
 import {clock, minutes} from "/numbers.js";
 import {fill, Lit} from "/full-screen.js";
 import {SUBJECTS} from "/spin-words.js";
-import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
-import {Swirl, lookOf} from "/spin-swirl.js";
+import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, pictured, presetMix, readShape, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
+import {lookOf} from "/spin-swirl.js";
+import {Fractal} from "/spin-fractal.js";
+import {ShapePanel} from "/spin-shape.js";
+import {stored} from "/spin.js";
 
 const make = (tag, className = "", text = "") => { const node = document.createElement(tag); node.className = className; if (tag === "button") node.type = "button"; node.textContent = text; return node; };
 const within = (value) => Math.min(1, Math.max(0, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 1080px) and (min-height: 600px)");      // as in style.css
-const LAYERS = ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep"], DOCKED = ["spin-add", "spin-history"];
+const LAYERS = ["spin-editor", "spin-add", "spin-history", "spin-menu", "spin-sleep", "spin-shape"], DOCKED = ["spin-add", "spin-history"];
 const WRITTEN = ["en", "zh"];         // the languages there are written lines for
 const STILL = 30000;                   // nobody has touched anything for this long: only the picture stays
 const SLEEPS = [0, 15, 30, 60, 120];
-const TABS = ["genre", "subject", "instrument", "tag", "music"];
+const TABS = ["genre", "subject", "instrument", "tag", "music", "picture"];
 const ICONS = {
   genre: "M6 12.2V3.6l7-1.4v8.6M6 12.2a1.9 1.7 0 1 1-3.8 0 1.9 1.7 0 0 1 3.8 0zM13 10.8a1.9 1.7 0 1 1-3.8 0 1.9 1.7 0 0 1 3.8 0z",
   instrument: "M13.5 2.5 9 7M8.9 6.2c1.3 1.3 1 3-.3 3.3-1 .3-1 1-1.3 2.1-.5 1.7-2.7 2.3-4.1.9s-.8-3.6.9-4.1c1.1-.3 1.8-.3 2.1-1.3.3-1.3 1.5-2.1 2.7-.9z",
@@ -64,6 +67,7 @@ export class SpinView {
     // On a wide screen the ingredients to add stand beside the player, and a tap is enough.
     this.dock = {id: "spin-add", tab: "genre", get parts() { return spin.mix.parts; }};
     this.build();
+    this.shaping = new ShapePanel(this);
     this.lay();
   }
 
@@ -73,7 +77,7 @@ export class SpinView {
     $("spin").hidden = false;
     document.body.classList.add("spin-shown");
     if (!this.swirl && !this.plain) {
-      try { this.swirl = new Swirl($("spin-swirl"), () => this.spin.page.spectrum(), () => this.preview ?? (this.spin.on ? this.spin.current?.bpm ?? this.spin.current?.recipe.bpm : null)); } catch (error) { console.warn("Spin's picture", error); this.plain = true; }
+      try { this.swirl = new Fractal($("spin-swirl"), () => this.spin.page.spectrum(), () => this.preview ?? (this.spin.on ? this.spin.current?.bpm ?? this.spin.current?.recipe.bpm : null)); } catch (error) { console.warn("Spin's picture", error); this.plain = true; $("spin").dataset.plain = "true"; }
     }
     this.go(sheet ?? (this.spin.on ? "player" : "start"));
     $("spin-close").focus();
@@ -154,6 +158,7 @@ export class SpinView {
   go(place) {
     this.place = place;
     $("spin").dataset.place = place;
+    this.shaping?.anew();
     if (place !== "player") this.pure(false);
     this.touched();
     $("spin-start").hidden = place !== "start";
@@ -166,6 +171,18 @@ export class SpinView {
   get docked() { return wide.matches && this.place === "player"; }
   /** What is being added to: the sheet, or the panel beside the player. */
   get adding() { return this.sheet?.id === "spin-add" ? this.sheet : this.docked ? this.dock : null; }
+  /** The mix that is being made, with its disc above or beside what can be added. */
+  get mixing() { return this.sheet?.id === "spin-add" ? this.sheet : null; }
+  get mix() { const {mixing} = this; return mixing ? {...mixing.mix, parts: mixing.parts} : this.spin.mix; }
+  /** The picture: in that disc, or behind everything. */
+  picture() {
+    if (!this.swirl) return;
+    const seen = this.mixing || this.place === "player";
+    this.swirl.centre = this.bare || this.mixing ? .5 : wide.matches ? .46 : this.shaping.free ? .27 : .42;
+    this.swirl.stand($(this.mixing ? "spin-live" : "spin-swirl"));
+    if (seen) { this.shaping.follow(); this.swirl.show(lookOf(this.mix)); }
+    this.swirl.run(Boolean(seen), calm.matches);
+  }
   /** The screen became wide or narrow. */
   lay() {
     const about = $("spin-about");
@@ -187,6 +204,7 @@ export class SpinView {
       if (docked) $(id).removeAttribute("aria-modal"); else $(id).setAttribute("aria-modal", "true");
     }
     $("spin").dataset.sheet = "";
+    this.shaping?.closed();
     $("spin-stage").inert = $("spin-start").inert = false;
   }
   /** One layer at a time, and what is under it cannot be reached. */
@@ -208,7 +226,8 @@ export class SpinView {
       const cell = make("div", "spin-cell"), button = make("button", "spin-disc-button"), face = make("canvas", "spin-disc");
       face.width = face.height = 260;
       face.setAttribute("aria-hidden", "true");
-      this.swirl?.disc(lookOf(mix), face);
+      const draw = () => { if (this.swirl?.disc(lookOf(mix), face, mix.shape) === false) requestAnimationFrame(() => { if (face.isConnected) draw(); }); };
+      draw();
       const parts = mix.parts.map((one) => nameOf(one)).slice(0, 3).join(" · ");
       button.append(face, make("b", "", label), make("span", "", parts || nameOf({kind: "vibe", name: vibeAt(mix.vibe)})));
       button.disabled = !spin.on && !spin.page.ready();
@@ -233,7 +252,7 @@ export class SpinView {
     cell.append(fresh);
     box.replaceChildren(cell,
       ...spin.saved.map((mix, index) => disc(mix, mix.parts.length ? nameOf(mix.parts[0]) : t("spin.custom"), start({...mix, preset: ""}), () => spin.forget(index))),
-      ...Object.keys(PRESETS).map((name) => { const mix = presetMix(name, language); return disc(mix, t(`spin.preset.${name}`), start(mix)); }));
+      ...Object.keys(PRESETS).map((name) => { const mix = presetMix(name, language); return disc(mix, t(`spin.preset.${name}`), () => start(pictured(mix, readShape(stored("spin-shape")?.[name])))()); }));
   }
 
   /** From the menu of a song: a Spin that starts from it. */
@@ -247,7 +266,7 @@ export class SpinView {
   // ---- The ingredients in the player ----
   pills() {
     const {mix} = this.spin, box = $("spin-pills"), open = new Set(this.spin.news.map(([, one]) => `${one.kind}:${one.name}`));
-    const key = JSON.stringify([mix, [...open], language]);
+    const key = JSON.stringify([pictured(mix), [...open], language]);
     if (this.drawn === key || this.sliding) return;
     this.drawn = key;
     const pill = (one, run) => {
@@ -555,11 +574,12 @@ export class SpinView {
   add(tab, fresh = null) {
     const mix = fresh || this.spin.mix;
     if (this.docked && !fresh) { this.dock.tab = tab; this.offer(); $("spin-search").focus(); return; }
-    this.raise("spin-add", {tab, fresh, mix, parts: mix.parts.map((one) => ({...one}))});
+    if (fresh) { this.shaping.anew(); this.swirl?.leap(); }
+    this.raise("spin-add", {tab, fresh, mix, shape: mix.shape ?? null, parts: mix.parts.map((one) => ({...one}))});
     $("spin-search").value = "";
     this.sheet.done = () => {
-      const next = this.joined(mix, this.sheet.parts);
-      if (fresh) { this.spin.begin(next); this.go("player"); } else this.spin.apply(next);
+      const {parts, shape} = this.sheet, next = this.joined(mix, parts);
+      if (fresh) { this.spin.begin(pictured(next, shape)); this.go("player"); } else { this.spin.apply(next); this.spin.picture(shape); }
     };
     this.offer();
     if (matchMedia("(hover: hover)").matches) $("spin-search").focus();
@@ -592,11 +612,16 @@ export class SpinView {
   offer() {
     const {adding: sheet} = this;
     if (!sheet) return;
-    const {tab} = sheet, text = $("spin-search").value.trim(), find = text.toLowerCase();
+    const {tab} = sheet, text = $("spin-search").value.trim(), find = text.toLowerCase(), picture = tab === "picture";
     for (const button of $("spin-tabs").children) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     $("spin-search").placeholder = t(tab === "music" ? "spin.search.music" : tab === "subject" ? "spin.search.line" : tab === "tag" ? "spin.search.tag" : "spin.search");
     $("spin-kinds").hidden = tab !== "music";
-    if (sheet !== this.dock) $("spin-add-done").disabled = sheet.fresh ? !sheet.parts.length : !changes(sheet.mix, {...sheet.mix, parts: sheet.parts}).length;
+    this.rows();
+    for (const id of ["spin-search", "spin-offers"]) $(id).hidden = picture;
+    this.usable();
+    this.shaping.mount();
+    this.picture();
+    if (picture) return;
     const box = $("spin-offers");
     box.dataset.tab = tab;
     if (tab === "music") { this.music(find); return; }
@@ -610,6 +635,13 @@ export class SpinView {
     const exact = shown.some((one) => nameOf(one).toLowerCase() === find || one.name.toLowerCase() === find);
     const own = text && !exact ? [this.own(tab === "subject" ? {kind: "line", name: text.slice(0, 60), level: .5} : {kind: tab, name: text.slice(0, 60), level: .5})] : [];
     box.replaceChildren(...own, ...shown.map((one) => this.chip(one)));
+  }
+  /** The tabs stand in one row, or in two where the language has longer words: none is out of sight. */
+  rows() { const tabs = $("spin-tabs"); tabs.dataset.rows = 1; tabs.dataset.rows = tabs.scrollWidth > tabs.clientWidth ? 2 : 1; }
+  /** Done does something. */
+  usable() {
+    const {mixing: sheet} = this;
+    if (sheet) $("spin-add-done").disabled = sheet.fresh ? !sheet.parts.length && !sheet.shape : !changes(sheet.mix, this.mix).length && JSON.stringify(sheet.shape) === JSON.stringify(sheet.mix.shape ?? null);
   }
   /** The listener's own ingredients: choose them here, or put them in order. */
   tagged(text) {
@@ -765,7 +797,7 @@ export class SpinView {
       if (event.key === " " && this.place === "player" && !this.sheet && !event.target.closest?.("input,summary,a")) { event.preventDefault(); if (!event.repeat) page.toggle(); return; }
       if (event.key === "Tab") this.wake();
       if (event.key !== "Escape") return;
-      if (this.sheet) this.cancel(); else if (this.bare) this.pure(false); else this.close();
+      if (this.sheet) this.cancel(); else if (this.bare) this.pure(false); else if (this.shaping.free) this.shaping.open(); else this.close();
     });
     $("spin-pure").onclick = () => this.pure(!this.bare);
     let still = "";
@@ -840,11 +872,7 @@ export class SpinView {
     $("spin-save").hidden = !player;
     $("spin-save").setAttribute("aria-pressed", String(spin.bookmarked() >= 0));
     this.time();
-    if (!this.plain) {
-      this.swirl.centre = this.bare ? .5 : wide.matches ? .46 : .42;
-      if (player) this.swirl.show(lookOf(mix));
-      this.swirl.run(player, calm.matches);
-    }
+    this.picture();
     if (!player) {
       const usable = spin.on || page.ready();      // the model may be ready only after this was opened
       for (const button of $("spin-discs").querySelectorAll(".spin-disc-button")) button.disabled = !usable;

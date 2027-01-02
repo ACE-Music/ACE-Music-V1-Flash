@@ -5,7 +5,7 @@ import {dice} from "/spin-words.js";
 
 const KINDS = ["paint", "arcs", "trails", "water", "prism", "silk"];
 // Four colours each: the ground, two bodies, and the light.
-const COLOURS = {
+export const COLOURS = {
   candy: ["#0d0524", "#3a2be0", "#ff2f92", "#ffb640"], sky: ["#06142f", "#3f7fd6", "#ff9a52", "#ffe0a8"], ember: ["#05060f", "#3a4fc0", "#ff9b57", "#ffe9d2"],
   lagoon: ["#02161c", "#12707f", "#7fe0dc", "#f2fffb"], neon: ["#04031c", "#2b2bff", "#e03bd8", "#ff7a50"], wine: ["#1a020c", "#8c1140", "#e0567e", "#ffd7dc"],
   acid: ["#050308", "#1a7d57", "#c13be0", "#e9f060"], lilac: ["#0c0826", "#4b3fb8", "#b377e6", "#ffd9c2"], moss: ["#050f0a", "#2f6b3c", "#c9b765", "#fbf4cf"], ink: ["#050507", "#3a3a5c", "#a9a4d8", "#ffffff"],
@@ -84,11 +84,11 @@ export class Pulse {
   get sway() { const part = this.beat - Math.floor(this.beat); return Math.min(1, part * 8) * Math.exp(-3.2 * part) * this.energy; }
 }
 
-const VERTEX = `#version 300 es
+export const VERTEX = `#version 300 es
 void main(){ gl_Position=vec4(vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.),0.,1.); }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform vec2 size,seeds; uniform float centre,time,flow,spin,bass,mid,high,energy,sway,bright,blend; uniform ivec2 kinds; uniform vec3 a,b,c,d; uniform vec4 fronts,forces;
+uniform vec2 size,seeds; uniform float centre,time,flow,spin,bass,mid,high,energy,sway,bright,blend,folds,twirl,deep; uniform ivec2 kinds; uniform vec4 view; uniform vec3 a,b,c,d; uniform vec4 fronts,forces;
 out vec4 colour;
 float hash(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float noise(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.);
@@ -114,7 +114,7 @@ float wall(int kind,float angle,float l,float near,float seed){
 vec3 scene(int kind,float seed,vec2 p,float r,float l,float angle,float lit){
   vec3 o=a*(.35+.4*energy);
   // The turn of the vortex keeps changing, in waves that never fall together again.
-  float twist=(kind==2?.55:kind==1?.25:1.15)*(1.+.42*sin(time*.041+seed)+.26*sin(time*.0673+seed*2.3)),unit=min(size.x,size.y)*.5;
+  float twist=twirl*(kind==2?.55:kind==1?.25:1.15)*(1.+.42*sin(time*.041+seed)+.26*sin(time*.0673+seed*2.3)),unit=min(size.x,size.y)*.5/length(view.xy);
   vec2 out_=p/max(r,.001);
   for(int i=0;i<2;i++){                     // the far wall, then what drifts in front of it
     float near=float(i);
@@ -138,7 +138,11 @@ vec3 scene(int kind,float seed,vec2 p,float r,float l,float angle,float lit){
 void main(){
   vec2 p=(gl_FragCoord.xy-vec2(.5,1.-centre)*size)*2./min(size.x,size.y);
   p+=.10*vec2(sin(time*.11)+.6*sin(time*.047),cos(time*.137)+.6*cos(time*.059));
-  float r=length(p),angle=atan(p.y,p.x),l=log(r+.015)*(1.-.045*energy);
+  mat2 turn=mat2(view.x,view.y,-view.y,view.x); p=turn*p;              // as somebody turned and sized it, in so many mirrors, moved
+  if(folds>1.){ float part=3.14159/folds,x=atan(p.y,p.x)+1.5708; x=abs(mod(x+part,2.*part)-part)-1.5708; p=length(p)*vec2(cos(x),sin(x)); }
+  p-=view.zw;
+  float r=length(p),angle=atan(p.y,p.x),l=log(r+.015)*(1.-.045*energy)*deep;
+  p=folds>1.?r*normalize(vec2(dFdx(r),dFdy(r))+1e-9):p*turn/length(view.xy);      // the way out of the eye, as it is on the screen
   float lit=0.,push=0.;
   for(int i=0;i<4;i++){ float x=l-fronts[i],ring=exp(-x*x*(x>0.?26.:5.))*forces[i]; lit+=ring; push+=ring; }
   l-=.022*push;
@@ -159,10 +163,18 @@ void main(){
   o=mix(vec3(dot(o,vec3(.3,.6,.1))),o,1.14);
   colour=vec4(max(o,0.)+(hash(vec3(gl_FragCoord.xy,fract(time)*61.))-.5)*.018,1.);
 }`;
-const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
-const NAMES = ["size", "seeds", "centre", "time", "flow", "spin", "bass", "mid", "high", "energy", "sway", "bright", "blend", "kinds", "a", "b", "c", "d", "fronts", "forces"];
+export const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+const NAMES = ["size", "seeds", "centre", "time", "flow", "spin", "bass", "mid", "high", "energy", "sway", "bright", "blend", "folds", "twirl", "deep", "view", "kinds", "a", "b", "c", "d", "fronts", "forces"];
 const CROSSING = 1.8;              // seconds from one picture to another
-const STILL = {bass: .35, mid: .5, high: .3, energy: .8, sway: .3, waves: [{age: 1.1, force: .5}]};
+export const STILL = {bass: .35, mid: .5, high: .3, energy: .8, sway: .3, waves: [{age: 1.1, force: .5}]};
+
+/** Where the waves of the last hits are (log of the radius) and how strong: each leaves the depth fast and is gone after three beats. */
+export function ripple(waves) {
+  const wave = (read, none) => [0, 1, 2, 3].map((index) => waves[index] ? read(waves[index]) : none);
+  return {fronts: wave(({age}) => -2.6 + 2.5 * age ** .8, 9), forces: wave(({age, force}) => force * Math.min(1, age * 9) * Math.exp(-.85 * age), 0)};
+}
+/** Nobody has shaped the picture: how it is turned, sized and moved, its mirrors, its twist and its depth. */
+export const PLAIN = {view: [1, 0, 0, 0], folds: 0, twirl: 1, deep: 1};
 
 export class Swirl {
   /** `sense()` is the sound now: {bins, width}, or null in silence. `tempo()` is the song's beats per minute, if known. */
@@ -191,13 +203,13 @@ export class Swirl {
     this.time = this.flow = this.spin = 0;
     this.speed = 0;                // beats a second, as the picture moves
     this.pace = 1 / 60;            // seconds from one picture to the next, evened out
-    this.scale = 1;
+    this.scale = this.most = 1;
     this.calm = 0;
     this.times = [];
   }
 
   /** One picture. `from` and `to` are the forms it is between, `colours` four times red, green and blue. */
-  frame({from, to = from, blend = 0, colours, bright}, width, height, {time, flow, spin}, sound, centre) {
+  frame({from, to = from, blend = 0, colours, bright}, width, height, {time, flow, spin}, sound, centre, {view, folds, twirl, deep} = PLAIN) {
     const {gl, at, canvas} = this;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     gl.viewport(0, 0, width, height);
@@ -205,11 +217,11 @@ export class Swirl {
     gl.uniform2f(at.seeds, from.seed, to.seed);
     gl.uniform2i(at.kinds, KINDS.indexOf(from.kind), KINDS.indexOf(to.kind));
     const {bass, mid, high, energy, sway, waves} = sound;
-    for (const [name, value] of Object.entries({centre, time, flow, spin, bass, mid, high, energy, sway, bright, blend})) gl.uniform1f(at[name], value);
-    // A wave leaves the depth fast and is gone after three beats.
-    const wave = (read, none) => [0, 1, 2, 3].map((index) => waves[index] ? read(waves[index]) : none);
-    gl.uniform4fv(at.fronts, wave(({age}) => -2.6 + 2.5 * age ** .8, 9));
-    gl.uniform4fv(at.forces, wave(({age, force}) => force * Math.min(1, age * 9) * Math.exp(-.85 * age), 0));
+    for (const [name, value] of Object.entries({centre, time, flow, spin, bass, mid, high, energy, sway, bright, blend, folds, twirl, deep})) gl.uniform1f(at[name], value);
+    gl.uniform4fv(at.view, view);
+    const {fronts, forces} = ripple(waves);
+    gl.uniform4fv(at.fronts, fronts);
+    gl.uniform4fv(at.forces, forces);
     ["a", "b", "c", "d"].forEach((name, index) => gl.uniform3fv(at[name], colours[index]));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -290,8 +302,8 @@ export class Swirl {
       if (this.times.length >= 45) {        // fewer pixels when the graphics card is busy making songs, more when it is free again
         const middle = this.times.sort((a, b) => a - b)[22];
         this.times = [];
-        if (middle > 21 && this.scale > .45) { this.scale -= .15; this.calm = 0; }
-        else if (middle < 17.5 && this.scale < 1 && ++this.calm > 16) { this.scale = Math.min(1, this.scale + .15); this.calm = 0; }
+        if (middle > 21 && this.scale > .45) { this.scale -= .15; this.most = Math.max(1, this.scale); this.calm = 0; }
+        else if (middle < 17.5 && this.scale < this.most && ++this.calm > (this.scale < 1 ? 16 : 1)) { this.scale = Math.min(this.most, this.scale + .15); this.calm = 0; }
       }
     };
     requestAnimationFrame(step);
