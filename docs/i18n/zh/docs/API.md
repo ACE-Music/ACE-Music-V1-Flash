@@ -680,6 +680,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 同一请求还可通过可选的 `launch` 对象保存模型运行方式：`{"mode": "auto"}` 使用针对 GPU 自动选择的配置；也可使用 `{"mode": "manual", …}`，并指定 `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` 中的任意字段。
 
+电脑有多块 NVIDIA 显卡时，可在 `launch` 旁边用 `"gpu": 编号` 选择运行模型的显卡，`"gpu": null` 表示由服务选择。`GET /api/launch` 在 `hardware.gpus` 中列出显卡，正在使用的排在最前，并在 `gpu` 中返回当前的选择：`{"chosen": 编号或 null, "fixed": true}`，`fixed` 表示由 `CUDA_VISIBLE_DEVICES` 决定。回复中没有 `gpu`，说明没有可选的显卡。
+
 两种模式下都可将 `launch.loop_depth` 设为 1、2 或 3，选择核心循环次数。默认值为 2。例如，`{"mode":"auto","loop_depth":1}` 会保留推荐的硬件设置。保存后会重启工作进程，为每遍核心循环分配独立缓存。`GET /api/launch` 返回实际生效的 `loop_depth` 及其来源。通过隧道连接时，`GET /api/info` 会返回正在运行的工作进程的循环次数；启动设置需在上游服务本地管理。取值优先级从高到低依次为：服务启动时的 `--loop-depth`、`ACEMUSIC_LOOP_DEPTH`、已保存的设置、默认值。
 
 <a id="get-apidesktop-and-post-apidesktop"></a>

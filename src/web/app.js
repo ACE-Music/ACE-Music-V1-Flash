@@ -27,7 +27,7 @@ import {ask, refusal, send} from "/request.js";
 import {setupVolume} from "/volume.js";
 import {directInputs, planFields, planOnly, readGenerationInputFile, saveGenerationInputs, saveText, versionInputs} from "/input-files.js";
 import {deleteSelected, noteRendered, refreshBulkLabels, rendered, resetRendered, setupSelection, syncSelectionUI} from "/selection.js";
-import {launchChoices, launchMode, launchPlan, setupLaunch, showAudioEngines, showLaunch, showServiceLog} from "/launch-settings.js";
+import {launchCard, launchChoices, launchMode, launchPlan, setupLaunch, showAudioEngines, showLaunch, showServiceLog} from "/launch-settings.js";
 import {BACKEND_NAMES, refreshRuntime, renderRuntime, setupRuntime} from "/runtime-facts.js";
 import {setupReport, showLogs, showProblem} from "/report.js";
 
@@ -2469,12 +2469,16 @@ function translateDraft(kind) {
   $("draft-caption").placeholder=t("create."+kind+"_hint");
 }
 
+// The badge beside the name of the program, for a model that has one.
+function showEdition(kind) {
+  $("flash-edition").hidden=kind!=="music" || !lastInfo || !generationModel(lastInfo) || !modelOf(lastInfo).edition;
+}
 function showTask(kind) {
   const running=lastInfo?.audio_kind||"music", pictured=kind==="visuals";
   const preview=kind!==running;
   $("create-visuals").hidden=!pictured;
   previewTask=preview ? kind : null;
-  $("flash-edition").hidden=kind!=="music" || !lastInfo?.model || !modelOf(lastInfo).edition;
+  showEdition(kind);
   $("spin-open").hidden=kind!=="music";
   for(const tab of document.querySelectorAll("#create-tasks button")) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
@@ -2802,8 +2806,8 @@ function wordsFor(info) {
 function readinessNote({readiness,failure,smaller}) {
   if(readiness!=="failed") return t(readiness==="warming"&&smaller?.retrying ? "model.trying"
     : ({cold:"model.cold",profiling:"model.profiling"})[readiness]||"model.warming.note");
-  const short=({graphics:"model.failed.graphics",memory:"model.failed.memory",compiler:"model.failed.compiler"})[failure?.kind];
-  return [t(short||"model.failed.note"),failure&&t("model.failed.cause",{cause:failure.cause}),
+  const short=({graphics:"model.failed.graphics",memory:"model.failed.memory",compiler:"model.failed.compiler",outdated:"model.failed.outdated"})[failure?.kind];
+  return [t(short||"model.failed.note"),failure&&t("model.failed.cause",{cause:serverText(failure.cause)}),
     launchPlan?.log&&t("model.failed.log",{path:launchPlan.log})].filter(Boolean).join("\n");
 }
 function showModelReadiness(info) {
@@ -2822,7 +2826,7 @@ function showModelReadiness(info) {
   const kind=info.audio_kind||"music";
   $("form").dataset.task=kind;
   wordsFor(info);
-  $("flash-edition").hidden=Boolean(previewTask) || !info.model || !modelOf(info).edition;
+  showEdition(previewTask||kind);
   if(!previewTask || previewTask===kind) {
     if(previewTask) showTask(kind);
     $("spin-open").hidden=kind!=="music";
@@ -2874,7 +2878,7 @@ function showModelReadiness(info) {
   again.textContent=t(again.dataset.i18n);
   $("model-readiness").textContent=!modelReady?readinessNote({...info,readiness}):info.smaller?t("model.smaller"):
     parts.join(t("list.separator"))||(modelOf(info).online?t("online.songs"):generationModel(info)?.label||"");
-  $("model-readiness").title=info.smaller?t("model.failed.cause",{cause:info.smaller.cause}):"";
+  $("model-readiness").title=info.smaller?t("model.failed.cause",{cause:serverText(info.smaller.cause)}):"";
   changeState(active?.status||"idle");
   if(info.busy) $("initialize-model").disabled=$("weight-bits").disabled=true;
   showStart();
@@ -4061,7 +4065,7 @@ $("save-directories").onclick=async()=>{
     delete launch.lora_scale;
   }
   try {
-    await api("/api/settings",{models:$("models-directory").value.trim(),audio:$("audio-directory").value.trim(),launch});
+    await api("/api/settings",{models:$("models-directory").value.trim(),audio:$("audio-directory").value.trim(),launch,...launchCard()});
   } catch (failure) {
     $("directories-note").textContent=serverText(failure.message);
     return;

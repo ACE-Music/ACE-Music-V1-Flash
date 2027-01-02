@@ -559,6 +559,12 @@ impl Profile {
         .or_else(|| wheel_python().filter(|python| self.has_packages(python)))
     }
 
+    /// Whether it runs in an environment that the user prepared and named, not in ours.
+    pub fn external(self) -> bool {
+        let python = self.python();
+        python.is_some() && python != self.managed()
+    }
+
     pub fn available(self) -> bool {
         self.python()
             .is_some_and(|python| self.has_packages(&python))
@@ -1215,6 +1221,18 @@ fn refuse_cuda_for_amd(os: &str, vendor: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// What to say where the card is older than PyTorch runs on.
+pub const OUTDATED: &str = "This graphics card is older than PyTorch supports, which needs a GTX 16, \
+     RTX 20 or newer. The models of audio.cpp run on it, for example ACE Music V1 Flash as GGUF.";
+
+/// Stop before downloading several GB that cannot start on this card.
+fn refuse_outdated(gpu: Option<&crate::hardware::Gpu>) -> Result<()> {
+    if let Some(gpu) = gpu.filter(|gpu| gpu.outdated) {
+        bail!("{}: {OUTDATED}", gpu.name);
+    }
+    Ok(())
+}
+
 /// The C compiler Triton will use, chosen the way Triton chooses it: `CC`, else gcc, else clang.
 fn c_compiler() -> Option<PathBuf> {
     if let Some(cc) = env::var_os("CC").filter(|value| !value.is_empty()) {
@@ -1324,6 +1342,7 @@ fn ensure_profile(
     if profile != Profile::AudioCpp {
         refuse_musa(hardware.musa().map(|gpu| gpu.name.as_str()))?;
         refuse_cuda_for_amd(env::consts::OS, vendor)?;
+        refuse_outdated(hardware.gpu())?;
     }
     let rocm = profile != Profile::AudioCpp && rocm_setup(env::consts::OS, vendor);
     let extras = match profile.apart() {
@@ -1979,6 +1998,27 @@ mod tests {
         assert_eq!(extras("windows", "x86_64").unwrap(), ["vllm"]);
         assert_eq!(extras("linux", "x86_64").unwrap(), ["pytorch", "vllm"]);
         assert!(extras("macos", "x86_64").is_err());
+    }
+
+    #[test]
+    fn a_card_older_than_pytorch_is_refused_before_the_download() {
+        let mut gpu = crate::hardware::Gpu {
+            index: 0,
+            vendor: "nvidia",
+            name: "NVIDIA GeForce GTX 1080".into(),
+            family: crate::hardware::Family::Unknown,
+            total_bytes: 8 << 30,
+            free_bytes: None,
+            cuda_uuid: None,
+            bus: None,
+            outdated: true,
+            driver: None,
+        };
+        let said = refuse_outdated(Some(&gpu)).unwrap_err().to_string();
+        assert!(said.contains("audio.cpp"), "{said}");
+        gpu.outdated = false;
+        assert!(refuse_outdated(Some(&gpu)).is_ok());
+        assert!(refuse_outdated(None).is_ok());
     }
 
     #[test]

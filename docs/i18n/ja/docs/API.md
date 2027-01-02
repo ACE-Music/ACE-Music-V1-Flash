@@ -684,6 +684,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 同じリクエストにオプションの `launch` オブジェクトを含めると、モデルの実行方法も保存できます。GPU に合わせて選ばれる設定を使う場合は `{"mode": "auto"}` を指定します。手動で設定する場合は `{"mode": "manual", …}` に `precision`、`staged`、`low_vram`、`split_vocab`、`decoder_half` の任意の項目を指定します。
 
+NVIDIA のカードが複数ある場合は、`launch` と並べて `"gpu": 番号` を指定すると、モデルを動かすカードを選べます。`"gpu": null` ならサービスが選びます。`GET /api/launch` は `hardware.gpus` にカードを、使用中のものを先頭にして返し、現在の選択を `gpu` に `{"chosen": 番号または null, "fixed": true}` の形で返します。`fixed` は `CUDA_VISIBLE_DEVICES` で決まっていることを表します。`gpu` がなければ、選べるカードはありません。
+
 どちらのモードでも、`launch.loop_depth` を 1、2、3 のいずれかに設定してコアの通過回数を選べます。デフォルトは 2 です。たとえば `{"mode":"auto","loop_depth":1}` なら、ハードウェアの推奨設定を維持します。保存するとワーカーが再起動し、コアを通過する各回に専用のキャッシュを割り当てます。`GET /api/launch` は、実際に使われる `loop_depth` と、その値の決定元を返します。トンネル経由の場合は、`GET /api/info` が実行中のワーカーの通過回数を返します。起動設定は、接続先の上流サービス上でローカルに管理します。サービスを `--loop-depth` 付きで起動した場合は、その値が最優先となり、次に `ACEMUSIC_LOOP_DEPTH`、保存した設定、デフォルトの順で適用されます。
 
 <a id="get-apidesktop-and-post-apidesktop"></a>

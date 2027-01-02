@@ -49,13 +49,14 @@ if "acemusic.engine" in sys.orig_argv:
 GIB = 2**30
 # Below the ports a system gives to outgoing connections, of which this opens thousands.
 PORTS = itertools.count(20000 + os.getpid() % 10000)
-# As nvidia-smi writes them: index, name, memory, free, driver, UUID.
-GTX_1050 = "0, NVIDIA GeForce GTX 1050, 2048, 1900, 580.10, GPU-00000000-0000-4000-8000-000000001050"
+# As nvidia-smi writes them: index, name, memory, free, driver, UUID, and where the driver knows it
+# the compute capability and the place on the bus.
+GTX_1050 = "0, NVIDIA GeForce GTX 1050, 2048, 1900, 580.10, GPU-00000000-0000-4000-8000-000000001050, 6.1, 00000000:01:00.0"
 RTX_2060 = "0, NVIDIA GeForce RTX 2060, 6144, 5900, 580.10, GPU-00000000-0000-4000-8000-000000002060"
 RTX_4060 = "0, NVIDIA GeForce RTX 4060, 8188, 7900, 580.10, GPU-00000000-0000-4000-8000-000000004060"
 RTX_3060 = "0, NVIDIA GeForce RTX 3060, 12288, 12000, 580.10, GPU-00000000-0000-4000-8000-000000003060"
 RTX_4090 = "0, NVIDIA GeForce RTX 4090, 24564, 24000, 580.10, GPU-00000000-0000-4000-8000-000000004090"
-V100 = "1, Tesla V100-SXM2-32GB, 32768, 32000, 580.10, GPU-00000000-0000-4000-8000-000000000100"
+V100 = "1, Tesla V100-SXM2-32GB, 32768, 32000, 580.10, GPU-00000000-0000-4000-8000-000000000100, 7.0, 00000000:65:00.0"
 CARDS = {
     "RTX 2060 6 GB": [RTX_2060],
     "RTX 4060 8 GB": [RTX_4060],
@@ -69,6 +70,7 @@ CARDS = {
 }
 CHIPS = {"M1 8 GB": 8, "M2 16 GB": 16, "M1 Max 32 GB": 32, "M4 Pro 24 GB": 24, "M4 Max 64 GB": 64}
 COMPUTERS = CHIPS if MAC else CARDS
+TWO = "GTX 1050 and Tesla V100"
 USUAL = "M4 Max 64 GB" if MAC else "RTX 4090 24 GB"
 
 STEP = dict(model="ace-step-1.5", step_lm="4B", step_dit="xl-sft", step_vae="official")
@@ -139,14 +141,22 @@ def cases():
         yield f"{name} · does not fit", dict(launch=SAVED[name], failures=5)
     for name, launch in SWITCHES.items():
         yield f"to {name}", dict(launch={}, switch=launch)
+    if not MAC:
+        for name in ("flash", "flash without tuning", "ace-step-1.5", "audiocpp", "acemusic-api"):
+            card = dict(gpu="GPU-00000000-0000-4000-8000-000000001050")
+            yield f"{TWO} · {name} on the chosen card", dict(computer=TWO, launch=SAVED[name], settings=card)
+        yield f"{TWO} · a card that is gone", dict(computer=TWO, launch={}, settings=dict(gpu="GPU-00000000-0000-4000-8000-000000009999"))
+        yield f"{TWO} · to the other card", dict(computer=TWO, launch={}, switch={}, card=0)
+        yield f"{TWO} · to a card that is not there", dict(computer=TWO, launch={}, switch={}, card=2)
 
 
 class Start:
     """One service in a folder of its own."""
 
-    def __init__(self, shared, *, launch, computer=USUAL, flags=(), installed=True, failures=0, switch=None, settings=None):
+    def __init__(self, shared, *, launch, computer=USUAL, flags=(), installed=True, failures=0, switch=None, card=None, settings=None):
         self.shared, self.launch, self.computer, self.flags = shared, launch, computer, flags
         self.settings = settings or {}
+        self.more = {} if card is None else dict(gpu=card)
         self.installed, self.failures, self.switch = installed, failures, switch
 
     def run(self):
@@ -241,7 +251,7 @@ class Start:
         result = {}
         if self.switch is not None:
             try:
-                self.call("/api/settings", dict(models=str(self.shared / "models"), audio=str(self.root / "audio"), launch=self.placed(self.switch)))
+                self.call("/api/settings", dict(models=str(self.shared / "models"), audio=str(self.root / "audio"), launch=self.placed(self.switch), **self.more))
             except urllib.error.HTTPError as error:
                 with error:
                     return dict(refused=self.plain(json.load(error)))

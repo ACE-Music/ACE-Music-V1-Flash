@@ -49,6 +49,24 @@ const showLaunchMode=()=>{
 // The GPU the models run on, as the service picks it: the first whose vendor has a plan.
 // Windows lists an integrated adapter before the discrete one.
 export const planningGpu=(gpus=[])=>gpus.find((gpu)=>["nvidia","apple","amd","musa"].includes(gpu.vendor))||gpus[0];
+// Where there are several cards, the one that all models of this computer run on.
+function showCards({gpu,hardware}) {
+  const list=$("launch-gpu");
+  $("launch-gpu-row").hidden=!gpu;
+  if (!gpu) return;
+  const auto=new Option(t("settings.gpu.auto"),"");
+  auto.dataset.i18n="settings.gpu.auto";
+  const cards=[...hardware.gpus].sort((a,b)=>a.index-b.index).map((one)=>new Option(
+    [one.name,`${(one.total_bytes/2**30).toFixed(0)} GiB`,one.outdated&&t("settings.gpu.outdated")].filter(Boolean).join(" · "),one.index));
+  list.replaceChildren(auto,...cards);
+  list.value=gpu.fixed ? hardware.gpus[0].index : gpu.chosen??"";
+  list.disabled=gpu.fixed;
+}
+/** The card to save, where it can be chosen: its number, or null to leave it to the service. */
+export const launchCard=()=>{
+  const list=$("launch-gpu");
+  return !launchPlan?.gpu||list.disabled ? {} : {gpu:list.value==="" ? null : Number(list.value)};
+};
 function showGenerationModel(found) {
   const model=$("launch-model"), models=Object.values(MODELS);
   model.value=modelId(found);
@@ -103,6 +121,7 @@ export const showLaunch=(found)=>{
     page.error(t("model.restored") + log);
   }
   showGenerationModel(found);
+  showCards(found);
   showServiceLog();
   const depth=$("launch-loop-depth");
   depth.value=String(found.loop_depth ?? 2);

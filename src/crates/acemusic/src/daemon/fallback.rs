@@ -31,6 +31,8 @@ pub enum Kind {
     Crash,
     /// The language model's kernels need a C compiler on Linux, and there is none.
     Compiler,
+    /// The card is older than PyTorch runs on.
+    Outdated,
     Other,
 }
 
@@ -105,7 +107,7 @@ impl Smaller {
     /// The next thing to give up after `kind`, or nothing when that would not help. `applied` is
     /// what the failed launch ran with, `fixed` that its precision came from the command line.
     pub fn next(self, kind: Kind, report: &Value, models: &Path, fixed: bool) -> Option<Self> {
-        if kind == Kind::Compiler {
+        if matches!(kind, Kind::Compiler | Kind::Outdated) {
             return None;
         }
         let applied = &report["applied"];

@@ -234,8 +234,11 @@ pub(super) fn loaded(launch: &Value) -> String {
 
 /// What speaks against the music models of this computer, as far as it was tried.
 fn caution(hardware: &Hardware) -> Option<&'static str> {
-    if hardware.gpu().is_none() {
+    let Some(gpu) = hardware.gpu() else {
         return Some("No graphics card was found here. The ACE Music API needs none.");
+    };
+    if gpu.outdated {
+        return Some(acemusic::runtime::OUTDATED);
     }
     plan::recommend(hardware)
         .is_some_and(|plan| !plan.supported)
@@ -245,7 +248,12 @@ fn caution(hardware: &Hardware) -> Option<&'static str> {
 /// Why the Python packages of a music model cannot be set up here, which `runtime` would find out
 /// only after the download.
 pub(super) fn no_packages(hardware: &Hardware, profile: Profile) -> Option<String> {
-    let vendor = hardware.gpu().map(|gpu| gpu.vendor);
+    let gpu = hardware.gpu();
+    let vendor = gpu.map(|gpu| gpu.vendor);
+    // What is installed of ours does not help there, an environment of the user's own may.
+    if gpu.is_some_and(|gpu| gpu.outdated) && !profile.preferred().external() {
+        return Some(acemusic::runtime::OUTDATED.into());
+    }
     let why = match (hardware.os, vendor) {
         ("macos", _) => return None,
         (_, None) => "it needs a graphics card, and none was found",
@@ -267,8 +275,8 @@ fn music(app: &App, root: &Path) -> Result<Vec<Model>> {
         license: FLASH_TERMS.into(),
         commercial: audio_catalog::commercial("ace_music").into(),
         packages: Profile::Flash.python().is_none(),
-        reason: no_packages(hardware::known(), Profile::Flash).filter(|_| found["flash"] != true),
-        note: caution(hardware::known()),
+        reason: no_packages(&hardware::known(), Profile::Flash).filter(|_| found["flash"] != true),
+        note: caution(&hardware::known()),
         ..Model::of(flash, flash.id, flash.name, Way::Flash)
     }];
 
@@ -343,8 +351,8 @@ fn part(root: &Path, model: &Music, id: String, name: &str, launch: Value) -> Re
     Ok(Model {
         bytes: Some(missing(parts, root)),
         packages: model.profile.preferred().python().is_none(),
-        reason: no_packages(hardware::known(), model.profile),
-        note: caution(hardware::known()),
+        reason: no_packages(&hardware::known(), model.profile),
+        note: caution(&hardware::known()),
         ..Model::of(model, id, name, Way::Parts(parts, launch))
     })
 }
@@ -567,7 +575,7 @@ fn drawing(app: &App) -> Result<Vec<Model>> {
                     .then(|| {
                         unsupported
                             .map(String::from)
-                            .or_else(|| acemusic::pictures::too_large(id, hardware::known()))
+                            .or_else(|| acemusic::pictures::too_large(id, &hardware::known()))
                     })
                     .flatten(),
                 ..Model::new(id, text("name"), kind, way)

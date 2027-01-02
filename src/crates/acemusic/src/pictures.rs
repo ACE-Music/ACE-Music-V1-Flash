@@ -950,7 +950,7 @@ const RESERVE: f64 = 1.0;
 pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Result<Command> {
     let engine = engine().context("Install the picture engine first")?;
     let settings = &drawing.model.settings;
-    let mut command = Command::new(engine);
+    let mut command = Command::new(&engine);
     crate::runtime::quiet_console(&mut command);
     for (part, file) in &drawing.model.files {
         command.arg(format!("--{part}")).arg(file);
@@ -979,6 +979,9 @@ pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Resul
         if let Some(image) = drawing.image {
             command.arg("--init-img").arg(image);
         }
+    }
+    if let Some(card) = hardware.vulkan_device(&engine) {
+        command.args(["--backend", &card]);
     }
     if !hardware.unified_memory {
         // Weights wait in system memory and visit the GPU one part at a time.
@@ -1361,6 +1364,8 @@ mod tests {
                 total_bytes: 12 << 30,
                 free_bytes: Some(4 << 30),
                 cuda_uuid: None,
+                bus: None,
+                outdated: false,
                 driver: None,
             }],
             simulated: false,

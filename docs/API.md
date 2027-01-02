@@ -651,6 +651,8 @@ To switch models, keep the current folders and saved tuning. Set `launch.model` 
 
 An optional `launch` object in the same request saves how the models run: `{"mode": "auto"}` for the configuration chosen for the GPU, or `{"mode": "manual", …}` with any of `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half`.
 
+On a computer with several NVIDIA cards, `"gpu": INDEX` beside `launch` chooses the one that the models run on, and `"gpu": null` leaves it to the service. `GET /api/launch` lists the cards in `hardware.gpus`, the one in use first, and tells the choice in `gpu`: `{"chosen": INDEX or null, "fixed": true}`, where `fixed` means that `CUDA_VISIBLE_DEVICES` decides. Without `gpu` in the reply there is nothing to choose.
+
 Set `launch.loop_depth` to 1, 2 or 3 in either mode to choose the number of passes through the recurrent block. The default is 2. For example, `{"mode":"auto","loop_depth":1}` keeps the recommended hardware settings. Saving restarts the workers to allocate each pass its own cache. `GET /api/launch` reports the effective `loop_depth` and its source. A tunnel reports the running worker’s depth in `GET /api/info`. Launch settings are managed locally on its upstream service. A service started with `--loop-depth` takes that value first, followed by `ACEMUSIC_LOOP_DEPTH`, the saved setting and the default.
 
 ### `GET /api/downloads` and `POST /api/downloads`

@@ -290,6 +290,7 @@ function showHardware() {
   // Shared memory is one memory: it is listed once.
   if (hardware.ram_bytes && !(gpu && hardware.unified_memory)) fact(facts, t('hardware.memory'), ordered(`${Math.round(gib(hardware.ram_bytes))} GiB`));
   fact(facts, t('hardware.system'), ordered(`${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[hardware.os] || hardware.os} · ${{ aarch64: 'ARM64', x86_64: 'x64' }[hardware.arch] || hardware.arch}`));
+  if (onboarding.outdated) note(notes, t('hardware.outdated'), 'warning');
   if (recommended && !recommended.supported) note(notes, t('plan.unsupported'), 'warning');
 }
 
@@ -837,7 +838,12 @@ function setupAudioCards(saved, explicit) {
   const catalog = onboarding.audio_models || {};
   const requested = new URLSearchParams(location.search).get('task');
   studioRequest = requested === 'studio';
-  const active = !explicit && saved.model === 'audiocpp' && catalog[saved.audiocpp] ? saved.audiocpp : null;
+  let active = !explicit && saved.model === 'audiocpp' && catalog[saved.audiocpp] ? saved.audiocpp : null;
+  // Flash as GGUF takes its place on a card that PyTorch does not run on, in a size that fits.
+  if (onboarding.outdated && !explicit && !active && $('flash').checked) {
+    const gguf = gib(onboarding.hardware.gpus[0].total_bytes) < 12 ? 'flash-q4' : 'flash-q8';
+    if (catalog[gguf]) active = gguf;
+  }
   implicitFlash = !explicit && (!onboarding.settings.onboarded || Boolean(requested)) && $('flash').checked;
   if (active) $('flash').checked = false;
   $('startup-model').replaceChildren();

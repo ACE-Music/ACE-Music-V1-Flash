@@ -446,6 +446,18 @@ test('a finished song is deleted from its library row; one being made has no del
   assert.deepEqual(deleted, [['delete_song', 'D']]);
 });
 
+test('the badge beside the name of the program is there for the model that has one, which reports no name', () => {
+  const badge={};
+  const ctx=vm.createContext({...models,t:(key)=>key,$:()=>badge,lastInfo:null});
+  vm.runInContext(section('function generationModel(','function showRunningModel(')+section('function showEdition(','\n}\n')+'\n}',ctx);
+  const shown=(info,kind='music')=>{ ctx.lastInfo=info; ctx.showEdition(kind); return !badge.hidden; };
+  assert.equal(shown(null),false);
+  assert.equal(shown({readiness:'warming'}),false);
+  assert.equal(shown({readiness:'ready'}),true);
+  assert.equal(shown({readiness:'ready'},'speech'),false);
+  assert.equal(shown({readiness:'ready',model:'yue2'}),false);
+});
+
 test('song attribution follows saved options, including legacy Flash and uploaded references', () => {
   const ctx = page(() => assert.fail('source should not require a per-song request'));
   Object.assign(ctx, {

@@ -5,6 +5,7 @@ requests can change a small set of generation controls, never paths or routes.
 """
 
 import base64
+from collections import deque
 from contextlib import contextmanager
 from functools import lru_cache
 import hashlib
@@ -19,6 +20,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import threading
 import time
@@ -247,9 +249,10 @@ crashes = {}
 
 @lru_cache
 def graphics_card(binary):
-    """The card with the most memory that the engine can use, or None. Asked once per service.
+    """The card the service names by its place on the bus, or the one with the most memory.
 
-    Graphics inside a processor are left out: they share its memory and are seldom faster.
+    None where the engine can use no card. Asked once per service. Graphics inside a processor
+    are left out: they share its memory and are seldom faster.
     """
     try:
         reply = subprocess.run(
@@ -257,7 +260,9 @@ def graphics_card(binary):
             stdin=subprocess.DEVNULL, capture_output=True, timeout=60, creationflags=NO_WINDOW, check=True,
         )
         cards = [d for d in json.loads(reply.stdout)["devices"] if d["backend"] == "vulkan" and d["type"] == "gpu"]
-        card = max(cards, key=lambda d: d["memory"]["total_bytes"], default=None)
+        named = os.environ.get("ACEMUSIC_GRAPHICS_CARD")
+        card = next((d for d in cards if named and str(d.get("pci_bus_id")).lower() == named), None)
+        card = card or max(cards, key=lambda d: d["memory"]["total_bytes"], default=None)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         log.warning("audio.cpp cannot use the graphics card: {}", error)
         return None
@@ -271,6 +276,27 @@ def failed(said, reason):
         return RuntimeError(f"{said}: {reason}")
     log.error("{}: {}", said, reason)
     return RuntimeError(NO_ROOM)
+
+
+def overhear(pipe, said):
+    """Pass on to our log what the engine writes, and keep the end of it."""
+    with pipe:
+        for line in pipe:
+            line = line.decode("utf-8", "replace")
+            said.append(line)
+            sys.stderr.write(line)
+            sys.stderr.flush()
+
+
+def not_loaded(said):
+    """The error for an engine that ended before it answered, with what it gave as the reason."""
+    named = "audiocpp_server failed: "
+    reasons = [line.strip().removeprefix(named) for line in said if MEMORY.search(line) or line.startswith(named)]
+    if not reasons:
+        return RuntimeError("audio.cpp failed to load the selected model. Check the service log")
+    # Memory that ran out is the reason for whatever follows it.
+    reason = next(filter(MEMORY.search, reasons), reasons[-1])
+    return failed("audio.cpp failed to load the selected model", reason[:400])
 
 
 def crashed(code):
@@ -394,8 +420,12 @@ class Server:
                 env={**server_environment(entry, folder), **environment},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 creationflags=NO_WINDOW,
             )
+            said = deque(maxlen=200)
+            ear = threading.Thread(target=overhear, args=(self.child.stderr, said), daemon=True)
+            ear.start()
             until = time.monotonic() + 600
             # An interruption finds no process to end before this point.
             while not self.interrupted and self.child.poll() is None and time.monotonic() < until:
@@ -416,7 +446,9 @@ class Server:
                     time.sleep(0.15)
             if self.interrupted:
                 raise InterruptedError("Cancelled")
-            raise RuntimeError("audio.cpp failed to load the selected model. Check the service log")
+            if self.child.poll() is not None:
+                ear.join(timeout=5)
+            raise not_loaded(list(said))
         except BaseException:
             self.close()
             raise
