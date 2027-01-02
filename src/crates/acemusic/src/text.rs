@@ -66,3 +66,29 @@ pub fn short(text: &str, length: usize) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arabic_harakat_do_not_reduce_base_letter_title_budget() {
+        let vowelled = "أَشْرَقَ النُّورُ فِي المَدِينَةِ القَدِيمَةِ عِنْدَ الفَجْرِ البَاكِرِ";
+        let truncated = short(vowelled, 15);
+        let base_count = truncated
+            .chars()
+            .filter(|c| !is_combining_or_format(*c))
+            .count();
+        assert_eq!(base_count, 15);
+        assert!(truncated.starts_with("أَشْرَقَ النُّورُ"));
+    }
+
+    #[test]
+    fn search_fold_matches_unvowelled_arabic_and_eastern_numerals() {
+        assert_eq!(
+            search_fold("أَشْرَقَ النُّورُ — مَقْطَع ١٢"),
+            search_fold("اشرق النور — مقطع 12")
+        );
+        assert_eq!(search_fold("Straße"), search_fold("STRASSE"));
+    }
+}
