@@ -1001,13 +1001,8 @@ pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Resul
     Ok(command)
 }
 
-/// The step a progress line has reached: `|====>   | 2/4 - 3.24it/s` gives (2, 4). Loading
-/// draws the same bar over its tensors, so only a bar over `steps` counts.
-pub fn step(line: &str, steps: u32) -> Option<u32> {
-    bar(line).and_then(|(done, total)| (total == steps).then_some(done))
-}
-
-/// Any progress bar: how far it is, and out of how many.
+/// How far a progress bar is, and out of how many: `|====>   | 2/4 - 3.24it/s` gives (2, 4).
+/// Loading draws the same bar over its tensors.
 pub fn bar(line: &str) -> Option<(u32, u32)> {
     let (_, rest) = line.rsplit_once('|')?;
     let (done, rest) = rest.split_once('/')?;
@@ -1308,10 +1303,10 @@ mod tests {
     }
 
     #[test]
-    fn progress_counts_sampling_steps_only() {
-        assert_eq!(step("  |=====>    | 2/4 -   3.24it/s", 4), Some(2));
-        assert_eq!(step("  |#####     | 28/298 -   1.42GB/s", 4), None);
-        assert_eq!(step("[I] sampling started: steps=4", 4), None);
+    fn a_progress_bar_says_how_far_it_is() {
+        assert_eq!(bar("  |=====>    | 2/4 -   3.24it/s"), Some((2, 4)));
+        assert_eq!(bar("  |#####     | 28/298 -   1.42GB/s"), Some((28, 298)));
+        assert_eq!(bar("[I] sampling started: steps=4"), None);
     }
 
     #[test]

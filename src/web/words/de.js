@@ -536,7 +536,6 @@ WORDS["de"] = {
     "project.captions": "Automatische Untertitel",
     "project.captions.speech": "Sprache erkennen",
     "project.captions.lyrics": "Liedtext erkennen",
-    "project.captions.start": "Starten",
     "project.captions.clear": "Vorhandene Untertitel ersetzen",
     "project.captions.import": "Untertiteldatei importieren…",
     "project.captions.unreadable": "Keine Untertitel in {name} gefunden",

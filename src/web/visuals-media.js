@@ -113,31 +113,6 @@ export class Media {
     return video && video.readyState >= 2 ? {element: video, width: facts.width, height: facts.height, key: entry.key, moving: true} : null;
   }
 
-  /** Keep the videos with the film while it is watched. */
-  follow(cuts, time, playing) {
-    const now = new Set(this.active(cuts, time).map(({id}) => id));
-    const taken = new Set();
-    // What is on screen has its player first, then what comes next.
-    for (const cut of [...cuts.filter(({id}) => now.has(id)), ...cuts.filter(({id, time: start}) => !now.has(id) && start > time), ...cuts.filter(({id, time: start}) => !now.has(id) && start <= time)]) {
-      const entry = cut.media?.kind === "video" && this.videos.get(cut.id), video = entry?.video;
-      if (!video || taken.has(entry)) continue;
-      taken.add(entry);
-      const soon = cut.time > time && cut.time - time < 1, place = placeIn(cut, soon ? cut.time : time, entry.facts.length);
-      if (!now.has(cut.id) || !playing) {
-        if (!video.paused) video.pause();
-        if ((now.has(cut.id) || soon) && !video.seeking && Math.abs(video.currentTime - place) > 0.02 && entry.asked !== place) {
-          entry.asked = place;
-          this.seek(video, place).then(() => { if (!playing) this.changed(); });
-        }
-        continue;
-      }
-      entry.asked = null;
-      const off = Math.abs(video.currentTime - place);
-      if (off > 0.18 && off < entry.facts.length - 0.18 && !video.seeking) video.currentTime = place;
-      if (video.paused) { video.loop = true; video.play().catch(() => {}); }
-    }
-  }
-
   /** Bring every video on screen to the exact moment, for the file. */
   async prepare(cuts, time) {
     for (const cut of this.active(cuts, time)) {

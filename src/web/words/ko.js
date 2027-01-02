@@ -536,7 +536,6 @@ WORDS["ko"] = {
     "project.captions": "자동 자막",
     "project.captions.speech": "음성 인식",
     "project.captions.lyrics": "가사 인식",
-    "project.captions.start": "인식 시작",
     "project.captions.clear": "기존 자막 지우기",
     "project.captions.import": "자막 파일 가져오기…",
     "project.captions.unreadable": "{name}에서 자막을 찾지 못했습니다",

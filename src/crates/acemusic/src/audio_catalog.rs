@@ -103,8 +103,7 @@ fn pinned(id: &str) -> Option<&'static str> {
         .find_map(|(package, short)| (*package == id).then_some(*short))
 }
 
-/// The license line a track-tool recipe carries into the Studio's model pickers, from
-/// audio.cpp's docs/model_licenses.md at the pinned revision.
+/// The license line a track-tool recipe carries into the Studio's model pickers.
 fn license(family: &str, id: &str) -> &'static str {
     match family {
         // ep368: the GGUF repository lists Apache-2.0; nobody documents where the checkpoint
@@ -112,6 +111,14 @@ fn license(family: &str, id: &str) -> &'static str {
         "bs_roformer" if !id.contains("_sw_") => {
             "Apache-2.0 as listed by the GGUF repository; the checkpoint's source is undocumented"
         }
+        _ => family_license(family),
+    }
+}
+
+/// The same for a model somebody installed by hand, of which only the family is known: audio.cpp's
+/// docs/model_licenses.md at the pinned revision.
+pub fn family_license(family: &str) -> &'static str {
+    match family {
         "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
         "mel_band_roformer" => "MIT",
         "dbs" | "mossformer2" | "dettato" | "soulx_singer" => "Apache-2.0",

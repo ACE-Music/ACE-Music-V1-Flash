@@ -59,7 +59,6 @@ let view = "roll";
 let seeking = false;
 let submitted = 0;
 let marks = new Set();
-const waits = {audio:0,abc:0};
 const metadataCells = new Map(["bpm","keyscale","timesignature","duration","language"].map((key)=>{
   const row=document.createElement("div"), dt=document.createElement("dt"), dd=document.createElement("dd");
   dt.dataset.i18n="meta."+key;
@@ -127,22 +126,10 @@ function notice(message) { error(message); $("notice").dataset.kind="info"; }
 // Browsers offer the AudioWorklet that streams the audio only to https or localhost pages;
 // elsewhere the player plays from a buffer, and the page says why.
 function secureAudioNotice() { if (!window.AudioWorkletNode) error(t("player.insecure")); }
-function metric(kind, seconds) {
-  if (active) api(`/api/sessions/${active.id}/metrics`,{kind,seconds}).catch(()=>{});
-}
 function mark(kind) {
   if (!submitted || marks.has(kind)) return;
   marks.add(kind);
-  const seconds=(performance.now()-submitted)/1000;
-  trace(t("trace."+kind),seconds);
-  metric(kind,seconds);
-}
-function buffering(track, state) {
-  if (state==="buffering" && !waits[track]) waits[track]=performance.now();
-  if (state!=="buffering" && waits[track]) {
-    if (state==="playing") metric(track+"_buffer",(performance.now()-waits[track])/1000);
-    waits[track]=0;
-  }
+  trace(t("trace."+kind),(performance.now()-submitted)/1000);
 }
 
 const ICON={
@@ -429,7 +416,6 @@ function showAudio(state, position, frontier) {
   }
   if (Number($("cut").max)!==length) { $("cut").max=$("retake-until").max=length; showSection(); }
   drawEditor();
-  buffering("audio",state);
   if (state==="playing") mark("audio_first_render");
   if (state==="playing" && active) hearing(active.id);
   // Last, because it reads the words above.
@@ -444,7 +430,6 @@ function showScore(state, position, frontier) {
   $("seek-score").value=position;
   $("score-buffer").textContent=state==="buffering"?t("score.wait"):"";
   moveSheetCursor(position);
-  buffering("abc",state);
   if (state==="playing") mark("abc_first_render");
 }
 
@@ -2001,7 +1986,7 @@ function displayVersion(version, fresh=false) {
   score.batch=version?.options.score_batch||4;
   score.cap=version?.options.max_duration;
   showAudio("paused",0,0);
-  marks=new Set(); waits.audio=waits.abc=0;
+  marks=new Set();
   submitted=fresh?performance.now():0;
   changeState(version?.status||"idle");
   $("reuse-inputs").disabled=!version;

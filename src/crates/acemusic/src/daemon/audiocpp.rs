@@ -50,24 +50,6 @@ pub fn tool_name(kind: &str) -> &'static str {
 /// clip at a time, beside whatever model the service holds.
 pub const SOUNDS: [&str; 2] = ["tts", "sfx"];
 
-/// License lines for the track-tool families of the pinned build, from audio.cpp's
-/// docs/model_licenses.md. A recipe's own `license` takes precedence.
-fn family_license(family: &str) -> &'static str {
-    match family {
-        "htdemucs" | "htdemucs_6stems" => "MIT (Meta Demucs)",
-        "mel_band_roformer" => "MIT",
-        "dbs" | "mossformer2" | "dettato" | "soulx_singer" => "Apache-2.0",
-        "bs_roformer" => "Unclear: weight license not stated by the checkpoint's publisher",
-        "tf_gridnet" => "Unclear: weight license not stated (ESPnet code is Apache-2.0)",
-        "rosvot" => "Apache-2.0 (checkpoints), MIT (code)",
-        "muscriptor" | "sheetsage2" | "deformer" => "CC-BY-NC-4.0 (non-commercial)",
-        "qwen3_asr" => "Apache-2.0 (Qwen3-ASR and Qwen3-ForcedAligner)",
-        "seed_vc" => "GPL-3.0",
-        "rvc" => "MIT base models; bundled voices have no documented license",
-        _ => "Check the model card before using its output",
-    }
-}
-
 // Only inspect small local manifests. Discovery must never start model processes.
 fn manifest(path: &Path) -> Option<Value> {
     let meta = path.metadata().ok()?;
@@ -106,7 +88,7 @@ fn recipe(path: &Path) -> Option<(String, Recipe)> {
         data["license"]
             .as_str()
             .filter(|text| !text.is_empty() && text.len() <= 200)
-            .unwrap_or_else(|| family_license(family))
+            .unwrap_or_else(|| acemusic::audio_catalog::family_license(family))
             .to_owned()
     });
     let file = path.parent()?.join(weights);

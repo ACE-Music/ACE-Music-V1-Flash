@@ -8,7 +8,6 @@ import threading
 from pathlib import Path
 from time import perf_counter
 import warnings
-import weakref
 
 import numpy as np
 from safetensors import safe_open
@@ -217,8 +216,6 @@ class AceMusicFlashDiT:
                 # between devices cleanly, so the two are never combined.
                 replaced = encoder_quant.quantize(tower, encoder_bits)
                 log.debug("{} encoder: {} Linear layers at {} bits", name, replaced, encoder_bits)
-        self._on_before_encode = None
-        self._on_after_encode = None
 
         backbone = load_tower(
             "model.transformer.",
@@ -327,28 +324,14 @@ class AceMusicFlashDiT:
         hidden = []
         hits = {}
         home = None
-        encode_token = None
-        entered_encode = False
         was_on = False
         need_encode = any(text not in self.text_cache[name] for name, text in zip(("prompt", "lyric"), texts))
-        on_before = getattr(self, "_on_before_encode", None)
-        on_after = getattr(self, "_on_after_encode", None)
-        if (on_before is None) != (on_after is None):
-            raise ValueError("_on_before_encode and _on_after_encode must be configured as a pair")
-        model_resident = None
-        if on_before is None:
-            res_ref = getattr(self.model, "_acemusic_resident", None)
-            if isinstance(res_ref, weakref.ref):
-                model_resident = res_ref()
-            elif res_ref is not None:
-                model_resident = res_ref
+        resident = getattr(self.model, "_acemusic_resident", None)
+        model_resident = None if resident is None else resident()
         if self.low_vram and not self.shared and need_encode:
             # An encoder takes the room of the DiT while it runs, then gives it back. Not on an
             # integrated GPU, where the DiT's host copy would be a second copy in the same RAM.
-            if on_before is not None:
-                encode_token = on_before()
-                entered_encode = True
-            elif model_resident is not None:
+            if model_resident is not None:
                 was_on = model_resident.on_device
                 model_resident.leave()
                 if was_on and (is_gpu_type(self.device.type) or self.device.type == "xpu"):
@@ -411,9 +394,7 @@ class AceMusicFlashDiT:
                 cache.move_to_end(text)
                 hidden.append(cache[text])
         finally:
-            if entered_encode:
-                on_after(encode_token)
-            elif model_resident is not None:
+            if model_resident is not None:
                 if was_on:
                     model_resident.enter()
             elif home is not None:

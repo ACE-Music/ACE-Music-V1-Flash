@@ -178,16 +178,6 @@ impl App {
                 }
                 *self.info.lock().unwrap() = info;
             }
-            "warmup_metrics" => {
-                if let Err(error) = self
-                    .store
-                    .lock()
-                    .unwrap()
-                    .put_document("warmup-metrics", &fact["data"])
-                {
-                    eprintln!("Saving warmup metrics: {error:#}");
-                }
-            }
             "idle" => {
                 let ids = self.assigned_jobs.lock().unwrap().clone();
                 if let Err(error) = self.store.lock().unwrap().finish_group(&ids) {

@@ -23,12 +23,11 @@ speed one: it decodes with no batching and no speculative draft model.
 import argparse
 import inspect
 import json
-import math
 from pathlib import Path
 import re
 from time import perf_counter
 
-from ...lm.loop_config import loop_depth, ortho_epsilon
+from ...lm.loop_config import loop_depth
 from ...host.accelerator import enable_gpu_compatibility
 from .loop_boundary import inject
 
@@ -41,6 +40,7 @@ import torch.nn as nn
 
 from ...lm import contract
 from ...lm.stages import LMStages, Paused, serve
+from .loop_injection import LoopInjection
 from ...host.logging_setup import get_logger
 
 log = get_logger("lm/transformers")
@@ -59,46 +59,6 @@ _POSITIONS = {}
 def logical_layout(depth):
     """The physical layer behind each logical visit, as ``flash_loop.py`` builds it."""
     return (*PREFIX, *(CORE * depth), *SUFFIX)
-
-
-class LoopInjection(nn.Module):
-    """The learned boundary of the loop: projection, step width and decay, and the table."""
-
-    def __init__(self, directory, width, context, dtype):
-        super().__init__()
-        directory = Path(directory)
-        self.ortho_eps = ortho_epsilon(directory)
-        weights = directory / "weights.safetensors"
-        if not weights.is_file():
-            raise FileNotFoundError(f"the loop's injection weights are missing: {weights}")
-        from safetensors.torch import load_file
-
-        saved = load_file(str(weights))
-        if set(saved) != {"projection.weight", "log_a", "dt_bias"}:
-            raise ValueError(f"unexpected Flash injection parameter names in {weights}: {sorted(saved)}")
-        projection, log_a, dt_bias = (saved[name] for name in ("projection.weight", "log_a", "dt_bias"))
-        if projection.shape != (width, width) or log_a.shape != (width,) or dt_bias.shape != (width,):
-            raise ValueError("the Flash injection dimensions differ from the decoder")
-        if not all(torch.isfinite(value).all() for value in saved.values()):
-            raise ValueError("the saved Flash injection contains nonfinite weights")
-        step = torch.nn.functional.softplus(dt_bias.float())
-        self.register_buffer("projection", projection.to(dtype).contiguous())
-        self.register_buffer("scale", step.to(dtype))
-        self.register_buffer("decay", torch.exp(-step * log_a.float().exp()).to(dtype))
-        table = directory / "initial_state.safetensors"
-        if table.is_file():
-            from safetensors.torch import load_file as load_state
-
-            initial = load_state(str(table))["initial_state"]
-        else:
-            # The released checkpoint carries no table; the reference builds it from this seed
-            # exactly as the vLLM adapter does, so both runtimes start from the same state.
-            generator = torch.Generator(device="cpu").manual_seed(42)
-            initial = torch.randn(context, width, generator=generator) / math.sqrt(width)
-        if initial.shape != (context, width):
-            raise ValueError(f"the initial loop state must be ({context}, {width}), not {tuple(initial.shape)}")
-        self.register_buffer("initial_state", initial.to(dtype).contiguous())
-        self.write = None
 
 
 class Boundary(nn.Module):
@@ -426,28 +386,8 @@ class AceMusicFlashTransformersLM(LMStages):
                     raise Paused
                 token = self.pick(logits, vocabulary, recipe, history, generator)
                 history.append(token)
-                state["ids"].append(token)
-                if stage == "music":
-                    codes = contract.raw_music_tokens_from_ids(
-                        [token], music_token_id_offset=self.first, music_token_id_max=self.last
-                    )
-                    state["music_tokens"].extend(codes)
-                    emit("delta", stage=stage, ids=[token], music_tokens=codes)
-                    if token in self.stops:
-                        return "stop", token
-                else:
-                    text = self.decode(state["ids"])
-                    if stage == "abc":
-                        if "</abc>" in text:
-                            emit("delta", stage=stage, ids=[token], text=text)
-                            return "stop", "</abc>"
-                        emit("delta", stage=stage, ids=[token], text=text.removesuffix("</abc>"))
-                        if token in self.cot_stops:
-                            return "stop", token
-                    else:
-                        emit("delta", stage=stage, ids=[token], text=text)
-                        if token in self.cot_stops:
-                            return "stop", token
+                if (end := self.take(state, token, emit)) is not None:
+                    return "stop", end
                 if index + 1 < remaining:
                     step = torch.tensor([[token]], dtype=torch.long, device=self.device)
                     logits = self.model(input_ids=step, **cached).logits[0, -1].float()

@@ -51,13 +51,13 @@ Song reports carry `job`, `attempt` and a consecutive `sequence`. A new run of t
 | `hardware` | retains OS-level device and GPU memory facts for the startup tree; never reports host RAM as dedicated GPU VRAM |
 | `model_warmup` | retains cumulative request seconds and status by `component` (`lm`, `dit`, `decoder`); only private startup requests enable timing, and worker events stay outside song streams |
 | `model_load` | service-level event without a job: logs and retains each loader's `name`, `path`, `backend`, `status`, measured `seconds` and optional `error` for `/api/startup`; worker load events never enter song event streams |
-| `capabilities` / `warmup_metrics` | updates model information, readiness and warm-up timing; with `readiness: failed`, `cause` is the line of a log that says why |
+| `capabilities` | updates model information, readiness and warm-up timing; with `readiness: failed`, `cause` is the line of a log that says why |
 
 A member of a group may pause first; the group keeps its slot until all members end. A member asked to stop becomes `stopped` when the group ends. Retake keeps the cut-point alignment, the score prefix and the first-audio flag.
 
 ## File ownership and restarts
 
-- The service writes `session.json`, `song.json`, `events.jsonl`, `library.json`, `prompts.json`, the settings and browser timing. JSON files are written to a temporary file and renamed. Appending an event and saving the state are two writes, not one transaction.
+- The service writes `session.json`, `song.json`, `events.jsonl`, `library.json`, `prompts.json` and the settings. JSON files are written to a temporary file and renamed. Appending an event and saving the state are two writes, not one transaction.
 - The executor writes `compute-ATTEMPT.npz`, `audio.f32` and media files. The NPZ holds options, token cursors, latents, pending audio, the first packet latent, the committed length, retake data and the first-audio flag; it does not hold the public task state, which comes back with each checkpoint report.
 - Songs made by earlier versions gain only a `session.json` on first import; their JSON, events and computation files are left as they are, and their `state.npz` is restored by `Session.restore`.
 - A restart forgets the in-memory queue and restores each song's last saved state. A song saved as running is shown as paused when its details are read; the history keeps the saved state until it is loaded. A PCM file whose length does not match is reported and left untouched.

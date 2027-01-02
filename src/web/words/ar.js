@@ -536,7 +536,6 @@ WORDS["ar"] = {
     "project.captions": "ترجمة تلقائية",
     "project.captions.speech": "التعرف على الكلام",
     "project.captions.lyrics": "التعرف على كلمات الأغنية",
-    "project.captions.start": "بدء",
     "project.captions.clear": "استبدال الترجمة الحالية",
     "project.captions.import": "استيراد ملف ترجمة…",
     "project.captions.unreadable": "لم يُعثر على ترجمة في {name}",

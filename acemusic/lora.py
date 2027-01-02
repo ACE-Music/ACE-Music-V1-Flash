@@ -406,8 +406,12 @@ def merge_torch(model, module):
     import torch
 
     parameters = dict(module.named_parameters())
+    # Layers of the release that only its training reads are not loaded, and a LoRA may have them.
+    unread = getattr(module, "_keys_to_ignore_on_load_unexpected", None) or ()
     for name, pair in pairs.items():
         name = TARGETS[model].parameter(name)
+        if any(re.search(pattern, name) for pattern in unread):
+            continue
         if name not in parameters:
             raise ValueError(f"{model} has no LoRA target {name}")
         weight = parameters[name]

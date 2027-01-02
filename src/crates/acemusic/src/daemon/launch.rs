@@ -104,6 +104,139 @@ const SWITCHES: [(&str, &str); 3] = [
     ("decoder_half", "ACEMUSIC_DECODER_HALF"),
 ];
 
+/// A launch while it is put together: what was chosen, what of it is applied and how.
+struct Draft<'a> {
+    /// The recommendation, with the saved manual choices laid over it.
+    chosen: Value,
+    launch: Launch,
+    report: Value,
+    applied: serde_json::Map<String, Value>,
+    notes: Vec<String>,
+    environment: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl Draft<'_> {
+    fn finish(mut self) -> Launch {
+        self.report["applied"] = Value::Object(self.applied);
+        self.report["notes"] = json!(self.notes);
+        self.launch.report = self.report;
+        self.launch
+    }
+
+    fn argument(&mut self, flag: &str, value: String) {
+        self.launch.arguments.extend([flag.into(), value]);
+    }
+
+    /// A variable the user set, to any value, is theirs.
+    fn set(&mut self, name: &str, value: String) -> bool {
+        let free = (self.environment)(name).is_none();
+        if free {
+            self.launch.environment.push((name.into(), value));
+        }
+        free
+    }
+
+    /// The audio models run on PyTorch, beside this runtime for the language model.
+    fn runtimes(&mut self, language_model: &str) {
+        self.argument("--backend", "pytorch".into());
+        self.argument("--lm-backend", language_model.into());
+        self.applied
+            .insert("language_model".into(), json!(language_model));
+        self.applied.insert("audio".into(), json!("pytorch"));
+    }
+
+    fn stage(&mut self, staged: bool) {
+        self.launch.staged = staged;
+        self.applied.insert("staged".into(), json!(staged));
+    }
+
+    fn stage_as_chosen(&mut self, flags: &Flags) {
+        self.stage(flags.staged || self.chosen["staged"].as_bool().unwrap_or(false));
+    }
+
+    /// The folder of the language model in the wanted precision, or the nearest there is.
+    fn weights(&mut self, flags: &Flags, models: &Path) -> std::path::PathBuf {
+        if let Some(target) = &flags.target {
+            return target.clone();
+        }
+        let wanted = flags
+            .precision
+            .or_else(|| self.chosen["precision"].as_str().and_then(Precision::parse));
+        if let Some(wanted) = wanted {
+            let (folder, loaded, note) = plan::resolve_target(models, wanted);
+            self.notes.extend(note);
+            if let Some(folder) = folder {
+                // The executor finds the full-precision model by itself.
+                if loaded != Some(Precision::Bf16) {
+                    self.argument("--target", folder.to_string_lossy().into_owned());
+                }
+                self.applied.insert("precision".into(), json!(loaded));
+                self.applied.insert("target".into(), json!(folder));
+                return folder;
+            }
+        }
+        models.join("lm")
+    }
+
+    /// vLLM's defaults assume it owns the card: its memory share is 0.92 and its cache 12 GiB.
+    /// The DiT and the decoder are resident beside it, so the plan's smaller budgets are passed
+    /// unless the caller named its own. The cache has `least` bytes.
+    fn memory_of_vllm(&mut self, flags: &Flags, least: u64) {
+        if !flags.kv_cache
+            && let Some(bytes) = self.chosen["kv_cache_memory_bytes"].as_u64()
+            && bytes > 0
+        {
+            let bytes = bytes.max(least);
+            self.argument("--kv-cache-memory-bytes", bytes.to_string());
+            self.applied
+                .insert("kv_cache_memory_bytes".into(), json!(bytes));
+        }
+        if !flags.gpu_memory_utilization
+            && let Some(share) = self.chosen["gpu_memory_utilization"].as_f64()
+            && share > 0.0
+        {
+            self.argument("--gpu-memory-utilization", share.to_string());
+            self.applied
+                .insert("gpu_memory_utilization".into(), json!(share));
+        }
+    }
+
+    /// The variables of the audio models.
+    fn switches(&mut self, switches: &[(&str, &str)]) {
+        for (field, variable) in switches {
+            let chosen = self.chosen[field].as_bool();
+            let wanted = chosen.unwrap_or(false);
+            let effective = match (self.environment)(variable) {
+                Some(value) => value == "1",
+                None => {
+                    // CUDA decodes in FP16 by default. An explicit opt-out needs a zero.
+                    if wanted || (*field == "decoder_half" && chosen == Some(false)) {
+                        self.set(variable, if wanted { "1" } else { "0" }.into());
+                    }
+                    wanted
+                }
+            };
+            self.applied.insert((*field).into(), json!(effective));
+        }
+        if self.chosen["low_vram"].as_bool().unwrap_or(false)
+            && let Some(gib) = self.chosen["audio_vram_gib"].as_f64()
+            && self.set("ACEMUSIC_AUDIO_VRAM_GIB", gib.to_string())
+        {
+            self.applied.insert("audio_vram_gib".into(), json!(gib));
+        }
+        // The executor keeps its own default when nothing is saved.
+        if let Some(wanted) = self.chosen["compile_audio"].as_bool() {
+            let value = if wanted { "1" } else { "0" };
+            let effective = match (self.environment)("ACEMUSIC_COMPILE") {
+                Some(value) => value == "1",
+                None => self.set("ACEMUSIC_COMPILE", value.into()) && wanted,
+            };
+            self.applied
+                .insert("compile_audio".into(), json!(effective));
+        }
+    }
+}
+
 /// `saved` is the settings file's `launch` object: `{"mode": "auto" | "manual" | "off", ...}`
 /// with, in manual mode, any of `settings::LAUNCH_CHOICES`. `environment` reads a variable
 /// of this process.
@@ -120,19 +253,25 @@ pub fn decide(
         Some("off") => "off",
         _ => "auto",
     };
-    let mut report = json!({
-        "hardware": hardware,
-        "recommended": recommended,
-        "mode": mode,
-        "applied": Value::Null,
-        "notes": [],
-    });
-    let mut launch = Launch {
-        arguments: vec![],
-        environment: vec![],
-        // An explicit --staged also applies when automatic configuration is off.
-        staged: flags.staged,
-        report: Value::Null,
+    let mut draft = Draft {
+        report: json!({
+            "hardware": hardware,
+            "recommended": recommended,
+            "mode": mode,
+            "applied": Value::Null,
+            "notes": [],
+        }),
+        launch: Launch {
+            arguments: vec![],
+            environment: vec![],
+            // An explicit --staged also applies when automatic configuration is off.
+            staged: flags.staged,
+            report: Value::Null,
+        },
+        chosen: json!({}),
+        applied: serde_json::Map::new(),
+        notes: vec![],
+        environment,
     };
     // A Moore Threads card has no measured row to plan with, but its workers are known: the
     // MUSA build of vLLM, PyTorch audio, and the released drafter when `drafter/` is
@@ -145,36 +284,22 @@ pub fn decide(
         && !flags.other_runtime
         && environment("ACEMUSIC_AUTO_CONFIG").as_deref() != Some("0")
     {
-        let mut applied = serde_json::Map::new();
-        let mut notes: Vec<String> = Vec::new();
-        launch.arguments.extend([
-            "--backend".into(),
-            "pytorch".into(),
-            "--lm-backend".into(),
-            "vllm".into(),
-        ]);
-        applied.insert("language_model".into(), json!("vllm"));
-        applied.insert("audio".into(), json!("pytorch"));
+        draft.runtimes("vllm");
         let drafter = models.join("drafter");
         if flags.explicit_drafter || flags.smaller.no_drafter {
             // The caller named one, and the executor already has the flag; or it failed.
         } else if drafter.join("model.safetensors").is_file()
             && drafter.join("config.json").is_file()
         {
-            launch
-                .arguments
-                .extend(["--drafter".into(), drafter.to_string_lossy().into_owned()]);
-            applied.insert("drafter".into(), json!(drafter));
+            draft.argument("--drafter", drafter.to_string_lossy().into_owned());
+            draft.applied.insert("drafter".into(), json!(drafter));
         } else {
-            notes
+            draft
+                .notes
                 .push("No draft model in MODELS/drafter; the language model decodes alone.".into());
         }
-        launch.staged = flags.staged || flags.smaller.staged;
-        applied.insert("staged".into(), json!(launch.staged));
-        report["applied"] = Value::Object(applied);
-        report["notes"] = json!(notes);
-        launch.report = report;
-        return launch;
+        draft.stage(flags.staged || flags.smaller.staged);
+        return draft.finish();
     }
     let off = mode == "off"
         || flags.other_runtime
@@ -197,14 +322,15 @@ pub fn decide(
         None
     };
     if let Some(bits) = width {
-        launch.arguments.extend(["--bits".into(), bits.to_string()]);
+        draft.argument("--bits", bits.to_string());
     }
     if off {
+        // The report says of nothing else that it was applied.
         if let Some(precision) = width.and_then(mlx_precision) {
-            report["applied"]["precision"] = json!(precision.name());
+            draft.report["applied"]["precision"] = json!(precision.name());
         }
-        launch.report = report;
-        return launch;
+        draft.launch.report = draft.report;
+        return draft.launch;
     }
     let mut notes: Vec<String> = recommended
         .as_ref()
@@ -253,7 +379,7 @@ pub fn decide(
         chosen["with_drafter"] = json!(false);
     }
     let with_drafter = chosen["with_drafter"].as_bool();
-    let mut applied = serde_json::Map::new();
+    (draft.chosen, draft.notes) = (chosen, notes);
 
     if mlx {
         if let Some(bits) = width
@@ -262,18 +388,16 @@ pub fn decide(
             if let Some(wanted) = saved_bits
                 && wanted != bits
             {
-                notes.push(format!(
+                draft.notes.push(format!(
                     "No {wanted}-bit MLX weights in this folder. Loading {bits}-bit."
                 ));
             }
-            applied.insert("precision".into(), json!(precision.name()));
+            draft
+                .applied
+                .insert("precision".into(), json!(precision.name()));
         }
-        launch.staged = flags.staged || chosen["staged"].as_bool().unwrap_or(false);
-        applied.insert("staged".into(), json!(launch.staged));
-        report["applied"] = Value::Object(applied);
-        report["notes"] = json!(notes);
-        launch.report = report;
-        return launch;
+        draft.stage_as_chosen(flags);
+        return draft.finish();
     }
     if recommended
         .as_ref()
@@ -283,58 +407,13 @@ pub fn decide(
         // captured-graph runtime from the released checkpoint. Both choices are stated, so
         // the executor cannot fall back to a runtime this host does not have.
         let language_model = plan::rocm_language_model(hardware.os);
-        launch.arguments.extend([
-            "--backend".into(),
-            "pytorch".into(),
-            "--lm-backend".into(),
-            language_model.into(),
-        ]);
-        applied.insert("language_model".into(), json!(language_model));
-        applied.insert("audio".into(), json!("pytorch"));
-        launch.staged = flags.staged || chosen["staged"].as_bool().unwrap_or(false);
-        applied.insert("staged".into(), json!(launch.staged));
-        // vLLM's defaults assume it owns the card: its memory share is 0.92 and its cache
-        // 12 GiB. The DiT and the decoder are resident beside it, so the plan's smaller
-        // budgets are passed unless the caller named its own.
+        draft.runtimes(language_model);
+        draft.stage_as_chosen(flags);
         if language_model == "vllm" {
             // vLLM reads the checkpoint of the wanted precision from its own folder, as it
             // does on an NVIDIA card; without --target the executor loads the bfloat16 one.
-            let wanted = flags
-                .precision
-                .or_else(|| chosen["precision"].as_str().and_then(Precision::parse));
-            if flags.target.is_none()
-                && let Some(wanted) = wanted
-            {
-                let (folder, loaded, note) = plan::resolve_target(models, wanted);
-                notes.extend(note);
-                if let Some(folder) = folder {
-                    if loaded != Some(Precision::Bf16) {
-                        launch
-                            .arguments
-                            .extend(["--target".into(), folder.to_string_lossy().into_owned()]);
-                    }
-                    applied.insert("precision".into(), json!(loaded));
-                    applied.insert("target".into(), json!(folder));
-                }
-            }
-            if !flags.kv_cache
-                && let Some(bytes) = chosen["kv_cache_memory_bytes"].as_u64()
-                && bytes > 0
-            {
-                launch
-                    .arguments
-                    .extend(["--kv-cache-memory-bytes".into(), bytes.to_string()]);
-                applied.insert("kv_cache_memory_bytes".into(), json!(bytes));
-            }
-            if !flags.gpu_memory_utilization
-                && let Some(share) = chosen["gpu_memory_utilization"].as_f64()
-                && share > 0.0
-            {
-                launch
-                    .arguments
-                    .extend(["--gpu-memory-utilization".into(), share.to_string()]);
-                applied.insert("gpu_memory_utilization".into(), json!(share));
-            }
+            draft.weights(flags, models);
+            draft.memory_of_vllm(flags, 0);
         } else if language_model == "nanovllm" && !flags.bits && flags.target.is_none() {
             // Nano-vLLM packs MODELS/lm at load time. Only pass an explicit choice:
             // otherwise a pre-packed checkpoint determines its own width.
@@ -344,7 +423,9 @@ pub fn decide(
                     && environment("ACEMUSIC_NANOVLLM_BITS").is_none()
                 {
                     // Lowered already when the models did not start with the saved one.
-                    chosen["precision"].as_str().and_then(Precision::parse)
+                    draft.chosen["precision"]
+                        .as_str()
+                        .and_then(Precision::parse)
                 } else {
                     None
                 }
@@ -357,81 +438,27 @@ pub fn decide(
                     Precision::Fp8 | Precision::Mxfp8 => None,
                 };
                 if let Some(bits) = bits {
-                    launch.arguments.extend(["--bits".into(), bits.into()]);
-                    applied.insert("precision".into(), json!(precision));
+                    draft.argument("--bits", bits.into());
+                    draft.applied.insert("precision".into(), json!(precision));
                 } else {
-                    notes.push(format!(
+                    draft.notes.push(format!(
                         "Nano-vLLM cannot pack {}. Keeping the checkpoint default.",
                         precision.name()
                     ));
                 }
             }
         }
-        let set = |name: &str, value: String, launch: &mut Launch| {
-            if environment(name).is_none() {
-                launch.environment.push((name.into(), value));
-                true
-            } else {
-                false
-            }
-        };
-        for (field, variable) in SWITCHES {
-            // The decoder's float16 default already covers the card; only a small one
-            // needs the models taking turns.
-            if field == "decoder_half" {
-                continue;
-            }
-            let wanted = chosen[field].as_bool().unwrap_or(false);
-            let effective = match environment(variable) {
-                Some(value) => value == "1",
-                None => {
-                    if wanted {
-                        set(variable, "1".into(), &mut launch);
-                    }
-                    wanted
-                }
-            };
-            applied.insert(field.into(), json!(effective));
-        }
-        if chosen["low_vram"].as_bool().unwrap_or(false)
-            && let Some(gib) = chosen["audio_vram_gib"].as_f64()
-            && set("ACEMUSIC_AUDIO_VRAM_GIB", gib.to_string(), &mut launch)
-        {
-            applied.insert("audio_vram_gib".into(), json!(gib));
-        }
-        compile_audio(&chosen, environment, &mut launch, &mut applied);
-        report["applied"] = Value::Object(applied);
-        report["notes"] = json!(notes);
-        launch.report = report;
-        return launch;
+        // The decoder's float16 default already covers the card; only a small one
+        // needs the models taking turns.
+        draft.switches(&SWITCHES[..2]);
+        return draft.finish();
     }
     if let Some((variable, index)) = planned_card(hardware, flags.explicit_device, environment) {
-        launch.environment.push(variable);
-        applied.insert("gpu_index".into(), json!(index));
+        draft.launch.environment.push(variable);
+        draft.applied.insert("gpu_index".into(), json!(index));
     }
-    let mut target = flags.target.clone().unwrap_or_else(|| models.join("lm"));
-    if flags.target.is_none() {
-        let wanted = flags
-            .precision
-            .or_else(|| chosen["precision"].as_str().and_then(Precision::parse));
-        if let Some(wanted) = wanted {
-            let (folder, loaded, note) = plan::resolve_target(models, wanted);
-            notes.extend(note);
-            if let Some(folder) = folder {
-                target = folder.clone();
-                // The executor finds the full-precision model by itself.
-                if loaded != Some(Precision::Bf16) {
-                    launch
-                        .arguments
-                        .extend(["--target".into(), folder.to_string_lossy().into_owned()]);
-                }
-                applied.insert("precision".into(), json!(loaded));
-                applied.insert("target".into(), json!(folder));
-            }
-        }
-    }
-    launch.staged = flags.staged || chosen["staged"].as_bool().unwrap_or(false);
-    applied.insert("staged".into(), json!(launch.staged));
+    let target = draft.weights(flags, models);
+    draft.stage_as_chosen(flags);
     let mut managed_drafter = false;
     let prepared = !flags.explicit_drafter
         && flags.music_drafter_target.as_ref().is_some_and(|prepared| {
@@ -442,13 +469,13 @@ pub fn decide(
         });
     if prepared && with_drafter == Some(false) {
         if !flags.smaller.no_drafter {
-            notes.push(
+            draft.notes.push(
                 "The prepared drafter is off (with_drafter: false); the language model decodes alone."
                     .into(),
             );
         }
     } else if !prepared && !flags.explicit_drafter && with_drafter == Some(true) {
-        notes.push(
+        draft.notes.push(
             "with_drafter is true, but no drafter is prepared for this language model; \
              `acemusic setup --with-drafter` prepares one."
                 .into(),
@@ -456,80 +483,31 @@ pub fn decide(
     } else if prepared {
         let cache = target.join(".acemusic/drafter");
         if cache.join("model.safetensors").is_file() && cache.join("config.json").is_file() {
-            launch
-                .arguments
-                .extend(["--drafter".into(), cache.to_string_lossy().into_owned()]);
-            applied.insert("drafter".into(), json!(cache));
+            draft.argument("--drafter", cache.to_string_lossy().into_owned());
+            draft.applied.insert("drafter".into(), json!(cache));
             managed_drafter = true;
         } else {
-            notes.push(
+            draft.notes.push(
                 "The optional drafter cache is missing. Continuing with the language model alone."
                     .into(),
             );
         }
     }
-    if !flags.kv_cache
-        && let Some(bytes) = chosen["kv_cache_memory_bytes"].as_u64()
-    {
-        // DSpark verifies a block at a time and needs more than the 512 MiB plain-decoding preset.
-        let bytes =
-            if managed_drafter && !(mode == "manual" && saved["kv_cache_memory_bytes"].is_u64()) {
-                bytes.max(1 << 30)
-            } else {
-                bytes
-            };
-        launch
-            .arguments
-            .extend(["--kv-cache-memory-bytes".into(), bytes.to_string()]);
-        applied.insert("kv_cache_memory_bytes".into(), json!(bytes));
-    }
-    if !flags.gpu_memory_utilization
-        && let Some(share) = chosen["gpu_memory_utilization"].as_f64()
-    {
-        launch
-            .arguments
-            .extend(["--gpu-memory-utilization".into(), share.to_string()]);
-        applied.insert("gpu_memory_utilization".into(), json!(share));
-    }
-    // A variable the user set, to any value, is theirs.
-    let set = |name: &str, value: String, launch: &mut Launch| {
-        if environment(name).is_none() {
-            launch.environment.push((name.into(), value));
-            true
-        } else {
-            false
-        }
+    // DSpark verifies a block at a time and needs more than the 512 MiB plain-decoding preset.
+    let by_hand = mode == "manual" && saved["kv_cache_memory_bytes"].is_u64();
+    let least = if managed_drafter && !by_hand {
+        1 << 30
+    } else {
+        0
     };
-    for (field, variable) in SWITCHES {
-        let wanted = chosen[field].as_bool().unwrap_or(false);
-        let effective = match environment(variable) {
-            Some(value) => value == "1",
-            None => {
-                // CUDA decodes in FP16 by default. An explicit opt-out needs a zero.
-                if wanted || (field == "decoder_half" && chosen[field] == false) {
-                    set(variable, if wanted { "1" } else { "0" }.into(), &mut launch);
-                }
-                wanted
-            }
-        };
-        applied.insert(field.into(), json!(effective));
-    }
-    if chosen["low_vram"].as_bool().unwrap_or(false)
-        && let Some(gib) = chosen["audio_vram_gib"].as_f64()
-        && set("ACEMUSIC_AUDIO_VRAM_GIB", gib.to_string(), &mut launch)
-    {
-        applied.insert("audio_vram_gib".into(), json!(gib));
-    }
-    compile_audio(&chosen, environment, &mut launch, &mut applied);
+    draft.memory_of_vllm(flags, least);
+    draft.switches(&SWITCHES);
     if cfg!(windows) {
         // The Windows build of vLLM has no FlashInfer sampler, and its logs are UTF-8.
-        set("VLLM_USE_FLASHINFER_SAMPLER", "0".into(), &mut launch);
-        set("PYTHONUTF8", "1".into(), &mut launch);
+        draft.set("VLLM_USE_FLASHINFER_SAMPLER", "0".into());
+        draft.set("PYTHONUTF8", "1".into());
     }
-    report["applied"] = Value::Object(applied);
-    report["notes"] = json!(notes);
-    launch.report = report;
-    launch
+    draft.finish()
 }
 
 /// The models take CUDA's first device, which need not be the card that was planned for. With
@@ -559,31 +537,6 @@ pub fn planned_card(
 pub fn card_on_the_bus(hardware: &Hardware) -> Option<(String, String)> {
     let gpu = hardware.gpu().filter(|_| hardware.gpus.len() > 1)?;
     Some(("ACEMUSIC_GRAPHICS_CARD".into(), gpu.bus.clone()?))
-}
-
-/// The saved `compile_audio` choice as `ACEMUSIC_COMPILE` for the PyTorch audio workers.
-/// Without it nothing is set, so the executor keeps its own default; a variable the user
-/// set wins, as for the memory switches.
-fn compile_audio(
-    chosen: &Value,
-    environment: &dyn Fn(&str) -> Option<String>,
-    launch: &mut Launch,
-    applied: &mut serde_json::Map<String, Value>,
-) {
-    let Some(wanted) = chosen["compile_audio"].as_bool() else {
-        return;
-    };
-    let effective = match environment("ACEMUSIC_COMPILE") {
-        Some(value) => value == "1",
-        None => {
-            let value = if wanted { "1" } else { "0" };
-            launch
-                .environment
-                .push(("ACEMUSIC_COMPILE".into(), value.into()));
-            wanted
-        }
-    };
-    applied.insert("compile_audio".into(), json!(effective));
 }
 
 /// One line for the service log.

@@ -306,6 +306,25 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(lora.flash_weights([]))
 
+    @unittest.skipUnless(TORCH, "optional torch runtime")
+    def test_layers_that_only_the_training_reads_are_passed_over(self):
+        import torch
+
+        tensors = {}
+        for layer in ("proj", "add_q_proj"):
+            tensors |= {f"{layer}.lora_A.weight": self.a, f"{layer}.lora_B.weight": self.b}
+        path = self.root / "both.safetensors"
+        save_file(tensors, str(path))
+        lora.configure(path, 1, "ace-step-1.0")
+        model = torch.nn.ModuleDict({"proj": torch.nn.Linear(3, 4, bias=False)})
+        torch.nn.init.zeros_(model["proj"].weight)
+        with self.assertRaisesRegex(ValueError, "add_q_proj"):
+            lora.merge_torch("ace-step-1.0", model)
+        torch.nn.init.zeros_(model["proj"].weight)
+        model._keys_to_ignore_on_load_unexpected = [r"add_[qkv]_proj\."]
+        lora.merge_torch("ace-step-1.0", model)
+        np.testing.assert_allclose(model["proj"].weight.detach().numpy(), self.b @ self.a)
+
     @unittest.skipUnless(TORCH and importlib.util.find_spec("compressed_tensors"), "optional packed runtime")
     def test_group_quantization(self):
         import torch

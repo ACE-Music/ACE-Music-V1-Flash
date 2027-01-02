@@ -123,7 +123,6 @@ class Step10Pipeline(Step10):
         from ...host.accelerator import enable_gpu_compatibility
 
         enable_gpu_compatibility()
-        import torch
         from diffusers import AutoencoderDC
         from tokenizers import Tokenizer
         from transformers import AutoTokenizer, UMT5EncoderModel
@@ -202,7 +201,6 @@ class Step10Pipeline(Step10):
         frames = (options["duration"] * RATE + STRIDE - 1) // STRIDE
         generator = torch.Generator(device="cpu").manual_seed(options["seed"])
         latent = torch.randn(1, 8, 16, frames, generator=generator, device="cpu").to(self.device, self.dtype)
-        attention = hidden.new_ones(2, frames)
         scheduler = FlowMatchEulerDiscreteScheduler(num_train_timesteps=1000, shift=3.0)
         scheduler.set_timesteps(options["steps"], device=self.device)
         momentum = 0
@@ -218,9 +216,8 @@ class Step10Pipeline(Step10):
             batch = 2 if guided else 1
             with weak_queries(queries if guided else ()):
                 velocity = self.dit.decode(
-                    latent.expand(batch, -1, -1, -1), attention[:batch], hidden[:batch],
-                    mask[:batch], t.expand(batch), output_length=frames,
-                ).sample
+                    latent.expand(batch, -1, -1, -1), hidden[:batch], mask[:batch], t.expand(batch)
+                )
             if guided:
                 velocity, momentum = apg(*velocity.chunk(2), momentum, options["cfg_scale"])
             dt = (scheduler.sigmas[i + 1] - scheduler.sigmas[i]).item()

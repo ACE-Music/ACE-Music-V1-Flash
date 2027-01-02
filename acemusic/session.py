@@ -32,9 +32,6 @@ class Session:
         self.state = None
         self.events = []
         self.lock = RLock()
-        self.listening_lock = RLock()
-        self.listening_frames = -1
-        self.listening_gain = 1.0
         self.status = "created"
         self.started = perf_counter()
         self.first_pcm = False

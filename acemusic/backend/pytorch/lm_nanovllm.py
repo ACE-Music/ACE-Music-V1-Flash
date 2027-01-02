@@ -311,28 +311,8 @@ class AceMusicFlashNanoVLLMLM(LMStages):
             row = self.pick(logits.float(), stage, recipe, history, generator)
             token = int(row) if vocabulary is None else int(vocabulary[row])
             history.append(token)
-            state["ids"].append(token)
-            if stage == "music":
-                codes = contract.raw_music_tokens_from_ids(
-                    [token], music_token_id_offset=self.first, music_token_id_max=self.last
-                )
-                state["music_tokens"].extend(codes)
-                emit("delta", stage=stage, ids=[token], music_tokens=codes)
-                if token in self.stops:
-                    return "stop", token
-            else:
-                text = self.decode(state["ids"])
-                if stage == "abc":
-                    if "</abc>" in text:
-                        emit("delta", stage=stage, ids=[token], text=text)
-                        return "stop", "</abc>"
-                    emit("delta", stage=stage, ids=[token], text=text.removesuffix("</abc>"))
-                    if token in self.cot_stops:
-                        return "stop", token
-                else:
-                    emit("delta", stage=stage, ids=[token], text=text)
-                    if token in self.cot_stops:
-                        return "stop", token
+            if (end := self.take(state, token, emit)) is not None:
+                return "stop", end
             if index + 1 < remaining:
                 logits = self.runner.decode(token)
         return "length", None
