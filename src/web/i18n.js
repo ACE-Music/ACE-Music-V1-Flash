@@ -6081,6 +6081,51 @@ for (const [locale, labels] of Object.entries({
   },
 })) Object.assign(TEXT[locale], labels);
 Object.assign(SERVER_TEXT, serverTranslations);
+// Compose panel helpers: song title, copy/paste/clear/undo, auto-fit, section tags and char counter.
+for (const [locale, labels] of Object.entries({
+  "en": {
+    "compose.song_title": "Song title",
+    "compose.song_title_placeholder": "Optional name for this song",
+    "compose.copy": "Copy",
+    "compose.paste": "Paste",
+    "compose.clear": "Clear",
+    "compose.undo_clear": "Undo",
+    "compose.expand": "Fit height to content",
+    "compose.collapse": "Restore default height",
+    "compose.reset_all": "Reset all",
+    "compose.sections": "Insert section tag",
+    "compose.counter": "{used} / {limit} characters"
+  },
+  "zh": {
+    "compose.song_title": "歌曲标题",
+    "compose.song_title_placeholder": "可选：为这首歌起个名字",
+    "compose.copy": "复制",
+    "compose.paste": "粘贴",
+    "compose.clear": "清空",
+    "compose.undo_clear": "撤销",
+    "compose.expand": "自适应内容高度",
+    "compose.collapse": "恢复默认高度",
+    "compose.reset_all": "全部清空",
+    "compose.sections": "插入段落标签",
+    "compose.counter": "{used} / {limit} 字符"
+  },
+  "tr": {
+    "compose.song_title": "Şarkı adı",
+    "compose.song_title_placeholder": "İsteğe bağlı: bu şarkıya bir ad ver",
+    "compose.copy": "Kopyala",
+    "compose.paste": "Yapıştır",
+    "compose.clear": "Temizle",
+    "compose.undo_clear": "Geri al",
+    "compose.expand": "İçeriğe göre genişlet",
+    "compose.collapse": "Varsayılan boyuta dön",
+    "compose.reset_all": "Tümünü sıfırla",
+    "compose.sections": "Bölüm etiketi ekle",
+    "compose.counter": "{used} / {limit} karakter"
+  }
+})) {
+  if (TEXT[locale]) Object.assign(TEXT[locale], labels);
+}
+
 
 // The names are shared with the desktop setup page through locale.js.
 export const languageNames = LANGUAGE_NAMES;
