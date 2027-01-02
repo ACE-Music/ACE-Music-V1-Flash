@@ -94,7 +94,7 @@ label input,label textarea,label select { color:var(--text); font-size:14px }
 #app-update-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
   font-size:13px; text-decoration:none; margin-inline-end:auto }
 .update-check { display:flex; align-items:center; gap:10px; margin:6px 0 0 }
-body:has(#spin:not([hidden])) :is(#nudge,#app-update) { display:none }
+body:is(.spin-shown,.radio-shown) :is(#nudge,#app-update) { display:none }
 .nudge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 #nudge-go { display:inline-flex; align-items:center; height:var(--h-tool); padding:0 16px; border-radius:999px;
   font-size:13px; text-decoration:none; margin-inline-end:auto }
@@ -1439,25 +1439,24 @@ li.song.selected { background:var(--raised) }
 #history-list.selecting .song.selected { box-shadow:inset 0 0 0 1px var(--signal) }
 
 /* Spin: a vortex, and the ingredients of the music in the middle of it. */
-/* Its door: a card right under Songs. */
-#spin-open { width:100%; height:auto; min-height:64px; margin:0 0 18px; padding:9px 14px 9px 10px; display:flex; align-items:center; gap:13px; text-align:start; border-radius:18px; border:1px solid rgb(255 255 255 / .09);
-  background:linear-gradient(100deg,rgb(255 143 63 / .2),rgb(240 71 124 / .18) 50%,rgb(107 91 255 / .24)); color:var(--text) }
-#spin-open[hidden] { display:none }
-#spin-open:hover { border-color:rgb(255 255 255 / .24); background:linear-gradient(100deg,rgb(255 143 63 / .3),rgb(240 71 124 / .27) 50%,rgb(107 91 255 / .34)) }
-#spin-open i { flex:none; width:44px; height:44px; border-radius:50%; background:repeating-radial-gradient(circle,transparent 0 3px,rgb(0 0 0 / .13) 3px 4px),conic-gradient(#ff8f3f,#f0477c 20%,#6b5bff 45%,#2fb7d8 62%,#f0477c 82%,#ff8f3f);
+/* Its door and Radio's: two cards right under Songs. */
+#streams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 18px }
+#streams[hidden] { display:none }
+#streams button { height:auto; min-height:64px; padding:9px 14px 9px 10px; display:flex; align-items:center; gap:13px; border-radius:18px; border:1px solid rgb(255 255 255 / .09); font-size:15px; color:var(--text) }
+#streams button:hover { border-color:rgb(255 255 255 / .24); filter:brightness(1.18) }
+#streams button > :is(i,svg) { flex:none }
+#spin-open { background:linear-gradient(100deg,rgb(255 143 63 / .2),rgb(240 71 124 / .18) 50%,rgb(107 91 255 / .24)) }
+#spin-open i { width:44px; height:44px; border-radius:50%; background:repeating-radial-gradient(circle,transparent 0 3px,rgb(0 0 0 / .13) 3px 4px),conic-gradient(#ff8f3f,#f0477c 20%,#6b5bff 45%,#2fb7d8 62%,#f0477c 82%,#ff8f3f);
   -webkit-mask:radial-gradient(circle,transparent 11%,#000 13%); mask:radial-gradient(circle,transparent 11%,#000 13%) }
-#spin-open[data-on=true] i { animation:spin-round 5s linear infinite }
+#radio-open { background:linear-gradient(100deg,rgb(44 159 176 / .34),rgb(226 73 47 / .2) 62%,rgb(239 197 29 / .2)) }
+#radio-open svg { width:52px; height:34px }
+#spin-open[data-on=true] i, #radio-open[data-on=true] g circle { animation:spin-round 5s linear infinite }
+#radio-open g circle { transform-box:fill-box; transform-origin:center }
 @keyframes spin-round { to { transform:rotate(1turn) } }
-#spin-open span { flex:1; min-width:0; display:grid; gap:1px }
-#spin-open b { font-size:15px }
-#spin-open small { font-size:12.5px; font-weight:400; color:#c9c8d0; overflow:hidden; text-overflow:ellipsis; white-space:normal }
-#spin-open[data-on=true] small { white-space:nowrap }
-#spin-open svg { flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.7 }
 [dir=rtl] :is(.song-title,.song-caption,#song-title) { text-align:right }
-[dir=rtl] #spin-open svg { transform:scaleX(-1) }
-body.spin-shown { overflow:hidden }
+body:is(.spin-shown,.radio-shown) { overflow:hidden }
 /* What a full-screen page covers is out of reach of the Tab key and of screen readers. */
-body.spin-shown > :is(.top,.shell,.playbar) { visibility:hidden }
+body:is(.spin-shown,.radio-shown) > :is(.top,.shell,.playbar) { visibility:hidden }
 #spin { position:fixed; inset:0; z-index:40; display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; overflow:clip; background:#08070b; isolation:isolate }
 #spin button { transition:background .2s,opacity .25s }
 #spin svg { width:18px; height:18px; fill:currentColor }

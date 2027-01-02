@@ -1,0 +1,219 @@
+// Radio: its stations, which song comes next, and where the songs lie on the tape.
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { WORDS, page } = require('./modules.cjs');
+
+globalThis.localStorage = { saved: {}, getItem(key) { return this.saved[key] ?? null; }, setItem(key, value) { this.saved[key] = value; } };
+const load = page({ '/i18n.js': WORDS }), turns = (count = 30) => new Promise((done) => { const step = () => count-- ? setImmediate(step) : done(); step(); });
+const CITY = 'City pop, slap bass, electric piano, clean chorus guitar, brass stabs, expressive female vocals';
+const LOFI = 'Lo-fi hip hop, tape hiss, mellow Rhodes, soft boom bap drums, instrumental, no vocals';
+
+/** Radio on a page with these songs in its library. */
+async function radio(songs = [], { ready = true, mixes = [], paid = false } = {}) {
+  localStorage.saved = {};
+  const { Radio } = await load('radio.js');
+  const library = new Map(songs.map((song, index) => [song.id, { status: 'complete', rating: 0, updated: index, seconds: 200, title: song.id, caption: CITY, ...song }]));
+  const calls = [], played = [], kept = new Map(), failure = (status) => Object.assign(new Error('gone'), { status });
+  const view = { hidden: false, inserted: 0, show() {}, time() {}, changed() {}, waiting() {}, insert() { this.inserted++; } };
+  const host = {
+    ready: () => host.model, paid: () => paid, mixes: () => mixes, model: ready, sounding: false,
+    prepare() {}, problem() {}, workspace: async () => 'spin', listed: () => false, view: () => view, rename() {},
+    play(version) { played.push(version.id); host.sounding = true; }, pause() { host.sounding = false; }, playing: () => host.sounding, toggle() { host.sounding = !host.sounding; },
+    seek: (part) => calls.push(`seek ${part}`), remove: async (id) => library.delete(id),
+    list: async (name) => { kept.set(name, []); return name; }, put: async (list, song) => { kept.get(list).push(song); }, drop: async (list) => { kept.delete(list); },
+    async api(path, data) {
+      const url = new URL(path, 'http://page'), [, , , id, action] = url.pathname.split('/');
+      if (data && !id) {
+        const song = { id: `new${calls.filter((one) => one === 'order').length + 1}`, status: 'running', rating: 0, updated: 99, seconds: 0, title: 'new', caption: data.caption };
+        calls.push('order');
+        library.set(song.id, song);
+        return { id: song.id, status: song.status, options: data, song };
+      }
+      if (!id) {
+        const rows = [...library.values()].filter((one) => url.searchParams.has('playlist') || one.caption.includes(url.searchParams.get('q')));
+        return { sessions: rows.sort((a, b) => b.rating - a.rating), more: false };
+      }
+      const song = library.get(id);
+      if (!song) throw failure(404);
+      if (action === 'stop') { calls.push(`stop ${id}`); song.status = 'stopped'; return {}; }
+      if (action === 'events') return { events: [] };
+      calls.push(`read ${id}`);
+      return { id, status: song.status, options: { caption: song.caption }, song: { title: song.title, rating: song.rating } };
+    },
+  };
+  const one = new Radio(host), station = (id) => one.stations.find((other) => other.id === id);
+  test.after(() => clearInterval(one.timer));
+  /** The song that is on is heard to its end. */
+  const end = async (seconds = library.get(played.at(-1)).seconds) => { one.heard('playing', seconds - 1, seconds); one.heard('ended', seconds, seconds); await turns(); };
+  return { one, host, view, library, calls, played, kept, station, end, hear: (at = 1, of = 200) => one.heard('playing', at, of) };
+}
+
+test('the stations are the mixes of Spin in the order of their speed, each to be found on the scale', async () => {
+  const { stations, openings } = await load('radio.js'), { PRESETS, emptyMix } = await load('spin-mix.js');
+  const own = { ...emptyMix('en'), parts: [{ kind: 'genre', name: 'rock', level: 0.5 }], bpm: 190 }, all = stations([own]);
+  assert.equal(all.length, Object.keys(PRESETS).length + 1);
+  for (const [i, one] of all.entries()) if (i) assert.ok(one.bpm - all[i - 1].bpm >= 2, one.id);
+  assert.deepEqual([all.at(-1).own, all.at(-1).bpm], [true, 190]);
+  // Songs of one station are told from those of another by the way their description begins.
+  const begins = all.filter((one) => !one.own).map((one) => openings(one));
+  assert.ok(begins.every((styles) => styles.length));
+  assert.equal(new Set(begins.flat()).size, begins.flat().length);
+});
+
+test('no song is cut in two, and a side that is turned over early stays as it is', async () => {
+  const { lay, sideFor } = await load('radio.js'), songs = (...lengths) => lengths.map((length) => ({ length }));
+  assert.deepEqual(lay(songs(1000, 700, 300, 200), 1800).map(({ side, start }) => [side, start]), [[0, 0], [0, 1000], [0, 1700], [1, 0]]);
+  assert.deepEqual(lay(songs(1000, 711, 300), 1800).map(({ side }) => side), [0, 0, 1], 'less than a minute and a half is left');
+  assert.deepEqual(lay([{ length: 200 }, { length: 200, turned: true }, { length: 200 }]).map(({ side, start }) => [side, start]), [[0, 0], [1, 0], [1, 200]]);
+  assert.deepEqual([sideFor(songs(200)), sideFor(Array(12).fill({ length: 200 })), sideFor(Array(24).fill({ length: 200 })), sideFor(Array(60).fill({ length: 200 }))], [1800, 1800, 2700, 6300]);
+});
+
+test('a station begins with songs it has, the liked ones first, while a new one is written', async () => {
+  const { one, view, library, calls, played, station, hear, end } = await radio([{ id: 'a' }, { id: 'liked', rating: 1 }, { id: 'b' }, { id: 'bad', rating: -1 }, { id: 'calm', caption: LOFI },
+    { id: 'instrumental', rating: 1, caption: CITY.replace('expressive female vocals', 'instrumental, no vocals') }]);
+  await one.tune(station('citypop'));
+  assert.deepEqual([played, view.inserted, calls.includes('order')], [['liked'], 1, false]);
+  hear();
+  await one.tick();
+  assert.equal(calls.filter((call) => call === 'order').length, 1, 'the new one is made while the first is heard');
+  await end();
+  assert.deepEqual(played, ['liked', 'b']);
+  // The new song comes as soon as it can be heard, before the older ones that are left.
+  Object.assign(library.get('new1'), { status: 'complete', seconds: 180 });
+  hear();
+  await one.tick();
+  await end();
+  assert.deepEqual(played, ['liked', 'b', 'new1']);
+  await end();
+  assert.deepEqual(played, ['liked', 'b', 'new1', 'a']);
+  one.stop();
+  // What was heard lately is the last to come back.
+  await one.tune(station('citypop'));
+  assert.equal(played.at(-1), 'liked');
+  assert.deepEqual(one.before.map((song) => song.id), ['b', 'new1', 'a']);
+});
+
+test('without a model the songs that are there play, and then it is over', async () => {
+  const { one, played, calls, station, end, hear } = await radio([{ id: 'a' }, { id: 'b' }], { ready: false });
+  await one.tune(station('citypop'));
+  hear();
+  await one.tick();
+  await end();
+  hear();
+  assert.deepEqual([played, one.on], [['b', 'a'], true]);
+  await one.advance();
+  assert.deepEqual([played.length, one.on], [2, true], 'Next has nothing to go to');
+  await end();
+  assert.deepEqual([one.on, calls.includes('order'), one.fault], [false, false, '']);
+  await one.tune(station('rock'));
+  assert.deepEqual([one.on, one.fault], [false, 'spin.unready']);
+});
+
+test('another station takes the tape out; only a song that was never finished is deleted', async () => {
+  const { one, library, calls, played, station, hear } = await radio([{ id: 'a' }, { id: 'calm', caption: LOFI }]);
+  await one.tune(station('citypop'));
+  hear();
+  await one.tick();
+  await one.tune(station('lofi'));
+  assert.deepEqual([played, one.songs.length, calls.includes('stop new1')], [['a', 'calm'], 1, true]);
+  await one.sweep();
+  assert.equal(library.has('new1'), false);
+  hear();
+  await one.tick();
+  library.get('new2').status = 'complete';
+  await one.tick();
+  await one.tune(station('citypop'));
+  await one.sweep();
+  assert.equal(library.has('new2'), true, 'it is there the next time this station is chosen');
+  await one.tune(station('citypop'));
+  assert.equal(played.length, 3, 'the station that is on goes on');
+});
+
+test('a tape that is kept is a playlist of what was heard on it, and of what follows', async () => {
+  const { one, kept, station, hear, end } = await radio([{ id: 'a', seconds: 1500 }, { id: 'b', seconds: 1720 }, { id: 'c', seconds: 1750 }, { id: 'd', seconds: 100 }], { ready: false });
+  await one.tune(station('citypop'));
+  hear();
+  await one.keepTape('My tape');
+  assert.deepEqual([...kept], [['My tape', ['d']]]);
+  assert.equal(one.origin('My tape'), 'citypop');
+  await end();
+  await end();
+  one.replay(0);
+  assert.deepEqual([...kept], [['My tape', ['d', 'c', 'b']]], 'a song heard twice is on it once');
+  one.replay(2);
+  assert.deepEqual([one.place.side, one.tape], [1, 0]);
+  await end();
+  assert.deepEqual([one.place.side, one.tape, one.kept.has(one.tape)], [2, 1, false], 'the next tape is not kept by itself');
+  one.replay(0);
+  await one.keepTape('My tape');
+  assert.equal(kept.size, 0);
+});
+
+test('a tape of the library plays from its first song to its last', async () => {
+  const { one, host, played, calls, end } = await radio([{ id: 'a' }, { id: 'b' }, { id: 'half', status: 'running' }, { id: 'c' }]);
+  await one.open({ id: 'list', name: 'Evenings', songs: ['c', 'gone', 'half', 'a', 'b'] });
+  assert.deepEqual([played, one.songs.map((song) => song.id), calls], [['c'], ['c', 'a', 'b'], ['read c']]);
+  host.model = false;
+  await end();
+  one.back();
+  assert.deepEqual(played, ['c', 'a', 'c']);
+  await end();
+  await end();
+  await end();
+  assert.deepEqual([played.slice(-2), one.on, calls.includes('order')], [['a', 'b'], false, false]);
+  await one.toggle();
+  assert.deepEqual([played.at(-1), one.on], ['c', true]);
+});
+
+test('a song of a tape that was deleted meanwhile is passed over', async () => {
+  const { one, library, played, end } = await radio([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  await one.open({ id: 'list', name: 'Evenings', songs: ['a', 'b', 'c'] });
+  library.delete('b');
+  await end();
+  assert.deepEqual([played, one.songs.length], [['a', 'c'], 2]);
+});
+
+test('the other side has its own first song, and its key goes back and forth', async () => {
+  const { one, played, station, hear, host } = await radio([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { ready: false });
+  await one.tune(station('citypop'));
+  hear();
+  await one.flip();
+  assert.deepEqual([played, one.place.side], [['c', 'b'], 1]);
+  hear();
+  await one.advance();
+  assert.deepEqual([played.at(-1), one.place.side], ['a', 1]);
+  await one.flip();
+  assert.deepEqual([played.at(-1), one.place.side], ['c', 0]);
+  await one.flip();
+  assert.equal(played.at(-1), 'b');
+  // Back: first to the start of the song, then to the song before.
+  hear(10);
+  const calls = [];
+  host.seek = (part) => calls.push(part);
+  one.back();
+  assert.deepEqual([calls, played.at(-1)], [[0], 'b']);
+});
+
+test('it stops after this side when that was asked for, and goes on with the next', async () => {
+  const { one, played, station, end } = await radio([{ id: 'a', seconds: 300 }, { id: 'b', seconds: 900 }, { id: 'c', seconds: 850 }], { ready: false });
+  await one.tune(station('citypop'));
+  one.ending = true;
+  await end();
+  assert.deepEqual([played, one.on], [['c', 'b'], true], 'there was room for another song');
+  await end();
+  assert.deepEqual([one.on, one.ending], [false, false]);
+  await one.toggle();
+  assert.deepEqual([played.at(-1), one.place.side], ['a', 1]);
+});
+
+test('songs that cost money are not ordered while nobody looks; older ones go on', async () => {
+  const { one, view, calls, played, station, hear, end } = await radio([{ id: 'a' }, { id: 'b' }], { paid: true });
+  await one.tune(station('citypop'));
+  view.hidden = true;
+  hear(199);
+  await one.tick();
+  await end();
+  assert.deepEqual([played, calls.includes('order')], [['b', 'a'], false]);
+  await end();
+  assert.deepEqual([one.on, calls.includes('order')], [false, false]);
+});

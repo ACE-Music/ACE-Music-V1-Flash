@@ -17,15 +17,17 @@ const PAID_MINUTES = 60;             // how long a stream of paid songs goes on 
 const KEPT = 12;                     // mixes that can be saved
 const TAGS = 300;                    // and ingredients in the listener's own words
 
-const stored = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
-const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage may be unavailable */ } };
+/** What the browser keeps of a stream: whole values, not only text. */
+export const stored = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
+export const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage may be unavailable */ } };
 
 export class Spin {
   /**
    * What it needs of the page: api(path, data), ready(), paid() (each song costs money),
    * scores() (the model follows a score), prepare(), play(version), active(),
    * playing(), toggle(), pause(), workspace(), listed(id), playlist(id), score(id),
-   * rate(id, rating), remove(id), film() (the module that saves clips) and view(spin).
+   * rate(id, rating), remove(id), film() (the module that saves clips), alone() (ends any other
+   * stream), ahead(state) (how far the next song is) and view(spin).
    */
   constructor(page) {
     this.page = page;
@@ -42,20 +44,30 @@ export class Spin {
     this.edit = 0;               // counts the changes, to tell songs of an older mix
     this.sources = new Map();    // songs of the library that are ingredients
     this.position = {state: "paused", position: 0, frontier: 0};
-    this.mix = readMix(stored("spin-mix"), language);
+    this.recall();
     this.used = this.mix;        // the mix of the newest song heard
+    this.view = page.view(this);
+  }
+  /** What this browser keeps of the last visit. */
+  recall() {
+    this.mix = readMix(stored("spin-mix"), language);
     this.saved = (Array.isArray(stored("spin-saved")) ? stored("spin-saved") : []).slice(0, KEPT).map((one) => readMix(one, language));
     this.tags = [];
     for (const one of Array.isArray(stored("spin-tags")) ? stored("spin-tags") : []) if (["genre", "instrument", "tag"].includes(one?.kind) && typeof one.name === "string" && one.name.trim()) this.tag(one, true);
     this.keep = stored("spin-keep") !== false;
-    this.view = page.view(this);
   }
   get current() { return this.songs[this.at] ?? null; }
   /** There is music to go on with: the page has some of this song, or is fetching it. */
   get sounding() { return this.position.frontier > 0 || Boolean(this.loading); }
   get paid() { return Boolean(this.page.paid?.()); }
+  /** New songs are made for this stream. */
+  get writes() { return true; }
+  /** A finished song that comes before a new one is waited for; Spin has none. */
+  async older() { return null; }
   /** Songs that cost money are ordered only while Spin is on the screen, or when Next is pressed. */
   get unseen() { return this.paid && Boolean(this.view.hidden); }
+  /** Nobody is there to ask for the song after this one. */
+  get over() { return this.unseen && !this.next && !this.ordering && this.at === this.songs.length - 1; }
   /** Seconds until the next song can be heard, going by the last one; null when unknown. */
   get soon() {
     if (!this.next || this.next.audible || !this.wait) return null;
@@ -104,15 +116,20 @@ export class Spin {
       await this.advance();
       return;
     }
+    this.start();
+    this.view.show();
+    await this.advance();
+  }
+  start() {
+    this.page.alone?.();
     this.on = true;
     if (this.paid && !this.until) this.until = Date.now() + PAID_MINUTES * 60000;
     this.due = this.loading = false;
     this.position = {state: "paused", position: 0, frontier: 0};     // what was heard last is not of this spin
     this.sources.clear();        // read again: a song may have been changed, or have its score by now
     this.heardFor = 0;
+    clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 1000);
-    this.view.show();
-    await this.advance();
   }
 
   bookmarked() { return this.saved.findIndex((one) => !changes(one, this.mix).length); }
@@ -259,7 +276,7 @@ export class Spin {
   /** From the history. */
   replay(index) {
     if (!this.songs[index]) return;
-    if (!this.on) { this.on = true; this.timer = setInterval(() => this.tick(), 1000); this.page.prepare(); }
+    if (!this.on) { this.page.alone?.(); this.on = true; this.timer = setInterval(() => this.tick(), 1000); this.page.prepare(); }
     this.at = index;
     this.due = false;
     this.play(this.current);
@@ -276,7 +293,8 @@ export class Spin {
     try {
       // After a change, forward is a song with that change, not one from before it.
       if (this.at < this.songs.length - 1 && !this.news.length) { this.due = false; this.at++; this.play(this.current); return; }
-      if (this.sounding && !this.next?.audible) {
+      let song = this.next?.audible ? null : await this.older();
+      if (!song && this.sounding && !this.next?.audible) {
         // The music goes on meanwhile; tick() comes back here until the next song can be heard.
         this.due = true;
         this.view.show();
@@ -288,12 +306,11 @@ export class Spin {
       await this.release(leaving);
       // Nothing of it was made, so there is nothing to go back to.
       if (leaving?.status === "stopped" && unheard && this.songs.includes(leaving)) { this.songs.splice(this.songs.indexOf(leaving), 1); this.waste.push(leaving); }
-      while (this.on && !this.next) { this.view.waiting(); await this.prepare(); }
-      const song = this.next;
-      this.next = null;
+      while (this.on && !song && !this.next) { this.view.waiting(); await this.prepare(); }
+      if (!song) { song = this.next; this.next = null; }
       if (!this.on) { this.discard(song); this.sweepLater(); return; }
       this.due = false;            // the song before may have ended while this one was ordered
-      this.taken(song);
+      if (song.recipe) this.taken(song);
       this.songs.push(song);
       this.at = this.songs.length - 1;
       this.play(song);
@@ -409,7 +426,7 @@ export class Spin {
       const choosing = this.eager && performance.now() - this.touched < (this.page.quiet ?? 0);
       // Early enough for the next one to be there in time, going by how long the last one took.
       const near = !this.paid || this.position.frontier - this.position.position < Math.max(60, 1.5 * (this.wait ?? 60));
-      if (!this.due && !choosing && near && !this.unseen && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
+      if (this.writes && !this.due && !choosing && near && !this.unseen && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
         this.busy = true;
         try { await this.prepare(); } finally { this.busy = false; }
       }
@@ -430,7 +447,7 @@ export class Spin {
     this.position = {state, position, frontier};
     if (frontier) this.loading = false;
     this.view.time();
-    if (ended && this.unseen && !this.next && !this.ordering && this.at === this.songs.length - 1) { this.stop(); return; }
+    if (ended && this.over) { this.stop(); return; }
     if (ended) { this.due = true; this.advance(); }
   }
 

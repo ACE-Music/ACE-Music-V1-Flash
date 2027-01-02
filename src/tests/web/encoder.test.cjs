@@ -89,8 +89,8 @@ test('a missing API key is entered, not reported', () => {
   // Covers and retries start songs too, so the check stands in the one place they share.
   const start = app.slice(app.indexOf('async function startSong('));
   assert.ok(start.indexOf('needsKey') < start.indexOf('"/api/sessions"'));
-  // Spin says its problems through the same door.
-  assert.match(app.slice(app.indexOf('spin=new Spin({')).slice(0, 200), /\n {2}problem,\n/);
+  // Spin and Radio say their problems through the same door.
+  assert.match(app.slice(app.indexOf('const streamPage={')).slice(0, 200), /\n {2}problem,\n/);
 });
 
 test('with a model on this computer the missing key is not the only way on', async () => {
