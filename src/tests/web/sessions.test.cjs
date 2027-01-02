@@ -899,6 +899,37 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
   assert.equal(errors.length, 1);
 });
 
+test('a song made with the Hissyfilter can be made again without it where the filter is missing', () => {
+  const calls = [], elements = {}, row = {};
+  for (const id of ['cut', 'retake-seed', 'retake-lyrics', 'retake-use-duration', 'variation-strength']) elements[id] = { value: '1', addEventListener() {} };
+  const filter = elements['retake-hissyfilter'] = { checked: true, closest: () => row };
+  const ctx = vm.createContext({
+    $: id => elements[id] ??= {}, t: key => key, lastInfo: {}, modelReady: true, rawABC: 'K:C',
+    active: { options: { lyrics: '1', seed: 5, hissyfilter: 0.4 } }, autoplay: false, modelScore: () => true,
+    score: { retakePrefix: () => 'K:C' }, player: { initialize: async () => {} }, editMode: () => 'cut', ownLength: false,
+    editSong: payload => calls.push(payload), control: (_, payload) => calls.push(payload),
+  });
+  vm.runInContext(section('function showRetakeFilter(', 'function showScoreActions(') + section('function seedForRetake(', '$("compare-loop").onclick') +
+    section('$("replace-section").onclick', 'const encoder=') + section('$("score-audio").onclick', 'document.querySelectorAll(".tabs'), ctx);
+  const sent = () => {
+    calls.length = 0;
+    for (const id of ['retake', 'replace-section', 'rerender', 'score-audio', 'score-retake']) elements[id].onclick();
+    return calls.map(payload => payload.hissyfilter);
+  };
+  const shown = () => { ctx.showRetakeFilter(); return !row.hidden && !filter.disabled; };
+  // Left on, nothing is sent and the service refuses the version; turned off, the request says so.
+  assert.equal(shown(), true);
+  assert.deepEqual(sent(), Array(5).fill(undefined));
+  filter.checked = false;
+  assert.deepEqual(sent(), Array(5).fill(0));
+  // Another song has nothing to turn off.
+  delete ctx.active.options.hissyfilter;
+  assert.equal(shown(), false);
+  assert.deepEqual(sent(), Array(5).fill(undefined));
+  ctx.lastInfo = { hissyfilter: true };
+  assert.equal(shown(), true);
+});
+
 test('compact layouts keep the library row delete action visible', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '../../web/style.css'), 'utf8');
   assert.ok(css.includes('.song-rate .rate:not(.row-delete) { display:none }'));
