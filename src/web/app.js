@@ -1545,7 +1545,7 @@ $("export-form").onclick=()=>{
         options.sampling[stage]??={};
         options.sampling[stage][key]=Number(value);
         delete options[name];
-      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch") {
+      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch"||name==="hissyfilter") {
         options[name]=Number(value);
       }
     }
