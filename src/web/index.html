@@ -1111,8 +1111,12 @@
     <button id="radio-close" class="radio-stud" type="button" data-i18n-attr="title:studio.back_title;aria-label:studio.back_title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
     <button id="radio-tone" class="radio-stud" type="button" aria-pressed="false" aria-expanded="false" data-i18n-attr="title:project.tone;aria-label:project.tone"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5v4M3.5 10v3.5M8 2.5v6.5M8 12.5v1M12.5 2.5v1.5M12.5 7.5v6"/><circle cx="3.5" cy="8.2" r="1.7"/><circle cx="8" cy="10.7" r="1.7"/><circle cx="12.5" cy="5.7" r="1.7"/></svg></button>
     <button id="radio-lyrics" class="radio-stud" type="button" aria-pressed="true" data-i18n-attr="title:lyrics.sync;aria-label:lyrics.sync"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.8 2.5h8.4a1.7 1.7 0 0 1 1.7 1.7v5.4a1.7 1.7 0 0 1-1.7 1.7H8.4L5.2 14v-2.7H3.8a1.7 1.7 0 0 1-1.7-1.7V4.2a1.7 1.7 0 0 1 1.7-1.7z"/><path d="M7.1 5.1C5.9 5.4 5.2 6.2 5.2 7.3v1.2h1.9V6.7H6.3c0-.5.3-.8.8-1zM10.8 5.1C9.6 5.4 8.9 6.2 8.9 7.3v1.2h1.9V6.7H10c0-.5.3-.8.8-1z" class="solid"/></svg></button>
-    <button id="radio-lamp" class="radio-stud" type="button" aria-pressed="true" data-i18n-attr="title:radio.lamp;aria-label:radio.lamp"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg></button>
+    <button id="radio-style" class="radio-stud" type="button" aria-expanded="false" aria-controls="radio-places" data-i18n-attr="title:radio.place;aria-label:radio.place"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="5" width="9.5" height="8.5" rx="1.6"/><path d="M5 2.5h7.4A1.6 1.6 0 0 1 14 4.1v6.4M2.4 11.6 5 9l2 2 1.6-1.5 2.5 2.3"/></svg></button>
     <button id="radio-full" class="radio-stud" type="button" data-i18n-attr="title:score.fullscreen;aria-label:score.fullscreen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+    <div id="radio-places" hidden>
+      <div id="radio-pictures" role="group" data-i18n-attr="aria-label:radio.place"></div>
+      <button id="radio-lamp" type="button" aria-pressed="true"><span data-i18n="radio.lamp"></span><i></i></button>
+    </div>
     <div id="radio-shelf" hidden><div id="radio-spines"></div></div>
   </section>
   <section id="spin" role="dialog" aria-modal="true" aria-labelledby="spin-name" data-place="start" data-sheet="" hidden>

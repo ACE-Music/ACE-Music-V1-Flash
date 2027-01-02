@@ -3221,6 +3221,7 @@ const streamPage={
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
   volume:$("volume"),
+  pet:()=>pets?.pet,
   rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
   quiet:1500,                         // someone choosing several things is not done after the first
   pause:()=>player.pause(),

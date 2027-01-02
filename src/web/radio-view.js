@@ -6,27 +6,17 @@ import {t, language} from "/i18n.js";
 import {clock} from "/numbers.js";
 import {nameOf} from "/spin-view.js";
 import {COUNTS, lay} from "/radio.js";
-import {bright, CARD_ROW, CARD_TOP, Display, lightOf, lookOf, Prints, ROWS} from "/radio-art.js";
-import {CARD, DOTS, fit, pictures, Scene, TALL, WIDE} from "/radio-scene.js";
+import {Display, lightOf, lookOf, Prints, ROWS} from "/radio-art.js";
+import * as cassette from "/radio-scene.js";
+import {Hands, LOW, within} from "/radio-hands.js";
 import {Mechanism} from "/radio-noise.js";
 import {Drawer} from "/radio-tapes.js";
+import {chosen, placeOf, Places} from "/radio-places.js";
 import {coverOf} from "/albums-art.js";
 import {fill, Lit} from "/full-screen.js";
 
 const button = (...children) => el("button", {type: "button"}, ...children);
-const within = (value, low, high) => Math.min(high, Math.max(low, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const LOW = 50, HIGH = 160;            // of the scale, in beats per minute; faster stations make it longer
-const MARGIN = 40;                     // pixels beside the scale
-const GAP = 10;                        // between the names on it
-const DEGREES = 5.2;                   // the knob turns this far for one beat per minute
-// Figures as they are engraved on instruments: one stroke with round ends.
-const FIGURES = ["M1 3a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z", "M2 2.2 4.5 0v12", "M1 3a3 3 0 0 1 6 0c0 3-6 5.5-6 9h6", "M1.2 2A3 3 0 1 1 4 6a3 3 0 1 1-3 4", "M5.5 12V0L.8 8.5H7.2", "M6.5 0H1.8L1.4 5.2A3.3 3.3 0 1 1 1 10",
-  "M6.2 1A3 3 0 0 0 1 3v6a3 3 0 1 0 3-3 3 3 0 0 0-3 3", "M1 0h6L3 12", "M4 6a3 3 0 1 1 0-6 3 3 0 0 1 0 6 3 3 0 1 0 0 6 3 3 0 0 0 0-6", "M1.8 11A3 3 0 0 0 7 9V3a3 3 0 1 0-3 3 3 3 0 0 0 3-3"];
-const figure = (value, x, y, size) => {
-  const text = String(value), wide = text.length * 9 - 1;
-  return [...text].map((one, i) => `<path transform="translate(${x + (i * 9 - wide / 2) * size} ${y}) scale(${size})" d="${FIGURES[one]}" stroke-width="${1.15 / size}"/>`).join("");
-};
 export const stationName = ({id, own, mix}) => own ? (mix.parts.length ? mix.parts.slice(0, 2).map(nameOf).join(" · ") : t("spin.custom")) : t(`spin.preset.${id}`);
 
 export class RadioView {
@@ -37,15 +27,33 @@ export class RadioView {
     this.turning = 0;            // how fast the reels turn, from 0 to 1
     this.usual = 0;              // the bass of the last half second
     this.room = {one: 3, room: [0, 0]};
-    this.prints = new Prints();
-    this.display = new Display();
     this.noise = new Mechanism(() => Number(radio.page.volume.value) / Number(radio.page.volume.max || 1));
     this.drawer = new Drawer(this, stationName);
     this.screen = new Lit();
+    this.places = new Places(this);
+    this.furnish("cassette", cassette);
     this.build();
   }
   get hidden() { return $("radio").hidden; }
-  get layout() { return innerWidth < innerHeight * 1.1 ? TALL : WIDE; }
+  get calm() { return calm.matches; }
+  get layout() { const {TALL, WIDE} = this.place; return innerWidth < innerHeight * 1.1 ? TALL : WIDE; }
+  /** What is printed is made for the size it has in the picture. */
+  get prints() {
+    const {layout} = this;
+    if (this.paper?.layout !== layout) this.paper = {layout, prints: new (this.place.Prints ?? Prints)(layout)};
+    return this.paper.prints;
+  }
+  name(station) { return stationName(station); }
+  /** Another scene, with what belongs to it. */
+  furnish(name, place) {
+    this.hands?.end();
+    Object.assign(this, {placed: name, place});
+    const kept = $("radio-tapes").lastElementChild;
+    kept.textContent = t(kept.dataset.i18n = place.KEPT ?? "radio.tapes");
+    this.paper = null;
+    this.display = new (place.Display ?? Display)();
+    this.hands = new (place.Hands ?? Hands)(this);
+  }
 
   // ---- Opening and closing ----
   open() {
@@ -55,28 +63,47 @@ export class RadioView {
     const {radio} = this;
     if (!radio.station) { radio.station = radio.lastStation; radio.mix = radio.station.mix; }
     if (!radio.list) this.bpm = radio.station.bpm;
-    this.dress();
-    this.fit();
-    this.show();
-    this.start().catch((error) => { console.warn("Radio's picture", error); });
+    this.go(chosen());
     $("radio-close").focus();
   }
-  /** The picture is made anew each time Radio opens, so that the graphics card has its memory back in between. */
+  /** Another picture to listen in. */
+  async go(name) {
+    const turn = this.going = Symbol("go");
+    $("radio").dataset.ready = "false";
+    const [found, place] = await placeOf(name);
+    if (this.going !== turn || this.hidden) return;
+    if (place !== this.place) { this.leave(); this.furnish(found, place); }
+    this.fit();
+    this.dress();
+    this.show();
+    await this.start().catch((error) => { console.warn("Radio's picture", error); });
+  }
+  /** The picture goes, and the graphics card has its memory back. */
+  leave() {
+    this.starting = null;
+    const {scene} = this;
+    this.scene = null;
+    scene?.end();
+  }
+  /** The picture is made anew each time Radio opens. */
   async start() {
-    const {layout} = this, turn = this.starting = Symbol("start"), images = await pictures(layout);
+    const {layout, place} = this, turn = this.starting = Symbol("start"), images = await place.pictures?.(layout);
     if (this.starting !== turn || this.hidden) return;
     const fresh = () => { const old = $("radio-scene"), canvas = old.cloneNode(); old.replaceWith(canvas); return canvas; };
     let canvas = fresh(), scene;
-    try { scene = new Scene(canvas); } catch (error) {
+    try { scene = new place.Scene(canvas, this.radio.page); } catch (error) {
       console.warn("Radio without WebGL", error);
-      const {Still} = await import("/radio-still.js");
+      const {Still} = await (place.still?.() ?? import("/radio-still.js"));
       if (this.starting !== turn || this.hidden) return;
       scene = new Still(canvas = fresh());
     }
     scene.arrange(layout, images);
     canvas.addEventListener("webglcontextlost", () => { if (this.scene === scene) { this.scene = null; setTimeout(() => { if (!this.hidden) this.start().catch(console.warn); }, 800); } });
+    this.scene?.end();
     this.scene = scene;
-    this.printed = this.written = null;
+    this.printed = null;
+    this.hands.forget();
+    this.hands.fit();
     this.dress();
     this.show();
     scene.ease(1);
@@ -90,10 +117,9 @@ export class RadioView {
     this.noise.hiss(0);
     this.noise.whirr(false);
     this.rate = null;
-    this.starting = null;
-    const {scene} = this;
-    this.scene = null;
-    scene?.end();
+    this.going = null;
+    this.places.show(false);
+    this.leave();
     $("radio").hidden = true;
     $("radio").dataset.ready = "false";
     document.body.classList.remove("radio-shown");
@@ -116,7 +142,7 @@ export class RadioView {
     clearTimeout(this.resting);
     delete $("radio").dataset.still;
     if (this.whole) this.resting = setTimeout(() => {
-      if (this.drawer.shown || !this.radio.on || !this.radio.page.playing() || document.querySelector("dialog[open]")) { this.touched(); return; }
+      if (this.drawer.shown || this.places.shown || !this.radio.on || !this.radio.page.playing() || document.querySelector("dialog[open]")) { this.touched(); return; }
       document.activeElement?.blur?.();
       $("radio").dataset.still = "true";
     }, 2600);
@@ -125,84 +151,26 @@ export class RadioView {
   // ---- Where things are ----
   /** Puts what one touches over its picture. */
   fit() {
-    const {layout} = this, {eye, dial, words, knob, keys, floor, stack, view} = layout, {one, room, alone} = this.room = fit(layout, innerWidth, innerHeight);
-    const put = (node, [x, y, wide, high], z = 0) => {
-      const near = eye[2] / (eye[2] - z), left = eye[0] + (x - wide - eye[0]) * near, top = eye[1] + (y - high - eye[1]) * near;
-      for (const [name, value] of Object.entries({left: left - room[0], top: top - room[1], width: 2 * wide * near, height: 2 * high * near})) node.style[name] = `${value * one}px`;
-    };
-    $("radio").style.setProperty("--mm", `${one}px`);
-    put($("radio-glass"), dial);
-    put($("radio-words"), [words[0], words[1], DOTS[0] / 4, DOTS[1] / 4], -3.5);
-    put($("radio-knob"), [...knob, 18, 18], 8);
-    put($("radio-keys"), [keys[0], keys[1], keys[2] - 1.2, keys[3]]);
-    $("radio").dataset.tall = String(layout === TALL);
-    $("radio").dataset.alone = String(alone);
+    const {layout, place} = this, {alone} = this.room = place.fit(layout, innerWidth, innerHeight), {dataset, style} = $("radio");
+    this.stations = this.radio.stations;
+    style.setProperty("--mm", `${this.room.one}px`);
+    style.setProperty("--rows", layout.rows ?? ROWS);
+    Object.assign(dataset, {place: this.placed, tall: String(layout === place.TALL), alone: String(alone)});
+    this.hands.fit();
+    this.point();
     if (this.scene && this.scene.layout !== layout) this.start().catch(console.warn);
-    // Upright there is no box with a card: the songs are written on the desk below the set.
-    if (!stack) { put($("radio-list"), [view[2], floor + 32, 70, 22]); this.scale(); return; }
-    put($("radio-list"), [stack - 1.5, floor - 86.9 - CARD[1] / 2 + CARD_TOP + ROWS * CARD_ROW / 2, 49, ROWS * CARD_ROW / 2], -15.6);
-    this.putBack = (node, i) => put(node, [stack + [0, 2.4, -1.8][i], floor - 8.45 - 17.25 * i, 51, 6.2], 2);
-    put($("radio-stack"), [stack, floor - 26, 54, 26], 2);
-    this.scale();
   }
 
   // ---- The scale ----
-  get high() { return Math.max(HIGH, Math.ceil((this.stations.at(-1).bpm + 5) / 10) * 10); }
-  at(bpm) { return MARGIN + (bpm - LOW) / (this.high - LOW) * (this.width - 2 * MARGIN); }
-  scale() {
-    const box = {width: $("radio-glass").clientWidth, height: $("radio-glass").clientHeight}, base = box.height - 3;
-    this.stations = this.radio.stations;
-    const lines = within(Math.floor((box.height - 30) / 17), 1, 3);
-    this.width = box.width * lines < 2200 ? 4500 / lines : box.width;        // a small one shows a part, and moves under the needle
-    let marks = "";
-    for (let bpm = LOW; bpm <= this.high; bpm += 2) {
-      const ten = bpm % 10 === 0, x = this.at(bpm);
-      marks += `<path d="M${x} ${base - 14}v${ten ? -8 : -4}" stroke-width="${ten ? 1.3 : .8}" opacity="${ten ? .95 : .55}"/>`;
-      if (bpm % 20 === 0) marks += figure(bpm, x, base - 11, .76);
-    }
-    const scale = $("radio-scale"), rows = Array(lines).fill(null), step = Math.min(25, (box.height - 32) / lines);
-    scale.style.width = `${this.width}px`;
-    scale.innerHTML = `<svg>${marks}</svg>`;
-    this.names = this.stations.map((station) => {
-      const name = button(stationName(station)), x = this.at(station.bpm);
-      name.tabIndex = -1;
-      name.dir = "auto";
-      name.style.left = `${x}px`;
-      scale.append(name);
-      const wide = name.offsetWidth, turn = (one) => { one.name.dataset.side = "left"; one.from = one.x - one.wide; one.end = one.x; };
-      const place = {name, x, wide, from: x, end: x + wide};
-      // Near the right edge the name stands to the left of its dot.
-      if (place.end > this.width - 8) turn(place);
-      const fits = (last) => !last || last.end + GAP <= place.from;
-      // In the first row with room. Where there is none, a name before it goes to the left of its dot, or is cut short.
-      let row = rows.findIndex(fits);
-      if (row < 0) {
-        row = rows.findIndex((last) => last.from === last.x && last.x + GAP <= place.from && last.x - last.wide >= last.before + GAP);
-        if (row >= 0) turn(rows[row]);
-      }
-      if (row < 0) {
-        row = rows.reduce((best, last, i) => last.end < rows[best].end ? i : best, 0);
-        rows[row].name.dataset.cut = "";
-        rows[row].name.style.maxWidth = `${Math.max(16, place.from - rows[row].from - 4)}px`;
-      }
-      place.before = rows[row]?.end ?? 0;
-      rows[row] = place;
-      name.style.top = `${3 + row * step}px`;
-      return name;
-    });
-    this.point();
-  }
   nearest(bpm = this.bpm) { return this.stations.reduce((best, one) => Math.abs(one.bpm - bpm) < Math.abs(best.bpm - bpm) ? one : best); }
-  get long() { return this.width > $("radio-glass").clientWidth + 1; }
   /** Needle, knob and names, wherever the dial is. */
   point() {
-    const x = this.at(this.bpm), near = this.nearest(), off = Math.abs(near.bpm - this.bpm), glass = $("radio-glass"), {dial} = this.layout;
-    $("radio-scale").style.transform = this.long ? `translateX(${glass.clientWidth / 2 - x}px)` : "";
-    if (this.scene) Object.assign(this.scene, {needle: this.long ? dial[0] : dial[0] - dial[2] + x / this.room.one, turn: (this.bpm - 105) * DEGREES * Math.PI / 180});
+    const {hands} = this, near = this.nearest(), off = Math.abs(near.bpm - this.bpm), glass = $("radio-glass");
+    hands.point(this.bpm);
     this.stale = true;
-    this.names.forEach((name, i) => name.setAttribute("aria-current", String(off < .6 && this.stations[i] === near)));
+    hands.names.forEach((name, i) => name.setAttribute("aria-current", String(off < .6 && this.stations[i] === near)));
     glass.setAttribute("aria-valuemin", LOW);
-    glass.setAttribute("aria-valuemax", this.high);
+    glass.setAttribute("aria-valuemax", hands.high);
     glass.setAttribute("aria-valuenow", Math.round(this.bpm));
     glass.setAttribute("aria-valuetext", stationName(near));
     this.noise.hiss(this.moving ? Math.min(1, off / 2) : 0);
@@ -245,7 +213,7 @@ export class RadioView {
       const moved = () => far > 4;
       whileHeld(event, (now) => {
         far += Math.abs(now.clientX - last.clientX) + Math.abs(now.clientY - last.clientY);
-        if (moved()) { this.moving = true; this.bpm = within(this.bpm + move(now, last), LOW, this.high); this.point(); }
+        if (moved()) { this.moving = true; this.bpm = within(this.bpm + move(now, last), LOW, this.hands.high); this.point(); }
         last = now;
       }, (now) => { if (moved()) this.settle(); else if (now.type === "pointerup") tap?.(now); });
     };
@@ -291,8 +259,7 @@ export class RadioView {
       if (!one) return [];
       const back = button(one.name);
       back.onclick = () => radio.open(one);
-      this.putBack?.(back, i);
-      for (const at of ["left", "top"]) back.style[at] = `${parseFloat(back.style[at]) - parseFloat($("radio-stack").style[at])}px`;
+      this.hands.back(back, i);
       return [back];
     }));
     this.stale = true;
@@ -385,24 +352,10 @@ export class RadioView {
       const goal = key === this.held || key.getAttribute("aria-pressed") === "true" || key.getAttribute("aria-expanded") === "true" ? 1 : 0, now = scene.down[i], next = Math.abs(goal - now) < .01 ? goal : now + (goal - now) * Math.min(1, gone * 26);
       if (next !== now) { scene.down[i] = next; key.style.setProperty("--down", next.toFixed(2)); this.stale = true; }
     }
-    this.write(gone);
+    this.hands.move(scene, {gone, sounding, loud, bass});
+    const line = !this.words?.said && radio.lyrics && radio.on && radio.sounding ? page.line?.(radio.position.position) : null;
+    this.hands.write(gone, line?.text ?? this.words?.title ?? "", line);
     scene.draw();
-  }
-  /** The line that is sung, or the title. What is too long runs through the display, a line in the time it is sung. */
-  write(gone) {
-    const {display, radio} = this, {left, right, chosen, liked, said} = this.words ?? {}, line = !said && radio.lyrics && radio.on && radio.sounding ? radio.page.line?.(radio.position.position) : null;
-    const title = line?.text ?? this.words?.title ?? "", size = display.measure(title), long = size > DOTS[0] && !calm.matches;
-    if (title !== this.running) { this.running = title; this.run_ = line ? -14 : -40; }
-    const pace = line ? Math.max(26, (size - DOTS[0] + 14) / Math.max(.8, (line.end - line.start) * .7)) : 26;
-    this.run_ = long ? (line ? Math.min(size - DOTS[0], this.run_ + gone * pace) : this.run_ + gone * pace) : line ? -14 : -40;
-    const run = Math.max(0, Math.round(this.run_)), key = JSON.stringify([title, left, right, chosen, liked, long && run]);
-    if (key === this.written) return;
-    if (long && !line && run > size + 44) this.run_ = -40;
-    this.written = key;
-    const from = display.draw({title, run, left, right, chosen, liked});
-    this.scene.words(display.data);
-    Object.assign($("radio-left").style, {left: `${from * 100 - 2}%`, width: `${(liked === null ? 100 : 91) - from * 100 + 2}%`});
-    $("radio-time").style.left = "0";
   }
 
   // ---- The page ----
@@ -447,15 +400,16 @@ export class RadioView {
     $("radio-next").disabled = !radio.on || radio.ends;
     $("radio-flip").disabled = !song || Boolean(radio.list || radio.filled) && !lay(radio.songs, radio.side).some((one) => one.side === (side ^ 1));
     this.songs(writing);
+    this.hands.show();
     this.time();
   }
   /** The songs of this side around the one that is on, and that the next one is being written. */
   songs(writing) {
     const {radio} = this, places = lay(radio.songs, radio.side), {side} = radio.place;
     const all = radio.songs.map((song, index) => ({song, index})).filter(({index}) => places[index].side === side), at = all.findIndex(({index}) => index === radio.at);
-    const from = within(at - 2, 0, Math.max(0, all.length - ROWS)), shown = all.slice(from, from + ROWS);
+    const most = this.layout.rows ?? ROWS, from = within(at - 2, 0, Math.max(0, all.length - most)), shown = all.slice(from, from + most);
     const rows = shown.map(({song, index}) => ({title: song.version?.song?.title || song.title || "…", length: song.length ? clock(song.length) : "", on: index === radio.at}));
-    if (radio.on && radio.last && writing && radio.at >= 0 && rows.length < ROWS) rows.push({title: t("spin.next.due"), length: ""});
+    if (radio.on && radio.last && writing && radio.at >= 0 && rows.length < most) rows.push({title: t("spin.next.due"), length: ""});
     const key = JSON.stringify([rows, shown.map(({index}) => index), language]);
     if (key !== this.listed) {
       this.listed = key;
@@ -494,6 +448,7 @@ export class RadioView {
   build() {
     const {radio} = this, {page} = radio;
     this.lamp(stored("radio-lamp") !== "false");
+    $("radio-style").onclick = (event) => { event.stopPropagation(); this.noise.clunk(.5); this.places.show(); };
     $("radio-open").onclick = () => this.open();
     $("radio-close").onclick = () => this.close();
     $("radio-lyrics").setAttribute("aria-pressed", String(this.radio.lyrics));
@@ -514,28 +469,27 @@ export class RadioView {
       radio.count(fits[(fits.indexOf(radio.limit) + 1) % fits.length]);
     };
     $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.shelf($("radio-shelf").hidden); };
-    $("radio").addEventListener("click", (event) => { if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); });
+    $("radio").addEventListener("click", (event) => { if (this.places.shown && !event.target.closest("#radio-places")) this.places.show(false); if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); });
     $("radio-full").onclick = () => this.full();
     for (const name of ["pointermove", "pointerdown", "keydown"]) $("radio").addEventListener(name, () => { if (this.whole) this.touched(); });
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.full(false); });
     document.addEventListener("visibilitychange", () => { if (this.whole && !document.hidden) this.screen.keep(true); });
-    const glass = $("radio-glass"), knob = $("radio-knob"), perPixel = () => (this.high - LOW) / (this.width - 2 * MARGIN);
-    this.drag(glass, (now, last) => (now.clientX - last.clientX) * (this.long ? -1 : 1) * perPixel(), (now) => {
-      const name = this.names.findIndex((one) => document.elementsFromPoint(now.clientX, now.clientY).includes(one));
-      const box = glass.getBoundingClientRect(), x = now.clientX - box.left - (this.long ? box.width / 2 - this.at(this.bpm) : 0);
-      this.glide((name >= 0 ? this.stations[name] : this.nearest(LOW + (x - MARGIN) * perPixel())).bpm);
+    const glass = $("radio-glass"), knob = $("radio-knob"), along = (by) => { const {hands, bpm} = this; return hands.from(hands.at(bpm) + by) - bpm; };
+    this.drag(glass, (now, last) => along((now.clientX - last.clientX) * (this.hands.long ? -1 : 1)), (now) => {
+      const name = this.hands.names.findIndex((one) => document.elementsFromPoint(now.clientX, now.clientY).includes(one));
+      this.glide((name >= 0 ? this.stations[name] : this.nearest(this.hands.hit(now.clientX - glass.getBoundingClientRect().left))).bpm);
     });
     this.drag(knob, (now, last) => {
       const box = knob.getBoundingClientRect(), angle = (event) => Math.atan2(event.clientY - box.top - box.height / 2, event.clientX - box.left - box.width / 2);
       const turn = (angle(now) - angle(last) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-      return turn * 180 / Math.PI / DEGREES;
+      return turn * 180 / Math.PI / this.hands.degrees;
     });
     let rolling;
     for (const node of [glass, knob]) node.addEventListener("wheel", (event) => {
       event.preventDefault();
       cancelAnimationFrame(this.gliding);
       this.moving = true;
-      this.bpm = within(this.bpm + (event.deltaY + event.deltaX) * .03, LOW, this.high);
+      this.bpm = within(this.bpm + (event.deltaY + event.deltaX) * .03, LOW, this.hands.high);
       this.point();
       clearTimeout(rolling);
       rolling = setTimeout(() => this.settle(), 260);
@@ -545,8 +499,8 @@ export class RadioView {
     addEventListener("keyup", (event) => { if (event.key === " " && !this.hidden && !pressed(event)) event.preventDefault(); });
     document.addEventListener("keydown", (event) => {
       if (this.hidden || document.querySelector("dialog[open]")) return;
-      if (event.key === "Escape") { if (this.drawer.shown) this.shelf(false); else if (this.whole) this.full(false); else this.close(); return; }
-      if (this.drawer.shown || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape") { if (this.places.shown) { this.places.show(false); $("radio-style").focus(); } else if (this.drawer.shown) this.shelf(false); else if (this.whole) this.full(false); else this.close(); return; }
+      if (this.drawer.shown || this.places.shown || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code === "KeyF") { if (!event.repeat) this.full(); return; }
       if (event.key === " ") { if (pressed(event)) return; event.preventDefault(); if (!event.repeat) { this.noise.clunk(.8); radio.toggle(); } return; }
       const step = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
