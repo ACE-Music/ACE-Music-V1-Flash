@@ -1,4 +1,4 @@
-import {$, DESKTOP, store, stored} from "/dom.js";
+import {$, copyText, DESKTOP, store, stored} from "/dom.js";
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
@@ -81,7 +81,7 @@ function drawTimeline() {
 }
 $("copy-log").onclick=async()=>{
   const lines=[...$("trace").children].map((item,index)=>`${index+1}. ${item.textContent}`);
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await copyText(lines.join("\n"));
   $("copy-log").textContent=t("trace.copied");
   setTimeout(()=>{ $("copy-log").textContent=t("trace.copy"); },1500);
 };
@@ -895,7 +895,8 @@ async function playSong(id) {
 function neighbour(step) {
   if(spin?.on) return step>0||spin.at>0 ? "spin" : undefined;
   const order=[...document.querySelectorAll("#history-list .cover-play")].map((button)=>button.dataset.session);
-  return order[order.indexOf(active?.id)+step];
+  const at=order.indexOf(active?.id);
+  return at<0?undefined:order[at+step];       // the current song may be in another list
 }
 
 // The current song's title, rating, cover and place in the library.
@@ -1208,6 +1209,7 @@ $("media").onclose=()=>$("media-view").replaceChildren();
 $("pictures").addEventListener("close",()=>loadHistory());
 
 let historyTimer, historyRequest=0, historyOffset=0, historyDay, historyMore=false, historyLoading=false;
+let historyShown="";       // what was asked for the songs that are shown
 
 // Read the song's saved options, never the service's current model. Older
 // Flash recordings may omit the model name.
@@ -1277,13 +1279,22 @@ async function loadHistory(append=false) {
   const request=++historyRequest, offset=append?historyOffset:0;
   let arrived=false;
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,offset,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  const params=new URLSearchParams({q:$("history-query").value,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  // The list that is shown stays as long as it is, and where it is. Another one begins at its top.
+  const which=String(params), same=which===historyShown;
+  params.set("offset",offset);
+  if(!append && same && historyOffset>20) params.set("limit",historyOffset);
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
     const list=$("history-list");
     showModelFilter(page.models||[]);
-    if(!append) { list.replaceChildren(); resetRendered(); historyDay=undefined; }
+    const top=same?list.scrollTop:0, covers=new Map();
+    if(!append) {
+      // Covers that are drawn already do not blink.
+      for(const image of list.querySelectorAll(".cover-play .cover")) covers.set(image.getAttribute("src"),image);
+      list.replaceChildren(); resetRendered(); historyDay=undefined;
+    }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
@@ -1300,7 +1311,7 @@ async function loadHistory(append=false) {
         list.append(heading);
       }
       if(item.media) { list.append(mediaRow(item)); continue; }
-      const li=document.createElement("li"), open=document.createElement("button"), cover=document.createElement("img");
+      const li=document.createElement("li"), open=document.createElement("button"), cover=covers.get(item.cover)||document.createElement("img");
       const play=document.createElement("button"), mark=document.createElement("span");
       const title=document.createElement("span"), caption=document.createElement("span"), facts=document.createElement("span"), rating=document.createElement("span");
       li.className="song";
@@ -1396,10 +1407,12 @@ async function loadHistory(append=false) {
       }
       li.append(rating);
     }
+    historyShown=which;
     historyOffset=offset+page.sessions.length;
     historyMore=page.more;
     arrived=true;
     list.querySelectorAll(".day").forEach(showDay);
+    if(!append) list.scrollTop=top;
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
@@ -1426,6 +1439,7 @@ $("history-query").oninput=()=>{
 // of the page where the list is as tall as its songs.
 function nearEnd() {
   const list=$("history-list");
+  if(!list.getClientRects().length) return false;        // behind Spin or the editor
   if(getComputedStyle(list).overflowY==="visible") return list.getBoundingClientRect().bottom<window.innerHeight+300;
   return list.scrollTop+list.clientHeight>list.scrollHeight-300;
 }
@@ -1433,6 +1447,7 @@ const loadMore=()=>{ if(historyMore && !historyLoading && nearEnd()) loadHistory
 $("history-list").onscroll=loadMore;
 window.addEventListener("scroll",loadMore,{passive:true});
 window.addEventListener("resize",loadMore);
+new ResizeObserver(loadMore).observe($("history-list"));     // also when it is shown again
 function flash(button, key) {
   const label=button.querySelector("span[data-i18n]")||button, original=label.dataset.i18n;
   label.textContent=t(key);
@@ -1454,7 +1469,7 @@ for(const menu of document.querySelectorAll("details.menu")) menu.addEventListen
   if(menu.open) menu.querySelector(".menu-items").scrollIntoView({block:"nearest"});
 });
 document.querySelectorAll("[data-copy]").forEach((button)=>button.onclick=async()=>{
-  await navigator.clipboard.writeText($(button.dataset.copy).textContent);
+  await copyText($(button.dataset.copy).textContent);
   flash(button,"song.copied");
 });
 // Keep this song's description and lyrics as a prompt, named after the song.
@@ -2151,6 +2166,7 @@ async function startSong(extra={},preview=false,simple=songWords?.simple) {
     if(preview) version.planPreview={form:snapshot,epoch:epoch+1};
     openVersion(version,true);
     submitted=before;
+    historyShown="";     // the new song is at the top
     loadHistory();       // a batch queues further songs; they are listed in the history
   } catch(err) {
     // A description the user can correct belongs under Generate, unless the form is hidden or covered.
@@ -3738,6 +3754,7 @@ $("upload-file").onchange=async(e)=>{
   try {
     const version=await uploadAudio(file);
     $("history-status").textContent="";
+    historyShown="";
     loadHistory();
     autoplay=false;
     openVersion(version);

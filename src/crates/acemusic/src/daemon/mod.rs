@@ -36,6 +36,7 @@ mod store;
 mod switch;
 mod timed_lyrics;
 mod visuals;
+mod watch;
 mod web_files;
 #[cfg(windows)]
 mod windows_job;

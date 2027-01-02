@@ -28,7 +28,8 @@ ENDED = re.compile(
 # These only say that something else went wrong before.
 FOLLOWS = re.compile(
     r"EngineDeadError|Engine core initialization failed|EngineCore encountered an issue|"
-    r"model worker exited|worker startup failed|^(?:\w+\.)*(?:CancelledError|BrokenPipeError|ConnectionResetError)"
+    r"model worker exited|worker startup failed|C\+\+ program \S+ ended|"
+    r"^(?:\w+\.)*(?:CancelledError|BrokenPipeError|ConnectionResetError)"
 )
 LONGEST = 400
 TAIL = 1 << 20

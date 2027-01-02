@@ -77,3 +77,17 @@ test('in a transition the sound of the two videos fades over, and a clip only sp
   const row = m.onTrack(withOwn(again), `${a.track}~`), [left] = await mixBlock(row, RATE / 2, RATE, ones);
   assert.ok(left.every((value) => Math.abs(value - 1) < 1e-6));
 });
+
+test('the sounds of a project are let go with it', async () => {
+  const {Sounds} = await sound, sounds = new Sounds(), source = {kind: 'stem', url: '/a.wav', length: 48000};
+  let decoded = 0;
+  sounds.file = async () => { decoded++; return (start, end) => [new Float32Array(end - start), new Float32Array(end - start)]; };
+  await sounds.read(source, 0, 48000);
+  assert.deepEqual([sounds.pieces.size, sounds.files.size, sounds.bytes > 0], [1, 1, true]);
+  const late = sounds.read({...source, url: '/b.wav'}, 0, 48000);
+  sounds.close();
+  await late;                                             // what was on its way is not kept either
+  assert.deepEqual([sounds.pieces.size, sounds.files.size, sounds.open.size, sounds.bytes], [0, 0, 0, 0]);
+  await sounds.read(source, 0, 48000);
+  assert.equal(decoded, 3);
+});

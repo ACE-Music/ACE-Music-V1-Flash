@@ -874,8 +874,13 @@ class MusaFlashDiT(AceMusicFlashDiT):
         skip_final_sync=False,
         **edit,
     ):
-        # A replaced section or a partial re-render (``edit``) runs the shared path.
-        if edit or not self._fast_enabled:
+        if edit and self._fast_enabled:
+            # The shared path needs the model that the fast one has replaced.
+            raise ValueError(
+                "On Moore Threads, replacing a section and variation strength need the low graphics memory mode "
+                "(or ACEMUSIC_MUSA_AUDIO_OPT=0)"
+            )
+        if not self._fast_enabled:
             return super().generate(
                 music_tokens,
                 condition,

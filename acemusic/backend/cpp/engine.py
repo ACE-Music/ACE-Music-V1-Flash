@@ -74,16 +74,36 @@ class Program:
         # worker's stderr, which is the session's log file, so it has to exit with the worker:
         # otherwise the log cannot be deleted or rotated afterwards.
         atexit.register(self.close)
-        self.ready = self.line().split()
+        self.name = command[0]
+        self.ready = self.process.stdout.readline().decode().split()
         if not self.ready or self.ready[0] != "ready":
-            raise RuntimeError(f"{command[0]} did not start")
+            raise RuntimeError(f"{self.name} did not start")
+
+    @property
+    def dead(self):
+        return self.process.poll() is not None
+
+    def ended(self):
+        """The error of a program that closed its end of a pipe. It has ended, or does so now."""
+        try:
+            code = self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            code = self.process.wait()
+        return RuntimeError(f"The C++ program {self.name} ended ({code})")
 
     def send(self, text):
-        self.process.stdin.write(text if isinstance(text, bytes) else text.encode())
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(text if isinstance(text, bytes) else text.encode())
+            self.process.stdin.flush()
+        except OSError:
+            raise self.ended() from None
 
     def line(self):
-        return self.process.stdout.readline().decode().rstrip("\n")
+        answer = self.process.stdout.readline()
+        if not answer:
+            raise self.ended()
+        return answer.decode().rstrip("\n")
 
     def ask(self, text):
         """Send one command line and return the words of its ``ok`` answer."""

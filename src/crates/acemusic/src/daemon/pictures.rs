@@ -13,7 +13,7 @@
 //! and waits for nothing.
 use super::{
     App, api::Reply, fallback, jobs::Job, new_id, saved_settings, store::now, store::write_json,
-    write_settings,
+    watch::Watch, write_settings,
 };
 use acemusic::{
     fetch::Progress,
@@ -125,12 +125,13 @@ struct Task {
     /// Whether the music models may be closed for it.
     close_music: bool,
     /// The running process. Taking it out and stopping it is how a picture is interrupted.
-    child: Option<Child>,
+    child: Option<(Watch, Child)>,
 }
 
 impl Task {
     fn interrupt(&mut self) {
-        if let Some(mut child) = self.child.take() {
+        if let Some((mut watch, mut child)) = self.child.take() {
+            watch.end();
             let _ = child.kill();
             let _ = child.wait();
             self.part = 0.0;
@@ -1159,9 +1160,6 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let settings = &drawing.model.settings;
     let (steps, video) = (settings.steps, settings.clip.is_some());
     loop {
-        // On Windows a program goes on when the one that began it ends without a word.
-        #[cfg(windows)]
-        let mut _job = None;
         let mut free = idle(app) && app.writers_gone();
         if free && video {
             free = make_room(app)?;
@@ -1192,17 +1190,9 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
                         .stderr(Stdio::piped())
                         .spawn()
                         .context("The picture engine could not be started")?;
-                    #[cfg(windows)]
-                    match super::windows_job::JobObject::attach(&child) {
-                        Ok(job) => _job = Some(job),
-                        Err(error) => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            return Err(error);
-                        }
-                    }
+                    let watch = Watch::over(&mut child)?;
                     let output = child.stdout.take().zip(child.stderr.take());
-                    task.child = Some(child);
+                    task.child = Some((watch, child));
                     output
                 }
             }
@@ -1225,9 +1215,10 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
             state.drawing.as_mut().and_then(|task| task.child.take())
         };
         // An interrupted process was already taken: wait for the turn again, or stop.
-        let Some(mut child) = child else {
+        let Some((mut watch, mut child)) = child else {
             continue;
         };
+        watch.end();
         let status = child.wait()?;
         if status.success() && fs::metadata(drawing.output).is_ok_and(|file| file.len() > 0) {
             return Ok(true);

@@ -595,6 +595,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 | パラメーター | 意味 |
 | --- | --- |
+| `limit` | 返す曲の数。省略すると 20。 |
 | `source` | `source=1` を付けると各行に `source` が追加されます。アップロードした音声ではファイル名を含まない `{"upload": true}`、生成曲では `model` と記録済みの `step_lm`、`step_dit`、`step_vae` が返ります。 |
 | `q` | 検索するテキストです。 |
 | `offset` | スキップする曲数です。`more` が `true` の間は、20 ずつ増やします。 |

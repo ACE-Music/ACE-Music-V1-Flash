@@ -1,6 +1,6 @@
 // Something went wrong: say so, show the logs, and prepare an issue on GitHub. Nothing is sent
 // from here. The person reads the text, changes it, and submits it on GitHub.
-import {$} from "/dom.js";
+import {$, copyText} from "/dom.js";
 import {serverText, t} from "/i18n.js";
 
 const ISSUES = "https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/new";
@@ -52,7 +52,7 @@ async function read(errors = false) {
 }
 
 async function copy(text, button) {
-  await navigator.clipboard.writeText(text);
+  await copyText(text);
   const label = button.querySelector("span") || button;
   label.textContent = t("trace.copied");
   setTimeout(() => { label.textContent = t(label.dataset.i18n); }, 1500);

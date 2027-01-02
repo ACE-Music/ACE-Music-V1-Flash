@@ -5,6 +5,7 @@
 //! They wait for the reply that is being written, but not for long; who asked for it asks again.
 //! While they work on a card that has no room left, it writes on the processor.
 //! A graphics driver can crash it at the start; it is then started again with less of the driver.
+use super::watch::Watch;
 use acemusic::llama;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -72,22 +73,13 @@ impl Running {
 struct Engine {
     child: Child,
     graphics: Graphics,
-    /// Ends the engine when this service ends without a word.
-    #[cfg(unix)]
-    watcher: Child,
-    #[cfg(windows)]
-    _job: super::windows_job::JobObject,
+    watch: Watch,
     told: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // The watcher first: it knows the engine only by its number.
-        #[cfg(unix)]
-        {
-            let _ = self.watcher.kill();
-            let _ = self.watcher.wait();
-        }
+        self.watch.end();
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -133,7 +125,8 @@ impl Writer {
         stopped: impl Fn() -> bool,
     ) -> Result<Use> {
         loop {
-            // Ended while it was loading: the music models came first.
+            // Ended while it was loading, because the music models came first, or just before it
+            // was asked.
             if let Some(using) = self.load(id, models, &taken, &stopped)? {
                 return Ok(using);
             }
@@ -207,11 +200,17 @@ impl Writer {
                     ensure!(using.taken(), "The language model was stopped");
                     return Ok(None);
                 };
-                if let Some(status) = running.engine.child.try_wait()?
-                    && let Err(error) = self.again(running, status, models)
-                {
-                    *state = None;
-                    bail!("The language model could not be loaded: {error:#}");
+                if let Some(status) = running.engine.child.try_wait()? {
+                    if running.loaded {
+                        // It had been answering, and somebody else ended it: the system when
+                        // memory ran out, for example. That says nothing about a new start.
+                        *state = None;
+                        return Ok(None);
+                    }
+                    if let Err(error) = self.again(running, status, models) {
+                        *state = None;
+                        bail!("The language model could not be loaded: {error:#}");
+                    }
                 }
             }
             ensure!(
@@ -374,41 +373,11 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics, aside: bool) ->
             }
         }
     });
-    #[cfg(unix)]
-    let watcher = {
-        // Its input ends with this service, however that ends.
-        let watched = Command::new("/bin/sh")
-            .args(["-c", "cat >/dev/null; kill \"$0\" 2>/dev/null"])
-            .arg(child.id().to_string())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        match watched {
-            Ok(watcher) => watcher,
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(error).context("The writing engine could not be watched");
-            }
-        }
-    };
-    #[cfg(windows)]
-    let _job = match super::windows_job::JobObject::attach(&child) {
-        Ok(job) => job,
-        Err(error) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(error);
-        }
-    };
+    let watch = Watch::over(&mut child)?;
     Ok(Engine {
         child,
         graphics,
-        #[cfg(unix)]
-        watcher,
-        #[cfg(windows)]
-        _job,
+        watch,
         told,
     })
 }
@@ -451,8 +420,34 @@ fn reason(told: &VecDeque<String>) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn asleep() -> Child {
-        Command::new("sleep").arg("60").spawn().unwrap()
+    fn asleep(seconds: &str) -> Engine {
+        let mut child = Command::new("sleep").arg(seconds).spawn().unwrap();
+        Engine {
+            watch: Watch::over(&mut child).unwrap(),
+            child,
+            graphics: Graphics::Full,
+            told: Arc::default(),
+        }
+    }
+
+    #[test]
+    fn an_engine_that_was_killed_after_it_had_loaded_is_started_again() {
+        let writer = Writer::default();
+        *writer.running.lock().unwrap() = Some(Running {
+            model: "small".into(),
+            address: "http://127.0.0.1:1".into(),
+            // Still there when it is asked for, and gone before it answers.
+            engine: asleep("0.3"),
+            users: 0,
+            leaving: None,
+            aside: false,
+            taken: Arc::default(),
+            loaded: true,
+            used: Instant::now(),
+        });
+        let found = writer.load("small", Path::new("/nowhere"), &|| false, &|| false);
+        assert!(found.unwrap().is_none());
+        assert!(writer.running.lock().unwrap().is_none());
     }
 
     #[test]
@@ -461,12 +456,7 @@ mod tests {
         let running = |users| Running {
             model: "small".into(),
             address: "http://127.0.0.1:1".into(),
-            engine: Engine {
-                child: asleep(),
-                graphics: Graphics::Full,
-                watcher: asleep(),
-                told: Arc::default(),
-            },
+            engine: asleep("60"),
             users,
             leaving: None,
             aside: false,

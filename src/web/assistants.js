@@ -1,6 +1,6 @@
 // The assistants on this computer (ChatGPT, Claude, …): offered once beside the song form, and
 // connected and disconnected in Settings. The service finds them and gives them the skill.
-import {$} from "/dom.js";
+import {$, copyText} from "/dom.js";
 import {t} from "/i18n.js";
 
 const OFFERED = "assistants-offered";
@@ -15,7 +15,7 @@ export class Assistants {
     $("assistants-offer-close").onclick = () => this.close();
     for (const button of document.querySelectorAll("[data-copy-from]")) button.onclick = async () => {
       const from = $(button.dataset.copyFrom);
-      try { await navigator.clipboard.writeText(from.textContent); button.textContent = t("song.copied"); setTimeout(() => { button.textContent = t("song.copy"); }, 1600); } catch { getSelection().selectAllChildren(from); }
+      try { await copyText(from.textContent); button.textContent = t("song.copied"); setTimeout(() => { button.textContent = t("song.copy"); }, 1600); } catch { getSelection().selectAllChildren(from); }
     };
   }
 

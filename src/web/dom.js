@@ -22,6 +22,19 @@ export function give(url, name) {
   if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** Put a text on the clipboard. A page that was not opened over HTTPS or on this computer is given none: there a selected field is copied. */
+export async function copyText(text) {
+  if (navigator.clipboard) { await navigator.clipboard.writeText(text); return; }
+  const field = el("textarea", {value: text});
+  // 16 pixels: a phone does not enlarge the page for it. Behind an open dialog it could not be selected.
+  field.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+  ([...document.querySelectorAll("dialog[open]")].at(-1) || document.body).append(field);
+  try {
+    field.select(); field.setSelectionRange(0, text.length);
+    if (!document.execCommand("copy")) throw new Error("This browser does not let the page copy");
+  } finally { field.remove(); }
+}
+
 /** Follow the pointer that was pressed until it is let go. `end` is told of a drag that was taken away, too: its event is then "pointercancel". */
 export function whileHeld({pointerId}, move, end = () => {}) {
   const on = (event) => { if (event.pointerId === pointerId) move(event); };

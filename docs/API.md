@@ -572,6 +572,7 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 
 | Parameter | Meaning |
 | --- | --- |
+| `limit` | How many songs to return, 20 without it. |
 | `source` | Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
 | `q` | Search text |
 | `offset` | Number of songs to skip; add 20 while `more` is `true` |
