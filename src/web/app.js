@@ -223,12 +223,19 @@ function modelScore() {
 const needsEncoding=version=>Boolean(version?.options?.upload&&!version.song?.encoded);
 // Songs whose encoder is running, by ID: the user can open another song meanwhile.
 const encoding=new Set();
+/** The filter's switch for a new version. Without the filter it is there only for a song made with it, to turn it off. */
+function showRetakeFilter() {
+  const field=$("retake-hissyfilter"), row=field.closest("label");
+  row.hidden=!(lastInfo?.hissyfilter||modelReady&&active?.options?.hissyfilter);
+  field.disabled=row.hidden;
+}
 function showScoreActions() {
   const whole=wholeSongModel();
   const loaded=modelOf(lastInfo);
   // A Flash retake needs a Flash latent even after changing the active service.
   $("retake-panel").hidden=!active||whole||Boolean(modelOf(active.options).whole)||planOnly(active);
   showSection();
+  showRetakeFilter();
   const nonMusic=["tts","sfx"].includes(active?.options?.audio_kind);
   $("song-score").hidden=nonMusic||planOnly(active)||!coverable();
   $("song-score").title=t(whole?"reference.label":"song.make_cover.title");
@@ -1468,7 +1475,7 @@ function applyGenerationInputs(options) {
     form.elements[name].value="";
   }
   form.elements.plan_caption_prompt.checked=false;
-  if(form.elements.hissyfilter) form.elements.hissyfilter.checked=false;
+  if(form.elements.hissyfilter) Object.assign(form.elements.hissyfilter,{checked:false,value:1});
   if(form.elements.think) form.elements.think.checked=true;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
@@ -1476,8 +1483,11 @@ function applyGenerationInputs(options) {
     if(modelOf(options).apart?.includes(key)) continue;
     // A cover always needs a score, even when reusing a direct generation.
     if(key==="yue2_cot" && value==="off" && $("yue2-direct").disabled) continue;
-    if(field.type==="checkbox") field.checked=Boolean(value);
-    else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
+    if(field.type==="checkbox") {
+      field.checked=Boolean(value);
+      // The value of this switch is the strength of the filter.
+      if(value&&key==="hissyfilter") field.value=value;
+    } else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
   if(options.sampling && modelOptions(options).sampling) fillSampling(options.sampling);
@@ -1545,7 +1555,7 @@ $("export-form").onclick=()=>{
         options.sampling[stage]??={};
         options.sampling[stage][key]=Number(value);
         delete options[name];
-      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch") {
+      } else if(form.elements.namedItem(name)?.type==="number"||name==="redo"||name==="score_batch"||name==="hissyfilter") {
         options[name]=Number(value);
       }
     }
@@ -2225,8 +2235,9 @@ const nextLine=()=>$("edit-next").hidden?{}:{next_line:Number($("retake-next").v
 $("retake-next").onchange=()=>{ ownNext=true; };
 $("retake-lyrics").addEventListener("input",()=>{ ownNext=false; showNextLine(); });
 const retakeLyrics=()=>$("retake-lyrics").value.trim()===(active.options.lyrics||"").trim()?{}:{lyrics:$("retake-lyrics").value.trim()};
-// The switch only takes part when the service has the filter; a song otherwise keeps its own setting.
-const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:{};
+// Without the filter, a new version of a song made with it is refused unless the switch is turned off.
+const withoutFilter=()=>!lastInfo?.hissyfilter&&active.options.hissyfilter&&!$("retake-hissyfilter").checked?{hissyfilter:0}:{};
+const retakeFilter=()=>lastInfo?.hissyfilter?{hissyfilter:$("retake-hissyfilter").checked?(active.options.hissyfilter||1):0}:withoutFilter();
 $("retake").onclick=()=>{
   const payload={seconds:Number($("cut").value),seed:seedForRetake(),...retakeLyrics(),...retakeFilter()};
   if($("retake-use-duration").checked) {
@@ -2299,10 +2310,10 @@ $("score-audio").onclick=()=>{
   // The audio starts by itself; its output has to be started inside this click.
   autoplay=true;
   player.initialize().catch((e)=>console.error(e));
-  control("retake",{abc_prefix:rawABC,seed:active.options.seed,music:true});
+  control("retake",{abc_prefix:rawABC,seed:active.options.seed,music:true,...withoutFilter()});
 };
 $("score-retake").onclick=()=>{
-  try { control("retake",{abc_prefix:score.retakePrefix(),seed:seedForRetake()}); }
+  try { control("retake",{abc_prefix:score.retakePrefix(),seed:seedForRetake(),...withoutFilter()}); }
   catch(e) { error(e.message); }
 };
 
@@ -2839,10 +2850,6 @@ function showModelReadiness(info) {
   $("model-chip").querySelector("summary").title=t("model."+readiness);
   $("model-controls").hidden=!info.can_initialize;
   if(info.sampling_defaults && !samplingDefaults) { samplingDefaults=info.sampling_defaults; fillSampling(samplingDefaults); }
-  document.querySelectorAll(".hissyfilter").forEach((row)=>{
-    row.hidden=!info.hissyfilter;
-    row.querySelector("input").disabled=row.hidden;
-  });
   $("wake-models").hidden=readiness!=="cold";
   // A tunnel has no launch of its own to begin again.
   const again=$("full-models");
@@ -3014,6 +3021,8 @@ $("options-reset").onclick=()=>{
     if(field.type==="radio") field.checked=field.defaultChecked;
     else if(field.type==="checkbox") field.checked=Boolean(first);
     else field.value=first??"";
+    // An import can leave another strength behind in this switch.
+    if(field.name==="hissyfilter") field.value=1;
   }
   showOutput();
 };

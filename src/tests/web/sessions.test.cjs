@@ -664,6 +664,45 @@ test('portable generation inputs round-trip without local paths or automatic gen
   assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,duration:601}})),/inputs.invalid/);
 });
 
+test('a draft with the Hissyfilter on can be exported', () => {
+  const fields = { seed: { type: 'number', value: '7' }, hissyfilter: { type: 'checkbox', value: '1', checked: true } };
+  Object.defineProperty(fields, 'namedItem', { value: name => fields[name] });
+  const elements = { form: { elements: fields }, 'export-form': {} };
+  let saved;
+  const ctx = vm.createContext({
+    ...models, $: id => elements[id], t: key => key, error: message => { if (message) assert.fail(message); },
+    songWords: { simple: false }, reference: null, lastInfo: {}, wholeSongModel: () => false, formReady: () => true,
+    // FormData holds the value of a checked box as text.
+    formRequest: () => ({ caption: 'Folk', lyrics: '', abc: false, music: true, streaming: true, seed: '7', hissyfilter: '1' }),
+  });
+  vm.runInContext(plain('input-files.js') +
+    section('$("export-form").onclick', 'async function importGenerationInputs('), ctx);
+  ctx.saveGenerationInputs = options => { saved = ctx.generationInputFile(options); };
+  elements['export-form'].onclick();
+  assert.equal(saved.options.hissyfilter, 1);
+});
+
+test('reused and imported inputs keep the strength of the Hissyfilter', () => {
+  const fields = {};
+  for (const name of ['plan_caption', 'language', 'bpm', 'keyscale', 'timesignature', 'duration', 'max_duration', 'output']) fields[name] = { value: '' };
+  for (const name of ['plan_caption_prompt', 'hissyfilter']) fields[name] = { type: 'checkbox', value: '1', checked: false };
+  Object.defineProperty(fields, 'namedItem', { value: name => fields[name] });
+  const ctx = vm.createContext({
+    ...models, $: () => ({ elements: fields }), planOpen: false, songWords: null,
+    wholeSongModel: () => false, chooseClips() {}, showOutput() {},
+  });
+  vm.runInContext(section('function applyGenerationInputs(', '$("reuse-inputs").onclick'), ctx);
+  // The value of the switch is what the form sends while it is on.
+  const filter = options => {
+    ctx.applyGenerationInputs({ caption: 'Folk', ...options });
+    return [fields.hissyfilter.checked, Number(fields.hissyfilter.value)];
+  };
+  assert.deepEqual(filter({ hissyfilter: 0.4 }), [true, 0.4]);
+  // Switched on again by hand, it has its full strength.
+  assert.deepEqual(filter({}), [false, 1]);
+  assert.deepEqual(filter({ hissyfilter: 0 }), [false, 1]);
+});
+
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
   const ctx = vm.createContext({...models, t: key => key});
   vm.runInContext(plain('input-files.js'), ctx);
@@ -942,6 +981,37 @@ test('audio Retake only forwards form durations when explicitly enabled', () => 
   elements.retake.onclick();
   assert.equal(calls.length, 3);
   assert.equal(errors.length, 1);
+});
+
+test('a song made with the Hissyfilter can be made again without it where the filter is missing', () => {
+  const calls = [], elements = {}, row = {};
+  for (const id of ['cut', 'retake-seed', 'retake-lyrics', 'retake-use-duration', 'variation-strength']) elements[id] = { value: '1', addEventListener() {} };
+  const filter = elements['retake-hissyfilter'] = { checked: true, closest: () => row };
+  const ctx = vm.createContext({
+    $: id => elements[id] ??= {}, t: key => key, lastInfo: {}, modelReady: true, rawABC: 'K:C',
+    active: { options: { lyrics: '1', seed: 5, hissyfilter: 0.4 } }, autoplay: false, modelScore: () => true,
+    score: { retakePrefix: () => 'K:C' }, player: { initialize: async () => {} }, editMode: () => 'cut', ownLength: false,
+    editSong: payload => calls.push(payload), control: (_, payload) => calls.push(payload),
+  });
+  vm.runInContext(section('function showRetakeFilter(', 'function showScoreActions(') + section('function seedForRetake(', '$("compare-loop").onclick') +
+    section('$("replace-section").onclick', 'const encoder=') + section('$("score-audio").onclick', 'document.querySelectorAll(".tabs'), ctx);
+  const sent = () => {
+    calls.length = 0;
+    for (const id of ['retake', 'replace-section', 'rerender', 'score-audio', 'score-retake']) elements[id].onclick();
+    return calls.map(payload => payload.hissyfilter);
+  };
+  const shown = () => { ctx.showRetakeFilter(); return !row.hidden && !filter.disabled; };
+  // Left on, nothing is sent and the service refuses the version; turned off, the request says so.
+  assert.equal(shown(), true);
+  assert.deepEqual(sent(), Array(5).fill(undefined));
+  filter.checked = false;
+  assert.deepEqual(sent(), Array(5).fill(0));
+  // Another song has nothing to turn off.
+  delete ctx.active.options.hissyfilter;
+  assert.equal(shown(), false);
+  assert.deepEqual(sent(), Array(5).fill(undefined));
+  ctx.lastInfo = { hissyfilter: true };
+  assert.equal(shown(), true);
 });
 
 test('compact layouts keep the library row delete action visible', () => {

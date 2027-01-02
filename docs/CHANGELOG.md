@@ -16,6 +16,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
   - **Times** shows the time of every line at its left, where it can be moved up and down while you hear the line.
   - **Sections:** a click on a tag such as `[Chorus]` goes to the beginning of that section.
   - **Music videos use the same lyrics and times.** A new one of a synced song has them from the start, and **Update lyrics** takes over what you changed since.
+- **The Hissyfilter keeps its strength.** Inputs that are reused or imported keep the strength of their song, a draft with the filter on can be exported, and a new version of a song made with the filter is refused at once when the loaded models do not have it, or made without it when you turn the switch off.
 
 ## 0.5.0
 
