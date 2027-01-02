@@ -591,8 +591,9 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 | `source` | `source=1`을 추가하면 각 행에 `source`가 포함됩니다. 업로드한 오디오는 파일 이름 없이 `{"upload": true}`를 반환합니다. 생성한 곡은 `model`과 저장된 `step_lm`, `step_dit`, `step_vae` 값을 반환합니다. |
 | `q` | 검색할 텍스트 |
 | `offset` | 건너뛸 곡 수입니다. `more`가 `true`인 동안 20씩 늘립니다. |
-| `sort` | `newest`(기본값), `oldest`, `liked` |
+| `sort` | `newest`(기본값), `oldest`, `liked` 또는 `playlist`(지정한 플레이리스트의 순서) |
 | `workspace`, `playlist` | ID로 지정한 워크스페이스 또는 플레이리스트에 속한 곡만 반환합니다. |
+| `songs` | 이 곡들만 반환합니다. ID를 쉼표로 구분합니다. |
 
 ### `POST /api/sessions/{id}/song`
 
@@ -626,8 +627,12 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 
 ```json
 {"workspaces": [{"id": "default", "name": ""}],
- "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []}]}
+ "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []},
+               {"id": "9c02f1be5a47", "name": "Night Drive", "songs": ["71e7e6b03f0445e683e8959004475084"],
+                "album": true, "artist": "Junction 9", "print": "stripes", "cover": "4b1d0c7e29a8.jpg"}]}
 ```
+
+`album`이 있는 플레이리스트는 앨범입니다. `artist`(아티스트), `print`(이미지가 없을 때 쓰는 무늬 커버), `cover`(앨범만의 커버 이미지, 아래 참고), `side_b`(B면의 첫 곡)도 가질 수 있습니다.
 
 `POST`는 `action`을 받아 변경 후의 같은 객체로 응답합니다.
 
@@ -637,7 +642,17 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id`(플레이리스트), `song` |
+| `order_playlist` | `id`, `songs`: 새 순서로 나열한 모든 ID. 플레이리스트에 없는 곡은 추가되지 않고, 빠진 곡은 맨 뒤로 갑니다. |
+| `edit_playlist` | `id`와 `album`(`true`), `artist`, `print`, `side_b` 중 원하는 항목. `null`은 해당 항목을 없애며 `cover`도 같습니다. |
 | `delete_song` | `id` — 곡과 라이브러리 내의 관련 파일을 영구 삭제하고 모든 플레이리스트에서 제거합니다. 생성이 끝나거나 일시 중지된 후에 실행하세요. |
+
+### `GET /api/library/cover?id=ID` 및 `POST /api/library/cover?id=ID`
+
+앨범만의 커버 이미지입니다. `POST` 본문은 PNG, JPEG 또는 WebP 파일이며 라이브러리 전체로 응답합니다. `{"action": "edit_playlist", "id": ID, "cover": null}`로 없앱니다.
+
+```sh
+curl -s -X POST "$ACE/api/library/cover?id=9c02f1be5a47" -H 'Content-Type: image/jpeg' --data-binary @cover.jpg
+```
 
 <a id="prompts"></a>
 
