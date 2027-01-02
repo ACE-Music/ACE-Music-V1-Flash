@@ -209,7 +209,6 @@ summary::-webkit-details-marker { display:none }
 #model-details { margin:0 0 10px; color:var(--dim); font-size:13px; overflow-wrap:anywhere }
 form { display:grid; gap:18px }
 .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
-.switches { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 14px }
 #yue2-plan { min-width:0; border:0; margin:0 }
 #yue2-plan span { min-height:28px; height:auto; text-align:center; line-height:1.15 }
 #yue2-plan label:has(input:disabled) { cursor:not-allowed; opacity:.5 }
