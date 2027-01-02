@@ -518,3 +518,20 @@ test('a playback context still reports errors other than a rejected sample rate'
   vm.runInContext(helper, ctx);
   assert.throws(() => ctx.playbackContext(), error => error.name === 'SecurityError');
 });
+
+test('the beat is taken from the low notes alone', async () => {
+  const { AudioPlayer } = await import('data:text/javascript;base64,' + Buffer.from(read('player.js')).toString('base64')), width = 48000 / 2048;
+  const beat = (from, to) => AudioPlayer.prototype.beat.call({ spectrum: () => from === null ? null : { bins: Uint8Array.from({ length: 1024 }, (_, i) => i * width >= from && i * width < to ? 255 : 0), width } });
+  assert.deepEqual([beat(null), beat(0, 24000), beat(400, 24000)], [0, 1, 0]);
+});
+
+test('the needles show both sides of the sound that is playing, in decibels', async () => {
+  const { AudioPlayer } = await import('data:text/javascript;base64,' + Buffer.from(read('player.js')).toString('base64'));
+  const links = [], node = (level) => ({ connect: (to, side) => links.push([to, side]), getFloatTimeDomainData: (wave) => wave.fill(level) }), levels = [0.1, 0];
+  const player = { requested: true, output: node(), node: node(), context: { createChannelSplitter: () => node(), createAnalyser: () => node(levels.shift()) } }, now = AudioPlayer.prototype.levels;
+  const [left, right] = now.call(player);
+  assert.ok(Math.abs(left + 20) < 0.01 && right < -80, `${left} and ${right}`);
+  now.call(player);
+  assert.equal(links.length, 3, 'the meters are connected once');
+  assert.equal(now.call({ ...player, requested: false }), null);
+});

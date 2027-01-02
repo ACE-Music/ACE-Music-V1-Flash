@@ -384,6 +384,7 @@ class AceMusicFlashTransformersLM(LMStages):
             for index in range(remaining):
                 if cancel.exists():
                     raise Paused
+                self.give_way()
                 token = self.pick(logits, vocabulary, recipe, history, generator)
                 history.append(token)
                 if (end := self.take(state, token, emit)) is not None:

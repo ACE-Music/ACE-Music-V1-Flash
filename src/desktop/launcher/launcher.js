@@ -61,7 +61,7 @@ function go(step) {
 // are, and its first start then goes straight on.
 // A release of fixes introduces nothing of its own: it shows this page to those who skipped the
 // release before it, and to nobody who has read it.
-const NEWS = { version: '0.5.0', releases: ['0.5.0'], items: ['assistant', 'language', 'lyrics', 'lora'] };
+const NEWS = { version: '0.5.1', releases: ['0.5.1'], items: ['radio', 'score', 'lyrics', 'form'] };
 let news = null;
 
 /** The version to introduce: only after an update, never on a first setup or a second start. */

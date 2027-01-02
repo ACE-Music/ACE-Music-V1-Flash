@@ -308,6 +308,7 @@ class AceMusicFlashNanoVLLMLM(LMStages):
         for index in range(remaining):
             if cancel.exists():
                 raise Paused
+            self.give_way()
             row = self.pick(logits.float(), stage, recipe, history, generator)
             token = int(row) if vocabulary is None else int(vocabulary[row])
             history.append(token)

@@ -3,6 +3,8 @@
 import importlib.util
 import os
 import pathlib
+from threading import Timer
+from types import SimpleNamespace
 import unittest
 
 HAVE_TORCH = importlib.util.find_spec("torch") is not None
@@ -256,6 +258,30 @@ class Sampling(unittest.TestCase):
         from acemusic.backend.pytorch.lm_nanovllm import AceMusicFlashNanoVLLMLM
 
         self.assertEqual(AceMusicFlashNanoVLLMLM.max_batch, 1)
+
+    def test_no_token_is_drawn_while_a_window_renders(self):
+        # With little graphics memory the coordinator asks for a pause around every window; this
+        # runtime once drew on, and both models shared the card (issue #410).
+        import torch
+
+        from acemusic.backend.pytorch.lm_nanovllm import AceMusicFlashNanoVLLMLM
+
+        model, drawn = object.__new__(AceMusicFlashNanoVLLMLM), []
+        row = torch.zeros(4)
+        model.runner = SimpleNamespace(
+            context=64, device="cpu", set_vocabulary=lambda ids: None, capture=lambda: None,
+            prefill=lambda prefix: row, decode=lambda token: row,
+        )  # fmt: skip
+        model.sampling, model.stage_ids = {"music": {}}, lambda stage, no_end: [0, 1, 2, 3]
+        model.pick = lambda *_: drawn.append(model.controls.hold.is_set()) or 1
+        model.take = lambda state, token, emit: len(drawn) == 3 and model.controls.apply({"control": "pause"}) or None
+        state = {"stage": "music", "prefix": [1], "ids": []}
+        resume = Timer(0.2, lambda: model.controls.apply({"control": "resume"}))
+        resume.start()
+        ended = model.sample(state, seed=1, limit=6, cancel=SimpleNamespace(exists=lambda: False), emit=lambda *_, **__: None)
+        resume.join()
+        self.assertEqual((ended, drawn), (("length", None), [False] * 6))
+        self.assertGreater(model.paused_seconds, 0.05)
 
 
 @unittest.skipUnless(HAVE_TORCH and HAVE_TRITON, "torch and triton are not both installed")

@@ -260,11 +260,12 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// The settings of the music page. The setup page has none and is only shown.
-fn show_settings(app: &AppHandle) {
+/// Something of the music page: "settings", or "pet" for the window the pet is dressed in. The
+/// setup page has neither and is only shown.
+fn show_in_page(app: &AppHandle, what: &str) {
     show_window(app);
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.eval("dispatchEvent(new Event('desktop-settings'))");
+        let _ = window.eval(format!("dispatchEvent(new Event('desktop-{what}'))"));
     }
 }
 
@@ -856,7 +857,7 @@ fn main() {
                 open_launcher(app, if id == "setup" { "#setup" } else { "" });
             }
             "show" => show_window(app),
-            "settings" | "tray-settings" => show_settings(app),
+            "settings" | "tray-settings" => show_in_page(app, "settings"),
             "check-updates" | "tray-check-updates" => {
                 show_window(app);
                 update::check(app, update::Trigger::Asked);
@@ -864,6 +865,7 @@ fn main() {
             "mini-pet" | "tray-pet" => mini::ask(app, mini::Look::Pet),
             "mini-player" | "tray-mini" => mini::ask(app, mini::Look::Player),
             "mini-card" => mini::ask(app, mini::Look::Card),
+            "mini-dress" => show_in_page(app, "pet"),
             "mini-away" => mini::close(app),
             "quit" => leave_service(app),
             "stop" | "tray-stop" => quit_completely(app),

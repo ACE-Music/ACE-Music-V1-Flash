@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Thread, Timer
 from time import perf_counter
 import unittest
 from unittest.mock import patch
@@ -14,7 +14,7 @@ import numpy as np
 
 from acemusic.backend.audio import audio_handler, serve_requests
 from acemusic.backend.audio_ipc import ShmBufferPool, ShmWorkerClient, fused_supported, shm_supported
-from acemusic.lm.stages import Controls
+from acemusic.lm.stages import Controls, LMStages
 from acemusic.options import validate_options
 from acemusic.pipeline import Pipeline
 from acemusic.session import Session
@@ -422,6 +422,22 @@ class HoldEventTests(unittest.TestCase):
                 thread.join(timeout=2.0)
                 self.assertLess(elapsed, 0.5)
                 self.assertFalse(controls.hold.is_set())
+
+    def test_a_runtime_gives_way_until_it_is_told_to_go_on(self):
+        model = LMStages()
+        model.give_way()
+        self.assertEqual(model.paused_seconds, 0.0)
+        model.controls.apply({"control": "pause"})
+        resume = Timer(0.1, lambda: model.controls.apply({"control": "resume"}))
+        resume.start()
+        model.give_way()
+        resume.join()
+        self.assertGreater(model.paused_seconds, 0.05)
+        self.assertLess(model.paused_seconds, 5)
+        # The word to go on was lost: the song goes on by itself.
+        model.controls.apply({"control": "pause"})
+        with patch("acemusic.lm.stages.PAUSE_LIMIT_SECONDS", 0.01):
+            model.give_way()
 
 
 if __name__ == "__main__":

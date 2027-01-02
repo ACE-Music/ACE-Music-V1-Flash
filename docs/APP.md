@@ -240,7 +240,7 @@ Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each,
 
 **Radio**, the card beside **Spin**, plays one style of music without an end, and keeps what you hear on a tape. It uses the mixes of [Spin](#spin-new-songs-one-after-another), those you saved there too, and there is nothing to set.
 
-<p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a scale with the stations, a cassette that turns while a song plays, the songs on this side, a tuning knob and six keys"></p>
+<p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a worn radio-cassette on a desk at night, with a glowing scale of stations, a loudspeaker, a turning cassette, a display, two needles and six keys; the kept tapes lie beside it"></p>
 
 1. Drag the scale or the knob, or click a station. Its place on the scale is its speed in beats per minute: slow stations are on the left.
 2. Songs written for this station before play at once, the ones you like first. New ones are written meanwhile, and follow as soon as they are ready.
@@ -251,6 +251,8 @@ Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each,
 | **Back**, **Next** | To the beginning of the song, then to the one before; on to the next one |
 | **Flip** | Turns the tape over. A side holds 30 minutes, no song is cut in two, and it turns by itself at the end |
 | **Tapes** | Opens the drawer with all your playlists. One that you put in plays from its first song to its last, and nothing new is written |
+
+The display shows the line that is being sung, and the title between the lines. For that, Radio [puts the lyrics in time](#lyrics-in-time-with-the-song) by itself, with the same recognition model, and keeps the times with the songs. The microphone at the top right turns this off.
 
 **Side A: 21 min left** is a button too: press it, and the music stops when this side is over. The lamp at the top right makes the screen dark. On a keyboard, the arrows change the station, the space bar plays and pauses, and Esc closes Radio while the music goes on.
 
@@ -893,6 +895,8 @@ The first time, it hatches from an egg, and a card tells you who it is: its own 
 
 You have one pet at a time. It is shown under **Settings** › **General**; click it for its card. **Draw again** replaces it with another kind. That works twice, then the pet stays.
 
+**Dress up** next to it, or in the menu of a right-click, changes how it looks and behaves: its kind, color and pattern, hat, hair clip, glasses and neckwear, its name and its size, how much it talks, how wildly it dances, and whether it stays above other windows. The die puts an outfit together, and **Original look** undoes it. The card always shows the pet that hatched. A shiny one cannot be made by hand, and the hats it grows into appear once it has grown.
+
 | You | The pet |
 | --- | --- |
 | Play a song | Dances on the beat, gets excited when the music does, and says each line of [synced lyrics](#lyrics-in-time-with-the-song) |
@@ -901,7 +905,7 @@ You have one pet at a time. It is shown under **Settings** › **General**; clic
 | Click, stroke, carry or shake it | Tells you what is playing, likes it, dangles, gets dizzy |
 | Point at it | Shows the buttons: previous, play, next, mini player and the window |
 | Double-click it | Makes way for the window |
-| Right-click it | Offers its card, the mini player, **Hide** and **Quit Completely** |
+| Right-click it | Offers its card, **Dress Up**, the mini player, **Hide** and **Quit Completely** |
 
 It grows with the music you hear together and with every song you make: after half an hour, two hours and six hours it wears something new on its head. Each kind also has one moment of its own, with a movement and words that no other pet has. Which one, you find out by living with it.
 

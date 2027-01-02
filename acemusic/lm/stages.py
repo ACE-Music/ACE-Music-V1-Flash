@@ -91,6 +91,10 @@ class _HoldEvent:
             return not self._flag
 
 
+# The coordinator holds the decode while it renders a window; never longer than this.
+PAUSE_LIMIT_SECONDS = 15.0
+
+
 class Controls:
     """Pause, resume and cancel messages from the coordinator, applied as they arrive.
 
@@ -430,6 +434,14 @@ class LMStages:
         once ``cancel.exists()``, and returns ``(finish_reason, stop)``.
         """
         raise NotImplementedError
+
+    def give_way(self):
+        """Hold the decode while a window renders on the same card: between two tokens, for a runtime
+        that samples them one by one. A lost "resume" cannot hang a song: PAUSE_LIMIT_SECONDS."""
+        if self.controls.hold.is_set():
+            began = perf_counter()
+            self.controls.hold.wait_clear(timeout=PAUSE_LIMIT_SECONDS)
+            self.paused_seconds += perf_counter() - began
 
     def take(self, state: dict, token: int, emit):
         """Add one sampled token to the stage and report it: what ends the stage here, or None.

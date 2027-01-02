@@ -49,9 +49,10 @@ The desktop app supports [audio models for songs, speech and sound effects](docs
 - 🎤 **A whole song from one prompt.** Up to 10 minutes of 48 kHz stereo, sung in 30 languages or instrumental, from a description and optional lyrics.
 - ⚡ **You hear it while it is written.** First audio after 4.4 s on an RTX 5090 and 10.7 s on an M5 Max; a 3 min 40 s song is finished in 55 s.
 - 💻 **Your hardware is enough.** Apple silicon, NVIDIA, AMD, Vulkan or CPU, down to an 8 GB laptop GPU. Without one, make songs [online with an API key](docs/APP.md#songs-made-online).
-- 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it. Move the vocal by an octave or transpose the whole score for a different voice.
+- 🎼 **The score is yours to edit.** Flash can write melody and chords in ABC notation first, follow your changes, and cover a song you give it, as a recording, MIDI or MusicXML. Move the vocal by an octave or transpose the whole score for a different voice.
 - 🎚️ **Stems, MIDI and new voices.** Split any song, yours or uploaded, into vocals, drums, bass and more with audio.cpp models. See the [Studio guide](docs/APP.md#the-studio).
-- 📻 **Spin.** New songs one after another. Change the genre, instruments, mood, voice or lyrics while you listen. See the [Spin guide](docs/APP.md#spin-new-songs-one-after-another).
+- 💿 **Spin.** New songs one after another. Change the genre, instruments, mood, voice or lyrics while you listen. See the [Spin guide](docs/APP.md#spin-new-songs-one-after-another).
+- 📻 **Radio.** Choose a station and listen: your songs and newly written ones follow without a break, on a cassette you can keep as a playlist. See [Radio](docs/APP.md#radio-choose-a-station-and-listen).
 - 🖼️ **Artwork.** Draw a song's cover on your computer with one of 39 image models. See [Artwork](docs/APP.md#artwork).
 - 🎬 **Music videos.** 41 themes drawn from the song itself, or clips made by a video model on your computer or an online service, saved as MP4 in 16:9, 9:16 or 1:1. See [Music videos](docs/APP.md#music-videos).
 - 🎞️ **One editor for everything.** Songs, stems, speech, sounds, videos, pictures and texts on as many tracks as you need, with models that make clips right on the timeline, and AI agents that can edit along. See [The editor](docs/APP.md#the-editor).
