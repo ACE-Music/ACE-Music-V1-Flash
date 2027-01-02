@@ -619,6 +619,24 @@ test('portable generation inputs round-trip without local paths or automatic gen
   assert.throws(()=>ctx.readGenerationInputFile(JSON.stringify({...saved,options:{...saved.options,duration:601}})),/inputs.invalid/);
 });
 
+test('a draft with the Hissyfilter on can be exported', () => {
+  const fields = { seed: { type: 'number', value: '7' }, hissyfilter: { type: 'checkbox', value: '1', checked: true } };
+  Object.defineProperty(fields, 'namedItem', { value: name => fields[name] });
+  const elements = { form: { elements: fields }, 'export-form': {} };
+  let saved;
+  const ctx = vm.createContext({
+    ...models, $: id => elements[id], t: key => key, error: message => { if (message) assert.fail(message); },
+    songWords: { simple: false }, reference: null, lastInfo: {}, wholeSongModel: () => false, formReady: () => true,
+    // FormData holds the value of a checked box as text.
+    formRequest: () => ({ caption: 'Folk', lyrics: '', abc: false, music: true, streaming: true, seed: '7', hissyfilter: '1' }),
+  });
+  vm.runInContext(plain('input-files.js') +
+    section('$("export-form").onclick', 'async function importGenerationInputs('), ctx);
+  ctx.saveGenerationInputs = options => { saved = ctx.generationInputFile(options); };
+  elements['export-form'].onclick();
+  assert.equal(saved.options.hissyfilter, 1);
+});
+
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
   const ctx = vm.createContext({...models, t: key => key});
   vm.runInContext(plain('input-files.js'), ctx);
