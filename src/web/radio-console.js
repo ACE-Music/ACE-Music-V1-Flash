@@ -14,7 +14,7 @@ const LEAN = 31, C = Math.cos(LEAN * Math.PI / 180), S = Math.sin(LEAN * Math.PI
 export const TRAVEL = [137.5, 177.5], MID = 157.5;             // where a cap stands at all and at nothing, and in the pictures of the caps
 export const CAP = [-9, -15, 18, 31], CAP_UP = 7, SHADE = [-17, -30, 42, 60];     // the pieces with a cap and with its shadow, from its slot and its middle
 export const METERS = 15, LIGHTS = 14, NAMES = ["low", "mid", "high", "squeeze", "space", "volume"];
-const HAND = `"Bradley Hand","Segoe Print","Ink Free","Hannotate SC","HanziPen SC","Kaiti SC","KaiTi","Klee",cursive`;
+const HAND = `"Bradley Hand","Segoe Print","Ink Free","Hannotate SC","HanziPen SC","Kaiti SC","KaiTi","PingFang SC","Hiragino Sans",cursive`;
 const SHEET = 1024;                                     // what is written on paper and tape, in pixels
 
 /** How the light is written in the pictures: as √(L / (L + K)). `FAR` is for the four kinds of lamps in the room behind the glass. Written by facts.py. */
