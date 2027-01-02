@@ -8,7 +8,7 @@
 .pet-card .portrait { position:relative; height:212px; border-radius:15px; overflow:hidden; background:#fff }
 .pet-card .portrait::before { content:""; position:absolute; inset:0; background:radial-gradient(circle at 50% 118%,var(--spots),transparent 62%),linear-gradient(var(--shell),var(--shell)); opacity:.3 }
 .pet-card .portrait svg { position:absolute; left:50%; top:9px; width:176px; height:196px; margin-left:-88px; overflow:visible }
-.pet-card .portrait i { position:absolute; inset-inline-start:9px; top:9px; padding:2px 9px; border-radius:99px; font:600 11px/1.5 inherit; font-family:inherit; font-style:normal; color:#24202c; background:rgb(255 255 255 / .78) }
+.pet-card .portrait i { position:absolute; inset-inline-start:9px; top:9px; padding:2px 9px; border-radius:99px; font-size:11px; font-weight:600; font-style:normal; color:#24202c; background:rgb(255 255 255 / .78) }
 .pet-card dl { display:grid; grid-template-columns:1fr 1fr; gap:9px 12px; margin:13px 2px 0 }
 .pet-card dl div { min-width:0 }
 .pet-card dt { font-size:11px; color:#7b7484 }

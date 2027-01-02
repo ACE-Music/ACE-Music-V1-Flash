@@ -52,6 +52,9 @@ test('the born pet stays what it is beside the choices', async () => {
   const now = petNow(CAT, { ...mine, name: 'Bean' }, 1);
   assert.deepEqual([now.id, now.hat, now.colour, now.size, now.name, now.changed], ['owl', 'beret', '#4d8dff', 'xl', 'Bean', true]);
   assert.equal(JSON.stringify(CAT), before);
+  // A bow or a hat of its own makes way for what was chosen, and only for that.
+  const { drawPet } = await pets, look = (choices, wear) => { const pet = petNow({ id: 'owl', shiny: false, look: { wear } }, choices); return drawPet(pet.id, { look: pet.look }); }, bow = '#c8293b', hat = 'M62 57l3-18';
+  assert.deepEqual([look({}), look({}, 'scarf'), look({ neck: 'bowtie' }), look({ hat: 'cap' })].map((svg) => [svg.includes(bow), svg.includes(hat)]), [[true, true], [true, true], [false, true], [true, false]]);
   // What another version may have written is left out.
   const strange = petNow(CAT, { kind: 'dragon', hat: 'antlers', colour: 'url(#x)', wings: 'gold' }, 1);
   assert.deepEqual([strange.id, strange.colour, strange.changed], ['cat', 'mint', false]);
