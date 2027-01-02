@@ -1612,7 +1612,7 @@ WORDS["hi"] = {
     "history.search": "शीर्षक, विवरण, बोल या सीड खोजें",
     "library.workspace": "वर्कस्पेस",
     "library.default_workspace": "डिफ़ॉल्ट वर्कस्पेस",
-    "library.spin": "ये Spin और Radio के लिखे गाने हैं",
+    "library.spin": "ये {name} के लिखे गाने हैं",
     "library.spin.back": "“{name}” पर वापस जाएँ",
     "library.manage": "वर्कस्पेस और प्लेलिस्ट प्रबंधित करें",
     "library.new_workspace": "नया वर्कस्पेस",

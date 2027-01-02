@@ -1612,7 +1612,7 @@ WORDS["ar"] = {
     "history.search": "ابحث في العنوان أو الوصف أو الكلمات أو البذرة",
     "library.workspace": "مساحة العمل",
     "library.default_workspace": "مساحة العمل الافتراضية",
-    "library.spin": "هذه أغاني Spin وRadio",
+    "library.spin": "هذه أغاني {name}",
     "library.spin.back": "العودة إلى «{name}»",
     "library.manage": "إدارة مساحات العمل وقوائم التشغيل",
     "library.new_workspace": "مساحة عمل جديدة",

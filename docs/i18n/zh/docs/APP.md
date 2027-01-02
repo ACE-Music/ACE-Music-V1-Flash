@@ -282,7 +282,7 @@ OpenAI、Anthropic、Google、DeepSeek 等 Provider 的语言模型也能替你�
 
 **A 面还剩 21 分钟** 也是按钮：按一下，这一面放完就停。右上角的灯可以把屏幕调暗。键盘上，方向键换台，空格播放或暂停，Esc 收起 Radio，音乐继续放。
 
-没有 Flash 模型或[在线模型](#songs-made-online)时，Radio 放你已有的歌和磁带。用在线模型时，每首新歌都算一次下单，限制和[在 Spin 里](#songs-made-online)一样。新歌保存在 **Spin** 工作区。
+没有 Flash 模型或[在线模型](#songs-made-online)时，Radio 放你已有的歌和磁带。用在线模型时，每首新歌都算一次下单，限制和[在 Spin 里](#songs-made-online)一样。新歌保存在 **Radio** 工作区。
 
 <a id="songs-made-online"></a>
 

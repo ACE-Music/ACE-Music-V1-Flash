@@ -256,7 +256,7 @@ The display shows the line that is being sung, and the title between the lines. 
 
 **Side A: 21 min left** is a button too: press it, and the music stops when this side is over. The lamp at the top right makes the screen dark. On a keyboard, the arrows change the station, the space bar plays and pauses, and Esc closes Radio while the music goes on.
 
-Without the Flash model or an [online model](#songs-made-online), Radio plays the songs and tapes you have. With an online model, each new song is an order, and the same limits apply as [in Spin](#songs-made-online). New songs are kept in the workspace **Spin**.
+Without the Flash model or an [online model](#songs-made-online), Radio plays the songs and tapes you have. With an online model, each new song is an order, and the same limits apply as [in Spin](#songs-made-online). New songs are kept in the workspace **Radio**.
 
 ## Songs made online
 

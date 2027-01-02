@@ -1612,7 +1612,7 @@ WORDS["ko"] = {
     "history.search": "제목, 설명, 가사 또는 시드를 검색",
     "library.workspace": "워크스페이스",
     "library.default_workspace": "기본 워크스페이스",
-    "library.spin": "Spin과 Radio가 만든 노래입니다",
+    "library.spin": "{name}에서 만든 노래입니다",
     "library.spin.back": "‘{name}’(으)로 돌아가기",
     "library.manage": "워크스페이스 및 플레이리스트 관리",
     "library.new_workspace": "새 워크스페이스",

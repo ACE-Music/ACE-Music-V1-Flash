@@ -1822,7 +1822,7 @@ WORDS["tr"] = {
     "history.search": "Başlık, açıklama, söz veya seed ara",
     "library.workspace": "Çalışma alanı",
     "library.default_workspace": "Varsayılan çalışma alanı",
-    "library.spin": "Bunlar Spin ve Radio'nun yazdığı şarkılar",
+    "library.spin": "Bunlar {name} şarkıları",
     "library.spin.back": "“{name}” sayfasına dön",
     "library.manage": "Çalışma alanlarını ve çalma listelerini yönet",
     "library.new_workspace": "Yeni çalışma alanı",

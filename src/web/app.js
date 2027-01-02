@@ -772,7 +772,10 @@ function showCollections() {
   $("workspace").value=workspace;
   const chosen=home&&collections.workspaces.find((item)=>item.id===home);
   $("spin-shelf").hidden=!chosen;
-  if(chosen) $("spin-shelf-back").textContent=t("library.spin.back",{name:workspaceName(chosen)});
+  if(chosen) {
+    $("spin-shelf").firstChild.textContent=t("library.spin",{name:workspaceName(collections.workspaces.find((item)=>item.id===workspace))});
+    $("spin-shelf-back").textContent=t("library.spin.back",{name:workspaceName(chosen)});
+  }
   $("song-workspace").replaceChildren(...collections.workspaces.map((item)=>choice(item.id,workspaceName(item))));
   if(active?.song) $("song-workspace").value=active.song.workspace;
   $("playlist-filter").replaceChildren(choice("",t("library.all_songs")),...collections.playlists.map((item)=>choice(item.id,item.name)));
@@ -829,8 +832,8 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
 });
 $("workspace").onchange=()=>{ home=""; workspace=$("workspace").value; store("workspace",workspace); showCollections(); loadHistory(); };
 /** Leaving Spin or Radio: the songs they wrote are what one looks for now. */
-async function showSpinSongs() {
-  const id=await spinWorkspace();
+async function showSongsOf(name) {
+  const id=await streamWorkspace(name);
   if(id===workspace || !collections.workspaces.some((item)=>item.id===id)) { loadHistory(); return; }
   home=ownWorkspace();
   workspace=id;
@@ -3155,16 +3158,16 @@ $("language").onchange=async()=>{
 };
 setupSelection({api,error,remove:deleteSong,reload:loadHistory,settled:(song)=>song.orphaned||SETTLED.includes(song.status)});
 // Before the page waits for the service, so that its button answers from the start.
-// Spin: songs that keep coming, in a workspace of their own.
-async function spinWorkspace() {
+// Spin and Radio: songs that keep coming, each in a workspace of its own.
+async function streamWorkspace(name) {
   if(!collections.workspaces.length) await loadLibrary();       // asked for before the page knew them
-  const saved=stored("spin-workspace");
-  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
+  const key=`${name.toLowerCase()}-workspace`, saved=stored(key);
+  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name===name);
   if(known) return known.id;
-  try { await changeLibrary("create_workspace",{name:"Spin"}); }
+  try { await changeLibrary("create_workspace",{name}); }
   catch { return ownWorkspace(); }   // a service reached through a tunnel keeps its library routes to itself
   const {id}=collections.workspaces.at(-1);
-  store("spin-workspace",id);
+  store(key,id);
   return id;
 }
 const streamPage={
@@ -3175,7 +3178,6 @@ const streamPage={
   scores:()=>scoreCovers(),
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
   play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
-  left:()=>showSpinSongs().catch((e)=>console.error(e)),
   alone:()=>stream()?.stop(),         // the one that begins is not on yet
   ahead:(state)=>{ if($("next").dataset.ahead!==state) $("next").dataset.ahead=state; },
   active:()=>active,
@@ -3193,7 +3195,6 @@ const streamPage={
   rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
   quiet:1500,                         // someone choosing several things is not done after the first
   pause:()=>player.pause(),
-  workspace:spinWorkspace,
   listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
   playlists:()=>collections.playlists,
   playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
@@ -3201,9 +3202,11 @@ const streamPage={
   rate:(id,rating)=>updateSong(id,{rating}),
   remove:deleteSong,
 };
-spin=new Spin({...streamPage, view:(spin)=>new SpinView(spin)});
+/** Where its songs are, and what is seen once it is left. */
+const inWorkspace=(name)=>({workspace:()=>streamWorkspace(name), left:()=>showSongsOf(name).catch((e)=>console.error(e))});
+spin=new Spin({...streamPage, ...inWorkspace("Spin"), view:(spin)=>new SpinView(spin)});
 // Radio plays the same mixes, and keeps its tapes as playlists.
-radio=new Radio({...streamPage, view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
+radio=new Radio({...streamPage, ...inWorkspace("Radio"), view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
   async list(name){ await changeLibrary("create_playlist",{name}); return collections.playlists.at(-1).id; },
   put:(id,song)=>changeLibrary("add_song",{id,song}),
   drop:(id)=>changeLibrary("delete_playlist",{id}),

@@ -1822,7 +1822,7 @@ WORDS["vi"] = {
     "history.search": "Tìm tiêu đề, mô tả, lời bài hát hoặc seed",
     "library.workspace": "Không gian làm việc",
     "library.default_workspace": "Không gian làm việc mặc định",
-    "library.spin": "Đây là những bài hát Spin và Radio đã viết",
+    "library.spin": "Đây là những bài hát {name} đã viết",
     "library.spin.back": "Quay lại “{name}”",
     "library.manage": "Quản lý không gian làm việc và danh sách phát",
     "library.new_workspace": "Không gian làm việc mới",

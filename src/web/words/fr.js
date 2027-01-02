@@ -1612,7 +1612,7 @@ WORDS["fr"] = {
     "history.search": "Rechercher le titre, la description, les paroles ou la graine",
     "library.workspace": "Espace de travail",
     "library.default_workspace": "Espace de travail par défaut",
-    "library.spin": "Voici les chansons de Spin et Radio",
+    "library.spin": "Voici les chansons de {name}",
     "library.spin.back": "Revenir à « {name} »",
     "library.manage": "Gérer les espaces de travail et les playlists",
     "library.new_workspace": "Nouvel espace de travail",

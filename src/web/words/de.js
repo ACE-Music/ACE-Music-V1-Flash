@@ -1316,7 +1316,7 @@ WORDS["de"] = {
     "compose.hissyfilter.title": "Optionaler Filter nach dem Audio-Decoder",
     "score.export_abc": "ABC exportieren",
     "score.export_sheet": "Notensystem als SVG exportieren",
-    "library.spin": "Diese Songs haben Spin und Radio geschrieben",
+    "library.spin": "Diese Songs hat {name} geschrieben",
     "library.spin.back": "Zurück zu „{name}“",
     "library.kind": "Typ",
     "library.kind.all": "Alle",

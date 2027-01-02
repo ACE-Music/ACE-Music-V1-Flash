@@ -1612,7 +1612,7 @@ WORDS["es"] = {
     "history.search": "Buscar título, descripción, letra o semilla",
     "library.workspace": "Espacio de trabajo",
     "library.default_workspace": "Espacio de trabajo predeterminado",
-    "library.spin": "Estas son las canciones de Spin y Radio",
+    "library.spin": "Estas son las canciones de {name}",
     "library.spin.back": "Volver a «{name}»",
     "library.manage": "Gestionar espacios de trabajo y listas de reproducción",
     "library.new_workspace": "Nuevo espacio de trabajo",

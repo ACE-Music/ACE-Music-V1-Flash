@@ -1612,7 +1612,7 @@ WORDS["ja"] = {
     "history.search": "タイトル、説明、歌詞、またはシードを検索",
     "library.workspace": "ワークスペース",
     "library.default_workspace": "デフォルトのワークスペース",
-    "library.spin": "Spin と Radio が作った曲です",
+    "library.spin": "{name} が作った曲です",
     "library.spin.back": "「{name}」に戻る",
     "library.manage": "ワークスペースとプレイリストを管理",
     "library.new_workspace": "新しいワークスペース",

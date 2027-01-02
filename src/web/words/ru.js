@@ -1612,7 +1612,7 @@ WORDS["ru"] = {
     "history.search": "Поиск по названию, описанию, тексту или сиду",
     "library.workspace": "Рабочее пространство",
     "library.default_workspace": "Рабочее пространство по умолчанию",
-    "library.spin": "Это песни из Spin и Radio",
+    "library.spin": "Это песни из {name}",
     "library.spin.back": "Вернуться в «{name}»",
     "library.manage": "Управление рабочими пространствами и плейлистами",
     "library.new_workspace": "Новое рабочее пространство",
