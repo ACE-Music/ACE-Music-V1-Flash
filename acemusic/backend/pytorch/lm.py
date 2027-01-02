@@ -65,11 +65,9 @@ from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
 from .. import checkpoint_scheme  # noqa: E402
 from ..fp16 import has_bf16  # noqa: E402
-from ...lm.stages import LMStages, Paused, serve  # noqa: E402
+from ...lm.stages import PAUSE_LIMIT_SECONDS, LMStages, Paused, serve  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
 
-# The coordinator holds the decode while it renders a window; never longer than this.
-PAUSE_LIMIT_SECONDS = 15.0
 # Sequences one engine decodes together: songs of a group (``run_group``) run as separate
 # requests of the same AsyncLLM, which batches their decode steps.
 MAX_NUM_SEQS = 4
