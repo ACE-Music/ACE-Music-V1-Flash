@@ -19,7 +19,7 @@ NO_HISSYFILTER = (
     "The Hissyfilter needs the PyTorch or MLX audio backend and its weights: "
     "run acemusic setup --audio-encoder, then restart the service, or turn the filter off"
 )
-NO_FRAME_FILTER = "The frame filter needs the PyTorch or MLX audio backend, or turn the filter off"
+NO_FRAME_FILTER = "The frame filter needs the PyTorch or MLX audio backend: change the backend, or turn the filter off"
 NO_FILTER = {"hissyfilter": NO_HISSYFILTER, "frame_filter": NO_FRAME_FILTER}
 # The audio workers whose decoder has the frame filter.
 FRAME_FILTER_WORKERS = {"acemusic.backend.mlx.worker", "acemusic.backend.pytorch.worker"}
