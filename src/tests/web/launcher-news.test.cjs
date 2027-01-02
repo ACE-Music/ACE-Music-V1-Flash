@@ -34,13 +34,13 @@ test('an update is introduced once, and never to someone who is setting up', () 
   assert.equal(ctx.newsFor(state(true, version)), null);
   assert.equal(ctx.newsFor(state(false, null)), null);
   // The releases after it: for those who skipped this one only.
-  vm.runInContext("NEWS.releases.push('0.5.1', '0.5.2')", ctx);
-  for (const later of ['0.5.1', '0.5.2']) {
-    assert.equal(ctx.newsFor(state(true, '0.4.4', later)), version);
+  vm.runInContext("NEWS.releases.push('0.5.2', '0.5.3')", ctx);
+  for (const later of ['0.5.2', '0.5.3']) {
+    assert.equal(ctx.newsFor(state(true, '0.5.0', later)), version);
     assert.equal(ctx.newsFor(state(true, version, later)), null);
     assert.equal(ctx.newsFor(state(true, later, later)), null);
   }
-  assert.equal(ctx.newsFor(state(true, '0.5.1', '0.5.2')), null);
+  assert.equal(ctx.newsFor(state(true, '0.5.2', '0.5.3')), null);
   // A release this text does not describe shows nothing instead of old news.
   assert.equal(ctx.newsFor(state(true, version, '9.9.9')), null);
 });
@@ -60,7 +60,7 @@ for (const [button, next] of [['news-continue', 'begin_setup'], ['news-setup', '
 
 test('the news and the setup failure are written in all thirteen languages', () => {
   const text = read('strings.js') + read('translations.js');
-  const keys = ['title', 'lead', 'hint', 'setup'].concat(['assistant', 'language', 'lyrics', 'lora'].flatMap((item) => [`${item}.title`, `${item}.text`])).map((key) => `news.${key}`);
+  const keys = ['title', 'lead', 'hint', 'setup'].concat(['radio', 'score', 'lyrics', 'form'].flatMap((item) => [`${item}.title`, `${item}.text`])).map((key) => `news.${key}`);
   for (const key of [...keys, 'download.error.setup']) {
     const values = [...text.matchAll(new RegExp(`"${key.replaceAll('.', '\\.')}": (".*"),`, 'g'))].map((match) => JSON.parse(match[1]));
     assert.equal(new Set(values).size, 13, key);
