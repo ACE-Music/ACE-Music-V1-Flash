@@ -295,6 +295,8 @@ OpenAI、Anthropic、Google、DeepSeek 等 Provider 的语言模型也能替你�
 
 右上角的图片按钮可以换个地方听：**磁带机**、**唱片机**、**DJ 台**、**混音台**，或者 **卡通**，[你的桌宠](#the-desktop-pet)会在那间阁楼里跳舞。每个场景的电台、磁带和按键都一样，灯光跟着电台或封面变。DJ 台和混音台上的旋钮和推子调的是[所有播放的声音](#listen-and-download)。图片下面的灯可以把房间调暗。
 
+<p align="center"><img src="../../../images/radio-scenes.jpg" width="900" alt="Radio 的四个场景：唱片机、DJ 台、混音台，以及画出来的阁楼和桌宠"></p>
+
 <a id="make-an-album"></a>
 
 ### 制作专辑

@@ -267,6 +267,8 @@ Without the Flash model or an [online model](#songs-made-online), Radio plays th
 
 The pictures at the top right show where the music plays: **Cassette**, **Record**, **DJ booth**, **Mixing desk** or **Cartoon**, an attic in which [your pet](#the-desktop-pet) dances. Every scene has the same stations, tapes and keys, and takes its light from the station or the cover. At the booth and the desk, the knobs and faders set the [sound of everything you play](#listen-and-download). The lamp under the pictures makes the room dark.
 
+<p align="center"><img src="images/radio-scenes.jpg" width="900" alt="Four scenes of Radio: a record player, a DJ booth, a mixing desk and a drawn attic with the pet"></p>
+
 ### Make an album
 
 **Make an album**, first in the drawer, opens the card of a new tape. Choose songs on the left, or drag them onto side A or B and into their order. Give it a name, an artist and a cover: one of the prints, or any picture. **Done** puts it into the deck. Everything is kept as you go, and the album is in [the library](#the-library) too. To change one, point at it in the drawer and press **Edit**.
