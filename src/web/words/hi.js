@@ -536,7 +536,6 @@ WORDS["hi"] = {
     "project.captions": "स्वचालित कैप्शन",
     "project.captions.speech": "बोली पहचानें",
     "project.captions.lyrics": "बोल पहचानें",
-    "project.captions.start": "शुरू करें",
     "project.captions.clear": "मौजूदा कैप्शन बदलें",
     "project.captions.import": "कैप्शन फ़ाइल आयात करें…",
     "project.captions.unreadable": "{name} में कोई कैप्शन नहीं मिला",

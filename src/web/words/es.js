@@ -536,7 +536,6 @@ WORDS["es"] = {
     "project.captions": "Subtítulos automáticos",
     "project.captions.speech": "Reconocer voz",
     "project.captions.lyrics": "Reconocer letra",
-    "project.captions.start": "Iniciar",
     "project.captions.clear": "Reemplazar los subtítulos actuales",
     "project.captions.import": "Importar archivo de subtítulos…",
     "project.captions.unreadable": "No hay subtítulos en {name}",

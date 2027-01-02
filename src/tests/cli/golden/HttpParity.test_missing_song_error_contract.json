@@ -1,23 +1,5 @@
 [
  {
-  "same": null,
-  "value": [
-   200,
-   {
-    "recorded": true
-   }
-  ]
- },
- {
-  "same": null,
-  "value": [
-   400,
-   {
-    "error": "invalid browser timing"
-   }
-  ]
- },
- {
   "path": "/api/sessions/ffffffffffffffffffffffffffffffff",
   "status": 404,
   "body": {

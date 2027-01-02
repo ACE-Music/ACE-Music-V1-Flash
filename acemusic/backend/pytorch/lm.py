@@ -211,27 +211,20 @@ class VllmEngine(LMStages):
     A model's class builds the engine's options and calls ``open``.
     """
 
-    def open(self, options, *, async_stream=True):
-        """Start the engine: on an event loop of its own thread, or stepped by the caller."""
+    def open(self, options):
+        """Start the engine on an event loop of its own thread."""
         self.loop = None
         # Read by `dead` while the engine is still starting.
         self.engine = None
         self.holding = Lock()
-        if async_stream:
-            from vllm.engine.arg_utils import AsyncEngineArgs
-            from vllm.v1.engine.async_llm import AsyncLLM
+        from vllm.engine.arg_utils import AsyncEngineArgs
+        from vllm.v1.engine.async_llm import AsyncLLM
 
-            async def start():
-                return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+        async def start():
+            return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
 
-            self.start_loop()
-            self.engine = self.call(start())
-        else:
-            from vllm import LLM
-
-            self.llm = LLM(**options)
-            self.engine = self.llm.llm_engine
-            self.max_batch = 1
+        self.start_loop()
+        self.engine = self.call(start())
 
     def start_loop(self):
         """Run the engine's event loop on a thread of its own, shared by every job's thread."""
@@ -286,33 +279,21 @@ class VllmEngine(LMStages):
         self.paused_seconds += perf_counter() - now
 
     def outputs(self, request_id, prompt, sampling, cancel):
-        """Read native vLLM outputs, with one shared stage protocol for both engines."""
-        if self.loop is not None:
-            iterator = self.engine.generate(prompt, sampling, request_id)
-            try:
-                while True:
-                    if cancel.exists():
-                        raise Paused
-                    if self.controls.hold.is_set():
-                        self.hold()
-                    try:
-                        yield self.call(anext(iterator))
-                    except StopAsyncIteration:
-                        return
-            finally:
-                self.call(iterator.aclose())
-                self.call(self.engine.abort(request_id))
-        else:
-            self.engine.add_request(request_id, prompt, sampling)
-            try:
-                while self.engine.has_unfinished_requests():
-                    if cancel.exists():
-                        raise Paused
-                    yield from self.engine.step()
-            finally:
-                if self.engine.has_unfinished_requests():
-                    # vLLM iterates request IDs. A bare string would cancel one character at a time.
-                    self.engine.abort_request([request_id])
+        """Read native vLLM outputs as they come, and give the request up when the job ends early."""
+        iterator = self.engine.generate(prompt, sampling, request_id)
+        try:
+            while True:
+                if cancel.exists():
+                    raise Paused
+                if self.controls.hold.is_set():
+                    self.hold()
+                try:
+                    yield self.call(anext(iterator))
+                except StopAsyncIteration:
+                    return
+        finally:
+            self.call(iterator.aclose())
+            self.call(self.engine.abort(request_id))
 
     def close(self):
         """Stop the engine's worker processes and its event loop."""
@@ -351,7 +332,6 @@ class AceMusicFlashLoopLM(VllmEngine):
         *,
         drafter=None,
         apc=False,
-        async_stream=True,
         enforce_eager=False,
         kv_cache_memory_bytes=None,
         gpu_memory_utilization=None,
@@ -504,7 +484,7 @@ class AceMusicFlashLoopLM(VllmEngine):
             # The split embedding follows the stage of the request admitted last, so its
             # requests must not share a batch with another stage's.
             self.max_batch = 1
-        self.open(options, async_stream=async_stream)
+        self.open(options)
 
     def sample(self, state: dict, *, seed: int, limit: int, cancel, emit):
         """Emit new IDs as soon as vLLM reports them and abort only this request."""

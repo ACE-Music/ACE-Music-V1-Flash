@@ -12,7 +12,9 @@
 use super::{
     App,
     api::Reply,
-    new_id, saved_settings,
+    new_id,
+    pictures::models_root,
+    saved_settings,
     store::{now, write_json},
 };
 use acemusic::files;
@@ -21,7 +23,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, atomic::AtomicBool},
 };
 
@@ -236,14 +238,6 @@ fn state(app: &App, id: &str, directory: &Path) -> Value {
         }
     }
     value
-}
-
-fn models_root(app: &App) -> Result<PathBuf> {
-    Ok(PathBuf::from(
-        app.settings.lock().unwrap()["models"]
-            .as_str()
-            .context("Missing models directory")?,
-    ))
 }
 
 /// The tempo and metre the song was made with, for bar-aligned section markers.

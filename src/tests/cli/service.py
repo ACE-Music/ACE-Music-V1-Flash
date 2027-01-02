@@ -2389,7 +2389,7 @@ exec "$here/server.py" "$@"
             self.call("/api/encoder", {})
         self.assertEqual(error.exception.code, 400)
 
-    def test_errors_limits_static_and_invalid_metrics(self):
+    def test_errors_limits_and_static_files(self):
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.call("/api/sessions", dict(caption="test", batch=-1))
         self.assertEqual(error.exception.code, 400)

@@ -20,7 +20,7 @@ def logical_layers(depth):
     return (*range(8), *(CORE * depth), *range(16, 24))
 
 
-def configure_loop(config, *, depth=5, injection_path=None):
+def configure_loop(config, *, depth, injection_path):
     """Give each logical visit a unique native cache slot before engine setup."""
     # vLLM first calls this on a dummy config to test model_type overrides.
     if not hasattr(config, "text_config"):
@@ -37,17 +37,20 @@ def configure_loop(config, *, depth=5, injection_path=None):
     return config
 
 
-class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
-    """Reuse native Qwen3.5 kernels with shared weights and distinct depth states."""
+class LoopedDecoder:
+    """The loop of Flash for a Qwen3.5 of vLLM, whose ``__init__`` calls ``read_loop`` at its end.
 
-    def __init__(self, *, vllm_config, prefix="model"):
-        super().__init__(vllm_config=vllm_config, prefix=prefix)
+    The logical layers share the weights of the physical ones and keep a state each; what the
+    loop learned for its boundary lies beside them in buffers.
+    """
+
+    def read_loop(self, vllm_config):
         decoder = self.language_model.model
         self.depth = (decoder.config.num_hidden_layers - 16) // len(CORE)
         self.layout = logical_layers(self.depth)
         self.first_occurrence = {layer: self.layout.index(layer) for layer in range(24)}
         if len(decoder.layers) != len(self.layout) or vllm_config.parallel_config.world_size != 1:
-            raise ValueError("This probe expects every logical layer on one GPU")
+            raise ValueError("This adapter expects every logical layer on one GPU")
         for index, physical in enumerate(self.layout):
             canonical = self.first_occurrence[physical]
             if index == canonical:
@@ -61,6 +64,7 @@ class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
         sample = next(decoder.parameters())
         width = decoder.config.hidden_size
         generator = torch.Generator(device=sample.device).manual_seed(42)
+        # A fixed table keeps a position's random initial state stable across cache reuse.
         state = torch.randn(
             vllm_config.model_config.max_model_len,
             width,
@@ -68,35 +72,24 @@ class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
             device=sample.device,
             generator=generator,
         ) / math.sqrt(width)
-        # The loop state starts from an identity projection with e^-1 decay.
-        # A fixed table keeps a position's random initial state stable across cache reuse.
         self.register_buffer("initial_state", state, persistent=False)
-        self.register_buffer(
-            "injection_projection",
-            torch.eye(width, device=sample.device, dtype=sample.dtype),
-            persistent=False,
-        )
-        injection_path = getattr(vllm_config.model_config.hf_config, "ace_loop_injection_path", None)
-        self.ortho_eps = ortho_epsilon(Path(injection_path).parent) if injection_path else None
-        scale = torch.ones(width, dtype=sample.dtype, device=sample.device)
-        decay = torch.full_like(scale, math.exp(-1.0))
-        if injection_path is not None:
-            from safetensors.torch import load_file
+        from safetensors.torch import load_file
 
-            weights = load_file(injection_path)
-            if set(weights) != {"projection.weight", "log_a", "dt_bias"}:
-                raise ValueError("Unexpected Flash injection parameter names")
-            projection, log_a, dt_bias = (weights[k] for k in ("projection.weight", "log_a", "dt_bias"))
-            if projection.shape != (width, width) or log_a.shape != (width,) or dt_bias.shape != (width,):
-                raise ValueError("Flash injection parameter dimensions differ from the decoder")
-            if not all(torch.isfinite(value).all() for value in weights.values()):
-                raise ValueError("The saved Flash injection contains nonfinite weights")
-            scale = F.softplus(dt_bias.float()).to(sample)
-            decay = torch.exp(-F.softplus(dt_bias.float()) * log_a.float().exp()).to(sample)
-            self.injection_projection.copy_(projection)
-            print(f"FLASH_LEARNED_INJECTION_LOADED {injection_path}", flush=True)
-        self.register_buffer("injection_scale", scale, persistent=False)
-        self.register_buffer("injection_decay", decay, persistent=False)
+        injection_path = vllm_config.model_config.hf_config.ace_loop_injection_path
+        self.ortho_eps = ortho_epsilon(Path(injection_path).parent)
+        weights = load_file(injection_path)
+        if set(weights) != {"projection.weight", "log_a", "dt_bias"}:
+            raise ValueError("Unexpected Flash injection parameter names")
+        projection, log_a, dt_bias = (weights[k] for k in ("projection.weight", "log_a", "dt_bias"))
+        if projection.shape != (width, width) or log_a.shape != (width,) or dt_bias.shape != (width,):
+            raise ValueError("Flash injection parameter dimensions differ from the decoder")
+        if not all(torch.isfinite(value).all() for value in weights.values()):
+            raise ValueError("The saved Flash injection contains nonfinite weights")
+        scale = F.softplus(dt_bias.float())
+        self.register_buffer("injection_projection", projection.to(sample), persistent=False)
+        self.register_buffer("injection_scale", scale.to(sample), persistent=False)
+        self.register_buffer("injection_decay", torch.exp(-scale * log_a.float().exp()).to(sample), persistent=False)
+        print(f"FLASH_LEARNED_INJECTION_LOADED {injection_path}", flush=True)
 
     def load_weights(self, weights):
         """Load the physical weights once and remap the coda into logical indices."""
@@ -113,3 +106,11 @@ class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
                 yield name, value
 
         return super().load_weights(remap())
+
+
+class AceLoopedQwen35ForConditionalGeneration(LoopedDecoder, Qwen3_5ForConditionalGeneration):
+    """Reuse native Qwen3.5 kernels with shared weights and distinct depth states."""
+
+    def __init__(self, *, vllm_config, prefix="model"):
+        super().__init__(vllm_config=vllm_config, prefix=prefix)
+        self.read_loop(vllm_config)

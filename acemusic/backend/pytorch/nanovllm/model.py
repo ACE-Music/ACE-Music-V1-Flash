@@ -20,17 +20,17 @@ seeded table is built here so both runtimes start from the same state.
 """
 
 import json
-import math
 import re
 from pathlib import Path
 
-from ....lm.loop_config import loop_depth, ortho_epsilon
+from ....lm.loop_config import loop_depth
 from ..loop_boundary import inject
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
+from ..loop_injection import LoopInjection
 from .attention import decode_attention, decode_mode, extend_attention, masked_decode_attention, prefill_context
 from .gdn import NativeGatedDeltaNet
 from .layers import (
@@ -52,44 +52,6 @@ PACKED_SUFFIXES = ("weight_packed", "weight_scale", "weight_zero_point", "weight
 def logical_layout(depth):
     """Physical layer behind each logical visit: ``0..7, 8..15 x depth, 16..23``."""
     return (*range(8), *(tuple(range(8, 16)) * depth), *range(16, 24))
-
-
-class LoopInjection(nn.Module):
-    """The learned boundary of the loop: projection, step width, decay and the start table."""
-
-    def __init__(self, directory, width, context, dtype):
-        super().__init__()
-        directory = Path(directory)
-        self.ortho_eps = ortho_epsilon(directory)
-        weights = directory / "weights.safetensors"
-        if not weights.is_file():
-            raise FileNotFoundError(f"the loop's injection weights are missing: {weights}")
-        from safetensors.torch import load_file
-
-        saved = load_file(str(weights))
-        if set(saved) != {"projection.weight", "log_a", "dt_bias"}:
-            raise ValueError(f"unexpected Flash injection names in {weights}: {sorted(saved)}")
-        projection, log_a, dt_bias = (saved[name] for name in ("projection.weight", "log_a", "dt_bias"))
-        if projection.shape != (width, width) or log_a.shape != (width,) or dt_bias.shape != (width,):
-            raise ValueError("the Flash injection dimensions differ from the decoder")
-        if not all(torch.isfinite(value).all() for value in saved.values()):
-            raise ValueError("the saved Flash injection contains nonfinite weights")
-        step = F.softplus(dt_bias.float())
-        self.register_buffer("projection", projection.to(dtype).contiguous(), persistent=False)
-        self.register_buffer("scale", step.to(dtype), persistent=False)
-        self.register_buffer("decay", torch.exp(-step * log_a.float().exp()).to(dtype), persistent=False)
-
-        table = directory / "initial_state.safetensors"
-        if table.is_file():
-            from safetensors.torch import load_file as load_state
-
-            initial = load_state(str(table))["initial_state"]
-        else:
-            generator = torch.Generator(device="cpu").manual_seed(42)
-            initial = torch.randn(context, width, generator=generator) / math.sqrt(width)
-        if initial.shape != (context, width):
-            raise ValueError(f"the initial loop state must be ({context}, {width}), not {tuple(initial.shape)}")
-        self.register_buffer("initial_state", initial.to(dtype).contiguous(), persistent=False)
 
 
 class FullAttention(nn.Module):
@@ -406,4 +368,4 @@ def _rename(name):
     return name
 
 
-__all__ = ["LoopedQwen35", "load_looped", "logical_layout", "LoopInjection"]
+__all__ = ["LoopedQwen35", "load_looped", "logical_layout"]

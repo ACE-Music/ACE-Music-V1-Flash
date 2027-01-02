@@ -536,7 +536,6 @@ WORDS["vi"] = {
     "project.captions": "Phụ đề tự động",
     "project.captions.speech": "Nhận dạng giọng nói",
     "project.captions.lyrics": "Nhận dạng lời bài hát",
-    "project.captions.start": "Bắt đầu",
     "project.captions.clear": "Thay phụ đề hiện có",
     "project.captions.import": "Nhập tệp phụ đề…",
     "project.captions.unreadable": "Không tìm thấy phụ đề nào trong {name}",

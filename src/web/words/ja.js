@@ -536,7 +536,6 @@ WORDS["ja"] = {
     "project.captions": "自動字幕",
     "project.captions.speech": "音声を認識",
     "project.captions.lyrics": "歌詞を認識",
-    "project.captions.start": "認識を開始",
     "project.captions.clear": "既存の字幕を消去",
     "project.captions.import": "字幕ファイルを読み込む…",
     "project.captions.unreadable": "{name} に字幕が見つかりません",

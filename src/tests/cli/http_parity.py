@@ -369,16 +369,6 @@ class HttpParity(ServicePair):
         events = [self.request(index, f"/api/sessions/{keys[index]}/events") for index in range(2)]
         self.same(events[0], events[1])
 
-    def test_warmup_metrics_preserve_original_fields_and_events(self):
-        paths = [self.root / str(index) / "audio/versions/warmup-metrics.json" for index in range(2)]
-        self.wait(lambda: all(path.exists() for path in paths))
-        metrics = [json.loads(path.read_text()) for path in paths]
-        for data in metrics:
-            self.assertGreaterEqual(data.pop("seconds"), 0)
-            for event in data["stages"]:
-                event.pop("id")
-        self.same(metrics[0], metrics[1])
-
     def test_model_reload_and_fallback_both_fail(self):
         for index in range(2):
             for bits in (4, 8):
@@ -831,14 +821,7 @@ class HttpParity(ServicePair):
         self.same(results[0], results[1])
         self.assertEqual(results[0], (400, {"error": "request too large"}))
 
-    def test_metrics_and_missing_song_error_contract(self):
-        keys = self.create()
-        for body in (
-            {"kind": "audio_playable", "seconds": 0.1},
-            {"kind": "unknown", "seconds": 0.1},
-        ):
-            results = [self.request(i, f"/api/sessions/{keys[i]}/metrics", body) for i in range(2)]
-            self.same(results[0], results[1])
+    def test_missing_song_error_contract(self):
         self.paired("/api/sessions/" + "f" * 32)
         self.paired("/api/sessions/" + "f" * 32 + "/pause", {})
 

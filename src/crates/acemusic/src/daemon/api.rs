@@ -18,7 +18,6 @@ use axum::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    fs,
     path::PathBuf,
     sync::{Arc, Weak, atomic::Ordering},
     time::Duration,
@@ -907,40 +906,6 @@ fn session_route(
                 page["progress"] = json!(store.progress(id));
             }
             page
-        }
-        ("POST", "metrics") => {
-            let kind = data["kind"].as_str().unwrap_or("");
-            let seconds = match &data["seconds"] {
-                Value::String(value) => value.trim().parse::<f64>().ok(),
-                Value::Bool(value) => Some(u8::from(*value) as f64),
-                value => value.as_f64(),
-            }
-            .context("invalid browser timing")?;
-            if !matches!(
-                kind,
-                "abc_playable"
-                    | "abc_first_render"
-                    | "abc_play_requested"
-                    | "abc_buffer"
-                    | "audio_playable"
-                    | "audio_first_render"
-                    | "audio_play_requested"
-                    | "audio_buffer"
-            ) || !seconds.is_finite()
-                || seconds < 0.0
-            {
-                bail!("invalid browser timing");
-            }
-            use std::io::Write;
-            writeln!(
-                fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(directory.join("client_metrics.jsonl"))?,
-                "{}",
-                json!({"kind": kind, "seconds": seconds})
-            )?;
-            json!({"recorded":true})
         }
         ("POST", "cover") => {
             let extension = match header("Content-Type") {

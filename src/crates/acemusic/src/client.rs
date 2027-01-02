@@ -12,7 +12,10 @@ mod service_control;
 mod songs;
 mod stems;
 mod video;
-use acemusic::files;
+use acemusic::{
+    files,
+    text::{is_combining_or_format, search_fold, short as truncate},
+};
 use anyhow::{Context, Result, bail};
 use clap::ArgMatches;
 use serde_json::{Value, json};
@@ -24,7 +27,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use unicode_casefold::UnicodeCaseFold;
 pub(crate) use video::THEMES;
 
 const EXAMPLES: &str = include_str!("../../../../acemusic/data/examples.json");
@@ -51,72 +53,14 @@ fn id(value: &Value) -> Result<&str> {
         .as_str()
         .context("Service response has no song ID")
 }
-fn is_combining_or_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{0300}'..='\u{036F}'
-            | '\u{0610}'..='\u{061A}'
-            | '\u{061C}'
-            | '\u{064B}'..='\u{065F}'
-            | '\u{0670}'
-            | '\u{06D6}'..='\u{06ED}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
-}
 fn cell_width(value: &str) -> usize {
     value
         .chars()
         .filter(|c| !is_combining_or_format(*c))
         .count()
 }
-fn search_fold(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.case_fold() {
-        match c {
-            '\u{064B}'..='\u{065F}'
-            | '\u{0670}'
-            | '\u{06D6}'..='\u{06ED}'
-            | '\u{0640}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}' => {}
-            'أ' | 'إ' | 'آ' | 'ٱ' => out.push('ا'),
-            '٠'..='٩' => {
-                out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c))
-            }
-            '۰'..='۹' => {
-                out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c))
-            }
-            _ => out.push(c),
-        }
-    }
-    out
-}
 fn short(value: &str) -> String {
     value.chars().take(8).collect()
-}
-fn truncate(value: &str, n: usize) -> String {
-    let mut out = String::new();
-    let mut base_count = 0usize;
-    for c in value.chars() {
-        if is_combining_or_format(c) {
-            if base_count > 0 {
-                out.push(c);
-            }
-        } else {
-            if base_count >= n {
-                break;
-            }
-            base_count += 1;
-            out.push(c);
-        }
-    }
-    out
 }
 fn duration(seconds: &Value) -> String {
     let value = seconds.as_f64().unwrap_or(0.0).round_ties_even() as u64;

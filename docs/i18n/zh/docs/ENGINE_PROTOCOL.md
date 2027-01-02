@@ -55,7 +55,7 @@ flowchart LR
 | `hardware` | 保留操作系统提供的设备和 GPU 显存信息，供启动信息树使用；绝不将主机 RAM 报告为 GPU 专用显存 |
 | `model_warmup` | 按 `component`（`lm`、`dit`、`decoder`）保留请求累计耗时（秒）和状态；仅内部启动请求启用计时，工作进程事件不进入歌曲事件流 |
 | `model_load` | 不关联任务的服务级事件：记录日志，并保留各加载器的 `name`、`path`、`backend`、`status`、实测 `seconds` 和可选的 `error`，供 `/api/startup` 使用；工作进程的加载事件不进入歌曲事件流 |
-| `capabilities` / `warmup_metrics` | 更新模型信息、就绪状态和预热耗时；`readiness: failed` 时，`cause` 是日志中说明原因的那一行 |
+| `capabilities` | 更新模型信息、就绪状态和预热耗时；`readiness: failed` 时，`cause` 是日志中说明原因的那一行 |
 
 组内某个成员可以先暂停；整个组会一直占用运行槽位，直到所有成员都结束。收到停止请求的成员会在组结束时变为 `stopped`。从切点重新生成时，会保留切点对齐关系、乐谱前缀和首段音频标志。
 
@@ -63,7 +63,7 @@ flowchart LR
 
 ## 文件写入归属与重启
 
-- 服务写入 `session.json`、`song.json`、`events.jsonl`、`library.json`、`prompts.json`、设置和浏览器计时数据。JSON 文件先写入临时文件，再重命名。追加事件和保存状态是两次独立的写入操作，不属于同一个事务。
+- 服务写入 `session.json`、`song.json`、`events.jsonl`、`library.json`、`prompts.json` 和设置。JSON 文件先写入临时文件，再重命名。追加事件和保存状态是两次独立的写入操作，不属于同一个事务。
 - 执行器写入 `compute-ATTEMPT.npz`、`audio.f32` 和媒体文件。NPZ 保存选项、token 游标、潜在表示、待处理音频、首包潜在表示、已提交长度、从切点重新生成的数据和首段音频标志；其中不保存对外任务状态，该状态会随每次检查点报告返回。
 - 旧版生成的歌曲在首次导入时仅新增 `session.json`；原有 JSON、事件和计算文件保持不变，`state.npz` 由 `Session.restore` 恢复。
 - 重启会清空内存中的队列，并恢复每首歌曲最后保存的状态。保存时仍在运行的歌曲，在读取详情时会显示为已暂停；历史记录在加载该歌曲前仍保留其已保存的状态。如果 PCM 文件长度不匹配，服务会报告问题并保留文件原样。

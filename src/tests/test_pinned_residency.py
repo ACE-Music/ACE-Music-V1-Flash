@@ -629,38 +629,7 @@ class DitResidencyHookTests(unittest.TestCase):
             dit.encoders[name] = (emb, tower)
             if park_encoders:
                 dit._residents[name] = Resident(tower, dev, pin=False, slab=False)
-        dit._on_before_encode = None
-        dit._on_after_encode = None
         return dit
-
-    def test_conditions_uses_residency_callbacks_instead_of_model_to_cpu(self):
-        dit = self._make_dit_stub()
-        events = []
-        dit._on_before_encode = lambda: (events.append("before"), True)[1]
-        dit._on_after_encode = lambda token: events.append(("after", token))
-
-        with torch.inference_mode():
-            dit._conditions({"caption": "jazz", "lyrics": "la la", "duration_seconds": 30})
-        dit.model.to.assert_not_called()
-        self.assertEqual(events, ["before", ("after", True)])
-
-        # Cache hit does not invoke either hook.
-        events.clear()
-        with torch.inference_mode():
-            dit._conditions({"caption": "jazz", "lyrics": "la la", "duration_seconds": 30})
-        self.assertEqual(events, [])
-
-        # Shared device skips hooks even on cache miss.
-        dit.shared = True
-        with torch.inference_mode():
-            dit._conditions({"caption": "blues", "lyrics": "oh", "duration_seconds": 30})
-        self.assertEqual(events, [])
-
-        # Unpaired hooks raise ValueError.
-        dit.shared = False
-        dit._on_after_encode = None
-        with self.assertRaises(ValueError):
-            dit._conditions({"caption": "folk", "lyrics": "hey", "duration_seconds": 30})
 
     def test_cold_cache_uses_model_resident_without_orphaned_slabs_and_parks_on_encoder_error(self):
         device = "cuda:0" if torch.cuda.is_available() else "cpu"

@@ -159,16 +159,6 @@ def plan_text(args, tokenizer, model, allowed, chat, given, cancelled, *, every=
     raise ValueError(f"The language model did not write a usable plan ({key})")
 
 
-def conditioning(args):
-    """Pass through user-supplied musical constraints, leaving unknown ones unset."""
-    metadata = dict(caption=args.caption, duration=args.seconds, language=args.language)
-    for name in ("bpm", "keyscale", "timesignature"):
-        value = getattr(args, name)
-        if value is not None:
-            metadata[name] = value
-    return metadata
-
-
 class AudioOnly:
     """Match the vLLM allowlist in a single conditional forward pass."""
 

@@ -331,31 +331,6 @@ class Executor:
             self.executions = {}
             self.warmup_finished = perf_counter()
             self.publish(dict(version=PROTOCOL, kind="capabilities", data=self.capabilities()))
-            if warm is not None:
-                self.publish(
-                    dict(
-                        version=PROTOCOL,
-                        kind="warmup_metrics",
-                        data={
-                            "readiness": self.info["readiness"],
-                            "seconds": self.warmup_finished - self.warmup_started,
-                            "seed": warm.options["seed"],
-                            "fixed_window": self.args.fixed_window,
-                            "stages": [
-                                event
-                                for event in warm.events
-                                if event["event"]
-                                in (
-                                    "dit_condition",
-                                    "dit",
-                                    "decoder",
-                                    "first_pcm",
-                                    "error",
-                                )
-                            ],
-                        },
-                    )
-                )
 
     def capabilities(self):
         """Read current worker metadata without owning HTTP or service task state."""

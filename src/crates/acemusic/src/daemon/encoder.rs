@@ -2,11 +2,11 @@
 //!
 //! Its files are new to the models folder, so the service that holds the folder goes on
 //! running, and the engine looks for them again with every upload it encodes.
-use super::App;
+use super::{App, pictures::models_root};
 use acemusic::{addons::Addons, fetch::Progress};
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use serde_json::{Value, json};
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 const PARTS: Addons = Addons {
     step10: false,
@@ -52,14 +52,6 @@ impl Tally {
     fn bytes(&self) -> u64 {
         self.before + self.here
     }
-}
-
-fn models_root(app: &App) -> Result<PathBuf> {
-    Ok(PathBuf::from(
-        app.settings.lock().unwrap()["models"]
-            .as_str()
-            .context("Missing models directory")?,
-    ))
 }
 
 /// `GET /api/encoder`: what is still to download, and the download that runs.

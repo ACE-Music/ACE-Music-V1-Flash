@@ -225,7 +225,7 @@ export class Editor {
     this.onOpen();
     if (this.project && !await this.close(true)) { history.replaceState(null, "", `#project=${this.id}`); return false; }
     const turn = this.turn = {};
-    this.root.hidden = false; document.documentElement.classList.add("project-open");
+    this.root.hidden = false;
     this.say(t("project.opening"), true);
     try {
       id = await id;
@@ -298,7 +298,7 @@ export class Editor {
     this.project = this.keeper = this.playback = this.screen = this.files = this.lanes = null;
     this.moved();
     if (again) return;
-    this.root.hidden = true; document.documentElement.classList.remove("project-open");
+    this.root.hidden = true;
     history.replaceState(null, "", location.pathname + location.search);
     this.onClose();
   }

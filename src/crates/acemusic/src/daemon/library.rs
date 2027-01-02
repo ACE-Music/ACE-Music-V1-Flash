@@ -4,27 +4,13 @@ use super::{
     App, new_id,
     store::{Job, now, write_json},
 };
-use acemusic::music::{self, Skill};
+use acemusic::{
+    music::{self, Skill},
+    text::{search_fold, short},
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::Path};
-use unicode_casefold::UnicodeCaseFold;
-
-fn is_combining_or_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{0300}'..='\u{036F}'
-            | '\u{0610}'..='\u{061A}'
-            | '\u{061C}'
-            | '\u{064B}'..='\u{065F}'
-            | '\u{0670}'
-            | '\u{06D6}'..='\u{06ED}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
-}
 
 fn is_trim_mark(c: char) -> bool {
     c.is_whitespace()
@@ -38,51 +24,6 @@ fn is_trim_mark(c: char) -> bool {
                 | '\u{2066}'..='\u{2069}'
                 | '\u{FEFF}'
         )
-}
-
-fn short(text: &str, length: usize) -> String {
-    let mut out = String::new();
-    let mut base_count = 0usize;
-    for c in text.chars() {
-        if is_combining_or_format(c) {
-            if base_count > 0 {
-                out.push(c);
-            }
-        } else {
-            if base_count >= length {
-                break;
-            }
-            base_count += 1;
-            out.push(c);
-        }
-    }
-    out
-}
-
-pub(crate) fn search_fold(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.case_fold() {
-        match c {
-            '\u{064B}'..='\u{065F}'
-            | '\u{0670}'
-            | '\u{06D6}'..='\u{06ED}'
-            | '\u{0640}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}' => {}
-            'أ' | 'إ' | 'آ' | 'ٱ' => out.push('ا'),
-            '٠'..='٩' => {
-                out.push(char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c))
-            }
-            '۰'..='۹' => {
-                out.push(char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c))
-            }
-            _ => out.push(c),
-        }
-    }
-    out
 }
 
 fn string(value: &Value) -> &str {
@@ -949,26 +890,5 @@ mod unicode_tests {
             &json!({}),
         );
         assert_eq!(s["title"], "أَشْرَقَ النُّورُ فِي المَدِينَة");
-    }
-
-    #[test]
-    fn arabic_harakat_do_not_reduce_base_letter_title_budget() {
-        let vowelled = "أَشْرَقَ النُّورُ فِي المَدِينَةِ القَدِيمَةِ عِنْدَ الفَجْرِ البَاكِرِ";
-        let truncated = short(vowelled, 15);
-        let base_count = truncated
-            .chars()
-            .filter(|c| !is_combining_or_format(*c))
-            .count();
-        assert_eq!(base_count, 15);
-        assert!(truncated.starts_with("أَشْرَقَ النُّورُ"));
-    }
-
-    #[test]
-    fn search_fold_matches_unvowelled_arabic_and_eastern_numerals() {
-        assert_eq!(
-            search_fold("أَشْرَقَ النُّورُ — مَقْطَع ١٢"),
-            search_fold("اشرق النور — مقطع 12")
-        );
-        assert_eq!(search_fold("Straße"), search_fold("STRASSE"));
     }
 }

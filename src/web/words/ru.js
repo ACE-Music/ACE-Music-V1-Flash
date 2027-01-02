@@ -536,7 +536,6 @@ WORDS["ru"] = {
     "project.captions": "Автосубтитры",
     "project.captions.speech": "Распознать речь",
     "project.captions.lyrics": "Распознать текст песни",
-    "project.captions.start": "Начать",
     "project.captions.clear": "Заменить имеющиеся субтитры",
     "project.captions.import": "Импортировать файл субтитров…",
     "project.captions.unreadable": "В {name} субтитры не найдены",

@@ -259,15 +259,6 @@ class Step15CodesTest(unittest.TestCase):
                 self.assertEqual(vae_path(root), root / "vae")
                 self.assertEqual(vae_path(root, "scragvae"), folder)
 
-    def test_music_metadata_is_optional_and_preserved(self):
-        args = SimpleNamespace(
-            caption="Piano", seconds=12, language="unknown", bpm=None, keyscale=None, timesignature=None
-        )
-        metadata = {"caption": "Piano", "duration": 12, "language": "unknown"}
-        self.assertEqual(step15.conditioning(args), metadata)
-        args.bpm, args.keyscale, args.timesignature = 120, "C major", 4
-        self.assertEqual(step15.conditioning(args), dict(metadata, bpm=120, keyscale="C major", timesignature=4))
-
     def test_peak_normalization_does_not_mask_silence_or_dc(self):
         tone = np.sin(np.arange(step15.SAMPLE_RATE) * 0.1)
         stereo = np.column_stack((tone, -tone))

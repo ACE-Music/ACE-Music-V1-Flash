@@ -141,8 +141,7 @@ try:
     key = song["id"]
     with urllib.request.urlopen(host + f"/api/sessions/{key}/pcm?start=0&end=48000&mix=track") as response:
         assert len(response.read()) == 48000 * 8
-    assert http(f"/api/sessions/{key}/metrics", {"kind": "audio_playable", "seconds": 0.1})["recorded"]
-    done("Web PCM playback range and browser metrics")
+    done("Web PCM playback range")
     http(
         "/api/settings",
         {"models": str(repo / "models"), "audio": str(root / "settings-restarted")},

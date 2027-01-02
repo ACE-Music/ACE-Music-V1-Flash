@@ -1,16 +1,11 @@
 """The looped language model on the fused ROCm Qwen3.5 backbone."""
 
 from contextlib import contextmanager
-import math
-import re
-from pathlib import Path
 
-from ...lm.loop_config import ortho_epsilon
 from .loop_boundary import inject
 
-import torch
 import torch.nn.functional as F
-from .lm_loop import CORE, logical_layers
+from .lm_loop import CORE, LoopedDecoder, logical_layers
 
 
 @contextmanager
@@ -140,79 +135,16 @@ if amd_qwen35 is not None:
                 share_processed_weights(self)
             return loop_forward(self, *args, **kwargs)
 
-    class AceAmdFlashLoop2(amd_qwen35.Qwen3_5ForConditionalGeneration):
-        """ROCm Qwen3.5 wrapper with the original adapter's sharing, buffers and remap.
-
-        The sharing, injection loading and weight remap are copied from
-        ``AceLoopedQwen35ForConditionalGeneration.__init__`` / ``load_weights``,
-        which subclasses the generic wrapper and so cannot be reused here.
-        """
+    class AceAmdFlashLoop2(LoopedDecoder, amd_qwen35.Qwen3_5ForConditionalGeneration):
+        """The same loop on the ROCm Qwen3.5 wrapper."""
 
         def __init__(self, *, vllm_config, prefix="model"):
             with backbone_class(amd_qwen35, AmdFlashLoopBackbone):
                 super().__init__(vllm_config=vllm_config, prefix=prefix)
             decoder = self.language_model.model
             assert isinstance(decoder, AmdFlashLoopBackbone)
-            self.depth = (decoder.config.num_hidden_layers - 16) // len(CORE)
-            self.layout = logical_layers(self.depth)
-            self.first_occurrence = {layer: self.layout.index(layer) for layer in range(24)}
-            if len(decoder.layers) != len(self.layout) or vllm_config.parallel_config.world_size != 1:
-                raise ValueError("This adapter expects every logical layer on one GPU")
+            self.read_loop(vllm_config)
             for index, physical in enumerate(self.layout):
-                canonical = self.first_occurrence[physical]
-                if index == canonical:
-                    continue
-                source = dict(decoder.layers[canonical].named_parameters())
-                target = decoder.layers[index]
-                for name, value in source.items():
-                    module_name, _, parameter_name = name.rpartition(".")
-                    target.get_submodule(module_name).register_parameter(parameter_name, value)
-                skip_shared_weight_processing(target)
-            sample = next(decoder.parameters())
-            width = decoder.config.hidden_size
-            generator = torch.Generator(device=sample.device).manual_seed(42)
-            state = torch.randn(
-                vllm_config.model_config.max_model_len,
-                width,
-                dtype=sample.dtype,
-                device=sample.device,
-                generator=generator,
-            ) / math.sqrt(width)
-            self.register_buffer("initial_state", state, persistent=False)
-            injection_path = getattr(vllm_config.model_config.hf_config, "ace_loop_injection_path", None)
-            if injection_path is None:
-                raise ValueError("The Flash learned injection path is required")
-            from safetensors.torch import load_file
-
-            self.ortho_eps = ortho_epsilon(Path(injection_path).parent)
-            weights = load_file(injection_path)
-            if set(weights) != {"projection.weight", "log_a", "dt_bias"}:
-                raise ValueError("Unexpected Flash injection parameter names")
-            projection, log_a, dt_bias = (weights[k] for k in ("projection.weight", "log_a", "dt_bias"))
-            if projection.shape != (width, width) or log_a.shape != (width,) or dt_bias.shape != (width,):
-                raise ValueError("Flash injection parameter dimensions differ from the decoder")
-            self.register_buffer("injection_projection", projection.to(sample), persistent=False)
-            self.register_buffer("injection_scale", F.softplus(dt_bias.float()).to(sample), persistent=False)
-            self.register_buffer(
-                "injection_decay",
-                torch.exp(-F.softplus(dt_bias.float()) * log_a.float().exp()).to(sample),
-                persistent=False,
-            )
-            print(f"FLASH_LEARNED_INJECTION_LOADED {injection_path}", flush=True)
+                if index != self.first_occurrence[physical]:
+                    skip_shared_weight_processing(decoder.layers[index])
             attach_loop(decoder, self)
-
-        def load_weights(self, weights):
-            """Load the physical weights once and remap the coda into logical indices."""
-            pattern = re.compile(r"^(model\.language_model\.layers\.)(\d+)(\..+)$")
-
-            from ...lora import flash_weights
-
-            def remap():
-                for name, value in flash_weights(weights):
-                    match = pattern.match(name)
-                    if match is not None:
-                        head, index, tail = match.groups()
-                        name = f"{head}{self.first_occurrence[int(index)]}{tail}"
-                    yield name, value
-
-            return super().load_weights(remap())

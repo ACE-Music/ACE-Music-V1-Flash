@@ -536,7 +536,6 @@ WORDS["pt-BR"] = {
     "project.captions": "Legendas automáticas",
     "project.captions.speech": "Reconhecer fala",
     "project.captions.lyrics": "Reconhecer letra",
-    "project.captions.start": "Iniciar",
     "project.captions.clear": "Substituir as legendas atuais",
     "project.captions.import": "Importar ficheiro de legendas…",
     "project.captions.unreadable": "Nenhuma legenda encontrada em {name}",

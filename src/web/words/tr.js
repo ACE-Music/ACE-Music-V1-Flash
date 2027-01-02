@@ -536,7 +536,6 @@ WORDS["tr"] = {
     "project.captions": "Otomatik altyazı",
     "project.captions.speech": "Konuşmayı tanı",
     "project.captions.lyrics": "Şarkı sözlerini tanı",
-    "project.captions.start": "Başlat",
     "project.captions.clear": "Mevcut altyazıların yerine koy",
     "project.captions.import": "Altyazı dosyası aktar…",
     "project.captions.unreadable": "{name} içinde altyazı bulunamadı",

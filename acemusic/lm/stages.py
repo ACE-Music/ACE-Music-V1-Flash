@@ -431,6 +431,26 @@ class LMStages:
         """
         raise NotImplementedError
 
+    def take(self, state: dict, token: int, emit):
+        """Add one sampled token to the stage and report it: what ends the stage here, or None.
+
+        For a runtime that samples token by token and knows its ``stops`` and ``cot_stops``.
+        """
+        stage = state["stage"]
+        state["ids"].append(token)
+        if stage == "music":
+            codes = contract.raw_music_tokens_from_ids(
+                [token], music_token_id_offset=self.first, music_token_id_max=self.last
+            )
+            state["music_tokens"].extend(codes)
+            emit("delta", stage=stage, ids=[token], music_tokens=codes)
+            return token if token in self.stops else None
+        text = self.decode(state["ids"])
+        emit("delta", stage=stage, ids=[token], text=text)
+        if stage == "abc" and "</abc>" in text:
+            return "</abc>"
+        return token if token in self.cot_stops else None
+
     def close(self):
         """Release what the runtime holds outside this process's memory."""
 

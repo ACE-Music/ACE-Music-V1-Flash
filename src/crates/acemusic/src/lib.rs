@@ -21,4 +21,5 @@ pub mod pictures;
 pub mod plan;
 pub mod runtime;
 pub mod settings;
+pub mod text;
 pub mod update;
