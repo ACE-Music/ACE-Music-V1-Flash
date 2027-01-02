@@ -59,6 +59,10 @@ struct Job {
     done: Option<f64>,
     begun: Option<Instant>,
     error: Option<String>,
+    /// Where it failed because the graphics card was full.
+    no_room: Option<pictures::NoRoom>,
+    /// Whether the music models may be closed for it.
+    close_music: bool,
     cancelled: bool,
 }
 
@@ -83,8 +87,12 @@ pub(super) fn jobs(project: &str) -> Value {
         .iter()
         .filter(|job| job.project == project && !job.cancelled)
         .map(|job| {
-            json!({"clip": job.clip, "group": job.group, "kind": job.kind, "name": job.name, "by": job.by, "state": job.state,
-                "done": job.done, "seconds": job.begun.map(|at| at.elapsed().as_secs()), "error": job.error})
+            let mut told = json!({"clip": job.clip, "group": job.group, "kind": job.kind, "name": job.name, "by": job.by, "state": job.state,
+                "done": job.done, "seconds": job.begun.map(|at| at.elapsed().as_secs()), "error": job.error});
+            if job.no_room.as_ref().is_some_and(|room| room.close_music) {
+                told["can_close_music"] = json!(true);
+            }
+            told
         })
         .collect()
 }
@@ -148,7 +156,10 @@ fn sounds(app: &App, kind: &str) -> Result<Vec<Value>> {
 
 /// Why no song can be made now, or nothing.
 fn no_music(app: &App) -> Option<String> {
-    if let Err(error) = app.require_ready() {
+    // Models that are not loaded are brought by the song.
+    if !app.cold()
+        && let Err(error) = app.require_ready()
+    {
         return Some(error.to_string());
     }
     let info = app.info.lock().unwrap();
@@ -502,7 +513,10 @@ fn check(app: &App, folder: &Path, project: &str, data: &Value) -> Result<Order>
             ensure!(
                 WORDS.contains(&name.as_str())
                     || PLACES.contains(&name.as_str())
-                    || matches!(name.as_str(), "by" | "note" | "doing" | "items" | "paid"),
+                    || matches!(
+                        name.as_str(),
+                        "by" | "note" | "doing" | "items" | "paid" | "close_music"
+                    ),
                 "'{name}' is not known here: use {}, {}",
                 WORDS.join(", "),
                 PLACES.join(", ")
@@ -621,6 +635,8 @@ fn check(app: &App, folder: &Path, project: &str, data: &Value) -> Result<Order>
                 done: None,
                 begun: None,
                 error: None,
+                no_room: None,
+                close_music: data["close_music"] == true,
                 cancelled: false,
             },
             plan.request,
@@ -656,6 +672,14 @@ fn order(app: &Arc<App>, folder: &Path, project: &str, data: &Value) -> Result<V
             change["doing"] = data["doing"].clone();
         }
         projects::edits(folder, project, &change, &|source| Ok(source.clone()))?;
+    }
+    if data["close_music"] == true {
+        // Who agreed to it for these clips is not asked again for those that wait.
+        let mut jobs = JOBS.lock().unwrap();
+        let waiting = |job: &&mut Job| job.project == project && job.state == "waiting";
+        jobs.iter_mut()
+            .filter(waiting)
+            .for_each(|job| job.close_music = true);
     }
     for (job, request) in work {
         let id = job.id.clone();
@@ -730,6 +754,7 @@ fn work(app: &Arc<App>, folder: &Path, id: &str, request: &Value) {
                 eprintln!("Making a clip: {error:#}");
                 jobs[at].state = "failed";
                 jobs[at].error = Some(format!("{error:#}"));
+                jobs[at].no_room = error.downcast_ref::<pictures::NoRoom>().cloned();
             }
             _ => {
                 jobs.remove(at);
@@ -806,9 +831,13 @@ fn frame(
                     .unwrap()
                     .iter()
                     .find(|job| job.project == project && job.clip == clip && !job.cancelled)
-                    .map(|job| job.state);
+                    .map(|job| (job.state, job.no_room.clone()));
+                // It fails of the same, so that both are made again together.
+                if let Some((_, Some(room))) = state {
+                    bail!(room);
+                }
                 ensure!(
-                    state.is_some_and(|state| state != "failed"),
+                    state.is_some_and(|(state, _)| state != "failed"),
                     "What it begins with could not be made"
                 );
                 std::thread::sleep(Duration::from_millis(300));
@@ -958,6 +987,14 @@ fn song(app: &Arc<App>, id: &str, request: &Value) -> Result<Option<Value>> {
     if !request["seconds"].is_null() {
         input["duration"] = request["seconds"].clone();
     }
+    // The models were closed for a clip, or not loaded yet.
+    while app.cold() || app.warming() {
+        if stopped(id) || app.closing.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        app.wake()?;
+        std::thread::sleep(Duration::from_millis(400));
+    }
     let song = app.create(input)?;
     let song = song["id"].as_str().context("No song was made")?.to_owned();
     loop {
@@ -1025,6 +1062,7 @@ fn shot(
         image: frames[0].clone(),
         last: frames[1].clone(),
         seed: request["seed"].as_u64().unwrap_or(0) as u32,
+        close_music: with(id, |job| job.close_music).unwrap_or(false),
     };
     // What this computer draws tells its progress to the pictures, not to `going`.
     let over = std::sync::atomic::AtomicBool::new(false);

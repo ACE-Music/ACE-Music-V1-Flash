@@ -1237,6 +1237,8 @@ exec "$here/server.py" "$@"
             "    print(f'  |==>  | {step}/{steps} - 3.2it/s', end='\\r', flush=True)\n"
             "    while (root / 'hold').exists() and step == 2: time.sleep(0.02)\n"
             "if 'unlucky' in prompt: sys.exit('[E] out of memory --- main.cpp:1')\n"
+            "if 'crowded' in prompt and not (root / 'audio/music-closed').exists():\n"
+            "    sys.exit('[E] generate failed: device memory precheck on Vulkan0: need 5290 MB device / 2300 MB budget')\n"
             "empty = 'overflow' in prompt and '--linear-scale' not in sys.argv\n"
             "pathlib.Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(\n"
             "    b'\\xff\\xd8' + bytes(9000) if empty else b'jpeg of ' + prompt.encode())\n"
@@ -1371,6 +1373,60 @@ exec "$here/server.py" "$@"
         self.call(f"{base}/{clip['name']}/delete", {})
         self.assertEqual(len(self.call(base)["pictures"]), 1)
         self.assertFalse(list((self.root / "audio/versions" / key / "pictures").glob("*.webm")))
+
+    @unittest.skipIf(sys.platform == "win32", "the stand-in engine is a script")
+    def test_the_music_models_are_closed_for_a_clip_only_when_somebody_agreed(self):
+        self.with_picture_engine("flux2-klein", "fastwan-5b")
+        ready = lambda: self.call("/api/info")["readiness"]
+        song = dict(caption="民谣", lyrics="", duration=0.1)
+        key = self.call("/api/sessions", song)["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        base, closed = f"/api/sessions/{key}/pictures", self.root / "audio/music-closed"
+        clip = {"kind": "video", "count": 1, "scene": "A crowded pier"}
+        self.call(base, clip)
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        state = self.call(base)
+        self.assertRegex(state["error"], "There is not enough graphics memory for .+ beside the music model$")
+        self.assertEqual((state["can_close_music"], ready(), closed.exists()), (True, "ready", False))
+        # A picture that fails is no reason to close them.
+        self.call(base, dict(count=1, scene="A crowded pier"))
+        self.wait(lambda: "precheck" in self.call(base).get("error", ""))
+        self.assertNotIn("can_close_music", self.call(base))
+
+        self.call(base, {**clip, "close_music": True})
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        self.assertEqual((self.call(base).get("error"), len(self.call(base)["pictures"]), ready()), (None, 1, "cold"))
+        # With nothing left to close, a clip that still has no room says what else can be done.
+        closed.unlink()
+        self.call(base, {**clip, "close_music": True})
+        self.wait(lambda: self.call(base)["status"] == "idle")
+        state = self.call(base)
+        self.assertIn("Close other programs that use the graphics card", state["error"])
+        self.assertNotIn("can_close_music", state)
+
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.call("/api/sessions", song)
+        refused.exception.close()
+        self.call("/api/model/wake", {})
+        self.wait(lambda: ready() == "ready")
+        key = self.call("/api/sessions", song)["id"]
+        self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+
+        # In the editor one answer is for all clips that wait, also for one that begins with another.
+        project = dict(version=1, name="Film", width=1920, height=1080, fps=30, volume=1, clips=[], tracks=[dict(id="p", kind="picture"), dict(id="s", kind="sound")])
+        film = "/api/projects/" + self.call("/api/projects", dict(project=project))["id"]
+        make, jobs = film + "/make", lambda: self.call(film + "/make")["jobs"]
+        made = self.call(make, dict(items=[dict(kind="video", text="A crowded pier"), dict(kind="video", text="A crowded beach")]))["clips"]
+        self.wait(lambda: [job["state"] for job in jobs()] == ["failed"] * 2)
+        self.assertEqual([job.get("can_close_music") for job in jobs()], [True, True])
+        self.call(make, dict(items=[dict(clip=one) for one in made], close_music=True))
+        self.wait(lambda: not jobs())
+        kinds = lambda: {clip["id"]: clip["source"]["kind"] for clip in self.call(film)["project"]["clips"]}
+        self.assertEqual(([kinds()[one] for one in made], ready()), (["video"] * 2, "cold"))
+        # Music for the film brings the models back by itself.
+        [tune] = self.call(make, dict(kind="music", text="audible", seconds=0.5, start=0))["clips"]
+        self.wait(lambda: kinds()[tune] == "song")
+        self.assertEqual(ready(), "ready")
 
     def test_clips_come_from_an_online_service_with_the_users_own_key(self):
         """Stand-ins for the providers, in the forms their documentation gives."""

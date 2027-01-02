@@ -37,3 +37,27 @@ test('the window of models has one entry for each family, and finds one by what 
   assert.deepEqual(matching(all, 'mit').length, 1);
   assert.deepEqual(matching(all, 'nothing'), []);
 });
+
+test('clips without room beside the music models are made again after one question', async () => {
+  let agreed = true;
+  globalThis.sessionStorage = globalThis.localStorage = {getItem: () => null, setItem() {}};
+  globalThis.roomAsked = () => agreed;
+  const {Maker} = await page({'/i18n.js': WORDS, '/ask.js': 'export const confirmed = async (said) => { (globalThis.roomSaid ||= []).push(said); return globalThis.roomAsked(); };'})('project-make.js');
+  const maker = new Maker({lanes: {nodes: []}, selected: new Set(), panel: {facts() {}}, fail(error) { throw error; }}), ordered = [], said = globalThis.roomSaid = [];
+  const job = (clip, state, can) => ({clip, state, ...can && {can_close_music: true}});
+  let jobs = [];
+  maker.ask = async () => ({jobs});
+  maker.order = async (body) => { ordered.push(body); };
+  const look = async (...now) => { jobs = now; maker.take(now); await new Promise((done) => setTimeout(done)); };
+  // One that had failed before the page was opened is no news.
+  await look(job('a', 'failed', true));
+  await look(job('a', 'failed', true), job('b', 'waiting'), job('c', 'waiting'), job('d', 'waiting'));
+  await look(job('a', 'failed', true), job('b', 'failed', true), job('c', 'waiting'), job('d', 'failed'));
+  assert.deepEqual(said, ['clips.close_music']);
+  assert.deepEqual(ordered, [{items: [{clip: 'a'}, {clip: 'b'}], close_music: true}]);
+  // Without a yes nothing is made, and it is asked once.
+  agreed = false;
+  await look(job('c', 'failed', true));
+  await look(job('c', 'failed', true), job('e', 'waiting'));
+  assert.deepEqual([said.length, ordered.length], [2, 1]);
+});

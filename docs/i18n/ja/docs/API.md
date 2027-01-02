@@ -454,8 +454,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET /api/loras/search` | Hugging Face にある、実行中のモデル向けのすべての LoRA。ダウンロード数の多い順です：`loras`（`repository`、`downloads`、`likes`） |
 | `GET /api/loras/files?repository=OWNER/NAME` | LoRA の可能性があるリポジトリ内の `files`（`file`、`bytes`）と、ページに書かれたトリガーワード `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | ファイルが実行中のモデルに合うか調べ、モデルフォルダーの `lora` にダウンロードします。または停止します。読み込みは `POST /api/settings` の `launch.lora` または `launch.dit_lora` で行います |
-| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルがクリップを作ります。このコンピューターでは WebM、オンラインでは MP4 です。`from` は最初の画像の一覧、`last` は最後の画像で、曲の絵の名前か `data:image/jpeg;base64,` のアドレスを渡します。`seconds` はモデルの `lengths` の 1 つです。`style` のない `scene` はそのまま使われます。`look` は見た目だけを書くもので、場面は曲から選ばれます |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`can_close_music` があれば、音楽モデルと同時にクリップを作るにはグラフィックスメモリが足りませんでした。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look", "close_music"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` では動画モデルがクリップを作ります。このコンピューターでは WebM、オンラインでは MP4 です。`from` は最初の画像の一覧、`last` は最後の画像で、曲の絵の名前か `data:image/jpeg;base64,` のアドレスを渡します。`seconds` はモデルの `lengths` の 1 つです。`style` のない `scene` はそのまま使われます。`look` は見た目だけを書くもので、場面は曲から選ばれます。`"close_music": true` はクリップの前に音楽モデルを閉じます。先にユーザーの同意を得てください。`POST /api/model/wake` で読み込み直します |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
 | `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
 | `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
@@ -496,8 +496,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/projects/{id}/undo` `{"by", "revision"}` | `by` の最後の変更、または `revision` の変更を取り消します |
 | `GET /api/projects/{id}/changes?since=N` | リビジョン N より後の `changes`（それぞれ `by` と `note` 付き）と、`revision`、`agents`、`making` |
 | `POST /api/projects/{id}/agents` `{"by", "doing"}` | 誰が何をしているかを伝えます。`doing` を空にすると退出します。`GET` は一覧を返します |
-| `GET /api/projects/{id}/make` | ここで生成できるもの（`speech`、`sound`、`music`、`picture`、`video` とそのモデル）と `jobs` |
-| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 1〜40 個のクリップを生成し、それぞれの位置に置きます。すぐに `clips`（ID）を返すので、`making` で進み具合を確認します。`paid` がないとオンラインモデルは拒否されます。`{"cancel": CLIP}` で 1 つを止めます |
+| `GET /api/projects/{id}/make` | ここで生成できるもの（`speech`、`sound`、`music`、`picture`、`video` とそのモデル）と `jobs`。`can_close_music` の意味は曲の絵と同じです |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid", "close_music"}` | 1〜40 個のクリップを生成し、それぞれの位置に置きます。すぐに `clips`（ID）を返すので、`making` で進み具合を確認します。`paid` がないとオンラインモデルは拒否されます。`close_music` は動画クリップのために音楽モデルを閉じます。ここで音楽を作ると読み込み直します。`{"cancel": CLIP}` で 1 つを止めます |
 | `GET /api/projects/{id}/look?at=1,2.5` | 動画のフレームを 1 枚の JPEG に並べます。`at` の時刻（最大 48）か、`from` から `to` までの `count` 枚です。`width` は 1 枚ごとの幅です |
 | `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 動画を書き出します。`quality` は 480、720、1080、1440、2160、`fps` は 24、25、30、50、60 です（省略するとプロジェクトのフレームレート）。`GET` は進み具合を返します。`done`（0〜1）、`finished`（バイト数）、`error` のいずれかです |
 | `GET /api/projects/{id}/film` | 書き出した MP4 |

@@ -311,7 +311,12 @@ for line in sys.stdin:
             result = {}
         elif op == "make_room":
             (out / "made-room").touch()
-            result = {}
+            result = {"closed": False}
+            if data.get("music"):
+                (out / "music-closed").touch()
+                info["readiness"] = "cold"
+                send(dict(kind="capabilities", data=info))
+                result = {"closed": True}
         elif op == "score":
             time.sleep(1)
             result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}

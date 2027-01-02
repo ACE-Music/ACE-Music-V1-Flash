@@ -119,7 +119,7 @@ def main():
                 **{option: names[parts[part]] for option, part in data["parts"].items()}}}
     listed = {}
     for family, data in families.items():
-        kept = {k: data[k] for k in ("title", "about", "recommended", "license", "commercial", "terms", "tags")
+        kept = {k: data[k] for k in ("title", "about", "recommended", "license", "commercial", "terms", "tags", "memory")
                 if k in data}
         # The catalog says every setting, so an engine that changes a default changes no picture.
         settings = {"steps": data["steps"], "cfg": data["cfg"],

@@ -1,6 +1,7 @@
 // What is made right on the timeline: speech, sounds, music, pictures and videos. What is asked for
 // lies there at once as a clip that can be moved, and the service puts the finished thing into it.
 // A clip that was made keeps its words, so that it can be made again, and its earlier tries.
+import {confirmed} from "/ask.js";
 import {DESKTOP, el} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {size} from "/numbers.js";
@@ -52,6 +53,20 @@ export class Maker {
     if ([...before.keys()].some((id) => !this.jobs.has(id))) this.files = null;
     if ([...editor.selected].some(changed)) editor.panel.facts();
     this.list?.();
+    if (jobs.some(({clip, state, can_close_music: can}) => can && state === "failed" && before.has(clip) && before.get(clip).state !== "failed")) void this.clear();
+  }
+
+  /** Clips that had no room beside the music models are made again once those may be closed: one question for all. */
+  async clear() {
+    if (this.clearing) return;
+    this.clearing = true;
+    try {
+      await null;
+      if (!await confirmed(t("clips.close_music"))) return;
+      const {jobs} = await this.ask("make"), items = jobs.filter(({state, can_close_music: can}) => can && state === "failed").map(({clip}) => ({clip}));
+      if (items.length) await this.order({items, close_music: true});
+    } catch (error) { this.editor.fail(error); }
+    finally { this.clearing = false; }
   }
 
   /** waiting, making, failed, or lost when the service was started anew and nobody makes it. */

@@ -3,7 +3,8 @@
 //! The process exists only while it draws and one picture is drawn at a time. Songs come
 //! first: a picture waits while the models work, and when a song, a Studio task or a
 //! benchmark starts, the picture being drawn is given up and drawn again afterwards.
-//! The music models stay loaded throughout.
+//! The music models stay loaded, except that a clip has those of audio.cpp leave and, when
+//! somebody agreed to it, all of them (`close_music`).
 //!
 //! A song keeps its pictures in `pictures/`, listed in `pictures/pictures.json`. Drawing
 //! never changes the cover; choosing a picture copies it to where an uploaded cover goes.
@@ -11,7 +12,7 @@
 //! also come from an online service (`acemusic::online`), which uses nothing of this computer
 //! and waits for nothing.
 use super::{
-    App, api::Reply, jobs::Job, new_id, saved_settings, store::now, store::write_json,
+    App, api::Reply, fallback, jobs::Job, new_id, saved_settings, store::now, store::write_json,
     write_settings,
 };
 use acemusic::{
@@ -59,8 +60,51 @@ impl Drop for Hold<'_> {
 #[derive(Default)]
 struct State {
     drawing: Option<Task>,
-    /// Why the last drawing of a song ended early: song ID and message.
-    failed: Option<(String, String)>,
+    /// Why the last drawing of a song ended early.
+    failed: Option<Failure>,
+}
+
+struct Failure {
+    song: String,
+    said: String,
+    /// Whether it may work once the music models are closed.
+    close_music: bool,
+}
+
+/// The graphics card has no room for a clip.
+#[derive(Clone, Debug)]
+pub(super) struct NoRoom {
+    said: String,
+    /// Whether closing the music models can help.
+    pub close_music: bool,
+}
+
+impl std::fmt::Display for NoRoom {
+    fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
+        to.write_str(&self.said)
+    }
+}
+impl std::error::Error for NoRoom {}
+
+impl NoRoom {
+    /// `short` is how much memory has to be free and how much is, where that is known.
+    fn new(name: &str, music: bool, short: Option<(f64, f64)>) -> Self {
+        let said = match short {
+            _ if music => {
+                format!("There is not enough graphics memory for {name} beside the music model")
+            }
+            Some((needs, free)) => format!(
+                "{name} needs {needs:.1} GB of free graphics memory, and {free:.1} GB are free. Close other programs that use the graphics card, or choose a smaller video model"
+            ),
+            None => format!(
+                "There is not enough graphics memory for {name}. Close other programs that use the graphics card, or choose a smaller video model"
+            ),
+        };
+        Self {
+            said,
+            close_music: music,
+        }
+    }
 }
 
 pub(super) struct Install {
@@ -78,6 +122,8 @@ struct Task {
     done: usize,
     part: f64,
     cancelled: bool,
+    /// Whether the music models may be closed for it.
+    close_music: bool,
     /// The running process. Taking it out and stopping it is how a picture is interrupted.
     child: Option<Child>,
 }
@@ -423,8 +469,11 @@ fn song_state(app: &App, id: &str, turn: usize) -> Result<Value> {
         value["total"] = json!(task.total);
         value["kind"] = json!(if task.video { "video" } else { "image" });
         value["progress"] = json!((task.done as f64 + task.part) / task.total as f64);
-    } else if let Some((_, error)) = state.failed.as_ref().filter(|(song, _)| song == id) {
-        value["error"] = json!(error);
+    } else if let Some(failure) = state.failed.as_ref().filter(|one| one.song == id) {
+        value["error"] = json!(failure.said);
+        if failure.close_music {
+            value["can_close_music"] = json!(true);
+        }
     }
     Ok(value)
 }
@@ -557,6 +606,8 @@ pub(super) struct Shot {
     pub image: Option<PathBuf>,
     pub last: Option<PathBuf>,
     pub seed: u32,
+    /// Whether the music models may be closed for it.
+    pub close_music: bool,
 }
 
 /// What is known of a shot before it is made.
@@ -679,6 +730,7 @@ pub(super) fn shoot(
                         done: 0,
                         part: 0.0,
                         cancelled: false,
+                        close_music: shot.close_music,
                         child: None,
                     });
                     break;
@@ -933,6 +985,7 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
             done: 0,
             part: 0.0,
             cancelled: false,
+            close_music: data["close_music"] == true,
             child: None,
         });
     }
@@ -1014,7 +1067,12 @@ fn start(app: &Arc<App>, id: &str, data: &Value) -> Result<()> {
         state.drawing = None;
         if let Err(error) = result {
             eprintln!("Drawing a picture: {error:#}");
-            state.failed = Some((song, format!("{error:#}")));
+            let room = error.downcast_ref::<NoRoom>();
+            state.failed = Some(Failure {
+                song,
+                said: format!("{error:#}"),
+                close_music: room.is_some_and(|room| room.close_music),
+            });
         }
     });
     Ok(())
@@ -1062,6 +1120,40 @@ fn idle(app: &App) -> bool {
         && app.info.lock().unwrap()["readiness"] != "warming"
 }
 
+/// Clear the card for a clip as far as that is allowed. False when it has to wait.
+fn make_room(app: &App) -> Result<bool> {
+    // Without an answer the clip is made with what is left.
+    let _ = app.engine().call("make_room", json!({}));
+    let state = app.pictures.0.lock().unwrap();
+    let close = state.drawing.as_ref().is_some_and(|task| task.close_music);
+    drop(state);
+    Ok(!close || !app.music_stays() || app.close_music()?)
+}
+
+/// Refuse a clip that the engine would give up on, some of them only after minutes.
+fn fits(app: &App, drawing: &Drawing) -> Result<()> {
+    let mut tries = 0;
+    loop {
+        let hardware = acemusic::hardware::detect();
+        let Some(short) = drawing.model.short(drawing.image.is_some(), &hardware) else {
+            return Ok(());
+        };
+        // A process that has just ended gives its memory back a moment later.
+        tries += 1;
+        if tries > 3 {
+            let whole = hardware.gpu().map_or(0, |gpu| gpu.total_bytes);
+            let music = app.music_stays() && whole as f64 >= short.0 * f64::from(1 << 30);
+            bail!(NoRoom::new(&drawing.model.name, music, Some(short)));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Whether the engine ended because its memory, or what was allowed of it, was too small.
+fn no_room(errors: &str) -> bool {
+    errors.contains("device memory precheck") || fallback::kind(errors) == fallback::Kind::Graphics
+}
+
 /// Draw one picture, as often as it takes. False when the request was cancelled.
 fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
     let settings = &drawing.model.settings;
@@ -1070,10 +1162,16 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
         // On Windows a program goes on when the one that began it ends without a word.
         #[cfg(windows)]
         let mut _job = None;
-        let free = idle(app) && app.writers_gone();
+        let mut free = idle(app) && app.writers_gone();
         if free && video {
-            // A clip needs most of the card. Without an answer it is made with what is left.
-            let _ = app.engine().call("make_room", json!({}));
+            free = make_room(app)?;
+            // A song that began meanwhile has the card, and the clip waits for it.
+            if free
+                && let Err(error) = fits(app, drawing)
+                && idle(app)
+            {
+                return Err(error);
+            }
         }
         // Free memory is read right before each start: a song may have changed it.
         let hardware = free.then(acemusic::hardware::detect);
@@ -1134,10 +1232,15 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
         if status.success() && fs::metadata(drawing.output).is_ok_and(|file| file.len() > 0) {
             return Ok(true);
         }
+        let errors = errors.unwrap_or_else(|| status.to_string());
+        if video && no_room(&errors) {
+            eprintln!("The video engine has too little memory: {errors}");
+            let name = &drawing.model.name;
+            bail!(NoRoom::new(name, app.music_stays(), None));
+        }
         bail!(
-            "The {} could not be drawn: {}",
-            if video { "video" } else { "picture" },
-            errors.unwrap_or_else(|| status.to_string())
+            "The {} could not be drawn: {errors}",
+            if video { "video" } else { "picture" }
         );
     }
 }

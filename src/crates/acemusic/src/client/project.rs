@@ -1,6 +1,6 @@
 //! Films on many tracks from the command line: what the page's editor does, in words. The service
 //! keeps the project; several agents and a person can work on it at the same time.
-use super::*;
+use super::{pictures::closing, *};
 
 /// One request may carry this much of a file.
 const PIECE: usize = 8 << 20;
@@ -221,6 +221,9 @@ impl Client<'_> {
         };
         body["by"] = json!(by);
         body["paid"] = json!(self.flag("paid"));
+        if self.flag("close-music") {
+            body["close_music"] = json!(true);
+        }
         for name in ["note", "doing"] {
             if let Some(text) = self.option(name) {
                 body[name] = json!(text);
@@ -277,14 +280,13 @@ impl Client<'_> {
         if let [job] = failed[..]
             && ours.len() == 1
         {
-            bail!("{}", string(&job["error"]));
+            bail!("{}{}", string(&job["error"]), closing(job));
         }
         let mut out: Vec<String> = clips.iter().map(|clip| line(clip)).collect();
-        out.extend(
-            failed
-                .iter()
-                .map(|job| format!("! {}: {}", string(&job["clip"]), string(&job["error"]))),
-        );
+        out.extend(failed.iter().map(|job| {
+            let (clip, error) = (string(&job["clip"]), string(&job["error"]));
+            format!("! {clip}: {error}{}", closing(job))
+        }));
         let done = json!({"clips": clips, "failed": failed, "revision": view["revision"]});
         self.emit(&done, out.join("\n"))
     }

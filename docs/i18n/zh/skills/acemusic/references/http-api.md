@@ -116,8 +116,8 @@
 | `GET /api/loras/search` | Hugging Face 上适用于当前模型的全部 LoRA，按下载量排列：`loras`（`repository`、`downloads`、`likes`） |
 | `GET /api/loras/files?repository=OWNER/NAME` | 仓库中可能是 LoRA 的 `files`（`file`、`bytes`），以及页面写明的触发词 `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 先检查文件是否适用于当前模型，再下载到模型文件夹的 `lora`；或停止下载。用 `POST /api/settings` 的 `launch.lora` 或 `launch.dit_lora` 加载 |
-| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall` |
+| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因；带 `can_close_music` 表示显存不够同时放下音乐模型和这个片段。`?turn=N` 换一个画面建议 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall`。`"kind": "video"` 生成视频片段；`"close_music": true` 会为此关闭音乐模型，须先征得用户同意。`POST /api/model/wake` 重新加载 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
 | `POST /api/sessions/{id}/pictures/original` | 恢复歌曲自带的封面 |
 | `POST /api/sessions/{id}/pictures/cancel` | 停止画图，已画好的图保留 |

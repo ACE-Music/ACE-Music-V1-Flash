@@ -318,7 +318,7 @@
       "about": "Five seconds of video in three steps, from words or from a picture.",
       "license": "Apache-2.0", "commercial": "yes", "tags": [], "steps": 3, "cfg": 1,
       "options": {"sampling-method": "lcm", "sigmas": "1,0.757,0.522,0", "vae-tile-overlap": "0.25"},
-      "clip": {"frames": 81, "fps": 16, "width": 832, "height": 480},
+      "clip": {"frames": 81, "fps": 16, "width": 832, "height": 480}, "memory": [2.3, 2.3],
       "parts": {"t5xxl": "umt5-xxl", "vae": "vae-wan-2.2"},
       "variants": {"Q8": "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF::FastWan2.2-TI2V-5B-q8_0.gguf"}
     },
@@ -327,7 +327,7 @@
       "about": "The same model with more than twice the detail and smoother motion, at four times the wait.",
       "license": "Apache-2.0", "commercial": "yes", "tags": [], "steps": 3, "cfg": 1,
       "options": {"sampling-method": "lcm", "sigmas": "1,0.757,0.522,0", "vae-tile-overlap": "0.25"},
-      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704},
+      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704}, "memory": [5.5, 5.5],
       "parts": {"t5xxl": "umt5-xxl", "vae": "vae-wan-2.2"},
       "variants": {"Q8": "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF::FastWan2.2-TI2V-5B-q8_0.gguf"}
     },
@@ -336,7 +336,7 @@
       "about": "The most detailed of these, at 720p, and closest to a picture it begins with; it moves less. For 16 GB of graphics memory or more.",
       "license": "LTX-2 Community License", "commercial": "conditional", "terms": "revenue-10m", "tags": [], "steps": 8, "cfg": 1,
       "options": {"sigmas": "1.0,0.99375,0.9875,0.98125,0.975,0.909375,0.725,0.421875,0.0"},
-      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704},
+      "clip": {"frames": 121, "fps": 24, "width": 1280, "height": 704}, "memory": [4.5, 10.8],
       "parts": {"llm": "gemma-3-12b", "embeddings-connectors": "ltx-2.3-connectors", "vae": "vae-ltx-2.3", "audio-vae": "vae-ltx-2.3-audio"},
       "variants": {"Q4": "unsloth/LTX-2.3-GGUF::distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf"}
     },
@@ -345,7 +345,7 @@
       "about": "MiniMax H3 made smaller and quicker by Video Rebirth: video with its own sound in six steps, from words or from a picture.",
       "license": "MiniMax H3 Community License", "commercial": "conditional", "terms": "minimax-h3", "tags": [], "steps": 6, "cfg": 1,
       "options": {"sigmas": "hyperflow-h3-flash-6"},
-      "clip": {"frames": 124, "fps": 24, "width": 864, "height": 480},
+      "clip": {"frames": 124, "fps": 24, "width": 864, "height": 480}, "memory": [3.0, 3.0],
       "parts": {"llm": "qwen3vl-32b-h3", "vae": "vae-h3", "audio-vae": "vae-h3-audio"},
       "variants": {"Q4": "VideoRebirthAI/hyperflow-h3-flash::fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"}
     },
@@ -354,7 +354,7 @@
       "about": "The same model with more than twice the detail, at four times the wait. For 24 GB of graphics memory.",
       "license": "MiniMax H3 Community License", "commercial": "conditional", "terms": "minimax-h3", "tags": [], "steps": 6, "cfg": 1,
       "options": {"sigmas": "hyperflow-h3-flash-6"},
-      "clip": {"frames": 124, "fps": 24, "width": 1344, "height": 768},
+      "clip": {"frames": 124, "fps": 24, "width": 1344, "height": 768}, "memory": [4.0, 4.0],
       "parts": {"llm": "qwen3vl-32b-h3", "vae": "vae-h3", "audio-vae": "vae-h3-audio"},
       "variants": {"Q4": "VideoRebirthAI/hyperflow-h3-flash::fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"}
     },
@@ -363,7 +363,7 @@
       "about": "The full model: video with its own sound, from words or from a picture. Slow without a large graphics card.",
       "license": "MiniMax H3 Community License", "commercial": "conditional", "terms": "minimax-h3", "tags": [], "steps": 20, "cfg": 1,
       "options": {},
-      "clip": {"frames": 124, "fps": 24, "width": 864, "height": 480},
+      "clip": {"frames": 124, "fps": 24, "width": 864, "height": 480}, "memory": [3.1, 3.1],
       "parts": {"llm": "qwen3vl-32b-h3", "vae": "vae-h3", "audio-vae": "vae-h3-audio"},
       "variants": {"Q4": "unsloth/MiniMax-H3-GGUF::minimax_h3_fl2va_pruned-Q4_K.gguf"}
     }

@@ -450,8 +450,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET /api/loras/search` | Hugging Face 上适用于当前模型的全部 LoRA，按下载量排列：`loras`（`repository`、`downloads`、`likes`） |
 | `GET /api/loras/files?repository=OWNER/NAME` | 仓库中可能是 LoRA 的 `files`（`file`、`bytes`），以及页面写明的触发词 `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 先检查文件是否适用于当前模型，再下载到模型文件夹的 `lora`；或停止下载。用 `POST /api/settings` 的 `launch.lora` 或 `launch.dit_lora` 加载 |
-| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因。`?turn=N` 换一个画面建议 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall`。`"kind": "video"` 时由视频模型生成片段：本机为 WebM，在线为 MP4。`from` 列出作为首帧的图片，`last` 是尾帧，写这首歌的图片名称，或 `data:image/jpeg;base64,` 地址。`seconds` 取模型 `lengths` 中的一个。只有 `scene`、没有 `style` 时按原文使用；`look` 只写画面风格，具体画面仍按歌曲来选 |
+| `GET /api/sessions/{id}/pictures` | 歌曲的 `pictures`（新的在前）、`used`、建议 `suggestion`（`style`、`scene`）和 `status`：`idle`、`waiting` 或 `drawing`，并附 `done`、`total` 和 `progress`。`error` 说明上一次画图失败的原因；带 `can_close_music` 表示显存不够同时放下音乐模型和这个片段。`?turn=N` 换一个画面建议 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look", "close_music"}` | 开始画图。所有字段都可省略；`count` 为 1 到 8，`shape` 为 `square`、`wide` 或 `tall`。`"kind": "video"` 时由视频模型生成片段：本机为 WebM，在线为 MP4。`from` 列出作为首帧的图片，`last` 是尾帧，写这首歌的图片名称，或 `data:image/jpeg;base64,` 地址。`seconds` 取模型 `lengths` 中的一个。只有 `scene`、没有 `style` 时按原文使用；`look` 只写画面风格，具体画面仍按歌曲来选。`"close_music": true` 会在生成片段前关闭音乐模型，请先征得用户同意；`POST /api/model/wake` 重新加载 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 把一张图用作封面，或删除它 |
 | `POST /api/sessions/{id}/pictures/original` | 恢复歌曲自带的封面 |
 | `POST /api/sessions/{id}/pictures/cancel` | 停止画图，已画好的图保留 |
@@ -492,8 +492,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/projects/{id}/undo` `{"by", "revision"}` | 撤销 `by` 的最近一次修改，或 `revision` 指定的那一次 |
 | `GET /api/projects/{id}/changes?since=N` | 版本 N 之后的 `changes`，每条都有 `by` 和 `note`；另有 `revision`、`agents`、`making` |
 | `POST /api/projects/{id}/agents` `{"by", "doing"}` | 说明谁在工作、在做什么；`doing` 为空表示离开。`GET` 列出所有人 |
-| `GET /api/projects/{id}/make` | 这里能生成什么（`speech`、`sound`、`music`、`picture`、`video` 及各自的模型），以及 `jobs` |
-| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 生成 1 到 40 个片段并放到各自的位置。立即返回 `clips`（ID），进度看 `making`。没有 `paid` 时拒绝使用在线模型。`{"cancel": CLIP}` 停止其中一个 |
+| `GET /api/projects/{id}/make` | 这里能生成什么（`speech`、`sound`、`music`、`picture`、`video` 及各自的模型），以及 `jobs`，其中 `can_close_music` 的含义与歌曲图片相同 |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid", "close_music"}` | 生成 1 到 40 个片段并放到各自的位置。立即返回 `clips`（ID），进度看 `making`。没有 `paid` 时拒绝使用在线模型。`close_music` 为视频片段关闭音乐模型，在这里生成音乐时会重新加载。`{"cancel": CLIP}` 停止其中一个 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 把影片的若干帧放进一张 JPEG：`at` 指定时间（最多 48 个），或在 `from` 与 `to` 之间取 `count` 帧；`width` 是每一帧的宽度 |
 | `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 写出影片；`quality` 为 480、720、1080、1440 或 2160，`fps` 为 24、25、30、50 或 60（默认用项目的帧率）。`GET` 返回进度：`done`（0 到 1）、`finished`（字节数）或 `error` |
 | `GET /api/projects/{id}/film` | 导出的 MP4 |

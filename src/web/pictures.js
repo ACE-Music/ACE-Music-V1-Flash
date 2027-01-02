@@ -1,6 +1,7 @@
 // The cover window: upload a picture, take the drawn cover back, or have pictures drawn on
 // this computer and choose one. The same window makes video clips with a video model, for the
 // song's music video. The service does the drawing (daemon/pictures.rs).
+import {confirmed} from "/ask.js";
 import {$, DESKTOP} from "/dom.js";
 import {language, serverText, t} from "/i18n.js";
 import {ClipFrames} from "/clip-frames.js";
@@ -46,9 +47,9 @@ export function offered(models, query = "") {
 
 export class Pictures {
   /** `api(path, body)` asks the service; `changed(id)` follows a new cover; `upload(id, file)` sends one;
-   *  `film(song, choice)` opens the music video. */
-  constructor({api, changed, upload, problem, film, settings}) {
-    Object.assign(this, {changed, upload, problem, film, settings});
+   *  `film(song, choice)` opens the music video; `closed()` says that the music models may be away. */
+  constructor({api, changed, upload, problem, film, settings, closed}) {
+    Object.assign(this, {changed, upload, problem, film, settings, closed});
     $("pictures-shape").replaceChildren(...Object.entries(SHAPES).map(([ratio, shape]) => new Option(ratio, shape)));
     $("pictures-count").replaceChildren(...COUNTS.map((n) => new Option(`× ${n}`, n)));
     $("pictures-film-open").onclick = () => {
@@ -166,7 +167,8 @@ export class Pictures {
     $("pictures-scene").value = this.suggested;
   }
 
-  async draw() {
+  /** `close` has the music models closed for a clip that has no room beside them. */
+  async draw(close = false) {
     if (this.song.status !== "idle") { this.song = await this.ask(`/api/sessions/${this.id}/pictures/cancel`, {}); return; }
     if (this.video && this.maker.needsKey) { await this.maker.provide(); return; }
     const scene = $("pictures-scene").value.trim();
@@ -176,9 +178,17 @@ export class Pictures {
     // With looks alone and no scene, the scenes still come from the song.
     if (this.video && scene && looksOnly(scene)) body.look = scene;
     else if (scene && (this.turn || scene !== this.suggested)) body.scene = scene;
+    if (close) body.close_music = true;
     styleGuide().close();
     this.song = await this.ask(`/api/sessions/${this.id}/pictures`, body);
+    this.closing = close;
     if (this.video) this.reveal = true;
+  }
+
+  /** The clip that was asked for had no room beside the music models: may they be closed for it? */
+  async clear() {
+    await null;      // once the window shows what failed
+    if (await confirmed(t("clips.close_music"))) await this.act(() => this.draw(true));
   }
 
   async cover(action) {
@@ -226,8 +236,11 @@ export class Pictures {
     if (song.error && !$("pictures-note").textContent) {
       const said = $("pictures-note").textContent = this.say("failed", {error: serverText(song.error.replace(/^The (picture|video) could not be drawn: /, ""))});
       // One that failed while this window watched is news; an older one is only written here.
-      if (this.drew) this.problem?.(said, () => this.act(() => this.draw()));
+      if (this.drew && song.can_close_music) void this.clear();
+      else if (this.drew) this.problem?.(said, () => this.act(() => this.draw()));
     }
+    // By now they are closed, or the clip was made without that.
+    if (this.closing && song.status !== "waiting") { this.closing = false; this.closed?.(); }
     this.drew = running;
     if (this.video) {
       Object.assign(this.frames, {locked: running, ends: Boolean(this.maker.model?.last)});

@@ -145,9 +145,10 @@ test('only correctable session inputs stay under Generate when the form is visib
   });
   vm.runInContext([
     section('let fault=', 'function secureAudioNotice('),
-    section('function showGenerate(', 'let autoplay='),
+    section('const modelsAway=', 'let autoplay='),
     section('async function api(', 'let answered='),
     section('async function startSong(', '// Songs per run:'),
+    section('const UNLOADED=', '$("wake-models").onclick'),
   ].join('\n'), ctx);
 
   async function submit(status, message) {
@@ -175,6 +176,50 @@ test('only correctable session inputs stay under Generate when the form is visib
   await submit(400, missing);
   assert.equal(scrolls, 2);
   assert.deepEqual(problems, ['Other refusal', long, missing, long, missing].map(message => 'translated: ' + message));
+});
+
+test('a song brings back the models that were closed for a clip, also when the page did not know', async () => {
+  const ctx = page(), form = ctx.$('form'), asked = [], opened = [], problems = [];
+  let state = 'cold', fails = false;
+  form.elements = { caption: { value: 'Folk' }, duration: { validity: {} }, max_duration: { validity: {} } };
+  ctx.$('notice').checkVisibility = () => true;
+  Object.assign(ctx, {
+    document: { querySelector: () => null }, performance, workspace: '', needsKey: false, preparingClips: false, mode: 'live', lastInfo: { readiness: 'ready' },
+    leaveSpinSongs() {}, wholeSongModel: () => false, formReady: () => true, songWords: null, formRequest: () => ({ caption: 'Folk' }), loadHistory() {},
+    openVersion: version => opened.push(version.id), unloaded: () => false, notePageVersion() {}, serverText: message => message, showProblem: message => problems.push(message),
+    showModelReadiness(info) { ctx.lastInfo = info; vm.runInContext(`modelReady=${info.readiness === 'ready'};showGenerate()`, ctx); },
+    async waitForModel() { asked.push('wait'); ctx.showModelReadiness({ readiness: state = fails ? 'failed' : 'ready' }); },
+  });
+  vm.runInContext([
+    section('let fault=', 'function secureAudioNotice('),
+    section('const modelsAway=', 'let autoplay='),
+    section('async function api(', 'let answered='),
+    section('async function startSong(', '// Songs per run:'),
+    section('const UNLOADED=', '$("wake-models").onclick'),
+  ].join('\n'), ctx);
+  ctx.fetch = async (path) => {
+    asked.push(path);
+    if (path === '/api/info') return { ok: true, status: 200, ...json({ readiness: state }) };
+    if (path === '/api/model/wake') { state = 'warming'; return { ok: true, status: 200, ...json({ accepted: true }) }; }
+    return state === 'ready' ? { ok: true, status: 200, ...json({ id: 'song' }) } : { ok: false, status: 400, ...json({ error: 'Load the resident models before generating' }) };
+  };
+  await ctx.startSong();
+  assert.deepEqual(asked, ['/api/sessions', '/api/model/wake', '/api/info', 'wait', '/api/sessions']);
+  assert.deepEqual([opened, problems], [['song'], []]);
+
+  // Once the page knows, Generate stays, and the other buttons that need a model do not.
+  ctx.showModelReadiness({ readiness: state = 'cold' });
+  assert.deepEqual([ctx.$('generate').disabled, ctx.$('plan-preview').disabled], [false, true]);
+  ctx.showModelReadiness({ readiness: 'warming' });
+  assert.equal(ctx.$('generate').disabled, true);
+
+  // Models that do not start again say so, and the song is not sent a second time.
+  asked.length = opened.length = 0;
+  fails = true; state = 'cold';
+  vm.runInContext('modelReady=true', ctx);
+  await ctx.startSong();
+  assert.deepEqual(asked, ['/api/sessions', '/api/model/wake', '/api/info', 'wait']);
+  assert.deepEqual([opened, problems], [[], ['Load the resident models before generating']]);
 });
 
 test('a finished song stays deletable across pages while its PCM is still loading', async () => {

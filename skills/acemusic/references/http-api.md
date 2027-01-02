@@ -112,8 +112,8 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `GET /api/loras/search` | Every LoRA on Hugging Face for the model that runs, the most downloaded first: `loras` (`repository`, `downloads`, `likes`) |
 | `GET /api/loras/files?repository=OWNER/NAME` | The `files` of a repository that can be LoRAs (`file`, `bytes`) and the `trigger` word its page names |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | Checks a file against the model that runs, then downloads it into `lora` of the models folder; or stops. Load it with `launch.lora` or `launch.dit_lora` of `POST /api/settings` |
-| `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed. `?turn=N` suggests another scene |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall` |
+| `GET /api/sessions/{id}/pictures` | The song's `pictures`, newest first, `used`, a `suggestion` (`style`, `scene`) and `status`: `idle`, `waiting` or `drawing`, with `done`, `total` and `progress`. `error` tells why the last drawing failed; with `can_close_music` the graphics card had no room for the clip beside the music model. `?turn=N` suggests another scene |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | Begins drawing. All fields are optional; `count` is 1 to 8, `shape` is `square`, `wide` or `tall`. `"kind": "video"` makes clips; `"close_music": true` closes the music model for them, which the user has to agree to. `POST /api/model/wake` loads it again |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | Makes a picture the song's cover, or deletes it |
 | `POST /api/sessions/{id}/pictures/original` | Brings back the cover the song came with |
 | `POST /api/sessions/{id}/pictures/cancel` | Stops drawing; finished pictures stay |

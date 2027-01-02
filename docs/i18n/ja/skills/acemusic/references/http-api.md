@@ -114,8 +114,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/loras/search` | Hugging Face にある、実行中のモデル向けのすべての LoRA。ダウンロード数の多い順です：`loras`（`repository`、`downloads`、`likes`） |
 | `GET /api/loras/files?repository=OWNER/NAME` | LoRA の可能性があるリポジトリ内の `files`（`file`、`bytes`）と、ページに書かれたトリガーワード `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | ファイルが実行中のモデルに合うか調べ、モデルフォルダーの `lora` にダウンロードします。または停止します。読み込みは `POST /api/settings` の `launch.lora` または `launch.dit_lora` で行います |
-| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`can_close_music` があれば、音楽モデルと同時にクリップを作るにはグラフィックスメモリが足りませんでした。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` でクリップを作ります。`"close_music": true` はそのために音楽モデルを閉じるので、先にユーザーの同意を得てください。`POST /api/model/wake` で読み込み直します |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
 | `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
 | `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |

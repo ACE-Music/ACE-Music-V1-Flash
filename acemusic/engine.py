@@ -480,7 +480,7 @@ class Executor:
         if op == "wake":
             if self.info["readiness"] == "cold":
                 self.info["readiness"] = "warming"
-                self.warmup_started = perf_counter()
+                self.warmup_started, self.warmup_finished = perf_counter(), None
                 self.thread = Thread(target=self.bootstrap)
                 self.thread.start()
             return {"accepted": True}
@@ -489,7 +489,7 @@ class Executor:
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
         if op == "make_room":
-            return self.make_room()
+            return self.make_room(data.get("music") is True)
         if op in ("separate_cancel", "speak_cancel"):
             return {"cancelled": self.cancel_tool(data["job"])}
         if op == "separate":
@@ -1042,13 +1042,29 @@ class Executor:
         if self.voice is not None:
             self.voice.leave()
 
-    def make_room(self):
-        """Before a clip is made here: what comes back by itself leaves the card."""
+    def make_room(self, music=False):
+        """Before a clip is made here: what comes back by itself leaves the card.
+
+        With ``music`` the music models are closed too, until ``wake``. Says whether they were."""
         self.rest_voice()
         with self.lock:
-            if not self.executions and self.info["readiness"] == "ready":
+            if self.executions or self.encoding or self.info["readiness"] != "ready":
+                return {"closed": False}
+            if not music:
                 self.pipeline.leave()
-        return {}
+                return {"closed": False}
+            # Words that are being written need them.
+            if not self.device_lock.acquire(blocking=False):
+                return {"closed": False}
+            try:
+                log.info("closing the music models: a clip needs the graphics memory")
+                self.info["readiness"] = "cold"
+                pipeline, self.pipeline = self.pipeline, None
+                pipeline.close()
+            finally:
+                self.device_lock.release()
+        self.publish(dict(version=PROTOCOL, kind="capabilities", data=self.capabilities()))
+        return {"closed": True}
 
     def speak(self, data):
         """One line of speech or one sound for the editor, written as a file of its project."""

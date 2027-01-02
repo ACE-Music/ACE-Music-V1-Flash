@@ -618,6 +618,7 @@ Options:
       --shape <shape>      Shape; square for pictures and wide for video when left out [possible values: square, wide, tall]
       --model <model>      Installed image or video model ID; see --list
       --seed <seed>        Seed of the first picture
+      --close-music        With --video: close the music model when the graphics card has no room for both. The next song loads it again
   -o, --output <output>    Folder to save the pictures or clips in
       --use                Make the first picture the song's artwork
       --list               List image and video models, their licenses and the styles
@@ -696,6 +697,7 @@ Options:
       --clip <clip>          make: make this clip again, with other words or as it was. captions: listen to this clip alone
       --cancel <cancel>      make: stop making this clip
       --paid                 make: you agreed to pay for clips or music made online
+      --close-music          make: close the music model when the graphics card has no room for it and a video model. The next song loads it again
       --no-wait              make: return at once; show lists what is being made
       --at <at>              look: times in seconds, separated by commas
       --from <from>          look, export: begin here, in seconds

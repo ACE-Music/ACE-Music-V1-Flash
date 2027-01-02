@@ -145,6 +145,7 @@ pub fn tools() -> Value {
             "last": {"type": "string", "description": "For online video models: the picture of this song the clips end with"},
             "seconds": {"type": "integer", "description": "For online video models: length of a clip"},
             "paid": {"type": "boolean", "description": "Needed when the video model runs online and clips are billed. Set it only after the user was told and agreed to pay for these clips"},
+            "close_music": {"type": "boolean", "description": "Close the music model first, when a clip had no room beside it on the graphics card. Set it only after the user agreed; the next song loads it again"},
             "folder": folder}}}
     ]);
     let films = json!([
@@ -165,7 +166,8 @@ pub fn tools() -> Value {
             "items": {"type": "array", "maxItems": 40, "items": wish},
             "cancel": {"type": "string", "description": "Stop making this clip"},
             "note": {"type": "string"}, "doing": {"type": "string"},
-            "paid": {"type": "boolean", "description": "Needed for models that run online. Set it only after the user was told and agreed to pay"}}}},
+            "paid": {"type": "boolean", "description": "Needed for models that run online. Set it only after the user was told and agreed to pay"},
+            "close_music": {"type": "boolean", "description": "Close the music model first, when a clip had no room beside it on the graphics card. Set it only after the user agreed; the next song loads it again"}}}},
         {"name": "look_at_project", "description": "See the film: one picture with its frames at some times, each with its time written on it. Every agent sees the same picture the user sees. Look after a group of changes, at the times they touch.", "annotations": {"readOnlyHint": true},
          "inputSchema": {"type": "object", "required": ["project"], "properties": {"project": project, "by": by,
             "at": {"type": "array", "items": {"type": "number"}, "description": "Times in seconds, at most 48"},
@@ -528,6 +530,8 @@ impl Server {
         // Clips of a video model are made by draw_artwork and laid out by make_music_video.
         for (tool, key, option) in [
             ("draw_artwork", "video", "video"),
+            ("draw_artwork", "close_music", "close-music"),
+            ("make_for_project", "close_music", "close-music"),
             ("make_music_video", "clips", "clips"),
             ("remix_song", "instrumental", "instrumental"),
             ("remix_song", "melody_only", "melody-only"),

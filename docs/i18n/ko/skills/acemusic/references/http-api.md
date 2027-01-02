@@ -114,8 +114,8 @@
 | `GET /api/loras/search` | 실행 중인 모델에 맞는 Hugging Face의 모든 LoRA, 다운로드가 많은 순서: `loras`(`repository`, `downloads`, `likes`) |
 | `GET /api/loras/files?repository=OWNER/NAME` | 저장소에서 LoRA일 수 있는 `files`(`file`, `bytes`)와 페이지에 적힌 트리거 단어 `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 파일이 실행 중인 모델에 맞는지 확인한 뒤 모델 폴더의 `lora`에 내려받습니다. 또는 중지합니다. `POST /api/settings`의 `launch.lora` 또는 `launch.dit_lora`로 불러옵니다 |
-| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
+| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `can_close_music`이 있으면 음악 모델과 함께 클립을 만들기에 그래픽 메모리가 부족했다는 뜻입니다. `?turn=N`은 다른 장면을 제안합니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`는 클립을 만들고, `"close_music": true`는 이를 위해 음악 모델을 닫으므로 먼저 사용자의 동의를 받으세요. `POST /api/model/wake`로 다시 불러옵니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
 | `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
 | `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |

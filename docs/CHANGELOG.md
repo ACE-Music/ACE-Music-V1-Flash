@@ -10,6 +10,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 - **Finding and downloading LoRAs works with Flash.** In 0.5.0 the search said that the model takes no LoRA adapters, and LoRAs that were downloaded were not listed ([#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)).
 - **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later.
+- **A clip that does not fit beside the music model asks before it closes it.** When the graphics card has too little free memory for both, you can close Flash, YuE2 or ACE-Step for the clip, and the next song loads it again. When that is not enough, the message says how much free memory the video model needs. In a terminal: `--close-music`.
 
 ## 0.5.0
 

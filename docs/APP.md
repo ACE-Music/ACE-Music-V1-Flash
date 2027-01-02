@@ -709,7 +709,7 @@ In **Visuals** › **Video** › **Made by a model**, for a whole song at once. 
 | **MiniMax H3 Flash 768p** | the same files | 5 s, 1344 × 768, with sound | 426 s, 23.7 GB | the same |
 | **MiniMax H3** | 35.5 GB | 5 s, 864 × 480, with sound | 268 s, 11.6 GB | the same |
 
-The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. MiniMax H3 makes sound along with the picture and keeps it in the clip's file; a music video uses the picture only. The other models make no sound.
+The figures are for one clip with the engine we install, with a memory limit set. A slower card takes longer, up to many minutes a clip, and we have not measured other computers. LTX-2.3 is the most detailed and stays closest to a picture it begins with, but it moves less. Clips wait while a song is made, stay with the song, and are listed in the library under **Videos**. When the graphics card has no room for a clip beside the music model, you are asked whether to close the music model first; the next song loads it again. MiniMax H3 makes sound along with the picture and keeps it in the clip's file; a music video uses the picture only. The other models make no sound.
 
 **MiniMax H3** has open weights and runs on this computer; it is also offered online below. **MiniMax H3 Flash** is a smaller version by Video Rebirth that needs six steps.
 

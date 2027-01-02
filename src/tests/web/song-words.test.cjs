@@ -216,13 +216,13 @@ test('models are looked for again when the song model changes or has loaded', ()
 test('a song from the simple form is made of what was chosen when it was asked for', async () => {
   const app = read('app.js'), slice = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const order = [], sent = [];
-  let submit, clips = { voice: 'a' }, idea = 'snow';
+  let submit, clips = { voice: 'a' }, idea = 'snow', away = false, wakes = true;
   const nodes = new Map(), $ = (id) => { if (!nodes.has(id)) nodes.set(id, { value: 'none' }); return nodes.get(id); };
   Object.assign($('form'), { addEventListener(kind, run) { submit = run; }, elements: { streaming: { checked: true }, caption: { value: 'my own' }, plan_caption: { value: 'a plan' }, duration: { value: '99' }, bpm: { value: '' }, batch: { reportValidity: () => true } }, reportValidity: () => true });
   $('reference-speed').value = '100'; $('reference-exact').checked = true;
   let tempo = 0;
   const page = vm.createContext({
-    ...models, $, console, modelReady: true, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
+    ...models, $, console, modelsAway: () => away, wakeModels: async () => { order.push('wake'); return wakes; }, needsKey: false, reference: null, lastInfo: { model: 'flash' }, player: { initialize: async () => {} },
     scoreTempo: () => 100, coverTempo: () => tempo, coverPace: (bpm, own) => bpm / own, store() {},
     clipOptions: async () => { order.push('clips'); return clips; },
     startSong: (options, preview, simple) => sent.push([{ ...options }, preview, simple]),
@@ -256,6 +256,13 @@ test('a song from the simple form is made of what was chosen when it was asked f
   idea = '';
   await press();
   assert.deepEqual(order, []);
+  // Models that are away come first, also for the words that one of them writes.
+  idea = 'snow'; clips = {}; away = true;
+  await press();
+  assert.deepEqual([order.slice(0, 2), sent.length], [['wake', 'clips'], 1]);
+  wakes = false;
+  await press();
+  assert.deepEqual([order, sent], [['wake'], []]);
 });
 
 test('a reused song that is covered now does not bring its singer', () => {
