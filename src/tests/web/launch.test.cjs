@@ -800,17 +800,14 @@ test('a voice is separated and read before its clip is made', async () => {
   const code = source.slice(source.indexOf('async function clipOptions()'), source.indexOf('function showSpeed()'));
   const song = 'a'.repeat(32);
   const sourceClips = { voice: { id: song }, style: { id: song } };
-  let note = '';
   Object.assign(page.$('clip-words'), { value: '', focus() {} });
-  page.$('clip-style-slot').checked = false;
-  page.$('clip-style-turn').checked = false;
   const posts = [];
   let state, clips, refuse;
   const usable = { available: true };
   Object.assign(page, {
     reference: null, preparingClips: false, t: key => key, serverText: text => text,
     showGenerate() {}, wholeSongModel: () => false, formReady: () => true,
-    sourceClips, sourceNote(text) { note = text; }, showSources() {},
+    sourceClips, sourceNote() {}, showSources() {},
     async api(path, data) {
       const route = path.slice(`/api/sessions/${song}/`.length);
       if (data !== undefined) posts.push([route, data]);
@@ -829,12 +826,8 @@ test('a voice is separated and read before its clip is made', async () => {
   };
   vm.runInContext(code, page);
 
-  // A style needs one of its two ways, or both.
   reset({ 'qwen3-asr-small': usable });
-  assert.equal(await page.clipOptions(), null);
-  assert.equal(note, 'clips.way');
-  page.$('clip-style-slot').checked = page.$('clip-style-turn').checked = true;
-  assert.deepEqual({ ...await page.clipOptions() }, { voice: song, style: song, style_slot: true, style_turn: true });
+  assert.deepEqual({ ...await page.clipOptions() }, { voice: song, style: song });
   assert.deepEqual(posts.map(([route, data]) => [route, data.model || data.kind]), [
     ['stems', 'htdemucs'], ['stems/vocals/lyrics', 'qwen3-asr-small'], ['reference', 'voice'], ['reference', 'style'],
   ]);
@@ -866,4 +859,37 @@ test('a voice is separated and read before its clip is made', async () => {
   // A cover follows a score, which a voice cannot.
   page.reference = {};
   assert.deepEqual({ ...await page.clipOptions() }, {});
+});
+
+test('the style of an older song keeps its place in the prompt, and another one does not get it', async () => {
+  const page = context();
+  const code = source.slice(source.indexOf('function takeSong('), source.indexOf('\nfor(const card of $("sources")')) +
+    source.slice(source.indexOf('async function clipOptions()'), source.indexOf('async function prepareClip('));
+  const sourceClips = { voice: null, style: null };
+  Object.assign(page, {
+    reference: null, preparingClips: false, sourceClips, sourceOf: kind => kind === 'cover' ? page.reference : sourceClips[kind],
+    sourceNote() {}, showSources() {}, showGenerate() {}, showReference() {}, prepareClip() {},
+    sourceUsable: () => true, wholeSongModel: () => false, formReady: () => true,
+    // Its score could not be read.
+    async setReference() { page.reference = null; },
+  });
+  vm.runInContext(code, page);
+  const sent = async () => ({ ...await page.clipOptions() });
+  for (const ways of [{ style_slot: true, style_turn: true }, { style_slot: false, style_turn: true }]) {
+    page.chooseClips({ style: 'old', ...ways });
+    assert.deepEqual(await sent(), { style: 'old', ...ways });
+    // A song that cannot be covered is the style as before, with the passage that was chosen.
+    sourceClips.style.start = 45;
+    await page.moveSource('style', 'cover');
+    assert.deepEqual([await sent(), sourceClips.style.start], [{ style: 'old', ...ways }, 45]);
+    await page.takeSong('style', { id: 'new' });
+    assert.deepEqual(await sent(), { style: 'new' });
+  }
+  page.chooseClips({ style: 'old', style_slot: false, style_turn: true });
+  await page.moveSource('style', 'voice');
+  assert.deepEqual(await sent(), { voice: 'old' });
+  page.chooseClips({ style: 'plain', style_slot: true, style_turn: false });
+  assert.deepEqual(await sent(), { style: 'plain' });
+  page.chooseClips({});
+  assert.deepEqual(await sent(), {});
 });
