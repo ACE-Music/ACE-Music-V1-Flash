@@ -181,37 +181,16 @@ impl Store {
         let mut records = Vec::new();
         for entry in fs::read_dir(root)? {
             let directory = entry?.path();
-            let path = directory.join("session.json");
-            if !path.is_file() {
+            if !directory.join("session.json").is_file() {
                 continue;
             }
-            // Deserialize the job directly: serde's flattened buffering cannot retain
-            // arbitrary-precision JSON numbers while also decoding f64 timestamps.
-            let value: Value = serde_json::from_slice(&fs::read(&path)?)?;
-            let mut saved = SavedJob {
-                order: value["order"].as_u64().context("Missing creation order")?,
-                job: serde_json::from_value(value)
-                    .with_context(|| format!("Cannot read {}", path.display()))?,
-            };
-            if directory.file_name().and_then(|name| name.to_str()) != Some(&saved.job.id)
-                || !super::valid_id(&saved.job.id)
-            {
-                bail!("Session ID does not match {}", path.display());
+            // One damaged song, or a copy of a folder, must not keep all the others away.
+            match Self::saved(&directory) {
+                Ok(saved) => records.push(saved),
+                Err(error) => {
+                    eprintln!("This song was left out: {}: {error:#}", directory.display());
+                }
             }
-            let song = directory.join("song.json");
-            saved.job.song = if song.is_file() {
-                serde_json::from_slice(&fs::read(song)?)?
-            } else {
-                json!({})
-            };
-            // Restart restores the last computation save. It never reconstructs a queue.
-            if !saved.job.saved_status.is_empty() {
-                saved.job.status = saved.job.saved_status.clone();
-            }
-            saved.job.samples = saved.job.saved_samples;
-            saved.job.reserved = false;
-            saved.job.intent = None;
-            records.push(saved);
         }
         records.sort_by_key(|saved| saved.order);
         let next_order = records.last().map_or(0, |saved| saved.order + 1);
@@ -228,6 +207,37 @@ impl Store {
             sequences: HashMap::new(),
             progress: HashMap::new(),
         })
+    }
+
+    /// The song in a folder, as the last computation left it.
+    fn saved(directory: &Path) -> Result<SavedJob> {
+        // Deserialize the job directly: serde's flattened buffering cannot retain
+        // arbitrary-precision JSON numbers while also decoding f64 timestamps.
+        let value: Value = serde_json::from_slice(&fs::read(directory.join("session.json"))?)
+            .context("session.json")?;
+        let mut saved = SavedJob {
+            order: value["order"].as_u64().context("Missing creation order")?,
+            job: serde_json::from_value(value).context("session.json")?,
+        };
+        if directory.file_name().and_then(|name| name.to_str()) != Some(&saved.job.id)
+            || !super::valid_id(&saved.job.id)
+        {
+            bail!("The folder does not have the name of its song");
+        }
+        let song = directory.join("song.json");
+        saved.job.song = if song.is_file() {
+            serde_json::from_slice(&fs::read(song)?).context("song.json")?
+        } else {
+            json!({})
+        };
+        // Restart restores the last computation save. It never reconstructs a queue.
+        if !saved.job.saved_status.is_empty() {
+            saved.job.status = saved.job.saved_status.clone();
+        }
+        saved.job.samples = saved.job.saved_samples;
+        saved.job.reserved = false;
+        saved.job.intent = None;
+        Ok(saved)
     }
 
     pub fn get(&self, id: &str) -> Result<Job> {
@@ -434,12 +444,9 @@ impl Store {
     }
 
     pub fn document(&self, name: &str, default: Value) -> Result<Value> {
-        let path = self.root.join(format!("{name}.json"));
-        match fs::read(path) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(default),
-            Err(error) => Err(error.into()),
-        }
+        let saved = acemusic::settings::to_change(&self.root.join(format!("{name}.json")))?;
+        let none = saved.as_object().is_some_and(serde_json::Map::is_empty);
+        Ok(if none { default } else { saved })
     }
 
     pub fn put_document(&self, name: &str, value: &Value) -> Result<()> {

@@ -37,9 +37,9 @@ fn object(bytes: &[u8]) -> Option<Value> {
     serde_json::from_slice(bytes).ok().filter(Value::is_object)
 }
 
-/// What a file holds that is about to be written again with a change. A damaged one is set aside
-/// under another name first: what it held cannot be read here, but it must not be gone.
-pub(crate) fn to_change(path: &Path) -> io::Result<Value> {
+/// What a file holds that is about to be written again with a change, or nothing. A damaged one is
+/// set aside under another name first: what it held cannot be read here, but it must not be gone.
+pub fn to_change(path: &Path) -> io::Result<Value> {
     let bytes = match fs::read(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(json!({})),
         bytes => bytes?,
