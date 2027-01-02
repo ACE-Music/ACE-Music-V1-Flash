@@ -33,12 +33,26 @@ def select_device(name):
     return torch.device("cpu")
 
 
-def take_turns(dit, decoder, device):
+def limit_memory(device, budget, *, whole_song=False):
+    """Cap what PyTorch takes of the GPU at ``budget`` bytes.
+
+    The cap is there for what the allocator keeps without using it. One pass over a ``whole_song``
+    really needs more, the longer the song is, so that may also have what is free on the card.
+    """
+    accelerator = gpu_api(device.type)
+    total = accelerator.get_device_properties(device).total_memory
+    if whole_song:
+        free, _ = accelerator.mem_get_info(device)
+        budget = max(budget, accelerator.memory_reserved(device) + free)
+    accelerator.set_per_process_memory_fraction(min(1.0, budget / total), device.index or 0)
+
+
+def take_turns(dit, decoder, device, budget=None):
     """Low-VRAM mode: only one of the DiT and the audio decoder is on the GPU at a time.
 
     The two models alternate for every window, so each waits in host memory while the
     other runs. PCM leaves the GPU chunk by chunk. On NVIDIA, the capped allocator
-    can reuse the freed blocks until this request ends.
+    can reuse the freed blocks until this request ends. ``budget`` is that cap in bytes.
     """
     import torch
 
@@ -68,11 +82,16 @@ def take_turns(dit, decoder, device):
         def generate(*args, **kwargs):
             decoder_weights.leave()
             gpu_api(device.type).empty_cache()
+            whole_song = budget is not None and device.type == "cuda" and kwargs.get("full_context")
+            if whole_song:
+                limit_memory(device, budget, whole_song=True)
             dit_weights.enter()
             try:
                 return dit.generate(*args, **kwargs)
             finally:
                 gpu_api(device.type).empty_cache()
+                if whole_song:
+                    limit_memory(device, budget)
 
     class Decoder:
         @staticmethod
@@ -249,8 +268,7 @@ def serve(args):
         # allocator reserves several times that unless it is capped. Under the cap it frees
         # cached blocks before asking for more.
         budget = float(os.environ.get("ACEMUSIC_AUDIO_VRAM_GIB", "4")) * 2**30
-        total = gpu_api(device.type).get_device_properties(device).total_memory
-        gpu_api(device.type).set_per_process_memory_fraction(min(1.0, budget / total), device.index or 0)
+        limit_memory(device, budget)
 
     def synchronize():
         # Include device uploads in loader timing, even on asynchronous backends.
@@ -267,7 +285,7 @@ def serve(args):
             decoder = decoder_cls(args.decoder, device=device)
             synchronize()
     if low_vram:
-        dit, decoder = take_turns(dit, decoder, device)
+        dit, decoder = take_turns(dit, decoder, device, budget)
     elif shared:
         accelerator = gpu_api(device.type)
         log.info(
