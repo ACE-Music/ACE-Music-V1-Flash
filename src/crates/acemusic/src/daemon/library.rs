@@ -223,19 +223,20 @@ impl App {
         let mut models: Vec<Value> = vec![];
         let store = self.store.lock().unwrap();
         let mut library = store.library()?;
-        // The songs of a playlist with their places in it.
-        let members = if get("playlist").is_empty() {
-            None
-        } else {
+        // The songs of a playlist, or those that are named, with their places in it.
+        let members = if !get("songs").is_empty() {
+            Some(get("songs").split(',').map(String::from).collect())
+        } else if !get("playlist").is_empty() {
             let list = super::albums::find(&mut library, &json!(get("playlist")))?;
             let songs = list["songs"].as_array().context("Invalid playlist")?;
-            let places = songs.iter().enumerate();
-            Some(
-                places
-                    .map(|(place, id)| (string(id).to_owned(), place))
-                    .collect::<HashMap<_, _>>(),
-            )
+            Some(songs.iter().map(|id| string(id).to_owned()).collect())
+        } else {
+            None::<Vec<String>>
         };
+        let members = members.map(|all| {
+            let places = all.into_iter().enumerate();
+            places.map(|(at, id)| (id, at)).collect::<HashMap<_, _>>()
+        });
         let mut rows = Vec::new();
         for job in store.jobs() {
             if let Some(checkpoint) = &job.checkpoint

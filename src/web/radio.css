@@ -4,9 +4,10 @@
 :where(#radio) svg { display:block; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round }
 #radio { position:fixed; inset:0; z-index:40; overflow:hidden; background:#07060a; color:#fff; font-size:15px; line-height:1.45; -webkit-user-select:none; user-select:none; --mm:3px }
 #radio :focus-visible { outline:2px solid #fff; outline-offset:3px }
-#radio-scene { position:absolute; inset:0; width:100%; height:100%; display:block; transition:opacity .7s ease }
+#radio-scene { position:absolute; inset:0; width:100%; height:100%; display:block }
+#radio-scene,#radio-set,.radio-stud { translate:0 calc(-1*var(--up,0px)); transition:opacity .7s ease,translate .5s cubic-bezier(.3,.9,.25,1) }
 #radio[data-ready=false] #radio-scene,#radio[data-ready=false] #radio-set { opacity:0 }
-#radio-set { transition:opacity .7s ease } #radio-set > * { position:absolute }
+#radio-set > * { position:absolute }
 
 /* The scale: printed on glass and lit from behind. */
 #radio-glass { overflow:hidden; cursor:ew-resize; touch-action:none; border-radius:6px }
@@ -17,7 +18,7 @@
 #radio-scale button[data-side=left] { transform:translateX(-100%); margin-left:3px; padding:0 11px 0 6px }
 #radio-scale button[data-side=left]::before { left:auto; right:0 }
 #radio-scale button[data-cut] { overflow:hidden; text-overflow:ellipsis }
-#radio-scale button:hover,#radio-scale button[aria-current=true] { opacity:1; color:#fffaf0 }
+#radio-scale button:hover,#radio:not([data-tape=true]) #radio-scale button[aria-current=true] { opacity:1; color:#fffaf0 }
 
 /* The display and the card are part of the picture; their text is here for whoever cannot see it. */
 #radio-words,#radio-list,#radio-stack { color:transparent; overflow:hidden }
@@ -38,23 +39,40 @@
 #radio-keys span { max-width:100%; padding:0 3px; overflow:hidden; text-overflow:ellipsis; font-size:max(11px,calc(3.6*var(--mm))); line-height:1.25; font-weight:600 }
 #radio-keys button:disabled { opacity:1 } #radio-keys button:disabled:not([aria-pressed=true]) > * { opacity:.38 }
 #radio-keys :is([aria-pressed=true],[aria-expanded=true]) { color:#fff } #radio-keys :is([aria-pressed=true],[aria-expanded=true]) > * { filter:drop-shadow(0 0 5px color-mix(in srgb,var(--radio-dial),transparent 35%)) }
-#radio-keys #radio-keep { color:#ffe6da } #radio-keys #radio-keep[aria-pressed=true] svg { color:#ff6a48; filter:drop-shadow(0 0 7px rgb(255 70 30 / .95)) }
+#radio-keys #radio-auto { color:#ffe6da } #radio-keys #radio-auto[aria-pressed=true] svg { color:#ff6a48; filter:drop-shadow(0 0 7px rgb(255 70 30 / .95)) }
 
-#radio .radio-stud { position:absolute; z-index:2; top:calc(18px + env(safe-area-inset-top)); width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; opacity:.72; transition:opacity .2s,background .2s }
+#radio .radio-stud { position:absolute; z-index:2; top:calc(18px + env(safe-area-inset-top)); width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; opacity:.72; transition:opacity .2s,background .2s,translate .5s cubic-bezier(.3,.9,.25,1) }
 #radio .radio-stud:hover { opacity:1; background:rgb(255 255 255 / .12) } #radio .radio-stud svg { width:20px; height:20px; stroke-width:1.5 }
-#radio-close { left:20px } #radio-lamp { right:20px } #radio-lyrics { right:72px } #radio-tone { right:124px } #radio .radio-stud[aria-pressed=false] { opacity:.38 } #radio-lamp[aria-pressed=true] svg circle,#radio-lyrics[aria-pressed=true] svg rect { fill:currentColor }
+#radio-close { left:20px } #radio-full { right:20px } #radio-lamp { right:72px } #radio-lyrics { right:124px } #radio-tone { right:176px } #radio .radio-stud[aria-pressed=false] { opacity:.38 } #radio-lamp[aria-pressed=true] svg circle,.radio-stud .solid { fill:currentColor } .radio-stud .solid { stroke:none }
+#radio[data-still=true],#radio[data-still=true] * { cursor:none } #radio[data-still=true] .radio-stud { opacity:0 }
 
-/* The drawer with the tapes one has kept: their spines, standing. */
-#radio-shelf { position:absolute; inset:auto 0 0; z-index:3; background:linear-gradient(rgb(6 5 8 / .72),rgb(12 10 14 / .96) 30%); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); padding:42px clamp(18px,2.6vw,40px) 0; height:min(56vh,430px); overflow-x:auto; animation:radio-rise .34s cubic-bezier(.2,.9,.25,1) }
+/* The drawer: boxes with their fronts outward, white tapes with a label written by hand, and backs as they stand in a rack. */
+#radio-shelf { position:absolute; inset:auto 0 0; z-index:3; --case:calc(min(52vh,420px) - 70px); height:min(52vh,420px); padding:16px 0 0; overflow:auto hidden; overscroll-behavior-x:contain; scrollbar-width:none; animation:radio-rise .38s cubic-bezier(.2,.9,.25,1);
+  background:linear-gradient(color-mix(in srgb,var(--radio-dial),#0c0a0e 88%),#0b090d 26%,#08070a); box-shadow:0 -1px 0 rgb(255 255 255 / .13),0 -26px 60px rgb(0 0 0 / .7) }
 @keyframes radio-rise { from { transform:translateY(100%) } }
-#radio-spines p { align-self:center; color:#d9d7d0 }
-#radio-spines { display:flex; align-items:flex-end; height:100%; width:max-content; gap:3px }
-#radio-spines button { position:relative; width:54px; height:88%; border-radius:4px 4px 0 0; background:var(--paper); color:var(--text); transition:transform .28s cubic-bezier(.2,1.2,.3,1); box-shadow:inset 2px 0 1px rgb(255 255 255 / .28),inset -3px 0 4px rgb(0 0 0 / .32),0 0 9px #000; overflow:hidden }
-#radio-spines button:hover,#radio-spines button:focus-visible { transform:translateY(-22px) } #radio-spines button[aria-current=true] { transform:translateY(-34px) }
-#radio-spines button::before { content:""; position:absolute; inset:0 0 auto; height:17%; background:linear-gradient(var(--band) 0 62%,var(--stripe) 62% 82%,var(--band) 82%) }
-#radio-spines button::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgb(255 255 255 / .2),transparent 20% 78%,rgb(0 0 0 / .22)) }
-#radio-spines span { position:absolute; top:calc(17% + 16px); bottom:34px; left:0; right:0; writing-mode:vertical-rl; display:flex; align-items:center; justify-content:flex-start; font-size:17px; line-height:54px; font-weight:700; white-space:nowrap; overflow:hidden }
-#radio-spines small { position:absolute; bottom:10px; left:0; right:0; text-align:center; font-size:11px; font-weight:600; opacity:.8 }
+#radio-spines { display:flex; gap:44px; height:100%; width:max-content; min-width:100%; padding:0 clamp(18px,2.6vw,40px) }
+#radio-spines section { display:flex; flex-direction:column; gap:14px; height:100% } #radio-spines h3 { margin:0; font-size:13px; line-height:18px; font-weight:600; color:#a9a5ad }
+#radio-spines section > div { flex:1; min-height:0; display:flex; align-items:flex-end; gap:14px } #radio-spines section:has(.back) > div { gap:3px }
+#radio-spines .tape { position:relative; flex:none; overflow:hidden; transition:transform .28s cubic-bezier(.2,1.2,.3,1) }
+#radio-spines .tape:hover,#radio-spines .tape:focus-visible { transform:translateY(-10px) } #radio-spines .tape[aria-current=true] { transform:translateY(-20px) }
+/* A box of clear plastic: the hinge on the left, the paper in it, and the light of the room on its front. */
+#radio-spines .case { width:calc(var(--case)*.65); height:var(--case); margin-bottom:-8px; border-radius:5px 5px 2px 2px; background:#17161a; box-shadow:0 0 0 1px rgb(255 255 255 / .2),0 -1px 0 1px rgb(255 255 255 / .2),0 0 26px 4px rgb(0 0 0 / .75) }
+#radio-spines .case::before { content:""; position:absolute; inset:0 auto 0 0; z-index:1; width:5.2%; border-radius:5px 0 0 2px; background:linear-gradient(90deg,rgb(255 255 255 / .34),rgb(255 255 255 / .05) 22%,rgb(0 0 0 / .42) 78%,rgb(255 255 255 / .22)) }
+#radio-spines .case::after { content:""; position:absolute; inset:0; z-index:1; border-radius:inherit; background:linear-gradient(112deg,rgb(255 255 255 / .24),rgb(255 255 255 / .08) 21%,transparent 21.4% 58%,rgb(255 255 255 / .05) 58.4% 71%,transparent 71.4%); box-shadow:inset 0 0 0 1.5px rgb(255 255 255 / .15),inset 0 -12px 16px rgb(0 0 0 / .28) }
+#radio-spines .case canvas,#radio-spines .case .label { position:absolute; inset:5px 5px 5px 5.2%; width:calc(94.8% - 5px); height:calc(100% - 10px); border-radius:1px }
+#radio-spines .label { display:flex; flex-direction:column; gap:3px; padding:19% 9% 0; text-align:start; color:#23305c; font:400 21px/1.25 var(--written); --written:"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive;
+  background:linear-gradient(var(--band),var(--band)) 0 0/100% 7% no-repeat,linear-gradient(var(--stripe),var(--stripe)) 0 7.4%/100% 1.2% no-repeat,repeating-linear-gradient(transparent 0 25px,rgb(40 50 90 / .2) 25px 26px) 0 24px,#eeeade }
+#radio-spines .label b { font-weight:700; overflow-wrap:anywhere } #radio-spines .label small { font-size:16px; opacity:.85 }
+#radio-spines .recorded { position:relative; flex:none; height:100%; display:flex; align-items:flex-end }
+#radio-spines .name { position:absolute; z-index:2; left:50%; bottom:22px; transform:translateX(-50%); padding:0 16px; height:34px; border-radius:17px; background:#17171a; color:#fff; font-size:14px; font-weight:600; opacity:0; transition:opacity .2s }
+#radio-spines .recorded:is(:hover,:focus-within) .name { opacity:1 } #radio-spines .name:not(:disabled):hover { background:#33323a } @media (hover:none) { #radio-spines .name { opacity:1 } }
+#radio-spines .blank { color:#23305c } #radio-spines .blank .label { align-items:center; justify-content:center; gap:12px; padding:0 } #radio-spines .blank svg { width:30px; height:30px; stroke-width:1.5 }
+#radio-spines .back { width:54px; margin-bottom:-4px; border-radius:4px 4px 0 0; background:var(--paper); color:var(--text); box-shadow:inset 2px 0 1px rgb(255 255 255 / .28),inset -3px 0 4px rgb(0 0 0 / .32),0 0 9px #000 }
+#radio-spines .back::before { content:""; position:absolute; inset:0 0 auto; height:17%; background:linear-gradient(var(--band) 0 62%,var(--stripe) 62% 82%,var(--band) 82%) }
+#radio-spines .back::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgb(255 255 255 / .2),transparent 20% 78%,rgb(0 0 0 / .22)) }
+#radio-spines .back span { position:absolute; top:calc(17% + 16px); bottom:34px; left:0; right:0; writing-mode:vertical-rl; display:flex; align-items:center; font-size:17px; line-height:54px; font-weight:700; white-space:nowrap; overflow:hidden }
+#radio-spines .back.white::before { height:9% } #radio-spines .back.white span { top:calc(9% + 16px); color:#23305c; font-family:"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive; font-size:20px }
+#radio-spines .back small { position:absolute; bottom:12px; left:0; right:0; text-align:center; font-size:11px; font-weight:600; opacity:.8 }
 /* Upright: the songs are written on the desk. */
 #radio[data-tall=true] #radio-list { color:#f1e3d2; text-shadow:0 1px 3px #000; font-size:14px } #radio[data-tall=true] #radio-list li { height:auto; min-height:32px; line-height:32px; opacity:.72 } #radio[data-tall=true] #radio-list li:has([aria-current]) { opacity:1; font-weight:700 }
 #radio[data-tall=true] #radio-list button { display:flex; gap:12px } #radio[data-tall=true] #radio-list span:first-child { flex:1; overflow:hidden; text-overflow:ellipsis }

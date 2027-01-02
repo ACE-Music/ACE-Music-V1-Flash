@@ -13,6 +13,7 @@ macro_rules! web {
 
 /// Every file the page is made of: those of `src/web`, then those that lie elsewhere.
 const WEB: &[(&str, &[u8])] = web![
+    "albums-art.js"
     "app.js"
     "ask.js"
     "assistant-cards.js"
@@ -26,6 +27,7 @@ const WEB: &[(&str, &[u8])] = web![
     "dom.js"
     "editor.js"
     "encoder.js"
+    "full-screen.js"
     "i18n.js"
     "index.html"
     "input-files.js"
@@ -114,6 +116,7 @@ const WEB: &[(&str, &[u8])] = web![
     "radio-tall-neon.webp"
     "radio-tall-set.webp"
     "radio-tall-window.webp"
+    "radio-tapes.js"
     "radio-view.js"
     "radio-window.webp"
     "radio.css"

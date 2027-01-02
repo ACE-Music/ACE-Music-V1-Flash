@@ -30,7 +30,7 @@ async function radio(songs = [], { ready = true, mixes = [], paid = false, recog
         return { id: song.id, status: song.status, options: data, song };
       }
       if (!id) {
-        const rows = [...library.values()].filter((one) => url.searchParams.has('playlist') || one.caption.includes(url.searchParams.get('q')));
+        const rows = [...library.values()].filter((one) => url.searchParams.has('songs') ? url.searchParams.get('songs').split(',').includes(one.id) : one.caption.includes(url.searchParams.get('q')));
         return { sessions: rows.sort((a, b) => b.rating - a.rating), more: false };
       }
       const song = library.get(id);
@@ -130,11 +130,13 @@ test('another station takes the tape out; only a song that was never finished is
   assert.equal(played.length, 3, 'the station that is on goes on');
 });
 
-test('a tape that is kept is a playlist of what was heard on it, and of what follows', async () => {
+test('what is heard is recorded, and a tape that gets a name is a playlist, with what follows on it', async () => {
   const { one, kept, station, hear, end } = await radio([{ id: 'a', seconds: 1500 }, { id: 'b', seconds: 1720 }, { id: 'c', seconds: 1750 }, { id: 'd', seconds: 100 }], { ready: false });
   await one.tune(station('citypop'));
   hear();
-  await one.keepTape('My tape');
+  const { reel } = one;
+  assert.deepEqual([reel.songs, reel.station, one.reels.length], [['d'], 'citypop', 1]);
+  await one.name(reel, 'My tape');
   assert.deepEqual([...kept], [['My tape', ['d']]]);
   assert.equal(one.origin('My tape'), 'citypop');
   await end();
@@ -144,10 +146,32 @@ test('a tape that is kept is a playlist of what was heard on it, and of what fol
   one.replay(2);
   assert.deepEqual([one.place.side, one.tape], [1, 0]);
   await end();
-  assert.deepEqual([one.place.side, one.tape, one.kept.has(one.tape)], [2, 1, false], 'the next tape is not kept by itself');
-  one.replay(0);
-  await one.keepTape('My tape');
-  assert.equal(kept.size, 0);
+  assert.deepEqual([one.place.side, one.tape, one.reel.list, one.reel.songs], [2, 1, undefined, ['a']], 'the next tape has no name');
+  assert.deepEqual(one.reels.map((tape) => tape.songs.length), [1, 3]);
+  await one.fresh();
+  assert.deepEqual([one.reel, one.reels.length, one.on], [one.reels[0], 2, true], 'the one with a name is a playlist now');
+});
+
+test('what was recorded can be heard again, and is not recorded once more', async () => {
+  const { one, station, hear, end, played } = await radio([{ id: 'a' }, { id: 'b' }], { ready: false });
+  await one.tune(station('citypop'));
+  hear();
+  await end();
+  const [reel] = one.reels;
+  await one.open(reel);
+  await end();
+  assert.deepEqual([played, one.reels, one.reel], [['b', 'a', 'b', 'a'], [reel], null]);
+  await one.auto();
+  assert.deepEqual([one.list, one.on], [null, true], 'the red key goes back to the station');
+});
+
+test('tapes are picked from the songs there are', async () => {
+  const { picks } = await load('radio-tapes.js'), now = 1e9;
+  const songs = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, status: 'complete', seconds: 180, rating: i < 5 ? 1 : i === 7 ? -1 : 0, updated: now - (i < 4 ? 30 * 86400 : 60), caption: i < 5 ? 'Late 80s city pop, glossy FM keys' : 'Indie rock' }));
+  const tapes = picks(songs, [{ id: 'citypop', name: 'City' }, { id: 'rock', name: 'Rock' }], now);
+  assert.deepEqual(tapes.map((one) => [one.id, one.songs.length]), [['pick-liked', 5], ['pick-citypop', 5]]);
+  assert.ok(tapes[0].print !== 'citypop', 'it looks like none of the others');
+  assert.deepEqual(picks([], [], now), []);
 });
 
 test('a tape of the library plays from its first song to its last', async () => {

@@ -3,6 +3,7 @@
 import {$} from "/dom.js";
 import {t, language} from "/i18n.js";
 import {clock, minutes} from "/numbers.js";
+import {fill, Lit} from "/full-screen.js";
 import {SUBJECTS} from "/spin-words.js";
 import {BPM, GENRES, INSTRUMENTS, LIMITS, MINUTES, PRESETS, RHYTHMS, ROOTS, SCALES, STEPS, TONES, VOICES, changes, emptyMix, keyOf, known, lengthOf, presetMix, same, tempoOf, useOf, usualBpm, vibeAt} from "/spin-mix.js";
 import {Swirl, lookOf} from "/spin-swirl.js";
@@ -59,6 +60,7 @@ export class SpinView {
   constructor(spin) {
     this.spin = spin;
     this.sheet = null;           // the open layer: {id, ...}
+    this.lit = new Lit();
     // On a wide screen the ingredients to add stand beside the player, and a tap is enough.
     this.dock = {id: "spin-add", tab: "genre", get parts() { return spin.mix.parts; }};
     this.build();
@@ -86,7 +88,7 @@ export class SpinView {
     this.touched();
     if (this.alone || drifted) {
       if (on) $("spin").dataset.pure = "true"; else delete $("spin").dataset.pure;
-      this.stayLit(on);
+      this.lit.keep(on);
       this.show();
       return;
     }
@@ -97,10 +99,8 @@ export class SpinView {
     $("spin-pure").setAttribute("aria-label", $("spin-pure").title);
     // The space bar pauses from here on; it must not press this button again.
     if (on) $("spin-pure").blur(); else $("spin-pure").focus();
-    // The whole screen where the browser or the desktop app allows it, the whole window elsewhere.
-    if (on) document.documentElement.requestFullscreen?.().then(() => { if (!this.bare) return document.exitFullscreen(); }).catch(() => {});
-    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    this.stayLit(on);
+    fill(on, () => this.bare);
+    this.lit.keep(on);
     this.show();
   }
   /** Show the controls, and hide them again once nobody has moved and music plays. */
@@ -126,14 +126,6 @@ export class SpinView {
       if (this.place === "player" && !this.sheet && this.spin.page.playing() && !document.querySelector("dialog[open],#problem:popover-open")) this.pure(true, true);
       else this.touched();
     }, STILL);
-  }
-  /** Keep the screen from going dark while it is being watched. */
-  async stayLit(on) {
-    this.light?.release().catch(() => {});
-    this.light = null;
-    if (!on) return;
-    const light = await navigator.wakeLock?.request("screen").catch(() => null);
-    if (this.bare) this.light = light; else light?.release().catch(() => {});
   }
   close() {
     this.pure(false);
@@ -785,7 +777,7 @@ export class SpinView {
     for (const kind of ["pointerdown", "wheel", "input"]) $("spin").addEventListener(kind, () => this.wake(), {passive: true});
     // Escape leaves the whole screen before the page hears of it; seen again, the screen stays lit again.
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.pure(false); });
-    document.addEventListener("visibilitychange", () => { if (this.bare && !document.hidden) this.stayLit(true); });
+    document.addEventListener("visibilitychange", () => { if (this.bare && !document.hidden) this.lit.keep(true); });
     $("spin-shade").onclick = () => this.cancel();
     $("spin-play").onclick = () => page.toggle();
     $("spin-next").onclick = () => spin.advance();

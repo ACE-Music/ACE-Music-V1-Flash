@@ -4,6 +4,7 @@ import {CARD, DOTS, FINE, SPINE, STICKER} from "/radio-scene.js";
 const W = 100.4, H = 63.8;                                   // the sheet the prints are drawn for, in millimetres
 const FONT = `"Avenir Next","Segoe UI Variable Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
 
+const WRITTEN = `"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive`;
 /** By the name of a mix that Spin comes with. Lamps: the window, neon from the right, the desk lamp, those in the set, the city behind. */
 const LOOKS = {
   focus: {kind: "waves", print: ["#e9efe6", "#1f5a58", "#e2683a"], hub: "#f4f2ec", oxide: "#2b1b14",
@@ -107,9 +108,9 @@ const PRINTS = {
   },
 };
 /** Text in a width, smaller where it has to be, then cut. */
-function write(g, text, x, y, size, width, weight = 700, least = .6) {
+function write(g, text, x, y, size, width, weight = 700, least = .6, font = FONT) {
   let now = size;
-  do { g.font = `${weight} ${now}px ${FONT}`; now -= size * .04; } while (g.measureText(text).width > width && now > size * least);
+  do { g.font = `${weight} ${now}px ${font}`; now -= size * .04; } while (g.measureText(text).width > width && now > size * least);
   const signs = [...text];
   while (signs.length > 1 && g.measureText(text).width > width) { signs.pop(); text = `${signs.join("").trimEnd()}…`; }
   g.fillText(text, x, y);
@@ -159,6 +160,35 @@ export class Prints {
       g.fillText(note, 16.1, top + 9.9);
       g.textAlign = "right";
       g.fillText(`C${minutes}`, wide - 5.4, top + 9.9);
+    });
+  }
+  /** That of a tape one records on: white, ruled, and written by hand. */
+  blank({print: [, band, stripe]}, {title, note, side, minutes}) {
+    this.piece(0, STICKER, (g, wide, high) => {
+      g.fillStyle = "#f1eee4";
+      g.fillRect(0, 0, wide, high);
+      g.fillStyle = band;
+      g.fillRect(0, 0, wide, 2.2);
+      g.fillRect(0, high - 4.6, wide, 4.6);
+      g.fillStyle = stripe;
+      g.fillRect(0, 2.2, wide, .5);
+      g.fillRect(0, high - 5.1, wide, .5);
+      g.fillStyle = "rgb(40 50 90 / .3)";
+      for (const y of [10.2, 15.6]) g.fillRect(5, y, wide - 10, .16);
+      g.fillStyle = band;
+      g.font = `700 8px ${FONT}`;
+      g.textAlign = "center";
+      g.fillText(side, 9.2, 12.4);
+      g.textAlign = "left";
+      g.fillStyle = "#23305c";
+      write(g, title, 17, 9.1, 6.4, 62, 700, .6, WRITTEN);
+      g.globalAlpha = .85;
+      g.font = `400 4.2px ${WRITTEN}`;
+      g.fillText(note, 17.2, 14.5);
+      g.globalAlpha = .7;
+      g.textAlign = "right";
+      g.font = `500 2.5px ${FONT}`;
+      g.fillText(`C${minutes}`, wide - 5.4, 14.4);
     });
   }
   /** `rows`: title, length and whether it plays. */
