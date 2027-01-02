@@ -238,25 +238,36 @@ Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each,
 
 ## Radio: choose a station and listen
 
-**Radio**, the card beside **Spin**, plays one style of music without an end, and keeps what you hear on a tape. It uses the mixes of [Spin](#spin-new-songs-one-after-another), those you saved there too, and there is nothing to set.
+**Radio**, the card beside **Spin**, plays one style of music, song after song, writes new ones while you listen, and records what you hear on a tape. Its stations are the mixes of [Spin](#spin-new-songs-one-after-another), with those you saved there, and there is nothing to set.
 
 <p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a worn radio-cassette on a desk at night, with a glowing scale of stations, a loudspeaker, a turning cassette, a display, two needles and six keys; the kept tapes lie beside it"></p>
 
 1. Drag the scale or the knob, or click a station. Its place on the scale is its speed in beats per minute: slow stations are on the left.
 2. Songs written for this station before play at once, the ones you like first. New ones are written meanwhile, and follow as soon as they are ready.
-3. **Keep tape** saves everything on the tape as a playlist, with the songs that are still to come on it. Press it again to drop the playlist; the songs stay.
+3. All of it is recorded on a blank tape. After 10 songs the tape is full and Radio stops; **Play** plays it from the beginning, and the red key **Auto** puts in a new one. Click the count on the display to record 5, 20 or any number of songs.
 
 | Key | What it does |
 | --- | --- |
+| **Auto** | Records the station on a new tape |
 | **Back**, **Next** | To the beginning of the song, then to the one before; on to the next one |
 | **Flip** | Turns the tape over. A side holds 30 minutes, no song is cut in two, and it turns by itself at the end |
-| **Tapes** | Opens the drawer with all your playlists. One that you put in plays from its first song to its last, and nothing new is written |
+| **Tapes** | Opens the drawer |
 
-The display shows the line that is being sung, and the title between the lines. For that, Radio [puts the lyrics in time](#lyrics-in-time-with-the-song) by itself, with the same recognition model, and keeps the times with the songs. The microphone at the top right turns this off.
+In the drawer lie your albums, tapes of the songs you like, of this week and of each style, the last tapes Radio recorded, your playlists, and a blank tape. One that you put in plays from its first song to its last, and nothing new is written. **Keep** gives a recorded tape a name and makes it a playlist.
 
-**Side A: 21 min left** is a button too: press it, and the music stops when this side is over. The lamp at the top right makes the screen dark. On a keyboard, the arrows change the station, the space bar plays and pauses, and Esc closes Radio while the music goes on.
+The display shows the line that is being sung, and the title between the lines. For that, Radio [puts the lyrics in time](#lyrics-in-time-with-the-song) by itself, with the same recognition model, and keeps the times with the songs. The speech bubble at the top right turns this off.
+
+**Side A: 21 min left** is a button too: press it, and the music stops when this side is over. On a keyboard, the arrows change the station, the space bar plays and pauses, F fills the screen, and Esc closes Radio while the music goes on.
 
 Without the Flash model or an [online model](#songs-made-online), Radio plays the songs and tapes you have. With an online model, each new song is an order, and the same limits apply as [in Spin](#songs-made-online). New songs are kept in the workspace **Radio**.
+
+### Choose the scene
+
+The pictures at the top right show where the music plays: **Cassette**, **Record**, **DJ booth**, **Mixing desk** or **Cartoon**, an attic in which [your pet](#the-desktop-pet) dances. Every scene has the same stations, tapes and keys, and takes its light from the station or the cover. At the booth and the desk, the knobs and faders set the [sound of everything you play](#listen-and-download). The lamp under the pictures makes the room dark.
+
+### Make an album
+
+**Make an album**, first in the drawer, opens the card of a new tape. Choose songs on the left, or drag them onto side A or B and into their order. Give it a name, an artist and a cover: one of the prints, or any picture. **Done** puts it into the deck. Everything is kept as you go, and the album is in [the library](#the-library) too. To change one, point at it in the drawer and press **Edit**.
 
 ## Songs made online
 
@@ -779,7 +790,7 @@ Every song you make or upload is kept here. Search, sort and group them, or down
 | **Upload audio** | Adds an audio file of yours, up to 300 MB |
 | Workspace menu | Shows one workspace. Workspaces keep projects apart. |
 | **⋯** | Creates, renames and deletes workspaces and playlists |
-| **All songs** | Shows one playlist |
+| Covers above the songs | Your albums and playlists. Click one to open it, or drop a song on it to add it |
 | **Newest** / **Oldest** / **Most liked** | The order |
 | **List** / **Covers** | Rows, or a grid of cover images |
 | **Select** | Marks several songs: click them, Shift-click for a range, or press **Select all**. **Download N** saves up to 200 of them as one ZIP in the chosen download format, and **Delete N** removes them; N is the number of marked songs. |
@@ -789,6 +800,12 @@ A click on a song makes it the current song. In **Current song**, **Workspace** 
 In **Current song**, choose **Delete song**, or press the bin on the song's row in the library, and confirm to permanently remove the song, its library files and all playlist entries. Copies you downloaded stay on disk. A song that is still being made can be deleted once it has stopped or finished.
 
 The songs are files in the audio folder shown in **Settings**. They stay there when ACE Music is updated or removed.
+
+### Playlists and albums
+
+An open playlist shows its songs in their own order: drag them to change it, or press Alt with an arrow key, and **×** takes a song off the list. Playback goes on with the next one. **Radio** puts the list into the [deck](#radio-choose-a-station-and-listen), and **⋯** renames or deletes it. The songs themselves stay in the library.
+
+**⋯** › **Mark as album** makes a playlist an album. It can have an artist, its songs are numbered, and it has a cover of its own: click the cover and choose a picture from your computer, the picture of one of its songs, or a print. The cover is also that of its tape in Radio. **Remove album mark** turns it back into a playlist; the artist and the cover are kept in case you change your mind.
 
 ## Settings
 
