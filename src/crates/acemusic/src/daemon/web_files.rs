@@ -1,149 +1,221 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
+use axum::{
+    body::Body,
+    http::{Response, request::Parts},
+};
 
-/// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 141] = [
-    "/",
-    "/app.js",
-    "/ask.js",
-    "/steady.js",
-    "/runtime-facts.js",
-    "/launch-settings.js",
-    "/lora-window.js",
-    "/selection.js",
-    "/input-files.js",
-    "/volume.js",
-    "/numbers.js",
-    "/request.js",
-    "/dom.js",
-    "/stage-timeline.js",
-    "/profile.js",
-    "/i18n.js",
-    "/locale.js",
-    "/licenses.js",
-    "/translations.js",
-    "/score.js",
-    "/spin.js",
-    "/spin-words.js",
-    "/spin-mix.js",
-    "/spin-view.js",
-    "/spin-swirl.js",
-    "/spin-film.js",
-    "/radio.js",
-    "/radio-view.js",
-    "/radio-tape.js",
-    "/radio-art.js",
-    "/radio-noise.js",
-    "/radio.css",
-    "/studio.js",
-    "/lora-search.js",
-    "/timed-lyrics.js",
-    "/studio-roll.js",
-    "/studio-synth.js",
-    "/score-worker.js",
-    "/project.js",
-    "/project-edit.js",
-    "/project-beats.js",
-    "/project-joins.js",
-    "/project-pace.js",
-    "/project-pen.js",
-    "/project-lines.js",
-    "/project-bin.js",
-    "/project-cuts.js",
-    "/project-export.js",
-    "/project-files.js",
-    "/project-loud.js",
-    "/project-menu.js",
-    "/project-type.js",
-    "/project-color.js",
-    "/project-adjust.js",
-    "/project-compound.js",
-    "/project-hear.js",
-    "/project-recorder.js",
-    "/project-record.js",
-    "/project-captions.js",
-    "/project-keys.js",
-    "/project-reverse.js",
-    "/project-convert.js",
-    "/project-sound.js",
-    "/project-picture.js",
-    "/project-stage.html",
-    "/project-stage.js",
-    "/project-crew.js",
-    "/project-scene.js",
-    "/project-code.js",
-    "/project-text.js",
-    "/project-studio.js",
-    "/project-mixer.js",
-    "/project-effects.js",
-    "/project-lanes.js",
-    "/project-list.js",
-    "/project-make.js",
-    "/project-models.js",
-    "/project-panel.js",
-    "/project-save.js",
-    "/project.css",
-    "/mediabunny.js",
-    "/visuals-tab.js",
-    "/report.js",
-    "/visuals-song.js",
-    "/assistants.js",
-    "/local-ai.js",
-    "/assistant.js",
-    "/assistant-text.js",
-    "/assistant-cards.js",
-    "/song-words.js",
-    "/song-options.js",
-    "/visuals-make.js",
-    "/make-video.html",
-    "/mini.html",
-    "/mini.css",
-    "/mini.js",
-    "/desktop-mini.js",
-    "/pets.js",
-    "/pets.css",
-    "/pet-card.css",
-    "/visuals-edit.js",
-    "/visuals-media.js",
-    "/visuals-themes.js",
-    "/visuals-gl.js",
-    "/visuals-real.js",
-    "/visuals-pictures.js",
-    "/visuals-data.js",
-    "/visuals-analysis.js",
-    "/visuals-worker.js",
-    "/visuals-mp4.js",
-    "/visuals-export.js",
-    "/visuals-themes.jpg",
-    "/pictures.js",
-    "/video-models.js",
-    "/providers.js",
-    "/language-providers.js",
-    "/encoder.js",
-    "/clip-frames.js",
-    "/style-guide.js",
-    "/style-guide.jpg",
-    "/pictures-styles.jpg",
-    "/player.js",
-    "/compare.js",
-    "/editor.js",
-    "/passage.js",
-    "/cover-score.js",
-    "/worklet.js",
-    "/style.css",
-    "/examples.json",
-    "/step-examples.json",
-    "/step-examples.LICENSE",
-    "/wsb.json",
-    "/prompts.js",
-    "/abcjs.js",
-    "/model-picker.css",
-    "/ace-step.png",
-    "/yue-mark.svg",
-    "/acemusic-api.png",
-    "/v1.webp",
-    "/v1.1.webp",
-    "/logo.jpg",
+/// Files of `src/web` by their names, which are their addresses too.
+macro_rules! web {
+    ($($name:literal)*) => {
+        &[$((concat!("/", $name), include_bytes!(concat!("../../../../web/", $name)))),*]
+    };
+}
+
+/// Every file the page is made of: those of `src/web`, then those that lie elsewhere.
+const WEB: &[(&str, &[u8])] = web![
+    "app.js"
+    "ask.js"
+    "assistant-cards.js"
+    "assistant-text.js"
+    "assistant.js"
+    "assistants.js"
+    "clip-frames.js"
+    "compare.js"
+    "cover-score.js"
+    "desktop-mini.js"
+    "dom.js"
+    "editor.js"
+    "encoder.js"
+    "i18n.js"
+    "index.html"
+    "input-files.js"
+    "language-providers.js"
+    "launch-settings.js"
+    "local-ai.js"
+    "logo.jpg"
+    "lora-search.js"
+    "lora-window.js"
+    "make-video.html"
+    "mini.css"
+    "mini.html"
+    "mini.js"
+    "numbers.js"
+    "passage.js"
+    "pet-card.css"
+    "pets.css"
+    "pets.js"
+    "pictures-styles.jpg"
+    "pictures.js"
+    "player.js"
+    "profile.js"
+    "project-adjust.js"
+    "project-beats.js"
+    "project-bin.js"
+    "project-captions.js"
+    "project-code.js"
+    "project-color.js"
+    "project-compound.js"
+    "project-convert.js"
+    "project-crew.js"
+    "project-cuts.js"
+    "project-edit.js"
+    "project-effects.js"
+    "project-export.js"
+    "project-files.js"
+    "project-hear.js"
+    "project-joins.js"
+    "project-keys.js"
+    "project-lanes.js"
+    "project-lines.js"
+    "project-list.js"
+    "project-loud.js"
+    "project-make.js"
+    "project-menu.js"
+    "project-mixer.js"
+    "project-models.js"
+    "project-pace.js"
+    "project-panel.js"
+    "project-pen.js"
+    "project-picture.js"
+    "project-record.js"
+    "project-recorder.js"
+    "project-reverse.js"
+    "project-save.js"
+    "project-scene.js"
+    "project-sound.js"
+    "project-stage.html"
+    "project-stage.js"
+    "project-studio.js"
+    "project-text.js"
+    "project-type.js"
+    "project.css"
+    "project.js"
+    "prompts.js"
+    "providers.js"
+    "radio-art.js"
+    "radio-noise.js"
+    "radio-tape.js"
+    "radio-view.js"
+    "radio.css"
+    "radio.js"
+    "report.js"
+    "request.js"
+    "runtime-facts.js"
+    "score-worker.js"
+    "score.js"
+    "selection.js"
+    "song-options.js"
+    "song-words.js"
+    "spin-film.js"
+    "spin-mix.js"
+    "spin-swirl.js"
+    "spin-view.js"
+    "spin-words.js"
+    "spin.js"
+    "stage-timeline.js"
+    "steady.js"
+    "step-examples.LICENSE"
+    "step-examples.json"
+    "studio-roll.js"
+    "studio-synth.js"
+    "studio.js"
+    "style-guide.jpg"
+    "style-guide.js"
+    "style.css"
+    "timed-lyrics.js"
+    "v1.1.webp"
+    "v1.webp"
+    "video-models.js"
+    "visuals-analysis.js"
+    "visuals-data.js"
+    "visuals-edit.js"
+    "visuals-export.js"
+    "visuals-gl.js"
+    "visuals-make.js"
+    "visuals-media.js"
+    "visuals-mp4.js"
+    "visuals-pictures.js"
+    "visuals-real.js"
+    "visuals-song.js"
+    "visuals-tab.js"
+    "visuals-themes.jpg"
+    "visuals-themes.js"
+    "visuals-worker.js"
+    "volume.js"
+    "words.js"
+    "words/ar.js"
+    "words/de.js"
+    "words/es.js"
+    "words/fr.js"
+    "words/hi.js"
+    "words/ja.js"
+    "words/ko.js"
+    "words/pt-BR.js"
+    "words/ru.js"
+    "words/tr.js"
+    "words/vi.js"
+    "worklet.js"
 ];
+const ELSEWHERE: &[(&str, &[u8])] = &[
+    (
+        "/abcjs.js",
+        include_bytes!("../../../../web/vendor/abcjs-basic-min.js"),
+    ),
+    (
+        "/ace-step.png",
+        include_bytes!("../../../../desktop/launcher/ace-step.png"),
+    ),
+    (
+        "/acemusic-api.png",
+        include_bytes!("../../../../desktop/launcher/acemusic-api.png"),
+    ),
+    (
+        "/examples.json",
+        include_bytes!("../../../../../acemusic/data/examples.json"),
+    ),
+    (
+        "/licenses.js",
+        include_bytes!("../../../../desktop/launcher/licenses.js"),
+    ),
+    (
+        "/locale.js",
+        include_bytes!("../../../../desktop/launcher/locale.js"),
+    ),
+    (
+        "/mediabunny.js",
+        include_bytes!("../../../../web/vendor/mediabunny-read.min.js"),
+    ),
+    (
+        "/model-picker.css",
+        include_bytes!("../../../../desktop/launcher/model-picker.css"),
+    ),
+    (
+        "/wsb.json",
+        include_bytes!(concat!(env!("OUT_DIR"), "/wsb.json")),
+    ),
+    (
+        "/yue-mark.svg",
+        include_bytes!("../../../../desktop/launcher/yue-mark.svg"),
+    ),
+];
+
+fn files() -> impl Iterator<Item = &'static (&'static str, &'static [u8])> {
+    WEB.iter().chain(ELSEWHERE)
+}
+
+fn media(path: &str) -> &'static str {
+    match path.rsplit_once('.').map(|(_, kind)| kind) {
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json; charset=utf-8",
+        Some("png") => "image/png",
+        Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
+        Some("jpg") => "image/jpeg",
+        Some("LICENSE") => "text/plain; charset=utf-8",
+        _ => "text/html; charset=utf-8",
+    }
+}
 
 /// A name for the page files this program serves, sent with every reply. A page that was
 /// loaded from another build sees it change and asks to be reloaded; a restart or a
@@ -153,8 +225,7 @@ pub(super) fn page_version() -> &'static str {
     static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     VERSION.get_or_init(|| {
         let mut hasher = Sha256::new();
-        for path in STATIC_PATHS {
-            let (_, bytes) = static_file(path).expect("every listed path is served");
+        for (path, bytes) in files() {
             hasher.update(path.as_bytes());
             hasher.update((bytes.len() as u64).to_le_bytes());
             hasher.update(bytes);
@@ -166,575 +237,65 @@ pub(super) fn page_version() -> &'static str {
     })
 }
 
-pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
-    Some(match path {
-        "/" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../../../../web/index.html"),
-        ),
-        "/app.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/app.js"),
-        ),
-        "/report.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/report.js"),
-        ),
-        "/spin-film.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin-film.js"),
-        ),
-        "/spin-words.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin-words.js"),
-        ),
-        "/spin.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin.js"),
-        ),
-        "/spin-mix.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin-mix.js"),
-        ),
-        "/spin-view.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin-view.js"),
-        ),
-        "/spin-swirl.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/spin-swirl.js"),
-        ),
-        "/studio.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/studio.js"),
-        ),
-        "/lora-search.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/lora-search.js"),
-        ),
-        "/timed-lyrics.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/timed-lyrics.js"),
-        ),
-        "/studio-roll.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/studio-roll.js"),
-        ),
-        "/studio-synth.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/studio-synth.js"),
-        ),
-        "/stage-timeline.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/stage-timeline.js"),
-        ),
-        "/profile.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/profile.js"),
-        ),
-        "/licenses.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../desktop/launcher/licenses.js"),
-        ),
-        "/locale.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../desktop/launcher/locale.js"),
-        ),
-        "/translations.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/translations.js"),
-        ),
-        "/i18n.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/i18n.js"),
-        ),
-        "/score.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/score.js"),
-        ),
-        "/visuals-song.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-song.js"),
-        ),
-        "/language-providers.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/language-providers.js"),
-        ),
-        "/local-ai.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/local-ai.js"),
-        ),
-        "/assistant.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/assistant.js"),
-        ),
-        "/assistant-text.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/assistant-text.js"),
-        ),
-        "/assistant-cards.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/assistant-cards.js"),
-        ),
-        "/song-words.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/song-words.js"),
-        ),
-        "/song-options.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/song-options.js"),
-        ),
-        "/assistants.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/assistants.js"),
-        ),
-        "/visuals-make.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-make.js"),
-        ),
-        "/mini.html" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../../../../web/mini.html"),
-        ),
-        "/mini.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/mini.css"),
-        ),
-        "/mini.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/mini.js"),
-        ),
-        "/desktop-mini.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/desktop-mini.js"),
-        ),
-        "/pets.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/pets.js"),
-        ),
-        "/pets.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/pets.css"),
-        ),
-        "/pet-card.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/pet-card.css"),
-        ),
-        "/make-video.html" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../../../../web/make-video.html"),
-        ),
-        "/project-stage.html" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../../../../web/project-stage.html"),
-        ),
-        "/visuals-edit.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-edit.js"),
-        ),
-        "/visuals-media.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-media.js"),
-        ),
-        "/project.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project.js"),
-        ),
-        "/project-edit.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-edit.js"),
-        ),
-        "/project-beats.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-beats.js"),
-        ),
-        "/project-joins.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-joins.js"),
-        ),
-        "/project-pace.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-pace.js"),
-        ),
-        "/project-color.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-color.js"),
-        ),
-        "/project-adjust.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-adjust.js"),
-        ),
-        "/project-pen.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-pen.js"),
-        ),
-        "/project-lines.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-lines.js"),
-        ),
-        "/project-bin.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-bin.js"),
-        ),
-        "/project-cuts.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-cuts.js"),
-        ),
-        "/project-files.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-files.js"),
-        ),
-        "/project-export.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-export.js"),
-        ),
-        "/project-loud.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-loud.js"),
-        ),
-        "/project-menu.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-menu.js"),
-        ),
-        "/project-type.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-type.js"),
-        ),
-        "/project-compound.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-compound.js"),
-        ),
-        "/project-hear.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-hear.js"),
-        ),
-        "/project-recorder.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-recorder.js"),
-        ),
-        "/project-record.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-record.js"),
-        ),
-        "/project-captions.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-captions.js"),
-        ),
-        "/project-keys.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-keys.js"),
-        ),
-        "/project-reverse.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-reverse.js"),
-        ),
-        "/project-convert.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-convert.js"),
-        ),
-        "/project-sound.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-sound.js"),
-        ),
-        "/project-picture.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-picture.js"),
-        ),
-        "/project-stage.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-stage.js"),
-        ),
-        "/project-crew.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-crew.js"),
-        ),
-        "/project-scene.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-scene.js"),
-        ),
-        "/project-code.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-code.js"),
-        ),
-        "/project-studio.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-studio.js"),
-        ),
-        "/project-mixer.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-mixer.js"),
-        ),
-        "/project-text.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-text.js"),
-        ),
-        "/project-effects.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-effects.js"),
-        ),
-        "/project-lanes.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-lanes.js"),
-        ),
-        "/project-list.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-list.js"),
-        ),
-        "/project-models.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-models.js"),
-        ),
-        "/project-make.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-make.js"),
-        ),
-        "/project-panel.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-panel.js"),
-        ),
-        "/project-save.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/project-save.js"),
-        ),
-        "/radio.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/radio.js"),
-        ),
-        "/radio-view.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/radio-view.js"),
-        ),
-        "/radio-tape.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/radio-tape.js"),
-        ),
-        "/radio-art.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/radio-art.js"),
-        ),
-        "/radio-noise.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/radio-noise.js"),
-        ),
-        "/radio.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/radio.css"),
-        ),
-        "/project.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/project.css"),
-        ),
-        "/mediabunny.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/vendor/mediabunny-read.min.js"),
-        ),
-        "/visuals-themes.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-themes.js"),
-        ),
-        "/visuals-real.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-real.js"),
-        ),
-        "/visuals-data.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-data.js"),
-        ),
-        "/visuals-gl.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-gl.js"),
-        ),
-        "/visuals-analysis.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-analysis.js"),
-        ),
-        "/visuals-worker.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-worker.js"),
-        ),
-        "/visuals-mp4.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-mp4.js"),
-        ),
-        "/visuals-export.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-export.js"),
-        ),
-        "/visuals-tab.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-tab.js"),
-        ),
-        "/visuals-pictures.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/visuals-pictures.js"),
-        ),
-        "/pictures.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/pictures.js"),
-        ),
-        "/video-models.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/video-models.js"),
-        ),
-        "/encoder.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/encoder.js"),
-        ),
-        "/providers.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/providers.js"),
-        ),
-        "/clip-frames.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/clip-frames.js"),
-        ),
-        "/style-guide.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/style-guide.js"),
-        ),
-        "/style-guide.jpg" => (
-            "image/jpeg",
-            include_bytes!("../../../../web/style-guide.jpg"),
-        ),
-        "/pictures-styles.jpg" => (
-            "image/jpeg",
-            include_bytes!("../../../../web/pictures-styles.jpg"),
-        ),
-        "/visuals-themes.jpg" => (
-            "image/jpeg",
-            include_bytes!("../../../../web/visuals-themes.jpg"),
-        ),
-        "/score-worker.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/score-worker.js"),
-        ),
-        "/player.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/player.js"),
-        ),
-        "/compare.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/compare.js"),
-        ),
-        "/editor.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/editor.js"),
-        ),
-        "/passage.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/passage.js"),
-        ),
-        "/cover-score.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/cover-score.js"),
-        ),
-        "/worklet.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/worklet.js"),
-        ),
-        "/style.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../web/style.css"),
-        ),
-        "/examples.json" => (
-            "application/json; charset=utf-8",
-            include_bytes!("../../../../../acemusic/data/examples.json"),
-        ),
-        "/step-examples.json" => (
-            "application/json; charset=utf-8",
-            include_bytes!("../../../../web/step-examples.json"),
-        ),
-        "/step-examples.LICENSE" => (
-            "text/plain; charset=utf-8",
-            include_bytes!("../../../../web/step-examples.LICENSE"),
-        ),
-        "/wsb.json" => (
-            "application/json; charset=utf-8",
-            include_bytes!(concat!(env!("OUT_DIR"), "/wsb.json")),
-        ),
-        "/ask.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/ask.js"),
-        ),
-        "/steady.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/steady.js"),
-        ),
-        "/dom.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/dom.js"),
-        ),
-        "/request.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/request.js"),
-        ),
-        "/numbers.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/numbers.js"),
-        ),
-        "/volume.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/volume.js"),
-        ),
-        "/input-files.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/input-files.js"),
-        ),
-        "/selection.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/selection.js"),
-        ),
-        "/lora-window.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/lora-window.js"),
-        ),
-        "/launch-settings.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/launch-settings.js"),
-        ),
-        "/runtime-facts.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/runtime-facts.js"),
-        ),
-        "/prompts.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/prompts.js"),
-        ),
-        "/abcjs.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../../../../web/vendor/abcjs-basic-min.js"),
-        ),
-        "/model-picker.css" => (
-            "text/css; charset=utf-8",
-            include_bytes!("../../../../desktop/launcher/model-picker.css"),
-        ),
-        "/ace-step.png" => (
-            "image/png",
-            include_bytes!("../../../../desktop/launcher/ace-step.png"),
-        ),
-        "/yue-mark.svg" => (
-            "image/svg+xml",
-            include_bytes!("../../../../desktop/launcher/yue-mark.svg"),
-        ),
-        "/acemusic-api.png" => (
-            "image/png",
-            include_bytes!("../../../../desktop/launcher/acemusic-api.png"),
-        ),
-        "/v1.webp" => ("image/webp", include_bytes!("../../../../web/v1.webp")),
-        "/v1.1.webp" => ("image/webp", include_bytes!("../../../../web/v1.1.webp")),
-        "/logo.jpg" => ("image/jpeg", include_bytes!("../../../../web/logo.jpg")),
-        _ => return None,
-    })
+/// The reply to a request for a file of the page. The browser keeps the file and asks each
+/// time whether this program still has the same, so that only another version sends it again.
+pub(super) fn page_file(parts: &Parts) -> Option<Response<Body>> {
+    let path = match parts.uri.path() {
+        "/" => "/index.html",
+        "/index.html" => return None,
+        path => path,
+    };
+    let (_, bytes) = files().find(|(name, _)| parts.method == "GET" && *name == path)?;
+    let tag = format!("\"{}\"", page_version());
+    let kept = parts
+        .headers
+        .get("if-none-match")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains(&tag));
+    let reply = Response::builder()
+        .header("Cache-Control", "no-cache")
+        .header("ETag", tag)
+        .header("X-Page-Version", page_version());
+    let reply = if kept {
+        reply.status(304).body(Body::empty())
+    } else {
+        reply
+            .header("Content-Type", media(path))
+            .header("Content-Length", bytes.len())
+            .body(Body::from(*bytes))
+    };
+    reply.ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn ask(path: &str, tag: Option<&str>) -> Option<Response<Body>> {
+        let mut request = axum::http::Request::get(path);
+        if let Some(tag) = tag {
+            request = request.header("If-None-Match", tag);
+        }
+        page_file(&request.body(()).unwrap().into_parts().0)
+    }
+
     #[test]
-    fn the_page_version_names_every_served_file() {
-        assert!(STATIC_PATHS.iter().all(|path| static_file(path).is_some()));
+    fn a_page_file_is_sent_once_for_each_version_of_the_page() {
         assert_eq!(page_version().len(), 16);
-        assert_eq!(page_version(), page_version());
+        let first = ask("/app.js", None).unwrap();
+        let tag = first.headers()["etag"].to_str().unwrap();
+        assert_eq!(first.status(), 200);
+        assert_eq!(
+            first.headers()["content-type"],
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(ask("/app.js", Some(tag)).unwrap().status(), 304);
+        let weak = format!("W/{tag}");
+        assert_eq!(ask("/app.js", Some(&weak)).unwrap().status(), 304);
+        assert_eq!(ask("/app.js", Some("\"older\"")).unwrap().status(), 200);
+        let page = ask("/", None).unwrap();
+        assert_eq!(page.headers()["content-type"], "text/html; charset=utf-8");
+        assert!(ask("/index.html", None).is_none());
+        assert!(ask("/api/info", None).is_none());
     }
 }

@@ -187,7 +187,7 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
     }
     check(app, requested, &models, changing_model)?;
     let changing_model = changing_model || edit_lora;
-    if !app.current_group()?.is_empty() {
+    if !app.current_group().is_empty() {
         bail!("A song is being generated; change the directories when it has finished");
     }
     fs::create_dir_all(&audio)?;
@@ -197,13 +197,7 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
         let next_depth = checked["loop_depth"].as_u64().unwrap_or(2);
         // The existing store restores songs on restart, but never replays its queue.
         if (changing_model || app.launch["loop_depth"] != next_depth)
-            && app
-                .store
-                .lock()
-                .unwrap()
-                .jobs()?
-                .iter()
-                .any(|job| job.enqueued)
+            && app.store.lock().unwrap().jobs().any(|job| job.enqueued)
         {
             if changing_model {
                 bail!("Wait for queued songs to finish before changing models");

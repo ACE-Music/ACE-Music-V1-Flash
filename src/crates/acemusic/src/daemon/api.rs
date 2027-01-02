@@ -3,7 +3,7 @@ use super::{
     App,
     library::read_references,
     new_id, saved_settings, valid_id,
-    web_files::{page_version, static_file},
+    web_files::{page_file, page_version},
     write_settings,
 };
 use acemusic::mirrors::Choice;
@@ -253,6 +253,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     if let Some(refused) = super::guard::check(&parts) {
         return refused;
     }
+    if let Some(file) = page_file(&parts) {
+        return file;
+    }
     let path = parts.uri.path().to_string();
     let _upload = if path == "/api/library/upload" {
         Some(
@@ -444,18 +447,6 @@ fn dispatch(
     body: &[u8],
     asker: &Weak<()>,
 ) -> Result<Reply> {
-    if method == "GET"
-        && let Some((media, bytes)) = static_file(path)
-    {
-        return Ok(Reply {
-            status: 200,
-            media: media.into(),
-            body: bytes.to_vec(),
-            file: None,
-            remove: false,
-            download: None,
-        });
-    }
     if !matches!(method, "GET" | "POST") {
         bail!("Not found");
     }
@@ -800,13 +791,7 @@ fn dispatch(
             let _admission = app.admission.lock().unwrap();
             app.require_ready()?;
             if app.assigned.load(Ordering::Acquire)
-                || app
-                    .store
-                    .lock()
-                    .unwrap()
-                    .jobs()?
-                    .iter()
-                    .any(|job| job.enqueued && job.status == "queued")
+                || app.store.lock().unwrap().waiting().next().is_some()
             {
                 bail!("Pause or stop the current generation first");
             }

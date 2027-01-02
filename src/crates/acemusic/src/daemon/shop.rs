@@ -164,7 +164,7 @@ fn at_work(app: &App, talk: &str) -> Result<Option<String>> {
     let clips = project_make::ordered();
     let work = if clips > 0 {
         format!("Clips for a project are still being made ({clips})")
-    } else if !app.current_group()?.is_empty() {
+    } else if !app.current_group().is_empty() {
         "A song is being made".into()
     } else if app.pictures.ordered() {
         "Pictures or video clips are being made".into()

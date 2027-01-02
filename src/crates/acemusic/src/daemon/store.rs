@@ -4,7 +4,8 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -65,11 +66,20 @@ impl Job {
     }
 
     pub fn public(&self) -> Value {
-        self.public_with_cover(matches!(self.status.as_str(), "complete" | "stopped"))
+        self.public_with_cover(self.finished())
+    }
+
+    pub fn finished(&self) -> bool {
+        matches!(self.status.as_str(), "complete" | "stopped")
     }
 
     /// Library.song uses either the supplied finished flag or the existing final cover file.
     pub fn public_with_cover(&self, finished: bool) -> Value {
+        json!({"id": self.id, "status": self.public_status(), "options": self.options, "song": self.public_song(finished)})
+    }
+
+    /// What the library says of the song, without its options.
+    pub fn public_song(&self, finished: bool) -> Value {
         let mut song = json!({
             "title": self.song["title"],
             "rating": self.song.get("rating").unwrap_or(&json!(0)),
@@ -103,7 +113,7 @@ impl Job {
             map.remove("cover_upload");
             map.remove("cover_version");
         }
-        json!({"id": self.id, "status": self.public_status(), "options": self.options, "song": song})
+        song
     }
 }
 
@@ -123,6 +133,8 @@ pub struct Store {
     sequences: HashMap<String, u64>,
     // Live counters are not checkpoints. Keep only the latest reading per running job.
     progress: HashMap<String, Value>,
+    // Where in the file of a song the events after a number begin, for those that were just read.
+    followed: RefCell<VecDeque<(String, u64, u64)>>,
 }
 
 pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -138,10 +150,12 @@ pub(super) fn saved_events(file: File) -> impl Iterator<Item = (u64, Value)> {
     BufReader::new(file)
         .split(b'\n')
         .map_while(std::io::Result::ok)
-        .filter_map(|line| {
-            let event: Value = serde_json::from_slice(&line).ok()?;
-            Some((event["seq"].as_u64()?, event))
-        })
+        .filter_map(|line| saved_event(&line))
+}
+
+fn saved_event(line: &[u8]) -> Option<(u64, Value)> {
+    let event: Value = serde_json::from_slice(line).ok()?;
+    Some((event["seq"].as_u64()?, event))
 }
 
 /// Add whole lines to a file: all of them, or none when the disk is full.
@@ -206,6 +220,7 @@ impl Store {
             next_order,
             sequences: HashMap::new(),
             progress: HashMap::new(),
+            followed: RefCell::default(),
         })
     }
 
@@ -302,20 +317,18 @@ impl Store {
         Ok(())
     }
 
-    pub fn jobs(&self) -> Result<Vec<Job>> {
-        self.order.iter().map(|id| self.get(id)).collect()
-    }
-
-    /// The songs that wait for the models, in the order of the library. The scheduler looks for
-    /// them many times a second, so the rest of the library is not copied for it.
-    pub fn waiting(&self) -> Vec<Job> {
+    /// Every song in the order of the library, which is that in which they were asked for.
+    pub fn jobs(&self) -> impl DoubleEndedIterator<Item = &Job> {
         self.order
             .iter()
             .filter_map(|id| self.jobs.get(id))
             .map(|saved| &saved.job)
+    }
+
+    /// The songs that wait for the models.
+    pub fn waiting(&self) -> impl DoubleEndedIterator<Item = &Job> {
+        self.jobs()
             .filter(|job| job.enqueued && job.status == "queued")
-            .cloned()
-            .collect()
     }
 
     /// Append the event to events.jsonl, then save the service snapshot.
@@ -424,21 +437,39 @@ impl Store {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             file => file?,
         };
-        let mut events = Vec::new();
-        for (seq, mut event) in saved_events(file) {
-            if seq <= since {
-                continue;
+        // A page asks several times a second for what came after its last reply. With a score,
+        // which every event has as far as it is written, the file can be several megabytes long.
+        let mut followed = self.followed.borrow_mut();
+        let mut place = followed
+            .iter()
+            .find(|(song, seq, _)| song == id && *seq == since)
+            .map_or(0, |(.., place)| *place);
+        if place > file.metadata()?.len() {
+            place = 0;
+        }
+        let mut file = BufReader::new(file);
+        file.seek(SeekFrom::Start(place))?;
+        let (mut events, mut line, mut last) = (Vec::new(), Vec::new(), since);
+        while events.len() < 256 && file.read_until(b'\n', &mut line)? > 0 {
+            if line.ends_with(b"\n") {
+                place += line.len() as u64;
             }
-            if event["event"] == "plan" {
-                event
-                    .as_object_mut()
-                    .context("Invalid event")?
-                    .remove("text");
+            if let Some((seq, mut event)) = saved_event(&line).filter(|(seq, _)| *seq > since) {
+                if event["event"] == "plan" {
+                    event
+                        .as_object_mut()
+                        .context("Invalid event")?
+                        .remove("text");
+                }
+                last = seq;
+                events.push(event);
             }
-            events.push(event);
-            if events.len() == 256 {
-                break;
-            }
+            line.clear();
+        }
+        followed.retain(|(song, seq, _)| song != id || *seq != last);
+        followed.push_back((id.into(), last, place));
+        if followed.len() > 16 {
+            followed.pop_front();
         }
         Ok(events)
     }
@@ -567,7 +598,7 @@ impl Store {
 
     /// Never replay an uncertain GPU assignment automatically after a crash.
     pub fn recover(&mut self) -> Result<()> {
-        for mut job in self.jobs()? {
+        for mut job in self.jobs().cloned().collect::<Vec<_>>() {
             if matches!(
                 job.status.as_str(),
                 "running" | "pausing" | "dispatching" | "preparing"
@@ -657,7 +688,7 @@ mod tests {
             }
             store.save(&one, Vec::new()).unwrap();
         }
-        let found: Vec<_> = store.waiting().into_iter().map(|one| one.id).collect();
+        let found: Vec<_> = store.waiting().map(|one| one.id.clone()).collect();
         assert_eq!(found, waiting);
     }
 
@@ -697,6 +728,42 @@ mod tests {
         let _ = fs::remove_file(directory.0.join(&job.id).join("events.jsonl"));
         assert!(store.events(&job.id, 0)?.is_empty());
         assert!(store.events(&"c".repeat(32), 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn who_follows_a_song_gets_every_event_once() -> Result<()> {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0)?;
+        let job = job();
+        let path = directory.0.join(&job.id).join("events.jsonl");
+        let more = |count| vec![json!({"event":"status"}); count];
+        let numbers = |store: &Store, since| -> Result<Vec<u64>> {
+            let events = store.events(&job.id, since)?;
+            Ok(events
+                .iter()
+                .map(|one| one["seq"].as_u64().unwrap())
+                .collect())
+        };
+        store.save(&job, more(300))?;
+        assert_eq!(numbers(&store, 0)?, (1..=256).collect::<Vec<_>>());
+        assert_eq!(numbers(&store, 256)?, (257..=300).collect::<Vec<_>>());
+        assert!(numbers(&store, 300)?.is_empty());
+        // The part before is not read again.
+        let whole = fs::read(&path)?;
+        fs::write(&path, vec![b' '; whole.len()])?;
+        store.save(&job, more(2))?;
+        assert_eq!(numbers(&store, 300)?, [301, 302]);
+        assert!(numbers(&store, 302)?.is_empty());
+        // Another page begins anywhere, and a file that is shorter is read from its beginning.
+        fs::write(&path, &whole)?;
+        assert_eq!(numbers(&store, 290)?, (291..=300).collect::<Vec<_>>());
+        assert!(numbers(&store, 302)?.is_empty());
+        // An event that was cut off is not the place to go on from.
+        fs::write(&path, &whole[..whole.len() - 5])?;
+        assert_eq!(numbers(&store, 290)?.last(), Some(&299));
+        store.save(&job, more(1))?;
+        assert_eq!(numbers(&store, 299)?, [303]);
         Ok(())
     }
 
@@ -882,11 +949,7 @@ mod tests {
 
         let mut reopened = Store::open(&directory.0)?;
         assert_eq!(
-            reopened
-                .jobs()?
-                .iter()
-                .map(|job| &job.id)
-                .collect::<Vec<_>>(),
+            reopened.jobs().map(|job| &job.id).collect::<Vec<_>>(),
             vec![&first.id, &second.id]
         );
         assert_eq!(reopened.get(&first.id)?.song, first.song);

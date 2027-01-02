@@ -100,7 +100,7 @@ impl App {
         let _admission = self.admission.lock().unwrap();
         if self.assigned.load(Ordering::Acquire)
             || self.profiles.lock().unwrap().active()
-            || !self.store.lock().unwrap().waiting().is_empty()
+            || self.store.lock().unwrap().waiting().next().is_some()
         {
             return Ok(false);
         }

@@ -290,16 +290,18 @@ impl App {
 
     /// A Retake reserves the next execution before its source has finished draining.
     /// Keep the public `current` value during that handoff.
-    fn current_group(&self) -> Result<Vec<String>> {
-        let jobs = self.store.lock().unwrap().jobs()?;
-        if let Some(job) = jobs
-            .iter()
+    fn current_group(&self) -> Vec<String> {
+        if let Some(job) = self
+            .store
+            .lock()
+            .unwrap()
+            .waiting()
             .rev()
-            .find(|job| job.reserved && job.enqueued && job.status == "queued")
+            .find(|job| job.reserved)
         {
-            return Ok(vec![job.id.clone()]);
+            return vec![job.id.clone()];
         }
-        Ok(self.assigned_jobs.lock().unwrap().clone())
+        self.assigned_jobs.lock().unwrap().clone()
     }
 
     fn info(&self) -> Result<Value> {
@@ -316,12 +318,14 @@ impl App {
                 }
             }
         }
-        let jobs = self.store.lock().unwrap().jobs()?;
         // Python reports the assigned group until every member and its reader have drained.
-        let running = self.current_group()?;
-        let queued: Vec<_> = jobs
-            .iter()
-            .filter(|job| job.enqueued && job.status == "queued" && !job.reserved)
+        let running = self.current_group();
+        let queued: Vec<_> = self
+            .store
+            .lock()
+            .unwrap()
+            .waiting()
+            .filter(|job| !job.reserved)
             .map(|job| job.id.clone())
             .collect();
         info["busy"] = json!(!running.is_empty());
@@ -496,11 +500,12 @@ impl App {
         }
         let online = self.songs_online();
         // A song waits in the queue while a reply is finished that fills the graphics card.
-        if self.store.lock().unwrap().waiting().is_empty() || !(online || self.writers_gone()) {
+        if self.store.lock().unwrap().waiting().next().is_none() || !(online || self.writers_gone())
+        {
             return Ok(());
         }
         let mut store = self.store.lock().unwrap();
-        let mut jobs = store.waiting();
+        let mut jobs: Vec<_> = store.waiting().cloned().collect();
         // Stable sorting preserves the order of chained handoffs and of ordinary queued jobs.
         jobs.sort_by_key(|job| !job.reserved);
         let Some(first) = jobs.first() else {
@@ -568,6 +573,21 @@ impl App {
     }
 
     /// Control preconditions, and the order of snapshot and cancellation.
+    /// Stop a song that nobody wants any more, also one that still waits for the models: a stop
+    /// alone leaves that one in the queue.
+    fn give_up(&self, id: &str) -> Result<()> {
+        {
+            let _admission = self.admission.lock().unwrap();
+            let mut store = self.store.lock().unwrap();
+            let mut job = store.get(id)?;
+            if job.status == "queued" && !job.reserved {
+                job.enqueued = false;
+                return store.transition(&mut job, "stopped");
+            }
+        }
+        self.control(id, "stop", json!({})).map(drop)
+    }
+
     fn control(&self, id: &str, action: &str, data: Value) -> Result<Value> {
         let _admission = self.admission.lock().unwrap();
         let mut job = self.get_session(id)?;
@@ -579,7 +599,7 @@ impl App {
                     bail!("Only a paused version can resume");
                 }
                 self.check_model_settings(&job)?;
-                if !self.current_group()?.is_empty() {
+                if !self.current_group().is_empty() {
                     bail!("Pause or stop the current generation first");
                 }
                 job.reserved = true;
@@ -600,7 +620,7 @@ impl App {
                 } else if job.checkpoint.is_none() {
                     bail!("Encode the uploaded song first");
                 }
-                let running = self.current_group()?;
+                let running = self.current_group();
                 if !running.is_empty() && running != [id] {
                     bail!("Pause the running version first");
                 }

@@ -4,7 +4,7 @@ import gc
 import hashlib
 import json
 import math
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from ...host.accelerator import empty_cache
@@ -37,8 +37,6 @@ def verify_dit(root, dit, turbo, layout):
     if layout not in release:
         raise ValueError(f"No verified {layout} export for {dit}")
 
-    # The probe verifies the actual selected shards. Setup can reuse its download
-    # integrity checks instead of hashing every weight again for each song.
     expected = release[layout]["sha256"]
     if layout == "original":
         from .weights import shards
@@ -48,10 +46,25 @@ def verify_dit(root, dit, turbo, layout):
         names = {path.relative_to(root).as_posix() for path in (root / "transformer").glob("*.safetensors")}
     if names != set(expected):
         raise ValueError(f"Unexpected DiT weight files for {dit}")
+    # The weights of XL took 14 s to read through on an H100 server. What was found right is written beside them, and
+    # files that are still the same are not read for this again.
+    note = root / "acemusic-checked.json"
+    try:
+        known = json.loads(note.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = None
+    found = {}
     for name, digest in expected.items():
+        facts = (root / name).stat()
+        found[name] = [digest, facts.st_size, facts.st_mtime_ns]
+        if isinstance(known, dict) and known.get(name) == found[name]:
+            continue
         with (root / name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"DiT weights do not match {dit}: {name}")
+    if found != known:
+        with suppress(OSError):  # A folder that cannot be written to is read through each time.
+            note.write_text(json.dumps(found), encoding="utf-8")
 
 
 def sampling_params(turbo):

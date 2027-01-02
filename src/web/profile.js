@@ -1,4 +1,4 @@
-import {exampleFamily} from "/prompts.js";
+import {exampleFamily, readExamples} from "/prompts.js";
 import {renderTimeline} from "/stage-timeline.js";
 import {language, serverText, t} from "/i18n.js";
 
@@ -484,6 +484,7 @@ export function setupProfile(api, updateModels) {
           if (version === generation) cachedDetail = {id:full.id, row:full.rows[selected]};
         }
       }
+      if (next?.suite) await readExamples();   // a song is called by the style of its example
       if (version !== generation || !dialog.open) return;
       const ended = report?.status === "running" && next?.status !== "running";
       report = next;

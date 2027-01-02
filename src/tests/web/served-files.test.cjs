@@ -16,7 +16,8 @@ test('every module and worker the page loads is served', () => {
     for (const match of text.matchAll(/(?:from\s*|import\s*\(?\s*|new Worker\(|addModule\(|<script[^>]*\ssrc=)["']\/?([\w.-]+\.js)["']/g)) wanted.add(match[1]);
   }
   assert.ok(wanted.has('player.js') && wanted.has('score-worker.js') && wanted.has('worklet.js'));
-  for (const name of wanted) assert.equal(listed.split(`"/${name}"`).length - 1, 2, `${name} is not in web_files.rs`);
+  for (const name of fs.readdirSync(path.join(web, 'words'))) wanted.add(`words/${name}`);
+  for (const name of wanted) assert.ok(listed.includes(`    "${name}"\n`) || listed.includes(`"/${name}",`), `${name} is not in web_files.rs`);
 });
 
 test('text that must not be selected says so to Safari as well, which the Mac app is drawn by', () => {

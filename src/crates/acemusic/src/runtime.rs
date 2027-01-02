@@ -13,11 +13,12 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
+        Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 const ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.tar.gz"));
@@ -465,8 +466,15 @@ fn wheel_python_at(executable: &Path) -> Option<PathBuf> {
 }
 
 fn wheel_python() -> Option<PathBuf> {
+    // Python is asked once for each installation of this program.
+    static FOUND: Mutex<Option<(SystemTime, Option<PathBuf>)>> = Mutex::new(None);
     let exe = fs::canonicalize(env::current_exe().ok()?).ok()?;
-    wheel_python_at(&exe)
+    let installed = fs::metadata(&exe).ok()?.modified().ok()?;
+    let mut found = FOUND.lock().unwrap();
+    if found.as_ref().is_none_or(|(when, _)| *when != installed) {
+        *found = Some((installed, wheel_python_at(&exe)));
+    }
+    found.as_ref()?.1.clone()
 }
 
 impl Profile {
@@ -475,7 +483,7 @@ impl Profile {
     pub fn start_prepares(self) -> bool {
         let profile = self.preferred();
         profile.python().is_none_or(|python| {
-            profile.managed().as_ref() == Some(&python) || profile.has_packages(&python)
+            profile.managed().as_ref() == Some(&python) || profile.known_packages(&python)
         })
     }
 
@@ -567,7 +575,22 @@ impl Profile {
 
     pub fn available(self) -> bool {
         self.python()
-            .is_some_and(|python| self.has_packages(&python))
+            .is_some_and(|python| self.known_packages(&python))
+    }
+
+    /// As `has_packages`, for the lists and settings that want to know it again and again. What was
+    /// found stays true: an environment only gains packages while this program runs.
+    fn known_packages(self, python: &Path) -> bool {
+        static KNOWN: Mutex<Vec<(Profile, PathBuf)>> = Mutex::new(Vec::new());
+        let one = (self, python.to_path_buf());
+        if python.is_file() && KNOWN.lock().unwrap().contains(&one) {
+            return true;
+        }
+        let found = self.has_packages(python);
+        if found {
+            KNOWN.lock().unwrap().push(one);
+        }
+        found
     }
 
     /// What its models cannot run without.

@@ -1001,7 +1001,7 @@ fn song(app: &Arc<App>, id: &str, request: &Value) -> Result<Option<Value>> {
         std::thread::sleep(Duration::from_millis(400));
         let job = app.store.lock().unwrap().get(&song)?;
         if stopped(id) || app.closing.load(Ordering::Acquire) {
-            let _ = app.control(&song, "stop", json!({}));
+            let _ = app.give_up(&song);
             return Ok(None);
         }
         let length = request["seconds"].as_f64().map(|seconds| seconds * RATE);

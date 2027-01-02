@@ -26,7 +26,7 @@ function client() {
 }
 
 test('no page asks with a window that the desktop client does not have', () => {
-  for (const file of fs.readdirSync(WEB).filter((name) => name.endsWith('.js') && !['abcjs.js', 'ask.js', 'i18n.js', 'translations.js'].includes(name)))
+  for (const file of fs.readdirSync(WEB).filter((name) => name.endsWith('.js') && !['abcjs.js', 'ask.js', 'i18n.js'].includes(name)))
     assert.doesNotMatch(read(file), /(?<![\w.$])(?:window\.)?(?:confirm|prompt|alert)\(/, file);
 });
 

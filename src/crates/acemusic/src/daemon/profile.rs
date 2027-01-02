@@ -317,14 +317,8 @@ impl App {
             bail!("Wait for the service to finish starting before profiling");
         }
         if self.assigned.load(Ordering::Acquire)
-            || !self.current_group()?.is_empty()
-            || self
-                .store
-                .lock()
-                .unwrap()
-                .jobs()?
-                .iter()
-                .any(|job| job.enqueued)
+            || !self.current_group().is_empty()
+            || self.store.lock().unwrap().jobs().any(|job| job.enqueued)
         {
             bail!("Wait for queued songs to finish before profiling");
         }

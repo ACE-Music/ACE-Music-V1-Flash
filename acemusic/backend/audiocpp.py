@@ -571,43 +571,61 @@ def attempt(server, work):
             server.start()
 
 
-def run(config, binary, request, started=None, limit=4 * MAX_REPLY, optional=(), read=None):
-    """One request to a private server that runs only for this call: its reply, or what `read` makes of it.
+class Task:
+    """A private server for the requests of one task: it loads its model with the first of them,
+    and ends with the task.
 
-    `started` receives the server before it loads, so a cancel can stop it. Request
-    options named in `optional` are sent only to a model that declares them. While
-    a task's progress is being tracked, the server's chunk counter feeds it.
+    `started` receives the server before it loads, so a cancel can stop it. While the task's
+    progress is being tracked, the server's chunk counter feeds it.
     """
-    from ..progress import current
 
-    server = Server(config, binary)
-    if started is not None:
-        started(server)
+    def __init__(self, config, binary, started=None):
+        self.server = Server(config, binary)
+        self.unit = "phase" if family_of(config).phased else "chunk"
+        self.params = None
+        if started is not None:
+            started(self.server)
 
-    def once():
-        watcher = None
-        if (progress := current()) is not None:
-            watcher = Watcher(server, progress, unit="phase" if family_of(config).phased else "chunk")
-            watcher.start()
-        try:
-            with server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
-                packet = response.read(limit + 1)
-                if len(packet) > limit:
-                    raise ValueError("Oversized audio.cpp response")
-        finally:
-            if watcher is not None:
-                watcher.stop()
-        reply = json.loads(packet)
-        return read(reply) if read else reply
+    def __enter__(self):
+        return self
 
-    try:
-        params = server.start()
+    def __exit__(self, *failure):
+        self.server.close()
+
+    def run(self, request, optional=(), read=None):
+        """The reply to one request, or what `read` makes of it. Options named in `optional` are sent
+        only to a model that declares them."""
+        from ..progress import current
+
+        if self.params is None:
+            self.params = self.server.start()
         if optional and request.get("options"):
-            options = {k: v for k, v in request["options"].items() if k not in optional or k in params}
+            options = {k: v for k, v in request["options"].items() if k not in optional or k in self.params}
             request = {**request, "options": options}
-        return attempt(server, once)
-    finally:
-        server.close()
+
+        def once():
+            watcher = None
+            if (progress := current()) is not None:
+                watcher = Watcher(self.server, progress, unit=self.unit)
+                watcher.start()
+            try:
+                with self.server.request("/v1/tasks/run", {"model": "output", "request": request}) as response:
+                    packet = response.read(4 * MAX_REPLY + 1)
+                    if len(packet) > 4 * MAX_REPLY:
+                        raise ValueError("Oversized audio.cpp response")
+            finally:
+                if watcher is not None:
+                    watcher.stop()
+            reply = json.loads(packet)
+            return read(reply) if read else reply
+
+        return attempt(self.server, once)
+
+
+def run(config, binary, request, started=None, read=None):
+    """A task of a single request."""
+    with Task(config, binary, started) as task:
+        return task.run(request, read=read)
 
 
 def piece(index, count):
@@ -718,26 +736,27 @@ def transcribe(config, binary, audio, folder, started=None):
     window = family.window
     cuts = windows(audio, window) if window else [0, len(audio)]
     pieces = []
-    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
-        piece(index, len(cuts) - 1)
-        source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
-        try:
-            request = {"audio": str(source), "options": {"output_format": wanted}}
-            result = run(config, binary, request, started, optional=("output_format",))
-        finally:
-            source.unlink(missing_ok=True)
-        data = next(
-            (a["payload"] for a in result.get("artifacts") or [] if a.get("kind") == "midi" and a.get("payload")), None
-        )
-        if data is not None:
-            data = base64.b64decode(data.split(",", 1)[1] if data.startswith("data:") else data, validate=True)
-        elif (parts := event_parts(result)) is not None:
-            data = midi.write(parts)
-        else:
-            raise RuntimeError(f"audio.cpp returned no MIDI (fields: {', '.join(sorted(result))})")
-        if len(cuts) == 2:
-            return data
-        pieces.append((begin / 48000, midi.read(data)))
+    with Task(config, binary, started) as task:
+        for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+            piece(index, len(cuts) - 1)
+            source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "track.wav")
+            try:
+                request = {"audio": str(source), "options": {"output_format": wanted}}
+                result = task.run(request, optional=("output_format",))
+            finally:
+                source.unlink(missing_ok=True)
+            data = next(
+                (a["payload"] for a in result.get("artifacts") or [] if a.get("kind") == "midi" and a.get("payload")), None
+            )
+            if data is not None:
+                data = base64.b64decode(data.split(",", 1)[1] if data.startswith("data:") else data, validate=True)
+            elif (parts := event_parts(result)) is not None:
+                data = midi.write(parts)
+            else:
+                raise RuntimeError(f"audio.cpp returned no MIDI (fields: {', '.join(sorted(result))})")
+            if len(cuts) == 2:
+                return data
+            pieces.append((begin / 48000, midi.read(data)))
     return midi.write(midi.merge(pieces)["parts"])
 
 
@@ -820,23 +839,24 @@ def sung_notes(config, binary, audio, folder, started=None):
         raise ValueError("Singing synthesis reads the vocal's notes with ROSVOT; install it first")
     cuts = windows(audio, family.window)
     notes, words = [], 0
-    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
-        piece(index, len(cuts) - 1)
-        source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "vocal.wav")
-        try:
-            result = run(config, binary, {"audio": str(source), "options": {"output_format": "json"}}, started)
-        finally:
-            source.unlink(missing_ok=True)
-        data = (result.get("custom_schema_output") or {}).get("data") or json.loads(result.get("text") or "{}")
-        offset, last = begin / 48000, words
-        for note in data.get("notes", []):
-            index = int(note.get("word_index") or 0)
-            notes.append({
-                "pitch": int(note["pitch"]), "start": float(note["start"]) + offset,
-                "end": float(note["end"]) + offset, "word_index": index + words if index else 0,
-            })
-            last = max(last, index + words)
-        words = last
+    with Task(config, binary, started) as task:
+        for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+            piece(index, len(cuts) - 1)
+            source = write_input(audio[begin:end], config["sample_rate"], Path(folder) / "vocal.wav")
+            try:
+                result = task.run({"audio": str(source), "options": {"output_format": "json"}})
+            finally:
+                source.unlink(missing_ok=True)
+            data = (result.get("custom_schema_output") or {}).get("data") or json.loads(result.get("text") or "{}")
+            offset, last = begin / 48000, words
+            for note in data.get("notes", []):
+                index = int(note.get("word_index") or 0)
+                notes.append({
+                    "pitch": int(note["pitch"]), "start": float(note["start"]) + offset,
+                    "end": float(note["end"]) + offset, "word_index": index + words if index else 0,
+                })
+                last = max(last, index + words)
+            words = last
     return notes
 
 
@@ -860,20 +880,21 @@ def convert(config, binary, source, reference, folder, started=None, options=Non
     cuts = windows(source, family.window) if family.window else [0, len(source)]
     out = np.zeros((len(source), 2), dtype="float32")
     fade = 480
-    for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
-        segment = source[begin:end]
-        piece(index, len(cuts) - 1)
-        if np.abs(segment).max(initial=0) < 1e-4:
-            continue  # Nothing sung: keep the silence instead of asking the model for one.
-        request = {"audio": str(write_input(segment, rate, folder / "source.wav", 1)), "voice_ref": str(voice)}
-        if options:
-            request["options"] = options
-        converted = run(config, binary, request, started, read=lambda reply, size=end - begin: recording(reply, size))
-        if len(cuts) > 2 and len(converted) > 2 * fade:
-            ramp = np.linspace(0, 1, fade, dtype="float32")[:, None]
-            converted[:fade] *= ramp
-            converted[-fade:] *= ramp[::-1]
-        out[begin:end] = converted
+    with Task(config, binary, started) as task:
+        for index, (begin, end) in enumerate(zip(cuts, cuts[1:])):
+            segment = source[begin:end]
+            piece(index, len(cuts) - 1)
+            if np.abs(segment).max(initial=0) < 1e-4:
+                continue  # Nothing sung: keep the silence instead of asking the model for one.
+            request = {"audio": str(write_input(segment, rate, folder / "source.wav", 1)), "voice_ref": str(voice)}
+            if options:
+                request["options"] = options
+            converted = task.run(request, read=lambda reply, size=end - begin: recording(reply, size))
+            if len(cuts) > 2 and len(converted) > 2 * fade:
+                ramp = np.linspace(0, 1, fade, dtype="float32")[:, None]
+                converted[:fade] *= ramp
+                converted[-fade:] *= ramp[::-1]
+            out[begin:end] = converted
     return out
 
 
