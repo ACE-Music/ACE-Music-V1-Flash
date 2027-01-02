@@ -89,20 +89,23 @@ export class Hands {
     return this.stations.map((station) => el("button", {type: "button", tabIndex: -1, dir: "auto"}, this.view.name(station)));
   }
   scale() {
-    const box = {width: $("radio-glass").clientWidth, height: $("radio-glass").clientHeight}, base = box.height - 3, lines = within(Math.floor((box.height - 30) / 17), 1, 3);
-    this.width = box.width * lines < 2200 ? 4500 / lines : box.width;
-    let marks = "";
+    // A scene may print the names in the measure of its picture: `line` is the height of a row, `lines` how many there are.
+    const box = {width: $("radio-glass").clientWidth, height: $("radio-glass").clientHeight}, base = box.height - 3, {line = 0, lines: most = 3} = this.layout.scale ?? {}, {one} = this.view.room, printed = line * one > 10.4;
+    const lines = printed ? most : within(Math.floor((box.height - 30) / (line ? 14 : 17)), 1, 3), scale = $("radio-scale"), rows = Array(lines).fill(null), step = printed ? line * one : Math.min(25, (box.height - 32) / lines), names = this.names = this.named();
+    this.width = box.width * lines < 2200 && !(printed && lines > 2) ? 4500 / lines : box.width;
+    scale.style.setProperty("--line", printed ? `${step}px` : "");
+    scale.replaceChildren(...names);
+    const sizes = names.map((name) => name.offsetWidth), planned = () => placeNames(this.stations.map(({bpm}, i) => ({x: this.at(bpm), wide: sizes[i]})), lines, this.width - 8);
+    let plan = planned(), marks = "";
+    while (!plan && line && this.width < 9000) { this.width *= 1.2; plan = planned(); }      // long names need a longer scale
     for (let bpm = LOW; bpm <= this.high; bpm += 2) {
       const ten = bpm % 10 === 0, x = this.at(bpm);
       marks += `<path d="M${x} ${base - 14}v${ten ? -8 : -4}" stroke-width="${ten ? 1.3 : .8}" opacity="${ten ? .95 : .55}"/>`;
       if (bpm % 20 === 0) marks += figure(bpm, x, base - 11, .76);
     }
-    const scale = $("radio-scale"), rows = Array(lines).fill(null), step = Math.min(25, (box.height - 32) / lines), names = this.names = this.named();
     scale.style.width = `${this.width}px`;
-    scale.innerHTML = `<svg>${marks}</svg>`;
+    scale.insertAdjacentHTML("afterbegin", `<svg>${marks}</svg>`);
     names.forEach((name, i) => { name.style.left = `${this.at(this.stations[i].bpm)}px`; });
-    scale.append(...names);
-    const sizes = names.map((name) => name.offsetWidth), plan = placeNames(this.stations.map(({bpm}, i) => ({x: this.at(bpm), wide: sizes[i]})), lines, this.width - 8);
     names.forEach((name, i) => {
       const x = this.at(this.stations[i].bpm), wide = sizes[i], turn = (one) => { one.name.dataset.side = "left"; one.from = one.x - one.wide; one.end = one.x; };
       const place = {name, x, wide, from: x, end: x + wide};
@@ -123,7 +126,7 @@ export class Hands {
       }
       place.before = rows[row]?.end ?? 0;
       rows[row] = place;
-      name.style.top = `${3 + row * step}px`;
+      name.style.top = `${(printed ? one : 3) + row * step}px`;
     });
   }
   /** Needle, knob and the part of the scale that is seen, wherever the dial is. */

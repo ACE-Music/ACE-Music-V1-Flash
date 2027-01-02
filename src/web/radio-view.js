@@ -281,28 +281,34 @@ export class RadioView {
   /** One tape comes out and another goes in. */
   async insert() {
     if (this.hidden) { this.show(); return; }
-    const turn = this.inserting = Symbol("insert");
+    const turn = this.inserting = Symbol("insert"), [away, back] = this.layout.change ?? [360, 460];
     this.show();
     this.noise.clunk(.5);
-    await this.slide([0, 1], [-74, 1], 360, (part) => part ** 2.4);
+    await this.scene?.park?.(true);
+    if (this.inserting !== turn) return;
+    await this.slide([0, 1], [-74, 1], away, (part) => part ** 2.4);
     if (this.inserting !== turn) return;
     this.shown = 0;
     this.dress();
     this.show();
-    await this.slide([-74, 1], [0, 1], 460, (part) => 1 - (1 - part) ** 3);
+    await this.slide([-74, 1], [0, 1], back, (part) => 1 - (1 - part) ** 3);
     if (this.inserting !== turn) return;
+    this.scene?.park?.(false);
     this.inserting = null;
     this.noise.clunk(1);
   }
   async turnOver() {
-    const turn = this.inserting = Symbol("turn");
+    const turn = this.inserting = Symbol("turn"), [, , up, down] = this.layout.change ?? [0, 0, 220, 260];
     this.noise.clunk(.5);
-    await this.slide([0, 1], [0, .02], 220, (part) => 1 - Math.cos(part * Math.PI / 2));
+    await this.scene?.park?.(true);
+    if (this.inserting !== turn) return;
+    await this.slide([0, 1], [0, .02], up, (part) => 1 - Math.cos(part * Math.PI / 2));
     if (this.inserting !== turn) return;
     this.shown = this.radio.place.start;
     this.dress();
-    await this.slide([0, .02], [0, 1], 260, (part) => Math.sin(part * Math.PI / 2));
+    await this.slide([0, .02], [0, 1], down, (part) => Math.sin(part * Math.PI / 2));
     if (this.inserting !== turn) return;
+    this.scene?.park?.(false);
     this.inserting = null;
     this.noise.clunk(1);
   }

@@ -4,7 +4,7 @@ import {CARD, DOTS, FINE, SPINE, STICKER} from "/radio-scene.js";
 const W = 100.4, H = 63.8;                                   // the sheet the prints are drawn for, in millimetres
 const FONT = `"Avenir Next","Segoe UI Variable Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
 
-const WRITTEN = `"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive`;
+export const WRITTEN = `"Bradley Hand","Segoe Print","HanziPen SC","Hannotate SC","Kaiti SC",KaiTi,cursive`;
 /** By the name of a mix that Spin comes with. Lamps: the window, neon from the right, the desk lamp, those in the set, the city behind. */
 const LOOKS = {
   focus: {kind: "waves", print: ["#e9efe6", "#1f5a58", "#e2683a"], hub: "#f4f2ec", oxide: "#2b1b14",
@@ -53,7 +53,7 @@ export function lightOf({light}, lamp) {
 export const bright = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); return .3 * r + .59 * g + .11 * b; };
 
 const round = (g, x, y, r, ink) => { g.fillStyle = ink; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-const PRINTS = {
+export const PRINTS = {
   bars(g, [, b, c]) { for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? c : b; g.fillRect(0, 6 + i * 6.6, W, 1 + i * .72); } },
   // A low sun over water.
   sun(g, [a, b, c]) {
@@ -110,7 +110,7 @@ const PRINTS = {
   },
 };
 /** Text in a width, smaller where it has to be, then cut. */
-function write(g, text, x, y, size, width, weight = 700, least = .6, font = FONT) {
+export function write(g, text, x, y, size, width, weight = 700, least = .6, font = FONT) {
   let now = size;
   do { g.font = `${weight} ${now}px ${font}`; now -= size * .04; } while (g.measureText(text).width > width && now > size * least);
   const signs = [...text];

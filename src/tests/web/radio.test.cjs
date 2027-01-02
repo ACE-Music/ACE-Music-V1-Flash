@@ -5,6 +5,7 @@ const { WORDS, page } = require('./modules.cjs');
 
 globalThis.localStorage = { saved: {}, getItem(key) { return this.saved[key] ?? null; }, setItem(key, value) { this.saved[key] = value; } };
 globalThis.Path2D ??= class {};          // what the scenes are drawn with
+globalThis.matchMedia ??= () => ({ matches: false });
 const load = page({ '/i18n.js': WORDS }), turns = (count = 30) => new Promise((done) => { const step = () => count-- ? setImmediate(step) : done(); step(); });
 const CITY = 'City pop, slap bass, electric piano, clean chorus guitar, brass stabs, expressive female vocals';
 const LOFI = 'Lo-fi hip hop, tape hiss, mellow Rhodes, soft boom bap drums, instrumental, no vocals';
@@ -331,7 +332,7 @@ test('the set is whole on every screen, and nothing beside the picture is seen',
 
 test('every scene has all its keys on every screen, and one that does not exist is the first', async () => {
   const { chosen, placeOf } = await load('radio-places.js');
-  for (const name of ['cassette', 'cartoon']) {
+  for (const name of ['cassette', 'record', 'cartoon']) {
     const [found, place] = await placeOf(name);
     assert.equal(found, name);
     for (const [wide, high] of [[1440, 900], [3440, 1440], [900, 620], [390, 844], [768, 1024], [320, 568]]) {

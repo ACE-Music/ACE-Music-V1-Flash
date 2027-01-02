@@ -1,0 +1,1 @@
+if ! { [ scene -nt record.cu ] && [ scene -nt ../light.h ]; }; then ${NVCC:-/usr/local/cuda-13/bin/nvcc} -arch=sm_90 -O3 -std=c++17 --use_fast_math -I.. -o scene record.cu 2> build.log || { grep error build.log; exit 1; }; fi
