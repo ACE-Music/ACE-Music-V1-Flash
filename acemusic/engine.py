@@ -589,8 +589,12 @@ class Executor:
         if "abc_prefix" not in data:
             written = source.options["lyrics"]
             self.describe_again(source, data.get("caption"), data.get("lyrics"))
-        if data.get("hissyfilter") is not None:
-            source.options = self.with_hissyfilter(source.options, data["hissyfilter"])
+        hissyfilter = data.get("hissyfilter")
+        if hissyfilter is None:
+            # A strength kept from the source is checked too: these models may not have the filter.
+            hissyfilter = source.options.get("hissyfilter")
+        if hissyfilter is not None:
+            source.options = self.with_hissyfilter(source.options, hissyfilter)
         source.branch_spec = (data["id"], data["attempt"])
         strength = data.get("strength")
         edits = "until" in data or (strength is not None and float(strength) != 1)

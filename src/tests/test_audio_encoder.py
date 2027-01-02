@@ -145,6 +145,20 @@ class EncodedUploadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Describe the uploaded song first"):
             self.retake(checkpoint, seed=1, rerender=True)
 
+    def test_a_hissyfilter_kept_from_the_source_must_be_loaded(self):
+        self.executor.info["hissyfilter"] = True
+        reply, _ = self.retake(self.encode()["checkpoint"], seed=1, rerender=True, hissyfilter=0.4)
+        source = {"id": "c" * 32, "attempt": "", "options": reply["options"], "checkpoint": reply["checkpoint"]}
+        folder = self.executor.root / ("e" * 32)
+        folder.mkdir()
+        data = {"id": folder.name, "attempt": "f" * 32, "source": source, "seed": 2, "rerender": True}
+        del self.executor.info["hissyfilter"]
+        for change in ({}, {"rerender": False, "seconds": 2}):
+            with self.assertRaisesRegex(ValueError, "acemusic setup --audio-encoder"):
+                self.executor.handle("retake", {**data, **change})
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertNotIn("hissyfilter", self.executor.handle("retake", {**data, "hissyfilter": 0})["options"])
+
     def test_a_full_gpu_unloads_the_models_and_loads_them_again(self):
         (self.executor.args.models / AUDIO_ENCODER / "full").touch()
         self.assertEqual(self.encode()["frames"], FRAMES)
