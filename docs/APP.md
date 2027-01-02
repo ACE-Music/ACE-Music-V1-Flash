@@ -13,6 +13,7 @@ The silent demos use sample data in the English interface and shorten the wait f
 - [Write lyrics and descriptions](#write-lyrics-and-descriptions)
 - [Online language models](#online-language-models)
 - [Spin: new songs one after another](#spin-new-songs-one-after-another)
+- [Radio: choose a station and listen](#radio-choose-a-station-and-listen)
 - [Start from an example](#start-from-an-example)
 - [Listen and download](#listen-and-download)
 - [Lyrics in time with the song](#lyrics-in-time-with-the-song)
@@ -234,6 +235,26 @@ The film button beside like and dislike, and **Video** on every song you have he
 The lyrics are put together from written lines in Chinese or English, not by a language model, so lines come back after a while.
 
 Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each, depending on their length. A song that was written ahead and replaced before you heard it is deleted. With **Keep only liked songs**, a song without a like that is in no playlist is deleted after two more have played. This is off at first. When you return to the page, the library shows this workspace, with a button back to the one you had before. Songs you make with **Generate** still go to that one.
+
+## Radio: choose a station and listen
+
+**Radio**, the card beside **Spin**, plays one style of music without an end, and keeps what you hear on a tape. It uses the mixes of [Spin](#spin-new-songs-one-after-another), those you saved there too, and there is nothing to set.
+
+<p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a scale with the stations, a cassette that turns while a song plays, the songs on this side, a tuning knob and six keys"></p>
+
+1. Drag the scale or the knob, or click a station. Its place on the scale is its speed in beats per minute: slow stations are on the left.
+2. Songs written for this station before play at once, the ones you like first. New ones are written meanwhile, and follow as soon as they are ready.
+3. **Keep tape** saves everything on the tape as a playlist, with the songs that are still to come on it. Press it again to drop the playlist; the songs stay.
+
+| Key | What it does |
+| --- | --- |
+| **Back**, **Next** | To the beginning of the song, then to the one before; on to the next one |
+| **Flip** | Turns the tape over. A side holds 30 minutes, no song is cut in two, and it turns by itself at the end |
+| **Tapes** | Opens the drawer with all your playlists. One that you put in plays from its first song to its last, and nothing new is written |
+
+**Side A: 21 min left** is a button too: press it, and the music stops when this side is over. The lamp at the top right makes the screen dark. On a keyboard, the arrows change the station, the space bar plays and pauses, and Esc closes Radio while the music goes on.
+
+Without the Flash model or an [online model](#songs-made-online), Radio plays the songs and tapes you have. With an online model, each new song is an order, and the same limits apply as [in Spin](#songs-made-online). New songs are kept in the workspace **Spin**.
 
 ## Songs made online
 

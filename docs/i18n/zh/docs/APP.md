@@ -15,6 +15,7 @@ ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗�
 - [写歌词和描述](#write-lyrics-and-descriptions)
 - [在线语言模型](#online-language-models)
 - [Spin：停不下来的新歌](#spin-new-songs-one-after-another)
+- [Radio：选台收听](#radio-choose-a-station-and-listen)
 - [从示例开始](#start-from-an-example)
 - [收听与下载](#listen-and-download)
 - [同步歌词](#lyrics-in-time-with-the-song)
@@ -258,6 +259,28 @@ OpenAI、Anthropic、Google、DeepSeek 等 Provider 的语言模型也能替你�
 歌词由写好的中文或英文句子组合而成，不是语言模型写的，所以听久了会遇到重复的句子。
 
 歌曲保存在名为 **Spin** 的工作区，每首通常占 50 到 150 MB，取决于歌的长度。提前写好、但还没听就被新配料替换掉的歌会被删除。开启 **只留下点赞的歌** 后，没有点赞、也不在歌单里的歌，会在再播两首后删除。这个选项默认关闭。回到主页面时，曲库会显示这个工作区，并有一个按钮切回之前的工作区。用 **生成** 写的歌仍然保存到之前的工作区。
+
+<a id="radio-choose-a-station-and-listen"></a>
+
+## Radio：选台收听
+
+**Radio** 是 **Spin** 旁边的卡片：选一个台，就一直放这种风格的歌，听过的都录在磁带上。电台就是 [Spin](#spin-new-songs-one-after-another) 的配方，包括你在那里存的，不用再设置什么。
+
+<p align="center"><img src="../../../images/radio-page.jpg" width="900" alt="Radio：上面是标着电台的刻度，左边是边放边转的磁带，右边是这一面的歌和调台旋钮，下面是六个按键"></p>
+
+1. 拖动刻度或旋钮，或者直接点一个台。台在刻度上的位置就是它的速度（BPM），慢的在左边。
+2. 以前为这个台写好的歌马上开始放，你喜欢的优先。新歌同时在写，写好就接上。
+3. **留下这盘** 把整盘磁带存成歌单，之后录到这盘上的歌也会加进去。再按一次就取消这个歌单，歌还在。
+
+| 按键 | 作用 |
+| --- | --- |
+| **上一首**、**下一首** | 先回到这首歌的开头，再按回到前一首；跳到下一首 |
+| **翻面** | 把磁带翻过来。一面 30 分钟，不会把一首歌切成两半，放完会自己翻面 |
+| **磁带** | 打开抽屉，里面是你所有的歌单。放进去的磁带从第一首放到最后一首，不写新歌 |
+
+**A 面还剩 21 分钟** 也是按钮：按一下，这一面放完就停。右上角的灯可以把屏幕调暗。键盘上，方向键换台，空格播放或暂停，Esc 收起 Radio，音乐继续放。
+
+没有 Flash 模型或[在线模型](#songs-made-online)时，Radio 放你已有的歌和磁带。用在线模型时，每首新歌都算一次下单，限制和[在 Spin 里](#songs-made-online)一样。新歌保存在 **Spin** 工作区。
 
 <a id="songs-made-online"></a>
 

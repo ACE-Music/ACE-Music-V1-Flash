@@ -832,10 +832,9 @@ export class SpinView {
     $("spin-open").dataset.on = String(spin.on);
     // How far the next song is, on both Next buttons and in words once it was asked for.
     const ahead = !spin.on ? "" : spin.due ? "due" : spin.next?.audible ? "ready" : spin.next ? "writing" : "";
-    for (const id of ["spin-next", "next"]) if ($(id).dataset.ahead !== ahead) $(id).dataset.ahead = ahead;
+    if ($("spin-next").dataset.ahead !== ahead) $("spin-next").dataset.ahead = ahead;
+    page.ahead?.(ahead);
     const coming = spin.due ? spin.soon ? t("spin.next.in", {seconds: spin.soon}) : t("spin.next.due") : "";
-    const line = coming || (spin.on ? [titleOf(mix), page.active()?.song?.title].filter(Boolean).join(" · ") : t("spin.line"));
-    if ($("spin-line").textContent !== line) $("spin-line").textContent = line;
     if (this.hidden) return;
     // A Spin that has ended, or was left, goes back to the discs.
     if (this.place === "player" && !spin.on && !spin.busy && !this.sheet) { this.go("start"); return; }

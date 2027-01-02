@@ -1,7 +1,7 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 135] = [
+const STATIC_PATHS: [&str; 141] = [
     "/",
     "/app.js",
     "/ask.js",
@@ -28,6 +28,12 @@ const STATIC_PATHS: [&str; 135] = [
     "/spin-view.js",
     "/spin-swirl.js",
     "/spin-film.js",
+    "/radio.js",
+    "/radio-view.js",
+    "/radio-tape.js",
+    "/radio-art.js",
+    "/radio-noise.js",
+    "/radio.css",
     "/studio.js",
     "/lora-search.js",
     "/timed-lyrics.js",
@@ -489,6 +495,30 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/project-save.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../../../web/project-save.js"),
+        ),
+        "/radio.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/radio.js"),
+        ),
+        "/radio-view.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/radio-view.js"),
+        ),
+        "/radio-tape.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/radio-tape.js"),
+        ),
+        "/radio-art.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/radio-art.js"),
+        ),
+        "/radio-noise.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../../../web/radio-noise.js"),
+        ),
+        "/radio.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../../../web/radio.css"),
         ),
         "/project.css" => (
             "text/css; charset=utf-8",

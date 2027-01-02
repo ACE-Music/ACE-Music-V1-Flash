@@ -1188,7 +1188,7 @@ test('a library that is not on screen asks for no more songs', () => {
 });
 
 test('the next song is the one after the current one, or none', () => {
-  const ctx = vm.createContext({ spin: null, active: { id: 'b' }, document: { querySelectorAll: () => ['a', 'b', 'c'].map(session => ({ dataset: { session } })) } });
+  const ctx = vm.createContext({ stream: () => undefined, active: { id: 'b' }, document: { querySelectorAll: () => ['a', 'b', 'c'].map(session => ({ dataset: { session } })) } });
   vm.runInContext(section('function neighbour(', "// The current song's title"), ctx);
   assert.equal(ctx.neighbour(1), 'c');
   assert.equal(ctx.neighbour(-1), 'a');

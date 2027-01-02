@@ -8,6 +8,8 @@ import {CoverScore,isNotes,readNotes} from "/cover-score.js";
 import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
+import {Radio} from "/radio.js";
+import {RadioView} from "/radio-view.js";
 import {confirmed, entered} from "/ask.js";
 import {rest, steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
@@ -411,7 +413,7 @@ function showAudio(state, position, frontier) {
       button.dataset.playing=String(button.dataset.session===active?.id && player.requested);
     });
   }
-  spin?.heard(state,position,frontier);
+  stream()?.heard(state,position,frontier);
   timedLyrics.follow(position,player.requested);
   setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
@@ -498,7 +500,9 @@ function onScore(model, edited) {
   if (model.limit && !edited) mark("abc_playable");
 }
 
-let spin;            // set further down, when everything it uses exists
+let spin, radio;     // set further down, when everything they use exists
+/** The one of them that plays, if the music comes from there. */
+const stream=()=>[spin,radio].find((one)=>one?.on);
 const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=>player.seek(at), position:()=>player.position,
   hear:(at)=>{ playUntil=0; player.seek(at); return player.setPlaying(true); }, pause:()=>player.pause(),
   save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
@@ -710,7 +714,7 @@ function nudgeState() {
 }
 function hideNudge() { clearTimeout(nudgeTimer); $("nudge").hidden=true; }
 function nudge(kind, reason) {
-  if (!$("spin").hidden) return;       // it would lie over the player's buttons
+  if (!$("spin").hidden || !$("radio").hidden) return;       // it would lie over the player's buttons
   const state=nudgeState(), mine=state[kind];
   if (mine.done || mine.shown>=NUDGE_LIMIT || Date.now()-(mine.last||0)<NUDGE_GAP || !$("nudge").hidden) return;
   mine.shown+=1; mine.last=Date.now();
@@ -834,7 +838,7 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
   } catch(e) { error(e.message); }
 });
 $("workspace").onchange=()=>{ home=""; workspace=$("workspace").value; store("workspace",workspace); showCollections(); loadHistory(); };
-/** Leaving Spin: the songs it wrote are what one looks for now. */
+/** Leaving Spin or Radio: the songs they wrote are what one looks for now. */
 async function showSpinSongs() {
   const id=await spinWorkspace();
   if(id===workspace || !collections.workspaces.some((item)=>item.id===id)) { loadHistory(); return; }
@@ -868,7 +872,7 @@ function songGone(id, title) {
   title ||= versions.get(id)?.song?.title || rendered.get(id)?.title || id.slice(0,8);
   versions.delete(id);
   forgetSource(id);
-  if(active?.id===id && !spin?.on) { autoplay=false; displayVersion(null); }
+  if(active?.id===id && !stream()) { autoplay=false; displayVersion(null); }
   error(t("song.gone",{name:title}));
   loadHistory();
 }
@@ -894,7 +898,7 @@ async function playSong(id) {
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
-  if(spin?.on) return step>0||spin.at>0 ? "spin" : undefined;
+  if(stream()) return step>0||stream().at>0 ? "stream" : undefined;
   const order=[...document.querySelectorAll("#history-list .cover-play")].map((button)=>button.dataset.session);
   const at=order.indexOf(active?.id);
   return at<0?undefined:order[at+step];       // the current song may be in another list
@@ -927,7 +931,7 @@ function showSong() {
   $("next").disabled=!neighbour(1);
   $("bar-title").textContent=song.title;
   mini?.send();
-  spin?.view.show();
+  spin?.view.show(); radio?.view.show();
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
@@ -1025,8 +1029,8 @@ $("back-audio").innerHTML=ICON.back;
 $("replay").innerHTML=ICON.restart;
 $("previous").innerHTML=ICON.previous;
 $("next").innerHTML=ICON.next;
-$("previous").onclick=()=>{ if(spin.on) { spin.back(); return; } const id=neighbour(-1); if(id) playSong(id); };
-$("next").onclick=()=>{ if(spin.on) { spin.advance(); return; } const id=neighbour(1); if(id) playSong(id); };
+$("previous").onclick=()=>{ if(stream()) { stream().back(); return; } const id=neighbour(-1); if(id) playSong(id); };
+$("next").onclick=()=>{ if(stream()) { stream().advance(); return; } const id=neighbour(1); if(id) playSong(id); };
 $("song-cover-play").onclick=$("bar-cover-play").onclick=()=>player.toggle().catch((e)=>error(e.message));
 $("song-title").onkeydown=(event)=>{ if(event.key==="Enter") $("song-title").blur(); };
 // The system player opens from the song's menu and closes by its own heading.
@@ -1440,7 +1444,7 @@ $("history-query").oninput=()=>{
 // of the page where the list is as tall as its songs.
 function nearEnd() {
   const list=$("history-list");
-  if(!list.getClientRects().length) return false;        // behind Spin or the editor
+  if(!list.getClientRects().length) return false;        // behind Spin, Radio or the editor
   if(getComputedStyle(list).overflowY==="visible") return list.getBoundingClientRect().bottom<window.innerHeight+300;
   return list.scrollTop+list.clientHeight>list.scrollHeight-300;
 }
@@ -1924,7 +1928,7 @@ async function watch(version, token, cursor=0, replay=false) {
   } catch(e) {
     if (token===epoch) {
       if(e.status===404) {
-        spin?.lost(version.id);
+        stream()?.lost(version.id);
         songGone(version.id,version.song?.title);
         return;
       }
@@ -1949,7 +1953,7 @@ function displayVersion(version, fresh=false) {
   if(active && active.id!==version?.id) leaveSongText();
   ++epoch;
   active=version;
-  spin?.shown(version?.id);
+  stream()?.shown(version?.id);
   $("history-list").querySelectorAll("button[data-session]").forEach((button)=>{
     button.setAttribute("aria-current",String(button.dataset.session===version?.id));
   });
@@ -2480,7 +2484,7 @@ function showTask(kind) {
   $("create-visuals").hidden=!pictured;
   previewTask=preview ? kind : null;
   showEdition(kind);
-  $("spin-open").hidden=kind!=="music";
+  $("streams").hidden=kind!=="music";
   for(const tab of document.querySelectorAll("#create-tasks button")) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
   }
@@ -2562,7 +2566,7 @@ async function enterSongKey() {
   const local=$("providers-local");
   const closed=openProviders("ACE Music API");
   local.hidden=!localSongs;
-  local.onclick=()=>{ $("settings-dialog").close(); if(!$("spin").hidden) spin.view.close(); chooseModel(); };
+  local.onclick=()=>{ $("settings-dialog").close(); closeStreams(); chooseModel(); };
   return closed;
 }
 $("generation-model").onclick=()=>openTaskModels(lastInfo?.audio_kind||"music",false);
@@ -2830,14 +2834,14 @@ function showModelReadiness(info) {
   showEdition(previewTask||kind);
   if(!previewTask || previewTask===kind) {
     if(previewTask) showTask(kind);
-    $("spin-open").hidden=kind!=="music";
+    $("streams").hidden=kind!=="music";
     for(const tab of document.querySelectorAll("#create-tasks button")) {
       tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
     }
   }
   const readiness=info.readiness??"ready";
   modelReady=mode==="live"&&readiness==="ready";
-  spin?.view.show();
+  spin?.view.show(); radio?.view.show();
   // What is loaded, as the service reports it: in the bar an icon and a short value each,
   // explained on hover; written out in full in the chip's menu.
   const parts=[], details=[];
@@ -3160,6 +3164,7 @@ setupSelection({api,error,remove:deleteSong,reload:loadHistory,settled:(song)=>s
 // Before the page waits for the service, so that its button answers from the start.
 // Spin: songs that keep coming, in a workspace of their own.
 async function spinWorkspace() {
+  if(!collections.workspaces.length) await loadLibrary();       // asked for before the page knew them
   const saved=stored("spin-workspace");
   const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
   if(known) return known.id;
@@ -3169,7 +3174,7 @@ async function spinWorkspace() {
   store("spin-workspace",id);
   return id;
 }
-spin=new Spin({
+const streamPage={
   api:asked,
   problem,
   ready:spinReady,
@@ -3178,12 +3183,13 @@ spin=new Spin({
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
   play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
   left:()=>showSpinSongs().catch((e)=>console.error(e)),
+  alone:()=>stream()?.stop(),         // the one that begins is not on yet
+  ahead:(state)=>{ if($("next").dataset.ahead!==state) $("next").dataset.ahead=state; },
   active:()=>active,
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
   video:(song,choice,after)=>openFilm(song,choice,after),
-  view:(stream)=>new SpinView(stream),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
   volume:$("volume"),
@@ -3197,7 +3203,15 @@ spin=new Spin({
   score:(id)=>songScore(id,()=>{}),   // null while SheetSage2 is not installed: the page offers it
   rate:(id,rating)=>updateSong(id,{rating}),
   remove:deleteSong,
+};
+spin=new Spin({...streamPage, view:(spin)=>new SpinView(spin)});
+// Radio plays the same mixes, and keeps its tapes as playlists.
+radio=new Radio({...streamPage, view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
+  async list(name){ await changeLibrary("create_playlist",{name}); return collections.playlists.at(-1).id; },
+  put:(id,song)=>changeLibrary("add_song",{id,song}),
+  drop:(id)=>changeLibrary("delete_playlist",{id}),
 });
+function closeStreams() { for(const {view} of [spin,radio]) if(!view.hidden) view.close(); }
 
 showAudio(...audioView);
 drawTimeline();
@@ -3813,11 +3827,11 @@ async function songLength(id) {
   const found=sessions.find((one)=>one.id===id);
   return ["complete","stopped"].includes(found?.status) ? found.seconds : 0;
 }
-/** Leave the editor and Spin for a song, and do something with it. */
+/** Leave the editor, Spin and Radio for a song, and do something with it. */
 const withSong=(work)=>async(id)=>{
   try {
     if(projects?.project && !await projects.close()) return;
-    if(!spin.view.hidden) spin.view.close();
+    closeStreams();
     await work(await songOf(id));
   } catch(e) { if(e.status===404) songGone(id); else error(e.message); }
 };
@@ -3852,7 +3866,7 @@ const assistant=new Assistant({api, models:localAi,
     } catch { /* what became of the service is told where it was lost */ }
   },
   // What somebody writes, hears or looks at is not taken away.
-  free:()=>!typingElsewhere()&&!player.requested&&!projects?.playback?.playing&&!document.querySelector("dialog[open]")&&spin.view.hidden});
+  free:()=>!typingElsewhere()&&!player.requested&&!projects?.playback?.playing&&!document.querySelector("dialog[open]")&&spin.view.hidden&&radio.view.hidden});
 $("helper-open").onclick=()=>assistant.toggle();
 songWords=new SongWords({
   ask:asked, helper:localAi,

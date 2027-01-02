@@ -8,6 +8,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **Radio.** Choose a station, and its music does not stop: songs you have play at once, and new ones follow as they are written. What you hear lies on a cassette with two sides of 30 minutes, which **Keep tape** saves as a playlist, and every playlist can be put in as a tape. The stations are the mixes of Spin, with those you saved. See [Radio](APP.md#radio-choose-a-station-and-listen).
 - **The generation settings unfold in the form again.** A click on the line opens them under the lyrics, closer together than before, in place of the window of 0.5.0. They stay open or closed as you left them, and a button beside them shows them in a window instead.
 - **Finding and downloading LoRAs works with Flash.** In 0.5.0 the search said that the model takes no LoRA adapters, and LoRAs that were downloaded were not listed ([#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)).
 - **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later.

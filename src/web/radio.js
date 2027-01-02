@@ -1,0 +1,258 @@
+// Radio: choose a station and listen. What was written for a station before plays at once, and new
+// songs follow as they are made. All that is heard lies on a tape, which can be kept as a playlist;
+// the playlists of the library can be put in as tapes too.
+//
+// The stream is Spin's, and so are the stations: the mixes it comes with and those somebody saved.
+// This is where the next song comes from and where the songs lie; radio-view.js is what one sees.
+import {t, language} from "/i18n.js";
+import {Spin, store, stored} from "/spin.js";
+import {GENRES, PRESETS, VOICES, emptyMix, presetMix, usualBpm} from "/spin-mix.js";
+
+/** A side of the usual tape, in seconds. */
+export const SIDE = 1800;
+const SPARE = 90;                    // what is left of a side is too short for another song
+const SIDES = [1800, 2700, 3600];    // of the tapes one can buy: C60, C90 and C120
+const HEARD = 120;                   // songs that are remembered, to begin with others
+
+/** Where every song lies: no song is cut in two. Sides are counted on, two to a tape. */
+export function lay(songs, side = SIDE) {
+  let at = 0, face = 0;
+  return songs.map(({length = 0, turned}) => {
+    if (at && (turned || at >= side - SPARE)) { face++; at = 0; }
+    const place = {side: face, start: at, length};
+    at += length;
+    return place;
+  });
+}
+/** The shortest tape that holds them all. */
+export function sideFor(songs) {
+  const fits = (side) => (lay(songs, side).at(-1)?.side ?? 0) < 2;
+  let side = SIDES.find(fits) ?? 3600;
+  while (!fits(side)) side += 900;
+  return side;
+}
+/** The stations, slow ones first. Where one stands on the scale is its speed. */
+export function stations(saved = []) {
+  const all = [
+    ...Object.keys(PRESETS).map((id) => ({id, mix: presetMix(id, language)})),
+    ...saved.map((mix) => ({id: `own:${mix.parts.map((one) => one.name).join("+")}`, own: true, mix})),
+  ].map((one) => ({...one, bpm: one.mix.bpm ?? usualBpm(one.mix).at})).sort((a, b) => a.bpm - b.bpm);
+  // Two of one speed stand beside each other, or only one of them could be found.
+  all.forEach((one, i) => { if (i) one.bpm = Math.max(one.bpm, all[i - 1].bpm + 2); });
+  return all;
+}
+/** How the descriptions of a station's songs begin. */
+export function openings({mix}) {
+  const {lead} = usualBpm(mix);
+  return Object.hasOwn(GENRES, lead) ? GENRES[lead].styles : lead ? [lead] : [];
+}
+
+export class Radio extends Spin {
+  /**
+   * Beside what Spin needs of the page: mixes() (those saved in Spin), seek(part), playlists(),
+   * list(name) (makes a playlist and gives its ID), put(list, song) and drop(list).
+   */
+  recall() {
+    this.mix = emptyMix(language);
+    this.saved = [];
+    this.tags = [];
+    this.keep = true;            // a tape that is not kept leaves its songs in the library
+    this.station = null;
+    this.list = null;            // the playlist in the deck, when it is one of the library's
+    this.side = SIDE;
+    this.before = [];            // songs of the station that were written before
+    this.kept = new Map();       // the tapes of this station that are kept: {list, songs} of each
+    this.played = Array.isArray(stored("radio-heard")) ? stored("radio-heard") : [];
+  }
+  get stations() { return stations(this.page.mixes()); }
+  get writes() { return !this.list && this.page.ready(); }
+  get over() { return super.over && !this.before.length; }
+  get last() { return this.at >= this.songs.length - 1; }
+  /** Where the song that is on lies. */
+  get place() { return lay(this.songs, this.side)[this.at] ?? {side: 0, start: 0, length: 0}; }
+  get tape() { return Math.floor(this.place.side / 2); }
+  /** Nothing more fits on this side, or the tape has no more. */
+  get full() {
+    const {side, start, length} = this.place, following = lay(this.songs, this.side)[this.at + 1];
+    return following ? following.side !== side : Boolean(this.list) || start + length >= this.side - SPARE;
+  }
+
+  // ---- What is put in ----
+  /** Another station: the music stops, as it does on a radio, and its own begins. */
+  async tune(station) {
+    if (this.on && !this.list && this.station?.id === station.id) return;
+    const turn = await this.insert(() => { this.station = station; this.mix = station.mix; this.side = SIDE; this.list = null; });
+    store("radio-station", station.id);
+    const found = await this.search(station).catch(() => []);
+    await (this.looking = this.fit(found));
+    if (this.turned !== turn) return;
+    this.before = found;
+    await this.onward(turn);
+  }
+  /** A tape of the library: the songs of a playlist, from the first to the last. */
+  async open(list) {
+    const turn = await this.insert(() => { this.list = list; });
+    let rows = [];
+    try {
+      for (let more = true; more;) {
+        const page = await this.page.api(`/api/sessions?${new URLSearchParams({playlist: list.id, offset: rows.length, limit: 100})}`);
+        rows.push(...page.sessions);
+        more = page.more;
+      }
+    } catch (error) { if (this.turned === turn) this.fail(error); return; }
+    if (this.turned !== turn) return;
+    const known = new Map(rows.filter((row) => ["complete", "stopped"].includes(row.status)).map((row) => [row.id, row]));
+    this.songs = list.songs.filter((id) => known.has(id)).map((id) => this.finished(known.get(id)));
+    this.side = sideFor(this.songs);
+    if (this.songs.length) await this.onward(turn); else this.stop();
+  }
+  /** What was in the deck comes out. Gives a mark that is out of date once something else goes in. */
+  async insert(change) {
+    const turn = this.turned = Symbol("tape"), {current} = this;
+    this.page.prepare();         // inside the click, or the browser keeps the sound off
+    this.discard(this.next);
+    this.page.pause();
+    this.release(current).catch(() => {});
+    change();
+    this.songs = [];
+    this.at = -1;
+    this.next = null;
+    this.before = [];
+    this.past = [];
+    this.news = [];
+    this.kept = new Map();
+    this.used = this.mix;
+    this.edit++;
+    this.fault = "";
+    this.ending = this.turning = false;
+    this.start();
+    this.view.insert();
+    return turn;
+  }
+  /** Begin to play, once what an earlier station had begun is over. */
+  async onward(turn) {
+    while (this.busy && this.turned === turn) await new Promise((done) => { setTimeout(done, 40); });
+    if (this.turned === turn && this.at < 0) await this.advance();
+    this.view.show();
+  }
+  finished(row) { return {id: row.id, status: "complete", audible: true, length: row.seconds, title: row.title, news: [], version: {id: row.id, song: row}}; }
+
+  // ---- Where the next song comes from ----
+  /** Songs written for this station before: the ones not heard for longest, and of those the liked ones. */
+  async search(station) {
+    const workspace = await this.page.workspace(), found = new Map();
+    await Promise.all(openings(station).map(async (style) => {
+      const {sessions} = await this.page.api(`/api/sessions?${new URLSearchParams({workspace, q: style, sort: "liked", limit: 100})}`);
+      for (const row of sessions) if (row.status === "complete" && !(row.rating < 0) && row.caption.includes(style)) found.set(row.id, row);
+    }));
+    const heard = (row) => this.played.indexOf(row.id);
+    return [...found.values()].sort((a, b) => heard(a) - heard(b) || (b.rating || 0) - (a.rating || 0) || b.updated - a.updated);
+  }
+  /** Read the first of them, and leave out those with another voice, or none, in the same style. */
+  async fit(before) {
+    const voice = VOICES[this.mix.voice.type];
+    while (before.length && !before[0].audible) {
+      const version = await this.page.api(`/api/sessions/${before[0].id}`).catch(() => null);
+      if (version?.options?.caption?.includes(voice)) before[0] = {...this.finished(before[0]), version}; else before.shift();
+    }
+  }
+  async older() {
+    await this.looking;
+    const song = this.before.shift() ?? null;
+    this.looking = this.fit(this.before);
+    return song;
+  }
+  async prepare() {
+    if (!this.writes) throw new Error(t("spin.unready"));
+    await super.prepare();
+  }
+  async advance() {
+    if (!this.on) return;
+    const ended = this.position.state === "ended", nothing = this.last && !this.writes && !this.next && !this.before.length;
+    // At the end of the side, if that was asked for, and when there is nothing more to play.
+    if (ended && this.ending && this.full || nothing && (this.list || this.songs.length)) {
+      if (ended || !this.songs.length) this.stop();
+      return;
+    }
+    await super.advance();
+  }
+  /** One that is finished is there the next time this station is chosen. */
+  discard(song) { if (song?.status !== "complete") super.discard(song); }
+
+  // ---- The tape ----
+  play(song) {
+    song.turned ??= this.turning;
+    this.turning = false;
+    if (!song.version.options) { this.fetch(song); return; }
+    super.play(song);
+    this.played = [...this.played.filter((id) => id !== song.id), song.id].slice(-HEARD);
+    store("radio-heard", this.played);
+    this.record(this.tape, song).catch(() => this.kept.clear());      // the playlist was deleted meanwhile
+  }
+  /** A song of a tape is read when it is its turn. */
+  async fetch(song) {
+    this.loading = true;
+    this.position = {state: "waiting", position: 0, frontier: 0};
+    this.view.show();
+    try { song.version = await this.page.api(`/api/sessions/${song.id}`); } catch (error) {
+      if (error.status === 404) this.lost(song.id); else this.fail(error);
+      return;
+    }
+    if (this.on && this.current === song) this.play(song);
+  }
+  /** Onto the playlist, if this tape is kept. A song that is played again keeps its place. */
+  async record(tape, song) {
+    const kept = this.kept.get(tape);
+    if (!kept || kept.songs.has(song.id)) return;
+    kept.songs.add(song.id);
+    await this.page.put(kept.list, song.id);
+  }
+  heard(state, position, frontier) {
+    const {current} = this;
+    if (!current) return;        // the song before is still in the player
+    if (this.on && frontier > (current.length || 0)) current.length = frontier;
+    super.heard(state, position, frontier);
+  }
+  /** The key that plays and pauses. After a stop it goes on with what comes next. */
+  async toggle() {
+    if (this.on) { await this.page.toggle(); return; }
+    this.fault = "";
+    if (!this.songs.length) { if (this.list) await this.open(this.list); else if (this.station) await this.tune(this.station); return; }
+    const ended = this.position.state === "ended";
+    if (!ended) { this.replay(this.at); return; }
+    if (this.list && this.last) { this.replay(0); return; }
+    this.page.prepare();
+    this.start();
+    await this.advance();
+  }
+  stop() { this.ending = false; super.stop(); }
+  back() {
+    if (!this.on) return;
+    if (this.position.position > 4 || this.at < 1) this.page.seek(0); else super.back();
+  }
+  /** To the other side: its first song, or a new one where nothing lies yet. */
+  async flip() {
+    const places = lay(this.songs, this.side), {side} = this.place, other = places.findIndex((one) => one.side === (side ^ 1));
+    if (other >= 0) { this.replay(other); return; }
+    if (!this.writes && !this.before.length || !this.on) return;
+    this.at = this.songs.length - 1;       // forward from here is a new song
+    this.turning = true;
+    await this.advance();
+  }
+  /** Keep this tape as a playlist, or not after all. What follows on the same tape goes with it. */
+  async keepTape(name) {
+    if (this.list || this.keeping || !this.songs.length) return;
+    this.keeping = true;
+    const {tape} = this, kept = this.kept.get(tape);
+    try {
+      if (kept) { this.kept.delete(tape); await this.page.drop(kept.list); return; }
+      const list = await this.page.list(name), places = lay(this.songs, this.side);
+      this.kept.set(tape, {list, songs: new Set()});
+      store("radio-tapes", {...stored("radio-tapes"), [list]: this.station.id});
+      for (const [i, song] of [...this.songs].entries()) if (Math.floor(places[i].side / 2) === tape) await this.record(tape, song);
+    } finally { this.keeping = false; this.view.show(); }
+  }
+  /** The station a playlist was recorded from, if this browser knows. */
+  origin(list) { return stored("radio-tapes")?.[list] ?? ""; }
+  get lastStation() { const id = stored("radio-station"), all = this.stations; return all.find((one) => one.id === id) ?? all.find((one) => one.id === "citypop") ?? all[0]; }
+}
