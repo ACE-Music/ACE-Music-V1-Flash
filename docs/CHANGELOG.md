@@ -30,6 +30,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Cover a MIDI or MusicXML file.** Choose one under **Reference song**, or drop it there: no recording and no SheetSage2 are needed. Tempo, metre, key and lyrics come from the file, and chords are found in its accompaniment. The card shows and plays the notes, and you choose the track that is sung. In a terminal: `--cover song.mid` ([#197](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/197)).
 - **Scores you write yourself are brought into the form the models know:** a sung voice and an instrument, named sections, a chord in every bar. MIDI and MusicXML files, and ABC in any other form, are rewritten in it before the song is made. Repeats are played out, and a tune without chords gets some. Scores the models wrote stay as they are.
 - **Lighter and faster.** The page keeps its files, so opening it again fetches 18 kB instead of 4.5 MB, and it reads only the words of its own language, which halves the memory of its scripts (Chrome on a Mac). Following a song with a long score, the status and the list of models are answered several times faster.
+- **Models are ready sooner.** ACE-Step 1.5 reads through its weights once after the download and no longer at every start, which took 14 s with XL. Changing the voice of a recording, or reading the notes of its singing, loads the model once and not again for every piece: 100 s of singing took 21 s in place of 39 s with Seed-VC on an H100.
+- **Cancelled music is not made.** When you cancelled a clip of music in the editor while another song was being made, its song stayed in the queue.
 
 ## 0.5.0
 

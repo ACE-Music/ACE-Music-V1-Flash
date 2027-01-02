@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -378,6 +379,31 @@ class Step15WeightsTest(unittest.TestCase):
                     self.write("config.json", dict(config, is_turbo=not turbo))
                     with self.assertRaisesRegex(ValueError, "incompatible"):
                         step15.recipe(self.root, key)
+
+    def test_weights_that_did_not_change_are_read_through_once(self):
+        self.write("config.json", dict(self.fsq, model_type="acestep", is_turbo=True))
+        weights = self.root / "model.safetensors"
+        weights.write_bytes(b"turbo")
+        digest = hashlib.sha256(b"turbo").hexdigest()
+        hashed = patch.object(hashlib, "file_digest", wraps=hashlib.file_digest)
+        with patch.dict(step15.DIT_RELEASES["turbo"]["original"], sha256={weights.name: digest}), hashed as hashed:
+            step15.recipe(self.root, "turbo")
+            step15.recipe(self.root, "turbo")
+            self.assertEqual(hashed.call_count, 1)
+            # Others of the same size, and a note that is not one.
+            weights.write_bytes(b"other")
+            os.utime(weights, ns=(1, 1))
+            with self.assertRaisesRegex(ValueError, "do not match turbo"):
+                step15.recipe(self.root, "turbo")
+            weights.write_bytes(b"turbo")
+            os.utime(weights, ns=(2, 2))
+            (note,) = self.root.glob("acemusic-checked.json")
+            for damaged in ("{", "[]", "null"):
+                note.write_text(damaged)
+                step15.recipe(self.root, "turbo")
+            self.assertEqual(hashed.call_count, 5)
+            step15.recipe(self.root, "turbo")
+            self.assertEqual(hashed.call_count, 5)
 
     def test_base_cannot_be_selected_as_sft(self):
         self.write("config.json", dict(self.fsq, model_type="acestep", is_turbo=False))
