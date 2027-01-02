@@ -14,6 +14,7 @@ macro_rules! web {
 /// Every file the page is made of: those of `src/web`, then those that lie elsewhere.
 const WEB: &[(&str, &[u8])] = web![
     "albums-art.js"
+    "albums.js"
     "app.js"
     "ask.js"
     "assistant-cards.js"

@@ -304,15 +304,12 @@ export class Radio extends Spin {
   /** Give a recorded tape a name. It is a playlist from then on, and what is still recorded on it goes along. */
   async name(reel, name) {
     if (reel.list) return;
-    const list = reel.list = await this.page.list(name);
-    store("radio-tapes", {...stored("radio-tapes"), [list]: reel.station});
+    const list = reel.list = await this.page.list(name, this.stations.find(({id, own}) => id === reel.station && !own)?.id ?? "lofi");
     for (const song of [...reel.songs]) await this.page.put(list, song);
     this.remember();
     this.view.show();
   }
   /** The tape that is recorded now. */
   get reel() { return this.list ? null : this.taping.get(this.tape) ?? null; }
-  /** The station a playlist was recorded from, if this browser knows. */
-  origin(list) { return stored("radio-tapes")?.[list] ?? ""; }
   get lastStation() { const id = stored("radio-station"), all = this.stations; return all.find((one) => one.id === id) ?? all.find((one) => one.id === "citypop") ?? all[0]; }
 }

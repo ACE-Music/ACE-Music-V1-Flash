@@ -10,6 +10,7 @@ import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
 import {Radio} from "/radio.js";
 import {RadioView} from "/radio-view.js";
+import {Albums, OUT} from "/albums.js";
 import {confirmed, entered} from "/ask.js";
 import {rest, steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
@@ -402,6 +403,7 @@ function showAudio(state, position, frontier) {
     });
   }
   stream()?.heard(state,position,frontier);
+  if(state!==heardState) { heardState=state; if(state==="ended" && !stream()) playOn(); }
   timedLyrics.follow(position,player.requested);
   setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
@@ -753,6 +755,7 @@ $("download").addEventListener("click",event=>{
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
+let albums, listSeconds=0;       // listSeconds: how long the songs of the open list are, once all are known
 // `workspace` is what the library shows. After Spin it shows Spin's songs for a while; `home` is
 // then the workspace chosen before, where songs made on this page still go.
 let home="";
@@ -778,8 +781,7 @@ function showCollections() {
   }
   $("song-workspace").replaceChildren(...collections.workspaces.map((item)=>choice(item.id,workspaceName(item))));
   if(active?.song) $("song-workspace").value=active.song.workspace;
-  $("playlist-filter").replaceChildren(choice("",t("library.all_songs")),...collections.playlists.map((item)=>choice(item.id,item.name)));
-  $("playlist-filter").value=playlist;
+  albums?.show();
   // Which playlists hold the current song.
   const items=$("song-playlist-items");
   items.replaceChildren();
@@ -849,7 +851,15 @@ function leaveSpinSongs() {
   loadHistory();
 }
 $("spin-shelf-back").onclick=leaveSpinSongs;
-$("playlist-filter").onchange=()=>{ playlist=$("playlist-filter").value; loadHistory(); };
+// Playlists and albums lie above the songs, and open in their place.
+albums=new Albums({
+  lists:()=>collections.playlists, opened:()=>playlist, change:changeLibrary, dragged:SONG_TYPE, play:playSong,
+  open:(id)=>{ playlist=id; showCollections(); loadHistory(); },
+  cover:async(id,picture)=>{ collections=await (await send(`/api/library/cover?id=${id}`,picture,{headers:{"Content-Type":picture.type}})).json(); showCollections(); },
+  radio:(list)=>{ radio.view.open(); radio.open(list); },
+  total:()=>listSeconds,
+  problem:error,
+});
 $("sort").value=sort;
 $("sort").onchange=()=>{ sort=$("sort").value; store("sort",sort); loadHistory(); };
 function showView(mode) {
@@ -879,8 +889,10 @@ async function openSong(id, play) {
     openVersion(version);
   } catch(e) { if(turn!==opening) return; if(e.status===404) songGone(id); else error(e.message); }
 }
+let following="", heardState="";       // the playlist the song was started from, which goes on by itself
 async function playSong(id) {
   secureAudioNotice();
+  following=playlist;
   if(active?.id===id) {
     opening++;
     try { await player.toggle(); } catch(e) { error(e.message); }
@@ -888,6 +900,11 @@ async function playSong(id) {
   }
   player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
   await openSong(id,true);
+}
+/** At the end of a song of a playlist comes the next one. */
+function playOn() {
+  const songs=collections.playlists.find((item)=>item.id===following)?.songs||[], at=songs.indexOf(active?.id);
+  if(at>=0 && at<songs.length-1) openSong(songs[at+1],true);
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
@@ -1277,11 +1294,12 @@ async function loadHistory(append=false) {
   const request=++historyRequest, offset=append?historyOffset:0;
   let arrived=false;
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  // A playlist is shown whole and in its own order, whatever workspace its songs are in.
+  const params=new URLSearchParams(playlist?{playlist,sort:"playlist",source:1,limit:200}:{q:$("history-query").value,workspace,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
   // The list that is shown stays as long as it is, and where it is. Another one begins at its top.
   const which=String(params), same=which===historyShown;
   params.set("offset",offset);
-  if(!append && same && historyOffset>20) params.set("limit",historyOffset);
+  if(!append && same && historyOffset>(playlist?200:20)) params.set("limit",historyOffset);
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
@@ -1292,11 +1310,13 @@ async function loadHistory(append=false) {
       // Covers that are drawn already do not blink.
       for(const image of list.querySelectorAll(".cover-play .cover")) covers.set(image.getAttribute("src"),image);
       list.replaceChildren(); resetRendered(); historyDay=undefined;
+      const shelf=albums.shelf({query:$("history-query").value,kind:libraryKind});
+      if(shelf) list.append(shelf);
     }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
-      if(sort!=="liked" && day!==historyDay) {
+      if(!playlist && sort!=="liked" && day!==historyDay) {
         const heading=document.createElement("li"), toggle=document.createElement("button"), name=document.createElement("span"), count=document.createElement("span");
         heading.className="day";
         heading.dataset.day=historyDay=day;
@@ -1401,6 +1421,13 @@ async function loadHistory(append=false) {
         remove.title=t("song.delete");
         remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
         remove.onclick=()=>askDeleteSong(item.id,item.title,true);
+        if(playlist) {
+          // Here it only leaves the list.
+          remove.innerHTML=OUT;
+          remove.title=t("library.take_off");
+          remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
+          remove.onclick=()=>changeLibrary("remove_song",{id:playlist,song:item.id}).catch((e)=>error(e.message));
+        }
         rating.append(remove);
       }
       li.append(rating);
@@ -1409,12 +1436,14 @@ async function loadHistory(append=false) {
     historyOffset=offset+page.sessions.length;
     historyMore=page.more;
     arrived=true;
+    listSeconds=page.more?0:[...rendered.values()].reduce((sum,item)=>sum+item.seconds,0);
+    albums.show();
     list.querySelectorAll(".day").forEach(showDay);
     if(!append) list.scrollTop=top;
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
-    $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist||libraryKind||libraryModel?"history.none":"history.empty");
+    $("history-status").textContent=list.children.length?"":t(playlist||$("history-query").value||libraryKind||libraryModel?"history.none":"history.empty");
   } catch(e) {
     if(request===historyRequest) {
       $("history-status").textContent=serverText(e.message);
@@ -3207,7 +3236,7 @@ const inWorkspace=(name)=>({workspace:()=>streamWorkspace(name), left:()=>showSo
 spin=new Spin({...streamPage, ...inWorkspace("Spin"), view:(spin)=>new SpinView(spin)});
 // Radio plays the same mixes, and keeps its tapes as playlists.
 radio=new Radio({...streamPage, ...inWorkspace("Radio"), view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
-  async list(name){ await changeLibrary("create_playlist",{name}); return collections.playlists.at(-1).id; },
+  async list(name,print){ await changeLibrary("create_playlist",{name}); const {id}=collections.playlists.at(-1); await changeLibrary("edit_playlist",{id,print}); return id; },
   put:(id,song)=>changeLibrary("add_song",{id,song}),
   drop:(id)=>changeLibrary("delete_playlist",{id}),
 });

@@ -34,6 +34,8 @@ const LOOKS = {
   rock: {kind: "bars", print: ["#e9e6dd", "#c81f16", "#151515"], hub: "#f4f2ec", oxide: "#2a1b15",
     light: {window: ["#9fb0c4", 3], neon: ["#ff2414", 2], lamp: ["#ffd4a8", 2.2], set: ["#ffb868", 1], city: ["#a0b0c8", .5], top: ["#090b0f", 1], low: ["#454c56", 1], one: ["#ff3a2a", 1.9], two: ["#ffffff", 1], three: ["#ffb45a", 1.6], dial: ["#ff7452", 1], words: ["#ff5c3e", 1.1]}},
 };
+/** The names of the looks. */
+export const NAMES = Object.keys(LOOKS);
 /** The same one every time for a station or a playlist without colours of its own. */
 export function lookOf(id) {
   if (Object.hasOwn(LOOKS, id)) return LOOKS[id];
@@ -134,14 +136,14 @@ export class Prints {
     draw(g, width, height);
     g.restore();
   }
-  sticker({kind, print}, {title, note, side, minutes}) {
+  sticker({kind, print}, {title, note, side, minutes, picture}) {
     this.piece(0, STICKER, (g, wide, high) => {
       const ink = "#17171a", top = 2.6, strip = 12.4, band = print[2];
       g.fillStyle = print[0];
       g.fillRect(0, 0, wide, high);
       g.save();
-      g.translate(-5.5, -4.5);
-      PRINTS[kind](g, print);
+      // The cover of an album, or the print.
+      if (picture) g.drawImage(picture, 0, (high - wide) * .55, wide, wide); else { g.translate(-5.5, -4.5); PRINTS[kind](g, print); }
       g.restore();
       g.fillStyle = "#f2efe6";
       g.fillRect(0, top, wide, strip);

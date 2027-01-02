@@ -10,6 +10,7 @@ import {bright, CARD_ROW, CARD_TOP, Display, lightOf, lookOf, Prints, ROWS} from
 import {CARD, DOTS, fit, pictures, Scene, TALL, WIDE} from "/radio-scene.js";
 import {Mechanism} from "/radio-noise.js";
 import {Drawer} from "/radio-tapes.js";
+import {coverOf} from "/albums-art.js";
 import {fill, Lit} from "/full-screen.js";
 
 const button = (...children) => el("button", {type: "button"}, ...children);
@@ -96,7 +97,7 @@ export class RadioView {
     $("radio").hidden = true;
     $("radio").dataset.ready = "false";
     document.body.classList.remove("radio-shown");
-    if (this.radio.songs.length) this.radio.page.left?.();
+    if (this.radio.songs.length && !this.radio.list) this.radio.page.left?.();
     (this.from?.isConnected ? this.from : $("radio-open")).focus();
   }
 
@@ -254,7 +255,7 @@ export class RadioView {
   get title() { const {list, station} = this.radio; return list?.label ?? list?.name ?? stationName(station); }
   /** The light, and what is printed, for the station or the playlist in the deck. */
   dress() {
-    const {radio, scene} = this, {list, station} = radio, light = this.look = lookOf(list ? list.print || radio.origin(list.id) || list.id : station.id);
+    const {radio, scene} = this, {list, station} = radio, light = this.look = lookOf(list ? list.print || list.id : station.id);
     this.face = radio.place.side;
     const {style} = $("radio"), mood = lightOf(light, this.lit);
     scene?.dress(mood, light);
@@ -263,17 +264,28 @@ export class RadioView {
     this.printed = null;
     this.print();
   }
+  /** The cover of the album in the deck, as soon as it is there. */
+  picture(list) {
+    const address = list ? coverOf(list) : "";
+    if (address && this.cover?.address !== address) {
+      const image = new Image();
+      this.cover = {address, image};
+      image.onload = () => { if (this.cover.image === image && !this.hidden) this.print(); };
+      image.src = address;
+    }
+    return address && this.cover.image.naturalWidth ? this.cover.image : null;
+  }
   /** The sticker, the card and the backs of the newest tapes. The scene gets them when one of them has changed. */
   print() {
     const {radio, prints, look} = this, {list, side} = radio, face = this.face % 2 ? "B" : "A", {title} = this;
     const note = list && !list.reel ? t("spin.songs.count", {count: list.songs.length}) : new Intl.DateTimeFormat(language, {dateStyle: "medium"}).format(list?.reel.made).replace(/[\u200e\u200f]/g, "");
     const kept = (radio.page.playlists?.() ?? []).filter((one) => one.songs.length).slice(-3), tapes = [null, null, null, ...kept].slice(-3), rows = this.rows ?? [];      // the newest, beside the set
-    const key = JSON.stringify([title, note, face, side, rows, tapes.map((one) => one && [one.id, one.name]), language]);
+    const key = JSON.stringify([Boolean(this.picture(list)), title, note, face, side, rows, tapes.map((one) => one && [one.id, one.name]), language]);
     if (key === this.printed) return;
     this.printed = key;
-    prints[list && !list.reel ? "sticker" : "blank"](look, {title, note, side: face, minutes: Math.round(side / 30)});
+    prints[list && !list.reel ? "sticker" : "blank"](look, {picture: this.picture(list), title, note, side: face, minutes: Math.round(side / 30)});
     prints.card(look, {title, side: face, rows});
-    prints.backs(tapes.map((one) => one && {name: one.name, look: lookOf(radio.origin(one.id) || one.id)}));
+    prints.backs(tapes.map((one) => one && {name: one.name, look: lookOf(one.print || one.id)}));
     this.scene?.picture("prints", prints.canvas);
     $("radio-stack").replaceChildren(...tapes.flatMap((one, i) => {
       if (!one) return [];

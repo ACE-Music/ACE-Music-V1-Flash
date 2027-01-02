@@ -13,14 +13,14 @@ async function radio(songs = [], { ready = true, mixes = [], paid = false, recog
   localStorage.saved = {};
   const { Radio } = await load('radio.js');
   const library = new Map(songs.map((song, index) => [song.id, { status: 'complete', rating: 0, updated: index, seconds: 200, title: song.id, caption: CITY, ...song }]));
-  const calls = [], played = [], kept = new Map(), failure = (status) => Object.assign(new Error('gone'), { status });
+  const calls = [], played = [], kept = new Map(), prints = [], failure = (status) => Object.assign(new Error('gone'), { status });
   const view = { hidden: false, inserted: 0, show() {}, time() {}, changed() {}, waiting() {}, insert() { this.inserted++; } };
   const host = {
     ready: () => host.model, paid: () => paid, mixes: () => mixes, model: ready, sounding: false,
     prepare() {}, problem() {}, workspace: async () => 'spin', listed: () => false, view: () => view, rename() {},
     play(version) { played.push(version.id); host.sounding = true; }, pause() { host.sounding = false; }, playing: () => host.sounding, toggle() { host.sounding = !host.sounding; },
     seek: (part) => calls.push(`seek ${part}`), remove: async (id) => library.delete(id),
-    list: async (name) => { kept.set(name, []); return name; }, put: async (list, song) => { kept.get(list).push(song); }, drop: async (list) => { kept.delete(list); },
+    list: async (name, print) => { kept.set(name, []); prints.push(print); return name; }, put: async (list, song) => { kept.get(list).push(song); }, drop: async (list) => { kept.delete(list); },
     async api(path, data) {
       const url = new URL(path, 'http://page'), [, , , id, action] = url.pathname.split('/');
       if (data && !id) {
@@ -46,7 +46,7 @@ async function radio(songs = [], { ready = true, mixes = [], paid = false, recog
   test.after(() => clearInterval(one.timer));
   /** The song that is on is heard to its end. */
   const end = async (seconds = library.get(played.at(-1)).seconds) => { one.heard('playing', seconds - 1, seconds); one.heard('ended', seconds, seconds); await turns(); };
-  return { one, host, view, library, calls, played, kept, station, end, hear: (at = 1, of = 200) => one.heard('playing', at, of) };
+  return { one, host, view, library, calls, played, kept, prints, station, end, hear: (at = 1, of = 200) => one.heard('playing', at, of) };
 }
 
 test('the stations are the mixes of Spin in the order of their speed, each to be found on the scale', async () => {
@@ -131,14 +131,14 @@ test('another station takes the tape out; only a song that was never finished is
 });
 
 test('what is heard is recorded, and a tape that gets a name is a playlist, with what follows on it', async () => {
-  const { one, kept, station, hear, end } = await radio([{ id: 'a', seconds: 1500 }, { id: 'b', seconds: 1720 }, { id: 'c', seconds: 1750 }, { id: 'd', seconds: 100 }], { ready: false });
+  const { one, kept, prints, station, hear, end } = await radio([{ id: 'a', seconds: 1500 }, { id: 'b', seconds: 1720 }, { id: 'c', seconds: 1750 }, { id: 'd', seconds: 100 }], { ready: false });
   await one.tune(station('citypop'));
   hear();
   const { reel } = one;
   assert.deepEqual([reel.songs, reel.station, one.reels.length], [['d'], 'citypop', 1]);
   await one.name(reel, 'My tape');
   assert.deepEqual([...kept], [['My tape', ['d']]]);
-  assert.equal(one.origin('My tape'), 'citypop');
+  assert.deepEqual(prints, ['citypop'], 'it keeps the colours of its station');
   await end();
   await end();
   one.replay(0);

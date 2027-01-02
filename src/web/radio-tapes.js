@@ -5,7 +5,7 @@ import {$, el} from "/dom.js";
 import {t, language} from "/i18n.js";
 import {entered} from "/ask.js";
 import {bright, lookOf} from "/radio-art.js";
-import {sleeve} from "/albums-art.js";
+import {draw} from "/albums-art.js";
 import {COUNTS} from "/radio.js";
 
 /** What the songs of a station are called in their descriptions, whoever wrote them. */
@@ -33,7 +33,6 @@ export class Drawer {
     this.view = view;
     this.named = named;
     this.picked = [];
-    this.fronts = new Map();
   }
   get radio() { return this.view.radio; }
   get shown() { return !$("radio-shelf").hidden; }
@@ -90,11 +89,8 @@ export class Drawer {
   }
   /** A box with its front outward. */
   front(one) {
-    const key = JSON.stringify([one.id, one.name, one.artist, one.print, one.cover]), paper = this.fronts.get(key) ?? el("canvas", {width: 1, height: 1});
-    if (!this.fronts.has(key)) {
-      this.fronts.set(key, paper);
-      sleeve({...one, print: one.print || radioPrint(this.radio, one), cover: one.cover && `/api/library/cover?id=${one.id}&v=${one.cover}`}, 424, 1.61).then((made) => { paper.width = made.width; paper.height = made.height; paper.getContext("2d").drawImage(made, 0, 0); });
-    }
+    const paper = el("canvas", {width: 1, height: 1});
+    draw(paper, one, 424, 1.61);
     return this.tape(one, "case", paper);
   }
   /** A white one, as it came out of the deck. Naming it keeps it. */
@@ -137,11 +133,9 @@ export class Drawer {
   }
   /** A back, as they stand in a rack. */
   back(one, white = false) {
-    const [paper, band, stripe] = lookOf(one.print || radioPrint(this.radio, one)).print, node = this.tape(one, white ? "back white" : "back", el("span", {dir: "auto"}, one.name), one.songs && el("small", {}, String(one.songs.length)));
+    const [paper, band, stripe] = lookOf(one.print || one.id).print, node = this.tape(one, white ? "back white" : "back", el("span", {dir: "auto"}, one.name), one.songs && el("small", {}, String(one.songs.length)));
     for (const [name, value] of Object.entries({"--paper": white ? "#efebe0" : paper, "--band": band, "--stripe": stripe, "--text": white || bright(paper) > .5 ? "#17171a" : "#f6f3ea"})) node.style.setProperty(name, value);
     node.style.height = `${96 - one.name.length * 3 % 5}%`;
     return node;
   }
 }
-/** The colours of a playlist: those of the station it was recorded from, if this browser knows. */
-const radioPrint = (radio, list) => radio.origin(list.id) || list.id;

@@ -1,5 +1,7 @@
 // The sleeve of an album: the print of a tape (radio-art.js), laid out for a square, a tape's box or a card, with the name on it.
-import {bright, lookOf} from "/radio-art.js";
+import {bright, lookOf, NAMES} from "/radio-art.js";
+/** The prints there are, by the names of their looks. */
+export const PRINTS = NAMES;
 const FONT = `"Avenir Next","Segoe UI Variable Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
 const round = (g, x, y, r, ink) => { g.fillStyle = ink; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 /** Each motif fills `w` by `h`, in units of a hundredth of the sleeve's width. */
@@ -42,7 +44,7 @@ export function write(g, text, x, y, size, width, weight = 700, least = .6) {
   g.fillText(text, x, y);
 }
 const images = new Map();
-export const load = (src) => images.get(src) ?? images.set(src, new Promise((done) => { const image = new Image(); image.onload = () => done(image); image.src = src; })).get(src);
+export const load = (src) => images.get(src) ?? images.set(src, new Promise((done, lost) => { const image = new Image(); image.onload = () => done(image); image.onerror = lost; image.src = src; })).get(src);
 /** A sleeve of `px` by `px * tall` pixels. Without a name only the motif. */
 export async function sleeve({name = "", artist = "", print, id = "", cover}, px, tall = 1) {
   const canvas = document.createElement("canvas"), g = canvas.getContext("2d"), h = 100 * tall, {kind, print: inks} = lookOf(print || id), [paper, , stripe] = inks;
@@ -69,12 +71,30 @@ export async function sleeve({name = "", artist = "", print, id = "", cover}, px
   return canvas;
 }
 
-/** The same print lying, for the card in the box on the desk: `wide` by `high` in millimetres. */
-export function lying(g, {name, artist = "", print}, wide, high) {
-  const {kind, print: inks} = lookOf(print), [paper, second, stripe] = inks, ink = bright(paper) > .5 ? "#17171a" : "#f6f3ea", strip = 15;
-  g.fillStyle = paper; g.fillRect(0, 0, wide, high);
-  g.save(); g.beginPath(); g.rect(0, strip, wide, high - strip); g.clip(); g.translate(0, strip); MOTIFS[kind](g, inks, wide, high - strip); g.restore();
-  g.fillStyle = second; g.fillRect(0, strip - .5, wide, .5); g.fillStyle = stripe; g.fillRect(0, strip - 1, wide, .5);
-  g.fillStyle = ink; write(g, name, 6, artist ? 7.8 : 9.8, 7, wide - 12);
-  if (artist) { g.globalAlpha = .72; write(g, artist, 6.2, 11.9, 3, wide - 12, 500); g.globalAlpha = 1; }
+/** Where the picture of an album is, if it has one of its own. */
+export const coverOf = ({id, cover}) => cover ? `/api/library/cover?id=${id}&v=${cover}` : "";
+/** The print whose colours are nearest to those of a picture: the light in the room and the back of the box go with it. */
+export function nearest(image) {
+  const size = 20, canvas = document.createElement("canvas"), g = canvas.getContext("2d", {willReadFrequently: true});
+  canvas.width = canvas.height = size;
+  g.drawImage(image, 0, 0, size, size);
+  const {data} = g.getImageData(0, 0, size, size), hex = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16));
+  const far = (colours) => {
+    let sum = 0;
+    // What is colourful counts most.
+    for (let i = 0; i < data.length; i += 4) { const own = [data[i], data[i + 1], data[i + 2]]; sum += (20 + Math.max(...own) - Math.min(...own)) * Math.min(...colours.map((other) => Math.hypot(...other.map((value, k) => value - own[k])))); }
+    return sum;
+  };
+  return NAMES.map((name) => [far(lookOf(name).print.map(hex)), name]).sort((a, b) => a[0] - b[0])[0][1];
+}
+
+const made = new Map();
+/** Lay the sleeve of an album on a canvas of the page. One that was drawn before is there at once. */
+export function draw(node, {id, name, artist, print, cover}, px, tall = 1) {
+  const picture = coverOf({id, cover}), key = JSON.stringify([id && !print ? id : "", name, artist, print, picture, px, tall]);
+  if (!made.has(key)) {
+    if (made.size > 200) made.clear();
+    made.set(key, sleeve({id, name, artist, print, cover: picture}, px, tall));
+  }
+  made.get(key).then((from) => { node.width = from.width; node.height = from.height; node.getContext("2d").drawImage(from, 0, 0); }).catch(() => made.delete(key));
 }

@@ -654,6 +654,51 @@ button svg { pointer-events:none }
 #history-list[data-view=grid] .play-mark svg { width:44px; height:44px }
 #history-list[data-view=grid] .song-rate { padding:0 }
 #history-status { color:var(--dim); font-size:12.5px; min-height:1.2em }
+/* Playlists and albums: covers above the songs, and one of them opened in the same place. */
+#shelf { display:flex; gap:14px; height:118px; padding:4px 8px 10px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent) }
+#shelf::after { content:""; flex:none; width:20px }
+#history-list[data-view=grid] #shelf { grid-column:1/-1 }
+.shelf-item { flex:none; display:grid; gap:7px; height:auto; padding:0; border-radius:10px; background:none; font-size:12px; line-height:1.35; text-align:start; white-space:normal; transition:transform .16s }
+.shelf-item:not(:disabled):hover { background:none } .shelf-item:hover > :first-child { filter:brightness(1.1) } .shelf-item[data-over] { transform:scale(1.06) }
+.shelf-item > span:last-child { width:76px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim) } .shelf-item[data-album] { margin-inline-end:6px } .shelf-item[data-album] > span:last-child { color:var(--text); font-weight:600 }
+/* An album: a sleeve of card, with its record looking out. */
+.sleeve { --size:76px; --out:7px; position:relative; display:block; flex:none; width:var(--size); height:var(--size); line-height:0 }
+.sleeve::before { content:""; position:absolute; top:3%; right:calc(-1*var(--out)); width:94%; height:94%; border-radius:50%; background:repeating-radial-gradient(circle,transparent 0 1.5px,rgb(0 0 0 / .35) 1.5px 2.2px),conic-gradient(from 40deg,#242427,#141416 10% 20%,#77777e 34%,#1a1a1c 44% 62%,#333337 70%,#141416 80%,#242427); box-shadow:0 0 0 .5px rgb(255 255 255 / .16) }
+.sleeve::after { content:""; position:absolute; inset:0; border-radius:3px; background:linear-gradient(90deg,rgb(255 255 255 / .28),rgb(255 255 255 / .04) 1.6%,transparent 4% 94%,rgb(0 0 0 / .18)); box-shadow:inset 0 0 0 .5px rgb(255 255 255 / .14) }
+.sleeve canvas { position:relative; display:block; width:100%; height:100%; border-radius:3px; box-shadow:2px 1px 5px rgb(0 0 0 / .6) }
+/* A playlist: the covers of its first songs. */
+.mosaic { --size:76px; display:grid; grid-template:1fr 1fr / 1fr 1fr; gap:1px; flex:none; width:var(--size); height:var(--size); border-radius:var(--r-field); overflow:hidden; background:var(--raised) }
+.mosaic img { display:block; width:100%; height:100%; min-width:0; min-height:0; object-fit:cover } .mosaic img:only-child { grid-area:1/1/3/3 }
+.history:not([data-list]) .of-list,.history[data-list] .of-library,.history[data-list=playlist] .of-album { display:none }
+.history[data-list] .library-tools > :not(#bulk-bar),.history[data-list] #spin-shelf,.history[data-list] .library-tools:not(:has(#bulk-bar:not([hidden]))) { display:none }
+#list-back { display:inline-flex; align-items:center; gap:5px; margin-inline-end:auto; padding-inline:0 8px; font-size:19px; font-weight:700; letter-spacing:-.01em; color:var(--text) } #list-back:not(:disabled):hover { background:none; opacity:.8 }
+#list-back svg { width:18px; height:18px; stroke:var(--dim); margin-inline-start:-5px } [dir=rtl] #list-back svg { transform:scaleX(-1) }
+#list-head { grid-row:3; display:grid; grid-template-columns:auto minmax(0,1fr); gap:20px; padding-bottom:8px }
+#list-head .sleeve { --size:150px; --out:22px; margin-inline-end:22px } #list-head .mosaic { --size:150px; border-radius:var(--r-card) }
+.list-front { position:relative; height:auto; padding:0; border-radius:4px; background:none } .list-front:not(:disabled):hover { background:none } .list-front[data-over] { outline:2px solid var(--signal); outline-offset:4px }
+.list-change { position:absolute; inset-inline-start:8px; bottom:8px; width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:rgb(0 0 0 / .72); color:#fff; opacity:0; transition:opacity .16s } .list-front:is(:hover,:focus-visible) .list-change { opacity:1 } @media (hover:none) { .list-change { opacity:1 } }
+.list-change svg,.list-do svg,#list-back svg,.cover-upload svg { fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round } .list-change svg,.list-do svg,.cover-upload svg { width:16px; height:16px; stroke:currentColor } .list-do .solid { fill:currentColor; stroke:none; width:13px; height:13px }
+.list-about { min-width:0; display:grid; align-content:space-between; gap:12px } .list-about > div { min-width:0 }
+.list-name { margin:0; font-size:24px; font-weight:700; letter-spacing:-.01em; line-height:1.25; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.list-artist { margin-top:3px; font-size:14px } .list-facts { margin-top:3px; color:var(--dim); font-size:12.5px; font-variant-numeric:tabular-nums }
+.list-do { display:flex; flex-wrap:wrap; gap:8px } .list-do button { display:inline-flex; align-items:center; gap:7px }
+/* What is on an album: its songs by their numbers. */
+.history[data-list=album] #history-list { counter-reset:track; grid-template-columns:minmax(0,1fr); gap:0 }
+.history[data-list=album] .song { counter-increment:track; grid-template-columns:auto minmax(0,1fr) auto; min-height:46px; padding:0 0 0 6px; border-radius:var(--r-field) }
+.history[data-list=album] .song + .song { background-image:linear-gradient(#242424,#242424); background-size:calc(100% - 44px) 1px; background-position:right top; background-repeat:no-repeat }
+.history[data-list=album] .cover-play { width:30px; height:38px } .history[data-list=album] :is(.cover,.song-caption,.song-note,.song-source,.song-rate .rate:not(.row-delete)) { display:none }
+.history[data-list=album] .cover-play::before { content:counter(track); position:absolute; inset:0; display:grid; place-items:center; line-height:1; color:var(--dim); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums }
+.history[data-list=album] .play-mark { background:var(--raised) !important } .history[data-list=album] .play-mark svg { width:20px; height:20px } @media (hover:none) { .history[data-list=album] .cover-play:not([data-playing=true]) .play-mark { opacity:0 !important } }
+.history[data-list=album] .song-open { grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:baseline; padding:12px 8px } .history[data-list=album] .song-open > * { grid-row:1 } .history[data-list=album] .song-facts { font-size:12.5px }
+.history[data-list=album] .song-rate { padding-right:4px } .song[data-held] { opacity:.45; background:var(--raised) }
+.row-delete svg:has(path[d^="m4 4"]) { fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round }
+/* The cover of an album: what it may be, and how it looks. */
+#sleeve-dialog { width:min(700px,94vw); max-height:90dvh; padding:22px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text) } #sleeve-dialog::backdrop { background:rgb(0 0 0 / .72) } #sleeve-dialog[data-over] { border-color:var(--signal) }
+#sleeve-dialog[open] { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 48px } #sleeve-dialog .section-head { grid-column:1/-1 } #sleeve-now .sleeve { --size:250px; --out:30px }
+#sleeve-choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(72px,1fr)); grid-auto-rows:max-content; gap:10px; align-content:start; max-height:340px; overflow:auto; padding:3px; scrollbar-width:thin; scrollbar-color:var(--line) transparent }
+#sleeve-choices button { aspect-ratio:1; height:auto; padding:0; border-radius:8px; overflow:hidden; line-height:0; background:var(--raised) } #sleeve-choices button[aria-pressed=true] { outline:2px solid #fff; outline-offset:1px } #sleeve-choices :is(canvas,img) { display:block; width:100%; height:100%; object-fit:cover }
+#sleeve-choices .cover-upload { display:grid; place-content:center; justify-items:center; gap:7px; padding:6px; font-size:12px; line-height:1.25; white-space:normal } .cover-upload svg { width:20px; height:20px }
+@media (max-width:640px) { #sleeve-dialog[open] { grid-template-columns:minmax(0,1fr) } #sleeve-now { display:grid; justify-items:center; padding-inline-end:24px } #sleeve-now .sleeve { --size:190px; --out:24px } #list-head { gap:14px } #list-head .sleeve { --size:112px; --out:16px; margin-inline-end:16px } #list-head .mosaic { --size:112px } .list-name { font-size:20px } }
 
 /* Player bar: the song on the left, transport over the waveform in the middle, actions on the right */
 .playbar { position:relative; --glow:255 255 255;
