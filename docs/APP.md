@@ -333,7 +333,13 @@ To try another arrangement, choose **Reuse inputs** and change the description. 
 
 The player at the bottom plays the current song: play and pause, previous and next song, back 10 seconds, from the start, and like or dislike. While a song is being generated, the page shows how many seconds are ready to play.
 
-**Tone**, the button with the three faders in the player, sets bass, mid and treble, compression and reverb for everything you hear: the library, Spin and Radio, which have the same button. Move a fader while the music plays; a double click puts it back. The switch turns the tone off and on to compare, and **Reset** takes it away. The browser keeps it. Downloads and videos have the original sound, and [the editor](#the-editor) has the tones of its tracks instead.
+**EQ & effects**, the button with the three faders in the player, shapes the sound of everything you hear: the library, Spin and Radio, which have the same button. It opens over the page while the music plays and stays open until you close it.
+
+- **EQ:** six points on the curve, over the spectrum of what is playing: a low cut, a low shelf, three bells and a high shelf. Drag a point for frequency and gain, turn the wheel or drag the two marks beside it for its width (Q), and double-click it for 0 dB. Arrow keys work too, and every number can be dragged or typed.
+- **Compressor:** threshold, ratio, attack, release and makeup, with the level of the song against the threshold and, in blue, how much is taken away.
+- **Reverb:** a room, a hall or a plate, with decay, pre-delay and mix.
+
+Begin with a preset, such as **Warm**, **Vocals**, **Small speakers** or **Night listening**, which brings quiet and loud parts closer together. Presets are about as loud as the song itself. **Before** and **After** compare, and **Reset** takes everything away. The browser keeps the setting. Downloads and videos have the original sound, and [the editor](#the-editor) sets the sound of each track by itself.
 
 In **Current song**:
 

@@ -1,54 +1,78 @@
-// The tone of everything the page plays: set once, for the player, Spin, Radio and the small window, and
-// kept by the browser. The sound follows at once. The editor has the tones of its tracks instead.
+// The equalizer and the effects of everything the page plays: set once, for the player, Spin, Radio and the
+// small window, and kept by the browser. The sound follows at once. The editor sets the sound of its tracks itself.
 import {el, store, stored} from "/dom.js";
 import {t} from "/i18n.js";
-import {FLAT, Tone, isFlat} from "/tone.js";
+import {Effects, PLAIN, RANGES, amountOf, isPlain, setting, squeezed} from "/effects.js";
+import {EffectsPanel} from "/effects-panel.js";
 
-const LOUDEST = 12;      // decibels a band is raised or lowered at most
-/** What can be set, in the order of the panel: its word, its limits, and where its value is. */
+const KEPT = "playback-tone";
+// Machines have five controls for it, and turn these: a shelf, a bell and a shelf, how much is compressed, how much of the room is heard.
+const LOW = 1, MID = 3, HIGH = 5, [LEAST, LOUDEST] = RANGES.g;
+/** The five simple controls, in the order of a machine: its word, its limits, and its value in `PageTone.value`. */
 export const FADERS = [
-  ...["low", "mid", "high"].map((name, i) => ({name, word: `project.eq.${name}`, min: -LOUDEST, max: LOUDEST, step: 1, get: ({eq}) => eq[i], put: (tone, value) => ({eq: tone.eq.with(i, value)})})),
-  ...["squeeze", "space"].map((name) => ({name, word: `project.${name}`, min: 0, max: 1, step: 0.01, get: (tone) => tone[name], put: (_, value) => ({[name]: value})})),
+  ...["low", "mid", "high"].map((name, i) => ({name, word: `project.eq.${name}`, min: LEAST, max: LOUDEST, step: 0.5, get: ({eq}) => eq[i]})),
+  ...["squeeze", "space"].map((name) => ({name, word: `project.${name}`, min: 0, max: 1, step: 0.01, get: (value) => value[name]})),
 ];
 /** How a value is read: decibels, or a part of all there is. */
-export const reading = ({min}, value) => min ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value)}` : `${Math.round(value * 100)}%`;
+export const reading = ({min}, value) => min ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${Number(Math.abs(value).toFixed(1))}` : `${Math.round(value * 100)}%`;
 
-const within = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
+const bandsWith = (bands, i, change) => bands.map((one, k) => k === i ? {...one, ...change} : one);
+const press = (comp, amount) => ({...comp, on: amount > 0, ...amount > 0 ? squeezed(amount) : {}});
+/** What was kept before there were more than five controls. Its room was 9 dB softer than what went into it. */
+function older({on, eq, squeeze, space}) {
+  const number = (value, low, high) => Math.min(high, Math.max(low, Number(value) || 0)), amount = number(squeeze, 0, 1), mix = Math.atan(number(space, 0, 1) * 10 ** (-9 / 20)) * 2 / Math.PI;
+  let {bands} = PLAIN.eq;
+  [LOW, MID, HIGH].forEach((band, i) => { bands = bandsWith(bands, band, {g: number(eq?.[i], LEAST, LOUDEST)}); });
+  return {on, eq: {on: true, bands}, comp: press(PLAIN.comp, amount), reverb: {...PLAIN.reverb, on: mix > 0, pre: 0, ...mix > 0 ? {mix} : {}}};
+}
 function read() {
   try {
-    const kept = JSON.parse(stored("playback-tone")) ?? {};
-    return {on: kept.on !== false, eq: FLAT.eq.map((_, i) => within(kept.eq?.[i], -LOUDEST, LOUDEST)), squeeze: within(kept.squeeze, 0, 1), space: within(kept.space, 0, 1)};
-  } catch { return FLAT; }
+    const kept = JSON.parse(stored(KEPT)) ?? {};
+    return setting(Array.isArray(kept.eq) || "squeeze" in kept ? older(kept) : kept);
+  } catch { return setting(null); }
 }
 
 export class PageTone {
   constructor() {
-    this.value = read();
+    this.setting = read();
     this.ways = [];          // where sound goes through
     this.places = {};
     this.buttons = [];
   }
   /** For the output of a player: the sound goes in at `input` and comes out of `output`. */
   way(context) {
-    const way = new Tone(context);
-    way.set(this.value);
+    const way = new Effects(context);
+    way.set(this.setting);
+    if (this.panel?.from) way.watch(true);
     this.ways.push(way);
     return way;
   }
+  /** Take over a part of a setting, or all of one. */
   change(part) {
-    this.value = {...this.value, ...part};
-    store("playback-tone", JSON.stringify(this.value));
-    for (const way of this.ways) way.set(this.value);
+    this.setting = setting({...this.setting, ...part});
+    store(KEPT, JSON.stringify(this.setting));
+    for (const way of this.ways) way.set(this.setting);
     this.show();
   }
-  /** The faders for a place where they are shown, always the same ones there. They move together everywhere, and moving one turns the tone on. */
+
+  // ---- The five simple controls ----
+  /** The setting as they see it: three decibels, and two parts from 0 to 1. A part that is off is at 0. */
+  get value() {
+    const {on, eq, comp, reverb} = this.setting;
+    return {on, eq: [LOW, MID, HIGH].map((i) => eq.on && eq.bands[i].on ? eq.bands[i].g : 0), squeeze: comp.on ? amountOf(comp) : 0, space: reverb.on ? reverb.mix : 0};
+  }
+  put(name, value) {
+    const {eq, comp, reverb} = this.setting, band = {low: LOW, mid: MID, high: HIGH}[name];
+    this.change({on: true, ...band ? {eq: {on: true, bands: bandsWith(eq.bands, band, {on: true, g: value})}} : name === "squeeze" ? {comp: press(comp, value)} : {reverb: {...reverb, on: value > 0, ...value > 0 ? {mix: value} : {}}}});
+  }
+  /** The faders for a place where they are shown, always the same ones there. They move together everywhere, and moving one turns the effects on. */
   faders(place) { return this.places[place] ??= FADERS.map((one) => this.fader(one)); }
-  fader({name, word, min, max, step, put}) {
-    const node = el("input", {type: "range", className: "tone-fader", min, max, step}), set = (value) => this.change({...put(this.value, value), on: true});
+  fader({name, word, min, max, step}) {
+    const node = el("input", {type: "range", className: "tone-fader", min, max, step});
     node.dataset.fader = name;
     node.setAttribute("aria-label", t(word));
-    node.oninput = () => set(node.valueAsNumber);
-    node.ondblclick = () => set(0);
+    node.oninput = () => this.put(name, node.valueAsNumber);
+    node.ondblclick = () => this.put(name, 0);
     return node;
   }
   show() {
@@ -57,56 +81,16 @@ export class PageTone {
       const one = FADERS[i], now = one.get(value), said = reading(one, now);
       if (node.valueAsNumber !== now) node.value = now;
       node.setAttribute("aria-valuetext", one.min ? `${said} dB` : said);
-      const text = node.closest(".tone-strip")?.querySelector("output");
-      if (text) text.textContent = said;
     }
-    for (const button of this.buttons) button.setAttribute("aria-pressed", String(!isFlat(value)));
-    if (this.node) { this.node.querySelector("[type=checkbox]").checked = value.on; this.node.dataset.on = String(value.on); this.reset.disabled = isFlat({...value, on: true}); }
+    for (const button of this.buttons) button.setAttribute("aria-pressed", String(!isPlain(this.setting)));
+    this.panel?.show();
   }
 
   // ---- The panel ----
   button(node) {
     node.setAttribute("aria-haspopup", "dialog");
-    node.onclick = (event) => { event.stopPropagation(); if (this.from === node) this.close(); else this.open(node); };
+    node.onclick = (event) => { event.stopPropagation(); this.panel ??= new EffectsPanel(this); if (this.panel.from === node) this.panel.close(); else this.panel.open(node); };
     this.buttons.push(node);
     this.show();
-  }
-  /** Above the button that opened it, or below where there is no room. It is not modal: the music is set while it plays. */
-  open(from) {
-    this.close();
-    this.node ??= this.build();
-    for (const word of this.node.querySelectorAll("[data-word]")) word.textContent = t(word.dataset.word);      // the language may have changed
-    this.from = from;
-    from.setAttribute("aria-expanded", "true");
-    document.body.append(this.node);
-    this.node.show();
-    this.show();
-    const {left, width, top, bottom} = from.getBoundingClientRect(), {offsetWidth: wide, offsetHeight: high} = this.node, edge = 12;
-    this.node.style.left = `${Math.max(edge, Math.min(innerWidth - wide - edge, left + width / 2 - wide / 2))}px`;
-    this.node.style.top = `${top - high - 10 > edge ? top - high - 10 : Math.min(innerHeight - high - edge, bottom + 10)}px`;
-  }
-  close() {
-    if (!this.from) return;
-    this.from.setAttribute("aria-expanded", "false");
-    this.from = null;
-    this.node.close();
-  }
-  build() {
-    const on = el("input", {type: "checkbox", onchange: () => this.change({on: on.checked})});
-    const word = (key) => { const node = el("span", {textContent: t(key)}); node.dataset.word = key; return node; };
-    this.reset = el("button", {type: "button", className: "quiet", onclick: () => this.change(FLAT)}, word("project.reset"));
-    const node = el("dialog", {id: "tone"}, el("div", {className: "tone-head"}, el("label", {className: "switch"}, on, word("project.tone")), this.reset),
-      el("div", {className: "tone-strips", dir: "ltr"}, ...this.faders("panel").map((fader, i) => el("label", {className: `tone-strip${FADERS[i].min ? " middle" : ""}`}, el("output"), fader, word(FADERS[i].word)))));
-    node.setAttribute("aria-label", t("project.tone"));
-    document.addEventListener("keydown", (event) => {      // before Spin or Radio, which Escape would close
-      const {from} = this;
-      if (!from || event.key !== "Escape") return;
-      event.stopPropagation();
-      this.close();
-      from.focus({preventScroll: true});
-    }, {capture: true});
-    document.addEventListener("pointerdown", (event) => { if (this.from && !node.contains(event.target) && !this.from.contains(event.target)) this.close(); }, {capture: true});
-    addEventListener("resize", () => this.close());
-    return node;
   }
 }
