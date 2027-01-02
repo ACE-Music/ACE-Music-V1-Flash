@@ -480,6 +480,14 @@ impl Store {
         Ok(if none { default } else { saved })
     }
 
+    /// The workspaces and the playlists.
+    pub fn library(&self) -> Result<Value> {
+        self.document(
+            "library",
+            json!({"workspaces":[{"id":"default","name":""}],"playlists":[]}),
+        )
+    }
+
     pub fn put_document(&self, name: &str, value: &Value) -> Result<()> {
         write_json(&self.root.join(format!("{name}.json")), value)
     }

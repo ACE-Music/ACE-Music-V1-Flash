@@ -26,7 +26,7 @@ fn is_trim_mark(c: char) -> bool {
         )
 }
 
-fn string(value: &Value) -> &str {
+pub(super) fn string(value: &Value) -> &str {
     value.as_str().unwrap_or("")
 }
 
@@ -222,21 +222,18 @@ impl App {
         let (media, kind, model) = (get("media") == "1", get("kind"), get("model"));
         let mut models: Vec<Value> = vec![];
         let store = self.store.lock().unwrap();
-        let library = store.document(
-            "library",
-            json!({"workspaces":[{"id":"default","name":""}],"playlists":[]}),
-        )?;
+        let mut library = store.library()?;
+        // The songs of a playlist with their places in it.
         let members = if get("playlist").is_empty() {
             None
         } else {
+            let list = super::albums::find(&mut library, &json!(get("playlist")))?;
+            let songs = list["songs"].as_array().context("Invalid playlist")?;
+            let places = songs.iter().enumerate();
             Some(
-                library["playlists"]
-                    .as_array()
-                    .context("Invalid playlists")?
-                    .iter()
-                    .find(|p| p["id"] == get("playlist"))
-                    .context("Unknown playlist")?["songs"]
-                    .clone(),
+                places
+                    .map(|(place, id)| (string(id).to_owned(), place))
+                    .collect::<HashMap<_, _>>(),
             )
         };
         let mut rows = Vec::new();
@@ -258,10 +255,7 @@ impl App {
                 continue;
             }
             if let Some(members) = &members
-                && !members
-                    .as_array()
-                    .context("Invalid playlist")?
-                    .contains(&json!(job.id))
+                && !members.contains_key(&job.id)
             {
                 continue;
             }
@@ -358,10 +352,18 @@ impl App {
             keep(row, &of, key, Value::Null);
         }
         let sort = get("sort");
-        if !matches!(sort, "" | "newest" | "oldest" | "liked") {
+        if !matches!(sort, "" | "newest" | "oldest" | "liked" | "playlist") {
             bail!("Invalid history sort");
         }
+        // The order of an opened playlist is its own. A picture stands beside its song.
+        let place = |row: &Value| {
+            let song = row["id"].as_str().or(row["song"]["id"].as_str());
+            members.as_ref()?.get(song?).copied()
+        };
         rows.sort_by(|a, b| {
+            if sort == "playlist" {
+                return place(a).cmp(&place(b));
+            }
             let rating = |v: &Value| v["rating"].as_i64().unwrap_or(0);
             (rating(a) < 0)
                 .cmp(&(rating(b) < 0))
@@ -395,10 +397,7 @@ impl App {
     pub(super) fn collections(&self, changes: Option<Value>) -> Result<Value> {
         let _admission = self.admission.lock().unwrap();
         let mut store = self.store.lock().unwrap();
-        let mut value = store.document(
-            "library",
-            json!({"workspaces":[{"id":"default","name":""}],"playlists":[]}),
-        )?;
+        let mut value = store.library()?;
         if let Some(data) = changes {
             let action = string(&data["action"]);
             if let Some((verb, noun @ ("workspace" | "playlist"))) = action.split_once('_') {
@@ -419,6 +418,14 @@ impl App {
                             .iter_mut()
                             .find(|v| v["id"] == data["id"])
                             .context("Unknown collection")?["name"] = data["name"].clone()
+                    }
+                    "order" | "edit" if noun == "playlist" => {
+                        let list = super::albums::find(&mut value, &data["id"])?;
+                        if verb == "order" {
+                            super::albums::order(list, &data["songs"])?;
+                        } else {
+                            super::albums::edit(list, &data)?;
+                        }
                     }
                     "delete" => {
                         items.retain(|v| v["id"] != data["id"] || v["id"] == "default");
@@ -460,23 +467,23 @@ impl App {
                 store.delete_song(&job.id, &value)?;
                 return Ok(value);
             } else if matches!(action, "add_song" | "remove_song") {
-                let playlist = value["playlists"]
-                    .as_array_mut()
-                    .context("Invalid playlists")?
-                    .iter_mut()
-                    .find(|p| p["id"] == data["id"])
-                    .context("Unknown playlist")?;
+                let playlist = super::albums::find(&mut value, &data["id"])?;
                 let songs = playlist["songs"]
                     .as_array_mut()
                     .context("Invalid playlist")?;
-                songs.retain(|id| id != &data["song"]);
-                if action == "add_song" {
+                if action == "remove_song" {
+                    songs.retain(|id| id != &data["song"]);
+                } else if !songs.contains(&data["song"]) {
+                    // A song that is there already keeps its place.
                     songs.push(data["song"].clone());
                 }
             } else {
                 bail!("Unknown library action");
             }
             store.put_document("library", &value)?;
+            if matches!(action, "edit_playlist" | "delete_playlist") {
+                super::albums::sweep(&self.root, &value);
+            }
         }
         Ok(value)
     }
