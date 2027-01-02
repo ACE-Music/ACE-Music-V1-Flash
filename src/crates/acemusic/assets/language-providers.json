@@ -20,5 +20,6 @@
   {"id": "qianfan", "name": "百度千帆 Baidu Qianfan", "protocol": "openai-completions", "url": "https://qianfan.baidubce.com/v2", "keys": "https://console.bce.baidu.com/iam/#/iam/apikey/list", "also": ["ernie", "文心", "wenxin"]},
   {"id": "xiaomi", "name": "Xiaomi MiMo", "env": "XIAOMI_API_KEY", "protocol": "openai-completions", "keys": "https://platform.xiaomimimo.com/console/api-keys", "also": ["小米"]},
   {"id": "mistral", "name": "Mistral", "env": "MISTRAL_API_KEY", "protocol": "", "keys": "https://console.mistral.ai/api-keys"},
-  {"id": "groq", "name": "Groq", "env": "GROQ_API_KEY", "protocol": "openai-completions", "keys": "https://console.groq.com/keys"}
+  {"id": "groq", "name": "Groq", "env": "GROQ_API_KEY", "protocol": "openai-completions", "keys": "https://console.groq.com/keys"},
+  {"id": "aiapi-network", "name": "AI API (aiapi.network)", "protocol": "openai-completions", "url": "https://api.aiapi.network/v1", "keys": "https://aiapi.network/keys"}
 ]
