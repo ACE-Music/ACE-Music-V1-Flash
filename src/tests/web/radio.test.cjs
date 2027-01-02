@@ -9,7 +9,7 @@ const CITY = 'City pop, slap bass, electric piano, clean chorus guitar, brass st
 const LOFI = 'Lo-fi hip hop, tape hiss, mellow Rhodes, soft boom bap drums, instrumental, no vocals';
 
 /** Radio on a page with these songs in its library. */
-async function radio(songs = [], { ready = true, mixes = [], paid = false } = {}) {
+async function radio(songs = [], { ready = true, mixes = [], paid = false, recognizer = null } = {}) {
   localStorage.saved = {};
   const { Radio } = await load('radio.js');
   const library = new Map(songs.map((song, index) => [song.id, { status: 'complete', rating: 0, updated: index, seconds: 200, title: song.id, caption: CITY, ...song }]));
@@ -41,6 +41,7 @@ async function radio(songs = [], { ready = true, mixes = [], paid = false } = {}
       return { id, status: song.status, options: { caption: song.caption }, song: { title: song.title, rating: song.rating } };
     },
   };
+  if (recognizer) host.hear = (id) => { calls.push(`hear ${id}`); return recognizer(id); };
   const one = new Radio(host), station = (id) => one.stations.find((other) => other.id === id);
   test.after(() => clearInterval(one.timer));
   /** The song that is on is heard to its end. */
@@ -216,4 +217,67 @@ test('songs that cost money are not ordered while nobody looks; older ones go on
   assert.deepEqual([played, calls.includes('order')], [['b', 'a'], false]);
   await end();
   assert.deepEqual([one.on, calls.includes('order')], [false, false]);
+});
+
+test('the lyrics are heard before the next song is written, and then those of what follows', async () => {
+  let done;
+  const { one, calls, station, hear, end } = await radio([{ id: 'a' }, { id: 'b' }], { recognizer: () => new Promise((resolve) => { done = resolve; }) });
+  await one.tune(station('citypop'));
+  hear();
+  await one.tick();
+  assert.deepEqual([calls.filter((call) => /hear|order/.test(call)), one.held], [['hear b'], true], 'one of the two at a time');
+  hear(160);
+  assert.equal(one.held, false, 'the music never waits for the lyrics');
+  hear(2);
+  done('');
+  await turns();
+  await one.tick();
+  done('');
+  await turns();
+  await one.tick();
+  assert.deepEqual(calls.filter((call) => /hear|order/.test(call)), ['hear b', 'hear a', 'order'], 'what plays, what follows, and then a new one');
+  await end();
+  await one.tick();
+  assert.deepEqual([one.current.id, calls.filter((call) => /hear/.test(call)).length], ['a', 2], 'each once, and none while a song is written');
+});
+
+test('what is missing for the lyrics is said once, and without them the music goes on', async () => {
+  const { one, calls, station, hear } = await radio([{ id: 'a' }, { id: 'b' }], { ready: false, recognizer: async () => 'install it' });
+  await one.tune(station('citypop'));
+  hear();
+  await one.tick();
+  await turns();
+  await one.tick();
+  assert.deepEqual([one.missing, calls.filter((call) => /hear/.test(call))], ['install it', ['hear b']]);
+  one.sing(true);
+  await turns();
+  assert.equal(calls.filter((call) => /hear/.test(call)).length, 2, 'the button asks again');
+  one.sing(false);
+  await one.tick();
+  assert.deepEqual([one.lyrics, one.missing, localStorage.saved['radio-lyrics'], calls.filter((call) => /hear/.test(call)).length], [false, '', 'false', 2]);
+});
+
+test('a recognizer that fails is not asked for the same song again', async () => {
+  const { one, calls, station, hear } = await radio([{ id: 'a' }, { id: 'b' }], { ready: false, recognizer: async () => { throw new Error('gone'); } });
+  await one.tune(station('citypop'));
+  hear();
+  for (let i = 0; i < 5; i++) { await one.tick(); await turns(); }
+  assert.deepEqual([one.missing, calls.filter((call) => /hear/.test(call))], ['', ['hear b', 'hear a']]);
+});
+
+test('a tape winds as a real one does: both reels together always hold the same tape', async () => {
+  const { radius } = await load('radio-scene.js');
+  const area = (at, side) => radius(at, side) ** 2 + radius(side - at, side) ** 2;
+  for (const side of [1800, 2700]) for (const at of [0, 300, side / 2, side]) assert.ok(Math.abs(area(at, side) - area(0, side)) < 1e-6, `${at} of ${side}`);
+  assert.ok(radius(1800, 1800) > radius(900, 1800) && radius(0, 1800) > 10, 'an empty reel is its hub');
+  assert.ok(radius(1800, 1800) + radius(0, 1800) < 42.5, 'a full reel leaves room for the other');
+});
+
+test('the set is whole on every screen, and nothing beside the picture is seen', async () => {
+  const { fit, WIDE, TALL } = await load('radio-scene.js');
+  for (const [wide, high] of [[1440, 900], [1920, 1080], [3440, 1440], [1280, 720], [900, 620], [390, 844], [768, 1024], [320, 568]]) {
+    const layout = wide < high * 1.1 ? TALL : WIDE, { one, room: [x, y] } = fit(layout, wide, high), [left, top, across, down] = layout.sheet, { keys } = layout;
+    assert.ok(x >= left - 1e-6 && y >= top - 1e-6 && x + wide / one <= left + across + 1e-6 && y + high / one <= top + down + 1e-6, `${wide} × ${high} shows the edge of the picture`);
+    assert.ok(keys[0] - keys[2] >= x && keys[0] + keys[2] <= x + wide / one && keys[1] + keys[3] <= y + high / one, `${wide} × ${high} has all its keys`);
+  }
 });

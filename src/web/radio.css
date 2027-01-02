@@ -1,80 +1,51 @@
-/* Radio: a painted faceplate with a scale, a deck and keys, over the whole page. */
-@property --radio-face { syntax:"<color>"; inherits:true; initial-value:#2fa7b8 }
-@property --radio-ink { syntax:"<color>"; inherits:true; initial-value:#10282b }
+/* Radio: the picture of a radio-cassette fills the page (radio-scene.js). What one reads and presses lies over it, put there by radio-view.js. */
 :where(#radio) button { height:auto; padding:0; border-radius:0; background:none; font-size:inherit; -webkit-tap-highlight-color:transparent }
 :where(#radio) button:not(:disabled):hover { background:none }
 :where(#radio) svg { display:block; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round }
-#radio :focus-visible { outline:2px solid var(--radio-ink); outline-offset:4px }
-#radio { position:fixed; inset:0; z-index:40; overflow:hidden; font-size:15px; line-height:1.45; color:var(--radio-ink); --pad:clamp(18px,2.6vw,40px); --top:calc(var(--pad)*.8); --gap:clamp(16px,2.9vh,32px); --glass:clamp(112px,17vh,156px); --key:clamp(66px,10vh,92px);
-  --deck:min((100vw - 2*var(--pad))*.6,(100vh - 2*var(--top) - 2*var(--gap) - var(--glass) - var(--key) - 10px)*1.4704);
-  padding:calc(var(--top) + env(safe-area-inset-top)) var(--pad) calc(var(--top) + env(safe-area-inset-bottom));
-  display:grid; grid-template:var(--glass) minmax(0,1fr) auto / 44px minmax(0,1fr) 44px; gap:var(--gap) clamp(12px,1.4vw,22px);
-  background:var(--radio-grain) 0 0/220px,linear-gradient(180deg,color-mix(in oklab,var(--radio-face),#fff 9%),var(--radio-face) 46%,color-mix(in oklab,var(--radio-face),#000 13%)); transition:--radio-face 1.1s ease,--radio-ink .9s ease }
-#radio[data-night=true] { transition-duration:.5s }
+#radio { position:fixed; inset:0; z-index:40; overflow:hidden; background:#07060a; color:#fff; font-size:15px; line-height:1.45; -webkit-user-select:none; user-select:none; --mm:3px }
+#radio :focus-visible { outline:2px solid #fff; outline-offset:3px }
+#radio-scene { position:absolute; inset:0; width:100%; height:100%; display:block; transition:opacity .7s ease }
+#radio[data-ready=false] #radio-scene,#radio[data-ready=false] #radio-set { opacity:0 }
+#radio-set { transition:opacity .7s ease } #radio-set > * { position:absolute }
 
-/* The scale: printed on the back of dark glass, lit from behind. */
-#radio-glass { grid-area:1/2; position:relative; height:100%; border-radius:10px; overflow:hidden; cursor:ew-resize; touch-action:none; -webkit-user-select:none; user-select:none; background:#0c0b0b;
-  box-shadow:inset 0 3px 9px #000,inset 0 0 0 1px #000,0 1px 0 rgb(255 255 255 / .28),0 -1px 1px rgb(0 0 0 / .3) }
-#radio-glass::before { content:""; position:absolute; inset:0; background:radial-gradient(38% 150% at var(--at,50%) 60%,rgb(255 196 128 / .2),transparent 70%),linear-gradient(rgb(255 205 150 / .07),rgb(255 190 120 / .035)) }
-#radio-glass::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(168deg,rgb(255 255 255 / .105) 0 31%,transparent 31.3%); border-radius:inherit }
-#radio-scale { position:absolute; inset:0; color:#ffe2bd; will-change:transform }
-#radio-scale svg { position:absolute; inset:0; width:100%; height:100%; stroke-width:1; stroke:#ffd9a8 }
-#radio-scale button { position:absolute; height:26px; padding:0 6px 0 11px; white-space:nowrap; font-size:13.5px; font-weight:500; color:#d9bd97; cursor:pointer; transition:color .35s,text-shadow .35s; margin-left:-3px; line-height:26px }
-#radio-scale button::before { content:""; position:absolute; left:0; top:10px; width:5px; height:5px; border-radius:50%; background:currentColor }
+/* The scale: printed on glass and lit from behind. */
+#radio-glass { overflow:hidden; cursor:ew-resize; touch-action:none; border-radius:6px }
+#radio-scale { position:absolute; inset:0; color:var(--radio-scale); text-shadow:0 0 9px color-mix(in srgb,var(--radio-dial),transparent 45%); will-change:transform; transition:color .8s }
+#radio-scale svg { position:absolute; inset:0; width:100%; height:100%; stroke-width:1; filter:drop-shadow(0 0 3px color-mix(in srgb,var(--radio-dial),transparent 50%)) }
+#radio-scale button { position:absolute; height:24px; padding:0 6px 0 11px; white-space:nowrap; font-size:12.5px; font-weight:600; opacity:.84; cursor:pointer; transition:opacity .35s,color .35s; margin-left:-3px; line-height:24px }
+#radio-scale button::before { content:""; position:absolute; left:0; top:9.5px; width:5px; height:5px; border-radius:50%; background:currentColor }
 #radio-scale button[data-side=left] { transform:translateX(-100%); margin-left:3px; padding:0 11px 0 6px }
 #radio-scale button[data-side=left]::before { left:auto; right:0 }
-#radio-scale button[aria-current=true] { color:#fff6e8; text-shadow:0 0 14px rgb(255 190 110 / .85) }
 #radio-scale button[data-cut] { overflow:hidden; text-overflow:ellipsis }
-#radio-scale button:hover { color:#fff1dc }
-#radio-needle { position:absolute; top:0; bottom:0; left:var(--at,50%); width:2px; margin-left:-1px; background:#ff4a1c; box-shadow:0 0 9px rgb(255 74 28 / .75),5px 3px 5px rgb(0 0 0 / .6); pointer-events:none }
+#radio-scale button:hover,#radio-scale button[aria-current=true] { opacity:1; color:#fffaf0 }
 
-#radio .radio-stud { width:44px; height:44px; border-radius:50%; align-self:start; display:grid; place-items:center; background:linear-gradient(color-mix(in oklab,var(--radio-face),#fff 20%),color-mix(in oklab,var(--radio-face),#000 8%)); box-shadow:0 1px 0 rgb(255 255 255 / .3) inset,0 2px 5px rgb(0 0 0 / .28),0 0 0 1px rgb(0 0 0 / .13) }
-#radio .radio-stud svg { width:18px; height:18px; stroke-width:1.6 }
-#radio .radio-stud:active { box-shadow:0 1px 3px rgb(0 0 0 / .35) inset,0 0 0 1px rgb(0 0 0 / .13) }
-#radio-close { grid-area:1/1 } #radio-lamp { grid-area:1/3 }
+/* The display and the card are part of the picture; their text is here for whoever cannot see it. */
+#radio-words,#radio-list,#radio-stack { color:transparent; overflow:hidden }
+#radio-words > * { position:absolute; margin:0; white-space:nowrap } #radio-song,#radio-say { inset:0 0 auto; height:50%; overflow:hidden; pointer-events:none }
+#radio-now { inset:50% 0 0 } #radio-now > * { position:absolute; top:0; bottom:0 }
+#radio-now button { border-radius:4px; overflow:hidden } #radio-now button:not(:disabled):hover { background:color-mix(in srgb,var(--radio-words),transparent 86%) }
+#radio-like { right:0; width:8% }
+#radio-list { list-style:none; margin:0; padding:0 } #radio-list li { height:20%; overflow:hidden }
+#radio-list button { display:block; width:100%; height:100%; text-align:start; white-space:nowrap; overflow:hidden; border-radius:3px } #radio-list button:not(:disabled):hover { background:rgb(20 16 40 / .1) }
+#radio:is([data-tall=true],[data-alone=true]) #radio-stack,#radio[data-alone=true] #radio-list { display:none } #radio-stack { overflow:visible } #radio-stack button { position:absolute; overflow:hidden; white-space:nowrap } #radio-stack button:not(:disabled):hover { background:rgb(255 255 255 / .1) }
+#radio-knob { border-radius:50%; cursor:grab; touch-action:none }
 
-/* The deck: a well in the faceplate, and the tape in it. */
-#radio-deck { grid-area:2/1/3/4; justify-self:start; align-self:center; position:relative; aspect-ratio:114.4/77.8; width:var(--deck); perspective:1700px }
-#radio-well { position:absolute; inset:0; border-radius:16px; background:linear-gradient(#0b0b0c,#1b1b1d); box-shadow:inset 0 10px 24px #000,inset 0 0 0 1px #000,0 1px 0 rgb(255 255 255 / .32),0 -1px 1px rgb(0 0 0 / .35) }
-#radio-well b { position:absolute; top:46.7%; width:6.4%; aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%); background:radial-gradient(circle at 42% 34%,#8a8a8d,#4a4a4d 38%,#1d1d1f 62%,#0a0a0b 66%,#111 100%) }
-#radio-well b:first-child { left:31.4% } #radio-well b:last-child { left:68.6% }
-#radio-tape { position:absolute; inset:0; width:100%; height:100%; display:block; }
+/* Keys: the signs are printed on them and go down with them. */
+#radio-keys { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) }
+#radio-keys button { --down:0; min-width:0; display:grid; place-content:center; justify-items:center; gap:calc(.5*var(--mm)); color:color-mix(in srgb,var(--radio-dial),#fff 74%) }
+#radio-keys button > * { transform:translateY(calc((var(--down)*1.5 + .6)*var(--mm))) } #radio-keys svg { width:max(16px,calc(8*var(--mm))); height:max(16px,calc(8*var(--mm))); fill:currentColor; stroke:none }
+#radio-keys .line { fill:none; stroke:currentColor; stroke-width:1.9 }
+#radio-keys span { max-width:100%; padding:0 3px; overflow:hidden; text-overflow:ellipsis; font-size:max(11px,calc(3.6*var(--mm))); line-height:1.25; font-weight:600 }
+#radio-keys button:disabled { opacity:1 } #radio-keys button:disabled:not([aria-pressed=true]) > * { opacity:.38 }
+#radio-keys :is([aria-pressed=true],[aria-expanded=true]) { color:#fff } #radio-keys :is([aria-pressed=true],[aria-expanded=true]) > * { filter:drop-shadow(0 0 5px color-mix(in srgb,var(--radio-dial),transparent 35%)) }
+#radio-keys #radio-keep { color:#ffe6da } #radio-keys #radio-keep[aria-pressed=true] svg { color:#ff6a48; filter:drop-shadow(0 0 7px rgb(255 70 30 / .95)) }
 
-/* Beside it, printed on the paint. */
-#radio-face { grid-area:2/1/3/4; justify-self:end; width:calc(100vw - 2*var(--pad) - var(--deck) - clamp(28px,3.6vw,60px)); align-self:center; height:min(100%,calc(var(--deck)/1.4704)); display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:clamp(14px,2.6vh,26px); min-width:0 }
-#radio-song { overflow-wrap:anywhere; word-break:keep-all; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; padding-bottom:.08em; font-size:clamp(30px,3.9vw,60px); line-height:1.06; font-weight:700; letter-spacing:-.022em; text-wrap:balance }
-#radio-now { margin-top:.5em; display:flex; align-items:center; gap:14px; white-space:nowrap; font-size:17px; font-weight:500; font-variant-numeric:tabular-nums }
-#radio-left { min-width:0; overflow:hidden; text-overflow:ellipsis; min-height:30px; padding:0 11px; margin:-3px 0; border-radius:15px; box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--radio-ink),transparent 62%); font-weight:500; white-space:nowrap }
-#radio-left[aria-pressed=true] { box-shadow:none; background:var(--radio-ink); color:var(--radio-face) }
-#radio-say { margin-top:.6em; font-size:17px; font-weight:500 }
-#radio-time:empty { display:none }
-#radio-like { flex:none; margin-inline-start:auto; width:44px; height:44px; margin-block:-10px; display:grid; place-items:center }
-#radio-like svg { width:20px; height:20px; stroke-width:1.5 } #radio-like[aria-pressed=true] svg { fill:currentColor }
-#radio-list { list-style:none; margin:0; padding:0; overflow:hidden; align-self:start; max-height:100%; border-top:1px solid color-mix(in srgb,var(--radio-ink),transparent 72%) }
-#radio-list li { min-height:39px; display:flex; align-items:center; border-bottom:1px solid color-mix(in srgb,var(--radio-ink),transparent 72%) }
-#radio-list button { width:100%; min-height:38px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; text-align:start; font-weight:400; font-variant-numeric:tabular-nums; opacity:.84 }
-#radio-list button[aria-current] { font-weight:700; opacity:1 }
-#radio-list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-
-/* The tuning knob. */
-#radio-knob { justify-self:end; position:relative; width:clamp(118px,21vh,190px); aspect-ratio:1; border-radius:50%; cursor:grab; touch-action:none; background:color-mix(in oklab,var(--radio-face),#000 22%); box-shadow:inset 0 3px 7px rgb(0 0 0 / .5),0 1px 0 rgb(255 255 255 / .3) }
-#radio-knob::before { content:""; position:absolute; inset:5.5%; border-radius:50%; background:radial-gradient(circle at 36% 24%,#fbfaf7,#e6e4de 44%,#bdbab2 100%); box-shadow:0 14px 22px rgb(0 0 0 / .42),0 3px 4px rgb(0 0 0 / .35),inset 0 1.5px 1px #fff,inset 0 -3px 6px rgb(0 0 0 / .18) }
-#radio-knob::after { content:""; position:absolute; inset:13%; border-radius:50%; background:linear-gradient(160deg,#dddbd4,#f6f5f1 70%); box-shadow:inset 0 1px 3px rgb(0 0 0 / .2) }
-#radio-knob i { position:absolute; inset:5.5%; z-index:1; transform:rotate(var(--turn,0deg)) }
-#radio-knob i::before { content:""; position:absolute; left:50%; top:3.5%; width:4px; height:17%; margin-left:-2px; border-radius:2px; background:#ff4a1c }
-
-/* Keys that stay down. */
-#radio-keys { grid-area:3/1/4/4; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px; padding:5px; border-radius:13px; background:#0d0d0e; box-shadow:inset 0 4px 10px #000,0 1px 0 rgb(255 255 255 / .3),0 -1px 1px rgb(0 0 0 / .3) }
-#radio-keys button { min-width:0; height:var(--key); position:relative; display:grid; place-content:center; justify-items:center; gap:5px; color:#1c1c1e; background:linear-gradient(#d2d0c8,#efeee9 9%,#f4f3ef 52%,#dad8d0 86%,#a5a299 97%); border-radius:4px; box-shadow:inset 0 1px 0 #fff,inset 1px 0 0 rgb(255 255 255 / .6),inset -1px 0 1px rgb(0 0 0 / .22),0 6px 8px rgb(0 0 0 / .75); transition:transform .11s cubic-bezier(.3,1.6,.6,1),box-shadow .11s,filter .11s }
-#radio-keys button:first-child { border-radius:9px 4px 4px 9px } #radio-keys button:last-child { border-radius:4px 9px 9px 4px }
-#radio-keys button:not(:disabled):active,#radio-keys button[aria-pressed=true],#radio-keys button[aria-expanded=true] { transform:translateY(5px) scaleY(.95); filter:brightness(.84); background:linear-gradient(#b9b7af,#dfddd6 16%,#e9e7e1 80%,#cfcdc5); box-shadow:inset 0 3px 7px rgb(0 0 0 / .28),0 1px 1px rgb(0 0 0 / .7) }
-#radio-keys svg { width:30px; height:30px; fill:currentColor; stroke:none } #radio-keys .line { fill:none; stroke:currentColor; stroke-width:1.9 }
-#radio-keys span { max-width:100%; padding:0 4px; overflow:hidden; text-overflow:ellipsis; font-size:12.5px; font-weight:600 }
-#radio-keys button:disabled { opacity:1 } #radio-keys button:disabled:not([aria-pressed=true]) > * { opacity:.34 }
-#radio-keep svg { color:#d3200f } #radio-keep[aria-pressed=true] svg { color:#ff2a12; filter:drop-shadow(0 0 7px rgb(255 50 20 / .9)) }
+#radio .radio-stud { position:absolute; z-index:2; top:calc(18px + env(safe-area-inset-top)); width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; opacity:.72; transition:opacity .2s,background .2s }
+#radio .radio-stud:hover { opacity:1; background:rgb(255 255 255 / .12) } #radio .radio-stud svg { width:20px; height:20px; stroke-width:1.5 }
+#radio-close { left:20px } #radio-lamp { right:20px } #radio-lyrics { right:72px } #radio .radio-stud[aria-pressed=false] { opacity:.38 } #radio-lamp[aria-pressed=true] svg circle,#radio-lyrics[aria-pressed=true] svg rect { fill:currentColor }
 
 /* The drawer with the tapes one has kept: their spines, standing. */
-#radio-shelf { position:absolute; inset:auto 0 0; z-index:3; background:linear-gradient(#060606,#171718); box-shadow:inset 0 14px 26px -6px #000,0 -1px 0 rgb(255 255 255 / .25); padding:42px var(--pad) 0; height:min(56vh,430px); overflow-x:auto; animation:radio-rise .34s cubic-bezier(.2,.9,.25,1) }
+#radio-shelf { position:absolute; inset:auto 0 0; z-index:3; background:linear-gradient(rgb(6 5 8 / .72),rgb(12 10 14 / .96) 30%); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); padding:42px clamp(18px,2.6vw,40px) 0; height:min(56vh,430px); overflow-x:auto; animation:radio-rise .34s cubic-bezier(.2,.9,.25,1) }
 @keyframes radio-rise { from { transform:translateY(100%) } }
 #radio-spines p { align-self:center; color:#d9d7d0 }
 #radio-spines { display:flex; align-items:flex-end; height:100%; width:max-content; gap:3px }
@@ -84,28 +55,8 @@
 #radio-spines button::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgb(255 255 255 / .2),transparent 20% 78%,rgb(0 0 0 / .22)) }
 #radio-spines span { position:absolute; top:calc(17% + 16px); bottom:34px; left:0; right:0; writing-mode:vertical-rl; display:flex; align-items:center; justify-content:flex-start; font-size:17px; line-height:54px; font-weight:700; white-space:nowrap; overflow:hidden }
 #radio-spines small { position:absolute; bottom:10px; left:0; right:0; text-align:center; font-size:11px; font-weight:600; opacity:.8 }
-
-/* Lamp out: the paint goes dark, the scale and the signs on the keys are lit from behind. */
-#radio[data-night=true] { --glow:#ffbf7a }
-#radio[data-night=true] .radio-stud { color:var(--glow) }
-#radio[data-night=true] #radio-keys { box-shadow:inset 0 4px 10px #000,0 1px 0 rgb(255 255 255 / .09) }
-#radio[data-night=true] #radio-keys button { color:var(--glow); background:linear-gradient(#111,#262527 9%,#202021 52%,#171718 86%,#0a0a0a 97%); box-shadow:inset 0 1px 0 rgb(255 255 255 / .13),0 6px 8px #000 }
-#radio[data-night=true] #radio-keys :is(svg,span) { filter:drop-shadow(0 0 6px rgb(255 160 70 / .45)) }
-#radio[data-night=true] #radio-keys button:is([aria-pressed=true],[aria-expanded=true]) { filter:none; color:#ffe6c4; background:linear-gradient(#050505,#121213 20%,#161617); box-shadow:inset 0 3px 8px #000 }
-#radio[data-night=true] #radio-keep:not([aria-pressed=true]) svg { color:#8e1c10 }
-#radio[data-night=true] #radio-well { background:linear-gradient(#020202,#0b0a0a); box-shadow:inset 0 10px 24px #000,0 1px 0 rgb(255 255 255 / .1) }
-#radio[data-night=true] #radio-knob::before { background:radial-gradient(circle at 36% 24%,#38373a,#232325 48%,#121213); box-shadow:0 14px 22px rgb(0 0 0 / .6),inset 0 1px 1px rgb(255 255 255 / .2) }
-#radio[data-night=true] #radio-knob::after { background:linear-gradient(160deg,#1b1b1c,#29292b 70%); box-shadow:inset 0 1px 3px #000 }
-#radio[data-night=true] #radio-knob i::before { box-shadow:0 0 10px rgb(255 90 40 / .9) }
-
-@media (max-width:820px) {
-  #radio { --pad:16px; --deck:calc(100vw - 32px); --key:64px; grid-template:44px clamp(112px,16vh,136px) auto minmax(0,1fr) auto / 44px minmax(0,1fr) 44px; gap:14px 12px; padding-top:calc(12px + env(safe-area-inset-top)) }
-  #radio-glass { grid-area:2/1/3/4; margin:0 -16px; border-radius:0; height:100% }
-  #radio-deck { grid-area:3/1/4/4; width:calc(100vw - 16px); margin:0 -8px }
-  #radio-face { grid-area:4/1/5/4; width:100%; height:100%; gap:10px; grid-template-rows:auto minmax(0,1fr) }
-  #radio-knob { display:none }
-  #radio-song { font-size:29px } #radio-now { margin-top:.2em; font-size:15px }
-  #radio-keys { grid-area:5/1/6/4; margin:0 -4px } #radio-keys span { padding:0; font-size:11px; letter-spacing:-.02em } #radio-keys svg { width:24px; height:24px }
-  #radio-shelf { height:50vh }
-}
+/* Upright: the songs are written on the desk. */
+#radio[data-tall=true] #radio-list { color:#f1e3d2; text-shadow:0 1px 3px #000; font-size:14px } #radio[data-tall=true] #radio-list li { height:auto; min-height:32px; line-height:32px; opacity:.72 } #radio[data-tall=true] #radio-list li:has([aria-current]) { opacity:1; font-weight:700 }
+#radio[data-tall=true] #radio-list button { display:flex; gap:12px } #radio[data-tall=true] #radio-list span:first-child { flex:1; overflow:hidden; text-overflow:ellipsis }
+#radio[data-tall=true] #radio-keys span { font-size:10.5px; font-weight:600; padding:0; letter-spacing:-.02em }
 @media (prefers-reduced-motion:reduce) { #radio,#radio *,#radio *::before { animation-duration:.01s; transition-duration:.01s } }

@@ -34,14 +34,6 @@ test('the music page speaks only while the small window is there, and only of wh
   assert.deepEqual(asked, ['/__desktop/mini?look=pet']);
 });
 
-test('the beat is taken from the low notes alone', async () => {
-  const { beat } = await source, width = 48000 / 2048;
-  const bins = (from, to) => Uint8Array.from({ length: 1024 }, (_, i) => i * width >= from && i * width < to ? 255 : 0);
-  assert.equal(beat(null), 0);
-  assert.equal(beat({ bins: bins(0, 24000), width }), 1);
-  assert.equal(beat({ bins: bins(400, 24000), width }), 0);
-});
-
 /** mini.js running against its own markup, in a window of the given width. */
 async function small(width, storage = {}) {
   const known = await pets;

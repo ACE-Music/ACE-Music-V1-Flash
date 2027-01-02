@@ -62,6 +62,8 @@ export class Spin {
   get paid() { return Boolean(this.page.paid?.()); }
   /** New songs are made for this stream. */
   get writes() { return true; }
+  /** Something else needs the computer before the next song is written; not in Spin. */
+  get held() { return false; }
   /** A finished song that comes before a new one is waited for; Spin has none. */
   async older() { return null; }
   /** Songs that cost money are ordered only while Spin is on the screen, or when Next is pressed. */
@@ -426,7 +428,7 @@ export class Spin {
       const choosing = this.eager && performance.now() - this.touched < (this.page.quiet ?? 0);
       // Early enough for the next one to be there in time, going by how long the last one took.
       const near = !this.paid || this.position.frontier - this.position.position < Math.max(60, 1.5 * (this.wait ?? 60));
-      if (this.writes && !this.due && !choosing && near && !this.unseen && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
+      if (this.writes && !this.held && !this.due && !choosing && near && !this.unseen && (newest || this.eager) && !this.next && this.page.playing() && this.position.frontier > 0 && SETTLED.includes(song?.status)) {
         this.busy = true;
         try { await this.prepare(); } finally { this.busy = false; }
       }

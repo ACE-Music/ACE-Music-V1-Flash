@@ -250,6 +250,26 @@ export class AudioPlayer {
     this.analyser.getByteFrequencyData(this.bins);
     return {bins: this.bins, width: this.context.sampleRate / this.analyser.fftSize};
   }
+  /** How loud the drum and the bass are now, from 0 to 1. */
+  beat() {
+    const spectrum = this.spectrum();
+    if (!spectrum) return 0;
+    const {bins, width} = spectrum, from = Math.max(1, Math.round(45 / width)), to = Math.max(from + 1, Math.round(180 / width));
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += bins[i];
+    return Math.round(100 * sum / (to - from) / 255) / 100;
+  }
+  /** How loud both sides are now, in decibels below full scale, for needles. */
+  levels() {
+    if (!this.requested || !this.output) return null;
+    if (!this.sides) {
+      const split = this.context.createChannelSplitter(2);
+      this.sides = [0, 1].map((side) => { const meter = this.context.createAnalyser(); meter.fftSize = 2048; split.connect(meter, side); return meter; });
+      (this.node instanceof BufferedOutput ? this.output : this.node).connect(split);
+      this.wave = new Float32Array(2048);
+    }
+    return this.sides.map((meter) => { meter.getFloatTimeDomainData(this.wave); let sum = 1e-9; for (const value of this.wave) sum += value * value; return 10 * Math.log10(sum / this.wave.length); });
+  }
   // The seconds the waveform spans. It stays the same while a song of known length loads.
   get duration() { return this.finished ? Math.max(1, this.frontier) : Math.max(this.length || 10, this.frontier); }
   seek(seconds) {

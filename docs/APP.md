@@ -240,7 +240,7 @@ Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each,
 
 **Radio**, the card beside **Spin**, plays one style of music without an end, and keeps what you hear on a tape. It uses the mixes of [Spin](#spin-new-songs-one-after-another), those you saved there too, and there is nothing to set.
 
-<p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a scale with the stations, a cassette that turns while a song plays, the songs on this side, a tuning knob and six keys"></p>
+<p align="center"><img src="images/radio-page.jpg" width="900" alt="Radio: a worn radio-cassette on a desk at night, with a glowing scale of stations, a loudspeaker, a turning cassette, a display, two needles and six keys; the kept tapes lie beside it"></p>
 
 1. Drag the scale or the knob, or click a station. Its place on the scale is its speed in beats per minute: slow stations are on the left.
 2. Songs written for this station before play at once, the ones you like first. New ones are written meanwhile, and follow as soon as they are ready.
@@ -251,6 +251,8 @@ Songs are kept in a workspace named **Spin** and usually take 50 to 150 MB each,
 | **Back**, **Next** | To the beginning of the song, then to the one before; on to the next one |
 | **Flip** | Turns the tape over. A side holds 30 minutes, no song is cut in two, and it turns by itself at the end |
 | **Tapes** | Opens the drawer with all your playlists. One that you put in plays from its first song to its last, and nothing new is written |
+
+The display shows the line that is being sung, and the title between the lines. For that, Radio [puts the lyrics in time](#lyrics-in-time-with-the-song) by itself, with the same recognition model, and keeps the times with the songs. The microphone at the top right turns this off.
 
 **Side A: 21 min left** is a button too: press it, and the music stops when this side is over. The lamp at the top right makes the screen dark. On a keyboard, the arrows change the station, the space bar plays and pauses, and Esc closes Radio while the music goes on.
 
@@ -408,7 +410,6 @@ The [CLI guide](CLI.md#remixes) has more on what to expect.
 **Singer** and **Style** in Create take the voice and the style of a new song from other songs. Click one to choose a library song or an audio file, or drop it there; the menu on the song's card changes what it is used for. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
 
 - **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
-- **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
 - **Passage** shows which 20 seconds are taken: the program's choice until you open it and drag the window over the waveform. Press play to hear them. A voice ends where the singing pauses, so it can be a little shorter. **Choose automatically** goes back.
 
 Both need Flash and the audio encoder. The [CLI guide](CLI.md#voice-and-style-references) has more on what to expect.
