@@ -112,6 +112,7 @@ def serve(args):
         handle = audio_handler(
             audio, audio, backend="cpp", to_array=lambda values: values, to_numpy=lambda values: values
         )
+        handle.dead = lambda: program.dead or vocab.dead
         serve_requests(output, {"ready": "audio", "backend": "cpp", "device": program.ready[1]}, handle)
 
 

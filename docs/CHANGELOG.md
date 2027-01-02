@@ -17,6 +17,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
   - **Sections:** a click on a tag such as `[Chorus]` goes to the beginning of that section.
   - **Music videos use the same lyrics and times.** A new one of a synced song has them from the start, and **Update lyrics** takes over what you changed since.
 - **The Hissyfilter keeps its strength.** Inputs that are reused or imported keep the strength of their song, a draft with the filter on can be exported, and a new version of a song made with the filter is refused at once when the loaded models do not have it, or made without it when you turn the switch off.
+- **Songs can be made again after a model program ended.** When the system ended a program of the C++ backend, every later song failed until a restart. Now the next song starts it again, and the error names the reason.
+- **Graphics memory.** ACE-Step 1.0 gives all its memory back when it makes room for another model. The language models of YuE2 and ACE-Step 1.5 that were loaded with narrower weights, because other programs used the card, return to the usual ones as soon as there is room. On Moore Threads cards, replacing a section now says what it needs instead of failing.
 
 ## 0.5.0
 

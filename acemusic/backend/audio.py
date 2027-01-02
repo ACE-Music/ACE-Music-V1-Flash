@@ -293,7 +293,12 @@ def audio_handler(dit, decoder, *, backend, to_array, to_numpy, measure=None, po
 
 
 def serve_requests(output, ready, handle):
-    """Publish readiness once and answer each coordinator request on the same stream."""
+    """Publish readiness once and answer each coordinator request on the same stream.
+
+    ``handle.dead`` says whether what makes the audio has ended, so that every later request would
+    fail. The worker then ends in place of an answer: the coordinator finds the reason in its log
+    and starts a new one for the next song.
+    """
     # Replies carry paths and messages from any script; the parent reads UTF-8 everywhere.
     # ``output`` is named explicitly: a worker has already pointed sys.stdout at its stderr.
     utf8_streams(output, sys.stderr)
@@ -317,6 +322,8 @@ def serve_requests(output, ready, handle):
                     reply = {"result": handle(request)}
             except Exception as error:
                 traceback.print_exc(file=sys.stderr)
+                if getattr(handle, "dead", bool)():
+                    raise SystemExit(1) from None
                 reply = {"error": str(error)}
             print(json.dumps(reply), file=output, flush=True)
     finally:
