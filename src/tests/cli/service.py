@@ -1011,6 +1011,9 @@ exec "$here/server.py" "$@"
     def test_delete_song_removes_files_and_memberships_across_restart(self):
         key, other = self.call("/api/sessions", dict(caption="Take", batch=2, duration=0.1))["batch"]
         self.wait(lambda: self.call(f"/api/sessions/{other}")["status"] == "complete")
+        for limit, more in ((1, True), (2, False), (40, False)):
+            page = self.call(f"/api/sessions?limit={limit}")
+            self.assertEqual((len(page["sessions"]), page["more"]), (min(limit, 2), more))
         for name in ("Mix", "Favourites"):
             library = self.call("/api/library", dict(action="create_playlist", name=name))
             playlist = library["playlists"][-1]["id"]
