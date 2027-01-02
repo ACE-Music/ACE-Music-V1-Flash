@@ -573,6 +573,21 @@ impl App {
     }
 
     /// Control preconditions, and the order of snapshot and cancellation.
+    /// Stop a song that nobody wants any more, also one that still waits for the models: a stop
+    /// alone leaves that one in the queue.
+    fn give_up(&self, id: &str) -> Result<()> {
+        {
+            let _admission = self.admission.lock().unwrap();
+            let mut store = self.store.lock().unwrap();
+            let mut job = store.get(id)?;
+            if job.status == "queued" && !job.reserved {
+                job.enqueued = false;
+                return store.transition(&mut job, "stopped");
+            }
+        }
+        self.control(id, "stop", json!({})).map(drop)
+    }
+
     fn control(&self, id: &str, action: &str, data: Value) -> Result<Value> {
         let _admission = self.admission.lock().unwrap();
         let mut job = self.get_session(id)?;

@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from acemusic.backend import audiocpp as cpp
+from acemusic.backend.audiocpp_families import FAMILIES
 
 ENGINE = """#!%s
 import base64, io, json, math, os, struct, sys, time
@@ -201,6 +202,24 @@ class GraphicsTest(unittest.TestCase):
                 self.assertEqual([start[0] for start in self.starts()], ["graphics", "first"])
         self.act("graphics", value=0.5, devices=CARDS)
         self.assertEqual(self.separate(), "graphics")
+
+    def test_one_engine_answers_all_pieces_of_a_task(self):
+        family = next(name for name, one in FAMILIES.items() if one.window and one.window < 60)
+        config = {**self.config, "kind": "svc", "family": family}
+        voice, song = np.zeros((9600, 2), "float32"), np.full((130 * 48000, 2), 0.1, "float32")
+        pieces = len(cpp.windows(song, FAMILIES[family].window)) - 1
+        self.assertGreater(pieces, 2)
+        seen = []
+        sung = cpp.convert(config, self.binary, song, voice, self.root, seen.append)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(len(seen), 1, "a cancel finds the engine of every piece")
+        self.assertIsNone(seen[0].child, "it ends with the task")
+        self.assertEqual(round(float(sung[2000, 0]), 3), 0.5)
+        # Where the card fails, the pieces that are left go to the processor, and it is loaded once too.
+        self.act("graphics", value=0.5, devices=CARDS, run=500)
+        sung = cpp.convert(config, self.binary, song, voice, self.root)
+        self.assertEqual([start[0] for start in self.starts()], ["graphics", "first"])
+        self.assertEqual(round(float(sung[2000, 0]), 3), 0.25)
 
     def test_memory_that_runs_out_is_told_in_words(self):
         # Issue 374: all that was shown was "bad allocation". The others are ggml's with Vulkan and audio.cpp's own.
