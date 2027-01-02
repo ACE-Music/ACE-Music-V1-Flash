@@ -684,9 +684,9 @@ Set `launch.loop_depth` to 1, 2 or 3 in either mode to choose the number of pass
 
 ### `GET /api/desktop` and `POST /api/desktop`
 
-What the desktop client shows while its window is minimized or closed, and the pet of this computer: `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`. `minimized` is `pet`, `player` or `none`. `pet` is null until the first one hatches; `left` says how often another one can still be drawn.
+What the desktop client shows while its window is minimized or closed, and the pet of this computer: `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}, "pet_choices": {"hat": "beret", "talk": "seldom"}}`. `minimized` is `pet`, `player` or `none`. `pet` is null until the first one hatches; `left` says how often another one can still be drawn. `pet_choices` is what the user chose beside what was drawn: `kind`, `colour` (a name or `#rrggbb`), `pattern`, `hat`, `clip`, `glasses`, `neck`, `size`, `talk`, `dance`, `name` and `top`. What is missing is as the pet was born.
 
-`POST` takes `minimized`, or `pet` with `id`, `shiny` and `look`, which counts as a draw. The service gives the pet its number and birthday and refuses a fourth one. Saving does not restart the service.
+`POST` takes `minimized`, or `pet` with `id`, `shiny` and `look`, which counts as a draw, or `pet_choices`, which replaces all choices; `{}` removes them. The service gives the pet its number and birthday and refuses a fourth one. Saving does not restart the service.
 
 ### `GET /api/update` and `POST /api/update`
 

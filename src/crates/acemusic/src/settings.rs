@@ -120,6 +120,50 @@ pub fn draw_pet(drawn: &Value) -> Result<()> {
     Ok(())
 }
 
+/// What the person chose for the pet beside what it was drawn as: how it looks, its name and how it
+/// behaves. It has a field of its own, so that the pet stays the one that was born, and older
+/// versions, which do not know it, leave it alone.
+pub fn pet_choices() -> Value {
+    checked_pet_choices(&read()["pet_choices"]).unwrap_or_else(|_| json!({}))
+}
+
+/// The choices as they are kept: words as a rule, a colour as "#rrggbb", a name and a switch. What
+/// the words mean only the page knows.
+pub fn checked_pet_choices(choices: &Value) -> Result<Value> {
+    let known = |(what, choice): (&String, &Value)| match (what.as_str(), choice) {
+        ("name", Value::String(name)) => {
+            (1..=24).contains(&name.chars().count()) && !name.chars().any(char::is_control)
+        }
+        ("top", choice) => choice.is_boolean(),
+        ("colour", Value::String(colour)) => is_word(colour) || is_colour(colour),
+        (what, choice) => what != "name" && is_word(what) && is_pet(choice),
+    };
+    match choices.as_object() {
+        Some(all) if all.len() <= 16 && all.iter().all(known) => Ok(choices.clone()),
+        _ => bail!("pet_choices must be {{kind: name}}, such as {{\"hat\": \"beret\"}}"),
+    }
+}
+
+fn is_colour(name: &str) -> bool {
+    name.len() == 7
+        && name.starts_with('#')
+        && name[1..].bytes().all(|digit| digit.is_ascii_hexdigit())
+}
+
+/// How large the pet's window is: the largest size does not fit into the usual one.
+pub fn pet_scale() -> f64 {
+    if pet_choices()["size"] == "xl" {
+        1.5
+    } else {
+        1.0
+    }
+}
+
+/// Whether the pet stays over the windows of other programs.
+pub fn pet_on_top() -> bool {
+    pet_choices()["top"] != false
+}
+
 /// A number that no other pet has, short enough to read out: no letters that look like digits.
 fn pet_number() -> String {
     const SIGNS: &[u8] = b"23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -419,6 +463,35 @@ mod tests {
         assert_eq!(saved["pending_model"]["requested"]["launch"], launch);
         assert_eq!(saved["models"], "music");
         assert_eq!(saved["unrelated"], true);
+    }
+
+    #[test]
+    fn choices_for_a_pet_are_words_a_colour_a_name_and_a_switch() {
+        for good in [
+            json!({}),
+            json!({"kind": "owl", "hat": "beret", "colour": "#4D8dff", "size": "xl"}),
+            json!({"name": "小橘 <3", "talk": "never", "top": false, "later": "unknown"}),
+        ] {
+            assert_eq!(checked_pet_choices(&good).unwrap(), good);
+        }
+        for wrong in [
+            json!(null),
+            json!("owl"),
+            json!({"kind": "../owl"}),
+            json!({"hat": 1}),
+            json!({"hat": true}),
+            json!({"pattern": "#4d8dff"}),
+            json!({"colour": "#4d8df"}),
+            json!({"colour": "#4d8dé"}),
+            json!({"colour": "url(x)"}),
+            json!({"name": ""}),
+            json!({"name": "a\nb"}),
+            json!({"name": "x".repeat(25)}),
+            json!({"top": "yes"}),
+            json!({"Top hat": "yes"}),
+        ] {
+            assert!(checked_pet_choices(&wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

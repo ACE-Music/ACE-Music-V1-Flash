@@ -897,6 +897,8 @@ The first time, it hatches from an egg, and a card tells you who it is: its own 
 
 You have one pet at a time. It is shown under **Settings** › **General**; click it for its card. **Draw again** replaces it with another kind. That works twice, then the pet stays.
 
+**Dress up** next to it, or in the menu of a right-click, changes how it looks and behaves: its kind, color and pattern, hat, hair clip, glasses and neckwear, its name and its size, how much it talks, how wildly it dances, and whether it stays above other windows. The die puts an outfit together, and **Original look** undoes it. The card always shows the pet that hatched. A shiny one cannot be made by hand, and the hats it grows into appear once it has grown.
+
 | You | The pet |
 | --- | --- |
 | Play a song | Dances on the beat, gets excited when the music does, and says each line of [synced lyrics](#lyrics-in-time-with-the-song) |
@@ -905,7 +907,7 @@ You have one pet at a time. It is shown under **Settings** › **General**; clic
 | Click, stroke, carry or shake it | Tells you what is playing, likes it, dangles, gets dizzy |
 | Point at it | Shows the buttons: previous, play, next, mini player and the window |
 | Double-click it | Makes way for the window |
-| Right-click it | Offers its card, the mini player, **Hide** and **Quit Completely** |
+| Right-click it | Offers its card, **Dress Up**, the mini player, **Hide** and **Quit Completely** |
 
 It grows with the music you hear together and with every song you make: after half an hour, two hours and six hours it wears something new on its head. Each kind also has one moment of its own, with a movement and words that no other pet has. Which one, you find out by living with it.
 

@@ -58,10 +58,11 @@ impl Look {
         }
     }
 
-    /// The window's size in logical units. mini.js tells the looks apart by it.
-    fn size(self) -> (f64, f64) {
+    /// The window's size in logical units; a pet may be larger than usual. mini.js tells the
+    /// looks apart by the shape.
+    fn size(self, scale: f64) -> (f64, f64) {
         match self {
-            Look::Pet => (176.0, 196.0),
+            Look::Pet => (176.0 * scale, 196.0 * scale),
             Look::Player => (364.0, 136.0),
             Look::Card => (300.0, 520.0),
         }
@@ -124,6 +125,13 @@ struct Place {
     x: f64,
     y: f64,
     look: Look,
+    /// How large the pet was. Older versions did not write it.
+    #[serde(default = "usual")]
+    scale: f64,
+}
+
+fn usual() -> f64 {
+    1.0
 }
 
 #[derive(Default)]
@@ -144,9 +152,13 @@ impl State {
 
 /// Where the window goes in a look: where it was, with the edges that are nearer to the
 /// display's own kept when the size changes, or the bottom right corner of `home`.
-fn position(look: Look, kept: Option<Place>, displays: &[Area], home: Area) -> (f64, f64) {
-    let (width, height) = look.size();
-    let old = kept.map(|place| (place, place.look.size()));
+fn position(
+    (width, height): (f64, f64),
+    kept: Option<Place>,
+    displays: &[Area],
+    home: Area,
+) -> (f64, f64) {
+    let old = kept.map(|place| (place, place.look.size(place.scale)));
     let held = old.and_then(|(place, size)| {
         let middle = (place.x + size.0 / 2.0, place.y + size.1 / 2.0);
         displays
@@ -209,15 +221,19 @@ fn show(app: &AppHandle, look: Look) -> tauri::Result<()> {
         .map(|monitor| window_state::area(&monitor))
         .or(displays.first().copied())
         .unwrap_or((0.0, 0.0, 1280.0, 800.0));
-    let (width, height) = look.size();
+    let scale = acemusic::settings::pet_scale();
+    let (width, height) = look.size(scale);
     let (x, y) = {
         let mut place = state.place();
         let kept = place.or_else(|| read(app));
-        let (x, y) = position(look, kept, &displays, home);
-        *place = Some(Place { x, y, look });
+        let (x, y) = position((width, height), kept, &displays, home);
+        *place = Some(Place { x, y, look, scale });
         (x, y)
     };
+    // The card and the player are looked at or used: they stay over the other windows.
+    let on_top = look != Look::Pet || acemusic::settings::pet_on_top();
     if let Some(window) = app.get_webview_window(LABEL) {
+        window.set_always_on_top(on_top)?;
         window.set_size(LogicalSize::new(width, height))?;
         window.set_position(LogicalPosition::new(x, y))?;
     } else {
@@ -238,7 +254,7 @@ fn show(app: &AppHandle, look: Look) -> tauri::Result<()> {
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .always_on_top(true)
+        .always_on_top(on_top)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         // It appears beside what the person is doing and does not take the keyboard from it.
@@ -337,6 +353,7 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     )?;
     if look == Look::Pet {
         menu.insert(&item("mini-card", "mini_card")?, 1)?;
+        menu.insert(&item("mini-dress", "mini_dress")?, 2)?;
     }
     menu.popup(window.as_ref().window())
 }
@@ -457,16 +474,18 @@ mod tests {
 
     #[test]
     fn it_first_appears_in_the_corner_of_the_display_the_music_is_on() {
-        let (x, y) = position(Look::Pet, None, &[LAPTOP, RIGHT], RIGHT);
+        let pet = Look::Pet.size(1.0);
+        let (x, y) = position(pet, None, &[LAPTOP, RIGHT], RIGHT);
         assert_eq!((x, y), (1728.0 + 2560.0 - 188.0, 1415.0 - 208.0));
         // Its display is gone: the corner again.
         let gone = Place {
             x: 9000.0,
             y: 40.0,
             look: Look::Pet,
+            scale: 1.0,
         };
         assert_eq!(
-            position(Look::Pet, Some(gone), &[LAPTOP], LAPTOP),
+            position(pet, Some(gone), &[LAPTOP], LAPTOP),
             (1540.0, 25.0 + 1092.0 - 208.0)
         );
     }
@@ -474,7 +493,13 @@ mod tests {
     #[test]
     fn a_change_of_look_keeps_the_nearer_edges_and_stays_on_the_display() {
         let from = |x, y, look: Look| {
-            position(look.other(), Some(Place { x, y, look }), &[LAPTOP], LAPTOP)
+            let kept = Place {
+                x,
+                y,
+                look,
+                scale: 1.0,
+            };
+            position(look.other().size(1.0), Some(kept), &[LAPTOP], LAPTOP)
         };
         // At the bottom right it grows to the left and shrinks towards the bottom.
         assert_eq!(from(1500.0, 900.0, Look::Pet), (1312.0, 960.0));
@@ -484,5 +509,26 @@ mod tests {
         assert_eq!(from(1312.0, 960.0, Look::Player), (1500.0, 900.0));
         // Half outside comes back in.
         assert_eq!(from(-80.0, 40.0, Look::Pet), (0.0, 40.0));
+    }
+
+    #[test]
+    fn a_larger_pet_stands_where_the_smaller_one_stood() {
+        // What an older version has written is a pet of the usual size.
+        let kept: Place =
+            serde_json::from_str(r#"{"x": 1540.0, "y": 909.0, "look": "pet"}"#).unwrap();
+        assert_eq!(kept.scale, 1.0);
+        let large = position(Look::Pet.size(1.5), Some(kept), &[LAPTOP], LAPTOP);
+        assert_eq!(large, (1540.0 - 88.0, 909.0 - 98.0));
+        let (x, y) = large;
+        let back = Place {
+            x,
+            y,
+            scale: 1.5,
+            ..kept
+        };
+        assert_eq!(
+            position(Look::Pet.size(1.0), Some(back), &[LAPTOP], LAPTOP),
+            (1540.0, 909.0)
+        );
     }
 }

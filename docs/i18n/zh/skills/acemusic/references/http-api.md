@@ -37,8 +37,8 @@
 | `GET /api/logs?errors=1` | `lines`（`text`、`error`）：服务日志的末尾，已去掉用户名、文件夹和密钥，加 `errors=1` 只返回报错的行；`system`：系统信息；日志输出到终端时 `available` 为 false |
 | `GET /api/logs/export` | 更完整的日志，合成一个文本文件，处理方式相同 |
 | `GET /api/downloads`、`POST /api/downloads` `{"source": NAME}` | 下载源：`auto`、`official` 或 `mirror` |
-| `GET /api/desktop` | `minimized`：桌面窗口收起后显示什么（`pet`、`player` 或 `none`）；`pet`：这台电脑的桌宠，没有时为 null |
-| `POST /api/desktop` `{"minimized": NAME}` 或 `{"pet": {"id", "shiny", "look"}}` | 保存该选项，或保存抽到的桌宠（最多三只）；不会重启服务 |
+| `GET /api/desktop` | `minimized`：桌面窗口收起后显示什么（`pet`、`player` 或 `none`）；`pet`：这台电脑的桌宠，没有时为 null；`pet_choices`：用户给它的装扮 |
+| `POST /api/desktop` `{"minimized": NAME}` 或 `{"pet": {"id", "shiny", "look"}}` 或 `{"pet_choices": {KIND: NAME}}` | 保存该选项、抽到的桌宠（最多三只）或它的装扮；不会重启服务 |
 | `GET /api/update` | `current`（当前版本）、`auto`（启动时检查）、`skipped`（用户跳过的版本，或 null）、`checked`（服务启动后是否查询过）；查询过后还有 `latest`、`available`、`url`（发布页面）、`notes` 和 `error`。不会访问网络 |
 | `POST /api/update` `{"auto": BOOL, "skip": VERSION \| null, "check": true}` | 将 `auto` 和 `skip` 保存到设置文件；传入 `check: true` 时向 GitHub 查询最新发布版本（先读发布中的 `latest.json`，没有则用 latest-release API），并返回新的状态 |
 | `POST /api/model/initialize` `{"weight_bits": 4 \| 8 \| 16}` | 以另一种精度重新加载语言模型（仅限 MLX 后端；202）；下次启动时沿用 |

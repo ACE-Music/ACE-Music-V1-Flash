@@ -35,8 +35,8 @@
 | `GET /api/logs?errors=1` | `lines`(`text`, `error`): 사용자 이름, 폴더, 키가 없는 서비스 로그의 끝부분이고, `errors=1`이면 오류만 포함합니다. `system` 정보가 있습니다. 로그가 터미널로 가면 `available`은 false입니다 |
 | `GET /api/logs/export` | 같은 방식으로 정리한 더 긴 로그를 하나의 텍스트 파일로 제공합니다. |
 | `GET /api/downloads`, `POST /api/downloads` `{"source": NAME}` | 다운로드 소스: `auto`, `official`, `mirror` |
-| `GET /api/desktop` | `minimized`: 데스크톱 창이 없을 때 표시할 것(`pet`, `player`, `none`), `pet`: 이 컴퓨터의 펫, 없으면 null |
-| `POST /api/desktop` `{"minimized": NAME}` 또는 `{"pet": {"id", "shiny", "look"}}` | 선택이나 뽑은 펫(최대 세 마리)을 저장합니다. 서비스는 재시작하지 않습니다 |
+| `GET /api/desktop` | `minimized`: 데스크톱 창이 없을 때 표시할 것(`pet`, `player`, `none`), `pet`: 이 컴퓨터의 펫, 없으면 null, `pet_choices`: 사용자가 꾸민 모습 |
+| `POST /api/desktop` `{"minimized": NAME}` 또는 `{"pet": {"id", "shiny", "look"}}` 또는 `{"pet_choices": {KIND: NAME}}` | 선택, 뽑은 펫(최대 세 마리), 꾸민 모습을 저장합니다. 서비스는 재시작하지 않습니다 |
 | `GET /api/update` | `current`(현재 버전), `auto`(시작할 때 확인), `skipped`(사용자가 건너뛴 버전 또는 null), `checked`(서비스가 시작된 뒤 확인한 적이 있는지). 확인한 뒤에는 `latest`, `available`, `url`(릴리스 페이지), `notes`, `error`도 포함됩니다. 네트워크에 접속하지 않습니다 |
 | `POST /api/update` `{"auto": BOOL, "skip": VERSION \| null, "check": true}` | `auto`와 `skip`을 설정 파일에 저장합니다. `check: true`이면 GitHub에 최신 릴리스를 묻고(릴리스의 `latest.json`, 없으면 최신 릴리스 API) 새 상태를 반환합니다 |
 | `POST /api/model/initialize` `{"weight_bits": 4 \| 8 \| 16}` | 다른 정밀도로 언어 모델을 다시 로드합니다(MLX 백엔드만 지원, 202). 다음에 시작할 때도 그 정밀도를 유지합니다. |
