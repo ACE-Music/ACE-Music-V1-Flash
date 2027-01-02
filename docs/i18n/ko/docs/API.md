@@ -544,8 +544,9 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET …/stems/{name}/notes.mid` | 같은 채보 결과의 표준 MIDI 파일 |
 | `POST …/stems/{name}/lyrics` `{"model": "qwen3-asr"}` | `tools.asr`의 audio.cpp 모델로 보컬 트랙의 가사를 받아 적습니다. 선택 항목인 `language`(예: `"Chinese"`)를 지정하면 언어 감지를 건너뜁니다. 실행 중 상태를 반환하므로 `job.status`가 바뀔 때까지 GET을 폴링하세요 |
 | `GET …/stems/{name}/lyrics` | 보관된 가사: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines`(초 단위 `start`, `end`와 `text`), `words`(`word`, `start`, `end`) |
-| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
+| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`, 사람이 `start`를 정한 줄은 `entered`, `words`는 `[시작, 단어]`의 목록), `untimed`(시간이 없는 줄의 `row`와 `text`), `sections`(Chorus 같은 구간 태그의 `row`, `text`, `start`, `end`. 알아들은 줄이 없으면 `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
 | `POST /api/sessions/{id}/timed-lyrics` `{"model": "qwen3-asr"}` | `tools.asr`의 모델로 곡을 듣습니다. 분리되어 있으면 보컬만 듣습니다. 두 필드 모두 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다. `stems/cancel`로 멈춥니다 |
+| `POST /api/sessions/{id}/timed-lyrics/edit` `{"lines": [{"row": 3, "start": 12.5}]}` | 줄이 시작하는 시간을 초로 정합니다. `"start": null`은 들은 시간으로 돌아갑니다. 다른 줄은 그대로입니다. GET과 같은 내용을 돌려줍니다 |
 | `GET /api/sessions/{id}/timed-lyrics.lrc` | 시간이 표시된 가사의 LRC 파일. 아직 시간이 없으면 상태 400 |
 | `POST …/stems/{name}/convert` | 보컬 트랙에 다른 목소리를 입히고 멜로디, 가사, 타이밍은 유지합니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-{family}`입니다 |
 | `POST …/stems/{name}/sing` | 보컬의 멜로디에 맞춰 다른 목소리로 가사를 다시 부릅니다. 아래를 참조하세요. 결과는 새 트랙 `{name}-sung`입니다 |

@@ -12,7 +12,6 @@ import {Export} from "/project-export.js";
 import {evened} from "/project-loud.js";
 import {Scene} from "/project-scene.js";
 import {Crew, named} from "/project-crew.js";
-import {lyricClips} from "/project-text.js";
 import {ADJUSTED, FILTERED} from "/project-color.js";
 import {Dropper} from "/project-adjust.js";
 import {HEIGHTS, Lanes, clock, tall} from "/project-lanes.js";
@@ -26,6 +25,7 @@ import {planClips, planMedia, readEdit, suggested} from "/visuals-edit.js";
 import {ENDING} from "/visuals-themes.js";
 import {Maker} from "/project-make.js";
 import {Captions} from "/project-captions.js";
+import {withLyrics} from "/project-lines.js";
 import {captionsWith} from "/project-hear.js";
 import {Record} from "/project-record.js";
 import {Bin} from "/project-bin.js";
@@ -913,16 +913,8 @@ export class Editor {
     if (clip) { this.select(new Set([clip.id])); if (matchMedia("(max-width:820px)").matches) this.sheet("facts"); }
   }
 
-  /** Put the words of a song on a text track, each line at its time. */
-  async lyrics(clip, found = null) {
-    const state = found ? {} : await ask(`/api/sessions/${clip.source.id}/stems`), names = (state.stems || []).map(({name}) => name).filter((name) => name.startsWith("vocals"));
-    for (const name of names) { found = await ask(`/api/sessions/${clip.source.id}/stems/${name}/lyrics`).catch(() => null); if (found?.lines?.length) break; }
-    if (!found?.lines?.length) { this.say(t("project.lyrics.none")); return; }
-    const made = addTrack(this.project, "text", {name: t("project.lyrics")});
-    let next = made.project;
-    for (const {source, ...more} of lyricClips(found, clip)) next = place(next, source, {...more, y: 0.34, track: made.track.id}).project;
-    this.commit(next, t("project.lyrics"));
-  }
+  /** Put the words of a song on a text track, each line at its time; `found` is what was heard in this clip. */
+  lyrics(clip, found = null) { return this.captions.make("lyrics", [clip.id], {given: found, clear: false}); }
 
   /** Files that were chosen or dropped wait on the shelf; on a phone there is no shelf to drag from, so they go to the playhead. */
   addFiles(files, where = null) { return this.pool.bring(files, where || (matchMedia("(max-width:820px)").matches ? {} : null)); }
@@ -1242,6 +1234,10 @@ export async function startFilm(song, choice) {
   }
   const files = new Files(() => {}), known = new Map();
   try { await Promise.all(videosOf(edit).map(async (url) => { const {seconds, width, height} = await files.video(url).catch(() => ({})); known.set(url, {length: Math.round((seconds || 0) * RATE), width, height}); })); } finally { files.close(); }
-  return createProject(filmProject(source, edit, {files: known}), song.id);
+  let film = filmProject(source, edit, {files: known});
+  // The lyrics come along once they are in time with the song.
+  const found = await ask(`/api/sessions/${song.id}/timed-lyrics`).catch(() => null);
+  if (found?.lines?.length && found.lines.length * 2 >= found.sung) film = withLyrics(film, film.clips.filter((clip) => clip.source.kind === "song").map((clip) => ({clip, found})), t("project.lyrics"));
+  return createProject(film, song.id);
 }
 export {deleteProject, listProjects};

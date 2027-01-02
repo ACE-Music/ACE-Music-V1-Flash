@@ -1,5 +1,5 @@
 // Texts of a project: titles, captions and lyrics that light up word by word.
-import {RATE, WRITES} from "/project-edit.js";
+import {RATE, WRITES, playedAt} from "/project-edit.js";
 
 const FACES = {
   sans: '"Avenir Next","Segoe UI Variable Display","Segoe UI","PingFang SC","Hiragino Sans","Noto Sans",sans-serif',
@@ -118,20 +118,21 @@ export function paintText(clip, at, width, height) {
 }
 
 /**
- * Clips of lyrics out of a transcription with times in seconds, for a song that starts at `start`
- * and is played from `from` for `length` samples. A line stays until the next one, two seconds at most.
+ * Clips of lyrics out of lines with times in seconds, for the clip of a song: where it starts, from
+ * where and how fast it plays. The words have their times in each line, or beside the lines as a
+ * transcription has them. A line stays until the next one, two seconds at most.
  */
-export function lyricClips({lines = [], words = []}, {start = 0, from = 0, length = Infinity, style = "sing"} = {}) {
-  const out = [];
+export function lyricClips({lines = [], words = []}, {start = 0, from = 0, length = Infinity, speed, curve, style = "sing"} = {}) {
+  const out = [], at = (seconds) => Math.round(start + playedAt({length, speed, curve}, Math.round(seconds * RATE) - from));
   let w = 0;
   lines.forEach((line, i) => {
-    const begin = Math.round(line.start * RATE), next = lines[i + 1] ? Math.round(lines[i + 1].start * RATE) : Infinity, end = Math.max(begin + RATE / 4, Math.min(next, Math.round(line.end * RATE) + 2 * RATE));
-    const own = [];
-    while (w < words.length && words[w].start < line.end - 0.001) { if (words[w].start >= line.start - 0.05) own.push([Math.max(0, Math.round(words[w].start * RATE) - begin), words[w].word]); w++; }
+    const begin = at(line.start), next = lines[i + 1] ? at(lines[i + 1].start) : Infinity, end = Math.max(begin + RATE / 4, Math.min(next, at(line.end) + 2 * RATE));
+    const own = (line.words || []).map(([when, word]) => [Math.max(0, at(when) - begin), word]);
+    while (w < words.length && words[w].start < line.end - 0.001) { if (words[w].start >= line.start - 0.05) own.push([Math.max(0, at(words[w].start) - begin), words[w].word]); w++; }
     if (end > next) return;                                   // two lines at one time: the later one is kept
-    const a = Math.max(begin, from), b = Math.min(end, from + length);
+    const a = Math.max(begin, start), b = Math.min(end, start + length);
     if (b - a < RATE / 20 || !line.text?.trim()) return;
-    out.push({start: start + a - from, length: b - a, from: a - begin, source: {kind: "text", text: line.text.trim(), style, ...own.length && {words: own}}});
+    out.push({start: a, length: b - a, from: a - begin, source: {kind: "text", text: line.text.trim(), style, ...own.length && {words: own}}});
   });
   return out;
 }

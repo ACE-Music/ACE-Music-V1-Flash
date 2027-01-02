@@ -331,6 +331,50 @@ form { display:grid; gap:18px }
 #song-lyrics:not([data-editable=true]) .sung:hover { color:color-mix(in srgb,var(--text) 60%,var(--dim)) }
 #song-lyrics .sung[aria-current] { color:var(--text) }
 #timed-lyrics-note { margin-bottom:10px }
+/* A time is a figure and no word: small and of one width, so that it is never read along. It is seen
+   beside what the pointer is on, or before every line once the times are wanted. */
+#song-lyrics { position:relative }
+#song-lyrics [data-at]:hover::after,.line-time input:not([type=checkbox]):not([type=range]),.tag-time { font:11px/18px ui-monospace,"SF Mono",Menlo,Consolas,monospace; letter-spacing:-.02em }
+#song-lyrics [data-at]:hover::after { content:attr(data-at); position:absolute; inset-inline-end:0; margin-top:4px; padding:0 7px; border-radius:999px; background:var(--raised); color:var(--dim); white-space:nowrap; pointer-events:none }
+.timed .sung:not(.section-tag):hover::after { display:none }
+/* The name of a section is a button that leads to it. */
+#song-lyrics .section-tag { padding:2px 8px; margin-inline-start:-8px; border-radius:8px; font-size:12px; -webkit-box-decoration-break:clone; box-decoration-break:clone }
+#song-lyrics .section-tag:hover { background:var(--hover); color:var(--text) }
+#song-lyrics .section-tag[aria-current] { background:var(--raised) }
+#lyrics-show[aria-pressed=true] { background:var(--raised); color:var(--text) }
+#timed-lyrics-note .text-tool { padding:0 6px; margin-inline-start:-6px }
+#lyrics-sheet.timed { display:grid; grid-template-columns:72px minmax(0,1fr) }
+#lyrics-times { position:relative }
+.line-time,.tag-time { position:absolute; inset-inline-start:0; height:22px; transform:translateY(-50%) }
+.line-time { display:flex; align-items:center }
+.line-time input:not([type=checkbox]):not([type=range]) { width:54px; height:22px; margin-inline-start:-5px; padding:0 4px; border-color:transparent; border-radius:6px; background:transparent; color:#7d7d7d }
+.tag-time { padding:0; background:transparent; color:#7d7d7d }
+.tag-time:hover { background:transparent; color:var(--text) }
+.line-time input:not([type=checkbox]):not([type=range]):hover { border-color:var(--line); color:var(--text) }
+.line-time input:not([type=checkbox]):not([type=range]):focus { border-color:#4a4a4a; background:#000; color:var(--text) }
+.line-time.entered input:not([type=checkbox]):not([type=range]) { color:#d8d8d8 }
+.line-time.estimated::before { content:"≈"; position:absolute; inset-inline-end:calc(100% + 5px); color:#7d7d7d; font-size:11px }
+.line-time span { display:grid }
+.line-time button { display:grid; place-items:center; width:16px; height:11px; padding:0; border-radius:4px; color:var(--dim); opacity:0 }
+.line-time button svg { width:11px; height:7px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.line-time .now { position:absolute; inset-inline-end:calc(100% + 3px); top:3px; width:16px; height:16px; background:var(--surface) }
+.line-time .now svg { width:12px; height:12px }
+.line-time.empty button:not(.now) { visibility:hidden }
+.line-time:is(:hover,:focus-within) button,.line-time.empty .now { opacity:1 }
+.line-time button:hover { background:var(--hover); color:var(--text) }
+@media (hover:none) {
+  /* Fingers get larger buttons, under the time that was touched. */
+  .line-time span { display:none }
+  .line-time:focus-within { z-index:1 }
+  .line-time:focus-within span { position:absolute; top:26px; inset-inline-start:-5px; display:flex; background:var(--raised); border-radius:12px; box-shadow:0 6px 20px rgb(0 0 0 / .5) }
+  .line-time button,.line-time .now { position:static; width:46px; height:40px; border-radius:12px; background:transparent }
+  .line-time button svg { width:18px; height:12px }
+  .line-time .now svg { width:18px; height:18px }
+  /* An iPhone enlarges the page for a smaller field. */
+  .line-time input:not([type=checkbox]):not([type=range]):focus { width:84px; font-size:16px }
+}
+/* While the words themselves are written, the places of the lines are not known. */
+#lyrics-sheet:has(#song-lyrics:focus) #lyrics-times { visibility:hidden }
 .song-text p:empty::before { content:"—"; color:var(--dim) }
 .song-comment textarea { width:100%; max-width:72ch; min-height:4.5em; resize:vertical; line-height:1.6 }
 #song-comment-state { font-size:12px }

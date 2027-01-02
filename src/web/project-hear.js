@@ -16,6 +16,9 @@ export function voices(project, sung = false, wanted = null) {
   return sung && alone.length ? alone : list;
 }
 
+/** Whether a clip may be a voice that sings: a song, or the stem of one. */
+export const sings = ({source: {kind, stem}}) => kind === "song" || kind === "stem" && /^(vocal|singing|lead)/.test(stem);
+
 /** One channel with a third of the samples. What lies above the new rate is taken out before. */
 export function thinned([left, right], by = RATE / WORDS_RATE) {
   const middle = (TAPS - 1) / 2, cut = 0.92 / by, taps = Float64Array.from({length: TAPS}, (_, i) => { const x = i - middle; return (x ? Math.sin(Math.PI * cut * x) / (Math.PI * x) : cut) * (0.54 - 0.46 * Math.cos(2 * Math.PI * i / (TAPS - 1))); });
