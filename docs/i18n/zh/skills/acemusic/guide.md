@@ -175,7 +175,7 @@ acemusic project export PROJECT -o film.mp4
 - `speed` 从 0.1 到 100。`curve` 是变化的速度：montage, hero, bullet, jump, flashin, flashout，或者一组点 `[[0, 1], [0.5, 4], [1, 1]]`，每个点是［片段中的位置，速度 0.1 到 10］。4 倍以内声音不变调，`pitch: true` 让音高跟着变。`beats` 是歌曲、声音或视频上的节拍点，用影片的秒数表示；`show` 会列出已有的点。
 - 形状为 `pen` 的蒙版用 `points` 给出 3 到 40 个点：`[x, y]`，带弧线时是 `[x, y, 入 x, 入 y, 出 x, 出 y]`，从片段中心算起，以短边为单位。
 - `compound`（`clips`、`name`）把几个片段合成一个，自带轨道，能像视频一样调整。`inside`（`clip`、`ops`）修改里面的内容，时间从复合片段自己的开头算起，所有副本一起改变。`dissolve`（`clip`）把它放回轨道。`show` 在 `inside` 下列出里面的内容。
-- `acemusic project captions PROJECT --by NAME` 把说的话识别成字幕，加 `--lyrics` 识别唱的词，放在单独的文字轨上（`--clip`、`--language`、`--clear`）。
+- `acemusic project captions PROJECT --by NAME` 把说的话识别成字幕，加 `--lyrics` 则放上歌曲自己的歌词，时间与 `acemusic lyrics` 相同，放在单独的文字轨上（`--clip`、`--language`、`--clear`）。
 - `join` 是从前一个紧挨着的片段到这个片段的转场：`{"id": "dissolve", "length": 0.5}`。它在切点前后各占一半，两个片段都不会变短。可用的有：dissolve、black、white、blur、near、far、left、right、up、down、spin、cover、coverup、wipe、wipeleft、circle、blinds、tear、cells。中间有空隙就没有转场。
 - 每做完一组改动就看一下对应时间的画面（`--at 3.1,3.3,6`）。`--dry-run` 只说明会发生什么。`undo --by NAME` 撤销你自己的上一次改动，不影响别人的。
 

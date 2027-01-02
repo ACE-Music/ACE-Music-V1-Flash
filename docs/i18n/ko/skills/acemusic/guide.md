@@ -175,7 +175,7 @@ acemusic project export PROJECT -o film.mp4
 - `speed`는 0.1부터 100까지입니다. `curve`는 중간에 바뀌는 속도로, montage, hero, bullet, jump, flashin, flashout 또는 [클립 안의 위치, 0.1~10의 속도] 점 `[[0, 1], [0.5, 4], [1, 1]]`을 씁니다. 4배까지는 음높이가 그대로이며 `pitch: true`면 함께 바뀝니다. `beats`는 곡, 소리, 영상의 박자이며 영상 전체의 초로 적습니다. 찍혀 있는 박자는 `show`에 나옵니다.
 - 모양이 `pen`인 마스크에는 `points`를 줍니다. `[x, y]`, 굽힐 때는 `[x, y, 들어오는 x, y, 나가는 x, y]`를 3~40개, 클립 중심에서 짧은 변 기준으로 적습니다.
 - `compound`(`clips`, `name`)는 여러 클립을 자체 트랙을 가진 하나의 클립으로 만들며, 영상처럼 모양을 바꿀 수 있습니다. `inside`(`clip`, `ops`)는 안의 내용을 바꿉니다. 시각은 복합 클립의 시작부터 세고, 복사본도 모두 바뀝니다. `dissolve`(`clip`)는 트랙으로 되돌립니다. 안의 내용은 `show`의 `inside`에 나옵니다.
-- `acemusic project captions PROJECT --by NAME`은 말한 내용을, `--lyrics`를 붙이면 가사를 받아써 별도의 트랙에 텍스트로 놓습니다(`--clip`, `--language`, `--clear`).
+- `acemusic project captions PROJECT --by NAME`은 말한 내용을, `--lyrics`를 붙이면 곡의 가사를 `acemusic lyrics`와 같은 시간으로 별도의 트랙에 텍스트로 놓습니다(`--clip`, `--language`, `--clear`).
 - `join`은 바로 앞에서 끝나는 클립에서 이 클립으로 넘어가는 전환입니다: `{"id": "dissolve", "length": 0.5}`. 컷 앞뒤에 절반씩 걸치며 어느 클립도 짧아지지 않습니다. dissolve, black, white, blur, near, far, left, right, up, down, spin, cover, coverup, wipe, wipeleft, circle, blinds, tear, cells를 쓸 수 있습니다. 사이에 빈틈이 있으면 전환이 없습니다.
 - 변경을 한 묶음 할 때마다 바뀐 시각의 화면을 확인하십시오(`--at 3.1,3.3,6`). `--dry-run`은 어떤 일이 일어날지만 알려 줍니다. `undo --by NAME`은 자신의 마지막 변경만 되돌리고 다른 작업은 그대로 둡니다.
 

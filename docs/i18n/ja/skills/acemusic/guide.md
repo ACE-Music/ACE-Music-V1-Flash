@@ -175,7 +175,7 @@ acemusic project export PROJECT -o film.mp4
 - `speed` は 0.1 から 100 までです。`curve` は途中で変わる速さです。montage, hero, bullet, jump, flashin, flashout か、［クリップ内の位置、0.1 から 10 の速さ］の点 `[[0, 1], [0.5, 4], [1, 1]]` を渡します。4 倍までは音の高さが変わらず、`pitch: true` で一緒に変わります。`beats` は曲、音、動画の拍で、映像全体の秒数で表します。付いている拍は `show` に出ます。
 - 形が `pen` のマスクには `points` を渡します。`[x, y]`、曲げるときは `[x, y, 入 x, 入 y, 出 x, 出 y]` を 3 から 40 個、クリップの中心から短辺を単位に書きます。
 - `compound`（`clips`、`name`）は複数のクリップを、専用のトラックを持つ 1 つのクリップにします。見た目は動画と同じように変えられます。`inside`（`clip`、`ops`）は中身を変えます。時刻は複合クリップの先頭から数え、コピーもすべて変わります。`dissolve`（`clip`）はトラックに戻します。中身は `show` の `inside` に出ます。
-- `acemusic project captions PROJECT --by NAME` は話された言葉を、`--lyrics` を付けると歌詞を書き起こし、専用のトラックにテキストとして置きます（`--clip`、`--language`、`--clear`）。
+- `acemusic project captions PROJECT --by NAME` は話された言葉を、`--lyrics` を付けると曲の歌詞を `acemusic lyrics` と同じ時間で、専用のトラックにテキストとして置きます（`--clip`、`--language`、`--clear`）。
 - `join` は、すぐ前で終わるクリップからこのクリップへの切り替えです：`{"id": "dissolve", "length": 0.5}`。カットの前後に半分ずつかかり、どちらのクリップも短くなりません。使えるのは dissolve、black、white、blur、near、far、left、right、up、down、spin、cover、coverup、wipe、wipeleft、circle、blinds、tear、cells です。間に隙間があると切り替えはありません。
 - 変更のまとまりごとに、変えた時刻の映像を確認してください（`--at 3.1,3.3,6`）。`--dry-run` は何が起きるかだけを示します。`undo --by NAME` は自分の最後の変更を取り消し、ほかの作業は残します。
 
