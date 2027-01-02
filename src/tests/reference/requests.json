@@ -85,7 +85,7 @@
    "voice": "ValueError: Prepare this song as a voice reference first",
    "style": "ValueError: Prepare this song as a style reference first",
    "voice by name": "ValueError: voice must be the ID of a song in the library",
-   "filter": "ValueError: The Hissyfilter needs the PyTorch or MLX audio backend and its weights: run acemusic setup --audio-encoder, then restart the service",
+   "filter": "ValueError: The Hissyfilter needs the PyTorch or MLX audio backend and its weights: run acemusic setup --audio-encoder, then restart the service, or turn the filter off",
    "filter 2": "ValueError: Hissyfilter strength must be between 0 and 1",
    "filter word": "ValueError: could not convert string to float: 'strong'",
    "solver": {"options.sampler": "ab3", "options.steps": 8, "options.cfg_scale": 2.5},

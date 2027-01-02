@@ -17,7 +17,7 @@ from .timeline import CONTEXT, FRAME_RATE, HOP, WINDOW_FRAMES
 
 NO_HISSYFILTER = (
     "The Hissyfilter needs the PyTorch or MLX audio backend and its weights: "
-    "run acemusic setup --audio-encoder, then restart the service"
+    "run acemusic setup --audio-encoder, then restart the service, or turn the filter off"
 )
 
 
