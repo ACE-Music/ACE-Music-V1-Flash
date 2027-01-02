@@ -488,6 +488,8 @@ class Executor:
             # Each range reads committed samples and has its own destination file.
             # An export or transcription can hold media_lock for minutes.
             return self.media(op, data)
+        if op == "make_room":
+            return self.make_room()
         if op in ("separate_cancel", "speak_cancel"):
             return {"cancelled": self.cancel_tool(data["job"])}
         if op == "separate":
@@ -1039,6 +1041,14 @@ class Executor:
         """A speech model that waits for another line leaves the memory to what begins now."""
         if self.voice is not None:
             self.voice.leave()
+
+    def make_room(self):
+        """Before a clip is made here: what comes back by itself leaves the card."""
+        self.rest_voice()
+        with self.lock:
+            if not self.executions and self.info["readiness"] == "ready":
+                self.pipeline.leave()
+        return {}
 
     def speak(self, data):
         """One line of speech or one sound for the editor, written as a file of its project."""

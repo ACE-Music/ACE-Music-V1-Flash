@@ -8,6 +8,9 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **Finding and downloading LoRAs works with Flash.** In 0.5.0 the search said that the model takes no LoRA adapters, and LoRAs that were downloaded were not listed ([#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)).
+- **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later.
+
 ## 0.5.0
 
 - **An assistant for the whole program.** Say what you want, on the first page or in the editor: it writes songs, makes covers and other versions, changes voices, draws artwork, makes clips and music videos, and edits your projects with the models you have. It can install models and change the one that makes the songs, and asks you before a download or anything that is charged to your account. What it makes can be played in the conversation, and your conversations are kept. Attach recordings and pictures with **+**, add skills of your own, or name a folder with models you already have. See [The assistant](APP.md#the-assistant).

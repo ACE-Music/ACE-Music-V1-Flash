@@ -296,6 +296,28 @@ class AudioCppTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Non-finite"):
             cpp.samples(wave(np.array([np.nan])))
 
+    def test_the_model_leaves_the_card_for_a_clip_and_comes_back_for_a_song(self):
+        pipe = self.pipeline("ace_music", {"duration_sec": {"type": "float", "default": 30}})
+        pipe.server.device = "cpu"
+        pipe.leave()
+        pipe.server.close.assert_not_called()
+        pipe.server.device = "vulkan"
+        pipe.leave()
+        pipe.server.close.assert_called_once_with()
+        # As a closed server is.
+        pipe.server.child = None
+        pipe.server.start.reset_mock()
+        pipe.server.audio.return_value = [np.zeros((4800, 2), np.float32)]
+        options = pipe.normalize(dict(caption="folk", seed=7, duration=1))["options"]
+        session = Mock(cancelled=Event(), options=options)
+        session.timeline.committed = 0
+        pcm = self.root / "audio.f32"
+        pcm.touch()
+        session.pcm = pcm
+        pipe.render(session)
+        pipe.server.start.assert_called_once_with()
+        session.append.assert_called_once()
+
     def test_resume_publishes_only_after_exact_replay(self):
         pipe = self.pipeline("supertonic", {}, "tts")
         pcm = np.arange(32, dtype="<f4").reshape(-1, 2) / 32

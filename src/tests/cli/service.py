@@ -701,7 +701,7 @@ exec "$here/server.py" "$@"
         self.addCleanup(hub.shutdown)
         self.stop()
         models = self.root / "models"
-        self.env.update(HF_ENDPOINT=f"http://127.0.0.1:{hub.server_port}", FAKE_MODEL="flash", ACEMUSIC_MODELS=str(models))
+        self.env.update(HF_ENDPOINT=f"http://127.0.0.1:{hub.server_port}", ACEMUSIC_MODELS=str(models))
         self.start("--models", str(models))
         # Nothing is asked of the hub before somebody searches.
         self.assertEqual(self.call("/api/loras"), dict(installed=[], triggers=[], install=None))
@@ -1345,9 +1345,13 @@ exec "$here/server.py" "$@"
         self.call(base, dict(count=1, scene="A ship", seed=7, shape="wide"))
         self.wait(lambda: self.call(base)["status"] == "idle")
         picture = self.call(base)["pictures"][0]
+        # A clip needs most of the card, a picture does not.
+        made_room = self.root / "audio/made-room"
+        self.assertFalse(made_room.exists())
         self.call(base, {"kind": "video", "count": 1, "scene": "A ship sails", "seed": 8, "from": [picture["name"]]})
         self.assertEqual(self.call(base)["kind"], "video")
         self.wait(lambda: self.call(base)["status"] == "idle")
+        self.assertTrue(made_room.exists())
         state = self.call(base)
         self.assertIsNone(state.get("error"))
         clip = state["pictures"][0]

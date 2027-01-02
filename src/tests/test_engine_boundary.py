@@ -82,6 +82,20 @@ with protocol_output() as output:
                 executor.handle("speak", {"job": "line"})
             order.leave.assert_called_once_with()
 
+    def test_a_clip_has_the_memory_of_models_that_wait(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executor = Executor(SimpleNamespace(out=Path(directory), fixed_window=False), lambda _: None)
+            executor.voice, executor.pipeline = Mock(), Mock()
+            # Nothing is taken from models that still load, or that make a song.
+            executor.handle("make_room", {})
+            executor.info["readiness"], executor.executions = "ready", {"song": Mock()}
+            executor.handle("make_room", {})
+            executor.pipeline.leave.assert_not_called()
+            executor.executions = {}
+            self.assertEqual(executor.handle("make_room", {}), {})
+            executor.pipeline.leave.assert_called_once_with()
+            self.assertEqual(executor.voice.leave.call_count, 3)
+
     def test_pcm_ranges_reuse_gain_only_for_the_same_recording(self):
         from acemusic import audio_output
 
