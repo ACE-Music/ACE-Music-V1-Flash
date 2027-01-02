@@ -80,7 +80,7 @@ class ReferenceAudioTest(unittest.TestCase):
             encode_source(np.zeros_like(pcm), 11, encode, lambda: False)
 
     def test_yue2_accepts_input_score_without_requesting_output_score(self):
-        abc = "X:1\nK:C\nCDEF|"
+        abc = "X:1\nV: Vocal\nV: Ins\nK:C\nV: Vocal\nCDEF|"
         options = native.YuE2().normalize(dict(caption="Jazz", abc=True, score=abc))["options"]
         self.assertEqual(options["score"], abc)
         self.assertFalse(options["abc"])

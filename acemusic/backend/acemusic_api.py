@@ -155,78 +155,6 @@ class Live:
         return pcm[start:end] if end > start else None
 
 
-def two_voices(score):
-    """A score as the service reads it: sections of a Vocal and an Ins block.
-
-    Covers and the scores of Flash are written that way already. An ordinary score that names no
-    voice becomes the vocal melody over a resting Ins voice. One with other voices stays as it
-    is, and the service says which line it cannot read, at no cost. A melody with no K: line is
-    sent in C. A note length or tempo written after the key stays on both voices.
-    """
-    if re.search(r"(?m)^V:|\[V:", score):
-        return score
-    # Notes pasted on their own have no key line. ABC reads that melody in C.
-    parts = re.split(r"(?m)^(K:.*)$", score, maxsplit=1)
-    if len(parts) == 1:
-        header, key, body = "", "K:C", parts[0]
-    else:
-        header, key, body = parts
-    # Metre, unit and tempo before the first note belong in the header, even when they
-    # were written after the key. Leaving them out would play the notes in the wrong unit.
-    prelude, tune = [], []
-    for line in body.splitlines():
-        stripped = line.strip()
-        if not tune and (not stripped or re.match(r"[MLKQ]:", stripped)):
-            if stripped:
-                prelude.append(stripped)
-            continue
-        # X: and T: come before the metre in a normal file. They are not notes, and they
-        # must not hide an M: or L: when the key line is missing.
-        if not tune and re.match(r"[A-Za-z]:", stripped) and not stripped.startswith("P:"):
-            continue
-        tune.append(line)
-    if prelude:
-        header = f"{header}\n" + "\n".join(prelude)
-    body = "\n".join(tune)
-    fields = {m[1]: m[2].strip() for m in re.finditer(r"(?m)^([MLQ]):(.*)$", header)}
-    metre = {"C": "4/4", "C|": "2/2"}.get(fields.get("M", "C"), fields.get("M"))
-    beats = re.fullmatch(r"(\d+)/(\d+)", metre)
-    # The unit an ABC score has when it names none.
-    unit = fields.get("L") or ("1/16" if beats and int(beats[1]) / int(beats[2]) < 0.75 else "1/8")
-    lines = ["X:1", "T:", f"M:{metre}", f"L:{unit}"]
-    lines += [f"Q:{fields['Q']}"] if "Q" in fields else []
-    lines += ["V: Vocal", "V: Ins", key]
-    vocal, rests = [], []
-
-    def close():
-        if vocal:
-            lines.extend(["V: Vocal", *vocal, "V: Ins", *rests])
-            vocal.clear()
-            rests.clear()
-
-    for line in body.splitlines():
-        line = line.strip()
-        section = re.fullmatch(r"\[?P:\s*([^\]]+?)\s*\]?|%\s*(\w[^%]*)", line)
-        if section:
-            close()
-            lines.append(f"% {(section[1] or section[2]).lower()}")
-        elif re.match(r"[MLKQ]:", line):
-            vocal.append(line)
-            rests.append(line)
-        elif line and not re.match(r"[A-Za-z]:|%", line):
-            # Every line ends with a bar line there. Double and final ones are plain ones.
-            line = line.split("%")[0].strip()
-            line += "" if re.search(r"\|\]?$", line) else "|"
-            parts = re.split(r'("[^"]*")', line)
-            parts[::2] = [re.sub(r"\|[|\]]", "|", part) for part in parts[::2]]
-            bars = sum(part.count("|") for part in parts[::2])
-            vocal.append("".join(parts))
-            if bars:
-                rests.append(f"Z{bars}|")
-    close()
-    return "\n".join(lines) + "\n"
-
-
 class Pipeline(SongModel):
     name = backend = MODEL
     seconds = (30, 360)
@@ -284,7 +212,7 @@ class Pipeline(SongModel):
         if options["duration"] is not None:
             params["duration_sec"] = options["duration"]
         if options.get("score"):
-            params["abc"] = two_voices(options["score"])
+            params["abc"] = options["score"]
         if options["streaming"]:
             params["stream"] = True
         return dict(capability="song_generate", params=params)

@@ -76,7 +76,7 @@
 | `seed` | 정수입니다. 생략하거나 음수이면 무작위로 시드를 정합니다. |
 | `abc` | `true`: 음악을 생성하기 전에 악보를 작성합니다. |
 | `music` | `false`: 악보만 생성합니다. |
-| `score` | Flash와 YuE2에서 사용할 ABC 악보입니다. Flash는 악보의 템포, 조성, 박자도 계획에 반영합니다 |
+| `score` | Flash와 YuE2에서 사용할 ABC 악보입니다. 어떤 방식으로 써도 됩니다. Flash는 악보의 템포, 조성, 박자도 계획에 반영합니다 |
 | `score_octaves` | −2~2: `score`의 보컬 성부를 옥타브 단위로 옮긴 뒤 그 악보를 따릅니다 |
 | `score_semitones` | −12~12: `score` 전체를 다른 조로 옮긴 뒤 그 악보를 따릅니다 |
 | `reference_id` | ACE-Step 1.5 전용입니다. 오디오가 있는 완성된 라이브러리 녹음의 전체 ID입니다 |
@@ -168,6 +168,7 @@
 | --- | --- |
 | `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}`. 각 행에는 `id`, `title`, `caption`, `status`, `seconds`, `updated`, `seed`, `rating`, `workspace`가 있습니다. 재시작 후 대기열 밖에 남은 대기 곡에는 `"orphaned": true`도 있습니다. `source=1`을 추가하면 각 행에 `source`가 포함됩니다. 업로드한 오디오는 파일 이름 없이 `{"upload": true}`를 반환합니다. 생성한 곡은 `model`과 저장된 `step_lm`, `step_dit`, `step_vae` 값을 반환합니다. |
 | `POST /api/library/upload`(본문: 오디오 파일, 헤더: `X-Filename`, `X-Workspace`, URL 인코딩) | 오디오만 있는 새 곡입니다. 제목, 설명, 가사는 파일 태그에서 가져옵니다. |
+| `POST /api/score?part=N`(본문: MIDI 또는 MusicXML 파일, 16 MB 이하) | 커버에 쓸 악보입니다. `abc`(`score`로 전송), `seconds`(`duration`으로 전송), `lyrics`, `parts`, 노래할 `part`를 반환합니다. `part` 매개변수는 0부터 세어 다른 트랙을 고릅니다 |
 | `GET /api/library` | 워크스페이스와 플레이리스트 |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`, `rename_…` `{id, name}`, `delete_…` `{id}`, `add_song` / `remove_song` `{id, song}` |
 | `POST /api/library` `{"action":"delete_song","id":…}` | 곡과 라이브러리 내의 관련 파일을 영구 삭제하고 모든 플레이리스트에서 제거합니다. 생성이 끝나거나 일시 중지된 후에 실행하세요. 대기열 밖에 남은 곡은 상세 정보를 열 수 없어도 ID로 삭제할 수 있습니다. |

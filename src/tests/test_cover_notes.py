@@ -1,13 +1,14 @@
-"""The score of a cover out of MIDI and MusicXML files. All files are written here."""
+"""The score of a cover out of MIDI and MusicXML files and of tunes in ABC. All are written here."""
 
 from io import BytesIO
+import re
 import struct
 import unittest
 import zipfile
 
 import numpy as np
 
-from acemusic import midi, musicxml
+from acemusic import abcnotation, midi, musicxml
 from acemusic.cover import notes
 
 HEAD = 'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nV: Ins clef=treble name="Ins Melody" snm="Inst."\n'
@@ -96,9 +97,7 @@ class Midi(unittest.TestCase):
         read = notes.score(WALTZ)
         self.assertEqual(
             read["abc"],
-            "X:1\nT:\nM:3/4\nL:1/16\nQ:1/4=90\n"
-            + HEAD
-            + 'K:G\n% verse 1\nV: Vocal\n"G"G4B4d4|"D7"c8F4|\nV: Ins\nZ2|\n',
+            "X:1\nT:\nM:3/4\nL:1/16\nQ:1/4=90\n" + HEAD + 'K:G\n% verse\nV: Vocal\n"G"G4B4d4|"D7"c8F4|\nV: Ins\nZ2|\n',
         )
         self.assertEqual(read["seconds"], 4)
         self.assertEqual(read["lyrics"], "[Verse 1]\nSilver moon rises")
@@ -156,8 +155,8 @@ class Midi(unittest.TestCase):
             track(*SAID),
             track((0, meta(3, b"Vocals")), *sounding(0, *[(at - 0.5, end - at, pitch) for at, end, pitch in played])),
         )
-        plain = [line for line in first["abc"].splitlines() if "G4" in line][0].replace('"G"', "").replace('"D7"', "")
-        self.assertIn(plain, notes.score(file)["abc"])
+        tune = [re.sub('"[^"]*"', "", line) for line in first["abc"].splitlines() if "G4" in line]
+        self.assertIn(tune[0], re.sub('"[^"]*"', "", notes.score(file)["abc"]))
 
     def test_damaged_files_are_refused_with_words(self):
         for file in (WALTZ, xml([f'<measure number="1">{SIGNS}{note("F", 4, 4)}</measure>'])):
@@ -190,8 +189,13 @@ class MusicXml(unittest.TestCase):
         )
         read = notes.score(file)
         self.assertEqual(read["title"], "Evening")
-        self.assertIn('V: Vocal\nz12C4|"F"F8A8|"Bm7"G16|"F"F8A8|\n', read["abc"])
-        self.assertTrue(read["abc"].endswith('V: Vocal\n"F"=B16|\nV: Ins\nZ|\n'), read["abc"][-60:])
+        self.assertTrue(
+            read["abc"].endswith(
+                "% intro\nV: Vocal\nz12C4|\nV: Ins\nZ|\n"
+                '% verse\nV: Vocal\n"F"F8A8|"Bm7"G16|"F"F8A8|"F"=B16|\nV: Ins\nZ4|\n'
+            ),
+            read["abc"],
+        )
         self.assertEqual(read["lyrics"], "Oh quiet The moon rose")
         packed = BytesIO()
         with zipfile.ZipFile(packed, "w") as archive:
@@ -242,19 +246,142 @@ class Writing(unittest.TestCase):
     def test_an_accidental_is_written_where_readers_could_differ(self):
         # After F natural, the F sharp of the key an octave higher needs a sign for some readers.
         abc = self.write([(0, 1, 65), (1, 2, 78), (2, 3, 65), (4, 5, 66)], [(0, 1, "major")])
-        self.assertIn("=F4^f4=F4z4|F4z12|", abc)
+        self.assertIn('=F4^f4=F4z4|"D"F4z12|', abc)
 
     def test_a_note_over_the_bar_line_is_tied(self):
-        self.assertIn("C8-|C4z12|", self.write([(2, 5, 60)], [(0, 0, "major")]))
+        self.assertIn('C8-|"C"C4z12|', self.write([(1, 2, 60), (2, 5, 60)], [(0, 0, "major")]))
 
-    def test_a_new_key_begins_a_line_of_its_own(self):
-        abc = self.write([(0, 4, 60), (4, 8, 63)], [(0, 0, "major"), (4, -3, "major")])
-        self.assertIn("C16|\nV: Ins\nZ|\nV: Vocal\nK:Eb\nE16|\nV: Ins\nK:Eb\nZ|\n", abc)
+    def test_a_song_has_the_key_it_is_in_most_of_the_time(self):
+        keys = [(0, 0, "major"), (4, -7, "major")]
+        abc = self.write([(0, 4, 60), (4, 8, 64), (8, 12, 68)], keys, bars=3)
+        self.assertEqual(re.findall("K:.*", abc), ["K:B"])
+
+    def test_a_long_song_gets_its_sections(self):
+        # Four silent bars, eight sung low and eight high, four silent, eight high, and two silent.
+        low, high = ([(at, at + 1, pitch + at % 3) for at in range(32)] for pitch in (60, 70))
+        sung = [
+            (start + at, start + end, pitch)
+            for start, part in ((16, low), (48, high), (96, high))
+            for at, end, pitch in part
+        ]
+        sheet = self.sheet(sung, [(0, 0, "major")], bars=34)
+        sheet["parts"].append({**sheet["parts"][0], "name": "Piano", "notes": [[n, n + 1, 72, 80] for n in range(136)]})
+        abc, _ = notes._write(sheet, sheet["parts"], 0)
+        self.assertEqual(re.findall("% (.*)", abc), ["intro", "verse", "chorus", "interlude", "chorus", "outro"])
+        # An instrument has the melody only where nobody sings.
+        ins = [line for voice, line in re.findall("V: (Ins|Vocal)\n(.*)", abc) if voice == "Ins"]
+        self.assertEqual(ins, ["c4c4c4c4|" * 4, *["Z4|"] * 4, "c4c4c4c4|" * 4, *["Z4|"] * 2, "c4c4c4c4|" * 2])
+
+    def test_the_sections_a_file_names_win(self):
+        sheet = self.sheet([(at, at + 1, 60) for at in range(64)], bars=16)
+        sheet["marks"] = [(0.0, "Verse 1"), (16.0, "Verse 2"), (32.0, "副歌"), (48.0, "Solo in A")]
+        self.assertEqual(
+            re.findall("% (.*)", notes._write(sheet, sheet["parts"], 0)[0]), ["verse", "chorus", "interlude"]
+        )
+
+    def test_a_chord_has_a_name_the_models_know(self):
+        sheet = self.sheet([(at, at + 1, 60) for at in range(16)], bars=4)
+        sheet["chords"] = [(0.0, "Caug"), (4.0, "Ddim7/F"), (8.0, None), (12.0, "G7")]
+        self.assertIn('"C"C4C4C4C4|"Dm7b5/F"C4C4C4C4|C4C4C4C4|"G7"C4', notes._write(sheet, sheet["parts"], 0)[0])
+
+    def test_a_tune_without_chords_gets_some(self):
+        bars = [(60, 64, 67), (65, 69, 72), (67, 71, 74), (60, 64, 67)]
+        sung = [(4 * bar + n, 4 * bar + n + 1, chord[n % 3]) for bar, chord in enumerate(bars) for n in range(4)]
+        self.assertEqual(
+            re.findall('"([A-G][^ "]*)"', self.write(sung, [(0, 0, "major")], bars=4)), ["C", "F", "G", "C"]
+        )
 
     def test_short_notes_get_a_finer_grid(self):
         self.assertIn(
             "L:1/32", self.write([(n / 8, (n + 1) / 8, 60 + n % 2) for n in range(32)], [(0, 0, "major")], bars=1)
         )
+
+
+class Abc(unittest.TestCase):
+    """Tunes in ABC, brought into the form the models know."""
+
+    def sheet(self, text):
+        return abcnotation.read_beats(text)
+
+    def played(self, text, head="M:4/4\nL:1/4\nK:C\n"):
+        """The notes as (beat, beats, pitch)."""
+        sheet = self.sheet("X:1\n" + head + text)
+        return [(round(at, 3), round(end - at, 3), pitch) for at, end, pitch, _ in sheet["parts"][0]["notes"]]
+
+    def test_an_ordinary_tune_becomes_a_score_of_two_voices(self):
+        tune = (
+            'X:1\nT:Waltz\nM:3/4\nL:1/8\nQ:1/4=100\nK:G % in G\nP:Verse\n"G"G2 B2 d2|"D/F#"~d6||\n'
+            "w:Snow falls down\n% the second part\n[P:Chorus]\n[M:4/4]c8|d8|]"
+        )
+        self.assertEqual(
+            notes.as_heard(tune),
+            "X:1\nT:\nM:3/4\nL:1/16\nQ:1/4=100\n"
+            + HEAD
+            + 'K:G\n% verse\nV: Vocal\n"G"G4B4d4|"D/F#"d12|\nV: Ins\nZ2|\n'
+            + '% chorus\nV: Vocal\nM:4/4\n"D/F#"c16|"D/F#"d16|\nV: Ins\nM:4/4\nZ2|\n',
+        )
+
+    def test_a_score_of_the_models_stays_as_it_is(self):
+        own = notes.score(WALTZ)["abc"]
+        for score in (own, own.replace("% verse\n", ""), "X:1\nM:4/4\nV: Vocal\nV: Ins\nK:C\nV: Vocal\nCDEF|"):
+            self.assertEqual(notes.as_heard(score), score)
+
+    def test_what_cannot_be_read_stays_as_it_is(self):
+        for score in ("X:1\nK:C\nz8|", "X:1\nK:C\n%%text\n", "K:"):
+            self.assertEqual(notes.as_heard(score), score)
+
+    def test_notes_without_a_key_line_are_in_c(self):
+        for score in ("CDEF GABc|", "X:1\nT:Scale\n% up\nL:1/8\nCDEF GABc"):
+            self.assertIn('K:C\n% verse\nV: Vocal\n"C"C2D2E2F2G2A2B2c2|\nV: Ins\nZ|', notes.as_heard(score))
+
+    def test_a_tune_without_a_tempo_leaves_it_to_the_plan(self):
+        self.assertNotIn("Q:", notes.as_heard("X:1\nK:C\nCDEF GABc|"))
+        self.assertIn("Q:1/4=135\n", notes.as_heard("X:1\nQ:3/8=90\nK:C\nCDEF GABc|"))
+
+    def test_lengths(self):
+        self.assertEqual(
+            self.played("C/ D3/2 E// F/4 G1/2 z|A>B c<<d|(3CDE (3:2:2FG2 z|[CE-]2 [EG]2|"),
+            [(0, 0.5, 60), (0.5, 1.5, 62), (2, 0.25, 64), (2.25, 0.25, 65), (2.5, 0.5, 67)]
+            + [(4, 1.5, 69), (5.5, 0.5, 71), (6, 0.25, 72), (6.25, 1.75, 74)]
+            + [(8, 0.667, 60), (8.667, 0.667, 62), (9.333, 0.667, 64), (10, 0.667, 65), (10.667, 1.333, 67)]
+            + [(13, 2, 60), (13, 4, 64), (15, 2, 67)],
+        )
+
+    def test_which_notes(self):
+        self.assertEqual(
+            [
+                pitch
+                for *_, pitch in self.played(
+                    'F ^F F f|F2 _B,2-|B,2 [K:Dmix]F c\'|{cd}!trill!C"^now"=C .C C|', "L:1/4\nK:Gm\n"
+                )
+            ],
+            [65, 66, 66, 77, 65, 58, 66, 84, 60, 60, 60, 60],
+        )
+        self.assertEqual(self.played("^F4-|F4|F4|"), [(0, 8, 66), (8, 4, 65)])
+
+    def test_repeats_and_endings(self):
+        order = [pitch for *_, pitch in self.played("|:C4|1 D4:|2 E4||F4|]\n|:G4:|A4|")]
+        self.assertEqual(order, [60, 62, 60, 64, 65, 67, 67, 69])
+
+    def test_a_pickup_ends_its_bar(self):
+        self.assertEqual(self.played("G|C4|")[0], (3, 1, 67))
+
+    def test_voices(self):
+        sheet = self.sheet(
+            'X:1\nM:4/4\nL:1/4\nV:1 name="Flute"\nV:2 name="Voice" octave=-1\nV:3 clef=perc\nK:C\n'
+            "V:1\nc4|Z2|\nV:2\nZ|c4|d4|\n[V:3]C4|C4|C4|"
+        )
+        self.assertEqual([part["name"] for part in sheet["parts"]], ["Flute", "Voice", "3"])
+        self.assertEqual([part["drums"] for part in sheet["parts"]], [False, False, True])
+        self.assertEqual([note[:3] for note in sheet["parts"][1]["notes"]], [[4, 8, 60], [8, 12, 62]])
+
+    def test_names_of_chords(self):
+        for written, name in (
+            ("Am", "Am"), ("F#m7b5", "F#m7b5"), ("Bbmaj9/D", "Bbmaj7/D"), ("G7sus4", "G7sus4"), ("Cadd9", "C"),
+            ("A-7", "Am7"), ("Emin", "Em"), ("DM7", "Dmaj7"), ("Esus4", "Esus4"), ("B°", "Bdim"), ("G13", "G7"),
+            ("N.C.", None), ("Chorus", False), ("D.C.", False), ("Fine", False), ("^slowly", False),
+        ):  # fmt: skip
+            self.assertEqual(abcnotation._chord(written), name, written)
 
 
 if __name__ == "__main__":

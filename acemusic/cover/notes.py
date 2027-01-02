@@ -1,8 +1,12 @@
 """A score for a cover out of a MIDI or MusicXML file, in place of one that is heard in a recording.
 
-It is written as SheetSage2 writes the songs it hears, which is what the music models have
-learned to follow: a voice that is sung, with the names of the chords, and a voice for the
-melody an instrument plays where nobody sings; four bars in a line; a beat in four steps.
+The music models have learned to follow scores as SheetSage2 writes the songs it hears, and a
+score unlike those makes a worse song. So a file is written as they are, not as it is printed:
+
+- a voice that is sung, with the names of the chords, and a voice for the melody an instrument
+  plays where nobody sings; four bars in a line; a beat in four steps
+- the sections of the song, each with its name, and one key for all of it
+- chords of the few kinds they have, seldom more than one in a bar
 """
 
 from bisect import bisect_right
@@ -12,7 +16,7 @@ import struct
 
 import numpy as np
 
-from .. import midi, musicxml
+from .. import abcnotation, midi, musicxml
 from .transpose import _spell
 
 ENDINGS = (".mid", ".midi", ".kar", ".musicxml", ".mxl", ".xml")
@@ -28,22 +32,46 @@ BEHIND = re.compile(
     r"bass|drum|perc|chord|pad|backing|back.?voc|harmon|choir|accomp|伴奏|和声|贝斯|鼓|ベース|コーラス|베이스|코러스",
     re.I,
 )
+BASS = re.compile(r"bass|drum|perc|贝斯|鼓|ベース|베이스", re.I)
 SECTIONS = re.compile(
     r"^(?:pre|post)?[- ]?(?:intro|verse|chorus|bridge|outro|hook|solo|interlude|break|refrain)\b[\w ]*$", re.I
 )
+# The names sections have in the models' scores.
+NAMES = (
+    ("pre-chorus", re.compile(r"pre[- ]?(?:chorus|hook)|导歌|预副歌", re.I)),
+    ("chorus", re.compile(r"chorus|hook|refrain|副歌|サビ|후렴", re.I)),
+    ("verse", re.compile(r"verse|strophe|couplet|主歌|[AB]メロ|벌스", re.I)),
+    ("intro", re.compile(r"intro|prelude|前奏|イントロ|인트로", re.I)),
+    ("outro", re.compile(r"outro|coda|ending|尾奏|アウトロ|아웃트로", re.I)),
+    ("bridge", re.compile(r"bridge|middle 8|桥段|ブリッジ|브리지", re.I)),
+    ("interlude", re.compile(r"interlude|instrumental|solo|break|间奏|間奏|간주", re.I)),
+)
+INTERLUDE = 4  # bars without singing that are a section of their own
+PHRASE = 4  # bars
 
-# Steps of each chord above its root. A chord of four notes has to be heard clearly to be named.
+# Steps of each chord above its root, and how clearly it has to be heard: the models' scores have
+# mostly triads and sevenths, and no others but these.
 CHORDS = {
-    "": (0, 4, 7),
-    "m": (0, 3, 7),
-    "7": (0, 4, 7, 10),
-    "maj7": (0, 4, 7, 11),
-    "m7": (0, 3, 7, 10),
-    "sus4": (0, 5, 7),
-    "dim": (0, 3, 6),
-    "m7b5": (0, 3, 6, 10),
-    "aug": (0, 4, 8),
+    "": ((0, 4, 7), 0),
+    "m": ((0, 3, 7), 0),
+    "m7": ((0, 3, 7, 10), 0.1),
+    "maj7": ((0, 4, 7, 11), 0.12),
+    "7": ((0, 4, 7, 10), 0.14),
+    "7sus4": ((0, 5, 7, 10), 0.2),
+    "m7b5": ((0, 3, 6, 10), 0.3),
 }
+# What a chord a file names is called, when the models do not know its own name.
+USUAL = {"aug": "", "6": "", "sus2": "", "dim": "m7b5", "dim7": "m7b5", "m6": "m", "m(maj7)": "m"}
+# The chords under a melody that comes without any: the steps of the root above the major key's, the
+# kind, and how readily each of them follows in the models' songs.
+HARMONY = (
+    (0, "", (3, 1, 1, 3, 3, 3)),
+    (2, "m", (1, 2, 1, 1, 4, 2)),
+    (4, "m", (0, 2, 1, 3, 0, 4)),
+    (5, "", (3, 1, 1, 2, 3, 2)),
+    (7, "", (4, 0, 1, 1, 2, 3)),
+    (9, "m", (1, 2, 1, 4, 1, 3)),
+)
 # How much each step of a key is heard in it (Krumhansl and Kessler), major and minor.
 HEARD = (
     np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]),
@@ -78,7 +106,7 @@ def score(data: bytes, part: int | None = None) -> dict:
     if not pitched:
         raise ValueError("The file has no notes to sing")
     if part is None:
-        part = max(range(len(pitched)), key=lambda index: (_sung(pitched[index]), -index))
+        part = _singer(pitched)
     elif not 0 <= part < len(pitched):
         raise ValueError(f"The file has {len(pitched)} tracks with notes")
     abc, seconds = _write(sheet, pitched, part)
@@ -90,6 +118,23 @@ def score(data: bytes, part: int | None = None) -> dict:
         "parts": [{"name": one["name"], "notes": len(one["notes"])} for one in pitched],
         "part": part,
     }
+
+
+def as_heard(abc: str) -> str:
+    """A score somebody wrote, as the models know scores. One that has their two voices is theirs,
+    or was made from one, and stays as it is; so does one that cannot be read."""
+    if re.search(r"(?m)^V:\s*(?:Vocal|Ins)\b", abc):
+        return abc
+    try:
+        sheet = abcnotation.read_beats(abc)
+    except ValueError:
+        return abc
+    pitched = [one for one in sheet["parts"] if not one["drums"] and one["notes"]]
+    if not pitched:
+        return abc
+    written, _ = _write(sheet, pitched, _singer(pitched))
+    # Without a tempo of its own it takes the one the song is planned with.
+    return written if sheet["tempos"] else re.sub(r"(?m)^Q:.*\n", "", written, count=1)
 
 
 # --- what a MIDI file leaves open ------------------------------------------------------------
@@ -243,13 +288,17 @@ def _together(part) -> float:
     return shared / total if total else 0.0
 
 
+def _bass(part) -> bool:
+    return part["program"] // 8 == 4 or bool(BASS.search(part["name"]))
+
+
 def _sung(part) -> float:
     """How much a part looks like the one that is sung."""
     name, pitches = part["name"], sorted(note[2] for note in part["notes"])
     middle = pitches[len(pitches) // 2]
     return (
         (5 if len(part["words"]) > 0.3 * len(pitches) else 0)
-        + (4 if SUNG.search(name) else 0)
+        + (6 if SUNG.search(name) else 0)
         + (3 if MELODY.search(name) else 0)
         - (5 if BEHIND.search(name) else 0)
         + (2 if part["program"] in midi.VOICE_PROGRAMS else 0)
@@ -258,6 +307,11 @@ def _sung(part) -> float:
         - (2 if part["program"] // 8 == 4 else 0)  # a bass
         + min(1, len(pitches) / 100)
     )
+
+
+def _singer(parts) -> int:
+    """Which part is sung."""
+    return max(range(len(parts)), key=lambda index: (_sung(parts[index]), -index))
 
 
 def _line(part, edges) -> np.ndarray:
@@ -280,6 +334,36 @@ def _line(part, edges) -> np.ndarray:
     return line
 
 
+def _between(vocal, others, edges, places) -> np.ndarray:
+    """The melody of an instrument where nobody sings."""
+    line = np.zeros_like(vocal)
+    able = []
+    for part in others:
+        if _bass(part):
+            continue
+        melody = _line(part, edges)
+        played = melody[melody > 0] // 2
+        if len(played) and np.median(played) >= 55:
+            able.append((_together(part) < 0.3 and not BEHIND.search(part["name"]), _sung(part), len(able), melody))
+    if not able:
+        return line
+    alone, *_, melody = max(able, key=lambda one: one[:3])
+    begins = [*np.flatnonzero(melody % 2), len(melody)]
+    if alone:
+        # Whole notes, and only those that begin and end where nobody sings.
+        for begin, after in zip(begins, begins[1:]):
+            if not vocal[begin:after][melody[begin:after] > 0].any():
+                line[begin:after] = melody[begin:after]
+        return line
+    # What lies highest in an accompaniment is a melody where it has the song to itself.
+    for begin, end in zip(places, places[1:]):
+        if vocal[begin:end].any():
+            continue
+        line[begin:end] = melody[begin:end]
+        line[begin] |= bool(line[begin])
+    return line
+
+
 # --- key and chords --------------------------------------------------------------------------
 
 
@@ -294,73 +378,192 @@ def _near(pitch: int, first: int) -> int:
     return first + (pitch * 7 - first) % 12
 
 
-def _keys(sheet, weights) -> list[tuple[float, int, bool]]:
-    """Where a key begins, its sharps (flats below 0), and whether it is minor."""
+def _key(sheet, weights, first, last) -> tuple[int, bool]:
+    """The sharps (flats below 0) of the key the song has most of the time, and whether it is minor."""
 
     def fit(fifths, minor):
         tonic = (fifths * 7 + (9 if minor else 0)) % 12
         return float(np.corrcoef(np.roll(HEARD[minor], tonic), weights)[0, 1]) if weights.any() else 0.0
 
     found = max(((fifths, minor) for fifths in range(-5, 7) for minor in (False, True)), key=lambda key: fit(*key))
-    keys = []
-    for at, fifths, mode in sheet["keys"]:
+    lasts = {}
+    for (at, fifths, mode), after in zip(sheet["keys"], [*(key[0] for key in sheet["keys"][1:]), last]):
         fifths = max(-7, min(7, fifths))
         minor = mode == "minor" or (mode is None and fit(fifths, True) > fit(fifths, False))
-        if not keys or keys[-1][1:] != (fifths, minor):
-            keys.append((at, fifths, minor))
-    # Many files leave C in place, whatever their notes are.
-    if not keys or (len(keys) == 1 and not keys[0][1] and fit(0, keys[0][2]) < fit(*found) - 0.1):
-        keys = [(0.0, *found)]
-    return [(0.0, *keys[0][1:]), *keys[1:]]
+        lasts[fifths, minor] = lasts.get((fifths, minor), 0) + max(0, min(after, last) - max(at, first))
+    key = max(lasts, key=lasts.get) if lasts else found
+    # Many MIDI files leave C in place, whatever their notes are.
+    if len(lasts) == 1 and key == (0, False) and sheet["keys"][0][2] is None and fit(*key) < fit(*found) - 0.1:
+        key = found
+    # Of two names for the same key, the one the models use: F# major and D# minor, D flat and B flat minor.
+    fifths, minor = key
+    fifths += 12 if fifths < -5 else -12 if fifths > 6 else 0
+    return fifths, minor
 
 
 def _heard_chords(parts, bars):
-    """The chord of every half bar, from the notes that accompany; None where there is none."""
-    notes = np.array([note[:3] for part in parts for note in part["notes"]], dtype=float).reshape(-1, 3)
+    """The chord of every bar, or of its halves where they clearly differ, from the notes that
+    accompany; None where there is none."""
+    # A melody says less of the chord than what accompanies it, and nothing of the bass.
+    chords = [part for part in parts if _together(part) > 0.3 or _bass(part)]
+    notes = np.array(
+        [(*note[:3], 1 if part in chords or not chords else 0.2) for part in parts for note in part["notes"]],
+        dtype=float,
+    ).reshape(-1, 4)
     if not len(notes):
         return []
     notes = notes[notes[:, 0].argsort()]
     longest = float((notes[:, 1] - notes[:, 0]).max())
+
+    def heard(begin, end):
+        """How much of each note sounds, and the note in the bass. None for silence, no weights for
+        a single note, which is no chord of its own."""
+        near = notes[np.searchsorted(notes[:, 0], begin - longest) : np.searchsorted(notes[:, 0], end)]
+        lasts = np.minimum(near[:, 1], end) - np.maximum(near[:, 0], begin)
+        near, lasts = near[lasts > 0], lasts[lasts > 0]
+        if not len(near):
+            return None
+        weights = np.bincount(near[:, 2].astype(int) % 12, lasts * near[:, 3], 12)
+        if (weights > 0.1 * weights.sum()).sum() < 2:
+            return None, None
+        # Chords that lie high have no bass of their own.
+        near, lasts = near[near[:, 3] == 1], lasts[near[:, 3] == 1]
+        lowest = near[:, 2].min() if len(near) else 99
+        low = near[:, 2] < lowest + 7
+        bass = np.bincount(near[low, 2].astype(int) % 12, lasts[low], 12)
+        held = lowest < 52 and bass.max() > 0.8 * bass.sum()
+        return weights / weights.sum(), int(bass.argmax()) if held else None
+
+    def fit(chord, sound):
+        (root, name), (weights, bass) = chord, sound
+        steps, rare = CHORDS[name]
+        inside = weights[[(root + step) % 12 for step in steps]]
+        return 2 * inside.sum() - 0.25 * (inside < 0.04).sum() - rare + 0.25 * (root == bass)
+
+    def best(sound):
+        return max(((root, name) for root in range(12) for name in CHORDS), key=lambda chord: fit(chord, sound))
+
     found, last = [], None
     for start, beats, unit in bars:
         whole = beats * 4 / unit
-        halves = 2 if whole >= 4 and beats % 2 == 0 else 1
-        for half in range(halves):
-            begin = start + whole * half / halves
-            end = begin + whole / halves
-            near = notes[np.searchsorted(notes[:, 0], begin - longest) : np.searchsorted(notes[:, 0], end)]
-            lasts = np.minimum(near[:, 1], end) - np.maximum(near[:, 0], begin)
-            near, lasts = near[lasts > 0], lasts[lasts > 0]
-            weights = np.bincount(near[:, 2].astype(int) % 12, lasts, 12)
-            if (weights > 0.1 * weights.sum()).sum() < 2:
-                # A single note over nothing is no chord of its own; the one before goes on.
-                found.append((begin, last if len(near) else None))
-                last = found[-1][1]
-                continue
-            weights /= weights.sum()
-            # Chords that lie high have no bass of their own.
-            lowest = near[:, 2].min()
-            low = near[:, 2] < lowest + 7
-            bass = int(np.bincount(near[low, 2].astype(int) % 12, lasts[low], 12).argmax()) if lowest < 52 else None
-
-            def fit(root, name):
-                tones = [(root + step) % 12 for step in CHORDS[name]]
-                inside = weights[tones]
-                missing = (inside < 0.04).sum()
-                rare = len(tones) > 3 or name in ("sus4", "dim", "aug")
-                return 2 * inside.sum() - 0.25 * missing - 0.12 * rare + 0.25 * (root == bass)
-
-            best = max(((root, name) for root in range(12) for name in CHORDS), key=lambda chord: fit(*chord))
-            if last and fit(*last[:2]) > fit(*best) - 0.1 and last[2] in (None, bass):
-                best = last[:2]
-            root, name = best
-            if half and last and best == last[:2]:
-                # A bass that goes between the notes of a chord does not make another one.
-                continue
-            slash = bass if bass in [(root + step) % 12 for step in CHORDS[name][1:]] else None
-            last = (root, name, slash)
-            found.append((begin, last))
+        spans = [(start, start + whole)]
+        sound = heard(*spans[0])
+        if sound and sound[0] is not None:
+            chord, most = best(sound), 0.2
+            # Most bars have one chord. Two are named where the second clearly begins on a beat.
+            for beat in range(1, math.ceil(whole)):
+                parts_of = [(start, start + beat), (start + beat, start + whole)]
+                sounds = [heard(*one) for one in parts_of]
+                if any(one is None or one[0] is None for one in sounds):
+                    continue
+                chords = [best(one) for one in sounds]
+                shares = beat / whole, 1 - beat / whole
+                gain = sum((fit(one, two) - fit(chord, two)) * share for one, two, share in zip(chords, sounds, shares))
+                if chords[0] != chords[1] and gain > most:
+                    spans, most = parts_of, gain
+        for span in spans:
+            sound = heard(*span)
+            if sound is None:
+                last = None
+            elif sound[0] is not None:
+                chord = best(sound)
+                if last and fit(last[:2], sound) > fit(chord, sound) - 0.12:
+                    chord = last[:2]
+                tones = [(chord[0] + step) % 12 for step in CHORDS[chord[1]][0][1:]]
+                last = (*chord, sound[1] if sound[1] in tones else None)
+            found.append((span[0], last))
     return found
+
+
+def _harmony(part, bars, fifths, minor):
+    """A chord for every bar of a melody that has none. A score without chords is far from any the
+    models know."""
+    tonic = fifths * 7 % 12
+    ways = [(0.0, [])] * len(HARMONY)
+    follows = np.array([row for *_, row in HARMONY], dtype=float)
+    follows = np.log(follows / follows.sum(1, keepdims=True) + 0.02)
+    for start, beats, unit in bars:
+        weights, end = np.zeros(12), start + beats * 4 / unit
+        for begin, until, pitch, *_ in part["notes"]:
+            lasts = min(until, end) - max(begin, start)
+            if lasts > 0:
+                weights[(pitch - tonic) % 12] += lasts * (1.5 if begin <= start + 1e-6 else 1)
+        before, ways = ways, []
+        for index, (root, name, _) in enumerate(HARMONY):
+            fit = sum(weights[(root + step) % 12] for step in CHORDS[name][0]) + (root == (9 if minor else 0)) / 2
+            last = max(range(len(HARMONY)), key=lambda one: before[one][0] + follows[one, index])
+            ways.append((before[last][0] + follows[last, index] + fit, [*before[last][1], index]))
+    chosen = max(ways, key=lambda way: way[0])[1]
+    return [(bar[0], ((HARMONY[one][0] + tonic) % 12, HARMONY[one][1], None)) for bar, one in zip(bars, chosen)]
+
+
+# --- sections --------------------------------------------------------------------------------
+
+
+def _marked(sheet, bars) -> dict[int, str]:
+    """The sections a file names, by the bar they begin with."""
+    marks = {}
+    for at, text in sheet["marks"]:
+        name = next((name for name, words in NAMES if len(text) < 40 and words.search(text)), None)
+        if name:
+            marks[max(0, bisect_right([bar[0] for bar in bars], at + 0.01) - 1)] = name
+    return marks
+
+
+def _sections(vocal, places) -> dict[int, str]:
+    """The sections of a song that names none, by the bar they begin with.
+
+    What is before, between and after the singing has names of its own. A chorus lies higher than a
+    verse, by three semitones in the middle of the models' songs, and both last eight bars or a
+    multiple of it. That names two of three bars as the models do, in 360 songs of theirs.
+    """
+    bars = [vocal[begin:end] for begin, end in zip(places, places[1:])]
+    sung = [bool(bar.any()) for bar in bars]
+    for index, bar in enumerate(bars):
+        # The first notes of a phrase, before its first full bar, belong to what is before it.
+        if sung[index] and not (index and sung[index - 1]) and index + 1 < len(bars) and sung[index + 1]:
+            sung[index] = np.flatnonzero(bar)[0] < len(bar) / 2
+    if not any(sung):
+        return {0: "intro", **({2 * PHRASE: "interlude"} if len(bars) > 3 * PHRASE else {})}
+    begin, end = sung.index(True), len(sung) - sung[::-1].index(True)
+    marks, phrases, at = {0: "intro"} if begin else {}, [], begin
+    while at < end:
+        # A pause shorter than a section belongs to the singing around it.
+        after = at
+        while after < end and any(sung[after : after + INTERLUDE]):
+            after += 1
+        cuts = list(range(at, after, PHRASE))
+        if len(cuts) > 1 and after - cuts[-1] < PHRASE / 2:
+            cuts.pop()
+        phrases += [(first, last, index) for index, (first, last) in enumerate(zip(cuts, [*cuts[1:], after]))]
+        if after < end:
+            marks[after] = "interlude"
+        at = after
+        while at < end and not sung[at]:
+            at += 1
+
+    heights = []
+    for first, last, _ in phrases:
+        notes = vocal[places[first] : places[last]]
+        heights.append(notes[notes > 0].mean() / 2)
+    middle = (min(heights) + max(heights)) / 2 - 1
+    # The best way through the phrases, where a change costs as much as some semitones. It begins
+    # with a verse, as nearly every song of the models.
+    ways = {"verse": (0.0, ["verse"]), "chorus": (-math.inf, [])}
+    for height, (_, _, index) in zip(heights[1:], phrases[1:]):
+        cost = 0 if not index else 2 if index % 2 == 0 else 6
+        ways = {
+            name: max(
+                (score - cost * (other != name) + (height - middle) * (1 if name == "chorus" else -1), [*way, name])
+                for other, (score, way) in ways.items()
+            )
+            for name in ways
+        }
+    for (first, *_), name in zip(phrases, max(ways.values())[1]):
+        marks[first] = name
+    if len(bars) - end > 1:
+        marks[end] = "outro"
+    return marks
 
 
 # --- writing ---------------------------------------------------------------------------------
@@ -443,33 +646,25 @@ def _write(sheet, pitched, chosen) -> tuple[str, float]:
     length = math.lcm(*unit_of)
 
     vocal = _line(sung, edges)
-    instrument = np.zeros_like(vocal)
-    playing = [part for part in others if _together(part) < 0.3 and not BEHIND.search(part["name"])]
-    playing = [part for part in playing if sorted(note[2] for note in part["notes"])[len(part["notes"]) // 2] >= 55]
-    if playing:
-        instrument = _line(max(playing, key=_sung), edges)
-        # Whole notes, and only those that begin and end where nobody sings.
-        begins = [*np.flatnonzero(instrument % 2), len(instrument)]
-        for begin, after in zip(begins, begins[1:]):
-            if vocal[begin:after][instrument[begin:after] > 0].any():
-                instrument[begin:after] = 0
+    instrument = _between(vocal, others, edges, places)
 
     weights = np.zeros(12)
     for part in pitched:
         for begin, end, pitch, *_ in part["notes"]:
             weights[pitch % 12] += end - begin
-    keys = _keys(sheet, weights)
-    key_at = [keys[bisect_right([at for at, *_ in keys], bar[0] + 1e-3) - 1][1:] for bar in bars]
+    fifths, minor = _key(sheet, weights, first, final)
+    window = max(-6, min(6, fifths)) - (3 if minor else 5)
 
-    named = {}
-    for at, chord in sheet["chords"] or _heard_chords(others, bars):
+    named, accompany = {}, others + ([sung] if _together(sung) > 0.15 else [])
+    found = sheet["chords"] or _heard_chords(accompany, bars)
+    if not any(chord for _, chord in found):
+        found = _harmony(sung, bars, fifths, minor)
+    for at, chord in found:
         step = int(np.searchsorted((edges[:-1] + edges[1:]) / 2, at))
         if step < len(vocal):
             named[step] = chord
     chords, current = {}, None
     for bar, place in enumerate(places[:-1]):
-        fifths, minor = key_at[bar]
-        window = max(-6, min(6, fifths)) - (3 if minor else 5)
         # A bar names its chord again, as SheetSage2 writes it.
         steps = {place, *(step for step in named if place <= step < places[bar + 1])}
         for step in sorted(steps):
@@ -477,7 +672,10 @@ def _write(sheet, pitched, chosen) -> tuple[str, float]:
             if step != place and chord == current:
                 continue
             current = chord
-            if chord and not isinstance(chord, str):
+            if isinstance(chord, str):
+                root, kind, bass = re.fullmatch(r"([A-G][#b]*)([^/]*)(/.*)?", chord).groups()
+                chord = root + USUAL.get(kind, kind) + (bass or "")
+            elif chord:
                 root, name, bass = chord
                 chord = (
                     _name(_near(root, window)) + name + (f"/{_name(_near(bass, window))}" if bass is not None else "")
@@ -485,14 +683,16 @@ def _write(sheet, pitched, chosen) -> tuple[str, float]:
             chords[step] = chord
 
     tempo = _tempo(sheet["tempos"], first, final)
-    marks = {}
-    for at, text in sheet["marks"]:
-        if SECTIONS.match(text):
-            marks.setdefault(bisect_right([bar[0] for bar in bars], at + 0.01) - 1, text.lower())
-
-    def key_name(bar):
-        fifths, minor = key_at[bar]
-        return _name(fifths + (3 if minor else 0)) + ("m" if minor else "")
+    marks = _marked(sheet, bars)
+    if len(set(marks.values())) < 2:
+        marks = _sections(vocal, places)
+    marks.setdefault(0, "verse" if vocal[: places[1]].any() else "intro")
+    # A name holds until another: the models do not write it twice in a row.
+    marks = {
+        bar: name
+        for bar, name in marks.items()
+        if name != next((marks[one] for one in sorted(marks, reverse=True) if one < bar), None)
+    }
 
     lines = [
         "X:1",
@@ -502,13 +702,13 @@ def _write(sheet, pitched, chosen) -> tuple[str, float]:
         f"Q:1/4={tempo:g}",
         'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"',
         'V: Ins clef=treble name="Ins Melody" snm="Inst."',
-        f"K:{key_name(0)}",
+        f"K:{_name(fifths + (3 if minor else 0))}{'m' if minor else ''}",
     ]
     group = 0
     while group < len(bars):
         end = group + 1
         while end < min(len(bars), group + 4) and end not in marks:
-            if bars[end][1:] != bars[group][1:] or key_at[end] != key_at[group]:
+            if bars[end][1:] != bars[group][1:]:
                 break
             end += 1
         if group in marks:
@@ -517,10 +717,8 @@ def _write(sheet, pitched, chosen) -> tuple[str, float]:
             lines.append(f"V: {name}")
             if group and bars[group][1:] != bars[group - 1][1:]:
                 lines.append(f"M:{bars[group][1]}/{bars[group][2]}")
-            if group and key_at[group] != key_at[group - 1]:
-                lines.append(f"K:{key_name(group)}")
             written = [
-                _bar(line, places[bar], places[bar + 1], length // unit_of[bar], key_at[bar][0], shown)
+                _bar(line, places[bar], places[bar + 1], length // unit_of[bar], fifths, shown)
                 for bar in range(group, end)
             ]
             lines.append(_voice(written))
@@ -542,7 +740,7 @@ def _tempo(tempos, first, last) -> float:
     for bpm, lasts in spans:
         heard += lasts
         if heard >= half:
-            return float(np.clip(round(bpm, 1), 30, 300))
+            return float(np.clip(round(bpm), 30, 300))
     return 120.0
 
 

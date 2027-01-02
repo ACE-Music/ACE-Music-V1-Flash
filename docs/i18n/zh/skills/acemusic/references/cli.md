@@ -369,11 +369,12 @@ Options:
       --duration <duration>          Seconds, capped at 600 (model decides when omitted)
       --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
       --abc                          Write an ABC score before the music
-      --score <score>                ABC file to follow
+      --score <score>                ABC, MIDI or MusicXML file to follow
+      --score-track <number>         Track of a MIDI or MusicXML file that is sung (from 1); the most likely one otherwise
       --plan-caption <plan-caption>  Replace the plan's description
       --plan-caption-file <file>     UTF-8 file for --plan-caption
       --plan <file>                  Plan file from `acemusic plan`; fixes its fields
-      --cover <cover>                Library song or audio file to cover
+      --cover <cover>                Library song, or audio, MIDI or MusicXML file to cover
       --style <style>                Library song or audio file whose sound the new song follows
       --style-as <style-as>          Where the model finds the style: the prompt's reference slot, an earlier chat turn, or both [default: slot] [possible values: slot, turn, both]
       --voice <voice>                Library song or audio file whose singer sings the new lyrics
@@ -405,11 +406,12 @@ Options:
       --example <example>            Built-in example number or saved prompt ID
       --duration <duration>          Seconds, capped at 600 (model decides when omitted)
       --seed <seed>                  Sampling seed; replay also depends on backend and concurrency
-      --score <score>                ABC file to follow
+      --score <score>                ABC, MIDI or MusicXML file to follow
+      --score-track <number>         Track of a MIDI or MusicXML file that is sung (from 1); the most likely one otherwise
       --plan-caption <plan-caption>  Replace the plan's description
       --plan-caption-file <file>     UTF-8 file for --plan-caption
       --plan <file>                  Plan file from `acemusic plan`; fixes its fields
-      --cover <cover>                Library song or audio file to cover
+      --cover <cover>                Library song, or audio, MIDI or MusicXML file to cover
       --from <from>                  Write the plan of this library song instead; makes nothing
   -o, --output <output>              Plan file; defaults to stdout
   -h, --help                         Print help

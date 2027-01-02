@@ -62,8 +62,9 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(plain, {"model": "acemusic1.0", "caption": "Pop", "formats": ["flac"], "instrumental": True})
         score = 'X:1\nM:4/4\nL:1/8\nK:C\n"C"CDEF GABc|'
         made = new.normalize(dict(caption="Pop", score=score, abc=True))["options"]
-        self.assertEqual(made["score"], score)
-        self.assertEqual(new.body(made)["params"]["abc"], online.two_voices(score))
+        # The service reads two voices, so an ordinary score is written with them.
+        self.assertIn('K:C\n% verse\nV: Vocal\n"C"C2D2E2F2G2A2B2c2|\nV: Ins\nZ|', made["score"])
+        self.assertEqual(new.body(made)["params"]["abc"], made["score"])
         for wrong in (dict(score=score), dict(bpm=90), dict(keyscale="C"), dict(duration=20), dict(duration=361),
                       dict(max_duration=60), dict(caption="x" * 2001), dict(abc=True), dict(music=False)):
             with self.subTest(wrong), self.assertRaises(ValueError):
@@ -122,31 +123,6 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(api.tasks), 1)
         self.assertGreaterEqual(len(api.requests), 3)
         self.assertEqual(len({json.dumps(request) for request in api.requests}), 1)
-
-    def test_an_ordinary_score_is_sent_with_the_two_voices(self):
-        plain = 'T:Waltz\nM:3/4\nL:1/8\nQ:1/4=100\nK:G\nP:Verse\n"G"G2 B2 d2|"D/F#"d6||\nw:Snow falls down\n[P:Chorus]\nM:4/4\nc8|d8|]'
-        self.assertEqual(online.two_voices(plain).splitlines(), [
-            "X:1", "T:", "M:3/4", "L:1/8", "Q:1/4=100", "V: Vocal", "V: Ins", "K:G",
-            "% verse", "V: Vocal", '"G"G2 B2 d2|"D/F#"d6|', "V: Ins", "Z2|",
-            "% chorus", "V: Vocal", "M:4/4", "c8|d8|", "V: Ins", "M:4/4", "Z2|"])
-        self.assertIn("M:4/4\nL:1/8\nV: Vocal", online.two_voices("M:C\nK:C\nC8|"))
-        self.assertIn("L:1/16", online.two_voices("M:2/4\nK:C\nC8|"))
-        two = "X:1\nM:4/4\nL:1/8\nV: Vocal\nV: Ins\nK:C\nV: Vocal\nC8|\nV: Ins\nZ|\n"
-        self.assertEqual(online.two_voices(two), two)
-        # A pasted melody often has no key line. It used to raise while unpacking the split.
-        bare = online.two_voices("CDEF GABc|")
-        self.assertIn("K:C\n", bare)
-        self.assertIn("V: Vocal\nCDEF GABc|\n", bare)
-        self.assertIn("V: Ins\nZ1|\n", bare)
-        filed = online.two_voices("X:1\nT:Waltz\nM:3/4\nL:1/8\nCDEF|")
-        self.assertIn("M:3/4\nL:1/8\n", filed)
-        self.assertIn("K:C\n", filed)
-        self.assertIn("V: Vocal\nCDEF|\n", filed)
-        # L: and Q: after the key are the unit the notes were written in, not the 1/8 default.
-        timed = online.two_voices("X:1\nM:4/4\nK:C\nL:1/16\nQ:1/4=90\nC16|")
-        self.assertIn("L:1/16\nQ:1/4=90\nV: Vocal\nV: Ins\nK:C\n", timed)
-        self.assertIn("V: Vocal\nC16|\n", timed)
-        self.assertNotIn("L:1/8", timed)
 
     def test_a_refusal_fails_in_the_words_of_the_service_without_the_key(self):
         api = self.service(refusals=[(402, "Insufficient balance", {})])

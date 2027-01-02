@@ -76,7 +76,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `seed` | 整数です。省略した場合や負の値を指定した場合は、ランダムに選びます。 |
 | `abc` | `true`：音楽を生成する前に楽譜を作成します。 |
 | `music` | `false`：楽譜のみを生成します。 |
-| `score` | Flash と YuE2 用の ABC 楽譜。Flash はテンポ、調、拍子を計画に反映します |
+| `score` | Flash と YuE2 用の ABC 楽譜。書き方は問いません。Flash はテンポ、調、拍子を計画に反映します |
 | `score_octaves` | −2〜2：`score` のボーカル声部をオクターブ単位で移動してから、その楽譜に従います。 |
 | `score_semitones` | −12〜12：`score` 全体を別の調に移してから、その楽譜に従います。 |
 | `reference_id` | ACE-Step 1.5 専用。音声のある完成済みの曲の完全な ID |
@@ -168,6 +168,7 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | --- | --- |
 | `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}`。各行には `id`、`title`、`caption`、`status`、`seconds`、`updated`、`seed`、`rating`、`workspace` が含まれます。再起動後にキューの外に残った待機中の曲には `"orphaned": true` も付きます。`source=1` を付けると各行に `source` が追加されます。アップロードした音声ではファイル名を含まない `{"upload": true}`、生成曲では `model` と記録済みの `step_lm`、`step_dit`、`step_vae` が返ります。 |
 | `POST /api/library/upload`（本文：オーディオファイル、ヘッダー：`X-Filename`、`X-Workspace`、URL エンコード） | オーディオのみの新しい曲です。タイトル、説明、歌詞はファイルのタグから取得します。 |
+| `POST /api/score?part=N`（本文：MIDI または MusicXML ファイル、16 MB まで） | カバーに使う楽譜です。`abc`（`score` として送信）、`seconds`（`duration` として送信）、`lyrics`、`parts`、歌う `part` を返します。`part` パラメーターは 0 から数えて別のトラックを選びます |
 | `GET /api/library` | ワークスペースとプレイリストです。 |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`、`rename_…` `{id, name}`、`delete_…` `{id}`、`add_song` / `remove_song` `{id, song}` |
 | `POST /api/library` `{"action":"delete_song","id":…}` | 曲とライブラリ内のファイルを完全に削除し、すべてのプレイリストからも削除します。生成の終了または一時停止を待ってから実行してください。`orphaned` の曲は、詳細を開けない場合でも ID を指定して削除できます。 |

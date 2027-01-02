@@ -231,14 +231,19 @@ def validate_options(values: dict) -> dict:
     # this score in place of writing one, and goes on to the music tokens.
     score = str(values.get("score") or "").strip()
     if score:
+        from .cover.notes import as_heard
+        from .cover.transpose import for_voice, instrumental, melody_only, retime
         from .lm.stages import completed_abc_prefix
 
+        # A score somebody wrote is brought into the form the models know; their own stay as they are.
+        complete = completed_abc_prefix(score + "\n")
+        if not complete:
+            raise ValueError("The musical score needs a K: header and at least one complete bar")
+        score = as_heard(complete)
         # A cover for another voice: the whole score can move to another key by semitones, and
         # the vocal line by whole octaves (up one to have a man's song sung by a woman). The
         # moved score is what is kept with the song, so the shifts themselves are not stored
         # and a retake does not move it again.
-        from .cover.transpose import for_voice, instrumental, melody_only, retime
-
         score = for_voice(score, values)
         # A remix in another style can have its own tempo and choose its own chords. The length
         # given with a new tempo is the original song's, and changes with it.
@@ -261,10 +266,7 @@ def validate_options(values: dict) -> dict:
         if values.get("score_instrumental") in (True, "true"):
             score = instrumental(score)
             out["lyrics"] = "[Instrumental]"
-        complete = completed_abc_prefix(score + "\n")
-        if not complete:
-            raise ValueError("The musical score needs a K: header and at least one complete bar")
-        out["score"] = complete
+        out["score"] = complete = completed_abc_prefix(score + "\n")
         out["abc"] = True
         if out.get("bpm"):
             out["score"] = complete = with_tempo(complete, float(out["bpm"]))

@@ -508,6 +508,7 @@ test('a pasted score becomes the reference and is kept for the same model only',
   $('form').elements = { yue2_cot: { value: '' }, lyrics: { value: '' } };
   const ctx = vm.createContext({ mini: null, ...models,
     $, songWords: null, t: key => key, serverText: String, showSources() {}, showGenerate() {}, showOutput() {}, wholeSongModel: () => false,
+    CoverScore: class { show() {} },
     sourceClips: { voice: {} }, store: (key, value) => saved.set(key, value), stored: key => saved.get(key),
     localStorage: { removeItem: key => saved.delete(key) },
     // Flash reports no model name; a score is anything with a K: line here.
@@ -817,7 +818,7 @@ function sourcesPage(listeners) {
   Object.assign(ctx.$('sources'), { addEventListener: (type, fn) => { listeners[type] = fn; }, querySelectorAll: () => [] });
   Object.assign(ctx, {
     SONG_TYPE: 'application/x-ace-song', lastInfo: { model: 'flash' }, sourceClips: {}, notes: [], taken,
-    wholeSongModel: () => ctx.lastInfo.model !== 'flash',
+    isNotes: () => false, wholeSongModel: () => ctx.lastInfo.model !== 'flash',
     sourceNote: text => ctx.notes.push(text), takeSong: (kind, { id, title }) => taken.push([kind, id, title]),
   });
   vm.runInContext(section('function sourceOf(', 'function sourceNote(') + section('function scoreCovers(', '// Spin asks for one song') +

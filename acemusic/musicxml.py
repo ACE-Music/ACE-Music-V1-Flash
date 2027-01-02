@@ -66,7 +66,7 @@ def _number(node, path, default=0.0):
         return default
 
 
-class _Measure:
+class Measure:
     """What one measure of a part holds, with times from its beginning."""
 
     def __init__(self):
@@ -128,7 +128,7 @@ def _lyrics(note):
 def _measures(nodes):
     result, divisions, shift = [], 1.0, 0
     for node in nodes:
-        measure = _Measure()
+        measure = Measure()
         measure.implicit = node.get("implicit") == "yes"
         at = begun = 0.0
         for item in node:
@@ -302,7 +302,16 @@ def read_beats(data):
             for part in measure.findall("part"):
                 part.attrib.update(implicit=measure.get("implicit", "no"))
                 written.setdefault(part.get("id"), []).append(part)
-    parts = {name: _measures(nodes) for name, nodes in written.items()}
+    names = {}
+    for one in root.findall("part-list/score-part"):
+        program = _number(one, "midi-instrument/midi-program", 1)
+        names[one.get("id")] = ((one.findtext("part-name") or "").strip(), max(0, int(program) - 1))
+    title = (root.findtext("work/work-title") or root.findtext("movement-title") or "").strip()
+    return play({name: _measures(nodes) for name, nodes in written.items()}, names, title)
+
+
+def play(parts, names, title=""):
+    """What `read_beats` gives, out of the measures of every part as they are printed."""
     if not parts:
         raise ValueError("The file has no notes to sing")
     # Repeats and metres stand in every part, or in the first only.
@@ -317,12 +326,8 @@ def read_beats(data):
                 setattr(own, name, getattr(own, name) or getattr(other, name))
     order = _played(lead)
     bars, starts = _bars(lead, order)
-    names = {}
-    for one in root.findall("part-list/score-part"):
-        program = _number(one, "midi-instrument/midi-program", 1)
-        names[one.get("id")] = ((one.findtext("part-name") or "").strip(), max(0, int(program) - 1))
     result = {
-        "title": (root.findtext("work/work-title") or root.findtext("movement-title") or "").strip(),
+        "title": title,
         "parts": [],
         "bars": bars,
         "tempos": [],

@@ -77,6 +77,8 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `--cover`에는 오디오 파일이나 라이브러리의 곡을 지정합니다. 오디오 파일은 먼저 라이브러리에 업로드됩니다. 커버의 길이는 원곡과 같으며, 가사를 따로 지정하지 않으면 원곡의 가사를 사용합니다. 이미 가지고 있는 악보를 따르게 하려면 `--score song.abc`를 사용합니다.
 
+MIDI 또는 MusicXML 파일(`--cover song.mid`)에는 음표가 이미 있어 SheetSage2가 필요 없습니다. 가사를 지정하지 않으면 파일의 가사를 씁니다. 명령은 노래할 트랙과 나머지 트랙을 알려 주며, `--score-track N`으로 다른 트랙을 고를 수 있습니다.
+
 <a id="separate-a-song-into-stems"></a>
 
 ## 곡을 스템으로 분리

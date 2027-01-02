@@ -77,6 +77,8 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `--cover` 接受音频文件（会先上传到曲库），也接受曲库中的歌曲。翻唱的时长与原曲相同；未提供歌词时，使用原曲歌词。如果要按已有乐谱生成，请改用 `--score song.abc`。
 
+MIDI 或 MusicXML 文件（`--cover song.mid`）里已经有音符，不需要 SheetSage2。没有提供歌词时，使用文件里的歌词。命令会说明哪一轨是人声、还有哪些轨；`--score-track N` 可以指定另一轨。
+
 <a id="separate-a-song-into-stems"></a>
 
 ## 将歌曲分离为分轨

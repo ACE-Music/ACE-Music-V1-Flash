@@ -253,7 +253,7 @@ Models on this computer never need a key. To go back to one, choose it in the sa
 
 Put the tempo, key and meter in the description: the API has no fields for them. It has no seed either, so the same request gives another song. LoRA, plan editing, retakes and editing part of a song need a model on this computer.
 
-The length is a target: a song with few lyrics can end earlier. An ordinary ABC score with one melody is sent as the vocal line. A score with several voices needs the names `Vocal` and `Ins`, as the scores of covers and of V1 Flash have. A score that cannot be read is refused with the line in question and is not billed.
+The length is a target: a song with few lyrics can end earlier. An ABC score of your own is sent with the two voices that the scores of covers and of V1 Flash have. A score that cannot be read is refused with the line in question and is not billed.
 
 **What is sent.** The description, the lyrics and, for a cover, the score go to the ACE Music API, whose [terms](https://acemusic.ai/api-terms/) apply. Uploaded recordings and the rest of your library stay on this computer: for a cover, the recording is turned into a score here.
 
