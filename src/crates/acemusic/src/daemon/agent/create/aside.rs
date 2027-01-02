@@ -279,9 +279,8 @@ impl Away {
         let mut song = self.song.lock().unwrap();
         if song.is_none()
             && let Some(brief) = self.commands.begun(work)
-            && let Ok(all) = library::jobs(&self.app)
         {
-            let mut ids = all.into_iter().map(|job| job.id);
+            let mut ids = library::jobs(&self.app).into_iter().map(|job| job.id);
             *song = ids.find(|id| id.starts_with(&brief));
             if let Some(id) = song.clone() {
                 drop(song);

@@ -791,13 +791,7 @@ fn dispatch(
             let _admission = app.admission.lock().unwrap();
             app.require_ready()?;
             if app.assigned.load(Ordering::Acquire)
-                || app
-                    .store
-                    .lock()
-                    .unwrap()
-                    .jobs()?
-                    .iter()
-                    .any(|job| job.enqueued && job.status == "queued")
+                || app.store.lock().unwrap().waiting().next().is_some()
             {
                 bail!("Pause or stop the current generation first");
             }

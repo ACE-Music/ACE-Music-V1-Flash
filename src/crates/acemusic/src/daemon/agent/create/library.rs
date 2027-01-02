@@ -30,10 +30,8 @@ pub(super) fn card(job: &Job) -> Value {
 }
 
 /// Newest first.
-pub(super) fn jobs(app: &App) -> Result<Vec<Job>> {
-    let mut all = app.store.lock().unwrap().jobs()?;
-    all.reverse();
-    Ok(all)
+pub(super) fn jobs(app: &App) -> Vec<Job> {
+    app.store.lock().unwrap().jobs().rev().cloned().collect()
 }
 
 pub(super) fn short(text: &str, most: usize) -> String {
@@ -80,7 +78,7 @@ fn one(
 
 /// The id and title of a song that a model names.
 pub(super) fn song(desk: &dyn Desk, wanted: &str) -> Result<(String, String)> {
-    let all = jobs(desk.app())?;
+    let all = jobs(desk.app());
     let all = all.iter().map(|job| (job.id.clone(), title(job))).collect();
     one(("song", "list_songs"), all, wanted)
 }
@@ -98,7 +96,7 @@ pub(super) fn project(desk: &dyn Desk, wanted: &str) -> Result<(String, String)>
 pub(super) fn list(app: &App, given: &Value) -> Result<Done> {
     let search = given["search"].as_str().unwrap_or_default().to_lowercase();
     let limit = given["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
-    let rows: Vec<Value> = jobs(app)?
+    let rows: Vec<Value> = jobs(app)
         .iter()
         .filter_map(|job| {
             let (title, about) = (title(job), job.options["caption"].as_str().unwrap_or(""));
@@ -213,7 +211,7 @@ pub(super) fn open(desk: &dyn Desk, given: &Value) -> Result<Done> {
 /// What the music model does now, and what is being made.
 pub(super) fn status(app: &App) -> Result<Done> {
     let info = app.info()?;
-    let making: Vec<Value> = jobs(app)?
+    let making: Vec<Value> = jobs(app)
         .iter()
         .filter(|job| matches!(job.public_status(), "queued" | "running"))
         .map(|job| json!({"id": brief(&job.id), "title": title(job), "status": job.public_status(), "seconds": seconds(job.samples)}))

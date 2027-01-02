@@ -299,13 +299,13 @@ impl App {
             )
         };
         let mut rows = Vec::new();
-        for job in store.jobs()? {
+        for job in store.jobs() {
             if let Some(checkpoint) = &job.checkpoint
                 && !self.root.join(&job.id).join(checkpoint).is_file()
             {
                 continue;
             }
-            let public_song = job.public()["song"].clone();
+            let public_song = job.public_song(job.finished());
             // A song whose workspace is no longer in the list is found in the first one.
             let lost = |space: &Value| {
                 let all = library["workspaces"].as_array();
@@ -399,7 +399,7 @@ impl App {
                 120
             ));
             row["status"] = json!(job.public_status());
-            if orphaned(&job) {
+            if orphaned(job) {
                 row["orphaned"] = json!(true);
             }
             row["updated"] = json!(job.updated);
@@ -482,11 +482,12 @@ impl App {
                     "delete" => {
                         items.retain(|v| v["id"] != data["id"] || v["id"] == "default");
                         if noun == "workspace" && data["id"] != "default" {
-                            for mut job in store.jobs()? {
-                                if job.song["workspace"] == data["id"] {
-                                    job.song["workspace"] = json!("default");
-                                    store.save(&job, vec![])?;
-                                }
+                            let inside = store
+                                .jobs()
+                                .filter(|job| job.song["workspace"] == data["id"]);
+                            for mut job in inside.cloned().collect::<Vec<_>>() {
+                                job.song["workspace"] = json!("default");
+                                store.save(&job, vec![])?;
                             }
                         }
                     }

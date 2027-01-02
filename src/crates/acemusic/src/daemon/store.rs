@@ -66,11 +66,20 @@ impl Job {
     }
 
     pub fn public(&self) -> Value {
-        self.public_with_cover(matches!(self.status.as_str(), "complete" | "stopped"))
+        self.public_with_cover(self.finished())
+    }
+
+    pub fn finished(&self) -> bool {
+        matches!(self.status.as_str(), "complete" | "stopped")
     }
 
     /// Library.song uses either the supplied finished flag or the existing final cover file.
     pub fn public_with_cover(&self, finished: bool) -> Value {
+        json!({"id": self.id, "status": self.public_status(), "options": self.options, "song": self.public_song(finished)})
+    }
+
+    /// What the library says of the song, without its options.
+    pub fn public_song(&self, finished: bool) -> Value {
         let mut song = json!({
             "title": self.song["title"],
             "rating": self.song.get("rating").unwrap_or(&json!(0)),
@@ -104,7 +113,7 @@ impl Job {
             map.remove("cover_upload");
             map.remove("cover_version");
         }
-        json!({"id": self.id, "status": self.public_status(), "options": self.options, "song": song})
+        song
     }
 }
 
@@ -308,20 +317,18 @@ impl Store {
         Ok(())
     }
 
-    pub fn jobs(&self) -> Result<Vec<Job>> {
-        self.order.iter().map(|id| self.get(id)).collect()
-    }
-
-    /// The songs that wait for the models, in the order of the library. The scheduler looks for
-    /// them many times a second, so the rest of the library is not copied for it.
-    pub fn waiting(&self) -> Vec<Job> {
+    /// Every song in the order of the library, which is that in which they were asked for.
+    pub fn jobs(&self) -> impl DoubleEndedIterator<Item = &Job> {
         self.order
             .iter()
             .filter_map(|id| self.jobs.get(id))
             .map(|saved| &saved.job)
+    }
+
+    /// The songs that wait for the models.
+    pub fn waiting(&self) -> impl DoubleEndedIterator<Item = &Job> {
+        self.jobs()
             .filter(|job| job.enqueued && job.status == "queued")
-            .cloned()
-            .collect()
     }
 
     /// Append the event to events.jsonl, then save the service snapshot.
@@ -591,7 +598,7 @@ impl Store {
 
     /// Never replay an uncertain GPU assignment automatically after a crash.
     pub fn recover(&mut self) -> Result<()> {
-        for mut job in self.jobs()? {
+        for mut job in self.jobs().cloned().collect::<Vec<_>>() {
             if matches!(
                 job.status.as_str(),
                 "running" | "pausing" | "dispatching" | "preparing"
@@ -681,7 +688,7 @@ mod tests {
             }
             store.save(&one, Vec::new()).unwrap();
         }
-        let found: Vec<_> = store.waiting().into_iter().map(|one| one.id).collect();
+        let found: Vec<_> = store.waiting().map(|one| one.id.clone()).collect();
         assert_eq!(found, waiting);
     }
 
@@ -942,11 +949,7 @@ mod tests {
 
         let mut reopened = Store::open(&directory.0)?;
         assert_eq!(
-            reopened
-                .jobs()?
-                .iter()
-                .map(|job| &job.id)
-                .collect::<Vec<_>>(),
+            reopened.jobs().map(|job| &job.id).collect::<Vec<_>>(),
             vec![&first.id, &second.id]
         );
         assert_eq!(reopened.get(&first.id)?.song, first.song);
