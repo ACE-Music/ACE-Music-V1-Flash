@@ -206,6 +206,7 @@ export class Score {
     this.nodes.add(osc);
     osc.onended = () => { this.nodes.delete(osc); osc.disconnect(); volume.disconnect(); };
   }
+  color(note) { return note.track%2?"#8fa6ff":"#2f5bff"; }
   draw() {
     const el=this.canvas, width=Math.round(el.clientWidth*devicePixelRatio), height=Math.round(el.clientHeight*devicePixelRatio);
     if (!width || !height) return;
@@ -228,7 +229,7 @@ export class Score {
     for (const note of this.model?.notes || []) {
       const x=note.time/this.duration*width;
       const y=(this.high-note.pitch)*stride;
-      c.fillStyle=note===this.selected?"#ffffff":note.track%2?"#8fa6ff":"#2f5bff";
+      c.fillStyle=note===this.selected?"#ffffff":this.color(note);
       c.fillRect(x,y+1,Math.max(2,note.length/this.duration*width-1),Math.max(2,stride-2));
     }
     const x=this.position/this.duration*width;

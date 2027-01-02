@@ -50,6 +50,10 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 
 `acemusic run "…" --cover song.mp3` 可以一次完成以上两步：上传歌曲，用 SheetSage2 转成乐谱（需先通过 `acemusic sheetsage2 FOLDER` 完成设置），再生成与原曲时长相同的翻唱。
 
+MIDI 或 MusicXML 文件里已经有音符，不需要 SheetSage2：`acemusic run "…" --cover song.mid`。速度、拍号、调和歌词从文件里读，和弦从伴奏里找。程序按轨道名、歌词和音域判断哪一轨是人声；`--score-track 2` 可以指定另一轨。没有小节信息的文件（例如转录得到的 MIDI），会根据音符的时间找出拍子。
+
+自己的乐谱用模型学过的写法效果最好：`Vocal` 和 `Ins` 两个声部、`% verse` 这样的段落、一个调、每小节有和弦。含有音符的文件，以及没有这两个声部的 ABC，会在生成前改写成这种形式。乐谱没有标出的段落按旋律估计，没有和弦的旋律会配上和弦。
+
 将 `--duration` 设为原曲时长。按这种方式生成翻唱后，再将其转成乐谱，31 个小节中有 30 个保留了原曲的人声音高，所有小节都保留了和弦。在网页上，也可以用导入或编辑后的乐谱发起翻唱：点击**生成音频**，即可根据表单内容生成新歌。通过 HTTP 操作时，`POST /api/library/upload` 接收以音频文件为请求体的上传，并将其加入曲库；`POST /api/sessions/{id}/score` 返回歌曲的乐谱（如果没有乐谱，则用 SheetSage2 转谱）；然后将这份 ABC 作为 `score` 字段，与其他字段一起提交到 `/api/sessions`。
 
 ## 续写或重新渲染上传的歌曲

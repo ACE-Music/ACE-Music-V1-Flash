@@ -78,7 +78,7 @@
 | `seed` | 整数；省略或为负数时随机选取一个种子 |
 | `abc` | `true`：先写乐谱，再生成音乐 |
 | `music` | `false`：只生成乐谱 |
-| `score` | Flash 和 YuE2 跟随的 ABC 乐谱。Flash 会把速度、调性和拍号写入构思 |
+| `score` | Flash 和 YuE2 跟随的 ABC 乐谱，写法不限。Flash 会把速度、调性和拍号写入构思 |
 | `score_octaves` | −2 到 2：跟随 `score` 之前，先把其中的人声旋律移动若干个八度 |
 | `score_semitones` | −12 到 12：跟随 `score` 之前，先把整份乐谱移到另一个调 |
 | `reference_id` | 仅 ACE-Step 1.5，曲库里已完成且有音频的歌曲完整 ID |
@@ -170,6 +170,7 @@
 | --- | --- |
 | `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows], "more"}`；每行包含 `id`、`title`、`caption`、`status`、`seconds`、`updated`、`seed`、`rating`、`workspace`。重启后未回到队列中的排队歌曲还带有 `"orphaned": true`。加上 `source=1`，每行会包含 `source` 对象。上传音频返回 `{"upload": true}`，不包含文件名。生成歌曲返回 `model` 和已保存的 `step_lm`、`step_dit`、`step_vae`。 |
 | `POST /api/library/upload`（请求体：音频文件；请求头 `X-Filename`、`X-Workspace` 的值使用 URL 编码） | 只有音频的新歌曲；标题、描述和歌词取自文件标签 |
+| `POST /api/score?part=N`（请求体：MIDI 或 MusicXML 文件，不超过 16 MB） | 用来翻唱的乐谱：`abc`（作为 `score` 提交）、`seconds`（作为 `duration` 提交）、`lyrics`、`parts`，以及由人声唱的 `part`；`part` 参数从 0 开始指定另一轨 |
 | `GET /api/library` | 工作区和歌单 |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`、`rename_…` `{id, name}`、`delete_…` `{id}`、`add_song` / `remove_song` `{id, song}` |
 | `POST /api/library` `{"action":"delete_song","id":…}` | 永久删除歌曲、曲库中的相关文件及所有歌单中的对应条目。请等生成完成或暂停后再删除。游离的歌曲（orphaned）即使无法打开详情，也可以按 ID 删除。 |

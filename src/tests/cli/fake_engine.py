@@ -317,6 +317,12 @@ for line in sys.stdin:
                 info["readiness"] = "cold"
                 send(dict(kind="capabilities", data=info))
                 result = {"closed": True}
+        elif op == "notes":
+            if not Path(data["path"]).read_bytes().startswith(b"MThd"):
+                raise ValueError("Choose a MIDI or MusicXML file")
+            part = 1 if data["part"] is None else data["part"]
+            parts = [{"name": "Piano", "notes": 9}, {"name": "Lead", "notes": 5}]
+            result = dict(title=data["path"], abc=f"X:{part}", seconds=12.5, lyrics="Words", parts=parts, part=part)
         elif op == "score":
             time.sleep(1)
             result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}

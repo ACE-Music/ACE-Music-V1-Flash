@@ -47,8 +47,21 @@ impl Client<'_> {
         if duration.is_some_and(|value| !value.is_finite()) {
             bail!("duration must be finite");
         }
+        // A file with notes becomes a score in the service, whichever option names it.
+        let notes = ["score", "cover"]
+            .into_iter()
+            .filter_map(|name| self.option(name))
+            .find(|path| is_notes(path));
+        let track = self.args.get_one::<u16>("score-track").copied();
+        if track.is_some() && notes.is_none() {
+            bail!("--score-track needs a MIDI or MusicXML file");
+        }
+        if let Some(file) = notes.filter(|file| !Path::new(file).is_file()) {
+            bail!("No file at {file}");
+        }
         let score = self
             .option("score")
+            .filter(|path| !is_notes(path))
             .map(|path| fs::read_to_string(path).with_context(|| format!("Cannot read {path}")))
             .transpose()?;
         // Stdin belongs to the lyrics, so the plan description comes from text or a named file.
@@ -124,7 +137,24 @@ impl Client<'_> {
         if no_think && !music::of(&self.get("/api/info")?).can(Skill::NoThink) {
             bail!("--no-think requires ACE-Step 1.5");
         }
-        if let Some(reference) = self.option("cover") {
+        if let Some(file) = notes {
+            let info = self.get("/api/info")?;
+            let length = match (music::of(&info).cover)(&info) {
+                Cover::None(why) => bail!(why),
+                Cover::Recording => bail!("The loaded model covers recordings; give it audio"),
+                Cover::Score(length) => length,
+            };
+            let part = track.map_or(String::new(), |track| format!("?part={}", track - 1));
+            let score = self.service.send_file(&format!("/api/score{part}"), file)?;
+            self.say(tracks(&score));
+            request["score"] = score["abc"].clone();
+            if request.get("duration").is_none() {
+                request["duration"] = json!(length(score["seconds"].as_f64().unwrap_or(0.0)));
+            }
+            if string(&request["lyrics"]).is_empty() {
+                request["lyrics"] = score["lyrics"].clone();
+            }
+        } else if let Some(reference) = self.option("cover") {
             let info = self.get("/api/info")?;
             let length = match (music::of(&info).cover)(&info) {
                 Cover::None(why) => bail!(why),
@@ -610,6 +640,39 @@ const PLAN_FIELDS: [&str; 6] = [
 ];
 
 /// A song's plan as a file to edit: one `field: value` line each, the description unwrapped.
+/// Whether a file has notes rather than sound; the service reads them by what is in the file.
+fn is_notes(path: &str) -> bool {
+    let ending = Path::new(path)
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    ["mid", "midi", "kar", "musicxml", "mxl", "xml"].contains(&ending.as_str())
+}
+
+/// The track that is sung, and the others to choose from.
+fn tracks(score: &Value) -> String {
+    let parts = score["parts"].as_array().map_or(&[][..], Vec::as_slice);
+    let sung = score["part"].as_u64().unwrap_or(0) as usize;
+    let names = |skip: bool| {
+        parts
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| skip == (*index != sung))
+            .map(|(index, part)| format!("{} {}", index + 1, string(&part["name"])))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if parts.len() < 2 {
+        return format!("Sung: track {}", names(false));
+    }
+    format!(
+        "Sung: track {}. --score-track chooses another: {}",
+        names(false),
+        names(true)
+    )
+}
+
 fn plan_text(song: &Value) -> String {
     let mut text = format!(
         "# Plan of song {} (seed {}). Edit any value; delete a line to let the model choose it.\n\

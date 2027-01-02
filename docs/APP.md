@@ -253,7 +253,7 @@ Models on this computer never need a key. To go back to one, choose it in the sa
 
 Put the tempo, key and meter in the description: the API has no fields for them. It has no seed either, so the same request gives another song. LoRA, plan editing, retakes and editing part of a song need a model on this computer.
 
-The length is a target: a song with few lyrics can end earlier. An ordinary ABC score with one melody is sent as the vocal line. A score with several voices needs the names `Vocal` and `Ins`, as the scores of covers and of V1 Flash have. A score that cannot be read is refused with the line in question and is not billed.
+The length is a target: a song with few lyrics can end earlier. An ABC score of your own is sent with the two voices that the scores of covers and of V1 Flash have. A score that cannot be read is refused with the line in question and is not billed.
 
 **What is sent.** The description, the lyrics and, for a cover, the score go to the ACE Music API, whose [terms](https://acemusic.ai/api-terms/) apply. Uploaded recordings and the rest of your library stay on this computer: for a cover, the recording is turned into a score here.
 
@@ -432,10 +432,11 @@ A cover keeps a song's melody and chords and gives it a new arrangement.
 </details>
 
 1. With Flash selected, click **Reference song** and pick **Choose from the library…**, or drag a song from the library there. To inspect or edit its score first, click **Make a cover** in **Current song**. To cover a score you already have, choose **Paste ABC** in the same menu and paste ABC notation with a `K:` line and complete bars, or drop an `.abc` file there; the cover lasts as long as the score plays. The reference stays when the page is reloaded.
-2. Describe the new arrangement and check the lyrics. Flash fills an empty lyrics box if the song has lyrics. Adjust the vocal register if needed.
-3. Press **Generate**.
+2. A `.mid`, `.musicxml` or `.mxl` file needs no recording: **Choose an audio or MIDI file** in the same menu, or drop it there. Tempo, metre and key come from the file, and its lyrics fill an empty lyrics field. The card shows the notes and plays them; **Sung track** chooses the track that is sung, and starts with the most likely one.
+3. Describe the new arrangement and check the lyrics. Flash fills an empty lyrics box if the song has lyrics. Adjust the vocal register if needed.
+4. Press **Generate**.
 
-To cover a recording of your own, pick **Choose an audio file** in the same menu.
+To cover a recording of your own, pick **Choose an audio or MIDI file** in the same menu.
 
 A song that was generated with a score is covered directly. Any other song has to be turned into a score first, which needs SheetSage2, a separate download. The first time, the page shows the steps to install it; [COVER.md](COVER.md) has them too.
 

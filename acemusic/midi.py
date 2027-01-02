@@ -33,8 +33,8 @@ def _chunks(data):
         offset += 8 + size
 
 
-def read(data, limit=200_000):
-    """{"parts": [{"name", "program", "drums", "notes": [[start, end, pitch, velocity], ...]}], "duration"}."""
+def _parse(data):
+    """The tracks of a file as (name, events, texts), and what it says of time and key, in ticks."""
     chunks = list(_chunks(bytes(data)))
     if not chunks or chunks[0][0] != b"MThd" or len(chunks[0][1]) < 6:
         raise ValueError("Not a Standard MIDI File")
@@ -42,12 +42,12 @@ def read(data, limit=200_000):
     if division & 0x8000:
         raise ValueError("SMPTE-timed MIDI files are not supported")
     tracks = []
-    tempos = [(0, 500000)]
+    said = {"count": count, "division": division, "tempos": [(0, 500000)], "meters": [], "keys": [], "marks": []}
     events = 0
     for kind, body in chunks[1:]:
         if kind != b"MTrk":
             continue
-        tick, offset, status, name, items = 0, 0, 0, "", []
+        tick, offset, status, name, items, texts = 0, 0, 0, "", [], []
         while offset < len(body):
             delta, offset = _number(body, offset)
             tick += delta
@@ -65,7 +65,15 @@ def read(data, limit=200_000):
                 payload = body[offset : offset + length]
                 offset += length
                 if meta == 0x51 and length == 3:
-                    tempos.append((tick, int.from_bytes(payload, "big")))
+                    said["tempos"].append((tick, int.from_bytes(payload, "big")))
+                elif meta == 0x58 and length >= 2:
+                    said["meters"].append((tick, payload[0], 1 << payload[1]))
+                elif meta == 0x59 and length == 2:
+                    said["keys"].append((tick, *struct.unpack("bb", payload)))
+                elif meta == 0x06:
+                    said["marks"].append((tick, payload.decode("utf-8", "replace").strip()))
+                elif meta in (0x01, 0x05):
+                    texts.append((tick, meta, payload))
                 elif meta == 0x03 and not name:
                     name = payload.decode("utf-8", "replace").strip()[:64]
                 elif meta == 0x2F:
@@ -81,22 +89,32 @@ def read(data, limit=200_000):
                 values = body[offset : offset + size]
                 offset += size
                 items.append((tick, high, channel, *values))
-        tracks.append((name, items))
+        tracks.append((name, items, texts))
     # Keep changes at the same tick in file order, after the default at tick zero.
-    tempos.sort(key=lambda change: change[0])
+    for changes in ("tempos", "meters", "keys", "marks"):
+        said[changes].sort(key=lambda change: change[0])
+    return tracks, said
+
+
+def _seconds(said):
+    """A tick's time. Walks the tempo map; files from transcription models carry one or a few tempos."""
 
     def seconds(tick):
-        # Walk the tempo map; files from transcription models carry one or a few tempos.
         total, last, tempo = 0.0, 0, 500000
-        for at, value in tempos:
+        for at, value in said["tempos"]:
             if at >= tick:
                 break
-            total += (at - last) * tempo / division / 1e6
+            total += (at - last) * tempo / said["division"] / 1e6
             last, tempo = at, value
-        return total + (tick - last) * tempo / division / 1e6
+        return total + (tick - last) * tempo / said["division"] / 1e6
 
+    return seconds
+
+
+def _parts(tracks, when, limit):
+    """The notes of every track and channel, with their times from `when` of a tick."""
     parts = {}
-    for index, (name, items) in enumerate(tracks):
+    for index, (name, items, _) in enumerate(tracks):
         programs, sounding = {}, {}
         for tick, high, channel, *values in items:
             if high == 0xC0:
@@ -112,7 +130,7 @@ def read(data, limit=200_000):
                 begin, loudness = sounding[key].pop(0)
                 part = parts.setdefault((index, channel), {"name": name, "channel": channel, "programs": programs, "notes": []})
                 if len(part["notes"]) < limit:
-                    part["notes"].append([round(seconds(begin), 4), round(seconds(tick), 4), pitch, loudness])
+                    part["notes"].append([round(when(begin), 4), round(when(tick), 4), pitch, loudness])
     result = []
     for (index, channel), part in sorted(parts.items()):
         drums = channel == 9
@@ -120,9 +138,34 @@ def read(data, limit=200_000):
         label = part["name"] or ("Drums" if drums else PROGRAMS[program // 8])
         notes = sorted(n for n in part["notes"] if n[1] > n[0])
         if notes:
-            result.append({"name": label, "program": program, "drums": drums, "notes": notes})
+            result.append({"name": label, "program": program, "drums": drums, "notes": notes, "track": index})
+    return result
+
+
+def read(data, limit=200_000):
+    """{"parts": [{"name", "program", "drums", "notes": [[start, end, pitch, velocity], ...]}], "duration"}."""
+    tracks, said = _parse(data)
+    result = _parts(tracks, _seconds(said), limit)
+    for part in result:
+        del part["track"]
     duration = max((n[1] for part in result for n in part["notes"]), default=0.0)
-    return {"parts": result, "duration": round(duration, 4), "tracks": count}
+    return {"parts": result, "duration": round(duration, 4), "tracks": said["count"]}
+
+
+def read_beats(data, limit=200_000):
+    """The same file as a score: every time in quarter notes, with its tempos (quarter notes per
+    minute), metres, keys (sharps or flats, minor) and marks, and the texts written in each track."""
+    tracks, said = _parse(data)
+
+    def quarters(tick):
+        return tick / said["division"]
+
+    return {
+        "parts": _parts(tracks, quarters, limit),
+        "tempos": [(quarters(tick), 60e6 / max(tempo, 1)) for tick, tempo in said["tempos"]],
+        "texts": [[(quarters(tick), kind, text) for tick, kind, text in texts] for _, _, texts in tracks],
+        **{name: [(quarters(tick), *rest) for tick, *rest in said[name]] for name in ("meters", "keys", "marks")},
+    }
 
 
 def _vlq(value):

@@ -66,7 +66,7 @@ Sample counts distinguish actual attempts from resolved work, which includes uns
 | `seed` | Integer; missing or negative draws one |
 | `abc` | `true`: write a score before the music |
 | `music` | `false`: score only |
-| `score` | ABC input for Flash or YuE2. Flash also uses its tempo, key and metre in the plan |
+| `score` | ABC input for Flash or YuE2, in any form. Flash also uses its tempo, key and metre in the plan |
 | `score_instrumental` | Flash only. `true`: an instrument plays the sung melody of `score`, and nobody sings |
 | `score_bpm`, `score_speed`, `score_chords` | For a remix on Flash: a new tempo for `score`, 30 to 300, or how many times faster it plays, 0.5 to 2 (`duration` is then the original length and changes with it). `score_bpm` keeps the melody at the nearest pace, half or double, so a higher number can slow it down; `false` takes its chord names out |
 | `voice`, `style` | Flash only. Song IDs whose voice or style the new song takes; make their clips with `/reference` first. `voice` needs `lyrics` and refuses `score` |
@@ -166,6 +166,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | --- | --- |
 | `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows, or limit=], "more"}` with `id`, `title`, `caption`, `status`, `seconds`, `updated`, `seed`, `rating`, `workspace`. A queued song left outside the queue after restart also has `"orphaned": true`. Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
 | `POST /api/library/upload` (body: the audio file; headers `X-Filename`, `X-Workspace`, URL-encoded) | A new song with only audio; title, description and lyrics come from the file's tags |
+| `POST /api/score?part=N` (body: a MIDI or MusicXML file, up to 16 MB) | The score to cover it with: `abc` (send it as `score`), `seconds` (send it as `duration`), `lyrics`, `parts` and the sung `part`, which `part` chooses from 0 |
 | `GET /api/library` | Workspaces and playlists |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`, `rename_…` `{id, name}`, `delete_…` `{id}`, `add_song` / `remove_song` `{id, song}` |
 | `POST /api/library` `{"action":"delete_song","id":…}` | Permanently deletes the song, its library files and all playlist entries. Wait until generation has finished or paused. An orphaned song can be deleted by ID even if its details cannot be opened. |

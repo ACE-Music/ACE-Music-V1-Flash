@@ -65,6 +65,8 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `--cover` takes an audio file (it is uploaded to the library first) or a library song. The cover is as long as the original and takes the original's lyrics when no lyrics are given. To follow a score you already have, use `--score song.abc` instead.
 
+A MIDI or MusicXML file (`--cover song.mid`) has the notes already and needs no SheetSage2. Its words are used when no lyrics are given. The command names the track that is sung and the others; `--score-track N` chooses another.
+
 ## Separate a song into stems
 
 `acemusic separate ID -o stems/ --json` splits a library song (generated or uploaded) into stems with an audio.cpp separation model and keeps them with the song. Install a model first with the repository's `src/tools/audiocpp/install.py --backend metal --models MODELS --add htdemucs` (or `htdemucs-6s`, `bs-roformer-sw`, `bs-roformer`, `mel-roformer`, `dbs`, `deformer`, `deformer-s`); `acemusic separate ID --list` shows the installed ones with their licences. With one model installed, `--model` is not needed. A song separated before returns its stems at once; `--again` or another `--model` separates it again. `--cancel` stops a running separation and keeps the earlier stems.

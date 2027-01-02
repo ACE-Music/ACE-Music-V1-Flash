@@ -77,6 +77,8 @@ acemusic run "jazz trio, upright bass, brushed drums, smoky male vocal" --cover 
 
 `--cover` には、オーディオファイル（最初にライブラリへアップロードされます）またはライブラリ内の曲を指定します。カバーの長さは元の曲と同じです。歌詞を指定しなければ、元の曲の歌詞を使います。手元にある楽譜に沿って生成するには、代わりに `--score song.abc` を使ってください。
 
+MIDI または MusicXML ファイル（`--cover song.mid`）には音符がすでにあり、SheetSage2 は要りません。歌詞を指定しなければ、ファイルの歌詞を使います。コマンドは歌うトラックとほかのトラックを表示し、`--score-track N` で別のトラックを選べます。
+
 <a id="separate-a-song-into-stems"></a>
 
 ## 曲をステムに分離する

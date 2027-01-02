@@ -42,10 +42,11 @@ class WholeSongTest(unittest.TestCase):
 
         protocol = SimpleNamespace(CONTEXT=24576, SongRequest=namedtuple("Request", "style lyrics seed cot abc"))
         defaults = make_dataclass("Sampling", ["min_tokens", "max_tokens"])(200, 9000)
-        args = dict(caption="Guitar", score='X:1\nK:C\n"Am"ABcd|')
+        head = "X:1\nL:1/8\nV: Vocal\nV: Ins\nK:C\nV: Vocal\n"
+        args = dict(caption="Guitar", score=head + '"Am"ABcd|')
         with patch.dict(sys.modules, {"yue2.protocol": protocol}):
             cover = native.song_request(yue2.normalize(args)["options"])
-            self.assertEqual((cover.cot, cover.abc), ("melody", "X:1\nK:C\nABcd|"))
+            self.assertEqual((cover.cot, cover.abc), ("melody", head + "ABcd|"))
             full = native.song_request(yue2.normalize(dict(args, yue2_cot="full"))["options"])
             self.assertEqual(full.abc, args["score"])
             with self.assertRaises(ValueError):

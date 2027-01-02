@@ -26,6 +26,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **Smaller fixes on the page.** Copy buttons work when the page is opened from another computer or a phone. A download in the editor is no longer taken for finished when one answer is missing. Closing a project frees the memory of its sounds. The **v1 Flash** badge beside the name is back while Flash runs.
 - **A damaged file no longer keeps the service from starting.** A song that cannot be read, or a copy of a song's folder, is left out and named in the log. Damaged lists of workspaces, playlists or prompts are kept under another name and begin anew. No file is deleted, and songs whose workspace was lost are in the first one.
 - **Writing goes on when the system ended the language model.** The request after that failed before; now the model is loaded again. A picture engine no longer keeps the graphics card when the service was ended by force on Linux or a Mac.
+- **Cover a MIDI or MusicXML file.** Choose one under **Reference song**, or drop it there: no recording and no SheetSage2 are needed. Tempo, metre, key and lyrics come from the file, and chords are found in its accompaniment. The card shows and plays the notes, and you choose the track that is sung. In a terminal: `--cover song.mid` ([#197](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/197)).
+- **Scores you write yourself are brought into the form the models know:** a sung voice and an instrument, named sections, a chord in every bar. MIDI and MusicXML files, and ABC in any other form, are rewritten in it before the song is made. Repeats are played out, and a tune without chords gets some. Scores the models wrote stay as they are.
 
 ## 0.5.0
 

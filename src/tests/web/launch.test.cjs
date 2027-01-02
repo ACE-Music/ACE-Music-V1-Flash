@@ -411,6 +411,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
   const slot = source.slice(source.indexOf('/** Quarter notes per minute'), source.indexOf('// Uploads have no generated plan')) +
     source.slice(source.indexOf('function showSpeed()'), source.indexOf('// Choose a file instead of dragging'));
   page.$('yue2-plan').dataset = {};
+  page.$('reference-upload').dataset = {};
   const plan = { value: 'off' };
   page.$('form').elements = { yue2_cot: plan, lyrics: { value: 'Keep my lyrics' } };
   let lookups = 0;
@@ -418,6 +419,7 @@ test('covers use the recording on 1.5 and the score on YuE2', async () => {
     reference: null, lastInfo: { model: 'ace-step-1.5' },
     t: key => key, showGenerate() {}, showOutput() {}, showSources() {}, wholeSongModel: () => true,
     sourceClips: {}, songWords: null, api: async () => ({ json: async () => ({ options: { lyrics: 'Its own words' } }) }),
+    CoverScore: class { show() {} },
     store() {}, localStorage: { removeItem() {} },
     async songScore() {
       lookups++;

@@ -152,6 +152,46 @@ class NativeService(unittest.TestCase):
         self.call(route, {"kind": "style"})
         self.assertNotIn("chosen", self.call(route)["style"])
 
+    def test_a_file_with_notes_is_covered_without_a_recording(self):
+        def score(query="", body=b"MThd"):
+            request = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/score{query}", data=body)
+            with urllib.request.urlopen(request, timeout=3) as response:
+                return json.load(response)
+
+        read = score()
+        self.assertEqual((read["abc"], read["seconds"], read["lyrics"], read["part"]), ("X:1", 12.5, "Words", 1))
+        self.assertFalse(Path(read["title"]).exists())
+        self.assertEqual(score("?part=0")["abc"], "X:0")
+        for query, body in (("", b"ID3"), ("?part=one", b"MThd"), ("", b"MThd" + bytes(16_000_000))):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                score(query, body)
+            self.assertEqual(refused.exception.code, 400)
+
+        def run(*arguments):
+            command = [str(BINARY), "run", "Folk", "-o", str(self.root / "song.wav"), "--json", *arguments]
+            env = {**self.env, "ACEMUSIC_HOST": f"127.0.0.1:{self.port}"}
+            reply = subprocess.run(
+                command, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=30
+            )
+            if "Sung: track" not in reply.stderr:
+                return reply.stderr
+            # The stand-in makes no sound to save; what was asked of it is what counts here.
+            made = self.call("/api/sessions")["sessions"][0]["id"]
+            options = self.call(f"/api/sessions/{made}")["options"]
+            return tuple(options[key] for key in ("score", "duration", "lyrics"))
+
+        file = self.root / "Song.MID"
+        file.write_bytes(b"MThd")
+        self.assertEqual(run("--cover", str(file)), ("X:1", 12.5, "Words"))
+        own = run("--score", str(file), "--score-track", "1", "--duration", "5", "--lyrics", "Mine")
+        self.assertEqual(own, ("X:0", 5, "Mine"))
+        self.assertIn("No file at", run("--score", "missing.mid"))
+        self.assertIn("needs a MIDI or MusicXML file", run("--score-track", "1"))
+        self.stop()
+        self.env["FAKE_MODEL"] = "ace-step-1.5"
+        self.start()
+        self.assertIn("covers recordings", run("--cover", str(file)))
+
     def test_an_uploaded_song_is_encoded_before_it_is_retaken(self):
         self.stop()
         # Three passes: an upload has no recorded depth, so any loaded model continues it.

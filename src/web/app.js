@@ -4,6 +4,7 @@ import {AudioPlayer, playbackContext, startsPlayback} from "/player.js";
 import {TakeAudition} from "/compare.js";
 import {RegionPicker, snap, lineAfterEdit, sungLines} from "/editor.js";
 import {Passage} from "/passage.js";
+import {CoverScore,isNotes,readNotes} from "/cover-score.js";
 import {Score, inspectABC} from "/score.js";
 import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
@@ -3566,6 +3567,9 @@ function showReference() {
   showSpeed();
   // A score can be pasted for the models that cover a score; 1.5 covers the audio itself.
   $("reference-paste").hidden=!scoreCovers();
+  $("reference-upload").dataset.i18n=scoreCovers()?"reference.upload_notes":"reference.upload";
+  $("reference-upload").textContent=t($("reference-upload").dataset.i18n);
+  coverScore.show(reference);
   // A score-based reference stays with the page: a reload keeps it without transcribing or
   // pasting it again.
   if(reference?.abc&&!reference.direct) {
@@ -3577,6 +3581,23 @@ function showReference() {
   if(reference&&!wholeSongModel()) sourceClips.voice=null;
   showSources();
   showGenerate();
+}
+const coverScore=new CoverScore($("reference-score"),$("reference-track-row"),{
+  hearing:()=>player.pause(),
+  failed:(failure)=>sourceNote(failure.message),
+  choose:(part)=>coverNotes(reference.notes.file,part),
+});
+// The score in a MIDI or MusicXML file, and the words in it when the form has none.
+async function coverNotes(file,part) {
+  sourceNote("");
+  const before=reference;
+  try {
+    const score=await readNotes(file,part);
+    if(reference!==before) return;
+    reference=score;
+    songWords?.covered(score.lyrics);
+  } catch(failure) { sourceNote(failure.message); }
+  showReference();
 }
 // Whether this model makes a cover from a score rather than from audio.
 function scoreCovers(info=lastInfo) { return Boolean(modelOf(info).cover(info).score); }
@@ -3676,6 +3697,8 @@ $("song-picker-close").onclick=()=>$("song-picker").close();
 $("song-picker").onclick=(event)=>{ if(event.target===$("song-picker")) $("song-picker").close(); };
 // Choose a file instead of dragging one in: iOS Safari and other touch browsers have no drag & drop.
 function chooseFile(kind) {
+  const {accept}=$("upload-file");
+  $("source-file").accept=kind==="cover"&&scoreCovers()?`${accept},.mid,.midi,.kar,.musicxml,.mxl,.xml`:accept;
   $("source-file").dataset.kind=kind;
   $("source-file").click();
 }
@@ -3694,6 +3717,7 @@ async function uploadAudio(file) {
 let uploadingSource=false;
 async function uploadSource(kind,file) {
   if(uploadingSource) return;
+  if(isNotes(file)&&scoreCovers()) return coverNotes(file);
   uploadingSource=true;
   sourceNote(t("library.uploading",{name:file.name}));
   try {
@@ -3724,7 +3748,7 @@ $("sources").addEventListener("drop",async(e)=>{
   leaveSources();
   if(!to) return;
   // A library drag can also carry its cover image. Claim only the files taken here: audio is
-  // uploaded, a score (.abc) is covered as written. Anything else, such as generation inputs, is
+  // uploaded, a score (.abc, MIDI, MusicXML) is covered as written. Anything else, such as generation inputs, is
   // left to the page's importer.
   if(data) {
     e.preventDefault();
@@ -3739,8 +3763,9 @@ $("sources").addEventListener("drop",async(e)=>{
     uploadSource(to.kind,file);
     return;
   }
-  if(!/\.abc$/i.test(file.name)||!scoreCovers()) return;
+  if(!(isNotes(file)||/\.abc$/i.test(file.name))||!scoreCovers()) return;
   e.preventDefault();
+  if(isNotes(file)) return coverNotes(file);
   try {
     if(file.size>2_000_000) throw new Error(t("score.too_large"));
     useScore(await file.text(),file.name.replace(/\.abc$/i,""));

@@ -238,7 +238,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `seed` | 정수 | 샘플링에 사용할 난수 시드입니다. 생략하거나 음수를 지정하면 서비스가 시드를 무작위로 선택하여 `options.seed`로 반환합니다. |
 | `abc` | 불리언 | `true`: 음악을 생성하기 전에 악보를 작성합니다. |
 | `music` | 불리언 | `false`: 악보만 작성하고 오디오는 생성하지 않습니다. |
-| `score` | 텍스트 | 모델이 악보를 직접 작성하는 대신 따라야 할 ABC 악보입니다. 악보의 템포, 조성, 박자를 계획에 반영합니다. |
+| `score` | 텍스트 | 모델이 악보를 직접 작성하는 대신 따라야 할 ABC 악보입니다. 악보의 템포, 조성, 박자를 계획에 반영합니다. `Vocal`과 `Ins` 성부가 없는 악보는 먼저 [바꿔 쓰며](COVER.md), 곡에는 바꿔 쓴 악보가 남습니다. |
 | `reference_id` | 텍스트 | ACE-Step 1.5 전용입니다. 오디오가 있는 완성된 라이브러리 곡의 전체 ID를 지정하면 녹음에서 바로 커버를 만듭니다. `score`와 `abc`는 생략합니다. |
 | `score_octaves` | -2~2 | `score`의 보컬 성부를 옥타브 단위로 옮긴 뒤 그 악보를 따릅니다. 다른 목소리로 커버할 때 씁니다. `1`이면 남성 곡을 여성이, `-1`이면 그 반대로 부릅니다. 곡에는 옮긴 악보가 저장됩니다. |
 | `score_semitones` | -12~12 | `score` 전체를 반음 단위로 조옮김한 뒤 그 악보를 따릅니다. 조표, 모든 음표, 코드 이름이 함께 옮겨집니다. 남성 곡을 여성이 부를 때는 4도나 5도(5 또는 7) 올리는 경우가 많습니다. |
@@ -608,6 +608,14 @@ curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "ratin
 
 ```sh
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
+```
+
+### `POST /api/score`
+
+MIDI 또는 MusicXML 파일의 악보를 반환하며, 녹음 없이 커버할 수 있습니다. 본문은 파일 자체이며 최대 크기는 16 MB입니다. `part`는 노래할 트랙의 번호로 0부터 시작하고, 생략하면 가장 그럴듯한 트랙을 고릅니다. 응답에는 `title`, `abc`, `seconds`, `lyrics`, `parts`(각 트랙의 `name`과 음표 수 `notes`), `part`가 있습니다. `abc`를 `score`로, `seconds`를 `duration`으로 하여 다른 필드와 함께 `/api/sessions`로 보냅니다.
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 ```
 
 <a id="get-apilibrary-and-post-apilibrary"></a>

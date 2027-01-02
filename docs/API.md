@@ -230,7 +230,7 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `seed` | integer | Sampling seed. Missing or negative: the service draws one and reports it in `options.seed`. |
 | `abc` | boolean | `true`: write a score before the music |
 | `music` | boolean | `false`: write the score only, no audio |
-| `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
+| `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. One without the voices `Vocal` and `Ins` is [rewritten](COVER.md) first; the song keeps what was followed. |
 | `reference_id` | text | ACE-Step 1.5 only. The full ID of a finished library song with audio, to cover it directly from the recording. Leave out `score` and `abc`. |
 | `score_octaves` | -2 to 2 | Move the vocal line of `score` by whole octaves before following it, for a cover sung by another voice: `1` lets a woman sing a man's song, `-1` the reverse. The moved score is what the song keeps. |
 | `score_semitones` | -12 to 12 | Move the whole of `score` to another key by semitones before following it: the key, every note and the chord names. A man's song is often sung by a woman a fourth or fifth higher (5 or 7). |
@@ -593,6 +593,14 @@ Adds an audio file to the library. The body is the file itself, up to 300 MB. `X
 
 ```sh
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
+```
+
+### `POST /api/score`
+
+The score of a MIDI or MusicXML file, to cover it without a recording. The body is the file itself, up to 16 MB. `part` chooses the track that is sung, from 0; without it the most likely one is taken. The answer has `title`, `abc`, `seconds`, `lyrics`, `parts` (`name` and number of `notes` of each track) and `part`. Send `abc` as `score` and `seconds` as `duration` with the other fields of `/api/sessions`.
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 ```
 
 ### `GET /api/library` and `POST /api/library`

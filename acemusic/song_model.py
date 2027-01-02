@@ -122,6 +122,7 @@ OPERATIONS = {
 
 def cover_score(values):
     """The score a cover follows, moved for another voice, for a model that only follows it."""
+    from .cover.notes import as_heard
     from .cover.transpose import for_voice
     from .lm.stages import completed_abc_prefix
 
@@ -134,7 +135,7 @@ def cover_score(values):
         or values.get("score_instrumental") in (True, "true")
     ):
         raise ValueError("A score at another tempo, without its chords or without a singer requires Flash")
-    return for_voice(score.strip(), values)
+    return for_voice(as_heard(score.strip()), values)
 
 
 def audio_options(values, minimum, maximum, *, streaming=False):
