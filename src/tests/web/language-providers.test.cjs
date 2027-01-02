@@ -708,7 +708,7 @@ test('Settings are filled again when they are opened again', async () => {
   for (const tab of root.querySelectorAll('[data-settings]')) tab.scrollIntoView = () => {};
   dialog.querySelector = () => ({});
   const part = (name) => ({ refresh: async () => { filled.push(name); }, know: async () => { filled.push('keys'); }, want(model) { this.wanted = model; } });
-  const context = vm.createContext({ $, Boolean, document: { querySelector: () => ({}), querySelectorAll: (at) => root.querySelectorAll(at) }, stepThrough() {}, optionTabs: [], pets: null,
+  const context = vm.createContext({ $, Boolean, document: { querySelector: () => ({}), querySelectorAll: (at) => root.querySelectorAll(at) }, stepThrough() {}, pets: null,
     providers: part('videos'), languageProviders: part('language models'), localAi: part('assistant'), assistants: part('others'),
     showDownloadSource() {}, refreshRuntime() {}, showAudioEngines: async () => {}, launchPlan: null, showPictureVersions: async () => {}, showLogs() {}, error() {} });
   vm.runInContext(slice('function openProviders(', '$("settings-dialog").addEventListener("close"') + slice('const settingsTabs=', 'stepThrough(settingsTabs') + slice('$("settings-open").onclick=', '// The desktop client opens')

@@ -2055,10 +2055,8 @@ function formReady(simple=songWords?.simple) {
   if(simple) return form.elements.batch.reportValidity();
   // A field that is put away has to be in view to say what is wrong with it.
   const wrong=[...form.elements].find((field)=>field.willValidate&&!field.validity.valid);
-  if(wrong&&$("options").contains(wrong)) {
-    showOptionPane(wrong.closest(".settings-pane").id.slice("options-".length));
-    if(!$("options").open) $("options").showModal();
-  }
+  for(let fold=wrong?.closest("details"); fold; fold=fold.parentElement.closest("details")) fold.open=true;
+  if(wrong&&$("options-window").contains(wrong)&&!$("options-window").open) $("options-window").showModal();
   return form.reportValidity();
 }
 // Use the same inputs for preview, generation and draft export.
@@ -2103,7 +2101,7 @@ $("plan-clear").onclick=()=>{
 // Another plan than the last one, from the description as it is now.
 $("plan-again").onclick=()=>$("plan-preview").click();
 $("plan-preview").onclick=()=>{
-  $("options").close();
+  $("options-window").close();
   if(planOpen) $("plan-clear").click();
   if(!reference&&!wholeSongModel()) startSong({abc:false,music:false,batch:1,streaming:false},true);
 };
@@ -2721,9 +2719,9 @@ function audioTaskFields(info) {
     }
     if(spec.type!=="bool") input.value=value??"";
     input.dataset.first=spec.type==="bool"?(spec.default?"1":""):spec.default??"";
-    if(!inForm) row.className+=" set-row";
+    if(spec.type==="string"&&!inForm) row.className="line";
     row.append(title,input);
-    (inForm?box:$("options-"+group).querySelector(".set-group")).append(row);
+    (inForm?box:$("options-"+group).querySelector(".option-rows")).append(row);
   }
   box.hidden=!box.childElementCount;
 }
@@ -2932,16 +2930,14 @@ function showOutput() {
 }
 $("form").querySelectorAll("input[name=output],input[name=think]").forEach((input)=>{ input.onchange=showOutput; });
 
-// The generation settings, in a window like the settings of the program: groups on the left, a row for
-// each choice. With few choices the groups stand below each other. A plan that was asked for is a card
-// in the form, and the values that are part of it stand there.
-const optionTabs=[...$("options").querySelectorAll("[data-options]")];
+// The generation settings, in groups. A plan that was asked for is a card above them, and the values that
+// are part of it stand there.
+const optionBody=$("options-body"), optionGroups=[...optionBody.querySelectorAll("section")];
 const planRows=["duration","bpm","keyscale","timesignature","language"].map((name)=>{
-  const row=$("options").querySelector(`[data-has=${name}]`), home=document.createComment(name);
+  const row=optionBody.querySelector(`[data-has=${name}]`), home=document.createComment(name);
   row.before(home);
   return {row,home};
 });
-const FEW_OPTIONS=8;
 function showOptions() {
   planOpen||=Boolean($("plan-caption").value);
   const inForm=planOpen&&Boolean(options.plan);
@@ -2951,15 +2947,10 @@ function showOptions() {
     else if(home.nextSibling!==row) home.after(row);
   }
   $("output-choice").hidden=!options.output||Boolean(reference);
-  $("plan-row").hidden=!options.plan||Boolean(reference);
-  $("plan-note").textContent=t(inForm?"plan.placed":"plan.hint");
-  $("plan-preview").textContent=t(inForm?"plan.again":"plan.preview");
+  $("plan-row").hidden=!options.plan||inForm||Boolean(reference);
   const rows=optionRows();
-  $("options-open").hidden=!rows.length;
-  $("options").dataset.few=rows.length>FEW_OPTIONS?"":"few";
-  for(const tab of optionTabs) tab.hidden=!rows.some((row)=>row.closest(".settings-pane").id==="options-"+tab.dataset.options);
-  const open=optionTabs.find((tab)=>!tab.hidden&&tab.getAttribute("aria-selected")==="true")||optionTabs.find((tab)=>!tab.hidden);
-  if(open) showOptionPane(open.dataset.options);
+  $("options").hidden=!rows.length;
+  for(const group of optionGroups) group.hidden=!rows.some((row)=>row.closest("section")===group);
   const set=changedOptions(rows);
   $("options-set").textContent=set.join(" · ")||t("compose.auto");
   $("options-set").classList.toggle("changed",Boolean(set.length));
@@ -2967,16 +2958,7 @@ function showOptions() {
 }
 /** The choices the model has, except those that stand in the form now. */
 function optionRows() {
-  return [...$("options").querySelectorAll("[data-has],label:has([data-option])")].filter((row)=>!row.hidden);
-}
-function showOptionPane(name) {
-  const few=$("options").dataset.few==="few";
-  for(const tab of optionTabs) {
-    const on=tab.dataset.options===name;
-    tab.setAttribute("aria-selected",String(on));
-    tab.tabIndex=on?0:-1;
-    $("options-"+tab.dataset.options).hidden=few?tab.hidden:!on;
-  }
+  return [...optionBody.querySelectorAll("[data-has],label:has([data-option])")].filter((row)=>!row.hidden);
 }
 const optionFields=(row)=>[...row.querySelectorAll("input,select")];
 /** What a field holds before anybody changes it. */
@@ -3003,7 +2985,7 @@ function changedOptions(rows) {
     if(field.type==="radio") set.add(field.nextElementSibling.textContent);
     else if(field.type==="checkbox") set.add(field.checked?name:t("options.off",{name}));
     else if(OPTION_WORDS[has]) set.add(OPTION_WORDS[has](field.value.trim()));
-    else set.add(row.closest(".settings-pane").querySelector("h3").textContent);
+    else set.add(row.closest("section").querySelector("h3").textContent);
   }
   return [...set];
 }
@@ -3016,11 +2998,31 @@ $("options-reset").onclick=()=>{
   }
   showOutput();
 };
-$("options-open").onclick=()=>$("options").showModal();
-$("options-close").onclick=()=>$("options").close();
-$("options").onclick=(event)=>{ if(event.target===event.currentTarget) event.currentTarget.close(); };
+// They unfold in the form, or stand in a window for who likes that better: the same rows, moved there with
+// what was entered. Both the place and whether they are unfolded stay as they were left.
+let optionsApart=stored("options-window")==="1";
+function placeOptions() {
+  $(optionsApart?"options-window":"options").append(optionBody);
+  $("options").classList.toggle("apart",optionsApart);
+  $("options-place").setAttribute("aria-pressed",String(optionsApart));
+  labelGlyph($("options-place"),optionsApart?"options.inline":"options.window");
+}
+placeOptions();
+$("options").open=!optionsApart&&stored("options-open")==="1";
+$("options").ontoggle=()=>store("options-open",$("options").open?"1":"");
+$("options-place").onclick=()=>{
+  optionsApart=!optionsApart;
+  store("options-window",optionsApart?"1":"");
+  placeOptions();
+  $("options").open=!optionsApart;
+  if(optionsApart) $("options-window").showModal();
+  else { $("options-window").close(); $("options-open").focus(); }
+};
+$("options-open").onclick=(event)=>{ if(optionsApart) { event.preventDefault(); $("options-window").showModal(); } };
+$("options-close").onclick=()=>$("options-window").close();
+$("options-window").onclick=(event)=>{ if(event.target===event.currentTarget) event.currentTarget.close(); };
 // Enter ends the entry here; a song is begun with Generate.
-$("options").onkeydown=(event)=>{ if(event.key==="Enter"&&event.target.matches("input")) { event.preventDefault(); event.currentTarget.close(); } };
+optionBody.onkeydown=(event)=>{ if(event.key==="Enter"&&event.target.matches("input")) { event.preventDefault(); event.target.blur(); } };
 for(const kind of ["input","change"]) $("form").addEventListener(kind,()=>showOptions());
 
 // The song column can take the whole window and go back.
@@ -3824,7 +3826,6 @@ function showSettingsPane(name) {
   if(name==="providers") providers.refresh();
 }
 stepThrough(settingsTabs,(tab)=>showSettingsPane(tab.dataset.settings));
-stepThrough(optionTabs,(tab)=>showOptionPane(tab.dataset.options));
 // The groups of a window: a click, or the arrow keys.
 function stepThrough(tabs,show) {
   for(const tab of tabs) {

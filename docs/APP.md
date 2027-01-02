@@ -108,9 +108,9 @@ The song appears in the library and becomes the current song. The model first wr
 | **Generation settings** | Everything else the model can be told. The line names what you have changed. |
 | **−** 1 **+** | How many songs to make from this description, each with another seed |
 
-**Generation settings** opens a window with what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
+**Generation settings** unfolds with a click and stays as you left it. The button beside **Reset to defaults** shows the same settings in a window instead. The list holds what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
 
-<p align="center"><img src="images/app-options.jpg" width="760" alt="The generation settings, with what to generate, the target length and playing while generating"></p>
+<p align="center"><img src="images/app-options.jpg" width="560" alt="The generation settings unfolded under the lyrics: output, plan, sound and advanced values"></p>
 
 | Group | Setting | Meaning |
 | --- | --- | --- |

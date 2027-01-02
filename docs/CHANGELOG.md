@@ -8,6 +8,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- **The generation settings unfold in the form again.** A click on the line opens them under the lyrics, closer together than before, in place of the window of 0.5.0. They stay open or closed as you left them, and a button beside them shows them in a window instead.
 - **Finding and downloading LoRAs works with Flash.** In 0.5.0 the search said that the model takes no LoRA adapters, and LoRAs that were downloaded were not listed ([#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)).
 - **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later.
 - **Lyrics are synced to the end of the song.** In 0.5.0 a step before the recognition took most singing for silence, so that often only the first lines had a time. Songs that were synced before need **Sync again**, which **Times** shows. See [Lyrics in time with the song](APP.md#lyrics-in-time-with-the-song).
