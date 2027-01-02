@@ -93,6 +93,14 @@ class NanoVLLMRunner:
         self._head = self.model.embed.weight
         self.disabled = self._eager_by_request(eager)
         self.decode_backend = decode_mode()
+        if self.decode_backend == "triton" and os.getenv("ACEMUSIC_NANOVLLM_SPLIT_KV") == "1":
+            from .split_kv import prepare
+
+            self.kv.split_kv = prepare(self.kv, attention.heads)
+            if self.kv.split_kv is not None:
+                log.info("nanovllm: split-KV enabled on gfx1151")
+            else:
+                log.info("nanovllm: split-KV unavailable, keeping the original Triton decode")
         self.weight_precision = {torch.bfloat16: "BF16", torch.float16: "F16"}[self.dtype]
         if self.quantized:
             self.weight_precision = f"INT{self.bits} ({self.quantized} layers)"
