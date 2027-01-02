@@ -595,8 +595,9 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 | `source` | 加上 `source=1` 可为每首歌返回 `source`。上传音频返回 `{"upload": true}`，不包含文件名。生成歌曲返回 `model` 和已保存的 `step_lm`、`step_dit`、`step_vae`。 |
 | `q` | 搜索文本 |
 | `offset` | 跳过的歌曲数量；当 `more` 为 `true` 时，将其增加 20 以获取下一页 |
-| `sort` | `newest`（默认）、`oldest`、`liked` |
+| `sort` | `newest`（默认）、`oldest`、`liked`，或 `playlist`：按所给歌单自己的顺序 |
 | `workspace`, `playlist` | 按 ID 筛选，仅返回指定工作区或歌单中的歌曲 |
+| `songs` | 只返回这些歌曲：用逗号分隔的 ID |
 
 ### `POST /api/sessions/{id}/song`
 
@@ -630,8 +631,12 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 
 ```json
 {"workspaces": [{"id": "default", "name": ""}],
- "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []}]}
+ "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []},
+               {"id": "9c02f1be5a47", "name": "Night Drive", "songs": ["71e7e6b03f0445e683e8959004475084"],
+                "album": true, "artist": "Junction 9", "print": "stripes", "cover": "4b1d0c7e29a8.jpg"}]}
 ```
+
+带 `album` 的歌单是专辑。它还可以有 `artist`（艺人）、`print`（没有图片时使用的图案封面）、`cover`（自己的封面图片，见下文）和 `side_b`（B 面从哪首歌开始）。
 
 `POST` 接受一个 `action`，并返回修改后的同一对象。
 
@@ -641,7 +646,17 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id`（歌单）、`song` |
+| `order_playlist` | `id`、`songs`：按新顺序排列的全部歌曲 ID。不在歌单里的歌不会被加入，漏掉的歌排到最后。 |
+| `edit_playlist` | `id`，以及 `album`（`true`）、`artist`、`print`、`side_b` 中的任意几项；`null` 表示去掉，`cover` 也可以这样去掉 |
 | `delete_song` | `id` — 永久删除歌曲、曲库中的相关文件及所有歌单中的对应条目。请等生成完成或暂停后再删除。 |
+
+### `GET /api/library/cover?id=ID` 和 `POST /api/library/cover?id=ID`
+
+专辑自己的封面图片。`POST` 的请求体是 PNG、JPEG 或 WebP 文件，返回整个曲库；`{"action": "edit_playlist", "id": ID, "cover": null}` 会去掉它。
+
+```sh
+curl -s -X POST "$ACE/api/library/cover?id=9c02f1be5a47" -H 'Content-Type: image/jpeg' --data-binary @cover.jpg
+```
 
 <a id="prompts"></a>
 

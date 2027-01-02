@@ -65,7 +65,7 @@ def main(name, quality):
     for lamp in LAMPS:
         save(f"{name}-{lamp}", written(light, lamp), quality, half=lamp not in SHARP)
     save(f"{name}-edge", covered, 90)
-    for part in ("keys", "bay", "cone"):
+    for part in ("keys", "cone"):
         light, _ = next(frames(f"{part}.bin"))
         save(f"{name}-{part}", np.concatenate([written(light, lamp) for lamp in LAMPS]), quality)
     if not known.exists():  # the hubs of the first arrangement serve the others too

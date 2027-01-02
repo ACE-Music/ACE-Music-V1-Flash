@@ -36,7 +36,7 @@ test('the music page speaks only while the small window is there, and only of wh
 
 /** mini.js running against its own markup, in a window of the given width. */
 async function small(width, storage = {}) {
-  const known = await pets;
+  const known = await pets, { beatAt } = await source;
   const document = parse(read('mini.html')), heard = {}, asked = [], told = [], styles = {};
   const all = document.querySelectorAll('*');
   for (const node of all) {
@@ -57,7 +57,7 @@ async function small(width, storage = {}) {
     location: { assign: (address) => asked.push(address) }, localStorage: { getItem: (key) => storage[key] ?? null, setItem(key, value) { storage[key] = value; } }, matchMedia: () => ({ matches: false }),
     BroadcastChannel: class { constructor() { ctx.channel = this; } postMessage(message) { told.push({ ...message }); } },
     addEventListener: (name, run) => { heard[name] = run; }, setInterval: (run) => { tick = run; }, Date: Clock, innerWidth: width, innerHeight: { 300: 520, 364: 136 }[width] || 196,
-    ...known, readTimes: () => known.readTimes(ctx.localStorage), saveTimes: (times) => known.saveTimes(times, ctx.localStorage),
+    ...known, beatAt, readTimes: () => known.readTimes(ctx.localStorage), saveTimes: (times) => known.saveTimes(times, ctx.localStorage),
     setTimeout: (run, ms) => { soon.push([clock + ms, run]); return soon.length - 1; }, clearTimeout: (n) => { if (soon[n]) soon[n][0] = Infinity; },
     t: (key, values = {}) => [key, ...Object.values(values)].join(' '), applyStatic() {}, clock: (seconds) => String(Math.floor(seconds)), CHANNEL: 'acemusic-mini', console,
   });

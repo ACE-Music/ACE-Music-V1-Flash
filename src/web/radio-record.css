@@ -1,0 +1,19 @@
+/* Radio as a record player (radio-record.js). What one reads is printed on the set: dark ink on light keys, names behind glass. */
+#radio[data-place=record] #radio-keys button { color:#0d0a08; gap:calc(.9*var(--mm)) }
+#radio[data-place=record] #radio-keys button > * { transform:translateY(calc((var(--down)*.7)*var(--mm))) }
+#radio[data-place=record] #radio-keys svg { width:max(13px,calc(7*var(--mm))); height:max(13px,calc(7*var(--mm))) }
+#radio[data-place=record] #radio-keys span { font-size:max(10.5px,calc(5.9*var(--mm))); line-height:1.1 }
+#radio[data-place=record] #radio-keys :is([aria-pressed=true],[aria-expanded=true]) > * { filter:none }
+#radio[data-place=record] #radio-keys #radio-auto svg { color:#a3160a; filter:none } #radio[data-place=record] #radio-keys #radio-auto[aria-pressed=true] svg { color:#d81c08 }
+#radio[data-place=record] #radio-keys button:disabled:not([aria-pressed=true]) > * { opacity:.42 }
+#radio[data-place=record] #radio-scale button { height:var(--line,24px); line-height:var(--line,24px); font-size:clamp(10px,calc(var(--line,13px)*.9),15px) }
+#radio[data-place=record] #radio-scale button::before { top:calc(50% - 2px); width:4px; height:4px }
+/* The songs of the side in two columns on the sleeve, which lies a little askew. */
+#radio[data-place=record]:not([data-tall=true]) #radio-list { display:grid; grid-auto-flow:column; grid-template:repeat(4,1fr) / 1fr 1fr; rotate:.8deg }
+#radio[data-place=record] #radio-list li { height:auto; min-height:0; min-width:0 }
+#radio[data-place=record][data-tall=true] #radio-list { display:grid; grid-auto-rows:20%; color:transparent; text-shadow:none } #radio[data-place=record][data-tall=true] #radio-list li { line-height:1 }
+#radio[data-place=record] #radio-list button:not(:disabled):hover { background:rgb(60 40 20 / .1) }
+#radio[data-place=record] #radio-stack { overflow:visible }
+#radio:where([data-place=record]:not([data-still=true])) .radio-stud { background:rgb(20 14 11 / .46); opacity:.9 } #radio:where([data-place=record]:not([data-still=true])) .radio-stud:hover { background:rgb(20 14 11 / .66) } #radio:where([data-place=record]:not([data-still=true])) .radio-stud[aria-pressed=false] { opacity:.62 }
+/* Without the table there is no room above the set: what stands at the top right goes to its right edge. */
+#radio[data-place=record][data-alone=true] :is(#radio-full,#radio-style,#radio-lyrics,#radio-tone) { right:4px } #radio[data-place=record][data-alone=true] #radio-full { top:8px } #radio[data-place=record][data-alone=true] #radio-style { top:56px } #radio[data-place=record][data-alone=true] #radio-lyrics { top:104px } #radio[data-place=record][data-alone=true] #radio-tone { top:152px } #radio[data-place=record][data-alone=true] #radio-places { top:8px; right:56px; max-height:calc(100dvh - 16px) }

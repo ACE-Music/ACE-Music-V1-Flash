@@ -576,8 +576,9 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 | `source` | Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
 | `q` | Search text |
 | `offset` | Number of songs to skip; add 20 while `more` is `true` |
-| `sort` | `newest` (default), `oldest`, `liked` |
+| `sort` | `newest` (default), `oldest`, `liked`, or `playlist`: the order of the playlist that is given |
 | `workspace`, `playlist` | Only songs of that workspace or playlist, by ID |
+| `songs` | Only these songs: their IDs with commas between them |
 
 ### `POST /api/sessions/{id}/song`
 
@@ -609,8 +610,12 @@ Workspaces separate projects; playlists collect songs.
 
 ```json
 {"workspaces": [{"id": "default", "name": ""}],
- "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []}]}
+ "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []},
+               {"id": "9c02f1be5a47", "name": "Night Drive", "songs": ["71e7e6b03f0445e683e8959004475084"],
+                "album": true, "artist": "Junction 9", "print": "stripes", "cover": "4b1d0c7e29a8.jpg"}]}
 ```
+
+A playlist with `album` is an album. It may have an `artist`, a `print` (the drawn cover it has without a picture), a `cover` (a picture of its own, see below) and `side_b`, the song that begins its second side.
 
 `POST` takes an `action` and replies with the same object after the change.
 
@@ -620,7 +625,17 @@ Workspaces separate projects; playlists collect songs.
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id` (the playlist), `song` |
+| `order_playlist` | `id`, `songs`: all its IDs in the new order. A song that is not in the playlist is not added, and one that is left out goes to the end. |
+| `edit_playlist` | `id` and any of `album` (`true`), `artist`, `print`, `side_b`; `null` removes one, also `cover` |
 | `delete_song` | `id` — Permanently deletes the song, its library files and all playlist entries. Wait until generation has finished or paused. |
+
+### `GET /api/library/cover?id=ID` and `POST /api/library/cover?id=ID`
+
+The picture an album has of its own. `POST` takes a PNG, JPEG or WebP file as its body and replies with the library; `{"action": "edit_playlist", "id": ID, "cover": null}` takes it away again.
+
+```sh
+curl -s -X POST "$ACE/api/library/cover?id=9c02f1be5a47" -H 'Content-Type: image/jpeg' --data-binary @cover.jpg
+```
 
 ## Prompts
 

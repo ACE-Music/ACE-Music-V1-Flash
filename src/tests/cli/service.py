@@ -1101,6 +1101,33 @@ exec "$here/server.py" "$@"
         self.assertEqual(self.call("/api/library"), library)
         self.assertEqual([s["id"] for s in self.call("/api/sessions")["sessions"]], [other])
 
+    def test_an_album_keeps_its_order_and_a_cover_of_its_own(self):
+        songs = self.call("/api/sessions", dict(caption="Take", batch=3, duration=0.1))["batch"]
+        self.wait(lambda: all(self.call(f"/api/sessions/{key}")["status"] == "complete" for key in songs))
+        album = self.call("/api/library", dict(action="create_playlist", name="Night"))["playlists"][-1]["id"]
+        for key in songs:
+            self.call("/api/library", dict(action="add_song", id=album, song=key))
+        wanted = [songs[2], songs[0], songs[1]]
+        self.call("/api/library", dict(action="order_playlist", id=album, songs=wanted))
+        rows = self.call(f"/api/sessions?playlist={album}&sort=playlist")["sessions"]
+        self.assertEqual([row["id"] for row in rows], wanted)
+        rows = self.call(f"/api/sessions?songs={songs[0]},{songs[2]}")["sessions"]
+        self.assertEqual({row["id"] for row in rows}, {songs[0], songs[2]})
+
+        self.call("/api/library", dict(action="edit_playlist", id=album, album=True, artist="Junction 9"))
+        picture = b"\xff\xd8\xff\xe0 a picture"
+        address = f"http://127.0.0.1:{self.port}/api/library/cover?id={album}"
+        request = urllib.request.Request(address, data=picture, headers={"Content-Type": "image/jpeg"})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            kept = json.load(response)["playlists"][-1]
+        self.assertEqual((kept["album"], kept["artist"], kept["songs"]), (True, "Junction 9", wanted))
+        self.stop()
+        self.start()
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/library/cover?id={album}", timeout=3) as response:
+            self.assertEqual((response.headers["Content-Type"], response.read()), ("image/jpeg", picture))
+        self.call("/api/library", dict(action="edit_playlist", id=album, cover=None))
+        self.assertEqual(list((self.root / "audio/versions/albums").iterdir()), [])
+
     def test_music_video_arrives_in_pieces_and_is_downloaded_with_the_song(self):
         key = self.call("/api/sessions", dict(caption="Film", duration=0.1))["id"]
         self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")

@@ -398,7 +398,7 @@ test('history confirms deletion by ID without opening the orphan or clearing pla
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', albums: { shelf: () => null, show() {} }, listSeconds: 0, rendered: new Map(), libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
     changeLibrary(action, { id }) { deleted.push([action, id]); },
   });
@@ -429,7 +429,7 @@ test('a finished song is deleted from its library row; one being made has no del
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', albums: { shelf: () => null, show() {} }, listSeconds: 0, rendered: new Map(), libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
     changeLibrary(action, { id }) { deleted.push([action, id]); },
   });
@@ -1127,7 +1127,7 @@ function library(answers) {
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', albums: { shelf: () => null, show() {} }, listSeconds: 0, rendered: new Map(), libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
   });
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput') + ';const shown=()=>({more:historyMore,offset:historyOffset});', ctx);
@@ -1202,7 +1202,7 @@ test('the next song is the one after the current one, or none', () => {
 test('the song that was clicked last is the one that opens', async () => {
   const replies = {}, opened = [], gone = [];
   const ctx = page(url => new Promise((resolve, reject) => { replies[url.at(-1)] = { resolve: () => resolve(json({ id: url.at(-1) })), reject }; }));
-  Object.assign(ctx, { secureAudioNotice() {}, openVersion: version => opened.push(version.id), console });
+  Object.assign(ctx, { secureAudioNotice() {}, openVersion: version => opened.push(version.id), console, playlist: '', following: '' });
   ctx.player.initialize = async () => {};
   ctx.player.toggle = async () => opened.push('toggle');
   vm.runInContext(section('let opening=0', '// The song before or after the current one') + section('/** Deleted elsewhere', 'let opening=0'), ctx);
@@ -1244,7 +1244,7 @@ test('a library row shows the song\'s comment under its facts', async () => {
   });
   Object.assign(ctx, {
     document: { createElement: element }, URLSearchParams, language: 'en',
-    workspace: '', playlist: '', sort: 'liked', libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
+    workspace: '', playlist: '', sort: 'liked', albums: { shelf: () => null, show() {} }, listSeconds: 0, rendered: new Map(), libraryKind: '', libraryModel: '', showModelFilter() {}, ICON: {}, THUMB: '',
     clock: () => '0:00', neighbour() {},
   });
   vm.runInContext(section('let historyTimer,', '$("history-query").oninput'), ctx);
@@ -1312,7 +1312,7 @@ test('pictures and films stand in the library beside the songs, without a player
     ] });
   });
   Object.assign(ctx, {
-    document: { createElement: element }, URLSearchParams, language: 'en', workspace: '', playlist: '', sort: 'liked',
+    document: { createElement: element }, URLSearchParams, language: 'en', workspace: '', playlist: '', sort: 'liked', albums: { shelf: () => null, show() {} }, listSeconds: 0, rendered: new Map(),
     ICON: { play: '' }, THUMB: '', neighbour() {}, libraryKind: 'image', libraryModel: 'flux', showModelFilter: models => shown.push(...models),
   });
   vm.runInContext(section('/** Drawn pictures or clips', 'function showMedia(') + section('let historyTimer,', '$("history-query").oninput'), ctx);

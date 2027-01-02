@@ -10,6 +10,7 @@ import {Spin} from "/spin.js";
 import {SpinView} from "/spin-view.js";
 import {Radio} from "/radio.js";
 import {RadioView} from "/radio-view.js";
+import {Albums, OUT} from "/albums.js";
 import {confirmed, entered} from "/ask.js";
 import {rest, steady} from "/steady.js";
 import {applyStatic, language, languageNames, languages, serverText, setLanguage, t, unloaded} from "/i18n.js";
@@ -28,6 +29,7 @@ import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {clock, size} from "/numbers.js";
 import {ask, refusal, send} from "/request.js";
 import {setupVolume} from "/volume.js";
+import {PageTone} from "/tone-panel.js";
 import {directInputs, planFields, planOnly, readGenerationInputFile, saveGenerationInputs, saveText, versionInputs} from "/input-files.js";
 import {deleteSelected, noteRendered, refreshBulkLabels, rendered, resetRendered, setupSelection, syncSelectionUI} from "/selection.js";
 import {launchCard, launchChoices, launchMode, launchPlan, setupLaunch, showAudioEngines, showLaunch, showServiceLog} from "/launch-settings.js";
@@ -401,6 +403,7 @@ function showAudio(state, position, frontier) {
     });
   }
   stream()?.heard(state,position,frontier);
+  if(state!==heardState) { heardState=state; if(state==="ended" && !stream()) playOn(); }
   timedLyrics.follow(position,player.requested);
   setText($("audio-state"), isReady ? t("player."+state) : active ? t(planOnly(active)?"sampling.plan":"now.waiting") : "");
   setText($("clock"), clock(position));
@@ -492,7 +495,9 @@ const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=
   hear:(at)=>{ playUntil=0; player.seek(at); return player.setPlaying(true); }, pause:()=>player.pause(),
   save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
   setup:DESKTOP?()=>location.assign("/__desktop/setup?task=studio"):null});
-const player = new AudioPlayer($("waveform"), showAudio);
+const tone = new PageTone();
+const player = new AudioPlayer($("waveform"), showAudio, (context) => tone.way(context));
+for (const id of ["bar-tone", "spin-tone", "radio-tone"]) tone.button($(id));
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
   try { compareClip.node?.stop(); } catch { /* already stopped */ }
@@ -504,6 +509,8 @@ function playCompareClip(samples) {
   compareClip.context ??= playbackContext();
   if (!compareClip.gain) {
     compareClip.gain = compareClip.context.createGain();
+    compareClip.tone = tone.way(compareClip.context);
+    compareClip.tone.output.connect(compareClip.gain);
     compareClip.gain.connect(compareClip.context.destination);
   }
   // The song player already multiplies the listener level by the service gain.
@@ -515,7 +522,7 @@ function playCompareClip(samples) {
   const node = compareClip.context.createBufferSource();
   node.buffer = buffer;
   node.loop = compareAudition.loop;
-  node.connect(compareClip.gain);
+  node.connect(compareClip.tone.input);
   node.start();
   compareClip.node = node;
 }
@@ -748,6 +755,7 @@ $("download").addEventListener("click",event=>{
 // The header's own star link counts as the request answered.
 document.querySelector(".top .star").onclick=()=>{ nudgeKind="star"; settleNudge(); };
 let collections={workspaces:[],playlists:[]};
+let albums, listSeconds=0;       // listSeconds: how long the songs of the open list are, once all are known
 // `workspace` is what the library shows. After Spin it shows Spin's songs for a while; `home` is
 // then the workspace chosen before, where songs made on this page still go.
 let home="";
@@ -767,11 +775,13 @@ function showCollections() {
   $("workspace").value=workspace;
   const chosen=home&&collections.workspaces.find((item)=>item.id===home);
   $("spin-shelf").hidden=!chosen;
-  if(chosen) $("spin-shelf-back").textContent=t("library.spin.back",{name:workspaceName(chosen)});
+  if(chosen) {
+    $("spin-shelf").firstChild.textContent=t("library.spin",{name:workspaceName(collections.workspaces.find((item)=>item.id===workspace))});
+    $("spin-shelf-back").textContent=t("library.spin.back",{name:workspaceName(chosen)});
+  }
   $("song-workspace").replaceChildren(...collections.workspaces.map((item)=>choice(item.id,workspaceName(item))));
   if(active?.song) $("song-workspace").value=active.song.workspace;
-  $("playlist-filter").replaceChildren(choice("",t("library.all_songs")),...collections.playlists.map((item)=>choice(item.id,item.name)));
-  $("playlist-filter").value=playlist;
+  albums?.show();
   // Which playlists hold the current song.
   const items=$("song-playlist-items");
   items.replaceChildren();
@@ -824,8 +834,8 @@ document.querySelectorAll("[data-library]").forEach((button)=>button.onclick=asy
 });
 $("workspace").onchange=()=>{ home=""; workspace=$("workspace").value; store("workspace",workspace); showCollections(); loadHistory(); };
 /** Leaving Spin or Radio: the songs they wrote are what one looks for now. */
-async function showSpinSongs() {
-  const id=await spinWorkspace();
+async function showSongsOf(name) {
+  const id=await streamWorkspace(name);
   if(id===workspace || !collections.workspaces.some((item)=>item.id===id)) { loadHistory(); return; }
   home=ownWorkspace();
   workspace=id;
@@ -841,7 +851,15 @@ function leaveSpinSongs() {
   loadHistory();
 }
 $("spin-shelf-back").onclick=leaveSpinSongs;
-$("playlist-filter").onchange=()=>{ playlist=$("playlist-filter").value; loadHistory(); };
+// Playlists and albums lie above the songs, and open in their place.
+albums=new Albums({
+  lists:()=>collections.playlists, opened:()=>playlist, change:changeLibrary, dragged:SONG_TYPE, play:playSong,
+  open:(id)=>{ playlist=id; showCollections(); loadHistory(); },
+  cover:async(id,picture)=>{ collections=await (await send(`/api/library/cover?id=${id}`,picture,{headers:{"Content-Type":picture.type}})).json(); showCollections(); },
+  radio:(list)=>{ radio.view.open(); radio.open(list); },
+  total:()=>listSeconds,
+  problem:error,
+});
 $("sort").value=sort;
 $("sort").onchange=()=>{ sort=$("sort").value; store("sort",sort); loadHistory(); };
 function showView(mode) {
@@ -871,8 +889,10 @@ async function openSong(id, play) {
     openVersion(version);
   } catch(e) { if(turn!==opening) return; if(e.status===404) songGone(id); else error(e.message); }
 }
+let following="", heardState="";       // the playlist the song was started from, which goes on by itself
 async function playSong(id) {
   secureAudioNotice();
+  following=playlist;
   if(active?.id===id) {
     opening++;
     try { await player.toggle(); } catch(e) { error(e.message); }
@@ -880,6 +900,11 @@ async function playSong(id) {
   }
   player.initialize().catch((e)=>console.error(e));      // start the audio output inside the click
   await openSong(id,true);
+}
+/** At the end of a song of a playlist comes the next one. */
+function playOn() {
+  const songs=collections.playlists.find((item)=>item.id===following)?.songs||[], at=songs.indexOf(active?.id);
+  if(at>=0 && at<songs.length-1) openSong(songs[at+1],true);
 }
 // The song before or after the current one, in the order the library shows.
 function neighbour(step) {
@@ -1269,11 +1294,12 @@ async function loadHistory(append=false) {
   const request=++historyRequest, offset=append?historyOffset:0;
   let arrived=false;
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,workspace,playlist,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
+  // A playlist is shown whole and in its own order, whatever workspace its songs are in.
+  const params=new URLSearchParams(playlist?{playlist,sort:"playlist",source:1,limit:200}:{q:$("history-query").value,workspace,sort,source:1,media:1,kind:libraryKind,model:libraryModel});
   // The list that is shown stays as long as it is, and where it is. Another one begins at its top.
   const which=String(params), same=which===historyShown;
   params.set("offset",offset);
-  if(!append && same && historyOffset>20) params.set("limit",historyOffset);
+  if(!append && same && historyOffset>(playlist?200:20)) params.set("limit",historyOffset);
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
@@ -1284,11 +1310,13 @@ async function loadHistory(append=false) {
       // Covers that are drawn already do not blink.
       for(const image of list.querySelectorAll(".cover-play .cover")) covers.set(image.getAttribute("src"),image);
       list.replaceChildren(); resetRendered(); historyDay=undefined;
+      const shelf=albums.shelf({query:$("history-query").value,kind:libraryKind});
+      if(shelf) list.append(shelf);
     }
     for(const item of page.sessions) {
       // Group by day when the order is by time.
       const day=new Date(item.updated*1000).toLocaleDateString(language,{weekday:"long",month:"short",day:"numeric"});
-      if(sort!=="liked" && day!==historyDay) {
+      if(!playlist && sort!=="liked" && day!==historyDay) {
         const heading=document.createElement("li"), toggle=document.createElement("button"), name=document.createElement("span"), count=document.createElement("span");
         heading.className="day";
         heading.dataset.day=historyDay=day;
@@ -1393,6 +1421,13 @@ async function loadHistory(append=false) {
         remove.title=t("song.delete");
         remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
         remove.onclick=()=>askDeleteSong(item.id,item.title,true);
+        if(playlist) {
+          // Here it only leaves the list.
+          remove.innerHTML=OUT;
+          remove.title=t("library.take_off");
+          remove.setAttribute("aria-label",`${remove.title}: ${item.title}`);
+          remove.onclick=()=>changeLibrary("remove_song",{id:playlist,song:item.id}).catch((e)=>error(e.message));
+        }
         rating.append(remove);
       }
       li.append(rating);
@@ -1401,12 +1436,14 @@ async function loadHistory(append=false) {
     historyOffset=offset+page.sessions.length;
     historyMore=page.more;
     arrived=true;
+    listSeconds=page.more?0:[...rendered.values()].reduce((sum,item)=>sum+item.seconds,0);
+    albums.show();
     list.querySelectorAll(".day").forEach(showDay);
     if(!append) list.scrollTop=top;
     syncSelectionUI();
     $("previous").disabled=!neighbour(-1);
     $("next").disabled=!neighbour(1);
-    $("history-status").textContent=list.children.length?"":t($("history-query").value||playlist||libraryKind||libraryModel?"history.none":"history.empty");
+    $("history-status").textContent=list.children.length?"":t(playlist||$("history-query").value||libraryKind||libraryModel?"history.none":"history.empty");
   } catch(e) {
     if(request===historyRequest) {
       $("history-status").textContent=serverText(e.message);
@@ -3150,16 +3187,16 @@ $("language").onchange=async()=>{
 };
 setupSelection({api,error,remove:deleteSong,reload:loadHistory,settled:(song)=>song.orphaned||SETTLED.includes(song.status)});
 // Before the page waits for the service, so that its button answers from the start.
-// Spin: songs that keep coming, in a workspace of their own.
-async function spinWorkspace() {
+// Spin and Radio: songs that keep coming, each in a workspace of its own.
+async function streamWorkspace(name) {
   if(!collections.workspaces.length) await loadLibrary();       // asked for before the page knew them
-  const saved=stored("spin-workspace");
-  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name==="Spin");
+  const key=`${name.toLowerCase()}-workspace`, saved=stored(key);
+  const known=collections.workspaces.find((item)=>item.id===saved) || collections.workspaces.find((item)=>item.name===name);
   if(known) return known.id;
-  try { await changeLibrary("create_workspace",{name:"Spin"}); }
+  try { await changeLibrary("create_workspace",{name}); }
   catch { return ownWorkspace(); }   // a service reached through a tunnel keeps its library routes to itself
   const {id}=collections.workspaces.at(-1);
-  store("spin-workspace",id);
+  store(key,id);
   return id;
 }
 const streamPage={
@@ -3170,13 +3207,13 @@ const streamPage={
   scores:()=>scoreCovers(),
   prepare:()=>{ secureAudioNotice(); player.initialize().catch((e)=>console.error(e)); },
   play:(version)=>{ autoplay=true; openVersion(version); loadHistory(); },
-  left:()=>showSpinSongs().catch((e)=>console.error(e)),
   alone:()=>stream()?.stop(),         // the one that begins is not on yet
   ahead:(state)=>{ if($("next").dataset.ahead!==state) $("next").dataset.ahead=state; },
   active:()=>active,
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
   levels:()=>player.levels(),
+  peaks:()=>player.peaks,
   beat:()=>player.beat(),
   line:(at)=>timedLyrics.line(at),
   hear:(id)=>timedLyrics.ahead(id),
@@ -3185,10 +3222,11 @@ const streamPage={
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
   seek:(part)=>{ const bar=$("seek"); bar.value=part*bar.max; bar.oninput({target:bar}); },
   volume:$("volume"),
+  tone,
+  pet:()=>pets?.pet&&{pet:pets.pet,choices:pets.choices},
   rename:(id,title)=>updateSong(id,{title}).catch(()=>{ /* it keeps the start of its description */ }),
   quiet:1500,                         // someone choosing several things is not done after the first
   pause:()=>player.pause(),
-  workspace:spinWorkspace,
   listed:(id)=>collections.playlists.some((item)=>item.songs.includes(id)),
   playlists:()=>collections.playlists,
   playlist:(id)=>collections.playlists.find((item)=>item.id===id)?.songs,
@@ -3196,12 +3234,16 @@ const streamPage={
   rate:(id,rating)=>updateSong(id,{rating}),
   remove:deleteSong,
 };
-spin=new Spin({...streamPage, view:(spin)=>new SpinView(spin)});
+/** Where its songs are, and what is seen once it is left. */
+const inWorkspace=(name)=>({workspace:()=>streamWorkspace(name), left:()=>showSongsOf(name).catch((e)=>console.error(e))});
+spin=new Spin({...streamPage, ...inWorkspace("Spin"), view:(spin)=>new SpinView(spin)});
 // Radio plays the same mixes, and keeps its tapes as playlists.
-radio=new Radio({...streamPage, view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
-  async list(name){ await changeLibrary("create_playlist",{name}); return collections.playlists.at(-1).id; },
+radio=new Radio({...streamPage, ...inWorkspace("Radio"), view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
+  deck:{context:()=>player.context, into:(tape)=>{ player.tape=tape; }},     // its sounds and the music have one clock
+  async list(name,print){ await changeLibrary("create_playlist",{name}); const {id}=collections.playlists.at(-1); await changeLibrary("edit_playlist",{id,print}); return id; },
   put:(id,song)=>changeLibrary("add_song",{id,song}),
   drop:(id)=>changeLibrary("delete_playlist",{id}),
+  change:changeLibrary, dress:(list)=>albums.choose(list),
 });
 function closeStreams() { for(const {view} of [spin,radio]) if(!view.hidden) view.close(); }
 

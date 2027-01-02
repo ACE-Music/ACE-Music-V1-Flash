@@ -66,6 +66,16 @@ export async function rhythmOf(song, sound, {get = fetch, find = async (...given
   return find(mono, 24000);
 }
 
+/** The song's place in beats, counted from the first of a bar. Between and beyond the beats that
+    were found it goes on at their speed. */
+export function beatAt({all, strong}, seconds) {
+  const usual = (all.at(-1) - all[0]) / (all.length - 1);
+  let i = all.length - 1;
+  while (i >= 0 && all[i] > seconds) i--;
+  const from = i < 0 ? all[0] : all[i], gap = i < 0 || i + 1 === all.length ? usual : all[i + 1] - from;
+  return {tempo: usual, beat: Math.max(i, 0) + (seconds - from) / gap - Math.max(0, all.indexOf(strong[0]))};
+}
+
 /** The pet of this person. It comes out of its egg when it is first on the desktop: the one of the
     music in the library, or any while there is none. Another one can only be drawn, and `left` says
     how often still; the service counts. What is chosen for it in its window (pet-window.js) is kept

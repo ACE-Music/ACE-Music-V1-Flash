@@ -10,7 +10,7 @@
 // Going on never stops the music: the song that is on plays until the next one can be heard.
 import {t, language, serverText} from "/i18n.js";
 import {modelOf} from "/song-options.js";
-import {changes, emptyMix, readMix, recipe, same, useOf} from "/spin-mix.js";
+import {changes, emptyMix, pictured, readMix, recipe, same, useOf} from "/spin-mix.js";
 
 const SETTLED = ["complete", "stopped", "failed"];
 const PAID_MINUTES = 60;             // how long a stream of paid songs goes on by itself
@@ -81,7 +81,7 @@ export class Spin {
   /** The listener is done changing ingredients. */
   apply(mix) {
     if (!changes(this.mix, mix).length) return;
-    this.mix = {...mix, preset: ""};
+    this.mix = pictured({...mix, preset: ""}, this.mix.shape);
     store("spin-mix", this.mix);
     if (this.on) {
       this.news = changes(this.used, mix);     // against the last song that was heard, however many steps it took
@@ -95,6 +95,18 @@ export class Spin {
       this.tick();
     }
     this.view.show();
+  }
+
+  /** Another picture for this mix, or none. No song is made anew for it. A mix that is saved keeps it; for one that
+      comes with the program it is remembered beside. */
+  picture(shape) {
+    const {preset} = this.mix, index = this.bookmarked();
+    this.mix = pictured(this.mix, shape);
+    store("spin-mix", this.mix);
+    if (preset) store("spin-shape", {...stored("spin-shape"), [preset]: shape});
+    if (index < 0) return;
+    this.saved[index] = pictured(this.saved[index], shape);
+    store("spin-saved", this.saved);
   }
 
   /** Start with this mix, or go over to it at once. */

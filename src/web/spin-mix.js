@@ -99,6 +99,23 @@ export function presetMix(name, locale) {
   return {...emptyMix(locale), preset: name, parts: parts.map((one) => ({...one})), voice: {...emptyMix(locale).voice, type: voice}, vibe: {x, y}, tempo};
 }
 
+/** What a hand made of the picture of a mix: its style, where it was drawn to (-1 to 1), sized (a logarithm) and turned, how
+    many mirrors there are, and the sliders, .5 in their middle. At `hue` 0 it has the colours of the mix. */
+export const SHAPE = {style: "vortex", form: [0, 0], zoom: 0, turn: 0, folds: 1, twist: .5, deep: .5, speed: .5, beat: .5, hue: 0};
+/** The styles, each with the fewest mirrors it can have. */
+export const LEAST = {vortex: 1, kaleido: 3, canyon: 1, temple: 1, pearls: 1, echo: 3};
+export const MIRRORS = 12;
+/** A shape as it was kept, or null: whatever a browser gives back. */
+export function readShape(kept) {
+  if (!Object.hasOwn(LEAST, kept?.style ?? "")) return null;
+  const number = (name, low, high) => Math.min(high, Math.max(low, Number.isFinite(kept[name]) ? kept[name] : SHAPE[name]));
+  const form = [0, 1].map((at) => Math.min(1, Math.max(-1, Number(kept.form?.[at]) || 0)));
+  return {style: kept.style, form, zoom: number("zoom", -.6, 1.2), turn: number("turn", -1e3, 1e3), folds: Math.round(number("folds", LEAST[kept.style], MIRRORS)),
+    ...Object.fromEntries(["twist", "deep", "speed", "beat", "hue"].map((name) => [name, number(name, 0, 1)]))};
+}
+/** The same mix with this picture, or with none: then its ingredients decide. */
+export function pictured({shape: old, ...mix}, shape) { return shape ? {...mix, shape} : mix; }
+
 /** A saved mix may come from another version: keep only what this one knows. */
 export function readMix(saved, locale) {
   const mix = emptyMix(locale);
@@ -124,7 +141,7 @@ export function readMix(saved, locale) {
   mix.rhythm = Object.hasOwn(RHYTHMS, saved.rhythm) ? saved.rhythm : "any";
   mix.length = Number.isInteger(saved.length) && saved.length > 0 && saved.length <= MINUTES ? saved.length : 0;
   mix.preset = Object.hasOwn(PRESETS, saved.preset) ? saved.preset : "";
-  return mix;
+  return pictured(mix, readShape(saved.shape));
 }
 
 export const same = (a, b) => a.kind === b.kind && a.name.toLowerCase() === b.name.toLowerCase();

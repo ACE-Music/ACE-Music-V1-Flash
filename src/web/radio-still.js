@@ -12,7 +12,7 @@ export class Still {
   constructor(canvas) {
     this.canvas = canvas;
     this.g = canvas.getContext("2d");
-    Object.assign(this, {turnL: 0, turnR: 0, side: 1800, at: 0, marks: [], down: Array(6).fill(0), levels: [0, 0], turn: 0, needle: 0, push: 0, slide: [0, 1], power: 0, time: 0, beat: 0});
+    Object.assign(this, {turnL: 0, turnR: 0, side: 1800, at: 0, marks: [], down: Array(6).fill(0), levels: [0, 0], turn: 0, needle: 0, push: 0, blank: 0, record: 0, power: 0, time: 0, beat: 0});
   }
   arrange(layout, images) { Object.assign(this, {layout, images}); }
   /** The five pictures of one part in the light of the station; `rows` of them lie one below the other, from `from` on. */
@@ -46,6 +46,13 @@ export class Still {
     this.base = this.mix(LAMPS.map((name) => (g) => g.drawImage(images[name], 0, 0, wide, high)), wide, high, (at, c) => (1 - edge[at * 4] / 255) * linear(c, Math.min(1, Math.floor(at / wide) / high * 1.6)));
     this.keys = this.strip(images.keys);
     this.cone = this.strip(images.cone);
+    this.white = this.strip(images.white, 6);
+    // What the lamp in the red key gives to the plate and the keys.
+    const glow = this.glow = sheetOf(images.white.width, images.white.height / 6), g = glow.getContext("2d");
+    g.drawImage(images.white, 0, -5 * glow.height);
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = "#ff3a1c";
+    g.fillRect(0, 0, glow.width, glow.height);
     this.hubs = [0, 5].map((from) => this.strip(images.hubs, 10, from));
   }
   ease() { /* the light changes at once */ }
@@ -66,6 +73,16 @@ export class Still {
     g.drawImage(this.cone, ...coneStrip);
     const part = (keys[2] * 2 - 2.4) / 6, per = this.keys.width / keyStrip[2], top = keys[1] - keys[3], tall = keys[3] * 2;
     this.down.forEach((down, i) => { const x = keys[0] - keys[2] + 1.2 + i * part; g.globalAlpha = down; if (down) g.drawImage(this.keys, (x - keyStrip[0]) * per, (top - keyStrip[1]) * per, part * per, tall * per, x, top, part, tall); });
+    if (this.record) {
+      g.globalAlpha = this.record;
+      g.globalCompositeOperation = "screen";
+      g.drawImage(this.glow, ...layout.redStrip);
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = "#ff6a4a";
+      disc(keys[0] - keys[2] + 1.2 + part / 2, keys[1] - 1.2, 2.3);
+    }
+    g.globalAlpha = this.blank;
+    if (this.blank) { g.save(); g.beginPath(); g.roundRect(bay[0] - 53.4, bay[1] - 35.4, 106.8, 70.8, 3); g.clip(); g.drawImage(this.white, ...layout.bayStrip); g.restore(); }
     g.globalAlpha = 1;
     // The prints take the light of the white paper below them.
     const sizes = [[STICKER, 0], [CARD, STICKER[1]], ...[0, 1, 2].map((i) => [SPINE, STICKER[1] + CARD[1] + i * SPINE[1]])], dense = this.prints ? this.prints.width / CARD[0] : 1;

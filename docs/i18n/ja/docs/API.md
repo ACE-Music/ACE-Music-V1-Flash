@@ -599,8 +599,9 @@ curl -s "$ACE/api/sessions?q=jazz&sort=newest&offset=0"
 | `source` | `source=1` を付けると各行に `source` が追加されます。アップロードした音声ではファイル名を含まない `{"upload": true}`、生成曲では `model` と記録済みの `step_lm`、`step_dit`、`step_vae` が返ります。 |
 | `q` | 検索するテキストです。 |
 | `offset` | スキップする曲数です。`more` が `true` の間は、20 ずつ増やします。 |
-| `sort` | `newest`（デフォルト）、`oldest`、`liked` です。 |
+| `sort` | `newest`（デフォルト）、`oldest`、`liked`、または `playlist`（指定したプレイリストの順番）です。 |
 | `workspace`, `playlist` | ID で指定したワークスペースまたはプレイリストの曲だけを取得します。 |
+| `songs` | 指定した曲だけを返します。ID をカンマで区切ります。 |
 
 ### `POST /api/sessions/{id}/song`
 
@@ -634,8 +635,12 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 
 ```json
 {"workspaces": [{"id": "default", "name": ""}],
- "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []}]}
+ "playlists": [{"id": "534613cd7703", "name": "Favourites", "songs": []},
+               {"id": "9c02f1be5a47", "name": "Night Drive", "songs": ["71e7e6b03f0445e683e8959004475084"],
+                "album": true, "artist": "Junction 9", "print": "stripes", "cover": "4b1d0c7e29a8.jpg"}]}
 ```
+
+`album` のあるプレイリストはアルバムです。`artist`（アーティスト）、`print`（画像がないときの図柄のジャケット）、`cover`（専用のジャケット画像、下記参照）、`side_b`（B 面の最初の曲）も持てます。
 
 `POST` は `action` を受け取り、変更後の同じオブジェクトを返します。
 
@@ -645,7 +650,17 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 | `rename_workspace`, `rename_playlist` | `id`, `name` |
 | `delete_workspace`, `delete_playlist` | `id` |
 | `add_song`, `remove_song` | `id`（プレイリスト）、`song` |
+| `order_playlist` | `id`、`songs`（新しい順番に並べたすべての ID）。プレイリストにない曲は追加されず、抜けている曲は最後に回ります。 |
+| `edit_playlist` | `id` と、`album`（`true`）、`artist`、`print`、`side_b` のいずれか。`null` で取り消します（`cover` も同じ）。 |
 | `delete_song` | `id` — 曲とライブラリ内のファイルを完全に削除し、すべてのプレイリストからも削除します。生成の終了または一時停止を待ってから実行してください。 |
+
+### `GET /api/library/cover?id=ID` と `POST /api/library/cover?id=ID`
+
+アルバム専用のジャケット画像です。`POST` の本文は PNG、JPEG、WebP のファイルで、ライブラリ全体を返します。`{"action": "edit_playlist", "id": ID, "cover": null}` で取り消します。
+
+```sh
+curl -s -X POST "$ACE/api/library/cover?id=9c02f1be5a47" -H 'Content-Type: image/jpeg' --data-binary @cover.jpg
+```
 
 <a id="prompts"></a>
 

@@ -3,7 +3,7 @@
 // moves the window and changes its size (mini.rs), asked by opening an address below /__desktop/.
 import {$} from "/dom.js";
 import {t, applyStatic} from "/i18n.js";
-import {CHANNEL} from "/desktop-mini.js";
+import {beatAt, CHANNEL} from "/desktop-mini.js";
 import {clock} from "/numbers.js";
 import {PET_IDS, LIVELY, MOMENTS, drawPet, petCard, petNow, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
 
@@ -139,15 +139,6 @@ function count() {
 }
 
 const BAR = 4, SLOW = 1.1;     // beats; seconds from beat to beat when a song has none
-/** The song's place in beats, counted from the first of a bar. Between and beyond the beats that
-    were found it goes on at their speed. */
-function beatAt({all, strong}, seconds) {
-  const usual = (all.at(-1) - all[0]) / (all.length - 1);
-  let i = all.length - 1;
-  while (i >= 0 && all[i] > seconds) i--;
-  const from = i < 0 ? all[0] : all[i], gap = i < 0 || i + 1 === all.length ? usual : all[i + 1] - from;
-  return {tempo: usual, beat: Math.max(i, 0) + (seconds - from) / gap - Math.max(0, all.indexOf(strong[0]))};
-}
 /** Hold the dance on the song's beats: they move on by themselves and are only set right here. */
 function dance() {
   const known = rhythm?.song === now.song ? rhythm : null, steady = known?.all.length > 8;

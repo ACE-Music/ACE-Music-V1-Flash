@@ -1,0 +1,48 @@
+/* Radio as a DJ booth (radio-booth.js): the words on its screens, and the knobs of the mixer. Where they stand is set by radio-view.js. */
+#radio[data-place=booth] { --said:color-mix(in srgb,var(--radio-words),#fff 18%); --bright:color-mix(in srgb,var(--radio-words),#fff 74%); --shine:0 0 calc(1.6*var(--mm)) color-mix(in srgb,var(--radio-words),transparent 52%) }
+#radio[data-place=booth] :is(#radio-head,#radio-bpm,#radio-coming) { margin:0; white-space:nowrap; overflow:hidden; pointer-events:none; text-shadow:var(--shine) }
+
+/* The player with the song that is on: its title or the line that is sung, the time, and what is left of the side. */
+#radio[data-place=booth] #radio-words { overflow:visible; color:var(--said); text-shadow:var(--shine) }
+#radio[data-place=booth] :is(#radio-song,#radio-say) { color:transparent; text-shadow:none }
+#radio[data-place=booth] #radio-line { inset:0 0 auto; height:58%; overflow:hidden; color:var(--bright); font-size:calc(9.4*var(--mm)); line-height:calc(12.6*var(--mm)); font-weight:700; letter-spacing:-.01em; pointer-events:none }
+#radio-line span { display:inline-block; will-change:transform }
+#radio[data-place=booth] #radio-now { inset:60% 0 0; display:flex; align-items:center; gap:calc(5*var(--mm)); font-size:max(11.5px,calc(5.3*var(--mm))); font-weight:500; line-height:1; font-variant-numeric:tabular-nums }
+#radio[data-place=booth] #radio-now[hidden] { display:none }
+#radio[data-place=booth] #radio-now > * { position:static; width:auto!important; flex:none }
+#radio[data-place=booth] #radio-time:empty,#radio[data-place=booth] #radio-left:empty { display:none }
+#radio[data-place=booth] #radio-now button { height:calc(8.4*var(--mm)); padding:0 calc(2*var(--mm)); margin:0 calc(-2*var(--mm)); color:inherit; text-shadow:inherit; line-height:1 }
+#radio[data-place=booth] #radio-left[aria-pressed=true] { background:var(--said); color:#0b0a0e; text-shadow:none }
+#radio[data-place=booth] #radio-like svg { width:calc(6.4*var(--mm)); height:calc(6.4*var(--mm)); stroke-width:1.2 } #radio[data-place=booth] #radio-like[aria-pressed=true] svg { fill:currentColor }
+#radio-bpm { display:flex; flex-direction:column; align-items:flex-end; color:var(--bright) } #radio-bpm[hidden],#radio-bpm[data-empty=true] { display:none }
+#radio-bpm b { font-size:calc(10*var(--mm)); line-height:calc(12.6*var(--mm)); font-weight:600; font-variant-numeric:tabular-nums } #radio-bpm span { font-size:max(9px,calc(4.1*var(--mm))); line-height:calc(8.4*var(--mm)); font-weight:600; color:var(--said); opacity:.8 }
+
+/* The other player: the song that follows. */
+#radio-coming { display:grid; grid-template-columns:auto 1fr; align-content:start; column-gap:calc(5*var(--mm)); color:var(--said); font-size:max(11px,calc(4.8*var(--mm))); line-height:calc(8*var(--mm)); font-weight:500; opacity:.78; transition:opacity .5s }
+#radio-coming[hidden] { display:none } #radio-coming b { grid-row:2; grid-column:1/-1; font-size:calc(8.6*var(--mm)); line-height:calc(12.5*var(--mm)); color:var(--bright); overflow:hidden; text-overflow:ellipsis } #radio-coming i { grid-row:1; grid-column:2; font-style:normal; font-variant-numeric:tabular-nums }
+#radio-coming[data-empty=true] { opacity:0 }
+
+/* The list on the mixer. */
+#radio-head { color:var(--bright); font-size:max(11.5px,calc(4.9*var(--mm))); line-height:calc(8.4*var(--mm)); font-weight:700 } #radio-head b { display:block; overflow:hidden; text-overflow:ellipsis }
+#radio[data-place=booth] #radio-list { display:block; color:var(--said); text-shadow:var(--shine); font-size:max(11.5px,calc(4.8*var(--mm))); font-weight:500 }
+#radio[data-place=booth] #radio-list li { min-height:0; display:flex; align-items:center; padding:0 calc(2.4*var(--mm)); opacity:1; line-height:1.3; white-space:nowrap }
+#radio[data-place=booth] #radio-list button { display:flex; align-items:center; gap:calc(4*var(--mm)); border-radius:calc(1.2*var(--mm)); margin:0 calc(-1.4*var(--mm)); padding:0 calc(1.4*var(--mm)); opacity:.8 }
+#radio[data-place=booth] #radio-list :is(button,li) > span:first-child { flex:1; overflow:hidden; text-overflow:ellipsis } #radio[data-place=booth] #radio-list span:last-child { font-variant-numeric:tabular-nums }
+#radio[data-place=booth] #radio-list button:hover { background:color-mix(in srgb,var(--radio-words),transparent 88%); opacity:1 } #radio[data-place=booth] #radio-list button[aria-current] { color:var(--bright); font-weight:700; opacity:1 }
+#radio[data-place=booth][data-tall=true] #radio-list { font-size:14px }
+#radio[data-place=booth] #radio-stack { display:none }
+
+/* The knobs of the mixer. The picture turns them; here are their names and the sliders that the keyboard moves. */
+#radio-mixer { inset:0; pointer-events:none } #radio-mixer[hidden] { display:none }
+.radio-real { position:absolute; pointer-events:auto; cursor:ns-resize; touch-action:none; border-radius:calc(4*var(--mm)) }
+#radio .radio-real input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; pointer-events:none }
+.radio-real:has(input:focus-visible) { outline:2px solid #fff; outline-offset:0 }
+.radio-real b { position:absolute; display:flex; align-items:center; justify-content:center; pointer-events:none; white-space:nowrap; font-size:max(11px,calc(4.7*var(--mm))); line-height:1; font-weight:600; letter-spacing:-.005em; color:color-mix(in srgb,var(--radio-dial),#fff 62%); text-shadow:0 0 2px #000,0 0 5px #000,0 0 7px color-mix(in srgb,var(--radio-dial),transparent 55%); font-variant-numeric:tabular-nums }
+#radio-mixer[data-off=true] .radio-real:not([data-name=volume]) b { opacity:.5 }
+/* The name of the large knob, which chooses the station. */
+#radio-tune { margin:0; display:flex; align-items:center; justify-content:center; gap:calc(3.4*var(--mm)); pointer-events:none; white-space:nowrap; font-size:max(11px,calc(4.9*var(--mm))); line-height:1; font-weight:600; color:color-mix(in srgb,var(--radio-dial),#fff 62%); text-shadow:0 0 2px #000,0 0 5px #000,0 0 7px color-mix(in srgb,var(--radio-dial),transparent 55%) }
+#radio-tune[hidden] { display:none } #radio-tune::before,#radio-tune::after { content:""; border:calc(1.35*var(--mm)) solid transparent; border-width:calc(1.35*var(--mm)) calc(2.2*var(--mm)); border-inline-start-width:0; border-inline-end-color:#ff8a3c; filter:drop-shadow(0 0 calc(1.2*var(--mm)) #ff6a1c) } #radio-tune::after { transform:scaleX(-1) }
+/* The buttons stand free of the lamp. */
+#radio[data-place=booth][data-tall=false] { --free:max(20px,calc(50% - 232*var(--mm))) } #radio[data-place=booth][data-tall=false] #radio-full { right:var(--free) } #radio[data-place=booth][data-tall=false] #radio-style { right:calc(var(--free) + 52px) } #radio[data-place=booth][data-tall=false] #radio-lyrics { right:calc(var(--free) + 104px) } #radio[data-place=booth][data-tall=false] #radio-tone { right:calc(var(--free) + 156px) }
+#radio[data-place=booth][data-tall=true] .radio-stud { top:0 }
+#radio[data-place=booth][data-tall=false] #radio-keys span { font-size:max(11px,calc(4.5*var(--mm))) }

@@ -38,29 +38,40 @@ DI bool inside(float3 o, float3 d, float& t0, float& t1) {
   t1 = fminf(fminf(fmaxf(p.x, q.x), fmaxf(p.y, q.y)), fmaxf(p.z, q.z));
   return t0 < t1;
 }
-DI bool march(float3 o, float3 d, float tmax, float& t, int& id) {
+DI bool march(float3 o, float3 d, float tmax, float& t, int& id, bool alone = false) {
   float t0, t1;
   if (!inside(o, d, t0, t1)) return false;
   t1 = fminf(t1, tmax);
   t = t0;
   for (int i = 0; i < 220 && t < t1; i++) {
+#ifdef SOLO  // a scene can show one part alone, in the light of the whole
+    float e = alone ? solo(o + d * t, id) : map(o + d * t, id);
+#else
     float e = map(o + d * t, id);
+#endif
     if (e < .0035f + t * 2e-6f) return true;
     t += e * .93f;
   }
   return false;
 }
-DI Hit trace(float3 o, float3 d, bool panes) {
+DI Hit trace(float3 o, float3 d, bool panes, bool alone = false) {
   Hit h;
   h.t = 1e9f;
   h.kind = 0;
   float t;
   int id;
-  if (march(o, d, 1e9f, t, id)) {
+  if (march(o, d, 1e9f, t, id, alone)) {
     h.t = t;
     h.kind = 1;
     h.m = id;
   }
+#ifdef SOLO
+  if (alone) {
+    if (!h.kind || !own(h.m)) h.kind = -1;
+    h.p = o + d * h.t;
+    return h;
+  }
+#endif
   if (ground(o, d, t) && t < h.t) {
     h.t = t;
     h.kind = 1;
@@ -76,13 +87,15 @@ DI Hit trace(float3 o, float3 d, bool panes) {
       h.b = b;
     }
   }
-  if (panes && look.pane && fabsf(d.z) > 1e-5f)
+  if (panes && look.pane)
     for (int i = 0; i < pane_count(); i++) {
       Pane g = pane(i);
-      t = (g.z - o.z) / d.z;
+      float3 n = g.n();
+      float fall = dot(d, n);
+      if (fabsf(fall) < 1e-5f) continue;
+      t = dot(v3(g.c.x, g.c.y, g.z) - o, n) / fall;
       if (t > 1e-3f && t < h.t) {
-        float2 q = v2(o.x + d.x * t, o.y + d.y * t);
-        if (rr2(q, g.c, g.h, g.r) < 0) {
+        if (rr2(g.on(o + d * t), v2(0, 0), g.h, g.r) < 0) {
           h.t = t;
           h.kind = 2;
           h.i = i;
@@ -162,7 +175,7 @@ struct Params {
   float x0, y0, ppm;
   float3 eye;
   float lens;
-  int groups;
+  float tc, ts, tx, ty, tz;  // the plane of the picture can be turned and lie higher
 };
 __global__ void render(float* out, float* aux, Params P) {
   int px = blockIdx.x * blockDim.x + threadIdx.x, py = blockIdx.y * blockDim.y + threadIdx.y;
@@ -178,14 +191,19 @@ __global__ void render(float* out, float* aux, Params P) {
     // A little wider than a pixel, as film is.
     float jx = R() + R() - 1, jy = R() + R() - 1;
     float3 aim = v3(P.x0 + (px + .5f + jx * .8f) / P.ppm, P.y0 + (py + .5f + jy * .8f) / P.ppm, 2.f);
-    float3 f0 = v3(aim.x, aim.y, 0);
+    float3 f0 = v3(P.tx + P.tc * aim.x - P.ts * aim.y, P.ty + P.ts * aim.x + P.tc * aim.y, P.tz);
     float la = 2 * PI * R(), lr = P.lens * sqrtf(R());
     float3 o = P.eye + v3(cosf(la) * lr, sinf(la) * lr, 0), d = norm(f0 - o), T = v3(1);
     float pdf = 0;
     bool first = true, sharp = true;
     int bounce = 0, skips = 0;
     for (; bounce < 6 && skips < 14;) {
+#ifdef SOLO
+      Hit h = trace(o, d, true, first && look.solo);
+      if (h.kind < 0) break;
+#else
       Hit h = trace(o, d, true);
+#endif
       if (h.kind == 0) {
         float3 e = v3(.018f, .018f, .018f) * (.6f - .5f * d.y);
         if (!(first && d.z < 0) && d.z > -.2f) {
@@ -215,7 +233,8 @@ __global__ void render(float* out, float* aux, Params P) {
       }
       if (h.kind == 2) {  // glass: a little of the room, and what lies behind
         skips++;
-        float c = fabsf(d.z), f = .04f + .96f * powf(1 - c, 5.f);
+        float3 gn = pane(h.i).n();
+        float c = fabsf(dot(d, gn)), f = .04f + .96f * powf(1 - c, 5.f);
         f = 2 * f / (1 + f);
         float2 q = v2(h.p.x, h.p.y);
         float smear = step01(.5f, .78f, fbm(q.x * .035f + h.i * 7, q.y * .05f, 4)), sc = scratches(q, 26.f, .05f, .5f, 60 + h.i);
@@ -223,18 +242,18 @@ __global__ void render(float* out, float* aux, Params P) {
         float veil = .012f * smear + .03f * dust + .05f * sc, u = R();
         if (u < f) {
           float ro = .006f + .03f * smear;
-          d.z = -d.z;
+          d = d - gn * (2 * dot(d, gn));
           d = norm(d + v3((R() - .5f), (R() - .5f), 0) * ro * 2 +
                    v3((noise2(q.x * .05f, q.y * .05f) - .5f), (noise2(q.x * .05f + 9, q.y * .05f) - .5f), 0) * .012f);
-          o = h.p + v3(0, 0, d.z > 0 ? .01f : -.01f);
+          o = h.p + gn * (dot(d, gn) > 0 ? .01f : -.01f);
           if (first) {
             cover += 1;
             first = false;
           }
           continue;
         }
-        if (u < f + veil && d.z < 0) {  // lit dust on the pane
-          h.p.z += .01f;
+        if (u < f + veil && dot(d, gn) < 0) {  // lit dust on the pane
+          h.p = h.p + gn * .01f;
           if (first) {
             cover += 1;
             first = false;
@@ -248,8 +267,8 @@ __global__ void render(float* out, float* aux, Params P) {
             float dd = length(e);
             e = e / dd;
             float c2 = -dot(e, l.n);
-            if (c2 > 0 && e.z > 0 && clear(h.p + v3(0, 0, .02f), e, dd))
-              sum[l.group] = sum[l.group] + T * glow(l, a, b, v3(0) - e) * (e.z / PI * c2 * 4 * l.hu * l.hv / (dd * dd));
+            if (c2 > 0 && dot(e, gn) > 0 && clear(h.p + gn * .02f, e, dd))
+              sum[l.group] = sum[l.group] + T * glow(l, a, b, v3(0) - e) * (dot(e, gn) / PI * c2 * 4 * l.hu * l.hv / (dd * dd));
           }
           break;
         }
@@ -336,6 +355,11 @@ int main(int argc, char** argv) {
   P.h = (int)lroundf(f("high", 310) * P.ppm);
   P.eye = v3(f("ex", 176), f("ey", -58), f("ez", 660));
   P.lens = f("lens", 4);
+  P.tc = cosf(f("turn", 0));
+  P.ts = sinf(f("turn", 0));
+  P.tx = f("tx", 0);
+  P.ty = f("ty", 0);
+  P.tz = f("tz", 0);
   int total = (int)f("spp", 64);
   P.spp = 4;
   Look L = arrange(f);

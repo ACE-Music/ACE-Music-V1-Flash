@@ -5,25 +5,21 @@ import {$, el, store, stored, whileHeld} from "/dom.js";
 import {t, language} from "/i18n.js";
 import {clock} from "/numbers.js";
 import {nameOf} from "/spin-view.js";
-import {lay} from "/radio.js";
-import {bright, CARD_ROW, CARD_TOP, Display, lightOf, lookOf, Prints, ROWS} from "/radio-art.js";
-import {CARD, DOTS, fit, pictures, Scene, TALL, WIDE} from "/radio-scene.js";
-import {Mechanism} from "/radio-noise.js";
+import {COUNTS, lay, SIDE} from "/radio.js";
+import {Display, label, lightOf, lookOf, Prints, ROWS} from "/radio-art.js";
+import {Deck} from "/radio-change.js";
+import {Sounds, TIMES} from "/radio-deck.js";
+import * as cassette from "/radio-scene.js";
+import {Hands, LOW, within} from "/radio-hands.js";
+import {Drawer} from "/radio-tapes.js";
+import {Maker} from "/radio-make.js";
+import {chosen, placeOf, Places} from "/radio-places.js";
+import {coverOf} from "/albums-art.js";
+import {fill, Lit} from "/full-screen.js";
 
 const button = (...children) => el("button", {type: "button"}, ...children);
-const within = (value, low, high) => Math.min(high, Math.max(low, value));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const LOW = 50, HIGH = 160;            // of the scale, in beats per minute; faster stations make it longer
-const MARGIN = 40;                     // pixels beside the scale
-const GAP = 10;                        // between the names on it
-const DEGREES = 5.2;                   // the knob turns this far for one beat per minute
-// Figures as they are engraved on instruments: one stroke with round ends.
-const FIGURES = ["M1 3a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z", "M2 2.2 4.5 0v12", "M1 3a3 3 0 0 1 6 0c0 3-6 5.5-6 9h6", "M1.2 2A3 3 0 1 1 4 6a3 3 0 1 1-3 4", "M5.5 12V0L.8 8.5H7.2", "M6.5 0H1.8L1.4 5.2A3.3 3.3 0 1 1 1 10",
-  "M6.2 1A3 3 0 0 0 1 3v6a3 3 0 1 0 3-3 3 3 0 0 0-3 3", "M1 0h6L3 12", "M4 6a3 3 0 1 1 0-6 3 3 0 0 1 0 6 3 3 0 1 0 0 6 3 3 0 0 0 0-6", "M1.8 11A3 3 0 0 0 7 9V3a3 3 0 1 0-3 3 3 3 0 0 0 3-3"];
-const figure = (value, x, y, size) => {
-  const text = String(value), wide = text.length * 9 - 1;
-  return [...text].map((one, i) => `<path transform="translate(${x + (i * 9 - wide / 2) * size} ${y}) scale(${size})" d="${FIGURES[one]}" stroke-width="${1.15 / size}"/>`).join("");
-};
+const PATIENCE = 5000;        // milliseconds the music waits at most for a tape to go in, whatever became of its picture
 export const stationName = ({id, own, mix}) => own ? (mix.parts.length ? mix.parts.slice(0, 2).map(nameOf).join(" · ") : t("spin.custom")) : t(`spin.preset.${id}`);
 
 export class RadioView {
@@ -34,13 +30,38 @@ export class RadioView {
     this.turning = 0;            // how fast the reels turn, from 0 to 1
     this.usual = 0;              // the bass of the last half second
     this.room = {one: 3, room: [0, 0]};
-    this.prints = new Prints();
-    this.display = new Display();
-    this.noise = new Mechanism(() => Number(radio.page.volume.value) / Number(radio.page.volume.max || 1));
+    this.noise = new Sounds(() => Number(radio.page.volume.value) / Number(radio.page.volume.max || 1), radio.page.deck.context);
+    this.drawer = new Drawer(this, stationName);
+    this.maker = new Maker(this);
+    this.screen = new Lit();
+    this.places = new Places(this);
+    // What the player needs of the deck: see `tape` in player.js.
+    const view = this, {noise} = this;
+    this.tape = {reel: noise.reel, get spin() { return view.hidden || !noise.audio ? 0 : view.winding ? .09 : .2; }, lead: () => this.lead()};
+    this.deck = new Deck({picture: () => this.place.DECK ? this.scene : null, layout: () => this.layout, host: $("radio"), tell: (...all) => this.told(...all), calm: () => calm.matches, audio: () => noise.audio, cover: () => this.drawer.shown ? $("radio-shelf").getBoundingClientRect().top : Infinity});
+    this.furnish("cassette", cassette);
     this.build();
   }
   get hidden() { return $("radio").hidden; }
-  get layout() { return innerWidth < innerHeight * 1.1 ? TALL : WIDE; }
+  get calm() { return calm.matches; }
+  get layout() { const {TALL, WIDE} = this.place; return innerWidth < innerHeight * 1.1 ? TALL : WIDE; }
+  /** What is printed is made for the size it has in the picture. */
+  get prints() {
+    const {layout} = this;
+    if (this.paper?.layout !== layout) this.paper = {layout, prints: new (this.place.Prints ?? Prints)(layout)};
+    return this.paper.prints;
+  }
+  name(station) { return stationName(station); }
+  /** Another scene, with what belongs to it. */
+  furnish(name, place) {
+    this.hands?.end();
+    Object.assign(this, {placed: name, place});
+    const kept = $("radio-tapes").lastElementChild;
+    kept.textContent = t(kept.dataset.i18n = place.KEPT ?? "radio.tapes");
+    this.paper = null;
+    this.display = new (place.Display ?? Display)();
+    this.hands = new (place.Hands ?? Hands)(this);
+  }
 
   // ---- Opening and closing ----
   open() {
@@ -48,30 +69,54 @@ export class RadioView {
     $("radio").hidden = false;
     document.body.classList.add("radio-shown");
     const {radio} = this;
+    radio.page.deck.into(this.tape);         // the player has nothing to do with it for who never opens Radio
     if (!radio.station) { radio.station = radio.lastStation; radio.mix = radio.station.mix; }
     if (!radio.list) this.bpm = radio.station.bpm;
-    this.dress();
-    this.fit();
-    this.show();
-    this.start().catch((error) => { console.warn("Radio's picture", error); });
+    this.go(chosen());
     $("radio-close").focus();
   }
-  /** The picture is made anew each time Radio opens, so that the graphics card has its memory back in between. */
+  /** Another picture to listen in. */
+  async go(name) {
+    const turn = this.going = Symbol("go");
+    $("radio").dataset.ready = "false";
+    const [found, place] = await placeOf(name);
+    if (this.going !== turn || this.hidden) return;
+    if (place !== this.place) { this.leave(); this.furnish(found, place); }
+    this.fit();
+    this.dress();
+    this.show();
+    await this.start().catch((error) => { console.warn("Radio's picture", error); });
+  }
+  /** The picture goes, and the graphics card has its memory back. */
+  leave() {
+    this.starting = null;
+    const {scene} = this;
+    this.deck.end();
+    this.scene = null;
+    scene?.end();
+    if (this.inserting) this.skip();
+  }
+  /** The picture is made anew each time Radio opens. */
   async start() {
-    const {layout} = this, turn = this.starting = Symbol("start"), images = await pictures(layout);
+    const {layout, place} = this, turn = this.starting = Symbol("start"), images = await place.pictures?.(layout);
     if (this.starting !== turn || this.hidden) return;
     const fresh = () => { const old = $("radio-scene"), canvas = old.cloneNode(); old.replaceWith(canvas); return canvas; };
     let canvas = fresh(), scene;
-    try { scene = new Scene(canvas); } catch (error) {
+    try { scene = new place.Scene(canvas, this.radio.page); } catch (error) {
       console.warn("Radio without WebGL", error);
-      const {Still} = await import("/radio-still.js");
+      const {Still} = await (place.still?.() ?? import("/radio-still.js"));
       if (this.starting !== turn || this.hidden) return;
       scene = new Still(canvas = fresh());
     }
     scene.arrange(layout, images);
     canvas.addEventListener("webglcontextlost", () => { if (this.scene === scene) { this.scene = null; setTimeout(() => { if (!this.hidden) this.start().catch(console.warn); }, 800); } });
+    this.deck.end();
+    this.scene?.end();
     this.scene = scene;
-    this.printed = this.written = null;
+    this.deck.load().catch((error) => console.warn("Radio's deck", error));
+    this.printed = null;
+    this.hands.forget();
+    this.hands.fit();
     this.dress();
     this.show();
     scene.ease(1);
@@ -81,101 +126,64 @@ export class RadioView {
   }
   close() {
     this.shelf(false);
-    this.noise.hiss(0);
-    this.noise.whirr(false);
-    this.rate = null;
-    this.starting = null;
-    const {scene} = this;
-    this.scene = null;
-    scene?.end();
+    this.make(false);
+    this.full(false);
+    this.noise.quiet();
+    this.winding = this.winds = this.rate = null;
+    this.going = null;
+    this.places.show(false);
+    this.leave();
     $("radio").hidden = true;
     $("radio").dataset.ready = "false";
     document.body.classList.remove("radio-shown");
-    if (this.radio.songs.length) this.radio.page.left?.();
+    if (this.radio.songs.length && !this.radio.list) this.radio.page.left?.();
     (this.from?.isConnected ? this.from : $("radio-open")).focus();
+  }
+
+  // ---- Full screen ----
+  /** The whole screen. What lies over the picture steps aside until somebody moves. */
+  full(on = !this.whole) {
+    if (Boolean(this.whole) === on) return;
+    this.whole = on;
+    fill(on, () => this.whole);
+    this.screen.keep(on);
+    $("radio-full").title = t(on ? "score.exit_fullscreen" : "score.fullscreen");
+    $("radio-full").setAttribute("aria-label", $("radio-full").title);
+    this.touched();
+  }
+  touched() {
+    clearTimeout(this.resting);
+    delete $("radio").dataset.still;
+    if (this.whole) this.resting = setTimeout(() => {
+      if (this.drawer.shown || this.maker.shown || this.places.shown || !this.radio.on || !this.radio.page.playing() || document.querySelector("dialog[open]")) { this.touched(); return; }
+      document.activeElement?.blur?.();
+      $("radio").dataset.still = "true";
+    }, 2600);
   }
 
   // ---- Where things are ----
   /** Puts what one touches over its picture. */
   fit() {
-    const {layout} = this, {eye, dial, words, knob, keys, floor, stack, view} = layout, {one, room, alone} = this.room = fit(layout, innerWidth, innerHeight);
-    const put = (node, [x, y, wide, high], z = 0) => {
-      const near = eye[2] / (eye[2] - z), left = eye[0] + (x - wide - eye[0]) * near, top = eye[1] + (y - high - eye[1]) * near;
-      for (const [name, value] of Object.entries({left: left - room[0], top: top - room[1], width: 2 * wide * near, height: 2 * high * near})) node.style[name] = `${value * one}px`;
-    };
-    $("radio").style.setProperty("--mm", `${one}px`);
-    put($("radio-glass"), dial);
-    put($("radio-words"), [words[0], words[1], DOTS[0] / 4, DOTS[1] / 4], -3.5);
-    put($("radio-knob"), [...knob, 18, 18], 8);
-    put($("radio-keys"), [keys[0], keys[1], keys[2] - 1.2, keys[3]]);
-    $("radio").dataset.tall = String(layout === TALL);
-    $("radio").dataset.alone = String(alone);
+    const {layout, place} = this, {alone} = this.room = place.fit(layout, innerWidth, innerHeight), {dataset, style} = $("radio");
+    this.stations = this.radio.stations;
+    style.setProperty("--mm", `${this.room.one}px`);
+    style.setProperty("--rows", layout.rows ?? ROWS);
+    Object.assign(dataset, {place: this.placed, tall: String(layout === place.TALL), alone: String(alone)});
+    this.hands.fit();
+    this.point();
     if (this.scene && this.scene.layout !== layout) this.start().catch(console.warn);
-    // Upright there is no box with a card: the songs are written on the desk below the set.
-    if (!stack) { put($("radio-list"), [view[2], floor + 32, 70, 22]); this.scale(); return; }
-    put($("radio-list"), [stack - 1.5, floor - 86.9 - CARD[1] / 2 + CARD_TOP + ROWS * CARD_ROW / 2, 49, ROWS * CARD_ROW / 2], -15.6);
-    this.putBack = (node, i) => put(node, [stack + [0, 2.4, -1.8][i], floor - 8.45 - 17.25 * i, 51, 6.2], 2);
-    put($("radio-stack"), [stack, floor - 26, 54, 26], 2);
-    this.scale();
   }
 
   // ---- The scale ----
-  get high() { return Math.max(HIGH, Math.ceil((this.stations.at(-1).bpm + 5) / 10) * 10); }
-  at(bpm) { return MARGIN + (bpm - LOW) / (this.high - LOW) * (this.width - 2 * MARGIN); }
-  scale() {
-    const box = {width: $("radio-glass").clientWidth, height: $("radio-glass").clientHeight}, base = box.height - 3;
-    this.stations = this.radio.stations;
-    const lines = within(Math.floor((box.height - 30) / 17), 1, 3);
-    this.width = box.width * lines < 2200 ? 4500 / lines : box.width;        // a small one shows a part, and moves under the needle
-    let marks = "";
-    for (let bpm = LOW; bpm <= this.high; bpm += 2) {
-      const ten = bpm % 10 === 0, x = this.at(bpm);
-      marks += `<path d="M${x} ${base - 14}v${ten ? -8 : -4}" stroke-width="${ten ? 1.3 : .8}" opacity="${ten ? .95 : .55}"/>`;
-      if (bpm % 20 === 0) marks += figure(bpm, x, base - 11, .76);
-    }
-    const scale = $("radio-scale"), rows = Array(lines).fill(null), step = Math.min(25, (box.height - 32) / lines);
-    scale.style.width = `${this.width}px`;
-    scale.innerHTML = `<svg>${marks}</svg>`;
-    this.names = this.stations.map((station) => {
-      const name = button(stationName(station)), x = this.at(station.bpm);
-      name.tabIndex = -1;
-      name.dir = "auto";
-      name.style.left = `${x}px`;
-      scale.append(name);
-      const wide = name.offsetWidth, turn = (one) => { one.name.dataset.side = "left"; one.from = one.x - one.wide; one.end = one.x; };
-      const place = {name, x, wide, from: x, end: x + wide};
-      // Near the right edge the name stands to the left of its dot.
-      if (place.end > this.width - 8) turn(place);
-      const fits = (last) => !last || last.end + GAP <= place.from;
-      // In the first row with room. Where there is none, a name before it goes to the left of its dot, or is cut short.
-      let row = rows.findIndex(fits);
-      if (row < 0) {
-        row = rows.findIndex((last) => last.from === last.x && last.x + GAP <= place.from && last.x - last.wide >= last.before + GAP);
-        if (row >= 0) turn(rows[row]);
-      }
-      if (row < 0) {
-        row = rows.reduce((best, last, i) => last.end < rows[best].end ? i : best, 0);
-        rows[row].name.dataset.cut = "";
-        rows[row].name.style.maxWidth = `${Math.max(16, place.from - rows[row].from - 4)}px`;
-      }
-      place.before = rows[row]?.end ?? 0;
-      rows[row] = place;
-      name.style.top = `${3 + row * step}px`;
-      return name;
-    });
-    this.point();
-  }
   nearest(bpm = this.bpm) { return this.stations.reduce((best, one) => Math.abs(one.bpm - bpm) < Math.abs(best.bpm - bpm) ? one : best); }
-  get long() { return this.width > $("radio-glass").clientWidth + 1; }
   /** Needle, knob and names, wherever the dial is. */
   point() {
-    const x = this.at(this.bpm), near = this.nearest(), off = Math.abs(near.bpm - this.bpm), glass = $("radio-glass"), {dial} = this.layout;
-    $("radio-scale").style.transform = this.long ? `translateX(${glass.clientWidth / 2 - x}px)` : "";
-    if (this.scene) Object.assign(this.scene, {needle: this.long ? dial[0] : dial[0] - dial[2] + x / this.room.one, turn: (this.bpm - 105) * DEGREES * Math.PI / 180});
+    const {hands} = this, near = this.nearest(), off = Math.abs(near.bpm - this.bpm), glass = $("radio-glass");
+    hands.point(this.bpm);
     this.stale = true;
-    this.names.forEach((name, i) => name.setAttribute("aria-current", String(off < .6 && this.stations[i] === near)));
+    hands.names.forEach((name, i) => name.setAttribute("aria-current", String(off < .6 && this.stations[i] === near)));
     glass.setAttribute("aria-valuemin", LOW);
-    glass.setAttribute("aria-valuemax", this.high);
+    glass.setAttribute("aria-valuemax", hands.high);
     glass.setAttribute("aria-valuenow", Math.round(this.bpm));
     glass.setAttribute("aria-valuetext", stationName(near));
     this.noise.hiss(this.moving ? Math.min(1, off / 2) : 0);
@@ -218,17 +226,17 @@ export class RadioView {
       const moved = () => far > 4;
       whileHeld(event, (now) => {
         far += Math.abs(now.clientX - last.clientX) + Math.abs(now.clientY - last.clientY);
-        if (moved()) { this.moving = true; this.bpm = within(this.bpm + move(now, last), LOW, this.high); this.point(); }
+        if (moved()) { this.moving = true; this.bpm = within(this.bpm + move(now, last), LOW, this.hands.high); this.point(); }
         last = now;
       }, (now) => { if (moved()) this.settle(); else if (now.type === "pointerup") tap?.(now); });
     };
   }
 
   // ---- The tape ----
-  get title() { return this.radio.list?.name ?? stationName(this.radio.station); }
+  get title() { const {list, station} = this.radio; return list?.label ?? list?.name ?? stationName(station); }
   /** The light, and what is printed, for the station or the playlist in the deck. */
   dress() {
-    const {radio, scene} = this, {list, station} = radio, light = this.look = lookOf(list ? radio.origin(list.id) || list.id : station.id);
+    const {radio, scene} = this, {list, station} = radio, light = this.look = lookOf(list ? list.print || list.id : station.id);
     this.face = radio.place.side;
     const {style} = $("radio"), mood = lightOf(light, this.lit);
     scene?.dress(mood, light);
@@ -237,30 +245,48 @@ export class RadioView {
     this.printed = null;
     this.print();
   }
+  /** The cover of the album in the deck, as soon as it is there. */
+  picture(list) {
+    const address = list ? coverOf(list) : "";
+    if (address && this.cover?.address !== address) {
+      const image = new Image();
+      this.cover = {address, image};
+      image.onload = () => { if (this.cover.image === image && !this.hidden) this.print(); };
+      image.src = address;
+    }
+    return address && this.cover.image.naturalWidth ? this.cover.image : null;
+  }
+  /** What stands on the label of the tape that is chosen now. */
+  written(face) {
+    const {radio, title} = this, {list, side} = radio, printed = list && !list.reel;
+    const note = printed ? t("spin.songs.count", {count: list.songs.length}) : new Intl.DateTimeFormat(language, {dateStyle: "medium"}).format(list?.reel.made).replace(/[\u200e\u200f]/g, "");
+    return {kind: printed ? "sticker" : "blank", words: {picture: this.picture(list), title, note, side: face % 2 ? "B" : "A", minutes: Math.round(side / 30)}};
+  }
   /** The sticker, the card and the backs of the newest tapes. The scene gets them when one of them has changed. */
   print() {
-    const {radio, prints, look} = this, {list, side} = radio, face = this.face % 2 ? "B" : "A", {title} = this;
-    const note = list ? t("spin.songs.count", {count: list.songs.length}) : new Intl.DateTimeFormat(language, {dateStyle: "medium"}).format().replace(/[\u200e\u200f]/g, "");
-    const kept = (radio.page.playlists?.() ?? []).filter((one) => one.songs.length).slice(-3), tapes = [null, null, null, ...kept].slice(-3), rows = this.rows ?? [];
-    const key = JSON.stringify([title, note, face, side, rows, tapes.map((one) => one && [one.id, one.name]), language]);
+    if (this.before) return;             // the old tape is still to be seen
+    const {radio, prints, look} = this, {kind, words} = this.written(this.face), {title, side: face} = words;
+    const kept = (radio.page.playlists?.() ?? []).filter((one) => one.songs.length).slice(-3), tapes = [null, null, null, ...kept].slice(-3), rows = this.rows ?? [];      // the newest, beside the set
+    const key = JSON.stringify([Boolean(words.picture), title, words.note, face, words.minutes, rows, tapes.map((one) => one && [one.id, one.name]), language]);
     if (key === this.printed) return;
     this.printed = key;
-    prints.sticker(look, {title, note, side: face, minutes: Math.round(side / 30)});
+    prints[kind](look, words);
+    if (this.place.DECK) { this.sticker = label(kind, look, words); if (this.scene) this.scene.blank = Number(kind === "blank"); }
     prints.card(look, {title, side: face, rows});
-    prints.backs(tapes.map((one) => one && {name: one.name, look: lookOf(radio.origin(one.id) || one.id)}));
+    prints.backs(tapes.map((one) => one && {name: one.name, look: lookOf(one.print || one.id)}));
     this.scene?.picture("prints", prints.canvas);
     $("radio-stack").replaceChildren(...tapes.flatMap((one, i) => {
       if (!one) return [];
       const back = button(one.name);
       back.onclick = () => radio.open(one);
-      this.putBack?.(back, i);
-      for (const at of ["left", "top"]) back.style[at] = `${parseFloat(back.style[at]) - parseFloat($("radio-stack").style[at])}px`;
+      this.hands.back(back, i);
       return [back];
     }));
     this.stale = true;
   }
-  /** Moves the tape in the picture: how far up it is, in millimetres, and how far it is turned. */
+  /** In a scene without a deck: moves what is changed in the picture, how far up it is, in millimetres, and how far it is turned. */
   async slide(from, to, duration, ease) {
+    if (!this.scene || !("slide" in this.scene)) return;
     const begun = performance.now(), turn = this.inserting;
     for (let part = calm.matches ? 1 : 0; ; ) {
       if (this.scene) this.scene.slide = from.map((value, i) => value + (to[i] - value) * ease(part));
@@ -270,33 +296,128 @@ export class RadioView {
       part = within((performance.now() - begun) / duration, 0, 1);
     }
   }
-  /** One tape comes out and another goes in. */
-  async insert() {
-    if (this.hidden) { this.show(); return; }
-    const turn = this.inserting = Symbol("insert");
-    this.show();
-    this.noise.clunk(.5);
-    await this.slide([0, 1], [-74, 1], 360, (part) => part ** 2.4);
-    if (this.inserting !== turn) return;
-    this.shown = 0;
-    this.dress();
-    this.show();
-    await this.slide([-74, 1], [0, 1], 460, (part) => 1 - (1 - part) ** 3);
-    if (this.inserting !== turn) return;
-    this.inserting = null;
-    this.noise.clunk(1);
+  /** What a moment of the deck means for the page. "plan" comes first, and again when somebody is in a hurry, with the times of all that is still to come: the sounds fall on them. */
+  told(name, _at, all) {
+    const {noise} = this;
+    if (name === "plan" && !this.hidden) {
+      const {key, ...rest} = all;          // the key that was just pressed has been heard
+      this.begins = noise.plan(key === undefined || performance.now() - this.struck < 400 ? rest : all);
+    }
+    if (name === "take") this.take?.();
+    if (name === "put" && this.old) delete this.old.dataset.out;
+    if (name === "drawer") this.shelf(false);
+    if (name === "ready") this.loaded();
   }
-  async turnOver() {
-    const turn = this.inserting = Symbol("turn");
-    this.noise.clunk(.5);
-    await this.slide([0, 1], [0, .02], 220, (part) => 1 - Math.cos(part * Math.PI / 2));
+  /** What is in the deck stays as it is until it is out (`take`). Called before anything of the stream changes. */
+  hold() { if (!this.hidden) this.before ??= {label: this.sticker, white: this.scene?.blank, look: this.look, side: this.scene?.side ?? SIDE, at: this.shown}; }
+  /** Begins another movement of the tape: the music waits until the key goes down by itself (`ready`). What is under way ends first. */
+  async begin(change) {
+    const turn = this.inserting = Symbol("tape");
+    this.hold();
+    this.take = null;
+    this.ready = new Promise((resolve) => { this.loaded = resolve; });
+    if (this.winding) { const still = this.brake(); await new Promise((resolve) => { setTimeout(resolve, 1000 * (still - this.noise.now)); }); }
+    while (this.deck.act) { this.deck.hurry(); await this.deck.act.over; }
+    if (this.inserting !== turn) return null;
+    this.take = () => { this.take = this.before = null; change(); };
+    return turn;
+  }
+  done(turn) {
     if (this.inserting !== turn) return;
-    this.shown = this.radio.place.start;
-    this.dress();
-    await this.slide([0, .02], [0, 1], 260, (part) => Math.sin(part * Math.PI / 2));
-    if (this.inserting !== turn) return;
+    this.take?.();
     this.inserting = null;
-    this.noise.clunk(1);
+    this.loaded();
+    this.show();
+  }
+  /** Nobody sees what moves: Radio is closed, or its window is not on the screen, where no pictures are drawn. */
+  get unseen() { return this.hidden || document.hidden || performance.now() - this.seen > 1000; }
+  /** The tape that was chosen is in the deck at once, and the music goes on. */
+  skip() {
+    this.inserting = this.take = this.before = this.picked = null;
+    this.loaded?.();
+    if (!this.hidden) { this.deck.drop(); this.shelf(false); this.shown = this.radio.place.start; this.dress(); }
+    this.show();
+  }
+  /** One tape comes out and another goes in. The one chosen in the drawer leaves its place there, and the old one goes to its own. */
+  async insert() {
+    if (this.unseen) { this.skip(); return; }
+    const {picked} = this;
+    this.picked = null;
+    const begun = this.begin(() => { if (picked) picked.dataset.out = ""; this.shown = 0; this.dress(); this.show(); });
+    this.show();
+    const turn = await begun, from = this.before;
+    if (!turn) return;
+    if (this.place.DECK) {
+      const box = (node) => { if (!node) return null; const {left, top, width, height} = node.getBoundingClientRect(); return left + width > 20 && left < innerWidth - 20 ? {left, top, width, height, edge: node.classList.contains("back")} : null; };
+      const old = this.drawer.shown ? $("radio-spines").querySelector(".tape[aria-current=true]") : null, where = {from: box(old), to: box(picked)}, {list, station, side} = this.radio, look = lookOf(list ? list.print || list.id : station.id), {kind, words} = this.written(0);
+      this.old = where.from && old;
+      if (this.old) old.dataset.out = "";
+      await this.deck.change(from, {label: label(kind, look, words), white: Number(kind === "blank"), look, side, at: 0}, where);
+    } else {
+      const [away, back] = this.layout.change ?? [360, 460];
+      this.shelf(false);
+      this.noise.clunk(.5);
+      await this.scene?.park?.(true);
+      await this.slide([0, 1], [-74, 1], away, (part) => part ** 2.4);
+      if (this.inserting !== turn) return;
+      this.take();
+      await this.slide([-74, 1], [0, 1], back, (part) => 1 - (1 - part) ** 3);
+      if (this.inserting !== turn) return;
+      this.scene?.park?.(false);
+      this.noise.clunk(1);
+    }
+    this.done(turn);
+  }
+  /** The other side of the tape comes to us. */
+  async turnOver() {
+    if (this.unseen) { this.skip(); return; }
+    const face = this.radio.place.side, turn = await this.begin(() => { this.face = face; this.shown = this.radio.place.start; this.printed = null; this.print(); }), from = this.before;
+    if (!turn) return;
+    if (this.place.DECK) {
+      const {kind, words} = this.written(face);
+      await this.deck.turn(from, {...from, label: label(kind, this.look, words), at: from.side - from.at});
+    } else {
+      const [, , up, down] = this.layout.change ?? [0, 0, 220, 260];
+      this.noise.clunk(.5);
+      await this.scene?.park?.(true);
+      await this.slide([0, 1], [0, .02], up, (part) => 1 - Math.cos(part * Math.PI / 2));
+      if (this.inserting !== turn) return;
+      this.take();
+      await this.slide([0, .02], [0, 1], down, (part) => Math.sin(part * Math.PI / 2));
+      if (this.inserting !== turn) return;
+      this.scene?.park?.(false);
+      this.noise.clunk(1);
+    }
+    this.done(turn);
+  }
+  /**
+   * Next, Back, or a song of the card: the music stops, and the tape runs at many times its speed until the music goes on, for
+   * `TIMES.wind.least` at least. `to` is where it comes to, in seconds of this side.
+   */
+  wind(direction, to) {
+    const {radio, noise} = this, {position, frontier} = radio.position, {start, length} = radio.place;
+    if (!this.place.DECK || !noise.audio || !radio.on || !frontier || this.inserting || this.winding?.direction === direction) return;      // nothing is on the tape yet, or it winds already
+    to ??= direction > 0 ? start + length : position > 4 || radio.at < 1 ? start : lay(radio.songs, radio.side)[radio.at - 1].start;
+    const begin = noise.now + .03, {least} = TIMES.wind;
+    this.winding = this.winds = {direction, to, until: begin + least, rate: Math.max(120, Math.abs(to - this.shown) / (least - .12)), key: $(direction > 0 ? "radio-next" : "radio-back")};
+    radio.page.pause();
+    noise.wind(direction, noise.reel.from(position, direction), {at: begin});
+  }
+  /** The tape is braked as soon as it has run for a moment: `winding` is over at once, and `winds`, which one sees, with the brake. Gives when it stands still, on the clock of the sound. */
+  brake() {
+    const {noise, winding} = this, still = noise.now + noise.unwind(noise.reel.arrival(winding.direction), {at: Math.max(noise.now, winding.until)});
+    winding.stops = still - .13;
+    this.winding = null;
+    return still + .03;
+  }
+  /** What comes before the music: the tape goes in, or stands still, and Play goes down. Gives the moment the music begins, on the clock of the sound. */
+  async lead() {
+    const {noise} = this;
+    if (this.hidden) return 0;
+    await Promise.race([this.ready, new Promise((resolve) => { setTimeout(resolve, PATIENCE); })]);
+    if (this.hidden || !noise.audio) return 0;
+    if (this.winding) { const still = this.brake(); this.begins = still + noise.play(still); }
+    return this.begins > noise.now ? this.begins : 0;
   }
 
   // ---- Every frame ----
@@ -306,31 +427,39 @@ export class RadioView {
     const step = (now) => {
       if (this.hidden || !this.scene) return;
       this.frame = requestAnimationFrame(step);
+      this.seen = performance.now();
       const gone = (now - before) / 1000;
-      // Thirty pictures in a second are enough; without movement one is, unless something has changed.
-      if (gone < .03 || calm.matches && !this.stale && gone < 1) return;
+      // Thirty pictures in a second are enough, sixty while the deck moves; without movement one is, unless something has changed.
+      if (gone < (this.deck.flies ? 0 : this.deck.busy ? .0145 : .03) || calm.matches && !this.stale && gone < 1) return;
       before = now;
       this.move(Math.min(.1, gone));
     };
     this.frame = requestAnimationFrame(step);
   }
   move(gone) {
-    const {radio, scene} = this, {page} = radio, {start, length} = radio.place, side = Math.max(radio.side, start + length);
+    const {radio, scene} = this, {page} = radio, {noise} = this, {start, length} = radio.place, side = Math.max(radio.side, start + length);
+    if (this.winds?.stops && noise.now >= this.winds.stops) this.winds = null;
     const sounding = radio.on && radio.sounding && radio.position.state === "playing";
     const speed = this.turning + ((sounding ? 1 : 0) - this.turning) * Math.min(1, gone * 9);
     this.turning = speed < .002 ? 0 : speed;
-    const wanted = start + (radio.on || radio.songs.length ? radio.position.position : 0), behind = wanted - this.shown;
+    const wanted = this.winds?.to ?? start + (radio.on || radio.songs.length ? radio.position.position : 0), behind = wanted - this.shown;
     let by = this.turning * gone;
     // A jump winds the tape there, and the reels turn as far.
     if (!this.inserting && Math.abs(behind) > 2) {
-      this.rate ??= Math.max(260, Math.abs(behind) * 1.6);
+      this.rate ??= this.winds?.rate ?? Math.max(260, Math.abs(behind) * 1.6);
       by = calm.matches ? behind : Math.sign(behind) * Math.min(Math.abs(behind), this.rate * gone);
-      this.noise.whirr(true);
-    } else if (this.rate) { this.rate = null; this.noise.whirr(false); this.noise.clunk(.7); } else if (!this.inserting && this.turning) by = within(by + behind * .05, 0, gone * 2);
+    } else if (this.rate) this.rate = null; else if (!this.inserting && this.turning) by = within(by + behind * .05, 0, gone * 2);
     this.stale = false;
     this.shown = within(this.shown + by, 0, side);
-    Object.assign(scene, {side, at: this.shown, marks: lay(radio.songs, radio.side).filter((one, i) => one.side === radio.place.side && one.start && i <= radio.at).map((one) => one.start)});
-    scene.wind(this.rate ? Math.sign(by) * gone * 22 : by);
+    Object.assign(scene, this.before ? {side: this.before.side, at: this.before.at} : {side, at: this.shown, marks: lay(radio.songs, radio.side).filter((one, i) => one.side === radio.place.side && one.start && i <= radio.at).map((one) => one.start)});
+    if (!this.place.DECK) scene.wind(this.rate ? Math.sign(by) * gone * 22 : by); else {
+      this.deck.wind(this.winds?.direction ?? Math.sign(behind), Boolean(this.winds || this.rate));
+      if (!this.rate) scene.wind(by);
+      this.deck.step(gone * 1000);
+      // While a blank tape is recorded, the lamp in the red key is on.
+      const records = Number($("radio-auto").getAttribute("aria-pressed") === "true"), left = records - scene.record;
+      scene.record = Math.abs(left) < .01 ? records : scene.record + left * Math.min(1, gone * (records ? 14 : 7));
+    }
     // The needles have the weight of real ones: a third of a second to where they belong.
     const loud = sounding && page.levels?.() || [-60, -60], quick = calm.matches ? 1 : Math.min(1, gone * 7.5);
     scene.levels = scene.levels.map((now, i) => now + (within(loud[i] + 13, -40, 3.4) - now) * quick);
@@ -342,29 +471,16 @@ export class RadioView {
     scene.time += calm.matches ? 0 : gone;
     scene.power += (1 - scene.power) * (calm.matches ? 1 : Math.min(1, gone * 2.6));
     scene.ease(calm.matches ? 1 : Math.min(1, gone * (this.switched > performance.now() ? 11 : 2.4)));
-    // Keys go down quickly and come back.
+    // Keys go down quickly and come back. Play goes down by itself when the tape is there.
+    const plays = radio.on && (page.playing() || !radio.position.frontier) && !this.winds && !this.inserting && !(noise.audio && this.begins > noise.now + .05);
     for (const [i, key] of [...$("radio-keys").children].entries()) {
-      const goal = key === this.held || key.getAttribute("aria-pressed") === "true" || key.getAttribute("aria-expanded") === "true" ? 1 : 0, now = scene.down[i], next = Math.abs(goal - now) < .01 ? goal : now + (goal - now) * Math.min(1, gone * 26);
+      const goal = key === this.held || key === this.winds?.key || (key.id === "radio-play" ? plays : key.getAttribute("aria-pressed") === "true") || key.getAttribute("aria-expanded") === "true" ? 1 : 0, now = scene.down[i], next = Math.abs(goal - now) < .01 ? goal : now + (goal - now) * Math.min(1, gone * 26);
       if (next !== now) { scene.down[i] = next; key.style.setProperty("--down", next.toFixed(2)); this.stale = true; }
     }
-    this.write(gone);
+    this.hands.move(scene, {gone, sounding, loud, bass});
+    const line = !this.words?.said && radio.lyrics && radio.on && radio.sounding ? page.line?.(radio.position.position) : null;
+    this.hands.write(gone, line?.text ?? this.words?.title ?? "", line);
     scene.draw();
-  }
-  /** The line that is sung, or the title. What is too long runs through the display, a line in the time it is sung. */
-  write(gone) {
-    const {display, radio} = this, {left, right, chosen, liked, said} = this.words ?? {}, line = !said && radio.lyrics && radio.on && radio.sounding ? radio.page.line?.(radio.position.position) : null;
-    const title = line?.text ?? this.words?.title ?? "", size = display.measure(title), long = size > DOTS[0] && !calm.matches;
-    if (title !== this.running) { this.running = title; this.run_ = line ? -14 : -40; }
-    const pace = line ? Math.max(26, (size - DOTS[0] + 14) / Math.max(.8, (line.end - line.start) * .7)) : 26;
-    this.run_ = long ? (line ? Math.min(size - DOTS[0], this.run_ + gone * pace) : this.run_ + gone * pace) : line ? -14 : -40;
-    const run = Math.max(0, Math.round(this.run_)), key = JSON.stringify([title, left, right, chosen, liked, long && run]);
-    if (key === this.written) return;
-    if (long && !line && run > size + 44) this.run_ = -40;
-    this.written = key;
-    const from = display.draw({title, run, left, right, chosen, liked});
-    this.scene.words(display.data);
-    Object.assign($("radio-left").style, {left: `${from * 100 - 2}%`, width: `${(liked === null ? 100 : 91) - from * 100 + 2}%`});
-    $("radio-time").style.left = "0";
   }
 
   // ---- The page ----
@@ -375,7 +491,8 @@ export class RadioView {
     const time = on && frontier ? `${clock(position)} / ${clock(length || frontier)}` : "";
     if ($("radio-time").textContent !== time) $("radio-time").textContent = time;
     const left = Math.max(1, Math.ceil((Math.max(radio.side, start + length) - start - position) / 60)), face = side % 2 ? "B" : "A";
-    const rest = on ? t(radio.ending ? "radio.ending" : "radio.left", {side: face, count: left}) : "";
+    // A tape of songs has sides, one that is recorded gets as many songs as were wanted.
+    const rest = !on ? "" : radio.list ? t(radio.ending ? "radio.ending" : "radio.left", {side: face, count: left}) : t("radio.count", {at: radio.at + 1, count: radio.limit || "∞"});
     if ($("radio-left").textContent !== rest) $("radio-left").textContent = rest;
     if (this.words) Object.assign(this.words, {left: time, right: rest, chosen: Boolean(radio.ending)});
     const playing = String(radio.on && radio.page.playing());
@@ -385,6 +502,7 @@ export class RadioView {
     const {radio} = this, {page} = radio;
     $("radio-open").dataset.on = String(radio.on);
     page.ahead?.(radio.due ? "due" : radio.next?.audible ? "ready" : radio.next ? "writing" : "");
+    if (this.winding && !radio.on) this.brake();
     if (this.hidden || !radio.station) return;
     const song = radio.current, active = radio.on && song ? page.active() : null, rating = active?.song?.rating;
     const {side} = radio.place;
@@ -401,22 +519,23 @@ export class RadioView {
     this.words = {said: Boolean(say), title: say || title, left: "", right: "", chosen: false, liked: song ? rating > 0 : null};
     $("radio-like").setAttribute("aria-pressed", String(rating > 0));
     $("radio-left").setAttribute("aria-pressed", String(Boolean(radio.ending)));
-    const kept = Boolean(radio.list || radio.kept.get(radio.tape));
-    $("radio-keep").setAttribute("aria-pressed", String(kept));
-    $("radio-keep").disabled = !song || Boolean(radio.list);
+    $("radio-left").title = radio.list ? "" : t("radio.count.title");
+    $("radio-auto").setAttribute("aria-pressed", String(radio.on && !radio.list && !(radio.filled && !radio.last)));
+    $("radio").dataset.tape = String(Boolean(radio.list));
     $("radio-back").disabled = !radio.on || !song;
-    $("radio-next").disabled = !radio.on || radio.last && !radio.writes && !radio.before.length;
-    $("radio-flip").disabled = !song || Boolean(radio.list) && !lay(radio.songs, radio.side).some((one) => one.side === (side ^ 1));
+    $("radio-next").disabled = !radio.on || radio.ends;
+    $("radio-flip").disabled = !song || Boolean(radio.list || radio.filled) && !lay(radio.songs, radio.side).some((one) => one.side === (side ^ 1));
     this.songs(writing);
+    this.hands.show();
     this.time();
   }
   /** The songs of this side around the one that is on, and that the next one is being written. */
   songs(writing) {
     const {radio} = this, places = lay(radio.songs, radio.side), {side} = radio.place;
     const all = radio.songs.map((song, index) => ({song, index})).filter(({index}) => places[index].side === side), at = all.findIndex(({index}) => index === radio.at);
-    const from = within(at - 2, 0, Math.max(0, all.length - ROWS)), shown = all.slice(from, from + ROWS);
+    const most = this.layout.rows ?? ROWS, from = within(at - 2, 0, Math.max(0, all.length - most)), shown = all.slice(from, from + most);
     const rows = shown.map(({song, index}) => ({title: song.version?.song?.title || song.title || "…", length: song.length ? clock(song.length) : "", on: index === radio.at}));
-    if (radio.on && radio.last && writing && radio.at >= 0 && rows.length < ROWS) rows.push({title: t("spin.next.due"), length: ""});
+    if (radio.on && radio.last && writing && radio.at >= 0 && rows.length < most) rows.push({title: t("spin.next.due"), length: ""});
     const key = JSON.stringify([rows, shown.map(({index}) => index), language]);
     if (key !== this.listed) {
       this.listed = key;
@@ -425,7 +544,7 @@ export class RadioView {
         if (!shown[i]) return el("li", {}, el("span", {}, title));
         const play = button(el("span", {dir: "auto"}, title), el("span", {}, length));
         if (on) play.setAttribute("aria-current", "true");
-        play.onclick = () => radio.replay(shown[i].index);
+        play.onclick = () => { const {index} = shown[i]; this.wind(Math.sign(index - radio.at) || -1, lay(radio.songs, radio.side)[index].start); radio.replay(index); };
         return el("li", {}, play);
       }));
     }
@@ -436,22 +555,20 @@ export class RadioView {
   /** What a song without words is called. */
   call(mix, place) { return `${this.title} #${place}`; }
 
-  /** The drawer with the tapes that were kept: every playlist of the library. */
+  /** The drawer with the tapes. */
   shelf(open) {
-    $("radio-shelf").hidden = !open;
-    $("radio-tapes").setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const {radio} = this, lists = radio.page.playlists().filter((one) => one.songs.length);
-    $("radio-spines").replaceChildren(...lists.map((list) => {
-      const spine = button(el("span", {}, list.name), el("small", {}, String(list.songs.length))), {print: [paper, band, stripe]} = lookOf(radio.origin(list.id) || list.id);
-      for (const [key, value] of Object.entries({"--paper": paper, "--band": band, "--stripe": stripe, "--text": bright(paper) > .5 ? "#17171a" : "#f6f3ea"})) spine.style.setProperty(key, value);
-      spine.style.height = `${86 - list.name.length * 3 % 5}%`;
-      spine.setAttribute("aria-label", `${list.name}, ${t("spin.songs.count", {count: list.songs.length})}`);
-      spine.setAttribute("aria-current", String(radio.list?.id === list.id));
-      spine.onclick = () => { this.shelf(false); radio.open(list); };
-      return spine;
-    }), ...(lists.length ? [] : [el("p", {}, t("radio.empty"))]));
-    $("radio-spines").querySelector("button")?.focus();
+    if (open) { this.drawer.open(); this.deck.open(); } else if (this.drawer.shown) { this.drawer.close(); if (!this.inserting) this.deck.close(); } else return;
+    this.raise($("radio-shelf"));
+  }
+  /** The card of an album one makes (`true`) or changes (the album), or nothing. */
+  make(list) {
+    if (list) { this.shelf(false); this.maker.open(list === true ? null : list); } else if (this.maker.shown) this.maker.close().catch((error) => this.radio.page.problem(error.message)); else return;
+    this.raise($("radio-make"));
+  }
+  /** The picture goes up, so that one sees the deck and its keys above what lies open. */
+  raise(sheet) {
+    const {keys} = this.layout, {one, room} = this.room, low = (keys[1] + keys[3] - room[1]) * one + 14, free = innerHeight - sheet.offsetHeight;
+    $("radio").style.setProperty("--up", `${sheet.hidden || sheet.dataset.goes ? 0 : Math.round(within(low - free, 0, innerHeight - free))}px`);
   }
   /** The lamp on the desk. Without it the set, the neon and the city are the light. */
   lamp(on) {
@@ -465,40 +582,50 @@ export class RadioView {
   build() {
     const {radio} = this, {page} = radio;
     this.lamp(stored("radio-lamp") !== "false");
+    $("radio-style").onclick = (event) => { event.stopPropagation(); this.noise.clunk(.5); this.places.show(); };
     $("radio-open").onclick = () => this.open();
     $("radio-close").onclick = () => this.close();
     $("radio-lyrics").setAttribute("aria-pressed", String(this.radio.lyrics));
     $("radio-lyrics").onclick = () => { const {radio} = this; this.noise.clunk(.5); this.need = 0; store("radio-need", ""); radio.sing(!radio.lyrics || Boolean(radio.missing)); this.show(); };
     $("radio-lamp").onclick = () => { this.noise.clunk(.6); this.lamp(!this.lit); };
-    $("radio").addEventListener("pointerdown", () => this.noise.wake(), {capture: true});
-    for (const key of $("radio-keys").children) key.addEventListener("pointerdown", () => { if (!key.disabled) { this.held = key; this.noise.clunk(.8); } });
+    for (const name of ["pointerdown", "keydown"]) $("radio").addEventListener(name, () => { page.prepare(); this.noise.wake(); this.deck.hurry(); }, {capture: true});
+    const kinds = {"radio-auto": "record", "radio-back": "wind", "radio-next": "wind", "radio-flip": "flip", "radio-tapes": "eject"};
+    const sound = (key) => { this.noise.key(kinds[key.id] ?? (radio.on && page.playing() ? "stop" : "latch")); this.struck = performance.now(); };
+    for (const key of $("radio-keys").children) key.addEventListener("pointerdown", () => { if (!key.disabled) { this.held = key; sound(key); } });
     for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { this.held = null; });
     $("radio-play").onclick = () => radio.toggle();
-    $("radio-back").onclick = () => radio.back();
-    $("radio-next").onclick = () => radio.advance();
+    $("radio-back").onclick = () => { this.wind(-1); radio.back(); };
+    $("radio-next").onclick = () => { this.wind(1); radio.advance(); };
     $("radio-flip").onclick = () => radio.flip();
-    $("radio-keep").onclick = () => radio.keepTape(`${this.title} ${new Intl.DateTimeFormat(language, {dateStyle: "short"}).format()}`).catch((error) => page.problem(error.message));
+    $("radio-auto").onclick = () => radio.auto();
     $("radio-like").onclick = () => { const song = page.active(); if (song) page.rate(song.id, song.song?.rating > 0 ? 0 : 1); };
-    $("radio-left").onclick = () => { radio.ending = !radio.ending; this.show(); };
-    $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.shelf($("radio-shelf").hidden); };
-    $("radio").addEventListener("click", (event) => { if (!$("radio-shelf").hidden && !event.target.closest("#radio-shelf")) this.shelf(false); });
-    const glass = $("radio-glass"), knob = $("radio-knob"), perPixel = () => (this.high - LOW) / (this.width - 2 * MARGIN);
-    this.drag(glass, (now, last) => (now.clientX - last.clientX) * (this.long ? -1 : 1) * perPixel(), (now) => {
-      const name = this.names.findIndex((one) => document.elementsFromPoint(now.clientX, now.clientY).includes(one));
-      const box = glass.getBoundingClientRect(), x = now.clientX - box.left - (this.long ? box.width / 2 - this.at(this.bpm) : 0);
-      this.glide((name >= 0 ? this.stations[name] : this.nearest(LOW + (x - MARGIN) * perPixel())).bpm);
+    $("radio-left").onclick = () => {
+      if (radio.list) { radio.ending = !radio.ending; this.show(); return; }
+      const fits = COUNTS.filter((count) => !count || count >= radio.songs.length);
+      radio.count(fits[(fits.indexOf(radio.limit) + 1) % fits.length]);
+    };
+    $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.make(false); this.shelf($("radio-shelf").hidden); };
+    $("radio").addEventListener("click", (event) => { if (this.places.shown && !event.target.closest("#radio-places")) this.places.show(false); if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); if (this.maker.shown && event.target.closest("#radio-scene,#radio-set") && !event.target.closest("#radio-keys,#radio-glass,#radio-knob")) this.make(false); });
+    $("radio-full").onclick = () => this.full();
+    for (const name of ["pointermove", "pointerdown", "keydown"]) $("radio").addEventListener(name, () => { if (this.whole) this.touched(); });
+    document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) this.full(false); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (this.inserting) this.skip(); } else if (this.whole) this.screen.keep(true); });
+    const glass = $("radio-glass"), knob = $("radio-knob"), along = (by) => { const {hands, bpm} = this; return hands.from(hands.at(bpm) + by) - bpm; };
+    this.drag(glass, (now, last) => along((now.clientX - last.clientX) * (this.hands.long ? -1 : 1)), (now) => {
+      const name = this.hands.names.findIndex((one) => document.elementsFromPoint(now.clientX, now.clientY).includes(one));
+      this.glide((name >= 0 ? this.stations[name] : this.nearest(this.hands.hit(now.clientX - glass.getBoundingClientRect().left))).bpm);
     });
     this.drag(knob, (now, last) => {
       const box = knob.getBoundingClientRect(), angle = (event) => Math.atan2(event.clientY - box.top - box.height / 2, event.clientX - box.left - box.width / 2);
       const turn = (angle(now) - angle(last) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-      return turn * 180 / Math.PI / DEGREES;
+      return turn * 180 / Math.PI / this.hands.degrees;
     });
     let rolling;
     for (const node of [glass, knob]) node.addEventListener("wheel", (event) => {
       event.preventDefault();
       cancelAnimationFrame(this.gliding);
       this.moving = true;
-      this.bpm = within(this.bpm + (event.deltaY + event.deltaX) * .03, LOW, this.high);
+      this.bpm = within(this.bpm + (event.deltaY + event.deltaX) * .03, LOW, this.hands.high);
       this.point();
       clearTimeout(rolling);
       rolling = setTimeout(() => this.settle(), 260);
@@ -508,12 +635,13 @@ export class RadioView {
     addEventListener("keyup", (event) => { if (event.key === " " && !this.hidden && !pressed(event)) event.preventDefault(); });
     document.addEventListener("keydown", (event) => {
       if (this.hidden || document.querySelector("dialog[open]")) return;
-      if (event.key === "Escape") { if ($("radio-shelf").hidden) this.close(); else this.shelf(false); return; }
-      if (!$("radio-shelf").hidden || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === " ") { if (pressed(event)) return; event.preventDefault(); if (!event.repeat) { this.noise.clunk(.8); radio.toggle(); } return; }
+      if (event.key === "Escape") { if (this.places.shown) { this.places.show(false); $("radio-style").focus(); } else if (this.drawer.shown) this.shelf(false); else if (this.maker.shown) this.make(false); else if (this.whole) this.full(false); else this.close(); return; }
+      if (this.drawer.shown || this.maker.shown || this.places.shown || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code === "KeyF") { if (!event.repeat) this.full(); return; }
+      if (event.key === " ") { if (pressed(event)) return; event.preventDefault(); if (!event.repeat) { sound($("radio-play")); radio.toggle(); } return; }
       const step = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
       if (step) { event.preventDefault(); this.beside(step); }
     });
-    addEventListener("resize", () => { if (!this.hidden) { this.fit(); this.printed = null; this.print(); } });
+    addEventListener("resize", () => { if (!this.hidden) { this.shelf(false); this.fit(); this.printed = null; this.print(); if (this.maker.shown) this.raise($("radio-make")); } });
   }
 }

@@ -397,8 +397,10 @@ function playOriginal(AudioContext, player, loop = false) {
   const helper = playerSource.slice(playerSource.indexOf('function playbackContext('), playerSource.indexOf('function playThroughSilentSwitch'));
   const slice = source.slice(source.indexOf('function stopCompareClip('), source.indexOf('const compareAudition'));
   const compareClip = { node: null, context: null };
+  const through = { input: { id: 'tone' }, output: { connect(target) { through.output.target = target; } } };
   const ctx = vm.createContext({
     compareClip, AudioContext, player,
+    tone: { way: () => through },
     compareAudition: { loop },
   });
   vm.runInContext(helper + '\n' + slice, ctx);
@@ -437,7 +439,8 @@ test('hearing the original stays at the song level, including when the listener 
   assert.equal(ctx.compareClip.gain.gain.value, 0.2);
   assert.equal(ctx.compareClip.gain.target.id, 'speakers');
   assert.equal(ctx.compareClip.gain.links, 1);
-  assert.equal(ctx.compareClip.node.output, ctx.compareClip.gain);
+  assert.equal(ctx.compareClip.node.output.id, 'tone', 'it has the same tone as the song');
+  assert.equal(ctx.compareClip.tone.output.target, ctx.compareClip.gain);
   assert.equal(ctx.compareClip.node.started, true);
   assert.equal(ctx.compareClip.node.loop, true);
   assert.deepEqual([...buffers[0][0]], [0.25, 0.5]);
@@ -528,7 +531,7 @@ test('the beat is taken from the low notes alone', async () => {
 test('the needles show both sides of the sound that is playing, in decibels', async () => {
   const { AudioPlayer } = await import('data:text/javascript;base64,' + Buffer.from(read('player.js')).toString('base64'));
   const links = [], node = (level) => ({ connect: (to, side) => links.push([to, side]), getFloatTimeDomainData: (wave) => wave.fill(level) }), levels = [0.1, 0];
-  const player = { requested: true, output: node(), node: node(), context: { createChannelSplitter: () => node(), createAnalyser: () => node(levels.shift()) } }, now = AudioPlayer.prototype.levels;
+  const player = { requested: true, output: node(), source: node(), context: { createChannelSplitter: () => node(), createAnalyser: () => node(levels.shift()) } }, now = AudioPlayer.prototype.levels;
   const [left, right] = now.call(player);
   assert.ok(Math.abs(left + 20) < 0.01 && right < -80, `${left} and ${right}`);
   now.call(player);

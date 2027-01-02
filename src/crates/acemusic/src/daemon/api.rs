@@ -437,6 +437,16 @@ fn project_source(app: &App, path: &str, wanted: &serde_json::Value) -> Result<s
     })
 }
 
+/// The ending of a picture that comes with a request.
+fn picture_kind(media: &str) -> Result<&'static str> {
+    Ok(match media {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        _ => bail!("'{media}'"),
+    })
+}
+
 fn dispatch(
     app: &Arc<App>,
     method: &str,
@@ -740,6 +750,13 @@ fn dispatch(
         ("POST", "/api/sessions") => app.create(data)?,
         ("GET", "/api/library") => app.collections(None)?,
         ("POST", "/api/library") => app.collections(Some(data))?,
+        ("GET", "/api/library/cover") => {
+            return app.album_cover(query.get("id").map_or("", String::as_str));
+        }
+        ("POST", "/api/library/cover") => {
+            let id = query.get("id").map_or("", String::as_str);
+            app.set_album_cover(id, picture_kind(header("Content-Type"))?, body)?
+        }
         ("GET", "/api/prompts") => app.prompts(None)?,
         ("POST", "/api/prompts") => app.prompts(Some(data))?,
         ("POST", "/api/library/upload") => {
@@ -916,12 +933,7 @@ fn session_route(
             page
         }
         ("POST", "cover") => {
-            let extension = match header("Content-Type") {
-                "image/png" => "png",
-                "image/jpeg" => "jpg",
-                "image/webp" => "webp",
-                media => bail!("'{media}'"),
-            };
+            let extension = picture_kind(header("Content-Type"))?;
             app.set_cover(id, Some((extension, body)), None)?;
             app.store.lock().unwrap().get(id)?.public()["song"].clone()
         }
