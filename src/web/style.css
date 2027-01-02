@@ -704,23 +704,70 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 #volume { width:118px; height:28px; margin:0; cursor:pointer; accent-color:var(--text) }
 #volume-value { min-width:40px; font-size:12px; color:var(--text); text-align:end }
 
-/* The tone of everything that plays: a small panel at its button in the player, in Spin and in Radio. */
-#tone { position:fixed; inset:auto; z-index:60; width:max-content; margin:0; padding:14px 10px 12px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--raised); color:var(--text); box-shadow:0 6px 24px rgb(0 0 0 / .45) }
-.tone-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 8px 12px }
-.tone-head .switch { color:var(--text); font-weight:600 }
-.tone-strips { display:flex }
-.tone-strip { flex:1 0 auto; display:grid; justify-items:center; gap:8px; min-width:58px; padding:0 4px; font-size:11px; white-space:nowrap; transition:opacity .15s }
-.tone-strip output { color:var(--dim); font-variant-numeric:tabular-nums }
-.tone-strip:nth-child(4) { margin-inline-start:12px }
-#tone[data-on=false] .tone-strip { opacity:.4 }
-.tone-fader { --rail:linear-gradient(#4a4a4a,#4a4a4a) center/3px 100% no-repeat; width:26px; height:128px; margin:0; appearance:none; -webkit-appearance:none; writing-mode:vertical-lr; direction:rtl; background:var(--rail); cursor:pointer }
-.tone-strip.middle .tone-fader { background:var(--rail),linear-gradient(#4a4a4a,#4a4a4a) center/17px 1px no-repeat }
-.tone-fader::-webkit-slider-runnable-track { width:26px; height:100% }
-.tone-fader::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:22px; height:12px; margin:0 2px; border-radius:4px; background:linear-gradient(transparent calc(50% - 1px),#000 calc(50% - 1px),#000 calc(50% + 1px),transparent calc(50% + 1px)) var(--text) }
-.tone-fader::-moz-range-track { width:26px; height:100%; background:none }
-.tone-fader::-moz-range-thumb { width:22px; height:12px; border:0; border-radius:4px; background:linear-gradient(transparent calc(50% - 1px),#000 calc(50% - 1px),#000 calc(50% + 1px),transparent calc(50% + 1px)) var(--text) }
-@media (max-width:400px) { .tone-strip { min-width:50px; padding:0 2px } }
-.tone-fader:focus-visible { outline:2px solid var(--signal); outline-offset:3px; border-radius:6px }
+/* The equalizer and the effects of everything that plays: a panel at its button in the player, in Spin and in Radio. */
+#effects { position:fixed; inset:auto; z-index:60; width:min(740px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; margin:0; padding:16px 18px 18px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); color:var(--text); box-shadow:0 18px 40px rgb(0 0 0 / .55); -webkit-user-select:none; user-select:none }
+#effects[open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(290px,max-content); gap:16px 20px }
+.fx-head { grid-column:1/-1; display:flex; align-items:center; gap:10px }
+.fx-head h2 { margin-inline-end:6px; font-size:16px; white-space:nowrap }
+.fx-presets { display:flex; align-items:center; gap:2px; margin-inline-start:auto; min-width:0 }
+.fx-presets select { width:auto; min-width:0; max-width:190px; height:var(--h-tool); font-size:13px }
+#effects > .tabs { display:none; grid-column:1/-1 }
+.fx-part { display:grid; align-content:start; gap:10px; min-width:0 }
+.fx-part[data-part=eq] { grid-column:1/-1 }
+.fx-part > header { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:34px }
+.fx-part > header > .switch { color:var(--text); font-size:14px; font-weight:600; white-space:nowrap }
+.fx-part[data-on=false] > :is(.fx-row,.fx-knobs) { opacity:.5 }
+.fx-graph { position:relative; height:196px; overflow:hidden; border-radius:var(--r-field); background:#000; touch-action:none }
+.fx-graph canvas { position:absolute; inset:0; width:100%; height:100% }
+.fx-level { height:84px }
+.fx-part[data-part=comp] .fx-level { cursor:ns-resize }
+.fx-graph[data-near] { cursor:grab } .fx-graph[data-held] { cursor:grabbing }
+/* The points and the grips are moved by the graph, which knows the nearest one. */
+.fx-point,.fx-grip { position:absolute; left:0; top:0; pointer-events:none }
+.fx-point { width:14px; height:14px; margin:-7px; border:2px solid #000; border-radius:50%; background:var(--text); box-shadow:0 0 0 1px rgb(255 255 255 / .5) }
+.fx-point[data-off] { border-color:var(--dim); background:#000; box-shadow:none }
+.fx-point[data-chosen] { z-index:1; width:18px; height:18px; margin:-9px; border-color:var(--text); background:var(--signal); box-shadow:0 0 0 1px #000 }
+.fx-point[data-chosen][data-off] { background:#000 }
+.fx-point:focus-visible { outline:2px solid #8fa6ff; outline-offset:2px }
+.fx-graph[data-held] .fx-point,.fx-dial:active { outline:none }
+.fx-grip { width:4px; height:14px; margin:-7px -2px; border-radius:2px; background:var(--text); box-shadow:0 0 0 1px #000 }
+.fx-shapes button { justify-content:center; width:36px; padding:0 }
+.fx-shapes svg { width:22px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.fx-shapes button[data-set]:not([aria-pressed=true]) { color:var(--text) }
+.fx-row { display:flex; align-items:center; gap:8px }
+.fx-row > .switch { min-width:0; margin-inline-end:auto; color:var(--text); font-size:13px; white-space:nowrap }
+.fx-value { display:flex; align-items:center; height:var(--h-tool); padding-inline-start:12px; border-radius:var(--r-field); background:var(--raised); color:var(--dim); font-size:12px; white-space:nowrap }
+.fx-value[data-none] { visibility:hidden }
+#effects :is(.fx-value,.fx-knob) input { height:26px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text); font-size:13px; font-variant-numeric:tabular-nums; text-align:center; cursor:ns-resize; touch-action:none }
+#effects :is(.fx-value,.fx-knob) input:focus { background:#000; cursor:text; -webkit-user-select:text; user-select:text }
+#effects .fx-value input { width:82px }
+#effects .fx-value:last-child input { width:54px }
+.fx-knobs { display:flex; justify-content:space-between; gap:4px }
+.fx-knob { flex:1 1 0; display:grid; justify-items:center; min-width:0; color:var(--dim); font-size:11.5px }
+.fx-knob > span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#effects .fx-knob input { width:0; min-width:100%; height:22px; font-size:12.5px }
+.fx-dial { width:44px; height:44px; border-radius:50%; cursor:ns-resize; touch-action:none }
+.fx-dial svg { display:block; fill:none; stroke-width:3; stroke-linecap:round }
+.fx-dial path { stroke:#3a3a3a } .fx-dial path + path { stroke:var(--text) } .fx-dial line { stroke:var(--text) }
+/* On a phone, and in a low window, one part at a time. */
+#effects[data-small] { width:min(440px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); gap:12px; padding:14px 14px 16px; border-radius:20px }
+#effects[data-small] > .tabs { display:flex; width:auto }
+#effects[data-small] > .tabs button { flex:1; justify-content:center; gap:6px }
+#effects[data-small] > .tabs button[data-on]::after { content:""; width:5px; height:5px; border-radius:50%; background:#7d97ff }
+/* All are as high as the highest, so that the tabs stay where they are. */
+#effects[data-small] > .fx-part { grid-area:3/1 }
+#effects[data-small] > .fx-part:not([data-front]) { visibility:hidden }
+#effects[data-small] > .fx-part:not([data-part=eq]) { align-content:stretch; grid-template-rows:auto minmax(0,1fr) auto }
+#effects[data-small] .fx-head { flex-wrap:wrap }
+#effects[data-small] .fx-head .glyph { margin-inline-start:auto }
+#effects[data-small] .fx-presets { order:1; flex:1 1 100%; margin:0 }
+#effects[data-small] .fx-presets select { flex:1; max-width:none }
+#effects[data-small] .fx-row { flex-wrap:wrap }
+#effects[data-small] .fx-row > .switch { flex:1 1 100% }
+#effects[data-small] .fx-value { flex:1 1 0; min-width:0; flex-direction:column; height:52px; padding:7px 8px 0; font-size:11.5px; line-height:1.2 }
+#effects[data-small] .fx-value input { width:100% }
+#effects[data-small] .fx-part > header > .switch span { display:none }
+#effects[data-small] .fx-level { height:auto; min-height:110px }
 
 /* Very wide screens: the three panels stop growing and sit in the middle. */
 @media (min-width:2200px) {

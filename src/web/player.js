@@ -185,6 +185,7 @@ export class AudioPlayer {
         console.warn("Could not start AudioWorklet, using buffered playback", error);
       }
     }
+    await this.tone?.ready;      // its compressor is fetched, if it is used
     this.node ??= new BufferedOutput(this.context, into);
     this.output.gain.value = this.playbackGain * this.volume;
     this.node.connect(into);
