@@ -3015,6 +3015,8 @@ $("options-reset").onclick=()=>{
     if(field.type==="radio") field.checked=field.defaultChecked;
     else if(field.type==="checkbox") field.checked=Boolean(first);
     else field.value=first??"";
+    // An import can leave another strength behind in this switch.
+    if(field.name==="hissyfilter") field.value=1;
   }
   showOutput();
 };

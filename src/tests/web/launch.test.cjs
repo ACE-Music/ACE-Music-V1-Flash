@@ -663,6 +663,20 @@ test('a draft typed while its model loads is shown, one that is only kept is not
   assert.deepEqual(modes, ['advanced', 'shown']);
 });
 
+test('a reset gives the Hissyfilter its full strength back', async () => {
+  const page = await form(), filter = page.fields.hissyfilter;
+  vm.runInContext(source.slice(source.indexOf('function applyGenerationInputs('), source.indexOf('$("reuse-inputs").onclick')), page);
+  Object.assign(page, { chooseClips() {}, songWords: { filled() {} } });
+  page.load({ model: 'flash', hissyfilter: true });
+  page.applyGenerationInputs({ caption: 'Folk', hissyfilter: 0.4 });
+  assert.deepEqual([filter.checked, Number(filter.value)], [true, 0.4]);
+  page.$('options-reset').onclick();
+  assert.equal(filter.checked, false);
+  // Switched on by hand, this is what the form sends.
+  filter.checked = true;
+  assert.equal(Number(filter.value), 1);
+});
+
 test('what differs from the start is named on the line of the settings, and goes back with one click', async () => {
   const page = await form(), { fields, $ } = page;
   const words = (name) => page.row(name).querySelector('[data-i18n]').textContent, sound = $('options-sound').querySelector('h3').textContent;
