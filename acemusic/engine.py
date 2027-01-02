@@ -1287,11 +1287,11 @@ class Executor:
                 if kind == "asr":
                     from . import lyrics
 
-                    # Qwen3-ASR plans its chunks with Silero VAD before it recognizes them.
-                    tracked.step("lyrics", lead=("vad", 0.1))
-                    heard = cpp.lyrics(
-                        recipe, data["server"], audio, temp, remember, recipe.get("vad"), data.get("language")
-                    )
+                    # Without the VAD: Silero knows speech and takes most singing for a pause. Of three
+                    # songs it left 12 words of 253, none of 168 and 93 of 250, and of the voice of the
+                    # last one alone 240 of 438.
+                    tracked.step("lyrics")
+                    heard = cpp.lyrics(recipe, data["server"], audio, temp, remember, language=data.get("language"))
                     record = {
                         "model": data["model"],
                         "family": recipe["family"],

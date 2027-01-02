@@ -21,6 +21,7 @@ class Node {
   get value() { return this.held; }
   set value(value) { this.held = value == null ? '' : String(value); }
   get children() { return this.childNodes.filter((node) => node.tag !== '#text' && node.tag !== '#comment'); }
+  get parentElement() { return this.parentNode; }
   get childElementCount() { return this.children.length; }
   get options() { return this.tag === 'select' ? this.children : undefined; }
   get textContent() { return this.childNodes.length ? this.childNodes.map((node) => node.textContent).join('') : this.text; }
@@ -36,6 +37,7 @@ class Node {
   getAttribute(name) { return this.attributes[name] ?? null; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   addEventListener() {}
+  contains(node) { for (let at = node; at; at = at.parentNode) if (at === this) return true; return false; }
   matches(selector) { return parts(selector).some((part) => fits(this, part)); }
   closest(selector) { for (let at = this; at; at = at.parentNode) if (at.tag && at.matches(selector)) return at; return null; }
   querySelectorAll(selector) {
@@ -49,6 +51,7 @@ class Node {
   get elements() {
     const form = this;
     return new Proxy({}, { get(_, name) {
+      if (name === Symbol.iterator) return () => form.querySelectorAll('input,select,textarea')[Symbol.iterator]();
       const [first, ...more] = form.querySelectorAll('input,select,textarea').filter((node) => node.name === name);
       if (first?.type !== 'radio') return first;
       return { get value() { return [first, ...more].find((node) => node.checked)?.value ?? ''; }, set value(value) { for (const node of [first, ...more]) node.checked = node.value === value; } };

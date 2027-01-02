@@ -54,7 +54,7 @@ The song is on the timeline and 60 seconds long.
 ```
 
 ## Lyrics, clips and sounds
-- caption_project with 'lyrics' writes the sung words on a track of their own, each at its time. Correct single lines with set and text.
+- caption_project with 'lyrics' puts the lyrics of the songs on a track of their own, each line at its time. Call it again after a cut or a change of speed: it replaces them and keeps their look. Correct single lines with set and text.
 - make_for_project makes speech, sounds, music, pictures and clips on the timeline. A line of speech is as long as its words.
 - Under speech, turn the music down to about 0.3.
 

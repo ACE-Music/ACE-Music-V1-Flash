@@ -108,9 +108,9 @@ The song appears in the library and becomes the current song. The model first wr
 | **Generation settings** | Everything else the model can be told. The line names what you have changed. |
 | **−** 1 **+** | How many songs to make from this description, each with another seed |
 
-**Generation settings** opens a window with what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
+**Generation settings** unfolds with a click and stays as you left it. The button beside **Reset to defaults** shows the same settings in a window instead. The list holds what the loaded model offers, so it is shorter for some models. Empty fields are decided by the model, and **Reset to defaults** undoes your changes.
 
-<p align="center"><img src="images/app-options.jpg" width="760" alt="The generation settings, with what to generate, the target length and playing while generating"></p>
+<p align="center"><img src="images/app-options.jpg" width="560" alt="The generation settings unfolded under the lyrics: output, plan, sound and advanced values"></p>
 
 | Group | Setting | Meaning |
 | --- | --- | --- |
@@ -318,16 +318,18 @@ In **Current song**:
 
 ## Lyrics in time with the song
 
-See which line is being sung, go to any line with a click, and save the lyrics with their times as an LRC file, which many music players show while the song plays.
+See which line is being sung, go to any line or section with a click, and save the lyrics with their times as an LRC file, which many music players show while the song plays.
 
-1. Open a finished song. In **Current song**, click **Sync lyrics** beside its lyrics. A recognition model on this computer listens to the song once. If none is installed, the page says so, and the desktop app leads you to the download.
-2. Play the song. The line being sung is lit, and a click on a line goes there. The lyrics of an uploaded song can be edited, so there a click places the cursor instead.
-3. **Save LRC** saves the file.
+1. Open a finished song. In **Current song**, click **Sync lyrics** beside its lyrics. A recognition model on this computer listens to the song once. If none is installed, the page says so, and the desktop app leads you to the download. The times are kept with the song: you do this once.
+2. Play the song. The line being sung is lit, and a click on a line goes there. So does a click on the tag of a section, such as `[Verse]` or `[Chorus]`, which is lit while the section lasts. Point at a line or a tag to see its time. The lyrics of an uploaded song can be edited, so there a click places the cursor instead.
+3. **Times** shows the time of every line at its left, and hides it again. Click a time to hear the line from there. The arrows beside it, or the up and down keys, move it by 0.1 seconds, and the line is played again from its new beginning. Clear it to go back to the automatic time, or use the other button to take the moment the song is at. A time marked ≈ was estimated.
+4. **Save LRC** saves the file, with your changes.
 
 - **Your lyrics stay as you wrote them.** The model supplies only the times. A line it did not hear between two others gets an estimated time, and lines nobody sang are left out of the file.
-- **The voice alone is heard better than the whole song.** With loud music a small model may hear no lyrics at all; the page then asks you to separate the song first. Once the song has stems from [the Studio](#the-studio), **Sync lyrics** is offered again and listens to the vocal. If you already transcribed the vocal there, the times are there at once.
+- **Sections follow the order of the lyrics.** A section begins with its first line that has a time. One without words, such as an intro or a solo, gets the time between its neighbours. Tags that describe a voice or an instrument are not sections.
+- **A [music video](#music-videos) uses the same times.** A new one has the lyrics of a synced song on a track of its own. After you move a time, select the song there and choose **Update lyrics**.
+- **The voice alone is heard a little better than the whole song.** If no lyrics are heard at all, the page asks you to separate the song first. Once the song has stems from [the Studio](#the-studio), **Sync again**, which **Times** shows too, listens to the vocal; the times you entered stay. If you already transcribed the vocal there, the times are there at once.
 - **While the window is minimized,** the mini player shows the line being sung, and [the desktop pet](#the-desktop-pet) says it.
-- Each line has one time; single words have none.
 
 From a terminal: `acemusic lyrics SONG -o song.lrc` ([command line](CLI.md#timed-lyrics)).
 
@@ -610,7 +612,7 @@ There are 19: dissolves and fades, camera moves, slides and wipes, and glitches.
 
 **Auto captions** at the top of **Text** writes down what is said on the timeline, or what is sung in a song, and puts each line at its time. A recognition model runs on this computer for it; nothing is sent anywhere.
 
-1. Open **Text** and press **Start** under **Recognize speech** or **Recognize lyrics**. The first time, get a recognition model there.
+1. Open **Text** and press **Start** under **Recognize speech** or **Recognize lyrics**. The first time, get a recognition model there. Nothing has to be recognized for a song that has lyrics: they come as you wrote them, with [the times of its page](#lyrics-in-time-with-the-song).
 2. The captions lie on a track of their own. Select one and open **Captions** on the right for the list of all of them: correct the words, press Enter to split a line and Backspace at its start to join it, or find and replace. **Apply to all captions** gives the others the same look.
 
 **Import a caption file** takes SRT, VTT, LRC and ASS files.
@@ -641,7 +643,7 @@ The **AI** tab asks a model for speech, a sound, music, a picture or a video, an
 ### Songs, stems and lyrics
 
 - Select a song and choose **Separate** on the right to get every stem on its own track. Notes, new voices and the mixer are described in [The Studio](#the-studio).
-- **Add lyrics** puts the words on the timeline, line by line. They need their times first: select the vocal and choose **Transcribe lyrics**.
+- **Add lyrics** puts the words on the timeline, line by line. They are the same as on the page of the song, with [its times](#lyrics-in-time-with-the-song); a song that has none yet is synced first. Afterwards the button is **Update lyrics**: it takes over times you changed there and keeps the look and the place you gave the texts.
 
 ### Work with agents
 

@@ -8,7 +8,7 @@
 //              leaves that to the heading above. `path` is the way from words to sound
 //   source     the heading it stands under in the list of models, where that is not ACE Music
 //   picture    its picture there, where the settings have none
-//   options    what a song can be asked for, each with its limits. A row of the window in index.html names
+//   options    what a song can be asked for, each with its limits. A row of the settings in index.html names
 //              its option in `data-has`; a new option is a row there and its name in the entries of the
 //              models that have it
 //   installed  what there is of it to use, by what the service found
