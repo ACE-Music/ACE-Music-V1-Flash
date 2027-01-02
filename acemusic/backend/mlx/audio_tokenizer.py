@@ -9,6 +9,7 @@ import numpy as np
 from ...lm import contract
 from ...lm.audio_prompt import ALPHA, EDGE, LOOP_DEPTH, TARGETS, WINDOW, prompt, windows
 from ...lm.loop_config import loop_depth
+from ...tokenizer import split_as_trained
 
 
 class LoRALinear(nn.Module):
@@ -52,11 +53,12 @@ def load_model(checkpoint):
 
     from ...lm import flash_loop
 
-    return load(
+    model, text = load(
         str(checkpoint),
         trust_remote_code=True,
         model_config={"model_file": str(Path(flash_loop.__file__)), "checkpoint": str(checkpoint)},
     )
+    return model, split_as_trained(text)
 
 
 def tokenize(latent, checkpoint, lora, projector, caption="", lyrics="", *, dtype=None):

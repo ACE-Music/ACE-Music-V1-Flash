@@ -36,6 +36,7 @@ import torch
 from ...lm import contract
 from ...lm.stages import LMStages, Paused, serve
 from ...host.logging_setup import get_logger
+from ...tokenizer import load_tokenizer
 from .lm_transformers import SAMPLES, penalize, truncate
 from .nanovllm import NanoVLLMRunner
 
@@ -90,11 +91,9 @@ class AceMusicFlashNanoVLLMLM(LMStages):
     max_batch = 1
 
     def __init__(self, checkpoint, *, device=None, dtype="bfloat16", context=None, eager=None):
-        from transformers import AutoTokenizer
-
         checkpoint = Path(checkpoint)
         self.dtype = SAMPLES[dtype]
-        self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, extra_special_tokens={})
+        self.tokenizer = load_tokenizer(checkpoint, extra_special_tokens={})
         self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
         self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
         self.text_limit = self.tokenizer.convert_tokens_to_ids("<|endoftext|>")

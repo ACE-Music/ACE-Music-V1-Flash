@@ -9,6 +9,7 @@ from ...lm import contract
 from ...lm.loop_config import DraftCheckpoint, loop_depth
 from ...host.loading import model_load
 from ...lm.stages import STOPS
+from ...tokenizer import split_as_trained
 from . import sampled_round
 
 STAGES = {"low": ("plan",), "high": ("plan", "music"), "max": ("plan", "abc", "music")}
@@ -70,6 +71,7 @@ class LoopLMRuntime:
                 # MLX affine round-to-nearest on every Linear and the tied embedding, group 64.
                 nn.quantize(model, group_size=64, bits=bits, mode="affine")
                 mx.eval(model.parameters())
+            split_as_trained(tokenizer)
             target = Target(model, tokenizer)
             target.verify_tap()
         # The draft runs at the target's precision.

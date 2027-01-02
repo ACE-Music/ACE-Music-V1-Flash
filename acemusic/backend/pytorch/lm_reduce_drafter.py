@@ -32,11 +32,11 @@ def reduce_drafter(source: Path, target: Path, out: Path):
     import torch
     from safetensors import safe_open
     from safetensors.torch import save_file
-    from transformers import AutoTokenizer
+    from ...tokenizer import load_tokenizer
 
     if out.resolve() in (source.resolve(), target.resolve()):
         raise ValueError("Choose an output directory separate from the source checkpoints")
-    tokenizer = AutoTokenizer.from_pretrained(target, extra_special_tokens={}, local_files_only=True)
+    tokenizer = load_tokenizer(target, extra_special_tokens={})
     limit = int(tokenizer.convert_tokens_to_ids("<|endoftext|>"))
     with safe_open(str(target / "model.safetensors"), framework="pt", device="cpu") as archive:
         table = archive.get_tensor("model.language_model.embed_tokens.weight")
