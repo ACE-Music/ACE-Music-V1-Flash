@@ -306,7 +306,14 @@ impl App {
                 continue;
             }
             let public_song = job.public()["song"].clone();
-            if !get("workspace").is_empty() && public_song["workspace"] != get("workspace") {
+            // A song whose workspace is no longer in the list is found in the first one.
+            let lost = |space: &Value| {
+                let all = library["workspaces"].as_array();
+                get("workspace") == "default"
+                    && !all.is_some_and(|all| all.iter().any(|one| one["id"] == *space))
+            };
+            let space = &public_song["workspace"];
+            if !get("workspace").is_empty() && space != get("workspace") && !lost(space) {
                 continue;
             }
             if let Some(members) = &members

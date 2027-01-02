@@ -19,6 +19,8 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 - **The Hissyfilter keeps its strength.** Inputs that are reused or imported keep the strength of their song, a draft with the filter on can be exported, and a new version of a song made with the filter is refused at once when the loaded models do not have it, or made without it when you turn the switch off.
 - **The library stays where you are.** Liking, renaming or opening a song no longer takes the list back to its beginning, and **Next** no longer jumps to the first song when the current one is in another list. While Spin or the editor is open, the library loads nothing more.
 - **Smaller fixes on the page.** Copy buttons work when the page is opened from another computer or a phone. A download in the editor is no longer taken for finished when one answer is missing. Closing a project frees the memory of its sounds.
+- **A damaged file no longer keeps the service from starting.** A song that cannot be read, or a copy of a song's folder, is left out and named in the log. Damaged lists of workspaces, playlists or prompts are kept under another name and begin anew. No file is deleted, and songs whose workspace was lost are in the first one.
+- **Writing goes on when the system ended the language model.** The request after that failed before; now the model is loaded again. A picture engine no longer keeps the graphics card when the service was ended by force on Linux or a Mac.
 
 ## 0.5.0
 
