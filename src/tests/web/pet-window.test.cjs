@@ -39,6 +39,21 @@ test('every kind takes everything there is to choose, and it is seen', async () 
   }
 });
 
+test('yellow, orange and peach are no brown on a dark coat, and the swatch says the same', async () => {
+  const { drawPet, petColours } = await pets, rgb = (colour) => colour.match(/\d+/g).map(Number);
+  // The coat of each, by its place in the picture, and which half of the swatch shows it.
+  const coats = { fox: ['M46 60l22 15', 0], bat: ['M62 78L58 50', 0], owl: ['M46 58l16 9', 0], hound: ['M50 92q-2-32', 0], penguin: ['M88 48q42 1', 1], cube: ['M40 74h84v78H40z', 0], cactus: ['M60 84q0-28', 0], toucan: ['M84 48q36 0', 0] };
+  const coat = (id, colour) => rgb(drawPet(id, { look: { size: 'l', colour } }).split('<path ').find((path) => path.includes(`d="${coats[id][0]}`)).match(/fill="(rgb\([^"]+|#\w+)/)[1]);
+  for (const id of Object.keys(coats)) for (const [colour, want] of [['lemon', [249, 200, 37]], ['#ffe34d', [255, 227, 77]], ['#ffb07c', [255, 176, 124]], ['#ff8a1f', [255, 138, 31]], ['#6b3a1a', [107, 58, 26]]]) {
+    if (id === 'cube' && colour === '#6b3a1a') continue;      // its coat is not so dark: a lighter brown
+    const near = (one, far, what) => one.forEach((part, i) => assert.ok(Math.abs(part - want[i]) < far, `${id} ${colour} ${what}: ${one}`));
+    near(coat(id, colour), 45, 'pet');
+    near(rgb(petColours({ id, colour })[coats[id][1]]), 75, 'swatch');
+  }
+  // Other colours keep theirs.
+  assert.match(drawPet('whale', { look: { colour: 'mint' } }), /stop-color="rgb\(5[0-9] /);
+});
+
 test('the born pet stays what it is beside the choices', async () => {
   const { petNow, petCard, choose, unseen } = await pets, before = JSON.stringify(CAT);
   // Settings of older versions have no choices, and very old pets no looks.
