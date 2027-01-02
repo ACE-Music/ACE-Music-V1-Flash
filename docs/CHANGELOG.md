@@ -9,7 +9,7 @@ Notable changes to ACE Music V1 Flash. Versions follow [Semantic Versioning](htt
 ## Unreleased
 
 - **Finding and downloading LoRAs works with Flash.** In 0.5.0 the search said that the model takes no LoRA adapters, and LoRAs that were downloaded were not listed ([#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)).
-- **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later. Before, it stayed, and the clip could fail for lack of memory ([#392](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/392)).
+- **Clips have more of the graphics card.** A music model of audio.cpp leaves it while a clip is made, and comes back with the next song, which begins a little later.
 
 ## 0.5.0
 

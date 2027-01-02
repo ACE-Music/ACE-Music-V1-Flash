@@ -11,7 +11,7 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 ## 未发布
 
 - **使用 Flash 时可以查找和下载 LoRA 了。**0.5.0 中搜索会提示该模型不支持 LoRA，已下载的 LoRA 也不会列出（[#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)）。
-- **生成视频片段时有更多显存可用。**audio.cpp 的音乐模型会在此期间退出显卡，下一首歌开始时再加载，因此那首歌会晚一点开始。此前它一直占着显存，片段可能因显存不足而失败（[#392](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/392)）。
+- **生成视频片段时有更多显存可用。**audio.cpp 的音乐模型会在此期间退出显卡，下一首歌开始时再加载，因此那首歌会晚一点开始。
 
 ## 0.5.0
 
