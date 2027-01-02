@@ -48,6 +48,8 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 
 `acemusic run "…" --cover song.mp3`는 두 단계를 한 번에 수행합니다. 곡을 업로드한 다음 SheetSage2로 채보하고(`acemusic sheetsage2 FOLDER`로 미리 설정해야 합니다), 원곡과 길이가 같은 커버를 만듭니다.
 
+MIDI나 MusicXML 파일에는 음표가 이미 있으므로 SheetSage2가 필요 없습니다: `acemusic run "…" --cover song.mid`. 템포, 박자, 조, 가사는 파일에서, 코드는 반주에서 읽습니다. 노래할 트랙은 이름, 가사, 음역으로 찾으며 `--score-track 2`로 다른 트랙을 고를 수 있습니다. 채보한 MIDI처럼 마디 정보가 없는 파일은 음표의 시각에서 박을 찾습니다.
+
 `--duration`에는 원곡의 길이를 지정합니다. 이 방식으로 만든 커버를 다시 채보했을 때 31마디 중 30마디에서 보컬 음높이가 유지되었고, 코드는 모든 마디에서 유지되었습니다. 웹 페이지에서는 가져오거나 편집한 악보로도 커버를 만들 수 있습니다. **오디오 생성**을 누르면 입력 양식의 내용을 바탕으로 새 곡을 만듭니다. HTTP에서는 `POST /api/library/upload`가 요청 본문으로 오디오 파일을 받아 라이브러리에 추가합니다. `POST /api/sessions/{id}/score`는 곡의 악보를 반환하며, 악보가 없으면 SheetSage2로 채보합니다. 반환된 ABC는 `score` 필드에 넣어 다른 필드와 함께 `/api/sessions`로 보냅니다.
 
 ## 업로드한 곡 이어 만들기, 다시 렌더링하기

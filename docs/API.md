@@ -595,6 +595,14 @@ Adds an audio file to the library. The body is the file itself, up to 300 MB. `X
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
 ```
 
+### `POST /api/score`
+
+The score of a MIDI or MusicXML file, to cover it without a recording. The body is the file itself, up to 16 MB. `part` chooses the track that is sung, from 0; without it the most likely one is taken. The answer has `title`, `abc`, `seconds`, `lyrics`, `parts` (`name` and number of `notes` of each track) and `part`. Send `abc` as `score` and `seconds` as `duration` with the other fields of `/api/sessions`.
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
+```
+
 ### `GET /api/library` and `POST /api/library`
 
 Workspaces separate projects; playlists collect songs.

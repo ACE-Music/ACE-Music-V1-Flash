@@ -509,6 +509,10 @@ class Executor:
         if op == "track_task":
             with self.tool(data["job"]):
                 return self.track_task(data)
+        if op == "notes":
+            from .cover import notes
+
+            return notes.score(Path(data["path"]).read_bytes(), data.get("part"))
         with self.media_lock:
             return self.media(op, data)
 
@@ -1665,6 +1669,7 @@ def main():
                 "cover",
                 "visuals",
                 "score",
+                "notes",
                 "initialize",
                 "profile",
             }:

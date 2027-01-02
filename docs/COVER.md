@@ -46,6 +46,8 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 
 `acemusic run "…" --cover song.mp3` does both steps at once: it uploads the song, has SheetSage2 transcribe it (after `acemusic sheetsage2 FOLDER` has set it up), and makes the cover as long as the original.
 
+A MIDI or MusicXML file already has the notes, and needs no SheetSage2: `acemusic run "…" --cover song.mid`. Tempo, metre, key and lyrics are read from the file, and the chords from its accompaniment. The sung track is found by its name, its words and its range; `--score-track 2` chooses another. Files without bars of their own, such as transcriptions, get their beats from the times of the notes.
+
 Give `--duration` the length of the original song. A cover made this way and transcribed again kept the vocal pitches in 30 of 31 bars and the chords in all of them. On the page, an imported or edited score can also start a cover: **Generate audio** then makes a new song from the form. Over HTTP, `POST /api/library/upload` takes an audio file as the body and adds it to the library, `POST /api/sessions/{id}/score` returns a song's score (transcribing it with SheetSage2 when it has none), and that ABC goes as `score` with the other fields of `/api/sessions`.
 
 ## Continue or re-render an uploaded song

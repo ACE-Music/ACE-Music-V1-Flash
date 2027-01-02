@@ -196,12 +196,17 @@ fn song_inputs(command: Command, abc: bool) -> Command {
         command
     };
     command
-        .arg(text("score", "ABC file to follow"))
+        .arg(text("score", "ABC, MIDI or MusicXML file to follow"))
+        .arg(
+            text("score-track", "Track of a MIDI or MusicXML file that is sung (from 1); the most likely one otherwise")
+                .value_name("number")
+                .value_parser(value_parser!(u16).range(1..)),
+        )
         .arg(text("plan-caption", "Replace the plan's description"))
         .arg(text("plan-caption-file", "UTF-8 file for --plan-caption").value_name("file"))
         .arg(text("plan", "Plan file from `acemusic plan`; fixes its fields").value_name("file"))
         .group(ArgGroup::new("given-plan").args(["plan-caption", "plan-caption-file", "plan"]))
-        .arg(text("cover", "Library song or audio file to cover"))
+        .arg(text("cover", "Library song, or audio, MIDI or MusicXML file to cover"))
 }
 
 fn service_options(command: Command) -> Command {

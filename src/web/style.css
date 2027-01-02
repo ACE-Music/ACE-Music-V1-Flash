@@ -984,6 +984,11 @@ a.set-row:hover { background:var(--hover) }
 #sources:is([data-over]) > :is(#source-bar,.source),#sources > [data-over],#source-bar > [data-over] { border-color:var(--signal); background:#0a1230 }
 #source-note { margin:0 }
 #source-note:empty { display:none }
+.source-score { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:12.5px }
+.source-score[hidden] { display:none }
+.source-score > .glyph { flex:none; width:28px; height:28px; padding:0; margin-inline-start:-6px }
+.source-score > .glyph svg { width:15px; height:15px }
+.source-score > canvas { flex:1; min-width:0; height:44px; background:#000; border-radius:8px; cursor:pointer }
 .reference-voice { display:flex; align-items:center; gap:10px; padding:0 14px 10px; color:var(--dim); font-size:12.5px }
 .reference-voice[hidden] { display:none }
 .reference-voice select { flex:1; min-width:0 }

@@ -166,6 +166,7 @@ latest snapshot of any active pass. Retained prefixes on resume are excluded fro
 | --- | --- |
 | `GET /api/sessions?q=&offset=&workspace=&playlist=&sort=newest` | `{"sessions": [20 rows, or limit=], "more"}` with `id`, `title`, `caption`, `status`, `seconds`, `updated`, `seed`, `rating`, `workspace`. A queued song left outside the queue after restart also has `"orphaned": true`. Add `source=1` to include a `source` object in each row. Uploads return `{"upload": true}` without the filename. Generated songs return `model` and any recorded `step_lm`, `step_dit` and `step_vae` values. |
 | `POST /api/library/upload` (body: the audio file; headers `X-Filename`, `X-Workspace`, URL-encoded) | A new song with only audio; title, description and lyrics come from the file's tags |
+| `POST /api/score?part=N` (body: a MIDI or MusicXML file, up to 16 MB) | The score to cover it with: `abc` (send it as `score`), `seconds` (send it as `duration`), `lyrics`, `parts` and the sung `part`, which `part` chooses from 0 |
 | `GET /api/library` | Workspaces and playlists |
 | `POST /api/library` `{"action": …}` | `create_workspace` / `create_playlist` `{name}`, `rename_…` `{id, name}`, `delete_…` `{id}`, `add_song` / `remove_song` `{id, song}` |
 | `POST /api/library` `{"action":"delete_song","id":…}` | Permanently deletes the song, its library files and all playlist entries. Wait until generation has finished or paused. An orphaned song can be deleted by ID even if its details cannot be opened. |

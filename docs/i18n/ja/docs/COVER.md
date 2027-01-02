@@ -50,6 +50,8 @@ acemusic run "Acoustic folk, fingerpicked guitar, soft female vocal" \
 
 `acemusic run "…" --cover song.mp3` は、両方の手順をまとめて実行します。曲をアップロードし、SheetSage2 で採譜して（事前に `acemusic sheetsage2 FOLDER` で設定が必要です）、元の曲と同じ長さのカバーを生成します。
 
+MIDI や MusicXML のファイルには音符がすでにあるので、SheetSage2 は要りません：`acemusic run "…" --cover song.mid`。テンポ、拍子、調、歌詞はファイルから、コードは伴奏から読み取ります。歌うトラックは名前、歌詞、音域から判断し、`--score-track 2` で別のトラックを選べます。採譜した MIDI のように小節の情報がないファイルでは、音符の時刻から拍を求めます。
+
 `--duration` には元の曲の長さを指定してください。この方法で生成したカバーを再び採譜したところ、ボーカルの音高は 31 小節中 30 小節で、コードはすべての小節で保持されていました。画面では、インポートした楽譜や編集した楽譜からカバーを作ることもできます。**オーディオを生成** を押すと、その楽譜とフォームの内容を使って新しい曲が生成されます。HTTP では、`POST /api/library/upload` がリクエスト本文としてオーディオファイルを受け取り、ライブラリに追加します。`POST /api/sessions/{id}/score` は曲の楽譜を返し、楽譜がない場合は SheetSage2 で採譜します。返された ABC は、`/api/sessions` のほかのフィールドとともに `score` として送ります。
 
 ## アップロードした曲を続ける、レンダリングし直す

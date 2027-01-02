@@ -180,6 +180,8 @@
             <div class="source-head"><img alt="" hidden><div><b dir="auto"></b><small dir="auto"></small></div>
               <select data-i18n-attr="aria-label:source.use"><option value="cover" data-i18n="source.cover">翻唱</option><option value="voice" data-i18n="clips.voice">歌手</option><option value="style" data-i18n="clips.style">风格</option></select>
               <button type="button" class="quiet glyph source-clear" data-i18n-attr="title:reference.clear;aria-label:reference.clear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <div id="reference-score" class="source-score" hidden><button type="button" class="quiet glyph" data-i18n-attr="title:score.play;aria-label:score.play"></button><canvas tabindex="0" data-i18n-attr="aria-label:score.title"></canvas><output class="figures"></output></div>
+            <label id="reference-track-row" class="reference-voice" hidden><span data-i18n="reference.track">人声轨道</span><select id="reference-track"></select></label>
             <label id="reference-voice-row" class="reference-voice" hidden><span data-i18n="reference.voice">人声音区</span><select id="reference-voice"><option value="0" data-i18n="reference.voiceKeep">保持原唱音区</option><option value="o1" data-i18n="reference.voiceUp">升八度（男声 → 女声）</option><option value="s5" data-i18n="reference.voiceUpFourth">升四度（男声 → 女声）</option><option value="o-1" data-i18n="reference.voiceDown">降八度（女声 → 男声）</option><option value="s-5" data-i18n="reference.voiceDownFourth">降四度（女声 → 男声）</option></select></label>
             <div id="reference-remix" class="reference-remix" hidden>
               <label class="edit-slider" id="reference-speed-row"><span><span data-i18n="reference.tempo">速度</span><output id="reference-speed-text"></output></span><input id="reference-speed" type="range" min="50" max="150" step="5" value="100"></label>
@@ -215,7 +217,7 @@
             <details class="menu" data-kind="cover"><summary><span data-i18n="reference.label"></span></summary><div class="menu-items">
               <p data-i18n="source.cover.about">翻唱这首歌：旋律不变，风格由你的描述决定</p>
               <button type="button" data-source="library" data-i18n="reference.library">从曲库选歌</button>
-              <button type="button" data-source="upload" data-i18n="reference.upload">选择音频文件</button>
+              <button type="button" id="reference-upload" data-source="upload" data-i18n="reference.upload">选择音频文件</button>
               <button type="button" id="reference-paste" data-i18n="reference.paste">粘贴 ABC</button>
             </div></details>
             <details class="menu" data-kind="voice"><summary><span data-i18n="clips.voice"></span></summary><div class="menu-items">

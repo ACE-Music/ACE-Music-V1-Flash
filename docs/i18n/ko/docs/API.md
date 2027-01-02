@@ -610,6 +610,14 @@ curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "ratin
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
 ```
 
+### `POST /api/score`
+
+MIDI 또는 MusicXML 파일의 악보를 반환하며, 녹음 없이 커버할 수 있습니다. 본문은 파일 자체이며 최대 크기는 16 MB입니다. `part`는 노래할 트랙의 번호로 0부터 시작하고, 생략하면 가장 그럴듯한 트랙을 고릅니다. 응답에는 `title`, `abc`, `seconds`, `lyrics`, `parts`(각 트랙의 `name`과 음표 수 `notes`), `part`가 있습니다. `abc`를 `score`로, `seconds`를 `duration`으로 하여 다른 필드와 함께 `/api/sessions`로 보냅니다.
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
+```
+
 <a id="get-apilibrary-and-post-apilibrary"></a>
 
 ### `GET /api/library` 및 `POST /api/library`

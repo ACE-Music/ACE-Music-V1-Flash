@@ -266,6 +266,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     };
     let limit = if path == "/api/library/upload" {
         300_000_000
+    } else if path == "/api/score" {
+        16_000_000
     } else if path.ends_with("/stems/references") {
         50_000_000
     } else if path.ends_with("/video/edit") {
@@ -296,6 +298,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         Err(_) => {
             let message = if path == "/api/library/upload" {
                 "The audio file must be smaller than 300 MB"
+            } else if path == "/api/score" {
+                "The file must be smaller than 16 MB"
             } else if path.ends_with("/stems/references") {
                 "The voice reference must be smaller than 50 MB"
             } else {
@@ -462,7 +466,7 @@ fn dispatch(
         && !path.ends_with("/stems/references")
         && !super::projects::project_path(path)
             .is_some_and(|(_, action)| matches!(action, "media" | "film" | "sound"))
-        && path != "/api/library/upload"
+        && !["/api/library/upload", "/api/score"].contains(&path)
         && !path.starts_with("/api/stage/")
     {
         if body.is_empty() {
@@ -761,6 +765,19 @@ fn dispatch(
                 &percent_encoding::percent_decode_str(header("X-Workspace")).decode_utf8()?,
                 body,
             )?
+        }
+        // The score of a MIDI or MusicXML file, to cover it without a recording.
+        ("POST", "/api/score") => {
+            let part = query
+                .get("part")
+                .map(|part| part.parse::<usize>().context("part must be a number"))
+                .transpose()?;
+            // The engine reads files; its messages are too short for one.
+            let mut file = tempfile::NamedTempFile::new()?;
+            std::io::Write::write_all(&mut file, body)?;
+            let file = file.into_temp_path();
+            app.engine()
+                .call("notes", json!({"path": &*file, "part": part}))?
         }
         ("GET", "/api/cover") | ("POST", "/api/cover/setup") => {
             let saved = saved_settings();

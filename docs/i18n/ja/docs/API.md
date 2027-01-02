@@ -618,6 +618,14 @@ curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "ratin
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
 ```
 
+### `POST /api/score`
+
+MIDI または MusicXML ファイルの楽譜を返します。録音なしでカバーできます。ボディにはファイル自体を送信し、上限は 16 MB です。`part` は歌うトラックの番号で、0 から数えます。省略すると最もそれらしいトラックになります。応答は `title`、`abc`、`seconds`、`lyrics`、`parts`（各トラックの `name` と音符の数 `notes`）、`part` です。`abc` を `score`、`seconds` を `duration` として、ほかのフィールドとともに `/api/sessions` に送ります。
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
+```
+
 <a id="get-apilibrary-and-post-apilibrary"></a>
 
 ### `GET /api/library` と `POST /api/library`

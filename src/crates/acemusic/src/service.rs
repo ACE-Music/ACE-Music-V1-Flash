@@ -247,11 +247,16 @@ impl Service {
     }
 
     pub fn upload(&self, file: &str) -> Result<Value> {
-        let path = std::path::Path::new(file);
-        if !path.is_file() {
+        self.send_file("/api/library/upload", file)
+    }
+
+    /// Sends a file as the body of a request.
+    pub fn send_file(&self, path: &str, file: &str) -> Result<Value> {
+        let source = std::path::Path::new(file);
+        if !source.is_file() {
             bail!("No file at {file}");
         }
-        let name = path
+        let name = source
             .file_name()
             .context("Missing filename")?
             .to_string_lossy();
@@ -260,14 +265,11 @@ impl Service {
                 .to_string();
         let response = self
             .agent
-            .post(format!("{}/api/library/upload", self.host))
+            .post(format!("{}{path}", self.host))
             .header("Content-Type", "application/octet-stream")
             .header("X-Filename", &encoded)
-            .send(fs::File::open(path)?)?;
-        Ok(self
-            .check(response, "POST", "/api/library/upload")?
-            .body_mut()
-            .read_json()?)
+            .send(fs::File::open(source)?)?;
+        Ok(self.check(response, "POST", path)?.body_mut().read_json()?)
     }
 
     pub fn download(&self, path: &str, destination: &mut dyn io::Write) -> Result<()> {

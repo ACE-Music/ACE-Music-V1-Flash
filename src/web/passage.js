@@ -7,8 +7,8 @@ import {clock} from "/numbers.js";
 export const LONGEST = 20;   // seconds, as in acemusic/reference.py
 const PEAKS = 100;           // per second, as the picker draws them
 const RATE = 8000;           // enough to draw a waveform
-const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L12.8 8z"/></svg>';
-const PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 3.2h2.6v9.6H4.2zM9.2 3.2h2.6v9.6H9.2z"/></svg>';
+export const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L12.8 8z"/></svg>';
+export const PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 3.2h2.6v9.6H4.2zM9.2 3.2h2.6v9.6H9.2z"/></svg>';
 
 /** The window that begins at `start`, as far as the song allows, in tenths of a second. */
 export function passageAt(start, duration) {

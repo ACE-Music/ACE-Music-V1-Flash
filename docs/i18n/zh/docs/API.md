@@ -614,6 +614,14 @@ curl -s -X POST $ACE/api/sessions/$ID/song -d '{"title": "Evening piano", "ratin
 curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-binary @original.flac
 ```
 
+### `POST /api/score`
+
+返回 MIDI 或 MusicXML 文件的乐谱，不需要录音就能翻唱。请求体为文件本身，大小上限为 16 MB。`part` 指定由人声唱哪一轨，从 0 开始；不指定时取最像人声的一轨。返回 `title`、`abc`、`seconds`、`lyrics`、`parts`（每一轨的 `name` 和音符数 `notes`）以及 `part`。把 `abc` 作为 `score`、`seconds` 作为 `duration`，与其他字段一起提交到 `/api/sessions`。
+
+```sh
+curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
+```
+
 <a id="get-apilibrary-and-post-apilibrary"></a>
 
 ### `GET /api/library` 和 `POST /api/library`
