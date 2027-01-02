@@ -3,6 +3,7 @@
 use serde::Serialize;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, RwLock};
 
 const GIB: u64 = 1 << 30;
 
@@ -34,7 +35,40 @@ pub struct Gpu {
     /// Keep the physical identifier local to the launcher.
     #[serde(skip)]
     pub cuda_uuid: Option<String>,
+    /// Its place on the PCI bus, as the engines built with Vulkan name it too.
+    #[serde(skip)]
+    pub bus: Option<String>,
+    /// Older than the cards PyTorch runs on. The models of audio.cpp still run on it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
     pub driver: Option<String>,
+}
+
+/// The compute capability that the kernels in PyTorch 2.14 for CUDA 13.0 begin with (`sm_75`):
+/// the GTX 16 and RTX 20 series. GTX 10, Tesla P100 and V100 are below it.
+const PYTORCH_FROM: (u32, u32) = (7, 5);
+
+/// Whether a card is older than PyTorch runs on: by its compute capability, or by its name where
+/// the driver does not tell that.
+fn outdated(name: &str, capability: Option<&str>) -> bool {
+    let number = capability.and_then(|text| {
+        let (major, minor) = text.split_once('.')?;
+        Some((major.parse().ok()?, minor.parse().ok()?))
+    });
+    if let Some(number) = number {
+        return number < PYTORCH_FROM;
+    }
+    let upper = name.to_ascii_uppercase();
+    let words: Vec<&str> = upper.split([' ', '-']).collect();
+    let after = |word: &str| {
+        let position = words.iter().position(|one| *one == word)?;
+        words.get(position + 1).copied()
+    };
+    let gtx = after("GTX").and_then(|model| model.parse::<u32>().ok());
+    gtx.is_some_and(|model| model < 1600)
+        || after("TESLA")
+            .or(after("QUADRO"))
+            .is_some_and(|model| model.starts_with(['K', 'M', 'P', 'V', 'G']))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -71,6 +105,52 @@ impl Hardware {
     pub fn musa(&self) -> Option<&Gpu> {
         self.gpus.iter().find(|gpu| gpu.vendor == "musa")
     }
+
+    /// The cards somebody can choose between for the models: NVIDIA's, where there are several
+    /// and each has an identifier the workers understand.
+    pub fn choices(&self) -> &[Gpu] {
+        let all = |gpu: &Gpu| gpu.vendor == "nvidia" && gpu.cuda_uuid.is_some();
+        if self.gpus.len() > 1 && self.gpus.iter().all(all) {
+            &self.gpus
+        } else {
+            &[]
+        }
+    }
+
+    /// What an engine built with Vulkan calls the card the models are planned for ("Vulkan1"),
+    /// where there are several. `engine` lists its devices with `--list-devices`.
+    pub fn vulkan_device(&self, engine: &Path) -> Option<String> {
+        let gpu = self.gpu().filter(|gpu| gpu.vendor == "nvidia")?;
+        if self.gpus.len() < 2 {
+            return None;
+        }
+        vulkan_device_in(
+            &run(&engine.to_string_lossy(), &["--list-devices"])?,
+            gpu,
+            &self.gpus,
+        )
+    }
+}
+
+/// The device of `gpu` in such a list: `Vulkan0<TAB>name` or `Vulkan0: name (24576 MiB, …)`.
+/// Cards of the same name are told apart by their order, which is that of the bus in both lists.
+fn vulkan_device_in(list: &str, gpu: &Gpu, gpus: &[Gpu]) -> Option<String> {
+    let before = gpus
+        .iter()
+        .filter(|one| one.name == gpu.name && one.index < gpu.index)
+        .count();
+    list.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let (device, name) = line.split_once([':', '\t'])?;
+            let name = match name.trim().rsplit_once(" (") {
+                Some((name, memory)) if memory.contains("MiB") => name,
+                _ => name.trim(),
+            };
+            let number = device.strip_prefix("Vulkan")?;
+            (number.parse::<u32>().is_ok() && name == gpu.name).then(|| device.to_owned())
+        })
+        .nth(before)
 }
 
 /// Read the generation out of a product name such as "NVIDIA GeForce RTX 4070 Laptop GPU".
@@ -100,8 +180,9 @@ pub fn family(name: &str) -> Family {
     }
 }
 
-/// Rows of `nvidia-smi --query-gpu=index,name,memory.total,memory.free,driver_version,uuid
-/// --format=csv,noheader,nounits`; memory is in MiB. Rows that do not parse are skipped.
+/// Rows of `nvidia-smi --query-gpu=index,name,memory.total,memory.free,driver_version,uuid,
+/// compute_cap,pci.bus_id --format=csv,noheader,nounits`; memory is in MiB. An older driver tells
+/// less of them. Rows that do not parse are skipped.
 pub fn parse_nvidia_smi(output: &str) -> Vec<Gpu> {
     output
         .lines()
@@ -110,15 +191,23 @@ pub fn parse_nvidia_smi(output: &str) -> Vec<Gpu> {
             let [index, name, total, free, driver, rest @ ..] = fields.as_slice() else {
                 return None;
             };
-            // Missing or unsupported UUIDs must not hide the card from the planner.
-            let cuda_uuid = match rest {
-                [value] => value
-                    .strip_prefix("GPU-")
-                    .and_then(|id| uuid::Uuid::try_parse(id).ok())
-                    .map(|id| format!("GPU-{id}")),
-                [] => None,
+            let (identifier, capability, bus) = match rest {
+                [] => (None, None, None),
+                [identifier] => (Some(identifier), None, None),
+                [identifier, capability, bus] => (Some(identifier), Some(*capability), Some(bus)),
                 _ => return None,
             };
+            // Missing or unsupported UUIDs must not hide the card from the planner.
+            let cuda_uuid = identifier
+                .and_then(|value| value.strip_prefix("GPU-"))
+                .and_then(|id| uuid::Uuid::try_parse(id).ok())
+                .map(|id| format!("GPU-{id}"));
+            // The domain has eight digits here and four everywhere else.
+            let bus = bus.filter(|text| text.contains(':')).map(|text| {
+                text.strip_prefix("0000")
+                    .unwrap_or(text)
+                    .to_ascii_lowercase()
+            });
             let mib = |text: &str| text.parse::<u64>().ok().map(|value| value << 20);
             Some(Gpu {
                 index: index.parse().ok()?,
@@ -128,15 +217,34 @@ pub fn parse_nvidia_smi(output: &str) -> Vec<Gpu> {
                 total_bytes: mib(total)?,
                 free_bytes: mib(free),
                 cuda_uuid,
+                bus,
+                outdated: outdated(name, capability),
                 driver: Some((*driver).to_string()).filter(|text| !text.is_empty()),
             })
         })
         .collect()
 }
 
+/// Where the one card is that a selector names, by its index or the beginning of its UUID.
+fn named(gpus: &[Gpu], selector: &str) -> Option<usize> {
+    let index = selector.parse::<u32>().ok();
+    let uuid = selector.starts_with("GPU-") && selector.len() > 4;
+    let mut matches = gpus.iter().enumerate().filter(|(_, gpu)| {
+        Some(gpu.index) == index
+            || (uuid
+                && gpu
+                    .cuda_uuid
+                    .as_ref()
+                    .is_some_and(|id| id.starts_with(selector)))
+    });
+    let (position, _) = matches.next()?;
+    matches.next().is_none().then_some(position)
+}
+
 /// Keep the planning card first for the CLI, service and desktop. Its index
 /// remains the physical nvidia-smi index, not the position in this list.
-fn order_nvidia(gpus: &mut Vec<Gpu>, visible: Option<&str>) {
+/// `visible` is `CUDA_VISIBLE_DEVICES`, `chosen` the card of the settings.
+fn order_nvidia(gpus: &mut Vec<Gpu>, visible: Option<&str>, chosen: Option<&str>) {
     let selected = match visible {
         Some(mask) => {
             // Both workers use CUDA logical device zero. Never skip a bad first
@@ -149,33 +257,24 @@ fn order_nvidia(gpus: &mut Vec<Gpu>, visible: Option<&str>) {
             {
                 return;
             }
-            let index = first.parse::<u32>().ok();
-            let mut matches = gpus.iter().enumerate().filter(|(_, gpu)| {
-                Some(gpu.index) == index
-                    || (first.starts_with("GPU-")
-                        && first.len() > 4
-                        && gpu
-                            .cuda_uuid
-                            .as_ref()
-                            .is_some_and(|id| id.starts_with(first)))
-            });
-            let Some((position, _)) = matches.next() else {
+            let Some(position) = named(gpus, first) else {
                 gpus.clear();
                 return;
             };
-            if matches.next().is_some() {
-                gpus.clear();
-                return;
-            }
             position
         }
         // The launcher can only pin a different card reliably by UUID.
-        // Keep the original ordering on ties and on older drivers.
-        None if gpus.iter().all(|gpu| gpu.cuda_uuid.is_some()) => gpus
-            .iter()
-            .enumerate()
-            .min_by_key(|(_, gpu)| std::cmp::Reverse(gpu.total_bytes))
-            .map_or(0, |(position, _)| position),
+        // Keep the original ordering on ties and on older drivers. A card that was chosen and
+        // is no longer there leaves the choice to us.
+        None if gpus.iter().all(|gpu| gpu.cuda_uuid.is_some()) => chosen
+            .and_then(|one| named(gpus, one))
+            .or_else(|| {
+                gpus.iter()
+                    .enumerate()
+                    .min_by_key(|(_, gpu)| (gpu.outdated, std::cmp::Reverse(gpu.total_bytes)))
+                    .map(|(position, _)| position)
+            })
+            .unwrap_or(0),
         None => return,
     };
     if selected != 0 {
@@ -233,6 +332,8 @@ pub fn parse_display_adapters(rows: &[(String, String, Option<u64>)]) -> Vec<Gpu
             total_bytes: memory.unwrap_or(0),
             free_bytes: None,
             cuda_uuid: None,
+            bus: None,
+            outdated: false,
             driver: None,
         })
         .collect();
@@ -363,6 +464,8 @@ fn drm_gpus_in(drm: &Path, vendor_id: &str) -> Vec<Gpu> {
                 .filter(|_| total_bytes > 0)
                 .map(|used| total_bytes.saturating_sub(used)),
             cuda_uuid: None,
+            bus: None,
+            outdated: false,
             driver: read("driver/module/version")
                 .map(|text| text.trim().to_string())
                 .filter(|text| !text.is_empty()),
@@ -546,10 +649,19 @@ fn ram_bytes() -> Option<u64> {
     None
 }
 
-/// The computer as it was when somebody first asked, for what does not change while a program runs.
-pub fn known() -> &'static Hardware {
-    static KNOWN: std::sync::LazyLock<Hardware> = std::sync::LazyLock::new(detect);
-    &KNOWN
+static KNOWN: RwLock<Option<Arc<Hardware>>> = RwLock::new(None);
+
+/// The computer as it was when somebody last looked, for what does not change while a program runs.
+pub fn known() -> Arc<Hardware> {
+    let known = KNOWN.read().unwrap().clone();
+    known.unwrap_or_else(look_again)
+}
+
+/// Look at the computer anew, as every start of the service does: another card may be chosen.
+pub fn look_again() -> Arc<Hardware> {
+    let found = Arc::new(detect());
+    *KNOWN.write().unwrap() = Some(found.clone());
+    found
 }
 
 /// Less than this is the part of the system memory that a processor's own graphics borrows.
@@ -601,17 +713,20 @@ pub fn detect() -> Hardware {
             total_bytes: ram.unwrap_or(0),
             free_bytes: None,
             cuda_uuid: None,
+            bus: None,
+            outdated: false,
             driver: None,
         }]
     } else {
         // Older drivers may reject the UUID query. Keep their original plan
         // and let CUDA use its default device ordering in that case.
         let query = |fields: &str| run("nvidia-smi", &[fields, "--format=csv,noheader,nounits"]);
-        let mut nvidia =
-            query("--query-gpu=index,name,memory.total,memory.free,driver_version,uuid")
-                .or_else(|| query("--query-gpu=index,name,memory.total,memory.free,driver_version"))
-                .map(|text| parse_nvidia_smi(&text))
-                .unwrap_or_default();
+        let usual = "--query-gpu=index,name,memory.total,memory.free,driver_version";
+        let mut nvidia = query(&format!("{usual},uuid,compute_cap,pci.bus_id"))
+            .or_else(|| query(&format!("{usual},uuid")))
+            .or_else(|| query(usual))
+            .map(|text| parse_nvidia_smi(&text))
+            .unwrap_or_default();
         if nvidia.is_empty() {
             // No NVIDIA GPU answered. Windows lists its adapters in the registry and Linux
             // publishes a Radeon in the DRM tree, which is also where the benchmark reads
@@ -639,6 +754,7 @@ pub fn detect() -> Hardware {
             order_nvidia(
                 &mut nvidia,
                 std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref(),
+                crate::settings::read()["gpu"].as_str(),
             );
             nvidia
         }
@@ -712,7 +828,7 @@ mod tests {
         );
         let plan = |mask| {
             let mut gpus = cards.clone();
-            order_nvidia(&mut gpus, mask);
+            order_nvidia(&mut gpus, mask, None);
             Hardware {
                 os: "windows",
                 arch: "x86_64",
@@ -741,15 +857,86 @@ mod tests {
         }
         let mut legacy = cards.clone();
         legacy[0].cuda_uuid = None;
-        order_nvidia(&mut legacy, None);
+        order_nvidia(&mut legacy, None, Some("1"));
         assert_eq!(legacy[0].index, 0);
-        order_nvidia(&mut legacy, Some("GPU-abc0"));
+        order_nvidia(&mut legacy, Some("GPU-abc0"), None);
         assert_eq!(legacy[0].index, 0);
         assert_eq!(plan(Some("MIG-abc0")).gpus, cards);
         let mut tied = cards;
         tied[0].total_bytes = tied[1].total_bytes;
-        order_nvidia(&mut tied, None);
+        order_nvidia(&mut tied, None, None);
         assert_eq!(tied[0].index, 0);
+    }
+
+    /// The computer of issue 388, and one whose larger card is too old.
+    #[test]
+    fn a_card_is_chosen_by_the_user_by_age_and_then_by_memory() {
+        let old = "0, NVIDIA GeForce GTX 1050, 2048, 1900, 580.10, GPU-abc01234-abcd-4321-abcd-000000000001, 6.1, 00000000:01:00.0\n\
+                   1, Tesla V100-SXM2-32GB, 32768, 32000, 580.10, GPU-abc15678-abcd-4321-abcd-000000000002, 7.0, 00000000:65:00.0";
+        let mixed = "0, GTX 1080 Ti, 11264, 11000, 580.10, GPU-abc01234-abcd-4321-abcd-000000000001, 6.1, 00000000:01:00.0\n\
+                     1, RTX 2060, 6144, 6000, 580.10, GPU-abc15678-abcd-4321-abcd-000000000002, 7.5, 00000000:02:00.0";
+        let first = |rows: &str, visible, chosen: Option<&str>| {
+            let mut gpus = parse_nvidia_smi(rows);
+            order_nvidia(&mut gpus, visible, chosen);
+            (gpus[0].index, gpus[0].outdated)
+        };
+        assert_eq!(first(old, None, None), (1, true));
+        assert_eq!(first(mixed, None, None), (1, false));
+        let small = "GPU-abc01234-abcd-4321-abcd-000000000001";
+        assert_eq!(first(old, None, Some(small)), (0, true));
+        // A variable of the user's own comes first, and a card that was taken out does not count.
+        assert_eq!(first(old, Some("1"), Some(small)), (1, true));
+        assert_eq!(first(old, None, Some("GPU-gone")), (1, true));
+        assert_eq!(
+            parse_nvidia_smi(old)[1].bus.as_deref(),
+            Some("0000:65:00.0")
+        );
+    }
+
+    #[test]
+    fn cards_older_than_pytorch_are_known_by_capability_or_name() {
+        for (name, capability, expected) in [
+            ("NVIDIA GeForce GTX 1080", Some("6.1"), true),
+            ("Tesla V100-SXM2-32GB", Some("7.0"), true),
+            ("NVIDIA GeForce GTX 1660", Some("7.5"), false),
+            ("NVIDIA H100 80GB HBM3", Some("9.0"), false),
+            ("NVIDIA GeForce RTX 5090", Some("12.0"), false),
+            ("NVIDIA GeForce GTX 1080", None, true),
+            ("Tesla P100-PCIE-16GB", None, true),
+            ("Tesla T4", None, false),
+            ("Quadro P4000", None, true),
+            ("Quadro RTX 4000", None, false),
+            ("NVIDIA GeForce GTX 1660 Ti", Some("[N/A]"), false),
+            ("NVIDIA GeForce RTX 3080", None, false),
+        ] {
+            assert_eq!(outdated(name, capability), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn engines_with_vulkan_are_told_the_planned_card() {
+        let cards = parse_nvidia_smi(
+            "0, NVIDIA GeForce RTX 3090, 24576, 24000, 580.10\n\
+             1, NVIDIA GeForce RTX 3060, 12288, 12000, 580.10\n\
+             2, NVIDIA GeForce RTX 3090, 24576, 24000, 580.10",
+        );
+        // stable-diffusion.cpp and llama.cpp, each with another graphics chip in between.
+        let sd = "ggml_vulkan: Found 4 Vulkan devices:\nVulkan0\tNVIDIA GeForce RTX 3090\nVulkan1\tIntel(R) UHD Graphics 770\n\
+                  Vulkan2\tNVIDIA GeForce RTX 3060\nVulkan3\tNVIDIA GeForce RTX 3090\nCPU\tIntel(R) Core(TM) i7\n";
+        let llama = "Available devices:\n  Vulkan0: NVIDIA GeForce RTX 3090 (24576 MiB, 24000 MiB free)\n  \
+                     Vulkan1: Intel(R) UHD Graphics 770 (16000 MiB, 15000 MiB free)\n  \
+                     Vulkan2: NVIDIA GeForce RTX 3060 (12288 MiB, 12000 MiB free)\n  \
+                     Vulkan3: NVIDIA GeForce RTX 3090 (24576 MiB, 24000 MiB free)\n";
+        for list in [sd, llama] {
+            let named = |gpu: &Gpu| vulkan_device_in(list, gpu, &cards);
+            assert_eq!(named(&cards[0]).as_deref(), Some("Vulkan0"));
+            assert_eq!(named(&cards[1]).as_deref(), Some("Vulkan2"));
+            assert_eq!(named(&cards[2]).as_deref(), Some("Vulkan3"));
+        }
+        assert_eq!(
+            vulkan_device_in("error: no devices", &cards[0], &cards),
+            None
+        );
     }
 
     #[test]
@@ -978,6 +1165,8 @@ mod tests {
             total_bytes: 1 << 30,
             free_bytes: None,
             cuda_uuid: None,
+            bus: None,
+            outdated: false,
             driver: None,
         };
         let hardware = Hardware {
@@ -1006,6 +1195,8 @@ mod tests {
             total_bytes: 80 << 30,
             free_bytes: None,
             cuda_uuid: None,
+            bus: None,
+            outdated: false,
             driver: None,
         };
         let hardware = Hardware {

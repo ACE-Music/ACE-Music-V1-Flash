@@ -14,6 +14,9 @@ ACE Music V1 Flash 的主要变更。版本号遵循[语义化版本](https://se
 - **使用 Flash 时可以查找和下载 LoRA 了。**0.5.0 中搜索会提示该模型不支持 LoRA，已下载的 LoRA 也不会列出（[#412](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/412)）。
 - **生成视频片段时有更多显存可用。**audio.cpp 的音乐模型会在此期间退出显卡，下一首歌开始时再加载，因此那首歌会晚一点开始。
 - **显存不够同时放下音乐模型和视频片段时，会先询问是否关闭音乐模型。**可以为片段关闭 Flash、YuE2 或 ACE-Step，下一首歌会重新加载。关闭后仍然不够时，会提示视频模型需要多少空闲显存。命令行使用 `--close-music`。
+- **可以选用哪块显卡。**有多块 NVIDIA 显卡时，在 **设置 › 模型与运行** 里选；写歌、写词、画图和视频片段都用选中的那块。默认仍是显存最大的一块（[#388](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/388)）。
+- **GTX 10 系等比 GTX 16、RTX 20 更早的显卡**跑不了 PyTorch。安装向导现在会说明，并改选用 audio.cpp 运行的 Flash GGUF，不再下载启动不了的环境。还没有在这类显卡上实际试过（[#184](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/184)、[#388](https://github.com/ACE-Music/ACE-Music-V1-Flash/issues/388)）。
+- **audio.cpp 的模型加载失败时会说明原因，**例如内存不够。
 - **歌词能一直同步到最后一句。**0.5.0 在识别之前有一步会把大部分歌声当成没有人声，所以常常只有前几句有时间。以前同步过的歌需要打开 **时间**，点一次 **重新同步**。见[同步歌词](APP.md#lyrics-in-time-with-the-song)。
   - **时间** 会在每句左边显示时间，可以上下微调，边调边听。
   - **段落：** 点击 `[Chorus]` 这样的标签，就跳到这一段的开头。

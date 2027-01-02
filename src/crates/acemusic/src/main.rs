@@ -613,12 +613,17 @@ fn run() -> anyhow::Result<i32> {
                 "VRAM"
             };
             println!(
-                "GPU {}     {} · {:.1} GiB {kind}{free}{}",
+                "GPU {}     {} · {:.1} GiB {kind}{free}{}{}",
                 gpu.index,
                 gpu.name,
                 gib(gpu.total_bytes),
                 if hardware.simulated && hardware.primary() == Some(position) {
                     " (simulated)"
+                } else {
+                    ""
+                },
+                if gpu.outdated {
+                    " (too old for PyTorch: use a model of audio.cpp)"
                 } else {
                     ""
                 }

@@ -675,6 +675,8 @@ curl -s -X POST $ACE/api/library/upload -H 'X-Filename: original.flac' --data-bi
 
 같은 요청에 선택 사항인 `launch` 객체를 넣어 모델 실행 방식을 저장할 수 있습니다. `{"mode": "auto"}`는 GPU에 맞춰 선택된 구성을 사용합니다. 직접 설정하려면 `{"mode": "manual", …}`에 `precision`, `staged`, `low_vram`, `split_vocab`, `decoder_half` 중 원하는 항목을 지정합니다.
 
+NVIDIA 카드가 여러 개이면 `launch` 옆에 `"gpu": 번호`를 넣어 모델을 실행할 카드를 고릅니다. `"gpu": null`이면 서비스가 고릅니다. `GET /api/launch`는 `hardware.gpus`에 카드를 사용 중인 것부터 나열하고, 현재 선택을 `gpu`에 `{"chosen": 번호 또는 null, "fixed": true}`로 반환합니다. `fixed`는 `CUDA_VISIBLE_DEVICES`가 결정했다는 뜻입니다. 응답에 `gpu`가 없으면 고를 카드가 없습니다.
+
 두 모드 모두 `launch.loop_depth`를 1, 2 또는 3으로 설정하여 순환 블록(코어)을 통과하는 횟수를 선택할 수 있습니다. 기본값은 2입니다. 예를 들어 `{"mode":"auto","loop_depth":1}`은 권장 하드웨어 설정을 유지합니다. 설정을 저장하면 코어를 통과하는 각 회차에 별도의 캐시를 할당하도록 워커를 재시작합니다. `GET /api/launch`는 실제 적용된 `loop_depth`와 그 값의 출처를 반환합니다. 터널에서는 `GET /api/info`를 통해 실행 중인 워커의 반복 횟수를 확인할 수 있습니다. 실행 설정은 터널이 연결된 업스트림 서비스에서 로컬로 관리합니다. 서비스를 시작할 때 `--loop-depth`를 지정하면 그 값이 가장 먼저 적용되며, 그다음으로 `ACEMUSIC_LOOP_DEPTH`, 저장된 설정, 기본값 순으로 적용됩니다.
 
 <a id="get-apidesktop-and-post-apidesktop"></a>

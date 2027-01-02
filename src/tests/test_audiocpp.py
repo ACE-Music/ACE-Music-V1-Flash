@@ -195,7 +195,7 @@ class AudioCppTest(unittest.TestCase):
         binary = self.root / "audiocpp_server"
         binary.touch()
         server = cpp.Server(dict(family="htdemucs", kind="sep", path="split.gguf", backend="cpu"), binary)
-        child = Mock(**{"poll.return_value": None})
+        child = Mock(stderr=BytesIO(), **{"poll.return_value": None})
 
         def begin(*args, **options):
             # While the configuration was written and the cards were listed.

@@ -24,6 +24,7 @@ const STRINGS = {
     "tier.simulated": "{tier} class (simulated)",
     "other.programs": "Other programs are using {used} GiB of the card's memory. Close them for the best result.",
     "plan.unsupported": "This graphics card has less memory than any configuration that was tried. It may not work.",
+    "hardware.outdated": "PyTorch does not support this graphics card; it needs a GTX 16, RTX 20 or newer. Use Flash GGUF instead, which runs on audio.cpp.",
 
     "configuration.title": "How the models will run",
     "configuration.lead": "The configuration decides which version of the language model is loaded and how a song is made. You can keep it or choose your own.",
@@ -303,6 +304,7 @@ const STRINGS = {
     "tier.simulated": "{tier} 档（模拟）",
     "other.programs": "其他程序正占用显卡 {used} GiB 显存。关闭它们效果最好。",
     "plan.unsupported": "这块显卡的显存低于所有试过的配置，可能无法运行。",
+    "hardware.outdated": "PyTorch 不支持这块显卡，需要 GTX 16、RTX 20 或更新的。请用 Flash GGUF，它用 audio.cpp 运行。",
 
     "configuration.title": "模型怎样运行",
     "configuration.lead": "这里的配置决定加载哪个版本的语言模型，以及歌曲怎样生成。可以直接使用，也可以自己选择。",

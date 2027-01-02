@@ -231,7 +231,13 @@ impl App {
             .or(info["error"].as_str())
             .unwrap_or("The model program ended without a reason")
             .to_owned();
+        let model = music::of(&self.launch);
+        let too_old = self.launch["hardware"]["gpus"][0]["outdated"] == true
+            && model.needs_pytorch()
+            && !model.profile.preferred().external();
         let kind = match fallback::kind(&cause) {
+            // Nothing smaller helps, whatever the packages say about it.
+            _ if too_old => fallback::Kind::Outdated,
             fallback::Kind::Graphics if self.launch["hardware"]["unified_memory"] == true => {
                 fallback::Kind::Memory
             }
@@ -829,13 +835,12 @@ impl App {
     }
 }
 
-/// What is free on the card the models are planned for.
+/// What is free on the card the models are planned for, which is the first that tells it.
 fn free_memory(hardware: &Value) -> Option<u64> {
     hardware["gpus"]
         .as_array()?
         .iter()
-        .filter_map(|gpu| gpu["free_bytes"].as_u64())
-        .max()
+        .find_map(|gpu| gpu["free_bytes"].as_u64())
 }
 
 pub(super) fn valid_id(id: &str) -> bool {
@@ -999,7 +1004,7 @@ fn serve_once(
     lock.try_lock_exclusive()
         .context("Another service owns this song library")?;
     let store = Store::open(&out.join("versions"))?;
-    let hardware = acemusic::hardware::known().clone();
+    let hardware = acemusic::hardware::look_again();
     let mut launch_options = crate::args::launch_options(options)?;
     let conditions = {
         let (mut choices, mut flags) = (saved["launch"].clone(), launch_options.clone());
@@ -1025,7 +1030,7 @@ fn serve_once(
     let smaller = attempt
         .take()
         .filter(|one| one.of == conditions)
-        .or_else(|| fallback::remembered(&saved, &conditions, free_memory(&json!(hardware))))
+        .or_else(|| fallback::remembered(&saved, &conditions, free_memory(&json!(*hardware))))
         .filter(|one| one.steps != fallback::Smaller::default());
     let given =
         |name: &str| options.value_source(name) == Some(clap::parser::ValueSource::CommandLine);
@@ -1244,15 +1249,34 @@ fn serve_once(
         chosen.staged = false;
         chosen.report["applied"] = json!({});
     }
-    if !matches!(model.source, Source::Flash)
+    let card = saved["gpu"].as_str();
+    // A card that somebody chose counts in every mode. Flash has the planned one already.
+    let pinned = card.is_some()
+        || (!matches!(model.source, Source::Flash)
+            && chosen.report["mode"] != "off"
+            && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0"));
+    if pinned
         && !model.online()
-        && chosen.report["mode"] != "off"
-        && std::env::var("ACEMUSIC_AUTO_CONFIG").as_deref() != Ok("0")
+        && chosen.report["applied"]["gpu_index"].is_null()
         && let Some((variable, index)) =
             launch::planned_card(&hardware, explicit_device, &|name| std::env::var(name).ok())
     {
         chosen.environment.push(variable);
         chosen.report["applied"]["gpu_index"] = json!(index);
+    }
+    if !explicit_device {
+        chosen
+            .environment
+            .extend(launch::card_on_the_bus(&hardware));
+    }
+    if !hardware.choices().is_empty() {
+        let chosen_card = hardware
+            .gpu()
+            .filter(|gpu| card.is_some() && gpu.cuda_uuid.as_deref() == card);
+        chosen.report["gpu"] = json!({
+            "chosen": chosen_card.map(|gpu| gpu.index),
+            "fixed": explicit_device || std::env::var_os("CUDA_VISIBLE_DEVICES").is_some(),
+        });
     }
     if !matches!(model.source, Source::Flash) {
         // The plan and its notes are about Flash.

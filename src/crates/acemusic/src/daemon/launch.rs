@@ -534,7 +534,8 @@ pub fn decide(
 
 /// The models take CUDA's first device, which need not be the card that was planned for. With
 /// several of them, the variable that shows the executor and its children that card alone, and
-/// the card's number. A device or a variable of the user's own stays.
+/// the card's number. A device or a variable of the user's own stays. Programs built with Vulkan
+/// do not read it (`card_on_the_bus`).
 pub fn planned_card(
     hardware: &Hardware,
     explicit_device: bool,
@@ -552,6 +553,12 @@ pub fn planned_card(
     let gpu = hardware.gpu()?;
     let uuid = gpu.cuda_uuid.clone()?;
     Some((("CUDA_VISIBLE_DEVICES".into(), uuid), gpu.index))
+}
+
+/// The same card for audio.cpp on Vulkan, which lists all of them: its place on the bus.
+pub fn card_on_the_bus(hardware: &Hardware) -> Option<(String, String)> {
+    let gpu = hardware.gpu().filter(|_| hardware.gpus.len() > 1)?;
+    Some(("ACEMUSIC_GRAPHICS_CARD".into(), gpu.bus.clone()?))
 }
 
 /// The saved `compile_audio` choice as `ACEMUSIC_COMPILE` for the PyTorch audio workers.
@@ -658,6 +665,8 @@ mod tests {
                 total_bytes: gib << 30,
                 free_bytes: None,
                 cuda_uuid: None,
+                bus: None,
+                outdated: false,
                 driver: None,
             }],
             simulated: false,
@@ -700,6 +709,8 @@ mod tests {
                 total_bytes: 80 << 30,
                 free_bytes: None,
                 cuda_uuid: None,
+                bus: None,
+                outdated: false,
                 driver: None,
             }],
             simulated: false,
@@ -1192,6 +1203,8 @@ mod tests {
                 total_bytes: 16 << 30,
                 free_bytes: None,
                 cuda_uuid: None,
+                bus: None,
+                outdated: false,
                 driver: None,
             }],
             simulated: false,

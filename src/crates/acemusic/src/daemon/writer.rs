@@ -324,6 +324,9 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics, aside: bool) ->
     };
     let model = llama::model(id)?;
     ensure!(model.present(models), "Install the writing model first");
+    let card = (graphics != Graphics::Off && !aside)
+        .then(|| acemusic::hardware::known().vulkan_device(&engine))
+        .flatten();
     let mut command = Command::new(engine);
     acemusic::runtime::quiet_console(&mut command);
     for (name, _) in std::env::vars_os() {
@@ -339,6 +342,9 @@ fn start(id: &str, models: &Path, port: u16, graphics: Graphics, aside: bool) ->
     }
     if aside {
         command.args(["--device", "none"]);
+    } else if let Some(card) = card {
+        // Without a name it spreads the model over all cards.
+        command.args(["--device", &card]);
     }
     let context = acemusic::language::CONTEXT.to_string();
     command

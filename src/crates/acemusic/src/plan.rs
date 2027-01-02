@@ -672,6 +672,8 @@ mod tests {
                 total_bytes: 8 * GIB,
                 free_bytes: None,
                 cuda_uuid: None,
+                bus: None,
+                outdated: false,
                 driver: None,
             }],
             simulated: false,

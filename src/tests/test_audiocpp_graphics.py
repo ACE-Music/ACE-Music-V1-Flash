@@ -40,6 +40,7 @@ start = act.get("start", "ok")
 if start == "abort" or start == "matrix" and not plain:
     os.abort()
 if start == "exit":
+    sys.stderr.write(act.get("told", ""))
     sys.exit(1)
 
 
@@ -86,7 +87,10 @@ Server(config["host"][5:], Handler).serve_forever()
 
 
 def device(index, name, kind="gpu", size=8 << 30):
-    return {"backend": "vulkan", "index": index, "description": name, "type": kind, "memory": {"total_bytes": size}}
+    return {
+        "backend": "vulkan", "index": index, "description": name, "type": kind, "memory": {"total_bytes": size},
+        "pci_bus_id": f"0000:0{index}:00.0",
+    }
 
 
 CARDS = [device(0, "Built in", "igpu", 64 << 30), device(1, "Small"), device(2, "Large", size=24 << 30)]
@@ -139,6 +143,28 @@ class GraphicsTest(unittest.TestCase):
         cpp.graphics_card.cache_clear()
         self.assertEqual(self.separate(), "first")
         self.assertEqual(self.starts(), [["first", "cpu", None, 0]] * 2)
+
+    def test_the_card_of_the_settings_makes_it(self):
+        with patch.dict(os.environ, ACEMUSIC_GRAPHICS_CARD="0000:01:00.0"):
+            self.assertEqual(self.separate(), "graphics")
+        self.assertEqual(self.starts(), [["graphics", "vulkan", 1, 1]])
+        # One that the engine does not know leaves the choice to us.
+        cpp.graphics_card.cache_clear()
+        with patch.dict(os.environ, ACEMUSIC_GRAPHICS_CARD="0000:09:00.0"):
+            self.separate()
+        self.assertEqual(self.starts(), [["graphics", "vulkan", 2, 1]])
+
+    def test_a_model_that_does_not_load_says_why(self):
+        full = "ggml_vulkan: Device memory allocation of size 9663676416 failed.\naudiocpp_server failed: no buffer\n"
+        for told, expected in [
+            (full, cpp.NO_ROOM),
+            ("audiocpp_server failed: unknown tensor type\n", "audio.cpp failed to load the selected model: unknown tensor type"),
+            ("", "audio.cpp failed to load the selected model. Check the service log"),
+        ]:
+            self.act("first", start="exit", told=told)
+            with self.subTest(told), self.assertRaises(RuntimeError) as caught:
+                self.separate(graphics=None)
+            self.assertEqual(str(caught.exception), expected)
 
     def test_a_driver_that_crashes_costs_the_matrix_extensions_first(self):
         self.act("graphics", value=0.5, devices=CARDS, start="matrix")

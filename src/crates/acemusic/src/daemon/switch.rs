@@ -212,6 +212,22 @@ pub(super) fn change(app: &App, data: &Value, leaving: impl FnOnce()) -> Result<
         }
         values["launch"] = checked;
     }
+    // The card is one of the computer and not of a model, so it lies beside the launch choices.
+    // A request without it leaves it, null gives the choice back to us.
+    if let Some(card) = data.get("gpu") {
+        values["gpu"] = match card.as_u64() {
+            Some(index) => json!(
+                acemusic::hardware::known()
+                    .choices()
+                    .iter()
+                    .find(|gpu| u64::from(gpu.index) == index)
+                    .and_then(|gpu| gpu.cuda_uuid.as_ref())
+                    .with_context(|| format!("No graphics card {index} to choose here"))?
+            ),
+            None if card.is_null() => Value::Null,
+            None => bail!("Invalid value for gpu"),
+        };
+    }
     if changing_model && app.info.lock().unwrap()["readiness"] == "ready" {
         // The old directories may have been provided on the command line.
         let previous = json!({"models":app.launch_options["models"],

@@ -120,7 +120,7 @@ fn list(desk: &dyn Desk, given: &Value) -> Result<Done> {
         return Ok(Done {
             told: json!(format!(
                 "{}\n{}{}",
-                computer(hardware::known()),
+                computer(&hardware::known()),
                 outline(&all),
                 running.concat()
             )),

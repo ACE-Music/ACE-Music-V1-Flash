@@ -538,6 +538,11 @@ impl Music {
         self.skills.contains(&skill)
     }
 
+    /// Whether it runs on PyTorch, which leaves out older cards.
+    pub fn needs_pytorch(&self) -> bool {
+        matches!(self.source, Source::Flash | Source::Parts { .. })
+    }
+
     pub fn does_without(&self, one: Without) -> bool {
         self.without.contains(&one)
     }

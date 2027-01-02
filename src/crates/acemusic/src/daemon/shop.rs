@@ -118,7 +118,7 @@ pub(super) fn folder(app: &App, typed: &str, talk: &str) -> Result<Folder> {
         );
     }
     let flash = acemusic::models::inspect(&path, None).complete
-        && list::no_packages(acemusic::hardware::known(), Profile::Flash).is_none();
+        && list::no_packages(&acemusic::hardware::known(), Profile::Flash).is_none();
     let kept = match music::of(&app.launch).source {
         Source::Online => acemusic::online::songs_ready(),
         Source::Flash => true,

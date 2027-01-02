@@ -498,7 +498,10 @@ fn stop_detail(stderr: &str) -> String {
 /// what is saved, and what the saved models folder holds.
 pub fn onboarding(running: bool) -> Value {
     let hardware = acemusic::hardware::detect();
-    let recommended = acemusic::plan::recommend(&hardware);
+    // PyTorch does not run on the card, unless somebody prepared an environment for it.
+    let outdated = hardware.gpu().is_some_and(|gpu| gpu.outdated)
+        && !acemusic::runtime::Profile::Flash.external();
+    let recommended = acemusic::plan::recommend(&hardware).filter(|_| !outdated);
     let settings = acemusic::settings::read();
     let models = settings["models"].as_str().map(|folder| {
         // MLX uses the saved page width independently of the manual CUDA precision.
@@ -523,6 +526,7 @@ pub fn onboarding(running: bool) -> Value {
         "audio_pin": acemusic::audio_install::PIN,
         "saved_engine": acemusic::audio_models::saved_engine(&settings),
         "hardware": hardware,
+        "outdated": outdated,
         "recommended": recommended,
         "settings": {
             "models": settings["models"],

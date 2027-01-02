@@ -246,13 +246,14 @@ test('Flash loads an LM and a DiT LoRA from one dialog, and an empty path unload
 
 test('models that did not start say why and what is done about it', () => {
   const page = vm.createContext({
-    launchPlan: { log: '/log' }, t: (key, values) => [key, ...Object.values(values || {})].join(' '),
+    launchPlan: { log: '/log' }, t: (key, values) => [key, ...Object.values(values || {})].join(' '), serverText: (text) => text,
   });
   vm.runInContext(source.slice(source.indexOf('function readinessNote('), source.indexOf('function showModelReadiness(')), page);
   const note = (info) => page.readinessNote(info).split('\n');
   const failure = { cause: 'CUDA out of memory', kind: 'graphics' };
   assert.deepEqual(note({ readiness: 'failed', failure }), ['model.failed.graphics', 'model.failed.cause CUDA out of memory', 'model.failed.log /log']);
   assert.equal(note({ readiness: 'failed', failure: { cause: 'x', kind: 'memory' } })[0], 'model.failed.memory');
+  assert.equal(note({ readiness: 'failed', failure: { cause: 'x', kind: 'outdated' } })[0], 'model.failed.outdated');
   // What more memory would not help is not blamed on it, and an older service names no cause.
   assert.equal(note({ readiness: 'failed', failure: { cause: 'x', kind: 'crash' } })[0], 'model.failed.note');
   assert.deepEqual(note({ readiness: 'failed' }), ['model.failed.note', 'model.failed.log /log']);
