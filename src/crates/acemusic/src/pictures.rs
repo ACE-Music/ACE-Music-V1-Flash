@@ -163,6 +163,9 @@ pub struct Family {
     pub page: String,
     pub ranking: Value,
     pub settings: Settings,
+    /// Of a video model: the least GPU memory in GiB its engine can work in, for a clip made of
+    /// words and for one that begins with a picture. Measured; with less it gives up.
+    pub memory: Option<[f64; 2]>,
 }
 
 /// One download size of a family.
@@ -321,9 +324,21 @@ pub struct Ready {
     pub license: String,
     pub settings: Settings,
     files: Vec<(String, PathBuf)>,
+    /// As in `Family`; nothing for the user's own models, which nobody measured.
+    memory: Option<[f64; 2]>,
 }
 
 impl Ready {
+    /// How much graphics memory has to be free and how much is, in GiB, when that is too little.
+    pub fn short(&self, picture: bool, hardware: &crate::hardware::Hardware) -> Option<(f64, f64)> {
+        if hardware.unified_memory {
+            return None;
+        }
+        let needs = self.memory?[usize::from(picture)];
+        let free = hardware.gpu()?.free_bytes?;
+        (memory_budget(Some(free))? < needs).then_some((needs + RESERVE, free as f64 / GIB))
+    }
+
     /// The picture's size for this model: one made for smaller pictures keeps the shape.
     pub fn fit(&self, width: u32, height: u32) -> (u32, u32) {
         let side = self.settings.side.unwrap_or(1024);
@@ -348,6 +363,7 @@ impl Ready {
             license: self.license.clone(),
             settings,
             files: self.files.clone(),
+            memory: self.memory,
         })
     }
 }
@@ -478,6 +494,7 @@ fn recipe(id: &str, models: &Path) -> Result<Ready> {
         license: own.license.unwrap_or_else(|| license.into()),
         settings,
         files: files.into_iter().collect(),
+        memory: None,
     })
 }
 
@@ -515,6 +532,7 @@ pub fn ready(id: &str, models: &Path) -> Result<Ready> {
             license: model.family().license.clone(),
             settings: model.family().settings.clone(),
             files: files.collect(),
+            memory: model.family().memory,
         });
     }
     ensure!(valid_id(id), "Unknown picture model: {id}");
@@ -925,8 +943,9 @@ pub struct Drawing<'a> {
 /// counts, less a reserve; the engine splits its work to stay inside. FLUX.2 klein drew in
 /// 2.2 GiB on an H100 in the time it takes with 3.4.
 pub fn memory_budget(free_bytes: Option<u64>) -> Option<f64> {
-    free_bytes.map(|free| ((free as f64 / GIB - 1.0) * 10.0).floor().max(20.0) / 10.0)
+    free_bytes.map(|free| ((free as f64 / GIB - RESERVE) * 10.0).floor().max(20.0) / 10.0)
 }
+const RESERVE: f64 = 1.0;
 
 pub fn command(drawing: &Drawing, hardware: &crate::hardware::Hardware) -> Result<Command> {
     let engine = engine().context("Install the picture engine first")?;
@@ -1176,6 +1195,7 @@ mod tests {
             license: String::new(),
             settings: CATALOG.models[id].family().settings.clone(),
             files: vec![],
+            memory: None,
         };
         let guarded = ready("flux2-klein").guarded().unwrap();
         assert_eq!(guarded.settings.options["linear-scale"], "0.0078125");
@@ -1317,6 +1337,49 @@ mod tests {
         assert_eq!(memory_budget(gib(24)), Some(23.0));
         assert_eq!(memory_budget(gib(1)), Some(2.0));
         assert_eq!(memory_budget(None), None);
+    }
+
+    #[test]
+    fn a_clip_that_has_no_room_on_the_card_is_known_before_it_begins() {
+        let clip = |memory| Ready {
+            name: "Clip".into(),
+            license: String::new(),
+            settings: CATALOG.models["fastwan-5b"].family().settings.clone(),
+            files: vec![],
+            memory,
+        };
+        let mut card = crate::hardware::Hardware {
+            os: "windows",
+            arch: "x86_64",
+            ram_bytes: None,
+            unified_memory: false,
+            gpus: vec![crate::hardware::Gpu {
+                index: 0,
+                vendor: "nvidia",
+                name: "RTX 3060".into(),
+                family: crate::hardware::Family::Ampere,
+                total_bytes: 12 << 30,
+                free_bytes: Some(4 << 30),
+                cuda_uuid: None,
+                driver: None,
+            }],
+            simulated: false,
+        };
+        let model = clip(Some([3.0, 3.1]));
+        assert_eq!(model.short(false, &card), None);
+        assert_eq!(model.short(true, &card), Some((4.1, 4.0)));
+        // Nobody measured the user's own models, and not every driver says what is free.
+        assert_eq!(clip(None).short(false, &card), None);
+        card.gpus[0].free_bytes = None;
+        assert_eq!(model.short(true, &card), None);
+        for family in CATALOG.families.values() {
+            assert_eq!(family.memory.is_some(), family.settings.clip.is_some());
+            assert!(
+                family
+                    .memory
+                    .is_none_or(|[words, picture]| words >= 2.0 && picture >= words)
+            );
+        }
     }
 
     #[test]

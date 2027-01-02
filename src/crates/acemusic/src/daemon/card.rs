@@ -5,6 +5,8 @@ use acemusic::{
     language::{self, Model},
     music,
 };
+use anyhow::Result;
+use serde_json::json;
 use std::{
     sync::{
         Arc, Mutex,
@@ -86,6 +88,34 @@ impl App {
         held
     }
 
+    /// Whether music models are loaded that only leave when they are closed. Those of audio.cpp and
+    /// those that take turns go by themselves, and the online one was never here.
+    pub(super) fn music_stays(&self) -> bool {
+        let info = self.info.lock().unwrap();
+        info["readiness"] == "ready" && music::of(&self.launch).stays(info["staged"] == true)
+    }
+
+    /// Close the music models, until a song needs them (`wake`). False when they are at work.
+    pub(super) fn close_music(&self) -> Result<bool> {
+        let _admission = self.admission.lock().unwrap();
+        if self.assigned.load(Ordering::Acquire)
+            || self.profiles.lock().unwrap().active()
+            || !self.store.lock().unwrap().waiting().is_empty()
+        {
+            return Ok(false);
+        }
+        let reply = self.engine().call("make_room", json!({"music": true}))?;
+        let closed = reply["closed"] == true;
+        if closed {
+            self.info.lock().unwrap()["readiness"] = json!("cold");
+        }
+        Ok(closed)
+    }
+
+    pub(super) fn cold(&self) -> bool {
+        self.info.lock().unwrap()["readiness"] == "cold"
+    }
+
     pub(super) fn warming(&self) -> bool {
         self.info.lock().unwrap()["readiness"] == "warming"
     }
@@ -120,7 +150,6 @@ fn leaves_room(launch: &serde_json::Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn a_song_leaves_room_only_beside_models_that_stay() {

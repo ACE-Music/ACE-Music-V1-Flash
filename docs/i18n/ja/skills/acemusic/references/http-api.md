@@ -114,8 +114,8 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/loras/search` | Hugging Face にある、実行中のモデル向けのすべての LoRA。ダウンロード数の多い順です：`loras`（`repository`、`downloads`、`likes`） |
 | `GET /api/loras/files?repository=OWNER/NAME` | LoRA の可能性があるリポジトリ内の `files`（`file`、`bytes`）と、ページに書かれたトリガーワード `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | ファイルが実行中のモデルに合うか調べ、モデルフォルダーの `lora` にダウンロードします。または停止します。読み込みは `POST /api/settings` の `launch.lora` または `launch.dit_lora` で行います |
-| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`?turn=N` で別の場面を提案します |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です |
+| `GET /api/sessions/{id}/pictures` | 曲の `pictures`（新しい順）、`used`、提案 `suggestion`（`style`、`scene`）、`status`（`idle`、`waiting`、`drawing`）と `done`、`total`、`progress`。`error` は前回失敗した理由です。`can_close_music` があれば、音楽モデルと同時にクリップを作るにはグラフィックスメモリが足りませんでした。`?turn=N` で別の場面を提案します |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | 描画を始めます。どのフィールドも省略できます。`count` は 1〜8、`shape` は `square`、`wide`、`tall` です。`"kind": "video"` でクリップを作ります。`"close_music": true` はそのために音楽モデルを閉じるので、先にユーザーの同意を得てください。`POST /api/model/wake` で読み込み直します |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 絵を曲のジャケットにする、または削除する |
 | `POST /api/sessions/{id}/pictures/original` | 最初のジャケットに戻す |
 | `POST /api/sessions/{id}/pictures/cancel` | 描画を止めます。完成した絵は残ります |
@@ -201,8 +201,9 @@ Web ページと `acemusic` コマンドは、このサービス（`acemusic ser
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 採譜結果の MIDI ファイル |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | `tools.asr` のモデルでボーカルトラックの歌詞を書き起こします。`language` は省略できます。`job.status` が `running` でなくなるまで GET をポーリングします |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 保存された歌詞：`model`、`family`、`license`、`seconds`、`language`、`text`、`lines`（`start`、`end`、`text`）、`words`（`word`、`start`、`end`） |
-| `GET /api/sessions/{id}/timed-lyrics` | 曲の歌詞とその時間：`lines`（`row`：`lyrics` の行番号、0 から。`text`、秒単位の `start` と `end`、`estimated`）、`sung`（歌う行の数）、`track`（聞き取ったトラック、`vocals` か `mix`。その前は `null`）、`source`（今なら聞き取るトラック。音声がなければ `null`）、`model`、`language`、`job`（ステムと同じ） |
+| `GET /api/sessions/{id}/timed-lyrics` | 曲の歌詞とその時間：`lines`（`row`：`lyrics` の行番号、0 から。`text`、秒単位の `start` と `end`、`estimated`、`start` を人が決めた行では `entered`、`words` は `[開始, 単語]` の一覧）、`untimed`（時間のない行の `row` と `text`）、`sections`（Chorus などのセクションのタグの `row`、`text`、`start`、`end`。聞き取れた行がなければ `estimated`）、`sung`（歌う行の数）、`track`（聞き取ったトラック、`vocals` か `mix`。その前は `null`）、`source`（今なら聞き取るトラック。音声がなければ `null`）、`model`、`language`、`job`（ステムと同じ） |
 | `POST /api/sessions/{id}/timed-lyrics` `{"model": ID, "language"}` | `tools.asr` のモデルで曲を聞き取ります。分離済みならボーカルだけを聞き取ります。どちらの項目も省略できます。`job.status` が `running` でなくなるまで GET をポーリングします。`stems/cancel` で停止します |
+| `POST /api/sessions/{id}/timed-lyrics/edit` `{"lines": [{"row": 3, "start": 12.5}]}` | 行の開始時間を秒で設定します。`"start": null` で聞き取った時間に戻ります。ほかの行は変わりません。返す内容は GET と同じです |
 | `GET /api/sessions/{id}/timed-lyrics.lrc` | 時間付きの歌詞の LRC ファイル。まだ時間がなければステータス 400 |
 | `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | ボーカルトラックを声質変換し、新しいトラック `{name}-{family}`（`job.output`） にします。`reference` は `{"song": ID, "track": "vocals"}` または `{"upload": "ref-…"}`。`pitch_shift` は半音単位（−24〜24） |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | ボーカルのメロディーに乗せ、参考の声で `lyrics`（既定は曲の歌詞）を歌い、新しいトラック `{name}-sung` にします。ROSVOT が必要です。中国語と oh、la などの掛け声。アップロードした参考では `reference.lyrics` を指定します |

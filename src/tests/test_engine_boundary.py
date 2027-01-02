@@ -92,9 +92,40 @@ with protocol_output() as output:
             executor.handle("make_room", {})
             executor.pipeline.leave.assert_not_called()
             executor.executions = {}
-            self.assertEqual(executor.handle("make_room", {}), {})
+            self.assertEqual(executor.handle("make_room", {}), {"closed": False})
             executor.pipeline.leave.assert_called_once_with()
             self.assertEqual(executor.voice.leave.call_count, 3)
+
+    def test_the_music_models_are_closed_for_a_clip_and_come_back(self):
+        with tempfile.TemporaryDirectory() as directory:
+            facts = []
+            executor = Executor(SimpleNamespace(out=Path(directory), fixed_window=False), facts.append)
+            pipeline = executor.pipeline = Mock()
+            executor.info["readiness"] = "ready"
+            # Words that are being written, a song and an upload that is encoded keep them.
+            with executor.device_lock:
+                self.assertEqual(executor.handle("make_room", {"music": True}), {"closed": False})
+            executor.executions = {"song": Mock()}
+            self.assertEqual(executor.handle("make_room", {"music": True}), {"closed": False})
+            executor.executions, executor.encoding = {}, True
+            self.assertEqual(executor.handle("make_room", {"music": True}), {"closed": False})
+            executor.encoding = False
+            pipeline.close.assert_not_called()
+
+            self.assertEqual(executor.handle("make_room", {"music": True}), {"closed": True})
+            pipeline.close.assert_called_once_with()
+            self.assertIsNone(executor.pipeline)
+            self.assertEqual(facts[-1]["data"]["readiness"], "cold")
+            # A second clip finds nothing to close, and nobody can give them a song.
+            self.assertEqual(executor.handle("make_room", {"music": True}), {"closed": False})
+            with self.assertRaisesRegex(ValueError, "not ready"):
+                executor.handle("start", {"jobs": [{"id": "song"}]})
+            with patch("acemusic.engine.Thread") as thread:
+                executor.handle("wake", {})
+            thread.assert_called_once_with(target=executor.bootstrap)
+            self.assertEqual(executor.info["readiness"], "warming")
+            self.assertGreaterEqual(executor.capabilities()["warmup_seconds"], 0)
+            executor.close()
 
     def test_pcm_ranges_reuse_gain_only_for_the_same_recording(self):
         from acemusic import audio_output

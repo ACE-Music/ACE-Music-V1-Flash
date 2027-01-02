@@ -27,7 +27,7 @@ const HIDDEN: [&str; 8] = [
 /// The tools whose new song can be given a name at once.
 const TITLED: [&str; 2] = ["make_song", "remix_song"];
 /// What a small model can do without: with fewer fields it makes fewer mistakes.
-const RARE: [&str; 8] = [
+const RARE: [&str; 9] = [
     "project",
     "seed",
     "model",
@@ -36,6 +36,7 @@ const RARE: [&str; 8] = [
     "speed",
     "melody_only",
     "width",
+    "close_music",
 ];
 /// Shorter words for a small model, which has little room.
 const BRIEFLY: [(&str, &str); 9] = [

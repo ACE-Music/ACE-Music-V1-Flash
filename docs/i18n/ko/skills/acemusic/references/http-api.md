@@ -114,8 +114,8 @@
 | `GET /api/loras/search` | 실행 중인 모델에 맞는 Hugging Face의 모든 LoRA, 다운로드가 많은 순서: `loras`(`repository`, `downloads`, `likes`) |
 | `GET /api/loras/files?repository=OWNER/NAME` | 저장소에서 LoRA일 수 있는 `files`(`file`, `bytes`)와 페이지에 적힌 트리거 단어 `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 파일이 실행 중인 모델에 맞는지 확인한 뒤 모델 폴더의 `lora`에 내려받습니다. 또는 중지합니다. `POST /api/settings`의 `launch.lora` 또는 `launch.dit_lora`로 불러옵니다 |
-| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다 |
+| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `can_close_music`이 있으면 음악 모델과 함께 클립을 만들기에 그래픽 메모리가 부족했다는 뜻입니다. `?turn=N`은 다른 장면을 제안합니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "close_music"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`는 클립을 만들고, `"close_music": true`는 이를 위해 음악 모델을 닫으므로 먼저 사용자의 동의를 받으세요. `POST /api/model/wake`로 다시 불러옵니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
 | `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
 | `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |
@@ -201,8 +201,9 @@
 | `GET /api/sessions/{id}/stems/{name}/notes.mid` | 채보 결과의 MIDI 파일 |
 | `POST /api/sessions/{id}/stems/{name}/lyrics` `{"model": ID, "language"}` | `tools.asr`의 모델로 보컬 트랙의 가사를 받아 적습니다. `language`는 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다 |
 | `GET /api/sessions/{id}/stems/{name}/lyrics` | 보관된 가사: `model`, `family`, `license`, `seconds`, `language`, `text`, `lines`(`start`, `end`, `text`), `words`(`word`, `start`, `end`) |
-| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
+| `GET /api/sessions/{id}/timed-lyrics` | 곡의 가사와 시간: `lines`(`row`: `lyrics`의 줄 번호, 0부터. `text`, 초 단위 `start`, `end`, `estimated`, 사람이 `start`를 정한 줄은 `entered`, `words`는 `[시작, 단어]`의 목록), `untimed`(시간이 없는 줄의 `row`와 `text`), `sections`(Chorus 같은 구간 태그의 `row`, `text`, `start`, `end`. 알아들은 줄이 없으면 `estimated`), `sung`(부를 줄의 수), `track`(들은 트랙, `vocals` 또는 `mix`. 그 전에는 `null`), `source`(지금 듣게 될 트랙. 오디오가 없으면 `null`), `model`, `language`, `job`(스템과 같음) |
 | `POST /api/sessions/{id}/timed-lyrics` `{"model": ID, "language"}` | `tools.asr`의 모델로 곡을 듣습니다. 분리되어 있으면 보컬만 듣습니다. 두 필드 모두 선택 항목입니다. `job.status`가 `running`이 아닐 때까지 GET을 폴링합니다. `stems/cancel`로 멈춥니다 |
+| `POST /api/sessions/{id}/timed-lyrics/edit` `{"lines": [{"row": 3, "start": 12.5}]}` | 줄이 시작하는 시간을 초로 정합니다. `"start": null`은 들은 시간으로 돌아갑니다. 다른 줄은 그대로입니다. GET과 같은 내용을 돌려줍니다 |
 | `GET /api/sessions/{id}/timed-lyrics.lrc` | 시간이 표시된 가사의 LRC 파일. 아직 시간이 없으면 상태 400 |
 | `POST /api/sessions/{id}/stems/{name}/convert` `{"model", "reference", "pitch_shift"}` | 보컬 트랙의 음색을 변환해 새 트랙 `{name}-{family}`(`job.output`)로 만듭니다. `reference`는 `{"song": ID, "track": "vocals"}` 또는 `{"upload": "ref-…"}`; `pitch_shift`는 반음 단위(−24~24) |
 | `POST /api/sessions/{id}/stems/{name}/sing` `{"model", "reference", "lyrics", "pitch_shift"}` | 보컬의 멜로디에 맞춰 참고 목소리로 `lyrics`(기본값: 곡의 가사)를 불러 새 트랙 `{name}-sung`로 만듭니다. ROSVOT이 필요합니다. 중국어와 oh, la 같은 추임새; 업로드한 참고에는 `reference.lyrics`를 지정합니다 |

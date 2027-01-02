@@ -2,6 +2,15 @@
 use super::*;
 use std::time::Duration;
 
+/// What can be done about a clip that had no room beside the music model.
+pub(super) fn closing(told: &Value) -> &'static str {
+    if told["can_close_music"] == true {
+        ". Use --close-music to close it first; the next song loads it again"
+    } else {
+        ""
+    }
+}
+
 impl Client<'_> {
     pub(super) fn picture(&self) -> Result<()> {
         self.service.for_media(self.quiet)?;
@@ -32,6 +41,9 @@ impl Client<'_> {
         let video = self.flag("video");
         if video {
             body["kind"] = json!("video");
+        }
+        if self.flag("close-music") {
+            body["close_music"] = json!(true);
         }
         if let Some(names) = self.option("from") {
             if !video {
@@ -76,7 +88,7 @@ impl Client<'_> {
             state = self.get(&route)?;
         }
         if let Some(error) = state["error"].as_str() {
-            bail!("{error}");
+            bail!("{error}{}", closing(&state));
         }
         // The list is newest first; print in the order they were drawn.
         let mut drawn: Vec<Value> = state["pictures"]

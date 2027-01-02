@@ -355,12 +355,14 @@ async function editSong(payload,again=true) {
 let songWords=null;
 // Whether the plan of a preview is shown to be changed, and the seed that came with it.
 let planOpen=false, planSeed="";
+// Whether the music models are not loaded: they were closed for a clip, or never begun. A song brings them.
+const modelsAway=()=>mode==="live"&&lastInfo?.readiness==="cold";
 // Only score-based covers wait for transcription.
 function showGenerate() {
   const busy=["queued","running","pausing"].includes(currentState);
   $("plan-preview").disabled=$("plan-again").disabled=busy||!modelReady||Boolean(reference)||wholeSongModel();
   $("export-form").disabled=Boolean(reference);
-  $("generate").disabled=busy||!modelReady||preparingClips||Boolean(reference&&!reference.direct&&!reference.abc);
+  $("generate").disabled=busy||!(modelReady||modelsAway())||preparingClips||Boolean(reference&&!reference.direct&&!reference.abc);
   $("sources").inert=preparingClips;
   // The words of the simple form are written before its song is begun, and Stop ends that too.
   if(songWords?.blocked) $("generate").disabled=true;
@@ -1123,7 +1125,7 @@ async function openPictures(version,choice) {
         await pictures.moved();
       },
       film:openFilm, settings:openProviders,
-      problem:showProblem});
+      problem:showProblem, closed:()=>lookAtModels().catch((e)=>console.error(e))});
     await pictures.open(version,choice);
   } catch(e) { error(e.message); }
 }
@@ -2001,13 +2003,14 @@ $("form").addEventListener("submit",async(e)=>{
   // Writing and preparing take a while: the song is made of what was chosen when it was asked for.
   const {simple}=songWords, cover=reference;
   if(simple) {
-    if(!modelReady||$("generate").disabled) return;
+    if($("generate").disabled) return;
     if(needsKey) { enterSongKey(); return; }
     if(!songWords.idea()) return;
-    // The song starts by itself once its words are written, so its sound is asked for in this click.
-    const {streaming}=$("form").elements;
-    if(streaming.checked&&!streaming.disabled) player.initialize().catch((failure)=>console.error(failure));
-  }
+  } else if(modelsAway()&&!formReady(simple)) return;
+  // The song starts by itself once its words are written or the models are there, so its sound is asked for in this click.
+  const {streaming}=$("form").elements;
+  if((simple||modelsAway())&&streaming.checked&&!streaming.disabled) player.initialize().catch((failure)=>console.error(failure));
+  if(modelsAway()&&!await wakeModels()) return;
   const tempo=cover?.abc?coverTempo(cover,simple):0, quiet=simple?songWords.quiet:$("reference-quiet").checked;
   // Before the words, which are written anew each time: a clip can still be refused.
   const clips=await clipOptions();
@@ -2128,7 +2131,13 @@ async function startSong(extra={},preview=false,simple=songWords?.simple) {
     autoplay=values.streaming&&values.music;
     if(autoplay) player.initialize().catch((e)=>console.error(e));
     const before=performance.now();
-    const version=await (await api("/api/sessions",values)).json();
+    const send=()=>api("/api/sessions",values);
+    const version=await (await send().catch(async(failure)=>{
+      // They were closed for a clip since the page last looked.
+      if(failure.message!==UNLOADED||!await wakeModels()) throw failure;
+      $("generate").disabled=true;
+      return send();
+    })).json();
     if(preview) version.planPreview={form:snapshot,epoch:epoch+1};
     openVersion(version,true);
     submitted=before;
@@ -2865,13 +2874,23 @@ $("initialize-model").onclick=async()=>{
   } catch(e) { error(e.message); }
 };
 
-$("wake-models").onclick=async()=>{
+const UNLOADED="Load the resident models before generating";
+// Load the music models and wait for them; whether they are there.
+async function wakeModels() {
+  $("generate").disabled=true;
   try {
     await api("/api/model/wake", {});
     showModelReadiness(await (await api("/api/info")).json());
     await waitForModel();
-  } catch(e) { error(e.message); }
-};
+  } catch(e) { error(e.message); showGenerate(); }
+  return modelReady;
+}
+$("wake-models").onclick=wakeModels;
+// Somebody allowed a clip to close them: what the page says of them may be old.
+async function lookAtModels() {
+  const info=await (await api("/api/info")).json();
+  if(info.readiness!==lastInfo?.readiness) showModelReadiness(info);
+}
 
 // The models did not start, or run with less because the recommended settings did not.
 $("full-models").onclick=async()=>{
@@ -4109,7 +4128,7 @@ $("song-spin").onclick=()=>{ if(active) spin.view.fromSong({id:active.id,title:a
 // The editor of many tracks loads when a project is opened.
 async function editorPage() {
   const {Editor}=await import("/project.js");
-  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),moved:()=>assistant.moved(),helper:()=>assistant.toggle(),onClose:()=>{ loadHistory(); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
+  return projects ||= new Editor({problem:showProblem,onOpen:()=>player.pause(),moved:()=>assistant.moved(),helper:()=>assistant.toggle(),onClose:()=>{ loadHistory(); lookAtModels().catch((e)=>console.error(e)); const after=afterProject; afterProject=null; after?.(); },settings:openProviders,songModels});
 }
 async function openProject(id,song=null) {
   try {

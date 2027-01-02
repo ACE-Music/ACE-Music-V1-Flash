@@ -525,6 +525,15 @@ impl Music {
         matches!(self.source, Source::Online)
     }
 
+    /// Whether it stays on the card after a song, if its parts do not take turns there.
+    pub fn stays(&self, staged: bool) -> bool {
+        match self.source {
+            Source::Flash => true,
+            Source::Parts { .. } => !staged,
+            _ => false,
+        }
+    }
+
     pub fn can(&self, skill: Skill) -> bool {
         self.skills.contains(&skill)
     }

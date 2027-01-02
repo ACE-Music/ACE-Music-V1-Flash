@@ -81,3 +81,35 @@ test('every ability and style of the service has its words, and a sample', () =>
   for (const style of Object.keys(styles)) assert.ok(texts.includes(`"pictures.style.${style}"`), style);
   assert.ok(fs.statSync(path.join(root, 'src/web/pictures-styles.jpg')).size < 200_000);
 });
+
+test('a clip without room beside the music models is made again when they may be closed', async () => {
+  const nodes = new Map(), node = () => new Proxy({ value: '', textContent: '', hidden: false, style: {}, dataset: {}, children: [], classList: { toggle() {} } }, {
+    get: (own, key) => key in own ? own[key] : key === 'querySelector' ? node : () => null });
+  globalThis.fakeNode = (id) => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  globalThis.roomSaid = []; globalThis.roomAnswer = true;
+  const { Pictures } = await page({ '/i18n.js': WORDS, '/dom.js': 'export const DESKTOP = false, $ = globalThis.fakeNode;',
+    '/ask.js': 'export const confirmed = async (said) => { globalThis.roomSaid.push(said); return globalThis.roomAnswer; };',
+    '/video-models.js': 'export class VideoModels{}', '/clip-frames.js': 'export class ClipFrames{}', '/style-guide.js': 'export const looksOnly=()=>false,styleGuide=()=>({close(){}});' })('pictures.js');
+  const sent = [], problems = [], later = () => new Promise((done) => setTimeout(done));
+  let looked = 0, state = { status: 'waiting', pictures: [] };
+  const window_ = Object.assign(Object.create(Pictures.prototype), { id: 'song', video: true, overview: {}, maker: { lengths: [], show() {} }, frames: { body: {}, take() {} },
+    song: { status: 'idle', pictures: [] }, problem: (said, retry) => problems.push([said, retry]), closed: () => { looked += 1; }, showStyles() {}, showList() {}, follow() {},
+    ask: async (path, body) => { if (body) sent.push(body); return state; } });
+  const turn = async (next) => { state = window_.song = next; window_.show(); await later(); };
+  await window_.act(() => window_.draw());
+  assert.ok(!('close_music' in sent[0]));
+  // The engine ran out of memory: a question, not a fault to report. With a yes it is ordered again.
+  state = { status: 'waiting', pictures: [] };
+  window_.song = { status: 'idle', pictures: [], error: 'No room', can_close_music: true };
+  window_.show();
+  await later();
+  assert.deepEqual([globalThis.roomSaid, problems, sent.length, sent[1]?.close_music], [['clips.close_music'], [], 2, true]);
+  // The page looks at the models once, when they have been closed.
+  assert.equal(looked, 0);
+  await turn({ status: 'drawing', pictures: [], progress: 0, done: 0, total: 1, kind: 'video' });
+  await turn({ status: 'drawing', pictures: [], progress: 0.5, done: 0, total: 1, kind: 'video' });
+  assert.equal(looked, 1);
+  // What else goes wrong is reported as before.
+  await turn({ status: 'idle', pictures: [], error: 'Broken' });
+  assert.deepEqual([problems.map(([said]) => said), globalThis.roomSaid.length], [['clips.failed Broken'], 1]);
+});

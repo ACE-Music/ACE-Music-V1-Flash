@@ -446,8 +446,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `GET /api/loras/search` | 실행 중인 모델에 맞는 Hugging Face의 모든 LoRA, 다운로드가 많은 순서: `loras`(`repository`, `downloads`, `likes`) |
 | `GET /api/loras/files?repository=OWNER/NAME` | 저장소에서 LoRA일 수 있는 `files`(`file`, `bytes`)와 페이지에 적힌 트리거 단어 `trigger` |
 | `POST /api/loras` `{"install": {"repository", "file"}}`, `{"cancel": true}` | 파일이 실행 중인 모델에 맞는지 확인한 뒤 모델 폴더의 `lora`에 내려받습니다. 또는 중지합니다. `POST /api/settings`의 `launch.lora` 또는 `launch.dit_lora`로 불러옵니다 |
-| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `?turn=N`은 다른 장면을 제안합니다 |
-| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`이면 영상 모델이 클립을 만듭니다: 이 컴퓨터에서는 WebM, 온라인에서는 MP4입니다. `from`은 클립이 시작하는 그림 목록이고 `last`는 끝나는 그림이며, 각각 노래의 그림 이름이나 `data:image/jpeg;base64,` 주소입니다. `seconds`는 모델의 `lengths` 중 하나입니다. `style` 없는 `scene`은 그대로 사용되고, `look`은 스타일에 관한 단어만 담으며, 장면은 노래에서 나옵니다 |
+| `GET /api/sessions/{id}/pictures` | 곡의 `pictures`(최신순), `used`, 제안 `suggestion`(`style`, `scene`), `status`(`idle`, `waiting`, `drawing`)와 `done`, `total`, `progress`. `error`는 마지막 그리기가 실패한 이유입니다. `can_close_music`이 있으면 음악 모델과 함께 클립을 만들기에 그래픽 메모리가 부족했다는 뜻입니다. `?turn=N`은 다른 장면을 제안합니다 |
+| `POST /api/sessions/{id}/pictures` `{"style", "scene", "count", "shape", "model", "seed", "kind", "from", "last", "seconds", "look", "close_music"}` | 그리기를 시작합니다. 모든 필드는 생략할 수 있습니다. `count`는 1~8, `shape`는 `square`, `wide`, `tall`입니다. `"kind": "video"`이면 영상 모델이 클립을 만듭니다: 이 컴퓨터에서는 WebM, 온라인에서는 MP4입니다. `from`은 클립이 시작하는 그림 목록이고 `last`는 끝나는 그림이며, 각각 노래의 그림 이름이나 `data:image/jpeg;base64,` 주소입니다. `seconds`는 모델의 `lengths` 중 하나입니다. `style` 없는 `scene`은 그대로 사용되고, `look`은 스타일에 관한 단어만 담으며, 장면은 노래에서 나옵니다. `"close_music": true`는 클립을 만들기 전에 음악 모델을 닫습니다. 먼저 사용자의 동의를 받으세요. `POST /api/model/wake`로 다시 불러옵니다 |
 | `POST /api/sessions/{id}/pictures/{name}/use`, `/delete` | 그림을 곡의 커버로 쓰거나 삭제합니다 |
 | `POST /api/sessions/{id}/pictures/original` | 곡의 처음 커버로 되돌립니다 |
 | `POST /api/sessions/{id}/pictures/cancel` | 그리기를 멈춥니다. 완성된 그림은 남습니다 |
@@ -488,8 +488,8 @@ curl -s -X POST $ACE/api/sessions -d "$(jq -n --arg abc "$ABC" \
 | `POST /api/projects/{id}/undo` `{"by", "revision"}` | `by`의 마지막 변경 또는 `revision`의 변경을 되돌립니다 |
 | `GET /api/projects/{id}/changes?since=N` | 리비전 N 이후의 `changes`(각각 `by`와 `note` 포함)와 `revision`, `agents`, `making` |
 | `POST /api/projects/{id}/agents` `{"by", "doing"}` | 누가 무엇을 하는지 알립니다. `doing`이 비어 있으면 나갑니다. `GET`은 목록을 반환합니다 |
-| `GET /api/projects/{id}/make` | 여기서 만들 수 있는 것(`speech`, `sound`, `music`, `picture`, `video`와 각 모델)과 `jobs` |
-| `POST /api/projects/{id}/make` `{"items", "by", "paid"}` | 클립을 1~40개 만들어 제자리에 놓습니다. 바로 `clips`(ID)를 반환하므로 `making`으로 진행 상황을 확인합니다. `paid`가 없으면 온라인 모델은 거부됩니다. `{"cancel": CLIP}`은 하나를 멈춥니다 |
+| `GET /api/projects/{id}/make` | 여기서 만들 수 있는 것(`speech`, `sound`, `music`, `picture`, `video`와 각 모델)과 `jobs`. `can_close_music`의 뜻은 노래의 그림과 같습니다 |
+| `POST /api/projects/{id}/make` `{"items", "by", "paid", "close_music"}` | 클립을 1~40개 만들어 제자리에 놓습니다. 바로 `clips`(ID)를 반환하므로 `making`으로 진행 상황을 확인합니다. `paid`가 없으면 온라인 모델은 거부됩니다. `close_music`은 영상 클립을 위해 음악 모델을 닫으며, 여기서 음악을 만들면 다시 불러옵니다. `{"cancel": CLIP}`은 하나를 멈춥니다 |
 | `GET /api/projects/{id}/look?at=1,2.5` | 영상의 프레임을 JPEG 한 장에 모읍니다. `at`의 시각(최대 48개) 또는 `from`과 `to` 사이의 `count`장입니다. `width`는 프레임 하나의 너비입니다 |
 | `POST /api/projects/{id}/export` `{"quality", "fps", "from", "to"}` | 영상을 내보냅니다. `quality`는 480, 720, 1080, 1440, 2160, `fps`는 24, 25, 30, 50, 60입니다(생략하면 프로젝트의 프레임 수). `GET`은 진행 상황을 반환합니다: `done`(0~1), `finished`(바이트 수) 또는 `error` |
 | `GET /api/projects/{id}/film` | 내보낸 MP4 |
