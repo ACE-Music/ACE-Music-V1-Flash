@@ -276,13 +276,14 @@ async function form() {
     Option: function (text, value) { return Object.assign(new Node('option', { value }), { textContent: text }); },
     sessionStorage: { getItem: (key) => entries.get(key) || null, removeItem: (key) => entries.delete(key) },
     t: (key, values) => values?.name ? `${values.name}: ${key}` : key, clock: (seconds) => `${seconds} s`, language: 'en',
-    lastInfo: null, reference: null, planOpen: false, samplingDefaults: null, songWords: null, store() {},
+    lastInfo: null, reference: null, planOpen: false, samplingDefaults: null, songWords: null, store() {}, stored: () => null, labelGlyph(button, key) { button.title = key; },
   });
   vm.runInContext(source.slice(source.indexOf('const wholeSongModel='), source.indexOf('function showModelReadiness'))
     + source.slice(source.indexOf('function showOutput()'), source.indexOf('// The song column can take the whole window')), page);
   page.load = (info) => { page.lastInfo = info; page.showGenerationControls(info); };
   page.fields = page.$('form').elements;
-  /** The rows a person can see, by group: the window's and the form's. */
+  page.groups = () => ['result', 'plan', 'sound', 'more'].filter((group) => !page.$('options-' + group).hidden);
+  /** The rows a person can see, by group. */
   page.shown = () => Object.fromEntries(['result', 'plan', 'sound', 'more'].map((group) => [group,
     page.$('options-' + group).querySelectorAll('[data-has],label:has([data-option])').filter((row) => !row.hidden).map((row) => row.dataset.has || row.querySelector('[data-option]').dataset.option)]));
   page.row = (name) => root.querySelectorAll('[data-has]').find((row) => row.dataset.has === name);
@@ -348,15 +349,16 @@ test('each model shows its own options, with its own limits', async () => {
   const page = await form(), { fields } = page;
   page.load({ model: 'flash' });
   assert.deepEqual(page.shown(), {
-    result: ['output', 'duration', 'streaming'], plan: ['plan', 'bpm', 'keyscale', 'timesignature', 'language'],
-    sound: ['sampler', 'steps', 'cfg_scale', 'redo'], more: ['seed', 'concurrency', 'max_duration', 'score_batch', 'sampling'],
+    result: ['output', 'duration', 'max_duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'language', 'plan'],
+    sound: ['sampler', 'steps', 'cfg_scale', 'redo'], more: ['seed', 'concurrency', 'score_batch', 'sampling'],
   });
-  assert.equal(page.$('options').dataset.few, '');
+  assert.deepEqual(page.groups(), ['result', 'plan', 'sound', 'more']);
   assert.deepEqual([fields.streaming.checked, fields.duration.min, fields.duration.placeholder], [true, '0.08', 'compose.auto']);
 
   page.load({ model: 'ace-step-1.5', streaming: true });
-  assert.deepEqual(page.shown(), { result: ['duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed', 'max_duration'] });
-  assert.equal(page.$('options').dataset.few, 'few');
+  assert.deepEqual(page.shown(), { result: ['duration', 'max_duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed'] });
+  // A group without a choice is not there.
+  assert.deepEqual(page.groups(), ['result', 'plan', 'more']);
   assert.deepEqual([fields.streaming.checked, fields.duration.min, fields.max_duration.min, fields.duration.placeholder], [false, '-1', '10', '-1 · compose.auto']);
   // What is not offered is not sent either.
   assert.deepEqual([fields.steps.disabled, fields.language.disabled, page.$('flash-sampling').disabled, fields.bpm.disabled], [true, true, true, false]);
@@ -374,11 +376,11 @@ test('each model shows its own options, with its own limits', async () => {
   page.reference = null;
 
   page.load({ model: 'yue2', streaming: true });
-  assert.deepEqual(page.shown(), { result: ['yue2_cot', 'duration'], plan: [], sound: [], more: ['seed', 'max_duration'] });
+  assert.deepEqual(page.shown(), { result: ['yue2_cot', 'duration', 'max_duration'], plan: [], sound: [], more: ['seed'] });
   assert.deepEqual([page.$('yue2-plan').disabled, page.$('yue2-plan').hidden, fields.max_duration.min, fields.streaming.disabled], [false, false, '1', true]);
 
   page.load({ model: 'ace-step-1.0', streaming: false });
-  assert.deepEqual(page.shown(), { result: ['duration'], plan: [], sound: [], more: ['seed', 'max_duration'] });
+  assert.deepEqual(page.shown(), { result: ['duration', 'max_duration'], plan: [], sound: [], more: ['seed'] });
   assert.deepEqual([fields.duration.max, page.$('yue2-plan').disabled], ['240', true]);
 
   page.load({ model: 'acemusic-api', streaming: true });
@@ -685,7 +687,7 @@ test('what differs from the start is named on the line of the settings, and goes
   assert.deepEqual($('plan-values').children.map((row) => row.dataset.has), ['duration', 'bpm', 'keyscale', 'timesignature', 'language']);
   // Another model has no plan: the values go back to where they were, in their order.
   page.load({ model: 'ace-step-1.5', streaming: true });
-  assert.deepEqual(page.shown(), { result: ['duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed', 'max_duration'] });
+  assert.deepEqual(page.shown(), { result: ['duration', 'max_duration', 'streaming'], plan: ['bpm', 'keyscale', 'timesignature', 'think'], sound: [], more: ['seed'] });
   assert.equal($('plan').hidden, true);
   // The name of a choice, without the words that explain it.
   fields.think.checked = false;
@@ -701,6 +703,64 @@ test('what differs from the start is named on the line of the settings, and goes
   $('options-reset').onclick();
   assert.deepEqual([both.value, fields.streaming.checked, fields.steps.value, fields.duration.value], ['audio', true, '16', '180']);
   assert.equal(said(), 'compose.auto');
+});
+
+test('the settings unfold in the form, stay as they were left, and open for a value that is wrong', async () => {
+  const page = await form(), { fields, $ } = page, kept = {};
+  page.store = (key, value) => { kept[key] = value; };
+  assert.equal($('options').open, false);
+  $('options').open = true; $('options').ontoggle();
+  assert.equal(kept['options-open'], '1');
+  $('options').open = false; $('options').ontoggle();
+  assert.equal(kept['options-open'], '');
+  // Enter ends an entry and begins no song.
+  const done = [], enter = (target) => $('options-body').onkeydown({ key: 'Enter', target, preventDefault: () => done.push('kept') });
+  enter({ matches: () => true, blur: () => done.push('left') });
+  enter({ matches: () => false });
+  assert.deepEqual(done, ['kept', 'left']);
+
+  const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
+  vm.runInContext(source.slice(source.indexOf('function formReady('), source.indexOf('// Use the same inputs for preview')), page);
+  $('form').reportValidity = () => false;
+  const wrong = fields['sampling.plan.top_k'], folds = [wrong.closest('details'), $('options')];
+  Object.assign(wrong, { willValidate: true, validity: { valid: false } });
+  assert.notEqual(folds[0], folds[1]);
+  assert.equal(page.formReady(false), false);
+  assert.deepEqual(folds.map((fold) => fold.open), [true, true]);
+});
+
+test('the same settings can stand in a window, and go back into the form with what was entered', async () => {
+  const page = await form(), { fields, $ } = page, kept = {}, frame = $('options-window'), body = $('options-body'), button = $('options-place');
+  Object.assign(frame, { open: false, showModal() { assert.equal(this.open, false); this.open = true; }, close() { this.open = false; } });
+  Object.assign($('options-open'), { focus() {} });
+  page.store = (key, value) => { kept[key] = value; };
+  page.load({ model: 'flash' });
+  const click = () => { let held = false; $('options-open').onclick({ preventDefault: () => { held = true; } }); return held; };
+  // In the form the line is a fold as any other.
+  assert.equal(click(), false);
+  $('options').open = true;
+  fields.steps.value = '24';
+  const rows = page.shown();
+  button.onclick();
+  assert.deepEqual([body.parentNode === frame, frame.open, $('options').open, kept['options-window'], button.title, button.getAttribute('aria-pressed')], [true, true, false, '1', 'options.inline', 'true']);
+  page.showOptions();
+  assert.deepEqual(page.shown(), rows);
+  assert.equal($('options-set').textContent, $('options-sound').querySelector('h3').textContent);
+  // Closed, the line opens it again, and so does a value that is wrong.
+  $('options-close').onclick();
+  assert.equal(frame.open, false);
+  assert.equal(click(), true);
+  assert.equal(frame.open, true);
+  frame.close();
+  const source = fs.readFileSync(path.resolve(__dirname, '../../web/app.js'), 'utf8');
+  vm.runInContext(source.slice(source.indexOf('function formReady('), source.indexOf('// Use the same inputs for preview')), page);
+  $('form').reportValidity = () => false;
+  Object.assign(fields.steps, { willValidate: true, validity: { valid: false } });
+  page.formReady(false);
+  page.formReady(false);
+  assert.equal(frame.open, true);
+  button.onclick();
+  assert.deepEqual([body.parentNode === $('options'), frame.open, $('options').open, kept['options-window'], button.title, fields.steps.value], [true, false, true, '', 'options.window', '24']);
 });
 
 test('a restored model reports the failed switch and the available service log', () => {
