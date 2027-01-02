@@ -52,6 +52,7 @@ class Node {
     const form = this;
     return new Proxy({}, { get(_, name) {
       if (name === Symbol.iterator) return () => form.querySelectorAll('input,select,textarea')[Symbol.iterator]();
+      if (name === 'namedItem') return (one) => form.elements[one];
       const [first, ...more] = form.querySelectorAll('input,select,textarea').filter((node) => node.name === name);
       if (first?.type !== 'radio') return first;
       return { get value() { return [first, ...more].find((node) => node.checked)?.value ?? ''; }, set value(value) { for (const node of [first, ...more]) node.checked = node.value === value; } };

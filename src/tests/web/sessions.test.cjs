@@ -682,6 +682,27 @@ test('a draft with the Hissyfilter on can be exported', () => {
   assert.equal(saved.options.hissyfilter, 1);
 });
 
+test('reused and imported inputs keep the strength of the Hissyfilter', () => {
+  const fields = {};
+  for (const name of ['plan_caption', 'language', 'bpm', 'keyscale', 'timesignature', 'duration', 'max_duration', 'output']) fields[name] = { value: '' };
+  for (const name of ['plan_caption_prompt', 'hissyfilter']) fields[name] = { type: 'checkbox', value: '1', checked: false };
+  Object.defineProperty(fields, 'namedItem', { value: name => fields[name] });
+  const ctx = vm.createContext({
+    ...models, $: () => ({ elements: fields }), planOpen: false, songWords: null,
+    wholeSongModel: () => false, chooseClips() {}, showOutput() {},
+  });
+  vm.runInContext(section('function applyGenerationInputs(', '$("reuse-inputs").onclick'), ctx);
+  // The value of the switch is what the form sends while it is on.
+  const filter = options => {
+    ctx.applyGenerationInputs({ caption: 'Folk', ...options });
+    return [fields.hissyfilter.checked, Number(fields.hissyfilter.value)];
+  };
+  assert.deepEqual(filter({ hissyfilter: 0.4 }), [true, 0.4]);
+  // Switched on again by hand, it has its full strength.
+  assert.deepEqual(filter({}), [false, 1]);
+  assert.deepEqual(filter({ hissyfilter: 0 }), [false, 1]);
+});
+
 test('plan inputs and LoRA round-trip by identity, without accepting a local path', () => {
   const ctx = vm.createContext({...models, t: key => key});
   vm.runInContext(plain('input-files.js'), ctx);

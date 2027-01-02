@@ -1475,7 +1475,7 @@ function applyGenerationInputs(options) {
     form.elements[name].value="";
   }
   form.elements.plan_caption_prompt.checked=false;
-  if(form.elements.hissyfilter) form.elements.hissyfilter.checked=false;
+  if(form.elements.hissyfilter) Object.assign(form.elements.hissyfilter,{checked:false,value:1});
   if(form.elements.think) form.elements.think.checked=true;
   for(const [key,value] of Object.entries(options)) {
     const field=$("form").elements.namedItem(key);
@@ -1483,8 +1483,11 @@ function applyGenerationInputs(options) {
     if(modelOf(options).apart?.includes(key)) continue;
     // A cover always needs a score, even when reusing a direct generation.
     if(key==="yue2_cot" && value==="off" && $("yue2-direct").disabled) continue;
-    if(field.type==="checkbox") field.checked=Boolean(value);
-    else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
+    if(field.type==="checkbox") {
+      field.checked=Boolean(value);
+      // The value of this switch is the strength of the filter.
+      if(value&&key==="hissyfilter") field.value=value;
+    } else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
   if(options.sampling && modelOptions(options).sampling) fillSampling(options.sampling);
@@ -3018,6 +3021,8 @@ $("options-reset").onclick=()=>{
     if(field.type==="radio") field.checked=field.defaultChecked;
     else if(field.type==="checkbox") field.checked=Boolean(first);
     else field.value=first??"";
+    // An import can leave another strength behind in this switch.
+    if(field.name==="hissyfilter") field.value=1;
   }
   showOutput();
 };
