@@ -67,15 +67,14 @@ def tokenize(latent, checkpoint, lora, projector, caption="", lyrics="", *, devi
 
     The caller sets ``ACEMUSIC_LOOP_DEPTH`` to ``LOOP_DEPTH`` first; another depth is refused.
     """
-    from transformers import AutoTokenizer
-
     from ...lm.loop_config import loop_depth
+    from ...tokenizer import load_tokenizer
     from .lm_transformers import load_looped_model, logical_layout
 
     if loop_depth() != LOOP_DEPTH:
         raise ValueError(f"the audio tokenizer needs a loop depth of {LOOP_DEPTH}")
     device = torch.device(device)
-    text = AutoTokenizer.from_pretrained(checkpoint)
+    text = load_tokenizer(checkpoint)
     first, last = contract.validate_music_tokenizer(text)
     model, config = load_looped_model(checkpoint, device=device, dtype=torch.bfloat16)
     model.loop_injection.to(device)

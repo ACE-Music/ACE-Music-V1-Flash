@@ -66,6 +66,7 @@ from ...lm import contract  # noqa: E402
 from .. import checkpoint_scheme  # noqa: E402
 from ..fp16 import has_bf16  # noqa: E402
 from ...lm.stages import PAUSE_LIMIT_SECONDS, LMStages, Paused, serve  # noqa: E402
+from ...tokenizer import load_tokenizer  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
 
 # Sequences one engine decodes together: songs of a group (``run_group``) run as separate
@@ -348,7 +349,6 @@ class AceMusicFlashLoopLM(VllmEngine):
                 "The Flash LM requires Linux vLLM with the Model Runner V2 custom "
                 "logits processor interface. The reference build is 0.34.0rc1.dev1108."
             ) from exc
-        from transformers import AutoTokenizer
         from vllm import SamplingParams
         from vllm.platforms import current_platform
 
@@ -360,7 +360,7 @@ class AceMusicFlashLoopLM(VllmEngine):
         self.loop_depth = loop_depth()
         self.apc = apc
         self.context = 24576
-        self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, extra_special_tokens={})
+        self.tokenizer = load_tokenizer(checkpoint, extra_special_tokens={})
         self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
         self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
         self.text_limit = self.tokenizer.convert_tokens_to_ids("<|endoftext|>")

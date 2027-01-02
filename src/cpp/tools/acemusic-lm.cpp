@@ -663,6 +663,11 @@ static void report_dropped() {
     }
 }
 
+// Both models of Flash learned their words in pieces that end before a combining mark (acemusic/tokenizer.py).
+// llama.cpp calls that rule "qwen2"; its converter writes "qwen35" into the GGUF, which joins a letter and its mark.
+static const char * const SPLIT_KEY = "tokenizer.ggml.pre";
+static const char * const SPLIT     = "qwen2";
+
 int main(int argc, char ** argv) {
     // Keep the protocol on its own descriptor and send everything else written to standard
     // output to standard error.
@@ -771,6 +776,8 @@ int main(int argc, char ** argv) {
             std::to_string(gpu_layers),
             "-ngld",
             std::to_string(gpu_layers),
+            "--override-kv",
+            std::string(SPLIT_KEY) + "=str:" + SPLIT,
         };
         std::vector<char *> words;
         for (auto & option : options) {
@@ -823,6 +830,12 @@ int main(int argc, char ** argv) {
         llama_model_params mparams = llama_model_default_params();
         mparams.vocab_only         = vocab_only;
         mparams.n_gpu_layers       = gpu_layers;
+        // The list ends with an entry without a key.
+        llama_model_kv_override overrides[2] = {};
+        overrides[0].tag                     = LLAMA_KV_OVERRIDE_TYPE_STR;
+        snprintf(overrides[0].key, sizeof(overrides[0].key), "%s", SPLIT_KEY);
+        snprintf(overrides[0].val_str, sizeof(overrides[0].val_str), "%s", SPLIT);
+        mparams.kv_overrides = overrides;
         // A vocabulary-only load builds no context, so no thread count is used.
         report_direct(model_path, drafter_path, context, gpu_layers, vocab_only, e.n_batch, vocab_only ? -1 : threads);
         report_devices();

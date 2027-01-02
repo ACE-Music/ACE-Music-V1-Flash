@@ -127,7 +127,7 @@ class MlxMemoryOptimizationTest(unittest.TestCase):
                 with self.subTest(bits=bits):
                     with (
                         mock.patch.object(dit, "_refiner_constants", return_value={}),
-                        mock.patch("transformers.AutoTokenizer.from_pretrained", return_value=_StubTokenizer()),
+                        mock.patch.object(dit, "load_tokenizer", return_value=_StubTokenizer()),
                     ):
                         with mock.patch.dict(
                             os.environ,

@@ -18,6 +18,7 @@ from ...dit_refiner import MISSING_REFINER
 from ...lora import FLASH_DIT
 from ...solver import DEFAULT_SAMPLER, ab3, evaluations, midpoint
 from ...timeline import WINDOW_FRAMES
+from ...tokenizer import load_tokenizer
 from .lora import merge
 
 
@@ -203,8 +204,6 @@ def _apg(cond, uncond, previous, valid, momentum, eta, threshold, scale):
 
 class AceMusicFlashDiT:
     def __init__(self, assets):
-        from transformers import AutoTokenizer
-
         precision = os.environ.get("ACEMUSIC_WEIGHT_BITS", "4")
         if precision not in {"4", "8", "16"}:
             raise ValueError(f"ACEMUSIC_WEIGHT_BITS must be 4, 8, or 16 (got {precision!r})")
@@ -265,7 +264,7 @@ class AceMusicFlashDiT:
                     embedding = embedding.to_quantized(group_size=64, bits=text_bits)
                 self.embed[name] = embedding
                 mx.eval(self.embed[name].parameters())
-        self.tokenizer = AutoTokenizer.from_pretrained(assets / "tokenizer", local_files_only=True)
+        self.tokenizer = load_tokenizer(assets / "tokenizer")
         self.text_cache = {"prompt": OrderedDict(), "lyric": OrderedDict()}
         # Audio frames per DiT token; the projections hold one slice per frame of a patch.
         pin = self.weights["model.proj_in.weight"]

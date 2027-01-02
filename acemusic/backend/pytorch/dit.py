@@ -13,13 +13,13 @@ import numpy as np
 from safetensors import safe_open
 import torch
 from torch import nn
-from transformers import AutoTokenizer
 
 from ...lm.conditions import Condition, format_condition
 from ...host.accelerator import gpu_api, is_gpu_type
 from ...host.logging_setup import get_logger
 from ...lora import merge_flash_dit
 from ...timeline import WINDOW_FRAMES
+from ...tokenizer import load_tokenizer
 from . import compiled
 from . import encoder_quant
 from .compiled import Compiled
@@ -138,7 +138,7 @@ class AceMusicFlashDiT:
             raise ValueError("Flash requires a Patch1 DiT checkpoint")
         self.settings = config["sampler"]
         self.patch = 1
-        self.tokenizer = AutoTokenizer.from_pretrained(assets / "tokenizer", local_files_only=True)
+        self.tokenizer = load_tokenizer(assets / "tokenizer")
         # ACEMUSIC_LOW_VRAM=1: the two text encoders (2.8 GiB) run once per song, so they
         # wait in host memory and visit the GPU only while a new condition is encoded, and
         # the DiT and decoder take turns on the card.
