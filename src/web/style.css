@@ -632,6 +632,7 @@ button svg { pointer-events:none }
 .song-note { color:var(--text); opacity:.72; font-size:12px; font-style:italic; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .song-rate { display:flex; gap:2px; padding-right:8px }
 .song-rate .rate { width:30px; height:30px; background:transparent }
+.song-rate .rate[aria-pressed=true] { color:var(--text) }
 .song-rate .rate:not(:disabled):hover { background:var(--hover) }
 /* Delete sits with the ratings. It shows on the row under the pointer, the focused row and
    the current song; touch screens always show it. */
