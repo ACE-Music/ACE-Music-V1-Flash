@@ -410,7 +410,6 @@ The [CLI guide](CLI.md#remixes) has more on what to expect.
 **Singer** and **Style** in Create take the voice and the style of a new song from other songs. Click one to choose a library song or an audio file, or drop it there; the menu on the song's card changes what it is used for. **Same singer** and **Same style**, under **More** in **Current song**, fill them with the current song.
 
 - **Singer** needs lyrics for the new song. The first time a song is chosen, its vocal is separated and its words are read, which takes a minute or more without a GPU build of audio.cpp. If no recognizer is installed, the page asks for the words of the clip. It's off while a reference song is set, because a voice can't follow a given score.
-- **Style** has two switches, **In the reference slot** and **As an earlier chat turn**. Use either or both.
 - **Passage** shows which 20 seconds are taken: the program's choice until you open it and drag the window over the waveform. Press play to hear them. A voice ends where the singing pauses, so it can be a little shorter. **Choose automatically** goes back.
 
 Both need Flash and the audio encoder. The [CLI guide](CLI.md#voice-and-style-references) has more on what to expect.

@@ -3428,11 +3428,11 @@ function dropSource(kind) {
 }
 // The same song for another use.
 async function moveSource(kind,to) {
-  const {id,title,card}=sourceOf(kind), song={id,title,card};
+  const from=sourceOf(kind), {id,title,card}=from, song={id,title,card};
   dropSource(kind);
   await takeSong(to,song);
   // A song that could not be covered stays what it was.
-  if(to==="cover"&&!reference) { sourceClips[kind]=song; showSources(); }
+  if(to==="cover"&&!reference) { sourceClips[kind]=from; showSources(); }
 }
 /** A song that is gone is not covered any more, and neither sings nor colours the new one. */
 function forgetSource(id) { for(const kind of ["cover","voice","style"]) if(sourceOf(kind)?.id===id) dropSource(kind); }
@@ -3442,8 +3442,9 @@ function clearClipWords() {
 }
 function chooseClips(options) {
   for(const kind of ["voice","style"]) sourceClips[kind]=options[kind]?{id:options[kind]}:null;
-  $("clip-style-slot").checked=options.style_slot??true;
-  $("clip-style-turn").checked=options.style_turn??false;
+  // A song may have been made with its style elsewhere in the prompt: the same clip goes there again.
+  const {style,style_slot=true,style_turn=false}=options;
+  if(style&&(style_turn||!style_slot)) sourceClips.style.ways={style_slot,style_turn};
   clearClipWords();
   sourceNote("");
   // The song that is covered stays, and a singer cannot come with it.
@@ -3471,13 +3472,11 @@ async function clipOptions() {
   const options={}, {voice:singer,style:model}=sourceClips, voice=reference?"":singer?.id, style=model?.id;
   if(wholeSongModel()||(!voice&&!style)) return options;
   if(!formReady()) return null;
-  const slot=$("clip-style-slot").checked, turn=$("clip-style-turn").checked;
-  if(style&&!slot&&!turn) { sourceNote(t("clips.way")); return null; }
   preparingClips=true;
   showGenerate();
   try {
     if(voice) { await prepareClip(singer,"voice"); options.voice=voice; }
-    if(style) { await prepareClip(model,"style"); Object.assign(options,{style,style_slot:slot,style_turn:turn}); }
+    if(style) { await prepareClip(model,"style"); Object.assign(options,{style},model.ways); }
     sourceNote("");
     return options;
   } catch(e) {
