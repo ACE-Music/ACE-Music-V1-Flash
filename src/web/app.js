@@ -2469,12 +2469,16 @@ function translateDraft(kind) {
   $("draft-caption").placeholder=t("create."+kind+"_hint");
 }
 
+// The badge beside the name of the program, for a model that has one.
+function showEdition(kind) {
+  $("flash-edition").hidden=kind!=="music" || !lastInfo || !generationModel(lastInfo) || !modelOf(lastInfo).edition;
+}
 function showTask(kind) {
   const running=lastInfo?.audio_kind||"music", pictured=kind==="visuals";
   const preview=kind!==running;
   $("create-visuals").hidden=!pictured;
   previewTask=preview ? kind : null;
-  $("flash-edition").hidden=kind!=="music" || !lastInfo?.model || !modelOf(lastInfo).edition;
+  showEdition(kind);
   $("spin-open").hidden=kind!=="music";
   for(const tab of document.querySelectorAll("#create-tasks button")) {
     tab.setAttribute("aria-pressed",String(tab.dataset.task===kind));
@@ -2822,7 +2826,7 @@ function showModelReadiness(info) {
   const kind=info.audio_kind||"music";
   $("form").dataset.task=kind;
   wordsFor(info);
-  $("flash-edition").hidden=Boolean(previewTask) || !info.model || !modelOf(info).edition;
+  showEdition(previewTask||kind);
   if(!previewTask || previewTask===kind) {
     if(previewTask) showTask(kind);
     $("spin-open").hidden=kind!=="music";
