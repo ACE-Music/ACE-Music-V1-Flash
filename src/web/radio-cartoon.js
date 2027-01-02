@@ -4,7 +4,7 @@
 // move is kept as a picture. radio-view.js says what there is to show, as it does for radio-scene.js.
 import {$} from "/dom.js";
 import {beatAt, rhythmOf} from "/desktop-mini.js";
-import {PET_IDS, drawPet, levelOf, readTimes} from "/pets.js";
+import {LIVELY, PET_IDS, drawPet, levelOf, petNow, readTimes} from "/pets.js";
 import {Hands as Plain, within} from "/radio-hands.js";
 import {blend, crescent, css, curve, dice, grain, hatch, ink, lab, oval, poly, puffy, solid, strength, sway, tone, turn, wash} from "/radio-ink.js";
 
@@ -376,7 +376,8 @@ const KEYS = [  // what stands on them, on a sheet of 24 by 24
 
 export class Scene {
   constructor(canvas, {pet: mine} = {}) {
-    const {id = PET_IDS[0], look = {}, shiny = false} = mine?.() ?? {}, level = levelOf(readTimes()[id] || 0);
+    const {pet = {id: PET_IDS[0], look: {}}, choices} = mine?.() || {}, level = levelOf(readTimes()[pet.id] || 0), now = petNow(pet, choices, level), {id, shiny} = now, look = {...now.look, size: "l"};
+    this.zest = now.dance === "still" ? 0 : LIVELY[now.dance] || 1;
     this.canvas = canvas;
     this.g = canvas.getContext("2d", {alpha: false});
     Object.assign(this, {side: 1800, at: 0, marks: [], down: Array(6).fill(0), levels: [-60, -60], turn: 0, needle: 0, push: 0, slide: [0, 1], power: 0, time: 0, beat: 0, mood: null, angle: 0, past: [], waves: [], swell: 0, speed: 0, pushed: 0, then: 0, labels: [], off: []});
@@ -668,7 +669,7 @@ export class Scene {
     if (pet.dataset.mood !== mood) pet.dataset.mood = mood;
     pet.classList.toggle("still", this.calm.matches);
     pet.style.setProperty("--beat", mood === "play" ? push.toFixed(2) : 0);
-    pet.style.setProperty("--zest", (.75 + .6 * this.beat).toFixed(2));
+    pet.style.setProperty("--zest", (this.zest * (.75 + .6 * this.beat)).toFixed(2));
     if (!rhythm || performance.now() - (this.held ?? 0) < 900) return;
     this.held = performance.now();
     pet.style.setProperty("--tempo", `${rhythm.tempo.toFixed(4)}s`);
