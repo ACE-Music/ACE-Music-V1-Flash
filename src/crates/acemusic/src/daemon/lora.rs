@@ -5,7 +5,10 @@
 //! header is read, and the engine says whether it fits. It lies in `lora/OWNER/NAME` of the
 //! models folder, with a note beside it of where it came from and of its trigger word.
 use super::{App, engine::ExecutionError, jobs::Job, pictures::models_root};
-use acemusic::fetch::{self, Cancelled, Hub, Progress, RemoteFile, Source};
+use acemusic::{
+    fetch::{self, Cancelled, Hub, Progress, RemoteFile, Source},
+    music,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
@@ -206,18 +209,18 @@ impl Family {
 
 /// The LoRAs of the model that runs, which is none for a model that takes no LoRA.
 fn family(app: &App) -> Result<&'static Family> {
-    let info = app.info.lock().unwrap();
-    let xl = info["step_dit"]
+    family_of(&app.launch).context("This model does not take LoRA adapters")
+}
+
+fn family_of(launch: &Value) -> Option<&'static Family> {
+    let xl = launch["step_dit"]
         .as_str()
         .is_some_and(|dit| dit.starts_with("xl-"));
-    let name = match info["model"].as_str().unwrap_or_default() {
+    let name = match music::of(launch).id {
         "ace-step-1.5" if xl => "ace-step-1.5-xl",
         name => name,
     };
-    FAMILIES
-        .iter()
-        .find(|family| family.name == name)
-        .context("This model does not take LoRA adapters")
+    FAMILIES.iter().find(|family| family.name == name)
 }
 
 /// `OWNER/NAME`, or the address of its page.
@@ -619,6 +622,21 @@ mod tests {
         io::{BufRead, BufReader, Write},
         net::TcpListener,
     };
+
+    #[test]
+    fn the_loras_are_those_of_the_model_that_was_started() {
+        let name = |launch: Value| family_of(&launch).map(|family| family.name);
+        // Flash is the model where none is named.
+        assert_eq!(name(json!({})), Some("flash"));
+        assert_eq!(name(json!({"model": "yue2"})), Some("yue2"));
+        assert_eq!(name(json!({"model": "ace-step-1.0"})), Some("ace-step-1.0"));
+        let step = |dit| name(json!({"model": "ace-step-1.5", "step_dit": dit}));
+        assert_eq!(step("turbo"), Some("ace-step-1.5"));
+        assert_eq!(step("xl-sft"), Some("ace-step-1.5-xl"));
+        for none in ["audiocpp", "acemusic-api", "unknown"] {
+            assert_eq!(name(json!({"model": none})), None);
+        }
+    }
 
     /// A hub: a body for each path, and 404 for every other. Returns its address and what was asked of it.
     fn serve_site(pages: Vec<(String, Vec<u8>)>) -> (String, Arc<Mutex<Vec<String>>>) {

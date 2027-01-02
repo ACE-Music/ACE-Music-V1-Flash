@@ -316,6 +316,9 @@ class SongModel:
         if self.staged:
             self.close()
 
+    def leave(self):
+        """Nothing is made now, and a clip needs the card. Only for a model that the next song brings back."""
+
     def close(self):
         raise NotImplementedError
 
@@ -355,6 +358,9 @@ class MetalOwner:
 
     def write_words(self, request, cancelled):
         return self.worker.submit(self.pipeline.write_words, request, cancelled).result()
+
+    def leave(self):
+        self.worker.submit(self.pipeline.leave).result()
 
     def close(self):
         try:

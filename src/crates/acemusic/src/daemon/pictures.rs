@@ -1070,8 +1070,13 @@ fn draw(app: &App, drawing: &Drawing) -> Result<bool> {
         // On Windows a program goes on when the one that began it ends without a word.
         #[cfg(windows)]
         let mut _job = None;
+        let free = idle(app) && app.writers_gone();
+        if free && video {
+            // A clip needs most of the card. Without an answer it is made with what is left.
+            let _ = app.engine().call("make_room", json!({}));
+        }
         // Free memory is read right before each start: a song may have changed it.
-        let hardware = (idle(app) && app.writers_gone()).then(acemusic::hardware::detect);
+        let hardware = free.then(acemusic::hardware::detect);
         let output = {
             // Checked and started under one lock: `make_way` either finds the process or
             // is called after its caller made `idle` false.

@@ -309,6 +309,9 @@ for line in sys.stdin:
             result = {"caption": f"About {data['idea']}, {data['language']}.", "lyrics": "[Verse]\nWritten"}
         elif op == "write_words_cancel":
             result = {}
+        elif op == "make_room":
+            (out / "made-room").touch()
+            result = {}
         elif op == "score":
             time.sleep(1)
             result = {"abc": "X:1", "notes": [], "transcribe_seconds": 1}

@@ -1107,5 +1107,10 @@ class Pipeline(SongModel):
         if offset < session.timeline.committed:
             raise ValueError("audio.cpp replay ended before the saved audio")
 
+    def leave(self):
+        # The next song starts it again, as after a cancelled one. On the processor it is in nobody's way.
+        if self.server.device != "cpu":
+            self.server.close()
+
     def close(self):
         self.server.close()
