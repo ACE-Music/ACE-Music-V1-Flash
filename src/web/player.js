@@ -48,6 +48,7 @@ class BufferedOutput {
     }
     if (data.kind === "play") {
       this.play = data.value;
+      this.at = data.at;
       if (this.play && this.sources.size) return;
       if (this.play) this.start();
       else { this.stop(); this.report("paused"); }
@@ -73,7 +74,7 @@ class BufferedOutput {
 
   now() {
     if (!this.sources.size) return this.position;
-    const elapsed = (this.context.currentTime - this.began) * 48000;
+    const elapsed = Math.max(0, this.context.currentTime - this.began) * 48000;
     return Math.min(this.position + elapsed, this.chunks.at(-1).end);
   }
 
@@ -108,13 +109,14 @@ class BufferedOutput {
   }
 
   start() {
-    const end = this.chunks.at(-1)?.end ?? 0;
+    // A moment that was given is kept; without the worklet the music is at its speed at once.
+    const at = this.at ?? 0, end = this.chunks.at(-1)?.end ?? 0;
     if (this.position >= end) {
       if (this.finished) this.play = false;
       this.report(this.finished ? "ended" : "buffering");
       return;
     }
-    this.began = this.context.currentTime;
+    this.began = Math.max(at, this.context.currentTime);
     for (const chunk of this.chunks) {
       if (chunk.end > this.position) this.schedule(chunk);
     }
@@ -163,6 +165,9 @@ export class AudioPlayer {
     this.requested = false;
     this.playbackGain = 1;
     this.volume = 1;
+    // What a cassette deck adds, or null: `spin`, the seconds the tape needs to come up to its speed and to stand still;
+    // `lead()`, what comes before the music, which gives the moment it begins; `reel`, which keeps what is heard when it is wound.
+    this.tape = null;
     new ResizeObserver(() => this.draw()).observe(canvas);
   }
   // Keep the server's playback level separate from the listener's preference.
@@ -220,7 +225,7 @@ export class AudioPlayer {
   pause() {
     this.pending = null;
     this.requested = false;
-    this.node?.port.postMessage({kind:"play", value:false});
+    this.node?.port.postMessage({kind:"play", value:false, spin:this.tape?.spin});
     this.state = "paused";
     this.onPosition(this.state, this.position, this.frontier);
   }
@@ -232,11 +237,12 @@ export class AudioPlayer {
     this.pending = intent;
     try {
       await this.initialize();
+      const at = play && await this.tape?.lead() || 0;
       if (this.pending !== intent) return;
       if (play) this.beforePlay?.();
       this.requested = play;
       if (restart || (play && this.finished && this.position >= this.frontier)) this.seek(0);
-      this.node.port.postMessage({kind:"play", value:play});
+      this.node.port.postMessage({kind:"play", value:play, spin:this.tape?.spin, at});
     } finally {
       if (this.pending === intent) this.pending = null;
     }
@@ -290,7 +296,8 @@ export class AudioPlayer {
     this.pending = null;
     this.position = 0; this.frontier = 0; this.cut = 0; this.until = 0; this.state = "paused"; this.requested = false;
     this.finished = false; this.length = 0; this.data = []; this.peaks = []; this.shown = null;
-    this.node?.port.postMessage({kind:"reset"});
+    this.node?.port.postMessage({kind:"reset", spin:this.tape?.spin});
+    this.tape?.reel.next();
     this.draw();
   }
   append(start, end, samples) {
@@ -298,6 +305,7 @@ export class AudioPlayer {
       throw new Error("The audio samples are not continuous");
     }
     this.addPeaks(samples);
+    this.tape?.reel.add(samples);
     const chunk = {kind:"chunk", start, end, samples};
     if (this.node) this.node.port.postMessage(chunk, [samples.buffer]); else this.data.push(chunk);
     this.frontier = end / 48000;

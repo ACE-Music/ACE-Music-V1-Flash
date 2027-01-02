@@ -35,7 +35,7 @@ export class Drawer {
     this.picked = [];
   }
   get radio() { return this.view.radio; }
-  get shown() { return !$("radio-shelf").hidden; }
+  get shown() { const shelf = $("radio-shelf"); return !shelf.hidden && !shelf.dataset.goes; }
 
   /** Look for what can be picked, before anybody asks for it. */
   async look() {
@@ -45,6 +45,8 @@ export class Drawer {
     if (this.shown) this.fill();
   }
   open() {
+    clearTimeout(this.going);
+    delete $("radio-shelf").dataset.goes;
     $("radio-shelf").hidden = false;
     $("radio-tapes").setAttribute("aria-expanded", "true");
     this.fill();
@@ -52,7 +54,9 @@ export class Drawer {
     $("radio-spines").querySelector("button")?.focus({preventScroll: true});
   }
   close() {
-    $("radio-shelf").hidden = true;
+    const shelf = $("radio-shelf");
+    shelf.dataset.goes = "true";
+    this.going = setTimeout(() => { shelf.hidden = true; delete shelf.dataset.goes; }, this.view.calm ? 0 : 500);
     $("radio-tapes").setAttribute("aria-expanded", "false");
   }
   /** Recorded ones are called by their station and the day. */
@@ -82,8 +86,9 @@ export class Drawer {
     const here = one.reel ? radio.reel === one.reel || radio.list?.id === one.id : radio.list?.id === one.id;
     node.setAttribute("aria-current", String(here));
     node.onclick = () => {
-      view.shelf(false);
+      view.picked = node;          // the tape is taken from here; the drawer goes down when it is in the air
       if (one.fresh) radio.fresh(); else if (one.station && !one.songs) radio.tune(one.station); else if (!here) radio.open(one); else if (!radio.on) radio.toggle();
+      if (view.picked) { view.picked = null; view.shelf(false); }
     };
     return node;
   }

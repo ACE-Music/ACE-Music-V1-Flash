@@ -137,6 +137,7 @@ export class Radio extends Spin {
     this.discard(this.next);
     this.page.pause();
     this.release(current).catch(() => {});
+    this.view.hold();
     change();
     this.songs = [];
     this.at = -1;
@@ -272,12 +273,13 @@ export class Radio extends Spin {
   heard(state, position, frontier) {
     const {current} = this;
     if (!current) return;        // the song before is still in the player
+    if (this.view.winding && this.due && state === "paused") state = "playing";      // the tape is wound until the next song is there
     if (this.on && frontier > (current.length || 0)) current.length = frontier;
     super.heard(state, position, frontier);
   }
   /** The key that plays and pauses. After a stop it goes on with what comes next. */
   async toggle() {
-    if (this.on) { await this.page.toggle(); return; }
+    if (this.on) { if (this.view.winding) this.due = false; await this.page.toggle(); return; }     // Play while it winds: on from here
     this.fault = "";
     if (!this.songs.length) { if (this.list) await this.open(this.list); else if (this.station) await this.tune(this.station); return; }
     const ended = this.position.state === "ended";
@@ -290,7 +292,7 @@ export class Radio extends Spin {
   stop() { this.ending = false; super.stop(); }
   back() {
     if (!this.on) return;
-    if (this.position.position > 4 || this.at < 1) this.page.seek(0); else super.back();
+    if (this.position.position > 4 || this.at < 1) { this.page.seek(0); if (this.view.winding) this.page.toggle(); } else super.back();
   }
   /** To the other side: its first song, or a new one where nothing lies yet. */
   async flip() {

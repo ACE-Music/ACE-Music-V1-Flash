@@ -16,7 +16,7 @@ async function radio(songs = [], { ready = true, mixes = [], paid = false, recog
   const { Radio } = await load('radio.js');
   const library = new Map(songs.map((song, index) => [song.id, { status: 'complete', rating: 0, updated: index, seconds: 200, title: song.id, caption: CITY, ...song }]));
   const calls = [], played = [], kept = new Map(), prints = [], failure = (status) => Object.assign(new Error('gone'), { status });
-  const view = { hidden: false, inserted: 0, show() {}, time() {}, changed() {}, waiting() {}, insert() { this.inserted++; } };
+  const view = { hidden: false, inserted: 0, show() {}, time() {}, changed() {}, waiting() {}, hold() {}, insert() { this.inserted++; } };
   const host = {
     ready: () => host.model, paid: () => paid, mixes: () => mixes, model: ready, sounding: false,
     prepare() {}, problem() {}, workspace: async () => 'spin', listed: () => false, view: () => view, rename() {},
@@ -319,6 +319,130 @@ test('a tape winds as a real one does: both reels together always hold the same 
   for (const side of [1800, 2700]) for (const at of [0, 300, side / 2, side]) assert.ok(Math.abs(area(at, side) - area(0, side)) < 1e-6, `${at} of ${side}`);
   assert.ok(radius(1800, 1800) > radius(900, 1800) && radius(0, 1800) > 10, 'an empty reel is its hub');
   assert.ok(radius(1800, 1800) + radius(0, 1800) < 42.5, 'a full reel leaves room for the other');
+});
+
+/** The deck of the cassette without its pictures, and what it has told. Time goes on by hand. */
+async function deck(clock = {}) {
+  const { Deck, HEARD, SEEN, OVER } = await load('radio-change.js'), { WIDE } = await load('radio-scene.js'), heard = [], plans = [];
+  const scene = { ready: true, equip() {}, wind() {}, turnL: 0, turnR: 0 };
+  const one = new Deck({ picture: () => scene, layout: () => WIDE, host: {}, audio: () => clock.audio, tell: (name, at, all) => { if (name === 'plan') plans.push(all); else heard.push([name, one.now]); } });
+  Object.assign(one, { now: 0, air: { label() {}, leave() {} }, put() {}, spot: () => ({ x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, front: 0 }) });
+  const step = (ms, by = 16) => { for (let left = ms; left > 0; left -= by) { one.now += by; if (clock.audio) clock.audio.currentTime += (clock.pace ?? 1) * by / 1000; one.step(by); } };
+  return { one, heard, plans, step, times: { ...HEARD, ...SEEN }, OVER };
+}
+const TAPE = { label: {}, white: 1, look: null, side: 1800, at: 0 };
+
+test('a tape is changed by one plan: what is told beforehand happens at its time', async () => {
+  const { one, heard, plans, step, times, OVER } = await deck(), done = one.change(TAPE, TAPE);
+  await turns(3);
+  assert.deepEqual(plans, [times], 'the sounds have all times before anything moves');
+  step(2200);
+  assert.equal(await done, true);
+  assert.deepEqual(heard.map(([name]) => name), Object.keys(times).sort((a, b) => times[a] - times[b]));
+  for (const [name, at] of heard) assert.ok(at >= times[name] && at - times[name] <= 32, `${name} is ${at - times[name]} ms late`);
+  // With the door open already, as it is beside the drawer, it is over sooner; the other side comes by a plan of its own.
+  one.open(); step(900);
+  one.change(TAPE, TAPE); await turns(3);
+  assert.ok(!('pop' in plans.at(-1)) && plans.at(-1).play === times.play - 260);
+  step(2200);
+  one.turn(TAPE, TAPE); await turns(3);
+  assert.deepEqual(plans.at(-1).in, OVER.in);
+});
+
+test('a press ends a change at once, and the sounds are told where the rest falls now', async () => {
+  const { one, heard, plans, step } = await deck(), done = one.change(TAPE, TAPE);
+  await turns(3);
+  step(800);
+  one.hurry();
+  const [, rest] = plans, from = one.now;
+  assert.deepEqual(Object.keys(rest), ['put', 'drawer', 'in', 'close', 'slack', 'ready', 'play'], 'what has been heard is not heard again');
+  assert.ok(Object.values(rest).every((at) => at < 130));
+  step(300);
+  assert.equal(await done, true);
+  for (const [name, at] of heard.slice(-7)) assert.ok(Math.abs(at - from - rest[name]) <= 32, name);
+  one.hurry();
+  assert.equal(plans.length, 2, 'nothing is left to hurry');
+  // Radio is closed in the middle: nothing more is told, and whoever waits goes on.
+  const again = one.change(TAPE, TAPE), before = heard.length;
+  await turns(3);
+  step(400);
+  one.end();
+  assert.equal(await again, false);
+  assert.ok(heard.length > before && !heard.slice(before).some(([name]) => name === 'in'));
+});
+
+test('a sound that comes up late is waited for', async () => {
+  const clock = { audio: { currentTime: 5, state: 'suspended' }, pace: 0 }, { one, heard, step, times } = await deck(clock);
+  one.change(TAPE, TAPE);
+  await turns(3);
+  step(128);                                     // the picture has begun, the sound has not
+  Object.assign(clock, { pace: 1 }); clock.audio.state = 'running';
+  step(2400);
+  for (const [name, at] of heard) if (times[name] > 600) assert.ok(Math.abs(at - 128 - times[name]) <= 32, `${name}: ${at - 128} and not ${times[name]}`);
+});
+
+test('the sounds of a plan fall on their moments, and what is called off is not heard', async () => {
+  const { Sounds, TIMES } = await load('radio-deck.js'), { HEARD } = await load('radio-change.js'), one = new Sounds(() => 1), made = [];
+  one.audio = { currentTime: 10 };
+  one.sound = (name, at, pan, force, skip = 0) => { const source = { name, falls: at - skip + TIMES[name === 'eject' ? 'key' : name].lands, stop() { this.stopped = true; } }; made.push(source); return source; };
+  const begins = one.plan(HEARD);
+  // The press itself is heard with the finger; everything else has the time to fall where it is seen.
+  for (const { name, falls } of made) if (name !== 'eject') assert.ok(Math.abs(falls - 10 - HEARD[name] / 1000) < .002, `${name} falls at ${falls - 10}`);
+  assert.ok(begins > made.at(-1).falls && begins - made.at(-1).falls < .05, 'the music begins right after Play');
+  one.audio.currentTime = 11;
+  one.plan({ in: 20, play: 90 });
+  assert.deepEqual(made.slice(0, 7).filter(({ stopped }) => stopped).map(({ name }) => name), ['in', 'close', 'slack', 'play']);
+  assert.ok(Math.abs(made[7].falls - 11.02) < .002, 'a knock that comes soon begins in its middle');
+  one.plan();
+  assert.equal(made.at(-1).stopped, true);
+});
+
+test('the music never waits for a picture nobody sees', async () => {
+  const { RadioView } = await load('radio-view.js'), { Sounds } = await load('radio-deck.js'), { Deck } = await load('radio-change.js');
+  const view = (page) => Object.assign(Object.create(RadioView.prototype), {
+    noise: new Sounds(() => 1), radio: { place: { side: 0, start: 40 } }, seen: performance.now(), done: [],
+    deck: { drop() { page.done.push('deck'); } }, shelf() {}, dress() {}, show() {},
+  }, page);
+  const kept = globalThis.document;
+  try {
+    // A tape is changed while the window is behind another one: it is in the deck at once.
+    globalThis.document = { hidden: true, getElementById: () => ({ hidden: false }) };
+    const page = { done: [] }, behind = view(page);
+    await behind.insert();
+    assert.equal(behind.inserting, null);
+    assert.equal(behind.shown, 40);
+    assert.deepEqual(page.done, ['deck'], 'nothing of a change before is left in the picture');
+    // The same when the picture has stood still for a while, without a word of the browser.
+    globalThis.document.hidden = false;
+    assert.equal(behind.unseen, false);
+    behind.seen -= 2000;
+    assert.equal(behind.unseen, true);
+    // Radio is closed in the middle: who waits for the tape goes on.
+    const closed = view({ done: [] });
+    closed.inserting = Symbol('tape');
+    closed.ready = new Promise((resolve) => { closed.loaded = resolve; });
+    const waits = closed.lead();
+    globalThis.document.getElementById = () => ({ hidden: true });
+    closed.skip();
+    assert.equal(await waits, 0);
+  } finally { globalThis.document = kept; }
+  // A press of a key before the page may sound says nothing, and breaks nothing.
+  const silent = new Sounds(() => 1);
+  silent.clunk(.5); silent.key('flip'); silent.plan({ in: 20, play: 90 });
+  assert.equal(silent.now, 0);
+  const dropped = Object.assign(Object.create(Deck.prototype), { act: { stop() { this.over = true; } }, air: { clear() { this.cleared = true; } } }), { act, air } = dropped;
+  dropped.drop();
+  assert.ok(act.over && air.cleared && !dropped.act && !dropped.goal);
+});
+
+test('only the cassette has a deck that opens, also among the scenes that are made from it', async () => {
+  const { placeOf } = await load('radio-places.js');
+  for (const name of ['cassette', 'record', 'booth', 'console', 'cartoon']) assert.equal(Boolean((await placeOf(name))[1].DECK), name === 'cassette', name);
+  const { one } = await deck();
+  one.picture = () => null;                      // what the view gives in a scene without one
+  await one.load();
+  assert.equal(one.able, false);
+  assert.equal(await one.open(), false);
 });
 
 test('the set is whole on every screen, and nothing beside the picture is seen', async () => {

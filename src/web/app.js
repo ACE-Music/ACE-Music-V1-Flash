@@ -3239,6 +3239,7 @@ const inWorkspace=(name)=>({workspace:()=>streamWorkspace(name), left:()=>showSo
 spin=new Spin({...streamPage, ...inWorkspace("Spin"), view:(spin)=>new SpinView(spin)});
 // Radio plays the same mixes, and keeps its tapes as playlists.
 radio=new Radio({...streamPage, ...inWorkspace("Radio"), view:(radio)=>new RadioView(radio), mixes:()=>spin.saved,
+  deck:{context:()=>player.context, into:(tape)=>{ player.tape=tape; }},     // its sounds and the music have one clock
   async list(name,print){ await changeLibrary("create_playlist",{name}); const {id}=collections.playlists.at(-1); await changeLibrary("edit_playlist",{id,print}); return id; },
   put:(id,song)=>changeLibrary("add_song",{id,song}),
   drop:(id)=>changeLibrary("delete_playlist",{id}),

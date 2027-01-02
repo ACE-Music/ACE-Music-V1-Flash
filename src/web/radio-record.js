@@ -519,7 +519,8 @@ export class Scene {
   park(away) {
     this.parked = away;
     if (calm.matches) return null;
-    return new Promise((done) => { const end = performance.now() + 1500, look = () => { if (away ? this.arm < armAt(0) - .07 : !this.lift || performance.now() > end) done(); else requestAnimationFrame(look); }; look(); });
+    const end = performance.now() + 2500;
+    return new Promise((done) => { const look = () => { if (performance.now() > end || (away ? this.arm < armAt(0) - .07 : !this.lift)) done(); else requestAnimationFrame(look); }; look(); });
   }
   /** The record turns, and the arm follows the groove. For a longer way it is lifted, swung over and lowered again. */
   move() {

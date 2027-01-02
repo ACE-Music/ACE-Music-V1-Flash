@@ -13,8 +13,8 @@ cd "$folder"
 [ radio-render -nt "$here/radio.cu" ] || nvcc -O3 -std=c++17 --use_fast_math -o radio-render "$here/radio.cu"
 "$python" "$here/print.py"
 case $name in
-  radio) fine=4.6 set="ex 136" all="-250 -150 780 400" keys="4 132.5 268 29" bay="13 56 108 72" cone="-106 52 104 104" left="39.75 83.4" right="82.25 83.4" ;;
-  radio-tall) fine=5.4 set="ex 75 ey -30 tall 1" all="-60 -90 270 430" keys="5 215.5 140 29" bay="21 80 108 72" cone="10 158 130 58" left="" ;;
+  radio) fine=4.6 set="ex 136" all="-250 -150 780 400" keys="4 132.5 268 29" cone="-106 52 104 104" left="39.75 83.4" right="82.25 83.4" ;;
+  radio-tall) fine=5.4 set="ex 75 ey -30 tall 1" all="-60 -90 270 430" keys="5 215.5 140 29" cone="10 158 130 58" left="" ;;
   *) echo "radio or radio-tall" >&2; exit 2 ;;
 esac
 # part FILE SAMPLES PIXELS-PER-MM X Y WIDE HIGH [what is different]
@@ -25,7 +25,6 @@ part() {
 }
 part all "$samples" $fine $all
 part keys "$samples" $fine $keys keys 63
-part bay "$samples" $fine $bay tape 0
 part cone "$samples" $fine $cone push 3.4
 if [ -n "$left" ]; then
   rm -f k.json

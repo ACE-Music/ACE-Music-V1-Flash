@@ -240,6 +240,13 @@ export class Prints {
     });
   }
 }
+/** The sticker of one tape on a canvas of its own: `kind` is "sticker" or "blank". */
+export function label(kind, look, words) {
+  const prints = Object.create(Prints.prototype);
+  prints.canvas = Object.assign(document.createElement("canvas"), {width: Math.round(STICKER[0] * FINE), height: Math.round(STICKER[1] * FINE)});
+  prints[kind](look, words);
+  return prints.canvas;
+}
 export const ROWS = 5, CARD_TOP = 14.4, CARD_ROW = 9.7;
 
 /** The display: glowing dots. Red is how bright a dot is, green the light around it. */
