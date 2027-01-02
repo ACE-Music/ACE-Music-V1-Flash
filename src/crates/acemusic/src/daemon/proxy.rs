@@ -1,7 +1,7 @@
 //! `--proxy`: serve the page from this program and pass every API call to another service.
 use super::{
     api::{Reply, session_path},
-    web_files::static_file,
+    web_files::page_file,
 };
 use anyhow::Result;
 use axum::{Router, body::to_bytes, extract::Request, response::Response};
@@ -29,21 +29,10 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
     if let Some(refused) = super::guard::check(&parts) {
         return refused;
     }
-    let path = parts.uri.path();
-    if parts.method == "GET"
-        && let Some((media, bytes)) = static_file(path)
-    {
-        return Reply {
-            status: 200,
-            media: media.into(),
-            body: bytes.to_vec(),
-            file: None,
-            remove: false,
-            download: None,
-        }
-        .response()
-        .await;
+    if let Some(file) = page_file(&parts) {
+        return file;
     }
+    let path = parts.uri.path();
     // The tunnel forwards only these routes; settings and library routes stay local.
     if !matches!(path, "/api/info" | "/api/sessions" | "/api/export/formats")
         && session_path(path).is_none()

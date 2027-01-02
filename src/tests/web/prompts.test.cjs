@@ -87,3 +87,16 @@ test('a model that does not sing takes any description', async () => {
   const { throws } = await dice({ sings: false });
   assert.ok((await throws(400)).some(({ lyrics }) => !lyrics));
 });
+
+test('the examples are read when they are first needed, and again after a failure', async () => {
+  const asked = [], ctx = vm.createContext({ $: () => ({ addEventListener() {} }), document: { querySelectorAll: () => [] }, localStorage: { getItem: () => null, setItem() {} },
+    serverText: (text) => text, t: (key) => key, fetch: async (name) => { asked.push(name); return { ok: asked.length > 3, json: async () => name === '/examples.json' ? [{ id: 'one', family: 'Pop' }] : [] }; } });
+  vm.runInContext(plain('request.js', 'prompts.js'), ctx);
+  assert.equal(asked.length, 0);
+  await ctx.readExamples();
+  assert.equal(ctx.exampleFamily('one'), '');
+  await Promise.all([ctx.readExamples(), ctx.readExamples()]);
+  assert.equal(ctx.exampleFamily('one'), 'Pop');
+  await ctx.readExamples();
+  assert.equal(asked.length, 6);
+});

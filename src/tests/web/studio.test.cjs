@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { WEB, page, read } = require('./modules.cjs');
+const { WEB, page, read, said } = require('./modules.cjs');
 
 globalThis.ABCJS = require(path.join(WEB, 'vendor/abcjs-basic-min.js'));
 
@@ -50,7 +50,7 @@ test('the Studio page ships its controls and every string in all languages', () 
   assert.match(html, /id="song-studio"/);
   const used = new Set([...scripts.matchAll(/t\("((?:studio|project)\.[\w.]+)"/g)]
     .map((m) => m[1]).concat([...html.matchAll(/(?:data-i18n="|:)((?:studio|project)\.[\w.]+)/g)].map((m) => m[1])));
-  const catalogs = read('i18n.js') + read('translations.js');
+  const catalogs = said();
   for (const key of used) {
     assert.equal(catalogs.split(`"${key}":`).length - 1, 13, key);
   }
@@ -166,11 +166,11 @@ test('a missing engine or model is named, with an install action, in all thirtee
   assert.equal(readinessKey('download', 'sep'), 'studio.no_models');
   assert.equal(readinessKey('download', 'asr'), 'studio.no_asr');
   assert.equal(readinessKey('engine', 'svc'), 'studio.need_engine');
-  const catalogs = read('i18n.js') + read('translations.js');
+  const catalogs = said();
   for (const key of keys) {
     const values = [...catalogs.matchAll(new RegExp(`"${key.replace('.', '\\.')}": ("(?:[^"\\\\]|\\\\.)*")`, 'g'))].map((m) => JSON.parse(m[1]));
     assert.equal(values.length, 13, key);
-    // zh and en are in i18n.js, in that order; the other nine are translations of the English.
+    // zh and en are in i18n.js, in that order; the others are translations of the English.
     const english = values[1];
     assert.ok(values.filter((value) => value === english).length === 1, `${key} is translated in every language`);
   }
@@ -193,7 +193,7 @@ test('the Studio opens with HTDemucs or BS-RoFormer and marks DeFormer slow with
   assert.equal(modelLabel('deformer', deformer, 0), 'deformer · studio.slow', 'before the song has loaded');
   assert.equal(modelLabel('deformer', on('deformer', { slow: true, pace: null }), 147), 'deformer · studio.slow');
   for (const key of ['studio.slow', 'studio.slow_about', 'studio.voice_reference_lyrics_hint']) {
-    const found = (read('i18n.js') + read('translations.js'))
+    const found = said()
       .split(`"${key}":`).length - 1;
     assert.equal(found, 13, `${key} in all thirteen languages`);
   }

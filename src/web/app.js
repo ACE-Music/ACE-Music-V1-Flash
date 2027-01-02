@@ -3159,7 +3159,10 @@ function renderText() {
   showOptions();
   showSources();
 }
-$("language").onchange=()=>{ setLanguage($("language").value); renderText(); pets?.show(); };
+$("language").onchange=async()=>{
+  try { await setLanguage($("language").value); } catch(e) { $("language").value=language; error(e.message); return; }
+  renderText(); pets?.show();
+};
 setupSelection({api,error,remove:deleteSong,reload:loadHistory,settled:(song)=>song.orphaned||SETTLED.includes(song.status)});
 // Before the page waits for the service, so that its button answers from the start.
 // Spin: songs that keep coming, in a workspace of their own.

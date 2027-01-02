@@ -17,6 +17,25 @@ let filters = {source:"examples", collection:"", language:"", family:"", query:"
 let previous = null;
 let page = {simple:false, sings:true, writes:()=>true, random(){}, take(){}, filled(){}};
 
+let reading = null;
+/** The built-in examples, which are read when somebody first needs them. What was not there is asked for again. */
+export function readExamples() {
+  let whole=true;
+  // Keep the original benchmark IDs and the CLI's 200 examples unchanged.
+  return reading ??= Promise.all(["/examples.json","/step-examples.json","/wsb.json"].map(async path=>{
+    try {
+      const reply=await fetch(path);
+      if(reply.ok) return await reply.json();
+    } catch { /* the service may be starting again */ }
+    whole=false;
+    return [];
+  })).then(groups=>{
+    examples=groups.flat().map(row=>({collection:"Flash",...row}));
+    if(!examples.some(row=>row.collection===filters.collection)) filters.collection="";
+    if(!whole) reading=null;
+  });
+}
+
 // Benchmark song labels use the same genre metadata as the prompt library.
 export function exampleFamily(id) {
   return examples.find(example=>example.id===id)?.family || "";
@@ -62,7 +81,7 @@ function fill(row) {
   page.filled();
 }
 
-export function randomPrompt() {
+function randomPrompt() {
   const rows=[pool(),collectionRows()].flatMap((all)=>[all.filter(fits),all]).find((all)=>all.length);
   if(!rows) return;
   fill(pick(rows.length>1?rows.filter((row)=>row.id!==previous):rows));
@@ -194,21 +213,11 @@ export async function savePrompt(values, button) {
 export function setupPrompts(form) {
   page=form;
   filters={...filters,...(stored()||{})};
-  // Keep the original benchmark IDs and the CLI's 200 examples unchanged.
-  const ready=Promise.all(["/examples.json","/step-examples.json","/wsb.json"].map(async path=>{
-    try {
-      const reply=await fetch(path);
-      return reply.ok ? await reply.json() : [];
-    } catch { return []; }
-  })).then(groups=>{
-    examples=groups.flat().map(row=>({collection:"Flash",...row}));
-    if(!examples.some(row=>row.collection===filters.collection)) filters.collection="";
-  });
   load();
-  $("random").onclick=async()=>{ await ready; if(page.simple) randomIdea(); else randomPrompt(); };
+  $("random").onclick=async()=>{ await readExamples(); if(page.simple) randomIdea(); else randomPrompt(); };
   $("prompt-random").onclick=()=>{ randomPrompt(); $("prompt-library").close(); };
   $("prompts-open").onclick=async()=>{
-    await Promise.all([ready,load()]);
+    await Promise.all([readExamples(),load()]);
     $("prompt-query").value=filters.query;
     render();
     $("prompt-library").showModal();

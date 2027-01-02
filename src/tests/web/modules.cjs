@@ -37,4 +37,7 @@ const plain = (...names) => names.map((name) => read(name).replace(/^import .*$/
 /** Words that stand for themselves, with what was put into them. */
 const WORDS = 'export const language = "en", t = (key, values = {}) => [key, ...Object.values(values)].join(" "), serverText = (text) => text;';
 
-module.exports = { WEB, WORDS, page, plain, read };
+/** All the page says, in its thirteen languages: Chinese first, then English, then the others. */
+const said = () => ['i18n.js', ...fs.readdirSync(path.join(WEB, 'words')).map((name) => `words/${name}`)].map(read).join('\n');
+
+module.exports = { WEB, WORDS, page, plain, read, said };

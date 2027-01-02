@@ -10,12 +10,13 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const locales = ['ar', 'de', 'en', 'es', 'fr', 'hi', 'ja', 'ko', 'pt-BR', 'ru', 'tr', 'vi', 'zh'];
 const helper = read('src/desktop/launcher/locale.js');
 
-function context(saved, languages) {
+function context(saved, languages, address = 'http://127.0.0.1:23765/') {
   const entries = new Map([['language', saved]]);
   return vm.createContext({
+    URL, location: { href: address }, history: { replaceState(state, title, next) { this.shown = String(next); } },
     navigator: { languages },
     localStorage: { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) },
-    document: { documentElement: {}, querySelectorAll: () => [] }
+    document: { documentElement: {}, querySelectorAll: () => [], write(text) { this.written = text; } }
   });
 }
 
@@ -31,13 +32,43 @@ function checkCatalog(base, localized, key = '') {
   for (const name of Object.keys(base)) checkCatalog(base[name], localized[name], key + '/' + name);
 }
 
-function web(saved, preferences) {
-  const ctx = context(saved, preferences);
-  const catalogs = read('src/web/translations.js').replace(/^export /gm, '');
-  const app = read('src/web/i18n.js').replace(/^import .*;$/m, '').replace(/^export /gm, '');
-  vm.runInContext([helper, catalogs, app].join('\n'), ctx);
+const others = fs.readdirSync(path.join(root, 'src/web/words'));
+
+/** The page with the words of the languages that were read: all of them, unless they are named. */
+function web(saved, preferences, files = others, address) {
+  const ctx = context(saved, preferences, address);
+  const app = read('src/web/i18n.js').replace(/^export /gm, '');
+  vm.runInContext([helper, read('src/web/words.js'), ...files.map(name => read('src/web/words/' + name)), app].join('\n'), ctx);
   return ctx;
 }
+
+test('the page reads the words of its own language alone, and another when it is chosen', async () => {
+  const run = (ctx, code) => vm.runInContext(code, ctx);
+  assert.equal(web('de', [], []).document.written, '<script src="/words/de.js"></script>');
+  for (const code of ['en', 'zh']) assert.equal(web(code, [], []).document.written, undefined);
+  // The desktop client names the language in the address.
+  const asked = web('zh', [], [], 'http://127.0.0.1:23765/?lang=pt-BR#profile');
+  assert.equal(asked.document.written, '<script src="/words/pt-BR.js"></script>');
+  assert.equal(asked.localStorage.getItem('language'), 'pt-BR');
+  assert.equal(asked.history.shown, 'http://127.0.0.1:23765/#profile');
+  assert.equal(run(web('zh', [], [], 'http://127.0.0.1:23765/?lang=xx'), 'language'), 'zh');
+
+  const ctx = web('en', [], []), scripts = [];
+  Object.assign(ctx.document, { createElement: () => ({ remove() {} }), head: { append: (script) => scripts.push(script) } });
+  const arrives = (script) => { run(ctx, read('src/web' + script.src)); script.onload(); };
+  const french = run(ctx, 'setLanguage("fr")'), korean = run(ctx, 'setLanguage("ko")');
+  assert.deepEqual(scripts.map(({ src }) => src), ['/words/fr.js', '/words/ko.js']);
+  assert.equal(run(ctx, 'language'), 'en');
+  arrives(scripts[1]); arrives(scripts[0]);
+  await Promise.all([french, korean]);
+  assert.equal(run(ctx, 'language'), 'ko', 'the last one that was chosen is shown');
+  await run(ctx, 'setLanguage("fr")');
+  assert.equal(scripts.length, 2);
+  const lost = run(ctx, 'setLanguage("vi")');
+  scripts[2].onerror();
+  await assert.rejects(lost);
+  assert.equal(run(ctx, 'language'), 'fr');
+});
 
 test('the system preferences, saved language and text direction agree', () => {
   const ctx = web('unrecognized', ['sv-SE', 'ar-EG']);
@@ -66,7 +97,7 @@ test('each surface includes every label and substitution field in all supported 
     page.slice(page.indexOf('const TEXT ='), page.indexOf('const DATA =')) +
     '\nObject.assign(TEXT, siteTranslations)', pageContext);
   const objects = [
-    vm.runInContext('TEXT', ctx),
+    vm.runInContext('Object.assign({}, TEXT, Object.fromEntries(Object.entries(WORDS).map(([code, { text }]) => [code, text])))', ctx),
     vm.runInContext('STRINGS', ctx),
     vm.runInContext('TEXT', pageContext),
     JSON.parse(read('src/desktop/src-tauri/src/menu_text.json'))
@@ -75,7 +106,7 @@ test('each surface includes every label and substitution field in all supported 
     assert.deepEqual(Object.keys(catalog).sort(), locales);
     for (const [locale, copy] of Object.entries(catalog)) checkCatalog(catalog.en, copy, locale);
   }
-  const server = vm.runInContext('SERVER_TEXT', ctx);
+  const server = vm.runInContext('Object.assign({}, SERVER_TEXT, Object.fromEntries(Object.entries(WORDS).map(([code, { service }]) => [code, service])))', ctx);
   for (const locale of locales.filter(code => code !== 'en')) checkCatalog(server.zh, server[locale], locale);
 });
 
@@ -142,7 +173,7 @@ test('messages with variable parts are translated with their values', () => {
   assert.equal(text('Something new'), 'Something new');
   // A reason inside that has variable parts too.
   const checksum = 'pi · 1.12.0 did not match its checksum';
-  const damaged = Object.keys(vm.runInContext('SERVER_TEXT.fr', ctx)).find(line => line.startsWith('{file} did not match its checksum'))
+  const damaged = Object.keys(vm.runInContext('WORDS.fr.service', ctx)).find(line => line.startsWith('{file} did not match its checksum'))
     .replace('{file}', 'pi · 1.12.0');
   assert.ok(damaged.startsWith(checksum));
   assert.equal(text(`pi could not be downloaded: ${damaged}`), text('pi could not be downloaded: X').replace('X', () => text(damaged)));

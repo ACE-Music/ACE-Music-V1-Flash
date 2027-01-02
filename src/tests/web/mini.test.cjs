@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const { parse } = require('./markup.cjs');
-const { page, plain, read } = require('./modules.cjs');
+const { page, plain, read, said } = require('./modules.cjs');
 const load = page(), pets = load('pets.js'), source = load('desktop-mini.js');
 
 const song = { song: 's1', title: 'Night Train', cover: '/c.png', playing: true, state: 'Playing', beat: 0.5, position: 30, length: 120,
@@ -379,14 +379,14 @@ test('a pet comes out of its egg once, on a card that says what it is', async ()
 });
 
 test('every word on a card is there in every language', async () => {
-  const { LOOKS } = await pets, words = read('i18n.js');
+  const { LOOKS } = await pets, words = said();
   for (const [kind, all] of Object.entries(LOOKS)) for (const name of [...Object.keys(all).map((one) => `pet.${kind}.${one}`), `pet.card.${kind}`]) {
     assert.equal(words.split(`"${name}":`).length - 1, 13, name);
   }
 });
 
 test('every pet has a moment of its own, with a movement and words', async () => {
-  const { PET_IDS, MOMENTS } = await pets, words = read('i18n.js'), styles = read('pets.css');
+  const { PET_IDS, MOMENTS } = await pets, words = said(), styles = read('pets.css');
   assert.deepEqual(Object.keys(MOMENTS).sort(), [...PET_IDS].sort());
   for (const id of PET_IDS) {
     assert.equal(words.split(`"pet.say.${id}":`).length - 1, 13, id);
