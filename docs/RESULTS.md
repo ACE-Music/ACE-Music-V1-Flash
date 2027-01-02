@@ -1,6 +1,6 @@
 # Results
 
-English · [简体中文](i18n/zh/docs/RESULTS.md) · [日本語](i18n/ja/docs/RESULTS.md) · [한국어](i18n/ko/docs/RESULTS.md)
+English · [简体中文](i18n/zh/docs/RESULTS.md) · [日本語](i18n/ja/docs/RESULTS.md) · [한국어](i18n/ko/docs/RESULTS.md) · [Tiếng Việt](i18n/vi/docs/RESULTS.md)
 
 Quality and speed, in full. We measured every number in our own tables, and each can be measured again: see [Reproduce the results](REPRODUCE.md). The [comparison page](https://acemusic.ai/acemusic-v1-flash/) has every device and precision.
 

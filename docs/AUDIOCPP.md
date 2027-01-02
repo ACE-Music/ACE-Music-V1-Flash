@@ -1,6 +1,6 @@
 # Optional audio.cpp backend
 
-English · [简体中文](i18n/zh/docs/AUDIOCPP.md) · [日本語](i18n/ja/docs/AUDIOCPP.md) · [한국어](i18n/ko/docs/AUDIOCPP.md)
+English · [简体中文](i18n/zh/docs/AUDIOCPP.md) · [日本語](i18n/ja/docs/AUDIOCPP.md) · [한국어](i18n/ko/docs/AUDIOCPP.md) · [Tiếng Việt](i18n/vi/docs/AUDIOCPP.md)
 
 The recommended automatic backend stays selected until you change it. Use [audio.cpp](https://github.com/0xShug0/audio.cpp) for local text-to-audio models. The composer groups installed models by task. Choose a model and confirm the restart when the service is idle. Only one model runs at a time.
 

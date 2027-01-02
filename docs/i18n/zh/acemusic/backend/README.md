@@ -2,7 +2,7 @@
 
 # Flash 推理后端
 
-[English](../../../../../acemusic/backend/README.md) · 简体中文 · [日本語](../../../ja/acemusic/backend/README.md) · [한국어](../../../ko/acemusic/backend/README.md)
+[English](../../../../../acemusic/backend/README.md) · 简体中文 · [日本語](../../../ja/acemusic/backend/README.md) · [한국어](../../../ko/acemusic/backend/README.md) · [Tiếng Việt](../../../vi/acemusic/backend/README.md)
 
 命令行和 Web 服务共用同一个会话协调器。它负责音乐 token 时间线、固定窗口流式生成、整曲渲染和音频发布。选择后端，就是选择响应这些请求的常驻模型。
 

@@ -2,7 +2,7 @@
 
 # acemusic CLI 참조
 
-[English](../../../../../../skills/acemusic/references/cli.md) · [简体中文](../../../../zh/skills/acemusic/references/cli.md) · [日本語](../../../../ja/skills/acemusic/references/cli.md) · 한국어
+[English](../../../../../../skills/acemusic/references/cli.md) · [简体中文](../../../../zh/skills/acemusic/references/cli.md) · [日本語](../../../../ja/skills/acemusic/references/cli.md) · 한국어 · [Tiếng Việt](../../../../vi/skills/acemusic/references/cli.md)
 
 컴파일된 Rust CLI에서 생성했습니다. `serve`는 네이티브 Rust HTTP 서비스, 대기열, 작업 상태와 라이브러리를 실행합니다. 모델 실행과 하이퍼파라미터는 Python에서 담당합니다. 네이티브 프로그램은 Python 패키지와 별도로 설치합니다. `acemusic setup`은 모델을 로드하지 않고 uv로 공유 추론 환경을 준비합니다. 선택 기능인 MusicXML 내보내기에는 변환기를 사용합니다.
 

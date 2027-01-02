@@ -2,7 +2,7 @@
 
 # 결과 재현
 
-[English](../../../REPRODUCE.md) · [简体中文](../../zh/docs/REPRODUCE.md) · [日本語](../../ja/docs/REPRODUCE.md) · 한국어
+[English](../../../REPRODUCE.md) · [简体中文](../../zh/docs/REPRODUCE.md) · [日本語](../../ja/docs/REPRODUCE.md) · 한국어 · [Tiếng Việt](../../vi/docs/REPRODUCE.md)
 
 [결과](RESULTS.md)의 모든 결과는 공개 프롬프트와 공개 평가 도구로 다시 측정할 수 있습니다.
 

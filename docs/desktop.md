@@ -1,6 +1,6 @@
 # Desktop client and Python environment
 
-English · [简体中文](i18n/zh/docs/desktop.md) · [日本語](i18n/ja/docs/desktop.md) · [한국어](i18n/ko/docs/desktop.md)
+English · [简体中文](i18n/zh/docs/desktop.md) · [日本語](i18n/ja/docs/desktop.md) · [한국어](i18n/ko/docs/desktop.md) · [Tiếng Việt](i18n/vi/docs/desktop.md)
 
 ACE Music keeps its desktop client, CLI, service and inference code in one repository.
 The Tauri 2 client opens the existing web page from the local Rust service. The page,

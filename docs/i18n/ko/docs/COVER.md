@@ -2,7 +2,7 @@
 
 # 커버 만들기
 
-[English](../../../COVER.md) · [简体中文](../../zh/docs/COVER.md) · [日本語](../../ja/docs/COVER.md) · 한국어
+[English](../../../COVER.md) · [简体中文](../../zh/docs/COVER.md) · [日本語](../../ja/docs/COVER.md) · 한국어 · [Tiếng Việt](../../vi/docs/COVER.md)
 
 라이브러리의 곡을 **참고곡**으로 끌어다 놓고 원하는 편곡을 설명합니다. 명령줄에서는 `acemusic run "Jazz trio" --cover song.wav -o cover.flac`를 실행할 수도 있습니다. 곡을 따르는 방식은 실행 중인 모델에 따라 다릅니다.
 

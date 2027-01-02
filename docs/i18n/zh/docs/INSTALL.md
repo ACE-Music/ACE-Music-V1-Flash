@@ -2,7 +2,7 @@
 
 # 安装与模型
 
-[English](../../../INSTALL.md) · 简体中文 · [日本語](../../ja/docs/INSTALL.md) · [한국어](../../ko/docs/INSTALL.md)
+[English](../../../INSTALL.md) · 简体中文 · [日本語](../../ja/docs/INSTALL.md) · [한국어](../../ko/docs/INSTALL.md) · [Tiếng Việt](../../vi/docs/INSTALL.md)
 
 [README](../README.md#install) 中提供了一行安装命令。本页介绍各类电脑的运行要求、如何从源码开发、如何打包 `acemusic` 程序，以及模型目录的组织方式。
 

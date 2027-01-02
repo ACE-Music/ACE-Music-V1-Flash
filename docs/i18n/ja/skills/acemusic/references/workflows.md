@@ -2,7 +2,7 @@
 
 # CLI のワークフローと出力仕様
 
-[English](../../../../../../skills/acemusic/references/workflows.md) · [简体中文](../../../../zh/skills/acemusic/references/workflows.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/workflows.md)
+[English](../../../../../../skills/acemusic/references/workflows.md) · [简体中文](../../../../zh/skills/acemusic/references/workflows.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/workflows.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/workflows.md)
 
 エージェントのワークフローでは、`-o` と `--json` を明示的に指定し、返された曲の ID を保持してください。診断情報は stderr に出力します。以下のコマンドは、現在の動作を説明しています。
 

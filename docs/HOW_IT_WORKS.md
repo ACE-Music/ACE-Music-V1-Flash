@@ -1,6 +1,6 @@
 # How ACE Music V1 Flash works
 
-English · [简体中文](i18n/zh/docs/HOW_IT_WORKS.md) · [日本語](i18n/ja/docs/HOW_IT_WORKS.md) · [한국어](i18n/ko/docs/HOW_IT_WORKS.md)
+English · [简体中文](i18n/zh/docs/HOW_IT_WORKS.md) · [日本語](i18n/ja/docs/HOW_IT_WORKS.md) · [한국어](i18n/ko/docs/HOW_IT_WORKS.md) · [Tiếng Việt](i18n/vi/docs/HOW_IT_WORKS.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/pipeline-dark.svg">

@@ -2,7 +2,7 @@
 
 # 桌面应用与网页
 
-[English](../../../APP.md) · 简体中文 · [日本語](../../ja/docs/APP.md) · [한국어](../../ko/docs/APP.md)
+[English](../../../APP.md) · 简体中文 · [日本語](../../ja/docs/APP.md) · [한국어](../../ko/docs/APP.md) · [Tiếng Việt](../../vi/docs/APP.md)
 
 ACE Music V1 Flash 只有一个制作歌曲的界面。桌面应用在独立窗口中显示这个界面；浏览器则通过 `http://127.0.0.1:23765` 显示同样的页面。两者和 [`acemusic` 命令](CLI.md) 都连接到本机上常驻模型的服务。在任一客户端制作的歌曲，都会出现在其他客户端中。
 

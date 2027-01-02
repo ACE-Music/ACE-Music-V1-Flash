@@ -2,7 +2,7 @@
 
 # 설치 및 모델
 
-[English](../../../INSTALL.md) · [简体中文](../../zh/docs/INSTALL.md) · [日本語](../../ja/docs/INSTALL.md) · 한국어
+[English](../../../INSTALL.md) · [简体中文](../../zh/docs/INSTALL.md) · [日本語](../../ja/docs/INSTALL.md) · 한국어 · [Tiếng Việt](../../vi/docs/INSTALL.md)
 
 [README](../README.md#install)에 한 줄 설치 명령이 있습니다. 이 페이지에서는 컴퓨터별 요구 사항, 소스 코드로 작업하는 방법, `acemusic` 프로그램 패키징, 모델 디렉터리를 설명합니다.
 

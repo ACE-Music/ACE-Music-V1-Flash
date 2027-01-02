@@ -2,7 +2,7 @@
 
 # 用 sd.cpp 运行图像模型
 
-[English](../../../SDCPP.md) · 简体中文 · [日本語](../../ja/docs/SDCPP.md) · [한국어](../../ko/docs/SDCPP.md)
+[English](../../../SDCPP.md) · 简体中文 · [日本語](../../ja/docs/SDCPP.md) · [한국어](../../ko/docs/SDCPP.md) · [Tiếng Việt](../../vi/docs/SDCPP.md)
 
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 在你的电脑上为歌曲画[封面](APP.md#artwork)和音乐视频用的图，还能生成[视频片段](APP.md#video-clips-made-by-a-model)。它是可选的，用法和 [audio.cpp 后端](AUDIOCPP.md)一致：模型在同一个模型库里，多个版本可以并存，没有你的操作就不会更新。
 

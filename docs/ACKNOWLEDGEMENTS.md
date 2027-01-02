@@ -1,6 +1,6 @@
 # Acknowledgements and third-party code
 
-English · [简体中文](i18n/zh/docs/ACKNOWLEDGEMENTS.md) · [日本語](i18n/ja/docs/ACKNOWLEDGEMENTS.md) · [한국어](i18n/ko/docs/ACKNOWLEDGEMENTS.md)
+English · [简体中文](i18n/zh/docs/ACKNOWLEDGEMENTS.md) · [日本語](i18n/ja/docs/ACKNOWLEDGEMENTS.md) · [한국어](i18n/ko/docs/ACKNOWLEDGEMENTS.md) · [Tiếng Việt](i18n/vi/docs/ACKNOWLEDGEMENTS.md)
 
 ## Acknowledgements
 

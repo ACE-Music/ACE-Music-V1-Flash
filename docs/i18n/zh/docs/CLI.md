@@ -2,7 +2,7 @@
 
 # `acemusic` 命令
 
-[English](../../../CLI.md) · 简体中文 · [日本語](../../ja/docs/CLI.md) · [한국어](../../ko/docs/CLI.md)
+[English](../../../CLI.md) · 简体中文 · [日本語](../../ja/docs/CLI.md) · [한국어](../../ko/docs/CLI.md) · [Tiếng Việt](../../vi/docs/CLI.md)
 
 `acemusic` 用于在终端中生成歌曲。它连接本机服务，由服务将模型常驻内存；如果服务尚未运行，命令会自动启动它。[网页和桌面应用](APP.md)以及 [HTTP API](API.md) 也使用同一个服务，因此在任一客户端生成的歌曲，都会显示在其他客户端中。
 

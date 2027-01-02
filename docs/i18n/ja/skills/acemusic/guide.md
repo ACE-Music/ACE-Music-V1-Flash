@@ -10,7 +10,7 @@ metadata:
 
 # ACE Music：`acemusic` コマンドで曲を作る
 
-[English](../../../../../skills/acemusic/SKILL.md) · [简体中文](../../../zh/skills/acemusic/guide.md) · 日本語 · [한국어](../../../ko/skills/acemusic/guide.md)
+[English](../../../../../skills/acemusic/SKILL.md) · [简体中文](../../../zh/skills/acemusic/guide.md) · 日本語 · [한국어](../../../ko/skills/acemusic/guide.md) · [Tiếng Việt](../../../vi/skills/acemusic/guide.md)
 
 `acemusic` は、`ollama` と同様に音楽モデルを読み込んだまま保持するローカルサービスのクライアントです。`service start` はサービスを明示的にバックグラウンドで起動し、モデルの準備が整うまで待ちます。`run` と `resume` はローカルサービスを自動起動できます。`ps`、`pause`、`stop`、`service stop` がサービスを起動することはありません。組み込みのサンプルはオフラインで使えます。初回起動時にはモデルを読み込みます（数十秒から数分）。結果は標準出力に、進行状況は標準エラー出力に書き出します。`--json` を指定すると、結果を 1 つの JSON として出力します。実行中のエラーでは終了コード 1 で終了し、標準エラー出力に `Error: …` を表示します。引数のエラーでは終了コード 2 で終了します。
 

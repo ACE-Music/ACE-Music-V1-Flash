@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCALIZATIONS = ROOT / "docs" / "i18n"
-LOCALES = {"ja", "ko", "zh"}
+LOCALES = {"ja", "ko", "vi", "zh"}
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})[^\n]*\n(.*?)^\s*\1[ \t]*$", re.M | re.S)
 IMAGES = re.compile(r'\b(?:src|srcset)="([^"]+)"')
 NUMBER = re.compile(r"\d+(?:\.\d+)?(?:\s*[↑↓×%])?")

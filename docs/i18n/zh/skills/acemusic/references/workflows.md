@@ -2,7 +2,7 @@
 
 # CLI 工作流程与输出约定
 
-[English](../../../../../../skills/acemusic/references/workflows.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/workflows.md) · [한국어](../../../../ko/skills/acemusic/references/workflows.md)
+[English](../../../../../../skills/acemusic/references/workflows.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/workflows.md) · [한국어](../../../../ko/skills/acemusic/references/workflows.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/workflows.md)
 
 在智能体工作流程中，显式指定 `-o` 和 `--json`，保留返回的歌曲 ID，并将诊断信息输出到 stderr。以下命令说明现有行为。
 

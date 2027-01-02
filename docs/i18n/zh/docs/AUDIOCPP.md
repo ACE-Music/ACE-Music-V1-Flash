@@ -2,7 +2,7 @@
 
 # 可选的 audio.cpp 后端
 
-[English](../../../AUDIOCPP.md) · 简体中文 · [日本語](../../ja/docs/AUDIOCPP.md) · [한국어](../../ko/docs/AUDIOCPP.md)
+[English](../../../AUDIOCPP.md) · 简体中文 · [日本語](../../ja/docs/AUDIOCPP.md) · [한국어](../../ko/docs/AUDIOCPP.md) · [Tiếng Việt](../../vi/docs/AUDIOCPP.md)
 
 应用默认沿用推荐的自动选择。接入 [audio.cpp](https://github.com/0xShug0/audio.cpp) 后，创作区按任务列出已安装模型。服务空闲时选择模型，确认重启，界面会随模型变化。一次只加载一个模型。
 

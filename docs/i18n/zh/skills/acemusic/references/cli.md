@@ -2,7 +2,7 @@
 
 # acemusic CLI 参考
 
-[English](../../../../../../skills/acemusic/references/cli.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/cli.md) · [한국어](../../../../ko/skills/acemusic/references/cli.md)
+[English](../../../../../../skills/acemusic/references/cli.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/cli.md) · [한국어](../../../../ko/skills/acemusic/references/cli.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/cli.md)
 
 本文由编译后的 Rust CLI 生成。`serve` 运行原生 Rust HTTP 服务，管理队列、任务状态和曲库。模型执行和超参数仍由 Python 代码处理。原生程序需与 Python 包分别安装。`acemusic setup` 使用 uv 准备共享推理环境，期间不加载模型。可选的 MusicXML 导出功能使用转换器。
 

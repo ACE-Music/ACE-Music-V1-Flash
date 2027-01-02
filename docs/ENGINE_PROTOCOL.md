@@ -1,6 +1,6 @@
 # Service and model executor protocol
 
-English · [简体中文](i18n/zh/docs/ENGINE_PROTOCOL.md) · [日本語](i18n/ja/docs/ENGINE_PROTOCOL.md) · [한국어](i18n/ko/docs/ENGINE_PROTOCOL.md)
+English · [简体中文](i18n/zh/docs/ENGINE_PROTOCOL.md) · [日本語](i18n/ja/docs/ENGINE_PROTOCOL.md) · [한국어](i18n/ko/docs/ENGINE_PROTOCOL.md) · [Tiếng Việt](i18n/vi/docs/ENGINE_PROTOCOL.md)
 
 The Rust service (`acemusic serve`) owns HTTP, the queue, public task state and the library. A resident Python process, `acemusic/engine.py`, owns the models, their parameters and the audio computations. They talk over the executor's stdin and stdout in JSON Lines, protocol version `1`, at most 4 MiB per message. stdout carries protocol messages only; logs go to stderr. Audio and tensors stay in files.
 

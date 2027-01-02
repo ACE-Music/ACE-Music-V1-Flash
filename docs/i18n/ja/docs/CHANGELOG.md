@@ -2,7 +2,7 @@
 
 # 変更履歴
 
-[English](../../../CHANGELOG.md) · [简体中文](../../zh/docs/CHANGELOG.md) · 日本語 · [한국어](../../ko/docs/CHANGELOG.md)
+[English](../../../CHANGELOG.md) · [简体中文](../../zh/docs/CHANGELOG.md) · 日本語 · [한국어](../../ko/docs/CHANGELOG.md) · [Tiếng Việt](../../vi/docs/CHANGELOG.md)
 
 ACE Music V1 Flash の主な変更点をまとめています。バージョンは[セマンティックバージョニング](https://semver.org)に従います。
 

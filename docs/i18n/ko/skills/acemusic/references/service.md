@@ -2,7 +2,7 @@
 
 # 모델과 상주 서비스
 
-[English](../../../../../../skills/acemusic/references/service.md) · [简体中文](../../../../zh/skills/acemusic/references/service.md) · [日本語](../../../../ja/skills/acemusic/references/service.md) · 한국어
+[English](../../../../../../skills/acemusic/references/service.md) · [简体中文](../../../../zh/skills/acemusic/references/service.md) · [日本語](../../../../ja/skills/acemusic/references/service.md) · 한국어 · [Tiếng Việt](../../../../vi/skills/acemusic/references/service.md)
 
 가중치 선택, 정밀도나 백엔드 변경, 서비스 시작과 중지, 시작 문제 진단에 이 가이드를 사용합니다. 네이티브 실행 파일은 HTTP, 대기열, 작업 상태, 라이브러리, 프로세스 관리를 담당하는 Rust 서비스를 실행합니다. Python은 모델 실행, 하이퍼파라미터, 연산 체크포인트를 담당합니다. 네이티브 실행 파일은 별도로 설치해야 합니다. Python 패키지에는 추론 코드가 포함되며 Rust 빌드 의존성이 없습니다. Apple silicon에서는 기본적으로 MLX를 사용합니다. 추론 백엔드는 기존과 동일합니다.
 

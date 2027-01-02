@@ -2,7 +2,7 @@
 
 # 摩尔线程 GPU（MUSA）
 
-[English](../../../MUSA.md) · 简体中文 · [日本語](../../ja/docs/MUSA.md) · [한국어](../../ko/docs/MUSA.md)
+[English](../../../MUSA.md) · 简体中文 · [日本語](../../ja/docs/MUSA.md) · [한국어](../../ko/docs/MUSA.md) · [Tiếng Việt](../../vi/docs/MUSA.md)
 
 MUSA 是摩尔线程的计算平台。本指南介绍如何在 Linux x86-64 的单卡 **MTT S5000（80 GB）** 上，使用预构建的 MUSA 容器镜像（`registry.mthreads.com/presale/devtech/vllm_mt_s5000:v0.32.1217`）与摩尔线程优化版 vLLM（[MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT)，`v0.32.0_opt` 分支）部署并复现 ACE Music V1 Flash 的完整性能。
 

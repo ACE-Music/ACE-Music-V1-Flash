@@ -1,6 +1,6 @@
 # Benchmark this computer: `acemusic profile`
 
-English · [简体中文](i18n/zh/docs/PROFILE.md) · [日本語](i18n/ja/docs/PROFILE.md) · [한국어](i18n/ko/docs/PROFILE.md)
+English · [简体中文](i18n/zh/docs/PROFILE.md) · [日本語](i18n/ja/docs/PROFILE.md) · [한국어](i18n/ko/docs/PROFILE.md) · [Tiếng Việt](i18n/vi/docs/PROFILE.md)
 
 By default the benchmark makes four complete songs. Run `acemusic profile`, or open **Performance profile** in the page and press **Start benchmark**. In an interactive terminal the CLI first shows the device, backend, precision and songs it will use; press Enter to start or q to quit. Scripts pass `--yes`. The CLI and the page attach to the same job.
 

@@ -2,7 +2,7 @@
 
 # 개발
 
-[English](../../../DEVELOPMENT.md) · [简体中文](../../zh/docs/DEVELOPMENT.md) · [日本語](../../ja/docs/DEVELOPMENT.md) · 한국어
+[English](../../../DEVELOPMENT.md) · [简体中文](../../zh/docs/DEVELOPMENT.md) · [日本語](../../ja/docs/DEVELOPMENT.md) · 한국어 · [Tiếng Việt](../../vi/docs/DEVELOPMENT.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../../images/processes-dark.svg">

@@ -2,7 +2,7 @@
 
 # 服务与模型执行器协议
 
-[English](../../../ENGINE_PROTOCOL.md) · 简体中文 · [日本語](../../ja/docs/ENGINE_PROTOCOL.md) · [한국어](../../ko/docs/ENGINE_PROTOCOL.md)
+[English](../../../ENGINE_PROTOCOL.md) · 简体中文 · [日本語](../../ja/docs/ENGINE_PROTOCOL.md) · [한국어](../../ko/docs/ENGINE_PROTOCOL.md) · [Tiếng Việt](../../vi/docs/ENGINE_PROTOCOL.md)
 
 Rust 服务（`acemusic serve`）负责 HTTP、队列、对外任务状态和曲库。常驻 Python 进程 `acemusic/engine.py` 负责模型、模型参数和音频计算。两者通过执行器的 stdin 和 stdout，以 JSON Lines 格式通信。协议版本为 `1`，每条消息最多 4 MiB。stdout 仅传输协议消息，日志写入 stderr。音频和张量保存在文件中。
 

@@ -2,7 +2,7 @@
 
 # ACE Music V1 Flash の仕組み
 
-[English](../../../HOW_IT_WORKS.md) · [简体中文](../../zh/docs/HOW_IT_WORKS.md) · 日本語 · [한국어](../../ko/docs/HOW_IT_WORKS.md)
+[English](../../../HOW_IT_WORKS.md) · [简体中文](../../zh/docs/HOW_IT_WORKS.md) · 日本語 · [한국어](../../ko/docs/HOW_IT_WORKS.md) · [Tiếng Việt](../../vi/docs/HOW_IT_WORKS.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../../images/pipeline-dark.svg">

@@ -1,6 +1,6 @@
 # ACE Music HTTP API
 
-[English](../../../../../../skills/acemusic/references/http-api.md) · [简体中文](../../../../zh/skills/acemusic/references/http-api.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/http-api.md)
+[English](../../../../../../skills/acemusic/references/http-api.md) · [简体中文](../../../../zh/skills/acemusic/references/http-api.md) · 日本語 · [한국어](../../../../ko/skills/acemusic/references/http-api.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/http-api.md)
 
 Web ページと `acemusic` コマンドは、このサービス（`acemusic serve`、デフォルトは `http://127.0.0.1:23765`）を使用します。このページでは、リクエストを簡潔な表にまとめています。[docs/API.md](../../../docs/API.md) では、同じ API を使用例とともに説明しています。特に記載がない限り、リクエストとレスポンスは JSON です。エラーレスポンスは `{"error": "message"}` という形式で、ステータスは 400（不正なリクエスト、または POST で指定した曲が不明）、404（GET で指定した曲が不明）、409（SheetSage2 が未インストール）、502（SheetSage2 の処理に失敗）、503（モデルを読み込み中）のいずれかです。
 

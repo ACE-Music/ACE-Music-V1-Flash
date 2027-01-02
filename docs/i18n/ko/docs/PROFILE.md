@@ -2,7 +2,7 @@
 
 # 이 컴퓨터의 성능 측정: `acemusic profile`
 
-[English](../../../PROFILE.md) · [简体中文](../../zh/docs/PROFILE.md) · [日本語](../../ja/docs/PROFILE.md) · 한국어
+[English](../../../PROFILE.md) · [简体中文](../../zh/docs/PROFILE.md) · [日本語](../../ja/docs/PROFILE.md) · 한국어 · [Tiếng Việt](../../vi/docs/PROFILE.md)
 
 기본 설정으로 벤치마크를 실행하면 완성된 곡 4개를 생성합니다. `acemusic profile`을 실행하거나 페이지에서 **성능 프로필**을 열고 **벤치마크 시작**을 누릅니다. 대화형 터미널에서는 CLI가 사용할 장치, 백엔드, 정밀도, 곡을 먼저 보여 줍니다. Enter를 누르면 시작하고 q를 누르면 종료합니다. 스크립트에서 실행할 때는 `--yes`를 전달합니다. CLI와 페이지는 같은 작업에 연결됩니다.
 

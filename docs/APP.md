@@ -1,6 +1,6 @@
 # The desktop app and the page
 
-English · [简体中文](i18n/zh/docs/APP.md) · [日本語](i18n/ja/docs/APP.md) · [한국어](i18n/ko/docs/APP.md)
+English · [简体中文](i18n/zh/docs/APP.md) · [日本語](i18n/ja/docs/APP.md) · [한국어](i18n/ko/docs/APP.md) · [Tiếng Việt](i18n/vi/docs/APP.md)
 
 ACE Music V1 Flash has one screen for making songs. The desktop app shows it in its own window; a browser shows the same page at `http://127.0.0.1:23765`. Both talk to the service on this computer that holds the models, and so does the [`acemusic` command](CLI.md): a song made in one appears in the others.
 

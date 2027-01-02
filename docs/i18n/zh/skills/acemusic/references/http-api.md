@@ -2,7 +2,7 @@
 
 # ACE Music HTTP API
 
-[English](../../../../../../skills/acemusic/references/http-api.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/http-api.md) · [한국어](../../../../ko/skills/acemusic/references/http-api.md)
+[English](../../../../../../skills/acemusic/references/http-api.md) · 简体中文 · [日本語](../../../../ja/skills/acemusic/references/http-api.md) · [한국어](../../../../ko/skills/acemusic/references/http-api.md) · [Tiếng Việt](../../../../vi/skills/acemusic/references/http-api.md)
 
 网页和 `acemusic` 命令都使用同一个服务（`acemusic serve`，默认地址为 `http://127.0.0.1:23765`）。本页用简表列出所有请求；[docs/API.md](../../../docs/API.md) 介绍同一套 API，并附有示例。除非另有说明，请求和响应均为 JSON。错误响应为 `{"error": "message"}`，状态码为 400（请求无效，或 POST 请求中的歌曲不存在）、404（GET 请求中的歌曲不存在）、409（未安装 SheetSage2）、502（SheetSage2 执行失败）或 503（模型仍在加载）。
 

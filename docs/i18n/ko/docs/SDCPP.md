@@ -1,6 +1,6 @@
 # sd.cpp로 이미지 모델 쓰기
 
-[English](../../../SDCPP.md) · [简体中文](../../zh/docs/SDCPP.md) · [日本語](../../ja/docs/SDCPP.md) · 한국어
+[English](../../../SDCPP.md) · [简体中文](../../zh/docs/SDCPP.md) · [日本語](../../ja/docs/SDCPP.md) · 한국어 · [Tiếng Việt](../../vi/docs/SDCPP.md)
 
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)는 곡의 [아트워크](APP.md#artwork)와 뮤직비디오 그림을 이 컴퓨터에서 그립니다. 선택 사항이며 [audio.cpp 백엔드](AUDIOCPP.md)와 같은 방식입니다. 모델은 같은 라이브러리에 있고, 여러 버전을 나란히 둘 수 있으며, 직접 하지 않으면 업데이트되지 않습니다. 또한 [영상 클립](APP.md#video-clips-made-by-a-model)도 만듭니다.
 

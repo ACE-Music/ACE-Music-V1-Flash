@@ -1,6 +1,6 @@
 # Prompting ACE Music V1 Flash
 
-English · [简体中文](i18n/zh/docs/PROMPTING.md) · [日本語](i18n/ja/docs/PROMPTING.md) · [한국어](i18n/ko/docs/PROMPTING.md)
+English · [简体中文](i18n/zh/docs/PROMPTING.md) · [日本語](i18n/ja/docs/PROMPTING.md) · [한국어](i18n/ko/docs/PROMPTING.md) · [Tiếng Việt](i18n/vi/docs/PROMPTING.md)
 
 A song is made from two pieces of text: a **description** (the caption) of how it should sound, and optional **lyrics** with section tags. This page explains what the model reads, how to write each part, and which settings take over when wording is not enough.
 

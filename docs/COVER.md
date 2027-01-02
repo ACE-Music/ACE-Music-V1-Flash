@@ -1,6 +1,6 @@
 # Make a cover
 
-English · [简体中文](i18n/zh/docs/COVER.md) · [日本語](i18n/ja/docs/COVER.md) · [한국어](i18n/ko/docs/COVER.md)
+English · [简体中文](i18n/zh/docs/COVER.md) · [日本語](i18n/ja/docs/COVER.md) · [한국어](i18n/ko/docs/COVER.md) · [Tiếng Việt](i18n/vi/docs/COVER.md)
 
 Drag a library song into **Reference song** and describe the arrangement you want. You can also run `acemusic run "Jazz trio" --cover song.wav -o cover.flac`. The active model determines how it follows the song.
 

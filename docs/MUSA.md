@@ -1,6 +1,6 @@
 # Moore Threads GPUs (MUSA)
 
-English · [简体中文](i18n/zh/docs/MUSA.md) · [日本語](i18n/ja/docs/MUSA.md) · [한국어](i18n/ko/docs/MUSA.md)
+English · [简体中文](i18n/zh/docs/MUSA.md) · [日本語](i18n/ja/docs/MUSA.md) · [한국어](i18n/ko/docs/MUSA.md) · [Tiếng Việt](i18n/vi/docs/MUSA.md)
 
 MUSA is Moore Threads' compute platform. This guide sets up and benchmarks ACE Music V1 Flash on a single **MTT S5000 (80 GB)** under Linux x86-64 using the prebuilt MUSA container image (`registry.mthreads.com/presale/devtech/vllm_mt_s5000:v0.32.1217`) and Moore Threads' optimized vLLM build ([MooreThreads/vLLM-MT](https://gitee.com/MooreThreads/vLLM-MT), branch `v0.32.0_opt`).
 

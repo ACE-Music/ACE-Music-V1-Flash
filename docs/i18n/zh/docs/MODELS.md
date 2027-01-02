@@ -2,7 +2,7 @@
 
 # 如何选择音频模型
 
-[English](../../../MODELS.md) · 简体中文 · [日本語](../../ja/docs/MODELS.md) · [한국어](../../ko/docs/MODELS.md)
+[English](../../../MODELS.md) · 简体中文 · [日本語](../../ja/docs/MODELS.md) · [한국어](../../ko/docs/MODELS.md) · [Tiếng Việt](../../vi/docs/MODELS.md)
 
 第一次写歌，建议用 **Flash**。想做旁白或环境音，可以直接在「语音合成」或「音效」分组里选模型。创作区会按模型显示对应的输入项。
 

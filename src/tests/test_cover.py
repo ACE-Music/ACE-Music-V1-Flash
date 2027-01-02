@@ -357,7 +357,7 @@ class EncoderRevisionTest(unittest.TestCase):
         revisions = {item["repository"]: item["revision"] for item in addons if item["repository"] in wanted}
         self.assertEqual(set(revisions), wanted)
         guides = ["src/crates/acemusic/assets/sheetsage2.txt", "src/web/index.html", "docs/COVER.md"]
-        guides += [f"docs/i18n/{language}/docs/COVER.md" for language in ("zh", "ja", "ko")]
+        guides += [f"docs/i18n/{language}/docs/COVER.md" for language in ("zh", "ja", "ko", "vi")]
         for guide in guides:
             text = (root / guide).read_text(encoding="utf-8")
             for repository, revision in revisions.items():

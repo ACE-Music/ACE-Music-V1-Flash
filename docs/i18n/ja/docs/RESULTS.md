@@ -2,7 +2,7 @@
 
 # 結果
 
-[English](../../../RESULTS.md) · [简体中文](../../zh/docs/RESULTS.md) · 日本語 · [한국어](../../ko/docs/RESULTS.md)
+[English](../../../RESULTS.md) · [简体中文](../../zh/docs/RESULTS.md) · 日本語 · [한국어](../../ko/docs/RESULTS.md) · [Tiếng Việt](../../vi/docs/RESULTS.md)
 
 品質と速度の結果を詳しく紹介します。独自に作成した表の数値はすべて実測値で、いずれも再測定できます。手順は[結果の再現](REPRODUCE.md)をご覧ください。[比較ページ](https://acemusic.ai/acemusic-v1-flash/)には、すべてのデバイスと精度の結果を掲載しています。
 

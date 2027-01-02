@@ -1,6 +1,6 @@
 # Reproduce the results
 
-English · [简体中文](i18n/zh/docs/REPRODUCE.md) · [日本語](i18n/ja/docs/REPRODUCE.md) · [한국어](i18n/ko/docs/REPRODUCE.md)
+English · [简体中文](i18n/zh/docs/REPRODUCE.md) · [日本語](i18n/ja/docs/REPRODUCE.md) · [한국어](i18n/ko/docs/REPRODUCE.md) · [Tiếng Việt](i18n/vi/docs/REPRODUCE.md)
 
 Everything in [Results](RESULTS.md) can be measured again with public prompts and public scorers.
 

@@ -3,7 +3,7 @@
 
 # 海光 DCU（DTK）
 
-[English](../../../HYGON_DCU.md) · 简体中文 · [日本語](../../ja/docs/HYGON_DCU.md) · [한국어](../../ko/docs/HYGON_DCU.md)
+[English](../../../HYGON_DCU.md) · 简体中文 · [日本語](../../ja/docs/HYGON_DCU.md) · [한국어](../../ko/docs/HYGON_DCU.md) · [Tiếng Việt](../../vi/docs/HYGON_DCU.md)
 
 DTK 是海光的计算平台，源自 ROCm；DAS 是与之配套的 PyTorch、Triton 和内核轮子。本页在 Linux x86-64 上准备一套 DTK 环境，把整条链路——语言模型、DiT、音频解码器——跑在同一张卡上，输出 48 kHz 立体声。实测平台是一张 **BW 加速卡（gfx936，80 个计算单元，64 GB）**，两套环境各验过一遍：DTK 26.10 配 CPython 3.12、PyTorch 2.13、vLLM 0.33，以及 DTK 26.04 配 CPython 3.11、PyTorch 2.9。
 

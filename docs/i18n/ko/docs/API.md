@@ -1,6 +1,6 @@
 # HTTP API
 
-[English](../../../API.md) · [简体中文](../../zh/docs/API.md) · [日本語](../../ja/docs/API.md) · 한국어
+[English](../../../API.md) · [简体中文](../../zh/docs/API.md) · [日本語](../../ja/docs/API.md) · 한국어 · [Tiếng Việt](../../vi/docs/API.md)
 
 모델을 메모리에 유지하는 서비스는 이 컴퓨터에서 HTTP 요청에 응답합니다. 웹 페이지, 데스크톱 앱, `acemusic` 명령은 모두 여기에 설명된 API를 사용하므로, 직접 만든 프로그램에서도 같은 작업을 할 수 있습니다.
 

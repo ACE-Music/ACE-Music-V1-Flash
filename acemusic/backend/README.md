@@ -1,6 +1,6 @@
 # Flash inference backends
 
-English · [简体中文](../../docs/i18n/zh/acemusic/backend/README.md) · [日本語](../../docs/i18n/ja/acemusic/backend/README.md) · [한국어](../../docs/i18n/ko/acemusic/backend/README.md)
+English · [简体中文](../../docs/i18n/zh/acemusic/backend/README.md) · [日本語](../../docs/i18n/ja/acemusic/backend/README.md) · [한국어](../../docs/i18n/ko/acemusic/backend/README.md) · [Tiếng Việt](../../docs/i18n/vi/acemusic/backend/README.md)
 
 The command line and web service use the same session coordinator. It owns the music-token timeline, fixed-window streaming, whole-song rendering and audio publication. Backend selection changes the resident models that answer its requests.
 

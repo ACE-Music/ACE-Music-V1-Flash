@@ -2,7 +2,7 @@
 
 # インストールとモデル
 
-[English](../../../INSTALL.md) · [简体中文](../../zh/docs/INSTALL.md) · 日本語 · [한국어](../../ko/docs/INSTALL.md)
+[English](../../../INSTALL.md) · [简体中文](../../zh/docs/INSTALL.md) · 日本語 · [한국어](../../ko/docs/INSTALL.md) · [Tiếng Việt](../../vi/docs/INSTALL.md)
 
 [README](../README.md#install) には、1 行でインストールする方法を載せています。このページでは、マシンごとに必要な環境、ソースからの開発、`acemusic` プログラムのパッケージ化、モデルディレクトリについて説明します。
 

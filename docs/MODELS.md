@@ -1,6 +1,6 @@
 # Choose an audio model
 
-English · [简体中文](i18n/zh/docs/MODELS.md) · [日本語](i18n/ja/docs/MODELS.md) · [한국어](i18n/ko/docs/MODELS.md)
+English · [简体中文](i18n/zh/docs/MODELS.md) · [日本語](i18n/ja/docs/MODELS.md) · [한국어](i18n/ko/docs/MODELS.md) · [Tiếng Việt](i18n/vi/docs/MODELS.md)
 
 For a first song, start with **Flash**. For narration or a sound effect, choose a model in the corresponding group. The model determines which inputs you see.
 

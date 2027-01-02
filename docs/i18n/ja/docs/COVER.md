@@ -2,7 +2,7 @@
 
 # カバーを作成する
 
-[English](../../../COVER.md) · [简体中文](../../zh/docs/COVER.md) · 日本語 · [한국어](../../ko/docs/COVER.md)
+[English](../../../COVER.md) · [简体中文](../../zh/docs/COVER.md) · 日本語 · [한국어](../../ko/docs/COVER.md) · [Tiếng Việt](../../vi/docs/COVER.md)
 
 ライブラリの曲を**参照曲**にドラッグし、希望するアレンジを説明して生成します。コマンドでも `acemusic run "Jazz trio" --cover song.wav -o cover.flac` を実行できます。曲をどのようになぞるかは、使用中のモデルによって異なります。
 

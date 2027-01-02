@@ -1,6 +1,6 @@
 # HTTP API
 
-[English](../../../API.md) · 简体中文 · [日本語](../../ja/docs/API.md) · [한국어](../../ko/docs/API.md)
+[English](../../../API.md) · 简体中文 · [日本語](../../ja/docs/API.md) · [한국어](../../ko/docs/API.md) · [Tiếng Việt](../../vi/docs/API.md)
 
 模型常驻在本地服务中，服务通过这台电脑上的 HTTP 接口响应请求。网页、桌面应用和 `acemusic` 命令都使用本文介绍的 API，因此你自己的程序也能完成它们的所有操作。
 

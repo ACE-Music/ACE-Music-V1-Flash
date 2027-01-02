@@ -1,6 +1,6 @@
 # Hygon DCU (DTK)
 
-English · [简体中文](i18n/zh/docs/HYGON_DCU.md) · [日本語](i18n/ja/docs/HYGON_DCU.md) · [한국어](i18n/ko/docs/HYGON_DCU.md)
+English · [简体中文](i18n/zh/docs/HYGON_DCU.md) · [日本語](i18n/ja/docs/HYGON_DCU.md) · [한국어](i18n/ko/docs/HYGON_DCU.md) · [Tiếng Việt](i18n/vi/docs/HYGON_DCU.md)
 
 DTK is Hygon's compute platform, a ROCm derivative; DAS is the matching set of PyTorch, Triton and kernel wheels. This page prepares a DTK environment for ACE Music V1 Flash on Linux x86-64 and runs the whole pipeline — language model, DiT and audio decoder — on one card, writing 48 kHz stereo. It was checked on a **BW accelerator (gfx936, 80 compute units, 64 GB)** in two environments: DTK 26.10 with CPython 3.12, PyTorch 2.13 and vLLM 0.33, and DTK 26.04 with CPython 3.11 and PyTorch 2.9.
 

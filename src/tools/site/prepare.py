@@ -27,7 +27,7 @@ CATALOG = ROOT / "src/crates/acemusic/assets/pictures.json"
 REPOSITORY = "https://github.com/ACE-Music/ACE-Music-V1-Flash"
 SITE, BASE = "https://ace-music.github.io", "/ACE-Music-V1-Flash"
 TEXT = json.loads((HERE / "text.json").read_text(encoding="utf-8"))
-TAGS = {"en": "en", "zh": "zh-CN", "ja": "ja", "ko": "ko"}  # what a browser calls them
+TAGS = {"en": "en", "zh": "zh-CN", "ja": "ja", "ko": "ko", "vi": "vi"}  # what a browser calls them
 APP = "docs/APP.md"
 OVERVIEW = "app"
 
@@ -63,7 +63,7 @@ CLOSED = {"models", "results", "reference", "machines", "project"}
 
 FENCE = re.compile(r"\s*(`{3,}|~{3,})")
 ANCHOR = re.compile(r'<a id="([^"]+)">')
-LANGUAGE_ROW = re.compile(r"^(?=.*English)(?=.*简体中文)(?=.*日本語)(?=.*한국어).* · .*$", re.M)
+LANGUAGE_ROW = re.compile(r"^(?=.*English)(?=.*简体中文)(?=.*日本語)(?=.*한국어)(?=.*Tiếng Việt).* · .*$", re.M)
 PICTURE = re.compile(r'<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)"\s*/?>\s*'
                      r'<img ([^>]*?)src="([^"]+)"([^>]*?)/?>\s*</picture>')
 DEMO = re.compile(r'<details>\s*<summary>(.*?)</summary>\s*<p align="center"><img ([^>]*)></p>\s*</details>', re.S)
