@@ -16,21 +16,21 @@ body[data-playing=true] .i-play,body:not([data-playing=true]) .i-pause { display
 body:not([data-look=pet]) #pet,body:not([data-look=player]) #player,body:not([data-look=card]) #card { display:none }
 
 /* The pet itself is drawn by pets.js and moved by pets.css. */
-#pet { position:relative; width:176px; height:196px }
+#pet { position:relative; width:100%; height:100% }
 #figure { position:absolute; inset:0 }
-#figure svg { display:block; width:176px; height:196px; overflow:visible }
+#figure svg { display:block; width:100%; height:100%; overflow:visible }
 #notes,#hearts,#zz { position:absolute; inset:0; pointer-events:none }
 :is(#notes,#hearts,#zz) i { position:absolute; opacity:0; font:700 20px/1 system-ui,sans-serif; color:#fff; text-shadow:0 0 3px rgb(0 0 0 / .6),0 1px 2px rgb(0 0 0 / .5) }
 #hearts i { color:#ff6f91 }
 [data-mood=play] #notes i,.loved #hearts i { animation:float 3.6s ease-out infinite }
 .loved #hearts i { animation-duration:1.8s } .loved #notes i { animation:none }
-:is(#notes,#hearts) i:nth-child(1) { left:14px } :is(#notes,#hearts) i:nth-child(2) { left:142px; animation-delay:1.2s !important } :is(#notes,#hearts) i:nth-child(3) { left:34px; animation-delay:2.4s !important }
-#hearts i:nth-child(2) { animation-delay:.6s !important } #hearts i:nth-child(3) { left:112px; animation-delay:1.2s !important }
+:is(#notes,#hearts) i:nth-child(1) { left:8% } :is(#notes,#hearts) i:nth-child(2) { left:81%; animation-delay:1.2s !important } :is(#notes,#hearts) i:nth-child(3) { left:19%; animation-delay:2.4s !important }
+#hearts i:nth-child(2) { animation-delay:.6s !important } #hearts i:nth-child(3) { left:64%; animation-delay:1.2s !important }
 [data-mood=sleep] #zz i { animation:float 5.4s ease-out infinite }
-#zz i { left:128px } #zz i:nth-child(2) { animation-delay:1.8s !important; font-size:16px } #zz i:nth-child(3) { animation-delay:3.6s !important; font-size:13px }
+#zz i { left:73% } #zz i:nth-child(2) { animation-delay:1.8s !important; font-size:16px } #zz i:nth-child(3) { animation-delay:3.6s !important; font-size:13px }
 
 /* Its edge is a border: a third line would show in a padding. */
-#bubble { position:absolute; z-index:2; top:4px; left:50%; transform:translateX(-50%); width:max-content; max-width:172px; margin:0; border:solid #fff; border-width:5px 12px; padding:0; border-radius:14px; background:#fff; color:var(--ink); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; text-align:center; text-wrap:balance; box-shadow:0 2px 6px rgb(0 0 0 / .3); pointer-events:none }
+#bubble { position:absolute; z-index:2; top:4px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 4px); margin:0; border:solid #fff; border-width:5px 12px; padding:0; border-radius:14px; background:#fff; color:var(--ink); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; text-align:center; text-wrap:balance; box-shadow:0 2px 6px rgb(0 0 0 / .3); pointer-events:none }
 #pet nav { position:absolute; left:50%; bottom:4px; transform:translate(-50%,6px); display:flex; gap:2px; padding:3px 5px; border-radius:999px; background:rgb(19 19 19 / .92); box-shadow:0 0 0 1px rgb(255 255 255 / .14),0 1px 3px rgb(0 0 0 / .35); opacity:0; pointer-events:none; transition:opacity .16s,transform .16s }
 .over #pet nav,#pet nav:focus-within { opacity:1; transform:translate(-50%,0); pointer-events:auto }
 

@@ -5,10 +5,11 @@ import {$} from "/dom.js";
 import {t, applyStatic} from "/i18n.js";
 import {CHANNEL} from "/desktop-mini.js";
 import {clock} from "/numbers.js";
-import {PET_IDS, MOMENTS, drawPet, petCard, petName, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
+import {PET_IDS, LIVELY, MOMENTS, drawPet, petCard, petNow, levelOf, readTimes, saveTimes, SONG_MADE} from "/pets.js";
 
 const body = document.body, figure = $("figure"), root = document.documentElement;
-const PET_WIDTH = 250, CARD_HEIGHT = 300;    // a narrower window holds the pet, a higher one its card
+const WIDE = .7, HIGH = 1.4;   // height by width: the player is below, the card above, the pet between
+const USUAL = 176;             // the width of the pet's window, unless it is a very large one
 const SLEEPY = 3 * 60 * 1000;  // nothing plays, nothing is made, nobody comes near
 const BUSY = ["queued", "running", "pausing"];
 const ask = (path) => location.assign("/__desktop/" + path);
@@ -16,7 +17,8 @@ const ask = (path) => location.assign("/__desktop/" + path);
 const FULL = 10;               // seconds between two notes of the time spent with a pet
 
 let now = {}, cheering = 0, poked = 0, seeking = false, lively = Date.now();
-let rhythm = null, bpm = 0, pet = "", drawn = "", grown = 0, counted = Date.now(), unsaved = 0;
+// `pet` is the one that was born, whose time counts; `me` is how it looks and what it is called now.
+let rhythm = null, bpm = 0, pet = "", me = petNow({id: PET_IDS[0]}), drawn = "", grown = 0, counted = Date.now(), unsaved = 0;
 const times = readTimes();
 const channel = new BroadcastChannel(CHANNEL);
 const tell = (message) => channel.postMessage(message);
@@ -39,9 +41,9 @@ function making() {
 
 function mood() {
   if (Date.now() < cheering) return "cheer";
-  if (now.playing) return "play";
+  if (now.playing && me.dance !== "still") return "play";
   if (BUSY.includes(now.status)) return "work";
-  return Date.now() - lively > SLEEPY ? "sleep" : "idle";
+  return Date.now() - lively > SLEEPY && !now.playing ? "sleep" : "idle";
 }
 
 /** Put the class on the body for a while. */
@@ -60,8 +62,9 @@ let hatching = 0, wanted = 0, laid = 0, told = "";
 function draw() {
   if (now.pet === undefined || Date.now() < hatching) return;       // not answered yet, or coming
   if (!now.pet) { if (Date.now() - wanted > 5000) { wanted = Date.now(); tell({do: "pet"}); } return; }
-  const id = PET_IDS.includes(now.pet.id) ? now.pet.id : PET_IDS[0], {shiny, look = {}} = now.pet, level = levelOf(times[id]), whole = JSON.stringify([id, level, shiny, look]);
-  const card = body.dataset.look === "card";
+  const id = PET_IDS.includes(now.pet.id) ? now.pet.id : PET_IDS[0], level = levelOf(times[id]), card = body.dataset.look === "card";
+  [pet, me] = [id, petNow(now.pet, now.choices, level)];
+  const whole = JSON.stringify(card ? [level, now.pet, now.choices] : [level, me.id, me.shiny, me.look]);
   if ((card ? told : drawn) === whole) return;
   times[id] ??= readTimes()[id];               // it may have hatched in the settings
   const born = times[id] === undefined, egg = born && !body.classList.contains("still");
@@ -69,13 +72,12 @@ function draw() {
     if (!laid) { laid = Date.now(); ask("mini?look=card"); }
     if (Date.now() - laid < 2000) return;       // without a card it hatches where it is
   }
-  if (card) $("about").innerHTML = petCard(now.pet, {t, level, egg, locale: root.lang || undefined});
-  else figure.innerHTML = drawPet(id, {level, shiny, look: look || {}, egg});
+  if (card) $("about").innerHTML = petCard(now.pet, {t, level, egg, locale: root.lang || undefined, choices: now.choices});
+  else figure.innerHTML = drawPet(me.id, {level, shiny: me.shiny, look: me.look, egg});
   if (born) { times[id] = 0; saveTimes(times); hello = true; }
   if (egg) { hatching = Date.now() + HATCHING; feel("hatching", HATCHING); }
   else if (!card && !drawn) feel("arrived", 450);
   if (!card && hello) { hello = false; greeted = Math.max(Date.now(), hatching) + 4500; }
-  pet = id;
   const state = egg ? "egg" : whole;            // drawn again without the shell
   if (card) told = state; else drawn = state;
 }
@@ -86,16 +88,16 @@ const note = (what) => { seen[what] = Date.now(); };
 let hello = false, greeted = 0, own = 0, heardSince = 0, silentSince = Date.now(), pokes = [], switches = [];
 /** Let the pet have its own moment when it has come. */
 function moment() {
-  const at = Date.now(), date = new Date(at), [rest, come] = MOMENTS[pet] || [];
+  const at = Date.now(), date = new Date(at), [rest, come] = pet && MOMENTS[me.id] || [];
   if (!come || body.dataset.look !== "pet" || at < Math.max(hatching, greeted, grown, own)) return;
   // Something that happens may do so again at once; something that lasts comes back after a while.
-  if (at - (last[pet] || 0) < Math.max(rest * 60e3, 9000)) return;
+  if (at - (last[me.id] || 0) < Math.max(rest * 60e3, 9000)) return;
   const is = {hour: date.getHours(), day: date.getDay(), bpm: now.playing ? bpm : -1, position: now.position || 0, pokes: pokes.filter((time) => at - time < 2500).length,
     switched: switches.filter((time) => at - time < 30e3).length, silent: now.playing ? 0 : (at - silentSince) / 60e3, listened: now.playing ? (at - heardSince) / 60e3 : 0, excited: body.classList.contains("excited")};
   for (const what of Object.keys(seen)) is[what] = at - seen[what] < JUST;
   if (!come(is)) return;
   own = at + 4500;
-  last[pet] = at;
+  last[me.id] = at;
   lively = at;
   switches = [];
   try { localStorage.setItem("pet-moments", JSON.stringify(last)); } catch { /* it may come again sooner */ }
@@ -117,7 +119,7 @@ function energy() {
   short += .08 * (low - short);
   long += (long < short ? .02 : .004) * (short - long);
   const zest = now.playing ? Math.max(.6, Math.min(1.5, short / Math.max(long, .12))) : 1;
-  root.style.setProperty("--zest", zest.toFixed(2));
+  root.style.setProperty("--zest", Math.min(1.9, zest * (LIVELY[me.dance] || 1)).toFixed(2));
   if (now.playing && short > .3 && zest > 1.12) feel("excited", 2500);
 }
 
@@ -164,7 +166,8 @@ function dance() {
 }
 
 function show() {
-  body.dataset.look = innerWidth < PET_WIDTH ? "pet" : innerHeight > CARD_HEIGHT ? "card" : "player";
+  const shape = innerHeight / innerWidth;
+  body.dataset.look = shape < WIDE ? "player" : shape > HIGH ? "card" : "pet";
   if (body.dataset.look !== "player") draw();
   moment();
   const busy = making(), feeling = mood();
@@ -185,7 +188,9 @@ function show() {
     ring.classList.toggle("unknown", now.part == null);
     ring.style.strokeDasharray = now.part == null ? "" : `${100 * now.part} 100`;
   }
-  const said = Date.now() < hatching ? "" : Date.now() < greeted ? t("pet.hello", {name: now.pet.shiny ? t("pet.shiny", {name: petName(pet)}) : petName(pet)}) : Date.now() < own ? t("pet.say." + pet) : Date.now() < grown ? t("pet.grown", {name: petName(pet), level: levelOf(times[pet])}) : feeling === "cheer" ? t("mini.ready", {title: now.title}) : Date.now() < poked ? now.title || t("mini.empty") : busy || now.line;
+  const at = Date.now(), name = me.shiny && !me.named ? t("pet.shiny", {name: me.name}) : me.name;
+  const said = at < hatching || me.talk === "never" ? "" : at < greeted ? t("pet.hello", {name}) : at < own ? t("pet.say." + me.id) : at < grown ? t("pet.grown", {name: me.name, level: levelOf(times[pet])})
+    : feeling === "cheer" ? t("mini.ready", {title: now.title}) : at < poked ? now.title || t("mini.empty") : me.talk === "often" ? busy || now.line : "";
   $("bubble").hidden = !said;
   setText($("bubble"), said);
 
@@ -198,9 +203,9 @@ function show() {
   seek.disabled = !now.ready;
   if (Number(seek.max) !== length) seek.max = length;
   if (!seeking) seek.value = now.position || 0;
-  const at = Number(seek.value);
-  seek.style.setProperty("--played", `${length ? 100 * at / length : 0}%`);
-  setText($("now"), clock(at));
+  const place = Number(seek.value);
+  seek.style.setProperty("--played", `${length ? 100 * place / length : 0}%`);
+  setText($("now"), clock(place));
   setText($("length"), clock(length));
 }
 
@@ -226,7 +231,7 @@ window.pointer = (x, y) => {
   const inside = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
   if (inside) lively = Date.now();
   body.classList.toggle("over", inside);
-  const dx = x - 88, dy = y - 100, far = Math.hypot(dx, dy) || 1, reach = Math.min(1, far / 90);
+  const large = innerWidth / USUAL, dx = x / large - 88, dy = y / large - 100, far = Math.hypot(dx, dy) || 1, reach = Math.min(1, far / 90);
   root.style.setProperty("--look-x", `${(4 * reach * dx / far).toFixed(1)}px`);
   root.style.setProperty("--look-y", `${(5 * reach * dy / far).toFixed(1)}px`);
   if (far < 62 && stroke.turn(x)) { lively = Date.now(); feel("loved", 2600); note("loved"); show(); }

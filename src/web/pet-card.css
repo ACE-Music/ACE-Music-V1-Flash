@@ -2,12 +2,13 @@
    settings, on any background, and takes its colours from the egg. */
 .pet-card { position:relative; width:276px; box-sizing:border-box; padding:14px; border-radius:22px; color:#24202c; background:#fffdf8; box-shadow:0 0 0 1px rgb(0 0 0 / .08),0 6px 18px rgb(0 0 0 / .35); font-size:12.5px; line-height:1.35; text-align:start }
 .pet-card header { display:flex; align-items:baseline; gap:8px; margin:0 2px 10px }
-.pet-card strong { font-size:19px; font-weight:750; letter-spacing:-.01em }
-.pet-card b { padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; color:#5a3d00; background:linear-gradient(100deg,#ffe08a,#ffc6e4 50%,#b5e6ff) }
+.pet-card strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:19px; font-weight:750; letter-spacing:-.01em }
+.pet-card b { flex:none; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; color:#5a3d00; background:linear-gradient(100deg,#ffe08a,#ffc6e4 50%,#b5e6ff) }
 .pet-card header span { margin-inline-start:auto; font:600 11.5px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace; color:#7b7484 }
 .pet-card .portrait { position:relative; height:212px; border-radius:15px; overflow:hidden; background:#fff }
 .pet-card .portrait::before { content:""; position:absolute; inset:0; background:radial-gradient(circle at 50% 118%,var(--spots),transparent 62%),linear-gradient(var(--shell),var(--shell)); opacity:.3 }
 .pet-card .portrait svg { position:absolute; left:50%; top:9px; width:176px; height:196px; margin-left:-88px; overflow:visible }
+.pet-card .portrait i { position:absolute; inset-inline-start:9px; top:9px; padding:2px 9px; border-radius:99px; font-size:11px; font-weight:600; font-style:normal; color:#24202c; background:rgb(255 255 255 / .78) }
 .pet-card dl { display:grid; grid-template-columns:1fr 1fr; gap:9px 12px; margin:13px 2px 0 }
 .pet-card dl div { min-width:0 }
 .pet-card dt { font-size:11px; color:#7b7484 }

@@ -67,6 +67,38 @@ async function small(width, storage = {}) {
     at: (id) => all.find((node) => node.id === id), later(ms) { clock += ms; for (const wait of soon) if (wait[0] <= clock) { wait[0] = Infinity; wait[1](); } tick(); } };
 }
 
+test('the pet looks, speaks and dances as it was told to', async () => {
+  const { ctx, body, at, say, later, styles, heard } = await small(176, { pets: '{"cat":100}' }), pet = { id: 'cat', shiny: false, look: { size: 'm' } };
+  const quiet = { ...song, pet, line: 'la la la' };
+  say(quiet); later(5000); say(quiet);
+  assert.match(at('figure').innerHTML, /data-pet="cat"/);
+  assert.deepEqual([at('bubble').textContent, body.dataset.mood], ['la la la', 'play']);
+  const shown = at('figure').innerHTML;
+  say({ ...quiet, choices: { kind: 'owl', hat: 'beret', colour: '#4d8dff', name: 'Bean', talk: 'seldom' } });
+  assert.match(at('figure').innerHTML, /data-pet="owl"/);
+  assert.equal(at('bubble').hidden, true);
+  // The time still counts for the pet that was born.
+  later(5000);
+  assert.deepEqual(Object.keys(JSON.parse(ctx.localStorage.getItem('pets'))), ['cat']);
+  // Poked it says what plays, unless it never speaks.
+  const poke = () => { heard.pointerdown({ button: 0, target: { closest: () => null }, screenX: 0, screenY: 0 }); at('figure').on.click(); };
+  poke();
+  assert.equal(at('bubble').textContent, 'Night Train');
+  later(5000);
+  say({ ...quiet, choices: { talk: 'never', dance: 'still' } }); poke();
+  assert.deepEqual([at('bubble').hidden, body.dataset.mood], [true, 'idle']);
+  later(4 * 60e3); say({ ...quiet, choices: { dance: 'still' } });
+  assert.equal(body.dataset.mood, 'idle');
+  const zest = (dance) => { for (let i = 0; i < 40; i++) say({ ...quiet, beat: .5, choices: { dance } }); return Number(styles['--zest']); };
+  assert.ok(zest('calm') < zest('lively') && zest('lively') < zest('wild') && zest('wild') <= 1.9);
+  say(quiet);
+  assert.equal(at('figure').innerHTML, shown);
+  // A very large one has a larger window of the same shape.
+  [ctx.innerWidth, ctx.innerHeight] = [264, 294]; heard.resize();
+  assert.equal(body.dataset.look, 'pet');
+  ctx.pointer(132 + 90, 150); assert.equal(styles['--look-x'], '2.7px');
+});
+
 test('the page loads the language names before the words that use them', () => {
   const text = read('mini.html');
   assert.ok(text.indexOf('src="/locale.js"') > 0 && text.indexOf('src="/locale.js"') < text.indexOf('src="/mini.js"'));
@@ -417,11 +449,11 @@ test('what happens to the song and the pet brings its moment', async () => {
 });
 
 test('the settings show one pet, and another one can only be drawn while draws are left', async () => {
-  const { startPet } = await source, nodes = {}, $ = (id) => nodes[id] ||= { hidden: false, textContent: '', src: '', attachShadow() { return this.shadowRoot = {}; }, showModal() { this.open = true; }, close() { this.open = false; } }, saved = [], waits = [];
+  const { startPet } = await source, nodes = {}, $ = (id) => nodes[id] ||= { hidden: false, textContent: '', src: '', children: [], attachShadow() { return this.shadowRoot = {}; }, showModal() { this.open = true; }, close() { this.open = false; } }, saved = [], waits = [];
   globalThis.localStorage = { store: {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; } };
-  let left = 3;
+  let left = 3, kept = null, chosen;
   const pet = startPet({ $, t: (key, values = {}) => [key, ...Object.values(values)].join(' '), songs: async () => [{ caption: 'jazz' }], styles: async () => '.a{}', still: () => false, chance: drawn(0.5),
-    save: async (one) => { saved.push(one); left -= 1; return { ...one, left }; }, after: (run) => { waits.push(run); return waits.length; } });
+    save: async ({ pet: one, pet_choices: more }) => { if (one) { saved.push(one); left -= 1; kept = { ...one, left }; } if (more) chosen = more; return { pet: kept, pet_choices: chosen }; }, after: (run) => { waits.push(run); return waits.length; } });
   pet.set(null);
   assert.deepEqual([$('pet-title').textContent, $('pet-about').textContent, $('pet-again').hidden], ['mini.pet', 'pet.unborn', true]);
   await Promise.all([pet.born(), pet.born()]);
@@ -431,12 +463,22 @@ test('the settings show one pet, and another one can only be drawn while draws a
   assert.equal(saved.length, 1);
   assert.deepEqual([$('pet-title').textContent, $('pet-again').textContent, $('pet-again').hidden], ['Deco', 'pet.again 2', false]);
   assert.match($('pet-about').textContent, /pet\.rarity [\d,]+$/);
+  // Dressed as another one it is called so, and no longer says how rare it is; its own card does.
+  pet.set(kept, { kind: 'cat', name: 'Bean', hat: 'beret', talk: 'never' });
+  assert.deepEqual([$('pet-title').textContent, $('pet-about').textContent.includes('pet.rarity'), $('pet-dress').hidden], ['Bean', false, false]);
+  assert.match(decodeURIComponent($('pet-picture').src), /data-pet="cat"/);
+  await $('pet-open').onclick();
+  assert.match($('pet-card').shadowRoot.innerHTML, /Bean.*data-pet="owl".*pet\.card\.as_born.*pet\.rarity/s);
+  pet.set(kept);
   // Asked for twice; left alone it forgets the first time.
   await $('pet-again').onclick();
   assert.equal($('pet-again').textContent, 'pet.again.sure Deco');
   waits.pop()();
   assert.equal($('pet-again').textContent, 'pet.again 2');
+  pet.set(kept, { kind: 'cat', name: 'Bean', hat: 'beret', talk: 'never' });
   for (let i = 0; i < 2; i++) { await $('pet-again').onclick(); await $('pet-again').onclick(); }
+  // The new one comes as it was born; only the habits stay.
+  assert.deepEqual([chosen, pet.choices], [{ talk: 'never' }, { talk: 'never' }]);
   assert.equal(saved.length, 3);
   assert.ok($('pet-dialog').open);
   assert.match($('pet-card').shadowRoot.innerHTML, /<style>\.a\{\}.*class="hatching".*class="pet-card.*class="egg"/s);

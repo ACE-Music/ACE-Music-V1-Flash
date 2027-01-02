@@ -891,7 +891,7 @@ exec "$here/server.py" "$@"
             with self.assertRaises(urllib.error.HTTPError) as error:
                 self.call("/api/desktop", data)
             self.assertEqual(error.exception.code, 400)
-        self.assertEqual(self.call("/api/desktop"), {"minimized": "pet", "pet": None})
+        self.assertEqual(self.call("/api/desktop"), {"minimized": "pet", "pet": None, "pet_choices": {}})
         look = {"size": "s", "colour": "mint"}
         for wrong in ({}, {"minimized": "tray"}, {"pet": "cat"}, {"pet": {"id": "cat"}}, {"pet": {"id": "../cat", "shiny": False, "look": look}},
                       {"pet": {"id": "cat", "shiny": 1, "look": look}}, {"pet": {"id": "cat", "shiny": False, "look": {"size": "<b>"}}}):
@@ -908,6 +908,26 @@ exec "$here/server.py" "$@"
         self.stop()
         self.start()
         self.assertEqual(self.call("/api/desktop")["pet"], pet)
+
+    def test_what_is_chosen_for_a_pet_stays_beside_it(self):
+        drawn = {"id": "cat", "shiny": False, "look": {"size": "s", "colour": "mint"}}
+        pet = self.call("/api/desktop", {"pet": drawn})["pet"]
+        for wrong in (None, [], {"hat": 3}, {"hat": "<b>"}, {"colour": "#12"}, {"name": "x" * 25}, {"top": "no"}):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.call("/api/desktop", {"pet_choices": wrong})
+            self.assertEqual(error.exception.code, 400)
+        chosen = {"kind": "owl", "hat": "beret", "colour": "#4d8dff", "name": "豆豆", "talk": "never", "top": False}
+        self.assertEqual(self.call("/api/desktop", {"pet_choices": chosen}), {"minimized": "pet", "pet": pet, "pet_choices": chosen})
+        self.call("/api/desktop", {"minimized": "none"})
+        self.stop()
+        self.start()
+        self.assertEqual(self.call("/api/desktop"), {"minimized": "none", "pet": pet, "pet_choices": chosen})
+        # Another pet, with what stays of the choices, in one request. Choices that are refused draw none.
+        with self.assertRaises(urllib.error.HTTPError):
+            self.call("/api/desktop", {"pet": drawn, "pet_choices": {"hat": 3}})
+        after = self.call("/api/desktop", {"pet": drawn, "pet_choices": {"talk": "never"}})
+        self.assertEqual((after["pet"]["left"], after["pet_choices"]), (1, {"talk": "never"}))
+        self.assertEqual(self.call("/api/desktop", {"pet_choices": {}})["pet_choices"], {})
 
     def test_restart_preserves_queued_song_without_running_it_at_another_depth(self):
         jobs = self.call("/api/sessions", dict(caption="Same depth", duration=10, batch=2))

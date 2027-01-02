@@ -3,7 +3,8 @@
 // The client opens the window when the main one is minimized, and has the page confirm it first
 // (the "desktop-mini" event), so that a page without this file is never left with an empty window.
 
-import {PET_IDS, LEVELS, anyPet, drawLook, eggImage, isShiny, levelOf, petCard, petImage, petLabel, petName, petOfTaste, rarity, readTimes, saveTimes} from "/pets.js";
+import {PET_IDS, LEVELS, anyPet, drawLook, eggImage, isShiny, levelOf, petCard, petImage, petLabel, petNow, petOfTaste, rarity, readTimes, saveTimes, unseen} from "/pets.js";
+import {setupPetWindow} from "/pet-window.js";
 
 export const CHANNEL = "acemusic-mini";
 
@@ -67,32 +68,55 @@ export async function rhythmOf(song, sound, {get = fetch, find = async (...given
 
 /** The pet of this person. It comes out of its egg when it is first on the desktop: the one of the
     music in the library, or any while there is none. Another one can only be drawn, and `left` says
-    how often still; the service counts. The row in the settings shows it. */
-export function startPet({$, t, songs, save, styles, locale = () => undefined, still = () => false, chance = Math.random, after = setTimeout}) {
-  let pet = null, css = "", drawing = null, asked = 0;
+    how often still; the service counts. What is chosen for it in its window (pet-window.js) is kept
+    beside it. The row in the settings shows it. `save` keeps both and gives what is kept. */
+export function startPet({$, t, songs, save, styles, changed = () => {}, locale = () => undefined, still = () => false, chance = Math.random, after = setTimeout}) {
+  let pet = null, choices = {}, css = "", drawing = null, asked = 0, unsaved = null, saving = false;
+  const level = () => levelOf(readTimes()[pet?.id]);
   const show = () => {
-    const name = pet && (pet.shiny ? t("pet.shiny", {name: petName(pet.id)}) : petName(pet.id));
+    const now = pet && petNow(pet, choices, level()), name = now && (now.shiny && !now.named ? t("pet.shiny", {name: now.name}) : now.name);
     $("pet-title").textContent = name || t("mini.pet");
     $("pet-again").hidden = !(pet?.left > 0);
     $("pet-open").disabled = !pet;
+    $("pet-dress").hidden = !pet;
     if (!pet) { $("pet-about").textContent = t("pet.unborn"); $("pet-picture").src = eggImage(PET_IDS[0]); return; }
-    const time = readTimes()[pet.id] || 0, level = levelOf(time), next = LEVELS[level];
-    $("pet-about").textContent = [petLabel(pet.id) ? t(petLabel(pet.id)) : "ACE Music", next ? t("pet.next", {level, minutes: Math.ceil((next - time) / 60)}) : t("pet.full", {level}), t("pet.rarity", {count: rarity(pet).toLocaleString()})].join(" · ");
+    const time = readTimes()[pet.id] || 0, next = LEVELS[level()];
+    $("pet-about").textContent = [petLabel(now.id) ? t(petLabel(now.id)) : "ACE Music", next ? t("pet.next", {level: level(), minutes: Math.ceil((next - time) / 60)}) : t("pet.full", {level: level()}),
+      now.changed ? "" : t("pet.rarity", {count: rarity(pet).toLocaleString()})].filter(Boolean).join(" · ");
     $("pet-again").textContent = asked ? t("pet.again.sure", {name}) : t("pet.again", {left: pet.left});
-    if (css) $("pet-picture").src = petImage(pet.id, css, {level, shiny: pet.shiny, look: pet.look || {}, still: still()});
+    if (css) $("pet-picture").src = petImage(now.id, css, {level: level(), shiny: now.shiny, look: now.look, still: still()});
   };
   /** Its card, over the page. The styles of the pets are its own: they are for a page of theirs. */
   const card = async (egg = false) => {
     if (!pet) return;
     const quiet = still(), feels = quiet ? "still" : egg ? "hatching" : "", sheet = $("pet-card");
-    const place = sheet.shadowRoot || sheet.attachShadow({mode: "open"}), time = readTimes()[pet.id] || 0;
-    place.innerHTML = `<style>${css ||= await styles()}.still *{animation:none!important}</style><div data-mood="${egg ? "cheer" : "idle"}" class="${feels}">${petCard(pet, {t, level: levelOf(time), egg: egg && !quiet, locale: locale()})}</div>`;
+    const place = sheet.shadowRoot || sheet.attachShadow({mode: "open"});
+    place.innerHTML = `<style>${css ||= await styles()}.still *{animation:none!important}</style><div data-mood="${egg ? "cheer" : "idle"}" class="${feels}">${petCard(pet, {t, level: level(), egg: egg && !quiet, locale: locale(), choices})}</div>`;
     if (egg) saveTimes({[pet.id]: 0, ...readTimes()});        // it is out of its egg
     if (!$("pet-dialog").open) $("pet-dialog").showModal();
   };
+  /** Keep the choices. While one change is on its way only the last of the next ones waits. */
+  const keep = async () => {
+    if (saving) return;
+    saving = true;
+    while (unsaved) {
+      const next = unsaved;
+      unsaved = null;
+      try { await save({pet_choices: next}); } catch { /* `save` has said why */ }
+    }
+    saving = false;
+  };
+  const dress = setupPetWindow({$, t, styles, still, chance, read: () => ({pet, choices, level: level()}), change(next) { choices = unsaved = next; show(); changed(); keep(); }});
   $("pet-open").onclick = () => card();
+  $("pet-dress").onclick = () => dress.open();
   $("pet-close").onclick = () => $("pet-dialog").close();
-  const draw = async (id) => { pet = await save({id, shiny: isShiny(chance), look: drawLook(chance)}); show(); return pet; };
+  // Another pet comes as it was born, and without the name of the one before; its habits stay.
+  const draw = async (id) => {
+    const {name, ...habits} = unseen(choices), kept = await save({pet: {id, shiny: isShiny(chance), look: drawLook(chance)}, ...(JSON.stringify(habits) === JSON.stringify(choices) ? {} : {pet_choices: habits})});
+    [pet, choices] = [kept.pet, kept.pet_choices || {}];
+    show();
+    return pet;
+  };
   /** The first one, when it is needed. */
   const born = () => drawing ||= (async () => pet || draw(petOfTaste(await songs().catch(() => []), chance)))().finally(() => { drawing = null; });
   $("pet-again").onclick = async () => {
@@ -106,5 +130,5 @@ export function startPet({$, t, songs, save, styles, locale = () => undefined, s
     show();
   };
   styles().then((text) => { css = text; show(); }, () => {});
-  return {born, show, set(saved) { pet = saved || null; show(); }, get pet() { return pet; }};
+  return {born, show() { show(); dress.show(); }, dress: dress.open, set(saved, chosen) { pet = saved || null; choices = chosen || {}; show(); }, get pet() { return pet; }, get choices() { return choices; }};
 }

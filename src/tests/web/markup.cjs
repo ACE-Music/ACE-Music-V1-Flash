@@ -1,6 +1,6 @@
 // The page's own markup as a small tree of nodes, for tests that run parts of app.js against it.
 // It knows what those parts use of the DOM and nothing else; there is no layout and no styling.
-const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'col']);
+const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'col', 'hr']);
 
 class Node {
   constructor(tag, attributes = {}) {

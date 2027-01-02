@@ -700,9 +700,9 @@ curl -s -X POST "$ACE/api/score?part=1" --data-binary @song.mid
 
 ### `GET /api/desktop` 和 `POST /api/desktop`
 
-桌面客户端的窗口最小化或关闭后显示什么，以及这台电脑上的桌宠：`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`。`minimized` 为 `pet`、`player` 或 `none`。第一只桌宠孵出之前，`pet` 为 null；`left` 是还能重新抽的次数。
+桌面客户端的窗口最小化或关闭后显示什么，以及这台电脑上的桌宠：`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}, "pet_choices": {"hat": "beret", "talk": "seldom"}}`。`minimized` 为 `pet`、`player` 或 `none`。第一只桌宠孵出之前，`pet` 为 null；`left` 是还能重新抽的次数。`pet_choices` 是用户在抽到的样子之外所作的选择：`kind`、`colour`（名称或 `#rrggbb`）、`pattern`、`hat`、`clip`、`glasses`、`neck`、`size`、`talk`、`dance`、`name` 和 `top`。没有列出的，保持出生时的样子。
 
-`POST` 接受 `minimized`，或包含 `id`、`shiny` 和 `look` 的 `pet`，后者算一次抽取。编号和生日由服务生成，第四次抽取会被拒绝。保存不会重启服务。
+`POST` 接受 `minimized`，或包含 `id`、`shiny` 和 `look` 的 `pet`（算一次抽取），或 `pet_choices`（替换全部选择，`{}` 表示清除）。编号和生日由服务生成，第四次抽取会被拒绝。保存不会重启服务。
 
 <a id="get-apiupdate-and-post-apiupdate"></a>
 

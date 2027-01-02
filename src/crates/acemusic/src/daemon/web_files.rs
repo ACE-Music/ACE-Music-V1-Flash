@@ -42,6 +42,7 @@ const WEB: &[(&str, &[u8])] = web![
     "numbers.js"
     "passage.js"
     "pet-card.css"
+    "pet-window.js"
     "pets.css"
     "pets.js"
     "pictures-styles.jpg"
