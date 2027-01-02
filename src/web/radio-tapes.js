@@ -6,6 +6,7 @@ import {t, language} from "/i18n.js";
 import {entered} from "/ask.js";
 import {bright, lookOf} from "/radio-art.js";
 import {sleeve} from "/albums-art.js";
+import {COUNTS} from "/radio.js";
 
 /** What the songs of a station are called in their descriptions, whoever wrote them. */
 const STYLES = {
@@ -116,10 +117,23 @@ export class Drawer {
     const sign = document.createElementNS("http://www.w3.org/2000/svg", "svg"), [, band, stripe] = lookOf(station.id).print;
     sign.setAttribute("viewBox", "0 0 16 16");
     sign.innerHTML = '<path d="M8 2.5v11M2.5 8h11"/>';
-    const node = this.tape({id: "blank", name: t("radio.auto"), fresh: true}, "case white blank", el("span", {className: "label"}, sign, el("b", {}, t("radio.auto"))));
+    const {radio} = this, many = (count) => count ? t("spin.songs.count", {count}) : t("radio.count.none");
+    const node = this.tape({id: "blank", name: t("radio.auto"), fresh: true}, "case white blank", el("span", {className: "label"}, sign, el("b", {}, t("radio.auto")), el("small", {}, many(radio.limit))));
     node.style.setProperty("--band", band);
     node.style.setProperty("--stripe", stripe);
-    return node;
+    // How many songs go onto it.
+    const counts = COUNTS.map((count) => {
+      const choice = el("button", {type: "button"}, String(count || "∞"));
+      choice.setAttribute("aria-label", many(count));
+      choice.setAttribute("aria-pressed", String(count === radio.limit));
+      choice.onclick = (event) => { event.stopPropagation(); radio.count(count); this.fill(); };
+      choice.dataset.tape = `count-${count}`;
+      return choice;
+    });
+    const row = el("div", {className: "counts"}, ...counts);
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", t("radio.count.title"));
+    return el("div", {className: "recorded"}, node, row);
   }
   /** A back, as they stand in a rack. */
   back(one, white = false) {

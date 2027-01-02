@@ -15,6 +15,8 @@ const SPARE = 90;                    // what is left of a side is too short for 
 const SIDES = [1800, 2700, 3600];    // of the tapes one can buy: C60, C90 and C120
 const HEARD = 120;                   // songs that are remembered, to begin with others
 const REELS = 12;                    // recorded tapes that stay without a name
+/** How many songs are recorded on a blank tape; 0 is without an end. */
+export const COUNTS = [5, 10, 20, 0];
 
 /** Where every song lies: no song is cut in two. Sides are counted on, two to a tape. */
 export function lay(songs, side = SIDE) {
@@ -65,13 +67,18 @@ export class Radio extends Spin {
     this.before = [];            // songs of the station that were written before
     this.reels = Array.isArray(stored("radio-reels")) ? stored("radio-reels") : [];      // recorded: {id, station, made, songs}, the newest first
     this.taping = new Map();     // those this station records on, by the number of the tape
+    this.limit = COUNTS.includes(stored("radio-count")) ? stored("radio-count") : 10;
     this.played = Array.isArray(stored("radio-heard")) ? stored("radio-heard") : [];
     this.lyrics = stored("radio-lyrics") !== false;
     this.timed = new Set();      // the songs whose lyrics were asked for
     this.missing = "";           // what is needed to hear the lyrics, found with the song `lacking`
   }
   get stations() { return stations(this.page.mixes()); }
-  get writes() { return !this.list && this.page.ready(); }
+  /** As many songs are recorded as were wanted. */
+  get filled() { return !this.list && this.limit > 0 && this.songs.length >= this.limit; }
+  get writes() { return !this.list && !this.filled && this.page.ready(); }
+  /** Nothing follows the song that is on. */
+  get ends() { return this.last && !this.next && (this.filled || !this.writes && !this.before.length); }
   get over() { return super.over && !this.before.length; }
   get last() { return this.at >= this.songs.length - 1; }
   /** Where the song that is on lies. */
@@ -87,7 +94,7 @@ export class Radio extends Spin {
   /** Another station: the music stops, as it does on a radio, and its own begins. */
   async tune(station, fresh) {
     if (!fresh && this.on && !this.list && this.station?.id === station.id) return;
-    const turn = await this.insert(() => { this.station = station; this.mix = station.mix; this.side = SIDE; this.list = null; });
+    const turn = await this.insert(() => { this.station = station; this.mix = station.mix; this.side = this.limit > 10 ? SIDES[1] : SIDE; this.list = null; });
     store("radio-station", station.id);
     const found = await this.search(station).catch(() => []);
     await (this.looking = this.fit(found));
@@ -95,9 +102,15 @@ export class Radio extends Spin {
     this.before = found;
     await this.onward(turn);
   }
-  /** Record again: a blank tape goes in, and the station goes on. */
+  /** Record again: a blank tape goes in where there is a recorded one, and the station goes on. */
   async auto() {
-    if (this.list || !this.songs.length) await this.tune(this.station); else if (!this.on) await this.toggle();
+    if (this.list || this.filled || !this.songs.length) await this.fresh(); else if (!this.on) await this.toggle();
+  }
+  /** Another number of songs for a tape, also for the one that is recorded now. */
+  count(limit) {
+    this.limit = limit;
+    store("radio-count", limit);
+    this.view.show();
   }
   /** The same station on a new tape. */
   fresh() { return this.tune(this.station, true); }
@@ -169,7 +182,7 @@ export class Radio extends Spin {
   }
   async older() {
     await this.looking;
-    const song = this.before.shift() ?? null;
+    const song = this.filled ? null : this.before.shift() ?? null;
     this.looking = this.fit(this.before);
     return song;
   }
@@ -179,7 +192,7 @@ export class Radio extends Spin {
   }
   async advance() {
     if (!this.on) return;
-    const ended = this.position.state === "ended", nothing = this.last && !this.writes && !this.next && !this.before.length;
+    const ended = this.position.state === "ended", nothing = this.ends;
     // At the end of the side, if that was asked for, and when there is nothing more to play.
     if (ended && this.ending && this.full || nothing && (this.list || this.songs.length)) {
       if (ended || !this.songs.length) this.stop();
@@ -269,7 +282,7 @@ export class Radio extends Spin {
     if (!this.songs.length) { if (this.list) await this.open(this.list); else if (this.station) await this.tune(this.station); return; }
     const ended = this.position.state === "ended";
     if (!ended) { this.replay(this.at); return; }
-    if (this.list && this.last) { this.replay(0); return; }
+    if ((this.list || this.filled) && this.last) { this.replay(0); return; }
     this.page.prepare();
     this.start();
     await this.advance();
@@ -283,7 +296,7 @@ export class Radio extends Spin {
   async flip() {
     const places = lay(this.songs, this.side), {side} = this.place, other = places.findIndex((one) => one.side === (side ^ 1));
     if (other >= 0) { this.replay(other); return; }
-    if (!this.writes && !this.before.length || !this.on) return;
+    if (this.filled || !this.writes && !this.before.length || !this.on) return;
     this.at = this.songs.length - 1;       // forward from here is a new song
     this.turning = true;
     await this.advance();

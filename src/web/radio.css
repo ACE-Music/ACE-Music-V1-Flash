@@ -66,6 +66,8 @@
 #radio-spines .recorded { position:relative; flex:none; height:100%; display:flex; align-items:flex-end }
 #radio-spines .name { position:absolute; z-index:2; left:50%; bottom:22px; transform:translateX(-50%); padding:0 16px; height:34px; border-radius:17px; background:#17171a; color:#fff; font-size:14px; font-weight:600; opacity:0; transition:opacity .2s }
 #radio-spines .recorded:is(:hover,:focus-within) .name { opacity:1 } #radio-spines .name:not(:disabled):hover { background:#33323a } @media (hover:none) { #radio-spines .name { opacity:1 } }
+#radio-spines .counts { position:absolute; z-index:2; left:calc(5.2% + 8px); right:12px; bottom:14px; height:36px; padding:3px; display:flex; border-radius:18px; background:rgb(35 48 92 / .1) }
+#radio-spines .counts button { flex:1; border-radius:15px; color:#23305c; font-size:14px; font-weight:600 } #radio-spines .counts button:not(:disabled):hover { background:rgb(35 48 92 / .1) } #radio-spines .counts button[aria-pressed=true] { background:#23305c; color:#fff }
 #radio-spines .blank { color:#23305c } #radio-spines .blank .label { align-items:center; justify-content:center; gap:12px; padding:0 } #radio-spines .blank svg { width:30px; height:30px; stroke-width:1.5 }
 #radio-spines .back { width:54px; margin-bottom:-4px; border-radius:4px 4px 0 0; background:var(--paper); color:var(--text); box-shadow:inset 2px 0 1px rgb(255 255 255 / .28),inset -3px 0 4px rgb(0 0 0 / .32),0 0 9px #000 }
 #radio-spines .back::before { content:""; position:absolute; inset:0 0 auto; height:17%; background:linear-gradient(var(--band) 0 62%,var(--stripe) 62% 82%,var(--band) 82%) }

@@ -5,7 +5,7 @@ import {$, el, store, stored, whileHeld} from "/dom.js";
 import {t, language} from "/i18n.js";
 import {clock} from "/numbers.js";
 import {nameOf} from "/spin-view.js";
-import {lay} from "/radio.js";
+import {COUNTS, lay} from "/radio.js";
 import {bright, CARD_ROW, CARD_TOP, Display, lightOf, lookOf, Prints, ROWS} from "/radio-art.js";
 import {CARD, DOTS, fit, pictures, Scene, TALL, WIDE} from "/radio-scene.js";
 import {Mechanism} from "/radio-noise.js";
@@ -401,7 +401,8 @@ export class RadioView {
     const time = on && frontier ? `${clock(position)} / ${clock(length || frontier)}` : "";
     if ($("radio-time").textContent !== time) $("radio-time").textContent = time;
     const left = Math.max(1, Math.ceil((Math.max(radio.side, start + length) - start - position) / 60)), face = side % 2 ? "B" : "A";
-    const rest = on ? t(radio.ending ? "radio.ending" : "radio.left", {side: face, count: left}) : "";
+    // A tape of songs has sides, one that is recorded gets as many songs as were wanted.
+    const rest = !on ? "" : radio.list ? t(radio.ending ? "radio.ending" : "radio.left", {side: face, count: left}) : t("radio.count", {at: radio.at + 1, count: radio.limit || "∞"});
     if ($("radio-left").textContent !== rest) $("radio-left").textContent = rest;
     if (this.words) Object.assign(this.words, {left: time, right: rest, chosen: Boolean(radio.ending)});
     const playing = String(radio.on && radio.page.playing());
@@ -427,11 +428,12 @@ export class RadioView {
     this.words = {said: Boolean(say), title: say || title, left: "", right: "", chosen: false, liked: song ? rating > 0 : null};
     $("radio-like").setAttribute("aria-pressed", String(rating > 0));
     $("radio-left").setAttribute("aria-pressed", String(Boolean(radio.ending)));
-    $("radio-auto").setAttribute("aria-pressed", String(radio.on && !radio.list));
+    $("radio-left").title = radio.list ? "" : t("radio.count.title");
+    $("radio-auto").setAttribute("aria-pressed", String(radio.on && !radio.list && !(radio.filled && !radio.last)));
     $("radio").dataset.tape = String(Boolean(radio.list));
     $("radio-back").disabled = !radio.on || !song;
-    $("radio-next").disabled = !radio.on || radio.last && !radio.writes && !radio.before.length;
-    $("radio-flip").disabled = !song || Boolean(radio.list) && !lay(radio.songs, radio.side).some((one) => one.side === (side ^ 1));
+    $("radio-next").disabled = !radio.on || radio.ends;
+    $("radio-flip").disabled = !song || Boolean(radio.list || radio.filled) && !lay(radio.songs, radio.side).some((one) => one.side === (side ^ 1));
     this.songs(writing);
     this.time();
   }
@@ -494,7 +496,11 @@ export class RadioView {
     $("radio-flip").onclick = () => radio.flip();
     $("radio-auto").onclick = () => radio.auto();
     $("radio-like").onclick = () => { const song = page.active(); if (song) page.rate(song.id, song.song?.rating > 0 ? 0 : 1); };
-    $("radio-left").onclick = () => { radio.ending = !radio.ending; this.show(); };
+    $("radio-left").onclick = () => {
+      if (radio.list) { radio.ending = !radio.ending; this.show(); return; }
+      const fits = COUNTS.filter((count) => !count || count >= radio.songs.length);
+      radio.count(fits[(fits.indexOf(radio.limit) + 1) % fits.length]);
+    };
     $("radio-tapes").onclick = (event) => { event.stopPropagation(); this.shelf($("radio-shelf").hidden); };
     $("radio").addEventListener("click", (event) => { if (this.drawer.shown && !event.target.closest("#radio-shelf,#radio-keys,#radio-glass,#radio-knob")) this.shelf(false); });
     $("radio-full").onclick = () => this.full();

@@ -165,6 +165,28 @@ test('what was recorded can be heard again, and is not recorded once more', asyn
   assert.deepEqual([one.list, one.on], [null, true], 'the red key goes back to the station');
 });
 
+test('a tape gets as many songs as were wanted, and then it is over', async () => {
+  const { one, station, hear, end, played, calls } = await radio(Array.from({ length: 12 }, (_, i) => ({ id: `s${i}` })));
+  assert.equal(one.limit, 10);
+  one.count(5);
+  await one.tune(station('citypop'));
+  hear();
+  for (let i = 0; i < 4; i++) { assert.equal(one.filled, false); await end(); }
+  const orders = calls.filter((call) => call === 'order').length;
+  assert.deepEqual([one.filled, one.ends, one.reel.songs.length, played.length], [true, true, 5, 5]);
+  await end();
+  assert.deepEqual([one.on, played.length, calls.filter((call) => call === 'order').length], [false, 5, orders], 'nothing more is written');
+  await one.toggle();
+  assert.deepEqual([one.on, one.at, one.reels.length], [true, 0, 1], 'the key plays what was recorded');
+  one.count(10);
+  assert.equal(one.ends, false, 'there is room again');
+  one.count(5);
+  await one.auto();
+  assert.deepEqual([one.songs.length, one.reels.length], [1, 2], 'the red key takes a blank one');
+  one.count(0);
+  assert.equal(one.filled, false);
+});
+
 test('tapes are picked from the songs there are', async () => {
   const { picks } = await load('radio-tapes.js'), now = 1e9;
   const songs = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, status: 'complete', seconds: 180, rating: i < 5 ? 1 : i === 7 ? -1 : 0, updated: now - (i < 4 ? 30 * 86400 : 60), caption: i < 5 ? 'Late 80s city pop, glossy FM keys' : 'Indie rock' }));
