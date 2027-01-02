@@ -704,9 +704,9 @@ NVIDIA のカードが複数ある場合は、`launch` と並べて `"gpu": 番�
 
 ### `GET /api/desktop` と `POST /api/desktop`
 
-デスクトップクライアントのウィンドウを最小化または閉じたときに表示するものと、このコンピューターのペットです。`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`。`minimized` は `pet`、`player`、`none` のいずれかです。最初のペットが孵化するまで `pet` は null です。`left` は、あと何回引き直せるかを示します。
+デスクトップクライアントのウィンドウを最小化または閉じたときに表示するものと、このコンピューターのペットです。`{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}, "pet_choices": {"hat": "beret", "talk": "seldom"}}`。`minimized` は `pet`、`player`、`none` のいずれかです。最初のペットが孵化するまで `pet` は null です。`left` は、あと何回引き直せるかを示します。`pet_choices` は、抽選された姿に加えてユーザーが選んだものです。`kind`、`colour`（名前または `#rrggbb`）、`pattern`、`hat`、`clip`、`glasses`、`neck`、`size`、`talk`、`dance`、`name`、`top` があり、ないものは生まれたときのままです。
 
-`POST` には `minimized`、または `id`、`shiny`、`look` を含む `pet` を渡します。`pet` を渡すと抽選 1 回として数えます。番号と誕生日はサービスが付け、4 回目は拒否します。保存してもサービスは再起動しません。
+`POST` には `minimized`、`id`、`shiny`、`look` を含む `pet`、または `pet_choices` を渡します。`pet` を渡すと抽選 1 回として数えます。`pet_choices` は選択をすべて置き換え、`{}` で消えます。番号と誕生日はサービスが付け、4 回目は拒否します。保存してもサービスは再起動しません。
 
 <a id="get-apiupdate-and-post-apiupdate"></a>
 

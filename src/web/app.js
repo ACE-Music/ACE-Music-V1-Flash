@@ -70,7 +70,7 @@ const metadataCells = new Map(["bpm","keyscale","timesignature","duration","lang
 }));
 let currentState="idle", lastInfo, audioView=["paused",0,0];
 // The small window of the desktop client, in place of the minimized main one.
-let mini, pets, savedPet;
+let mini, pets, savedPet, petChoices;
 
 // Server-side stages on one time axis (seconds since the request started).
 let timeline = [], firstAudio, windowDecoded = false;
@@ -3940,8 +3940,8 @@ if (DESKTOP) {
   };
   api("/api/desktop").then((response)=>response.json()).then((desktop)=>{
     $("minimized-look").value=desktop.minimized;
-    savedPet=desktop.pet;
-    pets?.set(savedPet);
+    [savedPet,petChoices]=[desktop.pet,desktop.pet_choices];
+    pets?.set(savedPet,petChoices);
     $("desktop-settings").hidden=false;
   }).catch(()=>{});
   $("minimized-look").onchange=(event)=>api("/api/desktop",{minimized:event.target.value}).catch((failure)=>error(failure.message));
@@ -3949,6 +3949,8 @@ if (DESKTOP) {
   $("quit-all").onclick=()=>location.assign("/__desktop/quit");
   // "Settings…" in the client's menus.
   window.addEventListener("desktop-settings",()=>{ if(!$("settings-dialog").open) $("settings-open").click(); });
+  // "Dress Up…" in the menu of the pet.
+  window.addEventListener("desktop-pet",()=>pets?.dress());
   $("bar-mini").hidden=false;
   $("bar-mini").onclick=()=>location.assign("/__desktop/mini?look=player");
   import("/desktop-mini.js").then(({startMini,beat,startPet,rhythmOf})=>{
@@ -3962,8 +3964,9 @@ if (DESKTOP) {
         }
         return songs;
       },
-      save:(pet)=>api("/api/desktop",{pet}).then((response)=>response.json()).then((desktop)=>desktop.pet).catch((failure)=>{ error(failure.message); throw failure; })});
-    pets.set(savedPet);
+      changed:()=>mini?.send(),
+      save:(changes)=>api("/api/desktop",changes).then((response)=>response.json()).catch((failure)=>{ error(failure.message); throw failure; })});
+    pets.set(savedPet,petChoices);
     mini=startMini({
       ask:(address)=>location.assign(address), listen:rhythmOf,
       read:()=>{
@@ -3974,7 +3977,7 @@ if (DESKTOP) {
           position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
           sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
           ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,
-          pet:pets.pet, liked:active?.song?.rating>0,
+          pet:pets.pet, choices:pets.choices, liked:active?.song?.rating>0,
         };
       },
       act:{

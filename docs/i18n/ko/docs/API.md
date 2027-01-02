@@ -696,9 +696,9 @@ NVIDIA 카드가 여러 개이면 `launch` 옆에 `"gpu": 번호`를 넣어 모�
 
 ### `GET /api/desktop` 및 `POST /api/desktop`
 
-데스크톱 클라이언트의 창을 최소화하거나 닫았을 때 표시할 것과 이 컴퓨터의 펫입니다. `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}}`. `minimized`는 `pet`, `player`, `none` 중 하나입니다. 첫 펫이 부화하기 전에는 `pet`이 null입니다. `left`는 앞으로 다시 뽑을 수 있는 횟수입니다.
+데스크톱 클라이언트의 창을 최소화하거나 닫았을 때 표시할 것과 이 컴퓨터의 펫입니다. `{"minimized": "pet", "pet": {"id": "cat", "shiny": false, "look": {"size": "s", "colour": "mint", "pattern": "dots", "wear": "bow"}, "number": "7F3K-92QD", "born": "2026-12-28T04:00:00+00:00", "left": 2}, "pet_choices": {"hat": "beret", "talk": "seldom"}}`. `minimized`는 `pet`, `player`, `none` 중 하나입니다. 첫 펫이 부화하기 전에는 `pet`이 null입니다. `left`는 앞으로 다시 뽑을 수 있는 횟수입니다. `pet_choices`는 뽑힌 모습에 더해 사용자가 고른 것입니다. `kind`, `colour`(이름 또는 `#rrggbb`), `pattern`, `hat`, `clip`, `glasses`, `neck`, `size`, `talk`, `dance`, `name`, `top`이 있으며, 없는 항목은 태어난 그대로입니다.
 
-`POST`는 `minimized` 또는 `id`, `shiny`, `look`이 있는 `pet`을 받습니다. `pet`은 뽑기 한 번으로 셉니다. 번호와 생일은 서비스가 정하고 네 번째는 거부합니다. 저장해도 서비스는 재시작되지 않습니다.
+`POST`는 `minimized`, `id`, `shiny`, `look`이 있는 `pet`, 또는 `pet_choices`를 받습니다. `pet`은 뽑기 한 번으로 셉니다. `pet_choices`는 선택 전체를 바꾸고 `{}`는 지웁니다. 번호와 생일은 서비스가 정하고 네 번째는 거부합니다. 저장해도 서비스는 재시작되지 않습니다.
 
 ### `GET /api/update`와 `POST /api/update`
 

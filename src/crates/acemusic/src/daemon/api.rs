@@ -684,9 +684,13 @@ fn dispatch(
         ("GET", "/api/desktop") => desktop_choices(),
         ("POST", "/api/desktop") => {
             let (look, pet) = (data.get("minimized"), data.get("pet"));
-            if look.is_none() && pet.is_none() {
-                bail!("Give minimized or pet");
+            let choices = data.get("pet_choices");
+            if look.is_none() && pet.is_none() && choices.is_none() {
+                bail!("Give minimized, pet or pet_choices");
             }
+            let choices = choices
+                .map(acemusic::settings::checked_pet_choices)
+                .transpose()?;
             if let Some(look) = look {
                 let known = acemusic::settings::MINIMIZED;
                 if !known.iter().any(|name| look == name) {
@@ -696,6 +700,9 @@ fn dispatch(
             }
             if let Some(pet) = pet {
                 acemusic::settings::draw_pet(pet)?;
+            }
+            if let Some(choices) = choices {
+                acemusic::settings::merge(&json!({"pet_choices": choices}))?;
             }
             desktop_choices()
         }
@@ -837,6 +844,7 @@ fn desktop_choices() -> Value {
     json!({
         "minimized": acemusic::settings::minimized(),
         "pet": acemusic::settings::pet(),
+        "pet_choices": acemusic::settings::pet_choices(),
     })
 }
 
