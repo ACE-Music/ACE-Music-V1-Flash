@@ -98,8 +98,12 @@ export class Maker {
 
   /** What can be made here, and with which models. */
   async load() {
-    const drawn = (path) => fetch(path).then((answer) => answer.ok ? answer.json() : null, () => null);
-    [this.ready, this.overview, this.songs] = await Promise.all([this.ask("make"), drawn("/api/pictures"), this.editor.songModels?.().catch(() => null)]);
+    [this.ready, this.songs] = await Promise.all([this.ask("make"), this.editor.songModels?.().catch(() => null), this.look()]);
+  }
+  /** What there is to draw with. What was known stays when the service does not say. */
+  async look() {
+    const overview = await fetch("/api/pictures").then((answer) => answer.ok ? answer.json() : null).catch(() => null);
+    if (overview) this.overview = overview;
   }
 
   async tab(body) {
@@ -120,7 +124,7 @@ export class Maker {
     this.timer = setTimeout(async () => {
       if (!body.isConnected || this.editor.panel.tab !== "make") return;
       const before = loading();
-      try { if (warming) this.ready = await this.ask("make"); else this.overview = await (await fetch("/api/pictures")).json(); } catch { /* the service is being started anew */ }
+      try { if (warming) this.ready = await this.ask("make"); else await this.look(); } catch { /* the service is being started anew */ }
       if (before && !loading()) { this.tab(body); return; }
       // Written anew only where something moves: words that are being typed stay as they are.
       if (warming && this.ready.music.ready) this.draw(body); else if (before) this.loading?.();

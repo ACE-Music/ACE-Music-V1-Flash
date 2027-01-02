@@ -270,6 +270,12 @@ impl App {
         } else {
             get("offset").parse()?
         };
+        // A page that shows more than one page of songs asks for all of them again at once.
+        let limit: usize = if get("limit").is_empty() {
+            20
+        } else {
+            get("limit").parse()?
+        };
         let needle = search_fold(get("q").trim());
         // The page also lists drawn pictures and exported films, each by its own time.
         let (media, kind, model) = (get("media") == "1", get("kind"), get("model"));
@@ -300,7 +306,14 @@ impl App {
                 continue;
             }
             let public_song = job.public()["song"].clone();
-            if !get("workspace").is_empty() && public_song["workspace"] != get("workspace") {
+            // A song whose workspace is no longer in the list is found in the first one.
+            let lost = |space: &Value| {
+                let all = library["workspaces"].as_array();
+                get("workspace") == "default"
+                    && !all.is_some_and(|all| all.iter().any(|one| one["id"] == *space))
+            };
+            let space = &public_song["workspace"];
+            if !get("workspace").is_empty() && space != get("workspace") && !lost(space) {
                 continue;
             }
             if let Some(members) = &members
@@ -430,8 +443,8 @@ impl App {
                     }
                 })
         });
-        let more = rows.len() > offset.saturating_add(20);
-        let mut page = json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more});
+        let more = rows.len() > offset.saturating_add(limit);
+        let mut page = json!({"sessions":rows.into_iter().skip(offset).take(limit).collect::<Vec<_>>(),"more":more});
         if media {
             page["models"] = json!(models);
         }

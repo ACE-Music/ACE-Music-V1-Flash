@@ -1,6 +1,6 @@
 // What the assistant did: one quiet line for each use of a tool, and below it what came of it, which
 // can be played, looked at and opened.
-import {el} from "/dom.js";
+import {copyText, el} from "/dom.js";
 import {hasWords, serverText, t} from "/i18n.js";
 import {clock} from "/numbers.js";
 
@@ -76,7 +76,7 @@ function thumbs({song: id, title, names}, act, clip) {
 
 function file(path) {
   const at = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1;
-  const copy = button({className: "quiet", textContent: t("song.copy"), onclick: async () => { await navigator.clipboard.writeText(path); copy.textContent = t("song.copied"); }});
+  const copy = button({className: "quiet", textContent: t("song.copy"), onclick: async () => { await copyText(path); copy.textContent = t("song.copied"); }});
   return el("div", {className: "helper-item"}, sign(FILE), el("span", {title: path}, el("bdi", {textContent: path.slice(at)}), el("small", {dir: "ltr", textContent: path.slice(0, at)})), copy);
 }
 

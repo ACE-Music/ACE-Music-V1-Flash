@@ -61,3 +61,27 @@ test('clips without room beside the music models are made again after one questi
   await look(job('c', 'failed', true), job('e', 'waiting'));
   assert.deepEqual([said.length, ordered.length], [2, 1]);
 });
+
+test('a download is over when the service says so, not when one answer is missing', async (context) => {
+  const {Maker} = await make, running = {install: {status: 'running', model: 'film'}}, body = {isConnected: true};
+  const answers = [{ok: true, json: async () => running}, {ok: false, json: async () => ({error: 'starting'})}, new Error('offline'), {ok: true, json: async () => ({install: {status: 'done'}})}];
+  let asked = 0, done = 0;
+  context.mock.timers.enable({apis: ['setTimeout']});
+  const before = globalThis.fetch;
+  globalThis.fetch = async () => { asked++; const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; };
+  const tab = Object.assign(Object.create(Maker.prototype), {kind: 'video', ready: {music: {ready: true}}, overview: running, editor: {panel: {tab: 'make'}}, tab: () => { done++; }});
+  try {
+    tab.follow(body);
+    for (const over of [0, 0, 0, 1]) {
+      context.mock.timers.tick(700);
+      for (let n = 0; n < 8; n++) await Promise.resolve();
+      assert.equal(done, over);
+    }
+    assert.equal(asked, 4);
+    // What was known of the models stays when they cannot be asked for.
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    Object.assign(tab, {ask: async () => ({}), editor: {}});
+    await tab.load();
+    assert.deepEqual(tab.overview, {install: {status: 'done'}});
+  } finally { globalThis.fetch = before; }
+});

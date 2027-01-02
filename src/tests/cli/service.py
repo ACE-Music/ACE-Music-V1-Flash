@@ -392,6 +392,37 @@ exec "$here/server.py" "$@"
 
         self.wait(ended)
 
+    def test_damaged_files_do_not_close_the_library(self):
+        """A computer that went off leaves files of zeros, and people copy folders."""
+        space = self.call("/api/library", dict(action="create_workspace", name="Demos"))["workspaces"][-1]["id"]
+        songs = [
+            self.call("/api/sessions", dict(caption=name, duration=0.1, **more))["id"]
+            for name, more in (("Kept", dict(workspace=space)), ("Broken", {}), ("No details", {}))
+        ]
+        for key in songs:
+            self.wait(lambda: self.call(f"/api/sessions/{key}")["status"] == "complete")
+        self.call("/api/prompts", dict(action="save", caption="Folk", lyrics=""))
+        self.stop()
+        versions = next(self.root.rglob(songs[0])).parent
+        shutil.copytree(versions / songs[0], versions / f"{songs[0]} copy")
+        damaged = [versions / songs[1] / "session.json", versions / songs[2] / "song.json"]
+        for path in [*damaged, versions / "library.json", versions / "prompts.json"]:
+            path.write_bytes(bytes(40))
+
+        self.start()
+        # The song whose workspace was lost with the library is in the one that is always there.
+        listed = self.call("/api/sessions?workspace=default")["sessions"]
+        self.assertEqual([song["id"] for song in listed], [songs[0]])
+        self.assertEqual(len(self.call("/api/library")["workspaces"]), 1)
+        self.assertEqual(self.call("/api/prompts")["prompts"], [])
+        self.call("/api/library", dict(action="create_workspace", name="New"))
+        # Nothing is deleted, and the log says what was left out.
+        for path in [*damaged, versions / "library-damaged-1.json", versions / "prompts-damaged-1.json"]:
+            self.assertEqual(path.read_bytes(), bytes(40))
+        log = (self.root / "service.log").read_text()
+        for name in (songs[1], songs[2], f"{songs[0]} copy"):
+            self.assertIn(str(Path("versions") / name), log)
+
     def test_a_writing_model_and_the_music_models_take_turns(self):
         home = self.root / "home"
         pin = json.loads((ROOT / "src/crates/acemusic/assets/writers.json").read_text())["pin"]
@@ -980,6 +1011,9 @@ exec "$here/server.py" "$@"
     def test_delete_song_removes_files_and_memberships_across_restart(self):
         key, other = self.call("/api/sessions", dict(caption="Take", batch=2, duration=0.1))["batch"]
         self.wait(lambda: self.call(f"/api/sessions/{other}")["status"] == "complete")
+        for limit, more in ((1, True), (2, False), (40, False)):
+            page = self.call(f"/api/sessions?limit={limit}")
+            self.assertEqual((len(page["sessions"]), page["more"]), (min(limit, 2), more))
         for name in ("Mix", "Favourites"):
             library = self.call("/api/library", dict(action="create_playlist", name=name))
             playlist = library["playlists"][-1]["id"]
@@ -1226,8 +1260,9 @@ exec "$here/server.py" "$@"
         engine = self.root / "sd-cli"
         engine.write_text(
             f"#!{sys.executable}\n"
-            "import json, pathlib, sys, time\n"
+            "import json, os, pathlib, sys, time\n"
             "root = pathlib.Path(__file__).parent\n"
+            "(root / 'drawing').write_text(str(os.getpid()))\n"
             "options = dict(zip(sys.argv[1::2], sys.argv[2::2]))\n"
             "with (root / 'drawn.jsonl').open('a') as log: log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
             "steps = int(sys.argv[sys.argv.index('--steps') + 1])\n"
@@ -1745,6 +1780,25 @@ exec "$here/server.py" "$@"
         self.call(base, dict(count=1))
         self.wait(lambda: len(self.drawn()) == 4)
         self.stop()
+        # Nor does the picture engine keep the card when the service is ended by force.
+        self.start("--models", str(self.root / "models"))
+        self.call(base, dict(count=1))
+        self.wait(lambda: self.call(base).get("progress", 0) > 0.1)
+        engine = int((self.root / "drawing").read_text())
+        self.process.kill()
+        self.process.wait()
+
+        def ended():
+            try:
+                os.kill(engine, 0)
+            except ProcessLookupError:
+                return True
+            return False
+
+        try:
+            self.wait(ended)
+        finally:
+            (self.root / "hold").unlink()
 
     def test_a_transcription_comes_before_a_picture_and_a_deleted_song_stops_its_own(self):
         self.with_picture_engine("flux2-klein")
