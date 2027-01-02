@@ -286,10 +286,25 @@ export class TimedLyrics {
     }
   }
 
-  /** The words that are sung at a time, for the small window; none in a pause. */
-  words(at) {
+  /** The line that is sung at a time and how long it stays; none in a pause. */
+  line(at) {
     const lines = this.state?.lines || [], now = currentLine(lines, at), line = lines[now], next = lines[now + 1];
-    return line && (at < line.end || next?.start - line.end < PAUSE) ? line.text : "";
+    return line && (at < line.end || next?.start - line.end < PAUSE) ? {text: line.text, start: line.start, end: next?.start - line.end < PAUSE ? next.start : line.end} : null;
+  }
+  words(at) { return this.line(at)?.text ?? ""; }
+
+  /** Have the lyrics of a song in time before they are wanted; they are kept with it. Gives what is missing for that, if anything is. */
+  async ahead(id) {
+    const ask = async (what, body) => (await this.api(`/api/sessions/${id}/${what}`, body)).json(), known = await ask("timed-lyrics");
+    if (!known.sung || !known.source) return "";
+    if (!known.track && known.job?.status !== "running") {
+      const {tools, engine} = await ask("stems"), reason = readiness(tools?.asr, engine);
+      if (reason) return t(readinessKey(reason, "asr"));
+      await ask("timed-lyrics", {});
+    }
+    if (!known.track) await settled(() => ask("timed-lyrics"));
+    if (id === this.song?.id) await this.load();
+    return "";
   }
 
   /** The song is at a time. */

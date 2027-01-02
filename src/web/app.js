@@ -3176,6 +3176,10 @@ const streamPage={
   active:()=>active,
   playing:()=>player.requested,
   spectrum:()=>player.spectrum(),
+  levels:()=>player.levels(),
+  beat:()=>player.beat(),
+  line:(at)=>timedLyrics.line(at),
+  hear:(id)=>timedLyrics.ahead(id),
   film:()=>import("/spin-film.js"),   // the shaders load with the first clip that is saved
   video:(song,choice,after)=>openFilm(song,choice,after),
   toggle:()=>player.toggle().catch((e)=>error(e.message)),
@@ -3952,7 +3956,7 @@ if (DESKTOP) {
   window.addEventListener("desktop-settings",()=>{ if(!$("settings-dialog").open) $("settings-open").click(); });
   $("bar-mini").hidden=false;
   $("bar-mini").onclick=()=>location.assign("/__desktop/mini?look=player");
-  import("/desktop-mini.js").then(({startMini,beat,startPet,rhythmOf})=>{
+  import("/desktop-mini.js").then(({startMini,startPet,rhythmOf})=>{
     pets=startPet({$,t,locale:()=>document.documentElement.lang||undefined,styles:()=>Promise.all(["/pets.css","/pet-card.css"].map((path)=>api(path).then((response)=>response.text()))).then((parts)=>parts.join("\n")),still:()=>motion.checked,
       songs:async()=>{
         const songs=[];
@@ -3971,7 +3975,7 @@ if (DESKTOP) {
         const [,position,frontier]=audioView, {current,total}=active?.progress||{};
         return {
           song:active?.id, title:$("bar-title").textContent, cover:$("bar-cover-play").hidden?"":$("bar-cover").getAttribute("src"),
-          playing:player.requested, state:$("audio-state").textContent, line:player.requested?timedLyrics.words(position):"", beat:beat(player.spectrum()),
+          playing:player.requested, state:$("audio-state").textContent, line:player.requested?timedLyrics.words(position):"", beat:player.beat(),
           position, at:player.requested ? Date.now() : 0, length:Math.max(frontier,storedLength),
           sound:Math.round(48000*frontier), whole:player.finished, status:currentState, part:total>0?Math.min(1,current/total):null,
           ready:!$("play").disabled, previous:!$("previous").disabled, next:!$("next").disabled,

@@ -20,6 +20,15 @@ test('every module and worker the page loads is served', () => {
   for (const name of wanted) assert.ok(listed.includes(`    "${name}"\n`) || listed.includes(`"/${name}",`), `${name} is not in web_files.rs`);
 });
 
+test('every picture of Radio is there and served', () => {
+  const names = fs.readFileSync(path.join(web, 'radio-scene.js'), 'utf8').match(/const PICTURES = \[([^\]]+)\]/)[1].match(/\w+/g);
+  assert.ok(names.length > 5);
+  for (const set of ['radio', 'radio-tall']) for (const name of names.filter((one) => set === 'radio' || one !== 'hubs')) {
+    assert.ok(listed.includes(`    "${set}-${name}.webp"\n`), `${set}-${name}.webp is not in web_files.rs`);
+    assert.ok(fs.existsSync(path.join(web, `${set}-${name}.webp`)), `${set}-${name}.webp`);
+  }
+});
+
 test('text that must not be selected says so to Safari as well, which the Mac app is drawn by', () => {
   for (const file of fs.readdirSync(web).filter((name) => name.endsWith('.css'))) {
     const text = fs.readFileSync(path.join(web, file), 'utf8');

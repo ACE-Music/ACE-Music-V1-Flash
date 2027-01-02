@@ -10,6 +10,7 @@ import {GENRES, PRESETS, VOICES, emptyMix, presetMix, usualBpm} from "/spin-mix.
 
 /** A side of the usual tape, in seconds. */
 export const SIDE = 1800;
+const DONE = ["complete", "stopped"];
 const SPARE = 90;                    // what is left of a side is too short for another song
 const SIDES = [1800, 2700, 3600];    // of the tapes one can buy: C60, C90 and C120
 const HEARD = 120;                   // songs that are remembered, to begin with others
@@ -63,6 +64,9 @@ export class Radio extends Spin {
     this.before = [];            // songs of the station that were written before
     this.kept = new Map();       // the tapes of this station that are kept: {list, songs} of each
     this.played = Array.isArray(stored("radio-heard")) ? stored("radio-heard") : [];
+    this.lyrics = stored("radio-lyrics") !== false;
+    this.timed = new Set();      // the songs whose lyrics were asked for
+    this.missing = "";           // what is needed to hear the lyrics, found with the song `lacking`
   }
   get stations() { return stations(this.page.mixes()); }
   get writes() { return !this.list && this.page.ready(); }
@@ -178,6 +182,34 @@ export class Radio extends Spin {
   }
   /** One that is finished is there the next time this station is chosen. */
   discard(song) { if (song?.status !== "complete") super.discard(song); }
+
+  // ---- The lyrics ----
+  /** How long the next song may still wait to be begun, in seconds. */
+  get spare() { return this.position.frontier - this.position.position - (this.wait ?? 30); }
+  /** The lyrics are heard before the next song is written, if there is time for both. */
+  get held() { return Boolean(this.hearing) && this.spare > 15; }
+  async tick() {
+    this.hear();
+    await super.tick();
+  }
+  /** Have the lyrics of what plays, and then of what follows, in time with the singing. They are kept with the songs. */
+  async hear() {
+    const {current, next, page} = this;
+    if (!page.hear || !this.on || !this.lyrics || this.missing || this.hearing || this.ordering || [current, next].some((one) => one && !DONE.includes(one.status))) return;
+    const song = [current, this.songs[this.at + 1], next, this.before[0]].find((one) => one && DONE.includes(one.status) && !this.timed.has(one.id));
+    if (!song || this.writes && !next && this.last && this.spare < 45) return;
+    this.hearing = song.id;
+    this.timed.add(song.id);
+    try { this.missing = await page.hear(song.id) ?? ""; } catch { /* without them the title stays */ } finally { this.hearing = null; }
+    if (this.missing) { this.timed.delete(song.id); this.lacking = song.id; this.view.show(); }
+  }
+  /** With the lyrics, or only the titles. */
+  sing(on) {
+    this.lyrics = on;
+    this.missing = "";
+    store("radio-lyrics", on);
+    this.hear();
+  }
 
   // ---- The tape ----
   play(song) {

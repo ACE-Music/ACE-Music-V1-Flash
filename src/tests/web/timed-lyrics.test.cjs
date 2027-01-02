@@ -375,3 +375,30 @@ test('the file is saved with the words of the service, and words being written a
   view.show(song, 'Written since');
   assert.equal(text(), TEXT);
 });
+
+test('a line stays until the next one begins, and is gone in a pause', async () => {
+  const lines = [...LINES, { row: 4, text: 'Nobody sang this', start: 67.5, end: 70 }], { view } = page({ replies: [{ ...known, lines }] });
+  view.show(song, TEXT);
+  await turn();
+  await turn();
+  assert.deepEqual({ ...view.line(1) }, { text: 'Hello there', start: 0.5, end: 2 });
+  assert.equal(view.line(30), null);
+  assert.deepEqual({ ...view.line(67.2) }, { text: 'Again', start: 65, end: 67.5 });
+  assert.equal(view.words(67.2), 'Again');
+});
+
+test('the lyrics of a song that follows are put in time before it plays, once', async () => {
+  const asked = page({ replies: [none, { ...none, job: { status: 'running' } }, known] }), done = asked.view.ahead('b');
+  for (let i = 0; i < 6; i++) await asked.tick();
+  assert.equal(await done, '');
+  assert.deepEqual(asked.calls.slice(0, 3).map((call) => Array.isArray(call) ? call[0] + ' started' : call), ['/api/sessions/b/timed-lyrics', '/api/sessions/b/stems', '/api/sessions/b/timed-lyrics started']);
+  const there = page({ replies: [known] });
+  assert.equal(await there.view.ahead('b'), '');
+  assert.equal(there.calls.length, 1, 'what is kept with the song is not made again');
+  const words = page({ replies: [{ ...none, sung: 0 }] });
+  assert.equal(await words.view.ahead('b'), '');
+  assert.equal(words.calls.length, 1, 'a song without words has nothing to hear');
+  const missing = page({ replies: [none], tools: { asr: {} } });
+  assert.match(await missing.view.ahead('b'), /\S/);
+  assert.ok(!missing.calls.some(Array.isArray), 'nothing is begun without a recognizer');
+});

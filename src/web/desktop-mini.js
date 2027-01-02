@@ -65,16 +65,6 @@ export async function rhythmOf(song, sound, {get = fetch, find = async (...given
   return find(mono, 24000);
 }
 
-/** How strong the low notes are at the moment, 0 to 1. */
-export function beat(spectrum) {
-  if (!spectrum) return 0;
-  const {bins, width} = spectrum;
-  const from = Math.max(1, Math.round(45 / width)), to = Math.max(from + 1, Math.round(180 / width));
-  let sum = 0;
-  for (let i = from; i < to; i++) sum += bins[i];
-  return Math.round(100 * sum / (to - from) / 255) / 100;
-}
-
 /** The pet of this person. It comes out of its egg when it is first on the desktop: the one of the
     music in the library, or any while there is none. Another one can only be drawn, and `left` says
     how often still; the service counts. The row in the settings shows it. */
